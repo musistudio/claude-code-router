@@ -159,14 +159,18 @@ export function createStreamExperienceMeter(input: {
   const rateTracker = input.liveRateTracker ?? liveTokenRateTracker;
   const publishesGlobalRate = rateTracker === liveTokenRateTracker;
   let finished = false;
+  let liveRateStarted = false;
 
-  if (publishLiveRate && requestId) {
+  const startLiveRate = () => {
+    if (!publishLiveRate || !requestId || liveRateStarted) return;
+    liveRateStarted = true;
     rateTracker.start(requestId);
     if (publishesGlobalRate) {
       emitLiveRateChanged();
     }
     input.onLiveRateActivity?.(true);
-  }
+  };
+  if (parser.active) startLiveRate();
 
   const finish = () => {
     if (finished) {
@@ -174,7 +178,7 @@ export function createStreamExperienceMeter(input: {
     }
     finished = true;
     parser.finish();
-    if (publishLiveRate && requestId) {
+    if (liveRateStarted && requestId) {
       rateTracker.finish(requestId);
       if (publishesGlobalRate) {
         emitLiveRateChanged();
@@ -189,7 +193,8 @@ export function createStreamExperienceMeter(input: {
       try {
         input.onChunk?.(buffer);
         const estimatedTokens = parser.append(buffer);
-        if (publishLiveRate && requestId && parser.active && estimatedTokens > 0) {
+        if (parser.active) startLiveRate();
+        if (liveRateStarted && requestId && estimatedTokens > 0) {
           rateTracker.record(requestId, estimatedTokens);
           input.onLiveRateActivity?.(false);
         }
@@ -271,7 +276,7 @@ class StreamExperienceParser {
   private maxInterEventGapMs?: number;
   private pendingLine = "";
   private reasoningObserved = false;
-  private readonly sse: boolean;
+  private sse: boolean;
   private streamEndAtMs?: number;
   private textObserved = false;
   private readonly tokenEstimator = new StreamingTokenEstimator();
@@ -299,7 +304,6 @@ class StreamExperienceParser {
     }
     this.activeState = true;
     this.sse = true;
-    this.firstSignalAtMs ??= this.now();
   }
 
   append(chunk: Buffer): number {
@@ -573,7 +577,7 @@ function percentile(values: number[], quantile: number): number {
 }
 
 function looksLikeStreamingText(value: string): boolean {
-  return /(^|\n)\s*(event:|data:)/.test(value) || value.trimStart().startsWith("{");
+  return /(^|\n)\s*(event:|data:)/.test(value);
 }
 
 function roundedDuration(value: number): number {

@@ -1,4 +1,4 @@
-import type { RouterFallbackConfig } from "@ccr/core/contracts/app";
+import type { RequestStreamMetrics, RouterFallbackConfig } from "@ccr/core/contracts/app";
 
 export const ccrRouterPluginKey = "ccr-router";
 export const ccrRouterRequestTransformKey = "ccr-router-request-transform";
@@ -15,6 +15,7 @@ export const ccrRawTraceSyncAckRouteKey = "ccr-raw-trace-sync-ack";
 export const ccrRuntimeConfigReloadMessageType = "ccr:runtime-config-reload";
 export const ccrLiveTokenRateConfigMessageType = "ccr:live-token-rate-config";
 export const ccrLiveTokenRateSnapshotMessageType = "ccr:live-token-rate-snapshot";
+export const ccrStreamMetricsMessageType = "ccr:stream-metrics";
 export const ccrLiveTokenRateStreamHookKey = "ccr-live-token-rate-stream-hook";
 
 export type CcrLiveTokenRateConfigMessage = {
@@ -28,6 +29,13 @@ export type CcrLiveTokenRateSnapshotMessage = {
   protocolVersion: 1;
   tokensPerSecond: number;
   type: typeof ccrLiveTokenRateSnapshotMessageType;
+};
+
+export type CcrStreamMetricsMessage = {
+  protocolVersion: 1;
+  requestId: string;
+  streamMetrics: RequestStreamMetrics;
+  type: typeof ccrStreamMetricsMessageType;
 };
 
 export const ccrRouteStageHeader = "x-ccr-route-stage";

@@ -4,7 +4,7 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { ApiKeyConfig, AppConfig, GatewayStatus, RouteScriptTestRequest, RouteScriptTestResult, RouteScriptValidationRequest, RouteScriptValidationResult, RouterRule } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, GatewayStatus, RequestStreamMetrics, RouteScriptTestRequest, RouteScriptTestResult, RouteScriptValidationRequest, RouteScriptValidationResult, RouterRule } from "@ccr/core/contracts/app";
 import { NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels } from "@ccr/core/contracts/app";
 import { loadAppConfig } from "@ccr/core/config/config";
 import { backendService } from "@ccr/core/plugins/backend-service";
@@ -23,7 +23,9 @@ import type { BrowserAutomationMcpIntegration, BrowserWebSearchMcpIntegration, G
 import {
   ccrLiveTokenRateConfigMessageType,
   ccrLiveTokenRateSnapshotMessageType,
-  ccrRuntimeConfigReloadMessageType
+  ccrRuntimeConfigReloadMessageType,
+  ccrStreamMetricsMessageType,
+  type CcrStreamMetricsMessage
 } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
 import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline";
 import { GatewayHttpRequestHandler } from "@ccr/core/gateway/http/request-handler";
@@ -39,6 +41,7 @@ import { browserAutomationMcpEnabled } from "@ccr/core/mcp/toolhub-config";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { setExternalLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
+import { enqueueGatewayRequestLogFromRawTrace } from "@ccr/core/observability/request-log-store";
 
 installSocketTypeOfServiceCompat();
 
@@ -614,6 +617,13 @@ class GatewayService {
       });
       return;
     }
+    if (isStreamMetricsMessage(message)) {
+      enqueueGatewayRequestLogFromRawTrace({
+        requestId: message.requestId,
+        streamMetrics: message.streamMetrics
+      });
+      return;
+    }
     if (isRuntimeConfigReloadMessage(message)) {
       this.schedulePersistedRuntimeConfigReload(message.configRevision, message.forceRestart === true);
     }
@@ -816,6 +826,26 @@ function isLiveTokenRateSnapshotMessage(
     record.protocolVersion === 1 &&
     typeof record.activeRequests === "number" && Number.isFinite(record.activeRequests) &&
     typeof record.tokensPerSecond === "number" && Number.isFinite(record.tokensPerSecond);
+}
+
+function isStreamMetricsMessage(message: unknown): message is CcrStreamMetricsMessage {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+  const record = message as Record<string, unknown>;
+  if (record.type !== ccrStreamMetricsMessageType || record.protocolVersion !== 1 ||
+    typeof record.requestId !== "string" || !record.requestId.trim() || record.requestId.length > 256 ||
+    !record.streamMetrics || typeof record.streamMetrics !== "object" || Array.isArray(record.streamMetrics)) return false;
+  const metrics = record.streamMetrics as Record<string, unknown>;
+  const optionalNumbers = [metrics.activeOutputMs, metrics.maxInterEventGapMs, metrics.p95InterEventGapMs,
+    metrics.responseHeadersMs, metrics.tailMs, metrics.timeToFirstSignalMs, metrics.timeToFirstTextMs,
+    metrics.upstreamTimeToFirstSignalMs];
+  const statuses: RequestStreamMetrics["sampleStatus"][] = ["complete", "partial", "usage_missing",
+    "insufficient_tokens", "unsupported_protocol", "hidden_reasoning", "batched_output"];
+  return typeof metrics.estimatedOutputTokens === "number" && Number.isFinite(metrics.estimatedOutputTokens) &&
+    metrics.estimatedOutputTokens >= 0 && optionalNumbers.every((value) => value === undefined ||
+      (typeof value === "number" && Number.isFinite(value) && value >= 0)) &&
+    typeof metrics.reasoningObserved === "boolean" && typeof metrics.textObserved === "boolean" &&
+    typeof metrics.toolObserved === "boolean" &&
+    statuses.includes(metrics.sampleStatus as RequestStreamMetrics["sampleStatus"]);
 }
 
 function withCoreRuntimeEndpoint(config: AppConfig, host: string, port: number): AppConfig {

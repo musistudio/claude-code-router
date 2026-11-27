@@ -1011,9 +1011,7 @@ export class GatewayRequestPipeline {
       const upstreamBodySource = Readable.fromWeb(upstreamResponse.body as unknown as import("node:stream/web").ReadableStream);
       const upstreamExperienceMeter = createStreamExperienceMeter({
         contentType: contextArchiveSourceContentType,
-        protocol: responseProtocol,
-        publishLiveRate: true,
-        requestId
+        protocol: responseProtocol
       });
       const upstreamBody = upstreamBodySource.pipe(upstreamExperienceMeter.stream);
       const patchedResponseBody = codexApplyPatchBridgeActive
@@ -1096,7 +1094,7 @@ export class GatewayRequestPipeline {
         });
         const clientExperience = clientExperienceMeter.snapshot();
         const upstreamExperience = upstreamExperienceMeter.snapshot();
-        streamMetrics = clientExperience.active || upstreamExperience.active || sampler.read().trimStart().startsWith("event:") || sampler.read().trimStart().startsWith("data:")
+        streamMetrics = clientExperience.active || upstreamExperience.active
           ? combineStreamExperienceMetrics({
               client: clientExperience,
               requestStartedAtMs: requestStartedAtMonoMs,
