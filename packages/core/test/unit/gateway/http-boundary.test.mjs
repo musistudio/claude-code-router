@@ -106,6 +106,7 @@ test("core gateway auth and upstream response headers stay on their intended bou
     connection: "close",
     "content-encoding": "gzip",
     "content-type": "application/json",
+    "x-ccr-meter-stream": "1",
     "x-request-id": "request-1"
   });
   assert.deepEqual(filteredResponseHeaders(headers), [

@@ -123,9 +123,11 @@ export function withCoreGatewayAuthHeader(headers: Record<string, string>, token
 export function filteredResponseHeaders(headers: Headers): Array<[string, string]> {
   const entries: Array<[string, string]> = [];
   headers.forEach((value, key) => {
-    if (!responseHeaderDenyList.has(key.toLowerCase())) {
-      entries.push([key, value]);
+    const normalized = key.toLowerCase();
+    if (responseHeaderDenyList.has(normalized) || localObservabilityHeaderNames.has(normalized)) {
+      return;
     }
+    entries.push([key, value]);
   });
   return entries;
 }

@@ -678,8 +678,9 @@ function applyLiveTokenRateStreamTransform(
   const requestId = readGatewayRequestId(streamInput) ?? randomUUID();
   const streamStartedAtMs = performance.now();
   const requestStartedAtMs = requestStartedAt.get(requestId) ?? streamStartedAtMs;
+  const upstreamContentType = streamInput.upstreamResponse.headers.get("content-type") ?? undefined;
   const meter = createStreamExperienceMeter({
-    contentType: streamInput.upstreamResponse.headers.get("content-type") ?? undefined,
+    contentType: upstreamContentType || "text/event-stream",
     liveRateTracker: publisher.tracker,
     onLiveRateActivity: (urgent) => publisher.notifyActivity(urgent),
     protocol,
@@ -737,8 +738,16 @@ function applyLiveTokenRateStreamTransform(
   // pipeline (not pipe) forwards an upstream reset to the response body;
   // with pipe the source's 'error' is unhandled and kills the core process.
   const metered = pipeline(source, meter.stream, () => {});
+  const headers = new Headers(streamInput.upstreamResponse.headers);
+  // The core gateway only records a request when the response is labeled
+  // text/event-stream. Codex responses passthrough leaves content-type empty,
+  // so those streams never reached the request log. The meter already treats
+  // this body as SSE; mark it so the core gateway records it too.
+  if (!headers.get("content-type")) {
+    headers.set("x-ccr-meter-stream", "1");
+  }
   return new Response(Readable.toWeb(metered) as ReadableStream<Uint8Array>, {
-    headers: new Headers(streamInput.upstreamResponse.headers),
+    headers,
     status: streamInput.upstreamResponse.status,
     statusText: streamInput.upstreamResponse.statusText
   });
