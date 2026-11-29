@@ -141,7 +141,7 @@ server {
   index pages/home/index.html;
   absolute_redirect off;
 
-  client_max_body_size 8m;
+  client_max_body_size 100m;
 
   # The management token is never put in a response. A token the user supplies
   # in the query string is passed on to the page, which reads it from the URL.
