@@ -6,10 +6,10 @@ export const kunavoProviderPreset: ProviderPreset = {
   defaultModelDisplayNames: {
     "claude-opus-5": "Claude Opus 5",
     "claude-sonnet-5": "Claude Sonnet 5",
-    "gemini-3-7-flash": "Gemini 3.7 Flash",
+    "claude-haiku-4-5": "Claude Haiku 4.5",
     "gpt-5-6-sol": "GPT-5.6 Sol"
   },
-  defaultModels: ["claude-opus-5", "claude-sonnet-5", "gemini-3-7-flash", "gpt-5-6-sol"],
+  defaultModels: ["claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5", "gpt-5-6-sol"],
   endpoints: [
     {
       baseUrl: "https://api.kunavo.com/v1",
