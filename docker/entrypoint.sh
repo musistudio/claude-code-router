@@ -5,6 +5,9 @@ CCR_DATA_DIR="${CCR_DATA_DIR:-/data}"
 CCR_WEB_HOST="${CCR_WEB_HOST:-127.0.0.1}"
 CCR_WEB_PORT="${CCR_WEB_PORT:-3459}"
 CCR_NGINX_PORT="${CCR_NGINX_PORT:-8080}"
+# Codex sends the whole conversation on every request; long sessions pass 8 MB.
+# Match the core gateway body limit so nginx is not the tighter cap.
+CCR_NGINX_MAX_BODY_SIZE="${CCR_NGINX_MAX_BODY_SIZE:-256m}"
 CCR_GATEWAY_HOST="${CCR_GATEWAY_HOST:-127.0.0.1}"
 CCR_GATEWAY_PORT="${CCR_GATEWAY_PORT:-3456}"
 CCR_PUBLIC_HOST="${CCR_PUBLIC_HOST:-127.0.0.1}"
@@ -141,7 +144,7 @@ server {
   index pages/home/index.html;
   absolute_redirect off;
 
-  client_max_body_size 8m;
+  client_max_body_size ${CCR_NGINX_MAX_BODY_SIZE};
 
   # The management token is never put in a response. A token the user supplies
   # in the query string is passed on to the page, which reads it from the URL.
