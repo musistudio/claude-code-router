@@ -1,0 +1,106 @@
+diff --git a/src/gateway/handler.ts b/src/gateway/handler.ts
+--- a/src/gateway/handler.ts
++++ b/src/gateway/handler.ts
+@@ -7499,15 +7499,23 @@
+     rawStreamCapture,
+   );
+
+-  if (!config.billing.enabled) {
++  // A relayed stream can contain provider usage even when the billing adapter
++  // cannot convert its payload. Keep its trace regardless of billing outcome.
++  if (config.rawTrace.enabled) {
++    const responseModel = isObject(upstreamPayload)
++      ? asString(upstreamPayload.model) || asString(upstreamPayload.modelVersion)
++      : undefined;
+     publishRawTraceCaptureSafe(
+       request,
+       config,
+       targetProvider,
+-      fallbackModel,
++      resolveBillingModel(responseModel, fallbackModel),
+       targetProviderConfig,
+       rawTraceCapture
+     );
++  }
++
++  if (!config.billing.enabled) {
+     return;
+   }
+
+@@ -7589,8 +7597,7 @@
+       billingTrace: config.billing.trace,
+       responseBody: upstreamPayload,
+       responseStatusCode: upstreamResponse.status
+-    }),
+-    rawTraceCapture
++    })
+   );
+ }
+
+diff --git a/src/gateway/routes.test.ts b/src/gateway/routes.test.ts
+--- a/src/gateway/routes.test.ts
++++ b/src/gateway/routes.test.ts
+@@ -4969,5 +4969,63 @@
+       expect(response.body).toContain('event: response.completed');
+     } finally {
+       await app.close();
++    }
++  });
++
++  it('keeps the native Responses stream in raw trace when streaming billing cannot parse it', async () => {
++    const completed = {
++      type: 'response.completed',
++      response: {
++        id: 'resp_trace_usage',
++        object: 'response',
++        status: 'completed',
++        model: 'gpt-5.5',
++        output: [],
++        usage: {
++          input_tokens: 2029,
++          output_tokens: 5,
++          total_tokens: 2034,
++          input_tokens_details: { cached_tokens: 1792 }
++        }
++      }
++    };
++    const upstreamBody = 'event: response.completed\ndata: ' + JSON.stringify(completed) + '\n\ndata: [DONE]\n\n';
++    vi.stubGlobal('fetch', vi.fn(async () => new Response(upstreamBody, {
++      headers: { 'content-type': 'text/plain; charset=utf-8' }
++    })) as typeof fetch);
++
++    const spoolDir = await mkdtemp(join(tmpdir(), 'gateway-raw-trace-billing-failure-'));
++    const config = createConfig([createProviderConfig('openai-main', 'openai_responses', ['gpt-5.5'])]);
++    config.billing.enabled = true;
++    config.rawTrace = {
++      ...config.rawTrace,
++      enabled: true,
++      mode: 'wire_raw',
++      spoolDir,
++      sync: { ...config.rawTrace.sync, enabled: false }
++    };
++    const app = Fastify({ logger: false });
++    try {
++      await initializeRawTraceManager(config.rawTrace);
++      registerGatewayRoutes(app, config, createGatewayRuntime(config));
++      const response = await app.inject({
++        method: 'POST',
++        url: '/v1/responses',
++        headers: { 'content-type': 'application/json', 'x-target-provider': 'openai-main' },
++        payload: { model: 'gpt-5.5', input: 'hello native', stream: true }
++      });
++
++      expect(response.statusCode).toBe(200);
++      expect(response.headers['content-type']).toContain('text/event-stream');
++      expect(response.body).toBe(upstreamBody);
++      const { bundleDir, manifest } = await waitForRawTraceManifest(spoolDir);
++      await closeRawTraceManager();
++      expect(await readdir(spoolDir)).toHaveLength(1);
++      expect(manifest.parts.map((part) => part.partType)).toContain('upstream_response');
++      expect(await readFile(join(bundleDir, 'upstream_response.json'), 'utf8')).toBe(upstreamBody);
++    } finally {
++      await closeRawTraceManager();
++      await app.close();
++      await rm(spoolDir, { recursive: true, force: true });
+     }
+   });

@@ -11,10 +11,10 @@ SSE lines, and a 64 MiB heap regression. Cancellation and already delivered
 terminal events do not get an additional terminal error. Exception text and
 provider URLs are never copied into the generated error.
 
-The release action applies this patch to its isolated gateway checkout before
+The release action applies these patches to its isolated gateway checkout before
 typechecking, running the upstream regressions, and packing the dependency. For
-a local source build, apply both patches in the order used by the release action to an isolated checkout of that revision, build
-the gateway, and set `CCR_GATEWAY_SOURCE_DIR` (or
+a local source build, apply the patches to an isolated checkout of that revision
+in release order, build the gateway, and set `CCR_GATEWAY_SOURCE_DIR` (or
 `CCR_DOCKER_GATEWAY_SOURCE_DIR` for Docker) to that checkout. Set
 `CCR_TEST_GATEWAY_ENTRY` to its `dist/index.js` when running CCR's wire tests.
 The registry package alone does not contain this unreleased fix. Remove the
@@ -29,6 +29,12 @@ Virtual profiles with internal gateway tools reject safeguards requests before
 an upstream call or tool execution: their tool execution owner differs from the
 client-owned execution expected by the native protocol. Ordinary native models
 and virtual profiles without internal tools support the transparent path.
+
+`ai-gateway-stream-trace-before-billing.patch` keeps streamed responses in raw
+trace even when the billing adapter cannot convert the payload. CCR can then
+read Token and cache usage from the captured provider response. The regression
+covers a native Responses SSE stream relayed successfully despite a billing
+parse failure.
 
 The upstream code is MIT licensed:
 
