@@ -701,6 +701,7 @@ export class RequestLogStore {
         requestBodyText: requestBody.encoding === "utf8" ? requestBody.text : undefined,
         requestHeaders,
         responseBodyContentType: responseBody.contentType,
+        responseBodyText: responseBody.encoding === "utf8" ? responseBody.text : undefined,
         responseHeaders,
         url: input.url
       });
@@ -1039,6 +1040,7 @@ export class RequestLogStore {
       input.requestBodyText !== undefined ||
       input.requestHeaders !== undefined ||
       input.responseBodyContentType !== undefined ||
+      input.responseBodyText !== undefined ||
       input.responseHeaders !== undefined;
     if (hasStreamSignal) {
       pushValue("is_stream", inferRequestLogIsStream({
@@ -1046,6 +1048,7 @@ export class RequestLogStore {
         requestBodyText: input.requestBodyText,
         requestHeaders: mergedRequestHeaders,
         responseBodyContentType: input.responseBodyContentType,
+        responseBodyText: input.responseBodyText,
         responseHeaders,
         responseWasStream: input.isStream,
         url
@@ -4845,6 +4848,7 @@ type RequestLogStreamInferenceInput = {
   requestBodyText?: string;
   requestHeaders?: Record<string, string | string[]>;
   responseBodyContentType?: string;
+  responseBodyText?: string;
   responseHeaders?: Record<string, string | string[]>;
   responseWasStream?: boolean;
   url?: string;
@@ -4858,6 +4862,7 @@ function inferRequestLogIsStream(input: RequestLogStreamInferenceInput): boolean
     contentTypeLooksStreaming(input.responseBodyContentType) ||
     contentTypeLooksStreaming(headerValue(input.responseHeaders ?? {}, "content-type")) ||
     contentTypeLooksStreaming(headerValue(input.requestHeaders ?? {}, "accept")) ||
+    responseBodyLooksStreaming(input.responseBodyContentType, input.responseBodyText) ||
     requestBodyHasStreamFlag(input.requestBodyText)
   );
 }
@@ -4870,6 +4875,14 @@ function requestPathLooksStreaming(value: string | undefined): boolean {
 function contentTypeLooksStreaming(value: string | undefined): boolean {
   const normalized = value?.toLowerCase() ?? "";
   return normalized.includes("text/event-stream") || normalized.includes("application/x-ndjson");
+}
+
+function responseBodyLooksStreaming(contentType: string | undefined, text: string | undefined): boolean {
+  if (contentTypeLooksStreaming(contentType)) {
+    return true;
+  }
+  const sample = text?.slice(0, 512).trimStart() ?? "";
+  return sample.startsWith("event:") || sample.startsWith("data:");
 }
 
 function requestBodyHasStreamFlag(text: string | undefined): boolean {
@@ -5211,9 +5224,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     outputTokens,
     reasoningTokens
   );
-  const outputTokensPerSecond = streamMetrics?.activeOutputMs && streamMetrics.activeOutputMs > 0 && outputTokens >= 2
-    ? Math.round(((outputTokens - 1) * 1_000 / streamMetrics.activeOutputMs) * 10) / 10
-    : undefined;
+  const outputTokensPerSecond = outputTokenRate(streamMetrics, outputTokens, normalizeCount(row.duration_ms));
   const requestBody = bodyFromRow(row, "request") ?? emptyBody();
   const responseBody = bodyFromRow(row, "response");
   const requestHeaders = parseHeaderJson(row.request_headers);
@@ -5223,6 +5234,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     requestBodyText: requestBody.encoding === "utf8" ? requestBody.text : undefined,
     requestHeaders,
     responseBodyContentType: responseBody?.contentType,
+    responseBodyText: responseBody?.encoding === "utf8" ? responseBody.text : undefined,
     responseHeaders,
     url: String(row.url ?? "")
   });
@@ -5276,6 +5288,29 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
       : {}),
     url: String(row.url ?? "")
   };
+}
+
+// A single upstream chunk makes the gap between the first and last event a few
+// milliseconds, which turns a normal reply into a six-figure token rate. Rate
+// is tokens over the time the caller actually waited for them: headers to the
+// last event when events are spread out, otherwise the whole request.
+function outputTokenRate(
+  metrics: RequestStreamMetrics | undefined,
+  outputTokens: number,
+  durationMs: number
+): number | undefined {
+  if (!metrics || metrics.sampleStatus === "partial" || outputTokens < 2) {
+    return undefined;
+  }
+  const activeOutputMs = metrics.activeOutputMs ?? 0;
+  const responseHeadersMs = metrics.responseHeadersMs ?? 0;
+  const elapsedMs = activeOutputMs >= 1_000
+    ? responseHeadersMs + activeOutputMs
+    : durationMs;
+  if (elapsedMs < 1_000) {
+    return undefined;
+  }
+  return Math.round((outputTokens * 1_000 / elapsedMs) * 10) / 10;
 }
 
 function resolveStoredStreamMetrics(

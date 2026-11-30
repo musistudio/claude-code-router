@@ -676,8 +676,11 @@ function applyLiveTokenRateStreamTransform(
     normalizeProviderProtocol(streamInput.targetProviderConfig?.provider) ??
     normalizeProviderProtocol(streamInput.targetProvider);
   const requestId = readGatewayRequestId(streamInput) ?? randomUUID();
+  // The core gateway assigns its own request id. The outer log row is keyed by
+  // the id the wrapper sent in, so metrics have to travel under that id.
+  const logRequestId = readHeader(streamInput.request?.headers, "x-client-request-id") ?? requestId;
   const streamStartedAtMs = performance.now();
-  const requestStartedAtMs = requestStartedAt.get(requestId) ?? streamStartedAtMs;
+  const requestStartedAtMs = requestStartedAt.get(requestId) ?? requestStartedAt.get(logRequestId) ?? streamStartedAtMs;
   const upstreamContentType = streamInput.upstreamResponse.headers.get("content-type") ?? undefined;
   const meter = createStreamExperienceMeter({
     contentType: upstreamContentType || "text/event-stream",
@@ -692,6 +695,7 @@ function applyLiveTokenRateStreamTransform(
     if (metricsPublished) return;
     metricsPublished = true;
     requestStartedAt.delete(requestId);
+    requestStartedAt.delete(logRequestId);
     if (!collectStreamMetrics) return;
     const snapshot = meter.snapshot();
     if (!snapshot.active) return;
@@ -725,7 +729,7 @@ function applyLiveTokenRateStreamTransform(
         : {})
     };
     try {
-      process.send?.({ protocolVersion: 1, requestId, streamMetrics, type: ccrStreamMetricsMessageType });
+      process.send?.({ protocolVersion: 1, requestId: logRequestId, streamMetrics, type: ccrStreamMetricsMessageType });
     } catch {
       // Metrics are best-effort and must never affect response delivery.
     }

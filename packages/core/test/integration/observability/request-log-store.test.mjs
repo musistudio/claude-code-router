@@ -363,7 +363,7 @@ test("RequestLogStore persists stream experience metrics and derives authoritati
 
     const entry = (await store.list({ pageSize: 25 })).items[0];
     assert.equal(entry.outputTokens, 21);
-    assert.equal(entry.outputTokensPerSecond, 40);
+    assert.equal(entry.outputTokensPerSecond, 35);
     assert.equal(entry.timeToFirstSignalMs, 150);
     assert.equal(entry.timeToFirstTextMs, 170);
     assert.equal(entry.maxInterEventGapMs, 180);
@@ -420,7 +420,7 @@ test("RequestLogStore applies measured stream metrics received after the request
 
     const entry = (await store.list({ pageSize: 25 })).items[0];
     assert.equal(entry.isStream, true);
-    assert.equal(entry.outputTokensPerSecond, 40);
+    assert.equal(entry.outputTokensPerSecond, 35);
     assert.equal(entry.timeToFirstSignalMs, 140);
     assert.equal(entry.timeToFirstTextMs, 170);
     assert.equal(entry.upstreamTimeToFirstSignalMs, 70);
@@ -484,7 +484,7 @@ test("RequestLogStore applies measured stream metrics received before a standalo
     assert.equal(entry.isStream, true);
     assert.equal(entry.timeToFirstSignalMs, 120);
     assert.equal(entry.timeToFirstTextMs, 150);
-    assert.equal(entry.outputTokensPerSecond, 25);
+    assert.equal(entry.outputTokensPerSecond, undefined);
   } finally {
     await store?.close();
     rmSync(dir, { force: true, recursive: true });
