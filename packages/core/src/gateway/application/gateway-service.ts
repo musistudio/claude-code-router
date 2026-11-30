@@ -618,8 +618,9 @@ class GatewayService {
       return;
     }
     if (isStreamMetricsMessage(message)) {
+      const singleRuntime = Boolean(this.config && shouldUseSingleGatewayRuntime(this.config));
       enqueueGatewayRequestLogFromRawTrace({
-        requestId: message.requestId,
+        requestId: singleRuntime ? message.requestId : message.clientRequestId ?? message.requestId,
         streamMetrics: message.streamMetrics
       });
       return;
@@ -833,6 +834,8 @@ function isStreamMetricsMessage(message: unknown): message is CcrStreamMetricsMe
   const record = message as Record<string, unknown>;
   if (record.type !== ccrStreamMetricsMessageType || record.protocolVersion !== 1 ||
     typeof record.requestId !== "string" || !record.requestId.trim() || record.requestId.length > 256 ||
+    (record.clientRequestId !== undefined && (typeof record.clientRequestId !== "string" ||
+      !record.clientRequestId.trim() || record.clientRequestId.length > 256)) ||
     !record.streamMetrics || typeof record.streamMetrics !== "object" || Array.isArray(record.streamMetrics)) return false;
   const metrics = record.streamMetrics as Record<string, unknown>;
   const optionalNumbers = [metrics.activeOutputMs, metrics.maxInterEventGapMs, metrics.p95InterEventGapMs,

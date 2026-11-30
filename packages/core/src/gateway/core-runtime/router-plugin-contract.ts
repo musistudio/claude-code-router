@@ -32,6 +32,7 @@ export type CcrLiveTokenRateSnapshotMessage = {
 };
 
 export type CcrStreamMetricsMessage = {
+  clientRequestId?: string;
   protocolVersion: 1;
   requestId: string;
   streamMetrics: RequestStreamMetrics;

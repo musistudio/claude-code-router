@@ -676,11 +676,15 @@ function applyLiveTokenRateStreamTransform(
     normalizeProviderProtocol(streamInput.targetProviderConfig?.provider) ??
     normalizeProviderProtocol(streamInput.targetProvider);
   const requestId = readGatewayRequestId(streamInput) ?? randomUUID();
-  // The core gateway assigns its own request id. The outer log row is keyed by
-  // the id the wrapper sent in, so metrics have to travel under that id.
-  const logRequestId = readHeader(streamInput.request?.headers, "x-client-request-id") ?? requestId;
+  // The core gateway assigns its own request id. A split runtime keys the log
+  // row by the id the outer wrapper sent in; a single runtime keys it by the
+  // core id, because clients such as Codex reuse x-client-request-id for every
+  // request in a thread. Send both and let the gateway pick.
+  const clientRequestId = readHeader(streamInput.request?.headers, "x-client-request-id");
   const streamStartedAtMs = performance.now();
-  const requestStartedAtMs = requestStartedAt.get(requestId) ?? requestStartedAt.get(logRequestId) ?? streamStartedAtMs;
+  const requestStartedAtMs = requestStartedAt.get(requestId) ??
+    (clientRequestId ? requestStartedAt.get(clientRequestId) : undefined) ??
+    streamStartedAtMs;
   const upstreamContentType = streamInput.upstreamResponse.headers.get("content-type") ?? undefined;
   const meter = createStreamExperienceMeter({
     contentType: upstreamContentType || "text/event-stream",
@@ -695,7 +699,7 @@ function applyLiveTokenRateStreamTransform(
     if (metricsPublished) return;
     metricsPublished = true;
     requestStartedAt.delete(requestId);
-    requestStartedAt.delete(logRequestId);
+    if (clientRequestId) requestStartedAt.delete(clientRequestId);
     if (!collectStreamMetrics) return;
     const snapshot = meter.snapshot();
     if (!snapshot.active) return;
@@ -729,7 +733,13 @@ function applyLiveTokenRateStreamTransform(
         : {})
     };
     try {
-      process.send?.({ protocolVersion: 1, requestId: logRequestId, streamMetrics, type: ccrStreamMetricsMessageType });
+      process.send?.({
+        ...(clientRequestId && clientRequestId !== requestId ? { clientRequestId } : {}),
+        protocolVersion: 1,
+        requestId,
+        streamMetrics,
+        type: ccrStreamMetricsMessageType
+      });
     } catch {
       // Metrics are best-effort and must never affect response delivery.
     }
@@ -742,16 +752,8 @@ function applyLiveTokenRateStreamTransform(
   // pipeline (not pipe) forwards an upstream reset to the response body;
   // with pipe the source's 'error' is unhandled and kills the core process.
   const metered = pipeline(source, meter.stream, () => {});
-  const headers = new Headers(streamInput.upstreamResponse.headers);
-  // The core gateway only records a request when the response is labeled
-  // text/event-stream. Codex responses passthrough leaves content-type empty,
-  // so those streams never reached the request log. The meter already treats
-  // this body as SSE; mark it so the core gateway records it too.
-  if (!headers.get("content-type")) {
-    headers.set("x-ccr-meter-stream", "1");
-  }
   return new Response(Readable.toWeb(metered) as ReadableStream<Uint8Array>, {
-    headers,
+    headers: new Headers(streamInput.upstreamResponse.headers),
     status: streamInput.upstreamResponse.status,
     statusText: streamInput.upstreamResponse.statusText
   });

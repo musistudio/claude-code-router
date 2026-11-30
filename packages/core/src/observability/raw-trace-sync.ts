@@ -389,7 +389,10 @@ export class RawTraceSynchronizer {
       if (stored.inspectionError) {
         throw new Error(stored.inspectionError);
       }
-      const bundle = await readRawTraceRequestLogBundle(stored.manifest, this.spoolDirectory());
+      const standaloneRequestLog = this.dependencies.allowStandaloneRequestLogs?.() === true;
+      const bundle = await readRawTraceRequestLogBundle(stored.manifest, this.spoolDirectory(), {
+        keyByBundle: standaloneRequestLog
+      });
       if (!bundle) {
         await this.deadLetterStoredBundle(stored, "invalid_manifest");
         this.retryStates.delete(stored.bundleId);
@@ -401,7 +404,6 @@ export class RawTraceSynchronizer {
         this.retryStates.delete(stored.bundleId);
         return true;
       }
-      const standaloneRequestLog = this.dependencies.allowStandaloneRequestLogs?.() === true;
       const policy = applyRawTraceRequestLogPolicy(config, {
         ...bundle.update,
         ...(standaloneRequestLog ? { allowStandaloneRecord: true } : {})
@@ -1615,12 +1617,19 @@ function rawTraceDisabledFromEnv(): boolean {
 }
 
 
+// turnKey is the client's x-client-request-id. A split runtime overwrites it
+// with the outer request id, so it joins the bundle to the outer log row. In a
+// single runtime it is whatever the client sent, and Codex sends its thread id
+// on every request; keying by it collapses a whole thread into one row.
 export async function readRawTraceRequestLogBundle(
   manifest: Record<string, unknown>,
-  spoolDirectory = RAW_TRACE_SPOOL_DIR
+  spoolDirectory = RAW_TRACE_SPOOL_DIR,
+  options: { keyByBundle?: boolean } = {}
 ): Promise<RawTraceRequestLogBundle | undefined> {
-  const requestId = stringValue(manifest.turnKey) || stringValue(manifest.requestId);
   const bundleId = stringValue(manifest.requestId);
+  const requestId = options.keyByBundle
+    ? bundleId || stringValue(manifest.turnKey)
+    : stringValue(manifest.turnKey) || bundleId;
   const parts = Array.isArray(manifest.parts)
     ? manifest.parts.filter((part): part is Record<string, unknown> => isRecord(part))
     : [];

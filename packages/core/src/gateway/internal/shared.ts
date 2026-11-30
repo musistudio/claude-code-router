@@ -280,8 +280,7 @@ export const localObservabilityHeaderNames = new Set([
   "x-ccr-cursor-openai-compat",
   "x-ccr-logical-provider",
   "x-ccr-provider-credential-chain",
-  "x-ccr-provider-credential-saturated",
-  "x-ccr-meter-stream"
+  "x-ccr-provider-credential-saturated"
 ]);
 
 export const proxyHeaderDenyList = new Set(["connection", coreGatewayAuthHeader, "host", "upgrade"]);
