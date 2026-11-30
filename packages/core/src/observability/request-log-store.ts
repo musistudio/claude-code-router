@@ -5290,27 +5290,24 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
   };
 }
 
-// A single upstream chunk makes the gap between the first and last event a few
-// milliseconds, which turns a normal reply into a six-figure token rate. Rate
-// is tokens over the time the caller actually waited for them: headers to the
-// last event when events are spread out, otherwise the whole request.
+// Token rate is output tokens over the time tokens were actually arriving.
+// Waiting for the first token is reported separately and must not dilute the
+// rate. A window of only a few milliseconds means the upstream delivered the
+// whole reply in one chunk; dividing by that gap produces a six-figure rate
+// that is not a generation speed, so those samples stay unlabeled.
 function outputTokenRate(
   metrics: RequestStreamMetrics | undefined,
   outputTokens: number,
-  durationMs: number
+  _durationMs: number
 ): number | undefined {
   if (!metrics || metrics.sampleStatus === "partial" || outputTokens < 2) {
     return undefined;
   }
   const activeOutputMs = metrics.activeOutputMs ?? 0;
-  const responseHeadersMs = metrics.responseHeadersMs ?? 0;
-  const elapsedMs = activeOutputMs >= 1_000
-    ? responseHeadersMs + activeOutputMs
-    : durationMs;
-  if (elapsedMs < 1_000) {
+  if (activeOutputMs < 250) {
     return undefined;
   }
-  return Math.round((outputTokens * 1_000 / elapsedMs) * 10) / 10;
+  return Math.round((outputTokens * 1_000 / activeOutputMs) * 10) / 10;
 }
 
 function resolveStoredStreamMetrics(
