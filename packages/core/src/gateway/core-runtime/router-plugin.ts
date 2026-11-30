@@ -685,9 +685,10 @@ function applyLiveTokenRateStreamTransform(
   const requestStartedAtMs = requestStartedAt.get(requestId) ??
     (clientRequestId ? requestStartedAt.get(clientRequestId) : undefined) ??
     streamStartedAtMs;
-  const upstreamContentType = streamInput.upstreamResponse.headers.get("content-type") ?? undefined;
   const meter = createStreamExperienceMeter({
-    contentType: upstreamContentType || "text/event-stream",
+    // An unlabeled body (Codex passthrough) is detected as SSE from its text;
+    // forcing SSE here would meter plain JSON replies as broken streams.
+    contentType: streamInput.upstreamResponse.headers.get("content-type") ?? undefined,
     liveRateTracker: publisher.tracker,
     onLiveRateActivity: (urgent) => publisher.notifyActivity(urgent),
     protocol,

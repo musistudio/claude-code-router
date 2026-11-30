@@ -5224,7 +5224,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     outputTokens,
     reasoningTokens
   );
-  const outputTokensPerSecond = outputTokenRate(streamMetrics, outputTokens, normalizeCount(row.duration_ms));
+  const outputTokensPerSecond = outputTokenRate(streamMetrics, outputTokens, reasoningTokens);
   const requestBody = bodyFromRow(row, "request") ?? emptyBody();
   const responseBody = bodyFromRow(row, "response");
   const requestHeaders = parseHeaderJson(row.request_headers);
@@ -5290,24 +5290,53 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
   };
 }
 
-// Token rate is output tokens over the time tokens were actually arriving.
-// Waiting for the first token is reported separately and must not dilute the
-// rate. A window of only a few milliseconds means the upstream delivered the
-// whole reply in one chunk; dividing by that gap produces a six-figure rate
-// that is not a generation speed, so those samples stay unlabeled.
+// Output speed is the time between output tokens while they were streaming,
+// so only tokens that arrived inside the measured output window count.
+// Reasoning that the provider bills but never streams was generated during
+// the first-token wait, not inside the window, so it is left out. The first
+// chunk lands at the start of the window and spans no time, which is why the
+// rate counts one token fewer.
 function outputTokenRate(
   metrics: RequestStreamMetrics | undefined,
   outputTokens: number,
-  _durationMs: number
+  reasoningTokens: number
 ): number | undefined {
-  if (!metrics || metrics.sampleStatus === "partial" || outputTokens < 2) {
+  if (!metrics || metrics.activeOutputMs === undefined ||
+    (metrics.sampleStatus !== "complete" && metrics.sampleStatus !== "hidden_reasoning")) {
     return undefined;
   }
-  const activeOutputMs = metrics.activeOutputMs ?? 0;
-  if (activeOutputMs < 250) {
+  const streamedTokens = streamedOutputTokens(metrics, outputTokens, reasoningTokens);
+  if (streamedTokens === undefined || streamedTokens < 2) {
     return undefined;
   }
-  return Math.round((outputTokens * 1_000 / activeOutputMs) * 10) / 10;
+  return Math.round(((streamedTokens - 1) * 1_000 / metrics.activeOutputMs) * 10) / 10;
+}
+
+// A window shorter than this means the reply arrived in one piece.
+const minMeasurableOutputWindowMs = 250;
+// When one gap takes most of the window, the upstream buffered the reply and
+// released it in a few bursts. Tokens were generated before the first burst,
+// so the window understates generation time and the rate is not meaningful.
+const batchedOutputGapShare = 0.8;
+// The streamed-text estimate is within about 20% of billed tokens when the
+// whole reply is streamed. A much larger bill means content was generated but
+// not streamed, e.g. thinking shown only as a summary.
+const unstreamedOutputRatio = 2;
+
+// Billed output tokens that were actually streamed inside the output window,
+// or undefined when part of the bill was generated without being streamed.
+function streamedOutputTokens(
+  metrics: RequestStreamMetrics,
+  outputTokens: number,
+  reasoningTokens: number
+): number | undefined {
+  const reasoningHidden = reasoningTokens > 0 && !metrics.reasoningObserved;
+  const streamedTokens = reasoningHidden ? outputTokens - reasoningTokens : outputTokens;
+  if (metrics.estimatedOutputTokens > 0 &&
+    streamedTokens > metrics.estimatedOutputTokens * unstreamedOutputRatio) {
+    return undefined;
+  }
+  return streamedTokens;
 }
 
 function resolveStoredStreamMetrics(
@@ -5320,14 +5349,19 @@ function resolveStoredStreamMetrics(
   }
   let sampleStatus = metrics.sampleStatus;
   if (sampleStatus === "complete") {
+    const activeOutputMs = metrics.activeOutputMs ?? 0;
+    const streamedTokens = streamedOutputTokens(metrics, outputTokens, reasoningTokens);
     if (outputTokens === 0) {
       sampleStatus = "usage_missing";
-    } else if (outputTokens < 2) {
-      sampleStatus = "insufficient_tokens";
-    } else if (reasoningTokens > 0 && !metrics.reasoningObserved) {
+    } else if (streamedTokens === undefined) {
       sampleStatus = "hidden_reasoning";
-    } else if (metrics.activeOutputMs === undefined || metrics.activeOutputMs <= 0) {
+    } else if (streamedTokens < 2) {
+      sampleStatus = "insufficient_tokens";
+    } else if (activeOutputMs < minMeasurableOutputWindowMs ||
+      (metrics.maxInterEventGapMs ?? 0) >= activeOutputMs * batchedOutputGapShare) {
       sampleStatus = "batched_output";
+    } else if (streamedTokens !== outputTokens) {
+      sampleStatus = "hidden_reasoning";
     }
   }
   return { ...metrics, sampleStatus };
