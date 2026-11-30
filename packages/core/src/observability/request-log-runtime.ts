@@ -1121,7 +1121,8 @@ function estimateRawTraceBytes(
   rawTraceFiles?: RequestLogRawTraceFiles
 ): number {
   return Buffer.byteLength(input.requestBodyText ?? "") + Buffer.byteLength(input.responseBodyText ?? "") +
-    jsonBytes(input.requestHeaders) + jsonBytes(input.responseHeaders) + jsonBytes(rawTraceFiles) + 512;
+    jsonBytes(input.requestHeaders) + jsonBytes(input.responseHeaders) + jsonBytes(input.streamMetrics) +
+    jsonBytes(rawTraceFiles) + 512;
 }
 
 function rawTraceFileBytes(rawTraceFiles: RequestLogRawTraceFiles | undefined, maxBodyBytes: number): number {

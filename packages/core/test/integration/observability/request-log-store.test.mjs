@@ -374,6 +374,123 @@ test("RequestLogStore persists stream experience metrics and derives authoritati
   }
 });
 
+test("RequestLogStore applies measured stream metrics received after the request record", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-stream-update-test-"));
+  let store;
+  try {
+    store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+    const requestId = "request-log-stream-update-test";
+    await store.record({
+      completedAt: new Date().toISOString(),
+      durationMs: 900,
+      method: "POST",
+      path: "/v1/messages",
+      providerName: "test-provider",
+      requestBody: Buffer.from(JSON.stringify({ messages: [], model: "test-model", stream: true })),
+      requestHeaders: { "content-type": "application/json" },
+      requestId,
+      responseBodyText: [
+        'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}',
+        "",
+        'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":21}}',
+        "",
+        'event: message_stop\ndata: {"type":"message_stop"}',
+        ""
+      ].join("\n"),
+      responseHeaders: { "content-type": "text/event-stream" },
+      startedAt: new Date().toISOString(),
+      statusCode: 200,
+      url: "http://127.0.0.1:3456/v1/messages"
+    });
+
+    assert.equal(await store.updateFromRawTrace({
+      requestId,
+      streamMetrics: {
+        activeOutputMs: 500,
+        estimatedOutputTokens: 19,
+        reasoningObserved: false,
+        sampleStatus: "complete",
+        textObserved: true,
+        timeToFirstSignalMs: 140,
+        timeToFirstTextMs: 170,
+        toolObserved: false,
+        upstreamTimeToFirstSignalMs: 70
+      }
+    }), true);
+
+    const entry = (await store.list({ pageSize: 25 })).items[0];
+    assert.equal(entry.isStream, true);
+    assert.equal(entry.outputTokensPerSecond, 40);
+    assert.equal(entry.timeToFirstSignalMs, 140);
+    assert.equal(entry.timeToFirstTextMs, 170);
+    assert.equal(entry.upstreamTimeToFirstSignalMs, 70);
+    assert.equal(entry.streamSpeedSampleStatus, "complete");
+  } finally {
+    await store?.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("RequestLogStore applies measured stream metrics received before a standalone raw trace", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-stream-pending-test-"));
+  let store;
+  try {
+    store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+    const requestId = "request-log-stream-pending-test";
+    const streamMetrics = {
+      activeOutputMs: 400,
+      estimatedOutputTokens: 9,
+      reasoningObserved: false,
+      sampleStatus: "complete",
+      textObserved: true,
+      timeToFirstSignalMs: 120,
+      timeToFirstTextMs: 150,
+      toolObserved: false
+    };
+    await store.writeBatch([{
+      input: { requestId, streamMetrics },
+      kind: "raw-trace-update",
+      sequence: 1
+    }, {
+      input: {
+        allowStandaloneRecord: true,
+        bundleId: "request-log-stream-pending-bundle",
+        completedAt: new Date().toISOString(),
+        durationMs: 700,
+        isStream: true,
+        method: "POST",
+        model: "test-model",
+        path: "/v1/messages",
+        provider: "test-provider",
+        requestBodyText: JSON.stringify({ messages: [], model: "test-model", stream: true }),
+        requestId,
+        responseBodyContentType: "text/event-stream",
+        responseBodyText: [
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}',
+          "",
+          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":11}}',
+          "",
+          'event: message_stop\ndata: {"type":"message_stop"}',
+          ""
+        ].join("\n"),
+        statusCode: 200,
+        url: "/v1/messages"
+      },
+      kind: "raw-trace-update",
+      sequence: 2
+    }]);
+
+    const entry = (await store.list({ pageSize: 25 })).items[0];
+    assert.equal(entry.isStream, true);
+    assert.equal(entry.timeToFirstSignalMs, 120);
+    assert.equal(entry.timeToFirstTextMs, 150);
+    assert.equal(entry.outputTokensPerSecond, undefined);
+  } finally {
+    await store?.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("RequestLogStore keeps large request bodies in sidecar storage and reads them by chunk", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-sidecar-test-"));
   let store;

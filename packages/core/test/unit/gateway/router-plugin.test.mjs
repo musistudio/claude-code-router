@@ -11,6 +11,7 @@ import {
   ccrLiveTokenRateConfigMessageType,
   ccrLiveTokenRateSnapshotMessageType,
   ccrLiveTokenRateStreamHookKey,
+  ccrStreamMetricsMessageType,
   ccrOpenRouterDiscountFinalizeResponseHookKey,
   ccrRuntimeConfigReloadMessageType,
   ccrRouteReasonHeader,
@@ -230,6 +231,49 @@ test("CCR router core plugin publishes live token rate snapshots from the single
     } else {
       delete process.send;
     }
+  }
+});
+
+test("CCR router core plugin publishes measured stream metrics by request ID", async () => {
+  const originalSend = process.send;
+  const messages = [];
+  process.send = (message) => {
+    messages.push(message);
+    return true;
+  };
+  try {
+    const config = createDefaultAppConfig();
+    config.observability.requestLogs = true;
+    const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
+    const request = { headers: {}, id: "measured-stream-request", method: "POST", url: "/v1/messages" };
+    await plugin.requestHooks[0].beforeAuth({ request });
+    const encoder = new TextEncoder();
+    const upstreamResponse = new Response(new ReadableStream({
+      start(controller) {
+        setTimeout(() => controller.enqueue(encoder.encode(
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"OK"}}\n\n'
+        )), 30);
+        setTimeout(() => controller.close(), 60);
+      }
+    }), { headers: { "content-type": "text/event-stream" }, status: 200 });
+    const streamHook = plugin.streamHooks.find((item) => item.key === ccrLiveTokenRateStreamHookKey);
+    const meteredResponse = await streamHook.transformResponse({
+      request,
+      targetProvider: "anthropic",
+      targetProviderConfig: { provider: "anthropic_messages", type: "anthropic_messages" },
+      upstreamResponse
+    });
+
+    assert.ok(meteredResponse instanceof Response);
+    await meteredResponse.text();
+    const metricsMessage = messages.find((message) => message?.type === ccrStreamMetricsMessageType);
+    assert.equal(metricsMessage?.requestId, request.id);
+    assert.equal(metricsMessage?.streamMetrics.textObserved, true);
+    assert.ok(metricsMessage?.streamMetrics.timeToFirstSignalMs >= 20);
+    assert.ok(metricsMessage?.streamMetrics.timeToFirstTextMs >= 20);
+  } finally {
+    if (originalSend) process.send = originalSend;
+    else delete process.send;
   }
 });
 

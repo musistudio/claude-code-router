@@ -2,7 +2,7 @@ import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-to
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline, Readable } from "node:stream";
-import type { ApiKeyConfig, AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProfileConfig, RouterRule } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProfileConfig, RequestStreamMetrics, RouterRule } from "@ccr/core/contracts/app";
 import {
   claudeCodeWifTokenPath,
   exchangeClaudeCodeWifToken,
@@ -23,6 +23,7 @@ import {
   ccrLiveTokenRateConfigMessageType,
   ccrLiveTokenRateSnapshotMessageType,
   ccrLiveTokenRateStreamHookKey,
+  ccrStreamMetricsMessageType,
   ccrOpenRouterDiscountFinalizeResponseHookKey,
   ccrOpenRouterDiscountFinalizeStreamHookKey,
   ccrOpenRouterDiscountRequestIdHeader,
@@ -216,6 +217,8 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
   });
   const openRouterDiscountContext = openRouterDiscountTransformContext(config);
   const liveTokenRatePublisher = coreGatewayLiveTokenRatePublisherFor(config.trayShowTokenRate);
+  const collectStreamMetrics = Boolean(config.observability.requestLogs || config.observability.agentAnalysis);
+  const streamRequestStartedAt = new Map<string, number>();
   const grokImageRequests = new WeakSet<GatewayPluginHttpRequest>();
 
   return {
@@ -365,6 +368,13 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       beforeAuth: async (requestInput: GatewayRequestHookInput) => {
         const request = requestInput.request;
         const headers = request?.headers;
+        const requestId = collectStreamMetrics ? readGatewayRequestId(requestInput) : undefined;
+        if (requestId) {
+          streamRequestStartedAt.set(requestId, performance.now());
+          if (streamRequestStartedAt.size > 4_096) {
+            streamRequestStartedAt.delete(streamRequestStartedAt.keys().next().value!);
+          }
+        }
         let apiKey: ApiKeyConfig | undefined;
         if (publicGatewayMode) {
           stripUntrustedCcrRouteHeaders(headers);
@@ -530,6 +540,13 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         finalizeOpenRouterDiscountSelection(responseInput);
         return undefined;
       }
+    }, {
+      key: "ccr-stream-metrics-response-cleanup",
+      transformResponse: (responseInput: GatewayResponseHookInput) => {
+        const requestId = readGatewayRequestId(responseInput);
+        if (requestId) streamRequestStartedAt.delete(requestId);
+        return undefined;
+      }
     }],
     streamHooks: [{
       key: ccrCodexBridgeStreamHookKey,
@@ -544,7 +561,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
     }, {
       key: ccrLiveTokenRateStreamHookKey,
       transformResponse: (streamInput: GatewayStreamHookInput) =>
-        applyLiveTokenRateStreamTransform(streamInput, liveTokenRatePublisher)
+        applyLiveTokenRateStreamTransform(streamInput, liveTokenRatePublisher, streamRequestStartedAt, collectStreamMetrics)
     }],
     routeResolvers: [{
       key: ccrRouterRouteResolverKey,
@@ -648,22 +665,88 @@ function coreGatewayLiveTokenRatePublisherFor(enabled: boolean): CoreGatewayLive
 
 function applyLiveTokenRateStreamTransform(
   streamInput: GatewayStreamHookInput,
-  publisher: CoreGatewayLiveTokenRatePublisher
+  publisher: CoreGatewayLiveTokenRatePublisher,
+  requestStartedAt: Map<string, number>,
+  collectStreamMetrics: boolean
 ): Response | undefined {
-  if (!publisher.isEnabled() || !streamInput.upstreamResponse.body) {
+  if (!streamInput.upstreamResponse.body || (!publisher.isEnabled() && !collectStreamMetrics)) {
     return undefined;
   }
   const protocol = normalizeProviderProtocol(streamInput.targetProviderConfig?.type) ??
     normalizeProviderProtocol(streamInput.targetProviderConfig?.provider) ??
     normalizeProviderProtocol(streamInput.targetProvider);
+  const requestId = readGatewayRequestId(streamInput) ?? randomUUID();
+  // The core gateway assigns its own request id. A split runtime keys the log
+  // row by the id the outer wrapper sent in; a single runtime keys it by the
+  // core id, because clients such as Codex reuse x-client-request-id for every
+  // request in a thread. Send both and let the gateway pick.
+  const clientRequestId = readHeader(streamInput.request?.headers, "x-client-request-id");
+  const streamStartedAtMs = performance.now();
+  const requestStartedAtMs = requestStartedAt.get(requestId) ??
+    (clientRequestId ? requestStartedAt.get(clientRequestId) : undefined) ??
+    streamStartedAtMs;
   const meter = createStreamExperienceMeter({
+    // An unlabeled body (Codex passthrough) is detected as SSE from its text;
+    // forcing SSE here would meter plain JSON replies as broken streams.
     contentType: streamInput.upstreamResponse.headers.get("content-type") ?? undefined,
     liveRateTracker: publisher.tracker,
     onLiveRateActivity: (urgent) => publisher.notifyActivity(urgent),
     protocol,
-    publishLiveRate: true,
-    requestId: readGatewayRequestId(streamInput) ?? randomUUID()
+    publishLiveRate: publisher.isEnabled(),
+    requestId
   });
+  let metricsPublished = false;
+  const publishMetrics = (complete: boolean) => {
+    if (metricsPublished) return;
+    metricsPublished = true;
+    requestStartedAt.delete(requestId);
+    if (clientRequestId) requestStartedAt.delete(clientRequestId);
+    if (!collectStreamMetrics) return;
+    const snapshot = meter.snapshot();
+    if (!snapshot.active) return;
+    const streamMetrics: RequestStreamMetrics = {
+      ...(snapshot.firstSignalAtMs !== undefined && snapshot.lastSignalAtMs !== undefined
+        ? { activeOutputMs: Math.max(0, Math.round(snapshot.lastSignalAtMs - snapshot.firstSignalAtMs)) }
+        : {}),
+      estimatedOutputTokens: snapshot.estimatedOutputTokens,
+      ...(snapshot.maxInterEventGapMs !== undefined
+        ? { maxInterEventGapMs: Math.max(0, Math.round(snapshot.maxInterEventGapMs)) }
+        : {}),
+      ...(snapshot.p95InterEventGapMs !== undefined
+        ? { p95InterEventGapMs: Math.max(0, Math.round(snapshot.p95InterEventGapMs)) }
+        : {}),
+      reasoningObserved: snapshot.reasoningObserved,
+      responseHeadersMs: Math.max(0, Math.round(streamStartedAtMs - requestStartedAtMs)),
+      sampleStatus: complete ? "complete" : "partial",
+      ...(snapshot.streamEndAtMs !== undefined && snapshot.lastSignalAtMs !== undefined
+        ? { tailMs: Math.max(0, Math.round(snapshot.streamEndAtMs - snapshot.lastSignalAtMs)) }
+        : {}),
+      textObserved: snapshot.textObserved,
+      ...(snapshot.firstSignalAtMs !== undefined
+        ? { timeToFirstSignalMs: Math.max(0, Math.round(snapshot.firstSignalAtMs - requestStartedAtMs)) }
+        : {}),
+      ...(snapshot.firstTextAtMs !== undefined
+        ? { timeToFirstTextMs: Math.max(0, Math.round(snapshot.firstTextAtMs - requestStartedAtMs)) }
+        : {}),
+      toolObserved: snapshot.toolObserved,
+      ...(snapshot.firstSignalAtMs !== undefined
+        ? { upstreamTimeToFirstSignalMs: Math.max(0, Math.round(snapshot.firstSignalAtMs - streamStartedAtMs)) }
+        : {})
+    };
+    try {
+      process.send?.({
+        ...(clientRequestId && clientRequestId !== requestId ? { clientRequestId } : {}),
+        protocolVersion: 1,
+        requestId,
+        streamMetrics,
+        type: ccrStreamMetricsMessageType
+      });
+    } catch {
+      // Metrics are best-effort and must never affect response delivery.
+    }
+  };
+  meter.stream.once("finish", () => publishMetrics(true));
+  meter.stream.once("close", () => publishMetrics(false));
   const source = Readable.fromWeb(
     streamInput.upstreamResponse.body as unknown as Parameters<typeof Readable.fromWeb>[0]
   );

@@ -155,18 +155,22 @@ export function createStreamExperienceMeter(input: {
 }): StreamExperienceMeter {
   const parser = new StreamExperienceParser(input.contentType, input.protocol, input.now ?? monotonicNowMs);
   const requestId = input.requestId;
-  const publishLiveRate = Boolean(input.publishLiveRate && requestId && parser.active);
+  const publishLiveRate = Boolean(input.publishLiveRate && requestId);
   const rateTracker = input.liveRateTracker ?? liveTokenRateTracker;
   const publishesGlobalRate = rateTracker === liveTokenRateTracker;
   let finished = false;
+  let liveRateStarted = false;
 
-  if (publishLiveRate && requestId) {
+  const startLiveRate = () => {
+    if (!publishLiveRate || !requestId || liveRateStarted) return;
+    liveRateStarted = true;
     rateTracker.start(requestId);
     if (publishesGlobalRate) {
       emitLiveRateChanged();
     }
     input.onLiveRateActivity?.(true);
-  }
+  };
+  if (parser.active) startLiveRate();
 
   const finish = () => {
     if (finished) {
@@ -174,7 +178,7 @@ export function createStreamExperienceMeter(input: {
     }
     finished = true;
     parser.finish();
-    if (publishLiveRate && requestId) {
+    if (liveRateStarted && requestId) {
       rateTracker.finish(requestId);
       if (publishesGlobalRate) {
         emitLiveRateChanged();
@@ -189,7 +193,8 @@ export function createStreamExperienceMeter(input: {
       try {
         input.onChunk?.(buffer);
         const estimatedTokens = parser.append(buffer);
-        if (publishLiveRate && requestId && estimatedTokens > 0) {
+        if (parser.active) startLiveRate();
+        if (liveRateStarted && requestId && estimatedTokens > 0) {
           rateTracker.record(requestId, estimatedTokens);
           input.onLiveRateActivity?.(false);
         }
@@ -259,7 +264,7 @@ export function combineStreamExperienceMetrics(input: {
 }
 
 class StreamExperienceParser {
-  readonly active: boolean;
+  private activeState: boolean;
   private currentEvent = "";
   private dataLines: string[] = [];
   private readonly decoder = new StringDecoder("utf8");
@@ -271,7 +276,7 @@ class StreamExperienceParser {
   private maxInterEventGapMs?: number;
   private pendingLine = "";
   private reasoningObserved = false;
-  private readonly sse: boolean;
+  private sse: boolean;
   private streamEndAtMs?: number;
   private textObserved = false;
   private readonly tokenEstimator = new StreamingTokenEstimator();
@@ -284,24 +289,40 @@ class StreamExperienceParser {
   ) {
     const normalizedContentType = contentType?.toLowerCase() ?? "";
     this.sse = normalizedContentType.includes("text/event-stream");
-    this.active = this.sse ||
+    this.activeState = this.sse ||
       normalizedContentType.includes("application/x-ndjson") ||
       normalizedContentType.includes("application/json-seq");
   }
 
+  get active(): boolean {
+    return this.activeState;
+  }
+
+  private activateFromText(text: string): void {
+    if (this.activeState || !looksLikeStreamingText(text)) {
+      return;
+    }
+    this.activeState = true;
+    this.sse = true;
+  }
+
   append(chunk: Buffer): number {
-    if (!this.active) {
+    const text = this.decoder.write(chunk);
+    this.activateFromText(text);
+    if (!this.activeState) {
       return 0;
     }
-    return this.processText(this.decoder.write(chunk));
+    return this.processText(text);
   }
 
   finish(): void {
     if (this.streamEndAtMs !== undefined) {
       return;
     }
+    const trailing = this.decoder.end();
+    this.activateFromText(trailing);
     if (this.active) {
-      this.processText(this.decoder.end());
+      this.processText(trailing);
       if (this.pendingLine) {
         this.processLine(this.pendingLine.endsWith("\r") ? this.pendingLine.slice(0, -1) : this.pendingLine);
         this.pendingLine = "";
@@ -553,6 +574,10 @@ function percentile(values: number[], quantile: number): number {
   const sorted = [...values].sort((left, right) => left - right);
   const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * quantile) - 1));
   return sorted[index] ?? 0;
+}
+
+function looksLikeStreamingText(value: string): boolean {
+  return /(^|\n)\s*(event:|data:)/.test(value);
 }
 
 function roundedDuration(value: number): number {

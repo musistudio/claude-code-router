@@ -183,6 +183,7 @@ export type RequestLogRawTraceUpdateInput = {
   responseHeaders?: HeaderRecord;
   startedAt?: string;
   statusCode?: number;
+  streamMetrics?: RequestStreamMetrics;
   url?: string;
 };
 
@@ -501,8 +502,13 @@ export class RequestLogStore {
         }
         if (command.input.allowStandaloneRecord && !hasRequestLogWithRequestId(database, command.input.requestId.trim())) {
           await this.record(standaloneRecordInputFromRawTrace(command.input, command.rawTraceFiles));
+          const requestId = command.input.requestId.trim();
+          const pending = this.takePendingRawTraceUpdate(database, requestId);
+          if (pending) {
+            await this.updateFromRawTrace(pending);
+          }
           if (bundleId) {
-            rememberProcessedRawTraceBundle(database, bundleId, command.input.requestId.trim());
+            rememberProcessedRawTraceBundle(database, bundleId, requestId);
           }
           continue;
         }
@@ -695,6 +701,7 @@ export class RequestLogStore {
         requestBodyText: requestBody.encoding === "utf8" ? requestBody.text : undefined,
         requestHeaders,
         responseBodyContentType: responseBody.contentType,
+        responseBodyText: responseBody.encoding === "utf8" ? responseBody.text : undefined,
         responseHeaders,
         url: input.url
       });
@@ -1033,6 +1040,7 @@ export class RequestLogStore {
       input.requestBodyText !== undefined ||
       input.requestHeaders !== undefined ||
       input.responseBodyContentType !== undefined ||
+      input.responseBodyText !== undefined ||
       input.responseHeaders !== undefined;
     if (hasStreamSignal) {
       pushValue("is_stream", inferRequestLogIsStream({
@@ -1040,10 +1048,18 @@ export class RequestLogStore {
         requestBodyText: input.requestBodyText,
         requestHeaders: mergedRequestHeaders,
         responseBodyContentType: input.responseBodyContentType,
+        responseBodyText: input.responseBodyText,
         responseHeaders,
         responseWasStream: input.isStream,
         url
       }) ? 1 : 0);
+    }
+    if (input.streamMetrics !== undefined) {
+      const streamMetrics = parseStoredStreamMetrics(JSON.stringify(input.streamMetrics));
+      if (streamMetrics) {
+        pushValue("is_stream", 1);
+        pushValue("stream_metrics_json", JSON.stringify(streamMetrics));
+      }
     }
     const ownsBodyTransaction = !database.inTransaction;
     if (ownsBodyTransaction) database.exec("BEGIN IMMEDIATE");
@@ -4832,6 +4848,7 @@ type RequestLogStreamInferenceInput = {
   requestBodyText?: string;
   requestHeaders?: Record<string, string | string[]>;
   responseBodyContentType?: string;
+  responseBodyText?: string;
   responseHeaders?: Record<string, string | string[]>;
   responseWasStream?: boolean;
   url?: string;
@@ -4845,6 +4862,7 @@ function inferRequestLogIsStream(input: RequestLogStreamInferenceInput): boolean
     contentTypeLooksStreaming(input.responseBodyContentType) ||
     contentTypeLooksStreaming(headerValue(input.responseHeaders ?? {}, "content-type")) ||
     contentTypeLooksStreaming(headerValue(input.requestHeaders ?? {}, "accept")) ||
+    responseBodyLooksStreaming(input.responseBodyContentType, input.responseBodyText) ||
     requestBodyHasStreamFlag(input.requestBodyText)
   );
 }
@@ -4857,6 +4875,14 @@ function requestPathLooksStreaming(value: string | undefined): boolean {
 function contentTypeLooksStreaming(value: string | undefined): boolean {
   const normalized = value?.toLowerCase() ?? "";
   return normalized.includes("text/event-stream") || normalized.includes("application/x-ndjson");
+}
+
+function responseBodyLooksStreaming(contentType: string | undefined, text: string | undefined): boolean {
+  if (contentTypeLooksStreaming(contentType)) {
+    return true;
+  }
+  const sample = text?.slice(0, 512).trimStart() ?? "";
+  return sample.startsWith("event:") || sample.startsWith("data:");
 }
 
 function requestBodyHasStreamFlag(text: string | undefined): boolean {
@@ -5192,11 +5218,13 @@ function readRequestLogById(database: SqlDatabase, id: number): StoredRequestLog
 function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry {
   const costUsd = asFloat(row.cost_usd);
   const outputTokens = normalizeCount(row.output_tokens);
-  const streamMetrics = parseStoredStreamMetrics(row.stream_metrics_json);
-  const outputTokensPerSecond = streamMetrics?.sampleStatus === "complete" &&
-    streamMetrics.activeOutputMs !== undefined && streamMetrics.activeOutputMs > 0 && outputTokens >= 2
-    ? Math.round(((outputTokens - 1) * 1_000 / streamMetrics.activeOutputMs) * 10) / 10
-    : undefined;
+  const reasoningTokens = normalizeCount(row.reasoning_tokens);
+  const streamMetrics = resolveStoredStreamMetrics(
+    parseStoredStreamMetrics(row.stream_metrics_json),
+    outputTokens,
+    reasoningTokens
+  );
+  const outputTokensPerSecond = outputTokenRate(streamMetrics, outputTokens, reasoningTokens);
   const requestBody = bodyFromRow(row, "request") ?? emptyBody();
   const responseBody = bodyFromRow(row, "response");
   const requestHeaders = parseHeaderJson(row.request_headers);
@@ -5206,6 +5234,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     requestBodyText: requestBody.encoding === "utf8" ? requestBody.text : undefined,
     requestHeaders,
     responseBodyContentType: responseBody?.contentType,
+    responseBodyText: responseBody?.encoding === "utf8" ? responseBody.text : undefined,
     responseHeaders,
     url: String(row.url ?? "")
   });
@@ -5234,7 +5263,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     path: normalizeLabel(String(row.path ?? ""), "/"),
     ...(streamMetrics?.p95InterEventGapMs !== undefined ? { p95InterEventGapMs: streamMetrics.p95InterEventGapMs } : {}),
     provider: normalizeLabel(String(row.provider ?? ""), "unknown"),
-    reasoningTokens: normalizeCount(row.reasoning_tokens),
+    reasoningTokens,
     ...(streamMetrics?.responseHeadersMs !== undefined ? { responseHeadersMs: streamMetrics.responseHeadersMs } : {}),
     requestedModel: normalizeLabel(String(row.requested_model ?? ""), ""),
     requestBody,
@@ -5261,6 +5290,55 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
   };
 }
 
+// Output speed is the time between output tokens while they were streaming,
+// so only tokens that arrived inside the measured output window count.
+// Reasoning that the provider bills but never streams was generated during
+// the first-token wait, not inside the window, so it is left out. The first
+// chunk lands at the start of the window and spans no time, which is why the
+// rate counts one token fewer.
+function outputTokenRate(
+  metrics: RequestStreamMetrics | undefined,
+  outputTokens: number,
+  reasoningTokens: number
+): number | undefined {
+  if (!metrics || metrics.activeOutputMs === undefined ||
+    (metrics.sampleStatus !== "complete" && metrics.sampleStatus !== "hidden_reasoning")) {
+    return undefined;
+  }
+  const streamedTokens = streamedOutputTokens(metrics, outputTokens, reasoningTokens);
+  if (streamedTokens === undefined || streamedTokens < 2) {
+    return undefined;
+  }
+  return Math.round(((streamedTokens - 1) * 1_000 / metrics.activeOutputMs) * 10) / 10;
+}
+
+// A window shorter than this means the reply arrived in one piece.
+const minMeasurableOutputWindowMs = 250;
+// When one gap takes most of the window, the upstream buffered the reply and
+// released it in a few bursts. Tokens were generated before the first burst,
+// so the window understates generation time and the rate is not meaningful.
+const batchedOutputGapShare = 0.8;
+// The streamed-text estimate is within about 20% of billed tokens when the
+// whole reply is streamed. A much larger bill means content was generated but
+// not streamed, e.g. thinking shown only as a summary.
+const unstreamedOutputRatio = 2;
+
+// Billed output tokens that were actually streamed inside the output window,
+// or undefined when part of the bill was generated without being streamed.
+function streamedOutputTokens(
+  metrics: RequestStreamMetrics,
+  outputTokens: number,
+  reasoningTokens: number
+): number | undefined {
+  const reasoningHidden = reasoningTokens > 0 && !metrics.reasoningObserved;
+  const streamedTokens = reasoningHidden ? outputTokens - reasoningTokens : outputTokens;
+  if (metrics.estimatedOutputTokens > 0 &&
+    streamedTokens > metrics.estimatedOutputTokens * unstreamedOutputRatio) {
+    return undefined;
+  }
+  return streamedTokens;
+}
+
 function resolveStoredStreamMetrics(
   metrics: RequestStreamMetrics | undefined,
   outputTokens: number,
@@ -5271,14 +5349,19 @@ function resolveStoredStreamMetrics(
   }
   let sampleStatus = metrics.sampleStatus;
   if (sampleStatus === "complete") {
+    const activeOutputMs = metrics.activeOutputMs ?? 0;
+    const streamedTokens = streamedOutputTokens(metrics, outputTokens, reasoningTokens);
     if (outputTokens === 0) {
       sampleStatus = "usage_missing";
-    } else if (outputTokens < 2) {
-      sampleStatus = "insufficient_tokens";
-    } else if (reasoningTokens > 0 && !metrics.reasoningObserved) {
+    } else if (streamedTokens === undefined) {
       sampleStatus = "hidden_reasoning";
-    } else if (metrics.activeOutputMs === undefined || metrics.activeOutputMs <= 0) {
+    } else if (streamedTokens < 2) {
+      sampleStatus = "insufficient_tokens";
+    } else if (activeOutputMs < minMeasurableOutputWindowMs ||
+      (metrics.maxInterEventGapMs ?? 0) >= activeOutputMs * batchedOutputGapShare) {
       sampleStatus = "batched_output";
+    } else if (streamedTokens !== outputTokens) {
+      sampleStatus = "hidden_reasoning";
     }
   }
   return { ...metrics, sampleStatus };
