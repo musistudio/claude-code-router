@@ -96,6 +96,16 @@ test("provider identity lookup normalizes aliases and punctuation", () => {
   assert.equal(findProviderPresetByIdentityInList(presets, "Claude Provider")?.id, "anthropic");
 });
 
+test("CoreWeave preset resolves W&B Inference to the OpenAI chat endpoint", () => {
+  const preset = findProviderPresetByIdentityInList(providerPresets, "W&B Inference");
+  assert.equal(preset?.id, "coreweave");
+  assert.deepEqual(preset.endpoints, [{
+    baseUrl: "https://api.inference.wandb.ai/v1",
+    protocols: ["openai_chat_completions"]
+  }]);
+  assert.equal(findProviderPresetByBaseUrlInList(providerPresets, "https://api.inference.wandb.ai/v1/models"), preset);
+});
+
 test("provider identity lookup prefers exact Kimi regional names over shared aliases", () => {
   assert.equal(findProviderPresetByIdentityInList(moonshotPresets, "Kimi API (Global)")?.id, "moonshot-global");
   assert.equal(findProviderPresetByIdentityInList(moonshotPresets, "Kimi API (China)")?.id, "moonshot");
