@@ -3674,7 +3674,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
       const parsedSurface = parseProfileSurface(readString(item.surface) || readString(item.entry) || readString(item.frontend)) || "auto";
       const surface = agent === "workbuddy" || agent === "zcode" || agent === CLAUDE_DESIGN_PLUGIN_ID
         ? "app"
-        : agent === "pi" || agent === "kilo"
+        : agent === "pi" || agent === "kilo" || agent === "mcode"
           ? "cli"
           : parsedSurface;
       const botConfigId = surface !== "cli"
@@ -3713,7 +3713,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         };
       }
 
-      if (agent === "grok" || agent === "kimi" || agent === "pi") {
+      if (agent === "grok" || agent === "kimi" || agent === "mcode" || agent === "pi") {
         return {
           agent,
           ...(availableModels ? { availableModels } : {}),
@@ -3852,6 +3852,9 @@ function parseProfileAgent(value: unknown): ProfileConfig["agent"] | undefined {
   if (normalized === "kimi" || normalized === "kimi-cli" || normalized === "kimi cli" || normalized === "kimi-code" || normalized === "kimi code") {
     return "kimi";
   }
+  if (normalized === "mcode" || normalized === "minimax-code" || normalized === "minimax code") {
+    return "mcode";
+  }
   if (normalized === "opencode" || normalized === "open-code" || normalized === "open code") {
     return "opencode";
   }
@@ -3895,6 +3898,9 @@ function defaultProfileAgentName(agent: ProfileConfig["agent"]): string {
   }
   if (agent === "kimi") {
     return "Kimi CLI";
+  }
+  if (agent === "mcode") {
+    return "MiniMax Code";
   }
   if (agent === "opencode") {
     return "OpenCode";

@@ -162,6 +162,13 @@ export const docPages: DocPageDef[] = [
     source: { zh: "configuration/agents/kimi.md", en: "configuration/agents/kimi.md" },
   },
   {
+    key: "configuration/agents/mcode",
+    section: "configuration",
+    label: { zh: "MiniMax Code", en: "MiniMax Code" },
+    path: { zh: "/configuration/agents/mcode/", en: "/en/configuration/agents/mcode/" },
+    source: { zh: "configuration/agents/mcode.md", en: "configuration/agents/mcode.md" },
+  },
+  {
     key: "configuration/agents/kilo",
     section: "configuration",
     label: { zh: "Kilo Code", en: "Kilo Code" },
@@ -476,6 +483,7 @@ export const docSections: DocSectionDef[] = [
           pageItem("configuration/agents/grok"),
           pageItem("configuration/agents/kimi"),
           pageItem("configuration/agents/kilo"),
+          pageItem("configuration/agents/mcode"),
           pageItem("configuration/agents/opencode"),
           pageItem("configuration/agents/pi"),
           pageItem("configuration/agents/zcode"),

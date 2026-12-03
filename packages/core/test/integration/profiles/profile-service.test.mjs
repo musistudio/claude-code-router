@@ -1687,6 +1687,65 @@ test("profile service writes a Pi config and wrapper that points inference to CC
   assert.equal(existsSync(path.join(profilePiHome, "sessions")), true);
 });
 
+test("profile service writes a MiniMax Code data dir and wrapper that point inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const profileId = "mcode-gateway-test";
+  const config = createDefaultAppConfig();
+  config.Providers = [
+    {
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model", "fast"],
+      name: "Provider"
+    }
+  ];
+  config.preferredProvider = "Provider";
+  config.APIKEY = "ccr-mcode-profile-test";
+  config.APIKEYS = [
+    {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-mcode-profile-test",
+      name: "Profile: MCode Gateway Test"
+    }
+  ];
+  config.profile.profiles = [
+    {
+      agent: "mcode",
+      enabled: true,
+      env: {
+        CCR_MCODE_BIN: "/custom/bin/mcode",
+        MINIMAX_DATA_DIR: "/ignored/minimax",
+        USER_VALUE: "kept"
+      },
+      id: profileId,
+      model: "Provider/model",
+      name: "MCode Gateway Test",
+      scope: "ccr",
+      surface: "cli"
+    }
+  ];
+
+  const result = await applyProfileFixture(config);
+  assert.equal(result.clients.length, 1);
+  assert.equal(result.clients[0].client, "mcode");
+  assert.equal(result.clients[0].ok, true);
+
+  const commandExtension = process.platform === "win32" ? ".cmd" : "";
+  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-mcode-wrapper-${profileId}${commandExtension}`);
+  const content = readFileSync(wrapperFile, "utf8");
+  const configContent = readFileSync(path.join(CONFIGDIR, "profiles", profileId, "mcode", "config.yaml"), "utf8");
+
+  assert.match(content, new RegExp(`MINIMAX_DATA_DIR.*profiles.*${profileId}.*mcode`));
+  assert.match(content, /USER_VALUE.*kept/);
+  assert.match(content, /NO_PROXY.*127\.0\.0\.1,localhost,::1/);
+  assert.match(content, /\/custom\/bin\/mcode/);
+  assert.equal(content.includes("/ignored/minimax"), false);
+  assert.match(configContent, /defaultModel: "custom_provider:claude-code-router\/Provider\/model"/);
+  assert.match(configContent, new RegExp(`baseURL: "http://127\\.0\\.0\\.1:${config.gateway.port}/v1"`));
+  assert.match(configContent, /apiKey: "ccr-mcode-profile-test"/);
+  assert.match(configContent, /"Provider\/fast":/);
+});
+
 test("#1851 Windows Pi wrapper uses the argument-aware CLI runtime", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   const config = createDefaultAppConfig();
