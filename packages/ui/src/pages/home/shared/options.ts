@@ -45,6 +45,7 @@ import type {
 } from "@ccr/core/contracts/app";
 import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.png";
 import bailianProviderIconUrl from "@/assets/provider-icons/bailian.ico";
+import brocodingProviderIconUrl from "@/assets/provider-icons/brocoding.png";
 import claudeapiProviderIconUrl from "@/assets/provider-icons/claudeapi.png";
 import code0ProviderIconUrl from "@/assets/provider-icons/code0.png";
 import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.ico";
@@ -373,6 +374,7 @@ export const mcpStdioMessageModeOptions: Array<{ label: string; value: GatewayMc
 export const providerPresetIconUrls: Record<string, string> = {
   anthropic: anthropicProviderIconUrl,
   bailian: bailianProviderIconUrl,
+  brocoding: brocodingProviderIconUrl,
   claudeapi: claudeapiProviderIconUrl,
   code0: code0ProviderIconUrl,
   deepseek: deepseekProviderIconUrl,
