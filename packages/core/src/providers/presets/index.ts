@@ -1,5 +1,6 @@
 import { anthropicProviderPreset } from "@ccr/core/providers/presets/anthropic/index";
 import { bailianProviderPreset } from "@ccr/core/providers/presets/bailian/index";
+import { brocodingProviderPreset } from "@ccr/core/providers/presets/brocoding/index";
 import { claudeApiProviderPreset } from "@ccr/core/providers/presets/claudeapi/index";
 import { code0ProviderPreset } from "@ccr/core/providers/presets/code0/index";
 import { deepSeekProviderPreset } from "@ccr/core/providers/presets/deepseek/index";
@@ -68,6 +69,7 @@ export const providerPresets: ProviderPreset[] = [
   qiniuAiProviderPreset,
   fennoProviderPreset,
   infistarAiProviderPreset,
+  brocodingProviderPreset,
   runApiProviderPreset,
   teamoRouterProviderPreset,
   unity2ProviderPreset,
