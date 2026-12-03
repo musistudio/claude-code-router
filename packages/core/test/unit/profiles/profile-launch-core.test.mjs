@@ -310,3 +310,24 @@ test("buildProfileLaunchPlan leaves CLAUDE_CONFIG_DIR unset for a profile on the
     }
   }
 });
+
+test("MiniMax Code profiles open from the CLI through a CCR-managed wrapper", () => {
+  const mcodeProfile = {
+    agent: "mcode",
+    enabled: true,
+    id: "mcode-main",
+    model: "provider,model",
+    name: "MCode Main",
+    scope: "ccr",
+    surface: "cli"
+  };
+  const configDir = path.join(path.sep, "tmp", "ccr-config");
+  const plan = buildProfileLaunchPlan(configDir, mcodeProfile, "cli", ["--debug"]);
+
+  assert.deepEqual(profileOpenSurfaces(mcodeProfile), ["cli"]);
+  assert.throws(() => resolveProfileOpenSurface(mcodeProfile, "app"), /does not support APP/);
+  assert.equal(shouldAutoStartProfileGateway(mcodeProfile, "cli"), true);
+  assert.deepEqual(plan.args, ["--debug"]);
+  assert.equal(path.basename(plan.command), process.platform === "win32" ? "ccr-mcode-wrapper-mcode-main.cmd" : "ccr-mcode-wrapper-mcode-main");
+  assert.equal(plan.env.CCR_PROFILE_SURFACE, "cli");
+});

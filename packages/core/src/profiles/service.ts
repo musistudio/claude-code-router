@@ -29,6 +29,12 @@ import {
   writeKiloGatewayConfig
 } from "@ccr/core/agents/kilo/profile-config";
 import {
+  buildMcodeConfigYaml,
+  mcodeProfileModels,
+  mcodeWrapperFilename,
+  resolveMcodeDataDir
+} from "@ccr/core/agents/mcode/profile-config";
+import {
   isManagedOpenCodeConfigContent,
   openCodeProviderId,
   resolveOpenCodeConfigFile,
@@ -274,6 +280,8 @@ export async function applyProfileConfig(
           ? applyGrokProfile(config, profile, token, appliedAt)
           : profile.agent === "kimi"
             ? applyKimiProfile(config, profile, token, appliedAt)
+            : profile.agent === "mcode"
+              ? applyMcodeProfile(config, profile, token, appliedAt)
             : profile.agent === "pi"
               ? applyPiProfile(config, profile, token, appliedAt)
               : profile.agent === "claude-design"
@@ -435,6 +443,8 @@ export function applyProfileRuntimeConfig(config: AppConfig, profile: ProfileCon
       ? applyGrokProfile(config, profile, token, appliedAt)
       : profile.agent === "kimi"
         ? applyKimiProfile(config, profile, token, appliedAt)
+        : profile.agent === "mcode"
+          ? applyMcodeProfile(config, profile, token, appliedAt)
         : profile.agent === "pi"
           ? applyPiProfile(config, profile, token, appliedAt)
           : profile.agent === "claude-design"
@@ -790,6 +800,36 @@ function applyKimiProfile(config: AppConfig, profile: ProfileConfig, token: stri
   }
 }
 
+function applyMcodeProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
+  const wrapperFile = mcodeWrapperPath(profile);
+  if (!profile.enabled) {
+    return disabledStatus("mcode", wrapperFile, "MiniMax Code profile is disabled.");
+  }
+
+  try {
+    const model = normalizeClientModel(profile.model) || defaultClientModel(config);
+    const wrapperResult = writeMcodeWrapper(config, profile, token, model);
+    return {
+      appliedAt,
+      client: "mcode",
+      enabled: true,
+      message: wrapperResult.changed
+        ? `MiniMax Code is configured to use CCR (wrapper ${wrapperResult.file}).`
+        : "MiniMax Code already points to CCR.",
+      ok: true,
+      path: wrapperResult.file
+    };
+  } catch (error) {
+    return {
+      client: "mcode",
+      enabled: true,
+      message: formatError(error),
+      ok: false,
+      path: wrapperFile
+    };
+  }
+}
+
 function applyPiProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
   const wrapperFile = piWrapperPath(profile);
   if (!profile.enabled) {
@@ -972,6 +1012,8 @@ function profilePath(profile: ProfileConfig): string {
       ? grokWrapperPath(profile)
       : profile.agent === "kimi"
         ? kimiWrapperPath(profile)
+        : profile.agent === "mcode"
+          ? mcodeWrapperPath(profile)
         : profile.agent === "pi"
           ? path.join(resolvePiAgentDir(CONFIGDIR, profile), "models.json")
           : profile.agent === "claude-design"
@@ -1980,6 +2022,80 @@ function isKimiManagedEnvKey(key: string): boolean {
     key === "CCR_KIMI_SOURCE_HOME" ||
     key === "KIMI_CODE_HOME" ||
     kimiSingleModelEnvNames.some((name) => key === name) ||
+    key === "CCR_PROFILE_SURFACE";
+}
+
+function writeMcodeWrapper(
+  config: AppConfig,
+  profile: ProfileConfig,
+  token: string,
+  defaultModel: string
+): { changed: boolean; file: string } {
+  const binDir = path.join(CONFIGDIR, "bin");
+  mkdirSync(binDir, { mode: privateDirMode, recursive: true });
+  const profileHome = resolveMcodeDataDir(CONFIGDIR, profile);
+  mkdirSync(profileHome, { mode: privateDirMode, recursive: true });
+  const configFile = path.join(profileHome, "config.yaml");
+  const source = existsSync(configFile) ? readFileSync(configFile, "utf8") : "";
+  const configResult = writeGeneratedFileIfChanged(
+    configFile,
+    buildMcodeConfigYaml(source, config, profile, token, defaultModel, mcodeProfileModels(config, profile, defaultModel)),
+    { mode: privateFileMode }
+  );
+  const file = mcodeWrapperPath(profile);
+  const content = process.platform === "win32"
+    ? mcodeWrapperCmdScript(config, profile, profileHome)
+    : mcodeWrapperShellScript(config, profile, profileHome);
+  const writeResult = writeGeneratedFileIfChanged(file, content, { mode: privateExecutableMode });
+  return { changed: configResult.changed || writeResult.changed, file };
+}
+
+function mcodeWrapperPath(profile: ProfileConfig): string {
+  return path.join(CONFIGDIR, "bin", mcodeWrapperFilename(profile));
+}
+
+function mcodeWrapperShellScript(config: AppConfig, profile: ProfileConfig, profileHome: string): string {
+  const realMcode = profile.env?.CCR_MCODE_BIN?.trim() || profile.env?.MCODE_BIN?.trim() || "mcode";
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isMcodeManagedEnvKey(key))
+    .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "#!/bin/sh",
+    ...envExports,
+    `if [ -n "\${NO_PROXY:-}" ]; then NO_PROXY="$NO_PROXY,${noProxyHosts}"; else NO_PROXY=${shellQuote(noProxyHosts)}; fi`,
+    `if [ -n "\${no_proxy:-}" ]; then no_proxy="$no_proxy,${noProxyHosts}"; else no_proxy=${shellQuote(noProxyHosts)}; fi`,
+    "export NO_PROXY no_proxy",
+    `export MINIMAX_DATA_DIR=${shellQuote(profileHome)}`,
+    "export CCR_PROFILE_SURFACE=cli",
+    `exec ${shellQuote(realMcode)} "$@"`,
+    ""
+  ].join("\n");
+}
+
+function mcodeWrapperCmdScript(config: AppConfig, profile: ProfileConfig, profileHome: string): string {
+  const realMcode = profile.env?.CCR_MCODE_BIN?.trim() || profile.env?.MCODE_BIN?.trim() || "mcode";
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isMcodeManagedEnvKey(key))
+    .map(([key, value]) => cmdSetLine(key, value));
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "@echo off",
+    ...envExports,
+    `set "NO_PROXY=%NO_PROXY%,${cmdValue(noProxyHosts)}"`,
+    `set "no_proxy=%no_proxy%,${cmdValue(noProxyHosts)}"`,
+    cmdSetLine("MINIMAX_DATA_DIR", profileHome),
+    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    `${cmdQuote(realMcode)} %*`,
+    "exit /b %ERRORLEVEL%",
+    ""
+  ].join("\r\n");
+}
+
+function isMcodeManagedEnvKey(key: string): boolean {
+  return key === "CCR_MCODE_BIN" ||
+    key === "MCODE_BIN" ||
+    key === "MINIMAX_DATA_DIR" ||
     key === "CCR_PROFILE_SURFACE";
 }
 
@@ -3505,6 +3621,7 @@ function isManagedGeneratedBinFile(fileName: string): boolean {
     normalized.startsWith("ccr-claude-code-wrapper-") ||
     normalized.startsWith("ccr-grok-cli-wrapper-") ||
     normalized.startsWith("ccr-kimi-cli-wrapper-") ||
+    normalized.startsWith("ccr-mcode-wrapper-") ||
     normalized.startsWith("ccr-pi-wrapper-") ||
     normalized.startsWith("ccr-opencode-wrapper-") ||
     normalized.startsWith("ccr-kilo-wrapper-") ||
@@ -3545,6 +3662,9 @@ function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus
   }
   if (profile.agent === "kimi") {
     return disabledStatus("kimi", kimiWrapperPath(profile), "Kimi CLI profile is disabled.");
+  }
+  if (profile.agent === "mcode") {
+    return disabledStatus("mcode", mcodeWrapperPath(profile), "MiniMax Code profile is disabled.");
   }
   if (profile.agent === "pi") {
     return disabledStatus("pi", piWrapperPath(profile), "Pi profile is disabled.");
@@ -4266,6 +4386,9 @@ function codexCompatibleClientName(agent: ProfileConfig["agent"]): string {
   }
   if (agent === "kimi") {
     return "Kimi CLI";
+  }
+  if (agent === "mcode") {
+    return "MiniMax Code";
   }
   if (agent === "opencode") {
     return "OpenCode";

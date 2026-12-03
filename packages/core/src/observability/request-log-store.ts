@@ -301,6 +301,7 @@ type AgentTextSignalOptions = {
   allowStandaloneGrok?: boolean;
   allowStandaloneKilo?: boolean;
   allowStandaloneKimi?: boolean;
+  allowStandaloneMcode?: boolean;
   allowStandaloneOpenCode?: boolean;
 };
 
@@ -2069,6 +2070,7 @@ function inferAgentKind(
     allowStandaloneGrok: false,
     allowStandaloneKilo: false,
     allowStandaloneKimi: false,
+    allowStandaloneMcode: false,
     allowStandaloneOpenCode: false
   });
   if (bodyAgent) {
@@ -2117,6 +2119,7 @@ function inferAgentFromText(value: string, options: AgentTextSignalOptions = {})
   const allowStandaloneGrok = options.allowStandaloneGrok ?? true;
   const allowStandaloneKilo = options.allowStandaloneKilo ?? true;
   const allowStandaloneKimi = options.allowStandaloneKimi ?? true;
+  const allowStandaloneMcode = options.allowStandaloneMcode ?? true;
   const allowStandaloneOpenCode = options.allowStandaloneOpenCode ?? true;
   if (normalized.includes("claude design") || normalized.includes("claude-design") || normalized.includes("claude.ai/design")) {
     return "claude-design";
@@ -2156,6 +2159,9 @@ function inferAgentFromText(value: string, options: AgentTextSignalOptions = {})
     ))
   ) {
     return "grok";
+  }
+  if (allowStandaloneMcode && (normalized.includes("minimaxcode") || /(^|[^a-z0-9])mcode([/_\s-]|$)/.test(normalized))) {
+    return "mcode";
   }
   if (
     normalized.includes("kimi-code-cli") ||
@@ -4288,11 +4294,11 @@ function normalizeAgentAnalysisRange(value: UsageStatsRange | undefined): UsageS
 }
 
 function normalizeAgentFilter(value: AgentAnalysisFilter["agent"] | undefined): AgentKind | "all" {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
+  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "mcode" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
 }
 
 function normalizeSessionAgentFilter(value: AgentAnalysisFilter["sessionAgent"] | undefined): AgentKind | undefined {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
+  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "mcode" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
 }
 
 function agentDisplayName(agent: AgentKind): string {
@@ -4313,6 +4319,9 @@ function agentDisplayName(agent: AgentKind): string {
   }
   if (agent === "kilo") {
     return "Kilo CLI";
+  }
+  if (agent === "mcode") {
+    return "MiniMax Code";
   }
   if (agent === "opencode") {
     return "OpenCode";

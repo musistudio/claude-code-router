@@ -829,3 +829,24 @@ test("#1910 stale selected model names remain visible and removable", () => {
   assert.match(html, /Local\/removed/);
   assert.equal((html.match(/>Remove<\/button>/g) ?? []).length, 2);
 });
+
+test("MiniMax Code profiles support local CLI configuration", () => {
+  const draft = createProfileDraft("mcode");
+  assert.equal(draft.name, "MiniMax Code");
+  assert.equal(draft.scope, "ccr");
+  assert.equal(draft.surface, "cli");
+
+  const profile = normalizeUnknownProfileItem({
+    agent: "minimax-code",
+    enabled: true,
+    id: "mcode-work",
+    model: "Provider/model",
+    name: "MCode Work",
+    scope: "global",
+    surface: "app"
+  }, 0);
+  assert.equal(profile?.agent, "mcode");
+  assert.equal(profile?.scope, "ccr");
+  assert.equal(profile?.surface, "cli");
+  assert.match(profileAgentLogoUrl("mcode"), /minimax/i);
+});

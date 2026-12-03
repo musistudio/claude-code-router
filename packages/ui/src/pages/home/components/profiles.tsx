@@ -804,7 +804,7 @@ export function AddProfileForm({
         <Field label={t("Agent")} requirement="required" requirementLabel={requiredFieldLabel}>
           <AgentSelectControl
             agentOptions={agentOptions}
-            onChange={(agent) => onChange(agent === "grok" || agent === "kimi" || agent === "pi"
+            onChange={(agent) => onChange(agent === "grok" || agent === "kimi" || agent === "mcode" || agent === "pi"
               ? {
                   agent,
                   availableModels: [],
@@ -849,7 +849,7 @@ export function AddProfileForm({
           <SelectControl
             onChange={(scope) => onChange({ scope: normalizeProfileScope(scope) })}
             options={translateOptions(
-              draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi"
+              draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "mcode" || draft.agent === "pi"
                 || draft.agent === "claude-design"
                 ? profileScopeOptions.filter((option) => option.value === "ccr")
                 : profileScopeOptions,
@@ -874,7 +874,7 @@ export function AddProfileForm({
             options={translateOptions(
               draft.agent === "workbuddy" || draft.agent === "zcode" || draft.agent === "claude-design"
                 ? profileSurfaceOptions.filter((option) => option.value === "app")
-                : draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi" || draft.agent === "kilo"
+                : draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "mcode" || draft.agent === "pi" || draft.agent === "kilo"
                     ? profileSurfaceOptions.filter((option) => option.value === "cli")
                     : profileSurfaceOptions,
               t
@@ -933,6 +933,16 @@ export function AddProfileForm({
           </>
         ) : draft.agent === "grok" ? (
           <Field className="sm:col-span-2" label={t("Grok model")} requirement="optional" requirementLabel={optionalFieldLabel}>
+            <ModelSelector
+              placeholder={modelPlaceholder}
+              providers={providers}
+              value={draft.model}
+              virtualModelProfiles={virtualModelProfiles}
+              onChange={(model) => onChange({ model })}
+            />
+          </Field>
+        ) : draft.agent === "mcode" ? (
+          <Field className="sm:col-span-2" label={t("MiniMax Code model")} requirement="optional" requirementLabel={optionalFieldLabel}>
             <ModelSelector
               placeholder={modelPlaceholder}
               providers={providers}
