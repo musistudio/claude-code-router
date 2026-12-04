@@ -127,6 +127,34 @@ Ask the agent to find a public page and read it. ToolHub discovers the server's 
 
 Once enabled, the agent can call these tools during its work. Queries, requested URLs, and any supplied objectives or context are sent to Parallel. To remove this connection, delete `parallel-search` from ToolHub's MCP servers, save settings, and reopen the agent so it loads the updated configuration.
 
+### WebRouter example
+
+[WebRouter](https://docs.webrouter.net/mcp-server) is an open-source MCP server that runs locally and provides web search (`search`) and page extraction (`extract`) without an API key. It needs [uv](https://docs.astral.sh/uv/) installed so `uvx` can start it.
+
+In **Settings → ToolHub**, use **Import JSON** to add this `stdio` server:
+
+```json
+{
+  "mcpServers": [
+    {
+      "name": "webrouter",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["--from", "webrouter[mcp]", "web-router-mcp"],
+      "env": {
+        "WEB_ROUTER_MCP_TOOLS": "search,extract"
+      }
+    }
+  ]
+}
+```
+
+`WEB_ROUTER_MCP_TOOLS` limits the server to the two keyless tools, so the ToolHub catalog stays small. The first start downloads the package, which can take a minute; the default **Startup timeout** covers it. Keep your existing resolver model configured, enable ToolHub, save settings, and reopen the agent from CCR.
+
+Ask the agent to search for a topic and read one of the results. ToolHub resolves `search` and `extract` from the `webrouter` server and runs them through `tool_hub.invoke`. This does not require CCR Desktop's built-in browser or change Fusion's built-in search provider.
+
+ToolHub starts `stdio` servers with CCR's environment plus the server's own variables. With no provider API keys set, WebRouter runs keyless. If that environment, or a `.env` file in the server's working directory, holds a provider key that WebRouter supports, WebRouter can use it and that provider bills the calls. To remove this connection, delete `webrouter` from ToolHub's MCP servers, save settings, and reopen the agent.
+
 ## JSON example
 
 The desktop app's SQLite config is the effective source, so prefer editing through the UI. The fields below are useful for backups, migration, or troubleshooting:
