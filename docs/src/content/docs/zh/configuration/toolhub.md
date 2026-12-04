@@ -127,6 +127,34 @@ ToolHub 会合并 **ToolHub 页面配置的 MCP servers** 和兼容旧配置中�
 
 启用后，Agent 可以在执行任务时调用这些工具。搜索词、请求的 URL，以及提供的目标或上下文会发送给 Parallel。要移除此连接，请从 ToolHub 的 MCP Server 列表删除 `parallel-search`，保存设置并重新打开 Agent，使其加载更新后的配置。
 
+### WebRouter 示例
+
+[WebRouter](https://docs.webrouter.net/mcp-server) 是一个在本地运行的开源 MCP 服务，提供网页搜索（`search`）和网页内容提取（`extract`），无需 API Key。需要先安装 [uv](https://docs.astral.sh/uv/)，以便通过 `uvx` 启动。
+
+在 **设置 → ToolHub** 中，使用 **导入 JSON** 添加此 `stdio` 服务：
+
+```json
+{
+  "mcpServers": [
+    {
+      "name": "webrouter",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["--from", "webrouter[mcp]", "web-router-mcp"],
+      "env": {
+        "WEB_ROUTER_MCP_TOOLS": "search,extract"
+      }
+    }
+  ]
+}
+```
+
+`WEB_ROUTER_MCP_TOOLS` 将该服务限制为两个无需 Key 的工具，使 ToolHub 的工具目录保持精简。首次启动会下载软件包，可能需要约一分钟；默认的 **Startup timeout** 足够。保留已配置的解析模型，启用 ToolHub，保存设置后从 CCR 重新打开 Agent。
+
+让 Agent 搜索一个主题并阅读其中一个结果。ToolHub 会从 `webrouter` 服务中选择 `search` 和 `extract`，再通过 `tool_hub.invoke` 调用它们。这不依赖 CCR Desktop 的内置浏览器，也不会改变 Fusion 的内置搜索供应商。
+
+ToolHub 启动 `stdio` 服务时，会传入 CCR 的环境变量以及该服务自己配置的变量。未设置任何供应商 API Key 时，WebRouter 以无 Key 方式运行。如果这些环境变量，或服务工作目录中的 `.env` 文件，包含 WebRouter 支持的供应商 Key，WebRouter 可能会使用它，相关调用由该供应商计费。要移除此连接，请从 ToolHub 的 MCP Server 列表删除 `webrouter`，保存设置并重新打开 Agent。
+
 ## JSON 示例
 
 桌面 App 的 SQLite 配置是当前生效来源，建议优先通过 UI 修改。下面字段适用于备份、迁移或排查时理解 ToolHub 配置结构：
