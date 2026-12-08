@@ -58,3 +58,19 @@ test("token estimates retain defaults for missing output limits and non-body req
   assert.deepEqual(estimateLimitUsage("GET", Buffer.from('{"input":"test"}')), { imageCount: 0, totalTokens: 0 });
   assert.deepEqual(estimateLimitUsage("POST", Buffer.alloc(0)), { imageCount: 0, totalTokens: 0 });
 });
+
+test("API key image limits count Gemini inline and file image parts", () => {
+  const parts = {
+    inlineData: { inlineData: { mimeType: "image/png", data: "aGVsbG8=" } },
+    inline_data: { inline_data: { mime_type: "image/jpeg", data: "aGVsbG8=" } },
+    fileData: { fileData: { mimeType: "image/png", fileUri: "gs://bucket/a.png" } },
+    file_data: { file_data: { mime_type: "image/webp", file_uri: "gs://bucket/b.webp" } }
+  };
+  for (const [name, part] of Object.entries(parts)) {
+    const body = { contents: [{ role: "user", parts: [{ text: "describe" }, part] }] };
+    assert.equal(estimateLimitUsage("POST", Buffer.from(JSON.stringify(body))).imageCount, 1, name);
+  }
+
+  const pdf = { contents: [{ role: "user", parts: [{ inlineData: { mimeType: "application/pdf", data: "aGVsbG8=" } }] }] };
+  assert.equal(estimateLimitUsage("POST", Buffer.from(JSON.stringify(pdf))).imageCount, 0);
+});
