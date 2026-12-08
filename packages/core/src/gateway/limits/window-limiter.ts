@@ -1,6 +1,6 @@
 import type { ApiKeyLimitConfig } from "@ccr/core/contracts/app";
 import { parseJsonObjectCached } from "@ccr/core/gateway/http/body";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
 import {
   type ApiKeyLimitRule,
   type ApiKeyLimitUsage,
@@ -119,8 +119,16 @@ function countImageInputs(value: unknown): number {
   }
   if (!isRecord(value)) return 0;
   const type = typeof value.type === "string" ? value.type.toLowerCase() : "";
-  const isImage = type === "image" || type === "image_url" || type === "input_image" || value.image_url !== undefined || value.input_image !== undefined;
+  const isImage = type === "image" || type === "image_url" || type === "input_image" || value.image_url !== undefined || value.input_image !== undefined ||
+    isGeminiImagePart(value);
   return (isImage ? 1 : 0) + Object.values(value).reduce<number>((sum, item) => sum + countImageInputs(item), 0);
+}
+
+function isGeminiImagePart(part: Record<string, unknown>): boolean {
+  const media = [part.inlineData, part.inline_data, part.fileData, part.file_data].find(isRecord);
+  if (!media) return false;
+  const mimeType = (stringValue(media.mimeType) ?? stringValue(media.mime_type))?.toLowerCase();
+  return !mimeType || mimeType.startsWith("image/");
 }
 
 function readPositiveNumber(value: unknown): number | undefined {
