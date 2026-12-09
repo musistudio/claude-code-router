@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
 import { probeGatewayProvider } from "@ccr/core/providers/probe.ts";
@@ -8,10 +10,10 @@ process.env.CCR_MODEL_CATALOG_PATH = path.resolve("packages/core/test/fixtures/m
 
 test("MiniMax built-ins stay current even when the bundled catalog contains retired models", () => {
   for (const providerPresetId of ["minimax-global", "minimax-cn"]) {
-    assert.deepEqual(getProviderCatalogModels({ providerPresetId }).models, ["MiniMax-M3.1-Flash", "MiniMax-M3"]);
+    assert.deepEqual(getProviderCatalogModels({ providerPresetId }).models, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"]);
   }
   for (const baseUrl of ["https://api.minimax.io/v1", "https://api.minimaxi.com/anthropic"]) {
-    assert.deepEqual(getProviderCatalogModels({ baseUrl }).models, ["MiniMax-M3.1-Flash", "MiniMax-M3"]);
+    assert.deepEqual(getProviderCatalogModels({ baseUrl }).models, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"]);
   }
 });
 
@@ -25,9 +27,17 @@ test("known gateway catalogs hide retired MiniMax text without inventing availab
   assert.deepEqual(getProviderCatalogModels({ providerPresetId: "custom-router" }).models, ["minimax/minimax-m2.7"]);
 });
 
-test("live model discovery filters only known providers and preserves explicit model choices", async () => {
+test("live model discovery filters only known providers and preserves explicit model choices", async (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "ccr-opencode-catalog-"));
+  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
+  process.env.CCR_INTERNAL_HOME_DIR = directory;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.CCR_INTERNAL_HOME_DIR;
+    else process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+    rmSync(directory, { recursive: true, force: true });
+  });
   const originalFetch = globalThis.fetch;
-  const ids = ["minimax/minimax-m2.7", "minimax/minimax-m3", "minimax/minimax-m3.1-flash:free", "minimax/speech-02-hd", "other/model", "m3-independent"];
+  const ids = ["minimax/minimax-m2.7", "minimax/minimax-m3", "minimax/minimax-m3.1-flash:free", "minimax/speech-02-hd", "other/model", "m3-independent", "minimax/minimax-m4"];
   let responseIds = ids;
   const requestedModels = [];
   globalThis.fetch = async (_url, init) => {
@@ -49,8 +59,8 @@ test("live model discovery filters only known providers and preserves explicit m
     }
     const custom = await probeGatewayProvider({ baseUrl: "https://custom.invalid/v1", mode: "models", protocols: ["openai_chat_completions"], forceRefresh: true });
     assert.ok(custom.models.includes(ids[0]));
-    responseIds = ["MiniMax-M2.7", "MiniMax-M3.1-Flash", "MiniMax-M3", "speech-02-hd"];
-    for (const baseUrl of ["https://api.minimax.io/v1", "https://api.minimaxi.com/v1"]) {
+    responseIds = ["MiniMax-M2.7", "MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3", "speech-02-hd"];
+    for (const baseUrl of ["https://api.minimax.io/v1", "https://api.minimaxi.com/v1", "https://api.minimax.cn/v1"]) {
       const direct = await probeGatewayProvider({ baseUrl, mode: "models", protocols: ["openai_chat_completions"], forceRefresh: true });
       assert.deepEqual([...direct.models].sort(), responseIds.slice(1).sort());
     }

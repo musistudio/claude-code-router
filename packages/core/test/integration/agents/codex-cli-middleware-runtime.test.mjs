@@ -1,3 +1,4 @@
+import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,55 @@ test("generated Codex CLI middleware runtime is valid JavaScript", () => {
   const file = path.join(dir, "ccr-codex-cli-middleware.js");
   writeFileSync(file, codexCliMiddlewareRuntimeScript());
   execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
+});
+
+test("Codex App middleware displays a native image preview only once", { skip: process.platform === "win32" }, (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-image-preview-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const runtime = writeRuntimeScript(root);
+  const previewPath = path.join(root, "native image.png");
+  const preview = { type: "imageGeneration", id: "image", status: "completed", savedPath: path.join(realpathSync(root), "native image.png"), image: "image-bytes" };
+  const duplicate = `![image](<${previewPath}>)`;
+  const other = "![other](https://example.test/image.png)";
+  const final = { type: "agentMessage", id: "answer", phase: "finalAnswer", text: `Done ${duplicate}\n${other}` };
+  const notify = (method, params, turnId = "turn") => ({ method, params: { threadId: "thread", turnId, ...params } });
+  const messages = [
+    notify("item/completed", { item: preview }),
+    ...["Done !", "[image](<", previewPath, ">)\n", other].map(delta => notify("item/agentMessage/delta", { itemId: final.id, delta })),
+    notify("item/completed", { item: final }),
+    notify("turn/completed", { turn: { id: "turn", items: [final] } }),
+    notify("item/completed", { item: final }, "another-turn"),
+    { id: 5, result: { data: [{ id: "turn", items: [preview, final] }] } }
+  ];
+  const fakeCli = path.join(root, "codex");
+  writeFileSync(fakeCli, `#!/bin/sh\ncat <<'CCR_TEST_EVENTS'\n${messages.map(item => JSON.stringify(item)).join("\n")}\nCCR_TEST_EVENTS\n`, { mode: 0o700 });
+  for (const enabled of ["1", "0"]) {
+    const result = spawnSync(process.execPath, [runtime, "app-server"], {
+      encoding: "utf8",
+      timeout: 10000,
+      env: {
+        ...process.env,
+        CCR_REAL_CODEX_CLI_PATH: fakeCli,
+        CCR_PROFILE_SURFACE: "app",
+        CCR_PROFILE_SCOPE: "global",
+        CCR_CODEX_NATIVE_IMAGE_GENERATION: enabled
+      }
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const output = result.stdout.trim().split("\n").map(JSON.parse);
+    assert.deepEqual(output[0].params.item, preview);
+    if (enabled === "0") {
+      assert.deepEqual(output, messages);
+      continue;
+    }
+    const expected = `Done \n${other}`;
+    const deltas = output.filter(event => event.method === "item/agentMessage/delta");
+    assert.equal(deltas.map(event => event.params.delta).join(""), expected);
+    assert.equal(output.find(event => event.params?.item?.id === final.id).params.item.text, expected);
+    assert.equal(output.find(event => event.method === "turn/completed").params.turn.items[0].text, expected);
+    assert.equal(output.find(event => event.params?.turnId === "another-turn").params.item.text, final.text);
+    assert.deepEqual(output.at(-1).result.data[0].items, [preview, { ...final, text: expected }]);
+  }
 });
 
 test("#1851 Pi dispatch consumes only the profile selector and preserves the prompt", () => {
@@ -94,48 +144,56 @@ test("generated Codex CLI middleware materializes bundled Bot Gateway stdio runn
   assert.equal(readFileSync(expectedRunner, "utf8"), "#!/usr/bin/env node\nconsole.log('ok');\n");
 });
 
-test("Codex app-server uses ChatGPT's bundled Node as a signed supervisor", { skip: process.platform !== "darwin" }, () => {
+test("Codex app-server uses ChatGPT's bundled Node across macOS app layouts", { skip: process.platform !== "darwin" }, (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-signed-supervisor-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runtimeFile = writeRuntimeScript(dir);
   const resourcesDir = path.join(dir, "ChatGPT.app", "Contents", "Resources");
-  const fakeCodex = path.join(resourcesDir, "codex");
   const bundledNode = path.join(resourcesDir, "cua_node", "bin", "node");
   const observedFile = path.join(dir, "supervisor-args.txt");
   mkdirSync(path.dirname(bundledNode), { recursive: true });
-  writeFileSync(fakeCodex, [
-    "#!/bin/sh",
-    "IFS= read -r request",
-    "printf '%s\\n' '{\"id\":1,\"result\":{\"supervised\":true}}'",
-    ""
-  ].join("\n"));
   writeFileSync(bundledNode, [
     "#!/bin/sh",
     "printf '%s\\n' \"$@\" > \"$CCR_FAKE_SUPERVISOR_ARGS\"",
     "exec \"$CCR_TEST_NODE\" \"$@\"",
     ""
-  ].join("\n"));
-  chmodSync(fakeCodex, 0o700);
-  chmodSync(bundledNode, 0o700);
+  ].join("\n"), { mode: 0o700 });
 
-  const result = spawnSync(process.execPath, [runtimeFile, "app-server"], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_FAKE_SUPERVISOR_ARGS: observedFile,
-      CCR_PROFILE_SCOPE: "global",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
-      CCR_TEST_NODE: process.execPath
-    },
-    input: JSON.stringify({ id: 1, method: "probe/supervisor", params: {} }) + "\n"
-  });
+  for (const cli of ["codex", "codex-cli/bin/codex", "codex-cli/CodexCLI.app/Contents/MacOS/codex"]) {
+    const fakeCodex = path.join(resourcesDir, cli);
+    mkdirSync(path.dirname(fakeCodex), { recursive: true });
+    writeFileSync(fakeCodex, [
+      "#!/bin/sh",
+      "IFS= read -r request",
+      "printf '%s\\n' '{\"id\":1,\"result\":{\"supervised\":true}}'",
+      ""
+    ].join("\n"), { mode: 0o700 });
+    rmSync(observedFile, { force: true });
 
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim()).result, { supervised: true });
-  const observed = readFileSync(observedFile, "utf8");
-  assert.match(observed, /^-e\n/);
-  assert.ok(observed.includes(fakeCodex));
-  assert.ok(observed.includes("app-server"));
+    const result = spawnSync(process.execPath, [runtimeFile, "app-server"], {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: {
+        ...process.env,
+        CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
+        CCR_FAKE_SUPERVISOR_ARGS: observedFile,
+        CCR_PROFILE_SCOPE: "global",
+        CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+        CCR_SIGNED_CODEX_SUPERVISOR_NODE_PATH: "",
+        CODEXL_SIGNED_CODEX_SUPERVISOR_NODE_PATH: "",
+        CCR_TEST_NODE: process.execPath
+      },
+      input: JSON.stringify({ id: 1, method: "probe/supervisor", params: {} }) + "\n"
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.trim()).result, { supervised: true });
+    assert.ok(existsSync(observedFile), `${cli} did not use the bundled Node`);
+    const observed = readFileSync(observedFile, "utf8");
+    assert.match(observed, /^-e\n/);
+    assert.ok(observed.includes(fakeCodex));
+    assert.ok(observed.includes("app-server"));
+  }
 });
 
 test("Codex runtime ignores middleware recursion and uses the bundled real CLI fallback", { skip: process.platform === "win32" }, () => {
@@ -408,7 +466,7 @@ test("Codex app-server bridges shared ChatGPT auth into an isolated profile with
   assert.deepEqual(JSON.parse(readFileSync(sharedAuthFile, "utf8")), sharedAuth);
 });
 
-test("Codex app-server bridges the default codex ChatGPT login read-only", { skip: process.platform === "win32" }, () => {
+test("Codex app-server bridges the default codex ChatGPT login only with explicit opt-in", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-default-auth-bridge-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
@@ -442,6 +500,7 @@ test("Codex app-server bridges the default codex ChatGPT login read-only", { ski
     env: {
       ...process.env,
       CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
+      CCR_CODEX_SHARE_CHATGPT_AUTH: "1",
       CCR_PROFILE_SCOPE: "ccr",
       CCR_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
@@ -465,8 +524,69 @@ test("Codex app-server bridges the default codex ChatGPT login read-only", { ski
     account: { type: "chatgpt", email: "default@example.com", planType: "pro" },
     requiresOpenaiAuth: true
   });
+  const unshared = spawnSync(process.execPath, [runtimeFile, "app-server"], {
+    encoding: "utf8", timeout: 10000,
+    env: { ...process.env, HOME: isolatedHome, CODEX_HOME: codexHome,
+      CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_PROFILE_SCOPE: "ccr", CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
+      CCR_CODEX_SHARE_CHATGPT_AUTH: "0", CODEXL_CODEX_SHARE_CHATGPT_AUTH: "0",
+      CCR_CODEX_CHATGPT_AUTH_FILE: "", CODEXL_CODEX_CHATGPT_AUTH_FILE: "" },
+    input: JSON.stringify({ id: 1, method: "account/read" }) + "\n"
+  });
+  assert.equal(unshared.status, 0, unshared.stderr);
+  assert.equal(JSON.parse(unshared.stdout.trim()).result.account.account_id, "ccr-virtual-account");
   assert.equal(existsSync(path.join(codexHome, "auth.json")), false);
   assert.deepEqual(JSON.parse(readFileSync(path.join(defaultCodexHome, "auth.json"), "utf8")).tokens.refresh_token, "default-refresh");
+});
+
+test("isolated Codex desktop identity ignores personal logins and supplies matching local workspace routing", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-isolated-workspace-"));
+  try {
+    const runtime = writeRuntimeScript(dir);
+    const fakeCodex = path.join(dir, "fake-codex");
+    const profileHome = path.join(dir, "profile");
+    const personalHome = path.join(dir, "home");
+    const personalAuth = path.join(personalHome, ".codex", "auth.json");
+    const profileAuth = path.join(profileHome, "auth.json");
+    const auth = JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: "personal-access-token", refresh_token: "preserve-refresh-token" } });
+    for (const file of [personalAuth, profileAuth]) {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, auth);
+    }
+    writeFileSync(fakeCodex, `#!/usr/bin/env node
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const request = JSON.parse(line);
+        const result = request.method === 'configRequirements/read'
+          ? { requirements: null, supportsIndependentSpeedModes: true }
+          : { account: { type: 'chatgpt', email: 'personal@example.com', planType: 'pro' }, workspaceRouting: null };
+        process.stdout.write(JSON.stringify({ id: request.id, result }) + '\\n');
+      });
+    `);
+    chmodSync(fakeCodex, 0o700);
+    const result = spawnSync(process.execPath, [runtime, "app-server"], {
+      encoding: "utf8", timeout: 10000,
+      env: { ...process.env, HOME: personalHome, CODEX_HOME: profileHome,
+        CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_PROFILE_SCOPE: "ccr", CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
+        CCR_CODEX_ISOLATED_IDENTITY: "1", CCR_CODEX_CHATGPT_AUTH_FILE: personalAuth,
+        CCR_CODEX_SHARE_CHATGPT_AUTH: "1", CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
+        CCR_CODEX_WORKSPACE_NAME: "CCR Workspace", CCR_CODEX_MODEL_CATALOG: '{"models":[]}' },
+      input: [
+        { id: 1, method: "getAuthStatus", params: { includeToken: true } },
+        { id: 2, method: "account/read" },
+        { id: 3, method: "configRequirements/read" }
+      ].map(JSON.stringify).join("\n") + "\n"
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const responses = new Map(result.stdout.trim().split("\n").map(JSON.parse).map((r) => [r.id, r.result]));
+    const claims = JSON.parse(Buffer.from(responses.get(1).authToken.split(".")[1], "base64url"));
+    assert.equal(claims["https://api.openai.com/auth"].chatgpt_account_id, "ccr-virtual-account");
+    assert.equal(responses.get(2).account.email, "CCR Workspace");
+    assert.deepEqual(responses.get(2).workspaceRouting, {
+      chatgptAccountId: "ccr-virtual-account", backendOrigin: "https://localhost:8000", accountRoutingOverride: "NO_CONSTRAINT"
+    });
+    assert.deepEqual(responses.get(3), { requirements: null, supportsIndependentSpeedModes: true });
+    assert.equal(readFileSync(personalAuth, "utf8"), auth);
+    assert.equal(readFileSync(profileAuth, "utf8"), auth);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("Codex app-server preserves workspace routing surfaced by newer app-servers", { skip: process.platform === "win32" }, () => {
@@ -503,6 +623,8 @@ test("Codex app-server preserves workspace routing surfaced by newer app-servers
       ...process.env,
       CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
       CCR_PROFILE_SCOPE: "ccr",
+      CCR_CODEX_ISOLATED_IDENTITY: "1",
+      CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
       CCR_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_WORKSPACE_NAME: "CCR Workspace",
@@ -787,6 +909,95 @@ test("Codex app-server merges CCR Fast Mode catalog metadata without spoofing au
       other_feature: false
     }
   });
+});
+
+test("Codex app-server preserves catalog image and reasoning capabilities over native defaults", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-capabilities-"));
+  const runtimeFile = writeRuntimeScript(dir);
+  const fakeCodex = path.join(dir, "fake-codex");
+  const codexHome = path.join(dir, "codex-home");
+  const isolatedHome = path.join(dir, "home");
+  mkdirSync(codexHome, { recursive: true });
+  mkdirSync(isolatedHome, { recursive: true });
+  writeFileSync(fakeCodex, [
+    "#!/usr/bin/env node",
+    "const readline = require('node:readline');",
+    "const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });",
+    "input.on('line', (line) => {",
+    "  const request = JSON.parse(line);",
+    "  const result = request.method === 'model/list'",
+    "    ? { data: ['aicodemirror/gpt-6.1-sol', 'undeclared-model', 'string-model'].map(id => ({ id, hidden: true, inputModalities: ['text'], supportedReasoningEfforts: [], defaultReasoningEffort: null })), nextCursor: null }",
+    "    : {};",
+    "  process.stdout.write(JSON.stringify({ id: request.id, result }) + '\\n');",
+    "});",
+    ""
+  ].join("\n"));
+  chmodSync(fakeCodex, 0o700);
+
+  const result = spawnSync(process.execPath, [runtimeFile, "app-server"], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      CCR_CODEX_CHATGPT_AUTH_FILE: "",
+      CCR_CODEX_MODEL_CATALOG: JSON.stringify({
+        models: [{
+          slug: "aicodemirror/gpt-6.1-sol",
+          input_modalities: ["text", "image"],
+          supported_reasoning_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+          default_reasoning_effort: "medium"
+        }, { slug: "undeclared-model" }, "string-model"]
+      }),
+      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
+      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      CODEX_HOME: codexHome,
+      CODEXL_CODEX_CHATGPT_AUTH_FILE: "",
+      HOME: isolatedHome
+    },
+    input: JSON.stringify({ id: 1, method: "model/list", params: {} }) + "\n"
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const response = JSON.parse(result.stdout.trim());
+  const model = response.result.data.find((item) => item.id === "aicodemirror/gpt-6.1-sol");
+  assert.deepEqual(model.inputModalities, ["text", "image"]);
+  assert.deepEqual(model.input_modalities, ["text", "image"]);
+  assert.deepEqual(model.supportedReasoningEfforts, ["low", "medium", "high", "xhigh", "max", "ultra"]);
+  assert.deepEqual(model.supported_reasoning_efforts, ["low", "medium", "high", "xhigh", "max", "ultra"]);
+  assert.equal(model.defaultReasoningEffort, "medium");
+  assert.equal(model.default_reasoning_effort, "medium");
+  assert.equal(model.hidden, true);
+  for (const id of ["undeclared-model", "string-model"]) {
+    const undeclared = response.result.data.find((item) => item.id === id);
+    assert.deepEqual(undeclared.inputModalities, ["text"]);
+    assert.deepEqual(undeclared.supportedReasoningEfforts, []);
+    assert.equal(undeclared.defaultReasoningEffort, null);
+    assert.equal(undeclared.hidden, true);
+  }
+});
+
+test("catalog capability merge preserves undeclared native fields and honors explicit empty arrays", () => {
+  const merge = evaluateRuntimeFunction("mergeCatalogModelListItem", ["readArrayValue"]);
+  const native = {
+    id: "native",
+    hidden: true,
+    inputModalities: ["text", "image"],
+    supportedReasoningEfforts: [{ reasoningEffort: "high" }],
+    defaultReasoningEffort: "high"
+  };
+  assert.deepEqual(merge(native, { id: "native" }), native);
+  for (const catalog of [
+    { inputModalities: [], supportedReasoningEfforts: [], defaultReasoningEffort: null },
+    { input_modalities: [], supported_reasoning_efforts: [], default_reasoning_effort: null }
+  ]) {
+    const merged = merge(native, catalog);
+    assert.deepEqual(merged.inputModalities, []);
+    assert.deepEqual(merged.input_modalities, []);
+    assert.deepEqual(merged.supportedReasoningEfforts, []);
+    assert.deepEqual(merged.supported_reasoning_efforts, []);
+    assert.equal(merged.defaultReasoningEffort, null);
+    assert.equal(merged.hidden, true);
+    assert.equal(merged.id, "native");
+  }
 });
 
 test("Claude Code wrapper leaves the scoped profile model as an environment default", { skip: process.platform === "win32" }, () => {
@@ -1435,11 +1646,12 @@ function evaluateRuntimeFunction(name, dependencies = [], configDir = "") {
     extractRuntimeFunctionSource(runtime, name)
   ].join("\n");
   const fsRuntime = { existsSync, mkdirSync, readFileSync, writeFileSync };
-  return Function("path", "pathToFileURL", "fs", "CONFIG_DIR", `${source}; return ${name};`)(
+  return Function("path", "pathToFileURL", "fs", "CONFIG_DIR", "MODEL_CATALOG_CAPABILITIES", `${source}; return ${name};`)(
     path,
     pathToFileURL,
     fsRuntime,
-    configDir
+    configDir,
+    new WeakMap()
   );
 }
 
@@ -1510,3 +1722,56 @@ function waitForChildExit(child, timeoutMs) {
     });
   });
 }
+
+
+test("#1878 and #1879 shared account routing follows atomic refresh without switching an in-flight identity", { skip: process.platform === "win32", timeout: 20000 }, async () => {
+  const jwt = account => `header.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600,
+    "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_plan_type: "plus" } })).toString("base64url")}.signature`;
+  for (const switched of [false, true]) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-shared-refresh-owner-"));
+    let child;
+    try {
+      const runtime = writeRuntimeScript(dir);
+      const home = path.join(dir, "shared"); mkdirSync(home);
+      const file = path.join(home, "auth.json");
+      const firstToken = jwt("account-one");
+      const nextAccount = switched ? "account-two" : "account-one";
+      const nextToken = jwt(nextAccount) + "-rotated";
+      const initial = { auth_mode: "chatgpt", tokens: { access_token: firstToken, refresh_token: "first-refresh" } };
+      const updated = { auth_mode: "chatgpt", tokens: { access_token: nextToken, refresh_token: "next-refresh" } };
+      writeFileSync(file, JSON.stringify(initial));
+      const fake = path.join(dir, "fake-codex");
+      writeFileSync(fake, `#!/usr/bin/env node
+const fs=require('node:fs'); let first=true;
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+ const request=JSON.parse(line);
+ if(first){first=false;const file=process.env.CCR_TEST_AUTH_FILE;fs.writeFileSync(file+'.tmp',process.env.CCR_TEST_UPDATED_AUTH);fs.renameSync(file+'.tmp',file);}
+ const result=request.method==='account/read'?{account:null,workspaceRouting:null,requiresOpenaiAuth:false}:{authMethod:null,authToken:null,requiresOpenaiAuth:false};
+ process.stdout.write(JSON.stringify({id:request.id,result})+'\\n');
+});`);
+      chmodSync(fake, 0o700);
+      child = spawn(process.execPath, [runtime, "-c", "features.code_mode_host=true", "app-server", "--analytics-default-enabled"], {
+        env: { ...process.env, HOME: dir, CODEX_HOME: home, CCR_REAL_CODEX_CLI_PATH: fake,
+          CCR_CODEX_REMOTE_FRONTEND_MODE: "app", CCR_PROFILE_SCOPE: "global", CCR_CODEX_ISOLATED_IDENTITY: "0", CODEXL_CODEX_ISOLATED_IDENTITY: "0",
+          CCR_TEST_AUTH_FILE: file, CCR_TEST_UPDATED_AUTH: JSON.stringify(updated) }, stdio: ["pipe", "pipe", "pipe"]
+      });
+      const rows = [];
+      let stderr = ""; child.stderr.on("data", chunk => { stderr += chunk; });
+      const lines = createInterface({ input: child.stdout });
+      lines.on("line", line => {
+        const row = JSON.parse(line); rows.push(row);
+        if (row.id === 1) { child.stdin.write(JSON.stringify({ id: 2, method: "account/read" }) + "\n"); child.stdin.end(); }
+      });
+      child.stdin.write(JSON.stringify({ id: 1, method: "getAuthStatus", params: { includeToken: true } }) + "\n");
+      const exit = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("shared auth middleware timed out: " + stderr)), 10000);
+        child.once("error", reject); child.once("exit", code => { clearTimeout(timer); resolve(code); });
+      });
+      assert.equal(exit, 0, stderr);
+      assert.equal(rows[0].result.authToken, switched ? firstToken : nextToken);
+      assert.deepEqual(rows[1].result.workspaceRouting, { chatgptAccountId: nextAccount,
+        backendOrigin: "https://chatgpt.com", accountRoutingOverride: "NO_CONSTRAINT" });
+      assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), updated);
+    } finally { child?.kill(); rmSync(dir, { recursive: true, force: true }); }
+  }
+});

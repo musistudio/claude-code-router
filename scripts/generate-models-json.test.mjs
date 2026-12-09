@@ -4,13 +4,15 @@ import { applyCanonicalModelOverrides } from "./generate-models-json.mjs";
 
 test("seeds current MiniMax releases when external catalogs lag", () => {
   const models = applyCanonicalModelOverrides([]);
-  assert.deepEqual(models.map(({ model }) => model), ["MiniMax-M3", "MiniMax-M3.1-Flash"]);
+  assert.deepEqual(models.map(({ model }) => model), ["MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M4"]);
   for (const model of models) {
     assert.equal(model.limits.contextTokens, 1_000_000);
-    assert.equal(model.limits.outputTokens, 524_288);
+    assert.equal(model.limits.outputTokens, model.model === "MiniMax-M4" ? 262_144 : 524_288);
     assert.deepEqual(model.sourceRecords.map(({ provider }) => provider), ["minimax", "minimax-cn"]);
   }
-  const [m3, flash] = models;
+  const [m3, flash, m4] = models;
+  assert.deepEqual(m4.pricing.offers[0].per1MTokens, { cacheRead: 0.05, input: 0.8, output: 3.1 });
+  assert.equal(m4.capabilities.noneReasoningEffort, false);
   assert.deepEqual(m3.pricing.offers[0].per1MTokens, { cacheRead: 0.06, input: 0.3, output: 1.2 });
   assert.deepEqual(flash.pricing.offers[0].per1MTokens, { cacheRead: 0.015, input: 0.15, output: 0.6 });
   assert.equal(m3.capabilities.highReasoningEffort, false);

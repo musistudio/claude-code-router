@@ -170,6 +170,16 @@ export type GatewayProviderConfig = {
   credentials?: ProviderCredentialConfig[];
   extraBody?: unknown;
   extraHeaders?: unknown;
+  /**
+   * Keep vendor `thinking` / `reasoning_split` request parameters on OpenAI-protocol requests
+   * instead of stripping them. Required by upstreams such as Ark that use `thinking` to toggle
+   * reasoning; leave off for strict OpenAI-compatible upstreams that reject unknown parameters.
+   *
+   * Must be a JSON boolean; the string `"true"` is ignored, like the other boolean fields.
+   */
+  forwardThinkingParameters?: boolean;
+  /** Set false for upstreams that reject defer_loading tool declarations. */
+  supportsDeferredTools?: boolean;
   icon?: string;
   id?: string;
   enabled?: boolean;
@@ -237,6 +247,8 @@ export type ProviderModelMetadata = {
   maxOutputTokens?: number;
   openRouterDiscountRouting?: ProviderModelOpenRouterDiscountRoutingConfig;
   pricing?: ProviderModelPricing;
+  reasoningEffortMap?: Record<string, string>;
+  reasoningRequired?: boolean;
   serviceTiers?: unknown[];
   supportsFastMode?: boolean;
   supportedReasoningLevels?: ProviderReasoningLevel[];
@@ -1485,6 +1497,8 @@ export const DEFAULT_TRAY_WIDGETS: TrayWidgetConfig[] = [
 export type ProfileClientKind = "claude-code" | "codex" | "grok" | "kimi" | "kilo" | "opencode" | "pi" | "workbuddy" | "zcode" | "claude-design";
 export type CodexProfileConfigFormat = "legacy" | "separate_profile_files";
 export type CodexRemoteFrontendMode = "app" | "cli" | "claude-code";
+export const CODEX_NATIVE_IMAGE_GENERATION_HEADER = "x-openai-actor-authorization";
+export const CODEX_NATIVE_IMAGE_GENERATION_MARKER = "ccr-native-image-generation";
 export type ProfileScope = "ccr" | "global" | "custom";
 export type ProfileSurface = "auto" | "cli" | "app";
 export type ProfileOpenSurface = "cli" | "app";
@@ -1506,6 +1520,8 @@ export type CodexProfileConfig = {
   cliMiddleware: boolean;
   codexCliPath: string;
   codexHome: string;
+  codexNativeImageGeneration?: boolean;
+  codexNativeImageModel?: string;
   configFormat: CodexProfileConfigFormat;
   configFile: string;
   enabled: boolean;
@@ -1528,6 +1544,8 @@ export type ProfileConfig = {
   claudeSettings?: Record<string, unknown>;
   codexCliPath?: string;
   codexHome?: string;
+  codexNativeImageGeneration?: boolean;
+  codexNativeImageModel?: string;
   configFormat?: CodexProfileConfigFormat;
   enabled: boolean;
   env?: Record<string, string>;
@@ -1870,6 +1888,11 @@ export type AppConfig = {
 
 export type AppSaveConfigOptions = {
   applyProfile?: boolean;
+};
+
+export type GlobalProfileRecoveryResult = {
+  config: AppConfig;
+  status: ProfileClientApplyStatus;
 };
 
 export type ClaudeAppGatewayApplyResult = {

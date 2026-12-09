@@ -50,6 +50,8 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
 | Codex home | Optional directory | Sets `CODEX_HOME`. Fill only when you need a specific home directory. |
 | Remote frontend mode | `app` / `cli` / `claude-code` | Leave default unless you have a specific reason. |
 | CCR managed compact | Toggle | Lets CCR manage context compaction for this profile. |
+| Native image generation | Advanced settings toggle | Enables Codex image generation through an Images API provider. |
+| Image generation model | Shown when native image generation is enabled | Select a provider and model for image generation and editing. The default follows Codex (`gpt-image-2`). Providers must return base64 images. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
 | Bot | Select a saved Bot (App entry only) | Binds an AgentClaw IM bot to the ChatGPT app entry. |
 
@@ -64,6 +66,21 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
   ccr "Codex - Work"
   ```
 - **App:** click the play button to open ChatGPT with this profile's model and provider. Reopening the same profile activates the existing window.
+
+## Provider usage in the desktop app
+
+Desktop apps opened from CCR use the official sidebar usage component to show the current model provider's balance or remaining allowance. Switching models updates the provider. Hover to see the provider name, balances, usage, reset times, and update times. Fusion models use their underlying model provider. The indicator reuses CCR's account connectors and cache, checks for updates every minute, and works with media tools disabled.
+
+The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. CCR automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from CCR once.
+
+## Native image generation and editing
+
+1. Add a provider that supports the Images API and returns base64 images. [Add a provider](/en/guides/provider/)
+2. In **Agent Config**, edit the Codex profile and turn on **Native image generation** under advanced settings.
+3. Select the provider and model under **Image generation model**. Choose **Codex default (gpt-image-2)** to use the default model.
+4. Save the profile and reopen Codex from CCR. Request an image or attach an image and ask Codex to edit it.
+
+The Grok Imagine integration rejects requests for transparent backgrounds and GIF output. Choose a different image model for those requests.
 
 ## Multi-instance
 
@@ -88,3 +105,9 @@ With a Bot bound and ChatGPT opened from CCR, ChatGPT can relay conversations th
 - **Wrong model in the app:** confirm the **Codex model** field; if left empty, CCR falls back to the first available default model.
 - **The app says application network requirements are missing:** update CCR and reopen the app. CCR explicitly declares that this entry point needs no additional application network domains.
 - **A task stays read-only after you allow a write:** sandbox mode and approval routing are separate settings; typing “allow writing” in chat does not change the sandbox. Select **Workspace write** in the task permissions. CCR preserves the approval reviewer selected in the Codex app; **Approve for me** changes who reviews eligible approval requests but does not widen the sandbox.
+
+## Account ownership and older profiles
+
+Profiles limited to CCR launches use an isolated identity and a local file credential store. A ChatGPT login copied into an older CCR-managed home is retired as `auth.json.ccr-legacy-<id>` beside that profile's `auth.json`; CCR does not reuse its refresh token. A custom home outside CCR's configuration directory is left for its owner to manage: use a separate managed home for isolation or choose the system-default scope to share an account.
+
+System-default profiles share the native account owner. CCR reads the file-store owner's latest credentials for account RPCs, preserves an account switch already in flight, and includes account routing metadata. Desktop account requests use the native backend rather than CCR's isolated loopback responder. Authentication and refresh remain owned by Codex. If a legacy refresh token has already been invalidated, sign in once through the official client; moving an old file cannot restore an invalid token.

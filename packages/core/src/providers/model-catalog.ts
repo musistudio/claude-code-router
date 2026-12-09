@@ -63,12 +63,12 @@ type CatalogProviderModelOverride = ProviderCatalogModelsResult & {
 
 const presetCatalogModelOverrides: Record<string, CatalogProviderModelOverride> = {
   "minimax-global": {
-    models: ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+    models: ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"],
     provider: "minimax",
     providerName: "MiniMax (Global)"
   },
   "minimax-cn": {
-    models: ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+    models: ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"],
     provider: "minimax-cn",
     providerName: "MiniMax (China)"
   },
@@ -88,7 +88,7 @@ export function isProviderCatalogModelVisible(provider: string, model: string, b
   if (baseUrl) {
     try {
       const url = new URL(baseUrl);
-      if (["api.minimax.io", "api.minimaxi.com"].includes(url.hostname)) {
+      if (["api.minimax.io", "api.minimax.cn", "api.minimaxi.com"].includes(url.hostname)) {
         knownProvider = "minimax";
       } else if (url.hostname === "openrouter.ai") {
         knownProvider = "openrouter";
@@ -107,8 +107,8 @@ export function isProviderCatalogModelVisible(provider: string, model: string, b
   const miniMaxText = /^(?:minimax-(?:m\d|text|vl)|abab)/i.test(modelId)
     || ((direct || minimaxNamespace) && /^m\d(?:[.-]|$)/i.test(modelId));
   if (!miniMaxText) return true;
-  if (direct) return modelId === "MiniMax-M3.1-Flash" || modelId === "MiniMax-M3";
-  return /^(?:minimax-m3\.1-flash|minimax-m3)(?::free|-free)?$/i.test(modelId);
+  if (direct) return modelId === "MiniMax-M3.1-Flash" || modelId === "MiniMax-M4" || modelId === "MiniMax-M3";
+  return modelId.toLowerCase() === "minimax-m4" || /^(?:minimax-m3\.1-flash|minimax-m3)(?::free|-free)?$/i.test(modelId);
 }
 
 let catalogRevision = -1;

@@ -10,10 +10,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
-const { pathToFileURL } = require("node:url");
+const { fileURLToPath, pathToFileURL } = require("node:url");
 
 const VERSION = "3.0.0";
-const DEFAULT_MODEL = "claude-sonnet-4-5";
+const DEFAULT_MODEL = "claude-sonnet-4-6";
 const PROTOCOL_VERSION = "2025-06-18";
 const BOT_SESSION_ENTRY_VERSION = 3;
 const OPENCODE_BOT_SESSION_STORE_VERSION = 3;
@@ -24,6 +24,7 @@ const CONFIG_DIR = resolveConfigDir();
 const LOG_PATH = process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG || "";
 const CLAUDE_CODE_MCP_CONFIG_ENV = "CCR_CLAUDE_CODE_MCP_CONFIG";
 const CODEXL_CLAUDE_CODE_MCP_CONFIG_ENV = "CODEXL_CLAUDE_CODE_MCP_CONFIG";
+const MODEL_CATALOG_CAPABILITIES = new WeakMap();
 const CLAUDE_CODE_CHINA_TIME_ZONES = new Set([
   "asia/chongqing",
   "asia/chungking",
@@ -348,7 +349,6 @@ async function runCodexCliMiddleware(args) {
 
   const requestMap = new Map();
   const current = { cwd: "" };
-  const chatGptAuth = loadChatGptAuth();
   const stdinRl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
   stdinRl.on("line", (line) => {
     const custom = customAppServerLineResponse(line);
@@ -364,13 +364,16 @@ async function runCodexCliMiddleware(args) {
     if (!child.stdin.destroyed) child.stdin.end();
   });
 
+  const imagePreviewFilter = runtimeAgent === "codex" && boolEnv("CCR_CODEX_NATIVE_IMAGE_GENERATION") &&
+    normalizeProfileSurface(nonEmptyEnv("CCR_PROFILE_SURFACE")) !== "cli" ? createNativeImagePreviewFilter() : undefined;
   const stdoutRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity, terminal: false });
   stdoutRl.on("line", (line) => {
     cleanupAuthBootstrap();
-    const rewritten = rewriteCodexStdoutLine(line, requestMap, chatGptAuth);
+    const rewritten = rewriteCodexStdoutLine(line, requestMap);
     botBridge().handleJsonRpcLine(rewritten);
     if (!shouldSuppressBotBridgeLine(rewritten)) {
-      process.stdout.write(rewritten + "\n");
+      const displayed = imagePreviewFilter ? imagePreviewFilter(rewritten) : rewritten;
+      if (displayed !== undefined) process.stdout.write(displayed + "\n");
     }
   });
 
@@ -386,8 +389,11 @@ function supervisedCodexAppServerLaunch(runtimeAgent, realCli, realArgs) {
   }
   const configured = nonEmptyEnv("CCR_SIGNED_CODEX_SUPERVISOR_NODE_PATH") ||
     nonEmptyEnv("CODEXL_SIGNED_CODEX_SUPERVISOR_NODE_PATH");
-  const bundled = path.join(path.dirname(realCli), "cua_node", "bin", "node");
-  const node = [configured, bundled].find(isExecutableFile);
+  // The new CLI shim and binary are nested under Resources/codex-cli, but Node stays in Resources.
+  const resourcesDir = path.resolve(realCli).match(/^(.*\.app\/Contents\/Resources)\/codex-cli\//)?.[1];
+  const bundled = resourcesDir && path.join(resourcesDir, "cua_node", "bin", "node");
+  const adjacent = path.join(path.dirname(realCli), "cua_node", "bin", "node");
+  const node = [configured, bundled, adjacent].find(isExecutableFile);
   if (!node) {
     return { command: realCli, args: realArgs };
   }
@@ -403,6 +409,7 @@ function supervisedCodexAppServerLaunch(runtimeAgent, realCli, realArgs) {
 function isExecutableFile(file) {
   if (!file) return false;
   try {
+    fs.accessSync(file, fs.constants.X_OK);
     return fs.statSync(file).isFile();
   } catch {
     return false;
@@ -602,7 +609,7 @@ function cliConfigString(key, value) {
   return key + "=\"" + tomlEscape(value) + "\"";
 }
 
-function rewriteCodexStdoutLine(line, requestMap, chatGptAuth) {
+function rewriteCodexStdoutLine(line, requestMap) {
   let value;
   try {
     value = JSON.parse(line);
@@ -618,6 +625,15 @@ function rewriteCodexStdoutLine(line, requestMap, chatGptAuth) {
       log("app_server_list_error", { method: request.method, error: value.error });
     }
     return line;
+  }
+  let chatGptAuth;
+  if (request.method === "account/read" || request.method === "getAuthStatus") {
+    const fresh = loadChatGptAuth();
+    const prior = request.chatGptAuth;
+    const identity = auth => auth && (auth.accountId || auth.email || auth.authToken);
+    // Follow the official owner's atomic token refresh, while an in-flight
+    // account request keeps its identity if the login changes underneath it.
+    chatGptAuth = prior && identity(prior) !== identity(fresh) ? prior : fresh;
   }
   if (request.method === "account/read") {
     value.result = codexAppAccountRead(chatGptAuth, value.result);
@@ -648,6 +664,128 @@ function rewriteCodexStdoutLine(line, requestMap, chatGptAuth) {
     return line;
   }
   return JSON.stringify(value);
+}
+
+function createNativeImagePreviewFilter() {
+  const turns = new Map();
+  return function filterLine(line) {
+    let value;
+    try { value = JSON.parse(line); } catch { return line; }
+    const params = value?.params || {};
+    const key = turnCaptureKey(params);
+    const item = params.item;
+    const preview = value?.method === "item/completed" && nativeImagePreviewPath(item);
+    if (key && preview) {
+      if (!turns.has(key)) turns.set(key, { paths: new Set(), pending: new Map() });
+      turns.get(key).paths.add(preview);
+      return line;
+    }
+
+    const turn = turns.get(key);
+    if (turn && value.method === "item/agentMessage/delta" && typeof params.delta === "string") {
+      const result = filterNativeImageEmbeds((turn.pending.get(params.itemId) || "") + params.delta, turn.paths, false);
+      if (result.pending) turn.pending.set(params.itemId, result.pending);
+      else turn.pending.delete(params.itemId);
+      if (result.text === params.delta) return line;
+      if (!result.text) return undefined;
+      params.delta = result.text;
+      return JSON.stringify(value);
+    }
+    if (turn && value.method === "item/completed" && item?.type === "agentMessage") {
+      turn.pending.delete(item.id);
+      return filterNativeImageMessage(item, turn.paths) ? JSON.stringify(value) : line;
+    }
+    if (value?.method === "turn/completed") {
+      turns.delete(key);
+      return filterNativeImageTurnItems(params.turn?.items, turn?.paths) ? JSON.stringify(value) : line;
+    }
+
+    // Also filter hydrated turns when the response includes the matching preview.
+    const result = value?.result;
+    const history = result && [result.thread?.turns, result.initialTurnsPage?.data, result.data];
+    let changed = false;
+    for (const page of history || []) {
+      if (!Array.isArray(page)) continue;
+      const entriesByTurn = new Map();
+      for (const entry of page) {
+        changed = filterNativeImageTurnItems(entry?.items) || changed;
+        if (!entry?.turnId || !entry.item || entry.outputDeferred) continue;
+        if (!entriesByTurn.has(entry.turnId)) entriesByTurn.set(entry.turnId, []);
+        entriesByTurn.get(entry.turnId).push(entry.item);
+      }
+      for (const items of entriesByTurn.values()) changed = filterNativeImageTurnItems(items) || changed;
+    }
+    return changed ? JSON.stringify(value) : line;
+  };
+}
+
+function filterNativeImageTurnItems(items, livePaths) {
+  if (!Array.isArray(items)) return false;
+  const paths = livePaths || new Set(items.map(nativeImagePreviewPath).filter(Boolean));
+  if (!paths.size) return false;
+  let changed = false;
+  for (const item of items) changed = filterNativeImageMessage(item, paths) || changed;
+  return changed;
+}
+
+function filterNativeImageMessage(item, paths) {
+  if (item?.type !== "agentMessage" || typeof item.text !== "string") return false;
+  const filtered = filterNativeImageEmbeds(item.text, paths, true).text;
+  if (filtered === item.text) return false;
+  item.text = filtered.trim() ? filtered : "";
+  return true;
+}
+
+function nativeImagePreviewPath(item) {
+  return item?.type === "imageGeneration" && item.status === "completed" &&
+    typeof item.savedPath === "string" ? normalizeNativeImagePath(item.savedPath) : "";
+}
+
+function filterNativeImageEmbeds(text, paths, complete) {
+  const embed = /^!\[(?:\\.|[^\]\\\r\n])*\]\([ \t]*(?:<([^>\r\n]+)>|((?:\\[()]|[^()\r\n])+?))(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?[ \t]*\)/;
+  const label = /^!\[(?:\\.|[^\]\\\r\n])*\]/;
+  let output = "";
+  let rest = text;
+  for (;;) {
+    const marker = rest.indexOf("![");
+    if (marker < 0) {
+      const split = !complete && rest.endsWith("!") ? rest.length - 1 : rest.length;
+      return { text: output + rest.slice(0, split), pending: rest.slice(split) };
+    }
+    output += rest.slice(0, marker);
+    rest = rest.slice(marker);
+    const match = embed.exec(rest);
+    if (match) {
+      const escapes = output.match(/\\+$/)?.[0].length || 0;
+      if (escapes % 2 || !paths.has(nativeImageEmbedPath(match[1] || match[2]))) output += match[0];
+      rest = rest.slice(match[0].length);
+      continue;
+    }
+    const afterLabel = label.exec(rest)?.[0].length;
+    // An inline image can be split across arbitrarily small RPC deltas.
+    if (!complete && rest.length < 8192 && !/[\r\n]/.test(rest) &&
+      (!afterLabel || rest.length === afterLabel || rest[afterLabel] === "(")) {
+      return { text: output, pending: rest };
+    }
+    output += "!";
+    rest = rest.slice(1);
+  }
+}
+
+function nativeImageEmbedPath(destination) {
+  const target = destination.trim().replace(/\\([()])/g, "$1");
+  try {
+    return normalizeNativeImagePath(target.startsWith("file://") ? fileURLToPath(target) : decodeURIComponent(target));
+  } catch {
+    return normalizeNativeImagePath(target);
+  }
+}
+
+function normalizeNativeImagePath(file) {
+  if (!path.isAbsolute(file)) return "";
+  const normalized = path.normalize(file);
+  // Codex resolves the macOS temp directory, while Markdown can use its short path.
+  return process.platform === "darwin" ? normalized.replace(/^\/private(?=\/(?:var|tmp)\/)/, "") : normalized;
 }
 
 function rewriteCodexStdinLine(line) {
@@ -1016,6 +1154,7 @@ function trackRequestLine(line, requestMap, current) {
     params.codexlWorkspaceCwd = current.cwd;
   }
   requestMap.set(id, {
+    ...(["account/read", "getAuthStatus"].includes(method) ? { chatGptAuth: loadChatGptAuth() } : {}),
     includeToken: Boolean(value.params && value.params.includeToken),
     method,
     params
@@ -4466,7 +4605,9 @@ function codexModelListItemFromCatalog(item, selectedModel) {
   const id = normalizeModelSelector(modelItemId(item));
   if (!id) return undefined;
   if (!item || typeof item !== "object") {
-    return codexModelItem(id, selectedModel);
+    const output = codexModelItem(id, selectedModel);
+    MODEL_CATALOG_CAPABILITIES.set(output, {});
+    return output;
   }
   const base = codexModelItem(id, selectedModel);
   const displayName = stringValue(item.displayName) || stringValue(item.display_name) || base.displayName;
@@ -4486,7 +4627,7 @@ function codexModelListItemFromCatalog(item, selectedModel) {
   const contextWindow = positiveInteger(item.contextWindow ?? item.context_window) ?? base.contextWindow;
   const inputModalities = readArrayValue(item.inputModalities) ?? readArrayValue(item.input_modalities) ?? base.inputModalities;
   const supportedReasoningEfforts = readArrayValue(item.supportedReasoningEfforts) ?? readArrayValue(item.supported_reasoning_efforts) ?? base.supportedReasoningEfforts;
-  return {
+  const output = {
     ...base,
     ...item,
     id: stringValue(item.id) || id,
@@ -4513,11 +4654,35 @@ function codexModelListItemFromCatalog(item, selectedModel) {
     defaultServiceTier,
     default_service_tier: defaultServiceTier
   };
+  MODEL_CATALOG_CAPABILITIES.set(output, item);
+  return output;
 }
 
 function mergeCatalogModelListItem(existingItem, catalogItem) {
   if (!catalogItem || typeof catalogItem !== "object") return existingItem;
   const output = { ...catalogItem, ...existingItem };
+  const capabilities = MODEL_CATALOG_CAPABILITIES.get(catalogItem) ?? catalogItem;
+  for (const [camelKey, snakeKey] of [
+    ["inputModalities", "input_modalities"],
+    ["supportedReasoningEfforts", "supported_reasoning_efforts"]
+  ]) {
+    const catalogValue = readArrayValue(capabilities[camelKey]) ?? readArrayValue(capabilities[snakeKey]);
+    if (catalogValue) {
+      output[camelKey] = catalogValue;
+      output[snakeKey] = catalogValue;
+    }
+  }
+  for (const [camelKey, snakeKey] of [
+    ["defaultReasoningEffort", "default_reasoning_effort"]
+  ]) {
+    if (capabilities[camelKey] !== undefined || capabilities[snakeKey] !== undefined) {
+      const catalogValue = capabilities[camelKey] !== undefined
+        ? capabilities[camelKey]
+        : capabilities[snakeKey];
+      output[camelKey] = catalogValue;
+      output[snakeKey] = catalogValue;
+    }
+  }
   for (const [camelKey, snakeKey] of [
     ["additionalSpeedTiers", "additional_speed_tiers"],
     ["serviceTiers", "service_tiers"]
@@ -4727,6 +4892,10 @@ function loadChatGptAuth() {
     nonEmptyEnv("CODEXL_CODEX_WORKSPACE_NAME") ||
     nonEmptyEnv("CODEXL_CODEX_INSTANCE_NAME") ||
     agentEnv("codex", "PROFILE");
+  // Isolation must apply before reading either profile or shared credentials.
+  if (boolEnv("CCR_CODEX_ISOLATED_IDENTITY") || boolEnv("CODEXL_CODEX_ISOLATED_IDENTITY")) {
+    return virtualChatGptAuth(workspaceName);
+  }
   const seen = new Set();
   for (const authFile of [
     path.join(codexRuntimeHome(), "auth.json"),
@@ -4745,11 +4914,9 @@ function loadChatGptAuth() {
 function defaultCodexChatGptAuthFallback() {
   // The desktop app validates the app-server token against real chatgpt.com
   // endpoints that cannot be redirected (statsig, webview session linking), so
-  // a synthetic token is rejected there. Bridge the user's real default codex
-  // login by default; credits enforcement stays virtual because the desktop
-  // API base points at the local net responder. Set CCR_CODEX_ISOLATED_IDENTITY
-  // to keep the fully synthetic token.
-  if (boolEnv("CCR_CODEX_ISOLATED_IDENTITY") || boolEnv("CODEXL_CODEX_ISOLATED_IDENTITY")) return "";
+  // a synthetic token is rejected there. Sharing a separate default login is
+  // explicit; CCR profiles must not silently borrow the personal identity.
+  if (!boolEnv("CCR_CODEX_SHARE_CHATGPT_AUTH") && !boolEnv("CODEXL_CODEX_SHARE_CHATGPT_AUTH")) return "";
   if (codexRuntimeAgent() === "zcode") return "";
   const fallback = path.join(os.homedir(), ".codex", "auth.json");
   return fallback === path.join(codexRuntimeHome(), "auth.json") ? "" : fallback;
@@ -4839,6 +5006,30 @@ function codexAppAccountRead(auth, existingResult) {
     planType: auth.planType || "unknown"
   };
   result.requiresOpenaiAuth = true;
+  if (auth.accountId && auth.accountId !== "ccr-virtual-account" && !isPlainObject(result.workspaceRouting)) {
+    // A custom model provider may make app-server report null even for a real
+    // account. Account APIs belong on the desktop's own Chromium connection.
+    result.workspaceRouting = {
+      chatgptAccountId: auth.accountId,
+      backendOrigin: "https://chatgpt.com",
+      accountRoutingOverride: "NO_CONSTRAINT"
+    };
+  }
+  if (auth.accountId === "ccr-virtual-account" && result.workspaceRouting == null) {
+    const origin = nonEmptyEnv("CCR_CODEX_WORKSPACE_BACKEND_ORIGIN");
+    try {
+      const url = new URL(origin);
+      if (url.protocol === "https:" && url.hostname === "localhost" && url.origin === origin) {
+        // 0.155+ requires explicit routing even for local API-key profiles.
+        // Keep the synthetic identity and desktop requests on our TLS listener.
+        result.workspaceRouting = {
+          chatgptAccountId: auth.accountId,
+          backendOrigin: origin,
+          accountRoutingOverride: "NO_CONSTRAINT"
+        };
+      }
+    } catch {}
+  }
   return result;
 }
 

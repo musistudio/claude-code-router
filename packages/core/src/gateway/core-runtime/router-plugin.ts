@@ -1,3 +1,4 @@
+import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline, Readable } from "node:stream";
@@ -44,6 +45,7 @@ import {
   type CcrRouterPluginRouteRequest
 } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
 import { coalesceAnthropicReasoningResponse } from "@ccr/core/gateway/features/anthropic-reasoning-response";
+import { hoistAnthropicToolResultImages } from "@ccr/core/gateway/features/anthropic-tool-result-images";
 import { coreGatewayAuthHeader, rawTraceSyncHeader, rawTraceSyncPath, sdkCompatibleTokenHeaderNames } from "@ccr/core/gateway/internal/shared";
 import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control";
 import {
@@ -86,7 +88,8 @@ import {
   providerCredentialInternalName,
   providerProtocolForClientProtocol,
   sanitizeHeaderValue,
-  sortProviderCredentialsForConfig
+  sortProviderCredentialsForConfig,
+  toCoreGatewayProviders
 } from "@ccr/core/providers/runtime-topology";
 
 type GatewayPluginFactoryInput = {
@@ -148,6 +151,7 @@ type GatewayRequestTransformInput = {
 
 type UpstreamRequest = {
   body?: unknown;
+  bodyEncoding?: string;
   headers?: Record<string, string>;
   method?: string;
   url?: string;
@@ -188,6 +192,7 @@ type GatewayRouteResolution = {
   reason?: string;
   requestBody?: Record<string, unknown>;
   targetProviderName?: string;
+  targetProviders?: { providerName: string }[];
 };
 
 export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {}) {
@@ -211,6 +216,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
   });
   const openRouterDiscountContext = openRouterDiscountTransformContext(config);
   const liveTokenRatePublisher = coreGatewayLiveTokenRatePublisherFor(config.trayShowTokenRate);
+  const grokImageRequests = new WeakSet<GatewayPluginHttpRequest>();
 
   return {
     httpRoutes: [{
@@ -357,9 +363,12 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
     requestHooks: [{
       key: "ccr-public-auth-context",
       beforeAuth: async (requestInput: GatewayRequestHookInput) => {
+        const request = requestInput.request;
+        const headers = request?.headers;
+        let apiKey: ApiKeyConfig | undefined;
         if (publicGatewayMode) {
-          stripUntrustedCcrRouteHeaders(requestInput.request?.headers);
-          const authorization = await resolvePublicGatewayAuth(config, requestInput.request?.headers, {
+          stripUntrustedCcrRouteHeaders(headers);
+          const authorization = await resolvePublicGatewayAuth(config, headers, {
             coreAuthToken,
             publicAuthKeys,
             rejectMissing: false
@@ -371,12 +380,72 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
               error: authorization.error
             };
           }
-          setApiKeyAuthContextHeaders(requestInput.request?.headers, authorization.apiKey);
-          return undefined;
+          apiKey = authorization.apiKey;
+        } else if (isCoreGatewayRequest(headers, coreAuthToken)) {
+          const authId = readHeader(headers, "x-auth-api-key-id");
+          apiKey = config.APIKEYS.find((key) => key.id === authId);
+        } else {
+          apiKey = await resolveApiKey(config, headers);
         }
-        const apiKey = await resolveApiKey(config, requestInput.request?.headers);
-        setApiKeyAuthContextHeaders(requestInput.request?.headers, apiKey);
+        setApiKeyAuthContextHeaders(headers, apiKey);
+
+        if (!request || !headers || !isCodexNativeImageRequest(request)) return undefined;
+        const profile = profileForApiKey(config, apiKey);
+        const selector = profile?.codexNativeImageModel?.trim();
+        if (profile?.agent !== "codex" || !profile.codexNativeImageGeneration || !selector) return undefined;
+
+        const selected = parseProviderModelSelector(selector) && modelRegistryForConfig(config).resolveProviderModel(selector);
+        const targets = selected ? toCoreGatewayProviders(selected.provider).filter((provider) =>
+          provider.type === "openai_image_generations" && provider.models.includes(selected.model)
+        ) : [];
+        if (!selected || targets.length === 0) {
+          return { ok: false, status: 400, error: `Codex image model "${selector}" is unavailable. Choose a model from an enabled Images API provider.` };
+        }
+        headers["x-target-model"] = selected.model.includes("/") ? `openai/${selected.model}` : selected.model;
+        headers["x-target-providers"] = targets.map((target) => target.name).join(",");
+        delete headers["x-target-provider"];
+        if (selected.model.split("/").pop()?.toLowerCase().startsWith("grok-imagine-image")) {
+          grokImageRequests.add(request);
+        }
         return undefined;
+      }
+    }],
+    // Apply compatibility after protocol conversion, to this attempt only.
+    // Editing the ingress body here would leak the change into later fallback providers.
+    providerHooks: [{
+      key: "ccr-deferred-tool-compatibility",
+      transformRequest: (input: { upstreamRequest: UpstreamRequest; targetProviderConfig?: { name?: string } }) => {
+        const provider = modelRegistryForConfig(config).findProvider(input.targetProviderConfig?.name);
+        const upstream = input.upstreamRequest;
+        if (provider?.supportsDeferredTools !== false || (upstream.bodyEncoding && upstream.bodyEncoding !== "json")) return { ok: true, value: upstream };
+        const body = readJsonObjectBody(upstream.body);
+        const clean = withoutDeferredToolFlags(body);
+        const encoded = typeof upstream.body === "string" ? JSON.stringify(clean)
+          : Buffer.isBuffer(upstream.body) || upstream.body instanceof Uint8Array ? Buffer.from(JSON.stringify(clean)) : clean;
+        return { ok: true, value: clean === body ? upstream : { ...upstream, body: encoded } };
+      }
+    }, {
+      key: "ccr-codex-grok-image-compatibility",
+      transformRequest: ({ request, upstreamRequest }: { request: GatewayPluginHttpRequest; upstreamRequest: UpstreamRequest }) => {
+        if (!grokImageRequests.has(request)) return { ok: true, value: upstreamRequest };
+        const { background, output_format, images, quality, size, ...body } = readJsonObjectBody(upstreamRequest.body);
+        if (background === "transparent" || output_format === "gif") {
+          return { ok: false, error: "Grok Imagine does not support transparent backgrounds or GIFs in Codex. Select another image model for this request." };
+        }
+        const references = Array.isArray(images) ? images.map((image: unknown) =>
+          isRecord(image) ? { type: "image_url", url: image.image_url } : image
+        ) : [];
+        return { ok: true, value: { ...upstreamRequest, body: {
+          ...body,
+          ...(references.length === 1 ? { image: references[0] } : references.length > 1 ? { images: references } : {}),
+          response_format: "b64_json"
+        } } };
+      },
+      transformResponse: ({ request, upstreamPayload }: { request: GatewayPluginHttpRequest; upstreamPayload: unknown }) => {
+        if (!grokImageRequests.has(request) || !isRecord(upstreamPayload) || upstreamPayload.created != null) {
+          return { ok: true, value: upstreamPayload };
+        }
+        return { ok: true, value: { ...upstreamPayload, created: Math.floor(Date.now() / 1000) } };
       }
     }],
     requestTransforms: [{
@@ -965,6 +1034,12 @@ async function resolveApiKey(
   return resolveApiKeyFromHeaders(headers ?? {}, config, { includePersisted: false });
 }
 
+function isCodexNativeImageRequest(request: GatewayPluginHttpRequest): boolean {
+  return request.method === "POST" &&
+    /^\/v1\/images\/(?:generations|edits)\/?$/.test(requestPath(request.url ?? "/")) &&
+    Boolean(readHeader(request.headers, "x-codex-image-turn-id")?.trim());
+}
+
 async function routeWithRouter(
   router: ClaudeCodeRouterPlugin,
   payload: CcrRouterPluginRouteRequest
@@ -1067,8 +1142,11 @@ function resolveCcrGatewayRoute(
     return undefined;
   }
 
-  const requestBody = requestBodyWithModel(requestInput.requestBody, resolved.model);
+  const modelBody = requestBodyWithModel(requestInput.requestBody, resolved.model);
   if (resolved.kind === "gateway") {
+    const requestBody = protocol === "anthropic_messages"
+      ? hoistAnthropicToolResultImages(modelBody).value
+      : modelBody;
     return {
       model: resolved.model,
       requestBody
@@ -1076,16 +1154,48 @@ function resolveCcrGatewayRoute(
   }
 
   const parsedSelector = parseProviderModelSelector(publicModel);
-  const targetProviderName = coreGatewayProviderSelectorName(resolved.provider, protocol, parsedSelector?.provider);
-  if (!targetProviderName) {
+  const targetProtocol = coreGatewayProviderProtocol(resolved.provider, protocol);
+  const targetProviderName = coreGatewayProviderSelectorName(
+    resolved.provider,
+    protocol,
+    parsedSelector?.provider,
+    targetProtocol
+  );
+  if (!targetProviderName || !targetProtocol) {
     return undefined;
   }
 
+  const credentials = sortProviderCredentialsForConfig(activeProviderCredentials(resolved.provider));
+  const credentialNames = credentials.map((credential) =>
+    providerCredentialInternalName(resolved.provider, targetProtocol, credential));
+  const explicitCredential = parsedSelector?.provider.toLowerCase().includes("::cred:");
+  // Qualify vendor model IDs once so the core parses the outer selector only.
+  // A pool uses its protocol rather than one concrete key, allowing every
+  // credential in the selected chain to resolve the same upstream model.
+  const modelProvider = credentials.length > 1 && !explicitCredential
+    ? targetProtocol.split("_")[0]
+    : targetProviderName;
+  const gatewayModel = resolved.model.includes("/")
+    ? `${modelProvider}/${resolved.model}`
+    : resolved.model;
+  const qualifiedBody = requestBodyWithModel(modelBody, gatewayModel);
+  const requestBody = protocol === "anthropic_messages" && targetProtocol !== "anthropic_messages"
+    ? hoistAnthropicToolResultImages(qualifiedBody).value
+    : qualifiedBody;
+  // The host has already applied cooldowns, limits and priority. Retain that
+  // ordered chain instead of narrowing the route back down to its first key.
+  const selectedNames = (readHeader(requestInput.request?.headers, "x-target-providers") ?? "")
+    .split(",").map((name) => name.trim()).filter((name) => credentialNames.includes(name));
+  const targetProviders = !explicitCredential && credentialNames.length > 0
+    ? (selectedNames.length > 0 ? selectedNames : credentialNames).map((providerName) => ({ providerName }))
+    : undefined;
+
   return {
-    model: resolved.model,
+    model: gatewayModel,
     reason: readHeader(requestInput.request?.headers, ccrRouteReasonHeader),
     requestBody,
-    targetProviderName
+    targetProviderName,
+    ...(targetProviders ? { targetProviders } : {})
   };
 }
 
@@ -1134,18 +1244,27 @@ function requestBodyWithModel(body: Record<string, unknown>, model: string): Rec
   return body.model === model ? body : { ...body, model };
 }
 
-function coreGatewayProviderSelectorName(
+function coreGatewayProviderProtocol(
   provider: GatewayProviderConfig,
-  clientProtocol: GatewayProviderProtocol,
-  requestedProviderName?: string
-): string | undefined {
+  clientProtocol: GatewayProviderProtocol
+): GatewayProviderProtocol | undefined {
   const capability = providerCapabilityForClientProtocol(provider, clientProtocol);
   const explicitCapabilities = normalizedProviderCapabilities(provider);
-  const protocol = capability?.type ?? (
+  return capability?.type ?? (
     explicitCapabilities.length === 0
       ? providerProtocolForClientProtocol(provider, clientProtocol)
       : undefined
   );
+}
+
+function coreGatewayProviderSelectorName(
+  provider: GatewayProviderConfig,
+  clientProtocol: GatewayProviderProtocol,
+  requestedProviderName?: string,
+  resolvedProtocol?: GatewayProviderProtocol
+): string | undefined {
+  const capability = providerCapabilityForClientProtocol(provider, clientProtocol);
+  const protocol = resolvedProtocol ?? coreGatewayProviderProtocol(provider, clientProtocol);
   if (!protocol) {
     return undefined;
   }

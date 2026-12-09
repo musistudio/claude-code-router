@@ -1,3 +1,4 @@
+import { ModelMultiSelector } from "@ccr/ui/pages/home/components/model-selector.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
@@ -5,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ProfileConfig } from "@ccr/core/contracts/app.ts";
 import { AddProfileForm, DeleteProfileDialog, ProfileView } from "@ccr/ui/pages/home/components/profiles.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeUnknownProfileItem, profileAgentLogoUrl, profileConfigFromDraft, profileDraftWithDetectedAppPath, profileSummaryItems } from "@ccr/ui/pages/home/shared/profiles.ts";
+import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeUnknownProfileItem, profileAgentLogoUrl, profileConfigFromDraft, profileDraftWithDetectedAppPath, profileModelMatchesQuery, profileModelProviderMatchesQuery, profileSummaryItems } from "@ccr/ui/pages/home/shared/profiles.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 const profile: ProfileConfig = {
@@ -27,6 +28,20 @@ test("DeleteProfileDialog identifies the profile and requires an explicit confir
   assert.match(html, /Claude Code/);
   assert.match(html, />Cancel<\/button>/);
   assert.match(html, />Delete<\/button>/);
+});
+
+test("#1951 global Claude and Codex cards expose recovery even when already disabled", () => {
+  const config = appConfigFixture();
+  config.profile.profiles = [
+    { ...profile, id: "global-claude", scope: "global" },
+    { ...profile, id: "global-codex", agent: "codex", scope: "global", enabled: false },
+    { ...profile, id: "isolated-claude", scope: "ccr" }
+  ];
+  const html = renderToStaticMarkup(<ProfileView config={config} addProfile={() => undefined} applyError=""
+    copyProfileCliCommand={() => undefined} editProfile={() => undefined} openProfileApp={() => undefined}
+    profileRuntimeStatus={{ profiles: [] }} recoverGlobalProfile={() => undefined} removeProfile={() => undefined}
+    stopProfileApp={() => undefined} updateProfileItem={() => undefined} />);
+  assert.equal((html.match(/Restore original settings/g) ?? []).length, 2);
 });
 
 test("DeleteProfileDialog renders the Chinese confirmation copy", () => {
@@ -161,6 +176,27 @@ test("AddProfileForm uses Codex-specific enhanced route info for Codex profiles"
   assert.equal(isProfileDraftSubmittable(draft), true);
   assert.equal(profileConfigFromDraft(draft, []).providerId, "claude-code-router");
   assert.equal(profileConfigFromDraft(draft, []).providerName, "Claude Code Router");
+  assert.match(html, /aria-label="Native image generation"/);
+  assert.doesNotMatch(html, /aria-label="Image generation model"/);
+  const selected = { ...draft, codexNativeImageGeneration: true, codexNativeImageModel: "Picture API/custom-image" };
+  const enabledHtml = renderToStaticMarkup(
+    <AddProfileForm botConfigs={[]} draft={selected} error="" mode="edit" onChange={() => undefined}
+      onCreateBot={() => undefined} providers={[
+        { name: "Picture API", models: ["custom-image"], capabilities: [{ type: "openai_image_generations", baseUrl: "https://example.test/v1" }] },
+        { name: "Text API", models: ["chat-only"] }
+      ]} />
+  );
+  assert.match(enabledHtml, /<button[^>]*aria-description="Picture API\/custom-image"[^>]*aria-haspopup="dialog"[^>]*aria-label="Image generation model"/);
+  assert.ok(profileModelProviderMatchesQuery({ name: "Picture API", models: ["custom-image"] }, "picture api/custom"));
+  assert.ok(profileModelMatchesQuery("Picture API", "custom-image", "picture api/custom"));
+  assert.equal(profileModelMatchesQuery("Picture API", "other-model", "picture api/custom"), false);
+  const enabled = profileConfigFromDraft(selected, []);
+  const reopened = createProfileDraftFromProfile(enabled);
+  assert.equal(reopened.codexNativeImageGeneration, true);
+  assert.equal(reopened.codexNativeImageModel, selected.codexNativeImageModel);
+  const disabled = profileConfigFromDraft({ ...selected, codexNativeImageGeneration: false }, [enabled], enabled);
+  assert.equal(createProfileDraftFromProfile(disabled).codexNativeImageGeneration, false);
+  assert.equal(createProfileDraftFromProfile(disabled).codexNativeImageModel, selected.codexNativeImageModel);
 });
 
 test("explicit allowed model lists require a default model", () => {
@@ -782,4 +818,14 @@ test("Workbuddy profiles support local App configuration", () => {
   assert.equal(profile?.surface, "app");
   assert.match(profileAgentLogoUrl("workbuddy"), /workbuddy/i);
   assert.notEqual(profileAgentLogoUrl("workbuddy"), profileAgentLogoUrl("codex"));
+});
+
+
+test("#1910 stale selected model names remain visible and removable", () => {
+  const html = renderToStaticMarkup(<ModelMultiSelector providers={[{ name: "Local", models: ["valid"] }]}
+    value={["Local/valid", "Gone/stale", "Local/removed"]} onChange={() => undefined} />);
+  assert.match(html, /Unavailable selected models/);
+  assert.match(html, /Gone\/stale/);
+  assert.match(html, /Local\/removed/);
+  assert.equal((html.match(/>Remove<\/button>/g) ?? []).length, 2);
 });

@@ -1,5 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, type RequestListener } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 
 export type CodexVirtualRoute = {
@@ -10,7 +11,7 @@ export type CodexVirtualRoute = {
   /** Extra response headers (e.g. Set-Cookie for devicecheck registration). */
   headers?: Record<string, string>;
   /** Dynamic body builder for account-scoped responses. */
-  bodyFor?: (context: { accountId: string }) => unknown;
+  bodyFor?: (context: { accountId: string; authorization?: string }) => unknown;
   body?: unknown;
 };
 
@@ -25,8 +26,9 @@ const VIRTUAL_ACCOUNT_ID = "ccr-virtual-account";
  * a virtual account. Anything not listed here is answered with a 404 and
  * recorded to the responder log so missing routes can be added deliberately.
  */
-export function codexVirtualAccountRoutes(): CodexVirtualRoute[] {
+export function codexVirtualAccountRoutes(usageFor?: CodexVirtualRoute["bodyFor"]): CodexVirtualRoute[] {
   return [
+    ...(usageFor ? [{ pattern: "^/(?:backend-api/)?wham/usage$", bodyFor: usageFor }] : []),
     {
       // Account discovery (Kb schema in the app). A non-workspace structure
       // keeps the whole workspace-policy gate hidden; entries echo the account
@@ -152,8 +154,8 @@ export function matchCodexVirtualRoute(
  */
 export const CODEX_APP_NET_RESPONDER_PORT = 8000;
 
-export function codexAppApiBaseUrl(port: number = CODEX_APP_NET_RESPONDER_PORT): string {
-  return `http://localhost:${port}`;
+export function codexAppApiBaseUrl(port: number = CODEX_APP_NET_RESPONDER_PORT, secure = true): string {
+  return `${secure ? "https" : "http"}://localhost:${port}`;
 }
 
 async function appendResponderLog(logPath: string, entry: Record<string, unknown>): Promise<void> {
@@ -176,6 +178,8 @@ const responders = new Map<number, Promise<CodexAppNetResponder>>();
 export function ensureCodexAppNetResponder(options: {
   listenPort: number;
   logPath: string;
+  routes?: CodexVirtualRoute[];
+  tls?: { cert: string; key: string };
 }): Promise<CodexAppNetResponder> {
   const existing = responders.get(options.listenPort);
   if (existing) return existing;
@@ -194,7 +198,7 @@ export function ensureCodexAppNetResponder(options: {
 }
 
 /**
- * Loopback HTTP responder for the CCR-launched ChatGPT app. Pointed at via
+ * Loopback HTTP(S) responder for the CCR-launched ChatGPT app. Pointed at via
  * the CODEX_API_BASE_URL environment variable (honored by the app's desktop
  * API URL builder), it serves the virtual-account routes locally and records
  * every other request for further route discovery.
@@ -203,11 +207,12 @@ export async function startCodexAppNetResponder(options: {
   listenPort: number;
   logPath: string;
   routes?: CodexVirtualRoute[];
+  tls?: { cert: string; key: string };
 }): Promise<CodexAppNetResponder> {
   const routes = options.routes ?? codexVirtualAccountRoutes();
   const logPath = options.logPath;
 
-  const server = createHttpServer((request, response) => {
+  const handleRequest: RequestListener = (request, response) => {
     void (async () => {
       const url = new URL(request.url || "/", "http://localhost");
       const route = matchCodexVirtualRoute(url.pathname, routes);
@@ -230,7 +235,7 @@ export async function startCodexAppNetResponder(options: {
         body: requestBody ? requestBody.slice(0, 4096) : undefined
       });
       if (route) {
-        const body = JSON.stringify(route.bodyFor ? route.bodyFor({ accountId }) : route.body);
+        const body = JSON.stringify(route.bodyFor ? await route.bodyFor({ accountId, authorization: request.headers.authorization }) : route.body);
         response.writeHead(200, {
           "content-type": "application/json",
           "content-length": String(Buffer.byteLength(body)),
@@ -245,7 +250,8 @@ export async function startCodexAppNetResponder(options: {
     })().catch(() => {
       response.destroy();
     });
-  });
+  };
+  const server = options.tls ? createHttpsServer(options.tls, handleRequest) : createHttpServer(handleRequest);
 
   const boundPort = await new Promise<number>((resolve, reject) => {
     server.once("error", reject);
@@ -259,7 +265,7 @@ export async function startCodexAppNetResponder(options: {
 
   return {
     port: boundPort,
-    baseUrl: codexAppApiBaseUrl(boundPort),
+    baseUrl: codexAppApiBaseUrl(boundPort, Boolean(options.tls)),
     close() {
       server.close();
     }
