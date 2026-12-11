@@ -4,7 +4,9 @@ import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-comp
 import { markDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
 import { resolveRuntimeDataDir, setRuntimeAppPaths } from "@ccr/core/runtime/app-paths";
 import { copyMissingDirectoryContents, sameFilesystemPath } from "@ccr/core/storage/migration";
+import { ignoreBrokenStdio } from "./ignore-broken-stdio.js";
 
+ignoreBrokenStdio();
 installSocketTypeOfServiceCompat();
 markDesktopAppRuntime();
 
