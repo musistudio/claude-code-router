@@ -227,8 +227,7 @@ function formatCompactTokenCount(tokens: number): string {
 
 function createOpenAICompatibleGatewayModelsResponse(config: AppConfig, profile?: ProfileConfig): Record<string, unknown> {
   const data = buildGatewayDiscoverableModelIds(config, profile).map((id) => {
-    const catalogEntry = findModelCatalogEntry(id);
-    const metadata = providerModelDiscoveryForSelector(config, id).metadata;
+    const { catalogEntry, metadata } = providerModelDiscoveryForSelector(config, id);
     const maxInputTokens = claudeGatewayModelContextWindow(catalogEntry, false, metadata);
     const defaultReasoningLevel = metadata?.defaultReasoningLevel;
     const supportedReasoningLevels = metadata?.supportedReasoningLevels;
