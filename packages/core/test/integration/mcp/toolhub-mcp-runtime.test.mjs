@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -624,6 +624,113 @@ test("built ToolHub MCP runtime speaks newline JSON to stdio backends without ex
   assert.deepEqual(response.result.selectedToolNames, ["mcp.stdio_test.campaign-calendar"]);
 });
 
+test("built ToolHub MCP runtime initializes a stdio backend once for parallel invokes", async (t) => {
+  const runtime = toolHubRuntimePath();
+  if (!existsSync(runtime)) {
+    t.skip("ToolHub MCP runtime has not been built.");
+    return;
+  }
+
+  const scriptDir = mkdtempSync(path.join(tmpdir(), "toolhub-stdio-init-race-"));
+  t.after(() => rmSync(scriptDir, { recursive: true, force: true }));
+  const scriptPath = path.join(scriptDir, "backend.mjs");
+  writeFileSync(scriptPath, STRICT_NEWLINE_JSON_STDBACKEND_SCRIPT);
+
+  const resolver = createFixedResolverServer(["mcp.strict_stdio.tool_a", "mcp.strict_stdio.tool_b"]);
+  try {
+    await listen(resolver);
+  } catch (error) {
+    resolver.close();
+    t.skip(`Local HTTP listen is unavailable: ${error.message}`);
+    return;
+  }
+  t.after(() => resolver.close());
+  const resolverPort = resolver.address().port;
+
+  const env = {
+    ...process.env,
+    TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([
+      {
+        args: [scriptPath],
+        command: process.execPath,
+        name: "strict-stdio",
+        requestTimeoutMs: 8000,
+        startupTimeoutMs: 8000,
+        transport: "stdio"
+      }
+    ]),
+    TOOLHUB_CACHE_FILE: path.join(scriptDir, "toolhub-cache.json"),
+    TOOLHUB_OPENAI_API_KEY: "test-key",
+    TOOLHUB_OPENAI_BASE_URL: `http://127.0.0.1:${resolverPort}/v1`,
+    TOOLHUB_OPENAI_MODEL: "resolver-model",
+    TOOLHUB_REQUEST_TIMEOUT_MS: "10000"
+  };
+
+  const warmup = spawn(process.execPath, [runtime], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const warmupReader = jsonLineReader(warmup);
+  writeJsonLine(warmup, {
+    id: 1,
+    jsonrpc: "2.0",
+    method: "initialize",
+    params: { capabilities: {}, clientInfo: { name: "warmup", version: "1.0.0" }, protocolVersion: "2024-11-05" }
+  });
+  await warmupReader.nextMessage(1);
+  writeJsonLine(warmup, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+  writeJsonLine(warmup, {
+    id: 2,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.resolve", arguments: { task: "run tools" } }
+  });
+  const warmupResolve = await warmupReader.nextMessage(2);
+  warmup.kill();
+  assert.equal(warmupResolve.error, undefined);
+
+  const child = spawn(process.execPath, [runtime], { env, stdio: ["pipe", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  const stderr = [];
+  child.stderr.on("data", (chunk) => stderr.push(chunk.toString("utf8")));
+  const reader = jsonLineReader(child);
+  writeJsonLine(child, {
+    id: 1,
+    jsonrpc: "2.0",
+    method: "initialize",
+    params: { capabilities: {}, clientInfo: { name: "parallel-invoke-test", version: "1.0.0" }, protocolVersion: "2024-11-05" }
+  });
+  await reader.nextMessage(1);
+  writeJsonLine(child, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+  writeJsonLine(child, {
+    id: 2,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.resolve", arguments: { task: "run tools" } }
+  });
+  await reader.nextMessage(2);
+
+  const firstInvoke = reader.nextMessage(3);
+  const secondInvoke = reader.nextMessage(4);
+  writeJsonLine(child, {
+    id: 3,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.invoke", arguments: { tool: "mcp.strict_stdio.tool_a", args: {} } }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  writeJsonLine(child, {
+    id: 4,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.invoke", arguments: { tool: "mcp.strict_stdio.tool_b", args: {} } }
+  });
+
+  const [first, second] = await Promise.all([firstInvoke, secondInvoke]);
+  assert.equal(first.error, undefined, `stderr: ${stderr.join("")}`);
+  assert.equal(second.error, undefined, `stderr: ${stderr.join("")}`);
+  assert.equal(first.result.content[0].text, "ok:tool_a");
+  assert.equal(second.result.content[0].text, "ok:tool_b");
+  assert.equal(stderr.some((chunk) => chunk.includes("duplicate initialize rejected")), false);
+});
+
 test("built ToolHub MCP runtime keeps resolve cache scoped by task", async (t) => {
   const runtime = toolHubRuntimePath();
   if (!existsSync(runtime)) {
@@ -751,6 +858,63 @@ function toolHubRuntimePath() {
 function writeJsonLine(child, message) {
   child.stdin.write(`${JSON.stringify(message)}\n`);
 }
+
+const STRICT_NEWLINE_JSON_STDBACKEND_SCRIPT = `
+let buffer = "";
+let initialized = false;
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (;;) {
+    const newlineIndex = buffer.indexOf("\\n");
+    if (newlineIndex < 0) return;
+    const line = buffer.slice(0, newlineIndex).trim();
+    buffer = buffer.slice(newlineIndex + 1);
+    if (!line) continue;
+    const message = JSON.parse(line);
+    if (message.method === "initialize") {
+      if (initialized) {
+        process.stderr.write("duplicate initialize rejected\\n");
+        process.stdout.write(JSON.stringify({
+          id: message.id,
+          jsonrpc: "2.0",
+          error: { code: -32600, message: "Already initialized" }
+        }) + "\\n");
+        continue;
+      }
+      initialized = true;
+      setTimeout(() => {
+        process.stdout.write(JSON.stringify({
+          id: message.id,
+          jsonrpc: "2.0",
+          result: {
+            capabilities: { tools: {} },
+            protocolVersion: "2024-11-05",
+            serverInfo: { name: "strict-stdio", version: "1.0.0" }
+          }
+        }) + "\\n");
+      }, 30);
+    } else if (message.method === "tools/list") {
+      process.stdout.write(JSON.stringify({
+        id: message.id,
+        jsonrpc: "2.0",
+        result: {
+          tools: [
+            { name: "tool_a", description: "Tool A", inputSchema: { type: "object" } },
+            { name: "tool_b", description: "Tool B", inputSchema: { type: "object" } }
+          ]
+        }
+      }) + "\\n");
+    } else if (message.method === "tools/call") {
+      process.stdout.write(JSON.stringify({
+        id: message.id,
+        jsonrpc: "2.0",
+        result: { content: [{ type: "text", text: "ok:" + message.params.name }] }
+      }) + "\\n");
+    }
+  }
+});
+`;
 
 const NEWLINE_JSON_STDBACKEND_SCRIPT = `
 let buffer = "";

@@ -927,6 +927,7 @@ runtime = new ToolHubRuntime();
 class SseMcpClient implements McpClient {
   private endpointUrl = "";
   private initialized = false;
+  private initializePromise: Promise<void> | undefined;
   private nextId = 1;
   private openPromise: Promise<void> | undefined;
   private readonly pending = new Map<string, PendingRequest>();
@@ -961,6 +962,15 @@ class SseMcpClient implements McpClient {
     if (this.initialized) {
       return;
     }
+    if (!this.initializePromise) {
+      this.initializePromise = this.initialize().finally(() => {
+        this.initializePromise = undefined;
+      });
+    }
+    await this.initializePromise;
+  }
+
+  private async initialize(): Promise<void> {
     await this.ensureStream();
     await this.request("initialize", {
       capabilities: {},
@@ -1121,6 +1131,7 @@ class SseMcpClient implements McpClient {
 
 class HttpMcpClient implements McpClient {
   private initialized = false;
+  private initializePromise: Promise<void> | undefined;
   private sessionId = "";
 
   constructor(private readonly server: GatewayMcpRemoteServerConfig) {}
@@ -1148,6 +1159,15 @@ class HttpMcpClient implements McpClient {
     if (this.initialized) {
       return;
     }
+    if (!this.initializePromise) {
+      this.initializePromise = this.initialize().finally(() => {
+        this.initializePromise = undefined;
+      });
+    }
+    await this.initializePromise;
+  }
+
+  private async initialize(): Promise<void> {
     await this.request("initialize", {
       capabilities: {},
       clientInfo: { name: toolHubServerName, version: "1.0.0" },
@@ -1220,6 +1240,7 @@ class HttpMcpClient implements McpClient {
 class StdioMcpClient implements McpClient {
   private child: ChildProcessWithoutNullStreams | undefined;
   private initialized = false;
+  private initializePromise: Promise<void> | undefined;
   private nextId = 1;
   private readonly pending = new Map<string, PendingRequest>();
   private stdoutBuffer = Buffer.alloc(0);
@@ -1257,6 +1278,15 @@ class StdioMcpClient implements McpClient {
     if (this.initialized) {
       return;
     }
+    if (!this.initializePromise) {
+      this.initializePromise = this.initialize().finally(() => {
+        this.initializePromise = undefined;
+      });
+    }
+    await this.initializePromise;
+  }
+
+  private async initialize(): Promise<void> {
     this.ensureChild();
     await this.request("initialize", {
       capabilities: {},
