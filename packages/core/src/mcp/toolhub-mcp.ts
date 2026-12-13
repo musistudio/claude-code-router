@@ -950,10 +950,12 @@ class SseMcpClient implements McpClient {
   }
 
   async close(): Promise<void> {
+    const controller = this.streamAbort;
+    this.streamAbort = undefined;
     this.initialized = false;
     this.endpointUrl = "";
-    this.streamAbort?.abort();
-    this.streamAbort = undefined;
+    this.streamBuffer = "";
+    controller?.abort();
     this.rejectAll(new Error(`MCP SSE client closed: ${this.server.name}`));
   }
 
@@ -1024,15 +1026,30 @@ class SseMcpClient implements McpClient {
             this.routeSseMessage(event.data);
           });
         }
-        this.rejectAll(new Error(`MCP SSE stream closed (${this.server.name}).`));
+        clearTimeout(timeout);
+        this.resetStream(controller);
+        const closedError = new Error(`MCP SSE stream closed (${this.server.name}).`);
+        rejectEndpoint(closedError);
+        this.rejectAll(closedError);
       } catch (error) {
         clearTimeout(timeout);
+        this.resetStream(controller);
         rejectEndpoint(toError(error));
         this.rejectAll(toError(error));
       }
     })();
 
     await endpointReady;
+  }
+
+  private resetStream(controller: AbortController): void {
+    if (this.streamAbort !== controller) {
+      return;
+    }
+    this.streamAbort = undefined;
+    this.endpointUrl = "";
+    this.initialized = false;
+    this.streamBuffer = "";
   }
 
   private request(method: string, params: Record<string, unknown>, timeoutMs = this.server.requestTimeoutMs): Promise<unknown> {

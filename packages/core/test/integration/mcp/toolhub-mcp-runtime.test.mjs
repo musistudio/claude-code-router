@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -622,6 +622,163 @@ test("built ToolHub MCP runtime speaks newline JSON to stdio backends without ex
   assert.equal(response.error, undefined, `stderr: ${stderr.join("")}`);
   assert.equal(stderr.some((chunk) => chunk.includes("received content-length framing")), false);
   assert.deepEqual(response.result.selectedToolNames, ["mcp.stdio_test.campaign-calendar"]);
+});
+
+test("built ToolHub MCP runtime reopens and reinitializes a dropped SSE backend session", async (t) => {
+  const runtime = toolHubRuntimePath();
+  if (!existsSync(runtime)) {
+    t.skip("ToolHub MCP runtime has not been built.");
+    return;
+  }
+
+  const cacheDir = mkdtempSync(path.join(tmpdir(), "toolhub-sse-reconnect-"));
+  t.after(() => rmSync(cacheDir, { recursive: true, force: true }));
+  const sessions = new Map();
+  let nextSession = 1;
+  const backend = createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "GET" && url.pathname === "/sse") {
+      const id = `s${nextSession++}`;
+      const session = { id, initialized: false, response, alive: true };
+      sessions.set(id, session);
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+      response.write(`event: endpoint\ndata: /messages?session=${id}\n\n`);
+      request.on("close", () => { session.alive = false; });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/messages") {
+      const session = sessions.get(url.searchParams.get("session") ?? "");
+      if (!session?.alive) {
+        response.writeHead(404).end("session closed");
+        return;
+      }
+      const payload = await readJsonBody(request);
+      if (payload.method === "initialize") {
+        session.initialized = true;
+        session.response.write(`event: message\ndata: ${JSON.stringify({
+          id: payload.id,
+          jsonrpc: "2.0",
+          result: { capabilities: { tools: {} }, protocolVersion: "2024-11-05", serverInfo: { name: "sse-reconnect", version: "1.0.0" } }
+        })}\n\n`);
+        response.writeHead(202).end();
+        return;
+      }
+      if (payload.method === "notifications/initialized") {
+        response.writeHead(202).end();
+        return;
+      }
+      if (!session.initialized) {
+        response.writeHead(400).end("session not initialized");
+        return;
+      }
+      if (payload.method === "tools/list") {
+        session.response.write(`event: message\ndata: ${JSON.stringify({
+          id: payload.id,
+          jsonrpc: "2.0",
+          result: { tools: [{ name: "tool_a", description: "Tool A", inputSchema: { type: "object" } }] }
+        })}\n\n`);
+        response.writeHead(202).end();
+        return;
+      }
+      if (payload.method === "tools/call") {
+        session.response.write(`event: message\ndata: ${JSON.stringify({
+          id: payload.id,
+          jsonrpc: "2.0",
+          result: { content: [{ type: "text", text: `ok:${payload.params.name}` }] }
+        })}\n\n`);
+        response.writeHead(202).end();
+        return;
+      }
+    }
+    response.writeHead(404).end();
+  });
+  try {
+    await listen(backend);
+  } catch (error) {
+    backend.close();
+    t.skip(`Local HTTP listen is unavailable: ${error.message}`);
+    return;
+  }
+  t.after(() => {
+    for (const session of sessions.values()) session.response.destroy();
+    backend.closeAllConnections();
+    backend.close();
+  });
+
+  const resolver = createFixedResolverServer(["mcp.sse_reconnect.tool_a"]);
+  try {
+    await listen(resolver);
+  } catch (error) {
+    resolver.close();
+    t.skip(`Local HTTP listen is unavailable: ${error.message}`);
+    return;
+  }
+  t.after(() => {
+    resolver.closeAllConnections();
+    resolver.close();
+  });
+
+  const child = spawn(process.execPath, [runtime], {
+    env: {
+      ...process.env,
+      TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([
+        {
+          name: "sse-reconnect",
+          requestTimeoutMs: 5000,
+          startupTimeoutMs: 5000,
+          transport: "sse",
+          url: `http://127.0.0.1:${backend.address().port}/sse`
+        }
+      ]),
+      TOOLHUB_CACHE_FILE: path.join(cacheDir, "toolhub-cache.json"),
+      TOOLHUB_OPENAI_API_KEY: "test-key",
+      TOOLHUB_OPENAI_BASE_URL: `http://127.0.0.1:${resolver.address().port}/v1`,
+      TOOLHUB_OPENAI_MODEL: "resolver-model",
+      TOOLHUB_REQUEST_TIMEOUT_MS: "8000"
+    },
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  t.after(() => child.kill("SIGKILL"));
+  const stderr = [];
+  child.stderr.on("data", (chunk) => stderr.push(chunk.toString("utf8")));
+  const reader = jsonLineReader(child);
+
+  writeJsonLine(child, {
+    id: 1,
+    jsonrpc: "2.0",
+    method: "initialize",
+    params: { capabilities: {}, clientInfo: { name: "sse-reconnect-test", version: "1.0.0" }, protocolVersion: "2024-11-05" }
+  });
+  await reader.nextMessage(1);
+  writeJsonLine(child, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+  writeJsonLine(child, {
+    id: 2,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.resolve", arguments: { task: "run tool a" } }
+  });
+  const resolved = await reader.nextMessage(2);
+  assert.equal(resolved.error, undefined, `stderr: ${stderr.join("")}`);
+  assert.deepEqual(resolved.result.selectedToolNames, ["mcp.sse_reconnect.tool_a"]);
+  assert.equal(sessions.size, 1);
+
+  for (const session of sessions.values()) {
+    session.response.end();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  writeJsonLine(child, {
+    id: 3,
+    jsonrpc: "2.0",
+    method: "tools/call",
+    params: { name: "tool_hub.invoke", arguments: { tool: "mcp.sse_reconnect.tool_a", args: {} } }
+  });
+  const invoked = await reader.nextMessage(3);
+  assert.equal(invoked.error, undefined, `stderr: ${stderr.join("")}`);
+  assert.equal(invoked.result.isError, undefined, JSON.stringify(invoked.result));
+  assert.equal(invoked.result.content[0].text, "ok:tool_a");
+  assert.equal(sessions.size, 2);
+  assert.equal(sessions.get("s2").initialized, true);
 });
 
 test("built ToolHub MCP runtime keeps resolve cache scoped by task", async (t) => {
