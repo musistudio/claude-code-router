@@ -218,6 +218,19 @@ test("NVIDIA preset exposes the hosted NIM OpenAI-compatible endpoint", () => {
   assert.equal(providerPresetMatchesBaseUrl(nvidiaProviderPreset, "https://build.nvidia.com/models"), false);
 });
 
+test("WorldRouter maps native and OpenAI protocols to their respective base URLs", () => {
+  const preset = providerPresets.find((item) => item.id === "worldrouter");
+  assert.ok(preset);
+  assert.equal(preset.name, "WorldRouter");
+  assert.equal(findProviderPresetByIdentityInList(providerPresets, "World Router"), preset);
+  assert.equal(findProviderPresetByBaseUrlInList(providerPresets, "https://inference-api.worldrouter.ai/v1/models"), preset);
+  assert.equal(providerPresetMatchesBaseUrl(preset, "https://worldrouter.ai"), false);
+  assert.deepEqual(preset.endpoints.map(({ baseUrl, protocols }) => [baseUrl, protocols]), [
+    ["https://inference-api.worldrouter.ai", ["anthropic_messages", "gemini_generate_content"]],
+    ["https://inference-api.worldrouter.ai/v1", ["openai_chat_completions", "openai_responses"]]
+  ]);
+});
+
 test("Xiaomi MiMo presets expose official Responses, Chat, and Anthropic endpoints", () => {
   const cases = [
     [
