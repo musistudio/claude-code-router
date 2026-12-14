@@ -26,6 +26,7 @@ import {
   xiaomiMimoTokenPlanSingaporeProviderPreset
 } from "@ccr/core/providers/presets/xiaomi/index";
 import { yApiProviderPreset } from "@ccr/core/providers/presets/y-api/index";
+import { vergoraProviderPreset } from "@ccr/core/providers/presets/vergora/index";
 import { zaiGlobalCodingProviderPreset } from "@ccr/core/providers/presets/zai-global-coding/index";
 import { zaiGlobalGeneralProviderPreset } from "@ccr/core/providers/presets/zai-global-general/index";
 import { zhipuCnCodingProviderPreset } from "@ccr/core/providers/presets/zhipu-cn-coding/index";
@@ -73,7 +74,8 @@ export const providerPresets: ProviderPreset[] = [
   unity2ProviderPreset,
   code0ProviderPreset,
   claudeApiProviderPreset,
-  yApiProviderPreset
+  yApiProviderPreset,
+  vergoraProviderPreset
 ];
 
 export function getProviderPresets(): ProviderPreset[] {
