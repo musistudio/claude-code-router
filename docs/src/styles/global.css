@@ -1573,6 +1573,12 @@ h1 {
   --provider-brand-3: #f4f4f5;
 }
 
+.doc-markdown a.provider-import-button.provider-chaselux {
+  --provider-brand: #0b1b33;
+  --provider-brand-2: #3aa0ff;
+  --provider-brand-3: #f6d365;
+}
+
 .doc-markdown a.provider-import-button.provider-unity2 {
   --provider-brand: #050505;
   --provider-brand-2: #7a7f85;
