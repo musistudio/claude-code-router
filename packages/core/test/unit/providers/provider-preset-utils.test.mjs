@@ -25,6 +25,9 @@ import {
   fennoProviderPreset
 } from "@ccr/core/providers/presets/fenno/index.ts";
 import {
+  chaseLuxProviderPreset
+} from "@ccr/core/providers/presets/chaselux/index.ts";
+import {
   infistarAiProviderPreset
 } from "@ccr/core/providers/presets/infistar-ai/index.ts";
 import {
@@ -75,6 +78,24 @@ const anthropicPreset = {
 
 const presets = [openAiPreset, anthropicPreset];
 const moonshotPresets = [moonshotChinaProviderPreset, moonshotGlobalProviderPreset];
+
+test("ChaseLux preset exposes its OpenAI, Anthropic and Gemini endpoints", () => {
+  assert.equal(providerPresets.find((preset) => preset.id === "chaselux"), chaseLuxProviderPreset);
+  assert.equal(chaseLuxProviderPreset.websiteUrl, "https://chaselux.com/");
+  assert.deepEqual(chaseLuxProviderPreset.endpoints, [
+    {
+      baseUrl: "https://chaselux.com/v1",
+      label: "OpenAI",
+      protocols: ["openai_chat_completions", "openai_responses"]
+    },
+    {
+      baseUrl: "https://chaselux.com",
+      label: "Anthropic / Gemini",
+      protocols: ["anthropic_messages", "gemini_generate_content"]
+    }
+  ]);
+  assert.equal(providerPresetMatchesBaseUrl(chaseLuxProviderPreset, "https://chaselux.com/v1/chat/completions"), true);
+});
 
 test("provider preset matching accepts endpoint subpaths but rejects different hosts", () => {
   const openRouterPreset = {

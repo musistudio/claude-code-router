@@ -114,6 +114,10 @@ Choose a provider below to get started. CCR shows what will be added before savi
     <span class="provider-import-icon-shell"><img src="../../../provider-icons/minimax.ico" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">MiniMax (China)</span><span class="provider-import-meta">Chat Completions</span></span>
   </a>
+  <a class="provider-import-button provider-chaselux" href="ccr://provider?name=ChaseLux&amp;base_url=https%3A%2F%2Fchaselux.com%2Fv1&amp;protocol=openai_chat_completions&amp;models=claude-opus-5%2Cclaude-sonnet-5-5%2Cclaude-fable-5-1%2Cgpt-6.3-astra%2Cgpt-6.1-sol%2Cgemini-4-neon%2Cgemini-3.1-pro%2Cgrok-4.7%2Cdeepseek-v4.1-flash%2Cglm-5.3%2Ckimi-k3-pro&amp;source=https%3A%2F%2Fchaselux.com%2F" aria-label="Import ChaseLux provider">
+    <span class="provider-import-icon-shell"><img src="../../../provider-icons/chaselux.png" alt="" loading="lazy" /></span>
+    <span class="provider-import-copy"><span class="provider-import-name">ChaseLux</span><span class="provider-import-meta">Chat / Responses / Messages / Gemini</span></span>
+  </a>
 </div>
 
 ## Embeddable button component
