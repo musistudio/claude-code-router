@@ -299,6 +299,26 @@ export class GatewayRequestPipeline {
         // above already records the disconnect via writeStreamLog.
         handleClientDisconnect();
       });
+      // Both disconnect listeners above sit on the response, and a client that
+      // half-closes (FIN) while the response is still pending fires neither:
+      // response 'close' waits for the socket to be torn down both ways, which a
+      // pending upstream response holds open (observed: a cancelled long prefill
+      // ran on for minutes behind a dead client).  The request socket's 'end' is
+      // the earliest signal that the client is gone ('close' covers a reset);
+      // both no-op once the response has completed, and both come off the socket
+      // when it ends - on 'finish' or 'close' alike - so a kept-alive socket does
+      // not gather listeners across the requests it carries, nor one that errored.
+      const clientSocket = response.req?.socket;
+      if (clientSocket) {
+        clientSocket.once("end", handleClientDisconnect);
+        clientSocket.once("close", handleClientDisconnect);
+        const dropSocketListeners = () => {
+          clientSocket.removeListener("end", handleClientDisconnect);
+          clientSocket.removeListener("close", handleClientDisconnect);
+        };
+        response.once("finish", dropSocketListeners);
+        response.once("close", dropSocketListeners);
+      }
 
       const writeRequestLog = (
         statusCode: number,
