@@ -13,5 +13,5 @@ export const atlasCloudProviderPreset: ProviderPreset = {
   id: "atlascloud",
   name: "Atlas Cloud",
   officialApiKeyPatterns: [{ flags: "i", source: "^apikey-[a-z0-9_-]+$" }],
-  websiteUrl: "https://www.atlascloud.ai/docs/api-keys"
+  websiteUrl: "https://www.atlascloud.ai/docs/api-keys?utm_source=github&utm_medium=link&utm_campaign=claude-code-router"
 };
