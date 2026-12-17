@@ -23,6 +23,28 @@ after(() => {
   rmSync(runtimeRoot, { force: true, recursive: true });
 });
 
+// The server resolves its static root as `<bundle dir>/../renderer`, so renderer
+// fixtures have to live where this compiled test file sits.
+const rendererFixtureRoot = path.resolve(__dirname, "..", "renderer");
+
+function writeRendererFixture() {
+  const assetsDir = path.join(rendererFixtureRoot, "assets");
+  const homeDir = path.join(rendererFixtureRoot, "pages", "home");
+  mkdirSync(assetsDir, { recursive: true });
+  mkdirSync(homeDir, { recursive: true });
+  writeFileSync(path.join(assetsDir, "main.js"), "console.log('main');", "utf8");
+  writeFileSync(path.join(assetsDir, "main-0123abcd.js"), "console.log('hashed');", "utf8");
+  writeFileSync(
+    path.join(homeDir, "index.html"),
+    '<!doctype html><html><head><title>Claude Code Router</title></head><body><div id="root"></div></body></html>',
+    "utf8"
+  );
+}
+
+function removeRendererFixture() {
+  rmSync(rendererFixtureRoot, { force: true, recursive: true });
+}
+
 test("normalizeExternalHttpTarget accepts absolute http, https, and CCR plugin URLs only", async () => {
   const { normalizeExternalHttpTarget } = await import("@ccr/core/web/management-server.ts");
   assert.equal(normalizeExternalHttpTarget(""), undefined);
@@ -452,3 +474,80 @@ async function closeServer(server) {
     });
   });
 }
+
+// #2029: the browser and the caller's readiness signal used to wait for a full
+// gateway start. onListening reports the URL as soon as the port is live.
+test("#2029 onListening reports the URL while the gateway start is still in flight", async () => {
+  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const { gatewayService } = await import("@ccr/core/gateway/service.ts");
+  const originalEnsureStarted = gatewayService.ensureStarted;
+  const events = [];
+  let releaseGatewayStart;
+  const gatewayStartGate = new Promise((resolve) => { releaseGatewayStart = resolve; });
+  gatewayService.ensureStarted = async () => {
+    events.push("gateway-start");
+    await gatewayStartGate;
+    events.push("gateway-done");
+    return gatewayService.getStatus();
+  };
+  let runtime;
+  try {
+    writeRendererFixture();
+    runtime = await startWebManagementServer({
+      authToken: "listening-test",
+      host: "127.0.0.1",
+      onListening: (url) => events.push(`listening:${url}`),
+      open: false,
+      port: 0,
+      startGateway: true
+    });
+
+    // The call returned while the gateway start is still blocked on the gate.
+    assert.equal(events[0]?.startsWith("listening:"), true, `expected onListening first, got ${JSON.stringify(events)}`);
+    assert.ok(events[0].includes("ccr_web_token=listening-test"), events[0]);
+    assert.equal(events.includes("gateway-done"), false, "the gateway start must not have finished yet");
+
+    // The page is servable while the gateway start is still in flight.
+    const response = await fetch(new URL("/", runtime.url));
+    assert.equal(response.status, 200);
+
+    releaseGatewayStart();
+    await runtime.close();
+    runtime = undefined;
+    assert.ok(events.includes("gateway-done"), "the gateway start must still run to completion");
+  } finally {
+    releaseGatewayStart?.();
+    gatewayService.ensureStarted = originalEnsureStarted;
+    await runtime?.close();
+    removeRendererFixture();
+  }
+});
+
+test("#2029 static assets revalidate instead of forcing a full re-download", async () => {
+  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  writeRendererFixture();
+  const runtime = await startWebManagementServer({ authToken: "asset-test", host: "127.0.0.1", port: 0, startGateway: false });
+  try {
+    const asset = await fetch(new URL("/assets/main.js", runtime.url));
+    assert.equal(asset.status, 200);
+    const etag = asset.headers.get("etag");
+    assert.ok(etag, "assets must carry a validator");
+    assert.equal(asset.headers.get("cache-control"), "no-cache", "entry assets must be revalidated, not cached hard");
+
+    const revalidated = await fetch(new URL("/assets/main.js", runtime.url), { headers: { "if-none-match": etag } });
+    assert.equal(revalidated.status, 304, "a matching validator must avoid re-sending the bundle");
+    assert.equal((await revalidated.text()).length, 0);
+
+    const stale = await fetch(new URL("/assets/main.js", runtime.url), { headers: { "if-none-match": 'W/"deadbeef"' } });
+    assert.equal(stale.status, 200, "a stale validator must get the body back");
+
+    const hashed = await fetch(new URL("/assets/main-0123abcd.js", runtime.url));
+    assert.match(String(hashed.headers.get("cache-control")), /immutable/, "content-hashed assets are immutable");
+
+    const html = await fetch(new URL("/", runtime.url));
+    assert.equal(html.headers.get("cache-control"), "no-store", "the document itself must stay uncached");
+  } finally {
+    await runtime.close();
+    removeRendererFixture();
+  }
+});

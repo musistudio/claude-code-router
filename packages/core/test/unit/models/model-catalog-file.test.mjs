@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -148,5 +148,131 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
     Date.now = originalNow;
     console.warn = originalWarn;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// #2029: the hourly throttle used to live only in module scope, so every fresh
+// `ccr ui`/`ccr start` process re-downloaded the multi-megabyte catalog. The
+// cache file's mtime now carries the throttle across launches.
+function withCatalogSandbox(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  const keys = ["CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH", "CCR_MODEL_CATALOG_URL", "CCR_INTERNAL_USER_DATA_DIR"];
+  const previous = keys.map((key) => process.env[key]);
+  delete process.env.CCR_MODEL_CATALOG_PATH;
+  delete process.env.CCR_MODELS_JSON_PATH;
+  process.env.CCR_INTERNAL_USER_DATA_DIR = dir;
+  process.env.CCR_MODEL_CATALOG_URL = "https://test.invalid/models.json";
+  return {
+    dir,
+    restore() {
+      keys.forEach((key, index) => {
+        if (previous[index] === undefined) delete process.env[key];
+        else process.env[key] = previous[index];
+      });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+const catalogPayload = (id) => ({
+  schemaVersion: 2,
+  models: [{ id, model: id, sourceRecords: [{ provider: "p", model: id }] }]
+});
+
+test("#2029 a fresh process reuses a catalog cache written within the refresh interval", async () => {
+  const { refreshModelCatalog, modelCatalogCachePath, resetModelCatalogRefreshThrottleForTest } =
+    await import("@ccr/core/models/catalog-file.ts");
+  const sandbox = withCatalogSandbox("ccr-catalog-mtime-test-");
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(catalogPayload("mtime-model")));
+    };
+
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 1, "the first refresh must download");
+    assert.ok(existsSync(modelCatalogCachePath()));
+
+    // A new process starts with an empty in-memory throttle but the same cache.
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 1, "a fresh process must reuse the cache instead of re-downloading");
+  } finally {
+    globalThis.fetch = originalFetch;
+    sandbox.restore();
+  }
+});
+
+test("#2029 an expired catalog cache is refreshed", async () => {
+  const { refreshModelCatalog, modelCatalogCachePath, resetModelCatalogRefreshThrottleForTest } =
+    await import("@ccr/core/models/catalog-file.ts");
+  const { utimesSync } = await import("node:fs");
+  const sandbox = withCatalogSandbox("ccr-catalog-expiry-test-");
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(catalogPayload("expiry-model")));
+    };
+
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 1);
+
+    const stale = new Date(Date.now() - 61 * 60 * 1000);
+    utimesSync(modelCatalogCachePath(), stale, stale);
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 2, "a cache older than the refresh interval must be re-downloaded");
+  } finally {
+    globalThis.fetch = originalFetch;
+    sandbox.restore();
+  }
+});
+
+test("#2029 a failed refresh does not suppress the next attempt for an hour", async () => {
+  const { refreshModelCatalog, modelCatalogCachePath, resetModelCatalogRefreshThrottleForTest } =
+    await import("@ccr/core/models/catalog-file.ts");
+  const { utimesSync } = await import("node:fs");
+  const sandbox = withCatalogSandbox("ccr-catalog-failure-test-");
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  let calls = 0;
+  try {
+    console.warn = () => {};
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(catalogPayload("failure-model")));
+    };
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 1);
+
+    const stale = new Date(Date.now() - 61 * 60 * 1000);
+    utimesSync(modelCatalogCachePath(), stale, stale);
+    globalThis.fetch = async () => {
+      calls += 1;
+      throw new Error("offline");
+    };
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 2, "an expired cache must still attempt the network");
+
+    // The kept cache is stamped fresh, so the next process does not hammer the CDN.
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(catalogPayload("failure-model")));
+    };
+    resetModelCatalogRefreshThrottleForTest();
+    await refreshModelCatalog();
+    assert.equal(calls, 2, "a failed refresh must not be retried immediately by the next process");
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+    sandbox.restore();
   }
 });

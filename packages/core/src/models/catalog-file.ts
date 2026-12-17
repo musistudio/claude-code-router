@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, resolve as pathResolve } from "node:path";
 import { resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
@@ -34,9 +34,45 @@ export function refreshModelCatalog(): Promise<void> {
   if (hasLocalOverride()) return Promise.resolve();
   if (pendingRefresh) return pendingRefresh;
   if (Date.now() - lastAttempt < refreshIntervalMs) return Promise.resolve();
+  // The in-memory throttle above only spans one process. The cache file's mtime
+  // carries the attempt across launches, so a fresh `ccr ui`/`ccr start` process
+  // does not re-download the multi-megabyte catalog that was fetched moments ago.
+  if (cacheRefreshedWithinInterval()) return Promise.resolve();
   lastAttempt = Date.now();
   pendingRefresh = downloadModelCatalog().finally(() => { pendingRefresh = undefined; });
   return pendingRefresh;
+}
+
+function cacheRefreshedWithinInterval(): boolean {
+  try {
+    return Date.now() - statSync(modelCatalogCachePath()).mtimeMs < refreshIntervalMs;
+  } catch {
+    // A missing or unreadable cache is exactly when a download is warranted.
+    return false;
+  }
+}
+
+/** The throttle must not outlive the cache it vouches for. */
+function resetRefreshThrottle(): void {
+  lastAttempt = 0;
+}
+
+/**
+ * Test seam: a new process starts with an empty in-memory throttle, which is
+ * exactly the state this reproduces without spawning one.
+ */
+export function resetModelCatalogRefreshThrottleForTest(): void {
+  lastAttempt = 0;
+}
+
+/**
+ * Stamp the cache with the same clock the throttle reads. In production this is
+ * the write time; under a host that overrides Date.now (tests, fake timers) it
+ * keeps the throttle and the file from disagreeing about "now".
+ */
+async function stampCatalogCacheRefreshTime(): Promise<void> {
+  const now = new Date(Date.now());
+  await utimes(modelCatalogCachePath(), now, now);
 }
 
 async function downloadModelCatalog(): Promise<void> {
@@ -60,7 +96,10 @@ async function downloadModelCatalog(): Promise<void> {
     } finally {
       await rm(temporaryFile, { force: true });
     }
+    await stampCatalogCacheRefreshTime().catch(() => undefined);
   } catch (error) {
+    resetRefreshThrottle();
+    await stampCatalogCacheRefreshTime().catch(() => undefined);
     console.warn(`[models] CDN refresh failed; using available local catalog: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

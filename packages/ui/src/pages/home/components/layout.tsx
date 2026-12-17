@@ -76,13 +76,23 @@ export function OnboardingLayout({
   loaded: boolean;
   onboarding: ComponentProps<typeof OnboardingView>;
 }) {
+  const t = useAppText();
   return (
     <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       <div className="app-drag absolute inset-x-0 top-0 z-10 h-10" />
       <div className="pointer-events-none absolute inset-x-0 top-12 z-30 px-5 max-[720px]:top-10 max-[720px]:px-3">
         <GatewayStartupErrorBanner className="pointer-events-auto mx-auto max-w-2xl shadow-lg" message={gatewayStartupError} />
       </div>
-      {loaded ? <OnboardingView {...onboarding} /> : null}
+      {loaded ? (
+        <OnboardingView {...onboarding} />
+      ) : (
+        <div aria-busy="true" className="flex flex-1 items-center justify-center" role="status">
+          <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <LoaderCircle className="h-4 w-4 animate-spin" />
+            <span>{t("Loading configuration…")}</span>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

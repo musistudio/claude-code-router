@@ -493,25 +493,35 @@ function serviceChildEnv(serviceToken: string): NodeJS.ProcessEnv {
 }
 
 async function runWebServer(options: WebCliOptions): Promise<void> {
+  let opened = false;
   const runtime = await startWebManagementServer({
     host: options.host,
-    open: options.open,
+    onListening: (url) => {
+      if (options.daemonChild) {
+        const serviceToken = process.env[serviceInstanceTokenEnv]?.trim() || undefined;
+        writeServiceState({
+          host: options.host,
+          pid: process.pid,
+          profileManaged: options.profileManaged,
+          ...(serviceToken ? { serviceToken } : {}),
+          startedAt: new Date().toISOString(),
+          startGateway: options.startGateway,
+          url
+        });
+      }
+      process.stdout.write(`CCR web management is running at ${url}\n`);
+      if (options.open) {
+        opened = true;
+        void openManagementUrl(url);
+      }
+    },
+    open: false,
     port: options.port,
     startGateway: options.startGateway
   });
-  if (options.daemonChild) {
-    const serviceToken = process.env[serviceInstanceTokenEnv]?.trim() || undefined;
-    writeServiceState({
-      host: options.host,
-      pid: process.pid,
-      profileManaged: options.profileManaged,
-      ...(serviceToken ? { serviceToken } : {}),
-      startedAt: new Date().toISOString(),
-      startGateway: options.startGateway,
-      url: runtime.url
-    });
+  if (options.open && !opened) {
+    await openManagementUrl(runtime.url);
   }
-  process.stdout.write(`CCR web management is running at ${runtime.url}\n`);
 
   let closing = false;
   let profileLeaseMonitor: NodeJS.Timeout | undefined;
