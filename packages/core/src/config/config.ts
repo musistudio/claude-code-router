@@ -357,7 +357,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     }
     return config;
   } catch (error) {
-    if (error instanceof AppConfigConflictError) return loadAppConfig();
+    if (error instanceof AppConfigConflictError) return loadAppConfigAfterConflict(error);
     console.warn(`[config] Failed to load config: ${formatError(error)}`);
     const persistedApiKeys = await loadPersistedApiKeys().catch((storeError) => {
       console.warn(`[config] Failed to load API keys: ${formatError(storeError)}`);
@@ -369,12 +369,36 @@ export async function loadAppConfig(): Promise<AppConfig> {
         console.warn(`[config] Failed to persist generated API key: ${formatError(storeError)}`);
       });
     }
+    // Returning the defaults here would present an empty configuration as if the
+    // user had never saved one. Callers that can surface the failure (the web
+    // management UI) need to tell the difference, so the reason travels with the
+    // config instead of only reaching a console the daemon discards.
     return {
       ...DEFAULT_CONFIG,
       APIKEY: apiKeys[0]?.key ?? "",
-      APIKEYS: apiKeys
+      APIKEYS: apiKeys,
+      configLoadError: formatError(error)
     };
   }
+}
+
+const maxConfigConflictRetries = 3;
+
+/**
+ * A conflict means another writer replaced the snapshot between our read and our
+ * write. Retrying is correct, but an unbounded retry turns a persistent conflict
+ * into a hang, so the attempt count is capped.
+ */
+async function loadAppConfigAfterConflict(error: AppConfigConflictError): Promise<AppConfig> {
+  for (let attempt = 0; attempt < maxConfigConflictRetries; attempt += 1) {
+    try {
+      return await loadAppConfig();
+    } catch (retryError) {
+      if (!(retryError instanceof AppConfigConflictError)) throw retryError;
+    }
+  }
+  console.warn(`[config] Configuration kept changing while loading; giving up after ${maxConfigConflictRetries} retries.`);
+  throw error;
 }
 
 let appConfigWriteQueue: Promise<void> = Promise.resolve();
@@ -752,7 +776,7 @@ async function writeSanitizedConfig(config: AppConfig): Promise<void> {
 }
 
 function sanitizeConfigForDisk(config: AppConfig): Record<string, unknown> {
-  const { configRevision: _revision, ...settings } = config;
+  const { configLoadError: _loadError, configRevision: _revision, ...settings } = config;
   const { coreHost: _coreHost, corePort: _corePort, ...gateway } = config.gateway;
   return {
     ...settings,

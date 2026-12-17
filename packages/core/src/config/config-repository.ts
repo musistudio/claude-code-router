@@ -92,7 +92,7 @@ export class ConfigRepository {
     const database = await this.getDatabase();
     runTransaction(database, () => {
       const row = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string } | undefined;
-      replaceAppConfigRow(database, appConfigKey, update(row ? JSON.parse(row.value_json) : undefined));
+      replaceAppConfigRow(database, appConfigKey, update(readStoredAppConfig(row?.value_json)));
     });
     secureDatabaseFilePermissions(this.dbFile);
   }
@@ -675,6 +675,24 @@ function insertRawApiKeyRows(database: SqlDatabase, rows: Array<Record<string, S
 
 function replaceAppConfigRow(database: SqlDatabase, key: string, value: unknown): void {
   replaceJsonRow(database, "app_config", key, value);
+}
+
+/**
+ * A corrupt row must not make the store permanently unwritable: a save is the
+ * only way out of it, so an unparseable snapshot is treated as absent and
+ * replaced by the incoming value.
+ */
+function readStoredAppConfig(valueJson: string | undefined): unknown {
+  const text = readString(valueJson);
+  if (!text) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (error) {
+    console.warn(`[config] Discarding an unreadable stored configuration: ${formatError(error)}`);
+    return undefined;
+  }
 }
 
 function replaceJsonRow(database: SqlDatabase, table: "app_config" | "runtime_state", key: string, value: unknown): void {

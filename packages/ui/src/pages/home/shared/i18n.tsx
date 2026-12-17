@@ -853,6 +853,10 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
     text: {
       "Changes have not been saved.": "更改尚未保存，当前操作还未生效。",
       "Connection lost. Status may be out of date.": "连接已断开，显示的运行状态可能已过期。",
+      "Reconnect to CCR": "重新连接 CCR",
+      "The management token in this tab is missing or no longer valid. Reopen the URL printed by ccr ui to reconnect.": "此标签页的管理令牌缺失或已失效。请重新打开 ccr ui 输出的地址以重新连接。",
+      "CCR could not read your saved configuration.": "CCR 无法读取已保存的配置。",
+      "Loading configuration…": "正在加载配置…",
       "Saving changes…": "正在保存更改…",
       "Changes saved.": "更改已保存。",
       "Retry saving": "重新保存",

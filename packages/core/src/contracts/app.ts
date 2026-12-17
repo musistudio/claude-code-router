@@ -1850,6 +1850,12 @@ export type BotGatewayQrWindowCloseResult = {
 export type AppConfig = {
   /** Revision returned by getConfig; required when replacing existing settings. */
   configRevision?: string;
+  /**
+   * Set only when the saved configuration could not be read and these are the
+   * bundled defaults. Never persisted; the UI uses it to report the failure
+   * instead of rendering an empty setup.
+   */
+  configLoadError?: string;
   APIKEY: string;
   APIKEYS: ApiKeyConfig[];
   API_TIMEOUT_MS: number | string;

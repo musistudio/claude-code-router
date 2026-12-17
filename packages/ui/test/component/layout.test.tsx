@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@ccr/ui/pages/home/components/layout.tsx";
+import { ConfigUnavailableLayout, GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@ccr/ui/pages/home/components/layout.tsx";
 import { MediaModelConfigurationPanel, VirtualModelsView } from "@ccr/ui/pages/home/components/virtual-models.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
 import { createVirtualModelDraft } from "@ccr/ui/pages/home/shared/virtual-models.ts";
@@ -203,4 +203,20 @@ test("opening the update entry only checks when the status is not already action
   for (const state of ["checking", "available", "downloading", "downloaded", "installing"] as const) {
     assert.equal(shouldCheckForUpdateOnOpen({ ...fallbackUpdateStatus, state }), false, state);
   }
+});
+
+// #2030: an unreadable config or a rejected management token must not render the
+// onboarding wizard, which reads as "you have never set this up".
+test("#2030 ConfigUnavailableLayout reports the failure instead of an empty setup", () => {
+  const markup = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <ConfigUnavailableLayout detail="Reopen the URL printed by ccr ui." title="Reconnect to CCR" />
+    </AppI18nContext.Provider>
+  );
+
+  assert.match(markup, /role="alert"/);
+  assert.match(markup, /Reconnect to CCR/);
+  assert.match(markup, /Reopen the URL printed by ccr ui\./);
+  // The onboarding wizard must not be reachable from this state.
+  assert.doesNotMatch(markup, /Configure provider|Connect agent|Let's start/);
 });

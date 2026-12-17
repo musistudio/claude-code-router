@@ -67,6 +67,26 @@ type MainViewProps = {
   virtualModels: ComponentProps<typeof VirtualModelsView>;
 };
 
+/**
+ * Shown when the saved configuration could not be read at all. Rendering the
+ * onboarding wizard here would present an empty setup over settings that still
+ * exist on disk, which reads as data loss.
+ */
+export function ConfigUnavailableLayout({ detail, title }: { detail: string; title: string }) {
+  return (
+    <main className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-background px-5">
+      <div className="app-drag absolute inset-x-0 top-0 z-10 h-10" />
+      <div className="flex w-full max-w-md flex-col gap-3" role="alert">
+        <div className="flex items-center gap-2">
+          <CircleAlert className="h-4 w-4 shrink-0 text-destructive" />
+          <h1 className="text-[15px] font-semibold">{title}</h1>
+        </div>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{detail}</p>
+      </div>
+    </main>
+  );
+}
+
 export function OnboardingLayout({
   gatewayStartupError,
   loaded,
