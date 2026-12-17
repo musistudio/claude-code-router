@@ -37,7 +37,7 @@ import { preserveEqualPollingSnapshot, startVisiblePolling } from "./shared/poll
 import { configsEqual, createConfigSaveQueue, mergeSavedApiKeys, reconcileSavedConfig } from "./shared/config-persistence";
 import { renameProviderReferences } from "./shared/provider-references";
 import {
-  AppDialogStack, FeedbackStack, LightToast, MainLayout, OnboardingLayout, PersistenceFeedback, shouldCheckForUpdateOnOpen
+  AppDialogStack, ConfigUnavailableLayout, FeedbackStack, LightToast, MainLayout, OnboardingLayout, PersistenceFeedback, shouldCheckForUpdateOnOpen
 } from "./components/index";
 import { hasAvailableGatewayModels } from "@ccr/core/contracts/app";
 
@@ -62,6 +62,15 @@ const providerInternalNamePlaceholder = "__CCR_PROVIDER_INTERNAL_NAME__";
 const localAgentProviderApiKey = "ccr-local-agent-login";
 const localCodexDefaultBaseUrl = "https://chatgpt.com/backend-api/codex";
 const localCodexProviderId = "codex-api";
+
+/**
+ * The web bridge tags a rejected management token with this code. The desktop
+ * app never produces it, so the check is inert outside the browser build.
+ */
+function isWebAuthError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error &&
+    (error as { code?: unknown }).code === "ccr-web-auth-required");
+}
 
 function isLocalCodexProviderDraft(draft: AddProviderDraft): boolean {
   return (
@@ -187,6 +196,8 @@ function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>(fallbackInfo);
   const [draftConfig, setDraftConfig] = useState<AppConfig>(fallbackConfig);
   const [configLoaded, setConfigLoaded] = useState(() => !window.ccr);
+  const [configLoadError, setConfigLoadError] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
   const [onboardingStatusLoaded, setOnboardingStatusLoaded] = useState(() => !window.ccr);
   const [providerPresetsLoaded, setProviderPresetsLoaded] = useState(() => !window.ccr);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayStatus>(fallbackGatewayStatus);
@@ -347,9 +358,24 @@ function App() {
       .catch(() => setProviderPresets([]))
       .finally(() => setProviderPresetsLoaded(true));
     void window.ccr.getConfig()
-      .then(syncConfigState)
-      .catch(() => {
-        // Fall back to the bundled defaults; the rest of the UI can still render.
+      .then((config) => {
+        // The daemon reports an unreadable store by returning the bundled
+        // defaults with a reason attached; treat that as a failure, not a setup.
+        if (config.configLoadError) {
+          setConfigLoadError(config.configLoadError);
+          return;
+        }
+        syncConfigState(config);
+      })
+      .catch((error) => {
+        // A rejected token or an unreadable config must not look like a fresh
+        // install: the bundled defaults would render an empty onboarding wizard
+        // over settings that are still on disk.
+        if (isWebAuthError(error)) {
+          setAuthRequired(true);
+          return;
+        }
+        setConfigLoadError(formatError(error));
       })
       .finally(() => setConfigLoaded(true));
     void window.ccr.getOnboardingFinished()
@@ -358,7 +384,13 @@ function App() {
         setOnboardingProfileConfirmed(finished);
         setActiveView(finished ? "overview" : "onboarding");
       })
-      .catch(() => setActiveView("onboarding"))
+      .catch((error) => {
+        if (isWebAuthError(error)) {
+          setAuthRequired(true);
+          return;
+        }
+        setActiveView("onboarding");
+      })
       .finally(() => setOnboardingStatusLoaded(true));
     void window.ccr.getPluginMarketplace().then(setPluginMarketplace).catch(() => setPluginMarketplace([]));
     const unsubscribeOpenSettings = window.ccr.onOpenSettingsRequest(openSettingsDialog);
@@ -3227,7 +3259,17 @@ function App() {
     <AppI18nContext.Provider value={copy}>
       <LayoutGroup id="home-shell">
         <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background text-foreground max-[720px]:flex-col">
-          {activeView === "onboarding" ? (
+          {authRequired ? (
+            <ConfigUnavailableLayout
+              detail={t("The management token in this tab is missing or no longer valid. Reopen the URL printed by ccr ui to reconnect.")}
+              title={t("Reconnect to CCR")}
+            />
+          ) : configLoadError ? (
+            <ConfigUnavailableLayout
+              detail={configLoadError}
+              title={t("CCR could not read your saved configuration.")}
+            />
+          ) : activeView === "onboarding" ? (
             <OnboardingLayout
               gatewayStartupError={gatewayStartupError}
               loaded={configLoaded && onboardingStatusLoaded && providerPresetsLoaded}

@@ -6,6 +6,18 @@ const webAuthQueryParam = "ccr_web_token";
 const webAuthStorageKey = "ccr.webAuthToken";
 const webAuthToken = readWebAuthToken();
 
+/**
+ * Marks a rejected management token so the UI can ask for a fresh URL instead of
+ * rendering an empty configuration as if the user had never set one up.
+ */
+export class WebAuthError extends Error {
+  readonly code = "ccr-web-auth-required";
+  constructor(message: string) {
+    super(message);
+    this.name = "WebAuthError";
+  }
+}
+
 type RpcResponse =
   | { ok: true; value: unknown }
   | { error: { message: string; stack?: string }; ok: false };
@@ -26,6 +38,13 @@ async function rpc(method: string, args: unknown[] = []): Promise<unknown> {
     payload = undefined;
   }
   if (!response.ok || !payload?.ok) {
+    if (response.status === 401) {
+      throw new WebAuthError(
+        payload && !payload.ok
+          ? payload.error.message
+          : "CCR web authentication token is missing or invalid."
+      );
+    }
     const message = payload && !payload.ok
       ? payload.error.message
       : response.status === 404
@@ -69,8 +88,11 @@ function readWebAuthTokenFromUrl(): string {
 }
 
 function readStoredWebAuthToken(): string {
+  // localStorage, not sessionStorage: a token kept per-tab is lost the moment the
+  // user opens the UI from a bookmark, a restored tab, or a second tab, and the
+  // resulting 401 used to render as an empty configuration.
   try {
-    return window.sessionStorage.getItem(webAuthStorageKey)?.trim() ?? "";
+    return window.localStorage.getItem(webAuthStorageKey)?.trim() ?? "";
   } catch {
     return "";
   }
@@ -78,7 +100,7 @@ function readStoredWebAuthToken(): string {
 
 function writeStoredWebAuthToken(token: string): void {
   try {
-    window.sessionStorage.setItem(webAuthStorageKey, token);
+    window.localStorage.setItem(webAuthStorageKey, token);
   } catch {
     // The in-memory token still works for the current page load if storage is unavailable.
   }
