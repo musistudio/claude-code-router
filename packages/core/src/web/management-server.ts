@@ -97,6 +97,12 @@ const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
 export type WebManagementServerOptions = {
   authToken?: string;
   host?: string;
+  /**
+   * Called once the management port is listening and before the gateway starts.
+   * When set, the gateway start runs in the background so it cannot delay the
+   * browser or the caller's readiness signal.
+   */
+  onListening?: (url: string) => void;
   open?: boolean;
   port?: number;
   startGateway?: boolean;
@@ -156,8 +162,28 @@ export async function startWebManagementServer(options: WebManagementServerOptio
   const url = urlWithWebAuthToken(baseUrl, authToken);
   security = createWebManagementSecurityContext(host, port, authToken);
 
+  if (options.onListening) {
+    // Report the management URL before the gateway finishes starting: the page is
+    // served by this server alone and already polls getGatewayStatus, so holding the
+    // browser (and the service state file) back for a cold gateway start only makes
+    // the UI look unreachable for the length of that start.
+    try {
+      options.onListening(url);
+    } catch (error) {
+      console.warn(`[web] Failed to report the management URL: ${formatError(error)}`);
+    }
+  }
+  // Tracked so close() cannot tear services down underneath a start that is
+  // still in flight when the caller shuts down immediately after onListening.
+  let backgroundStart: Promise<void> | undefined;
   if (options.startGateway !== false) {
-    await startConfiguredServices("web startup");
+    if (options.onListening) {
+      backgroundStart = startConfiguredServices("web startup").catch((error) => {
+        console.error(`[web] Failed to start configured services: ${formatError(error)}`);
+      });
+    } else {
+      await startConfiguredServices("web startup");
+    }
   }
   if (options.open) {
     await openSystemExternal(url).catch((error) => {
@@ -168,6 +194,7 @@ export async function startWebManagementServer(options: WebManagementServerOptio
   return {
     close: async () => {
       await closeServer(server);
+      await backgroundStart;
       await stopConfiguredServices();
       await closeRequestLogRuntime();
     },
@@ -214,7 +241,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
     return;
   }
   if (url.pathname.startsWith("/assets/")) {
-    sendStaticFile(response, rendererAssetsRoot, decodeURIComponent(url.pathname.slice("/assets/".length)), request.method === "HEAD");
+    sendStaticAsset(response, rendererAssetsRoot, decodeURIComponent(url.pathname.slice("/assets/".length)), request, request.method === "HEAD");
     return;
   }
   sendText(response, 404, "Not found");
@@ -607,24 +634,72 @@ function sendHomeHtml(response: ServerResponse, headOnly: boolean): void {
   sendBuffer(response, 200, Buffer.from(html, "utf8"), "text/html; charset=utf-8", headOnly);
 }
 
-function sendStaticFile(response: ServerResponse, root: string, relativePath: string, headOnly: boolean): void {
+function resolveStaticFile(
+  root: string,
+  relativePath: string
+): { status: "ok"; file: string } | { status: "forbidden" } | { status: "missing" } {
   const normalizedRelativePath = relativePath.replace(/^[/\\]+/, "");
   const file = path.resolve(root, normalizedRelativePath);
   const resolvedRoot = path.resolve(root);
   if (!file.startsWith(`${resolvedRoot}${path.sep}`) && file !== resolvedRoot) {
-    sendText(response, 403, "Forbidden");
-    return;
+    return { status: "forbidden" };
   }
-  if (!isFile(file)) {
-    sendText(response, 404, "Not found");
-    return;
-  }
-  sendBuffer(response, 200, readFileSync(file), contentTypeForFile(file), headOnly);
+  return isFile(file) ? { file, status: "ok" } : { status: "missing" };
 }
 
-function sendBuffer(response: ServerResponse, status: number, body: Buffer, contentType: string, headOnly: boolean): void {
+/**
+ * Serve a renderer asset with a validator so a reload does not re-download the
+ * multi-megabyte bundle. Entry point names (`main.js`, `main.css`) are stable
+ * across builds, so their content is revalidated instead of cached outright;
+ * content-hashed assets are immutable.
+ */
+function sendStaticAsset(response: ServerResponse, root: string, relativePath: string, request: IncomingMessage, headOnly: boolean): void {
+  const resolution = resolveStaticFile(root, relativePath);
+  if (resolution.status !== "ok") {
+    sendText(response, resolution.status === "forbidden" ? 403 : 404, resolution.status === "forbidden" ? "Forbidden" : "Not found");
+    return;
+  }
+  const stat = statSync(resolution.file);
+  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  const headers: Record<string, string> = {
+    "cache-control": staticAssetCacheControl(path.basename(resolution.file)),
+    "etag": etag,
+    "last-modified": stat.mtime.toUTCString()
+  };
+  if (isNotModified(request, etag, stat.mtimeMs)) {
+    response.writeHead(304, headers);
+    response.end();
+    return;
+  }
+  sendBuffer(response, 200, readFileSync(resolution.file), contentTypeForFile(resolution.file), headOnly, headers);
+}
+
+function staticAssetCacheControl(fileName: string): string {
+  return /[.-][0-9a-f]{8,}\./i.test(fileName)
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+}
+
+function isNotModified(request: IncomingMessage, etag: string, modifiedAtMs: number): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return false;
+  }
+  const ifNoneMatch = readHeaderValue(request.headers["if-none-match"]);
+  if (ifNoneMatch) {
+    return ifNoneMatch.split(",").some((candidate) => candidate.trim() === etag);
+  }
+  const ifModifiedSince = readHeaderValue(request.headers["if-modified-since"]);
+  if (!ifModifiedSince) {
+    return false;
+  }
+  const since = Date.parse(ifModifiedSince);
+  return Number.isFinite(since) && Math.trunc(modifiedAtMs / 1000) <= Math.trunc(since / 1000);
+}
+
+function sendBuffer(response: ServerResponse, status: number, body: Buffer, contentType: string, headOnly: boolean, extraHeaders: Record<string, string> = {}): void {
   response.writeHead(status, {
-    "cache-control": "no-store",
+    ...extraHeaders,
+    "cache-control": extraHeaders["cache-control"] ?? "no-store",
     "content-length": body.length,
     "content-type": contentType,
     "x-content-type-options": "nosniff"
