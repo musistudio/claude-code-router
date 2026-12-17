@@ -81,7 +81,8 @@ test("a fresh offline install resolves the bundled catalog without a CDN cache",
 });
 
 test("CDN catalog refresh deduplicates requests, updates indexes and preserves cache on failure", async () => {
-  const { readFileSync, readdirSync } = await import("node:fs");
+  const { readFileSync, readdirSync, utimesSync } = await import("node:fs");
+  const { createHash } = await import("node:crypto");
   const { refreshModelCatalog, modelCatalogCachePath, modelCatalogRevision } = await import("@ccr/core/models/catalog-file.ts");
   const { findModelCatalogEntry } = await import("@ccr/core/gateway/model-catalog.ts");
   const { getProviderCatalogModels } = await import("@ccr/core/providers/model-catalog.ts");
@@ -115,11 +116,15 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
     assert.deepEqual(getProviderCatalogModels({ providerIds: ["cdn-test"] }).models, []);
     await Promise.all([refreshModelCatalog(), refreshModelCatalog()]);
     assert.equal(calls, 1);
-    assert.deepEqual(JSON.parse(readFileSync(modelCatalogCachePath(), "utf8")), payload);
+    assert.deepEqual(JSON.parse(readFileSync(modelCatalogCachePath(), "utf8")), {
+      ...payload,
+      _ccrCacheSourceSha256: createHash("sha256").update(process.env.CCR_MODEL_CATALOG_URL).digest("hex")
+    });
     assert.equal(findModelCatalogEntry("cdn-first")?.limits.contextTokens, 12345);
     assert.deepEqual(getProviderCatalogModels({ providerIds: ["cdn-test"] }).models, ["cdn-first"]);
     await refreshModelCatalog();
     assert.equal(calls, 1);
+    utimesSync(modelCatalogCachePath(), time / 1000 - 1, time / 1000 - 1);
     time += 60 * 60 * 1000 + 1;
     payload.models = [model("cdn-second")];
     await refreshModelCatalog();
@@ -132,9 +137,36 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
       globalThis.fetch = async () => response();
       await refreshModelCatalog();
       assert.equal(modelCatalogRevision(), goodRevision);
-      assert.deepEqual(JSON.parse(readFileSync(modelCatalogCachePath(), "utf8")), payload);
+      assert.deepEqual(JSON.parse(readFileSync(modelCatalogCachePath(), "utf8")).models, payload.models);
       assert.ok(findModelCatalogEntry("cdn-second"));
     }
+    // A different launch may have refreshed the shared on-disk catalog, even
+    // when this process's own download throttle has expired.
+    time += 60 * 60 * 1000 + 1;
+    const cachedPayload = { ...payload, models: [model("disk-refresh")] };
+    writeFileSync(modelCatalogCachePath(), JSON.stringify({
+      ...cachedPayload,
+      _ccrCacheSourceSha256: createHash("sha256").update(process.env.CCR_MODEL_CATALOG_URL).digest("hex")
+    }));
+    utimesSync(modelCatalogCachePath(), time / 1000 - 1, time / 1000 - 1);
+    const downloadsBefore = calls;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify(payload));
+    };
+    await refreshModelCatalog();
+    assert.equal(calls, downloadsBefore);
+    assert.deepEqual(loadModelCatalogPayload().payload, cachedPayload);
+    assert.ok(findModelCatalogEntry("disk-refresh"));
+    assert.deepEqual(getProviderCatalogModels({ providerIds: ["cdn-test"] }).models, ["disk-refresh"]);
+
+    time += 60 * 60 * 1000 + 1;
+    utimesSync(modelCatalogCachePath(), time / 1000 - 1, time / 1000 - 1);
+    process.env.CCR_MODEL_CATALOG_URL = "https://changed.invalid/models.json";
+    await refreshModelCatalog();
+    assert.equal(calls, downloadsBefore + 1, "a fresh cache from another URL cannot suppress the current download");
+    assert.deepEqual(loadModelCatalogPayload().payload, payload);
+
     assert.deepEqual(readdirSync(path.dirname(modelCatalogCachePath())), ["models.json"]);
     process.env.CCR_MODEL_CATALOG_PATH = path.join(dir, "override.json");
     writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, JSON.stringify({ models: [{ id: "override" }] }));
