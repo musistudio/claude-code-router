@@ -108,6 +108,7 @@ export const languagePreferenceStorageKey = "ccr.ui.language";
 export const appCopy: Record<ResolvedLanguage, AppCopy> = {
   en: {
     navigation: {
+      scenarios: "Scenarios",
       onboarding: "Onboarding",
       "api-keys": "API Keys",
       extensions: "Extensions",
@@ -217,6 +218,23 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       primaryNavigation: "Primary navigation"
     },
     text: {
+      "Stale scenario rules removed": "Stale scenario rules removed",
+      "Each API key is one scenario. Drag models to set the priority order: the top model is used by default, and on an upstream failure the gateway walks down the chain.": "Each API key is one scenario. Drag models to set the priority order: the top model is used by default, and on an upstream failure the gateway walks down the chain.",
+      "Changes are saved to Global Routing rules and take effect immediately.": "Changes are saved to Global Routing rules and take effect immediately.",
+      "Stale scenario rules": "Stale scenario rules",
+      "Remove stale rules": "Remove stale rules",
+      "No API keys yet": "No API keys yet",
+      "Create keys on the API Keys page first: one key per scenario.": "Create keys on the API Keys page first: one key per scenario.",
+      "Add model to chain": "Add model to chain",
+      "Copy API key": "Copy API key",
+      "No models in this chain yet. Requests with this key follow the global routing.": "No models in this chain yet. Requests with this key follow the global routing.",
+      "Default model: ": "Default model: ",
+      "Chain disabled - requests with this key follow the global routing.": "Chain disabled - requests with this key follow the global routing.",
+      "Other routing rules also match this key and may take precedence: ": "Other routing rules also match this key and may take precedence: ",
+      "No models available. Configure providers first.": "No models available. Configure providers first.",
+      "Scenarios": "Scenarios",
+      "Create API keys on the API Keys page first - one key per scenario works best.": "Create API keys on the API Keys page first - one key per scenario works best.",
+      "Retry mode only repeats the same model on 429/5xx/408/409. Choose model-chain to switch models in order.": "Retry mode only repeats the same model on 429/5xx/408/409. Choose model-chain to switch models in order.",
       "上一页": "Previous page",
       "下一页": "Next page",
       "全部状态": "All statuses",
@@ -742,6 +760,7 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
   },
   zh: {
     navigation: {
+      scenarios: "场景",
       onboarding: "上手引导",
       "api-keys": "API 密钥",
       extensions: "扩展",
@@ -851,6 +870,23 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       primaryNavigation: "主导航"
     },
     text: {
+      "Stale scenario rules removed": "已清理失效的场景规则",
+      "Each API key is one scenario. Drag models to set the priority order: the top model is used by default, and on an upstream failure the gateway walks down the chain.": "一把 API 密钥就是一个场景：拖拽模型设定优先级，排第一的模型默认生效，上游失败时网关按链依次降级。",
+      "Changes are saved to Global Routing rules and take effect immediately.": "调整会保存为全局路由规则并即时生效。",
+      "Stale scenario rules": "失效的场景规则",
+      "Remove stale rules": "清理失效规则",
+      "No API keys yet": "暂无 API 密钥",
+      "Create keys on the API Keys page first: one key per scenario.": "请先在 API 密钥页创建密钥：一个场景一把密钥。",
+      "Add model to chain": "添加模型到链",
+      "Copy API key": "复制 API 密钥",
+      "No models in this chain yet. Requests with this key follow the global routing.": "该链暂无模型。此密钥的请求将遵循全局路由。",
+      "Default model: ": "默认模型：",
+      "Chain disabled - requests with this key follow the global routing.": "链已停用 - 此密钥的请求将遵循全局路由。",
+      "Other routing rules also match this key and may take precedence: ": "其他路由规则也匹配此密钥且可能抢先命中：",
+      "No models available. Configure providers first.": "没有可用模型，请先配置供应商。",
+      "Scenarios": "场景",
+      "Create API keys on the API Keys page first - one key per scenario works best.": "请先在 API 密钥页创建密钥 - 建议一个场景一把密钥。",
+      "Retry mode only repeats the same model on 429/5xx/408/409. Choose model-chain to switch models in order.": "Retry 仅在同一模型上针对 429/5xx/408/409 重试；需要按顺序切换模型请选择 model-chain。",
       "Changes have not been saved.": "更改尚未保存，当前操作还未生效。",
       "Connection lost. Status may be out of date.": "连接已断开，显示的运行状态可能已过期。",
       "Saving changes…": "正在保存更改…",
@@ -2126,7 +2162,6 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Collapse models": "收起模型",
       "Copied": "已复制",
       "Copied API key": "已复制 API 密钥",
-      "Copy API key": "复制 API 密钥",
       "Model settings": "模型设置",
       "Context, pricing, reasoning, web search, and image": "上下文、价格、推理、网页搜索与图片",
       "Context, pricing, reasoning, Fast Mode, web search, and image": "上下文、价格、推理、Fast Mode、网页搜索与图片",

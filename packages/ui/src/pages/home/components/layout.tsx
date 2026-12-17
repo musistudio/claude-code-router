@@ -16,6 +16,7 @@ import { OnboardingView } from "./onboarding";
 import { ProfileView } from "./profiles";
 import { ModelsView, ProvidersView } from "./providers";
 import { RoutingView } from "./routing";
+import { ScenariosView } from "./scenarios";
 import { VirtualModelsView } from "./virtual-models";
 
 export type MainNavigationItem = {
@@ -35,7 +36,7 @@ const sidebarNavigationGroupDefinitions: Array<{
   label: string;
 }> = [
   { id: "workspace", itemIds: ["overview"], label: "Workspace" },
-  { id: "setup", itemIds: ["providers", "profile", "routing"], label: "Setup" },
+  { id: "setup", itemIds: ["providers", "profile", "routing", "scenarios"], label: "Setup" },
   { id: "monitor", itemIds: ["logs", "observability"], label: "Monitor" },
   { id: "advanced", itemIds: ["virtual-models", "models", "api-keys", "extensions"], label: "Advanced" }
 ];
@@ -64,6 +65,7 @@ type MainViewProps = {
   profile: ComponentProps<typeof ProfileView>;
   providers: ComponentProps<typeof ProvidersView>;
   routing: ComponentProps<typeof RoutingView>;
+  scenarios: ComponentProps<typeof ScenariosView>;
   virtualModels: ComponentProps<typeof VirtualModelsView>;
 };
 
@@ -457,6 +459,7 @@ function MainViewSwitch({
         {activeView === "providers" ? <ProvidersView {...viewProps.providers} /> : null}
         {activeView === "models" ? <ModelsView {...viewProps.models} /> : null}
         {activeView === "routing" ? <RoutingView {...viewProps.routing} /> : null}
+        {activeView === "scenarios" ? <ScenariosView {...viewProps.scenarios} /> : null}
         {activeView === "virtual-models" ? <VirtualModelsView {...viewProps.virtualModels} /> : null}
         {activeView === "extensions" ? <ExtensionsView {...viewProps.extensions} /> : null}
       </ViewMotionShell>

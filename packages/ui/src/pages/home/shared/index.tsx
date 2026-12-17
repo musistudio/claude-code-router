@@ -16,6 +16,7 @@ export * from "./common";
 export * from "./config";
 export * from "./api-keys";
 export * from "./routing";
+export * from "./scenarios";
 export * from "./virtual-models";
 export * from "./extensions";
 export * from "./providers";

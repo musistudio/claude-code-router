@@ -3392,6 +3392,12 @@ function App() {
                   }),
                   updateRule: updateRoutingRule
                 },
+                scenarios: {
+                  apiKeys,
+                  config: draftConfig,
+                  notify: showToast,
+                  updateConfig
+                },
                 virtualModels: {
                   addVirtualModel: openAddVirtualModelDialog,
                   editVirtualModel: openEditVirtualModelDialog,
