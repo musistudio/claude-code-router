@@ -40,7 +40,7 @@ export async function importLocalAgentProvider(request: LocalAgentProviderImport
   }
 
   if (candidate.kind === "codex") {
-    return importCodexProvider(candidate, request.providerNames ?? []);
+    return importCodexProvider(candidate, request.providerNames ?? [], request.forceRefresh);
   }
   if (candidate.kind === "claude-code") {
     return importClaudeCodeProvider(candidate, request.providerNames ?? []);
@@ -63,7 +63,7 @@ export async function probeLocalAgentProvider(request: LocalAgentProviderProbeRe
     throw new Error("Local agent provider was not found.");
   }
   if (candidate.kind === "codex") {
-    return probeCodexProvider(candidate);
+    return probeCodexProvider(candidate, request.forceRefresh);
   }
   throw new Error("Local agent provider model probing is not supported.");
 }

@@ -479,12 +479,16 @@ export type LocalAgentProviderCandidate = {
 };
 
 export type LocalAgentProviderImportRequest = {
+  forceRefresh?: boolean;
   id: string;
   providerNames?: string[];
 };
 
+export type LocalAgentProviderCatalogSource = "upstream" | "local";
+
 export type LocalAgentProviderImportResult = {
   candidate: LocalAgentProviderCandidate;
+  catalogSource?: LocalAgentProviderCatalogSource;
   provider: ProviderDeepLinkPayload;
   providerPlugins: unknown[];
 };
@@ -496,6 +500,7 @@ export type LocalAgentProviderProbeRequest = {
 
 export type LocalAgentProviderProbeResult = {
   candidate: LocalAgentProviderCandidate;
+  catalogSource?: LocalAgentProviderCatalogSource;
   probe: GatewayProviderProbeResult;
 };
 
