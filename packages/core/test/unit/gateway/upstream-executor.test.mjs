@@ -800,9 +800,10 @@ test("a healthy stream is forwarded byte-for-byte across chunk boundaries", asyn
   // The first frame is deliberately split mid-JSON: a peek that decodes without
   // buffering the remainder would corrupt or drop the payload here.
   const chunks = [
-    'event: message_start\ndata: {"type":"message_st',
-    'art","message":{"id":"msg_1"}}\n\n',
-    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"hi"}}\n\n',
+    'event: message_start\r',
+    '\ndata: {"type":"message_st',
+    'art","message":{"id":"msg_1"}}\r',
+    '\revent: content_block_delta\rdata: {"type":"content_block_delta","delta":{"text":"hi"}}\r\r',
     'event: message_stop\ndata: {"type":"message_stop"}\n\n'
   ];
 

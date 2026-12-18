@@ -24,6 +24,7 @@ import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequest
 import type { ApiKeyLimitUsage, ProviderCredentialRoutingTarget, UpstreamAttempt, UpstreamFailedAttempt, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import type { RouteTraceObserver } from "@ccr/core/observability/route-trace";
 import { detectSseError } from "@ccr/core/gateway/request/sse-error";
+import { normalizeSseLineEndings } from "@ccr/core/gateway/request/sse-lines";
 import { monotonicNowMs } from "@ccr/core/observability/stream-experience";
 
 const providerCredentialSpilloverThreshold = 0.8;
@@ -1348,7 +1349,7 @@ async function peekUpstreamStreamFailure(
  * `error` when that first real event is a provider failure.
  */
 function classifySsePrefix(prefix: string, contentType: string | undefined): SsePrefixVerdict {
-  const normalized = prefix.replaceAll("\r\n", "\n");
+  const normalized = normalizeSseLineEndings(prefix);
   let searchFrom = 0;
   for (;;) {
     const boundary = normalized.indexOf("\n\n", searchFrom);

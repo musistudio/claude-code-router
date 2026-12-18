@@ -4,6 +4,7 @@ import { Readable, Writable } from "node:stream";
 import test from "node:test";
 import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
 import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
+import { createSseErrorDetector } from "@ccr/core/gateway/request/sse-error.ts";
 import {
   clientSafeTransportCode,
   createSseBoundaryTracker,
@@ -455,4 +456,16 @@ test("boundary: a truncated content tail is not mistaken for a terminator", () =
   const tracker = createSseBoundaryTracker();
   tracker.append('data: {"choices":[{"delta":{"content":"li');
   assert.equal(tracker.repair().pendingTerminator, false);
+});
+
+test("SSE error parsing and boundary repair handle lone CR and split CRLF", () => {
+  const detector = createSseErrorDetector("text/event-stream");
+  detector.append(Buffer.from("event: error\r"));
+  detector.append(Buffer.from("\ndata: {\"type\":\"error\",\"message\":\"upstream error\"}\r"));
+  assert.equal(detector.read(), undefined);
+  assert.equal(detector.hasTerminalEvent(), false);
+  assert.equal(detector.boundaryRepair().bytes, "\r\n");
+  assert.match(detector.append(Buffer.from("\r")), /upstream error/);
+  assert.equal(detector.hasTerminalEvent(), true);
+  assert.equal(detector.boundaryRepair().bytes, "");
 });

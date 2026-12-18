@@ -1,6 +1,7 @@
 import { StringDecoder } from "node:string_decoder";
 import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
 import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
+import { createSseLineBuffer } from "@ccr/core/gateway/request/sse-lines";
 import { createSseBoundaryTracker, type SseBoundaryRepair } from "@ccr/core/gateway/request/sse-terminal";
 
 export type SseErrorDetector = {
@@ -50,11 +51,11 @@ export function createSseErrorDetector(contentType?: string, force = false): Sse
   const active = force || contentTypeLooksSse(contentType);
   const decoder = new StringDecoder("utf8");
   const boundary = createSseBoundaryTracker();
+  const lines = createSseLineBuffer();
   let currentEvent = "";
   let dataLines: string[] = [];
   let detectedError: string | undefined;
   let finished = false;
-  let pendingLine = "";
   let terminalEventSeen = false;
 
   const read = () => detectedError;
@@ -91,19 +92,6 @@ export function createSseErrorDetector(contentType?: string, force = false): Sse
       dataLines.push(value);
     }
   };
-  const processText = (textChunk: string) => {
-    pendingLine += textChunk;
-    while (true) {
-      const newlineIndex = pendingLine.indexOf("\n");
-      if (newlineIndex === -1) {
-        break;
-      }
-      const rawLine = pendingLine.slice(0, newlineIndex);
-      pendingLine = pendingLine.slice(newlineIndex + 1);
-      processLine(rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine, true);
-    }
-  };
-
   return {
     append(chunk: Buffer | string) {
       if (!active || finished) {
@@ -115,7 +103,7 @@ export function createSseErrorDetector(contentType?: string, force = false): Sse
       // the last real event ended.
       boundary.append(text);
       if (!detectedError) {
-        processText(text);
+        lines.append(text, (line) => processLine(line, true));
       }
       return detectedError;
     },
@@ -127,15 +115,16 @@ export function createSseErrorDetector(contentType?: string, force = false): Sse
       const tail = decoder.end();
       boundary.append(tail);
       if (!detectedError) {
-        processText(tail);
+        lines.append(tail, (line) => processLine(line, true));
+        const pendingLine = lines.pending();
         if (pendingLine) {
-          processLine(pendingLine.endsWith("\r") ? pendingLine.slice(0, -1) : pendingLine, false);
-          pendingLine = "";
+          processLine(pendingLine, false);
         }
         if (currentEvent || dataLines.length > 0) {
           flushEvent(false);
         }
       }
+      lines.reset();
       return detectedError;
     },
     boundaryRepair: () => boundary.repair(),
