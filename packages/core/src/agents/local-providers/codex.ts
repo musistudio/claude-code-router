@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import type {
+  LocalAgentProviderCatalogSource,
   LocalAgentProviderCandidate,
   LocalAgentProviderImportResult,
   LocalAgentProviderProbeResult,
@@ -37,6 +38,8 @@ export const codexDefaultBaseUrl = "https://chatgpt.com/backend-api/codex";
 
 const codexAccountBaseUrl = "https://chatgpt.com/backend-api";
 const codexDefaultModels = ["gpt-5-codex"];
+// Use a supported Codex CLI version when CCR has the login but no model cache.
+const codexDefaultCatalogClientVersion = "0.174.0";
 const codexProbeTimeoutMs = 8_000;
 
 export type LocalAgentModelCatalog = {
@@ -259,15 +262,20 @@ export function codexCandidate(): LocalAgentProviderCandidate {
   return missingCandidate("codex", "codex-api", "Codex API", "openai_responses", catalog.models, catalog.modelDisplayNames);
 }
 
-export async function importCodexProvider(candidate: LocalAgentProviderCandidate, providerNames: string[]): Promise<LocalAgentProviderImportResult> {
+export async function importCodexProvider(
+  candidate: LocalAgentProviderCandidate,
+  providerNames: string[],
+  forceRefresh = false
+): Promise<LocalAgentProviderImportResult> {
   const auth = readCodexAuth();
   if (!auth?.refreshToken && !auth?.accessToken) {
     throw new Error("Codex login token was not found.");
   }
-  const probedCandidate = await codexCandidateWithProbedModels(candidate).catch(() => candidate);
+  const { candidate: probedCandidate, catalogSource } = await codexCandidateWithProbedModels(candidate, forceRefresh);
   const provider = providerPayload(probedCandidate, uniqueProviderName(providerNames, "Codex API"), codexDefaultBaseUrl, codexProviderAccountConfig());
   return {
     candidate: probedCandidate,
+    catalogSource,
     provider,
     providerPlugins: [
       codexOauthPlugin("codex-oauth"),
@@ -287,10 +295,14 @@ export async function importCodexProvider(candidate: LocalAgentProviderCandidate
   };
 }
 
-export async function probeCodexProvider(candidate: LocalAgentProviderCandidate): Promise<LocalAgentProviderProbeResult> {
-  const probedCandidate = await codexCandidateWithProbedModels(candidate).catch(() => candidate);
+export async function probeCodexProvider(
+  candidate: LocalAgentProviderCandidate,
+  forceRefresh = false
+): Promise<LocalAgentProviderProbeResult> {
+  const { candidate: probedCandidate, catalogSource } = await codexCandidateWithProbedModels(candidate, forceRefresh);
   return {
     candidate: probedCandidate,
+    catalogSource,
     probe: codexProviderProbe(probedCandidate)
   };
 }
@@ -607,9 +619,7 @@ function codexBackendRequestTransform(): Record<string, unknown> {
 }
 
 export function readCodexLocalModelCatalog(): LocalAgentModelCatalog {
-  const modelsFile = path.join(codexHomeDir(), ".codex", "models_cache.json");
-  const record = readJsonRecord(modelsFile);
-  const catalog = codexModelCatalogFromPayload(record);
+  const catalog = codexModelCatalogFromPayload(readCodexModelCache());
   const uniqueModels = uniqueStrings([...catalog.models, ...codexDefaultModels]);
   return {
     modelDisplayNames: modelDisplayNamesForModels(catalog.modelDisplayNames, uniqueModels),
@@ -618,17 +628,26 @@ export function readCodexLocalModelCatalog(): LocalAgentModelCatalog {
   };
 }
 
-async function codexCandidateWithProbedModels(candidate: LocalAgentProviderCandidate): Promise<LocalAgentProviderCandidate> {
-  const catalog = await fetchCodexModelCatalog();
-  if (catalog.models.length === 0) {
-    return candidate;
+function readCodexModelCache() {
+  return readJsonRecord(path.join(codexHomeDir(), ".codex", "models_cache.json"));
+}
+
+async function codexCandidateWithProbedModels(
+  candidate: LocalAgentProviderCandidate,
+  forceRefresh: boolean
+): Promise<{ candidate: LocalAgentProviderCandidate; catalogSource: LocalAgentProviderCatalogSource }> {
+  try {
+    const { modelDisplayNames, modelMetadata, models } = await fetchCodexModelCatalog();
+    return {
+      candidate: { ...candidate, modelDisplayNames, modelMetadata, models },
+      catalogSource: "upstream"
+    };
+  } catch (error) {
+    if (forceRefresh) {
+      throw error;
+    }
+    return { candidate, catalogSource: "local" };
   }
-  return {
-    ...candidate,
-    modelDisplayNames: catalog.modelDisplayNames,
-    modelMetadata: catalog.modelMetadata,
-    models: catalog.models
-  };
 }
 
 async function fetchCodexModelCatalog(): Promise<LocalAgentModelCatalog> {
@@ -637,10 +656,15 @@ async function fetchCodexModelCatalog(): Promise<LocalAgentModelCatalog> {
     throw new Error("Codex access token was not found.");
   }
 
+  const cachedVersion = readString(readCodexModelCache()?.client_version) ?? "";
+  const url = new URL(`${codexDefaultBaseUrl}/models`);
+  url.searchParams.set("client_version", /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(cachedVersion)
+    ? cachedVersion
+    : codexDefaultCatalogClientVersion);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), codexProbeTimeoutMs);
   try {
-    const response = await fetchWithSystemProxy(`${codexDefaultBaseUrl}/models`, {
+    const response = await fetchWithSystemProxy(url, {
       headers: {
         accept: "application/json",
         authorization: `Bearer ${auth.accessToken}`,
