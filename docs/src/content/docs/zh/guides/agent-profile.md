@@ -9,7 +9,7 @@ lead: "页面顶部的交互式面板可直接连到你正在运行的 CCR，为
 
 - 在 **Agent 配置** 点击 **添加配置**，选择你的 Agent，填写 **配置名称**。
 - 试用阶段优先选择 **仅从 CCR 打开时生效**（默认），只影响从 CCR 打开的 Agent；确认稳定后再考虑 **系统默认**。
-- Claude Code、Codex 可选择 **入口模式**（CLI 与 APP / 仅 CLI / 仅 App）；Grok CLI、Kimi CLI 固定为仅 CLI，ZCode 和 WorkBuddy 固定为仅 App。
+- Claude Code、Codex 可选择 **入口模式**（CLI 与 APP / 仅 CLI / 仅 App）；Droid CLI / Factory、Grok CLI、Kimi CLI 固定为仅 CLI，ZCode 和 WorkBuddy 固定为仅 App。
 - 保存后尽量用配置卡片上的按钮启动 Agent（终端按钮打开 CLI，播放按钮打开 App），再发一条请求到 **请求日志** 验证。
 - 命令名按发行版区分：桌面端卡片复制的是 `ccr-app ...`；CLI 使用 `ccr ...`，配置名称和可选的 `cli` / `app` 后缀保持一致。
 

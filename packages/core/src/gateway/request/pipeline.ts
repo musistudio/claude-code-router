@@ -957,7 +957,7 @@ export class GatewayRequestPipeline {
         }
         const outboundErrorText = appendAggregateErrorAttemptSummary(bufferedErrorText, upstreamResult.failedAttempts, {
           requestedModel: modelBeforeRouting,
-          recoveryProfile: authenticatedProfile && authenticatedProfile.scope !== "ccr" && authenticatedProfile.scope !== "custom" && ["claude-code", "codex"].includes(authenticatedProfile.agent)
+          recoveryProfile: authenticatedProfile && authenticatedProfile.scope !== "ccr" && authenticatedProfile.scope !== "custom" && ["claude-code", "codex", "droid"].includes(authenticatedProfile.agent)
             ? authenticatedProfile.name || authenticatedProfile.id : undefined
         }) ?? bufferedErrorText;
         if (outboundErrorText !== bufferedErrorText) {

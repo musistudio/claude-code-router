@@ -148,6 +148,13 @@ export const docPages: DocPageDef[] = [
     source: { zh: "configuration/agents/codex.md", en: "configuration/agents/codex.md" },
   },
   {
+    key: "configuration/agents/droid",
+    section: "configuration",
+    label: { zh: "Droid CLI / Factory", en: "Droid CLI / Factory" },
+    path: { zh: "/configuration/agents/droid/", en: "/en/configuration/agents/droid/" },
+    source: { zh: "configuration/agents/droid.md", en: "configuration/agents/droid.md" },
+  },
+  {
     key: "configuration/agents/grok",
     section: "configuration",
     label: { zh: "Grok CLI", en: "Grok CLI" },
@@ -473,6 +480,7 @@ export const docSections: DocSectionDef[] = [
         items: [
           pageItem("configuration/agents/claude-code"),
           pageItem("configuration/agents/codex"),
+          pageItem("configuration/agents/droid"),
           pageItem("configuration/agents/grok"),
           pageItem("configuration/agents/kimi"),
           pageItem("configuration/agents/kilo"),

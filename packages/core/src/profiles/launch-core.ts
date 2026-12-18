@@ -2,6 +2,7 @@ import path from "node:path";
 import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
 import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride } from "@ccr/core/agents/claude-code/environment";
 import { claudeCodeConfigDirEnv } from "@ccr/core/agents/claude-code/config-home";
+import { droidWrapperFilename } from "@ccr/core/agents/droid/profile-config";
 import { resolveKiloConfigFile as resolveKiloProfileConfigFile } from "@ccr/core/agents/kilo/profile-config";
 import { resolveOpenCodeConfigFile as resolveOpenCodeProfileConfigFile } from "@ccr/core/agents/opencode/profile-config";
 import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/core/agents/pi/profile-config";
@@ -53,7 +54,7 @@ export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[
   if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
     return ["app"];
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
+  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo" || profile.agent === "droid") {
     return ["cli"];
   }
   const surface = normalizeProfileSurface(profile.surface);
@@ -85,7 +86,7 @@ export function shouldAutoStartProfileGateway(
   profile: Pick<ProfileConfig, "agent">,
   surface: ProfileOpenSurface
 ): boolean {
-  return (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
+  return (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "droid") && surface === "cli";
 }
 
 export function profileOpenCommand(
@@ -120,6 +121,9 @@ export function buildProfileLaunchPlan(
   }
   if (profile.agent === "pi") {
     return buildPiLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
+  }
+  if (profile.agent === "droid") {
+    return buildDroidLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
   }
   if (profile.agent === "opencode") {
     return buildOpenCodeLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
@@ -207,6 +211,26 @@ function buildKimiLaunchPlan(
   return {
     args: extraArgs,
     command: path.join(configDir, "bin", kimiWrapperFilename(profile)),
+    env: {
+      CCR_PROFILE_SURFACE: "cli"
+    },
+    profile,
+    surface
+  };
+}
+
+function buildDroidLaunchPlan(
+  configDir: string,
+  profile: ProfileConfig,
+  surface: ProfileOpenSurface,
+  extraArgs: string[]
+): ProfileLaunchPlan {
+  if (surface !== "cli") {
+    throw new Error("Droid CLI profiles only support CLI opening.");
+  }
+  return {
+    args: extraArgs,
+    command: path.join(configDir, "bin", droidWrapperFilename(profile)),
     env: {
       CCR_PROFILE_SURFACE: "cli"
     },

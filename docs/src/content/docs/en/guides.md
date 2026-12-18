@@ -59,7 +59,7 @@ For the full walkthrough and field reference, see [Add a provider](provider/).
 
 ## Connect Agent Config
 
-Agent Config lets Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, and other agents use CCR's providers, routing, and model selection.
+Agent Config lets Claude Code, Codex, OpenCode, Droid CLI / Factory, Grok CLI, Kimi CLI, ZCode, and other agents use CCR's providers, routing, and model selection.
 
 General guidance:
 

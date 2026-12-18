@@ -59,7 +59,7 @@ CCR 提供三种发行方式：桌面应用、Node.js 22+ 的 npm CLI，以及 D
 
 ## 接入 Agent 配置
 
-Agent 配置让 Claude Code、Codex、OpenCode、Grok CLI、Kimi CLI、ZCode 等 Agent 使用 CCR 的供应商、路由和模型选择配置。
+Agent 配置让 Claude Code、Codex、OpenCode、Droid CLI / Factory、Grok CLI、Kimi CLI、ZCode 等 Agent 使用 CCR 的供应商、路由和模型选择配置。
 
 通用建议：
 
