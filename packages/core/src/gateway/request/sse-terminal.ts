@@ -1,4 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
+import { createSseLineBuffer } from "@ccr/core/gateway/request/sse-lines";
 import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
 
 /**
@@ -80,7 +81,7 @@ export type SseBoundaryTracker = {
 
 export function createSseBoundaryTracker(): SseBoundaryTracker {
   const decoder = new StringDecoder("utf8");
-  let pendingLine = "";
+  const lines = createSseLineBuffer();
   let openEvent = false;
   // The value carried by an undelivered `data:` line, so the caller can tell a
   // truncated terminator from truncated content.
@@ -120,20 +121,12 @@ export function createSseBoundaryTracker(): SseBoundaryTracker {
 
   const consumeText = (text: string): boolean => {
     let dispatched = false;
-    pendingLine += text;
-    for (;;) {
-      const newlineIndex = pendingLine.indexOf("\n");
-      if (newlineIndex === -1) {
-        break;
-      }
-      const rawLine = pendingLine.slice(0, newlineIndex);
-      pendingLine = pendingLine.slice(newlineIndex + 1);
-      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    lines.append(text, (line) => {
       if (line === "" && openEvent) {
         dispatched = true;
       }
       noteLine(line);
-    }
+    });
     return dispatched;
   };
 
@@ -142,6 +135,7 @@ export function createSseBoundaryTracker(): SseBoundaryTracker {
       return consumeText(Buffer.isBuffer(chunk) ? decoder.write(chunk) : chunk);
     },
     repair() {
+      const pendingLine = lines.pending();
       const partialLine = pendingLine.length > 0;
       // An unterminated line is itself a field in flight: it opens an event
       // exactly like a completed one, so a mid-line cut still needs both the
@@ -149,7 +143,9 @@ export function createSseBoundaryTracker(): SseBoundaryTracker {
       const open = openEvent || (partialLine && isCarryingField(pendingLine));
       // A partial line needs its own terminator before the blank line that
       // dispatches it; an open event only needs the blank line that closes it.
-      const bytes = partialLine ? (open ? "\n\n" : "\n") : open ? "\n" : "";
+      // After a CR, a bare LF would complete the preceding CRLF.
+      const lineBreak = lines.endsWithCr() ? "\r\n" : "\n";
+      const bytes = lineBreak.repeat(Number(partialLine) + Number(open));
       // The repair dispatches whatever the tail buffered, so a terminator sitting
       // there must not be written a second time by the caller.
       const tailData = partialLine && fieldName(pendingLine) === "data" ? fieldValue(pendingLine) : pendingData;
@@ -158,7 +154,7 @@ export function createSseBoundaryTracker(): SseBoundaryTracker {
     },
     reset() {
       decoder.end();
-      pendingLine = "";
+      lines.reset();
       openEvent = false;
       pendingData = "";
     }

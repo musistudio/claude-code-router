@@ -1939,6 +1939,7 @@ function parseRouterFallback(value: unknown): RouterFallbackConfig | undefined {
     .filter(Boolean);
 
   return {
+    ...(typeof value.detectStreamErrors === "boolean" ? { detectStreamErrors: value.detectStreamErrors } : {}),
     mode,
     models: uniqueStrings(models),
     retryCount
