@@ -2,7 +2,7 @@
 title: Agent Config
 pageTitle: Agent Config
 eyebrow: Detailed configuration
-lead: Create reusable launch configs for Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, and WorkBuddy, and open independent agent instances from different configs. Use this page to run multiple agents side by side or pin different models to different purposes.
+lead: Create reusable launch configs for Claude Code, Codex, OpenCode, Droid CLI / Factory, Grok CLI, Kimi CLI, ZCode, and WorkBuddy, and open independent agent instances from different configs. Use this page to run multiple agents side by side or pin different models to different purposes.
 ---
 
 > For a detailed, field-by-field setup guide to a single agent, open its page under **Agents** in the sidebar — for example, [Claude Code](/en/configuration/agents/claude-code/), [Codex](/en/configuration/agents/codex/), or [Grok CLI](/en/configuration/agents/grok/).
@@ -16,7 +16,7 @@ lead: Create reusable launch configs for Claude Code, Codex, OpenCode, Grok CLI,
 5. If the entry mode includes App, optionally bind the Bot used by AgentClaw and choose whether to forward agent messages or enable handoff.
 6. Save the config, then open it from the Agent Config card: the terminal button copies the CLI command, and the play button starts the App instance.
 
-During trial, prefer **Only opened from CCR** and always open the agent from CCR. That keeps the config limited to CCR-launched instances and avoids changing the Claude Code, Codex, Grok CLI, Kimi CLI, ZCode, or WorkBuddy setup you open directly from the system.
+During trial, prefer **Only opened from CCR** and always open the agent from CCR. That keeps the config limited to CCR-launched instances and avoids changing the Claude Code, Codex, Droid CLI / Factory, Grok CLI, Kimi CLI, ZCode, or WorkBuddy setup you open directly from the system.
 
 ## Multi-instance
 
@@ -26,11 +26,11 @@ Each Agent Config is a separate launch profile. Create multiple profiles when yo
 
 | Option | Applies to | Description |
 | --- | --- | --- |
-| Agent | All | Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, or WorkBuddy. Grok CLI and Kimi CLI support CLI only; ZCode and WorkBuddy support App only. |
+| Agent | All | Claude Code, Codex, OpenCode, Droid CLI / Factory, Grok CLI, Kimi CLI, ZCode, or WorkBuddy. Droid CLI / Factory, Grok CLI, and Kimi CLI support CLI only; ZCode and WorkBuddy support App only. |
 | Config name | All | Identifies the config in CCR. Desktop commands use `ccr-app <config-name>`; CLI commands use `ccr <config-name>`. Names can contain spaces; copied commands are quoted automatically. |
 | Enabled | All | Disabled configs are not exposed as active launch entries and are not applied as effective startup configs. |
 | Effect scope | All | **Only opened from CCR** limits changes to CCR launches; **System default** also affects the agent when opened directly. Only one enabled system-default config is allowed per agent. |
-| Entry mode | Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI | `CLI & APP` exposes both CLI and App entry points; `CLI only` only generates a CLI command; `App only` only exposes the App entry point. Grok CLI and Kimi CLI are fixed to `CLI only`; ZCode and WorkBuddy are fixed to `App only`. |
+| Entry mode | Claude Code, Codex, OpenCode, Droid CLI / Factory, Grok CLI, Kimi CLI | `CLI & APP` exposes both CLI and App entry points; `CLI only` only generates a CLI command; `App only` only exposes the App entry point. Droid CLI / Factory, Grok CLI, and Kimi CLI are fixed to `CLI only`; ZCode and WorkBuddy are fixed to `App only`. |
 | Model | All | Default model for the opened agent, either a provider model or Fusion model. For Claude Code, leaving it empty keeps the Claude Code default. |
 | Available models | Kimi CLI | Models exposed by Kimi's `/model` command. The default model is always included. |
 | Bot | App entry | The IM entry used by AgentClaw. Bot forwarding only works for App mode opened from CCR; CLI does not forward Bot messages yet. See [AgentClaw](/en/agentclaw/) for the full setup. |
@@ -85,6 +85,10 @@ With a Bot bound, OpenCode can relay conversations through the selected IM chann
 | Bot | Applies only to the ChatGPT app entry. |
 
 After saving, use the terminal button on the desktop config card to copy the Codex CLI command, for example `ccr-app "Codex - Work"`. For CLI, run: `ccr "Codex - Work"`. Use the play button to open ChatGPT.
+
+### Droid CLI / Factory
+
+Droid CLI profiles are fixed to **CLI only**. **Only opened from CCR** writes a CCR-managed settings file in the profile directory and launches `droid --settings <file>`; **System default** merges CCR models into `~/.factory/settings.json` (the **Settings file** field), preserving existing user models, preferences, and `trustedFolders`. Disabling or removing the profile removes only `custom:ccr-…` entries and restores the previous default model. Open it with CLI: `ccr "Droid - Work"`. See [Droid CLI / Factory](/en/configuration/agents/droid/).
 
 ### Grok CLI
 
@@ -149,6 +153,10 @@ With a Bot bound, ChatGPT can relay conversations through the selected IM channe
 OpenCode supports CLI and App. OpenCode Desktop is single-instance, so switch profiles from CCR rather than launching a second App.
 
 With a Bot bound, OpenCode can relay conversations through the selected IM channel.
+
+### Droid CLI / Factory
+
+Droid CLI supports CLI only and receives all allowed CCR models as custom models. Use `/model` in Droid to switch models; the Factory desktop app sees CCR models when the scope is **System default**.
 
 ### Grok CLI
 

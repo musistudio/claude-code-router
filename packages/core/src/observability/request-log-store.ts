@@ -2122,6 +2122,14 @@ function inferAgentFromText(value: string, options: AgentTextSignalOptions = {})
     return "claude-design";
   }
   if (
+    normalized.includes("factory-cli") ||
+    normalized.includes("factory cli") ||
+    normalized.includes("factory_cli") ||
+    /(^|[^a-z0-9])droid([/_\s-]|$)/.test(normalized)
+  ) {
+    return "droid";
+  }
+  if (
     normalized.includes("zcode") ||
     normalized.includes("z-code") ||
     normalized.includes("z code") ||
@@ -4288,11 +4296,11 @@ function normalizeAgentAnalysisRange(value: UsageStatsRange | undefined): UsageS
 }
 
 function normalizeAgentFilter(value: AgentAnalysisFilter["agent"] | undefined): AgentKind | "all" {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
+  return value === "claude-code" || value === "codex" || value === "droid" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
 }
 
 function normalizeSessionAgentFilter(value: AgentAnalysisFilter["sessionAgent"] | undefined): AgentKind | undefined {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
+  return value === "claude-code" || value === "codex" || value === "droid" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
 }
 
 function agentDisplayName(agent: AgentKind): string {
@@ -4307,6 +4315,9 @@ function agentDisplayName(agent: AgentKind): string {
   }
   if (agent === "grok") {
     return "Grok CLI";
+  }
+  if (agent === "droid") {
+    return "Droid CLI / Factory";
   }
   if (agent === "kimi") {
     return "Kimi CLI";

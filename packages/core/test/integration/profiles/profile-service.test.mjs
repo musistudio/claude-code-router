@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,7 +8,7 @@ import { loadAppConfig } from "@ccr/core/config/config.ts";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
 import { replacePersistedApiKeys, replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
 import { CONFIGDIR } from "@ccr/core/config/constants.ts";
-import { applyProfileConfig, cleanupGeneratedBinBackups, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service.ts";
+import { applyProfileConfig, cleanupGeneratedBinBackups, recoverGlobalAgentProfile, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service.ts";
 
 test("Grok profile source home follows profile and process environment overrides", () => {
   const previous = {
@@ -2237,6 +2237,375 @@ test("profile service reports a failed model discovery cache invalidation withou
     assert.ok(result.clients.some((client) => client.client === "codex"), "profiles after the failing one must still be applied");
   } finally {
     rmSync(fingerprintFile, { force: true, recursive: true });
+  }
+});
+
+test("profile service writes a Droid CLI settings file and wrapper that points inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const profileId = "droid-gateway-test";
+  const config = createDefaultAppConfig();
+  config.Providers = [
+    {
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model", "fast", "extra"],
+      name: "Provider"
+    }
+  ];
+  config.preferredProvider = "Provider";
+  config.APIKEY = "ccr-droid-profile-test";
+  config.APIKEYS = [
+    {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-droid-profile-test",
+      name: "Profile: Droid Gateway Test"
+    }
+  ];
+  config.profile.profiles = [
+    {
+      agent: "droid",
+      availableModels: ["Provider/fast"],
+      enabled: true,
+      env: {
+        CCR_DROID_BIN: "/custom/bin/droid",
+        CCR_PROFILE_SURFACE: "app",
+        USER_VALUE: "kept"
+      },
+      id: profileId,
+      model: "Provider/model",
+      name: "Droid Gateway Test",
+      scope: "ccr",
+      surface: "cli"
+    }
+  ];
+
+  const result = await applyProfileFixture(config);
+  assert.equal(result.clients.length, 1);
+  assert.equal(result.clients[0].client, "droid");
+  assert.equal(result.clients[0].ok, true);
+
+  const commandExtension = process.platform === "win32" ? ".cmd" : "";
+  const settingsFile = path.join(CONFIGDIR, "profiles", profileId, "droid", "settings.json");
+  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-droid-wrapper-${profileId}${commandExtension}`);
+  assert.equal(result.clients[0].path, settingsFile);
+  const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
+  assert.match(settings.model, /^custom:ccr-/);
+  assert.deepEqual(settings.customModels.map((entry) => entry.model), ["Provider/model", "Provider/fast"]);
+  const entry = settings.customModels[0];
+  assert.equal(entry.id, settings.model);
+  assert.equal(entry.baseUrl, `http://127.0.0.1:${config.gateway.port}`);
+  assert.equal(entry.provider, "anthropic");
+  assert.equal(entry.authMode, "bearer");
+  assert.equal(entry.apiKey, "ccr-droid-profile-test");
+  if (process.platform !== "win32") {
+    assert.equal(statSync(settingsFile).mode & 0o777, 0o600);
+    assert.equal(statSync(path.dirname(settingsFile)).mode & 0o777, 0o700);
+  }
+
+  const wrapper = readFileSync(wrapperFile, "utf8");
+  assert.match(wrapper, /USER_VALUE.*kept/);
+  assert.match(wrapper, /NO_PROXY.*127\.0\.0\.1,localhost,::1/);
+  assert.match(wrapper, /CCR_PROFILE_SURFACE=cli/);
+  assert.match(wrapper, /--settings .*profiles.*droid-gateway-test.*droid.*settings\.json/);
+  assert.equal(wrapper.includes("CCR_PROFILE_SURFACE=app"), false);
+  if (process.platform !== "win32") {
+    assert.match(wrapper, /export CCR_DROID_BIN=.*\/custom\/bin\/droid/);
+    assert.match(wrapper, /exec "\$\{CCR_DROID_BIN:-droid\}"/);
+    assert.match(wrapper, /"\$@"/);
+  }
+
+  const second = await applyProfileFixture(config);
+  assert.equal(second.clients[0].ok, true);
+  assert.match(second.clients[0].message, /already matches CCR/);
+});
+
+test("profile service merges Droid system-default settings and restores only CCR entries on disable and removal", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const previousHome = process.env.HOME;
+  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-droid-home-"));
+  const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
+  const profileId = "droid-global-test";
+  try {
+    process.env.HOME = home;
+    rmSync(takeoverFile, { force: true });
+    const settingsFile = path.join(home, ".factory", "settings.json");
+    mkdirSync(path.dirname(settingsFile), { recursive: true });
+    const original = `${JSON.stringify({
+      logoAnimation: "off",
+      model: "user-model",
+      remoteAccessEnabled: true,
+      trustedFolders: {
+        "/Users/test": { trustedAt: "2026-01-01T00:00:00.000Z" }
+      },
+      customModels: [
+        {
+          id: "custom:user-model",
+          model: "user-model",
+          displayName: "User model",
+          baseUrl: "https://user.example",
+          provider: "anthropic",
+          authMode: "bearer",
+          apiKey: "user-key"
+        }
+      ]
+    }, null, 2)}\n`;
+    writeFileSync(settingsFile, original);
+
+    const config = createDefaultAppConfig();
+    config.APIKEY = "ccr-profile-droid-global-test";
+    config.APIKEYS = [{
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-profile-droid-global-test",
+      name: "Profile: Droid Global Test"
+    }];
+    config.Providers = [{
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model"],
+      name: "Provider"
+    }];
+    config.preferredProvider = "Provider";
+    const profile = {
+      agent: "droid",
+      enabled: true,
+      env: {},
+      id: profileId,
+      model: "Provider/model",
+      name: "Droid Global Test",
+      scope: "global",
+      surface: "cli"
+    };
+    config.profile.profiles = [profile];
+
+    const result = await applyProfileFixture(config);
+    const status = result.clients.find((client) => client.client === "droid");
+    assert.equal(status?.ok, true);
+    assert.equal(status?.path, settingsFile);
+    const merged = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(merged.logoAnimation, "off");
+    assert.equal(merged.remoteAccessEnabled, true);
+    assert.equal(merged.customModels[0].id, "custom:user-model");
+    assert.equal(merged.customModels.some((entry) => entry.id.startsWith("custom:ccr-")), true);
+    assert.match(merged.model, /^custom:ccr-/);
+    assert.equal(readFileSync(`${settingsFile}.ccr-original`, "utf8"), original);
+
+    merged.trustedFolders["/Users/test/project"] = { trustedAt: "2026-01-02T00:00:00.000Z" };
+    merged.customModels.splice(1, 0, { id: "custom:user-2", model: "user-model-2" });
+    writeFileSync(settingsFile, `${JSON.stringify(merged, null, 2)}\n`);
+
+    config.profile.profiles = [{ ...profile, enabled: false }];
+    const disabled = await applyProfileFixture(config);
+    assert.equal(disabled.clients.some((client) => client.client === "droid" && client.ok), true);
+    const restored = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(restored.model, "user-model");
+    assert.equal(restored.trustedFolders["/Users/test/project"].trustedAt, "2026-01-02T00:00:00.000Z");
+    assert.equal(restored.customModels.some((entry) => entry.id.startsWith("custom:ccr-")), false);
+    assert.deepEqual(restored.customModels.map((entry) => entry.id), ["custom:user-model", "custom:user-2"]);
+
+    writeFileSync(settingsFile, original);
+    rmSync(`${settingsFile}.ccr-original`, { force: true });
+    for (const entry of readdirSync(path.dirname(settingsFile)).filter((name) => name.startsWith("settings.json.ccr-backup-"))) {
+      rmSync(path.join(path.dirname(settingsFile), entry), { force: true });
+    }
+    config.profile.profiles = [profile];
+    await applyProfileFixture(config);
+    assert.match(JSON.parse(readFileSync(settingsFile, "utf8")).model, /^custom:ccr-/);
+    config.profile.profiles = [];
+    const removed = await applyProfileFixture(config);
+    assert.equal(removed.clients.some((client) => client.client === "droid" && client.ok), true);
+    const afterRemoval = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(afterRemoval.model, "user-model");
+    assert.equal(afterRemoval.customModels.some((entry) => entry.id.startsWith("custom:ccr-")), false);
+    assert.equal(afterRemoval.customModels[0].id, "custom:user-model");
+  } finally {
+    restoreGlobalProfileConfigsOnExit([], { manageMarker: true });
+    rmSync(takeoverFile, { force: true });
+    if (previousHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = previousHome;
+    }
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("profile service deletes a Droid system-default settings file that CCR created when the last profile is removed", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const previousHome = process.env.HOME;
+  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-droid-created-home-"));
+  const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
+  const profileId = "droid-created-test";
+  try {
+    process.env.HOME = home;
+    rmSync(takeoverFile, { force: true });
+    const settingsFile = path.join(home, ".factory", "settings.json");
+    const config = createDefaultAppConfig();
+    config.APIKEY = "ccr-profile-droid-created-test";
+    config.APIKEYS = [{
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-profile-droid-created-test",
+      name: "Profile: Droid Created Test"
+    }];
+    config.Providers = [{
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model"],
+      name: "Provider"
+    }];
+    config.preferredProvider = "Provider";
+    config.profile.profiles = [{
+      agent: "droid",
+      enabled: true,
+      env: {},
+      id: profileId,
+      model: "Provider/model",
+      name: "Droid Created Test",
+      scope: "global",
+      surface: "cli"
+    }];
+
+    await applyProfileFixture(config);
+    assert.equal(existsSync(settingsFile), true);
+    assert.equal(existsSync(`${settingsFile}.ccr-original-missing`), true);
+
+    config.profile.profiles = [];
+    await applyProfileFixture(config);
+    assert.equal(existsSync(settingsFile), false);
+  } finally {
+    restoreGlobalProfileConfigsOnExit([], { manageMarker: true });
+    rmSync(takeoverFile, { force: true });
+    if (previousHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = previousHome;
+    }
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("profile service does not overwrite invalid global Droid settings JSON", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const previousHome = process.env.HOME;
+  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-droid-invalid-home-"));
+  const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
+  const profileId = "droid-invalid-settings";
+  try {
+    process.env.HOME = home;
+    rmSync(takeoverFile, { force: true });
+    const settingsFile = path.join(home, ".factory", "settings.json");
+    mkdirSync(path.dirname(settingsFile), { recursive: true });
+    const invalidContent = "{\n  \"customModels\": [\n";
+    writeFileSync(settingsFile, invalidContent);
+
+    const config = createDefaultAppConfig();
+    config.APIKEY = "ccr-profile-droid-invalid-test";
+    config.APIKEYS = [{
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-profile-droid-invalid-test",
+      name: "Profile: Droid Invalid Settings"
+    }];
+    config.Providers = [{
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model"],
+      name: "Provider"
+    }];
+    config.profile.profiles = [{
+      agent: "droid",
+      enabled: true,
+      env: {},
+      id: profileId,
+      model: "Provider/model",
+      name: "Droid Invalid Settings",
+      scope: "global",
+      surface: "cli"
+    }];
+
+    const result = await applyProfileFixture(config);
+    const status = result.clients.find((client) => client.client === "droid");
+    assert.equal(status?.ok, false);
+    assert.match(status?.message ?? "", /not valid JSON/);
+    assert.equal(readFileSync(settingsFile, "utf8"), invalidContent);
+  } finally {
+    restoreGlobalProfileConfigsOnExit([], { manageMarker: true });
+    rmSync(takeoverFile, { force: true });
+    if (previousHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = previousHome;
+    }
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test("profile service recovers a Droid system-default profile without losing user edits", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const previousHome = process.env.HOME;
+  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-droid-recover-home-"));
+  const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
+  const profileId = "droid-recover-test";
+  try {
+    process.env.HOME = home;
+    rmSync(takeoverFile, { force: true });
+    const settingsFile = path.join(home, ".factory", "settings.json");
+    mkdirSync(path.dirname(settingsFile), { recursive: true });
+    const original = `${JSON.stringify({
+      logoAnimation: "off",
+      model: "user-model",
+      customModels: [{ id: "custom:user-model", model: "user-model" }]
+    }, null, 2)}\n`;
+    writeFileSync(settingsFile, original);
+
+    const config = createDefaultAppConfig();
+    config.APIKEY = "ccr-profile-droid-recover-test";
+    config.APIKEYS = [{
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-profile-droid-recover-test",
+      name: "Profile: Droid Recover Test"
+    }];
+    config.Providers = [{
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["model"],
+      name: "Provider"
+    }];
+    config.preferredProvider = "Provider";
+    config.profile.profiles = [{
+      agent: "droid",
+      enabled: true,
+      env: {},
+      id: profileId,
+      model: "Provider/model",
+      name: "Droid Recover Test",
+      scope: "global",
+      surface: "cli"
+    }];
+    await replacePersistedAppConfig(config);
+    await applyProfileFixture(config);
+
+    const merged = JSON.parse(readFileSync(settingsFile, "utf8"));
+    merged.trustedFolders = { "/Users/test/project": { trustedAt: "2026-01-02T00:00:00.000Z" } };
+    merged.customModels.splice(1, 0, { id: "custom:user-2", model: "user-model-2" });
+    writeFileSync(settingsFile, `${JSON.stringify(merged, null, 2)}\n`);
+
+    const recovered = await recoverGlobalAgentProfile(profileId);
+    assert.equal(recovered.status.ok, true);
+    assert.equal(recovered.status.client, "droid");
+    assert.equal(recovered.config.profile.profiles.find((profile) => profile.id === profileId)?.enabled, false);
+    const restored = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(restored.model, "user-model");
+    assert.equal(restored.trustedFolders["/Users/test/project"].trustedAt, "2026-01-02T00:00:00.000Z");
+    assert.equal(restored.customModels.some((entry) => entry.id.startsWith("custom:ccr-")), false);
+    assert.deepEqual(restored.customModels.map((entry) => entry.id), ["custom:user-model", "custom:user-2"]);
+  } finally {
+    restoreGlobalProfileConfigsOnExit([], { manageMarker: true });
+    rmSync(takeoverFile, { force: true });
+    if (previousHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = previousHome;
+    }
+    rmSync(home, { force: true, recursive: true });
   }
 });
 

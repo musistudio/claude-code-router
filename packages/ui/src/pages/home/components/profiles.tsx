@@ -4,6 +4,7 @@ import {
   Card, CardContent, CardHeader, CardTitle, Check, ChevronDown, CircleAlert, Copy,
   createKeyValueDraftRow,
   createRoutingRuleDraft, createRoutingRuleDraftFromRule,
+  defaultCodexConfigFile,
   cn, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader,
   DialogTitle, Field, GatewayProviderConfig, Info, Input, KeyValueRowsControl, LoaderCircle, motion,
   normalizeProfileScope, normalizeProfileSurface, Pencil, Plus, PopoverContent,
@@ -197,7 +198,7 @@ export function ProfileView({
                       </div>
                     ) : null}
                   </div>
-                  {scope === "global" && ["claude-code", "codex"].includes(profile.agent) && recoverGlobalProfile ? (
+                  {scope === "global" && ["claude-code", "codex", "droid"].includes(profile.agent) && recoverGlobalProfile ? (
                     <Button className="mt-2 self-start" disabled={profileActionDisabled} onClick={() => recoverGlobalProfile(index)} size="sm" type="button" variant="outline">
                       {t("Restore original settings")}
                     </Button>
@@ -804,40 +805,43 @@ export function AddProfileForm({
         <Field label={t("Agent")} requirement="required" requirementLabel={requiredFieldLabel}>
           <AgentSelectControl
             agentOptions={agentOptions}
-            onChange={(agent) => onChange(agent === "grok" || agent === "kimi" || agent === "pi"
-              ? {
-                  agent,
-                  availableModels: [],
-                  botConfigId: "",
-                  botConfigured: true,
-                  botEnabled: false,
-                  model: "",
-                  scope: "ccr",
-                  surface: "cli"
-                }
-              : agent === "kilo"
-                ? {
-                    agent,
-                    botConfigId: "",
-                    botConfigured: true,
-                    botEnabled: false,
-                    surface: "cli"
-                  }
-              : agent === "claude-design"
+            onChange={(agent) => {
+              const next: Partial<AddProfileDraft> = agent === "grok" || agent === "kimi" || agent === "pi" || agent === "droid"
                 ? {
                     agent,
                     availableModels: [],
                     botConfigId: "",
                     botConfigured: true,
                     botEnabled: false,
-                    envRows: [],
                     model: "",
                     scope: "ccr",
-                    surface: "app"
+                    surface: "cli"
                   }
-              : agent === "workbuddy" || agent === "zcode"
-                  ? { agent, surface: "app" }
-                  : { agent })}
+                : agent === "kilo"
+                  ? {
+                      agent,
+                      botConfigId: "",
+                      botConfigured: true,
+                      botEnabled: false,
+                      surface: "cli"
+                    }
+                : agent === "claude-design"
+                  ? {
+                      agent,
+                      availableModels: [],
+                      botConfigId: "",
+                      botConfigured: true,
+                      botEnabled: false,
+                      envRows: [],
+                      model: "",
+                      scope: "ccr",
+                      surface: "app"
+                    }
+                : agent === "workbuddy" || agent === "zcode"
+                    ? { agent, surface: "app" }
+                    : { agent };
+              onChange({ ...next, configFile: defaultCodexConfigFile(agent) });
+            }}
             value={draft.agent}
           />
         </Field>
@@ -874,7 +878,7 @@ export function AddProfileForm({
             options={translateOptions(
               draft.agent === "workbuddy" || draft.agent === "zcode" || draft.agent === "claude-design"
                 ? profileSurfaceOptions.filter((option) => option.value === "app")
-                : draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi" || draft.agent === "kilo"
+                : draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi" || draft.agent === "kilo" || draft.agent === "droid"
                     ? profileSurfaceOptions.filter((option) => option.value === "cli")
                     : profileSurfaceOptions,
               t
@@ -966,7 +970,7 @@ export function AddProfileForm({
           </>
         ) : draft.agent === "claude-design" ? null : (
           <>
-            <Field className="sm:col-span-2" label={t(draft.agent === "zcode" ? "ZCode model" : draft.agent === "opencode" ? "OpenCode model" : draft.agent === "kilo" ? "Kilo model" : draft.agent === "workbuddy" ? "Workbuddy model" : "Codex model")} requirement="optional" requirementLabel={optionalFieldLabel}>
+            <Field className="sm:col-span-2" label={t(draft.agent === "zcode" ? "ZCode model" : draft.agent === "opencode" ? "OpenCode model" : draft.agent === "kilo" ? "Kilo model" : draft.agent === "workbuddy" ? "Workbuddy model" : draft.agent === "droid" ? "Droid model" : "Codex model")} requirement="optional" requirementLabel={optionalFieldLabel}>
               <ModelSelector
                 placeholder={modelPlaceholder}
                 providers={providers}

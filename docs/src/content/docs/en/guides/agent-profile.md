@@ -9,7 +9,7 @@ lead: "The interactive panel at the top of this page connects to your running CC
 
 - In **Agent Config**, click **Add Profile**, choose your agent, and enter a **Profile name**.
 - During trial, prefer **Only opened from CCR** (the default) so only agents launched from CCR are affected; switch to **System default** once it is stable.
-- Claude Code and Codex let you choose an **Entry mode** (CLI & APP / CLI only / App only); Grok CLI and Kimi CLI are CLI-only, and ZCode and WorkBuddy are App-only.
+- Claude Code and Codex let you choose an **Entry mode** (CLI & APP / CLI only / App only); Droid CLI / Factory, Grok CLI, and Kimi CLI are CLI-only, and ZCode and WorkBuddy are App-only.
 - After saving, launch the agent from the buttons on its profile card (the terminal button opens the CLI, the play button opens the app), then verify with one request in **Request logs**.
 - Command names differ by distribution: the desktop app copies `ccr-app ...`; CLI uses `ccr ...` with the same profile name and optional `cli` / `app` suffix.
 

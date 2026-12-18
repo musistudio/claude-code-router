@@ -72,6 +72,16 @@ const piProfile = {
   surface: "cli"
 };
 
+const droidProfile = {
+  agent: "droid",
+  enabled: true,
+  id: "droid-main",
+  model: "provider,model",
+  name: "Droid Main",
+  scope: "ccr",
+  surface: "cli"
+};
+
 const openCodeProfile = {
   agent: "opencode",
   enabled: true,
@@ -140,6 +150,7 @@ test("profile open surfaces enforce agent capabilities", () => {
   assert.deepEqual(profileOpenSurfaces(grokProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(kimiProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(piProfile), ["cli"]);
+  assert.deepEqual(profileOpenSurfaces(droidProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(kiloProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(workbuddyProfile), ["app"]);
   assert.deepEqual(profileOpenSurfaces(openCodeProfile), ["cli", "app"]);
@@ -149,6 +160,7 @@ test("profile open surfaces enforce agent capabilities", () => {
   assert.throws(() => resolveProfileOpenSurface(grokProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(kimiProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(piProfile, "app"), /does not support APP/);
+  assert.throws(() => resolveProfileOpenSurface(droidProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(kiloProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(workbuddyProfile, "cli"), /does not support CLI/);
   assert.throws(() => resolveProfileOpenSurface(claudeDesignProfile, "cli"), /does not support CLI/);
@@ -167,6 +179,7 @@ test("Grok and Kimi CLI start a temporary CCR gateway when none is already runni
   assert.equal(shouldAutoStartProfileGateway(grokProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(kimiProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(piProfile, "cli"), true);
+  assert.equal(shouldAutoStartProfileGateway(droidProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(workbuddyProfile, "app"), false);
   assert.equal(shouldAutoStartProfileGateway(kiloProfile, "cli"), false);
   assert.equal(shouldAutoStartProfileGateway(codexProfile, "cli"), false);
@@ -181,6 +194,7 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
   const grokPlan = buildProfileLaunchPlan(configDir, grokProfile, "cli", ["--debug"]);
   const kimiPlan = buildProfileLaunchPlan(configDir, kimiProfile, "cli", ["--debug"]);
   const piPlan = buildProfileLaunchPlan(configDir, piProfile, "cli", ["--debug"]);
+  const droidPlan = buildProfileLaunchPlan(configDir, droidProfile, "cli", ["--debug"]);
   const openCodePlan = buildProfileLaunchPlan(configDir, openCodeProfile, "cli", ["--debug"]);
   const kiloPlan = buildProfileLaunchPlan(configDir, kiloProfile, "cli", ["--debug"]);
   const workbuddyPlan = buildProfileLaunchPlan(configDir, workbuddyProfile, "app");
@@ -220,6 +234,12 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
   assert.equal(piPlan.env.CCR_PROFILE_SURFACE, "cli");
   assert.match(piPlan.env.PI_CODING_AGENT_DIR, /pi-main[\\/]pi$/);
   assert.match(piPlan.env.PI_CODING_AGENT_SESSION_DIR, /pi-main[\\/]pi[\\/]sessions$/);
+
+  assert.equal(droidPlan.surface, "cli");
+  assert.deepEqual(droidPlan.args, ["--debug"]);
+  assert.equal(path.basename(droidPlan.command), process.platform === "win32" ? "ccr-droid-wrapper-droid-main.cmd" : "ccr-droid-wrapper-droid-main");
+  assert.equal(droidPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.throws(() => buildProfileLaunchPlan(configDir, droidProfile, "app"), /does not support APP/);
 
   assert.equal(openCodePlan.surface, "cli");
   assert.deepEqual(openCodePlan.args, ["--debug"]);

@@ -2012,6 +2012,42 @@ test("RequestLogStore identifies Grok CLI requests in agent analysis", async () 
   }
 });
 
+test("RequestLogStore identifies Droid CLI requests in agent analysis", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-droid-agent-test-"));
+  let store;
+  try {
+    store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+    const startedAt = new Date().toISOString();
+    await store.record({
+      completedAt: startedAt,
+      durationMs: 25,
+      method: "POST",
+      path: "/v1/chat/completions",
+      providerName: "test-provider",
+      providerProtocol: "openai_chat_completions",
+      requestBody: Buffer.from(JSON.stringify({ messages: [], model: "Provider/model" }), "utf8"),
+      requestHeaders: {
+        "content-type": "application/json",
+        "user-agent": "factory-cli/1.35.0"
+      },
+      requestId: "droid-agent-request",
+      responseBodyText: JSON.stringify({ choices: [], model: "Provider/model" }),
+      responseHeaders: { "content-type": "application/json" },
+      startedAt,
+      statusCode: 200,
+      url: "http://127.0.0.1:3456/v1/chat/completions"
+    });
+
+    const analysis = await store.analyze({ agent: "droid", range: "30d" });
+    assert.equal(analysis.scannedRequestCount, 1);
+    assert.equal(analysis.agents[0]?.agent, "droid");
+    assert.equal(analysis.agents[0]?.label, "Droid CLI / Factory");
+  } finally {
+    await store?.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("RequestLogStore does not identify an unknown client as Grok CLI from its model name", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-grok-model-test-"));
   let store;

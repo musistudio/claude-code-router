@@ -394,8 +394,8 @@ export async function disableGlobalAgentProfile(profileId: string): Promise<AppC
       }
       const profiles = current.profile.profiles as ProfileConfig[];
       const target = profiles.find(profile => profile.id === profileId);
-      if (!target || !["claude-code", "codex"].includes(target.agent) || target.scope === "ccr" || target.scope === "custom") {
-        throw new Error("Select a system-default Claude Code or Codex profile to restore.");
+      if (!target || !["claude-code", "codex", "droid"].includes(target.agent) || target.scope === "ccr" || target.scope === "custom") {
+        throw new Error("Select a system-default Claude Code, Codex, or Droid profile to restore.");
       }
       return { ...current, profile: synchronizeLegacyProfileConfig({
         ...current.profile as AppConfig["profile"],
@@ -3674,7 +3674,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
       const parsedSurface = parseProfileSurface(readString(item.surface) || readString(item.entry) || readString(item.frontend)) || "auto";
       const surface = agent === "workbuddy" || agent === "zcode" || agent === CLAUDE_DESIGN_PLUGIN_ID
         ? "app"
-        : agent === "pi" || agent === "kilo"
+        : agent === "pi" || agent === "kilo" || agent === "droid"
           ? "cli"
           : parsedSurface;
       const botConfigId = surface !== "cli"
@@ -3724,6 +3724,24 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
           name,
           ...(routing ? { routing } : {}),
           scope: "ccr",
+          surface: "cli"
+        };
+      }
+
+      if (agent === "droid") {
+        const configFile = readString(item.configFile) || readString(item.settingsFile);
+        const parsedScope = parseProfileScope(readString(item.scope) || readString(item.applyScope) || readString(item.effectScope));
+        return {
+          agent,
+          ...(availableModels ? { availableModels } : {}),
+          ...(configFile ? { configFile } : {}),
+          enabled,
+          env: codexCompatibleProfileEnv(env),
+          id,
+          model,
+          name,
+          ...(routing ? { routing } : {}),
+          scope: parsedScope === "global" ? "global" : "ccr",
           surface: "cli"
         };
       }
@@ -3852,6 +3870,9 @@ function parseProfileAgent(value: unknown): ProfileConfig["agent"] | undefined {
   if (normalized === "kimi" || normalized === "kimi-cli" || normalized === "kimi cli" || normalized === "kimi-code" || normalized === "kimi code") {
     return "kimi";
   }
+  if (normalized === "droid" || normalized === "droid-cli" || normalized === "droid cli" || normalized === "factory" || normalized === "factory-droid" || normalized === "factory droid") {
+    return "droid";
+  }
   if (normalized === "opencode" || normalized === "open-code" || normalized === "open code") {
     return "opencode";
   }
@@ -3890,6 +3911,9 @@ function defaultProfileAgentName(agent: ProfileConfig["agent"]): string {
   if (agent === "zcode") {
     return "ZCode";
   }
+  if (agent === "droid") {
+    return "Droid CLI / Factory";
+  }
   if (agent === "grok") {
     return "Grok CLI";
   }
@@ -3921,13 +3945,15 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
       ? "~/.config/opencode/opencode.jsonc"
       : agent === "kilo"
         ? "~/.config/kilo/kilo.jsonc"
-        : agent === "workbuddy"
-          ? "~/.workbuddy/config.toml"
-        : agent === "pi"
-          ? "~/.pi/agent"
-          : agent === CLAUDE_DESIGN_PLUGIN_ID
-            ? "~/.claude-code-router/claude-design"
-            : "~/.codex/config.toml";
+        : agent === "droid"
+          ? "~/.factory/settings.json"
+          : agent === "workbuddy"
+            ? "~/.workbuddy/config.toml"
+            : agent === "pi"
+              ? "~/.pi/agent"
+              : agent === CLAUDE_DESIGN_PLUGIN_ID
+                ? "~/.claude-code-router/claude-design"
+                : "~/.codex/config.toml";
 }
 
 function normalizeCodexConfigFileForAgent(agent: ProfileConfig["agent"], value: string | undefined): string {

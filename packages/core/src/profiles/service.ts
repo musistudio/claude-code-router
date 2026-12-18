@@ -35,6 +35,13 @@ import {
   writeOpenCodeGatewayConfig
 } from "@ccr/core/agents/opencode/profile-config";
 import {
+  droidWrapperFilename,
+  isDroidManagedSettingsContent,
+  resolveDroidSettingsFile,
+  restoreDroidOwnedSettings,
+  writeDroidProfileConfig
+} from "@ccr/core/agents/droid/profile-config";
+import {
   piWrapperFilename,
   resolvePiAgentDir,
   writePiGatewayConfig
@@ -167,6 +174,16 @@ export async function recoverGlobalAgentProfile(profileId: string) {
       });
       return { config, status: disabledRestoreStatus(profile.agent, file, "Claude Code profile is disabled.", result, profile.name || profile.id) };
     }
+    if (profile.agent === "droid") {
+      const file = resolveDroidSettingsFile(CONFIGDIR, profile);
+      if (existsSync(file) && !parseJsonContent(readFileSync(file, "utf8"))) throw new Error("The current Droid settings file is not valid JSON. Fix or remove the file and try again.");
+      const result = restoreGlobalConfigFile(file, {
+        isManagedContent: isDroidManagedSettingsContent,
+        mode: privateFileMode,
+        restoreContent: restoreDroidOwnedSettings
+      });
+      return { config, status: disabledRestoreStatus("droid", file, "Droid CLI profile is disabled.", result, profile.name || profile.id) };
+    }
     return { config, status: disabledProfileStatus(profile) };
   } catch (error) {
     return { config, status: { client: profile.agent, enabled: false, ok: false, path: profilePath(profile),
@@ -274,8 +291,10 @@ export async function applyProfileConfig(
           ? applyGrokProfile(config, profile, token, appliedAt)
           : profile.agent === "kimi"
             ? applyKimiProfile(config, profile, token, appliedAt)
-            : profile.agent === "pi"
-              ? applyPiProfile(config, profile, token, appliedAt)
+            : profile.agent === "droid"
+              ? applyDroidProfile(config, profile, token, appliedAt)
+              : profile.agent === "pi"
+                ? applyPiProfile(config, profile, token, appliedAt)
               : profile.agent === "claude-design"
                 ? applyClaudeDesignProfile(profile, appliedAt)
                 : profile.agent === "opencode"
@@ -435,8 +454,10 @@ export function applyProfileRuntimeConfig(config: AppConfig, profile: ProfileCon
       ? applyGrokProfile(config, profile, token, appliedAt)
       : profile.agent === "kimi"
         ? applyKimiProfile(config, profile, token, appliedAt)
-        : profile.agent === "pi"
-          ? applyPiProfile(config, profile, token, appliedAt)
+        : profile.agent === "droid"
+          ? applyDroidProfile(config, profile, token, appliedAt)
+          : profile.agent === "pi"
+            ? applyPiProfile(config, profile, token, appliedAt)
           : profile.agent === "claude-design"
             ? applyClaudeDesignProfile(profile, appliedAt)
             : profile.agent === "opencode"
@@ -790,6 +811,49 @@ function applyKimiProfile(config: AppConfig, profile: ProfileConfig, token: stri
   }
 }
 
+function applyDroidProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
+  const configFile = resolveDroidSettingsFile(CONFIGDIR, profile);
+  if (!profile.enabled) {
+    return profile.scope === "global"
+      ? restoreDisabledDroidProfile(profile, configFile)
+      : disabledStatus("droid", droidWrapperPath(profile), "Droid CLI profile is disabled.");
+  }
+
+  try {
+    const model = normalizeClientModel(profile.model) || defaultClientModel(config);
+    const configResult = writeDroidProfileConfig(CONFIGDIR, config, profile, token, model);
+    const wrapperResult = writeDroidWrapper(config, profile, configResult.file);
+    return {
+      appliedAt,
+      backupFile: configResult.backupFile,
+      client: "droid",
+      enabled: true,
+      message: configResult.changed || wrapperResult.changed
+        ? `Droid CLI is configured to use CCR (config ${configResult.file}, wrapper ${wrapperResult.file}).`
+        : "Droid CLI config already matches CCR.",
+      ok: true,
+      path: configResult.file
+    };
+  } catch (error) {
+    return {
+      client: "droid",
+      enabled: true,
+      message: formatError(error),
+      ok: false,
+      path: configFile
+    };
+  }
+}
+
+function restoreDisabledDroidProfile(profile: ProfileConfig, file: string): ProfileClientApplyStatus {
+  const restoreResult = restoreGlobalConfigFile(file, {
+    isManagedContent: isDroidManagedSettingsContent,
+    mode: privateFileMode,
+    restoreContent: restoreDroidOwnedSettings
+  });
+  return disabledRestoreStatus("droid", file, "Droid CLI profile is disabled.", restoreResult, profile.name || profile.id || profile.agent);
+}
+
 function applyPiProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
   const wrapperFile = piWrapperPath(profile);
   if (!profile.enabled) {
@@ -972,15 +1036,17 @@ function profilePath(profile: ProfileConfig): string {
       ? grokWrapperPath(profile)
       : profile.agent === "kimi"
         ? kimiWrapperPath(profile)
-        : profile.agent === "pi"
-          ? path.join(resolvePiAgentDir(CONFIGDIR, profile), "models.json")
-          : profile.agent === "claude-design"
-            ? CONFIGDIR
-            : profile.agent === "opencode"
-              ? resolveOpenCodeConfigFile(CONFIGDIR, profile)
-              : profile.agent === "kilo"
-                ? resolveKiloConfigFile(CONFIGDIR, profile)
-                : resolveCodexConfigFile(profile);
+        : profile.agent === "droid"
+          ? resolveDroidSettingsFile(CONFIGDIR, profile)
+          : profile.agent === "pi"
+            ? path.join(resolvePiAgentDir(CONFIGDIR, profile), "models.json")
+            : profile.agent === "claude-design"
+              ? CONFIGDIR
+              : profile.agent === "opencode"
+                ? resolveOpenCodeConfigFile(CONFIGDIR, profile)
+                : profile.agent === "kilo"
+                  ? resolveKiloConfigFile(CONFIGDIR, profile)
+                  : resolveCodexConfigFile(profile);
 }
 
 function resolveClaudeCodeSettingsFile(profile: ProfileConfig): string {
@@ -1981,6 +2047,63 @@ function isKimiManagedEnvKey(key: string): boolean {
     key === "KIMI_CODE_HOME" ||
     kimiSingleModelEnvNames.some((name) => key === name) ||
     key === "CCR_PROFILE_SURFACE";
+}
+
+function writeDroidWrapper(config: AppConfig, profile: ProfileConfig, settingsFile: string): { changed: boolean; file: string } {
+  const binDir = path.join(CONFIGDIR, "bin");
+  mkdirSync(binDir, { mode: privateDirMode, recursive: true });
+  const file = droidWrapperPath(profile);
+  const content = process.platform === "win32"
+    ? droidWrapperCmdScript(config, profile, settingsFile)
+    : droidWrapperShellScript(config, profile, settingsFile);
+  const writeResult = writeGeneratedFileIfChanged(file, content, { mode: privateExecutableMode });
+  return {
+    changed: writeResult.changed,
+    file
+  };
+}
+
+function droidWrapperPath(profile: ProfileConfig): string {
+  return path.join(CONFIGDIR, "bin", droidWrapperFilename(profile));
+}
+
+function droidWrapperShellScript(config: AppConfig, profile: ProfileConfig, settingsFile: string): string {
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isDroidManagedEnvKey(key))
+    .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "#!/bin/sh",
+    ...envExports,
+    `if [ -n "\${NO_PROXY:-}" ]; then NO_PROXY="$NO_PROXY,${noProxyHosts}"; else NO_PROXY=${shellQuote(noProxyHosts)}; fi`,
+    `if [ -n "\${no_proxy:-}" ]; then no_proxy="$no_proxy,${noProxyHosts}"; else no_proxy=${shellQuote(noProxyHosts)}; fi`,
+    "export NO_PROXY no_proxy",
+    "export CCR_PROFILE_SURFACE=cli",
+    `exec "\${CCR_DROID_BIN:-droid}" --settings ${shellQuote(settingsFile)} "$@"`,
+    ""
+  ].join("\n");
+}
+
+function droidWrapperCmdScript(config: AppConfig, profile: ProfileConfig, settingsFile: string): string {
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isDroidManagedEnvKey(key))
+    .map(([key, value]) => cmdSetLine(key, value));
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "@echo off",
+    ...envExports,
+    `set "NO_PROXY=%NO_PROXY%,${cmdValue(noProxyHosts)}"`,
+    `set "no_proxy=%no_proxy%,${cmdValue(noProxyHosts)}"`,
+    'if not defined CCR_DROID_BIN set "CCR_DROID_BIN=droid"',
+    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    `"%CCR_DROID_BIN%" --settings ${cmdQuote(settingsFile)} %*`,
+    "exit /b %ERRORLEVEL%",
+    ""
+  ].join("\r\n");
+}
+
+function isDroidManagedEnvKey(key: string): boolean {
+  return key === "CCR_PROFILE_SURFACE";
 }
 
 function writePiWrapper(
@@ -3505,6 +3628,7 @@ function isManagedGeneratedBinFile(fileName: string): boolean {
     normalized.startsWith("ccr-claude-code-wrapper-") ||
     normalized.startsWith("ccr-grok-cli-wrapper-") ||
     normalized.startsWith("ccr-kimi-cli-wrapper-") ||
+    normalized.startsWith("ccr-droid-wrapper-") ||
     normalized.startsWith("ccr-pi-wrapper-") ||
     normalized.startsWith("ccr-opencode-wrapper-") ||
     normalized.startsWith("ccr-kilo-wrapper-") ||
@@ -3545,6 +3669,12 @@ function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus
   }
   if (profile.agent === "kimi") {
     return disabledStatus("kimi", kimiWrapperPath(profile), "Kimi CLI profile is disabled.");
+  }
+  if (profile.agent === "droid") {
+    const file = resolveDroidSettingsFile(CONFIGDIR, profile);
+    return profile.scope === "global"
+      ? restoreDisabledDroidProfile(profile, file)
+      : disabledStatus("droid", droidWrapperPath(profile), "Droid CLI profile is disabled.");
   }
   if (profile.agent === "pi") {
     return disabledStatus("pi", piWrapperPath(profile), "Pi profile is disabled.");
@@ -3596,6 +3726,24 @@ export function restoreInactiveGlobalProfileConfigs(profiles: ProfileConfig[]): 
       });
       if (restoreResult.changed || restoreResult.missingBackup) {
         statuses.push(inactiveGlobalCleanupStatus("claude-code", file, restoreResult));
+      }
+    }
+  }
+  if (!profiles.some((profile) => profile.agent === "droid" && profile.enabled && isGlobalProfile(profile))) {
+    for (const file of uniqueResolvedPaths([
+      "~/.factory/settings.json",
+      ...profiles
+        .filter((profile) => profile.agent === "droid" && profile.scope === "global")
+        .map((profile) => profile.configFile || "")
+        .filter(Boolean)
+    ])) {
+      const restoreResult = restoreGlobalConfigFile(file, {
+        isManagedContent: isDroidManagedSettingsContent,
+        mode: privateFileMode,
+        restoreContent: restoreDroidOwnedSettings
+      });
+      if (restoreResult.changed || restoreResult.missingBackup) {
+        statuses.push(inactiveGlobalCleanupStatus("droid", file, restoreResult));
       }
     }
   }
@@ -3810,7 +3958,7 @@ function readGlobalProfileTakeoverMarker(): GlobalProfileTakeoverRecord[] {
     }
     return parsed.profiles.filter((value): value is GlobalProfileTakeoverRecord =>
       isRecord(value) &&
-      (value.agent === "claude-code" || value.agent === "codex" || value.agent === "opencode" || value.agent === "kilo" || value.agent === "workbuddy" || value.agent === "zcode") &&
+      (value.agent === "claude-code" || value.agent === "codex" || value.agent === "droid" || value.agent === "opencode" || value.agent === "kilo" || value.agent === "workbuddy" || value.agent === "zcode") &&
       typeof value.id === "string" &&
       typeof value.name === "string"
     );
@@ -4267,6 +4415,9 @@ function codexCompatibleClientName(agent: ProfileConfig["agent"]): string {
   if (agent === "kimi") {
     return "Kimi CLI";
   }
+  if (agent === "droid") {
+    return "Droid CLI / Factory";
+  }
   if (agent === "opencode") {
     return "OpenCode";
   }
@@ -4290,13 +4441,15 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
     ? "~/.zcode/cli/config.json"
     : agent === "kilo"
       ? "~/.config/kilo/kilo.jsonc"
-      : agent === "workbuddy"
-        ? "~/.workbuddy/config.toml"
-    : agent === "pi"
-      ? "~/.pi/agent"
-      : agent === "claude-design"
-        ? "~/.claude-code-router/claude-design"
-        : "~/.codex/config.toml";
+      : agent === "droid"
+        ? "~/.factory/settings.json"
+        : agent === "workbuddy"
+          ? "~/.workbuddy/config.toml"
+          : agent === "pi"
+            ? "~/.pi/agent"
+            : agent === "claude-design"
+              ? "~/.claude-code-router/claude-design"
+              : "~/.codex/config.toml";
 }
 
 function codexConfigSubdir(agent: ProfileConfig["agent"]): string {

@@ -1,5 +1,6 @@
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.png";
+import droidLogoUrl from "@/assets/agent-logos/droid.svg";
 import grokLogoUrl from "@/assets/agent-logos/grok.ico";
 import kiloLogoUrl from "@/assets/agent-logos/kilo.svg";
 import openCodeLogoUrl from "@/assets/agent-logos/opencode.ico";
@@ -625,6 +626,18 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
       model: profile.model,
       scope: "ccr",
+      surface: "cli"
+    };
+  }
+  if (profile.agent === "droid") {
+    return {
+      ...createProfileDraft("droid", profile.name),
+      ...createProfileRoutingDraft(profile.routing),
+      availableModels: profileDraftAvailableModels(profile),
+      configFile: profile.configFile ?? defaultCodexConfigFile("droid"),
+      envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
+      model: profile.model,
+      scope: normalizeProfileFormScope(profile.scope),
       surface: "cli"
     };
   }
@@ -1368,9 +1381,9 @@ export function profileSummaryItems(
     ];
   }
 
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "droid") {
     return [
-      { label: t(profile.agent === "kimi" ? "Kimi model" : profile.agent === "pi" ? "Pi model" : "Model"), value: modelValue },
+      { label: t(profile.agent === "kimi" ? "Kimi model" : profile.agent === "pi" ? "Pi model" : profile.agent === "droid" ? "Droid model" : "Model"), value: modelValue },
       ...allowedModelSummaryItems,
       ...routingSummaryItems,
       ...envSummaryItems
@@ -1448,6 +1461,21 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       name,
       ...(routing ? { routing } : {}),
       scope: "ccr",
+      surface: "cli"
+    };
+  }
+  if (agent === "droid") {
+    return {
+      agent,
+      ...(availableModels ? { availableModels } : {}),
+      ...(profile.configFile?.trim() ? { configFile: profile.configFile.trim() } : {}),
+      enabled: profile.enabled,
+      env: codexCompatibleProfileEnv(env),
+      id: profile.id || `profile-${index + 1}`,
+      model,
+      name,
+      ...(routing ? { routing } : {}),
+      scope: profile.scope === "global" ? "global" : "ccr",
       surface: "cli"
     };
   }
@@ -1555,6 +1583,8 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
         ? "grok"
       : rawAgent === "kimi" || rawAgent === "kimi-cli" || rawAgent === "kimi cli" || rawAgent === "kimi-code" || rawAgent === "kimi code"
         ? "kimi"
+      : rawAgent === "droid" || rawAgent === "droid-cli" || rawAgent === "droid cli" || rawAgent === "factory" || rawAgent === "factory-droid" || rawAgent === "factory droid"
+        ? "droid"
       : rawAgent === "opencode" || rawAgent === "open-code" || rawAgent === "open code"
         ? "opencode"
       : rawAgent === "kilo" || rawAgent === "kilo-cli" || rawAgent === "kilo cli" || rawAgent === "kilocode" || rawAgent === "kilo-code" || rawAgent === "kilo code"
@@ -1631,7 +1661,7 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     providerId: typeof value.providerId === "string" ? value.providerId : undefined,
     providerName: typeof value.providerName === "string" ? value.providerName : undefined,
     routing: normalizeProfileRoutingConfig(value.routing ?? value.route),
-    scope: typeof value.scope === "string" ? normalizeProfileScope(value.scope) : "global",
+    scope: typeof value.scope === "string" ? normalizeProfileScope(value.scope) : agent === "droid" ? "ccr" : "global",
     settingsFile: typeof value.settingsFile === "string" ? value.settingsFile : undefined,
     showAllSessions: typeof value.showAllSessions === "boolean"
       ? value.showAllSessions
@@ -1706,6 +1736,9 @@ export function profileAgentLabel(agent: ProfileConfig["agent"]): string {
   if (agent === "kimi") {
     return "Kimi CLI";
   }
+  if (agent === "droid") {
+    return "Droid CLI / Factory";
+  }
   if (agent === "kilo") {
     return "Kilo CLI";
   }
@@ -1748,7 +1781,7 @@ export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[
   if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
     return ["app"];
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
+  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo" || profile.agent === "droid") {
     return ["cli"];
   }
   const surface = normalizeProfileSurface(profile.surface);
@@ -1788,6 +1821,9 @@ export function profileAgentLogoUrl(agent: ProfileConfig["agent"]): string {
   if (agent === "kimi") {
     return moonshotProviderIconUrl;
   }
+  if (agent === "droid") {
+    return droidLogoUrl;
+  }
   if (agent === "pi") {
     return piLogoUrl;
   }
@@ -1808,27 +1844,29 @@ function normalizeCodexCompatibleAgent(agent: ProfileConfig["agent"]): "codex" |
 }
 
 function normalizeProfileAgent(agent: ProfileConfig["agent"]): ProfileConfig["agent"] {
-  return agent === "claude-design" ? "claude-design" : agent === "zcode" ? "zcode" : agent === "workbuddy" ? "workbuddy" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "pi" ? "pi" : agent === "grok" ? "grok" : agent === "kimi" ? "kimi" : agent === "codex" ? "codex" : "claude-code";
+  return agent === "claude-design" ? "claude-design" : agent === "zcode" ? "zcode" : agent === "workbuddy" ? "workbuddy" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "pi" ? "pi" : agent === "grok" ? "grok" : agent === "kimi" ? "kimi" : agent === "droid" ? "droid" : agent === "codex" ? "codex" : "claude-code";
 }
 
 function normalizeProfileSurfaceForAgent(agent: ProfileConfig["agent"], surface: unknown): ProfileSurface {
-  return agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo" ? "cli" : normalizeProfileSurface(surface);
+  return agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo" || agent === "droid" ? "cli" : normalizeProfileSurface(surface);
 }
 
-function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
+export function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
   return agent === "zcode"
     ? "~/.zcode/cli/config.json"
     : agent === "opencode"
       ? "~/.config/opencode/opencode.jsonc"
       : agent === "kilo"
       ? "~/.config/kilo/kilo.jsonc"
-      : agent === "workbuddy"
-        ? "~/.workbuddy/config.toml"
-        : agent === "pi"
-          ? "~/.pi/agent"
-          : agent === "claude-design"
-            ? "~/.claude-code-router/claude-design"
-            : "~/.codex/config.toml";
+      : agent === "droid"
+        ? "~/.factory/settings.json"
+        : agent === "workbuddy"
+          ? "~/.workbuddy/config.toml"
+          : agent === "pi"
+            ? "~/.pi/agent"
+            : agent === "claude-design"
+              ? "~/.claude-code-router/claude-design"
+              : "~/.codex/config.toml";
 }
 
 function normalizeCodexConfigFileForAgent(agent: ProfileConfig["agent"], value: string | undefined): string {

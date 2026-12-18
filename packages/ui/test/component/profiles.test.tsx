@@ -829,3 +829,79 @@ test("#1910 stale selected model names remain visible and removable", () => {
   assert.match(html, /Local\/removed/);
   assert.equal((html.match(/>Remove<\/button>/g) ?? []).length, 2);
 });
+
+test("Droid CLI / Factory profile defaults to a CLI entry with both scopes", () => {
+  const draft = createProfileDraft("droid");
+  assert.equal(draft.name, "Droid CLI / Factory");
+  assert.equal(draft.scope, "ccr");
+  assert.equal(draft.surface, "cli");
+  assert.equal(draft.configFile, "~/.factory/settings.json");
+  assert.equal(isProfileDraftSubmittable(draft), true);
+
+  const config = appConfigFixture();
+  const html = renderToStaticMarkup(
+    <AddProfileForm
+      botConfigs={config.botConfigs}
+      draft={draft}
+      error=""
+      onChange={() => undefined}
+      onCreateBot={() => undefined}
+      providers={config.Providers}
+      virtualModelProfiles={config.virtualModelProfiles}
+    />
+  );
+  assert.match(html, /Droid model/);
+  assert.match(html, /Only opened from CCR/);
+  assert.match(html, /System default/);
+  assert.match(html, /CLI only/);
+  assert.doesNotMatch(html, /App only/);
+  assert.doesNotMatch(html, /Provider ID/);
+  assert.doesNotMatch(html, /Provider name/);
+
+  const globalProfile = normalizeUnknownProfileItem({
+    agent: "factory",
+    enabled: true,
+    id: "droid-work",
+    model: "Provider/model",
+    name: "Droid Work",
+    scope: "system",
+    surface: "app"
+  }, 0);
+  assert.equal(globalProfile?.agent, "droid");
+  assert.equal(globalProfile?.scope, "global");
+  assert.equal(globalProfile?.surface, "cli");
+
+  const defaultProfile = normalizeUnknownProfileItem({
+    agent: "droid-cli",
+    enabled: true,
+    id: "droid-default",
+    model: "Provider/model",
+    name: "Droid Default"
+  }, 0);
+  assert.equal(defaultProfile?.scope, "ccr");
+  assert.equal(defaultProfile?.surface, "cli");
+
+  const saved = profileConfigFromDraft({ ...draft, scope: "global" }, []);
+  assert.equal(saved.agent, "droid");
+  assert.equal(saved.scope, "global");
+  assert.equal(saved.surface, "cli");
+  assert.equal(saved.configFile, "~/.factory/settings.json");
+
+  assert.match(profileAgentLogoUrl("droid"), /droid/i);
+  assert.notEqual(profileAgentLogoUrl("droid"), profileAgentLogoUrl("codex"));
+
+  const items = profileSummaryItems({ ...saved, model: "openai/gpt-5.2" }, config, (value) => value);
+  assert.equal(items[0]?.label, "Droid model");
+});
+
+test("global Droid cards expose recovery", () => {
+  const config = appConfigFixture();
+  config.profile.profiles = [
+    { ...profile, agent: "droid", id: "global-droid", name: "Droid Global", scope: "global", surface: "cli" }
+  ];
+  const html = renderToStaticMarkup(<ProfileView config={config} addProfile={() => undefined} applyError=""
+    copyProfileCliCommand={() => undefined} editProfile={() => undefined} openProfileApp={() => undefined}
+    profileRuntimeStatus={{ profiles: [] }} recoverGlobalProfile={() => undefined} removeProfile={() => undefined}
+    stopProfileApp={() => undefined} updateProfileItem={() => undefined} />);
+  assert.equal((html.match(/Restore original settings/g) ?? []).length, 1);
+});

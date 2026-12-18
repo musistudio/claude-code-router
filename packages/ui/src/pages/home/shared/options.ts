@@ -118,6 +118,7 @@ export const agentFilterOptions: Array<{ label: string; value: AgentFilterValue 
   { label: "All agents", value: "all" },
   { label: "Claude Code", value: "claude-code" },
   { label: "Codex", value: "codex" },
+  { label: "Droid CLI / Factory", value: "droid" },
   { label: "Grok CLI", value: "grok" },
   { label: "Kimi CLI", value: "kimi" },
   { label: "Kilo CLI", value: "kilo" },
@@ -134,6 +135,7 @@ export type ProfileAgentOption = { label: string; value: ProfileConfig["agent"] 
 export const profileAgentOptions: ProfileAgentOption[] = [
   { label: "Claude Code", value: "claude-code" },
   { label: "Codex", value: "codex" },
+  { label: "Droid CLI / Factory", value: "droid" },
   { label: "Grok CLI", value: "grok" },
   { label: "Kimi CLI", value: "kimi" },
   { label: "Kilo CLI", value: "kilo" },
