@@ -10,6 +10,7 @@ import { kimiCodingProviderPreset } from "@ccr/core/providers/presets/kimi-codin
 import { minimaxChinaProviderPreset, minimaxGlobalProviderPreset } from "@ccr/core/providers/presets/minimax/index";
 import { mistralProviderPreset } from "@ccr/core/providers/presets/mistral/index";
 import { moonshotChinaProviderPreset, moonshotGlobalProviderPreset } from "@ccr/core/providers/presets/moonshot/index";
+import { nodeHelixProviderPreset } from "@ccr/core/providers/presets/nodehelix/index";
 import { nvidiaProviderPreset } from "@ccr/core/providers/presets/nvidia/index";
 import { openCodeGoProviderPreset } from "@ccr/core/providers/presets/opencode-go/index";
 import { openaiProviderPreset } from "@ccr/core/providers/presets/openai/index";
@@ -73,7 +74,8 @@ export const providerPresets: ProviderPreset[] = [
   unity2ProviderPreset,
   code0ProviderPreset,
   claudeApiProviderPreset,
-  yApiProviderPreset
+  yApiProviderPreset,
+  nodeHelixProviderPreset
 ];
 
 export function getProviderPresets(): ProviderPreset[] {

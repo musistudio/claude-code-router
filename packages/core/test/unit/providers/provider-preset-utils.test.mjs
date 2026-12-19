@@ -32,6 +32,9 @@ import {
   moonshotGlobalProviderPreset
 } from "@ccr/core/providers/presets/moonshot/index.ts";
 import {
+  nodeHelixProviderPreset
+} from "@ccr/core/providers/presets/nodehelix/index.ts";
+import {
   nvidiaProviderPreset
 } from "@ccr/core/providers/presets/nvidia/index.ts";
 import {
@@ -44,6 +47,9 @@ import {
   normalizedProviderCapabilities,
   providerCapabilityForClientProtocol
 } from "@ccr/core/providers/runtime-topology.ts";
+import {
+  normalizeProviderBaseUrl
+} from "@ccr/core/providers/url.ts";
 import {
   qiniuAiProviderPreset
 } from "@ccr/core/providers/presets/qiniu-ai/index.ts";
@@ -216,6 +222,39 @@ test("NVIDIA preset exposes the hosted NIM OpenAI-compatible endpoint", () => {
   ]);
   assert.equal(providerPresetMatchesBaseUrl(nvidiaProviderPreset, "https://integrate.api.nvidia.com/v1/chat/completions"), true);
   assert.equal(providerPresetMatchesBaseUrl(nvidiaProviderPreset, "https://build.nvidia.com/models"), false);
+});
+
+test("NodeHelix preset exposes Anthropic Messages and OpenAI Chat Completions endpoints", () => {
+  assert.equal(providerPresets.find((preset) => preset.id === "nodehelix"), nodeHelixProviderPreset);
+  assert.equal(nodeHelixProviderPreset.name, "NodeHelix");
+  assert.equal(nodeHelixProviderPreset.websiteUrl, "https://nodehelix.io");
+  assert.deepEqual(nodeHelixProviderPreset.defaultModels, [
+    "deepseek-v4.1-flash",
+    "deepseek-v4.1-flash-economy",
+    "deepseek-v4-pro",
+    "glm-5.4",
+    "glm-5.3-flash",
+    "glm-5.2",
+    "deepseek-v4-flash"
+  ]);
+  assert.deepEqual(nodeHelixProviderPreset.endpoints, [
+    {
+      baseUrl: "https://nodehelix.io/api/v1",
+      protocols: ["anthropic_messages", "openai_chat_completions"]
+    }
+  ]);
+  assert.equal(providerPresetMatchesBaseUrl(nodeHelixProviderPreset, "https://nodehelix.io/api/v1"), true);
+  assert.equal(providerPresetMatchesBaseUrl(nodeHelixProviderPreset, "https://nodehelix.io/api/v1/chat/completions"), true);
+  assert.equal(providerPresetMatchesBaseUrl(nodeHelixProviderPreset, "https://nodehelix.io/api/v1/messages"), true);
+  assert.equal(providerPresetMatchesBaseUrl(nodeHelixProviderPreset, "https://example.com/api/v1"), false);
+  assert.equal(
+    normalizeProviderBaseUrl("https://nodehelix.io/api/v1", "openai_chat_completions"),
+    "https://nodehelix.io/api/v1"
+  );
+  assert.equal(
+    normalizeProviderBaseUrl("https://nodehelix.io/api/v1", "anthropic_messages"),
+    "https://nodehelix.io/api"
+  );
 });
 
 test("Xiaomi MiMo presets expose official Responses, Chat, and Anthropic endpoints", () => {

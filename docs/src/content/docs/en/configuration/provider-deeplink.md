@@ -114,6 +114,10 @@ Choose a provider below to get started. CCR shows what will be added before savi
     <span class="provider-import-icon-shell"><img src="../../../provider-icons/minimax.ico" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">MiniMax (China)</span><span class="provider-import-meta">Chat Completions</span></span>
   </a>
+  <a class="provider-import-button provider-nodehelix" href="ccr://provider?name=NodeHelix&amp;base_url=https%3A%2F%2Fnodehelix.io%2Fapi%2Fv1&amp;protocol=anthropic_messages&amp;models=deepseek-v4.1-flash%2Cdeepseek-v4.1-flash-economy%2Cdeepseek-v4-pro%2Cglm-5.4%2Cglm-5.3-flash%2Cglm-5.2%2Cdeepseek-v4-flash&amp;source=https%3A%2F%2Fnodehelix.io" aria-label="Import NodeHelix provider">
+    <span class="provider-import-icon-shell"><img src="../../../provider-icons/nodehelix.svg" alt="" loading="lazy" /></span>
+    <span class="provider-import-copy"><span class="provider-import-name">NodeHelix</span><span class="provider-import-meta">Anthropic / Chat Completions</span></span>
+  </a>
 </div>
 
 ## Embeddable button component

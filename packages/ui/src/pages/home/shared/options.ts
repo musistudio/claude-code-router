@@ -54,6 +54,7 @@ import infistarAiProviderIconUrl from "@/assets/provider-icons/infistar-ai.jpg";
 import minimaxProviderIconUrl from "@/assets/provider-icons/minimax.ico";
 import mistralProviderIconUrl from "@/assets/provider-icons/mistral.webp";
 import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
+import nodehelixProviderIconUrl from "@/assets/provider-icons/nodehelix.svg";
 import nvidiaProviderIconUrl from "@/assets/provider-icons/nvidia.svg";
 import openaiProviderIconUrl from "@/assets/provider-icons/openai.png";
 import openrouterProviderIconUrl from "@/assets/provider-icons/openrouter.ico";
@@ -385,6 +386,7 @@ export const providerPresetIconUrls: Record<string, string> = {
   mistral: mistralProviderIconUrl,
   moonshot: moonshotProviderIconUrl,
   "moonshot-global": moonshotProviderIconUrl,
+  nodehelix: nodehelixProviderIconUrl,
   nvidia: nvidiaProviderIconUrl,
   openai: openaiProviderIconUrl,
   "opencode-go": openCodeProviderIconUrl,
