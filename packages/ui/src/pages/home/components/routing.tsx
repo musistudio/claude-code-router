@@ -1,15 +1,16 @@
+import { CSS } from "@dnd-kit/utilities";
 import { useDraftClose } from "./unsaved-changes";
 import {
   AddRoutingRuleDraft, AnimatedListItem, AnimatePresence, AppConfig, ArrowDown,
   ArrowUp, Badge, buildRoutingRuleRows, Button, Card, CardContent,
   CardHeader, Check, CircleAlert, clampNumber, cn, createRouteModelOptions, createRoutingRewriteDraftRow,
   Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  disclosureSpringTransition, Field, formatRouterRuleCondition, formatRouterRuleTarget, GatewayProviderConfig, Input,
+  closestCenter, disclosureSpringTransition, DndContext, type DragEndEvent, arrayMove, Field, formatRouterRuleCondition, formatRouterRuleTarget, GatewayProviderConfig, Input, KeyboardSensor, PointerSensor, rectSortingStrategy, SelectControl as _KeepSelectControl, sortableKeyboardCoordinates, SortableContext, useSensor, useSensors, useSortable,
   AppI18nContext, appCopy, ExternalLink, FolderOpen, motion, normalizeRouteScriptSampleRequest, normalizeRouterFallbackConfig, Pencil, Plus, Route, RouterFallbackConfig,
   RouterFallbackMode, routerConditionSourceOptions, routerFallbackModeOptions, RouterRule, routerRewriteOperationOptions, routerRuleOperatorOptions,
   routerRuleTypeOptions,
   RouteTargetControl, routingRuleRowMatchesQuery, Search, SelectControl, Toggle, translateOptions,
-  Textarea, Trash2, uniqueStrings, useAppText, useContext, useMemo, useRef, useState, X
+  Textarea, Trash2, uniqueStrings, useAppText, useContext, useEffect, useMemo, useRef, useState, X
 } from "../shared/index";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -216,6 +217,25 @@ export function RouterFallbackControl({
   const [fallbackModelDraft, setFallbackModelDraft] = useState("");
   const modelOptions = useMemo(() => createRouteModelOptions(providers), [providers]);
   const fallbackModeOptions = translateOptions(routerFallbackModeOptions, t);
+  const [chainDragId, setChainDragId] = useState<string>();
+  const chainSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  function finishChainDrag(event: DragEndEvent) {
+    setChainDragId(undefined);
+    const over = event.over;
+    if (!over) {
+      return;
+    }
+    const from = fallback.models.indexOf(String(event.active.id));
+    const to = fallback.models.indexOf(String(over.id));
+    if (from < 0 || to < 0 || from === to) {
+      return;
+    }
+    updateFallbackPatch({ models: arrayMove(fallback.models, from, to) });
+  }
 
   function updateFallbackPatch(patch: Partial<RouterFallbackConfig>) {
     onChange(normalizeRouterFallbackConfig({
@@ -231,17 +251,6 @@ export function RouterFallbackControl({
     }
     updateFallbackPatch({ models: uniqueStrings([...fallback.models, model]) });
     setFallbackModelDraft("");
-  }
-
-  function moveFallbackModel(index: number, direction: -1 | 1) {
-    const nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex >= fallback.models.length) {
-      return;
-    }
-    const models = [...fallback.models];
-    const [model] = models.splice(index, 1);
-    models.splice(nextIndex, 0, model);
-    updateFallbackPatch({ models });
   }
 
   function removeFallbackModel(index: number) {
@@ -286,31 +295,79 @@ export function RouterFallbackControl({
         ) : null}
       </div>
       {fallback.mode === "model-chain" ? (
-        <div className="mt-3 flex min-w-0 flex-wrap gap-2">
-          {fallback.models.length === 0 ? (
-            <div className="text-[12px] text-muted-foreground">{t("No fallback targets configured")}</div>
-          ) : (
-            fallback.models.map((model, index) => (
-              <div className="flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-2 py-1" key={`${model}-${index}`}>
-                <span className="min-w-0 truncate font-mono text-[11px]" title={model}>{model}</span>
-                <Button aria-label={`${t("Move")} ${model} ${t("up")}`} disabled={index === 0} onClick={() => moveFallbackModel(index, -1)} size="iconSm" title={t("Move up")} type="button" variant="ghost">
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </Button>
-                <Button aria-label={`${t("Move")} ${model} ${t("down")}`} disabled={index === fallback.models.length - 1} onClick={() => moveFallbackModel(index, 1)} size="iconSm" title={t("Move down")} type="button" variant="ghost">
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </Button>
-                <Button aria-label={`${t("Remove")} ${model}`} onClick={() => removeFallbackModel(index)} size="iconSm" title={t("Remove")} type="button" variant="ghost">
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))
-          )}
+        <div className="mt-3 flex min-w-0 flex-wrap items-start gap-2">
+          <DndContext
+            collisionDetection={closestCenter}
+            onDragEnd={finishChainDrag}
+            onDragStart={(event) => setChainDragId(String(event.active.id))}
+            sensors={chainSensors}
+          >
+            <SortableContext items={fallback.models} strategy={rectSortingStrategy}>
+              {fallback.models.length === 0 ? (
+                <div className="text-[12px] text-muted-foreground">{t("No fallback targets configured")}</div>
+              ) : (
+                fallback.models.map((model, index) => (
+                  <SortableFallbackChip
+                    index={index}
+                    isOverlay={model === chainDragId}
+                    key={model}
+                    model={model}
+                    onRemove={() => removeFallbackModel(index)}
+                    total={fallback.models.length}
+                  />
+                ))
+              )}
+            </SortableContext>
+          </DndContext>
         </div>
       ) : null}
     </div>
   );
 }
 
+function SortableFallbackChip({
+  index,
+  isOverlay = false,
+  model,
+  onRemove
+}: {
+  index: number;
+  isOverlay?: boolean;
+  model: string;
+  onRemove: () => void;
+}) {
+  const t = useAppText();
+  const {
+    attributes,
+    isDragging,
+    listeners,
+    setNodeRef,
+    transform,
+    transition
+  } = useSortable({ disabled: isOverlay, id: model });
+  const hidden = isOverlay || isDragging;
+  const content = (
+    <div
+      className={cn(
+        "flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-2 py-1",
+        !isOverlay && "cursor-grab touch-none",
+        isOverlay && "border-primary/40 shadow-lg"
+      )}
+      ref={isOverlay ? undefined : setNodeRef}
+      style={isOverlay ? undefined : { transform: CSS.Transform.toString(transform), transition }}
+      {...(isOverlay ? {} : attributes)}
+      {...(isOverlay ? {} : listeners)}
+    >
+      <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold text-muted-foreground">{index + 1}</span>
+      <span className="min-w-0 truncate font-mono text-[11px]" title={model}>{model}</span>
+      <Button aria-label={`${t("Remove")} ${model}`} onClick={onRemove} size="iconSm" title={t("Remove")} type="button" variant="ghost">
+        <X className="h-3.5 w-3.5" />
+      </Button>
+    </div>
+  );
+  return hidden ? <div aria-hidden="true" className="h-0 w-0 invisible" /> : content;
+}
 export function DeleteRoutingRuleDialog({
   onClose,
   onConfirm,
