@@ -1663,6 +1663,12 @@ h1 {
   --provider-brand-3: #9b18ff;
 }
 
+.doc-markdown a.provider-import-button.provider-nodehelix {
+  --provider-brand: #0f172a;
+  --provider-brand-2: #0d9488;
+  --provider-brand-3: #99f6e4;
+}
+
 .doc-markdown > pre,
 .doc-markdown > .code-panel {
   margin: 22px 0 32px;

@@ -6,6 +6,7 @@ import { newApiKeyUsageAccountConfig } from "@ccr/core/providers/new-api.ts";
 import { geminiProviderPreset } from "@ccr/core/providers/presets/gemini/index.ts";
 import { minimaxChinaProviderPreset } from "@ccr/core/providers/presets/minimax/index.ts";
 import { moonshotGlobalProviderPreset } from "@ccr/core/providers/presets/moonshot/index.ts";
+import { nodeHelixProviderPreset } from "@ccr/core/providers/presets/nodehelix/index.ts";
 import { qiniuAiProviderPreset } from "@ccr/core/providers/presets/qiniu-ai/index.ts";
 import { xiaomiMimoProviderPreset } from "@ccr/core/providers/presets/xiaomi/index.ts";
 import { AddProviderDialog, AddProviderForm, ProviderConnectivityCheckDialog, ProvidersView, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@ccr/ui/pages/home/components/providers.tsx";
@@ -1455,7 +1456,7 @@ test("provider deep link config saves anthropic probe prefix as capability URL",
 });
 
 test("provider display icon prefers custom icons and falls back to preset icons", () => {
-  setProviderPresets([geminiProviderPreset, minimaxChinaProviderPreset, xiaomiMimoProviderPreset]);
+  setProviderPresets([geminiProviderPreset, minimaxChinaProviderPreset, nodeHelixProviderPreset, xiaomiMimoProviderPreset]);
 
   assert.equal(
     providerDisplayIcon({
@@ -1497,6 +1498,15 @@ test("provider display icon prefers custom icons and falls back to preset icons"
   assert.equal(providerPresetIconUrls["xiaomi-token-plan-cn"], providerPresetIconUrls.xiaomi);
   assert.equal(providerPresetIconUrls["xiaomi-token-plan-sgp"], providerPresetIconUrls.xiaomi);
   assert.equal(providerPresetIconUrls["xiaomi-token-plan-ams"], providerPresetIconUrls.xiaomi);
+  assert.equal(
+    providerDisplayIcon({
+      api_base_url: "https://nodehelix.io/api/v1",
+      models: [],
+      name: "NodeHelix",
+      type: "anthropic_messages"
+    }),
+    providerPresetIconUrls.nodehelix
+  );
   assert.equal(
     providerDisplayIcon({
       api_base_url: "https://cli-chat-proxy.grok.com/v1",
