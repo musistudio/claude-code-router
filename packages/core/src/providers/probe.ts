@@ -92,6 +92,15 @@ const protocolOrder: GatewayProviderCapabilityProtocol[] = [
   "xai_video_generations"
 ];
 
+const edenAiOrigin = "https://api.edenai.run";
+const edenAiBaseUrl = `${edenAiOrigin}/v3`;
+const edenAiProtocols = new Set<GatewayProviderCapabilityProtocol>([
+  "openai_responses",
+  "openai_chat_completions",
+  "anthropic_messages",
+  "openai_image_generations"
+]);
+
 const modelSourceOrder: ModelSource[] = ["openai", "anthropic", "gemini"];
 const probeTimeoutMs = 10000;
 const probeOutputTokenLimit = 1;
@@ -370,7 +379,9 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
     ? resolvedModelProbe.models
     : typedModels;
   const protocolResults = await probeProtocols(parsed, request.apiKey, models, protocols, mode, request.providerPlugins ?? []);
-  const detectedProtocol = detectProtocol(parsed, protocolResults, resolvedModelProbe.source, protocols);
+  const detectedProtocol = parsed.normalizedInputBaseUrl === edenAiBaseUrl && !protocolResults.length
+    ? undefined
+    : detectProtocol(parsed, protocolResults, resolvedModelProbe.source, protocols);
   const normalizedBaseUrl = detectedProtocol
     ? resolveProbeBaseUrl(parsed, detectedProtocol, protocolResults, resolvedModelProbe)
     : parsed.normalizedInputBaseUrl;
@@ -583,6 +594,11 @@ async function probeModels(
   allowedProtocols: GatewayProviderCapabilityProtocol[] = [],
   providerPlugins: unknown[] = []
 ): Promise<ModelProbeResult> {
+  // Eden exposes one OpenAI-compatible model list for all of its protocols.
+  if (parsed.normalizedInputBaseUrl === edenAiBaseUrl) {
+    const result = await fetchModelsForSource(parsed, "openai", apiKey, providerPlugins);
+    return result.models.length ? { ...result, source: "openai" } : result;
+  }
   for (const source of orderedModelSources(parsed, allowedProtocols)) {
     const result = await fetchModelsForSource(parsed, source, apiKey, providerPlugins);
     if (result.models.length > 0) {
@@ -694,6 +710,20 @@ async function probeProtocols(
   const results: GatewayProviderProbeProtocolResult[] = [];
 
   for (const protocol of orderedProtocols(parsed, allowedProtocols)) {
+    // Eden logs empty POST probes as caller faults. Use the documented v3
+    // routes without sending inference traffic or claiming a live HTTP status.
+    if (parsed.normalizedInputBaseUrl === edenAiBaseUrl) {
+      if (!edenAiProtocols.has(protocol)) continue;
+      if (mode !== "connectivity" || !isChatProtocol(protocol)) {
+        results.push({
+          ...endpointsForProtocol(parsed, protocol, undefined)[0],
+          message: "Supported by Eden AI v3 (not tested).",
+          protocol,
+          supported: true
+        });
+        continue;
+      }
+    }
     results.push(
       mode === "connectivity" && isChatProtocol(protocol)
         ? await probeProtocolConnectivity(parsed, apiKey, models, protocol, providerPlugins)
@@ -1451,8 +1481,15 @@ function responseHeadersRecord(headers: Headers): Record<string, string> {
 }
 
 function parseProviderUrl(value: string): ParsedProviderUrl {
-  const parsed = parseProviderBaseUrl(value);
+  let parsed = parseProviderBaseUrl(value);
   const url = new URL(parsed.normalizedInputBaseUrl);
+  if (url.origin === edenAiOrigin) {
+    if (url.pathname === "/" || url.pathname === "/v3/images/generations") {
+      parsed = { ...parseProviderBaseUrl(edenAiBaseUrl), raw: parsed.raw };
+    } else if (url.pathname !== "/v3") {
+      throw new Error("Use https://api.edenai.run/v3 for Eden AI provider discovery.");
+    }
+  }
   const hints = uniqueProtocols([...protocolHints(parsed.raw), ...protocolHints(url.hostname)]);
 
   return {
