@@ -1068,3 +1068,63 @@ test("#1941 a model-only Codex token passes inference probing without connector 
   assert.equal(report.passed.length, 1);
   assert.equal(urls.length, 1);
 });
+
+test("Eden AI discovers protocols locally and only lists models on refresh", async (t) => {
+  const baseUrl = "https://api.edenai.run/v3";
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    requests.push([init.method, String(url)]);
+    return Response.json({ data: [{ id: "test-model" }] });
+  });
+
+  const result = await probeGatewayProvider({ baseUrl, forceRefresh: true });
+  assert.deepEqual(requests, []);
+  assert.deepEqual(result.capabilities.map(({ endpoint }) => endpoint), [
+    baseUrl + "/responses",
+    baseUrl + "/chat/completions",
+    baseUrl + "/v1/messages",
+    baseUrl + "/images/generations"
+  ]);
+  assert.ok(result.protocols.every(({ status }) => status === undefined));
+
+  for (const url of ["https://api.edenai.run", baseUrl + "/images/generations", baseUrl + "/chat/completions"]) {
+    const probe = await probeGatewayProvider({ baseUrl: url, forceRefresh: true });
+    assert.equal(probe.normalizedBaseUrl, baseUrl);
+  }
+  const unsupported = await probeGatewayProvider({ baseUrl, protocols: ["gemini_generate_content"] });
+  assert.equal(unsupported.detectedProtocol, undefined);
+  assert.deepEqual(unsupported.capabilities, []);
+  assert.deepEqual(requests, []);
+
+  const refreshed = await probeGatewayProviderCandidates({
+    apiKey: "test",
+    candidates: [{
+      baseUrl: baseUrl + "/v1/messages",
+      protocols: ["anthropic_messages", "gemini_generate_content"],
+      source: "custom"
+    }],
+    forceRefresh: true,
+    mode: "models"
+  });
+  assert.deepEqual(requests, [["GET", baseUrl + "/models"]]);
+  assert.deepEqual(refreshed.probe.models, ["test-model"]);
+  assert.equal(refreshed.probe.detectedProtocol, "anthropic_messages");
+  assert.deepEqual(refreshed.probe.capabilities.map(({ type }) => type), ["anthropic_messages"]);
+});
+
+test("Eden AI discovery leaves explicit connectivity checks and unrelated hosts alone", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    requests.push([String(url), JSON.parse(init.body)]);
+    return Response.json({});
+  });
+  const options = { protocols: ["anthropic_messages"], forceRefresh: true };
+  await probeGatewayProvider({
+    ...options, baseUrl: "https://api.edenai.run/v3/", mode: "connectivity", models: ["test-model"]
+  });
+  await probeGatewayProvider({ ...options, baseUrl: "https://api.edenai.run.example.org/v3" });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0][0], "https://api.edenai.run/v3/v1/messages");
+  assert.equal(requests[0][1].model, "test-model");
+  assert.deepEqual(requests[1], ["https://api.edenai.run.example.org/v3/v1/messages", {}]);
+});
