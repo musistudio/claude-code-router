@@ -116,7 +116,7 @@ function resolveCodexSessionId(
   return sanitizeCodexSessionId(candidate);
 }
 
-function metadataUserIdSessionId(userId: string | undefined): string | undefined {
+export function metadataUserIdSessionId(userId: string | undefined): string | undefined {
   if (!userId) {
     return undefined;
   }
@@ -191,7 +191,7 @@ export function inboundMetadataUserId(body: unknown): string | undefined {
   return stringValue(body.metadata.user_id);
 }
 
-function readHeaderValue(headers: Record<string, HeaderValue> | undefined, name: string): string | undefined {
+export function readHeaderValue(headers: Record<string, HeaderValue> | undefined, name: string): string | undefined {
   for (const [headerName, headerValue] of Object.entries(headers ?? {})) {
     if (headerName.trim().toLowerCase() !== name) {
       continue;

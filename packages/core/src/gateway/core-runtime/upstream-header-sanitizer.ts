@@ -1,7 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER } from "@ccr/core/contracts/app";
 import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor";
-import { applyResponsesSessionAffinity, inboundMetadataUserId, resolveResponsesSessionKey } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
+import {
+  applyResponsesSessionAffinity,
+  inboundMetadataUserId,
+  metadataUserIdSessionId,
+  readHeaderValue,
+  resolveResponsesSessionKey
+} from "@ccr/core/gateway/core-runtime/responses-session-affinity";
 import type { ResponsesSessionAffinityInput } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
 import { applyResponsesToolStrictness } from "@ccr/core/gateway/core-runtime/responses-tool-strictness";
 import type { ResponsesToolStrictnessInput } from "@ccr/core/gateway/core-runtime/responses-tool-strictness";
@@ -93,46 +99,20 @@ const transportHeaderNames = new Set([
   "upgrade"
 ]);
 
-const openCodeSessionFallbackId = randomUUID();
-const openCodeSessionHeaderMaxLength = 200;
+function openCodeSessionId(input: ProviderPluginRequestInput, configured: string | undefined): string {
+  const headers = input.request?.headers;
+  const explicit = readHeaderValue(headers, "x-opencode-session")
+    || configured?.trim()
+    || resolveResponsesSessionKey(headers, undefined);
+  if (explicit) return explicit;
 
-/**
- * Body fields such as `metadata.user_id` are client-controlled and can carry
- * control characters, non-ByteString code points, or unbounded length. Those
- * values would make Node's fetch throw before the request leaves the process,
- * so reject anything not header-safe and fall back to the generated session id.
- */
-function sanitizeOpenCodeSessionHeaderValue(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  for (const character of trimmed) {
-    const code = character.charCodeAt(0);
-    if (code < 0x20 || code === 0x7f || code > 0xff) {
-      return undefined;
-    }
-  }
-  return trimmed.slice(0, openCodeSessionHeaderMaxLength);
-}
-
-function requestHeaderValue(
-  headers: Record<string, string | string[] | undefined> | undefined,
-  name: string
-): string | undefined {
-  for (const [headerName, headerValue] of Object.entries(headers ?? {})) {
-    if (headerName.trim().toLowerCase() !== name) {
-      continue;
-    }
-    const values = Array.isArray(headerValue) ? headerValue : [headerValue];
-    for (const value of values) {
-      const trimmed = value?.trim();
-      if (trimmed) {
-        return trimmed;
-      }
-    }
-  }
-  return undefined;
+  // Hash body metadata instead of exposing arbitrary client data as an HTTP header.
+  const userId = inboundMetadataUserId(input.request?.body);
+  const key = metadataUserIdSessionId(userId) ?? userId ?? input.request?.id;
+  const suffix = key
+    ? createHash("sha256").update(key).digest("hex").slice(0, 32)
+    : randomBytes(16).toString("hex");
+  return `ses_${suffix}`;
 }
 
 function isOfficialOpenCodeGoUrl(value: string | undefined): boolean {
@@ -140,10 +120,8 @@ function isOfficialOpenCodeGoUrl(value: string | undefined): boolean {
   try {
     const url = new URL(value);
     return (
-      url.protocol === "https:" &&
-      url.hostname === "opencode.ai" &&
-      (url.port === "" || url.port === "443") &&
-      /^\/zen\/go\/v1(?:\/|$)/.test(url.pathname)
+      url.origin === "https://opencode.ai" &&
+      /^\/(?:zen|inference)\/go(?:\/|$)/.test(url.pathname)
     );
   } catch {
     return false;
@@ -187,7 +165,8 @@ export function sanitizeUpstreamProviderHeaders(headers: Record<string, string>)
 /**
  * Restores client headers after the core protocol adapter has rebuilt the
  * provider request, excluding client auth, cookies and proxy metadata (including
- * Cloudflare headers). Explicit provider headers win on name collisions and may
+ * Cloudflare headers). The Go session is resolved separately for its destination.
+ * Explicit provider headers win on name collisions and may
  * supply their own cookies or Cloudflare credentials. Transport and CCR-owned
  * headers remain excluded.
  */
@@ -210,6 +189,7 @@ export function mergeUpstreamProviderHeaders(
     if (
       !normalized ||
       headerValue === undefined ||
+      normalized === "x-opencode-session" ||
       normalized.startsWith("x-ccr-") ||
       ccrAuthHeaderNames.has(normalized) ||
       ccrRoutingHeaderNames.has(normalized) ||
@@ -311,23 +291,8 @@ export function createGatewayPlugin() {
           url: rewriteUpstreamProviderUrl(input.upstreamRequest.url, input.targetProviderConfig, input.config)
         };
         const apiKey = input.targetProviderConfig?.apikey?.trim();
-        if (!upstreamRequest.headers["x-opencode-session"]?.trim()) {
-          try {
-            if (isOfficialOpenCodeGoUrl(upstreamRequest.url)) {
-              const explicitClientSession = sanitizeOpenCodeSessionHeaderValue(
-                requestHeaderValue(input.request?.headers, "x-opencode-session")
-              );
-              const claudeSessionId = explicitClientSession || sanitizeOpenCodeSessionHeaderValue(
-                resolveResponsesSessionKey(
-                  input.request?.headers,
-                  inboundMetadataUserId(input.request?.body)
-                )
-              );
-              upstreamRequest.headers["x-opencode-session"] = claudeSessionId || `ccr-${openCodeSessionFallbackId}`;
-            }
-          } catch {
-            // Invalid URLs are reported by the upstream transport.
-          }
+        if (isOfficialOpenCodeGoUrl(upstreamRequest.url)) {
+          upstreamRequest.headers["x-opencode-session"] = openCodeSessionId(input, upstreamRequest.headers["x-opencode-session"]);
         }
         if (apiKey?.startsWith("AIza") && /^gemini(?:_|$)/.test(input.targetProviderConfig?.type ?? "")) {
           try {

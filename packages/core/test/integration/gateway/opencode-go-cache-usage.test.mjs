@@ -41,6 +41,17 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
       return;
     }
 
+    if (request.url.endsWith("/responses")) {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({
+        id: "resp_go", object: "response", model, status: "completed",
+        output: [{ id: "msg_go", type: "message", role: "assistant", status: "completed",
+          content: [{ type: "output_text", text: "hello", annotations: [] }] }],
+        usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 }
+      }));
+      return;
+    }
+
     if (body.stream) {
       response.writeHead(200, { "content-type": "text/event-stream" });
       response.write(`data: ${JSON.stringify({
@@ -113,6 +124,14 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
       logging: { enabled: false },
       providers: [
         {
+          name: "custom-responses",
+          type: "openai_responses",
+          baseurl: "https://opencode.ai/inference/go/openai/v1",
+          extraHeaders: { "x-opencode-org-id": "test-org" },
+          apikey: "test-only",
+          models: [model]
+        },
+        {
           name: "opencode-go-chat",
           type: "openai_chat_completions",
           baseurl: "https://opencode.ai/zen/go/v1",
@@ -120,9 +139,9 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
           models: [model]
         },
         {
-          name: "opencode-go-anthropic",
+          name: "custom-messages",
           type: "anthropic_messages",
-          baseurl: "https://opencode.ai/zen/go",
+          baseurl: "https://opencode.ai/inference/go/anthropic",
           apikey: "test-only",
           models: [model]
         }
@@ -197,7 +216,7 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
 
     const nativeResponse = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { ...headers, "x-target-provider": "opencode-go-anthropic" },
+      headers: { ...headers, "x-target-provider": "custom-messages" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(requestBody)
     });
@@ -215,8 +234,21 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
     assert.equal(captured[0].path, "/zen/go/v1/chat/completions");
     assert.equal(captured[1].path, "/zen/go/v1/chat/completions");
     assert.equal(captured[1].body.stream_options?.include_usage, true);
-    assert.equal(captured[2].path, "/zen/go/v1/messages");
+    assert.equal(captured[2].path, "/inference/go/anthropic/v1/messages");
     assert.deepEqual(captured[2].body.system[0].cache_control, { type: "ephemeral" });
+
+    // Desktop Gateway can omit both session headers on inbound Messages.
+    const responses = await fetch(`${origin}/v1/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-target-provider": "custom-responses" },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify(requestBody)
+    });
+    assert.equal(responses.status, 200, await responses.text());
+    assert.equal(captured[3].path, "/inference/go/openai/v1/responses");
+    assert.match(captured[3].headers["x-opencode-session"], /^ses_[0-9a-f]{32}$/);
+    assert.equal(captured[3].headers.authorization, "Bearer test-only");
+    assert.equal(captured[3].headers["x-opencode-org-id"], "test-org");
   } finally {
     if (child && child.exitCode === null) {
       child.kill("SIGTERM");
