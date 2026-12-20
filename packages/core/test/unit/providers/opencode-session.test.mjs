@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseProvidersForTest } from "@ccr/core/config/config.ts";
+import { openCodeGoProviderPreset } from "@ccr/core/providers/presets/opencode-go/index.ts";
 import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
 import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer.ts";
 
@@ -56,37 +57,24 @@ test("#1780 official opencode-go requests use a stable fallback without overridi
     request: { body: { metadata: { user_id: "conversation-1" } }, headers: {}, id: "request-1" },
     upstreamRequest
   }).value;
-  assert.equal(first.headers["x-opencode-session"], "conversation-1");
+  assert.match(first.headers["x-opencode-session"], /^ses_[0-9a-f]{32}$/);
   const second = hook.transformRequest({
     request: { body: { metadata: { user_id: "conversation-1" } }, headers: {}, id: "request-2" },
     upstreamRequest
   }).value;
   assert.equal(second.headers["x-opencode-session"], first.headers["x-opencode-session"]);
 
-  const anonymous = hook.transformRequest({ request: { headers: {}, id: "request-3" }, upstreamRequest }).value;
-  assert.ok(anonymous.headers["x-opencode-session"]?.startsWith("ccr-"));
-  assert.equal(
-    hook.transformRequest({ request: { headers: {}, id: "request-4" }, upstreamRequest }).value.headers["x-opencode-session"],
-    anonymous.headers["x-opencode-session"]
-  );
-
-  const unsafeMetadata = hook.transformRequest({
-    request: { body: { metadata: { user_id: "bad\nvalue" } }, headers: {}, id: "request-5" },
+  const sessionFor = (user_id, id) => hook.transformRequest({
+    request: { body: { metadata: { user_id } }, id },
     upstreamRequest
-  }).value;
-  assert.ok(unsafeMetadata.headers["x-opencode-session"]?.startsWith("ccr-"));
-
-  const unicodeMetadata = hook.transformRequest({
-    request: { body: { metadata: { user_id: "会话-1" } }, headers: {}, id: "request-8" },
-    upstreamRequest
-  }).value;
-  assert.ok(unicodeMetadata.headers["x-opencode-session"]?.startsWith("ccr-"));
-
-  const longMetadata = hook.transformRequest({
-    request: { body: { metadata: { user_id: "a".repeat(400) } }, headers: {}, id: "request-9" },
-    upstreamRequest
-  }).value;
-  assert.equal(longMetadata.headers["x-opencode-session"], "a".repeat(200));
+  }).value.headers["x-opencode-session"];
+  for (const value of ["bad\nvalue", "会话-1", "a".repeat(400), undefined]) {
+    assert.match(sessionFor(value), /^ses_[0-9a-f]{32}$/);
+  }
+  assert.equal(sessionFor('{"session_id":"abc","device_id":"1"}'), sessionFor("user_2_session_abc"));
+  assert.notEqual(sessionFor("conversation-2"), first.headers["x-opencode-session"]);
+  assert.equal(sessionFor(undefined, "retry"), sessionFor(undefined, "retry"));
+  assert.notEqual(sessionFor(), sessionFor());
 
   const explicit = hook.transformRequest({
     request: { headers: { "x-claude-code-session-id": "claude-session" }, id: "request-6" },
@@ -112,6 +100,12 @@ test("#1780 explicit client opencode-session outranks other session sources", ()
   }).value;
   assert.equal(explicitOverMetadata.headers["x-opencode-session"], "client-session");
 
+  const clientOverConfigured = hook.transformRequest({
+    request: { headers: { "X-OpenCode-Session": "client-session" } },
+    upstreamRequest: { ...upstreamRequest, headers: { "x-opencode-session": "configured" } }
+  }).value;
+  assert.equal(clientOverConfigured.headers["x-opencode-session"], "client-session");
+
   const blankProviderKeepsClientSession = hook.transformRequest({
     request: {
       body: { metadata: { user_id: "conversation-1" } },
@@ -130,10 +124,9 @@ test("OpenCode Go session injection is scoped to the official Go endpoint", () =
   for (const url of [
     "https://opencode.ai/zen/v1/chat/completions",
     "https://other.test/zen/go/v1/chat/completions",
-    "https://opencode.ai/zen/go/v10/chat/completions",
-    "https://opencode.ai/zen/go/v1x/chat/completions",
+    "https://opencode.ai/inference/gopher/openai/v1/responses",
+    "https://opencode.ai/inference/openai/v1/responses",
     "https://opencode.ai/zen/gofake/chat/completions",
-    "https://opencode.ai/zen/go/chat/completions",
     "https://sub.opencode.ai/zen/go/v1/chat/completions",
     "https://opencode.ai.example.com/zen/go/v1/chat/completions",
     "http://opencode.ai/zen/go/v1/chat/completions",
@@ -143,6 +136,11 @@ test("OpenCode Go session injection is scoped to the official Go endpoint", () =
   }
 
   for (const url of [
+    "https://opencode.ai/zen/go",
+    "https://opencode.ai/zen/go/chat/completions",
+    "https://opencode.ai/zen/go/openai/v1/responses",
+    "https://opencode.ai/zen/go/anthropic/v1/messages",
+    "https://opencode.ai/inference/go",
     "https://opencode.ai/zen/go/v1",
     "https://opencode.ai/zen/go/v1/",
     "https://opencode.ai/zen/go/v1/messages",
@@ -159,6 +157,41 @@ test("OpenCode Go session injection is scoped to the official Go endpoint", () =
     upstreamRequest
   }).value;
   assert.equal(clientSession.headers["x-opencode-session"], "client-session");
+});
+
+for (const [type, baseurl, path, name = "custom"] of [
+  ["openai_responses", "https://opencode.ai/inference/go/openai/v1", "/responses"],
+  ["openai_chat_completions", "https://opencode.ai/inference/go/openai/v1", "/chat/completions"],
+  ["anthropic_messages", "https://opencode.ai/inference/go/anthropic", "/v1/messages"],
+  ["openai_responses", openCodeGoProviderPreset.endpoints[0].baseUrl, "/responses", openCodeGoProviderPreset.id]
+]) {
+  test(`${name} sessions survive all outbound hooks for ${type}`, () => {
+    const { providerHooks } = createGatewayPlugin();
+    const run = headers => providerHooks.reduce((upstreamRequest, hook) => hook.transformRequest({
+      request: { headers, body: { messages: [{ role: "user", content: "hi" }] } },
+      targetProviderConfig: { type, baseurl, name },
+      upstreamRequest
+    }).value, {
+      body: {}, url: baseurl + path,
+      headers: { Authorization: "Bearer test", "x-opencode-org-id": "org" }
+    }).headers;
+    const anonymous = run({});
+    assert.match(anonymous["x-opencode-session"], /^ses_[0-9a-f]{32}$/);
+    assert.equal(anonymous.authorization, "Bearer test");
+    assert.equal(anonymous["x-opencode-org-id"], "org");
+    const claude = { "x-claude-code-session-id": "claude" };
+    assert.equal(run(claude)["x-opencode-session"], "claude");
+    assert.equal(run({ ...claude, "X-OpenCode-Session": "explicit" })["x-opencode-session"], "explicit");
+  });
+}
+
+test("client OpenCode session is not forwarded to unrelated providers", () => {
+  const [hook] = createGatewayPlugin().providerHooks;
+  const result = hook.transformRequest({
+    request: { headers: { "X-OpenCode-Session": "private" } },
+    upstreamRequest: { body: {}, headers: {}, url: "https://other.test/inference/go/openai/v1/responses" }
+  });
+  assert.equal(result.value.headers["x-opencode-session"], undefined);
 });
 
 test("#1791 DeepSeek-native cache usage normalization is scoped to official OpenCode Go Chat", () => {

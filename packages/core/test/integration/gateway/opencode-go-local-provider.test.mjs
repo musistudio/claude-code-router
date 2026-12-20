@@ -90,7 +90,7 @@ test("OpenCode Go local import compiles to the Go endpoint and forwards the Clau
       }
     }).value;
     assert.equal(metadataTransformed.url, "https://opencode.ai/zen/go/v1/messages");
-    assert.equal(metadataTransformed.headers["x-opencode-session"], "conversation-2");
+    assert.match(metadataTransformed.headers["x-opencode-session"], /^ses_[0-9a-f]{32}$/);
   } finally {
     for (const name of environmentNames) {
       restoreEnvironment(name, previousEnvironment[name]);
