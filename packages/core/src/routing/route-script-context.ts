@@ -149,6 +149,11 @@ function containsImage(value: unknown, depth = 0): boolean {
   if (type.includes("image")) return true;
   const mediaType = typeof value.media_type === "string" ? value.media_type.toLowerCase() : "";
   if (mediaType.startsWith("image/")) return true;
+  const geminiMedia = value.inlineData ?? value.inline_data ?? value.fileData ?? value.file_data;
+  if (isRecord(geminiMedia)) {
+    const mimeType = geminiMedia.mimeType ?? geminiMedia.mime_type;
+    if (typeof mimeType === "string" && mimeType.toLowerCase().startsWith("image/")) return true;
+  }
   return Object.values(value).some((item) => containsImage(item, depth + 1));
 }
 
