@@ -617,7 +617,7 @@ function appendFooterToSse(rawText: string, protocol: GatewayProviderProtocol, f
     });
     return insertBeforeSseEvent(rawText, injected, (data) => {
       const choices = Array.isArray(data.choices) ? data.choices : [];
-      return choices.some((choice) => isRecord(choice) && choice.finish_reason !== null && choice.finish_reason !== undefined);
+      return choices.some((choice) => isRecord(choice) && choice.finish_reason !== null && choice.finish_reason !== undefined && choice.finish_reason !== "");
     }, true);
   }
 
