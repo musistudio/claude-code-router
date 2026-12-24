@@ -457,8 +457,8 @@
 
   .overview-view {
     --overview-chart-grid: rgba(60, 60, 67, .13);
-    --primary: #007aff;
-    --ring: #007aff;
+    --primary: var(--overview-blue, #007aff);
+    --ring: var(--overview-blue, #007aff);
     font-variant-numeric: tabular-nums;
   }
 
@@ -514,11 +514,11 @@
 
   .overview-heading-icon {
     align-items: center;
-    background: color-mix(in oklab, #007aff 12%, var(--card));
-    border: 1px solid color-mix(in oklab, #007aff 18%, transparent);
+    background: color-mix(in oklab, var(--overview-blue, #007aff) 12%, var(--card));
+    border: 1px solid color-mix(in oklab, var(--overview-blue, #007aff) 18%, transparent);
     border-radius: 8px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .46);
-    color: #007aff;
+    color: var(--overview-blue, #007aff);
     display: inline-flex;
     height: 27px;
     justify-content: center;
@@ -627,7 +627,7 @@
       color-mix(in oklab, var(--card) 96%, var(--background));
   }
 
-  .overview-metric-card[data-tone="blue"] { --overview-metric-accent: #007aff; }
+  .overview-metric-card[data-tone="blue"] { --overview-metric-accent: var(--overview-blue, #007aff); }
   .overview-metric-card[data-tone="indigo"] { --overview-metric-accent: #5856d6; }
   .overview-metric-card[data-tone="amber"] { --overview-metric-accent: #ff9f0a; }
   .overview-metric-card[data-tone="rose"] { --overview-metric-accent: #ff3b30; }

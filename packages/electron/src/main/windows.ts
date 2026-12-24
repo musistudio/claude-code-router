@@ -1,3 +1,4 @@
+import { distribution } from "@ccr/core/runtime/distribution";
 import { app, BrowserWindow, screen, shell } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -73,6 +74,7 @@ class WindowsManager {
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
+        devTools: distribution?.devTools ?? true,
         preload: path.join(__dirname, "preload.js"),
         sandbox: true,
         webSecurity: true
@@ -100,7 +102,7 @@ class WindowsManager {
 
     void window.loadURL(this.resolveRendererUrl("pages/home/index.html"));
 
-    if (process.env.NODE_ENV === "development") {
+    if (process.env.NODE_ENV === "development" && distribution?.devTools !== false) {
       window.webContents.openDevTools({ mode: "detach" });
     }
 

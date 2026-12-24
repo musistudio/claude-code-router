@@ -1,14 +1,15 @@
+import { ProfileGrid, ProfileTile, ProfileLaunchActions, ProfileActionTooltip } from "./profile-cards";
 import { useDraftClose } from "./unsaved-changes";
 import {
   AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, AnimatedPopover, AnimatePresence, AppConfig, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, BotHandoffScanTarget, Button,
-  Card, CardContent, CardHeader, CardTitle, Check, ChevronDown, CircleAlert, Copy,
+  Check, ChevronDown, CircleAlert, Copy,
   createKeyValueDraftRow,
   createRoutingRuleDraft, createRoutingRuleDraftFromRule,
   cn, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader,
   DialogTitle, Field, GatewayProviderConfig, Info, Input, KeyValueRowsControl, LoaderCircle, motion,
   normalizeProfileScope, normalizeProfileSurface, Pencil, Plus, PopoverContent,
   profileAgentLabel, profileAgentOptions, ProfileConfig, type ProfileAgentOption, profileModelProviderOptions, profileOpenSurfaces, profileScopeLabel, profileScopeOptions, profileSummaryItems, profileSurfaceLabel, profileSurfaceOptions,
-  Play, Power, RefreshCw, Search, Select, SelectControl, Settings, Terminal, Toggle, translateOptions, Trash2, useAppErrorText, useAppText, useLayoutEffect, type KeyValueDraftRow, type ProfileOpenSurface, type ProfileRuntimeStatus, type ReactDragEvent, type ReactNode, type VirtualModelProfileConfig,
+  Play, Power, RefreshCw, Search, Select, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppErrorText, useAppText, useLayoutEffect, type KeyValueDraftRow, type ProfileOpenSurface, type ProfileRuntimeStatus, type ReactDragEvent, type ReactNode, type VirtualModelProfileConfig,
   copyTextToClipboard, formatClaudeSettingsDraft, formatRouterRuleCondition, formatRouterRuleTarget, isClaudeSettingsDraftValid, isPlainRecord, isRoutingRuleDraftSubmittable, normalizeProviderModelSelector, routerRuleTypeLabel, routingRuleFromDraft, type RouterRule, uniqueStrings, useResolvedAppLanguage, validateProfileEnvRows,
   useCallback, useEffect, useMemo, useRef, useState, X
 } from "../shared/index";
@@ -87,221 +88,179 @@ export function ProfileView({
     .filter(({ profile }) => visibleAgentValues.has(profile.agent));
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
+    <ProfileGrid
+      title={t("Agent profiles")}
+      description={t("Create profiles that tell each agent which model and entry mode to use.")}
+      actions={
+        <Button onClick={() => addProfile()} size="sm" type="button">
+          <Plus className="h-3.5 w-3.5" />
+          {t("Add profile")}
+        </Button>
+      }
+      error={applyError ? t(applyError) : undefined}
     >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <CardTitle>{t("Agent profiles")}</CardTitle>
-              <p className="mt-1 text-[12px] text-muted-foreground">
-                {t("Create profiles that tell each agent which model and entry mode to use.")}
-              </p>
+      {visibleProfiles.length === 0 ? (
+        <div className="col-span-full flex h-32 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[12px] text-muted-foreground">
+          {t("No profiles configured")}
+        </div>
+      ) : null}
+      {visibleProfiles.map(({ profile, index }) => {
+        const scope = normalizeProfileScope(profile.scope);
+        const surface =
+          profile.agent === "zcode" || profile.agent === "claude-design"
+            ? "app"
+            : normalizeProfileSurface(profile.surface);
+        const openSurfaces = profileOpenSurfaces(profile);
+        const summaryItems = profileSummaryItems(profile, config, t);
+        const cliBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "cli";
+        const appBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "app";
+        const runtimeEntry = profileRuntimeStatus.profiles.find(
+          (entry) => entry.profileId === profile.id && entry.surface === "app" && entry.state === "running"
+        );
+        const appRunning = Boolean(runtimeEntry);
+        const appActionLabel = appRunning ? "Stop" : "Start";
+        const appActionTooltip = `${t(appActionLabel)} ${t("App")}`;
+        const cliActionTooltip = `${t("Copy")} ${t("CLI command")}`;
+        const showProfileLaunchActions = profile.enabled;
+        const profileActionDisabled = Boolean(profileActionBusy);
+
+        return (
+          <ProfileTile
+            key={profile.id}
+            profile={profile}
+            control={
+              <Toggle
+                checked={profile.enabled}
+                onChange={(enabled) => updateProfileItem(index, { enabled })}
+                title={t(profile.enabled ? "Enabled" : "Disabled")}
+              />
+            }
+            extra={
+              scope === "global" && ["claude-code", "codex"].includes(profile.agent) && recoverGlobalProfile ? (
+                <Button
+                  className="mt-2 self-start"
+                  disabled={profileActionDisabled}
+                  onClick={() => recoverGlobalProfile(index)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("Restore original settings")}
+                </Button>
+              ) : null
+            }
+            actions={
+              <>
+                <ProfileLaunchActions
+                  name={profile.name || t("Profile")}
+                  cliActionTooltip={cliActionTooltip}
+                  appActionTooltip={appActionTooltip}
+                  onCopy={
+                    showProfileLaunchActions && openSurfaces.includes("cli")
+                      ? () => copyProfileCliCommand(index)
+                      : undefined
+                  }
+                  onApp={
+                    showProfileLaunchActions && openSurfaces.includes("app")
+                      ? () => (appRunning ? stopProfileApp(index) : openProfileApp(index))
+                      : undefined
+                  }
+                  profileActionDisabled={profileActionDisabled}
+                  appRunning={appRunning}
+                  cliBusy={cliBusy}
+                  appBusy={appBusy}
+                />
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <ProfileActionTooltip label={t("Edit")}>
+                    <Button
+                      aria-label={`${t("Edit")} ${profile.name || t("Profile")}`}
+                      onClick={() => editProfile(index)}
+                      size="iconSm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  </ProfileActionTooltip>
+                  <ProfileActionTooltip label={t("Remove profile")}>
+                    <Button
+                      aria-label={t("Remove profile")}
+                      className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
+                      onClick={() => removeProfile(index)}
+                      size="iconSm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </ProfileActionTooltip>
+                </div>
+              </>
+            }
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <Badge variant="secondary">{t(profileAgentLabel(profile.agent))}</Badge>
+              <Badge variant={scope === "ccr" ? "success" : scope === "global" ? "warning" : "outline"}>
+                {t(profileScopeLabel(scope))}
+              </Badge>
+              <Badge variant="outline">{t(profileSurfaceLabel(surface))}</Badge>
+              {runtimeEntry?.botGateway ? (
+                <Badge
+                  variant={
+                    runtimeEntry.botGateway.state === "connected"
+                      ? "success"
+                      : runtimeEntry.botGateway.lastError
+                        ? "warning"
+                        : "outline"
+                  }
+                >
+                  {t("Bot")} ·{" "}
+                  {t(
+                    runtimeEntry.botGateway.state === "connected"
+                      ? "Connected"
+                      : runtimeEntry.botGateway.state === "starting"
+                        ? "Starting"
+                        : runtimeEntry.botGateway.state
+                  )}
+                </Badge>
+              ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button onClick={() => addProfile()} size="sm" type="button">
-                <Plus className="h-3.5 w-3.5" />
-                {t("Add profile")}
-              </Button>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
+              {t("Configuration")}
             </div>
-          </div>
-        </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-auto max-[720px]:p-3">
-          <div className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))] max-[720px]:gap-2.5">
-            {visibleProfiles.length === 0 ? (
-              <div className="col-span-full flex h-32 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[12px] text-muted-foreground">
-                {t("No profiles configured")}
+            {summaryItems.map((item) => (
+              <div
+                className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]"
+                key={item.label}
+              >
+                <div className="truncate text-muted-foreground">{item.label}</div>
+                <div className="min-w-0 truncate font-medium text-foreground" title={item.value}>
+                  {item.value}
+                </div>
+              </div>
+            ))}
+            {runtimeEntry?.botGateway ? (
+              <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]">
+                <div className="truncate text-muted-foreground">{t("Bot activity")}</div>
+                <div
+                  className="min-w-0 truncate font-medium text-foreground"
+                  title={runtimeEntry.botGateway.lastError || runtimeEntry.botGateway.lastEventAt || ""}
+                >
+                  {runtimeEntry.botGateway.lastError
+                    ? runtimeEntry.botGateway.lastError
+                    : runtimeEntry.botGateway.lastEventAt
+                      ? `${t("Last event")}: ${new Date(runtimeEntry.botGateway.lastEventAt).toLocaleString()}`
+                      : t("Waiting for messages")}
+                  {runtimeEntry.botGateway.outboxCount > 0
+                    ? ` · ${runtimeEntry.botGateway.outboxCount} ${t("pending")}`
+                    : ""}
+                </div>
               </div>
             ) : null}
-            {visibleProfiles.map(({ profile, index }) => {
-              const scope = normalizeProfileScope(profile.scope);
-              const surface = profile.agent === "zcode" || profile.agent === "claude-design" ? "app" : normalizeProfileSurface(profile.surface);
-              const openSurfaces = profileOpenSurfaces(profile);
-              const summaryItems = profileSummaryItems(profile, config, t);
-              const cliBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "cli";
-              const appBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "app";
-              const runtimeEntry = profileRuntimeStatus.profiles.find((entry) =>
-                entry.profileId === profile.id && entry.surface === "app" && entry.state === "running"
-              );
-              const appRunning = Boolean(runtimeEntry);
-              const appActionLabel = appRunning ? "Stop" : "Start";
-              const appActionTooltip = `${t(appActionLabel)} ${t("App")}`;
-              const cliActionTooltip = `${t("Copy")} ${t("CLI command")}`;
-              const showProfileLaunchActions = profile.enabled;
-              const profileActionDisabled = Boolean(profileActionBusy);
-
-              return (
-                <div
-                  className={cn(
-                    "flex min-h-[220px] min-w-0 flex-col rounded-md border border-border p-3 transition-colors",
-                    profile.enabled
-                      ? "bg-background hover:bg-muted/10"
-                      : "bg-muted/20"
-                  )}
-                  key={profile.id}
-                >
-                  <div className="flex min-w-0 items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <AgentLogo agent={profile.agent} />
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold">
-                          {profile.name || t("Unnamed")}
-                        </div>
-                      </div>
-                    </div>
-                    <Toggle
-                      checked={profile.enabled}
-                      onChange={(enabled) =>
-                        updateProfileItem(index, { enabled })
-                      }
-                      title={t(profile.enabled ? "Enabled" : "Disabled")}
-                    />
-                  </div>
-                  <div className="mt-3 min-w-0 flex-1 space-y-1.5 border-t border-border/60 pt-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <Badge variant="secondary">{t(profileAgentLabel(profile.agent))}</Badge>
-                      <Badge variant={scope === "ccr" ? "success" : scope === "global" ? "warning" : "outline"}>
-                        {t(profileScopeLabel(scope))}
-                      </Badge>
-                      <Badge variant="outline">{t(profileSurfaceLabel(surface))}</Badge>
-                      {runtimeEntry?.botGateway ? (
-                        <Badge variant={runtimeEntry.botGateway.state === "connected" ? "success" : runtimeEntry.botGateway.lastError ? "warning" : "outline"}>
-                          {t("Bot")} · {t(runtimeEntry.botGateway.state === "connected" ? "Connected" : runtimeEntry.botGateway.state === "starting" ? "Starting" : runtimeEntry.botGateway.state)}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-                      {t("Configuration")}
-                    </div>
-                    {summaryItems.map((item) => (
-                      <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]" key={item.label}>
-                        <div className="truncate text-muted-foreground">{item.label}</div>
-                        <div className="min-w-0 truncate font-medium text-foreground" title={item.value}>{item.value}</div>
-                      </div>
-                    ))}
-                    {runtimeEntry?.botGateway ? (
-                      <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]">
-                        <div className="truncate text-muted-foreground">{t("Bot activity")}</div>
-                        <div className="min-w-0 truncate font-medium text-foreground" title={runtimeEntry.botGateway.lastError || runtimeEntry.botGateway.lastEventAt || ""}>
-                          {runtimeEntry.botGateway.lastError
-                            ? runtimeEntry.botGateway.lastError
-                            : runtimeEntry.botGateway.lastEventAt
-                              ? `${t("Last event")}: ${new Date(runtimeEntry.botGateway.lastEventAt).toLocaleString()}`
-                              : t("Waiting for messages")}
-                          {runtimeEntry.botGateway.outboxCount > 0 ? ` · ${runtimeEntry.botGateway.outboxCount} ${t("pending")}` : ""}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                  {scope === "global" && ["claude-code", "codex"].includes(profile.agent) && recoverGlobalProfile ? (
-                    <Button className="mt-2 self-start" disabled={profileActionDisabled} onClick={() => recoverGlobalProfile(index)} size="sm" type="button" variant="outline">
-                      {t("Restore original settings")}
-                    </Button>
-                  ) : null}
-                  <div
-                    aria-label={`${profile.name || t("Profile")} ${t("Profile actions")}`}
-                    className="mt-3 flex min-w-0 items-center justify-between gap-2 border-t border-border/60 pt-2"
-                    role="group"
-                  >
-                    <div className="flex min-w-0 items-center gap-1">
-                      {showProfileLaunchActions && openSurfaces.includes("cli") ? (
-                        <ProfileActionTooltip label={cliActionTooltip}>
-                          <Button
-                            aria-label={`${cliActionTooltip} ${profile.name || t("Profile")}`}
-                            disabled={profileActionDisabled}
-                            onClick={() => copyProfileCliCommand(index)}
-                            size="iconSm"
-                            type="button"
-                            variant="subtle"
-                          >
-                            <AnimatedIconSwap
-                              iconKey={cliBusy ? "busy" : "terminal"}
-                            >
-                              {cliBusy ? (
-                                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Terminal className="h-3.5 w-3.5" />
-                              )}
-                            </AnimatedIconSwap>
-                          </Button>
-                        </ProfileActionTooltip>
-                      ) : null}
-                      {showProfileLaunchActions && openSurfaces.includes("app") ? (
-                        <ProfileActionTooltip label={appActionTooltip}>
-                          <Button
-                            aria-label={`${appActionTooltip} ${profile.name || t("Profile")}`}
-                            disabled={profileActionDisabled}
-                            onClick={() =>
-                              appRunning
-                                ? stopProfileApp(index)
-                                : openProfileApp(index)
-                            }
-                            size="iconSm"
-                            type="button"
-                            variant={appRunning ? "outline" : "subtle"}
-                          >
-                            <AnimatedIconSwap
-                              iconKey={
-                                appBusy ? "busy" : appRunning ? "stop" : "play"
-                              }
-                            >
-                              {appBusy ? (
-                                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                              ) : appRunning ? (
-                                <Power className="h-3.5 w-3.5" />
-                              ) : (
-                                <Play className="h-3.5 w-3.5" />
-                              )}
-                            </AnimatedIconSwap>
-                          </Button>
-                        </ProfileActionTooltip>
-                      ) : null}
-                    </div>
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
-                      <ProfileActionTooltip label={t("Edit")}>
-                        <Button
-                          aria-label={`${t("Edit")} ${
-                            profile.name || t("Profile")
-                          }`}
-                          onClick={() => editProfile(index)}
-                          size="iconSm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      </ProfileActionTooltip>
-                      <ProfileActionTooltip label={t("Remove profile")}>
-                        <Button
-                          aria-label={t("Remove profile")}
-                          className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
-                          onClick={() => removeProfile(index)}
-                          size="iconSm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </ProfileActionTooltip>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {applyError ? (
-            <div className="whitespace-pre-wrap rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-              {t(applyError)}
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </motion.div>
+          </ProfileTile>
+        );
+      })}
+    </ProfileGrid>
   );
 }
 
@@ -502,24 +461,6 @@ export function ProfileOpenDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ProfileActionTooltip({
-  children,
-  label
-}: {
-  children: ReactNode;
-  label: string;
-}) {
-  return (
-    <Tooltip
-      content={<span className="block truncate whitespace-nowrap">{label}</span>}
-      contentClassName="max-w-[180px]"
-      side="top"
-    >
-      {children}
-    </Tooltip>
   );
 }
 

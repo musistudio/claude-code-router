@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseProfileArgs, runProfileChild, type ProfileCliOptions } from "./profile-command";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -13,19 +14,11 @@ import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-comp
 import { refreshModelCatalog, resolveModelCatalogPath } from "@ccr/core/models/catalog-file";
 import { applyProfileConfig, applyProfileRuntimeConfig } from "@ccr/core/profiles/service";
 import { ensureProfileGateway, ProfileGatewayUnavailableError } from "@ccr/core/profiles/launch-service";
-import { buildProfileLaunchPlan, defaultProfileOpenSurface, findProfileForOpen, profileLaunchSpawnCommand, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
+import { buildProfileLaunchPlan, defaultProfileOpenSurface, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
 import { openSystemExternal, startWebManagementServer } from "@ccr/core/web/management-server";
-import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult, type ProfileOpenSurface } from "@ccr/core/contracts/app";
+import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult } from "@ccr/core/contracts/app";
 
 installSocketTypeOfServiceCompat();
-
-type ProfileCliOptions = {
-  agentArgs: string[];
-  command: "profile";
-  help: boolean;
-  profileRef: string;
-  surface?: ProfileOpenSurface;
-};
 
 type WebCliOptions = {
   command: "start" | "ui" | "web";
@@ -217,26 +210,11 @@ async function main(): Promise<void> {
     }
 
     const plan = buildProfileLaunchPlan(configDir, profile, resolvedSurface, profileOptions.agentArgs);
-
-    if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
-      throw new Error(`Profile launcher was not found: ${plan.command}. Open CCR once or re-save the profile.`);
-    }
-
-    const childEnv = {
+    process.exitCode = await runProfileChild(plan, {
       ...process.env,
       ...plan.env,
       ...botGatewayProfileEnv(launchConfig, profile, resolvedSurface)
-    };
-    delete childEnv.ELECTRON_RUN_AS_NODE;
-
-    const launch = profileLaunchSpawnCommand(plan);
-    const child = spawn(launch.command, launch.args, {
-      env: childEnv,
-      stdio: "inherit",
-      windowsVerbatimArguments: !!launch.windowsVerbatimArguments
     });
-    const code = await waitForChild(child);
-    process.exitCode = code;
   } finally {
     profileGatewayLease?.release();
   }
@@ -256,41 +234,7 @@ function parseArgs(args: string[]): CliOptions {
     return parseWebArgs(args.slice(1), "web");
   }
 
-  const options: ProfileCliOptions = {
-    agentArgs: [],
-    command: "profile",
-    help: false,
-    profileRef: ""
-  };
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === "--") {
-      options.agentArgs.push(...args.slice(index + 1));
-      break;
-    }
-    if (arg === "--help" || arg === "-h") {
-      options.help = true;
-      continue;
-    }
-    if (arg === "--app") {
-      options.surface = "app";
-      continue;
-    }
-    if (arg === "--cli") {
-      options.surface = "cli";
-      continue;
-    }
-    if (options.profileRef && !options.surface && (arg === "cli" || arg === "app")) {
-      options.surface = arg;
-      continue;
-    }
-    if (!options.profileRef) {
-      options.profileRef = arg;
-      continue;
-    }
-    options.agentArgs.push(arg);
-  }
-  return options;
+  return parseProfileArgs(args);
 }
 
 function profileAppName(profile: Pick<ProfileConfig, "agent">): string {
@@ -1032,16 +976,6 @@ function parsePort(value: string): number {
     throw new Error(`Invalid port: ${value}`);
   }
   return port;
-}
-
-function waitForChild(child: ReturnType<typeof spawn>): Promise<number> {
-  return new Promise((resolve) => {
-    child.on("exit", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : 1)));
-    child.on("error", (error) => {
-      process.stderr.write(`${formatError(error)}\n`);
-      resolve(1);
-    });
-  });
 }
 
 function waitForImmediateSpawnError(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<string | undefined> {

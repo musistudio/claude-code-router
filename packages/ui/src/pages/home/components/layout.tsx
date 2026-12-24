@@ -1,12 +1,23 @@
 import type { ComponentProps } from "react";
-import { MorphIcon } from "@musistudio/lucide-morph-react";
-import { collapseSidebarToExpandInspectorMorph } from "@/lib/morph-icon";
 import {
-  AnimatePresence, AppConfig, AppCopy, Button, Check, CircleAlert, cn, EndpointTitleBar,
-  AppUpdateStatus, GatewayStatus, listSpringTransition, LucideIcon, motion, motionEase,
-  LoaderCircle, NavigationId, RefreshCw,
-  reducedMotionTransition, ServiceControlButton, Settings, ViewId,
-  useAppText, ViewMotionShell, viewUsesInternalScroll
+  AnimatePresence,
+  AppConfig,
+  AppCopy,
+  Button,
+  Check,
+  CircleAlert,
+  cn,
+  EndpointTitleBar,
+  AppUpdateStatus,
+  GatewayStatus,
+  LoaderCircle,
+  NavigationId,
+  RefreshCw,
+  ServiceControlButton,
+  Settings,
+  ViewId,
+  useAppText,
+  ViewMotionShell
 } from "../shared/index";
 import { ApiKeysView } from "./api-keys";
 import { AgentAnalysisView, OverviewView } from "./dashboard";
@@ -18,40 +29,8 @@ import { ModelsView, ProvidersView } from "./providers";
 import { RoutingView } from "./routing";
 import { VirtualModelsView } from "./virtual-models";
 
-export type MainNavigationItem = {
-  icon: LucideIcon;
-  id: NavigationId;
-};
-
-export type SidebarNavigationGroup = {
-  id: "advanced" | "monitor" | "setup" | "workspace";
-  items: MainNavigationItem[];
-  label: string;
-};
-
-const sidebarNavigationGroupDefinitions: Array<{
-  id: SidebarNavigationGroup["id"];
-  itemIds: NavigationId[];
-  label: string;
-}> = [
-  { id: "workspace", itemIds: ["overview"], label: "Workspace" },
-  { id: "setup", itemIds: ["providers", "profile", "routing"], label: "Setup" },
-  { id: "monitor", itemIds: ["logs", "observability"], label: "Monitor" },
-  { id: "advanced", itemIds: ["virtual-models", "models", "api-keys", "extensions"], label: "Advanced" }
-];
-
-export function groupSidebarNavigation(visibleNavigation: MainNavigationItem[]): SidebarNavigationGroup[] {
-  const navigationById = new Map(visibleNavigation.map((item) => [item.id, item]));
-  return sidebarNavigationGroupDefinitions
-    .map((group) => ({
-      id: group.id,
-      items: group.itemIds
-        .map((id) => navigationById.get(id))
-        .filter((item): item is MainNavigationItem => Boolean(item)),
-      label: group.label
-    }))
-    .filter((group) => group.items.length > 0);
-}
+import { WorkspaceLayout, type MainNavigationItem } from "./workspace-layout";
+export { groupSidebarNavigation, type MainNavigationItem, type SidebarNavigationGroup } from "./workspace-layout";
 
 type MainViewProps = {
   apiKeys: ComponentProps<typeof ApiKeysView>;
@@ -80,7 +59,10 @@ export function OnboardingLayout({
     <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
       <div className="app-drag absolute inset-x-0 top-0 z-10 h-10" />
       <div className="pointer-events-none absolute inset-x-0 top-12 z-30 px-5 max-[720px]:top-10 max-[720px]:px-3">
-        <GatewayStartupErrorBanner className="pointer-events-auto mx-auto max-w-2xl shadow-lg" message={gatewayStartupError} />
+        <GatewayStartupErrorBanner
+          className="pointer-events-auto mx-auto max-w-2xl shadow-lg"
+          message={gatewayStartupError}
+        />
       </div>
       {loaded ? <OnboardingView {...onboarding} /> : null}
     </main>
@@ -142,200 +124,63 @@ export function MainLayout({
   visibleNavigation: MainNavigationItem[];
 }) {
   const showUpdateButton = updateStatus.supported;
-  const windowControlSafeAreaWidth = showUpdateButton
-    ? (isMac ? 188 : 124)
-    : (isMac ? 152 : 88);
-  const navigationGroups = groupSidebarNavigation(visibleNavigation);
-
+  const windowControlSafeAreaWidth = showUpdateButton ? (isMac ? 188 : 124) : isMac ? 152 : 88;
   return (
-    <>
-      <div className={cn(
-        "app-no-drag app-window-controls pointer-events-auto absolute top-2 z-[90] flex items-center",
-        isMac ? "left-[84px] gap-0.5" : "left-3 gap-1"
-      )}>
+    <WorkspaceLayout
+      activeView={activeView}
+      compactLayout={compactLayout}
+      copy={copy}
+      isMac={isMac}
+      needsTrafficLightSafeArea={needsTrafficLightSafeArea}
+      onSelectNavigationItem={onSelectNavigationItem}
+      onToggleSidebar={onToggleSidebar}
+      shouldReduceMotion={shouldReduceMotion}
+      sidebarOpen={sidebarOpen}
+      visibleNavigation={visibleNavigation}
+      windowControlSafeAreaWidth={windowControlSafeAreaWidth}
+      controls={
+        <>
+          <ServiceControlButton
+            busy={gatewayActionBusy}
+            onClick={toggleGatewayService}
+            state={gatewayStatus.state}
+            targetActive={gatewayTargetActive}
+          />
+          {showUpdateButton ? (
+            <UpdateEntryButton
+              actionBusy={updateActionBusy}
+              copy={copy}
+              onOpen={onOpenUpdate}
+              status={updateStatus}
+            />
+          ) : null}
+        </>
+      }
+      footer={
         <Button
-          aria-controls="primary-sidebar"
-          aria-expanded={sidebarOpen}
-          aria-label={sidebarOpen ? copy.sidebar.collapse : copy.sidebar.expand}
-          className="app-sidebar-toggle inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={onToggleSidebar}
-          title={sidebarOpen ? copy.sidebar.collapse : copy.sidebar.expand}
+          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium text-muted-foreground transition-all duration-150 hover:bg-muted/80 hover:text-foreground"
+          onClick={onOpenSettings}
+          title={copy.settings.title}
           type="button"
           unstyled
         >
-          <MorphIcon
-            active={!sidebarOpen}
-            asset={collapseSidebarToExpandInspectorMorph}
-            color="currentColor"
-            duration={300}
-            size={16}
-            strokeWidth={2}
-          />
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+            <Settings className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{copy.settings.button}</span>
         </Button>
-        <ServiceControlButton
-          busy={gatewayActionBusy}
-          onClick={toggleGatewayService}
-          state={gatewayStatus.state}
-          targetActive={gatewayTargetActive}
-        />
-        {showUpdateButton ? (
-          <UpdateEntryButton
-            actionBusy={updateActionBusy}
-            copy={copy}
-            onOpen={onOpenUpdate}
-            status={updateStatus}
-          />
-        ) : null}
-      </div>
-
-      <motion.aside
-        animate={{
-          width: sidebarOpen ? (compactLayout ? "100%" : 248) : 0
-        }}
-        aria-hidden={!sidebarOpen}
-        className={cn(
-          "app-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar/95 max-[720px]:h-auto",
-          sidebarOpen && compactLayout && "border-b border-border"
-        )}
-        id="primary-sidebar"
-        initial={false}
-        style={{ pointerEvents: sidebarOpen ? "auto" : "none" }}
-        transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.3, ease: motionEase }}
-      >
-        <AnimatePresence initial={false}>
-          {sidebarOpen ? (
-            <motion.div
-              animate={{ opacity: 1 }}
-              className="flex min-h-0 w-[248px] flex-1 flex-col max-[720px]:w-full"
-              exit={{ opacity: 0 }}
-              initial={{ opacity: 0 }}
-              transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.3, ease: motionEase }}
-            >
-            <div className="flex h-14 shrink-0 max-[720px]:h-12">
-              <div className="app-no-drag shrink-0" style={{ width: windowControlSafeAreaWidth }} />
-              <div className="app-drag min-w-0 flex-1" />
-            </div>
-
-            <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 max-[720px]:flex-none max-[720px]:flex-row max-[720px]:gap-1 max-[720px]:overflow-x-auto max-[720px]:overflow-y-hidden max-[720px]:py-2" aria-label={copy.sidebar.primaryNavigation}>
-              {navigationGroups.map((group) => (
-                <div className="grid min-w-0 gap-1 max-[720px]:contents" key={group.id}>
-                  <div className="px-2 text-[13px] font-medium text-muted-foreground max-[720px]:hidden">
-                    {copy.text[group.label] ?? group.label}
-                  </div>
-                  <div className="grid min-w-0 gap-1 max-[720px]:contents">
-                    {group.items.map((item) => (
-                      <SidebarNavigationButton
-                        active={activeView === item.id}
-                        item={item}
-                        key={item.id}
-                        label={copy.navigation[item.id]}
-                        onClick={() => onSelectNavigationItem(item.id)}
-                        shouldReduceMotion={shouldReduceMotion}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </nav>
-
-            <div className="grid shrink-0 gap-1 border-t border-border/60 p-2 max-[720px]:border-t max-[720px]:pt-2">
-              <Button
-                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium text-muted-foreground transition-all duration-150 hover:bg-muted/80 hover:text-foreground"
-                onClick={onOpenSettings}
-                title={copy.settings.title}
-                type="button"
-                unstyled
-              >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-                  <Settings className="h-3.5 w-3.5" />
-                </span>
-                <span className="min-w-0 flex-1 truncate">{copy.settings.button}</span>
-              </Button>
-            </div>
-
-            <div className="h-3 shrink-0 max-[720px]:hidden" />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </motion.aside>
-
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div
-          className={cn(
-            "app-drag relative flex h-12 shrink-0 items-center bg-background/95 px-5 max-[720px]:h-auto max-[720px]:px-3 max-[720px]:py-2",
-            needsTrafficLightSafeArea && "pl-[116px] max-[720px]:pl-[116px]"
-          )}
-        >
-          {needsTrafficLightSafeArea || !sidebarOpen ? (
-            <div className="app-no-drag absolute left-0 top-0 h-full" style={{ width: windowControlSafeAreaWidth }} />
-          ) : null}
-          <EndpointTitleBar
-            config={config}
-            endpoint={gatewayEndpoint}
-            gatewayStatus={gatewayStatus}
-          />
-        </div>
+      }
+      titleBar={<EndpointTitleBar config={config} endpoint={gatewayEndpoint} gatewayStatus={gatewayStatus} />}
+      banner={
         <GatewayStartupErrorBanner
           className="mx-5 mt-3 max-[720px]:mx-3"
           message={gatewayStartupError}
           onOpenServerSettings={onOpenServerSettings}
         />
-        <div
-          className={cn(
-            "min-h-0 flex-1 px-5 pb-5 pt-5 max-[720px]:px-3 max-[720px]:pb-3 max-[720px]:pt-3",
-            viewUsesInternalScroll(activeView) ? "overflow-hidden" : "overflow-auto"
-          )}
-        >
-          <MainViewSwitch
-            activeView={activeView}
-            agentAnalysisEnabled={agentAnalysisEnabled}
-            networkCaptureEnabled={networkCaptureEnabled}
-            viewProps={viewProps}
-          />
-        </div>
-      </main>
-    </>
-  );
-}
-
-function SidebarNavigationButton({
-  active,
-  item,
-  label,
-  onClick,
-  shouldReduceMotion
-}: {
-  active: boolean;
-  item: MainNavigationItem;
-  label: string;
-  onClick: () => void;
-  shouldReduceMotion: boolean | null;
-}) {
-  return (
-    <Button
-      className={cn(
-        "flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium text-muted-foreground transition-all duration-150 max-[720px]:min-w-[118px]",
-        active
-          ? "bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
-          : "hover:bg-muted/80 hover:text-foreground"
-      )}
-      onClick={onClick}
-      type="button"
-      unstyled
+      }
     >
-      <motion.span
-        className={cn(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
-          active && "bg-primary/10 text-primary"
-        )}
-        layout="position"
-        transition={shouldReduceMotion ? reducedMotionTransition : listSpringTransition}
-      >
-        <item.icon className="h-3.5 w-3.5" />
-      </motion.span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-    </Button>
+      <MainViewSwitch activeView={activeView} agentAnalysisEnabled={agentAnalysisEnabled} networkCaptureEnabled={networkCaptureEnabled} viewProps={viewProps} />
+    </WorkspaceLayout>
   );
 }
 
@@ -350,16 +195,18 @@ export function UpdateEntryButton({
   onOpen: () => void;
   status: AppUpdateStatus;
 }) {
-  const busy = actionBusy || status.state === "checking" || status.state === "downloading" || status.state === "installing";
-  const label = status.state === "downloaded"
-    ? copy.text["Update ready to install"] ?? "Update ready to install"
-    : status.state === "downloading"
-      ? copy.text["Downloading update"] ?? "Downloading update"
-      : status.state === "checking"
-        ? copy.text["Checking for updates"] ?? "Checking for updates"
-        : status.state === "available"
-          ? copy.text["Update available"] ?? "Update available"
-          : copy.text["Online updates"] ?? "Online updates";
+  const busy =
+    actionBusy || status.state === "checking" || status.state === "downloading" || status.state === "installing";
+  const label =
+    status.state === "downloaded"
+      ? (copy.text["Update ready to install"] ?? "Update ready to install")
+      : status.state === "downloading"
+        ? (copy.text["Downloading update"] ?? "Downloading update")
+        : status.state === "checking"
+          ? (copy.text["Checking for updates"] ?? "Checking for updates")
+          : status.state === "available"
+            ? (copy.text["Update available"] ?? "Update available")
+            : (copy.text["Online updates"] ?? "Online updates");
 
   return (
     <Button

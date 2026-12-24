@@ -1,3 +1,4 @@
+import { distribution } from "@ccr/core/runtime/distribution";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -14,7 +15,7 @@ import { CodexAppUsageBridge } from "@ccr/core/agents/codex/app-usage-bridge";
 import { findRunningOpenCodeAppPid, launchOpenCodeAppProfile, openCodeAppLaunchSignature } from "@ccr/core/agents/opencode/app-launch";
 import { writeOpenCodeGatewayConfig } from "@ccr/core/agents/opencode/profile-config";
 import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { APP_STORAGE_NAME, CONFIGDIR } from "@ccr/core/config/constants";
 import { endpoint } from "@ccr/core/gateway/core-runtime/supervisor";
 import { gatewayService } from "@ccr/core/gateway/service";
 import { TOOL_HUB_MCP_RUNTIME_FILE_NAME, bundledToolHubMcpEntryPathCandidates } from "@ccr/core/mcp/toolhub-config";
@@ -25,9 +26,10 @@ import { applyProfileConfig, cleanupGeneratedBinBackups } from "@ccr/core/profil
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
 import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "@ccr/core/platform/windows-system";
 
-const ccrPathBlockStart = "# >>> Claude Code Router CLI >>>";
-const ccrPathBlockEnd = "# <<< Claude Code Router CLI <<<";
-export const desktopCliCommandName = "ccr-app";
+const pathLabel = distribution ? APP_STORAGE_NAME : "Claude Code Router";
+const ccrPathBlockStart = "# >>> " + pathLabel + " CLI >>>";
+const ccrPathBlockEnd = "# <<< " + pathLabel + " CLI <<<";
+export const desktopCliCommandName = distribution?.cliCommand ?? "ccr-app";
 const desktopCliRuntimeFileName = "ccr-cli.js";
 const desktopCliCommandNameEnv = "CCR_CLI_COMMAND_NAME";
 export const CCR_CLI_COMPANION_RUNTIME_FILE_NAMES = [
@@ -264,20 +266,27 @@ async function openOpenCodeAppProfile(config: AppConfig, profile: ReturnType<typ
   };
 }
 
-async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): Promise<ProfileOpenResult> {
+// Launch against a caller-provided gateway without starting local services or updating global settings.
+export function openAppWithGateway(config: AppConfig, profile: ProfileConfig) {
+  if (profile.agent === "claude-code") return openClaudeAppProfile(config, profile, true);
+  if (profile.agent === "codex") return openCodexAppProfile(config, profile, true);
+  throw new Error("This agent does not support an external gateway.");
+}
+
+async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>, externalGateway = false): Promise<ProfileOpenResult> {
   const appName = profile.agent === "zcode"
     ? "ZCode App"
     : profile.agent === "workbuddy"
       ? workbuddyDesktopAppName
       : codexDesktopAppName;
-  const profileGatewayConfig = await ensureProfileGateway(config, profile, appName);
+  const profileGatewayConfig = externalGateway ? config : await ensureProfileGateway(config, profile, appName);
   if (profile.agent === "codex") await prepareCodexAppNetResponder(CONFIGDIR, profile);
   const existing = runningProfileApp(profile.id, "app");
   if (existing) {
     refreshCodexCompatibleAppProfileFiles(CONFIGDIR, profile, profileGatewayConfig);
     startCodexAppBotWorker(profileGatewayConfig, profile);
     startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, existing.userDataDir);
-    startCodexAppUsageBridge(profile, existing.userDataDir);
+    if (!externalGateway) startCodexAppUsageBridge(profile, existing.userDataDir);
     activateProfileAppWindow(existing);
     return {
       message: `${appName} is already running with ${profile.name || profile.id}.`,
@@ -297,7 +306,7 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
       });
       startCodexAppBotWorker(profileGatewayConfig, profile);
       startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, entry.userDataDir);
-      startCodexAppUsageBridge(profile, entry.userDataDir);
+      if (!externalGateway) startCodexAppUsageBridge(profile, entry.userDataDir);
       activateProfileAppWindow(entry);
       return {
         message: `${appName} is already running with ${profile.name || profile.id}.`,
@@ -327,7 +336,7 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
   activateProfileAppWindow(entry);
   startCodexAppBotWorker(profileGatewayConfig, profile);
   startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, entry.userDataDir);
-  startCodexAppUsageBridge(profile, entry.userDataDir);
+  if (!externalGateway) startCodexAppUsageBridge(profile, entry.userDataDir);
   return {
     message: `Opened ${appName} with ${profile.name || profile.id}.`,
     profileId: profile.id,
@@ -336,11 +345,11 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
   };
 }
 
-async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): Promise<ProfileOpenResult> {
-  const profileGatewayConfig = claudeAppGatewayConfigFor(config, profile);
+async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>, externalGateway = false): Promise<ProfileOpenResult> {
+  const profileGatewayConfig = externalGateway ? config : claudeAppGatewayConfigFor(config, profile);
   const existing = runningProfileApp(profile.id, "app");
   if (existing) {
-    startClaudeAppBotWorker(config, profile);
+    if (!externalGateway) startClaudeAppBotWorker(config, profile);
     activateProfileAppWindow(existing);
     return {
       message: `Claude App is already running with ${profile.name || profile.id}.`,
@@ -350,7 +359,7 @@ async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeo
     };
   }
 
-  applyClaudeAppGatewayConfig(profileGatewayConfig, {
+  if (!externalGateway) applyClaudeAppGatewayConfig(profileGatewayConfig, {
     defaultModel: profile.model
   });
   applyClaudeAppGatewayConfig(profileGatewayConfig, {
@@ -359,7 +368,7 @@ async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeo
     defaultModel: profile.model,
     refreshModelDiscoveryCache: true
   });
-  await ensureGatewayConfigRunning(profileGatewayConfig, profile, "Claude App");
+  if (!externalGateway) await ensureGatewayConfigRunning(profileGatewayConfig, profile, "Claude App");
   const entry = registerProfileApp(profile, "app", await launchClaudeAppProfile(CONFIGDIR, profile, profileGatewayConfig));
   const started = await waitForProfileAppStart(entry, 12000);
   if (!started) {
@@ -373,7 +382,7 @@ async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeo
     ].join(" "));
   }
   activateProfileAppWindow(entry);
-  startClaudeAppBotWorker(config, profile);
+  if (!externalGateway) startClaudeAppBotWorker(config, profile);
   return {
     message: `Opened Claude App with ${profile.name || profile.id}.`,
     profileId: profile.id,
@@ -1704,9 +1713,11 @@ export function prepareCcrCliLauncherRuntime(): CcrCliLauncherPreparation {
   const runtimeSource = findBundledCcrCliSource();
   writeFileIfChanged(runtimeFile, readFileSync(runtimeSource, "utf8"));
   chmodSafe(runtimeFile);
-  syncCcrCliCompanionRuntimes(runtimeSource, binDir);
-  syncCcrCliModelCatalog(runtimeSource, binDir);
-  ensureBundledToolHubMcpRuntime(path.join(binDir, TOOL_HUB_MCP_RUNTIME_FILE_NAME));
+  if (distribution?.bundleCliTools !== false) {
+    syncCcrCliCompanionRuntimes(runtimeSource, binDir);
+    syncCcrCliModelCatalog(runtimeSource, binDir);
+    ensureBundledToolHubMcpRuntime(path.join(binDir, TOOL_HUB_MCP_RUNTIME_FILE_NAME));
+  }
   prependProcessPath(binDir);
 
   return { binDir, persistentPathRequired };
@@ -2016,7 +2027,7 @@ function ensureWindowsUserPath(binDir: string): boolean {
 function ensurePosixShellPath(binDir: string): void {
   const shellName = path.basename(process.env.SHELL || "").toLowerCase();
   if (shellName.includes("fish")) {
-    ensureFishPathBlock(path.join(os.homedir(), ".config", "fish", "conf.d", "ccr.fish"), binDir);
+    ensureFishPathBlock(path.join(os.homedir(), ".config", "fish", "conf.d", distribution ? pathLabel + ".fish" : "ccr.fish"), binDir);
     return;
   }
   ensureShellRcPathBlock(preferredShellRcFile(shellName), binDir);
@@ -2071,10 +2082,10 @@ function ensureShellRcPathBlock(rcFile: string, binDir: string): void {
 }
 
 function shellRcPathBlock(): string {
-  const binDir = "$HOME/.claude-code-router/bin";
+  const binDir = `$HOME/.${APP_STORAGE_NAME}/bin`;
   return [
     ccrPathBlockStart,
-    "# Added by Claude Code Router. Enables the ccr-app command in new shells.",
+    `# Added by ${pathLabel}. Enables the ${desktopCliCommandName} command in new shells.`,
     'case ":$PATH:" in',
     `  *":${binDir}:"*) ;;`,
     `  *) export PATH="${binDir}:$PATH" ;;`,
@@ -2107,8 +2118,8 @@ function ensureFishPathBlock(file: string, binDir: string): void {
 function fishPathBlock(): string {
   return [
     ccrPathBlockStart,
-    "# Added by Claude Code Router. Enables the ccr-app command in new shells.",
-    'set -l ccr_bin "$HOME/.claude-code-router/bin"',
+    `# Added by ${pathLabel}. Enables the ${desktopCliCommandName} command in new shells.`,
+    `set -l ccr_bin "$HOME/.${APP_STORAGE_NAME}/bin"`,
     "if not contains $ccr_bin $PATH",
     "    set -gx PATH $ccr_bin $PATH",
     "end",
@@ -2117,8 +2128,8 @@ function fishPathBlock(): string {
 }
 
 function shellRcAlreadyAddsCcrBin(source: string, binDir: string): boolean {
-  return source.includes("$HOME/.claude-code-router/bin") ||
-    source.includes("~/.claude-code-router/bin") ||
+  return source.includes(`$HOME/.${APP_STORAGE_NAME}/bin`) ||
+    source.includes(`~/.${APP_STORAGE_NAME}/bin`) ||
     source.includes(binDir);
 }
 
