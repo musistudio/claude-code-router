@@ -1,3 +1,4 @@
+import { ainestraProviderPreset } from "@ccr/core/providers/presets/ainestra/index";
 import { anthropicProviderPreset } from "@ccr/core/providers/presets/anthropic/index";
 import { bailianProviderPreset } from "@ccr/core/providers/presets/bailian/index";
 import { claudeApiProviderPreset } from "@ccr/core/providers/presets/claudeapi/index";
@@ -73,7 +74,8 @@ export const providerPresets: ProviderPreset[] = [
   unity2ProviderPreset,
   code0ProviderPreset,
   claudeApiProviderPreset,
-  yApiProviderPreset
+  yApiProviderPreset,
+  ainestraProviderPreset
 ];
 
 export function getProviderPresets(): ProviderPreset[] {
