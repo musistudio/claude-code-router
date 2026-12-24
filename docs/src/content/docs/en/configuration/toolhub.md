@@ -127,6 +127,28 @@ Ask the agent to find a public page and read it. ToolHub discovers the server's 
 
 Once enabled, the agent can call these tools during its work. Queries, requested URLs, and any supplied objectives or context are sent to Parallel. To remove this connection, delete `parallel-search` from ToolHub's MCP servers, save settings, and reopen the agent so it loads the updated configuration.
 
+### Claude-Mem example (local stdio)
+
+[Claude-Mem](https://github.com/thedotmack/claude-mem) provides persistent cross-session memory (`search`, `timeline`, and `get_observations` progressive disclosure recall with per-project isolation) over a local SQLite/FTS5 store with no API key required. Running it locally requires Node `20.19+` or `22.12+` and Bun `>=1.2.16`.
+
+In **Settings → ToolHub**, use **Import JSON** to add this optional `stdio` backend:
+
+```json
+{
+  "mcpServers": [
+    {
+      "name": "claude-mem",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "claude-mem@17.18.1", "mcp"],
+      "stdioMessageMode": "newline-json"
+    }
+  ]
+}
+```
+
+Keep `stdioMessageMode` set to `newline-json` (the default MCP stdio framing). After saving settings, enable ToolHub, keep your resolver model configured, and reopen Claude Code or Codex from CCR. To disable or remove it later, delete `claude-mem` from ToolHub's MCP servers, save settings, and reopen the agent.
+
 ## JSON example
 
 The desktop app's SQLite config is the effective source, so prefer editing through the UI. The fields below are useful for backups, migration, or troubleshooting:

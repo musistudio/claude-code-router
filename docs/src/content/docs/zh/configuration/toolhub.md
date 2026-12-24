@@ -127,6 +127,28 @@ ToolHub 会合并 **ToolHub 页面配置的 MCP servers** 和兼容旧配置中�
 
 启用后，Agent 可以在执行任务时调用这些工具。搜索词、请求的 URL，以及提供的目标或上下文会发送给 Parallel。要移除此连接，请从 ToolHub 的 MCP Server 列表删除 `parallel-search`，保存设置并重新打开 Agent，使其加载更新后的配置。
 
+### Claude-Mem 示例（本地 stdio）
+
+[Claude-Mem](https://github.com/thedotmack/claude-mem) 通过本地 SQLite/FTS5 存储提供跨会话持久记忆（`search`、`timeline`、`get_observations` 三步渐进式检索，并按项目隔离），无需 API Key。本地运行需要 Node `20.19+` 或 `22.12+` 以及 Bun `>=1.2.16`。
+
+在 **设置 → ToolHub** 中，使用 **导入 JSON** 添加此可选 `stdio` 后端：
+
+```json
+{
+  "mcpServers": [
+    {
+      "name": "claude-mem",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "claude-mem@17.18.1", "mcp"],
+      "stdioMessageMode": "newline-json"
+    }
+  ]
+}
+```
+
+保持 `stdioMessageMode` 为 `newline-json`（默认 MCP stdio 分帧）。保存设置后，启用 ToolHub 并保持已配置的检索模型，然后从 CCR 重新打开 Claude Code 或 Codex。如需禁用或移除，从 ToolHub 的 MCP Server 列表中删除 `claude-mem`，保存设置并重新打开 Agent 即可。
+
 ## JSON 示例
 
 桌面 App 的 SQLite 配置是当前生效来源，建议优先通过 UI 修改。下面字段适用于备份、迁移或排查时理解 ToolHub 配置结构：
