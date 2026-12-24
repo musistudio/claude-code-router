@@ -233,6 +233,15 @@ export function mergeUpstreamProviderHeaders(
   return merged;
 }
 
+// The native transport receives extension fields on a private header namespace.
+// Only non-credential application headers can enter that namespace from the public listener.
+export function clientExtensionHeaders(headers: Record<string, string>) {
+  return Object.fromEntries(Object.entries(mergeUpstreamProviderHeaders(headers, {})).filter(([key]) =>
+    key === "idempotency-key" || (key.startsWith("x-") &&
+      !/^x-(?:auth|gateway|target|proxy|forwarded|internal|provider|real-|original-|envoy-|opencode-|goog-|amz-|codex-)/.test(key) &&
+      !/(?:secret|token|api[-_]?key|credential|authorization|cookie|session|password|signature)/.test(key))));
+}
+
 function isCodexNativeImageGenerationMarker(name: string, value: string): boolean {
   return name === CODEX_NATIVE_IMAGE_GENERATION_HEADER
     && value.split(",").some((token) => token.trim() === CODEX_NATIVE_IMAGE_GENERATION_MARKER);
@@ -300,6 +309,17 @@ function joinUrlPath(base: string, remainder: string): string {
   return `${base}/${normalizedRemainder}`;
 }
 
+export function openCodeSessionHeader(
+  url: string,
+  headers: Record<string, string | string[] | undefined> | undefined,
+  body: unknown
+): string | undefined {
+  if (!isOfficialOpenCodeGoUrl(url)) return undefined;
+  return sanitizeOpenCodeSessionHeaderValue(requestHeaderValue(headers, "x-opencode-session"))
+    || sanitizeOpenCodeSessionHeaderValue(resolveResponsesSessionKey(headers, inboundMetadataUserId(body)))
+    || `ccr-${openCodeSessionFallbackId}`;
+}
+
 export function createGatewayPlugin() {
   return {
     providerHooks: [{
@@ -312,22 +332,8 @@ export function createGatewayPlugin() {
         };
         const apiKey = input.targetProviderConfig?.apikey?.trim();
         if (!upstreamRequest.headers["x-opencode-session"]?.trim()) {
-          try {
-            if (isOfficialOpenCodeGoUrl(upstreamRequest.url)) {
-              const explicitClientSession = sanitizeOpenCodeSessionHeaderValue(
-                requestHeaderValue(input.request?.headers, "x-opencode-session")
-              );
-              const claudeSessionId = explicitClientSession || sanitizeOpenCodeSessionHeaderValue(
-                resolveResponsesSessionKey(
-                  input.request?.headers,
-                  inboundMetadataUserId(input.request?.body)
-                )
-              );
-              upstreamRequest.headers["x-opencode-session"] = claudeSessionId || `ccr-${openCodeSessionFallbackId}`;
-            }
-          } catch {
-            // Invalid URLs are reported by the upstream transport.
-          }
+          const session = openCodeSessionHeader(upstreamRequest.url, input.request?.headers, input.request?.body);
+          if (session) upstreamRequest.headers["x-opencode-session"] = session;
         }
         if (apiKey?.startsWith("AIza") && /^gemini(?:_|$)/.test(input.targetProviderConfig?.type ?? "")) {
           try {

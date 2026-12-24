@@ -1,3 +1,4 @@
+import { buildRestai } from "./restai.mjs";
 import esbuild from "esbuild";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -26,7 +27,6 @@ const testProjects = {
   core: {
     runtimeEntryPoints: {
       "runtime/fusion-vision-mcp": path.join(packageRoots.core, "mcp", "fusion-vision-mcp.ts"),
-      "runtime/gateway-bootstrap": path.join(packageRoots.core, "gateway", "core-runtime", "gateway-bootstrap.ts"),
       "runtime/local-agent-auth-provider-hook": path.join(packageRoots.core, "gateway", "core-runtime", "local-agent-auth-provider-hook.ts"),
       "runtime/media-tools-proxy-mcp": path.join(packageRoots.core, "mcp", "media-tools-proxy-mcp.ts"),
       "runtime/request-log-worker": path.join(packageRoots.core, "observability", "request-log-worker.ts"),
@@ -88,7 +88,16 @@ for (const [name, project] of selectedProjects) {
     continue;
   }
 
+  const restaiBinary = name === "core" ? buildRestai() : undefined;
   await esbuild.build({
+    // Each node:test worker owns its managed process marker and SQLite database.
+    banner: restaiBinary ? { js: `
+      process.env.CCR_RESTAI_BIN ??= ${JSON.stringify(restaiBinary)};
+      if (process.env.NODE_TEST_CONTEXT) {
+        for (const key of ["CCR_INTERNAL_HOME_DIR", "CCR_INTERNAL_APP_DATA_DIR", "CCR_INTERNAL_USER_DATA_DIR"]) {
+          if (process.env[key]) process.env[key] += "/" + process.pid;
+        }
+      }` } : {},
     absWorkingDir: projectRoot,
     bundle: true,
     entryPoints,

@@ -37,12 +37,13 @@ test("package code and tests do not reach into another package through relative 
   assert.deepEqual(violations, []);
 });
 
-test("npm and Docker builds carry the plugin-capable gateway runtime", () => {
-  const buildConfig = readFileSync(path.join(projectRoot, "build", "esbuild.config.mjs"), "utf8");
+test("npm and Docker builds carry the native RestAI host", () => {
   const manifest = JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8"));
-
-  assert.match(buildConfig, /export function createCliBuildOptions[\s\S]*?entryPoints:\s*\[[\s\S]*?gatewayRuntimeInput/);
-  assert.match(buildConfig, /export function createCoreServerBuildOptions[\s\S]*?entryPoints:\s*\[[\s\S]*?gatewayRuntimeInput/);
+  const build = readFileSync(path.join(projectRoot, "build/build.mjs"), "utf8");
+  const docker = readFileSync(path.join(projectRoot, "Dockerfile"), "utf8");
+  assert.match(build, /installRestai\(\)/);
+  assert.match(docker, /COPY --from=restai .*ccr-restai/);
+  assert.equal(manifest.scripts["build:restai"], "node build/restai.mjs");
   assert.equal(manifest.scripts["docker:prepare-gateway"], "node build/docker-local-gateway.mjs prepare");
   assert.equal(manifest.scripts["docker:build"], "node build/docker-image.mjs");
   assert.equal(manifest.scripts["docker:compose:build"], "node build/docker-compose.mjs build");

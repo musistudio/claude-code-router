@@ -3,6 +3,8 @@
 .env
 .env.*
 node_modules
+packages/*/node_modules
+.test-dist
 dist
 packages/*/dist
 release
@@ -16,3 +18,4 @@ blob-report
 docs/node_modules
 docs/dist
 docs/.astro
+native/target

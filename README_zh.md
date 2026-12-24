@@ -197,11 +197,11 @@ ccr ui
 npm run docker:compose:up
 ```
 
-Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。这个 npm 脚本会在存在 `../../next-ai/gateway` 时先准备本地支持插件的 ai-gateway runtime，再构建镜像。远程暴露 CCR 前，请先阅读 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
+Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 CCR 前，请先阅读 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
 
 ## 构建桌面应用
 
-先安装 Node.js 22+，然后执行 `npm ci`。
+请安装 Node.js 22+、Git 和 Rust stable，然后执行 `npm ci`。本分支使用 [RestAI 原生内核](native/README.md)，构建和代理配置、当前兼容性限制见该文档。
 
 | 目标 | 命令 | 产物目录 |
 | --- | --- | --- |

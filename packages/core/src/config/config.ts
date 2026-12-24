@@ -541,6 +541,7 @@ function normalizeProviderPresetCapabilities(provider: GatewayProviderConfig): G
     ...provider,
     capabilities: [{
       baseUrl: chatCapability?.baseUrl || presetBaseUrl,
+      ...(chatCapability?.models ? { models: chatCapability.models } : {}),
       endpoint: chatCapability?.endpoint,
       source: chatCapability?.source ?? "preset",
       type: "openai_chat_completions"
@@ -1814,6 +1815,7 @@ function parseProviderCapabilities(value: unknown): GatewayProviderCapability[] 
       const source = readString(item.source);
       return {
         baseUrl,
+        ...(Array.isArray(item.models) ? { models: parseStringArray(item.models) ?? [] } : {}),
         endpoint: readString(item.endpoint),
         source: source === "preset" || source === "detected" ? source : undefined,
         type

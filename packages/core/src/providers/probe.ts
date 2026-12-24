@@ -1,3 +1,4 @@
+import { fields, overlay } from "@ccr/core/providers/request-fields";
 import { localCodexOauthConfig } from "@ccr/core/agents/local-providers/codex-scopes";
 import { createHash, randomUUID } from "node:crypto";
 import type {
@@ -24,7 +25,6 @@ import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import {
   compactProviderUrl,
   parseProviderBaseUrl,
-  providerBaseUrlForProtocol,
   type ParsedProviderBaseUrl
 } from "@ccr/core/providers/url";
 import {
@@ -50,6 +50,7 @@ type FetchJsonResult = {
 };
 
 type ModelProbeResult = {
+  detectedProvider?: DetectedProviderKind;
   baseUrl?: string;
   modelDisplayNames?: Record<string, string>;
   models: string[];
@@ -57,6 +58,7 @@ type ModelProbeResult = {
 };
 
 type ModelFetchResult = {
+  detectedProvider?: DetectedProviderKind;
   baseUrl?: string;
   modelDisplayNames?: Record<string, string>;
   models: string[];
@@ -81,20 +83,17 @@ type GatewayProviderConnectivityCheckOptions = {
   };
 };
 
-const protocolOrder: GatewayProviderCapabilityProtocol[] = [
+const protocolOrder: GatewayProviderProtocol[] = [
   "openai_responses",
   "openai_chat_completions",
   "anthropic_messages",
   "gemini_generate_content",
-  "gemini_interactions",
-  "openai_image_generations",
-  "openai_video_generations",
-  "xai_video_generations"
+  "gemini_interactions"
 ];
 
 const modelSourceOrder: ModelSource[] = ["openai", "anthropic", "gemini"];
 const probeTimeoutMs = 10000;
-const probeOutputTokenLimit = 1;
+const probeOutputTokenLimit = 16;
 const protocolProbeCacheMs = 60 * 1000;
 const connectivityProbeCacheMs = 15 * 1000;
 const failedProbeCacheMs = 10 * 1000;
@@ -172,7 +171,9 @@ export async function probeGatewayProviderCandidates(
         baseUrl: candidate.baseUrl,
         forceRefresh: request.forceRefresh,
         mode,
-        models: mode === "connectivity" ? request.models ?? [] : [],
+        models: mode === "models" ? [] : request.models,
+        extraBody: request.extraBody,
+        extraHeaders: request.extraHeaders,
         providerPlugins: request.providerPlugins,
         protocols
       });
@@ -185,62 +186,46 @@ export async function probeGatewayProviderCandidates(
   return mergeProviderProbeCandidateResults(results);
 }
 
+// Bound concurrent paid requests even when a user selects a large catalog.
+async function mapProbeModels<T>(models: string[], check: (model: string) => Promise<T>): Promise<T[]> {
+  const results: T[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, models.length) }, async () => {
+    while (next < models.length) {
+      const index = next++;
+      results[index] = await check(models[index]);
+    }
+  }));
+  return results;
+}
+
 export async function checkGatewayProviderConnectivity(
   request: GatewayProviderConnectivityCheckRequest,
   options: GatewayProviderConnectivityCheckOptions = {}
 ): Promise<GatewayProviderConnectivityCheckReport> {
   const models = uniqueStrings(request.models);
-  const checks = await Promise.all(
-    models.map(async (model) => {
-      const startedAtMs = Date.now();
-      const startedAt = new Date(startedAtMs).toISOString();
-      try {
-        const result = await probeGatewayProviderCandidates({
-          apiKey: request.apiKey,
-          candidates: request.candidates,
-          forceRefresh: request.forceRefresh,
-          mode: "connectivity",
-          models: [model],
-          providerPlugins: request.providerPlugins,
-          protocols: request.protocols
-        });
-        if (!result) {
-          return {
-            durationMs: Date.now() - startedAtMs,
-            model,
-            probe: undefined,
-            report: {
-              message: "Request failed.",
-              model,
-              protocols: [],
-              supported: false
-            },
-            startedAt
-          };
-        }
-
-        const supported = providerProbeHasSupportedProtocol(result.probe);
-        return {
-          durationMs: Date.now() - startedAtMs,
-          model,
-          probe: result.probe,
-          report: {
-            message: supported
-              ? "Connection verified"
-              : result.probe.protocols.find((item) => item.message)?.message || "Request failed.",
-            model,
-            protocols: result.probe.protocols,
-            supported
-          },
-          startedAt
-        };
-      } catch (error) {
+  const checks = await mapProbeModels(models, async (model) => {
+    const startedAtMs = Date.now();
+    const startedAt = new Date(startedAtMs).toISOString();
+    try {
+      const result = await probeGatewayProviderCandidates({
+        apiKey: request.apiKey,
+        candidates: request.candidates,
+        extraBody: request.extraBody,
+        extraHeaders: request.extraHeaders,
+        forceRefresh: request.forceRefresh,
+        mode: "connectivity",
+        models: [model],
+        providerPlugins: request.providerPlugins,
+        protocols: request.protocols
+      });
+      if (!result) {
         return {
           durationMs: Date.now() - startedAtMs,
           model,
           probe: undefined,
           report: {
-            message: formatError(error),
+            message: "Request failed.",
             model,
             protocols: [],
             supported: false
@@ -248,8 +233,37 @@ export async function checkGatewayProviderConnectivity(
           startedAt
         };
       }
-    })
-  );
+
+      const supported = providerProbeHasSupportedProtocol(result.probe);
+      return {
+        durationMs: Date.now() - startedAtMs,
+        model,
+        probe: result.probe,
+        report: {
+          message: supported
+            ? "Connection verified"
+            : result.probe.protocols.find((item) => item.message)?.message || "Request failed.",
+          model,
+          protocols: result.probe.protocols,
+          supported
+        },
+        startedAt
+      };
+    } catch (error) {
+      return {
+        durationMs: Date.now() - startedAtMs,
+        model,
+        probe: undefined,
+        report: {
+          message: formatError(error),
+          model,
+          protocols: [],
+          supported: false
+        },
+        startedAt
+      };
+    }
+  });
   for (const check of checks) {
     recordProviderConnectivityRequestLog(request, check, options.requestLog);
   }
@@ -257,7 +271,7 @@ export async function checkGatewayProviderConnectivity(
   return {
     failed: reports.filter((item) => !item.supported),
     passed: reports.filter((item) => item.supported),
-    probe: checks.find((check) => check.report.supported && check.probe)?.probe,
+    probe: mergeProbes(checks.flatMap((check) => check.probe ? [check.probe] : [])),
     results: reports
   };
 }
@@ -366,15 +380,20 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
   const resolvedOpenCodeProtocolModelMap = openCodeProtocolModels && openCodeProtocolModels.length > 0
     ? intersectProtocolModels(openCodeProtocolModelMap ?? {}, resolvedModelProbe.models)
     : undefined;
-  const models = (mode === "connectivity" || mode === "models") && resolvedModelProbe.models.length > 0
-    ? resolvedModelProbe.models
-    : typedModels;
-  const protocolResults = await probeProtocols(parsed, request.apiKey, models, protocols, mode, request.providerPlugins ?? []);
-  const detectedProtocol = detectProtocol(parsed, protocolResults, resolvedModelProbe.source, protocols);
-  const normalizedBaseUrl = detectedProtocol
-    ? resolveProbeBaseUrl(parsed, detectedProtocol, protocolResults, resolvedModelProbe)
-    : parsed.normalizedInputBaseUrl;
-  const detectedProvider = detectProvider(protocolResults);
+  // Model discovery also runs in the background. It must never trigger inference.
+  const candidates = orderedProtocols(parsed, protocols).filter(isChatProtocol);
+  const protocolResults = mode === "models" ? [] : (await mapProbeModels(typedModels, async (model) => {
+    const results: GatewayProviderProbeProtocolResult[] = [];
+    for (const protocol of candidates) {
+      const result = await probeProtocolConnectivity(parsed, request, model, protocol);
+      results.push({ ...result, model });
+    }
+    return results;
+  })).flat();
+  const supported = protocolResults.find((result) => result.supported);
+  const detectedProtocol = supported && isChatProtocol(supported.protocol) ? supported.protocol : undefined;
+  const normalizedBaseUrl = supported?.baseUrl ?? resolvedModelProbe.baseUrl ?? parsed.normalizedInputBaseUrl;
+  const detectedProvider = detectProvider(protocolResults) ?? resolvedModelProbe.detectedProvider;
   const account = detectedProvider === "new-api" ? newApiKeyUsageAccountConfig(normalizedBaseUrl) : undefined;
   const catalog = getProviderCatalogModels({ baseUrl: normalizedBaseUrl });
 
@@ -388,7 +407,7 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
     modelSource: resolvedModelProbe.source,
     models: resolvedModelProbe.models,
     normalizedBaseUrl,
-    ...(resolvedOpenCodeProtocolModelMap ? { protocolModels: resolvedOpenCodeProtocolModelMap } : {}),
+    protocolModels: resolvedOpenCodeProtocolModelMap ?? verifiedProtocolModels(protocolResults),
     protocols: protocolResults
   };
 }
@@ -409,6 +428,7 @@ function intersectProtocolModels(
 function providerProbeCacheKey(request: GatewayProviderProbeRequest): string {
   return JSON.stringify({
     apiKeyHash: hashSensitiveValue(request.apiKey ?? ""),
+    fieldsHash: hashSensitiveValue(JSON.stringify([request.extraBody, request.extraHeaders])),
     localClaudeTokenHash: hashSensitiveValue(localClaudeProbeToken(request.apiKey, request.providerPlugins ?? []) ?? ""),
     baseUrl: request.baseUrl.trim(),
     mode: request.mode ?? "protocols",
@@ -464,60 +484,36 @@ function mergeProviderProbeCandidateResults(
     return undefined;
   }
 
-  const usable = results.find((result) => providerProbeResultIsUsable(result.probe)) ?? results[0];
-  const capabilities = mergeProviderCapabilities(
-    ...results.map((result) => providerProbeCapabilities(result.candidate, result.probe))
-  );
-  const models = uniqueStrings(results.flatMap((result) => result.probe.models));
-  const protocols = results.flatMap((result) => result.probe.protocols);
-  const detectedCapability = capabilities.find((capability) => capability.type === usable.probe.detectedProtocol)
-    ?? capabilities.find((capability) => isChatProtocol(capability.type));
-  const probe: GatewayProviderProbeResult = {
-    ...usable.probe,
-    capabilities,
-    detectedProtocol: detectedCapability && isChatProtocol(detectedCapability.type)
-      ? detectedCapability.type
-      : usable.probe.detectedProtocol,
-    models,
-    normalizedBaseUrl: detectedCapability?.baseUrl ?? usable.probe.normalizedBaseUrl,
-    protocols
-  };
+  const usable = results.find(({ probe }) => providerProbeHasSupportedProtocol(probe))
+    ?? results.find(({ probe }) => probe.models.length) ?? results[0];
+  return { candidate: usable.candidate, probe: mergeProbes(results.map(({ probe }) => probe))! };
+}
 
+function mergeProbes(probes: GatewayProviderProbeResult[]): GatewayProviderProbeResult | undefined {
+  if (!probes.length) return undefined;
+  const primary = probes.find(providerProbeHasSupportedProtocol) ?? probes.find(p => p.models.length) ?? probes[0];
+  const protocols = probes.flatMap(p => p.protocols);
+  const models = uniqueStrings(probes.flatMap(p => p.models));
   return {
-    candidate: usable.candidate,
-    probe
+    ...primary,
+    models,
+    protocols,
+    capabilities: capabilitiesFromProtocolResults(protocols),
+    protocolModels: verifiedProtocolModels(protocols) ?? primary.protocolModels,
+    modelDisplayNames: Object.assign({}, ...probes.map(p => p.modelDisplayNames)),
+    catalogModelMetadata: Object.assign({}, ...probes.map(p => p.catalogModelMetadata))
   };
 }
 
-function providerProbeResultIsUsable(probe: GatewayProviderProbeResult): boolean {
-  return Boolean(probe.detectedProtocol || probe.models.length > 0 || probe.protocols.some((item) => item.supported));
-}
-
-function providerProbeCapabilities(
-  candidate: GatewayProviderProbeCandidate,
-  probe: GatewayProviderProbeResult
-): GatewayProviderCapability[] {
-  const allowedProtocols = new Set(providerProbeProtocolsForBaseUrl(
-    candidate.baseUrl,
-    (probe.capabilities ?? []).map((capability) => capability.type)
-  ));
-  const detectedCapabilities = mergeProviderCapabilities(probe.capabilities ?? [])
-    .filter((capability) => allowedProtocols.has(capability.type));
-  const presetCapabilities = providerProbePresetCapabilities(candidate)
-    .filter((preset) => !detectedCapabilities.some((detected) => detected.type === preset.type));
-  return mergeProviderCapabilities(detectedCapabilities, presetCapabilities);
-}
-
-function providerProbePresetCapabilities(candidate: GatewayProviderProbeCandidate): GatewayProviderCapability[] {
-  if (candidate.source !== "preset") {
-    return [];
+function verifiedProtocolModels(results: GatewayProviderProbeProtocolResult[]): GatewayProviderProbeResult["protocolModels"] {
+  if (!results.length) return undefined;
+  const map: NonNullable<GatewayProviderProbeResult["protocolModels"]> = {};
+  for (const { model, protocol, supported } of results) {
+    if (!model || !supported) continue;
+    const models = map[protocol] ??= [];
+    if (!models.includes(model)) models.push(model);
   }
-
-  return providerProbeProtocolsForBaseUrl(candidate.baseUrl, candidate.declaredProtocols ?? []).map((type) => ({
-    baseUrl: providerProbeCandidateBaseUrlForProtocol(candidate.baseUrl, type),
-    source: "preset" as const,
-    type
-  }));
+  return map;
 }
 
 function providerProbeProtocolsForBaseUrl(
@@ -533,48 +529,20 @@ function providerProbeProtocolsForBaseUrl(
   return uniqueProtocols(requestedProtocols);
 }
 
-function providerProbeCandidateBaseUrlForProtocol(baseUrl: string, protocol: GatewayProviderCapabilityProtocol): string {
-  try {
-    return providerBaseUrlForCapability(parseProviderBaseUrl(baseUrl), protocol);
-  } catch {
-    return baseUrl.trim();
-  }
-}
-
-function mergeProviderCapabilities(...groups: GatewayProviderCapability[][]): GatewayProviderCapability[] {
-  const seen = new Set<string>();
-  const capabilities: GatewayProviderCapability[] = [];
-  for (const group of groups) {
-    for (const capability of group) {
-      const baseUrl = capability.baseUrl.trim();
-      if (!baseUrl) {
-        continue;
-      }
-      const key = `${capability.type}\n${baseUrl}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      capabilities.push({
-        baseUrl,
-        endpoint: capability.endpoint,
-        source: capability.source,
-        type: capability.type
-      });
-    }
-  }
-  return capabilities;
-}
-
 function capabilitiesFromProtocolResults(results: GatewayProviderProbeProtocolResult[]): GatewayProviderCapability[] {
-  return results
-    .filter((result) => result.supported && result.baseUrl)
-    .map((result) => ({
-      baseUrl: result.baseUrl as string,
-      endpoint: result.endpoint,
-      source: "detected" as const,
-      type: result.protocol
-    }));
+  const capabilities = new Map<string, GatewayProviderCapability & { models: string[] }>();
+  for (const { baseUrl, endpoint, model, protocol, supported } of results) {
+    if (!supported || !baseUrl || !model) continue;
+    // GenerateContent embeds a different model ID in each request path.
+    const key = JSON.stringify([protocol, protocol === "gemini_generate_content" ? baseUrl : endpoint]);
+    let capability = capabilities.get(key);
+    if (!capability) {
+      capability = { baseUrl, endpoint, models: [], source: "detected", type: protocol };
+      capabilities.set(key, capability);
+    }
+    if (!capability.models.includes(model)) capability.models.push(model);
+  }
+  return [...capabilities.values()];
 }
 
 async function probeModels(
@@ -588,6 +556,7 @@ async function probeModels(
     if (result.models.length > 0) {
       return {
         baseUrl: result.baseUrl,
+        detectedProvider: result.detectedProvider,
         modelDisplayNames: result.modelDisplayNames,
         models: result.models,
         source
@@ -608,7 +577,7 @@ async function fetchModelsForSource(
 ): Promise<ModelFetchResult> {
   if (source === "openai") {
     for (const baseUrl of parsed.openaiBaseUrlCandidates) {
-      const request = await providerProbeAuthRequest(
+      const request = await applyProviderRequestPlugin(
         `${baseUrl}/models`,
         {
           headers: {
@@ -621,10 +590,12 @@ async function fetchModelsForSource(
         { model: "" }
       );
       const result = await requestJson(request.url, request.init);
+      if (!result.status || result.status < 200 || result.status >= 300) continue;
       const modelList = parseModelList(result.payload, "openai");
       if (modelList.models.length > 0) {
         return {
           baseUrl,
+          detectedProvider: result.detectedProvider,
           ...modelList
         };
       }
@@ -637,7 +608,7 @@ async function fetchModelsForSource(
 
   if (source === "anthropic") {
     for (const baseUrl of parsed.anthropicBaseUrlCandidates) {
-      const request = await providerProbeAuthRequest(
+      const request = await applyProviderRequestPlugin(
         `${baseUrl}/v1/models`,
         {
           headers: {
@@ -650,10 +621,12 @@ async function fetchModelsForSource(
         { model: "" }
       );
       const result = await requestJson(request.url, request.init);
+      if (!result.status || result.status < 200 || result.status >= 300) continue;
       const modelList = parseModelList(result.payload, "anthropic");
       if (modelList.models.length > 0) {
         return {
           baseUrl,
+          detectedProvider: result.detectedProvider,
           ...modelList
         };
       }
@@ -664,7 +637,7 @@ async function fetchModelsForSource(
     };
   }
 
-  const request = await providerProbeAuthRequest(
+  const request = await applyProviderRequestPlugin(
     withGeminiKey(geminiApiEndpoint(parsed.geminiBaseUrl, "models"), apiKey),
     {
       headers: {
@@ -679,239 +652,122 @@ async function fetchModelsForSource(
   const result = await requestJson(request.url, request.init);
   return {
     baseUrl: parsed.geminiBaseUrl,
-    ...parseModelList(result.payload, "gemini")
-  };
-}
-
-async function probeProtocols(
-  parsed: ParsedProviderUrl,
-  apiKey: string | undefined,
-  models: string[],
-  allowedProtocols: GatewayProviderCapabilityProtocol[] = [],
-  mode: NonNullable<GatewayProviderProbeRequest["mode"]> = "protocols",
-  providerPlugins: unknown[] = []
-): Promise<GatewayProviderProbeProtocolResult[]> {
-  const results: GatewayProviderProbeProtocolResult[] = [];
-
-  for (const protocol of orderedProtocols(parsed, allowedProtocols)) {
-    results.push(
-      mode === "connectivity" && isChatProtocol(protocol)
-        ? await probeProtocolConnectivity(parsed, apiKey, models, protocol, providerPlugins)
-        : await probeProtocolSupport(parsed, apiKey, protocol, providerPlugins)
-    );
-  }
-
-  return results;
-}
-
-async function probeProtocolSupport(
-  parsed: ParsedProviderUrl,
-  apiKey: string | undefined,
-  protocol: GatewayProviderCapabilityProtocol,
-  providerPlugins: unknown[] = []
-): Promise<GatewayProviderProbeProtocolResult> {
-  const endpoints = endpointsForProtocol(parsed, protocol, undefined);
-  const endpoint = endpoints[0]?.endpoint ?? providerBaseUrlForCapability(parsed, protocol);
-  let firstResult: GatewayProviderProbeProtocolResult | undefined;
-
-  for (const candidate of endpoints) {
-    const request = await providerProbeAuthRequest(candidate.endpoint, requestForProtocolSupport(protocol, apiKey), providerPlugins, apiKey, { model: "" });
-    const result = await requestJson(request.url, request.init);
-    const message = readResponseMessage(result);
-    const supported = isProviderProtocolEndpointSupportedForProbe(result.status, message, protocol, parsed.hints);
-    const probeResult = {
-      baseUrl: candidate.baseUrl,
-      ...(result.detectedProvider ? { detectedProvider: result.detectedProvider } : {}),
-      endpoint: candidate.endpoint,
-      message,
-      protocol,
-      status: result.status,
-      supported
-    };
-
-    firstResult ??= probeResult;
-    if (supported) {
-      return probeResult;
-    }
-  }
-
-  return firstResult ?? {
-    endpoint,
-    message: "No endpoint candidates available.",
-    protocol,
-    supported: false
+    detectedProvider: result.detectedProvider,
+    ...parseModelList(result.status && result.status >= 200 && result.status < 300 ? result.payload : undefined, "gemini")
   };
 }
 
 async function probeProtocolConnectivity(
   parsed: ParsedProviderUrl,
-  apiKey: string | undefined,
-  models: string[],
-  protocol: GatewayProviderCapabilityProtocol,
-  providerPlugins: unknown[] = []
+  request: GatewayProviderProbeRequest,
+  model: string,
+  protocol: GatewayProviderProtocol
 ): Promise<GatewayProviderProbeProtocolResult> {
-  const model = pickProbeModel(models, protocol);
-  const endpoints = endpointsForProtocol(parsed, protocol, model);
-  const endpoint = endpoints[0]?.endpoint ?? providerBaseUrlForCapability(parsed, protocol);
-
-  if (!model) {
-    return {
-      endpoint,
-      message: "Model required before protocol verification.",
-      protocol,
-      supported: false
+  let lastResult: GatewayProviderProbeProtocolResult | undefined;
+  for (const { baseUrl, endpoint } of endpointsForProtocol(parsed, protocol, model)) {
+    const send = async (completionTokens = false) => {
+      const init = requestForProtocol(protocol, model, request, completionTokens);
+      const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
+      return requestJson(transformed.url, transformed.init);
     };
-  }
-
-  let firstResult: GatewayProviderProbeProtocolResult | undefined;
-
-  for (const candidate of endpoints) {
-    const request = await providerProbeAuthRequest(
-      candidate.endpoint,
-      requestForProtocol(protocol, model, apiKey),
-      providerPlugins,
-      apiKey,
-      { model }
-    );
-    const result = await requestJson(request.url, request.init);
-    const message = readResponseMessage(result);
-    const supported = isProtocolSupported(result.status, message, protocol);
-    const probeResult = {
-      baseUrl: candidate.baseUrl,
-      ...(result.detectedProvider ? { detectedProvider: result.detectedProvider } : {}),
-      endpoint: candidate.endpoint,
-      message,
-      protocol,
-      status: result.status,
-      supported
-    };
-
-    firstResult ??= probeResult;
-    if (supported) {
-      return probeResult;
+    let result = await send();
+    // Only retry a rejected parameter when the service names its replacement.
+    if (protocol === "openai_chat_completions" && (result.status === 400 || result.status === 422) &&
+        result.text.includes("max_tokens") && result.text.includes("max_completion_tokens")) {
+      result = await send(true);
     }
+    const supported = isSuccessfulInference(result, protocol);
+    lastResult = {
+      baseUrl, endpoint, protocol, supported,
+      ...(result.detectedProvider ? { detectedProvider: result.detectedProvider } : {}),
+      message: !supported && result.status && result.status >= 200 && result.status < 300 && !readPayloadMessage(result.payload)
+        ? "Unexpected inference response." : readResponseMessage(result),
+      status: result.status
+    };
+    // Only try an alternate path for a missing route.
+    if (result.status !== 404 && result.status !== 405) return lastResult;
   }
-
-  return firstResult ?? {
-    endpoint,
-    message: "No endpoint candidates available.",
-    protocol,
-    supported: false
-  };
+  return lastResult ?? { endpoint: parsed.normalizedInputBaseUrl, message: "No endpoint candidates available.", protocol, supported: false };
 }
 
-function requestForProtocol(protocol: GatewayProviderCapabilityProtocol, model: string, apiKey: string | undefined): RequestInit {
-  if (protocol === "openai_responses") {
-    return {
-      body: JSON.stringify({
-        input: "ping",
-        max_output_tokens: probeOutputTokenLimit,
-        model,
-        stream: false
-      }),
-      headers: {
-        "content-type": "application/json",
-        ...openAiHeaders(apiKey)
-      },
-      method: "POST"
-    };
+function isSuccessfulInference(result: FetchJsonResult, protocol: GatewayProviderProtocol): boolean {
+  if (!result.status || result.status < 200 || result.status >= 300) return false;
+  const payload = result.payload;
+  if (!isRecord(payload)) {
+    // OAuth request transforms may force streaming even for a short probe.
+    if (!result.headers?.["content-type"]?.includes("text/event-stream")) return false;
+    const events = result.text.split(/\r?\n/).filter(line => line.startsWith("data:"))
+      .map(line => parseJson(line.slice(5))).filter(isRecord);
+    if (events.some(e => e.error || e.type === "error" || e.type === "response.failed")) return false;
+    return events.some(e => {
+      if (protocol === "openai_responses") return e.type === "response.completed" && isRecord(e.response) && !e.response.error;
+      if (protocol === "anthropic_messages") return e.type === "message_stop";
+      if (protocol === "openai_chat_completions") return Array.isArray(e.choices) && e.choices.some(c => isRecord(c) && isRecord(c.delta));
+      return protocol === "gemini_generate_content" && Array.isArray(e.candidates) && e.candidates.length > 0;
+    });
   }
+  if (payload.error || payload.status === "failed" || payload.status === "cancelled") return false;
+  switch (protocol) {
+    case "openai_chat_completions":
+      return Array.isArray(payload.choices) && payload.choices.some(c => isRecord(c) && isRecord(c.message));
+    case "openai_responses":
+      return Array.isArray(payload.output) && (payload.object === "response" || typeof payload.id === "string");
+    case "anthropic_messages":
+      return payload.type === "message" && Array.isArray(payload.content);
+    case "gemini_generate_content":
+      return Array.isArray(payload.candidates) && payload.candidates.some(isRecord);
+    case "gemini_interactions":
+      return typeof payload.id === "string" && (Array.isArray(payload.outputs) || Array.isArray(payload.steps));
+  }
+}
 
-  if (protocol === "openai_chat_completions") {
-    return {
-      body: JSON.stringify({
-        max_tokens: probeOutputTokenLimit,
+function requestForProtocol(
+  protocol: GatewayProviderProtocol,
+  model: string,
+  request: GatewayProviderProbeRequest,
+  completionTokens: boolean
+): RequestInit {
+  const { apiKey } = request;
+  const body = { ...fields(request.extraBody, model) };
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  // Keep the model, prompt and output limit under the control of the probe.
+  switch (protocol) {
+    case "openai_responses":
+      Object.assign(headers, openAiHeaders(apiKey));
+      Object.assign(body, { input: "ping", max_output_tokens: probeOutputTokenLimit, model, stream: false });
+      break;
+    case "openai_chat_completions":
+    case "anthropic_messages":
+      Object.assign(headers, protocol === "anthropic_messages" ? anthropicHeaders(apiKey) : openAiHeaders(apiKey));
+      delete body.max_tokens;
+      delete body.max_completion_tokens;
+      Object.assign(body, {
+        [completionTokens ? "max_completion_tokens" : "max_tokens"]: probeOutputTokenLimit,
         messages: [{ content: "ping", role: "user" }],
         model,
         stream: false
-      }),
-      headers: {
-        "content-type": "application/json",
-        ...openAiHeaders(apiKey)
-      },
-      method: "POST"
-    };
+      });
+      break;
+    case "gemini_interactions":
+      Object.assign(headers, geminiHeaders(apiKey));
+      Object.assign(body, {
+        generation_config: { max_output_tokens: probeOutputTokenLimit },
+        input: "ping", model, store: false
+      });
+      break;
+    case "gemini_generate_content":
+      Object.assign(headers, geminiHeaders(apiKey));
+      Object.assign(body, {
+        contents: [{ parts: [{ text: "ping" }], role: "user" }],
+        generationConfig: { maxOutputTokens: probeOutputTokenLimit }
+      });
+      break;
   }
-
-  if (protocol === "anthropic_messages") {
-    return {
-      body: JSON.stringify({
-        max_tokens: probeOutputTokenLimit,
-        messages: [{ content: "ping", role: "user" }],
-        model,
-        stream: false
-      }),
-      headers: {
-        "content-type": "application/json",
-        ...anthropicHeaders(apiKey)
-      },
-      method: "POST"
-    };
-  }
-
-  if (protocol === "gemini_interactions") {
-    return {
-      body: JSON.stringify({
-        generation_config: {
-          max_output_tokens: probeOutputTokenLimit
-        },
-        input: "ping",
-        model,
-        store: false
-      }),
-      headers: {
-        "content-type": "application/json",
-        ...geminiHeaders(apiKey)
-      },
-      method: "POST"
-    };
-  }
-
-  return {
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: "ping" }], role: "user" }],
-      generationConfig: {
-        maxOutputTokens: probeOutputTokenLimit
-      }
-    }),
-    headers: {
-      "content-type": "application/json",
-      ...geminiHeaders(apiKey)
-    },
-    method: "POST"
-  };
+  overlay(headers, fields(request.extraHeaders, model));
+  return { method: "POST", headers, body: JSON.stringify(body) };
 }
 
-function requestForProtocolSupport(protocol: GatewayProviderCapabilityProtocol, apiKey: string | undefined): RequestInit {
-  return {
-    body: JSON.stringify(mediaProbeBody(protocol)),
-    headers: {
-      "content-type": "application/json",
-      ...headersForProtocol(protocol, apiKey)
-    },
-    method: "POST"
-  };
-}
-
-function mediaProbeBody(protocol: GatewayProviderCapabilityProtocol): Record<string, unknown> {
-  if (protocol === "openai_image_generations") {
-    return {
-      model: "__ccr_media_protocol_probe__",
-      n: 0,
-      prompt: ""
-    };
-  }
-  if (protocol === "openai_video_generations" || protocol === "xai_video_generations") {
-    return {
-      duration: 0,
-      model: "__ccr_media_protocol_probe__",
-      prompt: ""
-    };
-  }
-  return {};
-}
-
-async function providerProbeAuthRequest(
+export async function applyProviderRequestPlugin(
   url: string,
   init: RequestInit,
   providerPlugins: unknown[],
@@ -1089,7 +945,7 @@ function providerProbeRequestTransformRequest(
   };
 }
 
-function providerProbeTransformedJsonBody(
+export function providerProbeTransformedJsonBody(
   body: BodyInit | null | undefined,
   requestTransform: Record<string, unknown>,
   context: { model: string }
@@ -1175,11 +1031,13 @@ function jsonPathParent(target: Record<string, unknown>, parts: string[]): Recor
 }
 
 function jsonPathParts(path: string): string[] {
-  return path.split(".").map((part) => part.trim()).filter(Boolean);
+  const parts = path.split(".").map((part) => part.trim()).filter(Boolean);
+  return parts.some(key => ["__proto__", "constructor", "prototype"].includes(key)) ? [] : parts;
 }
 
 function mergeJsonObject(target: Record<string, unknown>, source: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(source)) {
+    if (["__proto__", "constructor", "prototype"].includes(key)) continue;
     if (isRecord(value) && isRecord(target[key])) {
       mergeJsonObject(target[key], value);
     } else {
@@ -1203,7 +1061,7 @@ function renderJsonTemplateValues(value: unknown, context: { model: string }): u
   return value;
 }
 
-function renderProviderProbeTemplate(value: string | undefined, context: { model: string }): string | undefined {
+export function renderProviderProbeTemplate(value: string | undefined, context: { model: string }): string | undefined {
   return value
     ?.split("{{ model }}").join(context.model)
     .split("{{ request.body.model }}").join(context.model)
@@ -1463,8 +1321,8 @@ function parseProviderUrl(value: string): ParsedProviderUrl {
 
 function endpointsForProtocol(
   parsed: ParsedProviderUrl,
-  protocol: GatewayProviderCapabilityProtocol,
-  model: string | undefined
+  protocol: GatewayProviderProtocol,
+  model: string
 ): ProtocolEndpoint[] {
   if (protocol === "openai_responses") {
     return parsed.openaiBaseUrlCandidates.map((baseUrl) => ({
@@ -1494,7 +1352,7 @@ function endpointsForProtocol(
   }
 
   if (protocol === "gemini_interactions") {
-    return [
+    return uniqueProtocolEndpoints([
       {
         baseUrl: parsed.geminiBaseUrl,
         endpoint: geminiApiEndpoint(parsed.geminiBaseUrl, "interactions", "v1beta")
@@ -1503,24 +1361,10 @@ function endpointsForProtocol(
         baseUrl: parsed.geminiBaseUrl,
         endpoint: geminiApiEndpoint(parsed.geminiBaseUrl, "interactions", "v1")
       }
-    ];
+    ]);
   }
 
-  if (protocol === "openai_image_generations") {
-    return parsed.openaiBaseUrlCandidates.map((baseUrl) => ({
-      baseUrl,
-      endpoint: `${baseUrl}/images/generations`
-    }));
-  }
-
-  if (protocol === "openai_video_generations" || protocol === "xai_video_generations") {
-    return parsed.openaiBaseUrlCandidates.map((baseUrl) => ({
-      baseUrl,
-      endpoint: `${baseUrl}/videos/generations`
-    }));
-  }
-
-  const encodedModel = encodeURIComponent(stripGeminiModelPrefix(model || "model"));
+  const encodedModel = encodeURIComponent(stripGeminiModelPrefix(model));
   return [
     {
       baseUrl: parsed.geminiBaseUrl,
@@ -1585,16 +1429,6 @@ function apiKeyCredentialValue(apiKey: string | undefined): string | undefined {
     return undefined;
   }
   return trimmed.replace(/^Bearer\s+/i, "");
-}
-
-function headersForProtocol(protocol: GatewayProviderCapabilityProtocol, apiKey: string | undefined): Record<string, string> {
-  if (protocol === "anthropic_messages") {
-    return anthropicHeaders(apiKey);
-  }
-  if (protocol === "gemini_generate_content" || protocol === "gemini_interactions") {
-    return geminiHeaders(apiKey);
-  }
-  return openAiHeaders(apiKey);
 }
 
 function parseModelList(payload: unknown, source: ModelSource): Pick<ModelFetchResult, "modelDisplayNames" | "models"> {
@@ -1672,28 +1506,6 @@ function stripGeminiModelPrefix(value: string): string {
   return value.replace(/^models\//i, "");
 }
 
-function pickProbeModel(models: string[], protocol: GatewayProviderCapabilityProtocol): string | undefined {
-  const candidates = uniqueStrings(models);
-  if (candidates.length === 0) {
-    return undefined;
-  }
-
-  if (protocol === "gemini_generate_content" || protocol === "gemini_interactions") {
-    return candidates.find((model) => model.toLowerCase().includes("gemini")) ?? candidates[0];
-  }
-
-  if (protocol === "anthropic_messages") {
-    return candidates.find((model) => model.toLowerCase().includes("claude")) ?? candidates[0];
-  }
-
-  return (
-    candidates.find((model) => {
-      const normalized = model.toLowerCase();
-      return /gpt|o\d|deepseek|qwen|glm|kimi|llama|mistral|command|sonar|yi-|doubao/.test(normalized);
-    }) ?? candidates[0]
-  );
-}
-
 function orderedProtocols(
   parsed: ParsedProviderUrl,
   allowedProtocols: GatewayProviderCapabilityProtocol[] = []
@@ -1739,89 +1551,6 @@ function isChatProtocol(protocol: GatewayProviderCapabilityProtocol): protocol i
     protocol !== "xai_video_generations";
 }
 
-function isMediaProtocol(protocol: GatewayProviderCapabilityProtocol): boolean {
-  return !isChatProtocol(protocol);
-}
-
-function orderedProtocolFallback(allowedProtocols: GatewayProviderCapabilityProtocol[] = []): GatewayProviderProtocol | undefined {
-  const chatProtocols = allowedProtocols.filter(isChatProtocol);
-  if (chatProtocols.length === 0) {
-    return undefined;
-  }
-  const allowed = new Set(chatProtocols);
-  return protocolOrder.find((protocol): protocol is GatewayProviderProtocol => isChatProtocol(protocol) && allowed.has(protocol))
-    ?? chatProtocols[0];
-}
-
-function protocolIsAllowed(protocol: GatewayProviderProtocol, allowedProtocols: GatewayProviderCapabilityProtocol[]): boolean {
-  return allowedProtocols.length === 0 || allowedProtocols.includes(protocol);
-}
-
-function detectProtocol(
-  parsed: ParsedProviderUrl,
-  protocols: GatewayProviderProbeProtocolResult[],
-  modelSource: ModelSource | undefined,
-  allowedProtocols: GatewayProviderCapabilityProtocol[] = []
-): GatewayProviderProtocol | undefined {
-  const supported = protocols.find((item) => item.supported && isChatProtocol(item.protocol));
-  if (supported) {
-    return supported.protocol as GatewayProviderProtocol;
-  }
-
-  const hinted = parsed.hints.find((protocol): protocol is GatewayProviderProtocol =>
-    isChatProtocol(protocol) && protocolIsAllowed(protocol, allowedProtocols)
-  );
-  if (hinted) {
-    return hinted;
-  }
-
-  if (modelSource === "anthropic" && protocolIsAllowed("anthropic_messages", allowedProtocols)) {
-    return "anthropic_messages";
-  }
-
-  if (modelSource === "gemini") {
-    const geminiProtocols = orderedProtocols(parsed, allowedProtocols).filter((protocol) =>
-      protocol === "gemini_generate_content" || protocol === "gemini_interactions"
-    );
-    return geminiProtocols.find((protocol) => parsed.hints.includes(protocol)) ??
-      geminiProtocols.find((protocol) => protocol === "gemini_generate_content") ??
-      geminiProtocols[0];
-  }
-
-  if (modelSource === "openai") {
-    const openAiProtocols = orderedProtocols(parsed, allowedProtocols).filter((protocol) =>
-      protocol === "openai_responses" || protocol === "openai_chat_completions"
-    );
-    return openAiProtocols.find((protocol) => parsed.hints.includes(protocol)) ??
-      openAiProtocols.find((protocol) => protocol === "openai_chat_completions") ??
-      openAiProtocols[0];
-  }
-
-  return orderedProtocolFallback(allowedProtocols);
-}
-
-function resolveProbeBaseUrl(
-  parsed: ParsedProviderUrl,
-  protocol: GatewayProviderProtocol,
-  protocols: GatewayProviderProbeProtocolResult[],
-  modelProbe: ModelProbeResult
-): string {
-  const supported = protocols.find((item) => item.protocol === protocol && item.supported && item.baseUrl);
-  if (supported?.baseUrl) {
-    return supported.baseUrl;
-  }
-
-  if (
-    (protocol === "openai_responses" || protocol === "openai_chat_completions") &&
-    modelProbe.source === "openai" &&
-    modelProbe.baseUrl
-  ) {
-    return modelProbe.baseUrl;
-  }
-
-  return providerBaseUrlForProtocol(parsed, protocol);
-}
-
 function protocolHints(value: string): GatewayProviderCapabilityProtocol[] {
   const normalized = value.toLowerCase();
   const hints: GatewayProviderCapabilityProtocol[] = [];
@@ -1847,77 +1576,7 @@ function protocolHints(value: string): GatewayProviderCapabilityProtocol[] {
   if (normalized.includes("generativelanguage.googleapis.com")) {
     hints.push("gemini_interactions");
   }
-  if (normalized.includes("images/generations")) {
-    hints.push("openai_image_generations");
-  }
-  if (normalized.includes("videos/generations")) {
-    hints.push("openai_video_generations");
-  }
-
   return hints;
-}
-
-function isProtocolSupported(
-  status: number | undefined,
-  message: string,
-  _protocol?: GatewayProviderCapabilityProtocol
-): boolean {
-  if (status === undefined) {
-    return false;
-  }
-
-  if (status >= 200 && status < 300) {
-    return true;
-  }
-
-  if (status === 429) {
-    return true;
-  }
-
-  if (status === 400 || status === 422) {
-    const normalized = message.toLowerCase();
-    if (/not found|unknown endpoint|unknown route|no route/.test(normalized)) {
-      return false;
-    }
-    return true;
-  }
-
-  return false;
-}
-
-export function isProviderProtocolEndpointSupportedForProbe(
-  status: number | undefined,
-  message: string,
-  protocol: GatewayProviderCapabilityProtocol,
-  hints: GatewayProviderCapabilityProtocol[] = []
-): boolean {
-  if (isProtocolSupported(status, message, protocol)) {
-    return true;
-  }
-
-  if (status === 401 || status === 403) {
-    const normalized = message.toLowerCase();
-    const hintMatches = isMediaProtocol(protocol)
-      ? status === 401 || hints.includes(protocol)
-      : hints.length === 0 || protocolMatchesHints(protocol, hints);
-    return hintMatches &&
-      !/not found|unknown endpoint|unknown route|no route/.test(normalized);
-  }
-
-  return false;
-}
-
-function protocolMatchesHints(protocol: GatewayProviderCapabilityProtocol, hints: GatewayProviderCapabilityProtocol[]): boolean {
-  if (hints.includes(protocol)) {
-    return true;
-  }
-  if (protocol === "openai_chat_completions") {
-    return hints.includes("openai_responses");
-  }
-  if (protocol === "openai_responses") {
-    return hints.includes("openai_chat_completions");
-  }
-  return false;
 }
 
 function readResponseMessage(result: FetchJsonResult): string {
@@ -2139,13 +1798,6 @@ function uniqueStrings(values: string[]): string[] {
 
 function uniqueProtocols(values: GatewayProviderCapabilityProtocol[]): GatewayProviderCapabilityProtocol[] {
   return values.filter((value, index) => values.indexOf(value) === index);
-}
-
-function providerBaseUrlForCapability(
-  parsed: ParsedProviderBaseUrl,
-  protocol: GatewayProviderCapabilityProtocol
-): string {
-  return isChatProtocol(protocol) ? providerBaseUrlForProtocol(parsed, protocol) : parsed.openaiBaseUrl;
 }
 
 function uniqueProtocolEndpoints(values: ProtocolEndpoint[]): ProtocolEndpoint[] {

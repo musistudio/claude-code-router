@@ -8,6 +8,7 @@ import { decodeClaudeAppGatewayRouteId } from "@ccr/core/agents/claude-app/gatew
 import {
   estimateUsageCostUsd,
   estimateUsageCostUsdFromLoadedCatalog,
+  normalizeBillingTiers,
   usagePriceCatalogNeedsRefresh
 } from "@ccr/core/models/pricing-service";
 import { createBetterSqliteDatabase, type BetterSqliteDatabase, type BetterSqliteStatement } from "@ccr/core/storage/sqlite-native";
@@ -418,6 +419,7 @@ const emptyAgentAnalysisTotals: AgentAnalysisTotals = {
   totalTokens: 0
 };
 type AgentAnalysisCacheEntry = {
+  dataVersion: number;
   filterKey: string;
   revision: number;
   snapshot: AgentAnalysisSnapshot;
@@ -1277,7 +1279,11 @@ export class RequestLogStore {
     this.pruneOldRequestLogs(database);
     const now = new Date();
     const filterKey = agentAnalysisCacheKey(filter);
-    if (this.analysisCache?.revision === this.revision && this.analysisCache.filterKey === filterKey) {
+    // The native gateway writes through its own SQLite connection. Worker
+    // revisions only cover changes initiated by this desktop process.
+    const dataVersion = Number(queryRows(database, "PRAGMA data_version")[0]?.data_version ?? 0);
+    if (this.analysisCache?.dataVersion === dataVersion && this.analysisCache.revision === this.revision &&
+      this.analysisCache.filterKey === filterKey) {
       return {
         ...this.analysisCache.snapshot,
         generatedAt: now.toISOString()
@@ -1387,6 +1393,7 @@ export class RequestLogStore {
       totals: buildAgentAnalysisTotals(analysisRequests)
     };
     this.analysisCache = {
+      dataVersion,
       filterKey,
       revision: this.revision,
       snapshot
@@ -6088,6 +6095,8 @@ function parseStoredModelPricing(value: unknown): ProviderModelPricing | undefin
       pricing[field] = candidate;
     }
   }
+  const tiers = normalizeBillingTiers(parsed.tiers);
+  if (tiers) return Object.assign(pricing, { tiers });
   return Object.keys(pricing).length > 0 ? pricing : undefined;
 }
 

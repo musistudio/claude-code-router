@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -58,10 +58,10 @@ test("gateway start observes an exit that occurs while the runtime marker is bei
   const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-gateway-early-exit-test-"));
   const gatewayEntry = path.join(dir, "gateway-entry.cjs");
   const gatewayEntryLoaded = path.join(dir, "gateway-entry-loaded");
-  const previousGatewayEntry = process.env.CCR_GATEWAY_ENTRY;
+  const previousGatewayEntry = process.env.CCR_RESTAI_BIN;
   const previousGatewayEntryLoaded = process.env.CCR_GATEWAY_EARLY_EXIT_SENTINEL;
   const replaceRuntimeState = configRepository.replaceRuntimeState;
-  writeFileSync(
+  writeFixture(
     gatewayEntry,
     [
       'const { writeFileSync } = require("node:fs");',
@@ -74,7 +74,7 @@ test("gateway start observes an exit that occurs while the runtime marker is bei
 
   try {
     await gatewayService.stop();
-    process.env.CCR_GATEWAY_ENTRY = gatewayEntry;
+    process.env.CCR_RESTAI_BIN = gatewayEntry;
     process.env.CCR_GATEWAY_EARLY_EXIT_SENTINEL = gatewayEntryLoaded;
     configRepository.replaceRuntimeState = async function (...args) {
       await waitForFile(gatewayEntryLoaded);
@@ -103,9 +103,9 @@ test("gateway start observes an exit that occurs while the runtime marker is bei
   } finally {
     configRepository.replaceRuntimeState = replaceRuntimeState;
     if (previousGatewayEntry === undefined) {
-      delete process.env.CCR_GATEWAY_ENTRY;
+      delete process.env.CCR_RESTAI_BIN;
     } else {
-      process.env.CCR_GATEWAY_ENTRY = previousGatewayEntry;
+      process.env.CCR_RESTAI_BIN = previousGatewayEntry;
     }
     if (previousGatewayEntryLoaded === undefined) {
       delete process.env.CCR_GATEWAY_EARLY_EXIT_SENTINEL;
@@ -122,14 +122,14 @@ test("gateway start waits for matching runtime health before reporting running",
   const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-gateway-readiness-test-"));
   const gatewayEntry = path.join(dir, "gateway-entry.cjs");
   const readySentinel = path.join(dir, "gateway-ready");
-  const previousGatewayEntry = process.env.CCR_GATEWAY_ENTRY;
+  const previousGatewayEntry = process.env.CCR_RESTAI_BIN;
   const previousReadyDelay = process.env.CCR_GATEWAY_READY_DELAY_MS;
   const previousReadySentinel = process.env.CCR_GATEWAY_READY_SENTINEL;
-  writeFileSync(gatewayEntry, delayedHealthyGatewayEntry(), "utf8");
+  writeFixture(gatewayEntry, delayedHealthyGatewayEntry(), "utf8");
 
   try {
     await gatewayService.stop();
-    process.env.CCR_GATEWAY_ENTRY = gatewayEntry;
+    process.env.CCR_RESTAI_BIN = gatewayEntry;
     process.env.CCR_GATEWAY_READY_DELAY_MS = "250";
     process.env.CCR_GATEWAY_READY_SENTINEL = readySentinel;
 
@@ -143,7 +143,7 @@ test("gateway start waits for matching runtime health before reporting running",
     assert.ok(elapsedMs >= 200, `gateway start returned before delayed health was ready (${elapsedMs}ms)`);
     assert.match(String((await loadPersistedRuntimeState("gateway"))?.runtimeId), /.+/);
   } finally {
-    restoreEnv("CCR_GATEWAY_ENTRY", previousGatewayEntry);
+    restoreEnv("CCR_RESTAI_BIN", previousGatewayEntry);
     restoreEnv("CCR_GATEWAY_READY_DELAY_MS", previousReadyDelay);
     restoreEnv("CCR_GATEWAY_READY_SENTINEL", previousReadySentinel);
     await gatewayService.stop();
@@ -152,18 +152,16 @@ test("gateway start waits for matching runtime health before reporting running",
   }
 });
 
-test("gateway start completes the IPC and health handshake with the bundled runtime", async () => {
-  const previousGatewayEntry = process.env.CCR_GATEWAY_ENTRY;
+test("gateway start verifies the native RestAI runtime identity", async () => {
+  const previousGatewayEntry = process.env.CCR_RESTAI_BIN;
   try {
     await gatewayService.stop();
-    delete process.env.CCR_GATEWAY_ENTRY;
     const config = gatewayTestConfig(await findAvailablePort());
-    // The bundled gateway uses the public port in single-runtime mode.
     config.gateway.port = await findAvailablePort();
     const status = await gatewayService.start(config);
     assert.equal(status.state, "running", status.lastError);
     assert.equal(status.endpoint, `http://127.0.0.1:${config.gateway.port}`);
-    assert.equal(status.coreEndpoint, status.endpoint);
+    assert.notEqual(status.coreEndpoint, status.endpoint);
 
     const marker = await loadPersistedRuntimeState("gateway");
     const healthResponse = await fetch(new URL("/health", status.coreEndpoint));
@@ -173,7 +171,7 @@ test("gateway start completes the IPC and health handshake with the bundled runt
     assert.equal(health.status, "ok");
     assert.equal(health.runtimeId, marker?.runtimeId);
   } finally {
-    restoreEnv("CCR_GATEWAY_ENTRY", previousGatewayEntry);
+    restoreEnv("CCR_RESTAI_BIN", previousGatewayEntry);
     await gatewayService.stop();
     await deletePersistedRuntimeState("gateway");
   }
@@ -184,23 +182,23 @@ test("gateway restart waits for the previous core runtime to stop", async () => 
   const slowGatewayEntry = path.join(dir, "slow-gateway-entry.cjs");
   const replacementGatewayEntry = path.join(dir, "replacement-gateway-entry.cjs");
   const readySentinel = path.join(dir, "replacement-ready");
-  const previousGatewayEntry = process.env.CCR_GATEWAY_ENTRY;
+  const previousGatewayEntry = process.env.CCR_RESTAI_BIN;
   const previousTermDelay = process.env.CCR_GATEWAY_TERM_DELAY_MS;
   const previousReadyDelay = process.env.CCR_GATEWAY_READY_DELAY_MS;
   const previousReadySentinel = process.env.CCR_GATEWAY_READY_SENTINEL;
-  writeFileSync(slowGatewayEntry, slowTerminatingGatewayEntry(), "utf8");
-  writeFileSync(replacementGatewayEntry, delayedHealthyGatewayEntry(), "utf8");
+  writeFixture(slowGatewayEntry, slowTerminatingGatewayEntry(), "utf8");
+  writeFixture(replacementGatewayEntry, delayedHealthyGatewayEntry(), "utf8");
 
   try {
     await gatewayService.stop();
-    process.env.CCR_GATEWAY_ENTRY = slowGatewayEntry;
+    process.env.CCR_RESTAI_BIN = slowGatewayEntry;
     process.env.CCR_GATEWAY_TERM_DELAY_MS = "300";
 
     const config = gatewayTestConfig(await findAvailablePort());
     const firstStatus = await gatewayService.start(config);
     assert.equal(firstStatus.state, "running", firstStatus.lastError);
 
-    process.env.CCR_GATEWAY_ENTRY = replacementGatewayEntry;
+    process.env.CCR_RESTAI_BIN = replacementGatewayEntry;
     process.env.CCR_GATEWAY_READY_DELAY_MS = "0";
     process.env.CCR_GATEWAY_READY_SENTINEL = readySentinel;
     const startedAt = Date.now();
@@ -211,7 +209,7 @@ test("gateway restart waits for the previous core runtime to stop", async () => 
     assert.equal(existsSync(readySentinel), true);
     assert.ok(elapsedMs >= 200, `gateway restart returned before the old runtime stopped (${elapsedMs}ms)`);
   } finally {
-    restoreEnv("CCR_GATEWAY_ENTRY", previousGatewayEntry);
+    restoreEnv("CCR_RESTAI_BIN", previousGatewayEntry);
     restoreEnv("CCR_GATEWAY_TERM_DELAY_MS", previousTermDelay);
     restoreEnv("CCR_GATEWAY_READY_DELAY_MS", previousReadyDelay);
     restoreEnv("CCR_GATEWAY_READY_SENTINEL", previousReadySentinel);
@@ -224,12 +222,12 @@ test("gateway restart waits for the previous core runtime to stop", async () => 
 test("gateway start rejects healthy endpoints owned by a different runtime", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-gateway-runtime-identity-test-"));
   const gatewayEntry = path.join(dir, "gateway-entry.cjs");
-  const previousGatewayEntry = process.env.CCR_GATEWAY_ENTRY;
-  writeFileSync(gatewayEntry, foreignRuntimeGatewayEntry(), "utf8");
+  const previousGatewayEntry = process.env.CCR_RESTAI_BIN;
+  writeFixture(gatewayEntry, foreignRuntimeGatewayEntry(), "utf8");
 
   try {
     await gatewayService.stop();
-    process.env.CCR_GATEWAY_ENTRY = gatewayEntry;
+    process.env.CCR_RESTAI_BIN = gatewayEntry;
 
     const status = await gatewayService.start(gatewayTestConfig(await findAvailablePort()));
 
@@ -237,7 +235,7 @@ test("gateway start rejects healthy endpoints owned by a different runtime", asy
     assert.match(status.lastError ?? "", /owned by a different runtime/);
     assert.equal(await loadPersistedRuntimeState("gateway"), undefined);
   } finally {
-    restoreEnv("CCR_GATEWAY_ENTRY", previousGatewayEntry);
+    restoreEnv("CCR_RESTAI_BIN", previousGatewayEntry);
     await gatewayService.stop();
     await deletePersistedRuntimeState("gateway");
     rmSync(dir, { force: true, recursive: true });
@@ -370,4 +368,18 @@ async function waitForFile(file, timeoutMs = 5000) {
     await delay(10);
   }
   assert.fail(`Timed out waiting for gateway entry sentinel: ${file}`);
+}
+
+// A short-lived native host stand-in to exercise lifecycle races.
+function writeFixture(file, code) {
+  writeFileSync(file, [
+    "#!/usr/bin/env node",
+    "require('node:readline').createInterface({input: process.stdin}).once('line', line => {",
+    "const {listen, runtime_id} = JSON.parse(line);",
+    "process.env.CCR_GATEWAY_RUNTIME_ID = runtime_id;",
+    "process.env.HOST = '127.0.0.1'; process.env.PORT = listen.split(':').pop();",
+    code,
+    "});"
+  ].join("\n"));
+  chmodSync(file, 0o755);
 }

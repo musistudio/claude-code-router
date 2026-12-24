@@ -45,10 +45,10 @@ export async function fetchWithSystemProxy(input: RequestInfo | URL, init?: Requ
   } as FetchInitWithDispatcher);
 }
 
-export function readEnvProxyUrl(): string | undefined {
-  const envProxy = process.env.HTTPS_PROXY || process.env.https_proxy ||
-    process.env.HTTP_PROXY || process.env.http_proxy;
-  return envProxy ? envProxy.trim() : undefined;
+export function readEnvProxyUrl(protocol: "http" | "https" = "https"): string | undefined {
+  const http = process.env.HTTP_PROXY?.trim() || process.env.http_proxy?.trim();
+  const https = process.env.HTTPS_PROXY?.trim() || process.env.https_proxy?.trim();
+  return protocol === "http" ? http || https : https || http;
 }
 
 export async function getSystemProxyUrlForProtocol(protocol: "http" | "https" = "https", config?: AppConfig): Promise<string | undefined> {
@@ -66,7 +66,7 @@ export async function getSystemProxyUrlForProtocol(protocol: "http" | "https" = 
   const server = proxyServerForRequest(cache.upstreamProxy, protocol);
   if (server) return formatProxyUrl(server);
 
-  return readEnvProxyUrl();
+  return readEnvProxyUrl(protocol);
 }
 
 async function configuredProxyUrlForRequest(url: URL): Promise<string | undefined> {
@@ -85,7 +85,7 @@ async function configuredProxyUrlForRequest(url: URL): Promise<string | undefine
   const server = proxyServerForRequest(cache.upstreamProxy, protocol);
   if (server) return formatProxyUrl(server);
 
-  return readEnvProxyUrl();
+  return readEnvProxyUrl(protocol);
 }
 
 async function readSystemProxy(config?: AppConfig): Promise<SystemProxyCache> {

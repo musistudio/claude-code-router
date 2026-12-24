@@ -1,3 +1,4 @@
+import { installRestai } from "./restai.mjs";
 import electron from "electron";
 import esbuild from "esbuild";
 import { createHash } from "node:crypto";
@@ -406,6 +407,7 @@ if (enabled.electron) {
   copyBundledClaudeRuntimePlugins();
 }
 if (enabled.cli || enabled.electron) {
+  installRestai();
   copyModelCatalog();
 }
 copyBrowserRendererHtml();

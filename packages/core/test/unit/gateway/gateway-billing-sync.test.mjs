@@ -3,7 +3,6 @@ import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
 import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
 import { rawTraceSyncHeader, rawTraceSyncPath } from "@ccr/core/gateway/internal/shared.ts";
-import { publicGatewayAuthTokens } from "@ccr/core/gateway/core-runtime/supervisor.ts";
 
 test("core gateway disables the full-trace billing webhook without disabling raw-trace observability", async () => {
   const config = createDefaultAppConfig();
@@ -61,7 +60,6 @@ test("core gateway public mode listens on the public gateway endpoint and accept
   assert.equal(compiled.port, 4567);
   assert.equal(compiled.auth.staticApiKeys.keyHeader, "authorization");
   assert.deepEqual(compiled.auth.staticApiKeys.keys, ["core-auth-token", "client-key"]);
-  assert.deepEqual(publicGatewayAuthTokens(config, "core-auth-token"), ["core-auth-token", "client-key"]);
   assert.equal(compiled.rawTrace.enabled, true);
   assert.equal(compiled.rawTrace.mode, "body_redacted");
 });

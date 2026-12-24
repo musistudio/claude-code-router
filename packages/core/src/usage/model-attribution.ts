@@ -69,7 +69,7 @@ export function isKnownProviderSelector(
   return Boolean(parsed && modelRegistryForConfig(config).findProvider(parsed.provider));
 }
 
-function findVirtualModelMatch(profiles: VirtualModelProfileConfig[], selector: string): VirtualModelMatch | undefined {
+export function findVirtualModelMatch(profiles: VirtualModelProfileConfig[], selector: string): VirtualModelMatch | undefined {
   const parsed = parseProviderModelSelector(selector);
   const model = parsed?.model ?? selector;
 
@@ -118,7 +118,7 @@ function longestVirtualModelMatch(
   return matches.sort((left, right) => right.token.length - left.token.length)[0];
 }
 
-function resolveVirtualTargetSelector(selector: string, match: VirtualModelMatch): string | undefined {
+export function resolveVirtualTargetSelector(selector: string, match: VirtualModelMatch): string | undefined {
   const fixedModel = normalizeRouteSelector(match.profile.baseModel?.fixedModel);
   if (match.profile.baseModel?.mode === "fixed" || fixedModel) {
     return fixedModel;

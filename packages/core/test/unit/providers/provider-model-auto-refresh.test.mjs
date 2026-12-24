@@ -473,3 +473,22 @@ test("auto model refresh enabled check ignores disabled providers", () => {
     Providers: [{ autoFetchModels: true, enabled: false, models: [], name: "Disabled" }]
   }), false);
 });
+
+test("refresh records new models without enabling unverified routes for model-specific protocols", async () => {
+  const config = testConfig();
+  config.Providers[0].capabilities = [{
+    baseUrl: config.Providers[0].api_base_url,
+    type: "openai_chat_completions",
+    models: ["alpha"]
+  }];
+  const result = await refreshAutoFetchProviderModels(config, {
+    probeProvider: async request => {
+      assert.equal(request.mode, "models");
+      return { models: ["alpha", "beta"], normalizedBaseUrl: request.baseUrl, protocols: [] };
+    }
+  });
+  assert.deepEqual(result.config.Providers[0].models, ["alpha"]);
+  assert.deepEqual(result.config.Providers[0].autoFetchKnownModels, ["alpha", "beta"]);
+  assert.deepEqual(result.providers[0].addedModels, []);
+  assert.equal(result.profileAllowlistsUpdated, 0);
+});

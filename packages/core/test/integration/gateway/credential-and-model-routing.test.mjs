@@ -1,17 +1,10 @@
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
 import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
 
-const gatewayEntry = process.env.CCR_TEST_GATEWAY_ENTRY ?? path.resolve("node_modules/@the-next-ai/ai-gateway/dist/index.js");
 async function listen(server) {
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   return `http://127.0.0.1:${server.address().port}`;
@@ -29,9 +22,8 @@ function successResponse(body) {
 
 // Exercise both the public CCR proxy and its core plugin, not just gateway headers.
 async function run(providerFactory, probes, options = {}) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-credential-routing-"));
   const calls = [];
-  let gateway, host, failure;
+  let failure;
   const upstream = createServer(async (req, res) => {
     let text = "";
     for await (const chunk of req) text += chunk;
@@ -92,40 +84,13 @@ async function run(providerFactory, probes, options = {}) {
     config.observability = { ...config.observability, requestLogs: false, agentAnalysis: false };
     config.profile.enabled = false;
     config.profile.profiles = [];
-    const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "auth");
-    const router = compiled.plugins.find(plugin => plugin.key === "ccr-router");
-    router.modulePath = path.resolve(".test-dist/core/runtime/router-plugin.js");
-    const reserve = createServer();
-    const gatewayUrl = await listen(reserve);
-    const port = reserve.address().port;
-    await close(reserve);
-    const file = path.join(root, "gateway.json");
-    writeFileSync(file, JSON.stringify({ host: "127.0.0.1", port, upstreamTimeoutMs: 2000,
-      auth: { enabled: false }, rawTrace: { enabled: false }, billing: { enabled: false },
-      logging: { level: "error", accessLog: false }, providers: compiled.providers, plugins: [router], virtualModelProfiles: compiled.virtualModelProfiles }));
-    gateway = spawn(process.execPath, [gatewayEntry], { cwd: root,
-      env: { ...process.env, GATEWAY_CONFIG_PATH: file }, stdio: ["ignore", "pipe", "pipe"] });
-    let log = "";
-    gateway.stdout.on("data", chunk => { log += chunk; });
-    gateway.stderr.on("data", chunk => { log += chunk; });
-    let healthy = false;
-    for (let i = 0; i < 150; i += 1) {
-      if (gateway.exitCode !== null) throw new Error(log);
-      try { if ((await fetch(`${gatewayUrl}/health`)).ok) { healthy = true; break; } } catch {}
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    assert.ok(healthy, log);
-    const plugin = new ClaudeCodeRouterPlugin(config);
-    const pipeline = new GatewayRequestPipeline({ getConfig: () => config, getPlugin: () => plugin,
-      getCoreAuthToken: () => "auth", getBrowserWebSearchMcpIntegration: () => undefined,
-      getStatus: () => ({ coreEndpoint: gatewayUrl, endpoint: "http://127.0.0.1" }) });
-    host = createServer((req, res) => void pipeline.proxyRequest(req, res, req.url).catch(error => { res.writeHead(500); res.end(String(error)); }));
-    const publicUrl = await listen(host);
+    config.API_TIMEOUT_MS = 2000;
+    const publicUrl = await startRestai(config.Providers, config);
     for (const probe of probes) {
       failure = probe.failure;
       const start = calls.length;
-      const response = await fetch((probe.coreOnly ? gatewayUrl : publicUrl) + probe.path, { method: "POST",
-        headers: { "content-type": "application/json", "user-agent": "routing-regression", ...(probe.coreOnly ? { [coreGatewayAuthHeader]: "auth" } : {}), ...probe.headers }, body: JSON.stringify(probe.body) });
+      const response = await fetch(publicUrl + probe.path, { method: "POST",
+        headers: { authorization: "Bearer test-ccr", "content-type": "application/json", "user-agent": "routing-regression", ...(probe.coreOnly ? { [coreGatewayAuthHeader]: "auth" } : {}), ...probe.headers }, body: JSON.stringify(probe.body) });
       let responseText;
       try { responseText = await response.text(); } catch (error) { if (failure !== "partial") throw error; responseText = String(error); }
       const attempts = calls.slice(start);
@@ -145,7 +110,7 @@ async function run(providerFactory, probes, options = {}) {
         assert.ok(attempts.some(attempt => attempt.key === "good"));
       } else if (failure === "partial") {
         assert.equal(response.status, 200);
-        assert.match(responseText, /upstream_stream_error|Upstream stream failed/, `${probe.name} ${probe.coreOnly ? "core" : "wrapper"}: ${responseText}`);
+        assert.match(responseText, /upstream_stream_error|Upstream stream failed/i, `${probe.name} ${probe.coreOnly ? "core" : "wrapper"}: ${responseText}`);
         assert.ok(attempts.every(attempt => attempt.key === "bad"), `never retry after stream delivery: ${JSON.stringify({ attempts, responseText })}`);
       } else {
         assert.equal(response.status, 200, `${probe.name}: ${responseText}`);
@@ -157,16 +122,8 @@ async function run(providerFactory, probes, options = {}) {
       assert.ok(attempts.length <= 8, "credential retries must terminate");
     }
   } finally {
-    await close(host);
-    if (gateway && gateway.exitCode === null) {
-      gateway.kill();
-      await new Promise(resolve => {
-        const timer = setTimeout(() => { gateway.kill("SIGKILL"); resolve(); }, 2000);
-        gateway.once("exit", () => { clearTimeout(timer); resolve(); });
-      });
-    }
+    await stopRestai();
     await close(upstream);
-    rmSync(root, { recursive: true, force: true });
   }
 }
 const credentials = [{ id: "first", apiKey: "bad", priority: 1 }, { id: "second", apiKey: "good", priority: 2 }];
@@ -236,7 +193,7 @@ test("#1932 native safeguards, beta headers, verdicts and tool IDs survive JSON 
   await run(url => [{ id: "safe", name: "Safe", type: "anthropic_messages", api_base_url: `${url}/native`, api_key: "test", models: ["guard-model"] }], probes);
 });
 
-test("#1932 native virtual models retain safeguards and their verdicts", { skip: !process.env.CCR_TEST_GATEWAY_ENTRY, timeout: 30000 }, async () => {
+test("#1932 native virtual models retain safeguards and their verdicts", { timeout: 30000 }, async () => {
   for (const streamMode of ["buffered", "optimistic"]) {
     const probes = [false, true].flatMap(coreOnly => [false, true].map(stream => {
       const p = { ...probe("Fusion/guarded", undefined, "/v1/messages", stream), coreOnly, expectedUpstreamModel: "guard-model" };
@@ -270,7 +227,7 @@ test("#1932 native virtual models retain safeguards and their verdicts", { skip:
 });
 
 
-test("#1917 core-only and wrapper relays send terminal errors for native and converted protocols", { skip: !process.env.CCR_TEST_GATEWAY_ENTRY, timeout: 30000 }, async () => {
+test("#1917 core-only and wrapper relays send terminal errors for native and converted protocols", { timeout: 30000 }, async () => {
   for (const scenario of [
     { type: "anthropic_messages", base: "/native", path: "/v1/messages", marker: /event: error/ },
     { type: "openai_chat_completions", base: "/v1", path: "/v1/chat/completions", marker: /"upstream_stream_error"/ },
@@ -285,7 +242,7 @@ test("#1917 core-only and wrapper relays send terminal errors for native and con
   }
 });
 
-test("#1917 virtual-model streams preserve a terminal upstream error", { skip: !process.env.CCR_TEST_GATEWAY_ENTRY, timeout: 15000 }, async () => {
+test("#1917 virtual-model streams preserve a terminal upstream error", { timeout: 15000 }, async () => {
   const p = { ...probe("Fusion/virtual-cut", "partial", "/v1/messages", true), expectedUpstreamModel: "pool-model",
     assertResponse: text => assert.match(text, /event: error/) };
   await run(url => [{ id: "virtual-provider", name: "virtual-provider", type: "anthropic_messages", api_base_url: url + "/native", models: ["pool-model"], credentials }], [p],

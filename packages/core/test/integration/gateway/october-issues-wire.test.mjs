@@ -1,30 +1,23 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
 import { closeRequestLogRuntime, flushRequestLogRuntime, requestLogRuntime } from "@ccr/core/observability/request-log-store.ts";
 
 import { gatewayService } from "@ccr/core/gateway/application/gateway-service.ts";
 import { pluginService } from "@ccr/core/plugins/service.ts";
 
-const entry = process.env.CCR_TEST_GATEWAY_ENTRY;
-const skip = !entry && "set CCR_TEST_GATEWAY_ENTRY to the gateway production entry";
 
-test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and request logs", { skip, timeout: 30000 }, async () => {
+test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and request logs", { timeout: 30000 }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "ccr-october-fallback-"));
-  requestLogRuntime.options.workerFile = path.resolve(__dirname, "../../../runtime/request-log-worker.js");
+  requestLogRuntime.options.workerFile = path.resolve(process.cwd(), ".test-dist/core/runtime/request-log-worker.js");
   const calls = [];
   const tokenCounts = [];
   const originalTransforms = pluginService.gatewayRequestTransforms;
-  pluginService.gatewayRequestTransforms = [{ pluginId: "customer", id: "token-probe",
-    transform: input => { tokenCounts.push(input.tokenCount); return undefined; } }];
   const upstream = createServer(async (req, res) => {
     const body = await readJson(req);
     calls.push({ path: req.url, model: body.model });
@@ -55,21 +48,13 @@ test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and reque
     config.Router.builtInRules = { "claude-code": { enabled: false }, codex: { enabled: false } };
     config.Router.fallback = { mode: "model-chain", models: ["Backup/backup"], retryCount: 0 };
     config.observability = { ...config.observability, requestLogs: true, requestLogBodyCapture: "all", requestLogSuccessSampleRate: 1 };
-    const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "auth");
-    const router = compiled.plugins.find(plugin => plugin.key === "ccr-router");
-    router.modulePath = path.resolve(__dirname, "../../../runtime/router-plugin.js");
-    gateway = await startGateway(root, { providers: compiled.providers, plugins: [router] });
-    const plugin = new ClaudeCodeRouterPlugin(config);
-    const pipeline = new GatewayRequestPipeline({
-      getConfig: () => config, getPlugin: () => plugin, getCoreAuthToken: () => "auth",
-      getBrowserWebSearchMcpIntegration: () => undefined,
-      getStatus: () => ({ coreEndpoint: gateway.url, endpoint: "http://127.0.0.1" }),
-    });
-    host = createServer((req, res) => void pipeline.proxyRequest(req, res, req.url).catch(error => { res.writeHead(500); res.end(String(error)); }));
-    const hostUrl = await listen(host);
+    const hostUrl = await startRestai(config.Providers, config);
+    gateway = true;
+    pluginService.gatewayRequestTransforms = [{ pluginId: "customer", id: "token-probe",
+    transform: input => { tokenCounts.push(input.tokenCount); return undefined; } }];
     for (const route of ["/v1/chat/completions", "/v1/responses"]) for (const stream of [false, true]) {
       const before = calls.length;
-      const response = await fetch(hostUrl + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "Primary/primary", stream, messages: [{ role: "user", content: "hi" }], input: "hi" }) });
+      const response = await fetch(hostUrl + route, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "Primary/primary", stream, messages: [{ role: "user", content: "hi" }], input: "hi" }) });
       const text = await response.text();
       assert.equal(response.status, 200, text);
       assert.match(text, /"model":"backup"/);
@@ -85,14 +70,14 @@ test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and reque
   } finally {
     pluginService.gatewayRequestTransforms = originalTransforms;
     await close(host);
-    if (gateway) await stopGateway(gateway);
+    if (gateway) await stopRestai();
     await close(upstream);
     await closeRequestLogRuntime();
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#1852 built gateway preserves native virtual-model content and usage with billing on/off", { skip, timeout: 30000 }, async () => {
+test("#1852 built gateway preserves native virtual-model content and usage with billing on/off", { timeout: 30000 }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "ccr-october-native-stream-"));
   const upstream = createServer(async (req, res) => {
     const body = await readJson(req);
@@ -122,27 +107,28 @@ test("#1852 built gateway preserves native virtual-model content and usage with 
   try {
     const upstreamUrl = await listen(upstream);
     for (const billing of [false, true]) {
-      gateway = await startGateway(root, { providers: [{ name: "native", type: "anthropic_messages", baseUrl: upstreamUrl, apiKey: "test", models: ["native"] }], billing: { enabled: billing }, virtualModelProfiles: [{ id: "alias", key: "alias", displayName: "Alias", enabled: true, match: { exactAliases: ["alias"], prefixes: [], suffixes: [] }, baseModel: { mode: "fixed", fixedModel: "native/native" }, tools: [], execution: { mode: "tool_loop", maxTurns: 2, maxToolCalls: 2, clientToolsPolicy: "allow", streamMode: "buffered" }, materialization: { enabled: true, includeInGatewayModels: true } }] });
+      const settings = { providers: [{ name: "native", type: "anthropic_messages", baseUrl: upstreamUrl, apiKey: "test", models: ["native"] }], billing: { enabled: billing }, virtualModelProfiles: [{ id: "alias", key: "alias", displayName: "Alias", enabled: true, match: { exactAliases: ["alias"], prefixes: [], suffixes: [] }, baseModel: { mode: "fixed", fixedModel: "native/native" }, tools: [], execution: { mode: "tool_loop", maxTurns: 2, maxToolCalls: 2, clientToolsPolicy: "allow", streamMode: "buffered" }, materialization: { enabled: true, includeInGatewayModels: true } }] };
+      const config = createDefaultAppConfig();
+      config.virtualModelProfiles = settings.virtualModelProfiles;
+      gateway = { url: await startRestai(settings.providers.map(p => ({ ...p, api_key: p.apiKey, billing: settings.billing })), config) };
       for (const stream of [false, true]) {
-        const response = await fetch(gateway.url + "/v1/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "alias", max_tokens: 32, stream, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(gateway.url + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "alias", max_tokens: 32, stream, messages: [{ role: "user", content: "hi" }] }) });
         const text = await response.text();
         assert.equal(response.status, 200, text);
         assert.match(text, /native answer 你好 🌏/);
         assert.match(text, /"output_tokens":7/);
         if (stream) { assert.match(text, /native reasoning/); assert.match(text, /native signature/); }
       }
-      await stopGateway(gateway); gateway = undefined;
+      await stopRestai(); gateway = undefined;
     }
   } finally {
-    if (gateway) await stopGateway(gateway);
+    if (gateway) await stopRestai();
     await close(upstream);
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("#1867 a killed managed core restarts and restores the real service health", { skip, timeout: 30000 }, async () => {
-  const originalEntry = process.env.CCR_GATEWAY_ENTRY;
-  process.env.CCR_GATEWAY_ENTRY = entry;
+test("#1867 a killed managed core restarts and restores the real service health", { timeout: 30000 }, async () => {
   const service = new gatewayService.constructor();
   const upstream = createServer((req, res) => { req.resume(); res.end("{}"); });
   try {
@@ -174,16 +160,14 @@ test("#1867 a killed managed core restarts and restores the real service health"
     assert.notEqual(service.coreAuthToken, auth);
     const health = await fetch(`http://127.0.0.1:${publicPort}/health`);
     assert.equal(health.status, 200);
-    assert.equal((await health.json()).status, "running");
+    assert.equal((await health.json()).engine, "restai");
   } finally {
     await service.stop();
     await close(upstream);
-    if (originalEntry === undefined) delete process.env.CCR_GATEWAY_ENTRY;
-    else process.env.CCR_GATEWAY_ENTRY = originalEntry;
   }
 });
 
-test("Codex native image requests use the selected provider and model through both gateway modes", { skip, timeout: 30000 }, async () => {
+test("Codex native image requests use the selected provider and model through RestAI", { timeout: 30000 }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "ccr-codex-image-model-"));
   const calls = [];
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLmoAAAAASUVORK5CYII=";
@@ -219,27 +203,9 @@ test("Codex native image requests use the selected provider and model through bo
     };
     config.profile.profiles = [profile, { ...profile, id: "stale", name: "Stale", codexNativeImageModel: "Image provider/removed" }];
 
-    for (const publicGatewayMode of [true, false]) {
-      const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "auth", undefined, undefined, { publicGatewayMode });
-      const router = compiled.plugins.find(plugin => plugin.key === "ccr-router");
-      router.modulePath = path.resolve(__dirname, "../../../runtime/router-plugin.js");
-      const gateway = await startGateway(root, { providers: compiled.providers, plugins: [router] });
-      let host;
+    {
+      const endpoint = await startRestai(config.Providers, config);
       try {
-        let endpoint = gateway.url;
-        if (!publicGatewayMode) {
-          const plugin = new ClaudeCodeRouterPlugin(config);
-          const pipeline = new GatewayRequestPipeline({
-            getConfig: () => config, getPlugin: () => plugin, getCoreAuthToken: () => "auth",
-            getBrowserWebSearchMcpIntegration: () => undefined,
-            getStatus: () => ({ coreEndpoint: gateway.url, endpoint: "http://127.0.0.1" })
-          });
-          host = createServer((req, res) => {
-            const apiKey = config.APIKEYS.find(item => req.headers.authorization === `Bearer ${item.key}`);
-            void pipeline.proxyRequest(req, res, req.url, apiKey).catch(error => { res.writeHead(500).end(String(error)); });
-          });
-          endpoint = await listen(host);
-        }
         const post = (route, body, headers) => fetch(endpoint + route, {
           method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body)
         });
@@ -270,7 +236,7 @@ test("Codex native image requests use the selected provider and model through bo
         assert.deepEqual(calls.at(-1), { path: "/default/v1/images/generations", body: base });
 
         const forged = await post("/v1/images/generations", base, {
-          "x-codex-image-turn-id": "turn-1", "x-auth-api-key-id": profileKey.id
+          authorization: "Bearer test-ccr", "x-codex-image-turn-id": "turn-1", "x-auth-api-key-id": profileKey.id
         });
         assert.equal(forged.status, 200, await forged.clone().text());
         assert.deepEqual(calls.at(-1), { path: "/default/v1/images/generations", body: base });
@@ -281,8 +247,7 @@ test("Codex native image requests use the selected provider and model through bo
         assert.match(await stale.text(), /Codex image model .* is unavailable/);
         assert.equal(calls.length, beforeStale);
       } finally {
-        await close(host);
-        await stopGateway(gateway);
+        await stopRestai();
       }
     }
   } finally {
@@ -295,13 +260,3 @@ async function readJson(request) { let text = ""; for await (const chunk of requ
 async function listen(server) { await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); }); return `http://127.0.0.1:${server.address().port}`; }
 async function close(server) { if (server?.listening) await new Promise(resolve => server.close(resolve)); }
 async function until(predicate, timeout = 10000) { const deadline = Date.now() + timeout; do { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } while (Date.now() < deadline); assert.fail("Timed out waiting for gateway/logs."); }
-async function startGateway(root, config) {
-  const reserve = createServer(); const url = await listen(reserve); const port = reserve.address().port; await close(reserve);
-  const file = path.join(root, "gateway.json");
-  writeFileSync(file, JSON.stringify({ host: "127.0.0.1", port, auth: { enabled: false }, rawTrace: { enabled: false }, billing: { enabled: false }, logging: { level: "error", accessLog: false }, ...config }));
-  const child = spawn(process.execPath, [entry], { env: { ...process.env, GATEWAY_CONFIG_PATH: file }, stdio: ["ignore", "pipe", "pipe"] });
-  let output = ""; child.stdout.on("data", chunk => output += chunk); child.stderr.on("data", chunk => output += chunk);
-  try { await until(async () => { if (child.exitCode !== null) throw new Error(output); try { return (await fetch(url + "/health")).ok; } catch { return false; } }); return { child, url }; }
-  catch (error) { child.kill(); throw new Error(`${error}\n${output}`); }
-}
-async function stopGateway({ child }) { if (child.exitCode !== null) return; child.kill(); await new Promise(resolve => { const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 2000); child.once("exit", () => { clearTimeout(timer); resolve(); }); }); }

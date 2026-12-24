@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@the-next-ai/ai-gateway':
-        specifier: ^1.0.21
-        version: 1.0.21
       '@the-next-ai/bot-gateway-sdk':
         specifier: ^0.1.0
         version: 0.1.0
@@ -32,6 +29,9 @@ importers:
       undici:
         specifier: ^7.29.0
         version: 7.29.0
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
     devDependencies:
       '@dnd-kit/core':
         specifier: ^6.3.1
@@ -63,6 +63,9 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.5
         version: 18.3.7(@types/react@18.3.31)
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       baseui:
         specifier: ^16.1.1
         version: 16.1.1(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styletron-react@6.1.1(react@18.3.1))
@@ -682,11 +685,6 @@ packages:
     resolution: {integrity: sha512-krXjAikiaFSPaK/FkAQT5UTx3VormQaiZ5hBFlJZ9UFQGB/rwg1MZIhHAG9smMQRTdyJxP6Qt5MwMtdyU5FWrA==}
     engines: {node: '>= 20'}
 
-  '@the-next-ai/ai-gateway@1.0.21':
-    resolution: {integrity: sha512-iZkW2V1qhEF/cMX8MXnGjOIsSSScsE9WaEfEVZZxsn7lLNykTBJ3VZnN6+iDFBU+P0nK+NO6hSS7I83rBSMnJw==}
-    engines: {node: '>=20'}
-    hasBin: true
-
   '@the-next-ai/bot-gateway-sdk@0.1.0':
     resolution: {integrity: sha512-AedLi7oqf3ChqPllvy3h+h6plGZf/Rxbpp5TdmfAKeXjJ7ezaWVxRtsOA6EFAVXYLTtYQ+Sy0fZThW5FucKYKQ==}
     engines: {node: '>=22.0.0'}
@@ -771,6 +769,9 @@ packages:
 
   '@types/use-sync-external-store@0.0.6':
     resolution: {integrity: sha512-zFDAD+tlpf2r4asuHEj0XH6pY6i0g5NeAHPn+15wk3BV6JA69eERFXC1gyGThDkVa1zCyKr5jox1+2LbV/AMLg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@xmldom/xmldom@0.8.15':
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
@@ -3423,22 +3424,6 @@ snapshots:
       '@tailwindcss/oxide-win32-arm64-msvc': 4.3.3
       '@tailwindcss/oxide-win32-x64-msvc': 4.3.3
 
-  '@the-next-ai/ai-gateway@1.0.21':
-    dependencies:
-      diff: 8.0.4
-      fastify: 5.12.1
-      glob: 13.0.6
-      openai: 6.49.0(ws@8.21.3)
-      undici: 6.28.0
-      ws: 8.21.3
-    transitivePeerDependencies:
-      - '@aws-sdk/credential-provider-node'
-      - '@smithy/hash-node'
-      - '@smithy/signature-v4'
-      - bufferutil
-      - utf-8-validate
-      - zod
-
   '@the-next-ai/bot-gateway-sdk@0.1.0': {}
 
   '@tootallnate/quickjs-emscripten@0.23.0': {}
@@ -3524,6 +3509,10 @@ snapshots:
       '@types/node': 22.20.1
 
   '@types/use-sync-external-store@0.0.6': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 22.20.1
 
   '@xmldom/xmldom@0.8.15': {}
 

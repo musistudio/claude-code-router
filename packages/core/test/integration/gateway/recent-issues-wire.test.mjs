@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-// This suite deliberately crosses the real gateway / HTTP / spool / SQLite
-// boundaries. Point CCR_TEST_GATEWAY_ENTRY at an unpatched build to reproduce
-// #1806 and #1808, and at the patched build to verify the fixes.
-const gatewayEntry = process.env.CCR_TEST_GATEWAY_ENTRY;
-
 test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usage SQLite", {
-  skip: !gatewayEntry && "set CCR_TEST_GATEWAY_ENTRY to the gateway production entry",
   timeout: 60000
 }, async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "ccr-wire-issues-"));
@@ -21,9 +14,10 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
   process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(root, "data");
   process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(root, "user");
   const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { REQUEST_LOGS_DB_FILE, RAW_TRACE_SPOOL_DIR } = await import("@ccr/core/config/constants.ts");
-  const { createRequestLogRuntime } = await import("@ccr/core/observability/request-log-store.ts");
-  const { RawTraceSynchronizer } = await import("@ccr/core/observability/raw-trace-sync.ts");
+  const { REQUEST_LOGS_DB_FILE } = await import("@ccr/core/config/constants.ts");
+  const { requestLogRuntime: logs } = await import("@ccr/core/observability/request-log-store.ts");
+  const { startRestai, stopRestai } = await import("./restai-fixture.mjs");
+  const { gatewayService } = await import("@ccr/core/gateway/application/gateway-service.ts");
   const { UsageStore } = await import("@ccr/core/usage/store.ts");
   const { providerRuntimeId } = await import("@ccr/core/routing/model-registry.ts");
   const config = createDefaultAppConfig();
@@ -32,10 +26,9 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
   const runtimeName = `${providerRuntimeId(provider)}::openai_chat_completions`;
   config.Providers = [provider];
   config.observability = { ...config.observability, requestLogs: true, requestLogBodyCapture: "all", requestLogSuccessSampleRate: 1 };
-  const workerFile = path.resolve(__dirname, "../../../runtime/request-log-worker.js");
+  const workerFile = path.resolve(process.cwd(), ".test-dist/core/runtime/request-log-worker.js");
   assert.ok(existsSync(workerFile));
-  const logs = createRequestLogRuntime({ dbFile: REQUEST_LOGS_DB_FILE, rawTraceSpoolDir: RAW_TRACE_SPOOL_DIR, workerFile });
-  const sync = new RawTraceSynchronizer({ getConfig: () => config, allowStandaloneRequestLogs: () => true, spoolDirectory: RAW_TRACE_SPOOL_DIR, enqueueUpdate: (input, files) => logs.enqueueRawTrace(input, files), replayIntervalMs: 50 });
+  logs.options.workerFile = workerFile;
   const captures = [];
   const upstream = createServer(async (req, res) => {
     let text = "";
@@ -74,29 +67,21 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       res.end(JSON.stringify({ id: "chatcmpl_test", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: tool ? null : "OK", ...(tool ? { tool_calls: toolCalls } : {}) }, finish_reason: tool ? "tool_calls" : "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } }));
     }
   });
-  const sink = createServer((req, res) => void sync.handle(req, res));
   let gateway;
   const usageView = new UsageStore(path.join(root, "unused.sqlite"), { requestLogDbFile: REQUEST_LOGS_DB_FILE });
   try {
-    await sync.start();
     const upstreamUrl = await listen(upstream);
-    const sinkUrl = await listen(sink);
     provider.baseUrl = `${upstreamUrl}/v1`;
-    const baseConfig = {
-      host: "127.0.0.1", logging: { level: "error", accessLog: false }, auth: { enabled: false },
-      providers: [
-        { name: runtimeName, type: "openai_chat_completions", baseUrl: `${upstreamUrl}/v1`, apiKey: "test", models: [model] },
-        { name: "native", type: "anthropic_messages", baseUrl: `${upstreamUrl}/anthropic`, apiKey: "test", models: ["native"] }
-      ],
-      virtualModelProfiles: [{ id: "fusion", key: "fusion", displayName: "Fusion", enabled: true, match: { exactAliases: [], prefixes: [], suffixes: [":fusion"] }, baseModel: { mode: "strip_suffix" }, tools: [], execution: { mode: "tool_loop", maxTurns: 4, maxToolCalls: 4, clientToolsPolicy: "passthrough", streamMode: "optimistic" }, materialization: { enabled: true, includeInGatewayModels: true } }],
-      rawTrace: { enabled: true, mode: "wire_raw", spoolDir: RAW_TRACE_SPOOL_DIR, sync: { enabled: true, endpoint: sinkUrl, apiKeyHeader: "x-ccr-raw-trace-token", apiKey: sync.token, baseDelayMs: 50, maxAttempts: 10 } }
-    };
+    provider.api_key = "test";
+    config.Providers.push({ name: "native", type: "anthropic_messages", baseUrl: upstreamUrl + "/anthropic", api_key: "test", models: ["native"] });
+    config.virtualModelProfiles = [{ id: "fusion", key: "fusion", displayName: "Fusion", enabled: true, match: { exactAliases: [], prefixes: [], suffixes: [":fusion"] }, baseModel: { mode: "strip_suffix" }, tools: [], execution: { mode: "tool_loop", maxTurns: 4, maxToolCalls: 4, clientToolsPolicy: "passthrough", streamMode: "optimistic" }, materialization: { enabled: true, includeInGatewayModels: true } }];
     let expectedRows = 0;
     for (const billing of [false, true]) {
-      gateway = await startGateway(root, { ...baseConfig, billing: { enabled: billing } });
+      provider.billing = { enabled: billing };
+      gateway = { url: await startRestai(config.Providers, config) };
       for (const fusion of [false, true]) for (const stream of [false, true]) {
         const label = `billing=${billing} fusion=${fusion} stream=${stream}`;
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: `${runtimeName}/${model}${fusion ? ":fusion" : ""}`, max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${runtimeName}/${model}${fusion ? ":fusion" : ""}`, max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] }) });
         assert.equal(response.status, 200, label);
         assert.match(await response.text(), /OK/, label);
         expectedRows++;
@@ -105,6 +90,13 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
         assert.ok(page.items.every(row => row.statusCode === 200 && !row.error), `${label}: ${JSON.stringify(page.items)}`);
         assert.ok(page.items.every(row => row.provider === "Llama CPP"), `provider attribution: ${label}`);
         assert.ok(page.items.every(row => row.totalTokens === 120), `usage after finish_reason: ${label}`);
+        if (expectedRows === 1) {
+          await until(async () => {
+            await logs.flush({ timeoutMs: 1000 });
+            const detail = await logs.getDetail({ id: page.items[0].id });
+            return detail?.responseBody.text.includes("chatcmpl_test") && detail.responseBody.text.includes("prompt_tokens");
+          }, "the raw Chat upstream response must be available for this converted Messages request");
+        }
         const all = await usageView.getStats("today", { includeProxy: true });
         const filtered = await usageView.getStats("today", { includeProxy: true, provider: "Llama CPP" });
         assert.equal(filtered.totals.requestCount, expectedRows, `provider filter: ${label}`);
@@ -116,7 +108,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       // #1808: native tool_use IDs must be valid before they enter the client
       // transcript; replay both the sanitized transcript and older poisoned IDs.
       if (billing) for (const stream of [false, true]) {
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: `${runtimeName}/${model}`, max_tokens: 4, stream, messages: [{ role: "user", content: "tool" }], tools: [{ name: "Bash", input_schema: { type: "object", properties: { command: { type: "string" } } } }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${runtimeName}/${model}`, max_tokens: 4, stream, messages: [{ role: "user", content: "tool" }], tools: [{ name: "Bash", input_schema: { type: "object", properties: { command: { type: "string" } } } }] }) });
         assert.equal(response.status, 200);
         const text = await response.text();
         const content = stream ? text.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6))).map(event => event.content_block).filter(Boolean) : JSON.parse(text).content;
@@ -124,18 +116,16 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
         assert.ok(call, text);
         assert.match(call.id, /^[a-zA-Z0-9_-]+$/, "#1808 client transcript ID");
         for (const id of [call.id, "functions.Bash:0"]) {
-          const replay = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "native/native", max_tokens: 4, messages: [{ role: "user", content: "tool" }, { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: "pwd" } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "/tmp" }] }] }) });
+          const replay = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "native/native", max_tokens: 4, messages: [{ role: "user", content: "tool" }, { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: "pwd" } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "/tmp" }] }] }) });
           assert.equal(replay.status, 200, await replay.text());
           const wire = captures.at(-1).body;
           assert.equal(wire.messages[1].content[0].id, wire.messages[2].content[0].tool_use_id);
         }
       }
-      await stopGateway(gateway);
+      await stopRestai();
       gateway = undefined;
     }
     const { compileCoreGatewayConfig } = await import("@ccr/core/gateway/core-runtime/config-compiler.ts");
-    const { fetchUpstreamWithFallback } = await import("@ccr/core/gateway/upstream/executor.ts");
-    const { ccrRoutedModelHeader } = await import("@ccr/core/gateway/core-runtime/router-plugin-contract.ts");
     const routingConfig = createDefaultAppConfig();
     routingConfig.Providers = [
       { id: "anthropic-quota", name: "Anthropic", api_base_url: `${upstreamUrl}/anthropic-quota`, models: ["claude"], type: "anthropic_messages", api_key: "test" },
@@ -147,28 +137,24 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       ] }
     ];
     routingConfig.virtualModelProfiles = [{ id: "glm-vision", key: "glm-vision", displayName: "GLM 5.3 Vision", enabled: true, match: { exactAliases: ["GLM 5.3 Vision"], prefixes: [], suffixes: [] }, baseModel: { mode: "fixed", fixedModel: "Backup/glm-5.3" }, tools: [], execution: { mode: "tool_loop", maxTurns: 4, maxToolCalls: 4, clientToolsPolicy: "passthrough", streamMode: "optimistic" }, materialization: { enabled: true, includeInGatewayModels: true } }];
-    const routingCompiled = await compileCoreGatewayConfig(routingConfig, "trace", "billing", "auth");
-    const router = routingCompiled.plugins.find(plugin => plugin.key === "ccr-router");
-    assert.ok(router, "CCR route resolver must be installed for #1804");
-    router.modulePath = path.resolve(__dirname, "../../../runtime/router-plugin.js");
-    gateway = await startGateway(root, { ...baseConfig, providers: routingCompiled.providers, plugins: [router], virtualModelProfiles: routingCompiled.virtualModelProfiles, rawTrace: { enabled: false }, billing: { enabled: false } });
+    routingConfig.Router.fallback = { mode: "model-chain", models: ["Backup/glm-5.3"], retryCount: 0 };
+    gateway = { url: await startRestai(routingConfig.Providers, routingConfig) };
     for (const stream of [false, true]) {
       const before = captures.length;
-      const result = await fetchUpstreamWithFallback({
-        body: Buffer.from(JSON.stringify({ model: "k3", max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] })),
-        config: routingConfig, coreAuthToken: "auth", fallback: { mode: "model-chain", models: ["Backup/glm-5.3"], retryCount: 0 },
-        headers: { "content-type": "application/json", [ccrRoutedModelHeader]: "Primary/k3" }, method: "POST", path: "/v1/chat/completions", routedModel: "Primary/k3", upstreamUrl: `${gateway.url}/v1/chat/completions`
+      const response = await fetch(gateway.url + "/v1/chat/completions", {
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" },
+        body: JSON.stringify({ model: "Primary/k3", max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] })
       });
-      assert.equal(result.response.status, 200, await result.response.text());
+      assert.equal(response.status, 200, await response.text());
       assert.deepEqual(captures.slice(before).map(call => [call.path, call.body.model]), [["/primary/v1/chat/completions", "k3"], ["/backup/api/v3/chat/completions", "glm-5.3"]]);
     }
     t.diagnostic("#1804/#1819 verified real fallback wire URL and model; detected endpoint beats preset");
     const beforeVerification = captures.length;
-    const verification = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "anthropic/claude-ccr-h467573696f6e2f474c4d20352e3320566973696f6e", max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+    const verification = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "anthropic/claude-ccr-h467573696f6e2f474c4d20352e3320566973696f6e", max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
     assert.equal(verification.status, 200, await verification.text());
     assert.deepEqual(captures.slice(beforeVerification).map(call => [call.path, call.body.model]), [["/anthropic/v1/messages", "glm-5.3"]], "#1803 the exact encoded probe ID must reach the selected Fusion base, despite exhausted Anthropic quota");
     t.diagnostic("#1803 verified original encoded Fusion probe uses selected provider, not quota-exhausted Anthropic");
-    await stopGateway(gateway);
+    await stopRestai();
     gateway = undefined;
     // #1810: load compiled static + dynamic plugins in the actual gateway.
     // Rotate the credentials file while the same gateway PID stays alive.
@@ -192,13 +178,11 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       ];
       oauthConfig.providerPlugins = [{ key: "ccr-local-agent-claude-code-api-claude-code-oauth", providerName: "Claude Code API", auth: { headers: { authorization: "Bearer import-time-expired", "anthropic-beta": "oauth-2025-04-20" }, removeHeaders: ["x-api-key"], strict: true } }];
       const compiled = await compileCoreGatewayConfig(oauthConfig, "trace", "billing", "auth");
-      const authPlugin = compiled.plugins.find(plugin => plugin.key === "ccr-local-agent-auth-provider-hooks");
-      authPlugin.modulePath = path.resolve(__dirname, "../../../runtime/local-agent-auth-provider-hook.js");
-      gateway = await startGateway(root, { ...baseConfig, providers: compiled.providers, plugins: [authPlugin], providerPlugins: compiled.providerPlugins, virtualModelProfiles: [], rawTrace: { enabled: false }, billing: { enabled: false } });
-      const pid = gateway.child.pid;
+      gateway = { url: await startRestai(oauthConfig.Providers, oauthConfig) };
+      const pid = gatewayService.getStatus().pid;
       for (const token of ["oauth-before", "oauth-after"]) {
         writeFileSync(credentials, JSON.stringify({ accessToken: token, refreshToken: "test-refresh" }));
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: `${compiled.providers[0].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${compiled.providers[0].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
         assert.equal(response.status, 200, await response.text());
         assert.equal(captures.at(-1).headers.authorization, `Bearer ${token}`);
         assert.equal(captures.at(-1).headers["x-api-key"], undefined);
@@ -207,9 +191,9 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
         const probeCalls = captures.slice(beforeProbe);
         assert.ok(probeCalls.some(call => call.path.endsWith("/models")), "token rotation invalidates the model probe cache");
         assert.ok(probeCalls.every(call => call.headers.authorization === `Bearer ${token}`), "models and protocol probes must use the same live token");
-        assert.equal(gateway.child.pid, pid);
+        assert.equal(gatewayService.getStatus().pid, pid);
       }
-      const staticResponse = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: `${compiled.providers[1].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+      const staticResponse = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${compiled.providers[1].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
       assert.equal(staticResponse.status, 200, await staticResponse.text());
       assert.equal(captures.at(-1).headers["x-api-key"], "static-secret");
       assert.notEqual(captures.at(-1).headers.authorization, "Bearer oauth-after");
@@ -220,11 +204,9 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       process.env.PATH = oldPath;
     }
   } finally {
-    if (gateway) await stopGateway(gateway);
-    await close(sink);
-    await sync.stop();
+    if (gateway) await stopRestai();
     await logs.close({ timeoutMs: 5000 });
-    await Promise.all([close(upstream), close(sink)]);
+    await close(upstream);
     for (const [key, value] of Object.entries(previousEnv)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(root, { recursive: true, force: true });
   }
@@ -239,25 +221,4 @@ async function until(predicate, message, timeout = 10000) {
   const end = Date.now() + timeout;
   do { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 50)); } while (Date.now() < end);
   assert.fail(message);
-}
-async function startGateway(root, config) {
-  const reserve = createServer();
-  const url = await listen(reserve);
-  const port = reserve.address().port;
-  await close(reserve);
-  const file = path.join(root, "gateway.json");
-  writeFileSync(file, JSON.stringify({ ...config, port }));
-  const child = spawn(process.execPath, [gatewayEntry], { env: { ...process.env, GATEWAY_CONFIG_PATH: file, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  child.stdout.on("data", chunk => output += chunk);
-  child.stderr.on("data", chunk => output += chunk);
-  try {
-    await until(async () => { if (child.exitCode !== null) throw new Error(output); try { return (await fetch(`${url}/health`)).ok; } catch { return false; } }, "gateway startup", 10000);
-    return { child, url };
-  } catch (error) { child.kill(); throw new Error(`${error}\n${output}`); }
-}
-async function stopGateway({ child }) {
-  if (child.exitCode !== null) return;
-  child.kill("SIGTERM");
-  await new Promise(resolve => { const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 2000); child.once("exit", () => { clearTimeout(timer); resolve(); }); });
 }

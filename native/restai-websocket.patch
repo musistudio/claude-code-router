@@ -1,0 +1,151 @@
+--- a/src/gateway_runtime/src/extensions/plugin.rs
++++ b/src/gateway_runtime/src/extensions/plugin.rs
+@@ -212,6 +212,17 @@
+ 
+ /// HTTP policy hooks for inference and remote token counts.
+ pub trait HttpPolicy: Send + Sync {
++    /// Trusted handshake credentials and application headers only. The gateway
++    /// retains ownership of the URI, upgrade negotiation and transport headers.
++    fn websocket_headers(
++        &self,
++        _context: &HttpContext<'_>,
++        _client_headers: &HeaderMap,
++        _output: &mut HeaderMap,
++    ) -> Result<()> {
++        Ok(())
++    }
++
+     /// Runs after conversion, before request limits, accounting and dispatch.
+     /// Only invoked for inference. Keep model and streaming semantics intact.
+     fn prepare_inference<'a>(
+--- a/src/gateway_runtime/src/gateway/engine/http_policy.rs
++++ b/src/gateway_runtime/src/gateway/engine/http_policy.rs
+@@ -46,6 +46,23 @@
+             strip_reserved(&mut changes.headers, self.client_headers);
+         }
+         Ok(changes)
++    }
++
++    pub(super) fn websocket_headers(&self, output: &mut HeaderMap) -> Result<()> {
++        if let Some(plugin) = &self.route.http_policy {
++            let mut extra = HeaderMap::new();
++            plugin.websocket_headers(&self.context, self.client_headers, &mut extra)?;
++            for (name, value) in &extra {
++                if matches!(name.as_str(), "authorization" | "x-api-key" | "x-goog-api-key")
++                    || (!reserved(name, self.client_headers)
++                        && !name.as_str().starts_with("sec-websocket-")
++                        && name != header::ORIGIN)
++                {
++                    output.insert(name.clone(), value.clone());
++                }
++            }
++        }
++        Ok(())
+     }
+ 
+     pub(super) async fn prepare(
+--- a/src/gateway_runtime/src/gateway/engine/websocket/mod.rs
++++ b/src/gateway_runtime/src/gateway/engine/websocket/mod.rs
+@@ -23,6 +23,66 @@
+ fn ws_error() -> Error {
+     Error::Protocol("WebSocket upstream/transport failure".into())
+ }
++// HTTP Upgrade uses the configured proxy for ws and CONNECT for wss. Keep
++// HTTP/1.1 negotiation explicit, and validate the server handshake before
++// handing upgraded I/O (including already buffered frames) to tungstenite.
++async fn connect_websocket(
++    request: Request<()>,
++    ws_config: WebSocketConfig,
++    config: &Config,
++) -> Result<(WebSocketStream<reqwest::Upgraded>, http::HeaderMap)> {
++    let (parts, _) = request.into_parts();
++    let mut url = reqwest::Url::parse(&parts.uri.to_string()).map_err(|_| ws_error())?;
++    let scheme = if url.scheme() == "wss" {
++        "https"
++    } else {
++        "http"
++    };
++    url.set_scheme(scheme).map_err(|_| ws_error())?;
++    let expected = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
++        parts
++            .headers
++            .get("sec-websocket-key")
++            .ok_or_else(ws_error)?
++            .as_bytes(),
++    );
++    let mut builder = reqwest::Client::builder()
++        .http1_only()
++        .connect_timeout(Duration::from_secs(config.connect_timeout_secs))
++        .redirect(reqwest::redirect::Policy::none())
++        .no_proxy();
++    for proxy in config.upstream_proxy.proxies()? {
++        builder = builder.proxy(proxy);
++    }
++    let response = builder
++        .build()
++        .map_err(|_| ws_error())?
++        .get(url)
++        .headers(parts.headers)
++        .send()
++        .await
++        .map_err(|_| ws_error())?;
++    let headers = response.headers();
++    if response.status() != StatusCode::SWITCHING_PROTOCOLS
++        || !single(headers, "upgrade")?.is_some_and(|v| v.eq_ignore_ascii_case("websocket"))
++        || !single(headers, "connection")?.is_some_and(|v| {
++            v.split(',')
++                .any(|s| s.trim().eq_ignore_ascii_case("upgrade"))
++        })
++        || single(headers, "sec-websocket-accept")? != Some(expected.as_str())
++        || headers.contains_key("sec-websocket-extensions")
++        || headers.contains_key("sec-websocket-protocol")
++    {
++        return Err(ws_error());
++    }
++    let headers = headers.clone();
++    let io = response.upgrade().await.map_err(|_| ws_error())?;
++    Ok((
++        WebSocketStream::from_raw_socket(io, Role::Client, Some(ws_config)).await,
++        headers,
++    ))
++}
++
+ fn clean_close(frame: &Option<CloseFrame>) -> bool {
+     frame
+         .as_ref()
+@@ -230,6 +290,13 @@
+                 .headers_mut()
+                 .insert(key.clone(), value.clone());
+         }
++        http_policy::Exchange::new(
++            route,
++            &entry.config.client_protocol,
++            req.uri(),
++            req.headers(),
++        )
++        .websocket_headers(upstream_request.headers_mut())?;
+         if let Some(correlation) = ticket.as_ref().and_then(|t| t.correlation()) {
+             upstream_request.headers_mut().insert(
+                 "x-restai-request-id",
+@@ -281,11 +348,7 @@
+                 Duration::from_secs(
+                     self.config.connect_timeout_secs + self.config.upstream_header_timeout_secs,
+                 ),
+-                tokio_tungstenite::connect_async_with_config(
+-                    upstream_request,
+-                    Some(ws_config),
+-                    true,
+-                ),
++                connect_websocket(upstream_request, ws_config, &self.config),
+             )
+             .await
+             .map_err(|_| Error::Timeout("WebSocket upstream handshake"))?
+@@ -308,7 +371,7 @@
+             o.websocket();
+         }
+         if let Some(ticket) = ticket.as_mut() {
+-            ticket.upstream_headers(upstream_response.headers());
++            ticket.upstream_headers(&upstream_response);
+         }
+         let upgrade = hyper::upgrade::on(&mut req);
+         let owner = req

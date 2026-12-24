@@ -7,8 +7,10 @@ import path from "node:path";
 import test from "node:test";
 import { grokCandidate, importGrokProvider } from "@ccr/core/agents/local-providers/grok.ts";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { RestaiPlugins } from "@ccr/core/gateway/core-runtime/restai-plugins.ts";
+import { compileRestaiRuntime, fetchRestai } from "@ccr/core/gateway/core-runtime/restai.ts";
 import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { isCoreGatewayHealthy, spawnGatewayProcess } from "@ccr/core/gateway/core-runtime/supervisor.ts";
+import { isCoreGatewayHealthy, spawnRestaiProcess } from "@ccr/core/gateway/core-runtime/supervisor.ts";
 import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared.ts";
 import { MediaService } from "@ccr/core/media/service.ts";
 import {
@@ -18,12 +20,12 @@ import {
 } from "@ccr/core/mcp/grok-media-mcp.ts";
 import { getSystemProxyUrlForProtocol } from "@ccr/core/proxy/system-proxy-fetch.ts";
 
-const localGatewayEntry = process.env.CCR_LIVE_AI_GATEWAY_ENTRY;
+const localGatewayEntry = process.env.CCR_RESTAI_BIN;
 const liveEnabled = process.env.CCR_LIVE_GROK_MEDIA === "1";
 
-test("Fusion generates image and video through the local ai-gateway", { skip: !liveEnabled }, async () => {
-  assert.ok(localGatewayEntry, "CCR_LIVE_AI_GATEWAY_ENTRY is required");
-  assert.ok(existsSync(localGatewayEntry), `Local ai-gateway entry does not exist: ${localGatewayEntry}`);
+test("Fusion generates image and video through the native RestAI gateway", { skip: !liveEnabled }, async () => {
+  assert.ok(localGatewayEntry, "CCR_RESTAI_BIN is required");
+  assert.ok(existsSync(localGatewayEntry), `Native RestAI gateway entry does not exist: ${localGatewayEntry}`);
 
   const candidate = grokCandidate();
   assert.equal(candidate.importable, true, candidate.detail);
@@ -98,6 +100,7 @@ test("Fusion generates image and video through the local ai-gateway", { skip: !l
   let mcpServer;
   let completed = false;
   const gatewayOutput = [];
+  const plugins = new RestaiPlugins(coreAuthToken);
   try {
     mcpServer = createServer(async (request, response) => {
       const requestUrl = new URL(request.url ?? "/", mcpEndpoint(mcpServer));
@@ -115,10 +118,11 @@ test("Fusion generates image and video through the local ai-gateway", { skip: !l
     config.gateway.host = "127.0.0.1";
     config.gateway.port = Number(new URL(mcpEndpoint(mcpServer)).port);
 
+    await plugins.listen();
     service.start(config, mcpEndpoint(mcpServer), {
       authHeader: coreGatewayAuthHeader,
       authToken: coreAuthToken,
-      baseUrl: coreEndpoint
+      baseUrl: plugins.endpoint
     });
     const coreGatewayConfig = await compileCoreGatewayConfig(
       config,
@@ -126,25 +130,20 @@ test("Fusion generates image and video through the local ai-gateway", { skip: !l
       randomBytes(24).toString("base64url"),
       coreAuthToken,
       undefined,
-      upstreamProxyUrl
+      upstreamProxyUrl, { native: true, runtimeHost: "127.0.0.1", runtimePort: plugins.port }
     );
     enableGatewayDiagnostics(coreGatewayConfig);
 
-    const previousEntry = process.env.CCR_GATEWAY_ENTRY;
-    process.env.CCR_GATEWAY_ENTRY = localGatewayEntry;
-    try {
-      const spawnedGateway = spawnGatewayProcess(
-        config,
-        coreGatewayConfig,
-        upstreamProxyUrl,
-        randomUUID(),
-        coreAuthToken
-      );
-      child = spawnedGateway.child;
-      await spawnedGateway.configAccepted;
-    } finally {
-      restoreEnv("CCR_GATEWAY_ENTRY", previousEntry);
-    }
+    await plugins.configure(coreGatewayConfig);
+    const runtime = compileRestaiRuntime(config, coreGatewayConfig, plugins);
+    plugins.internal = (method, path, headers, body) => fetchRestai({
+      ...runtime, method, path, config, endpoint: coreEndpoint, token: coreAuthToken, internal: true,
+      attempt: { index: 0, body, headers }
+    });
+    runtime.proxy = { http: upstreamProxyUrl, https: upstreamProxyUrl, no_proxy: "localhost,127.0.0.0/8,::1" };
+    const spawnedGateway = spawnRestaiProcess(config, runtime, randomUUID(), coreAuthToken);
+    child = spawnedGateway.child;
+    await spawnedGateway.configAccepted;
     capture(child.stdout, gatewayOutput);
     capture(child.stderr, gatewayOutput);
     child.on("error", (error) => gatewayOutput.push(`child process error: ${error.message}\n`));
@@ -201,6 +200,7 @@ test("Fusion generates image and video through the local ai-gateway", { skip: !l
     throw error;
   } finally {
     await service.stop();
+    await plugins.close();
     if (mcpServer) await close(mcpServer);
     if (child && child.exitCode === null && !child.killed) child.kill();
     if (child && child.exitCode === null) await waitForExit(child, 5000);
@@ -331,12 +331,12 @@ async function waitForGateway(endpoint, child, gatewayOutput) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      throw new Error(`Local ai-gateway exited with code ${child.exitCode}: ${sanitizeGatewayOutput(gatewayOutput.join(""))}`);
+      throw new Error(`Native RestAI gateway exited with code ${child.exitCode}: ${sanitizeGatewayOutput(gatewayOutput.join(""))}`);
     }
     if (await isCoreGatewayHealthy(endpoint)) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(`Local ai-gateway did not become healthy: ${sanitizeGatewayOutput(gatewayOutput.join(""))}`);
+  throw new Error(`Native RestAI gateway did not become healthy: ${sanitizeGatewayOutput(gatewayOutput.join(""))}`);
 }
 
 function capture(stream, output) {

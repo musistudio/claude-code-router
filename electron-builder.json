@@ -4,6 +4,7 @@
   "asar": true,
   "asarUnpack": [
     "**/*.node",
+    "dist/main/ccr-restai*",
     "dist/bundled-plugins/**"
   ],
   "electronLanguages": ["en-US", "zh-CN", "zh-TW", "zh_CN", "zh_TW"],

@@ -57,6 +57,7 @@ export type UsageEventInput = {
 };
 
 export type UsageCaptureInput = {
+  globalBilling?: unknown;
   bodyText: string;
   client?: string;
   config?: Pick<AppConfig, "Providers" | "virtualModelProfiles">;
@@ -266,7 +267,8 @@ export class UsageStore {
       pricing: providerModelPricingForUsage(
         input.config,
         provider,
-        fallbackAttribution.model ?? input.fallbackModel ?? model
+        fallbackAttribution.model ?? input.fallbackModel ?? model,
+        input.providerProtocol, input.globalBilling
       ),
       credentialId: readCredentialId(input.responseHeaders),
       requestId: input.requestId,
@@ -1109,7 +1111,7 @@ function extractUsageFromBillingHeaders(headers: Headers): UsageNumbers | undefi
   };
 }
 
-function extractUsageFromBody(text: string): UsageSnapshot | undefined {
+export function extractUsageFromBody(text: string): UsageSnapshot | undefined {
   const snapshots: UsageSnapshot[] = [];
   const trimmed = text.trim();
   if (!trimmed) {

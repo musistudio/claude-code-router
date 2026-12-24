@@ -14,7 +14,7 @@ import { mediaToolsMcpServer } from "@ccr/core/mcp/grok-media-config";
 import { resolveGatewayPublicModelId } from "@ccr/core/gateway/features/model-discovery";
 import { activeProviderCredentials, inferProtocol, normalizedProviderCapabilities, normalizeProviderProtocol, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerProtocolForClientProtocol, sortProviderCredentialsForConfig, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
 import { buildRawTraceConfig } from "@ccr/core/observability/raw-trace-sync";
-import { endpoint, gatewayRuntimeSupportsRouterPlugin, resolveLocalAgentAuthProviderHookEntry, resolveRouterPluginEntry, resolveUndiciProxyAgentModule, resolveUpstreamHeaderSanitizerEntry, writeGatewayProxyPreloadFile } from "@ccr/core/gateway/core-runtime/supervisor";
+import { endpoint, resolveLocalAgentAuthProviderHookEntry, resolveRouterPluginEntry, resolveUndiciProxyAgentModule, resolveUpstreamHeaderSanitizerEntry, writeGatewayProxyPreloadFile } from "@ccr/core/gateway/core-runtime/supervisor";
 import { billingUsageSyncHeader, billingUsageSyncPath, claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, coreGatewayAuthHeader, coreGatewayAuthTokenEnv } from "@ccr/core/gateway/internal/shared";
 import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
 import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
@@ -35,6 +35,7 @@ export const unlimitedVirtualModelToolCalls = Number.MAX_SAFE_INTEGER;
 export const unlimitedVirtualModelToolTurns = Number.MAX_SAFE_INTEGER;
 
 export type CoreGatewayCompileOptions = {
+  native?: boolean;
   publicAuthKeys?: string[];
   publicGatewayMode?: boolean;
   runtimeHost?: string;
@@ -103,7 +104,7 @@ export async function compileCoreGatewayConfig(
       .filter((provider): provider is CoreGatewayProvider => Boolean(provider)),
     ...builtinToolArtifacts.providers
   ];
-  const routerPlugin = routerPluginConfig(config, options, coreAuthToken);
+  const routerPlugin = options.native ? undefined : routerPluginConfig(config, options, coreAuthToken);
   const localAgentAuthProviderHookPlugin = localAgentAuthProviderHookPluginConfig(providerPluginsWithCapabilityAliases);
   const pluginAgentConfig = isRecord(pluginCoreGatewayConfig.agent) ? pluginCoreGatewayConfig.agent : {};
   const pluginMcpServers = Array.isArray(pluginAgentConfig.mcpServers) ? pluginAgentConfig.mcpServers : [];
@@ -188,9 +189,6 @@ function routerPluginConfig(
   options: CoreGatewayCompileOptions = {},
   coreAuthToken: string
 ): Record<string, unknown> | undefined {
-  if (!gatewayRuntimeSupportsRouterPlugin()) {
-    return undefined;
-  }
   return {
     config: {
       appConfig: config,
@@ -518,18 +516,19 @@ function rewriteModelSelectorForCoreGatewayProfile(
     return publicModel;
   }
 
-  const providerName = coreGatewayProviderSelectorName(selector.provider, clientProtocol);
+  const providerName = coreGatewayProviderSelectorName(selector.provider, clientProtocol, selector.model);
   return providerName ? `${providerName}/${selector.model}` : publicModel;
 }
 
 
 function coreGatewayProviderSelectorName(
   provider: GatewayProviderConfig,
-  clientProtocol: GatewayProviderProtocol
+  clientProtocol: GatewayProviderProtocol,
+  model: string
 ): string | undefined {
-  const capability = providerCapabilityForClientProtocol(provider, clientProtocol);
+  const capability = providerCapabilityForClientProtocol(provider, clientProtocol, model);
   const explicitCapabilities = normalizedProviderCapabilities(provider);
-  const protocol = capability?.type ?? (explicitCapabilities.length === 0 ? providerProtocolForClientProtocol(provider, clientProtocol) : undefined);
+  const protocol = capability?.type ?? (explicitCapabilities.length === 0 ? providerProtocolForClientProtocol(provider, clientProtocol, model) : undefined);
   if (!protocol) {
     return undefined;
   }

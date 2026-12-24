@@ -40,27 +40,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  gateway:
-    name: Build gateway
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Prepare gateway package
-        uses: ./.github/actions/prepare-release-gateway
-
-      - name: Upload gateway package
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-gateway
-          path: docker/local-ai-gateway/the-next-ai-ai-gateway-*.tgz
-          if-no-files-found: error
-          retention-days: 1
-
   macos:
     name: macOS (${{ matrix.display_name }})
-    needs: [model-catalog, gateway]
+    needs: [model-catalog]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -91,15 +73,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download gateway package
-        uses: actions/download-artifact@v4
-        with:
-          name: release-gateway
-          path: .tmp/gateway-package
-
-      - name: Install gateway
-        shell: bash
-        run: npm install --no-save --package-lock=false .tmp/gateway-package/*.tgz
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Download updated model catalog
         uses: actions/download-artifact@v4
@@ -217,15 +192,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download gateway package
-        uses: actions/download-artifact@v4
-        with:
-          name: release-gateway
-          path: .tmp/gateway-package
-
-      - name: Install gateway
-        shell: bash
-        run: npm install --no-save --package-lock=false .tmp/gateway-package/*.tgz
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Download updated model catalog
         uses: actions/download-artifact@v4
@@ -265,15 +233,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download gateway package
-        uses: actions/download-artifact@v4
-        with:
-          name: release-gateway
-          path: .tmp/gateway-package
-
-      - name: Install gateway
-        shell: bash
-        run: npm install --no-save --package-lock=false .tmp/gateway-package/*.tgz
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Download updated model catalog
         uses: actions/download-artifact@v4

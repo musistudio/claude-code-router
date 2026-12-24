@@ -1,3 +1,4 @@
+import { type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 import type { ApiKeyConfig, AppConfig, GatewayProviderProtocol, RouterFallbackConfig } from "@ccr/core/contracts/app";
 import {
   CONTEXT_ARCHIVE_MCP_SERVER_NAME,
@@ -134,6 +135,7 @@ export function prepareContextArchiveToolContinuationRequest(input: {
 export async function resolveContextArchiveToolContinuation(input: {
   context: ContextArchiveToolContinuationContext;
   coreAuthToken: string;
+  restai?: RestaiDispatch;
   executor: ContextArchiveReplayExecutor;
   fallback: RouterFallbackConfig;
   headers: Record<string, string>;
@@ -198,6 +200,7 @@ export async function resolveContextArchiveToolContinuation(input: {
       path: input.path,
       routedModel: input.routedModel,
       coreAuthToken: input.coreAuthToken,
+      restai: input.restai,
       signal: input.signal,
       upstreamUrl: input.upstreamUrl
     });

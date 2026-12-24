@@ -23,8 +23,8 @@ Fusion 工具循环不再设置轮次上限或工具调用次数上限；请求�
 
 每个工具配置一个主模型，并可选配置重试次数和备用模型：
 
-- 选择 `供应商/模型` 时，CCR 将请求交给 ai-gateway；供应商地址、凭据、额外请求头和请求体都由网关统一应用。媒体工具不会再次要求输入 xAI API Key。
-- 导入 Grok Agent 后会自动提供 `grok-imagine-image-quality` 和 `grok-imagine-video`。ai-gateway 复用已有 OAuth 登录态访问 `api.x.ai`，不会启动 Grok CLI。
+- 选择 `供应商/模型` 时，CCR 将请求交给 RestAI。网关会应用供应商地址、凭据、额外请求头和请求体。媒体工具不会再次要求输入 xAI API Key。
+- 导入 Grok Agent 后会自动提供 `grok-imagine-image-quality` 和 `grok-imagine-video`。CCR 复用已有 OAuth 登录态，通过 RestAI 访问 `api.x.ai`，无需启动 Grok CLI。
 - 图片模型和视频模型彼此独立；它们的重试次数和备用模型也彼此独立，不同 Fusion 模型也可以选择不同的媒体模型。
 
 配置步骤：
@@ -34,7 +34,7 @@ Fusion 工具循环不再设置轮次上限或工具调用次数上限；请求�
 3. 在对应工具下选择模型，保存 Fusion 模型。
 4. 将该 Fusion 模型选为 Agent 模型或路由目标。
 
-CCR 通过 ai-gateway 的通用媒体协议调用供应商：图片使用 `images/generations` 与 `images/edits`，视频使用 `videos/generations` 与 `videos/{id}`。模型选择器显示声明或检测到对应媒体能力的供应商模型，Grok API 只是其中一种实现。
+CCR 通过 RestAI 调用供应商。图片使用 `images/generations` 与 `images/edits`，视频使用 `videos/generations` 与 `videos/{id}`。模型选择器显示声明或检测到对应媒体能力的供应商模型，Grok API 只是其中一种实现。
 
 ## 运行时工具
 

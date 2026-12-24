@@ -1,0 +1,224 @@
+--- a/src/gateway_runtime/src/extensions/plugin.rs
++++ b/src/gateway_runtime/src/extensions/plugin.rs
+@@ -195,10 +195,43 @@
+     UpstreamJson,
+ }
+ 
+-/// Synchronous HTTP metadata hooks for chat inference and remote token counts.
+-/// The shared policy must be nonblocking. It is called once per dispatched
+-/// request/received response and never participates in body or SSE processing.
++/// An optional replacement for a fully encoded inference request. Only a
++/// trusted in-process policy can supply credentials. Destination, proxy and
++/// framing remain under gateway control.
++pub struct PreparedInference {
++    pub body: bytes::Bytes,
++    pub headers: HeaderMap,
++}
++
++/// Per-request observer for raw bytes before decoding, including SSE. Must
++/// not block. Dropped at EOF, error or cancellation.
++pub trait InferenceObserver: Send + Sync {
++    fn headers(&mut self, status: StatusCode, headers: &HeaderMap);
++    fn chunk(&mut self, data: &[u8]);
++}
++
++/// HTTP policy hooks for inference and remote token counts.
+ pub trait HttpPolicy: Send + Sync {
++    /// Runs after conversion, before request limits, accounting and dispatch.
++    /// Only invoked for inference. Keep model and streaming semantics intact.
++    fn prepare_inference<'a>(
++        &'a self,
++        _context: &'a HttpContext<'_>,
++        _client_headers: &'a HeaderMap,
++        _body: &'a crate::buffer::BufferChain,
++    ) -> Option<BoxFuture<'a, Result<PreparedInference>>> {
++        None
++    }
++
++    fn observe_inference(
++        &self,
++        _context: &HttpContext<'_>,
++        _client_headers: &HeaderMap,
++        _body: &crate::buffer::BufferChain,
++    ) -> Option<Box<dyn InferenceObserver>> {
++        None
++    }
++
+     /// The query starts with the configured upstream query. Returned headers
+     /// overlay adapter defaults, subject to gateway transport and auth rules.
+     fn request(
+--- a/src/gateway_runtime/src/gateway/engine/mod.rs
++++ b/src/gateway_runtime/src/gateway/engine/mod.rs
+@@ -2409,7 +2409,7 @@
+                 && matches!(request.output_format, Some(crate::protocol::OutputFormat::JsonObject));
+             Ok::<_, Error>((replay, stop, response_compat::Options { legacy_chat, serial_tools, validate_json }))
+         };
+-        let (metadata, chain) = if let Some(mut canonical) = routing_canonical.take() {
++        let (metadata, mut chain) = if let Some(mut canonical) = routing_canonical.take() {
+             let metadata = crate::protocol::RequestMetadata {
+                 model: canonical.model.clone(),
+                 stream: canonical.stream,
+@@ -2696,19 +2696,22 @@
+                 }
+             }
+         }
+-        let output_len = chain.byte_len();
+-        if output_len > c.max_request_bytes {
+-            return Err(Error::Limit("upstream request bytes"));
+-        }
+-        request_budget.resize(output_len)?;
+         let exchange = client_head.as_ref().map(|(uri, headers)| {
+             http_policy::Exchange::new(route, &route.config.client_protocol, uri, headers)
+         });
+-        let http = exchange
++        let mut http = exchange
+             .as_ref()
+             .map(|exchange| exchange.request(&route.urls[usize::from(stream)]))
+             .transpose()?
+             .unwrap_or_default();
++        if let Some(exchange) = &exchange {
++            exchange.prepare(&mut http, &mut chain).await?;
++        }
++        let output_len = chain.byte_len();
++        if output_len > c.max_request_bytes {
++            return Err(Error::Limit("upstream request bytes"));
++        }
++        request_budget.resize(output_len)?;
+         if let Some(d) = &mut life.deployment {
+             d.reserve_tokens(
+                 &chain,
+@@ -3666,8 +3669,13 @@
+         || json!({"type":"error","error":{"type":"gateway_error","message":message}}),
+         |adapter| adapter.stream_error_body(&message),
+     );
++    let event = if body.get("type").and_then(serde_json::Value::as_str) == Some("response.failed") {
++        "response.failed"
++    } else {
++        "error"
++    };
+     Bytes::from(format!(
+-        "event: error\ndata: {}\n\n",
++        "event: {event}\ndata: {}\n\n",
+         crate::json::to_string(&body).expect("serializable stream error")
+     ))
+ }
+--- a/src/gateway_runtime/src/gateway/engine/transport.rs
++++ b/src/gateway_runtime/src/gateway/engine/transport.rs
+@@ -209,6 +209,7 @@
+ /// EOF/error, cancellation, validation rejection and drain timeout all release it.
+ pub(super) struct UpstreamResponse {
+     response: reqwest::Response,
++    pub(super) observer: Option<Box<dyn crate::plugin::InferenceObserver>>,
+     lease: Option<PoolLease>,
+     #[cfg(feature = "otel")]
+     otel: Option<crate::telemetry::otel::Attempt>,
+@@ -217,6 +218,7 @@
+     pub(super) fn new(response: reqwest::Response, lease: Option<PoolLease>) -> Self {
+         Self {
+             response,
++            observer: None,
+             lease,
+             #[cfg(feature = "otel")]
+             otel: None,
+@@ -245,7 +247,12 @@
+             inner: stream,
+             otel: self.otel,
+         };
+-        stream
++        let mut observer = self.observer;
++        futures_util::StreamExt::inspect(stream, move |chunk| {
++            if let (Some(observe), Ok(data)) = (&mut observer, chunk) {
++                observe.chunk(data);
++            }
++        })
+     }
+ }
+ impl Deref for UpstreamResponse {
+--- a/src/gateway_runtime/src/gateway/engine/inference_retry.rs
++++ b/src/gateway_runtime/src/gateway/engine/inference_retry.rs
+@@ -130,6 +130,7 @@
+                 schedule.dispatched();
+             }
+             let correlation = life.access.as_ref().and_then(|a| a.correlation());
++            let observer = exchange.and_then(|policy| policy.observer(&body));
+             let outcome = self
+                 .send_inference(
+                     InferenceTarget {
+@@ -146,7 +147,7 @@
+                 )
+                 .await;
+             drop(retry_permit.take());
+-            let response = match outcome {
++            let mut response = match outcome {
+                 Ok(response) => response,
+                 Err(Error::Timeout(_)) if last_limit.is_some() => {
+                     life.ctx.state.advance(Phase::Failed)?;
+@@ -156,6 +157,10 @@
+                 }
+                 Err(error) => return Err(error),
+             };
++            if let Some(mut observer) = observer {
++                observer.headers(response.status(), response.headers());
++                response.observer = Some(observer);
++            }
+             drop(last_limit.take());
+             if retries >= max_retries {
+                 drop(request_owner.take());
+--- a/src/gateway_runtime/src/gateway/engine/http_policy.rs
++++ b/src/gateway_runtime/src/gateway/engine/http_policy.rs
+@@ -46,6 +46,37 @@
+             strip_reserved(&mut changes.headers, self.client_headers);
+         }
+         Ok(changes)
++    }
++
++    pub(super) async fn prepare(
++        &self,
++        changes: &mut RequestChanges,
++        body: &mut crate::buffer::BufferChain,
++    ) -> Result<()> {
++        if let Some(plugin) = &self.route.http_policy {
++            let Some(future) = plugin.prepare_inference(&self.context, self.client_headers, body) else {
++                return Ok(());
++            };
++            let prepared = future.await?;
++            for (name, value) in &prepared.headers {
++                if matches!(name.as_str(), "authorization" | "x-api-key" | "x-goog-api-key")
++                    || !reserved(name, self.client_headers)
++                {
++                    changes.headers.insert(name.clone(), value.clone());
++                }
++            }
++            *body = prepared.body.into();
++        }
++        Ok(())
++    }
++
++    pub(super) fn observer(
++        &self,
++        body: &crate::buffer::BufferChain,
++    ) -> Option<Box<dyn crate::plugin::InferenceObserver>> {
++        self.route.http_policy.as_ref()?.observe_inference(
++            &self.context, self.client_headers, body,
++        )
+     }
+ 
+     pub(super) fn response(
+--- a/src/kernel/src/protocol/responses/mod.rs
++++ b/src/kernel/src/protocol/responses/mod.rs
+@@ -14,6 +14,15 @@
+ impl ProtocolAdapter for Adapter {
+     fn name(&self) -> &str {
+         "openai-responses"
++    }
++    fn stream_error_body(&self, message: &str) -> Value {
++        serde_json::json!({
++            "type": "response.failed",
++            "response": {
++                "status": "failed",
++                "error": {"code": "upstream_stream_error", "message": message}
++            }
++        })
+     }
+     fn builtin_protocol(&self) -> Option<WireProtocol> {
+         Some(WireProtocol::Openai)

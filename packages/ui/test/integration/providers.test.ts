@@ -37,6 +37,11 @@ import {
   providerProtocolOptions,
   providerProbeCandidates,
   providerProbeModelsForProtocol,
+  providerDetectionTargets,
+  mergeProviderProtocolProbe,
+  savedProviderProtocolProbe,
+  providerProtocolsReady,
+  providerVerifiedCapabilitiesForSave,
   providerSelectableProtocolsFromProbe,
   removeLocalAgentProviderPluginsForProvider,
   setProviderPresets
@@ -61,7 +66,7 @@ test("composite field groups do not label their nested controls", () => {
   assert.match(html, /Model settings/);
 });
 
-test("Gemini preset keeps full protocol probing candidates", () => {
+test("Gemini probes the protocols its runtime can route", () => {
   setProviderPresets([geminiProviderPreset]);
   const draft = {
     ...createProviderDraft([]),
@@ -71,7 +76,7 @@ test("Gemini preset keeps full protocol probing candidates", () => {
   const candidates = providerProbeCandidates(draft);
 
   assert.equal(candidates.length, 1);
-  assert.deepEqual(candidates[0].protocols, providerProtocolOptions.map((option) => option.value));
+  assert.deepEqual(candidates[0].protocols, ["gemini_generate_content", "gemini_interactions"]);
   assert.deepEqual(candidates[0].declaredProtocols, ["gemini_generate_content", "gemini_interactions"]);
 });
 
@@ -91,7 +96,7 @@ test("multi-endpoint presets probe only each endpoint's declared protocols", () 
   );
 });
 
-test("custom providers probe generic image and video generation protocols", () => {
+test("custom providers only run text inference during automatic detection", () => {
   const draft = {
     ...createProviderDraft([]),
     baseUrl: "https://gateway.example/v1"
@@ -99,10 +104,7 @@ test("custom providers probe generic image and video generation protocols", () =
 
   const candidates = providerProbeCandidates(draft);
 
-  assert.deepEqual(candidates[0].protocols.slice(-2), [
-    "openai_image_generations",
-    "openai_video_generations"
-  ]);
+  assert.deepEqual(candidates[0].protocols, providerProtocolOptions.map(option => option.value));
 });
 
 test("provider save drops capabilities from the previous base URL", () => {
@@ -195,8 +197,7 @@ test("provider save keeps hand-written fields the dialog cannot edit", () => {
 test("provider draft round-trips the advanced JSON boxes", () => {
   const provider = {
     api_base_url: "https://example.test/v1",
-    // Raw ai-gateway shape: "default" plus top-level model-name keys (the
-    // normalized byModel form is internal to ai-gateway and never saved).
+    // Preserve the raw provider configuration with "default" and model-name keys.
     extraBody: { default: { reasoning_effort: "low" }, "model-a": { reasoning_effort: "high" } },
     extraHeaders: { "x-tenant": "acme" },
     models: ["model-a"],
@@ -497,7 +498,7 @@ test("edit provider dialog hides the setup progress overview", () => {
   assert.match(html, /Choose provider/);
   assert.match(html, /Add credentials/);
   assert.match(html, /Pick models/);
-  assert.match(html, /Verify connection/);
+  assert.match(html, /Pick models.*Detect protocols/);
   assert.match(html, />Save</);
   assert.doesNotMatch(html, /aria-current="step"/);
   assert.doesNotMatch(html, />Done</);
@@ -555,7 +556,7 @@ test("AddProviderDialog progressively reveals provider setup steps", () => {
   assert.doesNotMatch(html, />Cancel<\/button>/);
   assert.doesNotMatch(html, /Add credentials/);
   assert.doesNotMatch(html, /Select models/);
-  assert.doesNotMatch(html, /Verify connection/);
+  assert.doesNotMatch(html, />(?:Verify connection|Detect protocols)</);
   assert.doesNotMatch(html, /type="password"/);
   assert.doesNotMatch(html, /placeholder="Model name"/);
   assert.doesNotMatch(html, /Protocols detected/);
@@ -675,50 +676,99 @@ test("AddProviderForm lets users choose credential pool in credentials step", ()
   assert.doesNotMatch(html, /Show credential settings/);
 });
 
-test("AddProviderForm stacks connection statuses with protocol detection guidance", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    modelsText: "test-model",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "verify",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      onCheck: async () => undefined,
-      probe: {
-        capabilities: [],
-        detectedProtocol: "openai_chat_completions" as const,
-        models: ["test-model"],
-        normalizedBaseUrl: draft.baseUrl,
-        protocols: [{
-          endpoint: draft.baseUrl,
-          protocol: "openai_chat_completions" as const,
-          status: 200,
-          supported: true
-        }]
-      },
-      probeLoading: false,
-      providers: []
-    })
-  );
+test("model selection discloses inference costs before the verification step, then displays per-model results", () => {
+  const draft = { ...createProviderDraft([]), apiKey: "test", baseUrl: "https://api.example/v1",
+    modelsText: "alpha\nbeta", name: "Example", presetId: customProviderPresetId };
+  const props = { draft, error: "", mode: "add" as const, onChange: () => undefined,
+    onCheck: async () => undefined, probeLoading: false, providers: [] };
+  const selection = renderToStaticMarkup(React.createElement(AddProviderForm, { ...props, activeStep: "models" }));
+  assert.match(selection, /Provider charges may apply/);
+  assert.match(selection, /Auto detect protocols/);
+  assert.doesNotMatch(selection, /Protocols detected/);
+  const probe = { normalizedBaseUrl: draft.baseUrl, models: [], protocols: [
+    { model: "alpha", protocol: "openai_chat_completions" as const, endpoint: draft.baseUrl, supported: true, message: "HTTP 200" },
+    { model: "beta", protocol: "openai_chat_completions" as const, endpoint: draft.baseUrl, supported: false, message: "HTTP 429" }
+  ] };
+  const html = renderToStaticMarkup(React.createElement(AddProviderForm, { ...props, activeStep: "verify", connectivityProbe: probe }));
+  assert.match(html, /alpha.*OpenAI Chat.*beta.*No verified protocol.*HTTP 429/);
+  assert.match(html, /Detect again/);
+  assert.equal(providerProtocolsReady(draft, ["alpha", "beta"], probe), false);
+  assert.equal(providerProtocolsReady(draft, ["alpha"], probe), true);
+  assert.equal(providerProtocolsReady(draft, ["alpha"]), false);
+  assert.equal(providerProtocolsReady({ ...draft, protocolDetectionMode: "manual" }, ["alpha"]), true);
+});
 
-  assert.match(html, /Protocols detected/);
-  assert.match(html, /Compatible API protocols were found automatically\. You can turn off auto detection in Advanced settings and select protocols manually\./);
-  assert.match(html, /Not verified yet/);
-  assert.match(html, /Optional\. Check Connection sends a real model request and may consume provider credits\./);
-  assert.doesNotMatch(html, /Run Check Connection before relying on this provider\./);
-  assert.match(html, /Not verified yet[\s\S]*<button[^>]*>[\s\S]*Check Connection/);
-  assert.ok(html.indexOf("Protocols detected") < html.indexOf("Not verified yet"));
-  assert.match(html, /grid grid-cols-1 gap-2/);
-  assert.doesNotMatch(html, /grid grid-cols-1 gap-2 sm:grid-cols-2/);
-  assert.doesNotMatch(html, /Protocol detection checks compatibility; connection verification confirms a real model request succeeds\./);
+test("catalog refresh preserves manual protocols and edits keep verified model scopes", () => {
+  const baseUrl = "https://local.example/v1";
+  const capabilities = [
+    { type: "openai_responses" as const, baseUrl, models: ["alpha", "beta"] },
+    { type: "openai_chat_completions" as const, baseUrl, models: ["beta"] }
+  ];
+  const provider = { name: "test", api_base_url: baseUrl, models: ["alpha", "beta"], capabilities };
+  const draft = createProviderDraftFromProvider(provider);
+  const refreshed = applyProviderProbeResult({ ...draft, protocolDetectionMode: "manual" }, {
+    models: ["alpha", "gamma"], normalizedBaseUrl: baseUrl, protocols: []
+  });
+  assert.deepEqual(refreshed.selectedProtocols, draft.selectedProtocols);
+  assert.equal(providerProtocolsReady(draft, ["alpha"], undefined, provider), true);
+  assert.equal(providerProtocolsReady(draft, ["alpha", "new"], undefined, provider), false);
+  assert.equal(providerProtocolsReady({ ...draft, apiKey: "changed" }, ["alpha"], undefined, provider), false);
+  assert.deepEqual(providerVerifiedCapabilitiesForSave(["alpha"], capabilities, capabilities),
+    [{ type: "openai_responses", baseUrl, models: ["alpha"] }]);
+});
+
+test("adding models skips saved successes and leaves previous failures for an explicit retry", () => {
+  const baseUrl = "https://example.test";
+  const saved = savedProviderProtocolProbe(createProviderDraftFromProvider({
+    name: "Example", api_base_url: baseUrl, models: ["one", "two"],
+    capabilities: [{ type: "anthropic_messages", baseUrl, endpoint: baseUrl + "/messages", models: ["one", "two"] }]
+  }));
+  const failure = {
+    models: [], normalizedBaseUrl: baseUrl, capabilities: [],
+    protocols: [{ model: "three", protocol: "anthropic_messages" as const, baseUrl, endpoint: baseUrl + "/messages",
+      message: "HTTP 429", supported: false }]
+  };
+  const partial = mergeProviderProtocolProbe(saved, failure, ["three"]);
+  assert.deepEqual(providerDetectionTargets(["one", "two", "three", "four"], partial).targets, ["four"]);
+  assert.deepEqual(providerDetectionTargets(["two", "three"], partial).targets, ["three"]);
+  assert.deepEqual(providerDetectionTargets(["two", "one"], partial).targets, []);
+  assert.deepEqual(partial?.capabilities, saved?.capabilities);
+  const success = {
+    models: [], normalizedBaseUrl: baseUrl,
+    capabilities: [{ type: "anthropic_messages" as const, baseUrl, endpoint: baseUrl + "/v1/messages", models: ["three"] }],
+    protocols: [{ ...failure.protocols[0], endpoint: baseUrl + "/v1/messages", supported: true, message: "HTTP 200" }]
+  };
+  const merged = mergeProviderProtocolProbe(partial, success, ["three"]);
+  assert.deepEqual(merged?.protocolModels, { anthropic_messages: ["one", "two", "three"] });
+  assert.deepEqual(merged?.capabilities, [...saved!.capabilities!, ...success.capabilities]);
+  assert.equal(merged?.protocols.filter(row => row.model === "three").length, 1);
+  assert.deepEqual(providerVerifiedCapabilitiesForSave(["one", "three"], merged!.capabilities!, []).map(item => item.models),
+    [["one"], ["three"]]);
+  const retested = mergeProviderProtocolProbe(merged, failure, ["three"]);
+  assert.deepEqual(retested?.capabilities, saved?.capabilities);
+  assert.deepEqual(providerDetectionTargets(["one", "two", "three"], retested).failed, ["three"]);
+});
+
+test("incremental detection limits legacy provider-wide defaults to the original models", () => {
+  const baseUrl = "https://example.test/v1";
+  for (const capabilities of [[], [{ type: "openai_chat_completions" as const, baseUrl }]]) {
+    const draft = createProviderDraftFromProvider({
+      name: "Example", api_base_url: baseUrl, type: "openai_chat_completions", models: ["old"], capabilities
+    });
+    const previous = savedProviderProtocolProbe(draft);
+    assert.deepEqual(previous?.capabilities, capabilities);
+    assert.deepEqual(providerDetectionTargets(["old", "new"], previous).targets, ["new"]);
+    const merged = mergeProviderProtocolProbe(previous, {
+      normalizedBaseUrl: baseUrl, models: [],
+      protocols: [{ model: "new", protocol: "openai_responses", baseUrl, endpoint: baseUrl + "/responses",
+        supported: true, message: "HTTP 200" }],
+      capabilities: [{ type: "openai_responses", baseUrl, models: ["new"] }]
+    }, ["new"]);
+    assert.deepEqual(merged?.capabilities?.map(item => [item.type, item.models]), [
+      ["openai_chat_completions", ["old"]], ["openai_responses", ["new"]]
+    ]);
+    assert.equal(providerProtocolsReady(draft, ["new", "old"], merged), true);
+  }
 });
 
 test("AddProviderForm renders a two-column model picker", () => {

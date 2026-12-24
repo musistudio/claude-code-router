@@ -24,13 +24,13 @@ lead: 在 Fusion 模型中加入图片生成和图片编辑能力，让文本模
 4. 在工具配置里选择图片模型，例如 `供应商/模型`。
 5. 保存 Fusion 模型，并把它选为 Agent 模型或路由目标。
 
-导入 Grok Agent 后，CCR 会自动提供 `grok-imagine-image-quality`。ai-gateway 会复用已有 OAuth 登录态访问 `api.x.ai`，不会额外启动 Grok CLI。
+导入 Grok Agent 后，CCR 会自动提供 `grok-imagine-image-quality`。CCR 复用已有 OAuth 登录态，通过 RestAI 访问 `api.x.ai`，无需启动 Grok CLI。
 
 图片生成有自己的重试次数和备用图片模型。如果所选图片模型遇到可重试的媒体供应商错误，CCR 会先重试这个图片模型，再尝试配置的备用图片模型。基础文本模型保持不变。
 
 ## 支持的请求
 
-CCR 通过 ai-gateway 的通用媒体协议调用供应商：
+CCR 通过 RestAI 向供应商发送以下请求。
 
 | 请求 | 说明 |
 | --- | --- |
@@ -64,5 +64,5 @@ CCR 通过 ai-gateway 的通用媒体协议调用供应商：
 - 供应商模型是否声明或实际支持图片生成。
 - Fusion 工具里是否为图片生成选择了正确模型。
 - 图片模型的重试次数和备用图片模型配置。
-- 请求日志中 ai-gateway 返回的状态码和错误信息。
+- 请求日志中 RestAI 返回的状态码和错误信息。
 - 图片编辑输入文件是否位于允许读取的目录内。

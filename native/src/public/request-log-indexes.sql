@@ -1,0 +1,18 @@
+CREATE INDEX IF NOT EXISTS logs.request_logs_created_at_idx ON request_logs(created_at);
+CREATE INDEX IF NOT EXISTS logs.request_logs_credential_id_idx ON request_logs(credential_id);
+CREATE INDEX IF NOT EXISTS logs.request_logs_model_idx ON request_logs(model);
+CREATE INDEX IF NOT EXISTS logs.request_logs_request_body_ref_idx ON request_logs(request_body_ref);
+CREATE INDEX IF NOT EXISTS logs.request_logs_response_body_ref_idx ON request_logs(response_body_ref);
+CREATE INDEX IF NOT EXISTS logs.request_logs_provider_idx ON request_logs(provider);
+CREATE INDEX IF NOT EXISTS logs.request_logs_request_id_idx ON request_logs(request_id);
+CREATE INDEX IF NOT EXISTS logs.request_logs_source_usage_id_idx ON request_logs(source_usage_id);
+CREATE INDEX IF NOT EXISTS logs.request_logs_status_idx ON request_logs(ok, status_code);
+CREATE INDEX IF NOT EXISTS logs.request_logs_list_idx ON request_logs(source_usage_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS logs.request_logs_credential_created_at_idx ON request_logs(credential_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS logs.request_logs_model_created_at_idx ON request_logs(model, created_at DESC);
+CREATE INDEX IF NOT EXISTS logs.request_logs_provider_created_at_idx ON request_logs(provider, created_at DESC);
+CREATE INDEX IF NOT EXISTS logs.request_logs_status_created_at_idx ON request_logs(ok, created_at DESC);
+CREATE INDEX IF NOT EXISTS logs.request_route_hops_request_idx ON request_route_hops(request_log_id, seq);
+CREATE INDEX IF NOT EXISTS logs.request_route_traces_request_id_idx ON request_route_traces(request_id);
+CREATE INDEX IF NOT EXISTS logs.request_log_raw_trace_events_processed_idx ON request_log_raw_trace_events(processed_at);
+CREATE UNIQUE INDEX IF NOT EXISTS logs.request_logs_event_id_idx ON request_logs(event_id) WHERE event_id <> '';

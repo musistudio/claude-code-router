@@ -20,4 +20,5 @@ playwright-report
 blob-report
 .tmp
 .test-dist
-docker/local-ai-gateway/*.tgz
+/native/target/
+/native/restai-source.tar

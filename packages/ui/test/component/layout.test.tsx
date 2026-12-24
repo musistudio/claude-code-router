@@ -127,7 +127,7 @@ test("media tool configuration renders a generic provider model selector without
 
   assert.match(html, /图片模型/);
   assert.match(html, /Media Provider\/Image Model/);
-  assert.match(html, /ai-gateway/);
+  assert.match(html, /RestAI/);
   assert.match(html, /Grok Agent/);
   assert.doesNotMatch(html, /Grok CLI（内置）/);
   assert.doesNotMatch(html, /API Key|允许读取图片|产物保留|图片并发|视频并发|执行后端/);

@@ -197,11 +197,11 @@ Open `http://127.0.0.1:3458`, then follow the same **Providers → Server → Ag
 npm run docker:compose:up
 ```
 
-Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. The npm script prepares the local plugin-capable ai-gateway runtime before building the image when `../../next-ai/gateway` exists. Read the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/) before exposing CCR remotely.
+Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/) before exposing CCR remotely.
 
 ## Build desktop apps
 
-Install Node.js 22+, then run `npm ci`.
+Install Node.js 22+, Git and stable Rust, then run `npm ci`. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
 
 | Target | Command | Output |
 | --- | --- | --- |

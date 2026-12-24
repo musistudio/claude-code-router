@@ -348,7 +348,7 @@ function createHealthyCcrGateway(apiKey, state) {
     }
     if (url.pathname === "/") {
       sendJson(response, 200, {
-        core: "next-ai-gateway",
+        core: "restai",
         endpoints: ["GET /v1/models"],
         name: "claude-code-router",
         plugin: "claude-code-router"

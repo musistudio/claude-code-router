@@ -27,8 +27,8 @@ A provider is the upstream model service CCR forwards requests to, such as OpenR
 2. Choose a built-in preset under **Select preset provider**. Presets fill common API endpoints, protocols, and icons automatically.
 3. If the service is not listed, choose **Other / custom API endpoint** and enter a **Name** and **API endpoint**.
 4. In the **Add credentials** step, enter the **API key**.
-
-After you enter the API endpoint and key, CCR automatically detects the protocols and models the endpoint supports.
+5. Select models from the list or enter model IDs manually. CCR only fetches the model list at this stage.
+6. **Auto detect protocols** is on by default. Click **Detect protocols** to send short inference requests to each selected model using the candidate protocols. This can send several requests per model and may incur charges or count against rate limits.
 
 ### Protocols
 
@@ -38,12 +38,13 @@ After you enter the API endpoint and key, CCR automatically detects the protocol
 | OpenAI Responses | Services that support the Responses API |
 | Anthropic Messages | Anthropic official or Anthropic-compatible services |
 | Gemini Generate | Gemini official or Gemini-compatible services |
+| Gemini Interactions | Services that support Gemini Interactions |
 
-If auto-detection misses the mark, turn it off in Advanced settings, choose a protocol manually, and confirm with a connectivity check.
+### Review results and save
 
-### Verify connectivity
+Expand a model to see its results. In automatic mode, each selected model needs at least one verified protocol before saving. CCR saves the working protocols and endpoints for each model. If a model fails, retry, remove it, or turn off automatic detection in **Advanced settings** and select protocols manually.
 
-Once credentials and models are in place, click **Check Connection** to send a real request that confirms the API endpoint, key, protocol, and models all work. Select only the models you need to confirm to avoid unnecessary usage.
+In manual mode, **Check Connection** can test a subset of models. These requests may also incur charges.
 
 ### Multiple keys and usage
 

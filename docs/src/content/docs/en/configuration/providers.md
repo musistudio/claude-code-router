@@ -88,15 +88,20 @@ If OpenCode Go is unavailable or does not appear as an import option, connect `O
 | Models | Model IDs exposed by CCR. Routing rules, Agent Config model selectors, the model catalog, and client `/models` responses all use this list. |
 | Search models / All / Clear | When CCR can discover models from the upstream or catalog, you can search, select all, clear, and choose models. Selected models are saved to the provider. |
 | Custom models | Manually adds model IDs that discovery did not return. Use this when the provider lacks a `/models` endpoint or a new model is not in the catalog yet. |
-| Check Connection | Sends real test requests with the current endpoint, API key, protocol, and selected models. It verifies key, model name, and protocol usability. |
+| Detect protocols | After selecting or entering models, verify each model’s protocols and save the working endpoints. |
+| Check Connection | Test selected models with real requests after choosing protocols manually. |
 | Models to check | Model selection inside the connection-check confirmation dialog. Use it to test only some models. |
 | Check results | Shows whether each model is available, which protocol matched, and the upstream diagnostic message. Results are diagnostic. Add models through the main model selection when you want them saved. |
 
-## Connectivity checks
+## Detect protocols per model
 
-`Check Connection` sends real model requests for the models you select. It verifies whether the endpoint, API key, protocol, and model IDs are usable. The check limits generated output, but it can still create extra token usage or count against provider-side request limits.
+Entering the endpoint and credentials fetches the model list. After selecting models, click **Detect protocols** to send short inference requests for the candidate protocols. CCR records a protocol only when it receives a valid inference response in that format. Each model needs at least one verified protocol to save. CCR then routes requests using the protocols and endpoints saved for that model.
 
-If the provider bills by request, input tokens, or output tokens, select only the models you need to verify. Checking every model at once can create unnecessary usage. Review the diagnostics, then adjust the model list or usage-fetching settings manually when needed.
+Each model can trigger multiple requests. Even with limited output, these can incur charges or count against quotas. Automatic detection tests chat protocols only and does not generate images or videos. Expand a model to review failures, retry, or remove the model. You can also turn off automatic detection, choose protocols manually, and use **Check Connection** to test a subset of models.
+
+When editing a provider, **Detect new models** tests only newly added models. Existing models keep their saved protocols. **Retry unverified models** retries only the failures. **Detect again** retests all selected models. Changing the endpoint, credentials, or extra request fields requires fresh verification.
+
+For providers with per-model protocols, **Auto fetch latest models** refreshes the list every 10 minutes without sending inference requests. To enable a new model, select it in the editor and detect its protocols.
 
 ## Credentials
 

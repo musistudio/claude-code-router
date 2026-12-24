@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
 import { compileCoreGatewayConfig, coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { gatewayRuntimeSupportsRouterPlugin } from "@ccr/core/gateway/core-runtime/supervisor.ts";
 import { pluginService } from "@ccr/core/plugins/service.ts";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution.ts";
 
@@ -179,7 +178,7 @@ module.exports = {
     });
     assert.equal(
       compiled.plugins.some((plugin) => plugin.key === "ccr-router"),
-      gatewayRuntimeSupportsRouterPlugin()
+      true
     );
     assert.ok(compiled.plugins.some((plugin) => plugin.key === "good-context-core-plugin"));
     assert.ok(compiled.plugins.some((plugin) => plugin.key === "good-core-plugin"));

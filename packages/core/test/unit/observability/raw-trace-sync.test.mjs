@@ -1110,3 +1110,38 @@ test("#1807 accepted but uncommitted bundles retain their retry budget after res
     assert.equal(attempts, 1);
   } finally { await first.stop(); await second.stop(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a replay queued during a raw trace upload sees the indexed bundle without measuring it twice", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-trace-admission-"));
+  const source = path.join(dir, "source");
+  const filePath = path.join(source, "upstream_request.json");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(filePath, '{"model":"demo"}');
+  let replay;
+  const measured = [];
+  const synchronizer = new RawTraceSynchronizer({
+    spoolDirectory: dir,
+    getConfig: createConfig,
+    enqueueUpdate: async () => false,
+    measureDirectorySize: async directory => {
+      measured.push(directory);
+      // Schedule an inbox scan while the upload still owns the mutation lock.
+      replay ??= synchronizer.refreshInboxIndex();
+      return 1;
+    }
+  });
+  try {
+    await synchronizer.refreshInboxIndex();
+    const result = await sendRawTrace(synchronizer, {
+      parts: [{ filePath, partType: "upstream_request" }],
+      requestId: "trace-admission",
+      turnKey: "trace-admission-request"
+    });
+    await replay;
+    assert.equal(result.statusCode, 202);
+    assert.equal(measured.length, 1);
+  } finally {
+    await synchronizer.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

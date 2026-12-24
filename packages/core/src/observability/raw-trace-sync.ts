@@ -209,23 +209,28 @@ export class RawTraceSynchronizer {
       return;
     }
     let stored: StoredRawTraceBundle;
+    let deadLettered = false;
     try {
-      stored = await this.withStorageMutation(() => persistRawTraceBundle(
-        manifest,
-        spoolDirectory,
-        this.dependencies.syncPartFile,
-        this.dependencies.measureDirectorySize
-      ));
+      // Replay must never observe the published directory before it is
+      // indexed. Otherwise a concurrent scan measures the same bundle again.
+      stored = await this.withStorageMutation(async () => {
+        const bundle = await persistRawTraceBundle(
+          manifest,
+          spoolDirectory,
+          this.dependencies.syncPartFile,
+          this.dependencies.measureDirectorySize
+        );
+        try {
+          deadLettered = await this.registerStoredBundle(bundle);
+        } catch (error) {
+          console.warn(`[gateway] Raw trace capacity enforcement deferred: ${formatError(error)}`);
+        }
+        return bundle;
+      });
     } catch (error) {
       console.warn(`[gateway] Failed to durably accept raw trace bundle: ${formatError(error)}`);
       sendJson(response, 503, { accepted: false, ok: false, reason: "spool_unavailable" });
       return;
-    }
-    let deadLettered = false;
-    try {
-      deadLettered = await this.registerStoredBundle(stored);
-    } catch (error) {
-      console.warn(`[gateway] Raw trace capacity enforcement deferred: ${formatError(error)}`);
     }
 
     // The producer may stop retrying after this response. Acknowledge only
@@ -484,33 +489,32 @@ export class RawTraceSynchronizer {
     }
   }
 
+  // Called inside withStorageMutation by all admission paths.
   private async registerStoredBundle(stored: StoredRawTraceBundle): Promise<boolean> {
-    return await this.withStorageMutation(async () => {
-      const index = await this.ensureInboxIndex();
-      const existing = index.bundles.get(stored.bundleId);
-      if (existing) {
-        index.totalBytes = Math.max(0, index.totalBytes - existing.sizeBytes + stored.sizeBytes);
-        if (existing.directory !== stored.directory) {
-          index.bundleIdsByDirectory.delete(existing.directory);
-        }
-        index.bundles.set(stored.bundleId, stored);
-        index.bundleIdsByDirectory.set(stored.directory, stored.bundleId);
-      } else {
-        index.bundles.set(stored.bundleId, stored);
-        index.bundleIdsByDirectory.set(stored.directory, stored.bundleId);
-        index.totalBytes += stored.sizeBytes;
+    const index = await this.ensureInboxIndex();
+    const existing = index.bundles.get(stored.bundleId);
+    if (existing) {
+      index.totalBytes = Math.max(0, index.totalBytes - existing.sizeBytes + stored.sizeBytes);
+      if (existing.directory !== stored.directory) {
+        index.bundleIdsByDirectory.delete(existing.directory);
       }
-      const limits = this.storageLimits();
-      if (index.bundles.size <= limits.inboxMaxBundles && index.totalBytes <= limits.inboxMaxBytes) {
-        return false;
-      }
-      // Reject the newly admitted bundle instead of scanning or moving the
-      // whole backlog on the producer's ACK path.
-      await moveRawTraceBundleToDeadLetter(stored, this.spoolDirectory(), "inbox_capacity");
-      this.removeIndexedBundle(index, stored);
-      this.scheduleDeadLetterPrune();
-      return true;
-    });
+      index.bundles.set(stored.bundleId, stored);
+      index.bundleIdsByDirectory.set(stored.directory, stored.bundleId);
+    } else {
+      index.bundles.set(stored.bundleId, stored);
+      index.bundleIdsByDirectory.set(stored.directory, stored.bundleId);
+      index.totalBytes += stored.sizeBytes;
+    }
+    const limits = this.storageLimits();
+    if (index.bundles.size <= limits.inboxMaxBundles && index.totalBytes <= limits.inboxMaxBytes) {
+      return false;
+    }
+    // Reject the newly admitted bundle instead of scanning or moving the
+    // whole backlog on the producer's ACK path.
+    await moveRawTraceBundleToDeadLetter(stored, this.spoolDirectory(), "inbox_capacity");
+    this.removeIndexedBundle(index, stored);
+    this.scheduleDeadLetterPrune();
+    return true;
   }
 
   private async refreshInboxIndex(): Promise<StoredRawTraceBundle[]> {
@@ -613,14 +617,16 @@ export class RawTraceSynchronizer {
           }
           continue;
         }
-        const stored = await this.withStorageMutation(() => persistRawTraceBundle(
-          manifest,
-          this.spoolDirectory(),
-          this.dependencies.syncPartFile,
-          this.dependencies.measureDirectorySize
-        ));
-        this.sourceObservations.delete(directory);
-        await this.registerStoredBundle(stored);
+        await this.withStorageMutation(async () => {
+          const stored = await persistRawTraceBundle(
+            manifest,
+            this.spoolDirectory(),
+            this.dependencies.syncPartFile,
+            this.dependencies.measureDirectorySize
+          );
+          this.sourceObservations.delete(directory);
+          await this.registerStoredBundle(stored);
+        });
       } catch (error) {
         console.warn(`[gateway] Failed to adopt raw trace spool ${directory}: ${formatError(error)}`);
         await this.observeIncompleteSource(directory, "source", formatError(error), scanGeneration);
@@ -632,14 +638,16 @@ export class RawTraceSynchronizer {
     for await (const directory of iterateRawTraceStagingDirectories(this.spoolDirectory())) {
       try {
         if (await pathExists(join(directory, rawTraceReadyFileName))) {
-          const stored = await this.withStorageMutation(() => publishStagedRawTraceBundle(
-            directory,
-            this.spoolDirectory(),
-            this.dependencies.syncPartFile,
-            this.dependencies.measureDirectorySize
-          ));
-          this.sourceObservations.delete(directory);
-          await this.registerStoredBundle(stored);
+          await this.withStorageMutation(async () => {
+            const stored = await publishStagedRawTraceBundle(
+              directory,
+              this.spoolDirectory(),
+              this.dependencies.syncPartFile,
+              this.dependencies.measureDirectorySize
+            );
+            this.sourceObservations.delete(directory);
+            await this.registerStoredBundle(stored);
+          });
           continue;
         }
         await this.observeIncompleteSource(directory, "staging", "incomplete_staging", scanGeneration);

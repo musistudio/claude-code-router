@@ -280,7 +280,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       path: "/",
       priority: "pre",
       handler: () => ({
-        core: "next-ai-gateway",
+        core: "restai",
         endpoints: [
           "POST /v1/oauth/token",
           "GET /api/claude_cli/bootstrap",
@@ -1154,14 +1154,10 @@ function resolveCcrGatewayRoute(
   }
 
   const parsedSelector = parseProviderModelSelector(publicModel);
-  const targetProtocol = coreGatewayProviderProtocol(resolved.provider, protocol);
-  const targetProviderName = coreGatewayProviderSelectorName(
-    resolved.provider,
-    protocol,
-    parsedSelector?.provider,
-    targetProtocol
-  );
-  if (!targetProviderName || !targetProtocol) {
+  const targetProtocol = coreGatewayProviderProtocol(resolved.provider, protocol, resolved.model);
+  if (!targetProtocol) return undefined;
+  const targetProviderName = coreGatewayProviderSelectorName(resolved.provider, targetProtocol, parsedSelector?.provider);
+  if (!targetProviderName) {
     return undefined;
   }
 
@@ -1246,29 +1242,23 @@ function requestBodyWithModel(body: Record<string, unknown>, model: string): Rec
 
 function coreGatewayProviderProtocol(
   provider: GatewayProviderConfig,
-  clientProtocol: GatewayProviderProtocol
+  clientProtocol: GatewayProviderProtocol,
+  model: string
 ): GatewayProviderProtocol | undefined {
-  const capability = providerCapabilityForClientProtocol(provider, clientProtocol);
+  const capability = providerCapabilityForClientProtocol(provider, clientProtocol, model);
   const explicitCapabilities = normalizedProviderCapabilities(provider);
   return capability?.type ?? (
     explicitCapabilities.length === 0
-      ? providerProtocolForClientProtocol(provider, clientProtocol)
+      ? providerProtocolForClientProtocol(provider, clientProtocol, model)
       : undefined
   );
 }
 
 function coreGatewayProviderSelectorName(
   provider: GatewayProviderConfig,
-  clientProtocol: GatewayProviderProtocol,
-  requestedProviderName?: string,
-  resolvedProtocol?: GatewayProviderProtocol
-): string | undefined {
-  const capability = providerCapabilityForClientProtocol(provider, clientProtocol);
-  const protocol = resolvedProtocol ?? coreGatewayProviderProtocol(provider, clientProtocol);
-  if (!protocol) {
-    return undefined;
-  }
-
+  protocol: GatewayProviderProtocol,
+  requestedProviderName?: string
+): string {
   if (requestedProviderName && isCoreGatewayRuntimeProviderName(provider, protocol, requestedProviderName)) {
     return requestedProviderName.trim();
   }
@@ -1278,7 +1268,8 @@ function coreGatewayProviderSelectorName(
     return providerCredentialInternalName(provider, protocol, credentials[0]);
   }
 
-  return capability ? providerCapabilityInternalName(provider, capability.type) : providerRuntimeId(provider);
+  return normalizedProviderCapabilities(provider).some(item => item.type === protocol)
+    ? providerCapabilityInternalName(provider, protocol) : providerRuntimeId(provider);
 }
 
 function isCoreGatewayRuntimeProviderName(

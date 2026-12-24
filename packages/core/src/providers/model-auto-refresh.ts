@@ -13,6 +13,7 @@ import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@ccr/core/agent
 import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
 import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
 import { probeGatewayProvider } from "@ccr/core/providers/probe";
+import { hasModelScopedProtocols } from "@ccr/core/providers/runtime-topology";
 import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
 
 type ProviderModelProbe = typeof probeGatewayProvider;
@@ -144,7 +145,9 @@ export async function refreshAutoFetchProviderModels(
       const fetchedModels = uniqueModelList(discovered.models);
       const knownModels = mergeModelLists(provider.autoFetchKnownModels ?? [], provider.models);
       const hasKnownModelBaseline = Boolean(provider.autoFetchKnownModels?.length);
-      const addedModels = hasKnownModelBaseline ? modelsNotIn(knownModels, fetchedModels) : [];
+      // A catalog refresh cannot establish which protocols a new model supports.
+      const addedModels = hasKnownModelBaseline && !hasModelScopedProtocols(provider)
+        ? modelsNotIn(knownModels, fetchedModels) : [];
       const mergedModels = mergeModelLists(provider.models, addedModels);
       const nextKnownModels = mergeModelLists(knownModels, fetchedModels);
       providerResults.push({
@@ -265,7 +268,8 @@ function mergeProviderModelAutoRefreshResult(
     const fetchedModels = uniqueModelList(providerResult.fetchedModels);
     const knownModels = mergeModelLists(currentProvider.autoFetchKnownModels ?? [], currentProvider.models);
     const hasKnownModelBaseline = Boolean(currentProvider.autoFetchKnownModels?.length);
-    const addedModels = hasKnownModelBaseline ? modelsNotIn(knownModels, fetchedModels) : [];
+    const addedModels = hasKnownModelBaseline && !hasModelScopedProtocols(currentProvider)
+      ? modelsNotIn(knownModels, fetchedModels) : [];
     const mergedModels = mergeModelLists(currentProvider.models, addedModels);
     const nextKnownModels = mergeModelLists(knownModels, fetchedModels);
     providerResults[resultIndex] = {

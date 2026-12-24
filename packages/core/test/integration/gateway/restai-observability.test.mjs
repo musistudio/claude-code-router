@@ -1,0 +1,395 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WebSocket, WebSocketServer } from "ws";
+import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { REQUEST_LOGS_DB_FILE } from "@ccr/core/config/constants.ts";
+import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
+import { UsageStore } from "@ccr/core/usage/store.ts";
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
+import { standalone } from "./restai-standalone-fixture.mjs";
+
+const auth = { authorization: "Bearer test-ccr", "content-type": "application/json" };
+const batch = Array.from({length: 8}, (_, n) => "batch" + n);
+const rates = { inputPerMillionUsd: 2, outputPerMillionUsd: 6, cacheReadPerMillionUsd: 1 };
+async function mock(t) {
+  const server = createServer(async (req, res) => {
+    let input = "";
+    for await (const chunk of req) input += chunk;
+    const { model, stream } = JSON.parse(input);
+    const usage = { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14, prompt_tokens_details: { cached_tokens: 3 },
+      completion_tokens_details: { reasoning_tokens: 2 } };
+    const base = { id: "chatcmpl_test", model, object: "chat.completion.chunk" };
+    res.setHeader("set-cookie", "private-upstream");
+    if (model === "headers") {
+      res.writeHead(200, {"content-type":"application/json","x-gateway-billing-input-tokens":"10",
+        "x-gateway-billing-cache-read-tokens":"3","x-gateway-billing-output-tokens":"4"});
+      res.end(JSON.stringify({...base,object:"chat.completion",choices:[{index:0,message:{role:"assistant",content:"hello"},finish_reason:"stop"}]}));
+    } else if (model === "failed") {
+      res.writeHead(503, {"content-type": "application/json", "retry-after":"0"});
+      res.end('{"error":{"message":"synthetic failure"}}');
+    } else if (stream) {
+      res.writeHead(200, {"content-type":"text/event-stream"});
+      const frame = v => "data: " + JSON.stringify({...base, ...v}) + "\r\n\r\n";
+      res.write(frame({choices:[{index:0,delta:{content:"hello"}}]}));
+      if (model === "cut") return res.end();
+      if (model === "abort") return;
+      if (model === "inband") return res.end('event: error\r\ndata: {"error":{"message":"intentional stream error"}}\r\n\r\ndata: [DONE]\r\n\r\n');
+      await sleep(20);
+      res.write(frame({choices:[{index:0,delta:{content:"world"},finish_reason:"stop"}]}));
+      res.end(frame({choices:[], usage}) + "data: [DONE]\r\n\r\n");
+    } else {
+      res.writeHead(200, {"content-type":"application/json"});
+      if (model.startsWith("batch")) { res.write(" "); await sleep(180); }
+      const content = model === "large" ? "hello".repeat(40000) + "TAIL" : "hello";
+      res.end(JSON.stringify(model === "embed"
+        ? { object:"list", data:[{object:"embedding",index:0,embedding:[0.5]}], usage:{prompt_tokens:5,total_tokens:5} }
+        : {...base, object:"chat.completion", choices:[{index:0,message:{role:"assistant",content},finish_reason:"stop"}],usage}));
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server,"listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return {name:"Probe",type:"openai_chat_completions",baseUrl:"http://127.0.0.1:" + server.address().port + "/v1",api_key:"private-vendor",
+    models:["headers","abort","json","sse","failed","cut","inband","embed","large",...batch],billing:rates};
+}
+
+async function send(url, model, {path = "/v1/chat/completions", headers = {}, stream = false} = {}) {
+  const res = await fetch(url + path, {method:"POST",
+    headers:{...auth,cookie:"private-client","x-client-name":"desktop-probe","x-other-token":"hidden-value",...headers},
+    body:JSON.stringify({model:"Probe/" + model,...(model === "embed" ? {input:"embed"} :
+      {messages:[{role:"user",content:"hello"}],max_tokens:64,stream})}),signal:AbortSignal.timeout(10000)});
+  const body = await res.text();
+  return {code:res.status,body,engine:res.headers.get("x-ccr-engine")};
+}
+function rows(dir, name="usage", table="usage_events") {
+  const db = new DatabaseSync(join(dir,name+".sqlite"),{readOnly:true});
+  try { return db.prepare("SELECT * FROM "+table+" ORDER BY id").all(); } finally {db.close();}
+}
+async function waitFor(read) {
+  for (let i=0; i<100; i++) {
+    if (await read()) return;
+    await sleep(30);
+  }
+  assert.fail("Gateway writer did not flush in time");
+}
+
+test("standalone Rust records errors, late SSE usage, cache pricing and embeddings in both desktop stores", async t => {
+  const provider = await mock(t);
+  const {dir,endpoint,stop} = await standalone(t,[provider],{observability:{requestLogs:true}});
+  for (const model of ["json","sse","inband","cut","failed","embed","missing","invalid-key"]) {
+    const result = await send(endpoint,model,{stream:["sse","inband","cut"].includes(model),
+      path:model==="embed"?"/v1/embeddings":undefined,headers:model==="invalid-key"?{authorization:"Bearer private-invalid"}:{}});
+    assert.equal(result.code,({failed:503, missing:400, "invalid-key":401})[model] ?? 200);
+  }
+  await stop();
+  const events=rows(dir);
+  assert.deepEqual(events.map(e=>e.status_code),[200,200,502,502,503,200,400,401]);
+  const logs=rows(dir,"request-logs","request_logs");
+  assert.deepEqual(logs.map(e=>e.request_id),events.map(e=>e.request_id));
+  assert.deepEqual(logs.map(e=>e.gateway_status_code),[200,200,200,200,503,200,400,401]);
+  assert.doesNotMatch(JSON.stringify(logs),/private-|test-ccr|hidden-value/);
+  for(const e of events.slice(0,2)){
+    assert.deepEqual([e.client,e.input_tokens,e.output_tokens,e.cache_read_tokens,e.total_tokens,e.cost_usd,e.cost_source],
+      ["desktop-probe",7,4,3,14,0.000041,"custom"]);
+  }
+  assert.equal(events[5].input_tokens,5);
+  const db=join(dir,"request-logs.sqlite");
+  const store=new RequestLogStore(db);
+  const usage=new UsageStore(join(dir,"usage.sqlite"),{requestLogDbFile:db});
+  try {
+    const page=await store.list({pageSize:100});
+    assert.equal(page.total,8);
+    const details=await Promise.all(logs.map(({id})=>store.getDetail({id})));
+    assert.equal(details[1].isStream,true);
+    assert.equal(details[1].reasoningTokens,2);
+    assert.equal(details[1].routeTrace.hops[0].target.provider,"Probe");
+    assert.ok(details[1].timeToFirstTextMs>=0);
+    assert.match(details[2].error,/intentional stream error/);
+    assert.match(details[3].error,/terminal event/);
+    assert.equal(details[3].ok,false);
+    assert.equal(details[3].streamSpeedSampleStatus,"partial");
+    const stats=await usage.getStats("today",{includeProxy:true});
+    assert.equal(stats.totals.requestCount,8);
+    assert.equal(stats.totals.totalTokens,33);
+  } finally {await store.close();}
+});
+
+test("managed Rust logs all eight concurrent original provider exchanges before conversion",async t=>{
+  const config=createDefaultAppConfig();
+  config.observability.requestLogs=true;
+  const endpoint=await startRestai([await mock(t)],config);
+  t.after(stopRestai);
+  const responses=await Promise.all(batch.map(m=>send(endpoint,m,{path:"/v1/messages"})));
+  for(const r of responses){
+    assert.equal(r.engine,"restai");
+    assert.equal(JSON.parse(r.body).type,"message");
+  }
+  const store=new RequestLogStore(REQUEST_LOGS_DB_FILE);
+  try {
+    const list=async()=> (await store.list({pageSize:100,provider:"Probe"})).items.filter(r=>batch.includes(r.model));
+    await waitFor(async()=> (await list()).length>=8);
+    const entries=await list();
+    assert.equal(new Set(entries.map(r=>r.requestId)).size,8);
+    for(const entry of entries){
+      const d=await store.getDetail({id:entry.id});
+      assert.ok(d.requestId.startsWith("native-"));
+      assert.equal(JSON.parse(d.requestBody.text).model,entry.model);
+      const raw=JSON.parse(d.responseBody.text);
+      assert.equal(raw.model,entry.model);
+      assert.equal(raw.usage.prompt_tokens,10);
+      assert.equal(d.totalTokens,14);
+    }
+  }finally{await store.close();}
+});
+
+test("sampling and body limits leave usage intact and retain failed requests", async t=>{
+  const p=await mock(t);
+  for(const capture of ["none","errors","all"]){
+    const {dir,endpoint,stop}=await standalone(t,[p],{observability:{requestLogs:true,requestLogBodyCapture:capture,requestLogMaxBodyBytes:9,requestLogSuccessSampleRate:capture==="all"?0:1}});
+    await send(endpoint,"json");
+    await send(endpoint,"failed");
+    await stop();
+    const events=rows(dir);
+    assert.equal(events.length,2);
+    assert.equal(events[0].total_tokens,14);
+    const logs=rows(dir,"request-logs","request_logs");
+    assert.equal(logs.length,capture==="all"?1:2);
+    if(logs.length===2)assert.equal(logs[0].request_body_text+logs[0].response_body_text,"");
+    const failed=logs.at(-1);
+    assert.equal(failed.request_body_text.length,capture==="none"?0:9);
+    assert.equal(failed.response_body_text.length,capture==="none"?0:9);
+    assert.equal(failed.response_body_truncated,1);
+    assert.ok(failed.response_body_size_bytes>9);
+  }
+});
+
+test("analysis-only mode observes external writes, sidecar chunks and fallback trace", async t=>{
+  const p=await mock(t);
+  const {dir,endpoint,stop}=await standalone(t,[p],{observability:{agentAnalysis:true}, Router:{fallback:{mode:"model-chain",models:["Probe/large"]}}});
+  const store=new RequestLogStore(join(dir,"request-logs.sqlite"));
+  try {
+    assert.equal((await store.analyze()).scannedRequestCount,0);
+    assert.equal((await send(endpoint,"failed")).code,200);
+    await waitFor(async()=> (await store.list()).total===1);
+    assert.equal((await store.analyze()).scannedRequestCount,1);
+    const d=await store.getDetail({id:(await store.list()).items[0].id});
+    assert.equal(d.routeTrace.attemptCount,2);
+    assert.deepEqual(d.routeTrace.hops.map(h=>h.outcome.statusCode),[503,200]);
+    assert.deepEqual(d.retryAttempts.map(r=>r.status),["503","200"]);
+    assert.equal(d.responseModel,"large");
+    assert.ok(d.responseBody.bodyRef);
+    const chunk=await store.getBodyChunk({id:d.id,side:"response",offset:199990,length:1000});
+    assert.match(chunk.text,/TAIL/);
+    assert.equal(chunk.eof,true);
+  }finally{await store.close();await stop();}
+});
+
+for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" WebSocket logs one correlated entry per Responses turn",async t=>{
+  const server=createServer();
+  const wss=new WebSocketServer({server});
+  wss.on("connection",ws=>ws.on("message",()=>{
+    ws.send(JSON.stringify({type:"response.output_text.delta",delta:"hello"}));
+    ws.send(JSON.stringify({type:"response.completed",response:{id:"resp_obs",model:"one",status:"completed",output:[],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}}));
+  }));
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  t.after(()=>{for(const peer of wss.clients)peer.terminate();wss.close();server.close();});
+  const providers=[{name:"A",type:"openai_responses",api_key:"private-vendor",models:["one"],billing:rates,
+    baseUrl:"http://127.0.0.1:"+server.address().port+"/v1/responses"}];
+  const config=createDefaultAppConfig();
+  config.observability.requestLogs=true;
+  config.APIKEYS=[{id:"ws-limited",key:"ws-limited",limits:{maxRequests:4,windowMs:86400000}}];
+  const {dir,endpoint,stop}=managed
+    ? {dir:dirname(REQUEST_LOGS_DB_FILE),endpoint:await startRestai(providers,config),stop:stopRestai}
+    : await standalone(t,providers,{observability:{requestLogs:true}});
+  if(managed)t.after(stopRestai);
+  const peer=new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:managed?{authorization:"Bearer ws-limited"}:auth});
+  t.after(()=>peer.terminate());
+  await once(peer,"open");
+  const terminal=once(peer,"message");peer.send(JSON.stringify({type:"response.create",model:"A/one",input:"hello"}));
+  await terminal;
+  await waitFor(()=>rows(dir).filter(r=>r.provider==="A"&&r.model==="one").length===1);
+  peer.close();await once(peer,"close");
+  await stop();
+  const logs=rows(dir,"request-logs","request_logs").filter(r=>r.provider==="A"&&r.model==="one");
+  assert.equal(logs.length,1);
+  assert.equal(logs[0].total_tokens,8);
+  assert.match(logs[0].response_body_text,/response.output_text.delta/);
+  assert.match(logs[0].response_body_text,/response.completed/);
+});
+
+
+test("Rust migrates legacy SQLite in place and expires only unreferenced request bodies", async t => {
+  const bodyPath = (dir, name) => join(dir, "request-log-bodies", "ab", name);
+  const beforeStart = async dir => {
+    const usage = new DatabaseSync(join(dir, "usage.sqlite"));
+    usage.exec("CREATE TABLE usage_events(id INTEGER PRIMARY KEY,created_at TEXT,model TEXT,total_tokens INTEGER);" +
+      "INSERT INTO usage_events VALUES(1,'2020-01-01T00:00:00.000Z','legacy-model',77)");
+    usage.close();
+    await mkdir(join(dir, "request-log-bodies", "ab"), {recursive:true});
+    for (const name of ["ab-share", "ab-old"]) await writeFile(bodyPath(dir,name), name);
+    const db = new DatabaseSync(join(dir, "request-logs.sqlite"));
+    db.exec("CREATE TABLE request_logs(id INTEGER PRIMARY KEY,source_usage_id INTEGER,created_at TEXT,method TEXT,path TEXT," +
+      "request_body_ref TEXT DEFAULT '',response_body_ref TEXT DEFAULT '',status_code INTEGER,ok INTEGER);" +
+      "INSERT INTO request_logs VALUES(1,NULL,'2000-01-01','POST','/old','ab-old','ab-share',200,1);" +
+      "INSERT INTO request_logs VALUES(2,1,'2000-01-01','POST','/imported','','',200,1);" +
+      "INSERT INTO request_logs VALUES(3,NULL,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'POST','/existing','ab-share','',403,0);" +
+      "CREATE TABLE request_log_pending_updates(request_id TEXT PRIMARY KEY,received_at INTEGER NOT NULL,update_json TEXT NOT NULL);");
+    db.close();
+  };
+  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{beforeStart,observability:{requestLogs:true}});
+  assert.equal((await send(endpoint,"json")).code,200);
+  await stop();
+  const events=rows(dir);
+  assert.equal(events[0].total_tokens,77);
+  assert.equal(events[0].logical_model,"legacy-model");
+  assert.equal(events[1].total_tokens,14);
+  const logs=rows(dir,"request-logs","request_logs");
+  assert.deepEqual(logs.map(r=>r.path),["/imported","/existing","/v1/chat/completions"]);
+  assert.equal(logs[1].gateway_status_code,403);
+  assert.equal(logs[2].request_id,events[1].request_id);
+  assert.equal(await readFile(bodyPath(dir,"ab-share"),"utf8"),"ab-share");
+  await assert.rejects(readFile(bodyPath(dir,"ab-old")), {code:"ENOENT"});
+  const store=new RequestLogStore(join(dir,"request-logs.sqlite"));
+  try {
+    const detail=await store.getDetail({id:logs[2].id});
+    assert.equal(detail.totalTokens,14);
+    assert.equal(detail.routeTrace.attemptCount,1);
+  } finally {await store.close();}
+});
+
+test("host-routed requests use the same Rust observer without a second desktop log",async t=>{
+  const config=createDefaultAppConfig();
+  config.observability.requestLogs=true;
+  config.APIKEYS=[{id:"constrained",key:"limited",limits:{maxRequests:3,windowMs:86400000}}];
+  const p=await mock(t);
+  const endpoint=await startRestai([p],config);
+  t.after(stopRestai);
+  const store=new RequestLogStore(REQUEST_LOGS_DB_FILE);
+  const state=await store.list({pageSize:100});
+  try{
+    const headers={authorization:"Bearer limited","x-ccr-observation":"forged"};
+    const normal=await send(endpoint,"json",{path:"/v1/messages",headers});
+    assert.equal(normal.code,200);
+    assert.equal(JSON.parse(normal.body).type,"message");
+    assert.equal((await send(endpoint,"cut",{stream:true,headers})).code,200);
+    assert.equal((await send(endpoint,"embed",{path:"/v1/embeddings",headers})).code,200);
+    assert.equal((await send(endpoint,"json",{headers:{authorization:"Bearer invalid"}})).code,401);
+    await waitFor(async()=> (await store.list()).total>=state.total+4);
+    const page=await store.list({pageSize:100});
+    assert.equal(page.total,state.total+4);
+    const records=page.items.filter(r=>!state.items.some(old=>old.id===r.id));
+    assert.ok(records.every(r=>r.requestId.startsWith("native-")));
+    assert.ok(records.some(r=>r.statusCode===401));
+    assert.equal(records.find(r=>r.model==="cut").statusCode,502);
+    assert.equal(records.find(r=>r.model==="embed").totalTokens,5);
+    const d=await store.getDetail({id:records.find(r=>r.model==="json").id});
+    assert.equal(d.provider,"Probe");
+    assert.equal(d.costUsd,0.000041);
+    assert.equal(JSON.parse(d.responseBody.text).usage.prompt_tokens,10);
+  }finally{await store.close();}
+});
+
+test("standalone multipart logs form fields and excludes binary file data",async t=>{
+  const upstream=createServer(async(req,res)=>{
+    for await (const _ of req) { /* drain uploaded data */ }
+    res.writeHead(200,{"content-type":"application/json"});
+    res.end('{"data":[],"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}');
+  });
+  upstream.listen(0,"127.0.0.1");await once(upstream,"listening");
+  t.after(()=>{upstream.closeAllConnections();upstream.close();});
+  const media={name:"Media",api_key:"vendor",models:["image"],billing:rates,capabilities:[
+    {type:"openai_image_generations",source:"manual",baseUrl:"http://127.0.0.1:"+upstream.address().port+"/v1"}]};
+  const {dir,endpoint,stop}=await standalone(t,[media],{observability:{requestLogs:true}});
+  const data=new FormData();
+  data.set("model","Media/image");
+  data.set("prompt","保留文本");
+  data.append("image",new Blob(["sensitive-file-data"]),"private.png");
+  const result=await fetch(endpoint+"/v1/images/edits",{method:"POST",headers:{authorization:"Bearer test-ccr"},body:data});
+  assert.equal(result.status,200,await result.text());
+  await stop();
+  const logs=rows(dir,"request-logs","request_logs");
+  assert.equal(logs.length,1);
+  assert.equal(logs[0].total_tokens,3);
+  assert.match(logs[0].request_body_text,/保留文本/);
+  assert.doesNotMatch(JSON.stringify(logs),/sensitive-file-data|private.png/);
+});
+
+test("routing decisions, billing headers and plugin rates survive disabled body capture", async t=>{
+  const p=await mock(t);
+  delete p.billing;
+  const {dir,endpoint,stop}=await standalone(t,[p],{
+    observability:{requestLogs:true,requestLogBodyCapture:"none"},
+    plugins:[{permissions:["core-gateway-config"],coreGateway:{config:{billing:{rates:{openai:rates}}}}}],
+    Router:{rules:[{id:"rule-1",name:"Test route",type:"script",script:{source:'return {model:"Probe/headers"};'}}]}
+  });
+  const result=await send(endpoint,"alias");
+  assert.equal(result.code,200,result.body);
+  await stop();
+  const [log]=rows(dir,"request-logs","request_logs");
+  assert.deepEqual([log.requested_model,log.resolved_model,log.input_tokens,log.cache_read_tokens,log.total_tokens,log.cost_usd],
+    ["Probe/alias","headers",7,3,14,0.000041]);
+  const traceStore=new RequestLogStore(join(dir,"request-logs.sqlite"));
+  try{
+    const detail=await traceStore.getDetail({id:log.id});
+    const hop=detail.routeTrace.hops[0];
+    assert.equal(hop.phase,"routing");
+    assert.equal(hop.decision.ruleId,"rule-1");
+    assert.equal(hop.changes[0].after,"Probe/headers");
+    assert.equal(detail.routeTrace.attemptCount,1);
+    assert.equal(detail.requestBody.text,"");
+  }finally{await traceStore.close();}
+});
+
+test("early client disconnect records one 499 and releases the streaming observer", {timeout:12000},async t=>{
+  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{observability:{requestLogs:true}});
+  const controller=new AbortController();
+  const response=await fetch(endpoint+"/v1/chat/completions",{method:"POST",headers:auth,signal:controller.signal,
+    body:JSON.stringify({model:"Probe/abort",messages:[{role:"user",content:"hi"}],stream:true})});
+  assert.equal(response.status,200);
+  const reader=response.body.getReader();
+  assert.equal((await reader.read()).done,false);
+  controller.abort();
+  await waitFor(()=>rows(dir).length===1);
+  await stop();
+  const logs=rows(dir,"request-logs","request_logs");
+  assert.equal(logs.length,1);
+  assert.equal(logs[0].status_code,499);
+  assert.match(logs[0].error,/disconnect/i);
+});
+
+test("full observation queue keeps reading WebSocket completions without dropping a queued turn", {timeout:20000},async t=>{
+  const upstream=createServer();
+  const wss=new WebSocketServer({server:upstream});
+  const pending=[];
+  let ready=false,serial=0;
+  const complete=ws=>ws.send(JSON.stringify({type:"response.completed",response:{
+    id:"resp_queue_"+ ++serial,model:"one",status:"completed",output:[],usage:{input_tokens:1,output_tokens:2,total_tokens:3}
+  }}));
+  wss.on("connection",ws=>ws.on("message",()=>ready?complete(ws):pending.push(ws)));
+  upstream.listen(0,"127.0.0.1");await once(upstream,"listening");
+  t.after(()=>{for(const peer of wss.clients)peer.terminate();wss.close();upstream.close();});
+  const {dir,endpoint,stop}=await standalone(t,[{name:"A",type:"openai_responses",api_key:"private-vendor",models:["one"],billing:rates,
+    baseUrl:"http://127.0.0.1:"+upstream.address().port+"/v1/responses"}],{observability:{requestLogs:true}});
+  const peers=Array.from({length:8},()=>new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:auth}));
+  t.after(()=>peers.forEach(peer=>peer.terminate()));
+  await Promise.all(peers.map(peer=>once(peer,"open")));
+  const create=JSON.stringify({type:"response.create",model:"A/one",input:"ping"});
+  for(const peer of peers)for(let i=0;i<8;i++)peer.send(create);
+  await waitFor(()=>pending.length===64);
+  for(const peer of peers)peer.send(create);
+  await sleep(50);
+  ready=true;
+  pending.forEach(complete);
+  await waitFor(()=>rows(dir).length===72);
+  for(const peer of peers)peer.terminate();
+  await stop();
+  const logs=rows(dir,"request-logs","request_logs");
+  assert.equal(new Set(logs.map(e=>e.request_id)).size,72);
+  assert.ok(logs.every(e=>e.ok===1 && e.total_tokens===3));
+});

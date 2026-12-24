@@ -1,14 +1,9 @@
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
 
 function fakePngBase64() {
   const ihdr = Buffer.alloc(24);
@@ -17,11 +12,10 @@ function fakePngBase64() {
   ihdr.write("IHDR", 12, "ascii");
   ihdr.writeUInt32BE(640, 16);
   ihdr.writeUInt32BE(480, 20);
-  return ihdr.toString("base64") + "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=".repeat(64);
+  return Buffer.concat([ihdr, Buffer.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ".repeat(64))]).toString("base64");
 }
 
 test("wire: tool_result images convert to multimodal inlineData / image_url instead of stringified Base64 JSON", { timeout: 30000 }, async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-tool-result-images-"));
   const pngData = fakePngBase64();
   const captured = [];
 
@@ -71,17 +65,10 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     }));
   });
 
-  let child;
-  let exited;
-  let output = "";
 
   try {
     await listen(upstream);
     const upstreamOrigin = `http://127.0.0.1:${upstream.address().port}`;
-    const reservation = createServer();
-    await listen(reservation);
-    const port = reservation.address().port;
-    await new Promise((resolve) => reservation.close(resolve));
 
     const appConfig = createDefaultAppConfig();
     appConfig.Providers = [
@@ -111,46 +98,9 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
       }
     ];
 
-    const configFile = path.join(root, "gateway.json");
-    const redirectFile = path.join(root, "loopback-transport.cjs");
-    writeFileSync(redirectFile, `exports.createGatewayPlugin = () => ({ providerHooks: [{
-      key: 'test-loopback-transport', transformRequest({upstreamRequest}) {
-        const url = new URL(upstreamRequest.url);
-        return {ok: true, value: {...upstreamRequest, url: ${JSON.stringify(upstreamOrigin)} + url.pathname + url.search}};
-      }
-    }] });`);
-
-    writeFileSync(configFile, JSON.stringify({
-      host: "127.0.0.1",
-      port,
-      logging: { enabled: false },
-      providers: appConfig.Providers.flatMap((provider) => toCoreGatewayProviders(provider)),
-      plugins: [
-        {
-          key: "ccr-router",
-          modulePath: path.resolve(".test-dist/core/runtime/router-plugin.js"),
-          config: { appConfig }
-        },
-        { key: "test-transport", modulePath: redirectFile }
-      ]
-    }));
-
-    child = spawn(process.execPath, [path.resolve("node_modules/@the-next-ai/ai-gateway/dist/index.js")], {
-      cwd: root,
-      env: {
-        PATH: process.env.PATH,
-        ELECTRON_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE,
-        GATEWAY_CONFIG_PATH: configFile
-      },
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    exited = once(child, "exit");
-    child.stdout.on("data", (chunk) => { output = (output + chunk).slice(-8000); });
-    child.stderr.on("data", (chunk) => { output = (output + chunk).slice(-8000); });
-
-    const origin = `http://127.0.0.1:${port}`;
-    await waitForGateway(origin, child, () => output);
-
+    const origin = await startRestai(appConfig.Providers.map(p => ({
+      ...p, baseUrl: upstreamOrigin + new URL(p.baseUrl).pathname
+    })), appConfig);
     const buildReadImageTurn = (model) => ({
       model,
       max_tokens: 128,
@@ -190,14 +140,19 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 1. Google Gemini: must receive functionResponse (without Base64) + inlineData
     const geminiResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("Google Gemini/gemini-4-argon"))
     });
     assert.equal(geminiResp.status, 200, await geminiResp.clone().text());
 
     const geminiUpstream = captured[0].body;
-    const geminiLastTurnParts = geminiUpstream.contents.at(-1).parts;
+    // Gemini separates function responses and inline media into consecutive
+    // user entries. Both belong to the same turn after the model's tool call.
+    const contents = geminiUpstream.contents;
+    const lastModel = contents.findLastIndex(entry => entry.role === "model");
+    assert.ok(lastModel >= 0);
+    const geminiLastTurnParts = contents.slice(lastModel + 1).flatMap(entry => entry.parts);
     const geminiFnResp = geminiLastTurnParts.find((part) => part.functionResponse);
     const geminiInlineData = geminiLastTurnParts.find((part) => part.inlineData);
     assert.ok(geminiFnResp, "Gemini turn must contain functionResponse");
@@ -209,7 +164,7 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 2. OpenAI Chat Completions (Qwen): must receive role=tool (without Base64) + role=user with image_url
     const qwenResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("QwenTokenPlan/qwen3.8-max"))
     });
@@ -228,7 +183,7 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 3. Native Anthropic passthrough: must preserve original nested tool_result image untouched
     const claudeResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("AnthropicNative/claude-sonnet-5-5"))
     });
@@ -241,28 +196,11 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     assert.equal(claudeToolResult[0].content[0].type, "image");
     assert.equal(claudeToolResult[0].content[0].source.data, pngData);
   } finally {
-    if (child && child.exitCode === null) {
-      child.kill("SIGTERM");
-      const force = setTimeout(() => child.kill("SIGKILL"), 2000);
-      await exited;
-      clearTimeout(force);
-    }
+    await stopRestai();
     upstream.closeAllConnections();
     await new Promise((resolve) => upstream.close(resolve));
-    rmSync(root, { recursive: true, force: true });
   }
 });
-
-async function waitForGateway(origin, child, readOutput) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) throw new Error(readOutput());
-    try {
-      if ((await fetch(`${origin}/health`, { signal: AbortSignal.timeout(500) })).ok) return;
-    } catch {}
-    await delay(50);
-  }
-  assert.fail(`Gateway did not become ready.\n${readOutput()}`);
-}
 
 async function listen(server) {
   server.listen(0, "127.0.0.1");

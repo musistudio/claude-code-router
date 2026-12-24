@@ -1,3 +1,5 @@
+import { findVirtualModelMatch, resolveVirtualTargetSelector } from "@ccr/core/usage/model-attribution";
+import { fetchRestai, type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
@@ -47,9 +49,10 @@ export function applyProviderCapabilityRouting(input: {
     };
   }
 
-  rewriteProviderHeader(input.headers, "x-target-provider", input.config, protocol);
-  rewriteProviderListHeader(input.headers, "x-target-providers", input.config, protocol);
-  rewriteProviderHeader(input.headers, "x-gateway-target-provider", input.config, protocol);
+  const model = stringValue(parseJsonObjectSafe(input.body)?.model) ?? input.routedModel;
+  rewriteProviderHeader(input.headers, "x-target-provider", input.config, protocol, model);
+  rewriteProviderListHeader(input.headers, "x-target-providers", input.config, protocol, model);
+  rewriteProviderHeader(input.headers, "x-gateway-target-provider", input.config, protocol, model);
 
   const targetProviderName = firstTargetProviderHeader(input.headers);
   const routedModel = rewriteModelSelectorForProtocol(input.routedModel, input.config, protocol, targetProviderName);
@@ -122,13 +125,14 @@ function rewriteProviderHeader(
   headers: Record<string, string>,
   headerName: string,
   config: AppConfig,
-  protocol: GatewayProviderProtocol
+  protocol: GatewayProviderProtocol,
+  model?: string
 ): void {
   const value = headers[headerName];
   if (!value) {
     return;
   }
-  headers[headerName] = rewriteProviderSelectorForProtocol(value, config, protocol);
+  headers[headerName] = rewriteProviderSelectorForProtocol(value, config, protocol, model);
 }
 
 
@@ -136,7 +140,8 @@ function rewriteProviderListHeader(
   headers: Record<string, string>,
   headerName: string,
   config: AppConfig,
-  protocol: GatewayProviderProtocol
+  protocol: GatewayProviderProtocol,
+  model?: string
 ): void {
   const value = headers[headerName];
   if (!value) {
@@ -144,15 +149,15 @@ function rewriteProviderListHeader(
   }
   headers[headerName] = value
     .split(",")
-    .map((item) => rewriteProviderSelectorForProtocol(item.trim(), config, protocol))
+    .map((item) => rewriteProviderSelectorForProtocol(item.trim(), config, protocol, model))
     .filter(Boolean)
     .join(",");
 }
 
 
-function rewriteProviderSelectorForProtocol(value: string, config: AppConfig, protocol: GatewayProviderProtocol): string {
+function rewriteProviderSelectorForProtocol(value: string, config: AppConfig, protocol: GatewayProviderProtocol, model?: string): string {
   const provider = findProviderByPublicOrInternalName(config, value);
-  const capability = provider ? providerCapabilityForClientProtocol(provider, protocol) : undefined;
+  const capability = provider ? providerCapabilityForClientProtocol(provider, protocol, resolveModelForProvider(model, provider)) : undefined;
   return provider && capability ? providerCapabilityInternalName(provider, capability.type) : value;
 }
 
@@ -223,7 +228,7 @@ function rewriteModelSelectorForProtocol(
   const selector = resolved?.kind === "provider"
     ? { model: resolved.model, provider: resolved.provider }
     : undefined;
-  const providerName = selector ? providerSelectorNameForProtocol(selector.provider, protocol, Boolean(targetProviderName)) : undefined;
+  const providerName = selector ? providerSelectorNameForProtocol(selector.provider, protocol, Boolean(targetProviderName), selector.model) : undefined;
   return selector && providerName
     ? `${providerName}/${selector.model}`
     : publicModel;
@@ -233,13 +238,14 @@ function rewriteModelSelectorForProtocol(
 function providerSelectorNameForProtocol(
   provider: GatewayProviderConfig,
   protocol: GatewayProviderProtocol,
-  allowRuntimeProvider: boolean
+  allowRuntimeProvider: boolean,
+  model: string
 ): string | undefined {
-  const capability = providerCapabilityForClientProtocol(provider, protocol);
+  const capability = providerCapabilityForClientProtocol(provider, protocol, model);
   if (capability) {
     return providerCapabilityInternalName(provider, capability.type);
   }
-  return allowRuntimeProvider && providerProtocolForClientProtocol(provider, protocol)
+  return allowRuntimeProvider && providerProtocolForClientProtocol(provider, protocol, model)
     ? providerRuntimeId(provider)
     : undefined;
 }
@@ -292,6 +298,7 @@ export async function fetchUpstreamWithFallback(input: {
   body?: Buffer;
   config: AppConfig;
   coreAuthToken: string;
+  restai?: RestaiDispatch;
   fallback: RouterFallbackConfig;
   headers: Record<string, string>;
   method: string;
@@ -414,10 +421,15 @@ export async function fetchUpstreamWithFallback(input: {
       target: cachedAttemptRouting.routedModel ? { model: cachedAttemptRouting.routedModel } : undefined
     });
     const attemptPreparationStartedAt = Date.now();
-    const attempt = prepareUpstreamCredentialAttempt({
+    const selector = cachedAttemptRouting.routedModel ?? plannedAttempt.model ?? stringValue(parseJsonObjectSafe(cachedAttemptRouting.body)?.model);
+    const virtual = selector && input.restai?.plugins ? findVirtualModelMatch(input.restai.plugins.profiles, selector) : undefined;
+    const physical = virtual && selector ? resolveVirtualTargetSelector(selector, virtual) : undefined;
+    const original = physical && parseJsonObjectSafe(cachedAttemptRouting.body);
+    const { destination, ...attempt } = prepareUpstreamCredentialAttempt({
       attempt: {
         ...plannedAttempt,
-        body: cachedAttemptRouting.body,
+        body: original && physical ? serializeJsonBodyWithModel(original, physical) : cachedAttemptRouting.body,
+        ...(physical ? { target: undefined } : {}),
         model: cachedAttemptRouting.routedModel ?? plannedAttempt.model
       },
       config: input.config,
@@ -489,12 +501,18 @@ export async function fetchUpstreamWithFallback(input: {
     releaseJsonObject(input.body);
 
     try {
-      const response = await fetchWithSystemProxy(attemptUrl, {
-        body: shouldSendBody(input.method) ? attempt.body?.toString("utf8") : undefined,
-        headers: upstreamHeaders,
-        method: input.method,
-        signal: input.signal
-      });
+      const response = input.restai
+        ? await fetchRestai({
+            ...input.restai, attempt, attemptNumber, target: destination, config: input.config, virtual: virtual?.profile,
+            providerName: destination && targetProviderHeaderValue(destination.provider, destination.protocol),
+            token: input.coreAuthToken, method: input.method, path: input.path, signal: input.signal, search: new URL(attemptUrl).search
+          })
+        : await fetchWithSystemProxy(attemptUrl, {
+            body: shouldSendBody(input.method) ? attempt.body?.toString("utf8") : undefined,
+            headers: upstreamHeaders,
+            method: input.method,
+            signal: input.signal
+          });
 
       if (hasNextAttempt && shouldFallbackAfterStatus(response.status, fallbackMode)) {
         const delayMs = retryDelayAfterStatus(response.headers, failedAttempts.length);
@@ -612,14 +630,17 @@ export async function fetchUpstreamWithFallback(input: {
 }
 
 
-function prepareUpstreamCredentialAttempt(input: {
+export function prepareUpstreamCredentialAttempt(input: {
   attempt: UpstreamAttempt;
   config: AppConfig;
   headers: Record<string, string>;
   method: string;
   path: string;
-}): UpstreamAttempt {
-  const normalizedBody = normalizeConfiguredProviderModelBody(input.attempt.body, input.config);
+}): UpstreamAttempt & { destination?: ProviderCredentialRoutingTarget } {
+  // Resource endpoints select a media capability separately. Keep the
+  // provider prefix until that selection, especially for shared model IDs.
+  const normalizedBody = requestProtocolForPath(input.path)
+    ? normalizeConfiguredProviderModelBody(input.attempt.body, input.config) : undefined;
   const target = resolvePlannedProviderCredentialRoutingTarget(input.attempt, input.path) ??
     resolveProviderCredentialRoutingTarget(input.config, input.headers, input.path, input.attempt.body);
   const attemptBody = (body: Buffer | undefined) => usageAwareOpenAiChatAttemptBody({
@@ -651,6 +672,7 @@ function prepareUpstreamCredentialAttempt(input: {
     );
     return {
       ...input.attempt,
+      destination: target,
       body: attemptBody(preserveModelSelector ? input.attempt.body : providerQualifiedTargetBody ?? targetBody),
       headers: preserveModelSelector
         ? clearTargetProviderHeaders(attemptHeaders)
@@ -664,6 +686,7 @@ function prepareUpstreamCredentialAttempt(input: {
     const preserveModelSelector = shouldPreserveCapabilityModelSelector(input.attempt.body, target);
     return {
       ...input.attempt,
+      destination: target,
       body: attemptBody(preserveModelSelector ? input.attempt.body : target.body ?? normalizedBody?.body ?? input.attempt.body),
       headers: preserveModelSelector
         ? clearTargetProviderHeaders(attemptHeaders)
@@ -684,6 +707,7 @@ function prepareUpstreamCredentialAttempt(input: {
 
   return {
     ...input.attempt,
+    destination: target,
     body: attemptBody(target.body ?? normalizedBody?.body ?? input.attempt.body),
     credentialChain: selection.credentials.map((candidate) => candidate.internalName),
     credentialIds: selection.credentials.map((candidate) => candidate.credentialId),
@@ -796,7 +820,7 @@ function resolvePlannedProviderCredentialRoutingTarget(
   }
   const clientProtocol = requestProtocolForPath(path);
   const protocol = clientProtocol
-    ? providerProtocolForClientProtocol(attempt.target.provider, clientProtocol)
+    ? providerProtocolForClientProtocol(attempt.target.provider, clientProtocol, attempt.target.model)
     : undefined;
   if (!protocol) {
     return undefined;
@@ -831,7 +855,7 @@ function usageAwareOpenAiChatAttemptBody(input: {
   const modelSelector = resolveConfiguredProviderModelSelector(stringValue(parsedBody?.model), input.config);
   const providerProtocol = input.target?.protocol ?? (
     modelSelector && clientProtocol
-      ? providerProtocolForClientProtocol(modelSelector.provider, clientProtocol)
+      ? providerProtocolForClientProtocol(modelSelector.provider, clientProtocol, modelSelector.model)
       : undefined
   );
   if (providerProtocol !== "openai_chat_completions" && providerProtocol !== "openai_responses") {
@@ -938,7 +962,7 @@ function resolveProviderCredentialRoutingTarget(
   const bodyModel = stringValue(parsedBody?.model);
   const targetProviderName = firstTargetProviderHeader(headers);
   const headerProvider = targetProviderName ? findProviderByPublicOrInternalName(config, targetProviderName) : undefined;
-  const headerProviderProtocol = headerProvider ? providerProtocolForClientProtocol(headerProvider, protocol) : undefined;
+  const headerProviderProtocol = headerProvider ? providerProtocolForClientProtocol(headerProvider, protocol, resolveModelForProvider(bodyModel, headerProvider)) : undefined;
   const exactHeaderProviderModel = headerProvider ? resolveExactModelForProvider(bodyModel, headerProvider) : undefined;
   if (headerProvider && headerProviderProtocol && exactHeaderProviderModel) {
     return {
@@ -956,7 +980,7 @@ function resolveProviderCredentialRoutingTarget(
     resolveUniqueConfiguredProviderModelSelector(bodyModel, config);
   if (modelSelector) {
     const provider = modelSelector.provider;
-    const providerProtocol = provider ? providerProtocolForClientProtocol(provider, protocol) : undefined;
+    const providerProtocol = provider ? providerProtocolForClientProtocol(provider, protocol, modelSelector.model) : undefined;
     if (provider && providerProtocol) {
       return {
         body: parsedBody ? serializeJsonBodyWithModel(parsedBody, modelSelector.model) : body,
@@ -976,11 +1000,11 @@ function resolveProviderCredentialRoutingTarget(
   if (!provider) {
     return undefined;
   }
-  const providerProtocol = headerProviderProtocol ?? providerProtocolForClientProtocol(provider, protocol);
+  const providerModel = resolveModelForProvider(bodyModel, provider);
+  const providerProtocol = headerProviderProtocol ?? providerProtocolForClientProtocol(provider, protocol, providerModel);
   if (!providerProtocol) {
     return undefined;
   }
-  const providerModel = resolveModelForProvider(bodyModel, provider);
 
   return {
     body: parsedBody && providerModel && providerModel !== bodyModel

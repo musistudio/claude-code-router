@@ -47,7 +47,7 @@ docker compose logs -f ccr
 
 打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?ccr_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `CCR_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。新数据卷上管理 UI 会立即可用；模型网关要在添加供应商和模型后才能正常启动。
 
-这个 npm Compose 脚本会在构建前准备本机的 `../../next-ai/gateway` checkout，让镜像使用支持插件的 ai-gateway runtime。如果直接运行 `docker compose up -d --build`，请先执行 `npm run docker:prepare-gateway`。`npm run docker:build` 也会自动完成这一步。
+npm Compose 脚本和 `npm run docker:build` 会从本机的 `../../restai` 导出 `native/RESTAI_REV` 锁定的提交。直接用 Compose 构建时，可先执行 `npm run docker:prepare-gateway` 使用本地源码。缺少源码归档时，Docker 会从 GitHub 获取锁定版本，并在镜像内为目标平台编译 RestAI 原生网关。
 
 首次配置顺序：
 

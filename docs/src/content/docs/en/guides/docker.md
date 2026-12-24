@@ -47,7 +47,7 @@ docker compose logs -f ccr
 
 Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a fresh volume the management UI is available immediately; the model gateway only starts working after a provider and a model have been added.
 
-The npm Compose script prepares a local `../../next-ai/gateway` checkout before building so the image uses that plugin-capable ai-gateway runtime. If you run `docker compose up -d --build` directly, run `npm run docker:prepare-gateway` first. `npm run docker:build` performs the same preparation automatically.
+The npm Compose script and `npm run docker:build` export the commit in `native/RESTAI_REV` from `../../restai` when available. For direct Compose builds, run `npm run docker:prepare-gateway` first to use the local repository. Without a source archive, Docker fetches the pinned commit from GitHub. The image build compiles the native RestAI gateway for the target platform.
 
 Complete the first-time configuration in this order:
 

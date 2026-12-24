@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS usage_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  request_id TEXT NOT NULL DEFAULT '',
+  client TEXT NOT NULL DEFAULT 'unknown',
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT 'unknown',
+  logical_model TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL DEFAULT 'unknown',
+  credential_id TEXT NOT NULL DEFAULT '',
+  status_code INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL,
+  cost_source TEXT NOT NULL DEFAULT ''
+);

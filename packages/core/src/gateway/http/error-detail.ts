@@ -58,7 +58,7 @@ export function appendAggregateErrorAttemptSummary(text: string, previousAttempt
   error?: string;
   model?: string;
   statusCode?: number;
-}> = [], context: { requestedModel?: string; recoveryProfile?: string } = {}): string | undefined {
+}> = [], context: { requestedModel?: string; recoveryProfile?: string; upstream?: { provider: string; status: number } } = {}): string | undefined {
   let payload: AggregateErrorPayload;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -73,6 +73,9 @@ export function appendAggregateErrorAttemptSummary(text: string, previousAttempt
   const parsedError = payload.error;
   if (typeof parsedError !== "object" || parsedError === null || Array.isArray(parsedError)) {
     return undefined;
+  }
+  if (context.upstream && typeof parsedError.message === "string" && parsedError.attempts === undefined) {
+    parsedError.attempts = [{ ...context.upstream, message: parsedError.message }];
   }
   if (typeof parsedError.message !== "string" || !Array.isArray(parsedError.attempts) || parsedError.attempts.length === 0) {
     return undefined;

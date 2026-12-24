@@ -1,3 +1,4 @@
+import { installRestai } from "./restai.mjs";
 import "../scripts/generate-models-json.mjs";
 import {
   buildBrowserRenderer,
@@ -18,6 +19,7 @@ import {
 const mode = process.argv.includes("--dev") ? "development" : "production";
 
 cleanDist();
+installRestai(["core"]);
 copyModelCatalog();
 copyBrowserRendererHtml();
 copyRendererHtml();

@@ -578,6 +578,8 @@ export type ProviderDeepLinkRequest = {
 };
 
 export type GatewayProviderCapability = {
+  /** Inference-verified upstream model IDs. Omitted for provider-wide capabilities. */
+  models?: string[];
   baseUrl: string;
   endpoint?: string;
   source?: "detected" | "preset";
@@ -587,6 +589,8 @@ export type GatewayProviderCapability = {
 export type GatewayProviderDetectedProvider = "new-api";
 
 export type GatewayProviderProbeRequest = {
+  extraBody?: unknown;
+  extraHeaders?: unknown;
   apiKey?: string;
   baseUrl: string;
   forceRefresh?: boolean;
@@ -606,6 +610,8 @@ export type GatewayProviderProbeCandidate = {
 };
 
 export type GatewayProviderProbeCandidatesRequest = {
+  extraBody?: unknown;
+  extraHeaders?: unknown;
   apiKey?: string;
   candidates: GatewayProviderProbeCandidate[];
   forceRefresh?: boolean;
@@ -628,6 +634,7 @@ export type ProviderIconDetectionResult = {
 };
 
 export type GatewayProviderProbeProtocolResult = {
+  model?: string;
   baseUrl?: string;
   detectedProvider?: GatewayProviderDetectedProvider;
   endpoint: string;
@@ -665,6 +672,8 @@ export type GatewayProviderConnectivityCheckModelResult = {
 };
 
 export type GatewayProviderConnectivityCheckRequest = {
+  extraBody?: unknown;
+  extraHeaders?: unknown;
   apiKey?: string;
   candidates: GatewayProviderProbeCandidate[];
   forceRefresh?: boolean;

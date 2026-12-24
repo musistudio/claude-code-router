@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import net from "node:net";
+import { once } from "node:events";
+import { WebSocket } from "ws";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareLocalGatewayPackage } from "../../build/docker-local-gateway.mjs";
@@ -161,11 +163,28 @@ try {
   const storedKey = run("docker", ["exec", containerId, "node", "-e", "const Database=require('better-sqlite3');const db=new Database('/data/.claude-code-router/config.sqlite');const config=JSON.parse(db.prepare(\"select value_json from app_config where key = 'default'\").get().value_json);process.stdout.write(config.Providers[0].apiKey || config.Providers[0].api_key || '');db.close();"]);
   assert.equal(storedKey, "test-openrouter-key", "a masked config round trip must preserve the upstream key");
 
+  const gatewayKey = randomUUID();
+  const savedKeys = await rpc(baseUrl, "saveApiKeys", token, [[{ id: "smoke", key: gatewayKey, createdAt: new Date().toISOString() }]]);
+  assert.equal(savedKeys.status, 200);
+  assert.equal((await savedKeys.json()).ok, true);
   const startedGateway = await rpc(baseUrl, "startGateway", token);
   assert.equal(startedGateway.status, 200);
   const startedGatewayPayload = await startedGateway.json();
   assert.equal(startedGatewayPayload.ok, true);
   assert.equal(startedGatewayPayload.value.state, "running");
+
+  // An ordinary HTTP GET could also yield 401. Use a real gateway key to
+  // verify that Nginx passes the 101 and upgrades the connection end-to-end.
+  const socket = new WebSocket(baseUrl.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer " + gatewayKey, origin: baseUrl } });
+  await once(socket, "open", { signal: AbortSignal.timeout(8000) });
+  socket.close();
+  const upload = new FormData();
+  upload.append("image", new Blob([new Uint8Array(9 * 1024 * 1024)]), "large.png");
+  const invalid = await fetch(baseUrl + "/v1/images/edits", {
+    method: "POST", headers: { authorization: "Bearer " + gatewayKey }, body: upload
+  });
+  assert.equal(invalid.status, 400, "Nginx should relay a large upload to the CCR model check");
+  assert.match(await invalid.text(), /Missing multipart model/);
 
   const restartedGateway = await rpc(baseUrl, "startGateway", token);
   assert.equal(restartedGateway.status, 200);
@@ -179,25 +198,31 @@ try {
   const restartedGatewayStatusPayload = await restartedGatewayStatus.json();
   assert.equal(restartedGatewayStatusPayload.ok, true);
   assert.equal(restartedGatewayStatusPayload.value.state, "running");
-  assert.equal(restartedGatewayStatusPayload.value.coreEndpoint, restartedGatewayStatusPayload.value.endpoint);
+  assert.notEqual(restartedGatewayStatusPayload.value.coreEndpoint, restartedGatewayStatusPayload.value.endpoint);
 
   const runningGatewayHealth = await fetch(`${baseUrl}/health`);
   assert.equal(runningGatewayHealth.status, 200);
   const runningGatewayHealthPayload = await runningGatewayHealth.json();
   assert.equal(runningGatewayHealthPayload.status, "ok");
+  assert.equal(runningGatewayHealthPayload.engine, "restai");
   assert.equal(typeof runningGatewayHealthPayload.runtimeId, "string");
   assert.ok(runningGatewayHealthPayload.runtimeId.length > 0);
+  const readiness = await fetch(`${baseUrl}/ready`);
+  assert.equal(readiness.status, 200);
+  const ready = await readiness.json();
+  assert.equal(ready.ready, true);
+  assert.equal(ready.runtimeId, runningGatewayHealthPayload.runtimeId);
 
   const processUids = JSON.parse(run("docker", ["exec", containerId, "node", "-e", `
     const fs=require('node:fs');
     const rows=fs.readdirSync('/proc').filter(p=>/^\\d+$/.test(p)).flatMap(p=>{
       try { const cmd=fs.readFileSync('/proc/'+p+'/cmdline','utf8');
-        if (!/(server\\.js|gateway-bootstrap|next-ai-gateway|nginx|[Pp][Mm]2)/.test(cmd) || cmd.includes('const fs=')) return [];
+        if (!/(server\\.js|ccr-restai|nginx|[Pp][Mm]2)/.test(cmd) || cmd.includes('const fs=')) return [];
         return [{cmd,uid:fs.readFileSync('/proc/'+p+'/status','utf8').match(/^Uid:\\s+(.+)$/m)[1].trim().split(/\\s+/).map(Number)}];
       } catch { return []; }
     }); process.stdout.write(JSON.stringify(rows));
   `]));
-  for (const role of [/pm2/i, /server\.js/, /nginx/, /gateway-bootstrap|next-ai-gateway/]) {
+  for (const role of [/pm2/i, /server\.js/, /nginx/, /ccr-restai/]) {
     assert.ok(processUids.some(process => role.test(process.cmd)), `missing service process: ${role}`);
   }
   for (const process of processUids) assert.ok(process.uid.every(uid => uid === 10001), JSON.stringify(process));

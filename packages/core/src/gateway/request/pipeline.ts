@@ -1,3 +1,8 @@
+import { nativeObservations } from "../core-runtime/restai-observation";
+import { hookContext } from "../core-runtime/restai-lifecycle";
+import { RestaiUpload, UploadError } from "../core-runtime/restai-upload";
+import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
+import { type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
@@ -9,7 +14,7 @@ import {
 } from "@ccr/core/observability/request-log-store";
 import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model";
 import { recordGatewayUsageCapture, type UsageCaptureInput } from "@ccr/core/usage/store";
-import { ClaudeCodeRouterPlugin, type ClaudeCodeRouteDecision } from "@ccr/core/gateway/claude-code-router-plugin";
+import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
 import {
   codexCompactResponseStream,
   contextArchiveHandoffResponseStream,
@@ -42,8 +47,7 @@ import { createBodySampler, requestLogSampled, shouldRecordRequestLogs } from "@
 import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace";
 import { coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtime/config-compiler";
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { clientClosedRequestStatusCode, clientDisconnectMessage, coreGatewayAuthHeader, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
+import { clientClosedRequestStatusCode, clientDisconnectMessage, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
 import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
 import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
@@ -59,15 +63,14 @@ import {
   ccrRouteReasonHeader,
   ccrRouteSourceHeader,
   ccrRoutedModelHeader,
-  ccrRouterHttpRoutePath
 } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
-import { isRecord } from "@ccr/core/gateway/internal/value";
 import { combineStreamExperienceMetrics, createStreamExperienceMeter, monotonicNowMs } from "@ccr/core/observability/stream-experience";
 
 export type GatewayRequestPipelineDependencies = {
   getBrowserWebSearchMcpIntegration: () => BrowserWebSearchMcpIntegration | undefined;
   getConfig: () => AppConfig | undefined;
   getCoreAuthToken: () => string;
+  getRestai?: () => RestaiDispatch | undefined;
   getPlugin: () => ClaudeCodeRouterPlugin | undefined;
   getStatus: () => { coreEndpoint: string; endpoint: string };
 };
@@ -137,16 +140,35 @@ export class GatewayRequestPipeline {
         return;
       }
       const activeConfig = this.config;
+      let restai = this.dependencies.getRestai?.();
 
-      const method = request.method ?? "GET";
+      let method = request.method ?? "GET";
       const requestStartedAtMonoMs = monotonicNowMs();
       const startedAt = Date.now();
       const startedAtIso = new Date(startedAt).toISOString();
-      const requestId = randomUUID();
-      const requestBody = await readRequestBody(request);
+      const observationId = restai && nativeObservations.get(request);
+      const requestId = observationId ?? randomUUID();
+      try {
+        const upload = restai && await RestaiUpload.read(request, path);
+        if (restai && upload) restai = { ...restai, upload };
+      } catch (error) {
+        if (!(error instanceof UploadError)) throw error;
+        request.resume();
+        sendJson(response, error.status, { error: { message: error.message } });
+        return;
+      }
+      let requestBody = restai?.upload ? Buffer.from(JSON.stringify(restai.upload.fields)) : await readRequestBody(request);
+      // Enter the regular routing, profile, quota and accounting pipeline with
+      // the legacy SDK's standard Responses representation.
+      const sourceAdapter = !restai?.upload && await restai?.plugins?.lifecycle.source(request, path, requestBody);
+      if (sourceAdapter) {
+        requestBody = Buffer.from(JSON.stringify(sourceAdapter.standardRequest));
+        path = "/v1/responses";
+        method = "POST";
+      }
       const requestedModel = requestLogRequestedModel(requestBody, path);
       const requestUrl = new URL(request.url || path, this.status.endpoint || "http://127.0.0.1").toString();
-      const routeTrace = shouldRecordRequestLogs(this.config)
+      const routeTrace = !observationId && shouldRecordRequestLogs(this.config)
         ? new RequestRouteTraceRecorder(startedAt)
         : undefined;
       routeTrace?.captureIngress();
@@ -187,6 +209,7 @@ export class GatewayRequestPipeline {
         startedAtMs: headerNormalizationStartedAt
       });
       const client = inferGatewayClient(apiKey, request.headers);
+      if (restai && observationId) restai = { ...restai, observation: { id: observationId, client, requested: requestedModel } };
       const cursorCompatStartedAt = Date.now();
       const cursorCompatPreparation = prepareCursorOpenAICompatChatBody(this.config, client, method, path, requestBody);
       if (cursorCompatPreparation) {
@@ -268,7 +291,9 @@ export class GatewayRequestPipeline {
       const modelBeforeRouting = requestLogRequestedModel(bodyToForward ?? requestBody, path);
       const usageAttributionConfig = coreGatewayUsageAttributionConfig(this.config);
       const recordUsage = (input: Omit<UsageCaptureInput, "config">) => {
-        void recordGatewayUsageCapture({ ...input, config: usageAttributionConfig });
+        restai?.plugins?.lifecycle.billing(input);
+        if (observationId) return;
+        void recordGatewayUsageCapture({ ...input, config: usageAttributionConfig, globalBilling: restai?.plugins?.billing });
       };
       const upstreamAbortController = new AbortController();
       let clientDisconnected = false;
@@ -309,18 +334,19 @@ export class GatewayRequestPipeline {
         responseBodySizeBytes = Buffer.byteLength(responseBodyText)
       ) => {
         const config = this.config;
-        if (!config || !shouldRecordRequestLogs(config)) {
+        if (observationId || !config || !shouldRecordRequestLogs(config)) {
           return;
         }
         const successful = statusCode >= 200 && statusCode < 400 && !error;
         const successSampleRate = config.observability.requestLogSuccessSampleRate ?? 1;
         if (successful && !requestLogSampled(requestId, successSampleRate)) {
           markGatewayRequestLogDropped(requestId, "sampled");
+          restai?.plugins?.finishTrace(requestId, false);
           return;
         }
         const bodyCapture = config.observability.requestLogBodyCapture ?? "all";
         const captureBody = bodyCapture === "all" || (bodyCapture === "errors" && !successful);
-        recordGatewayRequestLog({
+        const admission = recordGatewayRequestLog({
           bodyCapturePolicy: bodyCapture,
           captureBody,
           client,
@@ -336,7 +362,8 @@ export class GatewayRequestPipeline {
           pricing: providerModelPricingForUsage(
             config,
             resolveProviderLogName(responseHeaders, config, routedModel),
-            routedModel
+            resolveUsageModelAttribution(usageAttributionConfig, routedModel).model ?? routedModel,
+            resolveResponseProviderProtocol(responseHeaders, config), restai?.plugins?.billing
           ),
           providerProtocol: resolveResponseProviderProtocol(responseHeaders, this.config),
           requestedModel,
@@ -355,6 +382,7 @@ export class GatewayRequestPipeline {
           statusCode,
           url: requestUrl
         });
+        restai?.plugins?.finishTrace(requestId, admission.accepted);
       };
 
       const shouldCaptureUsage = shouldCaptureGatewayUsage(method, path);
@@ -375,6 +403,16 @@ export class GatewayRequestPipeline {
         return;
       }
 
+      const lifecycle = restai?.plugins?.lifecycle;
+      let pluginFallback: string[] = [];
+      if (lifecycle?.routesRequests && bodyToForward?.length) {
+        const payload = parseJsonObjectSafe(bodyToForward);
+        if (payload) {
+          const context = hookContext(method, path, headers, payload);
+          bodyToForward = serializeJsonBody(await lifecycle.route(context));
+          pluginFallback = context.fallbackModels;
+        }
+      }
       if (shouldApplyGatewayRouting(method, path)) {
         const routeAdaptationStartedAt = Date.now();
         const adaptation = adaptRouteRequestBody(path, takeJsonObject(bodyToForward ?? requestBody));
@@ -388,15 +426,7 @@ export class GatewayRequestPipeline {
             startedAtMs: routeAdaptationStartedAt
           });
         }
-        const routed = await routeRequestWithCoreGatewayPlugin({
-          body: adaptation.body,
-          coreAuthToken: this.coreAuthToken,
-          coreEndpoint: this.status.coreEndpoint,
-          headers: headers as Record<string, string | string[] | undefined>,
-          method,
-          path,
-          url: request.url ?? path
-        }) ?? await this.plugin.routeRequest({
+        const routed = await this.plugin.routeRequest({
           body: adaptation.body,
           bodyOwnership: "owned",
           headers: headers as Record<string, string | string[] | undefined>,
@@ -442,6 +472,7 @@ export class GatewayRequestPipeline {
         });
       }
 
+      if (pluginFallback.length) routeFallback = { mode: "model-chain", models: pluginFallback, retryCount: 0 };
       routeFallback = profileAllowedRouteFallback(activeConfig, authenticatedProfile, routeFallback);
       const effectiveModel = routedModel ?? requestLogRequestedModel(bodyToForward ?? requestBody, path);
       const deniedModel = profileDeniedModel(activeConfig, authenticatedProfile, modelBeforeRouting, effectiveModel);
@@ -454,7 +485,7 @@ export class GatewayRequestPipeline {
         });
         return;
       }
-      if (!reserveApiKeyLimits(apiKey, request, response, bodyToForward)) {
+      if (!reserveApiKeyLimits(apiKey, request, response, bodyToForward, restai?.upload?.imageCount)) {
         return;
       }
 
@@ -793,6 +824,7 @@ export class GatewayRequestPipeline {
           preparationChanges: upstreamPreparationChanges,
           routedModel,
           coreAuthToken: this.coreAuthToken,
+          restai,
           signal: upstreamAbortController.signal,
           trace: routeTrace,
           upstreamUrl
@@ -844,6 +876,7 @@ export class GatewayRequestPipeline {
         upstreamResult = await resolveContextArchiveToolContinuation({
           context: contextArchiveToolContinuation,
           coreAuthToken: this.coreAuthToken,
+          restai,
           executor: (input: ContextArchiveReplayInput) => this.replayContextArchive(input),
           fallback: routeFallback,
           headers,
@@ -857,6 +890,7 @@ export class GatewayRequestPipeline {
         bodyToForward = upstreamResult.attempt.body ?? bodyToForward;
         routedModel = upstreamResult.attempt.model ?? routedModel;
       }
+      if (sourceAdapter) upstreamResult.response = await sourceAdapter.encode(upstreamResult.response);
       openRouterDiscountUsedCcrFallback = upstreamResult.failedAttempts.length > 0;
       const responseHeaders = rewriteCapabilityResponseHeaders(
         // Copy into a mutable Headers instance: upstream fetch Response.headers
@@ -957,6 +991,10 @@ export class GatewayRequestPipeline {
         }
         const outboundErrorText = appendAggregateErrorAttemptSummary(bufferedErrorText, upstreamResult.failedAttempts, {
           requestedModel: modelBeforeRouting,
+          upstream: restai && upstreamResponse.status >= 500 ? {
+            provider: resolveProviderLogName(responseHeaders, this.config, routedModel) ?? "upstream",
+            status: upstreamResponse.status
+          } : undefined,
           recoveryProfile: authenticatedProfile && authenticatedProfile.scope !== "ccr" && authenticatedProfile.scope !== "custom" && ["claude-code", "codex"].includes(authenticatedProfile.agent)
             ? authenticatedProfile.name || authenticatedProfile.id : undefined
         }) ?? bufferedErrorText;
@@ -1265,6 +1303,7 @@ export class GatewayRequestPipeline {
       path: input.snapshot.path,
       routedModel: route.routedModel,
       coreAuthToken: this.coreAuthToken,
+      restai: this.dependencies.getRestai?.(),
       signal: input.signal,
       upstreamUrl
     });
@@ -1275,84 +1314,6 @@ export class GatewayRequestPipeline {
       statusCode: result.response.status
     };
   }
-}
-
-async function routeRequestWithCoreGatewayPlugin(input: {
-  body: Record<string, unknown>;
-  coreAuthToken: string;
-  coreEndpoint: string;
-  headers: Record<string, string | string[] | undefined>;
-  method: string;
-  path: string;
-  url: string;
-}): Promise<{ body: Record<string, unknown>; decision: ClaudeCodeRouteDecision } | undefined> {
-  if (!input.coreEndpoint || !input.coreAuthToken) {
-    return undefined;
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 500);
-  try {
-    const response = await fetchWithSystemProxy(new URL(ccrRouterHttpRoutePath, input.coreEndpoint), {
-      body: JSON.stringify({
-        body: input.body,
-        headers: input.headers,
-        method: input.method,
-        path: input.path,
-        url: input.url
-      }),
-      headers: {
-        "content-type": "application/json",
-        [coreGatewayAuthHeader]: input.coreAuthToken
-      },
-      method: "POST",
-      signal: controller.signal
-    });
-    if (response.status === 404 || response.status === 405) {
-      return undefined;
-    }
-    if (!response.ok || !response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
-      await response.body?.cancel().catch(() => undefined);
-      return undefined;
-    }
-    const payload = await response.json().catch(() => undefined) as unknown;
-    return normalizeCoreRouterPluginResponse(payload);
-  } catch {
-    return undefined;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function normalizeCoreRouterPluginResponse(
-  payload: unknown
-): { body: Record<string, unknown>; decision: ClaudeCodeRouteDecision } | undefined {
-  if (!isRecord(payload) || !isRecord(payload.body) || !isRecord(payload.decision)) {
-    return undefined;
-  }
-  const decision = payload.decision;
-  if (
-    typeof decision.reason !== "string" ||
-    typeof decision.source !== "string" ||
-    typeof decision.tokenCount !== "number" ||
-    !Array.isArray(decision.diagnostics) ||
-    !isRecord(decision.fallback)
-  ) {
-    return undefined;
-  }
-
-  return {
-    body: payload.body,
-    decision: {
-      diagnostics: decision.diagnostics as ClaudeCodeRouteDecision["diagnostics"],
-      fallback: decision.fallback as ClaudeCodeRouteDecision["fallback"],
-      ...(typeof decision.model === "string" ? { model: decision.model } : {}),
-      reason: decision.reason,
-      ...(typeof decision.sessionId === "string" ? { sessionId: decision.sessionId } : {}),
-      source: decision.source as ClaudeCodeRouteDecision["source"],
-      tokenCount: decision.tokenCount
-    }
-  };
 }
 
 function shouldBypassCodexBridgeForNativeResponsesTarget(
@@ -1369,7 +1330,7 @@ function shouldBypassCodexBridgeForNativeResponsesTarget(
   const model = routedModel ?? (body ? requestLogRequestedModel(body, path) : undefined);
   const resolved = modelRegistryForConfig(config).resolve(model);
   return resolved?.kind === "provider" &&
-    providerProtocolForClientProtocol(resolved.provider, protocol) === "openai_responses";
+    providerProtocolForClientProtocol(resolved.provider, protocol, resolved.model) === "openai_responses";
 }
 
 function profileDeniedModel(

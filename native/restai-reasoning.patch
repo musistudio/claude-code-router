@@ -1,0 +1,31 @@
+--- a/src/kernel/src/protocol/anthropic/request.rs
++++ b/src/kernel/src/protocol/anthropic/request.rs
+@@ -214,7 +214,27 @@
+                 b
+             },
+             Content::RedactedThinking(data) => json!({"type":"redacted_thinking","data":data}),
+-            Content::ReasoningDetails(_) => return Err(unsupported("structured Chat reasoning has no lossless Messages mapping")),
++            Content::ReasoningDetails(items) => {
++                // Some Chat responses repeat the same unsigned text in both
++                // reasoning_content and adjacent reasoning.text fragments.
++                // Only the exact duplicate has a lossless Messages mapping.
++                let plain = items.iter().all(|item| {
++                    item["type"] == "reasoning.text"
++                        && item["text"].is_string()
++                        && item.as_object().is_some_and(|fields| fields.keys().all(|key| {
++                            matches!(key.as_str(), "type" | "text" | "format" | "index")
++                        }))
++                });
++                if plain && let Some(previous) = blocks.last()
++                    && previous["type"] == "thinking" && previous.get("signature").is_none()
++                {
++                    let joined: String = items.iter().filter_map(|item| item["text"].as_str()).collect();
++                    if previous["thinking"].as_str() == Some(joined.as_str()) {
++                        continue;
++                    }
++                }
++                return Err(unsupported("structured Chat reasoning has no lossless Messages mapping"));
++            },
+             Content::Text(t) => json!({"type":"text","text":t}),
+             Content::Media(m)=>super::super::media::encode_anthropic(m)?,
+             Content::Refusal(text) => json!({"type":"text","text":text}),

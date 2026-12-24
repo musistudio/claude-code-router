@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { expect, test, type Page } from "@playwright/test";
 import { disposeCliWebRuntime, startCliWebServer, type CliWebRuntime } from "./cli-web-runtime";
 
@@ -137,6 +139,93 @@ test("refuses to save a malformed advanced JSON box", async ({ page }) => {
   })).toEqual(configOnlyProvider.extraBody);
 });
 
+test("only probes selected models after selection and saves each model's verified protocol", async ({ page }) => {
+  const calls: string[] = [];
+  let gammaReady = false;
+  const upstream = createServer(async (request, response) => {
+    response.setHeader("content-type", "application/json");
+    if (request.method === "GET") {
+      response.end(JSON.stringify({ data: [{ id: "alpha" }, { id: "beta" }, { id: "gamma" }, { id: "unused" }] }));
+      return;
+    }
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    const body = JSON.parse(raw);
+    const model = body.model ?? request.url?.match(/models\/(.+):generateContent/)?.[1];
+    calls.push(model);
+    if ((model === "alpha" || (model === "gamma" && gammaReady)) && request.url === "/v1/chat/completions") {
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }));
+    } else if (model === "beta" && request.url === "/v1/responses") {
+      response.end(JSON.stringify({ id: "resp-1", object: "response", output: [] }));
+    } else {
+      response.writeHead(400);
+      response.end(JSON.stringify({ error: { message: "unsupported model" } }));
+    }
+  });
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  try {
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing local server port");
+    await prepareProviderRegressionPage(page);
+    await page.getByRole("button", { name: "Add provider", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Provider", exact: true });
+    await dialog.getByRole("button", { name: "Select preset provider", exact: true }).click();
+    await page.getByRole("option", { name: "Other / custom API endpoint", exact: true }).click();
+    await dialog.getByLabel("Name", { exact: true }).fill("Mixed");
+    await dialog.getByLabel(/^API endpoint/).fill(`http://127.0.0.1:${address.port}/v1`);
+    await dialog.getByRole("button", { name: "Next", exact: true }).click();
+    await dialog.getByLabel("API key", { exact: true }).fill("test-key");
+    await dialog.getByRole("button", { name: "Next", exact: true }).click();
+    await dialog.getByRole("button", { name: "beta", exact: true }).click();
+    expect(calls).toEqual([]);
+    await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
+    await expect(dialog.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/]);
+    expect(calls.sort()).toEqual([...Array(5).fill("alpha"), ...Array(5).fill("beta")]);
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const saved = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed"));
+    expect(saved?.capabilities?.map(c => [c.type, c.models])).toEqual([
+      ["openai_chat_completions", ["alpha"]], ["openai_responses", ["beta"]]
+    ]);
+    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
+    const edit = page.getByRole("dialog", { name: "Edit Provider", exact: true });
+    await expect(edit.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/]);
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(edit).toBeHidden();
+    expect(calls).toHaveLength(10);
+
+    calls.length = 0;
+    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
+    await edit.getByRole("button", { name: "gamma", exact: true }).click();
+    await expect(edit.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await expect(edit.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/, /gamma.*Pending detection/]);
+    expect(calls).toEqual([]);
+    await edit.getByRole("button", { name: "Detect new models", exact: true }).click();
+    await expect(edit.locator("summary").last()).toContainText("No verified protocol");
+    expect(calls).toEqual(Array(5).fill("gamma"));
+    gammaReady = true;
+    await edit.getByRole("button", { name: "Retry unverified models", exact: true }).click();
+    await expect(edit.locator("summary").last()).toContainText("OpenAI Chat");
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(edit).toBeHidden();
+    expect(calls).toEqual(Array(10).fill("gamma"));
+    const updated = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed"));
+    expect(updated?.capabilities?.map(c => [c.type, c.models])).toEqual([
+      ["openai_chat_completions", ["alpha", "gamma"]], ["openai_responses", ["beta"]]
+    ]);
+
+    calls.length = 0;
+    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
+    await edit.getByRole("button", { name: "Detect again", exact: true }).click();
+    await expect(edit.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    expect(calls.sort()).toEqual([...Array(5).fill("alpha"), ...Array(5).fill("beta"), ...Array(5).fill("gamma")]);
+  } finally {
+    upstream.closeAllConnections();
+    upstream.close();
+  }
+});
+
 test("retries a failed provider creation without adding a duplicate", async ({ page }) => {
   await prepareProviderRegressionPage(page);
   const saves = await interceptProviderRpc(page, true);
@@ -152,6 +241,7 @@ test("retries a failed provider creation without adding a duplicate", async ({ p
   await expect(dialog).toBeHidden();
   await expect.poll(() => persistedProviderNames(page)).toEqual([configOnlyProvider.name, "Retry Provider"]);
   expect(saves.attempts).toBe(2);
+  expect(await page.evaluate(async () => (await window.ccr!.getConfig()).Providers[1]?.capabilities?.[0].models)).toEqual(["retry-model"]);
   await page.reload();
   await waitForBridge(page);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name, "Retry Provider"]);
@@ -301,7 +391,7 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean): Promise
   const saves = { attempts: 0, providerNames: [] as string[][] };
   await page.route("**/api/ccr/rpc", async (route) => {
     const request = route.request().postDataJSON() as {
-      args?: Array<{ candidates?: Array<{ baseUrl: string }>; Providers?: Array<{ name: string }> }>;
+      args?: Array<{ mode?: string; models?: string[]; candidates?: Array<{ baseUrl: string }>; Providers?: Array<{ name: string }> }>;
       method?: string;
     };
     if (request.method === "saveConfig") {
@@ -314,13 +404,22 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean): Promise
     }
     if (request.method === "probeProviderCandidates") {
       const candidate = request.args?.[0]?.candidates?.[0] ?? { baseUrl: "http://127.0.0.1:9/v1" };
+      expect(request.args?.[0]?.mode).toBe("models");
       await route.fulfill({ json: { ok: true, value: {
-        candidate,
-        probe: {
-          capabilities: [{ type: "openai_chat_completions", baseUrl: candidate.baseUrl }],
-          detectedProtocol: "openai_chat_completions", models: [], normalizedBaseUrl: candidate.baseUrl,
-          protocols: [{ protocol: "openai_chat_completions", supported: true, endpoint: candidate.baseUrl, message: "Test endpoint" }]
-        }
+        candidate, probe: { capabilities: [], models: [], normalizedBaseUrl: candidate.baseUrl, protocols: [] }
+      } } });
+      return;
+    }
+    if (request.method === "checkProviderConnectivity") {
+      const baseUrl = request.args?.[0]?.candidates?.[0]?.baseUrl;
+      const models = request.args?.[0]?.models ?? [];
+      expect(models).toEqual(["retry-model"]);
+      const protocols = models.map(model => ({ model, baseUrl, protocol: "openai_chat_completions",
+        supported: true, endpoint: baseUrl + "/chat/completions", message: "HTTP 200" }));
+      const passed = models.map(model => ({ model, protocols, message: "Connection verified", supported: true }));
+      await route.fulfill({ json: { ok: true, value: { failed: [], passed, results: passed,
+        probe: { normalizedBaseUrl: baseUrl, detectedProtocol: "openai_chat_completions", protocols,
+          capabilities: [{ type: "openai_chat_completions", baseUrl, models, source: "detected" }], models: [] }
       } } });
       return;
     }
@@ -346,7 +445,9 @@ async function fillNewProvider(page: Page, name: string) {
   await dialog.getByRole("button", { name: "Custom model", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Custom model", exact: true }).fill("retry-model");
   await dialog.getByRole("button", { name: "Add custom model", exact: true }).click();
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.getByText(/Provider charges may apply/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
+  await expect(dialog.locator("summary")).toContainText("OpenAI Chat");
   await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
   return dialog;
 }

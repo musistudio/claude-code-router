@@ -23,8 +23,8 @@ Fusion tool loops do not have a turn-count or tool-call-count limit. Request tim
 
 Each tool has one primary model selector, with optional retries and fallback model selectors:
 
-- Selecting `Provider/model` sends the request through ai-gateway, which applies the configured endpoint, active credential, extra headers, and extra body. The media tool never asks for a separate xAI API key.
-- An imported Grok Agent automatically contributes `grok-imagine-image-quality` and `grok-imagine-video`. ai-gateway reuses its existing OAuth login to access `api.x.ai`; Grok CLI is not started.
+- Selecting `Provider/model` sends the request through the native RestAI gateway, which applies the configured endpoint, active credential, extra headers, and extra body. The media tool never asks for a separate xAI API key.
+- An imported Grok Agent automatically contributes `grok-imagine-image-quality` and `grok-imagine-video`. CCR reuses the existing OAuth login to access `api.x.ai` through RestAI without launching Grok CLI.
 - Image and video models are independent. Their retry counts and fallback models are also independent, and separate Fusion profiles may bind different media models.
 
 To configure media:
@@ -34,7 +34,7 @@ To configure media:
 3. Select a model below each tool and save the Fusion model.
 4. Use that Fusion model as an agent model or routing target.
 
-CCR calls providers through ai-gateway's generic media protocol: `images/generations` and `images/edits` for images, and `videos/generations` plus `videos/{id}` for videos. The selectors show provider models with a declared or detected matching media capability; Grok API is one supported implementation.
+CCR uses RestAI to call `images/generations` and `images/edits` for images, and `videos/generations` plus `videos/{id}` for videos. The selectors show provider models with a declared or detected matching media capability; Grok API is one supported implementation.
 
 ## Runtime tools
 

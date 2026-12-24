@@ -13,7 +13,6 @@ import type {
   ApiKeyLimitConfig,
   GatewayProviderConfig,
   GatewayProviderCapability,
-  GatewayProviderCapabilityProtocol,
   GatewayProviderProbeResult,
   GatewayProviderProtocol,
   LocalAgentProviderKind,
@@ -488,7 +487,7 @@ export function uniqueRoutingRuleId(rules: RouterRule[]): string {
 }
 
 export async function probeProviderDeepLinkPayload(payload: ProviderDeepLinkPayload): Promise<GatewayProviderProbeResult | undefined> {
-  if (!window.ccr || !shouldAutoProbeProviderBaseUrl(payload.baseUrl)) {
+  if (!window.ccr || !payload.apiKey?.trim() || !shouldAutoProbeProviderBaseUrl(payload.baseUrl)) {
     return undefined;
   }
 
@@ -497,7 +496,7 @@ export async function probeProviderDeepLinkPayload(payload: ProviderDeepLinkPayl
     return await window.ccr.probeProvider({
       apiKey: apiKey || undefined,
       baseUrl: payload.baseUrl,
-      mode: apiKey ? "models" : "protocols",
+      mode: "models",
       models: apiKey ? [] : payload.models,
       protocols: payload.protocol ? [payload.protocol] : providerProtocolOptions.map((option) => option.value)
     });
@@ -1788,17 +1787,10 @@ export function providerDraftSafetyIssue(draft: AddProviderDraft, baseUrl = draf
 
 export function providerProbeCandidates(draft: AddProviderDraft): ProviderProbeCandidate[] {
   const preset = findProviderPreset(draft.presetId);
-  const mediaProtocols: GatewayProviderCapabilityProtocol[] = [
-    "openai_image_generations",
-    "openai_video_generations"
-  ];
   const chatProtocols = providerProtocolOptions.map((option) => option.value);
-  const customProtocols: GatewayProviderCapabilityProtocol[] = [
-    ...chatProtocols,
-    ...mediaProtocols
-  ];
-  if (preset) {
-    const probeAllProtocols = preset.endpoints.length === 1;
+  if (preset && (!draft.baseUrl.trim() || preset.endpoints.some(endpoint =>
+    normalizeProviderBaseUrl(endpoint.baseUrl) === normalizeProviderBaseUrl(draft.baseUrl)))) {
+    const probeAllProtocols = preset.endpoints.length === 1 && !["nvidia", "gemini"].includes(preset.id);
     return preset.endpoints.map((endpoint) => ({
       ...endpoint,
       declaredProtocols: endpoint.protocols,
@@ -1810,7 +1802,7 @@ export function providerProbeCandidates(draft: AddProviderDraft): ProviderProbeC
   return [
     {
       baseUrl: draft.baseUrl.trim(),
-      protocols: customProtocols,
+      protocols: chatProtocols,
       source: "custom"
     }
   ];
@@ -1865,10 +1857,128 @@ export async function probeProviderCandidates(
     candidates,
     forceRefresh: options.forceRefresh,
     mode,
-    models: mode === "connectivity" ? models : [],
+    models: mode === "models" ? [] : models,
     providerPlugins: options.providerPlugins,
     protocols: options.protocols
   });
+}
+
+export function usesModelProtocolDetection(draft: AddProviderDraft): boolean {
+  // Local login adapters supply their own fixed protocols.
+  return draft.protocolDetectionMode === "auto" && draft.providerPlugins.length === 0 &&
+    providerConnectivityApiKeyFromDraft(draft) !== localAgentProviderApiKeyValue;
+}
+
+export function savedProviderProtocolProbe(draft: AddProviderDraft): GatewayProviderProbeResult | undefined {
+  if (!usesModelProtocolDetection(draft)) return undefined;
+  const configured = mergeProviderModelLists(draft.selectedModels, splitLines(draft.modelsText));
+  const selected = new Set(configured);
+  const chat = draft.capabilities.filter(item => toProviderProtocol(item.type));
+  // Older configurations have one protocol list for all *existing* models.
+  // Only convert it to model scopes when merging the first incremental check.
+  const saved = chat.length ? chat : providerCapabilitiesForProtocols(draft.baseUrl, [draft.protocol], undefined);
+  const protocols = saved.flatMap(({ type, models, endpoint, baseUrl }) =>
+    (models ?? configured).filter(model => selected.has(model)).map(model => ({
+      baseUrl, endpoint: endpoint ?? baseUrl, model, protocol: type, supported: true,
+      message: models ? "Previously verified" : "Saved provider protocol"
+    }))
+  );
+  return protocols.length ? {
+    capabilities: draft.capabilities,
+    models: [],
+    normalizedBaseUrl: draft.baseUrl,
+    protocols
+  } : undefined;
+}
+
+export function verifiedProviderModels(probe: GatewayProviderProbeResult | undefined): Set<string> {
+  return new Set((probe?.protocols ?? []).flatMap(row => row.supported && row.model ? [row.model] : []));
+}
+
+export function providerDetectionTargets(models: string[], probe?: GatewayProviderProbeResult) {
+  const attempted = new Set(probe?.protocols.map(row => row.model));
+  const verified = verifiedProviderModels(probe);
+  const added = models.filter(model => !attempted.has(model));
+  const failed = models.filter(model => attempted.has(model) && !verified.has(model));
+  // Adding a model must not silently retry a previous failure either.
+  return { added, failed, targets: added.length ? added : failed };
+}
+
+export function mergeProviderProtocolProbe(
+  previous: GatewayProviderProbeResult | undefined,
+  incoming: GatewayProviderProbeResult | undefined,
+  checkedModels: string[]
+): GatewayProviderProbeResult | undefined {
+  if (!previous) return incoming;
+  const checked = new Set(checkedModels);
+  // Replace all outcomes for a checked model, including protocols that stopped working.
+  const kept = previous.protocols.filter(row => row.model && !checked.has(row.model));
+  if (!kept.length && incoming) return incoming;
+  const protocols = [...kept, ...(incoming?.protocols ?? [])];
+  const capabilities = new Map<string, GatewayProviderCapability & { models: string[] }>();
+  const protocolModels: NonNullable<GatewayProviderProbeResult["protocolModels"]> = {};
+  for (const { model, protocol, baseUrl, endpoint, supported } of protocols) {
+    if (!model || !supported || !baseUrl) continue;
+    const models = protocolModels[protocol] ??= [];
+    if (!models.includes(model)) models.push(model);
+    const key = JSON.stringify([protocol, baseUrl, protocol === "gemini_generate_content" ? undefined : endpoint]);
+    const original = (checked.has(model) ? incoming : previous)?.capabilities?.find(item =>
+      item.type === protocol && item.baseUrl === baseUrl && (!item.models || item.models.includes(model)) &&
+      (!item.endpoint || item.endpoint === endpoint));
+    const capability = capabilities.get(key) ?? {
+      ...(original ?? { type: protocol, baseUrl, endpoint: endpoint === baseUrl ? undefined : endpoint }),
+      models: [] as string[]
+    };
+    if (!capability.models.includes(model)) capability.models.push(model);
+    capabilities.set(key, capability);
+  }
+  return {
+    ...previous,
+    ...incoming,
+    capabilities: [...capabilities.values()],
+    detectedProtocol: toProviderProtocol(protocols.find(row => row.supported)?.protocol),
+    protocols,
+    protocolModels
+  };
+}
+
+export function providerProtocolsReady(
+  draft: AddProviderDraft,
+  models: string[],
+  probe?: GatewayProviderProbeResult,
+  existing?: GatewayProviderConfig
+): boolean {
+  if (!usesModelProtocolDetection(draft)) return true;
+  if (probe) {
+    const verified = verifiedProviderModels(probe);
+    return models.every(model => verified.has(model));
+  }
+  // Editing a name, metadata, or a model subset never requires new paid calls.
+  if (!existing || existing.protocolDetectionMode === "manual") return false;
+  const original = createProviderDraftFromProvider(existing);
+  return normalizeProviderBaseUrl(draft.baseUrl) === normalizeProviderBaseUrl(original.baseUrl) &&
+    providerConnectivityApiKeyFromDraft(draft) === providerConnectivityApiKeyFromDraft(original) &&
+    (!original.capabilities.some(item => item.models) ||
+      (draft.extraBodyText === original.extraBodyText && draft.extraHeadersText === original.extraHeadersText &&
+        models.every(model => original.capabilities.some(item => toProviderProtocol(item.type) && item.models?.includes(model))))) &&
+    models.every(model => existing.models.includes(model));
+}
+
+export function providerVerifiedCapabilitiesForSave(
+  models: string[],
+  capabilities: GatewayProviderCapability[],
+  preserved: GatewayProviderCapability[]
+): GatewayProviderCapability[] {
+  const selected = new Set(models);
+  const isChat = (item: GatewayProviderCapability) => providerProtocolOptions.some(option => option.value === item.type);
+  return [
+    ...capabilities.filter(isChat).flatMap(item => {
+      if (!item.models) return [item];
+      const retained = item.models.filter(model => selected.has(model));
+      return retained.length ? [{ ...item, models: retained }] : [];
+    }),
+    ...preserved.filter(item => !isChat(item))
+  ];
 }
 
 export function providerProbeHasSupportedProtocol(probe: GatewayProviderProbeResult | undefined, protocol?: GatewayProviderProtocol): boolean {
@@ -2169,14 +2279,16 @@ export function providerProbeModelsForProtocol(
 }
 
 export function applyProviderProbeResult(draft: AddProviderDraft, probe: GatewayProviderProbeResult): AddProviderDraft {
-  const detectedProtocol = probe.detectedProtocol ?? draft.protocol;
-  const selectedProtocols = selectedProviderProtocolsForProbe(draft.selectedProtocols, probe, detectedProtocol, draft.presetId);
+  const catalogOnly = !probe.protocols.length || draft.protocolDetectionMode === "manual";
+  const detectedProtocol = catalogOnly ? draft.protocol : probe.detectedProtocol ?? draft.protocol;
+  const selectedProtocols = catalogOnly ? draft.selectedProtocols
+    : selectedProviderProtocolsForProbe(draft.selectedProtocols, probe, detectedProtocol, draft.presetId);
   const protocol = selectedProtocols.includes(draft.protocol)
     ? draft.protocol
     : selectedProtocols.includes(detectedProtocol)
     ? detectedProtocol
     : selectedProtocols[0] ?? detectedProtocol;
-  const probeModels = providerProbeModelsForProtocol(probe, protocol);
+  const probeModels = catalogOnly ? probe.models : providerProbeModelsForProtocol(probe, protocol);
   const modelDisplayNames = mergeModelDisplayNames(draft.modelDisplayNames, probe.modelDisplayNames);
   const catalogModelMetadata = mergeModelMetadata(draft.catalogModelMetadata, probe.catalogModelMetadata);
   const modelMetadata = mergeModelMetadata(draft.modelMetadata, probe.modelMetadata);
@@ -2223,7 +2335,7 @@ export function applyProviderProbeResult(draft: AddProviderDraft, probe: Gateway
   };
 }
 
-function providerProbeAccountDraftPatch(
+export function providerProbeAccountDraftPatch(
   draft: AddProviderDraft,
   account: ProviderAccountConfig | undefined
 ): Partial<AddProviderDraft> {

@@ -1,0 +1,176 @@
+diff --git a/src/embed/src/lib.rs b/src/embed/src/lib.rs
+index 7eebecb..27de1bd 100644
+--- a/src/embed/src/lib.rs
++++ b/src/embed/src/lib.rs
+@@ -19,4 +19,4 @@ pub use restai_gateway_runtime::{
+ };
+ 
+ pub use restai_gateway_runtime::{SpeechBridgeConfig, websocket};
+-pub use restai_gateway_runtime::config::LiveWebRtcConfig;
++pub use restai_gateway_runtime::config::{LiveWebRtcConfig, UpstreamProxy};
+diff --git a/src/gateway_runtime/src/config/mod.rs b/src/gateway_runtime/src/config/mod.rs
+index ef8dc9f..c41aeaf 100644
+--- a/src/gateway_runtime/src/config/mod.rs
++++ b/src/gateway_runtime/src/config/mod.rs
+@@ -11,6 +11,54 @@ pub use live_webrtc::LiveWebRtcConfig;
+ pub(crate) use live_webrtc::{SECRETS_PATH as LIVE_SECRETS_PATH, SESSIONS_PATH as LIVE_SESSIONS_PATH};
+ use std::{collections::HashSet, net::SocketAddr, path::Path};
+ 
++/// Explicit proxy settings for the inference HTTP pool. The URL is selected
++/// by destination scheme. Unset schemes connect directly, ignoring ambient
++/// process proxy variables. Userinfo is sensitive and must not be logged.
++#[derive(Clone, Default, Deserialize, PartialEq, Eq)]
++#[serde(default, deny_unknown_fields)]
++pub struct UpstreamProxy {
++    pub http: Option<String>,
++    pub https: Option<String>,
++    pub no_proxy: String,
++}
++
++impl UpstreamProxy {
++    /// Apply the same destination rules to auxiliary provider clients.
++    pub fn proxies(&self) -> Result<Vec<reqwest::Proxy>> {
++        let mut proxies = Vec::new();
++        for (https, value) in [(false, &self.http), (true, &self.https)] {
++            let Some(value) = value else { continue };
++            let invalid = || Error::Config("invalid inference proxy URL (expected HTTP or HTTPS)".into());
++            let url = reqwest::Url::parse(value).map_err(|_| invalid())?;
++            if !matches!(url.scheme(), "http" | "https")
++                || url.host().is_none()
++                || url.path() != "/"
++                || url.query().is_some()
++                || url.fragment().is_some()
++            {
++                return Err(invalid());
++            }
++            let proxy = if https {
++                reqwest::Proxy::https(url)
++            } else {
++                reqwest::Proxy::http(url)
++            }
++            .map_err(|_| invalid())?;
++            proxies.push(proxy.no_proxy(reqwest::NoProxy::from_string(&self.no_proxy)));
++        }
++        Ok(proxies)
++    }
++}
++
++impl std::fmt::Debug for UpstreamProxy {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("UpstreamProxy")
++            .field("http", &self.http.is_some())
++            .field("https", &self.https.is_some())
++            .finish_non_exhaustive()
++    }
++}
++
+ /// Default CLI configuration, relative to the current working directory.
+ pub const DEFAULT_CONFIG_PATH: &str = "restai.toml";
+ 
+@@ -54,6 +102,7 @@ pub struct Config {
+     pub body_timeout_secs: u64,
+     pub downstream_write_timeout_secs: u64,
+     pub connect_timeout_secs: u64,
++    pub upstream_proxy: UpstreamProxy,
+     /// Additional PEM trust anchors for private HTTPS upstreams; verification stays enabled.
+     pub upstream_ca_file: Option<std::path::PathBuf>,
+     /// Independent HTTPS pools per worker. Opt in only when the upstream permits it.
+@@ -146,6 +195,7 @@ impl Default for Config {
+             body_timeout_secs: 30,
+             downstream_write_timeout_secs: 30,
+             connect_timeout_secs: 10,
++            upstream_proxy: Default::default(),
+             upstream_ca_file: None,
+             upstream_pool_shards: 1,
+             upstream_pool_max_shards: None,
+diff --git a/src/gateway_runtime/src/config/policy.rs b/src/gateway_runtime/src/config/policy.rs
+index 9024b3b..83ba6c2 100644
+--- a/src/gateway_runtime/src/config/policy.rs
++++ b/src/gateway_runtime/src/config/policy.rs
+@@ -33,6 +33,7 @@ pub struct GatewayConfig {
+     pub cached_buffers: usize,
+     pub body_timeout_secs: u64,
+     pub connect_timeout_secs: u64,
++    pub upstream_proxy: crate::config::UpstreamProxy,
+     pub upstream_ca_file: Option<std::path::PathBuf>,
+     pub upstream_pool_shards: usize,
+     pub upstream_pool_max_shards: Option<usize>,
+@@ -88,6 +89,7 @@ impl From<Config> for GatewayConfig {
+             cached_buffers: c.cached_buffers,
+             body_timeout_secs: c.body_timeout_secs,
+             connect_timeout_secs: c.connect_timeout_secs,
++            upstream_proxy: c.upstream_proxy,
+             upstream_ca_file: c.upstream_ca_file,
+             upstream_pool_shards: c.upstream_pool_shards,
+             upstream_pool_max_shards: c.upstream_pool_max_shards,
+@@ -152,6 +154,7 @@ impl GatewayConfig {
+             cached_buffers: self.cached_buffers,
+             body_timeout_secs: self.body_timeout_secs,
+             connect_timeout_secs: self.connect_timeout_secs,
++            upstream_proxy: self.upstream_proxy.clone(),
+             upstream_ca_file: self.upstream_ca_file.clone(),
+             upstream_pool_shards: self.upstream_pool_shards,
+             upstream_pool_max_shards: self.upstream_pool_max_shards,
+diff --git a/src/gateway_runtime/src/gateway/engine/transport.rs b/src/gateway_runtime/src/gateway/engine/transport.rs
+index 0b28b39..2f69e9d 100644
+--- a/src/gateway_runtime/src/gateway/engine/transport.rs
++++ b/src/gateway_runtime/src/gateway/engine/transport.rs
+@@ -21,6 +21,7 @@ use std::{
+ #[derive(PartialEq, Eq)]
+ struct Key {
+     connect_timeout_secs: u64,
++    proxy: crate::config::UpstreamProxy,
+     ca_pem: Option<Vec<u8>>,
+     shards: usize,
+     max_connecting: usize,
+@@ -101,6 +102,7 @@ impl ClientPool {
+         // content (not just its filename) makes same-path CA rotation take effect.
+         let key = Key {
+             connect_timeout_secs: config.connect_timeout_secs,
++            proxy: config.upstream_proxy.clone(),
+             ca_pem: config
+                 .upstream_ca_file
+                 .as_ref()
+@@ -123,6 +125,7 @@ impl ClientPool {
+         } else {
+             Vec::new()
+         };
++        let proxies = key.proxy.proxies()?;
+         // All shards share an establishment limit, distinct from the expansion
+         // budget and from the existing global/route/origin request admission.
+         let limit = tower::limit::concurrency::GlobalConcurrencyLimitLayer::new(key.max_connecting);
+@@ -137,6 +140,9 @@ impl ClientPool {
+                     .pool_idle_timeout(Duration::from_secs(90))
+                     .tcp_nodelay(true)
+                     .connector_layer(limit.clone());
++                for proxy in &proxies {
++                    builder = builder.proxy(proxy.clone());
++                }
+                 for certificate in &certificates {
+                     builder = builder.add_root_certificate(certificate.clone());
+                 }
+@@ -509,6 +515,24 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn proxy_reload_replaces_pools_and_redacts_credentials() {
++        let mut config = Config::default();
++        let direct = ClientPool::prepare(&config, None).unwrap();
++        config.upstream_proxy.https = Some("http://user:private@127.0.0.1:3128".into());
++        assert!(!format!("{:?}", config.upstream_proxy).contains("private"));
++        let proxied = ClientPool::prepare(&config, Some(&direct)).unwrap();
++        assert!(!Arc::ptr_eq(&direct, &proxied));
++        let same = ClientPool::prepare(&config, Some(&proxied)).unwrap();
++        assert!(Arc::ptr_eq(&same, &proxied));
++        config.upstream_proxy.no_proxy = "localhost".into();
++        let bypass = ClientPool::prepare(&config, Some(&proxied)).unwrap();
++        assert!(!Arc::ptr_eq(&bypass, &proxied));
++        config.upstream_proxy.http = Some("invalid://private".into());
++        let error = ClientPool::prepare(&config, None).err().unwrap();
++        assert!(!error.to_string().contains("private"));
++    }
++
+     #[test]
+     fn compatible_reload_reuses_all_shards_but_transport_changes_replace_them() {
+         let mut config = Config {

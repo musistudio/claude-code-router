@@ -1,0 +1,33 @@
+[package]
+name = "ccr-restai"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+rquickjs = { package = "rquickjs-core", path = "../../../restai/vendor/rquickjs-core", default-features = false, features = ["std", "parallel"] }
+regex = "1"
+restai-embed = { path = "../../../restai/src/embed", features = ["protocol-openai", "protocol-anthropic", "protocol-gemini", "javascript"] }
+http = "1"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "http2", "multipart", "blocking"] }
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync", "signal", "io-util", "process"] }
+rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "cache"] }
+rand = "0.9"
+base64 = "0.22"
+subtle = "2"
+sha2 = "0.10"
+percent-encoding = "2"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+tokio-tungstenite = "0.29"
+multer = "3"
+
+[profile.release]
+strip = true

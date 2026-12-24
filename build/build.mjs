@@ -1,3 +1,4 @@
+import { installRestai } from "./restai.mjs";
 import "../scripts/generate-models-json.mjs";
 import "./../scripts/generate-claude-code-config-options.mjs";
 import { buildBrowserRenderer, buildMain, buildRenderer, buildRequestLogBodyWorker, buildStyles, buildTrayRenderer, buildWebClientBridge, cleanDist, copyAppAssets, copyBrowserRendererHtml, copyBundledClaudeRuntimePlugins, copyModelCatalog, copyRendererHtml, copyTrayRendererHtml, syncUiRendererToRuntimeDists } from "./esbuild.config.mjs";
@@ -5,6 +6,7 @@ import { buildBrowserRenderer, buildMain, buildRenderer, buildRequestLogBodyWork
 const mode = process.argv.includes("--dev") ? "development" : "production";
 
 cleanDist();
+installRestai();
 copyAppAssets();
 copyBundledClaudeRuntimePlugins();
 copyModelCatalog();

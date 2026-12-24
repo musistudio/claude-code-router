@@ -22,6 +22,8 @@ function runtimeGatewayConfigSignature(config: AppConfig): string {
       agentAnalysis: config.observability.agentAnalysis,
       requestLogBodyCapture: config.observability.requestLogBodyCapture,
       requestLogMaxBodyBytes: config.observability.requestLogMaxBodyBytes,
+      requestLogSuccessSampleRate: config.observability.requestLogs || config.observability.agentAnalysis
+        ? config.observability.requestLogSuccessSampleRate : undefined,
       requestLogs: config.observability.requestLogs
     },
     plugins: config.plugins,

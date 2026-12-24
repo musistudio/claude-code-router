@@ -10,6 +10,7 @@ import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
 
 
 export type CoreGatewayProvider = {
+  publicName?: string;
   apikey?: string;
   baseurl?: string;
   billing?: unknown;
@@ -304,9 +305,7 @@ export const rawTraceSyncPath = "/__ccr/raw-trace-sync";
 
 export const billingUsageSyncPath = "/__ccr/billing-usage-sync";
 
-export const gatewayEntryOverrideEnv = "CCR_GATEWAY_ENTRY";
 
-export const gatewayPackageCandidates = ["@the-next-ai/ai-gateway", "gateway"];
 
 export const codexPatchBridgeInstructionText = [
   "When modifying files, call virtual_apply_patch.",

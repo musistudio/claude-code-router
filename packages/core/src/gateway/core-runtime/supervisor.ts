@@ -1,12 +1,12 @@
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter as pathDelimiter, dirname as pathDirname, join as pathJoin, resolve as pathResolve } from "node:path";
+import { join as pathJoin, resolve as pathResolve } from "node:path";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import {
   deletePersistedRuntimeState,
@@ -15,34 +15,20 @@ import {
 } from "@ccr/core/config/config-repository";
 import type { AppConfig, GatewayNetworkEndpoint } from "@ccr/core/contracts/app";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
 import { isRecord, numberValue, stringValue } from "@ccr/core/gateway/internal/value";
 import { formatError, readHeader } from "@ccr/core/gateway/http/io";
-import { coreGatewayAuthHeader, coreGatewayAuthTokenEnv, gatewayEntryOverrideEnv, gatewayPackageCandidates, gatewayRuntimeMarkerFile, requireFromHere } from "@ccr/core/gateway/internal/shared";
+import { gatewayRuntimeMarkerFile, requireFromHere } from "@ccr/core/gateway/internal/shared";
 import type { CoreGatewayHealth, ManagedGatewayRuntimeMarker } from "@ccr/core/gateway/internal/shared";
+import type { RestaiRuntime } from "@ccr/core/gateway/core-runtime/restai";
 import { delay } from "@ccr/core/gateway/internal/clock";
 
 const gatewayRuntimeStateKey = "gateway";
-// The config-acceptance budget spans child spawn, the gateway module
-// require(), and the IPC round-trip through the parent event loop, so a
-// loaded host legitimately needs well more than the old hardcoded 5s.
 const defaultGatewayConfigAcceptanceTimeoutMs = 30_000;
 const gatewayStartupTimeoutMs = 15_000;
 const gatewayChildOutputLimit = 4000;
 const privateDirMode = 0o700;
 const privateFileMode = 0o600;
-const routerPluginSupportMarkers = [
-  "requestTransforms",
-  "routeResolvers",
-  "httpRoutes"
-];
-
 const gatewayChildOutput = new WeakMap<ChildProcess, { stderr: string; stdout: string }>();
-
-type GatewayNodeRuntime = {
-  command: string;
-  electronRunAsNode: boolean;
-};
 
 export type SpawnedGatewayProcess = {
   child: ChildProcess;
@@ -71,68 +57,36 @@ export function gatewayChildPreloadEnvAndArgs(config: Pick<AppConfig, "API_TIMEO
   };
 }
 
-export function spawnGatewayProcess(
-  config: AppConfig,
-  gatewayConfig: Record<string, unknown>,
-  upstreamProxyUrl: string | undefined,
-  runtimeId: string,
-  coreAuthToken: string
+export function spawnRestaiProcess(
+  config: AppConfig, runtime: RestaiRuntime, runtimeId: string, token: string, ingress?: import("./restai-public").PublicGateway
 ): SpawnedGatewayProcess {
-  const gatewayEntry = resolveGatewayEntry();
-  const nodeRuntime = resolveGatewayNodeRuntime();
-  const preload = gatewayChildPreloadEnvAndArgs(config);
-  const env = {
-    ...createGatewayProcessEnv(config, upstreamProxyUrl, runtimeId, coreAuthToken, nodeRuntime.electronRunAsNode),
-    ...preload.env
-  };
-  const gatewayBootstrapEntry = resolveGatewayBootstrapEntry();
-  const args = [...preload.extraArgs, gatewayBootstrapEntry];
-  const child = spawn(nodeRuntime.command, args, {
-    cwd: CONFIGDIR,
-    env,
-    serialization: "advanced",
-    stdio: ["ignore", "pipe", "pipe", "ipc"],
-    // The gateway runs headless behind the daemonized service. On Windows a
-    // console child of a console-less parent allocates a fresh console window,
-    // which would flash a cmd shell on every (re)start.
-    windowsHide: true
+  const executable = process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai";
+  const binary = process.env.CCR_RESTAI_BIN?.trim()
+    ? pathResolve(process.env.CCR_RESTAI_BIN)
+    : pathJoin(__dirname, executable).replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
+  if (!existsSync(binary)) throw new Error(`Missing native RestAI host: ${binary}. Run npm run build:restai or set CCR_RESTAI_BIN.`);
+  const message = JSON.stringify({
+    listen: endpoint(config.gateway.coreHost, config.gateway.corePort).slice("http://".length),
+    runtime_id: runtimeId,
+    public: ingress,
+    routes: runtime.routes,
+    resources: runtime.providers.map(p => p.type === "gemini_interactions" && !/\/v1(beta)?$/i.test(p.baseurl!)
+      ? p.baseurl + "/v1beta" : p.baseurl),
+    callback: runtime.plugins && runtime.plugins.endpoint + "/prepare",
+    upstream_proxy: runtime.proxy ?? {},
+    secrets: { ...runtime.secrets, CCR_INTERNAL: token },
+    timeout_secs: Math.ceil(Number(config.API_TIMEOUT_MS) / 1000) || 600
   });
+  const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   captureGatewayChildOutput(child);
-  if (!child.send) {
-    child.kill();
-    throw new Error("Gateway runtime did not create an IPC channel.");
-  }
+  // Keep stdin open so the native host detects parent exit even on Windows.
   const acceptance = monitorGatewayConfigAcceptance(child);
   void acceptance.promise.catch(() => undefined);
-  try {
-    child.send({
-      config: gatewayConfig,
-      gatewayEntry,
-      protocolVersion: 1,
-      type: "gateway:start"
-    }, (error) => {
-      if (!error) {
-        return;
-      }
-      acceptance.reject(new Error(`Failed to send runtime config over IPC: ${formatError(error)}`));
-      if (!child.killed) {
-        child.kill();
-      }
-    });
-  } catch (error) {
-    acceptance.reject(new Error(`Failed to send runtime config over IPC: ${formatError(error)}`));
-    if (!child.killed) {
-      child.kill();
-    }
-  }
-  return {
-    child,
-    configAccepted: acceptance.promise
-  };
+  child.stdin.on("error", acceptance.reject);
+  child.stdin.write(message + "\n", error => error ? acceptance.reject(error) : acceptance.resolve());
+  return { child, configAccepted: acceptance.promise };
 }
 
-// CCR_GATEWAY_CONFIG_TIMEOUT_MS tunes the startup budget above for hosts
-// whose process spawn / module load times exceed the default under load.
 export function gatewayConfigAcceptanceTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.CCR_GATEWAY_CONFIG_TIMEOUT_MS?.trim();
   if (raw) {
@@ -147,7 +101,9 @@ export function gatewayConfigAcceptanceTimeoutMs(env: NodeJS.ProcessEnv = proces
 function monitorGatewayConfigAcceptance(child: ChildProcess): {
   promise: Promise<void>;
   reject: (error: Error) => void;
+  resolve: () => void;
 } {
+  let resolveAcceptance = (): void => undefined;
   let rejectAcceptance = (_error: Error): void => undefined;
   const promise = new Promise<void>((resolve, reject) => {
     let settled = false;
@@ -157,18 +113,12 @@ function monitorGatewayConfigAcceptance(child: ChildProcess): {
       }
       settled = true;
       clearTimeout(timer);
-      child.off("message", onMessage);
       child.off("error", onError);
       child.off("exit", onExit);
       if (error) {
         reject(error);
       } else {
         resolve();
-      }
-    };
-    const onMessage = (message: unknown) => {
-      if (isRecord(message) && message.type === "gateway:config-accepted" && message.protocolVersion === 1) {
-        finish();
       }
     };
     const onError = (error: Error) => {
@@ -184,13 +134,14 @@ function monitorGatewayConfigAcceptance(child: ChildProcess): {
     const timer = setTimeout(() => {
       finish(new Error(`Core gateway did not accept runtime config within ${acceptanceTimeoutMs}ms. Set CCR_GATEWAY_CONFIG_TIMEOUT_MS to raise this limit.`));
     }, acceptanceTimeoutMs);
+    resolveAcceptance = () => finish();
     rejectAcceptance = (error) => finish(error);
-    child.on("message", onMessage);
     child.once("error", onError);
     child.once("exit", onExit);
   });
   return {
     promise,
+    resolve: resolveAcceptance,
     reject: (error) => rejectAcceptance(error)
   };
 }
@@ -204,24 +155,6 @@ export function formatCoreGatewayChildExit(
   const status = signal ?? code ?? (child.killed ? "killed" : "unknown status");
   const phaseSuffix = phase ? ` ${phase}` : "";
   return appendGatewayChildOutput(child, `Core gateway exited with ${status}${phaseSuffix}.`);
-}
-
-function resolveGatewayBootstrapEntry(): string {
-  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  const entry = [
-    pathJoin(__dirname, "gateway-bootstrap.js"),
-    pathJoin(process.cwd(), ".test-dist", "core", "runtime", "gateway-bootstrap.js"),
-    ...(resourcesPath
-      ? [
-          pathJoin(resourcesPath, "app.asar", "dist", "main", "gateway-bootstrap.js"),
-          pathJoin(resourcesPath, "app", "dist", "main", "gateway-bootstrap.js")
-        ]
-      : [])
-  ].find((candidate) => existsSync(candidate));
-  if (!entry) {
-    throw new Error("CCR gateway IPC bootstrap was not found. Run npm run build:assets.");
-  }
-  return entry;
 }
 
 export function resolveUpstreamHeaderSanitizerEntry(): string {
@@ -266,102 +199,6 @@ export function resolveRouterPluginEntry(): string {
   ].find((candidate) => existsSync(candidate)) ?? pathJoin(__dirname, "router-plugin.js");
 }
 
-export function gatewayRuntimeSupportsRouterPlugin(): boolean {
-  const override = process.env[gatewayEntryOverrideEnv]?.trim();
-  if (override) {
-    return gatewayEntrySupportsRouterPlugin(pathResolve(override));
-  }
-
-  const bundledEntry = resolveBundledGatewayEntry();
-  if (bundledEntry) {
-    return gatewayEntrySupportsRouterPlugin(bundledEntry);
-  }
-
-  for (const packageName of gatewayPackageCandidates) {
-    try {
-      if (gatewayEntrySupportsRouterPlugin(requireFromHere.resolve(packageName))) {
-        return true;
-      }
-    } catch {
-      // Try the next known package name.
-    }
-  }
-  return false;
-}
-
-function gatewayEntrySupportsRouterPlugin(entry: string): boolean {
-  return gatewayFileSupportsRouterPlugin(entry) || gatewayPackageSupportsRouterPlugin(packageRootForEntry(entry));
-}
-
-function gatewayPackageSupportsRouterPlugin(packageRoot: string | undefined): boolean {
-  if (!packageRoot) {
-    return false;
-  }
-  return gatewayFileSupportsRouterPlugin(pathJoin(packageRoot, "dist", "index.js"));
-}
-
-function gatewayFileSupportsRouterPlugin(file: string): boolean {
-  try {
-    const source = readFileSync(file, "utf8");
-    return routerPluginSupportMarkers.every((marker) => source.includes(marker));
-  } catch {
-    return false;
-  }
-}
-
-function packageRootForEntry(entry: string): string | undefined {
-  let current = pathDirname(entry);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (existsSync(pathJoin(current, "package.json"))) {
-      return current;
-    }
-    const parent = pathDirname(current);
-    if (parent === current) {
-      return undefined;
-    }
-    current = parent;
-  }
-  return undefined;
-}
-
-function resolveGatewayEntry(): string {
-  const override = process.env[gatewayEntryOverrideEnv]?.trim();
-  if (override) {
-    const entry = pathResolve(override);
-    if (!existsSync(entry)) {
-      throw new Error(`${gatewayEntryOverrideEnv} points to a missing gateway entry: ${entry}`);
-    }
-    return entry;
-  }
-
-  const bundledEntry = resolveBundledGatewayEntry();
-  if (bundledEntry) {
-    return bundledEntry;
-  }
-
-  for (const packageName of gatewayPackageCandidates) {
-    try {
-      return requireFromHere.resolve(packageName);
-    } catch {
-      // Try the next known package name.
-    }
-  }
-  return requireFromHere.resolve(gatewayPackageCandidates[0]);
-}
-
-function resolveBundledGatewayEntry(): string | undefined {
-  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  return [
-    pathJoin(__dirname, "next-ai-gateway.js"),
-    ...(resourcesPath
-      ? [
-          pathJoin(resourcesPath, "app.asar", "dist", "main", "next-ai-gateway.js"),
-          pathJoin(resourcesPath, "app", "dist", "main", "next-ai-gateway.js")
-        ]
-      : [])
-  ].find((candidate) => existsSync(candidate));
-}
-
 export function resolveUndiciProxyAgentModule(): string {
   const bundled = resolveBundledUndiciProxyAgentModule();
   if (bundled) {
@@ -386,165 +223,6 @@ function resolveBundledUndiciProxyAgentModule(): string | undefined {
         ]
       : [])
   ].find((candidate) => existsSync(candidate));
-}
-
-function createGatewayProcessEnv(
-  config: AppConfig,
-  upstreamProxyUrl: string | undefined,
-  runtimeId: string,
-  coreAuthToken: string,
-  electronRunAsNode: boolean
-): NodeJS.ProcessEnv {
-  const publicGatewayMode = config.gateway.coreHost === config.gateway.host &&
-    config.gateway.corePort === config.gateway.port;
-  const authTokens = publicGatewayMode
-    ? publicGatewayAuthTokens(config, coreAuthToken)
-    : [coreAuthToken];
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    AUTH_ENABLED: "true",
-    AUTH_MODE: "static_api_key",
-    AUTH_REQUIRED: "true",
-    AUTH_STATIC_API_KEY_BEARER_ONLY: "false",
-    AUTH_STATIC_API_KEY_ENV: coreGatewayAuthTokenEnv,
-    AUTH_STATIC_API_KEY_HEADER: publicGatewayMode ? "authorization" : coreGatewayAuthHeader,
-    CCR_GATEWAY_RUNTIME_ID: runtimeId,
-    [coreGatewayAuthTokenEnv]: authTokens.join(","),
-    HOST: config.gateway.coreHost,
-    PORT: String(config.gateway.corePort)
-  };
-  if (electronRunAsNode) {
-    env.ELECTRON_RUN_AS_NODE = "1";
-  } else {
-    delete env.ELECTRON_RUN_AS_NODE;
-  }
-
-  // The managed gateway must use the generated raw-trace policy. Inheriting
-  // the upstream gateway's RAW_TRACE_* overrides could bypass CCR privacy,
-  // size, spool, or sync-endpoint controls.
-  for (const key of Object.keys(env)) {
-    if (key.startsWith("RAW_TRACE_")) delete env[key];
-  }
-
-  const noProxy = mergeNoProxy(env.NO_PROXY || env.no_proxy, [
-    "127.0.0.1",
-    "localhost",
-    "::1",
-    config.gateway.host,
-    config.gateway.coreHost
-  ]);
-  env.NO_PROXY = noProxy;
-  env.no_proxy = noProxy;
-
-  if (!upstreamProxyUrl) {
-    return env;
-  }
-
-  env.HTTP_PROXY = upstreamProxyUrl;
-  env.HTTPS_PROXY = upstreamProxyUrl;
-  env.ALL_PROXY = upstreamProxyUrl;
-  env.http_proxy = upstreamProxyUrl;
-  env.https_proxy = upstreamProxyUrl;
-  env.all_proxy = upstreamProxyUrl;
-  env.CCR_UPSTREAM_PROXY_URL = upstreamProxyUrl;
-  return env;
-}
-
-export function publicGatewayAuthTokens(config: AppConfig, coreAuthToken: string): string[] {
-  return uniqueStrings([
-    coreAuthToken,
-    ...(Array.isArray(config.APIKEYS) ? config.APIKEYS.map((apiKey) => apiKey.key) : []),
-    config.APIKEY
-  ]);
-}
-
-function resolveGatewayNodeRuntime(): GatewayNodeRuntime {
-  const candidates = uniqueGatewayNodeRuntimeCandidates([
-    ...configuredGatewayNodeRuntimeCandidates(),
-    ...systemGatewayNodeRuntimeCandidates(),
-    { command: process.execPath, electronRunAsNode: Boolean(process.versions.electron) }
-  ]);
-  const nativeProbe = resolveGatewayNativeProbeModule();
-  if (nativeProbe) {
-    const compatible = candidates.find((candidate) => canLoadGatewayNativeProbe(candidate, nativeProbe));
-    if (compatible) return compatible;
-  }
-  return candidates[0] ?? { command: process.execPath, electronRunAsNode: Boolean(process.versions.electron) };
-}
-
-function configuredGatewayNodeRuntimeCandidates(): GatewayNodeRuntime[] {
-  const configured = process.env.CCR_NODE_BIN?.trim();
-  return configured ? [{ command: configured, electronRunAsNode: false }] : [];
-}
-
-function systemGatewayNodeRuntimeCandidates(): GatewayNodeRuntime[] {
-  if (!process.versions.electron) {
-    return [];
-  }
-  return [
-    process.env.NODE_BINARY?.trim(),
-    process.env.NODE?.trim(),
-    resolvePathExecutable(process.platform === "win32" ? "node.exe" : "node"),
-    process.platform === "darwin" ? "/opt/homebrew/bin/node" : "",
-    process.platform === "darwin" ? "/usr/local/bin/node" : "",
-    process.platform === "win32" ? "" : "/usr/bin/node"
-  ]
-    .filter((candidate): candidate is string => Boolean(candidate && executableExists(candidate)))
-    .map((command) => ({ command, electronRunAsNode: false }));
-}
-
-function uniqueGatewayNodeRuntimeCandidates(candidates: GatewayNodeRuntime[]): GatewayNodeRuntime[] {
-  const seen = new Set<string>();
-  const unique: GatewayNodeRuntime[] = [];
-  for (const candidate of candidates) {
-    const key = `${candidate.electronRunAsNode ? "electron" : "node"}\0${candidate.command}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(candidate);
-  }
-  return unique;
-}
-
-function resolveGatewayNativeProbeModule(): string | undefined {
-  try {
-    return requireFromHere.resolve("better-sqlite3");
-  } catch {
-    return undefined;
-  }
-}
-
-function canLoadGatewayNativeProbe(candidate: GatewayNodeRuntime, modulePath: string): boolean {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  if (candidate.electronRunAsNode) {
-    env.ELECTRON_RUN_AS_NODE = "1";
-  } else {
-    delete env.ELECTRON_RUN_AS_NODE;
-  }
-  const result = spawnSync(candidate.command, ["-e", "require(process.argv[1])", modulePath], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    env,
-    stdio: ["ignore", "ignore", "pipe"],
-    timeout: 3000,
-    windowsHide: true
-  });
-  return result.status === 0;
-}
-
-function resolvePathExecutable(name: string): string {
-  for (const directory of (process.env.PATH ?? "").split(pathDelimiter)) {
-    const candidate = pathJoin(directory, name);
-    if (executableExists(candidate)) {
-      return candidate;
-    }
-  }
-  return "";
-}
-
-function executableExists(candidate: string): boolean {
-  if (!candidate) return false;
-  if (!candidate.includes("/") && !candidate.includes("\\")) return true;
-  return existsSync(candidate);
 }
 
 function captureGatewayChildOutput(child: ChildProcess): void {
@@ -615,8 +293,7 @@ function gatewayFetchPreloadScript(): string {
     // bundles undici 7), and a dispatcher from one major fails inside the
     // other's fetch with UND_ERR_INVALID_ARG ("invalid onError method").
     // Calls that already carry a caller-provided dispatcher stay on the
-    // global fetch; pairing those is the caller's responsibility
-    // (@the-next-ai/ai-gateway >= 1.0.18 pairs its own dispatchers).
+    // global fetch. Pairing those is the caller's responsibility.
     "  const raw = (process.env.NO_PROXY || process.env.no_proxy || '').toLowerCase();",
     "  const byp = raw.split(',').map((s) => s.trim()).filter(Boolean);",
     "  const norm = (h) => h.replace(/^\\[/, '').replace(/\\]$/, '').replace(/\\.$/, '');",
@@ -661,17 +338,6 @@ function gatewayFetchPreloadScript(): string {
 
 export function gatewayFetchPreloadScriptForTest(): string {
   return gatewayFetchPreloadScript();
-}
-
-function mergeNoProxy(current: string | undefined, values: string[]): string {
-  const merged = new Set<string>();
-  for (const value of [...(current || "").split(","), ...values]) {
-    const trimmed = value.trim();
-    if (trimmed) {
-      merged.add(trimmed);
-    }
-  }
-  return [...merged].join(",");
 }
 
 export function endpoint(host: string, port: number): string {
@@ -849,7 +515,7 @@ export async function writeManagedCoreGatewayMarker(child: ChildProcess, runtime
     throw new Error("Managed gateway process did not expose a PID.");
   }
   await replacePersistedRuntimeState(gatewayRuntimeStateKey, {
-    gatewayEntry: resolveGatewayEntry(),
+    gatewayEntry: child.spawnfile,
     pid: child.pid,
     runtimeId,
     startedAt: new Date().toISOString()

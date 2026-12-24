@@ -220,7 +220,7 @@ function isCcrGatewayRoot(value: unknown): boolean {
   return isRecord(value) &&
     (value.name === "claude-code-router" ||
       value.plugin === "claude-code-router" ||
-      (value.core === "next-ai-gateway" && Array.isArray(value.endpoints)));
+      (value.core === "restai" && Array.isArray(value.endpoints)));
 }
 
 function readGatewayErrorMessage(value: unknown): string | undefined {

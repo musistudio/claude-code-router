@@ -34,6 +34,13 @@ module.exports = async function verifyPackagedApp(context) {
 
   const resourcesDir = findResourcesDir(appOutDir, platform);
   assertFile(path.join(resourcesDir, "app.asar"), "Packaged app archive");
+  const host = path.join(resourcesDir, "app.asar.unpacked", "dist", "main",
+    platform === "win32" ? "ccr-restai.exe" : "ccr-restai");
+  assertFile(host, "RestAI native gateway");
+  const hostInfo = inspectNativeModule(host);
+  if (hostInfo.platform !== platform || (arch && !nativeArchMatches(hostInfo, arch))) {
+    throw new Error(`RestAI host targets ${formatNativeInfo(hostInfo)}, expected ${platform}/${arch}.`);
+  }
   cleanupBetterSqlitePackage(resourcesDir);
 
   const nativeModule = path.join(resourcesDir, betterSqliteNativeRelativePath);

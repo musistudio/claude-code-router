@@ -23,6 +23,7 @@ Nginx routes:
 | --- | --- |
 | `/` and `/pages/home/index.html` | Browser management UI. `/` redirects to the page and keeps a `ccr_web_token` query parameter if the request has one. The token is never added by Nginx. |
 | `/api/ccr/rpc` | Authenticated management RPC. |
+| `/ready` | Gateway readiness. Returns 200 when the runtime and its required plugins are ready. |
 | `/health` | Gateway health, not container/UI health. It can return `502` until a provider and model are configured and the gateway starts. |
 | `/v1/*`, `/v1beta/*`, `/messages`, `/chat/completions`, `/responses`, `/interactions`, `/mcp/*` | Supported model and MCP gateway requests. |
 
@@ -37,7 +38,7 @@ docker compose logs -f ccr
 
 Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a new volume, the management UI is immediately available. Add a provider and model, create a CCR client key under **API Keys**, and start the gateway from **Server**.
 
-The npm Compose script prepares a local `../../next-ai/gateway` checkout before building so the image uses that plugin-capable ai-gateway runtime. If you run `docker compose up -d --build` directly, run `npm run docker:prepare-gateway` first. `npm run docker:build` performs the same preparation automatically.
+The npm Compose script and `npm run docker:build` export the commit in `native/RESTAI_REV` from `../../restai` when available. For direct Compose builds, run `npm run docker:prepare-gateway` first to use the local repository. Without a source archive, Docker fetches the pinned commit from GitHub. The image build compiles the native RestAI gateway for the target platform.
 
 The repository Compose file publishes `127.0.0.1:3458:8080`, stores data in the `ccr-data` named volume, and restarts the service unless explicitly stopped. Only local clients can access this default mapping:
 
@@ -241,7 +242,7 @@ This is expected. Nginx redirects the root URL to the management page and keeps 
 
 ### `/health` returns `502`
 
-`/health` checks the model gateway, not Nginx or the management UI. On a fresh volume it returns `502` until a provider/model exists and the gateway has started; after startup, the plugin-capable ai-gateway runtime returns `200` with status `ok`. Use `docker compose ps` for container health and open the UI to configure/start the gateway.
+`/health` checks the model gateway. On a fresh volume it returns `502` until you configure a provider and model and start the gateway. Once RestAI is ready, it returns `200` with `status=ok` and `engine=restai`. Use `docker compose ps` to check container health.
 
 ### The UI returns `401` after a token change
 
@@ -280,7 +281,7 @@ docker compose logs -f ccr
 
 打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?ccr_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `CCR_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。首次启动时管理 UI 可以立即访问；添加供应商和模型、在 **API 密钥** 页面创建 CCR 客户端 Key，然后从 **服务** 页面启动网关。
 
-这个 npm Compose 脚本会在构建前准备本机的 `../../next-ai/gateway` checkout，让镜像使用支持插件的 ai-gateway runtime。如果直接运行 `docker compose up -d --build`，请先执行 `npm run docker:prepare-gateway`。`npm run docker:build` 也会自动打包这份本地 ai-gateway。
+npm Compose 脚本和 `npm run docker:build` 会从本机的 `../../restai` 导出 `native/RESTAI_REV` 锁定的提交。直接用 Compose 构建时，可先执行 `npm run docker:prepare-gateway` 使用本地源码。缺少源码归档时，Docker 会从 GitHub 获取锁定版本，并在镜像内为目标平台编译 RestAI 原生网关。
 
 仓库默认映射是 `127.0.0.1:3458:8080`，仅允许本机访问：
 

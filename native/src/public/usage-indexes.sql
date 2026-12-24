@@ -1,0 +1,10 @@
+CREATE INDEX IF NOT EXISTS usage_events_created_at_idx ON usage_events(created_at);
+CREATE INDEX IF NOT EXISTS usage_events_model_idx ON usage_events(model);
+CREATE INDEX IF NOT EXISTS usage_events_path_idx ON usage_events(path);
+CREATE INDEX IF NOT EXISTS usage_events_request_id_idx ON usage_events(request_id);
+CREATE INDEX IF NOT EXISTS usage_events_client_idx ON usage_events(client);
+CREATE INDEX IF NOT EXISTS usage_events_credential_id_idx ON usage_events(credential_id);
+CREATE INDEX IF NOT EXISTS usage_events_created_filter_idx ON usage_events(created_at, provider, model, credential_id);
+CREATE INDEX IF NOT EXISTS usage_events_provider_created_at_idx ON usage_events(provider, created_at);
+CREATE INDEX IF NOT EXISTS usage_events_model_created_at_idx ON usage_events(model, created_at);
+CREATE INDEX IF NOT EXISTS usage_events_credential_created_at_idx ON usage_events(credential_id, created_at);

@@ -48,7 +48,7 @@ test("Onboarding provider step renders only the active provider setup section", 
   assert.match(html, /Choose provider/);
   assert.match(html, /Add credentials/);
   assert.match(html, /Pick models/);
-  assert.match(html, /Verify connection/);
+  assert.match(html, /Pick models.*Detect protocols/);
   assert.match(html, /Connect agent/);
   assert.match(html, /Let&#x27;s start/);
   assert.match(html, /aria-label="Step 1 \/ 6"/);

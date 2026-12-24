@@ -1,19 +1,15 @@
+import { openCodeSessionHeader } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer.ts";
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 
 const model = "deepseek-v4.1-flash";
 const cacheReadTokens = 800;
 const promptTokens = 1000;
 
 test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients", { timeout: 30000 }, async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-opencode-go-cache-"));
   const captured = [];
   const upstream = createServer(async (request, response) => {
     const chunks = [];
@@ -87,89 +83,31 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
     }));
   });
 
-  let child;
-  let exited;
-  let output = "";
   try {
     await listen(upstream);
     const upstreamOrigin = `http://127.0.0.1:${upstream.address().port}`;
-    const reservation = createServer();
-    await listen(reservation);
-    const port = reservation.address().port;
-    await new Promise((resolve) => reservation.close(resolve));
 
-    const configFile = path.join(root, "gateway.json");
-    const redirectFile = path.join(root, "loopback-transport.cjs");
-    writeFileSync(redirectFile, `exports.createGatewayPlugin = () => ({ providerHooks: [{
-      key: 'test-loopback-transport', transformRequest({upstreamRequest}) {
-        const url = new URL(upstreamRequest.url);
-        if (url.hostname !== 'opencode.ai') throw new Error('Unexpected upstream');
-        return {ok: true, value: {...upstreamRequest, url: ${JSON.stringify(upstreamOrigin)} + url.pathname}};
-      }
-    }] });`);
-    writeFileSync(configFile, JSON.stringify({
-      host: "127.0.0.1",
-      port,
-      logging: { enabled: false },
-      providers: [
-        {
-          name: "opencode-go-chat",
-          type: "openai_chat_completions",
-          baseurl: "https://opencode.ai/zen/go/v1",
-          apikey: "test-only",
-          models: [model]
-        },
-        {
-          name: "opencode-go-anthropic",
-          type: "anthropic_messages",
-          baseurl: "https://opencode.ai/zen/go",
-          apikey: "test-only",
-          models: [model]
-        }
-      ],
-      plugins: [
-        { key: "ccr-test-boundary", modulePath: path.resolve(".test-dist/core/runtime/upstream-header-sanitizer.js") },
-        { key: "test-transport", modulePath: redirectFile }
-      ]
-    }));
-
-    child = spawn(process.execPath, [path.resolve("node_modules/@the-next-ai/ai-gateway/dist/index.js")], {
-      cwd: root,
-      env: {
-        PATH: process.env.PATH,
-        ELECTRON_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE,
-        GATEWAY_CONFIG_PATH: configFile
-      },
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    exited = once(child, "exit");
-    child.stdout.on("data", (chunk) => { output = (output + chunk).slice(-8000); });
-    child.stderr.on("data", (chunk) => { output = (output + chunk).slice(-8000); });
-
-    const origin = `http://127.0.0.1:${port}`;
-    let ready = false;
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (child.exitCode !== null) throw new Error(output);
-      try { ready = (await fetch(`${origin}/health`, { signal: AbortSignal.timeout(500) })).ok; } catch {}
-      if (ready) break;
-      await delay(50);
-    }
-    assert.ok(ready, output);
-
+    const origin = await startRestai([
+      { name: "opencode-go-chat", type: "openai_chat_completions", baseUrl: upstreamOrigin + "/zen/go/v1", apiKey: "test-only", models: [model] },
+      { name: "opencode-go-anthropic", type: "anthropic_messages", baseUrl: upstreamOrigin + "/zen/go", apiKey: "test-only", models: [model] }
+    ]);
     const sessionId = "claude-conversation-1791";
     const requestBody = {
-      model,
+      model: "opencode-go-chat/" + model,
       max_tokens: 16,
       system: [{ type: "text", text: "stable prefix", cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: "hello" }]
     };
     const headers = {
+      authorization: "Bearer test-ccr",
       "content-type": "application/json",
       "user-agent": "claude-cli/2.1.220",
       "x-claude-code-session-id": sessionId,
       "x-target-provider": "opencode-go-chat"
     };
 
+    // Only the official host derives this header. The wire mock uses loopback.
+    headers["x-opencode-session"] = openCodeSessionHeader("https://opencode.ai/zen/go/v1/chat/completions", headers, requestBody);
     const jsonResponse = await fetch(`${origin}/v1/messages`, {
       method: "POST",
       headers,
@@ -199,7 +137,7 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
       method: "POST",
       headers: { ...headers, "x-target-provider": "opencode-go-anthropic" },
       signal: AbortSignal.timeout(5000),
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify({ ...requestBody, model: "opencode-go-anthropic/" + model })
     });
     const nativeResponseText = await nativeResponse.text();
     assert.equal(nativeResponse.status, 200, nativeResponseText);
@@ -218,15 +156,9 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
     assert.equal(captured[2].path, "/zen/go/v1/messages");
     assert.deepEqual(captured[2].body.system[0].cache_control, { type: "ephemeral" });
   } finally {
-    if (child && child.exitCode === null) {
-      child.kill("SIGTERM");
-      const force = setTimeout(() => child.kill("SIGKILL"), 2000);
-      await exited;
-      clearTimeout(force);
-    }
+    await stopRestai();
     upstream.closeAllConnections();
     await new Promise((resolve) => upstream.close(resolve));
-    rmSync(root, { recursive: true, force: true });
   }
 });
 

@@ -21,9 +21,9 @@ import {
   normalizeProfileItem, normalizeProviderBaseUrl, normalizeRouterFallbackConfig, normalizeThemePreference, normalizeToolHubConfig, normalizeTrayBalanceProgressConfig, normalizeTrayIconPreference,
   normalizeTrayWidgets, normalizeTrayWindowModules, normalizeVirtualModelDraftPatch, OnboardingReadinessOptions, OnboardingStepId, onboardingStepOrder,
   OverviewWidgetConfig, parseProviderAccountDraft, parseProviderExtraJsonDraft, pluginConfigPatchFromSettingsDraft,
-  providerCredentialsFromDraft,
+  mergeProviderProtocolProbe, providerCredentialsFromDraft, providerDetectionTargets, providerProbeAccountDraftPatch, providerProtocolsReady, providerVerifiedCapabilitiesForSave, savedProviderProtocolProbe, usesModelProtocolDetection,
   persistLanguagePreference, PluginInstallCandidate, PluginMarketplaceEntry, PluginRoutingConfigTarget, PluginSettingsDraft, presetCapabilitiesFromDraft,
-  probeProviderCandidates, probeProviderDeepLinkPayload, profileAgentLabel, profileAgentOptionsForRuntime, profileDraftWithDetectedAppPath, profileEnvRowsForAgent, ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, profileConfigFromDraft, providerAccountApiKeySafetyIssue,
+  pickRecommendedProviderModels, probeProviderCandidates, probeProviderDeepLinkPayload, profileAgentLabel, profileAgentOptionsForRuntime, profileDraftWithDetectedAppPath, profileEnvRowsForAgent, ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, profileConfigFromDraft, providerAccountApiKeySafetyIssue,
   profileOpenCommandFallback, profileOpenSurfaces, ProviderAccountSnapshot, providerApiKeySafetyIssue, ProviderConnectivityCheckReport, ProviderDeepLinkPayload, ProviderDeepLinkRequest, providerIdentitySafetyIssue, providerProbeCandidates,
   providerAutoFetchKnownModelsForSave, providerBaseUrl, providerCapabilitiesForProtocols, providerCapabilitiesForSave, providerConnectivityApiKeyFromDraft, providerConnectivityProviderPlugins, providerGlobalBaseUrlForProbe, providerManualFieldsForSave, providerProbeCandidatesApiKeySafetyIssue, providerProbeHasSupportedProtocol, providerProbeInputKey, providerProtocolOptions, providerSelectableProtocolsFromProbe, ProxyNetworkSnapshot,
   ProxyStatus, readLanguagePreference, RequestLogListFilter, RequestLogPage, ResolvedLanguage,
@@ -770,7 +770,9 @@ function App() {
   const providerDialogModels = mergeProviderModelLists(providerDraft.selectedModels, providerTypedModels);
   const canSubmitProvider =
     Boolean(providerDraft.name.trim() && providerDraft.baseUrl.trim()) &&
-    providerDialogModels.length > 0;
+    providerDialogModels.length > 0 &&
+    providerProtocolsReady(providerDraft, providerDialogModels, providerConnectivityProbe,
+      providerEditIndex === undefined ? undefined : draftConfig.Providers[providerEditIndex]);
   const profileRouteTargetReady = hasAvailableGatewayModels(draftConfig);
   const canSubmitProfile = profileRouteTargetReady && isProfileDraftSubmittable(profileDraft) && isProfileBotSelectionValid(profileDraft, draftConfig.botConfigs);
   const canSubmitProfileEdit = profileRouteTargetReady && profileEditIndex !== undefined && isProfileDraftSubmittable(profileEditDraft) && isProfileBotSelectionValid(profileEditDraft, draftConfig.botConfigs);
@@ -871,9 +873,10 @@ function App() {
     setProviderEditIndex(resolvedIndex);
     providerProbeRequestId.current += 1;
     providerConnectivityRequestId.current += 1;
-    setProviderDraft(createProviderDraftFromProvider(provider));
+    const draft = createProviderDraftFromProvider(provider);
+    setProviderDraft(draft);
     setProviderProbe(undefined);
-    setProviderConnectivityProbe(undefined);
+    setProviderConnectivityProbe(savedProviderProtocolProbe(draft));
     setProviderProbeError("");
     setProviderProbeLoading(false);
     setProviderConnectivityLoading(false);
@@ -1273,9 +1276,10 @@ function App() {
     setProviderEditIndex(index);
     setProviderImportOpen(false);
     setProviderImportPayload(undefined);
-    setProviderDraft(createProviderDraftFromProvider(provider));
+    const draft = createProviderDraftFromProvider(provider);
+    setProviderDraft(draft);
     setProviderProbe(undefined);
-    setProviderConnectivityProbe(undefined);
+    setProviderConnectivityProbe(savedProviderProtocolProbe(draft));
     setProviderProbeError("");
     setProviderProbeLoading(false);
     setProviderConnectivityLoading(false);
@@ -1305,7 +1309,7 @@ function App() {
       if (catalogModels.models.length > 0) {
         nextPayload = {
           ...nextPayload,
-          models: catalogModels.models
+          models: pickRecommendedProviderModels(catalogModels.models, payload.protocol)
         };
       }
     }
@@ -1314,10 +1318,11 @@ function App() {
       setProviderDeepLinkBusy(false);
       return;
     }
-    if (nextPayload.apiKey?.trim() && probe?.models.length) {
+    // A catalog can contain hundreds of models. Never preselect them all for paid probes.
+    if (!payload.models.length && probe?.models.length) {
       nextPayload = {
         ...nextPayload,
-        models: probe.models
+        models: pickRecommendedProviderModels(probe.models, payload.protocol)
       };
     }
 
@@ -1352,6 +1357,11 @@ function App() {
     );
     const shouldResetConnectivityProbe = resetProbe ||
       patch.apiKey !== undefined ||
+      patch.credentialMode !== undefined ||
+      patch.credentials !== undefined ||
+      patch.extraBodyText !== undefined ||
+      patch.extraHeadersText !== undefined ||
+      patch.providerPlugins !== undefined ||
       patch.baseUrl !== undefined ||
       patch.modelsText !== undefined ||
       patch.presetId !== undefined ||
@@ -1381,7 +1391,11 @@ function App() {
       };
     });
     setProviderProbeError("");
-    if (shouldResetConnectivityProbe) {
+    // Selection changes do not invalidate any model's result or in-flight request.
+    // The form and save path restrict the cache to the current selection.
+    const selectionOnly = !resetProbe && usesModelProtocolDetection(providerDraft) &&
+      Object.keys(patch).every(key => key === "modelsText" || key === "selectedModels");
+    if (shouldResetConnectivityProbe && !selectionOnly) {
       providerConnectivityRequestId.current += 1;
       setProviderConnectivityProbe(undefined);
       setProviderConnectivityLoading(false);
@@ -1463,21 +1477,19 @@ function App() {
     providerProbeRequestId.current += 1;
     const requestId = providerProbeRequestId.current;
     const candidates = providerProbeCandidates(providerDraft).filter(isProviderProbeCandidateReady);
-    const draftProbeApiKey = providerConnectivityApiKeyFromDraft(providerDraft);
-    const shouldDiscoverModels = Boolean(draftProbeApiKey);
-    const probeMode = shouldDiscoverModels ? "models" : "protocols";
-    const probeApiKey = shouldDiscoverModels ? draftProbeApiKey : "";
+    const probeApiKey = providerConnectivityApiKeyFromDraft(providerDraft);
     const inputKey = providerProbeInputKey(candidates, probeApiKey, []);
 
     setProviderProbeError("");
-    if (candidates.length === 0) {
+    if (candidates.length === 0 || !probeApiKey) {
+      setProviderProbe(undefined);
       setProviderProbeLoading(false);
       return undefined;
     }
     setProviderProbeLoading(true);
 
     const timer = window.setTimeout(() => {
-      void probeProviderCandidates(candidates, probeApiKey, [], { mode: probeMode })
+      void probeProviderCandidates(candidates, probeApiKey, [], { mode: "models" })
         .then((result) => {
           if (providerProbeRequestId.current !== requestId) {
             return;
@@ -1491,24 +1503,13 @@ function App() {
           setProviderProbe(result.probe);
           setProviderDraft((current) => {
             const currentCandidates = providerProbeCandidates(current).filter(isProviderProbeCandidateReady);
-            const currentDraftProbeApiKey = providerConnectivityApiKeyFromDraft(current);
-            const currentShouldDiscoverModels = Boolean(currentDraftProbeApiKey);
-            const currentProbeApiKey = currentShouldDiscoverModels ? currentDraftProbeApiKey : "";
+            const currentProbeApiKey = providerConnectivityApiKeyFromDraft(current);
             const currentKey = providerProbeInputKey(currentCandidates, currentProbeApiKey, []);
             if (currentKey !== inputKey) {
               return current;
             }
             return applyProviderProbeResult(current, result.probe);
           });
-
-          // In "models" mode the probe still reports protocol support, so a rejected API key
-          // surfaces here as unsupported protocols and an empty catalog. Report it instead of
-          // leaving the model picker silently empty, but stay quiet when models were discovered
-          // (a provider can expose a working catalog while a protocol probe endpoint 404s).
-          if (!providerProbeHasSupportedProtocol(result.probe) && (probeMode !== "models" || result.probe.models.length === 0)) {
-            const message = result.probe.protocols.find((item) => item.message)?.message || "Request failed.";
-            setProviderProbeError(translateAppErrorMessage(copy, message));
-          }
         })
         .catch((error) => {
           if (providerProbeRequestId.current === requestId) {
@@ -1530,7 +1531,7 @@ function App() {
         setProviderProbeLoading(false);
       }
     };
-  }, [activeView, onboardingStep, providerAddOpen, providerDraft.apiKey, providerDraft.baseUrl, providerDraft.credentialMode, providerDraft.credentials, providerDraft.presetId, providerDraft.protocol, providerDraft.protocolDetectionMode, providerDraft.providerPlugins]);
+  }, [activeView, onboardingStep, providerAddOpen, providerDraft.apiKey, providerDraft.baseUrl, providerDraft.credentialMode, providerDraft.credentials, providerDraft.presetId, providerDraft.protocolDetectionMode, providerDraft.providerPlugins]);
 
   async function refreshProviderModels(): Promise<void> {
     if (providerProbeLoading) {
@@ -1542,7 +1543,6 @@ function App() {
     }
 
     providerProbeRequestId.current += 1;
-    providerConnectivityRequestId.current += 1;
     const requestId = providerProbeRequestId.current;
     const existingProvider = providerEditIndex === undefined ? undefined : draftConfig.Providers[providerEditIndex];
     const refreshProtocols = providerDraft.protocolDetectionMode === "manual"
@@ -1551,8 +1551,6 @@ function App() {
     const refreshInputKey = providerRefreshModelsInputKey(providerDraft, refreshProtocols);
 
     setProviderProbeError("");
-    setProviderConnectivityProbe(undefined);
-    setProviderConnectivityLoading(false);
     setProviderProbeLoading(true);
 
     try {
@@ -1629,13 +1627,16 @@ function App() {
     }
   }
 
-  async function checkProviderDraft(modelsToCheck?: string[]): Promise<ProviderConnectivityCheckReport> {
+  async function checkProviderDraft(modelsToCheck?: string[], recheckAll = false): Promise<ProviderConnectivityCheckReport> {
     const emptyReport: ProviderConnectivityCheckReport = { failed: [], passed: [], results: [] };
-    providerConnectivityRequestId.current += 1;
-    const requestId = providerConnectivityRequestId.current;
+    const automatic = usesModelProtocolDetection(providerDraft);
+    const selected = mergeProviderModelLists(modelsToCheck ?? providerDialogModels);
+    const models = automatic && !recheckAll ? providerDetectionTargets(selected, providerConnectivityProbe).targets : selected;
+    if (selected.length && !models.length) return emptyReport;
+    const requestId = ++providerConnectivityRequestId.current;
     const apiKey = providerConnectivityApiKeyFromDraft(providerDraft);
-    const models = mergeProviderModelLists(modelsToCheck ?? mergeProviderModelLists(providerDraft.selectedModels, splitLines(providerDraft.modelsText)));
-    const protocols = providerDraft.selectedProtocols.length > 0 ? providerDraft.selectedProtocols : [providerDraft.protocol];
+    const protocols = automatic ? providerProtocolOptions.map(option => option.value)
+      : providerDraft.selectedProtocols.length > 0 ? providerDraft.selectedProtocols : [providerDraft.protocol];
     const existingProvider = providerEditIndex === undefined ? undefined : draftConfig.Providers[providerEditIndex];
     const providerPlugins = providerConnectivityProviderPlugins(providerDraft, draftConfig.providerPlugins, existingProvider);
     const candidates = providerProbeCandidates(providerDraft)
@@ -1669,11 +1670,19 @@ function App() {
       return emptyReport;
     }
 
+    const extraBody = parseProviderExtraJsonDraft(providerDraft.extraBodyText, "extraBody");
+    const extraHeaders = parseProviderExtraJsonDraft(providerDraft.extraHeadersText, "extraHeaders");
+    if (typeof extraBody === "string" || typeof extraHeaders === "string") {
+      setProviderProbeError(translateAppErrorMessage(copy, typeof extraBody === "string" ? extraBody : String(extraHeaders)));
+      return emptyReport;
+    }
     setProviderConnectivityLoading(true);
     try {
       const report = await window.ccr.checkProviderConnectivity({
         apiKey,
         candidates,
+        extraBody,
+        extraHeaders,
         forceRefresh: true,
         models,
         providerPlugins,
@@ -1683,15 +1692,28 @@ function App() {
         return emptyReport;
       }
 
-      setProviderConnectivityProbe(report.probe);
-
-      if (report.passed.length === 0) {
+      const combined = automatic
+        ? mergeProviderProtocolProbe(providerConnectivityProbe, report.probe, models)
+        : report.probe;
+      setProviderConnectivityProbe(combined);
+      if (automatic && combined) {
+        const selectedProtocols = providerSelectableProtocolsFromProbe(combined);
+        setProviderDraft(current => ({
+          ...current,
+          selectedProtocols,
+          protocol: selectedProtocols.includes(current.protocol) ? current.protocol : selectedProtocols[0] ?? current.protocol,
+          ...providerProbeAccountDraftPatch(current, report.probe?.account)
+        }));
+      }
+      if (automatic && report.failed.length) {
+        setProviderProbeError(t("Some models have no verified protocol. Retry, remove them or select protocols manually."));
+      } else if (report.passed.length === 0) {
         setProviderProbeError(translateAppErrorMessage(copy, report.failed[0]?.message || "Request failed."));
       }
       return report;
     } catch (error) {
       if (providerConnectivityRequestId.current === requestId) {
-        setProviderConnectivityProbe(undefined);
+        if (!automatic) setProviderConnectivityProbe(undefined);
         setProviderProbeError(formatError(error));
       }
       return emptyReport;
@@ -1735,8 +1757,14 @@ function App() {
       setProviderProbeError(translateAppErrorMessage(copy, credentials));
       return false;
     }
+    const existingProvider = providerEditIndex !== undefined ? draftConfig.Providers[providerEditIndex] : undefined;
+    const automatic = usesModelProtocolDetection(providerDraft);
+    if (!providerProtocolsReady(providerDraft, models, providerConnectivityProbe, existingProvider)) {
+      setProviderProbeError(t("Detect protocols for the selected models before saving."));
+      return false;
+    }
     const manualProtocolDetection = providerDraft.protocolDetectionMode === "manual";
-    const saveProbe = manualProtocolDetection ? undefined : probe;
+    const saveProbe = automatic ? providerConnectivityProbe : manualProtocolDetection ? undefined : probe;
     const selectableProtocols = providerSelectableProtocolsFromProbe(saveProbe);
     const selectedProtocols = providerDraft.selectedProtocols.length > 0
       ? manualProtocolDetection
@@ -1756,13 +1784,16 @@ function App() {
     const modelDescriptions = modelDescriptionsForModels(providerDraft.modelDescriptions, models);
     const modelDisplayNames = modelDisplayNamesForModels(providerDraft.modelDisplayNames, models);
     const modelMetadata = modelMetadataForModels(providerDraft.modelMetadata, models);
-    const existingProvider = providerEditIndex !== undefined ? draftConfig.Providers[providerEditIndex] : undefined;
-    const capabilities = providerCapabilitiesForSave(
-      providerCapabilitiesForProtocols(providerDraft.baseUrl, protocolsToSave, saveProbe, presetCapabilitiesFromDraft(providerDraft)),
-      providerDraft.capabilities,
-      existingProvider ? providerBaseUrl(existingProvider) : undefined,
-      providerDraft.baseUrl
-    );
+    const preserved = existingProvider && normalizeProviderBaseUrl(providerBaseUrl(existingProvider)) === fallbackBaseUrl
+      ? providerDraft.capabilities : [];
+    const capabilities = automatic
+      ? providerVerifiedCapabilitiesForSave(models, saveProbe?.capabilities ?? preserved, preserved)
+      : providerCapabilitiesForSave(
+          providerCapabilitiesForProtocols(providerDraft.baseUrl, protocolsToSave, saveProbe, presetCapabilitiesFromDraft(providerDraft)),
+          providerDraft.capabilities.filter(item => !item.models),
+          existingProvider ? providerBaseUrl(existingProvider) : undefined,
+          providerDraft.baseUrl
+        );
     const primaryCapability =
       capabilities.find((capability) => capability.type === fallbackProtocol) ??
       capabilities.find((capability) => providerProtocolOptions.some((option) => option.value === capability.type));
@@ -1828,7 +1859,7 @@ function App() {
     const providerId = existingProvider?.id ?? providerNameSlug(providerName);
     const autoFetchKnownModels = providerAutoFetchKnownModelsForSave({
       currentModels: models,
-      detectedModels: saveProbe?.models ?? probe?.models ?? [],
+      detectedModels: probe?.models ?? [],
       draftKnownModels: providerDraft.autoFetchKnownModels,
       existingProvider,
       nextBaseUrl: baseUrl
@@ -3554,6 +3585,7 @@ function App() {
               onChange: updateProviderDraft,
               mode: providerEditIndex === undefined ? "add" : "edit",
               onClose: () => {
+                providerConnectivityRequestId.current += 1;
                 setProviderAddOpen(false);
                 setProviderEditIndex(undefined);
                 setProviderImportOpen(false);

@@ -12,19 +12,18 @@ import { getSystemProxyUrlForProtocol } from "@ccr/core/proxy/system-proxy-fetch
 import { pluginService } from "@ccr/core/plugins/service";
 import { proxyService } from "@ccr/core/proxy/service";
 import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
+import { acceptGatewayBridge, compilePublicGateway, nativeIngress } from "../core-runtime/restai-public";
+import { attachRestaiSockets } from "../core-runtime/restai-websocket";
+import { RestaiPlugins } from "@ccr/core/gateway/core-runtime/restai-plugins";
 import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler";
+import { fetchRestai, compileRestaiRuntime, type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 import { isAddressInUseMessage, probeExistingCcrGateway, reloadExistingCcrGatewayConfig } from "@ccr/core/gateway/existing-gateway-probe";
 import { closeServer, formatError } from "@ccr/core/gateway/http/io";
 import { RawTraceSynchronizer } from "@ccr/core/observability/raw-trace-sync";
 import { GatewayBillingSynchronizer } from "@ccr/core/usage/billing-sync";
-import { assertLoopbackCoreHost, endpoint, formatCoreGatewayChildExit, gatewayNetworkEndpoints, gatewayRuntimeSupportsRouterPlugin, generateCoreGatewayAuthToken, isCoreGatewayHealthy, loopbackCoreHostError, removeManagedCoreGatewayMarker, shouldRunGatewayRuntime, shouldRunUnifiedServer, spawnGatewayProcess, stopPreviousManagedCoreGateway, waitForCoreGatewayStop, waitForManagedCoreGatewayReady, writeManagedCoreGatewayMarker } from "@ccr/core/gateway/core-runtime/supervisor";
+import { assertLoopbackCoreHost, endpoint, formatCoreGatewayChildExit, gatewayNetworkEndpoints, generateCoreGatewayAuthToken, isCoreGatewayHealthy, loopbackCoreHostError, removeManagedCoreGatewayMarker, shouldRunGatewayRuntime, shouldRunUnifiedServer, spawnRestaiProcess, stopPreviousManagedCoreGateway, waitForCoreGatewayStop, waitForManagedCoreGatewayReady, writeManagedCoreGatewayMarker } from "@ccr/core/gateway/core-runtime/supervisor";
 import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared";
 import type { BrowserAutomationMcpIntegration, BrowserWebSearchMcpIntegration, GatewayStopOptions } from "@ccr/core/gateway/internal/shared";
-import {
-  ccrLiveTokenRateConfigMessageType,
-  ccrLiveTokenRateSnapshotMessageType,
-  ccrRuntimeConfigReloadMessageType
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract";
 import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline";
 import { GatewayHttpRequestHandler } from "@ccr/core/gateway/http/request-handler";
 import { gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control";
@@ -35,22 +34,13 @@ import { compileRouterConfig } from "@ccr/core/routing/config-compiler";
 import { normalizeRouteScriptResult, scriptResultPreview } from "@ccr/core/routing/route-script-result";
 import { mediaService } from "@ccr/core/media/service";
 import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
-import { browserAutomationMcpEnabled } from "@ccr/core/mcp/toolhub-config";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { setExternalLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
 
 installSocketTypeOfServiceCompat();
 
-const coreGatewayLiveTokenRateSourceId = "core-gateway";
 
 type RouteScriptTestHeaders = Record<string, string | string[] | undefined>;
-type SingleGatewayRuntimeBlockerOptions = {
-  gatewayRuntimeSupportsRouterPlugin?: () => boolean;
-  hasGatewayRequestTransforms?: () => boolean;
-  hasGatewayRoutes?: () => boolean;
-};
-
 function routeScriptTestProfileId(
   config: AppConfig,
   headers: RouteScriptTestHeaders
@@ -79,8 +69,9 @@ function readRouteScriptTestHeader(
 class GatewayService {
   private readonly requestHandler = new GatewayHttpRequestHandler({
     getBrowserAutomationMcpIntegration: () => this.browserAutomationMcpIntegration,
-    getConfig: () => this.config,
+    getConfig: () => this.plugins?.runtimeConfig ?? this.config,
     getPlugin: () => this.plugin,
+    getLifecycle: () => this.plugins?.lifecycle,
     getRuntimeConfigControlStatus: () => ({
       ...(this.runtimeConfigReloadError ? { lastError: this.runtimeConfigReloadError } : {}),
       revision: gatewayRuntimeConfigRevision(this.config)
@@ -89,6 +80,7 @@ class GatewayService {
       coreEndpoint: this.status.coreEndpoint,
       coreManagedExternally: this.status.coreManagedExternally,
       endpoint: this.status.endpoint,
+      restaiRuntimeId: this.restai?.runtimeId,
       state: this.status.state
     }),
     handleRawTraceSync: (request, response) => this.rawTraceSynchronizer.handle(request, response),
@@ -102,8 +94,9 @@ class GatewayService {
 
   private readonly requestPipeline = new GatewayRequestPipeline({
     getBrowserWebSearchMcpIntegration: () => this.browserWebSearchMcpIntegration,
-    getConfig: () => this.config,
+    getConfig: () => this.plugins?.runtimeConfig ?? this.config,
     getCoreAuthToken: () => this.coreAuthToken,
+    getRestai: () => this.restai,
     getPlugin: () => this.plugin,
     getStatus: () => ({ coreEndpoint: this.status.coreEndpoint, endpoint: this.status.endpoint })
   });
@@ -115,6 +108,8 @@ class GatewayService {
     getGlobalBillingConfig: () => pluginService.getCoreGatewayConfig().billing
   });
   private child?: ChildProcess;
+  private restai?: RestaiDispatch;
+  private plugins?: RestaiPlugins;
   private coreRestartAttempts = 0;
   private coreRestartGeneration = 0;
   private coreRestartTimer?: NodeJS.Timeout;
@@ -124,16 +119,14 @@ class GatewayService {
   private externalGatewayApiKey?: string;
   private plugin?: ClaudeCodeRouterPlugin;
   private readonly rawTraceSynchronizer = new RawTraceSynchronizer({
-    allowStandaloneRequestLogs: () => {
-      const config = this.config;
-      return Boolean(config && shouldUseSingleGatewayRuntime(config));
-    },
+    allowStandaloneRequestLogs: () => false,
     getConfig: () => this.config
   });
   private readonly routeScriptRuntime = new RouteScriptRuntime();
   private runtimeConfigReloadError?: string;
   private runtimeConfigReloadQueue: Promise<void> = Promise.resolve();
   private server?: Server;
+  private closeSockets?: () => void;
   private status: GatewayStatus = {
     coreEndpoint: "",
     endpoint: "",
@@ -183,27 +176,34 @@ class GatewayService {
 
     try {
       await pluginService.start(config);
-      const singleGatewayRuntime = shouldUseSingleGatewayRuntime(config);
-      if (!singleGatewayRuntime && shouldRunGatewayRuntime(config) && config.gateway.enabled) {
-        console.info(`[gateway] Using compatibility gateway server: ${singleGatewayRuntimeBlockers(config).join(", ") || "unknown blocker"}`);
+      const shouldRunGateway = shouldRunGatewayRuntime(config);
+      const plugins = shouldRunGateway ? new RestaiPlugins(coreAuthToken) : undefined;
+      this.plugins = plugins;
+      await plugins?.listen();
+      const compiled = plugins && await compileCoreGatewayConfig(
+        config, this.rawTraceSynchronizer.token, this.billingSynchronizer.token, coreAuthToken,
+        this.browserWebSearchMcpIntegration, await getSystemProxyUrlForProtocol("https", config),
+        { native: true, runtimeHost: "127.0.0.1", runtimePort: plugins.port }
+      );
+      if (compiled) await plugins?.configure(compiled);
+      if (plugins) config = plugins.routingConfig(config);
+      if (shouldRunGateway && !hasAvailableGatewayModels(config)) {
+        throw new Error(NO_AVAILABLE_GATEWAY_MODELS_MESSAGE);
       }
-      const runtimeHost = singleGatewayRuntime ? config.gateway.host : config.gateway.coreHost;
-      const runtimePort = singleGatewayRuntime ? config.gateway.port : config.gateway.corePort;
+      if (plugins?.runtimeConfig) {
+        this.plugin = new ClaudeCodeRouterPlugin(config, { scriptRuntime: this.routeScriptRuntime, scriptValidationErrors });
+      }
+      const restai = compiled && compileRestaiRuntime(config, compiled, plugins);
       this.status = {
         ...this.status,
-        coreEndpoint: endpoint(runtimeHost, runtimePort)
+        coreEndpoint: endpoint(config.gateway.coreHost, config.gateway.corePort)
       };
       mediaService.start(config, mediaToolsGatewayEndpoint(config), {
         authHeader: coreGatewayAuthHeader,
         authToken: coreAuthToken,
-        baseUrl: this.status.coreEndpoint
+        baseUrl: plugins?.endpoint ?? this.status.coreEndpoint
       });
-      const shouldRunServer = !singleGatewayRuntime &&
-        (shouldRunUnifiedServer(config) || pluginService.hasGatewayRoutes() || config.mediaTools.enabled);
-      const shouldRunGateway = shouldRunGatewayRuntime(config);
-      if (shouldRunGateway && !hasAvailableGatewayModels(config)) {
-        throw new Error(NO_AVAILABLE_GATEWAY_MODELS_MESSAGE);
-      }
+      const shouldRunServer = shouldRunUnifiedServer(config) || pluginService.hasGatewayRoutes() || config.mediaTools.enabled;
       if (!shouldRunServer && !shouldRunGateway) {
         await mediaService.stop();
         await pluginService.stop();
@@ -216,9 +216,19 @@ class GatewayService {
         return this.status;
       }
 
+      const runtimeId = randomUUID();
+      if (restai) {
+        const dispatch = { paths: restai.paths, providers: restai.providers, plugins, endpoint: this.status.coreEndpoint, runtimeId };
+        this.restai = dispatch;
+        if (plugins) plugins.internal = (method, path, headers, body) => fetchRestai({
+          ...dispatch, config, token: coreAuthToken, method, path, attempt: { index: 0, body, headers }, internal: true
+        });
+        console.info(`[gateway] RestAI native engine, ${restai.routes.length} internal routes`);
+      }
       await this.rawTraceSynchronizer.start();
+      const native = restai && shouldRunServer && nativeIngress(config);
       if (shouldRunServer) {
-        await this.listen(config);
+        await this.listen(config, native ? coreAuthToken : undefined);
       }
       if (this.server) {
         const proxyStatus = await proxyService.attach(config, this.server);
@@ -227,42 +237,30 @@ class GatewayService {
         }
       }
 
-      if (shouldRunGateway) {
-        await proxyService.refreshUpstreamProxyFromCurrentSystem();
-        const upstreamProxyUrl = proxyService.getUpstreamProxyUrl("https") ?? await getSystemProxyUrlForProtocol("https", config);
-        const coreGatewayConfig = await compileCoreGatewayConfig(
-          config,
-          this.rawTraceSynchronizer.token,
-          this.billingSynchronizer.token,
-          coreAuthToken,
-          this.browserWebSearchMcpIntegration,
-          upstreamProxyUrl,
-          {
-            publicGatewayMode: singleGatewayRuntime,
-            runtimeHost,
-            runtimePort
-          }
-        );
+      if (restai) {
+        const [http, https] = await Promise.all([
+          getSystemProxyUrlForProtocol("http", config),
+          getSystemProxyUrlForProtocol("https", config)
+        ]);
+        if (config.proxy.upstream.mode === "custom" && (!http || !https)) {
+          throw new Error("Invalid custom upstream proxy");
+        }
+        restai.proxy = {
+          http, https,
+          no_proxy: ["localhost", "127.0.0.0/8", "::1", "0.0.0.0", process.env.NO_PROXY || process.env.no_proxy]
+            .filter(Boolean).join(",")
+        };
         await stopPreviousManagedCoreGateway(this.status.coreEndpoint);
         if (await isCoreGatewayHealthy(this.status.coreEndpoint)) {
           throw new Error(`Core gateway endpoint is already in use: ${this.status.coreEndpoint}`);
         }
         if (recoveryGeneration !== undefined && recoveryGeneration !== this.coreRestartGeneration) return this.getStatus();
-        const runtimeId = randomUUID();
-        const spawnedGateway = spawnGatewayProcess(
-          withCoreRuntimeEndpoint(config, runtimeHost, runtimePort),
-          coreGatewayConfig,
-          upstreamProxyUrl,
-          runtimeId,
-          coreAuthToken
-        );
+        const ingress = native && this.server ? await compilePublicGateway(config, restai, this.server) : undefined;
+        const spawnedGateway = spawnRestaiProcess(config, restai, runtimeId, coreAuthToken, ingress);
         this.child = spawnedGateway.child;
-        this.coreAuthToken = coreAuthToken;
         const managedChild = this.child;
-        const onChildMessage = (message: unknown) => this.handleCoreGatewayMessage(managedChild, message);
         let markerWritePromise: Promise<void> | undefined;
         let startupFailure: Error | undefined;
-        this.child.on("message", onChildMessage);
         this.child.stdout?.on("data", (chunk) => console.info(`[gateway] ${chunk.toString().trimEnd()}`));
         this.child.stderr?.on("data", (chunk) => console.warn(`[gateway] ${chunk.toString().trimEnd()}`));
         this.child.once("error", (error) => {
@@ -270,7 +268,6 @@ class GatewayService {
           void this.handleCoreGatewayTermination(managedChild, markerWritePromise, startupFailure.message);
         });
         this.child.once("exit", (code, signal) => {
-          managedChild.off("message", onChildMessage);
           startupFailure ??= new Error(formatCoreGatewayChildExit(managedChild, code, signal));
           void this.handleCoreGatewayTermination(managedChild, markerWritePromise, startupFailure.message);
         });
@@ -279,6 +276,7 @@ class GatewayService {
         assertManagedGatewayStartupContinues(managedChild, startupFailure);
         await waitForManagedCoreGatewayReady(this.status.coreEndpoint, runtimeId, managedChild);
         assertManagedGatewayStartupContinues(managedChild, startupFailure);
+        this.coreAuthToken = coreAuthToken;
       }
 
       if (recoveryGeneration !== undefined && recoveryGeneration !== this.coreRestartGeneration) return this.getStatus();
@@ -369,10 +367,11 @@ class GatewayService {
   }
 
   private async stopGateway(options: GatewayStopOptions = {}): Promise<GatewayStatus> {
+    this.closeSockets?.();
+    this.closeSockets = undefined;
     const child = this.child;
     const childCoreEndpoint = child ? this.status.coreEndpoint : "";
     this.child = undefined;
-    setExternalLiveTokenRateSnapshot(coreGatewayLiveTokenRateSourceId);
     this.coreAuthToken = "";
     this.externalGatewayApiKey = undefined;
     if (child && !child.killed) {
@@ -388,6 +387,9 @@ class GatewayService {
     if (server) {
       await closeServer(server);
     }
+    this.restai = undefined;
+    await this.plugins?.close();
+    this.plugins = undefined;
     await this.rawTraceSynchronizer.stop();
     await this.routeScriptRuntime.close();
     await mediaService.stop();
@@ -434,20 +436,17 @@ class GatewayService {
     }
 
     const scriptValidationErrors = await this.routeScriptRuntime.prepare(config.Router.rules);
-    const nextPlugin = new ClaudeCodeRouterPlugin(config, {
+    const nextPlugin = new ClaudeCodeRouterPlugin(this.plugins?.routingConfig(config) ?? config, {
       scriptRuntime: this.routeScriptRuntime,
       scriptValidationErrors
     });
     this.config = config;
     this.plugin = nextPlugin;
-    const singleGatewayRuntime = Boolean(this.child && !this.server && shouldRunGatewayRuntime(config));
-    const runtimeCoreEndpoint = singleGatewayRuntime
-      ? endpoint(config.gateway.host, config.gateway.port)
-      : endpoint(config.gateway.coreHost, config.gateway.corePort);
+    const runtimeCoreEndpoint = endpoint(config.gateway.coreHost, config.gateway.corePort);
     mediaService.updateConfig(config, mediaToolsGatewayEndpoint(config), {
       authHeader: coreGatewayAuthHeader,
       authToken: this.coreAuthToken,
-      baseUrl: runtimeCoreEndpoint
+      baseUrl: this.plugins?.endpoint ?? runtimeCoreEndpoint
     });
     proxyService.updateConfig(config);
     this.status = {
@@ -457,7 +456,6 @@ class GatewayService {
       gatewayManagedExternally: undefined,
       networkEndpoints: gatewayNetworkEndpoints(config.gateway.host, config.gateway.port)
     };
-    this.sendCoreGatewayLiveTokenRateConfig(config.trayShowTokenRate);
   }
 
   validateRouteScript(request: RouteScriptValidationRequest): Promise<RouteScriptValidationResult> {
@@ -521,8 +519,13 @@ class GatewayService {
     };
   }
 
-  private async listen(config: AppConfig): Promise<void> {
+  private async listen(config: AppConfig, token?: string): Promise<void> {
+    const accept = (request: IncomingMessage) => acceptGatewayBridge(request, token);
     this.server = createServer((request, response) => {
+      if (!accept(request)) {
+        response.writeHead(403).end();
+        return;
+      }
       if (proxyService.shouldHandleHttpRequest(request)) {
         void proxyService.handleHttpRequest(request, response).catch((error) => {
           response.writeHead(502, { "content-type": "application/json" });
@@ -537,9 +540,13 @@ class GatewayService {
       });
     });
 
+    this.closeSockets = attachRestaiSockets(this.server, () =>
+      this.status.state === "running" && this.restai?.plugins && this.plugin
+        ? { config, dispatch: this.restai, token: this.coreAuthToken, router: this.plugin }
+        : undefined, accept);
     await new Promise<void>((resolve, reject) => {
       this.server?.once("error", reject);
-      this.server?.listen(config.gateway.port, config.gateway.host, () => {
+      this.server?.listen(token ? 0 : config.gateway.port, token ? "127.0.0.1" : config.gateway.host, () => {
         this.server?.off("error", reject);
         resolve();
       });
@@ -561,7 +568,6 @@ class GatewayService {
       this.coreRestartAttempts = 0;
     }
     this.child = undefined;
-    setExternalLiveTokenRateSnapshot(coreGatewayLiveTokenRateSourceId);
     this.coreAuthToken = "";
     await removeManagedCoreGatewayMarkerBestEffort();
     if (generation !== this.coreRestartGeneration) return;
@@ -601,37 +607,6 @@ class GatewayService {
         if (this.coreRecovery === recovery) this.coreRecovery = undefined;
       }
     }, delayMs);
-  }
-
-  private handleCoreGatewayMessage(child: ChildProcess, message: unknown): void {
-    if (this.child !== child) {
-      return;
-    }
-    if (isLiveTokenRateSnapshotMessage(message)) {
-      setExternalLiveTokenRateSnapshot(coreGatewayLiveTokenRateSourceId, {
-        activeRequests: message.activeRequests,
-        tokensPerSecond: message.tokensPerSecond
-      });
-      return;
-    }
-    if (isRuntimeConfigReloadMessage(message)) {
-      this.schedulePersistedRuntimeConfigReload(message.configRevision, message.forceRestart === true);
-    }
-  }
-
-  private sendCoreGatewayLiveTokenRateConfig(enabled: boolean): void {
-    if (!this.child?.connected || !this.child.send) {
-      return;
-    }
-    try {
-      this.child.send({
-        enabled,
-        protocolVersion: 1,
-        type: ccrLiveTokenRateConfigMessageType
-      });
-    } catch {
-      // The runtime may exit between the connected check and send().
-    }
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -700,7 +675,6 @@ class GatewayService {
     this.child = undefined;
     this.server = undefined;
     this.coreAuthToken = "";
-    setExternalLiveTokenRateSnapshot(coreGatewayLiveTokenRateSourceId);
     this.externalGatewayApiKey = apiKey;
     this.status = {
       coreEndpoint: endpoint(config.gateway.coreHost, config.gateway.corePort),
@@ -725,115 +699,4 @@ async function removeManagedCoreGatewayMarkerBestEffort(): Promise<void> {
   });
 }
 
-function shouldUseSingleGatewayRuntime(config: AppConfig): boolean {
-  return singleGatewayRuntimeBlockers(config).length === 0;
-}
-
-function singleGatewayRuntimeBlockers(config: AppConfig, options: SingleGatewayRuntimeBlockerOptions = {}): string[] {
-  const blockers: string[] = [];
-  if (!shouldRunGatewayRuntime(config)) blockers.push("gateway-runtime-disabled");
-  if (!config.gateway.enabled) blockers.push("public-gateway-disabled");
-  if (!(options.gatewayRuntimeSupportsRouterPlugin ?? gatewayRuntimeSupportsRouterPlugin)()) {
-    blockers.push("core-runtime-missing-router-plugin-support");
-  }
-  blockers.push(...unifiedServerFallbackFeatureBlockers(config));
-  if (hasActiveRouterFallback(config)) blockers.push("router-fallback");
-  if (config.mediaTools.enabled) blockers.push("media-tools");
-  if (browserAutomationMcpEnabled(config)) blockers.push("browser-automation-mcp");
-  if ((options.hasGatewayRoutes ?? (() => pluginService.hasGatewayRoutes()))()) blockers.push("plugin-gateway-routes");
-  if ((options.hasGatewayRequestTransforms ?? (() => pluginService.hasGatewayRequestTransforms({ includeBuiltIns: false })))()) {
-    blockers.push("plugin-gateway-request-transforms");
-  }
-  if (hasApiKeyLimits(config)) blockers.push("api-key-limits");
-  return blockers;
-}
-
-function unifiedServerFallbackFeatureBlockers(config: AppConfig): string[] {
-  return [
-    config.proxy.enabled ? "proxy" : undefined,
-    config.proxy.captureNetwork ? "network-capture" : undefined,
-    config.contextArchive.enabled ? "context-archive" : undefined
-  ].filter((blocker): blocker is string => Boolean(blocker));
-}
-
-function hasActiveRouterFallback(config: AppConfig): boolean {
-  return routerFallbackRequiresWrapper(config.Router.fallback) ||
-    (config.Router.rules ?? []).some((rule) =>
-      rule.enabled && routerFallbackRequiresWrapper(rule.fallback)
-    ) ||
-    (config.profile?.enabled !== false && (config.profile?.profiles ?? []).some((profile) =>
-      profile.enabled &&
-      profile.routing?.enabled !== false &&
-      (profile.routing?.rules ?? []).some((rule) =>
-        rule.enabled && routerFallbackRequiresWrapper(rule.fallback)
-      )
-    ));
-}
-
-function routerFallbackRequiresWrapper(fallback: AppConfig["Router"]["fallback"] | undefined): boolean {
-  if (!fallback || fallback.mode === "off") {
-    return false;
-  }
-  if (fallback.mode === "retry") {
-    return fallback.retryCount > 0;
-  }
-  return fallback.models.some((model) => model.trim());
-}
-
-function hasApiKeyLimits(config: AppConfig): boolean {
-  return configuredApiKeysFromConfig(config).some((apiKey) =>
-    apiKey.limits && Object.keys(apiKey.limits).length > 0
-  );
-}
-
-function configuredApiKeysFromConfig(config: AppConfig): ApiKeyConfig[] {
-  return [
-    ...(Array.isArray(config.APIKEYS) ? config.APIKEYS : []),
-    ...(config.APIKEY ? [{ createdAt: new Date(0).toISOString(), id: "legacy", key: config.APIKEY }] : [])
-  ];
-}
-
-function isRuntimeConfigReloadMessage(message: unknown): message is { configRevision: string; forceRestart?: boolean } {
-  if (!message || typeof message !== "object" || Array.isArray(message)) {
-    return false;
-  }
-  const record = message as Record<string, unknown>;
-  return record.type === ccrRuntimeConfigReloadMessageType &&
-    record.protocolVersion === 1 &&
-    typeof record.configRevision === "string" &&
-    /^[a-f0-9]{64}$/i.test(record.configRevision) &&
-    (record.forceRestart === undefined || typeof record.forceRestart === "boolean");
-}
-
-function isLiveTokenRateSnapshotMessage(
-  message: unknown
-): message is { activeRequests: number; tokensPerSecond: number } {
-  if (!message || typeof message !== "object" || Array.isArray(message)) {
-    return false;
-  }
-  const record = message as Record<string, unknown>;
-  return record.type === ccrLiveTokenRateSnapshotMessageType &&
-    record.protocolVersion === 1 &&
-    typeof record.activeRequests === "number" && Number.isFinite(record.activeRequests) &&
-    typeof record.tokensPerSecond === "number" && Number.isFinite(record.tokensPerSecond);
-}
-
-function withCoreRuntimeEndpoint(config: AppConfig, host: string, port: number): AppConfig {
-  return {
-    ...config,
-    gateway: {
-      ...config.gateway,
-      coreHost: host,
-      corePort: port
-    }
-  };
-}
-
 export const gatewayService = new GatewayService();
-
-export function singleGatewayRuntimeBlockersForTest(
-  config: AppConfig,
-  options: SingleGatewayRuntimeBlockerOptions = {}
-): string[] {
-  return singleGatewayRuntimeBlockers(config, options);
-}

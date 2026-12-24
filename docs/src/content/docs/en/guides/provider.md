@@ -2,7 +2,7 @@
 title: Add a provider
 pageTitle: Add a provider
 eyebrow: Quick start
-lead: "The interactive panel at the top of this page connects to your running CCR to add a provider directly. Prefer the desktop app? The steps below cover choosing a preset or custom endpoint, entering credentials, letting CCR auto-detect protocols and models, and verifying with a connectivity check."
+lead: "Connect to a running CCR instance in the panel above, or use the desktop steps below to enter credentials, choose models, and verify protocols for each model."
 ---
 
 ## Add the provider
@@ -11,8 +11,10 @@ lead: "The interactive panel at the top of this page connects to your running CC
 2. Choose a built-in preset under **Select preset provider**. Presets fill common API endpoints, protocols, and icons automatically.
 3. If the service is not listed, choose **Other / custom API endpoint** and enter a **Name** and **API endpoint**.
 4. In the **Add credentials** step, enter the **API key**.
+5. Select models from the list or enter model IDs manually. CCR only fetches the model list at this stage.
+6. **Auto detect protocols** is on by default. Click **Detect protocols** to send short inference requests to each selected model using the candidate protocols. This can send several requests per model and may incur charges or count against rate limits.
 
-After you enter the API endpoint and key, CCR automatically detects the protocols and models the endpoint supports. Preset providers hide the API endpoint field by default; override it in **Advanced settings** if needed.
+Preset providers hide the API endpoint field by default. Override it in **Advanced settings** if needed.
 
 ## Protocols
 
@@ -26,13 +28,11 @@ The protocol decides which request format CCR uses to talk to the upstream. It i
 | Gemini Generate | Gemini official or Gemini-compatible services |
 | Gemini Interactions | Services that support the Gemini Interactions protocol |
 
-If auto-detection misses the mark, turn it off in **Advanced settings**, choose a protocol manually, and confirm with a connectivity check.
+## Review results and save
 
-## Verify connectivity
+Expand a model to see its results. In automatic mode, each selected model needs at least one verified protocol before saving. CCR saves the working protocols and endpoints for each model. If a model fails, retry, remove it, or turn off automatic detection in **Advanced settings** and select protocols manually.
 
-Once credentials and models are in place, click **Check Connection**: CCR sends a real request with the current API endpoint, key, protocol, and selected models to confirm the full path works. Output is length-limited, but it may still consume a few tokens or count toward provider-side request limits, so select only the models you need to confirm.
-
-Save the provider once the check passes.
+In manual mode, **Check Connection** can test a subset of models. These requests may also incur charges.
 
 ## Multiple keys and usage
 

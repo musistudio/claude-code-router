@@ -14,7 +14,7 @@ import {
   ProviderAccountTestResult, providerBaseUrl, providerCapabilitiesSummary, ProviderCredentialDraft, ProviderDeepLinkPayload, ProviderDeepLinkRequest, providerDraftSafetyIssue, providerCredentialDraftPatchFromJson, providerHttpJsonConnectorFromDraft,
   providerBrowserConnectorFromDraft, providerBrowserCredentialsOptions,
   ProviderConnectivityCheckReport, providerCapabilityBaseUrlForProtocol, providerConnectivityApiKeyFromDraft, providerDeepLinkDisplayIcon, providerDraftHasReadyCredentialPool, providerListItemKey, providerMatchesQuery, ProviderPreset, providerPresetIconUrls, providerProbeHasSupportedProtocol,
-  providerDisplayIcon, providerGlobalBaseUrlForProbe, providerModelDisplayName, providerModelDisplayTitle, providerProbeModelsForProtocol, providerProtocolOptions, providerSelectableProtocolsFromProbe, providerUsageFieldPatch, ProviderUsageFieldTarget, providerUsageMethodOptions, Search, SelectControl,
+  providerDetectionTargets, usesModelProtocolDetection, verifiedProviderModels, providerDisplayIcon, providerGlobalBaseUrlForProbe, providerModelDisplayName, providerModelDisplayTitle, providerProbeModelsForProtocol, providerProtocolOptions, providerUsageFieldPatch, ProviderUsageFieldTarget, providerUsageMethodOptions, Search, SelectControl,
   RefreshCw, resolveProviderDeepLinkPreset, ShieldCheck, splitLines, Switch, Tabs, TabsList, TabsTrigger, Textarea, Toggle, translatedProviderProtocolLabel, translateOptions,
   translateProbeProtocolMessage, Trash2, uniqueProviderName, uniqueProviderProtocols, useAppErrorText, useAppText, useEffect, useLayoutEffect, useMemo,
   useRef, useState, X, isGatewayProviderEnabled, isPlainRecord
@@ -1602,6 +1602,7 @@ export const providerSetupStepIds: ProviderSetupStepId[] = ["provider", "credent
 
 function ProviderSetupProgress({
   activeStep,
+  automatic,
   className,
   credentialReady,
   modelsReady,
@@ -1611,6 +1612,7 @@ function ProviderSetupProgress({
   verified
 }: {
   activeStep?: ProviderSetupStepId;
+  automatic: boolean;
   className?: string;
   credentialReady: boolean;
   modelsReady: boolean;
@@ -1624,7 +1626,8 @@ function ProviderSetupProgress({
     { complete: providerReady, description: "Endpoint and identity", id: "provider" as const, label: "Choose provider" },
     { complete: credentialReady, description: "Secret used for requests", id: "credentials" as const, label: "Add credentials" },
     { complete: modelsReady, description: "Available model IDs", id: "models" as const, label: "Pick models" },
-    { complete: verified, description: "Optional health check", id: "verify" as const, label: "Verify connection" }
+    { complete: verified, description: automatic ? "Verify each model" : "Optional health check",
+      id: "verify" as const, label: automatic ? "Detect protocols" : "Verify connection" }
   ];
   const firstIncompleteIndex = steps.findIndex((step) => !step.complete);
   const activeIndex = activeStep
@@ -1743,7 +1746,6 @@ function ProviderConnectionStatusPanel({
   hasConnectivityCheckInputs,
   localAgentImport,
   onCheck,
-  probe,
   probeLoading
 }: {
   className?: string;
@@ -1752,24 +1754,14 @@ function ProviderConnectionStatusPanel({
   hasConnectivityCheckInputs: boolean;
   localAgentImport: boolean;
   onCheck?: () => Promise<unknown>;
-  probe?: GatewayProviderProbeResult;
   probeLoading: boolean;
 }) {
   const t = useAppText();
-  const protocolDetected = providerProbeHasSupportedProtocol(probe) || Boolean(probe?.detectedProtocol);
   const connectionVerified = providerProbeHasSupportedProtocol(connectivityProbe);
-  const protocolTitle = probeLoading
-    ? "Detecting protocols"
-    : localAgentImport
-      ? "Local login provider"
-      : protocolDetected
-        ? "Protocols detected"
-        : "Waiting for provider details";
-  const protocolDescription = probeLoading
-    ? "CCR is checking which API protocols this endpoint supports."
-    : protocolDetected
-      ? "Compatible API protocols were found automatically. You can turn off auto detection in Advanced settings and select protocols manually."
-      : "Choose a provider endpoint so CCR can detect compatible protocols.";
+  const protocolTitle = localAgentImport ? "Local login provider" : "Manual protocol selection";
+  const protocolDescription = localAgentImport
+    ? "The imported local agent login is connected when this provider is saved."
+    : "Use the selected protocols for all models.";
   const requestTitle = connectivityLoading
     ? "Checking connection"
     : localAgentImport
@@ -1794,8 +1786,8 @@ function ProviderConnectionStatusPanel({
       <div className="grid grid-cols-1 gap-2">
         <ProviderConnectionStatusRow
           description={t(protocolDescription)}
-          loading={probeLoading}
-          state={protocolDetected || localAgentImport ? "success" : "pending"}
+          loading={false}
+          state="success"
           title={t(protocolTitle)}
         />
         <ProviderConnectionStatusRow
@@ -1958,6 +1950,65 @@ function ProviderCredentialModeTabs({
   );
 }
 
+function ModelProtocolResults({ models, probe, loading, onDetect }: {
+  models: string[];
+  probe?: GatewayProviderProbeResult;
+  loading: boolean;
+  onDetect?: (recheckAll?: boolean) => Promise<unknown>;
+}) {
+  const t = useAppText();
+  const { added, targets } = providerDetectionTargets(models, probe);
+  const incremental = targets.length > 0 && targets.length < models.length;
+  const recheck = !incremental && !added.length;
+  const action = incremental
+    ? (added.length ? "Detect new models" : "Retry unverified models")
+    : (recheck ? "Detect again" : "Detect protocols");
+  return (
+    <div className="space-y-2 rounded-md border bg-muted/10 p-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="min-w-40 flex-1 text-[12px] text-muted-foreground">
+          {t(incremental ? "Only unverified models will be tested. Detect again retests all selected models. Provider charges may apply."
+            : "Detection sends a short inference request per model and protocol. Provider charges may apply.")}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {incremental ? (
+            <Button disabled={loading || !onDetect} onClick={() => void onDetect?.(true)} type="button" variant="ghost">
+              {t("Detect again")}
+            </Button>
+          ) : null}
+          <Button disabled={loading || !models.length || !onDetect} onClick={() => void onDetect?.(recheck)} type="button" variant="outline">
+            {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {t(loading ? "Detecting protocols" : action)}
+          </Button>
+        </div>
+      </div>
+      {probe ? (
+        <div className="max-h-64 divide-y overflow-auto">
+          {models.map(model => {
+            const rows = probe.protocols.filter(row => row.model === model);
+            const supported = uniqueProviderProtocols(rows.filter(row => row.supported).map(row => row.protocol));
+            return (
+              <details className="py-2 text-[12px]" key={model}>
+                <summary className="cursor-pointer break-all">
+                  <span className="mr-2 font-mono">{model}</span>
+                  {supported.length ? supported.map(protocol => (
+                    <Badge className="mr-1" key={protocol} variant="success">{translatedProviderProtocolLabel(protocol, t)}</Badge>
+                  )) : <Badge variant="warning">{t(rows.length ? "No verified protocol" : "Pending detection")}</Badge>}
+                </summary>
+                {rows.map((row, index) => (
+                  <div className="mt-1 break-words text-muted-foreground" key={index}>
+                    {translatedProviderProtocolLabel(row.protocol, t)} · {translateProbeProtocolMessage(row.message, t)}
+                  </div>
+                ))}
+              </details>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function AddProviderForm({
   activeStep,
   draft,
@@ -1985,7 +2036,7 @@ export function AddProviderForm({
   hideSetupProgress?: boolean;
   importProvider?: ProviderDeepLinkPayload;
   mode: "add" | "edit";
-  onCheck?: () => Promise<unknown>;
+  onCheck?: (recheckAll?: boolean) => Promise<unknown>;
   onChange: (patch: Partial<AddProviderDraft>, resetProbe?: boolean) => void;
   onRefreshModels?: () => Promise<unknown>;
   onIconDetectingChange?: (detecting: boolean) => void;
@@ -2018,15 +2069,21 @@ export function AddProviderForm({
     [draft.providerPlugins, providerPlugins]
   );
   const manualProtocolDetection = draft.protocolDetectionMode === "manual";
+  const automatic = usesModelProtocolDetection(draft);
   const providerPresetOptions = [
     { iconUrl: draft.icon, label: t("Other / custom API endpoint"), value: customProviderPresetId },
     ...getProviderPresets().map((preset) => ({ label: t(preset.name), preset, value: preset.id }))
   ];
-  const selectableProtocols = manualProtocolDetection
-    ? providerProtocolOptions.map((option) => option.value)
-    : providerSelectableProtocolsFromProbe(probe);
-  const protocolProbeRows = useMemo(() => uniqueProviderProbeProtocolRows(probe?.protocols ?? []), [probe]);
-  const configuredModels = mergeProviderModelLists(draft.selectedModels, splitLines(draft.modelsText));
+  const autoFetchDescription = automatic && (mode !== "edit" || (connectivityProbe?.capabilities ?? draft.capabilities).some(item => item.models))
+    ? t("Refresh the model list every 10 minutes. Select new models and detect their protocols before use.")
+    : t("Poll the provider models endpoint every 10 minutes and add newly discovered models automatically.");
+  const configuredModels = useMemo(() => mergeProviderModelLists(draft.selectedModels, splitLines(draft.modelsText)),
+    [draft.selectedModels, draft.modelsText]);
+  const protocolProbeRows = useMemo(() => {
+    const selected = new Set(configuredModels);
+    const rows = automatic ? connectivityProbe?.protocols.filter(row => row.model && selected.has(row.model)) : probe?.protocols;
+    return uniqueProviderProbeProtocolRows(rows ?? []);
+  }, [automatic, configuredModels, connectivityProbe, probe]);
   const catalogModelIds = new Set(probe?.models ?? []);
   const credentialApiKey = providerConnectivityApiKeyFromDraft(draft);
   const credentialPoolReady = providerDraftHasReadyCredentialPool(draft);
@@ -2042,7 +2099,8 @@ export function AddProviderForm({
       : draft.apiKey.trim()
   );
   const modelsReady = configuredModels.length > 0;
-  const connectionVerified = localAgentImport || providerProbeHasSupportedProtocol(connectivityProbe);
+  const verified = verifiedProviderModels(connectivityProbe);
+  const connectionVerified = localAgentImport || (configuredModels.length > 0 && configuredModels.every(model => verified.has(model)));
   const showStep = (step: ProviderSetupStepId) => !activeStep || activeStep === step;
 
   function updateConfiguredModels(models: string[]) {
@@ -2058,7 +2116,8 @@ export function AddProviderForm({
       selectedProtocols: !enabled && draft.selectedProtocols.length === 0
         ? [draft.protocol]
         : draft.selectedProtocols
-    }, true);
+    });
+    if (!enabled) setAdvancedOpen(true);
   }
 
   function updateCredentialMode(credentialMode: AddProviderDraft["credentialMode"]) {
@@ -2237,6 +2296,7 @@ export function AddProviderForm({
       <div className={cn(activeStep ? "space-y-5" : "grid grid-cols-1 gap-4 sm:grid-cols-2")}>
         {!activeStep && !hideSetupProgress ? (
           <ProviderSetupProgress
+            automatic={automatic}
             className="sm:col-span-2"
             credentialReady={credentialReady}
             modelsReady={modelsReady}
@@ -2293,7 +2353,7 @@ export function AddProviderForm({
                     <span className="min-w-0">
                       {iconDetecting
                         ? t("Detecting icon")
-                        : t("Enter API endpoint, API key, and at least one model to enable connectivity check.")}
+                        : t(automatic ? "Enter the API key to fetch models. Detect protocols after choosing models." : "Enter API endpoint, API key, and at least one model to enable connectivity check.")}
                     </span>
                   </div>
                 ) : null}
@@ -2353,7 +2413,7 @@ export function AddProviderForm({
             />
             <div className="sm:col-span-2">
               <ProviderModelPicker
-                catalogModels={providerProbeModelsForProtocol(probe, draft.protocol)}
+                catalogModels={automatic ? probe?.models ?? [] : providerProbeModelsForProtocol(probe, draft.protocol)}
                 defaults={draft.catalogModelMetadata}
                 displayNames={draft.modelDisplayNames}
                 loading={probeLoading}
@@ -2373,24 +2433,34 @@ export function AddProviderForm({
                 selected={configuredModels}
               />
             </div>
+            {activeStep === "models" && !localAgentImport ? (
+              <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-[12px] sm:col-span-2">
+                <span>
+                  <span className="font-semibold">{t("Auto detect protocols")}</span>
+                  {automatic ? <span className="mt-1 block text-muted-foreground">{t("Detection sends a short inference request per model and protocol. Provider charges may apply.")}</span> : null}
+                </span>
+                <Switch checked={!manualProtocolDetection} onCheckedChange={updateAutoProtocolDetection} />
+              </label>
+            ) : null}
           </>
         ) : null}
         {showStep("verify") ? (
           <>
             <ProviderFormStepHeader
-              description={t("Run a real model request before relying on this provider.")}
-              title={t("Verify connection")}
+              description={t(automatic ? "Only verified protocols will be used for each model." : "Run a real model request before relying on this provider.")}
+              title={t(automatic ? "Detect protocols" : "Verify connection")}
             />
-            <ProviderConnectionStatusPanel
+            {automatic ? (
+              <ModelProtocolResults loading={connectivityLoading} models={configuredModels} onDetect={onCheck} probe={connectivityProbe} />
+            ) : <ProviderConnectionStatusPanel
               className="sm:col-span-2"
               connectivityLoading={connectivityLoading}
               connectivityProbe={connectivityProbe}
               hasConnectivityCheckInputs={hasConnectivityCheckInputs}
               localAgentImport={localAgentImport}
               onCheck={onCheck}
-              probe={probe}
               probeLoading={probeLoading}
-            />
+            />}
 
             <div className="sm:col-span-2">
               <button
@@ -2412,9 +2482,9 @@ export function AddProviderForm({
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="min-w-0 truncate">{t("Auto fetch latest models")}</span>
                         <Tooltip
-                          aria-label={t("Poll the provider models endpoint every 10 minutes and add newly discovered models automatically.")}
+                          aria-label={autoFetchDescription}
                           className="h-5 w-5 items-center justify-center rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-                          content={t("Poll the provider models endpoint every 10 minutes and add newly discovered models automatically.")}
+                          content={autoFetchDescription}
                           contentClassName="w-[260px] max-w-[calc(100vw-64px)] whitespace-normal px-2.5 py-2 text-left font-medium leading-4"
                           side="right"
                           tabIndex={0}
@@ -2524,29 +2594,10 @@ export function AddProviderForm({
                           <div className="space-y-1.5">
                             {protocolProbeRows.map((item) => {
                               const available = item.supported;
-                              const selectableProtocol = selectableProtocols.find((protocol) => protocol === item.protocol);
-                              const selectable = item.supported && Boolean(selectableProtocol);
-                              const checked = Boolean(selectableProtocol && draft.selectedProtocols.includes(selectableProtocol));
-                              const itemKey = `${item.protocol}-${item.endpoint}`;
+                              const itemKey = JSON.stringify([item.model, item.protocol, item.endpoint]);
                               return (
-                                <div className="grid grid-cols-[20px_minmax(118px,1fr)_minmax(88px,max-content)] items-center gap-2 text-[11px]" key={itemKey}>
-                                  <Checkbox
-                                    aria-label={`${t("Add")} ${translatedProviderProtocolLabel(item.protocol, t)}`}
-                                    checked={checked}
-                                    disabled={!selectable}
-                                    onCheckedChange={() => {
-                                      if (!selectableProtocol) {
-                                        return;
-                                      }
-                                      onChange({
-                                        protocolDetectionMode: "manual",
-                                        selectedProtocols: checked
-                                          ? draft.selectedProtocols.filter((protocol) => protocol !== selectableProtocol)
-                                          : uniqueProviderProtocols([...draft.selectedProtocols, selectableProtocol])
-                                      });
-                                    }}
-                                  />
-                                  <span className="truncate font-medium">{translatedProviderProtocolLabel(item.protocol, t)}</span>
+                                <div className="grid grid-cols-[minmax(118px,1fr)_minmax(88px,max-content)] items-center gap-2 text-[11px]" key={itemKey}>
+                                  <span className="truncate font-medium">{item.model ? item.model + " · " : ""}{translatedProviderProtocolLabel(item.protocol, t)}</span>
                                   <span className={cn("inline-flex min-w-0 items-center justify-end gap-1.5", available ? "text-emerald-600 dark:text-emerald-300" : "text-muted-foreground")}>
                                     <span className="truncate">{available ? t("Available") : t("Unavailable")}</span>
                                     <button
@@ -2640,7 +2691,7 @@ export function uniqueProviderProbeProtocolRows(
 ): GatewayProviderProbeResult["protocols"] {
   const rows = new Map<string, GatewayProviderProbeResult["protocols"][number]>();
   for (const item of protocols) {
-    const key = `${item.protocol}\n${item.endpoint}`;
+    const key = JSON.stringify([item.model, item.protocol, item.endpoint]);
     const current = rows.get(key);
     if (!current || (!current.supported && item.supported)) {
       rows.set(key, item);
@@ -3498,7 +3549,7 @@ export function AddProviderDialog({
   error: string;
   importProvider?: ProviderDeepLinkPayload;
   mode: "add" | "edit";
-  onCheck?: (models: string[]) => Promise<ProviderConnectivityCheckReport>;
+  onCheck?: (models: string[], recheckAll?: boolean) => Promise<ProviderConnectivityCheckReport>;
   onChange: (patch: Partial<AddProviderDraft>, resetProbe?: boolean) => void;
   onClose: () => void;
   onRefreshModels?: () => Promise<unknown>;
@@ -3520,6 +3571,10 @@ export function AddProviderDialog({
   const submitLoading = probeLoading || connectivityLoading || iconDetecting || submitting;
   const submitDisabled = !canSubmit || submitLoading;
   const wizardMode = mode === "add";
+  const automatic = usesModelProtocolDetection(draft);
+  const detectNext = automatic && activeStep === "models" &&
+    providerDetectionTargets(checkModels, connectivityProbe).added.length > 0;
+  const verified = verifiedProviderModels(connectivityProbe);
   const selectedPreset = findProviderPreset(draft.presetId);
   const localAgentImport = draft.providerPlugins.length > 0;
   const providerIdentityReady = Boolean(importProvider) || Boolean(selectedPreset || draft.baseUrl.trim());
@@ -3533,7 +3588,7 @@ export function AddProviderDialog({
   const activeStepIndex = Math.max(0, providerSetupStepIds.indexOf(activeStep));
   const previousStep = wizardMode ? providerSetupStepIds[activeStepIndex - 1] : undefined;
   const nextStep = wizardMode ? providerSetupStepIds[activeStepIndex + 1] : undefined;
-  const nextDisabled = submitting || !providerDialogStepReady(activeStep);
+  const nextDisabled = submitting || !providerDialogStepReady(activeStep) || (detectNext && (probeLoading || connectivityLoading));
   const finalWizardSubmit = wizardMode && !nextStep && mode === "add";
 
   useEffect(() => {
@@ -3581,6 +3636,7 @@ export function AddProviderDialog({
       return;
     }
     setActiveStep(nextStep);
+    if (detectNext) void onCheck?.(checkModels);
   }
 
   async function submit() {
@@ -3619,12 +3675,13 @@ export function AddProviderDialog({
           {wizardMode ? (
             <ProviderSetupProgress
               activeStep={activeStep}
+              automatic={automatic}
               className="w-full"
               credentialReady={credentialReady}
               modelsReady={modelsReady}
               providerReady={providerIdentityReady}
               variant="divider"
-              verified={localAgentImport || providerProbeHasSupportedProtocol(connectivityProbe)}
+              verified={localAgentImport || (modelsReady && checkModels.every(model => verified.has(model)))}
             />
           ) : null}
 
@@ -3638,7 +3695,7 @@ export function AddProviderDialog({
               hideSetupProgress={!wizardMode}
               importProvider={importProvider}
               mode={mode}
-              onCheck={onCheck ? async () => setCheckConfirmOpen(true) : undefined}
+              onCheck={onCheck ? async recheckAll => automatic ? onCheck(checkModels, recheckAll) : setCheckConfirmOpen(true) : undefined}
               onChange={onChange}
               onIconDetectingChange={setIconDetecting}
               onRefreshModels={onRefreshModels}
@@ -3660,7 +3717,7 @@ export function AddProviderDialog({
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               {wizardMode && nextStep ? (
                 <Button disabled={nextDisabled} onClick={goToNextStep} type="button">
-                  {t("Next")}
+                  {t(detectNext ? "Detect protocols" : "Next")}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               ) : (
@@ -3690,9 +3747,8 @@ export function AddProviderDialog({
 }
 
 /**
- * Confirmation step for the connectivity check. The check spends real provider credits, so every
- * surface that offers "Check Connection" — the add/edit dialog and the onboarding wizard — must go
- * through this dialog rather than calling onCheck directly.
+ * Manual connectivity checks let users choose a subset of models. Automatic
+ * detection discloses the cost on the preceding model selection step.
  */
 export function ProviderConnectivityCheckDialog({
   connectivityLoading,

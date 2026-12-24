@@ -118,12 +118,18 @@ export function reserveApiKeyLimits(
   apiKey: ApiKeyConfig | undefined,
   request: IncomingMessage,
   response: ServerResponse,
-  requestBody: Buffer
+  requestBody: Buffer,
+  uploadedImages = 0
 ): boolean {
-  if (!apiKey?.limits) return true;
+  const rejection = reserveApiKeyUsage(apiKey, request.method ?? "GET", requestBody, uploadedImages);
+  if (rejection) sendJson(response, 429, rejection);
+  return !rejection;
+}
 
-  const usage = estimateLimitUsage(request.method ?? "GET", requestBody);
-  const rules = apiKeyLimitRules(apiKey, usage);
+export function reserveApiKeyUsage(apiKey: ApiKeyConfig | undefined, method: string, requestBody: Buffer, uploadedImages = 0) {
+  if (!apiKey?.limits) return;
+  const usage = estimateLimitUsage(method, requestBody);
+  const rules = apiKeyLimitRules(apiKey, { ...usage, imageCount: usage.imageCount + uploadedImages });
   const now = Date.now();
   const checks = rules.map((rule) => {
     const windowStart = Math.floor(now / rule.windowMs) * rule.windowMs;
@@ -137,7 +143,7 @@ export function reserveApiKeyLimits(
   for (const check of checks) {
     const counter = readWindowCounter(check.counterKey, check.windowStart, check.rule.windowMs, now);
     if (counter.value + check.rule.requested > check.rule.limit) {
-      sendJson(response, 429, {
+      return {
         error: {
           code: "rate_limit_exceeded",
           message: `API key ${check.rule.name} limit exceeded.`,
@@ -150,15 +156,13 @@ export function reserveApiKeyLimits(
             window_ms: check.rule.windowMs
           }
         }
-      });
-      return false;
+      };
     }
   }
 
   for (const check of checks) {
     readWindowCounter(check.counterKey, check.windowStart, check.rule.windowMs, now).value += check.rule.requested;
   }
-  return true;
 }
 
 export async function configuredApiKeys(config: AppConfig, options: ConfiguredApiKeyOptions = {}): Promise<ApiKeyConfig[]> {

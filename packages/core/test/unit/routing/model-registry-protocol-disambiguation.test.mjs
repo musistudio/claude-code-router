@@ -68,3 +68,16 @@ test("case-insensitive fallback branch also disambiguates by protocol", () => {
   assert.equal(registry.resolve("model-x", { protocol: "anthropic_messages" })?.provider, a);
   assert.equal(registry.resolve("model-x"), undefined);
 });
+
+test("a protocol verified for another model cannot claim a shared model ID", () => {
+  const mixed = {
+    ...anthropicOnly,
+    capabilities: [
+      { type: "anthropic_messages", models: ["shared-model"] },
+      { type: "openai_chat_completions", models: ["anthropic-only-model"] }
+    ]
+  };
+  const registry = registryWith(mixed, openaiOnly);
+  assert.equal(registry.resolve("shared-model", { protocol: "openai_chat_completions" })?.provider, openaiOnly);
+  assert.equal(registry.resolve("shared-model", { protocol: "anthropic_messages" })?.provider, mixed);
+});

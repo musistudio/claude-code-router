@@ -1,3 +1,5 @@
+import { GatewayHookError, type RestaiLifecycle } from "../core-runtime/restai-lifecycle";
+import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
 import { handleNetworkCaptureMcpRequest, isNetworkCaptureMcpPath } from "@ccr/core/mcp/network-capture-mcp";
@@ -27,9 +29,10 @@ import type { BrowserAutomationMcpIntegration } from "@ccr/core/gateway/internal
 export type GatewayHttpRequestHandlerDependencies = {
   getBrowserAutomationMcpIntegration: () => BrowserAutomationMcpIntegration | undefined;
   getConfig: () => AppConfig | undefined;
+  getLifecycle?: () => RestaiLifecycle | undefined;
   getPlugin: () => ClaudeCodeRouterPlugin | undefined;
   getRuntimeConfigControlStatus: () => { lastError?: string; revision?: string };
-  getStatus: () => { coreEndpoint: string; coreManagedExternally?: boolean; endpoint: string; state: string };
+  getStatus: () => { coreEndpoint: string; coreManagedExternally?: boolean; restaiRuntimeId?: string; endpoint: string; state: string };
   handleBillingUsageSync: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
   handleRawTraceSync: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
   proxyRequest: (request: IncomingMessage, response: ServerResponse, path: string, apiKey?: ApiKeyConfig) => Promise<void>;
@@ -226,11 +229,30 @@ export class GatewayHttpRequestHandler {
         return;
       }
 
+      const lifecycle = this.dependencies.getLifecycle?.();
+      if (path === "/ready" && request.method === "GET") {
+        const extensions = await lifecycle?.health() ?? [];
+        const reasons = [];
+        if (this.status.state !== "running" || !this.status.restaiRuntimeId) reasons.push("runtime_unavailable");
+        if (!this.config.Providers.some(isGatewayProviderEnabled)) reasons.push("no_providers");
+        const unhealthy = extensions.filter(item => item.status === "unhealthy").length;
+        if (unhealthy) reasons.push("unhealthy_plugins");
+        const ready = reasons.length === 0;
+        sendJson(response, ready ? 200 : 503, {
+          ready, status: ready ? "ready" : "not_ready", runtimeId: this.status.restaiRuntimeId, reasons,
+          plugins: { status: unhealthy ? "unhealthy" : "ok", total: extensions.length, unhealthy }
+        });
+        return;
+      }
       if (path === "/health") {
+        const extensions = await lifecycle?.health();
+
         sendJson(response, 200, {
           core: this.status.coreEndpoint,
+          ...(extensions?.length ? { extensions } : {}),
           coreManagedExternally: this.status.coreManagedExternally || undefined,
-          status: this.status.state,
+          ...(this.status.restaiRuntimeId ? { engine: "restai", runtimeId: this.status.restaiRuntimeId } : {}),
+          status: this.status.restaiRuntimeId && this.status.state === "running" ? "ok" : this.status.state,
           timestamp: new Date().toISOString()
         });
         return;
@@ -238,7 +260,7 @@ export class GatewayHttpRequestHandler {
 
       if (path === "/") {
         sendJson(response, 200, {
-          core: "next-ai-gateway",
+          core: "restai",
           endpoints: ["POST /v1/oauth/token", "GET /api/claude_cli/bootstrap", "POST /mcp", "POST /v1/messages", "POST /v1/messages/count_tokens", "GET /models", "GET /v1/models"],
           name: "claude-code-router",
           plugin: "claude-code-router",
@@ -252,6 +274,19 @@ export class GatewayHttpRequestHandler {
         return;
       }
 
+      try {
+        await lifecycle?.beforeAuth(request);
+        const route = lifecycle?.httpRoute(request, path);
+        if (lifecycle && route) {
+          if (route.auth !== "none" && !(await authorize(request, response, this.config)).ok) return;
+          await lifecycle.handleHttp(route, request, response);
+          return;
+        }
+      } catch (error) {
+        if (!(error instanceof GatewayHookError)) throw error;
+        sendJson(response, error.status, { error: { message: error.message } });
+        return;
+      }
       const claudeCliBootstrapRequest = shouldServeClaudeCliBootstrapResponse(request.method ?? "GET", path);
       const authorization = await authorize(request, response, this.config);
       if (!authorization.ok) {
@@ -284,6 +319,15 @@ export class GatewayHttpRequestHandler {
         return;
       }
 
-      await this.proxyRequest(request, response, path, authorization.apiKey);
+      if (this.status.restaiRuntimeId && this.status.state !== "running") {
+        sendJson(response, 503, { error: { message: "RestAI is not ready." } });
+        return;
+      }
+      try {
+        await this.proxyRequest(request, response, path, authorization.apiKey);
+      } catch (error) {
+        if (!(error instanceof GatewayHookError) || response.headersSent) throw error;
+        sendJson(response, error.status, { error: { message: error.message } });
+      }
     }
 }

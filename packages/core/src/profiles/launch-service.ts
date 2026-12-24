@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assertAvailableGatewayModels, type AppConfig, type ProfileConfig, type ProfileOpenCommandResult, type ProfileOpenRequest, type ProfileOpenResult, type ProfileRuntimeEntry, type ProfileRuntimeStatus, type ProfileStopResult } from "@ccr/core/contracts/app";
@@ -32,11 +32,11 @@ const desktopCliRuntimeFileName = "ccr-cli.js";
 const desktopCliCommandNameEnv = "CCR_CLI_COMMAND_NAME";
 export const CCR_CLI_COMPANION_RUNTIME_FILE_NAMES = [
   "browser-web-search-proxy-mcp.js",
+  process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai",
+  "RESTAI-LICENSE",
   "fusion-tool-fallback-mcp.js",
   "fusion-vision-mcp.js",
-  "gateway-bootstrap.js",
   "media-tools-proxy-mcp.js",
-  "next-ai-gateway.js",
   "request-log-worker.js",
   "route-script-worker.js",
   "undici-proxy-agent.js",
@@ -1719,7 +1719,13 @@ export function syncCcrCliCompanionRuntimes(runtimeSource: string, binDir: strin
     const source = path.join(sourceDir, fileName);
     if (!existsSync(source)) continue;
     const destination = path.join(binDir, fileName);
-    writeFileIfChanged(destination, readFileSync(source, "utf8"));
+    if (fileName.startsWith("ccr-restai")) {
+      if (!existsSync(destination) || !readFileSync(destination).equals(readFileSync(source))) {
+        copyFileSync(source, destination);
+      }
+    } else {
+      writeFileIfChanged(destination, readFileSync(source, "utf8"));
+    }
     chmodSafe(destination);
     synced.push(destination);
   }

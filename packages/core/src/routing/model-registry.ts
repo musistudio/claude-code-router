@@ -137,8 +137,8 @@ export class ModelRegistry {
       return matches[0];
     }
     if (matches.length > 1 && protocol) {
-      const protocolMatches = matches.filter(({ provider }) =>
-        provider.capabilities?.some((capability) => capability.type === protocol)
+      const protocolMatches = matches.filter(({ provider, model }) =>
+        provider.capabilities?.some((capability) => capability.type === protocol && (!capability.models || capability.models.includes(model)))
       );
       if (protocolMatches.length === 1) {
         return protocolMatches[0];

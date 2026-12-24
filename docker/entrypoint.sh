@@ -134,6 +134,10 @@ NODE
 fi
 
 cat > /etc/nginx/conf.d/default.conf <<EOF
+map \$http_upgrade \$ccr_connection {
+  default "";
+  ~*^websocket\$ upgrade;
+}
 server {
   listen ${CCR_NGINX_PORT};
   server_name _;
@@ -164,7 +168,7 @@ server {
     proxy_pass http://${CCR_WEB_HOST}:${CCR_WEB_PORT};
   }
 
-  location = /health {
+  location ~ ^/(health|ready)$ {
     proxy_http_version 1.1;
     proxy_set_header Host ${CCR_GATEWAY_HOST}:${CCR_GATEWAY_PORT};
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -179,8 +183,10 @@ server {
     proxy_request_buffering off;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
-    proxy_set_header Connection "";
-    proxy_set_header Host ${CCR_GATEWAY_HOST}:${CCR_GATEWAY_PORT};
+    client_max_body_size 256m;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection \$ccr_connection;
+    proxy_set_header Host \$http_host;
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Host \$host;
     proxy_set_header X-Forwarded-Proto \$scheme;

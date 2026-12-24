@@ -11,7 +11,6 @@ import {
 import { detectedProviderFromHeaders, newApiKeyUsageAccountConfig, newApiUserSelfConnectorConfig } from "@ccr/core/providers/new-api.ts";
 import {
   checkGatewayProviderConnectivity,
-  isProviderProtocolEndpointSupportedForProbe,
   probeGatewayProvider,
   probeGatewayProviderCandidates
 } from "@ccr/core/providers/probe.ts";
@@ -24,7 +23,7 @@ test("#1778 Gemini probe does not present an AI Studio API key as an OAuth beare
     return new Response(JSON.stringify({ error: { message: "Missing contents" } }), { status: 400 });
   };
   t.after(() => { globalThis.fetch = previousFetch; });
-  await probeGatewayProvider({ baseUrl: "https://generativelanguage.googleapis.com", apiKey: "AIza-test-key", forceRefresh: true, mode: "protocols", protocols: ["gemini_generate_content"] });
+  await probeGatewayProvider({ baseUrl: "https://generativelanguage.googleapis.com", apiKey: "AIza-test-key", forceRefresh: true, mode: "protocols", models: ["gemini-test"], protocols: ["gemini_generate_content"] });
   assert.ok(requests.length > 0);
   for (const request of requests) {
     assert.equal(request.headers.get("authorization"), null);
@@ -32,39 +31,117 @@ test("#1778 Gemini probe does not present an AI Studio API key as an OAuth beare
   }
 });
 
-test("protocol support probe does not treat Gemini auth errors as every protocol", () => {
-  const message = "HTTP 403: API key not valid. Please pass a valid API key.";
-  const hints = ["gemini_generate_content"];
+function mockProbeFetch(t, fetch) {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+}
 
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(403, message, "anthropic_messages", hints),
-    false
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(403, message, "openai_chat_completions", hints),
-    false
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(403, message, "openai_responses", hints),
-    false
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(403, message, "gemini_generate_content", hints),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(403, message, "gemini_interactions", hints),
-    false
-  );
+const probeBase = "http://127.0.0.1:49130/v1";
+const chat = "openai_chat_completions";
+const responses = "openai_responses";
+
+test("catalog discovery only sends GETs, even when refreshing configured models", async t => {
+  const requests = [];
+  mockProbeFetch(t, async (url, init) => {
+    requests.push([init.method, new URL(url).pathname]);
+    return Response.json({ data: [{ id: "available" }] });
+  });
+  const candidate = { baseUrl: probeBase, source: "preset", protocols: [chat], declaredProtocols: [chat] };
+  const { probe } = await probeGatewayProviderCandidates({ candidates: [candidate], mode: "models", forceRefresh: true });
+  assert.deepEqual(probe.models, ["available"]);
+  assert.deepEqual(probe.protocols, []);
+  assert.deepEqual(probe.capabilities, []);
+  assert.equal(probe.detectedProtocol, undefined);
+  await probeGatewayProvider({ baseUrl: probeBase, mode: "models", models: ["existing"], forceRefresh: true });
+  const empty = await probeGatewayProvider({ baseUrl: probeBase, mode: "protocols", forceRefresh: true });
+  assert.deepEqual(empty.protocols, []);
+  assert.equal(empty.detectedProtocol, undefined);
+  assert.deepEqual(requests, [["GET", "/v1/models"], ["GET", "/v1/models"]]);
 });
 
-test("protocol support probe keeps auth-only fallback for unhinted endpoints", () => {
-  const message = "HTTP 401: Unauthorized";
+test("inference rejects auth errors, validation, rate limits, bad responses and preset fallbacks", async t => {
+  for (const [status, body] of [
+    [400, { message: "input required" }], [401, {}], [403, {}], [404, {}],
+    [422, {}], [429, {}], [500, {}], [200, "<html>Welcome</html>"], [200, { id: "ok" }],
+    [200, { error: { message: "invalid key" }, choices: [{ message: {} }] }],
+    [200, { object: "response", output: [] }]
+  ]) {
+    mockProbeFetch(t, async () => typeof body === "string" ? new Response(body) : Response.json(body, { status }));
+    const request = { candidates: [{ baseUrl: probeBase, source: "preset", protocols: [chat], declaredProtocols: [chat] }],
+      models: ["real-model"], forceRefresh: true };
+    const { probe } = await probeGatewayProviderCandidates(request);
+    assert.equal(probe.detectedProtocol, undefined);
+    assert.deepEqual(probe.capabilities, []);
+    const report = await checkGatewayProviderConnectivity(request);
+    assert.equal(report.passed.length, 0);
+    assert.equal(report.failed.length, 1);
+  }
+});
 
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(401, message, "openai_chat_completions", []),
-    true
-  );
+test("each selected model sends the matching inference payload for each chat protocol", async t => {
+  const calls = [];
+  mockProbeFetch(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    const body = JSON.parse(init.body);
+    calls.push({ body, path, method: init.method, tenant: new Headers(init.headers).get("x-tenant") });
+    if (path.endsWith("/chat/completions") && body.model === "alpha") return Response.json({ choices: [{ message: { content: "ok" } }] });
+    if (path.endsWith("/responses") && body.model === "beta") return Response.json({ object: "response", output: [] });
+    if (path.endsWith("/messages") && body.model === "alpha") return Response.json({ type: "message", content: [] });
+    if (path.endsWith("/interactions") && body.model === "beta") return Response.json({ id: "it", outputs: [] });
+    if (path.endsWith("/models/beta:generateContent")) return Response.json({ candidates: [{ content: {} }] });
+    return Response.json({ error: { message: "unsupported" } }, { status: 400 });
+  });
+  const protocols = [chat, responses, "anthropic_messages", "gemini_generate_content", "gemini_interactions", "openai_image_generations"];
+  const request = { candidates: [{ baseUrl: probeBase, source: "custom", protocols }],
+    extraHeaders: { "x-tenant": "tenant" }, extraBody: { models: { alpha: { vendor: "yes" } } },
+    models: ["alpha", "beta", "alpha", "failed"], forceRefresh: true };
+  const report = await checkGatewayProviderConnectivity(request);
+  assert.deepEqual(report.passed.map(r => r.model), ["alpha", "beta"]);
+  assert.deepEqual(report.failed.map(r => r.model), ["failed"]);
+  assert.deepEqual(report.probe.protocolModels, {
+    [chat]: ["alpha"], [responses]: ["beta"], anthropic_messages: ["alpha"],
+    gemini_generate_content: ["beta"], gemini_interactions: ["beta"]
+  });
+  assert.equal(calls.length, 15);
+  assert.ok(calls.every(({ body, path, method, tenant }) => method === "POST" && tenant === "tenant" &&
+    (body.model ? (body.input === "ping" || body.messages?.[0].content === "ping") :
+      path.endsWith(":generateContent") && body.contents[0].parts[0].text === "ping")));
+  assert.ok(calls.filter(c => c.body.model === "alpha").every(c => c.body.vendor === "yes"));
+  assert.ok(calls.every(c => !c.path.includes("generations") && !("models" in c.body)));
+  const { probe } = await probeGatewayProviderCandidates({ ...request, mode: "protocols" });
+  assert.deepEqual(probe.protocolModels, report.probe.protocolModels);
+  assert.deepEqual(probe.capabilities, report.probe.capabilities);
+});
+
+test("Chat retries a rejected token limit only when the upstream requests max_completion_tokens", async t => {
+  const bodies = [];
+  mockProbeFetch(t, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    return body.max_completion_tokens
+      ? Response.json({ choices: [{ message: { content: "ok" } }] })
+      : Response.json({ error: { message: "Unsupported parameter max_tokens, use max_completion_tokens instead" } }, { status: 400 });
+  });
+  const result = await probeGatewayProvider({ baseUrl: probeBase, protocols: [chat], models: ["alpha"], forceRefresh: true });
+  assert.equal(result.detectedProtocol, chat);
+  assert.deepEqual(bodies.map(b => [b.max_tokens, b.max_completion_tokens]), [[16, undefined], [undefined, 16]]);
+});
+
+test("a completed Responses payload is not evidence of Gemini Interactions support", async t => {
+  mockProbeFetch(t, async () => Response.json({ id: "resp", status: "completed", object: "response", output: [] }));
+  const result = await probeGatewayProvider({ baseUrl: probeBase, protocols: ["gemini_interactions"], models: ["alpha"], forceRefresh: true });
+  assert.equal(result.detectedProtocol, undefined);
+});
+
+test("successful streaming Responses probes require a terminal event", async t => {
+  let event = "response.failed";
+  mockProbeFetch(t, async () => new Response('data: ' + JSON.stringify({ type: event, response: { id: "r", output: [] } }) + '\n\n',
+    { headers: { "content-type": "text/event-stream" } }));
+  const request = { baseUrl: probeBase, protocols: [responses], models: ["alpha"], forceRefresh: true };
+  assert.equal((await probeGatewayProvider(request)).detectedProtocol, undefined);
+  event = "response.completed";
+  assert.equal((await probeGatewayProvider(request)).detectedProtocol, responses);
 });
 
 test("NVIDIA probe never requests or persists the Responses protocol", async (t) => {
@@ -87,151 +164,20 @@ test("NVIDIA probe never requests or persists the Responses protocol", async (t)
     baseUrl: "https://integrate.api.nvidia.com/v1",
     forceRefresh: true,
     mode: "protocols",
+    models: ["test"],
     protocols: ["openai_responses", "openai_chat_completions"]
   });
 
   assert.deepEqual(paths, ["/v1/chat/completions"]);
   assert.deepEqual(
     probe.protocols.map(({ protocol, status, supported }) => ({ protocol, status, supported })),
-    [{ protocol: "openai_chat_completions", status: 401, supported: true }]
+    [{ protocol: "openai_chat_completions", status: 401, supported: false }]
   );
-  assert.deepEqual(
-    probe.capabilities?.map(({ type }) => type),
-    ["openai_chat_completions"]
-  );
-  assert.equal(probe.detectedProtocol, "openai_chat_completions");
+  assert.deepEqual(probe.capabilities, []);
+  assert.equal(probe.detectedProtocol, undefined);
   assert.equal(
     probe.catalogModelMetadata?.["qwen/qwen2.5-coder-32b-instruct"]?.contextWindow,
     131072
-  );
-});
-
-test("protocol support probe treats HTTP 400 validation as protocol support", () => {
-  const message = "HTTP 400: * GenerateContentRequest.contents: contents is not specified";
-
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(400, message, "gemini_generate_content", ["gemini_generate_content"]),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(400, message, "openai_chat_completions", ["openai_chat_completions"]),
-    true
-  );
-});
-
-test("protocol support probe treats HTTP 400 input validation as protocol support", () => {
-  const message = "HTTP 400: Gemini Interactions request requires input.";
-
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(400, message, "gemini_interactions", ["gemini_interactions"]),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(400, message, "gemini_generate_content", ["gemini_generate_content"]),
-    true
-  );
-});
-
-test("protocol support probe still rejects HTTP 400 route misses", () => {
-  const message = "HTTP 400: unknown route";
-
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(400, message, "openai_chat_completions", ["openai_chat_completions"]),
-    false
-  );
-});
-
-test("media protocol support recognizes validation responses and HTTP 401 endpoints", () => {
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      422,
-      "prompt is required",
-      "openai_image_generations",
-      []
-    ),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      401,
-      "Unauthorized",
-      "openai_video_generations",
-      []
-    ),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      401,
-      "Unauthorized",
-      "openai_video_generations",
-      ["openai_video_generations"]
-    ),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      401,
-      "Unauthorized",
-      "openai_image_generations",
-      []
-    ),
-    true
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      401,
-      "unknown route",
-      "openai_image_generations",
-      []
-    ),
-    false
-  );
-  assert.equal(
-    isProviderProtocolEndpointSupportedForProbe(
-      403,
-      "Forbidden",
-      "openai_video_generations",
-      []
-    ),
-    false
-  );
-});
-
-test("provider probe exposes image and video capabilities when their endpoints return HTTP 401", async (t) => {
-  const previousFetch = globalThis.fetch;
-  const paths = [];
-
-  globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
-    paths.push(url.pathname);
-    return new Response(JSON.stringify({ error: { message: "Unauthorized" } }), {
-      headers: { "content-type": "application/json" },
-      status: 401
-    });
-  };
-  t.after(() => {
-    globalThis.fetch = previousFetch;
-  });
-
-  const probe = await probeGatewayProvider({
-    baseUrl: "http://127.0.0.1:49124/v1",
-    forceRefresh: true,
-    mode: "protocols",
-    protocols: ["openai_image_generations", "openai_video_generations"]
-  });
-
-  assert.deepEqual(paths, ["/v1/images/generations", "/v1/videos/generations"]);
-  assert.deepEqual(
-    probe.protocols.map(({ protocol, status, supported }) => ({ protocol, status, supported })),
-    [
-      { protocol: "openai_image_generations", status: 401, supported: true },
-      { protocol: "openai_video_generations", status: 401, supported: true }
-    ]
-  );
-  assert.deepEqual(
-    probe.capabilities?.map(({ type }) => type),
-    ["openai_image_generations", "openai_video_generations"]
   );
 });
 
@@ -272,6 +218,7 @@ test("candidate protocol probe carries the entered API key and Authorization fal
     }],
     forceRefresh: true,
     mode: "protocols",
+    models: ["selected-model"],
     protocols: ["openai_chat_completions", "anthropic_messages", "gemini_generate_content"]
   });
 
@@ -343,7 +290,7 @@ test("connectivity probe applies provider plugin auth for local agent imports", 
     assert.equal(headers.get("authorization"), "Bearer plugin-token");
     assert.equal(headers.get("x-local-agent"), "opencode");
 
-    return new Response(JSON.stringify({ id: "ok" }), {
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
       headers: { "content-type": "application/json" },
       status: 200
     });
@@ -400,7 +347,7 @@ test("connectivity probe applies provider plugin request transforms", async (t) 
     assert.equal(body.model, "probe-model");
     assert.equal(body.max_output_tokens, undefined);
 
-    return new Response(JSON.stringify({ id: "ok" }), {
+    return new Response(JSON.stringify({ id: "ok", object: "response", output: [] }), {
       headers: { "content-type": "application/json" },
       status: 200
     });
@@ -475,7 +422,7 @@ test("connectivity probe refreshes Codex OAuth plugin auth", async (t) => {
       const ok =
         headers.get("authorization") === `Bearer ${accessToken}` &&
         headers.get("chatgpt-account-id") === "acct-refreshed";
-      return new Response(JSON.stringify(ok ? { id: "ok" } : { error: { message: "Unauthorized" } }), {
+      return new Response(JSON.stringify(ok ? { id: "ok", object: "response", output: [] } : { error: { message: "Unauthorized" } }), {
         headers: { "content-type": "application/json" },
         status: ok ? 200 : 401
       });
@@ -545,7 +492,7 @@ test("connectivity probe applies Codex request defaults for OAuth plugins", asyn
         headers.get("authorization") === `Bearer ${accessToken}` &&
         headers.get("chatgpt-account-id") === "acct-codex-defaults" &&
         requestBody?.max_output_tokens === undefined;
-      return new Response(JSON.stringify(ok ? { id: "ok" } : { error: { message: "Bad request" } }), {
+      return new Response(JSON.stringify(ok ? { id: "ok", object: "response", output: [] } : { error: { message: "Bad request" } }), {
         headers: { "content-type": "application/json" },
         status: ok ? 200 : 400
       });
@@ -629,7 +576,7 @@ test("connectivity probe prefers live Codex auth over saved OAuth plugin tokens"
       const ok =
         headers.get("authorization") === `Bearer ${liveToken}` &&
         headers.get("chatgpt-account-id") === "acct-live-file";
-      return new Response(JSON.stringify(ok ? { id: "ok" } : { error: { message: "Unauthorized" } }), {
+      return new Response(JSON.stringify(ok ? { id: "ok", object: "response", output: [] } : { error: { message: "Unauthorized" } }), {
         headers: { "content-type": "application/json" },
         status: ok ? 200 : 401
       });
@@ -706,7 +653,7 @@ test("connectivity probe shares concurrent Codex OAuth refreshes", async (t) => 
       const ok =
         headers.get("authorization") === `Bearer ${accessToken}` &&
         headers.get("chatgpt-account-id") === "acct-shared-refresh";
-      return new Response(JSON.stringify(ok ? { id: "ok" } : { error: { message: "Unauthorized" } }), {
+      return new Response(JSON.stringify(ok ? { id: "ok", object: "response", output: [] } : { error: { message: "Unauthorized" } }), {
         headers: { "content-type": "application/json" },
         status: ok ? 200 : 401
       });
@@ -791,7 +738,7 @@ test("connectivity probe recovers Codex OAuth auth when saved plugin is missing"
       const ok =
         headers.get("authorization") === `Bearer ${accessToken}` &&
         headers.get("chatgpt-account-id") === "acct-live-probe";
-      return new Response(JSON.stringify(ok ? { id: "ok" } : { error: { message: "Unauthorized" } }), {
+      return new Response(JSON.stringify(ok ? { id: "ok", object: "response", output: [] } : { error: { message: "Unauthorized" } }), {
         headers: { "content-type": "application/json" },
         status: ok ? 200 : 401
       });
@@ -1056,7 +1003,7 @@ test("#1941 a model-only Codex token passes inference probing without connector 
     const url = String(input); urls.push(url);
     assert.ok(!url.includes("/oauth/"), "model inference must not force connector reauthorization");
     assert.equal(new Headers(init.headers).get("authorization"), `Bearer ${accessToken}`);
-    return new Response(JSON.stringify({ id: "model-only-ok" }), { status: 200 });
+    return new Response(JSON.stringify({ id: "model-only-ok", output: [] }), { status: 200 });
   };
   t.after(() => { globalThis.fetch = previousFetch; });
   const report = await checkGatewayProviderConnectivity({ apiKey: "ccr-local-agent-login", forceRefresh: true,

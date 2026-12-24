@@ -3,7 +3,7 @@ import {
   ChevronRight, cn, findProviderPreset, GatewayProviderProbeResult, GatewayStatus, Gauge, getNextOnboardingStep,
   isOnboardingProfileReady, isOnboardingProviderReady, Layers3, LucideIcon, mergeProviderModelLists, motion, motionEase,
   LoaderCircle, onboardingMascotSpriteUrl, OnboardingReadinessOptions, OnboardingStepId, onboardingStepOrder, type ProfileAgentOption, providerDraftHasReadyCredentialPool, ProviderConnectivityCheckReport, reducedMotionTransition, splitLines, useAppText, useEffect, useReducedMotion,
-  useState,
+  providerDetectionTargets, usesModelProtocolDetection, useState,
   UserRound, X
 } from "../shared/index";
 import { AddProviderForm, ProviderConnectivityCheckDialog, providerSetupStepIds, type ProviderSetupStepId } from "./providers";
@@ -69,7 +69,7 @@ export function OnboardingView({
   config: AppConfig;
   endpoint: string;
   gatewayStatus: GatewayStatus;
-  onCheckProvider: (models?: string[]) => Promise<ProviderConnectivityCheckReport>;
+  onCheckProvider: (models?: string[], recheckAll?: boolean) => Promise<ProviderConnectivityCheckReport>;
   onChangeProfile: (patch: Partial<AddProfileDraft>) => void;
   onChangeProvider: (patch: Partial<AddProviderDraft>, resetProbe?: boolean) => void;
   onComplete: () => void | Promise<void>;
@@ -108,6 +108,9 @@ export function OnboardingView({
   );
   const providerCheckModels = mergeProviderModelLists(providerDraft.selectedModels, splitLines(providerDraft.modelsText));
   const providerModelsReady = providerCheckModels.length > 0;
+  const automatic = usesModelProtocolDetection(providerDraft);
+  const detectNext = activeStep === "provider" && providerSetupStep === "models" && automatic &&
+    providerDetectionTargets(providerCheckModels, providerConnectivityProbe).added.length > 0;
   const providerSetupIndex = Math.max(0, providerSetupStepIds.indexOf(providerSetupStep));
   const previousProviderSetupStep = activeStep === "provider" ? providerSetupStepIds[providerSetupIndex - 1] : undefined;
   const nextProviderSetupStep = activeStep === "provider" ? providerSetupStepIds[providerSetupIndex + 1] : undefined;
@@ -185,6 +188,7 @@ export function OnboardingView({
       if (nextProviderSetupStep) {
         if (isProviderSetupStepReady(providerSetupStep)) {
           setProviderSetupStep(nextProviderSetupStep);
+          if (detectNext) void onCheckProvider(providerCheckModels);
         }
         return;
       }
@@ -225,7 +229,7 @@ export function OnboardingView({
             style={{ transformPerspective: 900 }}
             transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.28, ease: motionEase }}
           >
-            <OnboardingProgress activeStep={activeStep} providerSetupStep={providerSetupStep} />
+            <OnboardingProgress activeStep={activeStep} automatic={automatic} providerSetupStep={providerSetupStep} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
               <div className="flex h-8 shrink-0 items-center">
                 {previousStep || previousProviderSetupStep ? (
@@ -262,7 +266,7 @@ export function OnboardingView({
                       error={providerError}
                       activeStep={providerSetupStep}
                       mode={providerReady ? "edit" : "add"}
-                      onCheck={async () => setProviderCheckOpen(true)}
+                      onCheck={async recheckAll => automatic ? onCheckProvider(providerCheckModels, recheckAll) : setProviderCheckOpen(true)}
                       onChange={onChangeProvider}
                       onIconDetectingChange={setProviderIconDetecting}
                       onSelectStep={(step) => {
@@ -324,7 +328,7 @@ export function OnboardingView({
               <div className="mt-5 flex shrink-0 items-center justify-end gap-3 border-t border-border/60 pt-4 max-[640px]:items-stretch">
                 <Button disabled={nextDisabled} onClick={() => void goToNextStep()} type="button">
                   {providerSubmitLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : activeStep === "enter" ? <Check className="h-4 w-4" /> : null}
-                  {providerSubmitLoading ? t("Loading") : activeStep === "enter" ? t("Let's start") : t("Next step")}
+                  {providerSubmitLoading ? t("Loading") : activeStep === "enter" ? t("Let's start") : detectNext ? t("Detect protocols") : t("Next step")}
                   {!providerSubmitLoading && activeStep !== "enter" ? <ChevronRight className="h-4 w-4" /> : null}
                 </Button>
               </div>
@@ -356,9 +360,11 @@ const onboardingProgressItems: Array<{ key: ProviderSetupStepId | "profile" | "e
 
 function OnboardingProgress({
   activeStep,
+  automatic,
   providerSetupStep
 }: {
   activeStep: OnboardingStepId;
+  automatic: boolean;
   providerSetupStep: ProviderSetupStepId;
 }) {
   const t = useAppText();
@@ -378,7 +384,7 @@ function OnboardingProgress({
                 index === activeIndex ? "text-foreground" : "text-muted-foreground"
               )}
             >
-              {t(item.label)}
+              {t(automatic && item.key === "verify" ? "Detect protocols" : item.label)}
             </span>
             {index < stepCount - 1 ? <ChevronRight className="mx-2.5 h-4 w-4 shrink-0 text-muted-foreground/70 max-[560px]:mx-1.5" /> : null}
           </div>

@@ -4,6 +4,10 @@ import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 
 type ModelPricingSource = "litellm" | "models.dev" | "openrouter";
 type UsagePricingSource = ModelPricingSource | "custom";
+const billingDimensions = ["input", "output", "cacheRead", "cacheWrite"] as const;
+type BillingTier = { upToTokens?: number; perMillionUsd: number };
+type BillingTiers = Partial<Record<typeof billingDimensions[number], BillingTier[]>>;
+type UsagePricing = ProviderModelPricing & { tiers?: BillingTiers };
 
 export type UsageCostInput = {
   cacheReadTokens?: number;
@@ -13,7 +17,7 @@ export type UsageCostInput = {
   inputTokens?: number;
   model?: string;
   outputTokens?: number;
-  pricing?: ProviderModelPricing;
+  pricing?: UsagePricing;
   provider?: string;
 };
 
@@ -106,11 +110,32 @@ export function estimateUsageCostUsdFromLoadedCatalog(
   return estimateUsageCostFromIndex(input, catalog.index, model);
 }
 
+export function normalizeBillingTiers(value: unknown): BillingTiers | undefined {
+  if (!isRecord(value)) return undefined;
+  const result: BillingTiers = {};
+  for (const key of billingDimensions) {
+    const rows = value[key];
+    if (!Array.isArray(rows)) continue;
+    const tiers: BillingTier[] = [];
+    for (const row of rows) {
+      if (!isRecord(row)) continue;
+      const rate = readNumber(row.perMillionUsd);
+      const limit = readNumber(row.upToTokens);
+      if (rate === undefined || (row.upToTokens !== undefined && (!limit || limit < 1))) continue;
+      tiers.push({ perMillionUsd: rate, upToTokens: limit === undefined ? undefined : Math.trunc(limit) });
+    }
+    if (tiers.length) result[key] = tiers.sort((a, b) => (a.upToTokens ?? Infinity) - (b.upToTokens ?? Infinity));
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+
 export function providerModelPricingForUsage(
   config: Pick<AppConfig, "Providers"> | undefined,
   providerName: string | undefined,
-  modelName: string | undefined
-): ProviderModelPricing | undefined {
+  modelName: string | undefined,
+  protocol?: string,
+  globalBilling?: unknown
+): UsagePricing | undefined {
   const normalizedProvider = providerName?.trim().toLowerCase();
   let normalizedModel = modelName?.trim().toLowerCase();
   if (!config || !normalizedProvider || !normalizedModel) {
@@ -127,7 +152,31 @@ export function providerModelPricingForUsage(
   }
   const metadata = Object.entries(provider.modelMetadata ?? {})
     .find(([candidate]) => candidate.trim().toLowerCase() === normalizedModel)?.[1];
-  return metadata?.pricing;
+  if (metadata?.pricing) return metadata.pricing;
+  const billing = isRecord(provider.billing) ? provider.billing : {};
+  if (billing.enabled === false) return undefined;
+  const family = (protocol || provider.type || "").split("_")[0];
+  const globalRates = isRecord(globalBilling) && isRecord(globalBilling.rates) ? globalBilling.rates[family] : undefined;
+  const prefix = family.toUpperCase();
+  const env = ["OPENAI", "ANTHROPIC", "GEMINI"].includes(prefix) ? {
+    inputPerMillionUsd: process.env[prefix + "_INPUT_PRICE_PER_1M"],
+    outputPerMillionUsd: process.env[prefix + "_OUTPUT_PRICE_PER_1M"],
+    cacheReadPerMillionUsd: process.env[prefix + "_CACHE_READ_PRICE_PER_1M"],
+    cacheWritePerMillionUsd: process.env[prefix + "_CACHE_WRITE_PRICE_PER_1M"]
+  } : undefined;
+  const byModel = isRecord(billing.byModel) ? billing.byModel : {};
+  const named = (values: Record<string, unknown>) =>
+    Object.entries(values).find(([key]) => key.toLowerCase() === normalizedModel)?.[1];
+  const rates = [named(byModel), named(billing), billing.default, billing, globalRates, env].find(value => isRecord(value) &&
+    (billingDimensions.some(name => readNumber(value[name + "PerMillionUsd"]) !== undefined) || normalizeBillingTiers(value.tiers)));
+  if (!isRecord(rates)) return undefined;
+  return {
+    inputUsdPerMillionTokens: readNumber(rates.inputPerMillionUsd) ?? 0,
+    outputUsdPerMillionTokens: readNumber(rates.outputPerMillionUsd) ?? 0,
+    cacheReadUsdPerMillionTokens: readNumber(rates.cacheReadPerMillionUsd) ?? 0,
+    cacheWriteUsdPerMillionTokens: readNumber(rates.cacheWritePerMillionUsd) ?? 0,
+    tiers: normalizeBillingTiers(rates.tiers)
+  };
 }
 
 function unwrapRoutedModelName(model: string): string {
@@ -183,6 +232,19 @@ function estimateUsageCostFromIndex(
   return estimateUsageCostFromPrice(input, price);
 }
 
+function tieredCharge(tokens: number, basePerToken: number, tiers?: BillingTier[]): number {
+  let cost = 0;
+  let charged = 0;
+  for (const tier of tiers ?? []) {
+    const upper = Math.min(tier.upToTokens ?? tokens, tokens);
+    if (upper <= charged) continue;
+    cost += (upper - charged) * tier.perMillionUsd / 1_000_000;
+    charged = upper;
+    if (charged === tokens) break;
+  }
+  return cost + (tokens - charged) * basePerToken;
+}
+
 function estimateUsageCostFromPrice(input: UsageCostInput, price: ModelPrice): UsageCostEstimate | undefined {
   const inputTokens = normalizeCount(input.inputTokens);
   const outputTokens = normalizeCount(input.outputTokens);
@@ -194,15 +256,16 @@ function estimateUsageCostFromPrice(input: UsageCostInput, price: ModelPrice): U
   const unclassifiedCacheWriteTokens = Math.max(0, cacheWriteTokens - classifiedCacheWriteTokens);
   const cacheWrite5mUsdPerToken = price.cacheWrite5mUsdPerToken ?? price.cacheWriteUsdPerToken ?? price.inputUsdPerToken;
   const cacheWrite1hUsdPerToken = price.cacheWrite1hUsdPerToken ?? cacheWrite5mUsdPerToken;
-  const amountUsd =
-    inputTokens * price.inputUsdPerToken +
-    outputTokens * price.outputUsdPerToken +
-    cacheReadTokens * (price.cacheReadUsdPerToken ?? price.inputUsdPerToken) +
-    cacheWrite5mTokens * cacheWrite5mUsdPerToken +
-    cacheWrite1hTokens * cacheWrite1hUsdPerToken +
-    unclassifiedCacheWriteTokens * cacheWrite5mUsdPerToken;
+  const tiers = price.source === "custom" ? input.pricing?.tiers : undefined;
+  const writeCost = tiers?.cacheWrite
+    ? tieredCharge(cacheWriteTokens, cacheWrite5mUsdPerToken, tiers.cacheWrite)
+    : (cacheWrite5mTokens + unclassifiedCacheWriteTokens) * cacheWrite5mUsdPerToken + cacheWrite1hTokens * cacheWrite1hUsdPerToken;
+  const amountUsd = tieredCharge(inputTokens, price.inputUsdPerToken, tiers?.input) +
+    tieredCharge(outputTokens, price.outputUsdPerToken, tiers?.output) +
+    tieredCharge(cacheReadTokens, price.cacheReadUsdPerToken ?? price.inputUsdPerToken, tiers?.cacheRead) +
+    writeCost;
 
-  if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+  if (!Number.isFinite(amountUsd) || amountUsd < 0 || (amountUsd === 0 && price.source !== "custom")) {
     return undefined;
   }
 
