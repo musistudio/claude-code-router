@@ -1,0 +1,76 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { profileLaunchSpawnCommand, type ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
+import type { ProfileOpenSurface } from "@ccr/core/contracts/app";
+
+export type ProfileCliOptions = {
+  agentArgs: string[];
+  command: "profile";
+  help: boolean;
+  profileRef: string;
+  surface?: ProfileOpenSurface;
+};
+
+export function parseProfileArgs(args: string[]): ProfileCliOptions {
+  const options: ProfileCliOptions = {
+    agentArgs: [],
+    command: "profile",
+    help: false,
+    profileRef: ""
+  };
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--") {
+      options.agentArgs.push(...args.slice(index + 1));
+      break;
+    }
+    if (arg === "--help" || arg === "-h") {
+      options.help = true;
+      continue;
+    }
+    if (arg === "--app") {
+      options.surface = "app";
+      continue;
+    }
+    if (arg === "--cli") {
+      options.surface = "cli";
+      continue;
+    }
+    if (options.profileRef && !options.surface && (arg === "cli" || arg === "app")) {
+      options.surface = arg;
+      continue;
+    }
+    if (!options.profileRef) {
+      options.profileRef = arg;
+      continue;
+    }
+    options.agentArgs.push(arg);
+  }
+  return options;
+}
+
+export async function runProfileChild(plan: ProfileLaunchPlan, env: NodeJS.ProcessEnv): Promise<number> {
+  if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
+    throw new Error(`Profile launcher was not found: ${plan.command}. Open CCR once or re-save the profile.`);
+  }
+  const childEnv = { ...env };
+  delete childEnv.ELECTRON_RUN_AS_NODE;
+  const launch = profileLaunchSpawnCommand(plan);
+  const child = spawn(launch.command, launch.args, {
+    env: childEnv,
+    stdio: "inherit",
+    windowsVerbatimArguments: !!launch.windowsVerbatimArguments
+  });
+  return waitForChild(child);
+}
+
+function waitForChild(child: ReturnType<typeof spawn>): Promise<number> {
+  return new Promise((resolve) => {
+    child.on("exit", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : 1)));
+    child.on("error", (error) => {
+      process.stderr.write(`${error.message}\n`);
+      resolve(1);
+    });
+  });
+}
