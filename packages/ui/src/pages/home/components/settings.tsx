@@ -2,18 +2,19 @@ import {
   Activity, AppConfig, AppCopy, AppInfo, AppLanguagePreference, Boxes, BotGatewayConfigDraft, botGatewayAuthSpecsForPlatform,
   botGatewayDefaultAuthType, botGatewayFieldsForAuth, botGatewayPickAuthFields, botGatewayPlatformLabel, botGatewayPlatformOptions,
   botGatewaySavedConfigFromDraft, BotGatewayQrLoginStartResult, BotGatewayQrLoginWaitResult, BotGatewayQrWindowOpenResult, BotGatewaySavedConfig, Button,
-  Checkbox, ChevronDown, CircleAlert, closestCenter, cn, compareProviderAccountSnapshots, CSS, Database, Dialog, DialogBody, DialogContent,
+  Checkbox, ChevronDown, cn, compareProviderAccountSnapshots, Database, DEFAULT_TRAY_WIDGETS, Dialog, DialogBody, DialogContent,
   DialogFooter, DialogHeader, DialogTitle, endpointFromHostPort, Field, formatAppError, formatProviderAccountMeterValue, formatSystemOption, Gauge,
   Globe,
-  createBotGatewayConfigDraft, createMcpServerDraft, createMcpServerDraftFromConfig, createMcpServerDraftFromUnknown, DndContext, DragEndEvent, GatewayMcpServerConfig, GatewayProviderConfig, Input, isBotGatewayConfigDraftSubmittable, KeyboardSensor, KeyRound, KeyValueRowsControl, languageDisplayName, Layers3, LoaderCircle,
-  mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions, mcpStdioMessageModeOptions, McpServerDraft, normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProviderModelSelector, normalizeProxyUpstreamConfig, normalizeToolHubConfig, numberValue, Palette, Pencil, Plus, ProfileConfig, profileAgentLabel,
-  PanelLeftOpen, Power, ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
-  PointerSensor, rectSortingStrategy, Settings, SettingsPageId, SortableContext, sortableKeyboardCoordinates, themeDisplayName,
-  translateOptions, TrayBalanceProgressConfig, TrayComponentVariants, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
-  appLogoUrl, trayMascotIconUrls, arrayMove, defaultTrayWidgetVariant, isTraySingletonWidgetType, normalizeTrayWidget, normalizeTrayWidgets, Switch, Textarea, Trash2, trayWidgetVariantOptions, useAppText, useEffect, useMemo, useRef, useSensor, useSensors, useSortable, useState, validateMcpServerDraft,
+  createBotGatewayConfigDraft, createMcpServerDraft, createMcpServerDraftFromConfig, createMcpServerDraftFromUnknown, GatewayMcpServerConfig, GatewayProviderConfig, Input, isBotGatewayConfigDraftSubmittable, KeyRound, KeyValueRowsControl, languageDisplayName, LoaderCircle,
+  mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions, mcpStdioMessageModeOptions, McpServerDraft, normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProviderModelSelector, normalizeProxyUpstreamConfig, normalizeToolHubConfig, Palette, Pencil, Plus, Power, ProfileConfig, profileAgentLabel,
+  ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
+  Settings, SettingsPageId, themeDisplayName,
+  translateOptions, TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType,
+  trayMascotIconUrls, defaultTrayWidgetVariant, normalizeTrayWidget, normalizeTrayWidgets, Switch, Textarea, Trash2, useAppText, useEffect, useMemo, useRef, useState, validateMcpServerDraft,
   providerAccountSnapshotKey, providerAccountSnapshotLabel, uniqueStrings, X
 } from "../shared/index";
 import { ModelSelector } from "./model-selector";
+import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 
 const settingsPageContentWidthClassName = "mx-auto w-full max-w-[900px]";
 
@@ -24,11 +25,13 @@ export function AppSettingsDialog({
   botConfigs,
   config,
   copy,
-  initialPage = "appearance",
+  initialPage = "general",
   languagePreference,
   launchAtLogin,
+  mcpServers,
   onChangeBotConfigs,
   onChangeLaunchAtLogin,
+  onChangeMcpServers,
   onChangeObservability,
   onChangeProxy,
   onChangeToolHub,
@@ -64,8 +67,10 @@ export function AppSettingsDialog({
   initialPage?: SettingsPageId;
   languagePreference: AppLanguagePreference;
   launchAtLogin: boolean;
+  mcpServers: GatewayMcpServerConfig[];
   onChangeBotConfigs: (configs: BotGatewaySavedConfig[]) => void;
   onChangeLaunchAtLogin: (checked: boolean) => void;
+  onChangeMcpServers: (servers: GatewayMcpServerConfig[]) => void;
   onChangeObservability: (patch: Partial<AppConfig["observability"]>) => void;
   onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
   onChangeToolHub: (patch: Partial<AppConfig["toolHub"]>) => void;
@@ -99,31 +104,24 @@ export function AppSettingsDialog({
       initialPage={initialPage}
       onClose={onClose}
       renderPage={(activePage) => {
-        if (activePage === "general") {
+        if (activePage === "general" || activePage === "appearance") {
           return (
             <GeneralSettingsPage
               appInfo={appInfo}
               config={config}
               copy={copy}
+              languagePreference={languagePreference}
               launchAtLogin={launchAtLogin}
               launchAtLoginSupported={appInfo.launchAtLoginSupported}
+              onChangeLanguage={onChangeLanguage}
               onChangeLaunchAtLogin={onChangeLaunchAtLogin}
               onChangeProxy={onChangeProxy}
-              proxy={proxy}
-              updateConfig={updateConfig}
-            />
-          );
-        }
-        if (activePage === "appearance") {
-          return (
-            <AppearanceSettingsPage
-              copy={copy}
-              languagePreference={languagePreference}
-              onChangeLanguage={onChangeLanguage}
               onChangeTheme={onChangeTheme}
+              proxy={proxy}
               systemLanguage={systemLanguage}
               systemTheme={systemTheme}
               themePreference={themePreference}
+              updateConfig={updateConfig}
             />
           );
         }
@@ -157,7 +155,9 @@ export function AppSettingsDialog({
           return (
             <ToolHubSettingsPage
               copy={copy}
+              mcpServers={mcpServers}
               onChange={onChangeToolHub}
+              onChangeMcpServers={onChangeMcpServers}
               providers={providers}
               toolHub={toolHub}
             />
@@ -196,17 +196,19 @@ function SettingsLayout({
   renderPage: (activePage: SettingsPageId) => ReactNode;
   traySupported: boolean;
 }) {
-  const [activePage, setActivePage] = useState<SettingsPageId>(initialPage);
-  const visiblePage = activePage === "tray" && !traySupported ? "appearance" : activePage;
+  const [activePage, setActivePage] = useState<SettingsPageId>(initialPage === "appearance" ? "general" : initialPage);
+  const visiblePage = (activePage === "tray" && !traySupported) || activePage === "appearance" ? "general" : activePage;
+  const sidebarRef = useRef<HTMLElement>(null);
+  const sidebarIndicator = useSlidingIndicator(sidebarRef, '[data-sliding-item="true"][aria-current="page"]', visiblePage);
 
   useEffect(() => {
-    setActivePage(initialPage);
+    setActivePage(initialPage === "appearance" ? "general" : initialPage);
   }, [initialPage]);
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px]">
-        <DialogHeader>
+        <DialogHeader divider>
           <div className="min-w-0">
             <DialogTitle>{copy.settings.title}</DialogTitle>
           </div>
@@ -221,7 +223,6 @@ function SettingsLayout({
               aria-label={copy.settings.title}
               onChange={(event) => setActivePage(event.target.value as SettingsPageId)}
               options={[
-                { label: copy.settings.appearance, value: "appearance" },
                 { label: copy.settings.general, value: "general" },
                 { label: copy.settings.observability, value: "observability" },
                 { label: copy.settings.toolHub, value: "toolhub" },
@@ -231,16 +232,21 @@ function SettingsLayout({
               value={visiblePage}
             />
           </div>
-          <aside className="flex w-[220px] shrink-0 flex-col border-r border-border/70 bg-muted/20 p-2 max-[640px]:hidden">
-            <SettingsPageButton
-              active={visiblePage === "appearance"}
-              icon={Palette}
-              label={copy.settings.appearance}
-              onClick={() => setActivePage("appearance")}
-            />
+          <aside
+            className="relative flex w-[216px] shrink-0 flex-col border-r border-border/80 bg-sidebar/75 p-2 max-[640px]:hidden"
+            data-sliding-ready={sidebarIndicator.ready ? "true" : undefined}
+            ref={sidebarRef}
+          >
+            {sidebarIndicator.ready && sidebarIndicator.indicatorStyle ? (
+              <span
+                aria-hidden="true"
+                className="ui-sliding-pill rounded-[7px] bg-accent"
+                data-animate={sidebarIndicator.animate ? "true" : undefined}
+                style={sidebarIndicator.indicatorStyle}
+              />
+            ) : null}
             <SettingsPageButton
               active={visiblePage === "general"}
-              className="mt-1"
               icon={Settings}
               label={copy.settings.general}
               onClick={() => setActivePage("general")}
@@ -278,7 +284,9 @@ function SettingsLayout({
           </aside>
 
           <section className="min-h-0 flex-1 overflow-auto p-5">
-            {renderPage(visiblePage)}
+            <div className="ui-view-enter" key={visiblePage}>
+              {renderPage(visiblePage)}
+            </div>
           </section>
         </DialogBody>
         {saveFeedback}
@@ -303,44 +311,61 @@ function SettingsPageButton({
   return (
     <Button
       className={cn(
-        "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[12px] font-medium transition-colors",
+        "group relative z-[1] flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-75 active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-ring/35",
         active
-          ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-secondary hover:text-foreground",
         className
       )}
       aria-current={active ? "page" : undefined}
+      data-sliding-item="true"
+      onPointerDown={(event) => {
+        if (event.button === 0) {
+          onClick();
+        }
+      }}
       onClick={onClick}
       type="button"
       unstyled
     >
-      <span className={cn(
-        "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
-        active ? "bg-primary/10 text-primary" : "text-muted-foreground"
-      )}>
-        <Icon className="h-3.5 w-3.5" />
-      </span>
+      <Icon className={cn("h-4 w-4 shrink-0", active ? "text-foreground" : "text-muted-foreground/85 group-hover:text-foreground")} strokeWidth={active ? 2 : 1.75} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </Button>
   );
 }
 
-function AppearanceSettingsPage({
+function GeneralSettingsPage({
+  appInfo,
+  config,
   copy,
   languagePreference,
+  launchAtLogin,
+  launchAtLoginSupported,
   onChangeLanguage,
+  onChangeLaunchAtLogin,
+  onChangeProxy,
   onChangeTheme,
+  proxy,
   systemLanguage,
   systemTheme,
-  themePreference
+  themePreference,
+  updateConfig
 }: {
+  appInfo: AppInfo;
+  config: AppConfig;
   copy: AppCopy;
   languagePreference: AppLanguagePreference;
+  launchAtLogin: boolean;
+  launchAtLoginSupported: boolean;
   onChangeLanguage: (value: string) => void;
+  onChangeLaunchAtLogin: (checked: boolean) => void;
+  onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
   onChangeTheme: (value: string) => void;
+  proxy: AppConfig["proxy"];
   systemLanguage: ResolvedLanguage;
   systemTheme: ResolvedTheme;
   themePreference: AppConfig["theme"];
+  updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
 }) {
   const themeOptions = [
     { label: formatSystemOption(copy.settings.themeSystem, themeDisplayName(systemTheme, copy)), value: "system" },
@@ -355,8 +380,8 @@ function AppearanceSettingsPage({
 
   return (
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
-      <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.appearance}</h3>
-      <div className="grid grid-cols-1 gap-4">
+      <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
+      <div className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background p-4 sm:grid-cols-2">
         <Field label={copy.settings.theme}>
           <SelectControl onChange={onChangeTheme} options={themeOptions} value={themePreference} />
         </Field>
@@ -364,34 +389,6 @@ function AppearanceSettingsPage({
           <SelectControl onChange={onChangeLanguage} options={languageOptions} value={languagePreference} />
         </Field>
       </div>
-    </div>
-  );
-}
-
-function GeneralSettingsPage({
-  appInfo,
-  config,
-  copy,
-  launchAtLogin,
-  launchAtLoginSupported,
-  onChangeLaunchAtLogin,
-  onChangeProxy,
-  proxy,
-  updateConfig
-}: {
-  appInfo: AppInfo;
-  config: AppConfig;
-  copy: AppCopy;
-  launchAtLogin: boolean;
-  launchAtLoginSupported: boolean;
-  onChangeLaunchAtLogin: (checked: boolean) => void;
-  onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
-  proxy: AppConfig["proxy"];
-  updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
-}) {
-  return (
-    <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
-      <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
       <ServerSettingsSection config={config} copy={copy} updateConfig={updateConfig} />
       {launchAtLoginSupported ? (
         <SettingsSwitchRow
@@ -418,40 +415,84 @@ function ServerSettingsSection({
   updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
 }) {
   const t = (value: string) => copy.text[value] ?? value;
+  const [hostDraft, setHostDraft] = useState(config.HOST);
+  const [portDraft, setPortDraft] = useState(String(config.PORT));
+
+  useEffect(() => {
+    setHostDraft(config.HOST);
+  }, [config.HOST]);
+
+  useEffect(() => {
+    setPortDraft(String(config.PORT));
+  }, [config.PORT]);
+
+  const trimmedHost = hostDraft.trim();
+  const parsedPort = Number(portDraft.trim());
+  const portValid = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535;
+  const hostValid = trimmedHost.length > 0;
+  const dirty = trimmedHost !== config.HOST.trim() || (portValid && parsedPort !== config.PORT) || portDraft.trim() !== String(config.PORT);
+  const canApply = dirty && hostValid && portValid;
+
+  function applyServerSettings() {
+    if (!canApply) {
+      return;
+    }
+    updateConfig((next) => ({
+      ...next,
+      HOST: trimmedHost,
+      PORT: parsedPort,
+      gateway: { ...next.gateway, host: trimmedHost, port: parsedPort },
+      routerEndpoint: endpointFromHostPort(trimmedHost, parsedPort)
+    }));
+  }
 
   return (
     <section className="grid grid-cols-1 gap-3">
-      <h4 className="text-[13px] font-semibold text-foreground">{t("Server")}</h4>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[13px] font-semibold text-foreground">{t("Server")}</h4>
+        {dirty ? (
+          <Button disabled={!canApply} onClick={applyServerSettings} size="sm" type="button">
+            {t("Apply")}
+          </Button>
+        ) : null}
+      </div>
       <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
         <Field label={t("Host")}>
           <Input
-            value={config.HOST}
-            onChange={(event) => updateConfig((next) => {
-              const host = event.target.value;
-              return {
-                ...next,
-                HOST: host,
-                gateway: { ...next.gateway, host },
-                routerEndpoint: endpointFromHostPort(host, next.PORT)
-              };
-            })}
+            onChange={(event) => setHostDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyServerSettings();
+              }
+            }}
+            value={hostDraft}
           />
         </Field>
         <Field label={t("Port")}>
           <Input
+            max={65535}
+            min={1}
+            onChange={(event) => setPortDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyServerSettings();
+              }
+            }}
             type="number"
-            value={String(config.PORT)}
-            onChange={(event) => updateConfig((next) => {
-              const port = numberValue(event.target.value);
-              return {
-                ...next,
-                PORT: port,
-                gateway: { ...next.gateway, port },
-                routerEndpoint: endpointFromHostPort(next.HOST, port)
-              };
-            })}
+            value={portDraft}
           />
         </Field>
+        {!hostValid || !portValid ? (
+          <div className="text-[11px] text-destructive md:col-span-2">
+            {!hostValid ? t("Host is required.") : t("Port must be between 1 and 65535.")}
+          </div>
+        ) : dirty ? (
+          <div className="text-[11px] text-muted-foreground md:col-span-2">
+            {t("Click Apply to save host and port changes.")}
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -586,24 +627,38 @@ function ObservabilitySettingsPage({
 
 function ToolHubSettingsPage({
   copy,
+  mcpServers,
   onChange,
+  onChangeMcpServers,
   providers,
   toolHub
 }: {
   copy: AppCopy;
+  mcpServers: GatewayMcpServerConfig[];
   onChange: (patch: Partial<AppConfig["toolHub"]>) => void;
+  onChangeMcpServers: (servers: GatewayMcpServerConfig[]) => void;
   providers: GatewayProviderConfig[];
   toolHub: AppConfig["toolHub"];
 }) {
   const t = useAppText();
   const selectedProviderModel = useMemo(() => selectedToolHubProviderModelValue(toolHub, providers), [providers, toolHub]);
-  const [mcpDialogDraft, setMcpDialogDraft] = useState<McpServerDraft>(() => createMcpServerDraft(toolHub.mcpServers));
+  const [mcpDialogDraft, setMcpDialogDraft] = useState<McpServerDraft>(() => createMcpServerDraft(mcpServers));
   const [mcpDialogError, setMcpDialogError] = useState("");
   const [mcpDialogIndex, setMcpDialogIndex] = useState<number | undefined>();
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
   const [mcpJsonDialogOpen, setMcpJsonDialogOpen] = useState(false);
   const [mcpJsonError, setMcpJsonError] = useState("");
   const [mcpJsonText, setMcpJsonText] = useState("");
+  const [maxToolsDraft, setMaxToolsDraft] = useState(String(toolHub.maxTools));
+  const [timeoutDraft, setTimeoutDraft] = useState(String(toolHub.requestTimeoutMs));
+
+  useEffect(() => {
+    setMaxToolsDraft(String(toolHub.maxTools));
+  }, [toolHub.maxTools]);
+
+  useEffect(() => {
+    setTimeoutDraft(String(toolHub.requestTimeoutMs));
+  }, [toolHub.requestTimeoutMs]);
 
   const selectProviderModel = (value: string) => {
     if (!value) {
@@ -630,19 +685,30 @@ function ToolHubSettingsPage({
     });
   };
 
-  const patchNumber = (key: "maxTools" | "requestTimeoutMs", raw: string) => {
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) {
+  const commitNumber = (key: "maxTools" | "requestTimeoutMs", raw: string) => {
+    const parsed = Number(raw.trim());
+    if (!raw.trim() || !Number.isFinite(parsed)) {
+      if (key === "maxTools") {
+        setMaxToolsDraft(String(toolHub.maxTools));
+      } else {
+        setTimeoutDraft(String(toolHub.requestTimeoutMs));
+      }
       return;
     }
-    onChange(normalizeToolHubConfig({
+    const normalized = normalizeToolHubConfig({
       ...toolHub,
       [key]: parsed
-    }));
+    });
+    if (key === "maxTools") {
+      setMaxToolsDraft(String(normalized.maxTools));
+    } else {
+      setTimeoutDraft(String(normalized.requestTimeoutMs));
+    }
+    onChange(normalized);
   };
 
   const openAddMcpDialog = () => {
-    setMcpDialogDraft(createMcpServerDraft(toolHub.mcpServers));
+    setMcpDialogDraft(createMcpServerDraft(mcpServers));
     setMcpDialogError("");
     setMcpDialogIndex(undefined);
     setMcpDialogOpen(true);
@@ -655,7 +721,7 @@ function ToolHubSettingsPage({
   };
 
   const openEditMcpDialog = (index: number) => {
-    const server = toolHub.mcpServers[index];
+    const server = mcpServers[index];
     if (!server) {
       return;
     }
@@ -672,35 +738,33 @@ function ToolHubSettingsPage({
       return;
     }
     const normalizedName = mcpDialogDraft.name.trim().toLowerCase();
-    if (toolHub.mcpServers.some((server, index) => index !== mcpDialogIndex && server.name.trim().toLowerCase() === normalizedName)) {
+    if (mcpServers.some((server, index) => index !== mcpDialogIndex && server.name.trim().toLowerCase() === normalizedName)) {
       setMcpDialogError("MCP server name already exists.");
       return;
     }
-    const nextServers = [...toolHub.mcpServers];
+    const nextServers = [...mcpServers];
     const server = mcpServerConfigFromDraft(mcpDialogDraft, nextServers, mcpDialogIndex);
     if (mcpDialogIndex === undefined) {
       nextServers.push(server);
     } else {
       nextServers[mcpDialogIndex] = server;
     }
-    onChange({ mcpServers: nextServers });
+    onChangeMcpServers(nextServers);
     setMcpDialogOpen(false);
     setMcpDialogError("");
   };
 
   const removeMcpServer = (index: number) => {
-    onChange({
-      mcpServers: toolHub.mcpServers.filter((_, itemIndex) => itemIndex !== index)
-    });
+    onChangeMcpServers(mcpServers.filter((_, itemIndex) => itemIndex !== index));
   };
 
   const importMcpJson = () => {
-    const result = parseToolHubMcpServersJson(mcpJsonText, toolHub.mcpServers);
+    const result = parseToolHubMcpServersJson(mcpJsonText, mcpServers);
     if ("error" in result) {
       setMcpJsonError(result.error);
       return;
     }
-    onChange({ mcpServers: [...toolHub.mcpServers, ...result.servers] });
+    onChangeMcpServers([...mcpServers, ...result.servers]);
     setMcpJsonDialogOpen(false);
     setMcpJsonError("");
     setMcpJsonText("");
@@ -743,81 +807,94 @@ function ToolHubSettingsPage({
               <Input
                 min={1}
                 max={20}
-                onChange={(event) => patchNumber("maxTools", event.target.value)}
+                onBlur={() => commitNumber("maxTools", maxToolsDraft)}
+                onChange={(event) => setMaxToolsDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    commitNumber("maxTools", maxToolsDraft);
+                  }
+                }}
                 type="number"
-                value={String(toolHub.maxTools)}
+                value={maxToolsDraft}
               />
             </Field>
             <Field label={copy.settings.toolHubTimeout}>
               <Input
                 min={8000}
                 max={300000}
-                onChange={(event) => patchNumber("requestTimeoutMs", event.target.value)}
+                onBlur={() => commitNumber("requestTimeoutMs", timeoutDraft)}
+                onChange={(event) => setTimeoutDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    commitNumber("requestTimeoutMs", timeoutDraft);
+                  }
+                }}
                 step={1000}
                 type="number"
-                value={String(toolHub.requestTimeoutMs)}
+                value={timeoutDraft}
               />
             </Field>
           </div>
-          <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-[12px] font-semibold text-foreground">{t("MCP servers")}</div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Button onClick={openImportMcpJsonDialog} size="sm" type="button" variant="outline">
-                  {t("Import JSON")}
-                </Button>
-                <Button onClick={openAddMcpDialog} size="sm" type="button" variant="outline">
-                  <Plus className="h-4 w-4" />
-                  {t("Add MCP server")}
-                </Button>
-              </div>
-            </div>
-            {toolHub.mcpServers.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border/70 px-3 py-3 text-[12px] text-muted-foreground">
-                {t("No MCP servers configured")}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-2">
-                {toolHub.mcpServers.map((server, index) => (
-                  <div key={`${server.name}-${index}`} className="flex min-w-0 items-center gap-2 rounded-md border border-border/70 bg-background/60 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] font-semibold text-foreground" title={server.name}>{server.name}</div>
-                      <div className="truncate text-[11px] text-muted-foreground" title={mcpServerEndpointSummary(server)}>
-                        {server.transport} · {mcpServerEndpointSummary(server)}
-                      </div>
-                    </div>
-                    <Button aria-label={t("Edit MCP server")} onClick={() => openEditMcpDialog(index)} size="iconSm" title={t("Edit MCP server")} type="button" variant="ghost">
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button aria-label={t("Remove MCP server")} onClick={() => removeMcpServer(index)} size="iconSm" title={t("Remove MCP server")} type="button" variant="ghost">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <ToolHubMcpServerDialog
-            draft={mcpDialogDraft}
-            error={mcpDialogError}
-            mode={mcpDialogIndex === undefined ? "add" : "edit"}
-            onChange={(patch) => setMcpDialogDraft((current) => ({ ...current, ...patch }))}
-            onClose={() => setMcpDialogOpen(false)}
-            onSubmit={submitMcpDialog}
-            open={mcpDialogOpen}
-          />
-          <ToolHubMcpJsonDialog
-            error={mcpJsonError}
-            onChange={setMcpJsonText}
-            onClose={() => setMcpJsonDialogOpen(false)}
-            onSubmit={importMcpJson}
-            open={mcpJsonDialogOpen}
-            value={mcpJsonText}
-          />
         </>
       ) : null}
+      <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-semibold text-foreground">{t("Global MCP servers")}</div>
+            <div className="mt-0.5 text-[11px] text-muted-foreground">{t("Shared across ToolHub and Fusion virtual models.")}</div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button onClick={openImportMcpJsonDialog} size="sm" type="button" variant="outline">
+              {t("Import JSON")}
+            </Button>
+            <Button onClick={openAddMcpDialog} size="sm" type="button" variant="outline">
+              <Plus className="h-4 w-4" />
+              {t("Add MCP server")}
+            </Button>
+          </div>
+        </div>
+        {mcpServers.length === 0 ? (
+          <div className="rounded-md border border-dashed border-border/70 px-3 py-3 text-[12px] text-muted-foreground">
+            {t("No MCP servers configured")}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2">
+            {mcpServers.map((server, index) => (
+              <div key={`${server.name}-${index}`} className="flex min-w-0 items-center gap-2 rounded-md border border-border/70 bg-background/60 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-semibold text-foreground" title={server.name}>{server.name}</div>
+                  <div className="truncate text-[11px] text-muted-foreground" title={mcpServerEndpointSummary(server)}>
+                    {server.transport} · {mcpServerEndpointSummary(server)}
+                  </div>
+                </div>
+                <Button aria-label={t("Edit MCP server")} onClick={() => openEditMcpDialog(index)} size="iconSm" title={t("Edit MCP server")} type="button" variant="ghost">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button aria-label={t("Remove MCP server")} onClick={() => removeMcpServer(index)} size="iconSm" title={t("Remove MCP server")} type="button" variant="ghost">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <ToolHubMcpServerDialog
+        draft={mcpDialogDraft}
+        error={mcpDialogError}
+        mode={mcpDialogIndex === undefined ? "add" : "edit"}
+        onChange={(patch) => setMcpDialogDraft((current) => ({ ...current, ...patch }))}
+        onClose={() => setMcpDialogOpen(false)}
+        onSubmit={submitMcpDialog}
+        open={mcpDialogOpen}
+      />
+      <ToolHubMcpJsonDialog
+        error={mcpJsonError}
+        onChange={setMcpJsonText}
+        onClose={() => setMcpJsonDialogOpen(false)}
+        onSubmit={importMcpJson}
+        open={mcpJsonDialogOpen}
+        value={mcpJsonText}
+      />
     </div>
   );
 }
@@ -844,7 +921,7 @@ function ToolHubMcpServerDialog({
   const stdioMessageModeOptions = translateOptions(mcpStdioMessageModeOptions, t);
 
   return (
-    <Dialog className="z-[110]" onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
+    <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
       <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <div className="min-w-0">
@@ -963,7 +1040,7 @@ function ToolHubMcpJsonDialog({
   const t = useAppText();
 
   return (
-    <Dialog className="z-[110]" onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
+    <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
       <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <div className="min-w-0">
@@ -1376,7 +1453,7 @@ function DeleteBotDialog({
   const isBlocked = usedByProfiles.length > 0;
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Delete bot")}</DialogTitle>
@@ -1385,45 +1462,47 @@ function DeleteBotDialog({
             <X className="h-4 w-4" />
           </Button>
         </DialogHeader>
-        <DialogBody>
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-            <div className="flex items-start gap-2 text-[12px] font-medium text-destructive">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{isBlocked ? t("This bot is being used by the following agents and cannot be deleted.") : t("Delete this bot?")}</span>
+        <DialogBody className="space-y-3">
+          <p className={cn("text-[13px] leading-relaxed", isBlocked ? "text-destructive" : "text-foreground")}>
+            {isBlocked ? t("This bot is being used by the following agents and cannot be deleted.") : t("Delete this bot?")}
+          </p>
+          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
+              <span className="min-w-0 truncate font-medium text-foreground" title={config.name}>{config.name}</span>
             </div>
-            <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-              <div className="truncate" title={config.name}>
-                <span className="font-medium text-foreground">{t("Name")}:</span> {config.name}
-              </div>
-              <div className="truncate">
-                <span className="font-medium text-foreground">{t("Platform")}:</span> {t(botGatewayPlatformLabel(config.botGateway.platform))}
-              </div>
-              {isBlocked ? (
-                <div className="space-y-1 pt-1">
-                  {usedByProfiles.map((profile) => (
-                    <div className="truncate rounded border border-destructive/20 bg-background/70 px-2 py-1 text-foreground" key={profile.id} title={botUsageProfileLabel(profile, t)}>
-                      {botUsageProfileLabel(profile, t)}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div>{t("After deletion, this bot data cannot be recovered.")}</div>
-              )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Platform")}</span>
+              <span className="min-w-0 truncate text-foreground">{t(botGatewayPlatformLabel(config.botGateway.platform))}</span>
             </div>
+            {isBlocked ? (
+              <div className="space-y-1 pt-1.5">
+                {usedByProfiles.map((profile) => (
+                  <div className="truncate rounded-[7px] bg-background/80 px-2.5 py-1 text-[11px] font-medium text-foreground" key={profile.id} title={botUsageProfileLabel(profile, t)}>
+                    {botUsageProfileLabel(profile, t)}
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
+          {!isBlocked ? (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              {t("After deletion, this bot data cannot be recovered.")}
+            </p>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           {isBlocked ? (
-            <Button autoFocus onClick={onClose} type="button">
+            <Button onClick={onClose} type="button">
               {copy.settings.close}
             </Button>
           ) : (
             <>
-              <Button autoFocus onClick={onClose} type="button" variant="outline">
+              <Button onClick={onClose} type="button" variant="outline">
                 {t("Cancel")}
               </Button>
               <Button onClick={onConfirm} type="button" variant="destructive">
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
                 {t("Delete")}
               </Button>
             </>
@@ -1745,12 +1824,20 @@ function BotConfigDialog({
     };
   }, []);
 
+  function cancelAndClose() {
+    qrStartGenerationRef.current += 1;
+    void cancelQrSession();
+    setSaving(false);
+    setQrLogin(emptyBotQrLoginState());
+    onClose();
+  }
+
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+    <Dialog onOpenChange={(open) => !open && cancelAndClose()} open>
+      <DialogContent className="max-h-[85dvh] max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{mode === "add" ? t("Add bot") : t("Edit bot")}</DialogTitle>
-          <Button aria-label={copy.settings.close} disabled={busy} onClick={onClose} size="iconSm" title={copy.settings.close} type="button" variant="ghost">
+          <Button aria-label={copy.settings.close} onClick={cancelAndClose} size="iconSm" title={copy.settings.close} type="button" variant="ghost">
             <X className="h-4 w-4" />
           </Button>
         </DialogHeader>
@@ -1827,6 +1914,36 @@ function BotConfigDialog({
               <Switch checked={draft.botShellEnabled} onCheckedChange={(checked) => update({ botShellEnabled: checked })} />
             </div>
           </fieldset>
+          {qrLogin.status !== "idle" && qrLogin.status !== "failed" ? (
+            <div className="mt-3 flex flex-col gap-2 rounded-md border border-primary/25 bg-primary/5 px-3 py-2.5 text-[12px]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-medium text-foreground">
+                  {qrLogin.loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin text-primary" /> : null}
+                  <span>{t(botQrLoginStatusLabel(qrLogin.status))}</span>
+                </div>
+                {qrLogin.display.kind === "window" && qrLogin.start ? (
+                  <Button
+                    onClick={() => void openQrWindow(qrLogin.start!, qrLogin.display, false)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {t("Reopen QR window")}
+                  </Button>
+                ) : null}
+              </div>
+              {qrLogin.message ? (
+                <div className="text-[11px] leading-4 text-muted-foreground">{qrLogin.message}</div>
+              ) : null}
+              {qrLogin.display.kind === "image" && qrLogin.display.src ? (
+                <img
+                  alt={t("Weixin Login")}
+                  className="mx-auto mt-1 h-44 w-44 rounded-md border border-border bg-white p-1.5 object-contain"
+                  src={qrLogin.display.src}
+                />
+              ) : null}
+            </div>
+          ) : null}
           {error ? (
             <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
               {error}
@@ -1834,7 +1951,7 @@ function BotConfigDialog({
           ) : null}
         </DialogBody>
         <DialogFooter>
-          <Button disabled={busy} onClick={onClose} type="button" variant="outline">{t("Cancel")}</Button>
+          <Button onClick={cancelAndClose} type="button" variant="outline">{t("Cancel")}</Button>
           <Button disabled={busy} onClick={() => void save()} type="button">
             {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
             {t("Save")}
@@ -1905,6 +2022,74 @@ function authMethodLabel(platform: string, authType: string): string {
   return botGatewayAuthSpecsForPlatform(platform).find((option) => option.value === normalized)?.label ?? normalized;
 }
 
+
+type TrayLayoutPreset = {
+  description: string;
+  id: "minimal" | "balanced" | "full";
+  label: string;
+  types: TrayWidgetType[];
+};
+
+const TRAY_MODULE_ORDER: TrayWidgetType[] = [
+  "source-tabs",
+  "header",
+  "account",
+  "stats",
+  "token-flow",
+  "activity",
+  "token-mix",
+  "rings",
+  "model-share"
+];
+
+const TRAY_LAYOUT_PRESETS: TrayLayoutPreset[] = [
+  {
+    description: "Header and account balance only.",
+    id: "minimal",
+    label: "Minimal",
+    types: ["header", "account"]
+  },
+  {
+    description: "Header, account balance, key stats, and token trend.",
+    id: "balanced",
+    label: "Balanced",
+    types: ["header", "account", "stats", "token-flow"]
+  },
+  {
+    description: "Provider tabs, balance, stats, trend, and breakdowns.",
+    id: "full",
+    label: "Full",
+    types: ["source-tabs", "header", "account", "stats", "token-flow", "token-mix", "rings", "model-share"]
+  }
+];
+
+function trayWidgetsForTypes(
+  types: readonly TrayWidgetType[],
+  existingWidgets: readonly TrayWidgetConfig[]
+): TrayWidgetConfig[] {
+  const existingByType = new Map<TrayWidgetType, TrayWidgetConfig>();
+  for (const widget of existingWidgets) {
+    if (!existingByType.has(widget.type)) {
+      existingByType.set(widget.type, widget);
+    }
+  }
+  const ordered = TRAY_MODULE_ORDER.filter((type) => types.includes(type));
+  return normalizeTrayWidgets(
+    ordered.map((type) => {
+      const existing = existingByType.get(type);
+      if (existing) {
+        return existing;
+      }
+      const variant = defaultTrayWidgetVariant(type);
+      return normalizeTrayWidget({
+        id: type,
+        type,
+        ...(variant ? { variant } : {})
+      }) ?? { id: type, type };
+    })
+  );
+}
+
 function TraySettingsPage({
   copy,
   onChangeTrayBalanceProgress,
@@ -1930,14 +2115,16 @@ function TraySettingsPage({
   trayWidgets: TrayWidgetConfig[];
   tokenRateSupported: boolean;
 }) {
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [selectedTrayWidgetId, setSelectedTrayWidgetId] = useState<string>();
-  const [pendingScrollTrayWidgetId, setPendingScrollTrayWidgetId] = useState<string>();
   const [progressSelectionActive, setProgressSelectionActive] = useState(false);
   const [progressDraft, setProgressDraft] = useState<Partial<TrayBalanceProgressConfig>>(trayBalanceProgress ?? {});
   const widgets = useMemo(() => normalizeTrayWidgets(trayWidgets), [trayWidgets]);
-  const selectedWidget = widgets.find((widget) => widget.id === selectedTrayWidgetId) ?? widgets[0];
-  const selectedWidgetIndex = selectedWidget ? widgets.findIndex((widget) => widget.id === selectedWidget.id) : -1;
+  const enabledTypes = useMemo(() => new Set(widgets.map((widget) => widget.type)), [widgets]);
+  const accountWidget = useMemo(() => widgets.find((widget) => widget.type === "account"), [widgets]);
+  const selectedAccountProviderValues = accountWidget ? trayWidgetAccountProviderValues(accountWidget) : [];
+  const accountDataOptions = useMemo(
+    () => trayAccountDataOptions(providerAccountSnapshots, selectedAccountProviderValues),
+    [providerAccountSnapshots, selectedAccountProviderValues]
+  );
   const progressAccounts = useMemo(() => trayBalanceProgressAccounts(providerAccountSnapshots), [providerAccountSnapshots]);
   const progressProvider = progressDraft.provider ?? "";
   const progressMeters = useMemo(() => trayBalanceProgressMeters(progressAccounts, progressProvider), [progressAccounts, progressProvider]);
@@ -1955,37 +2142,13 @@ function TraySettingsPage({
     { label: copy.settings.trayIconCyan, value: "cyan" },
     { label: copy.settings.trayIconProgress, value: "progress" }
   ];
-  const paletteItems = trayWidgetPalette(copy);
   const trayT = (value: string) => copy.text[value] ?? value;
-  const selectedCategory = selectedWidget ? trayComponentCategoryForType(selectedWidget.type) : "provider-tabs";
-  const selectedCategoryOption = paletteItems.find((item) => item.value === selectedCategory) ?? paletteItems[0];
-  const selectedStyleOptions = selectedWidget ? trayWidgetVariantOptions(selectedWidget.type) : [];
-  const selectedAccountProviderValues = selectedWidget ? trayWidgetAccountProviderValues(selectedWidget) : [];
-  const accountDataOptions = useMemo(
-    () => trayAccountDataOptions(providerAccountSnapshots, selectedAccountProviderValues),
-    [providerAccountSnapshots, selectedAccountProviderValues]
-  );
-  const SelectedTrayCategoryIcon = selectedCategoryOption.icon;
-  const trayPreviewSensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 6
-      }
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates
-    })
-  );
 
   useEffect(() => {
     if (!progressSelectionActive) {
       setProgressDraft(trayBalanceProgress ?? {});
     }
   }, [progressSelectionActive, trayBalanceProgress?.meterId, trayBalanceProgress?.provider]);
-
-  function commitWidgets(nextWidgets: TrayWidgetConfig[]) {
-    onChangeTrayWidgets(normalizeTrayWidgets(nextWidgets));
-  }
 
   function changeTrayIcon(value: string) {
     if (value === "progress") {
@@ -2014,107 +2177,53 @@ function TraySettingsPage({
     onChangeTrayBalanceProgress(nextProgress);
   }
 
-  function addTrayWidget(template: TrayWidgetConfig) {
-    const existingSingleton = isTraySingletonWidgetType(template.type)
-      ? widgets.find((widget) => widget.type === template.type)
-      : undefined;
-    if (existingSingleton) {
-      setSelectedTrayWidgetId(existingSingleton.id);
-      return;
-    }
-    const id = uniqueTrayWidgetId(widgets, template.id);
-    const widget = normalizeTrayWidget({ ...template, id });
-    if (!widget) {
-      return;
-    }
-    commitWidgets([...widgets, widget]);
-    setSelectedTrayWidgetId(id);
-    setPendingScrollTrayWidgetId(id);
+  function applyPreset(preset: TrayLayoutPreset) {
+    onChangeTrayWidgets(trayWidgetsForTypes(preset.types, widgets));
   }
 
-  function toggleSingletonTrayWidget(template: TrayWidgetConfig, enabled: boolean) {
-    const existingWidget = widgets.find((widget) => widget.type === template.type);
+  function resetToDefault() {
+    onChangeTrayWidgets(DEFAULT_TRAY_WIDGETS.map((widget) => ({ ...widget })));
+  }
+
+  function toggleModule(type: TrayWidgetType, enabled: boolean) {
+    const nextTypes = new Set(enabledTypes);
     if (enabled) {
-      if (existingWidget) {
-        setSelectedTrayWidgetId(existingWidget.id);
-        return;
-      }
-      addTrayWidget(template);
-      return;
+      nextTypes.add(type);
+    } else {
+      nextTypes.delete(type);
     }
-    if (!existingWidget) {
-      return;
-    }
-    removeTrayWidget(existingWidget.id);
+    onChangeTrayWidgets(trayWidgetsForTypes([...nextTypes], widgets));
   }
 
-  function updateTrayWidget(id: string, patch: Partial<TrayWidgetConfig>) {
-    commitWidgets(widgets.map((widget) => widget.id === id ? normalizeTrayWidget({ ...widget, ...patch }) ?? widget : widget));
-  }
-
-  function changeTrayWidgetVariant(variant: TrayWidgetVariant) {
-    if (!selectedWidget) {
+  function changeAccountProviders(accountProviders: string[]) {
+    if (!accountWidget) {
       return;
     }
-    updateTrayWidget(selectedWidget.id, { variant });
+    onChangeTrayWidgets(
+      normalizeTrayWidgets(
+        widgets.map((widget) =>
+          widget.id === accountWidget.id
+            ? {
+                ...widget,
+                accountProvider: accountProviders.length === 1 ? accountProviders[0] : undefined,
+                accountProviders: accountProviders.length > 0 ? accountProviders : undefined
+              }
+            : widget
+        )
+      )
+    );
   }
 
-  function changeTrayWidgetAccountProviders(accountProviders: string[]) {
-    if (!selectedWidget || selectedWidget.type !== "account") {
-      return;
-    }
-    updateTrayWidget(selectedWidget.id, {
-      accountProvider: accountProviders.length === 1 ? accountProviders[0] : undefined,
-      accountProviders: accountProviders.length > 0 ? accountProviders : undefined
-    });
-  }
-
-  function removeSelectedTrayWidget() {
-    if (!selectedWidget || selectedWidgetIndex < 0) {
-      return;
-    }
-    removeTrayWidget(selectedWidget.id);
-  }
-
-  function removeTrayWidget(id: string) {
-    const widgetIndex = widgets.findIndex((widget) => widget.id === id);
-    if (widgetIndex < 0) {
-      return;
-    }
-    const nextWidgets = widgets.filter((widget) => widget.id !== id);
-    commitWidgets(nextWidgets);
-    setSelectedTrayWidgetId((currentId) => currentId === id
-      ? nextWidgets[Math.min(widgetIndex, nextWidgets.length - 1)]?.id
-      : currentId);
-  }
-
-  useEffect(() => {
-    if (!selectedWidget || selectedWidgetIndex < 0) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || (event.key !== "Delete" && event.key !== "Backspace")) {
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : undefined;
-      if (isEditableKeyboardTarget(target)) {
-        return;
-      }
-      if (target && target !== document.body && !pageRef.current?.contains(target)) {
-        return;
-      }
-      event.preventDefault();
-      removeTrayWidget(selectedWidget.id);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedWidget, selectedWidgetIndex, widgets]);
+  const activePresetId = TRAY_LAYOUT_PRESETS.find(
+    (preset) =>
+      preset.types.length === enabledTypes.size &&
+      preset.types.every((type) => enabledTypes.has(type))
+  )?.id;
 
   return (
-    <div className={cn(settingsPageContentWidthClassName, "grid min-h-[520px] grid-rows-[auto_auto_auto_auto] gap-4")} ref={pageRef}>
+    <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.tray}</h3>
+
       {tokenRateSupported ? (
         <SettingsSwitchRow
           checked={trayShowTokenRate}
@@ -2124,6 +2233,7 @@ function TraySettingsPage({
           onChange={onChangeTrayShowTokenRate}
         />
       ) : null}
+
       <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-background p-3">
         <Field className="min-w-[220px] flex-1" label={copy.settings.trayIcon}>
           <TrayIconSelect onChange={changeTrayIcon} options={trayIconOptions} progress={progressPreviewValue} value={effectiveTrayIconPreference} />
@@ -2163,270 +2273,82 @@ function TraySettingsPage({
           )
         ) : null}
       </div>
-      <div className="grid min-h-0 grid-cols-[220px_minmax(320px,1fr)_260px] gap-4 max-[1140px]:grid-cols-1">
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-background">
-          <div className="shrink-0 border-b border-border/70 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {copy.settings.trayComponents}
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto p-2">
-            <div className="grid grid-cols-1 gap-1.5">
-              {paletteItems.map((option) => {
-                const Icon = option.icon;
-                const enabledSingleton = !option.repeatable && widgets.some((widget) => widget.type === option.template.type);
 
-                return option.repeatable ? (
-                  <Button
-                    className={cn(
-                      "flex min-h-[46px] w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] font-medium transition-colors",
-                      "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                    key={option.value}
-                    onClick={() => addTrayWidget(option.template)}
-                    type="button"
-                    unstyled
-                  >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{option.label}</span>
-                      <span className="block truncate text-[10px] font-normal opacity-70">{option.description}</span>
-                    </span>
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
-                      +
-                    </span>
-                  </Button>
-                ) : (
-                  <div
-                    className={cn(
-                      "flex min-h-[46px] w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] font-medium transition-colors",
-                      enabledSingleton ? "bg-primary/5 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                    key={option.value}
-                  >
-                    <span className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
-                      enabledSingleton ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                    )}>
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
-                    <button
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => {
-                        const existingWidget = widgets.find((widget) => widget.type === option.template.type);
-                        if (existingWidget) {
-                          setSelectedTrayWidgetId(existingWidget.id);
-                          return;
-                        }
-                        toggleSingletonTrayWidget(option.template, true);
-                      }}
-                      type="button"
-                    >
-                      <span className="block truncate">{option.label}</span>
-                      <span className="block truncate text-[10px] font-normal opacity-70">{option.description}</span>
-                    </button>
-                    <Switch
-                      checked={enabledSingleton}
-                      onCheckedChange={(checked) => toggleSingletonTrayWidget(option.template, checked)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+      <div className="space-y-3 rounded-md border border-border bg-background p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[13px] font-semibold text-foreground">{copy.settings.trayWindowModules}</div>
+          <Button onClick={resetToDefault} size="sm" type="button" variant="outline">
+            <RefreshCw className="h-3.5 w-3.5" />
+            {trayT("Reset layout")}
+          </Button>
         </div>
 
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-muted/15">
-          <div className="shrink-0 border-b border-border/70 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {copy.settings.trayPreview}
-          </div>
-          <div className="flex min-h-0 flex-1 justify-center overflow-auto p-3">
-            <div className="w-full max-w-[420px]">
-              <TrayWindowPreview
-                copy={copy}
-                pendingScrollWidgetId={pendingScrollTrayWidgetId}
-                selectedWidgetId={selectedWidget?.id}
-                widgets={widgets}
-                onPendingScrollComplete={() => setPendingScrollTrayWidgetId(undefined)}
-                onSelectWidget={setSelectedTrayWidgetId}
-                onSortWidgets={commitWidgets}
-                sensors={trayPreviewSensors}
-              />
-            </div>
-          </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {TRAY_LAYOUT_PRESETS.map((preset) => {
+            const active = activePresetId === preset.id;
+            return (
+              <button
+                className={cn(
+                  "flex flex-col rounded-md border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/25",
+                  active
+                    ? "border-primary bg-primary/5 text-foreground"
+                    : "border-border bg-card/50 text-foreground hover:bg-muted/40"
+                )}
+                key={preset.id}
+                onClick={() => applyPreset(preset)}
+                type="button"
+              >
+                <div className="text-[12px] font-semibold">{trayT(preset.label)}</div>
+                <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{trayT(preset.description)}</div>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-background">
-          <div className="shrink-0 border-b border-border/70 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {copy.settings.trayComponentProperties}
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto p-3">
-            {selectedWidget ? (
-            <div className="space-y-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <SelectedTrayCategoryIcon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold text-foreground">{selectedCategoryOption.label}</div>
-                  <div className="truncate text-[11px] text-muted-foreground">{trayWidgetTypeLabel(selectedWidget.type, copy)}</div>
+        <div className="divide-y divide-border/60 rounded-md border border-border/80">
+          {TRAY_MODULE_ORDER.map((type) => {
+            const enabled = enabledTypes.has(type);
+            return (
+              <div className="px-3 py-2.5" key={type}>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-[12px] font-medium text-foreground">
+                    {trayWidgetTypeLabel(type, copy)}
+                  </span>
+                  <Switch
+                    checked={enabled}
+                    onCheckedChange={(checked) => toggleModule(type, checked)}
+                  />
                 </div>
+                {type === "account" && enabled && accountDataOptions.length > 1 ? (
+                  <div className="mt-2.5 border-t border-border/50 pt-2.5">
+                    <Field label={trayT("Account filter")}>
+                      <TrayAccountDataSelector
+                        options={accountDataOptions}
+                        value={selectedAccountProviderValues}
+                        onChange={changeAccountProviders}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
               </div>
-
-              {selectedStyleOptions.length > 0 ? (
-                <Field label={copy.settings.trayComponentStyle}>
-                  <SelectControl
-                    onChange={(value) => changeTrayWidgetVariant(value as TrayWidgetVariant)}
-                    options={selectedStyleOptions.map((option) => ({ ...option, label: trayT(option.label) }))}
-                    value={selectedWidget.variant ?? defaultTrayWidgetVariant(selectedWidget.type) ?? ""}
-                  />
-                </Field>
-              ) : null}
-
-              {selectedWidget.type === "account" ? (
-                <Field label={trayT("Accounts")}>
-                  <TrayAccountDataSelector
-                    options={accountDataOptions}
-                    value={selectedAccountProviderValues}
-                    onChange={changeTrayWidgetAccountProviders}
-                  />
-                </Field>
-              ) : null}
-
-              <Button className="w-full justify-center" onClick={removeSelectedTrayWidget} size="sm" type="button" variant="outline">
-                {trayT("Remove widget")}
-              </Button>
-            </div>
-            ) : (
-              <div className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-8 text-center text-[12px] text-muted-foreground">
-                {trayT("No widget selected")}
-              </div>
-            )}
-          </div>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
 
-type TrayComponentCategory = "account" | "activity" | "breakdown" | "header" | "metrics" | "provider-tabs" | "trend";
-
-type TrayWidgetPaletteItem = {
-  dataOptions: Array<{ label: string; value: TrayWidgetType }>;
-  description: string;
-  icon: typeof Layers3;
-  label: string;
-  repeatable: boolean;
-  template: TrayWidgetConfig;
-  value: TrayComponentCategory;
-};
-
-function trayWidgetPalette(copy: AppCopy): TrayWidgetPaletteItem[] {
-  const t = (value: string) => copy.text[value] ?? value;
-
-  return [
-    {
-      dataOptions: [{ label: copy.settings.trayModuleSourceTabs, value: "source-tabs" }],
-      description: copy.settings.trayModuleSourceTabs,
-      icon: Layers3,
-      label: t("Provider component"),
-      repeatable: false,
-      template: { id: "source-tabs", type: "source-tabs" },
-      value: "provider-tabs"
-    },
-    {
-      dataOptions: [{ label: copy.settings.trayModuleHeader, value: "header" }],
-      description: copy.settings.trayModuleHeader,
-      icon: PanelLeftOpen,
-      label: t("Header component"),
-      repeatable: false,
-      template: { id: "header", type: "header" },
-      value: "header"
-    },
-    {
-      dataOptions: [{ label: copy.settings.trayModuleAccount, value: "account" }],
-      description: copy.settings.trayModuleAccount,
-      icon: Database,
-      label: t("Account component"),
-      repeatable: true,
-      template: { id: "account", type: "account", variant: defaultTrayWidgetVariant("account") },
-      value: "account"
-    },
-    {
-      dataOptions: [{ label: copy.settings.trayModuleTokenFlow, value: "token-flow" }],
-      description: copy.settings.trayModuleTokenFlow,
-      icon: Activity,
-      label: t("Trend component"),
-      repeatable: true,
-      template: { id: "token-flow", type: "token-flow", variant: defaultTrayWidgetVariant("token-flow") },
-      value: "trend"
-    },
-    {
-      dataOptions: [{ label: copy.settings.trayModuleActivity, value: "activity" }],
-      description: copy.settings.trayModuleActivity,
-      icon: Activity,
-      label: t("Activity component"),
-      repeatable: true,
-      template: { id: "activity", type: "activity" },
-      value: "activity"
-    },
-    {
-      dataOptions: [{ label: copy.settings.trayModuleStats, value: "stats" }],
-      description: copy.settings.trayModuleStats,
-      icon: Gauge,
-      label: t("Metric component"),
-      repeatable: true,
-      template: { id: "stats", type: "stats", variant: defaultTrayWidgetVariant("stats") },
-      value: "metrics"
-    },
-    {
-      dataOptions: [
-        { label: copy.settings.trayModuleTokenMix, value: "token-mix" },
-        { label: copy.settings.trayModuleRings, value: "rings" },
-        { label: copy.settings.trayModuleModelShare, value: "model-share" }
-      ],
-      description: t("Token mix, rings, model share"),
-      icon: Boxes,
-      label: t("Breakdown component"),
-      repeatable: true,
-      template: { id: "token-mix", type: "token-mix", variant: defaultTrayWidgetVariant("token-mix") },
-      value: "breakdown"
-    }
-  ];
-}
-
-function trayComponentCategoryForType(type: TrayWidgetType): TrayComponentCategory {
-  if (type === "source-tabs") return "provider-tabs";
-  if (type === "header") return "header";
-  if (type === "account") return "account";
-  if (type === "activity") return "activity";
-  if (type === "token-flow") return "trend";
-  if (type === "stats") return "metrics";
-  return "breakdown";
-}
-
 function trayWidgetTypeLabel(type: TrayWidgetType, copy: AppCopy): string {
-  if (type === "account") return copy.settings.trayModuleAccount;
-  if (type === "activity") return copy.settings.trayModuleActivity;
-  if (type === "header") return copy.settings.trayModuleHeader;
-  if (type === "model-share") return copy.settings.trayModuleModelShare;
-  if (type === "rings") return copy.settings.trayModuleRings;
   if (type === "source-tabs") return copy.settings.trayModuleSourceTabs;
-  if (type === "stats") return copy.settings.trayModuleStats;
+  if (type === "header") return copy.settings.trayModuleHeader;
+  if (type === "account") return copy.settings.trayModuleAccount;
   if (type === "token-flow") return copy.settings.trayModuleTokenFlow;
-  return copy.settings.trayModuleTokenMix;
-}
-
-function uniqueTrayWidgetId(widgets: TrayWidgetConfig[], baseId: string): string {
-  const ids = new Set(widgets.map((widget) => widget.id));
-  if (!ids.has(baseId)) {
-    return baseId;
-  }
-  let index = 2;
-  while (ids.has(`${baseId}-${index}`)) {
-    index += 1;
-  }
-  return `${baseId}-${index}`;
+  if (type === "activity") return copy.settings.trayModuleActivity;
+  if (type === "stats") return copy.settings.trayModuleStats;
+  if (type === "token-mix") return copy.settings.trayModuleTokenMix;
+  if (type === "rings") return copy.settings.trayModuleRings;
+  return copy.settings.trayModuleModelShare;
 }
 
 function trayWidgetAccountProviderValues(widget: TrayWidgetConfig): string[] {
@@ -2622,766 +2544,8 @@ function TrayProgressPreview({ progress = 0 }: { progress?: number }) {
       <rect fill="rgba(148,163,184,.28)" height="5" rx="2.5" width="22" x="7" y="22" />
       <rect fill="rgb(248,250,252)" height="5" rx="2.5" width={Math.max(2, 22 * clamped)} x="7" y="22" />
       <rect fill="rgba(248,250,252,.78)" height="2.5" rx="1.25" width="12" x="7" y="9" />
-      <rect fill="rgba(45,212,191,.9)" height="2.5" rx="1.25" width="18" x="7" y="15" />
+      <rect fill="rgba(10,132,255,.92)" height="2.5" rx="1.25" width="18" x="7" y="15" />
     </svg>
-  );
-}
-
-function isEditableKeyboardTarget(target: Element | undefined): boolean {
-  return Boolean(target?.closest("input, textarea, select, [contenteditable='true'], [contenteditable='plaintext-only'], [role='textbox']"));
-}
-
-function TrayWindowPreview({
-  copy,
-  pendingScrollWidgetId,
-  selectedWidgetId,
-  widgets,
-  onPendingScrollComplete,
-  onSelectWidget,
-  onSortWidgets,
-  sensors
-}: {
-  copy: AppCopy;
-  pendingScrollWidgetId?: string;
-  selectedWidgetId?: string;
-  widgets: TrayWidgetConfig[];
-  onPendingScrollComplete?: () => void;
-  onSelectWidget?: (id: string) => void;
-  onSortWidgets?: (widgets: TrayWidgetConfig[]) => void;
-  sensors: ReturnType<typeof useSensors>;
-}) {
-  const previewRef = useRef<HTMLDivElement>(null);
-
-  function finishWidgetSort(event: DragEndEvent) {
-    const activeId = String(event.active.id);
-    const overId = event.over ? String(event.over.id) : "";
-    if (!overId || activeId === overId) {
-      return;
-    }
-    const activeIndex = widgets.findIndex((widget) => widget.id === activeId);
-    const overIndex = widgets.findIndex((widget) => widget.id === overId);
-    if (activeIndex < 0 || overIndex < 0 || activeIndex === overIndex) {
-      return;
-    }
-    onSortWidgets?.(arrayMove(widgets, activeIndex, overIndex));
-    onSelectWidget?.(activeId);
-  }
-
-  useEffect(() => {
-    if (!pendingScrollWidgetId || !widgets.some((widget) => widget.id === pendingScrollWidgetId)) {
-      return;
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      const element = findTrayWidgetElement(previewRef.current, pendingScrollWidgetId);
-      if (!element) {
-        return;
-      }
-      element.scrollIntoView({ block: "center", inline: "nearest" });
-      onPendingScrollComplete?.();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [onPendingScrollComplete, pendingScrollWidgetId, widgets]);
-
-  return (
-    <div className="h-[740px] min-w-0 overflow-y-auto overflow-x-hidden rounded-[14px] border border-slate-950/15 bg-slate-950 p-3 text-slate-50 shadow-[0_18px_42px_rgba(15,23,42,.28)]" ref={previewRef}>
-      <div className="mb-3 flex min-w-0 items-center justify-between gap-3 border-b border-white/10 pb-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <TrayWindowHeaderIcon />
-          <div className="min-w-0">
-            <div className="truncate text-[12px] font-semibold text-slate-50">88.4k {trayPreviewText(copy, "tokens", "tokens")}</div>
-            <div className="truncate text-[10px] font-medium text-slate-400">CCR</div>
-          </div>
-        </div>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[.04] text-slate-300" aria-hidden="true">
-          <Power className="h-3.5 w-3.5" />
-        </span>
-      </div>
-
-      <DndContext collisionDetection={closestCenter} sensors={sensors} onDragEnd={finishWidgetSort}>
-        <SortableContext items={widgets.map((widget) => widget.id)} strategy={rectSortingStrategy}>
-          <div className="space-y-2">
-            {widgets.map((widget) => (
-              <SortableTrayPreviewWidget
-                copy={copy}
-                key={widget.id}
-                selected={widget.id === selectedWidgetId}
-                widget={widget}
-                onSelect={onSelectWidget}
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
-      {widgets.length === 0 ? (
-        <div className="flex min-h-[260px] items-center justify-center rounded-[10px] border border-white/10 bg-white/[.03] px-4 text-center text-[12px] font-medium text-slate-400">
-          {copy.settings.trayPreviewEmpty}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function TrayWindowHeaderIcon() {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/15 bg-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.12)]"
-    >
-      <img alt="" className="h-[72%] w-[72%] object-contain" src={appLogoUrl} />
-    </span>
-  );
-}
-
-function findTrayWidgetElement(root: HTMLElement | null, id: string): HTMLElement | undefined {
-  if (!root) {
-    return undefined;
-  }
-  return Array.from(root.querySelectorAll<HTMLElement>("[data-tray-widget-id]"))
-    .find((element) => element.dataset.trayWidgetId === id);
-}
-
-function SortableTrayPreviewWidget({
-  copy,
-  selected,
-  widget,
-  onSelect
-}: {
-  copy: AppCopy;
-  selected: boolean;
-  widget: TrayWidgetConfig;
-  onSelect?: (id: string) => void;
-}) {
-  const {
-    attributes,
-    isDragging,
-    listeners,
-    setNodeRef,
-    transform,
-    transition
-  } = useSortable({
-    id: widget.id
-  });
-
-  return (
-    <div
-      className={cn(
-        "cursor-grab touch-none rounded-[10px]",
-        isDragging && "relative z-20 cursor-grabbing opacity-70"
-      )}
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition
-      }}
-      {...attributes}
-      {...listeners}
-    >
-      <TrayPreviewWidget
-        copy={copy}
-        selected={selected}
-        widget={widget}
-        onSelect={onSelect}
-      />
-    </div>
-  );
-}
-
-function TrayPreviewWidget({
-  copy,
-  selected,
-  widget,
-  onSelect
-}: {
-  copy: AppCopy;
-  selected: boolean;
-  widget: TrayWidgetConfig;
-  onSelect?: (id: string) => void;
-}) {
-  let content: ReactNode;
-  if (widget.type === "source-tabs") {
-    content = <TrayPreviewSourceTabs copy={copy} />;
-  } else if (widget.type === "header") {
-    content = <TrayPreviewHeader copy={copy} />;
-  } else if (widget.type === "account") {
-    content = <TrayPreviewAccount copy={copy} title={copy.settings.trayModuleAccount} variant={(widget.variant ?? defaultTrayWidgetVariant("account")) as TrayComponentVariants["account"]} />;
-  } else if (widget.type === "token-flow") {
-    content = <TrayPreviewTokenFlow copy={copy} title={copy.settings.trayModuleTokenFlow} variant={(widget.variant ?? defaultTrayWidgetVariant("token-flow")) as TrayComponentVariants["tokenFlow"]} />;
-  } else if (widget.type === "activity") {
-    content = <TrayPreviewActivity copy={copy} />;
-  } else if (widget.type === "stats") {
-    content = <TrayPreviewStats copy={copy} variant={(widget.variant ?? defaultTrayWidgetVariant("stats")) as TrayComponentVariants["stats"]} />;
-  } else if (widget.type === "token-mix") {
-    content = <TrayPreviewTokenMix copy={copy} variant={(widget.variant ?? defaultTrayWidgetVariant("token-mix")) as TrayComponentVariants["tokenMix"]} />;
-  } else if (widget.type === "rings") {
-    content = <TrayPreviewRings title={copy.settings.trayModuleRings} variant={(widget.variant ?? defaultTrayWidgetVariant("rings")) as TrayComponentVariants["rings"]} />;
-  } else {
-    content = <TrayPreviewModelShare title={copy.settings.trayModuleModelShare} variant={(widget.variant ?? defaultTrayWidgetVariant("model-share")) as TrayComponentVariants["modelShare"]} />;
-  }
-
-  if (!onSelect) {
-    return <div data-tray-widget-id={widget.id}>{content}</div>;
-  }
-
-  return (
-    <button
-      className={cn(
-        "block w-full rounded-[10px] text-left transition",
-        selected ? "outline outline-2 outline-teal-300/80 outline-offset-2" : "outline outline-1 outline-transparent hover:outline-white/18"
-      )}
-      data-tray-widget-id={widget.id}
-      onClick={() => onSelect(widget.id)}
-      type="button"
-    >
-      {content}
-    </button>
-  );
-}
-
-function TrayPreviewSourceTabs({ copy }: { copy: AppCopy }) {
-  return (
-    <div className="grid min-w-0 grid-cols-4 gap-1.5">
-      {["All", "OpenAI", "Claude", "More"].map((label, index) => (
-        <div
-          className={cn(
-            "min-w-0 truncate rounded-md border px-2 py-1 text-center text-[10px] font-semibold",
-            index === 0 ? "border-teal-300/35 bg-teal-300/16 text-teal-50" : "border-white/10 bg-white/[.04] text-slate-300"
-          )}
-          key={label}
-        >
-          {trayPreviewText(copy, label, label)}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function TrayPreviewHeader({ copy }: { copy: AppCopy }) {
-  return (
-    <div className="mb-2 flex min-w-0 items-start justify-between gap-2 rounded-[8px] border border-white/10 bg-white/[.04] px-2.5 py-2">
-      <div className="min-w-0">
-        <div className="truncate text-[13px] font-bold text-slate-50">{copy.settings.trayModuleHeader}</div>
-        <div className="mt-0.5 truncate text-[10px] font-medium text-slate-400">
-          {trayPreviewText(copy, "Today", "Today")} - {trayPreviewText(copy, "All providers", "All providers", "全部供应商")}
-        </div>
-      </div>
-      <div className="flex shrink-0 rounded-md border border-white/10 bg-slate-900/70 p-0.5">
-        {["24h", "7d", "30d"].map((range) => (
-          <span
-            className={cn(
-              "h-5 rounded-[5px] px-1.5 text-[10px] font-bold",
-              range === "30d" ? "bg-white/14 text-slate-50" : "text-slate-400"
-            )}
-            key={range}
-          >
-            {trayPreviewText(copy, range, range)}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TrayPreviewAccount({
-  copy,
-  title,
-  variant
-}: {
-  copy: AppCopy;
-  title: string;
-  variant: TrayComponentVariants["account"];
-}) {
-  const meters = [
-    { label: trayPreviewText(copy, "Weekly quota", "Weekly quota"), value: "7.8h", progress: 0.62, color: "rgb(45,212,191)" },
-    { label: trayPreviewText(copy, "5h quota", "5h quota"), value: "3.4h", progress: 0.74, color: "rgb(129,140,248)" }
-  ];
-
-  return (
-    <div className="mb-2 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
-        <div className="truncate text-[11px] font-bold text-slate-100">{title}</div>
-        <span className="shrink-0 rounded-full bg-teal-300/15 px-1.5 py-0.5 text-[9px] font-bold text-teal-100">{trayPreviewText(copy, "ok", "ok")}</span>
-      </div>
-      {variant === "compact" ? (
-        <div className="grid grid-cols-2 gap-1.5">
-          {meters.map((meter) => (
-            <div className="min-w-0 rounded-md bg-white/[.04] px-2 py-1" key={meter.label}>
-              <div className="truncate text-[9px] font-medium text-slate-400">{meter.label}</div>
-              <div className="truncate text-[12px] font-bold text-slate-50">{meter.value}</div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {variant === "ring" || variant === "arc" ? (
-        <div className="grid grid-cols-2 gap-2">
-          {meters.map((meter) => (
-            <PreviewRadialMetric color={meter.color} key={meter.label} label={meter.value} value={meter.progress} variant={variant} />
-          ))}
-        </div>
-      ) : null}
-      {variant === "stacked" ? (
-        <div className="space-y-1.5">
-          {meters.map((meter) => (
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_48px] items-center gap-2" key={meter.label}>
-              <div className="min-w-0">
-                <div className="truncate text-[10px] font-medium text-slate-400">{meter.label}</div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full" style={{ backgroundColor: meter.color, width: `${meter.progress * 100}%` }} />
-                </div>
-              </div>
-              <div className="truncate text-right text-[12px] font-bold text-slate-50">{meter.value}</div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {variant === "bar" ? (
-        <>
-          <div className="flex min-w-0 items-end justify-between gap-2">
-            <div className="min-w-0 truncate text-[10px] font-medium text-slate-400">{meters[0].label}</div>
-            <div className="shrink-0 text-[13px] font-bold text-slate-50">{meters[0].value}</div>
-          </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-teal-300" style={{ width: `${meters[0].progress * 100}%` }} />
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function TrayPreviewTokenFlow({
-  copy,
-  title,
-  variant
-}: {
-  copy: AppCopy;
-  title: string;
-  variant: TrayComponentVariants["tokenFlow"];
-}) {
-  const bars = [24, 52, 38, 66, 46, 58, 72, 44, 64, 50];
-  const linePath = "M0 58 C 34 42, 48 50, 74 35 S 119 15, 146 28 S 189 54, 219 22 S 247 18, 260 11";
-  const cachePath = "M0 62 C 31 55, 55 60, 79 50 S 120 30, 153 38 S 197 65, 260 42";
-
-  return (
-    <div className="mb-2 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="truncate text-[11px] font-bold text-slate-100">{title}</div>
-        <div className="shrink-0 text-[10px] font-medium text-slate-400">42 {trayPreviewText(copy, "Requests", "req")}</div>
-      </div>
-      <svg aria-hidden="true" className="mt-2 h-16 w-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 260 72">
-        {[20, 68, 116, 164, 212].map((x) => (
-          <line key={x} stroke="rgba(148,163,184,.12)" strokeWidth="1" x1={x} x2={x} y1="0" y2="72" />
-        ))}
-        {variant === "bar" ? (
-          bars.map((value, index) => {
-            const width = 14;
-            const x = index * 26 + 4;
-            const height = Math.max(4, value * 0.74);
-            return <rect fill={index % 2 === 0 ? "rgba(45,212,191,.9)" : "rgba(167,139,250,.72)"} height={height} key={index} rx="4" width={width} x={x} y={64 - height} />;
-          })
-        ) : null}
-        {variant === "area" ? (
-          <>
-            <path d={`${linePath} L 260 68 L 0 68 Z`} fill="rgba(45,212,191,.18)" />
-            <path d={`${cachePath} L 260 68 L 0 68 Z`} fill="rgba(167,139,250,.12)" />
-          </>
-        ) : null}
-        {variant !== "bar" ? (
-          <>
-            <path d={linePath} fill="none" stroke="rgba(45,212,191,.95)" strokeLinecap="round" strokeWidth={variant === "sparkline" ? 3 : 4} />
-            {variant === "sparkline" ? null : <path d={cachePath} fill="none" stroke="rgba(167,139,250,.72)" strokeLinecap="round" strokeWidth="2.5" />}
-          </>
-        ) : null}
-      </svg>
-    </div>
-  );
-}
-
-function TrayPreviewActivity({ copy }: { copy: AppCopy }) {
-  const t = (value: string) => trayPreviewText(copy, value, value);
-  const values = [
-    0, 1, 0, 0, 2, 0, 0,
-    0, 0, 2, 0, 3, 1, 0,
-    1, 0, 0, 4, 0, 0, 0,
-    0, 2, 0, 0, 0, 3, 0,
-    0, 0, 1, 0, 4, 2, 0,
-    2, 0, 3, 4, 1, 0, 0,
-    0, 1, 0, 2, 0, 0, 0,
-    0, 0, 0, 1, 3, 0, 2,
-    1, 0, 0, 0, 0, 2, 0,
-    0, 0, 1, 0, 0, 0, 0
-  ];
-  const months = [
-    { label: "Apr", weekIndex: 0 },
-    { label: "May", weekIndex: 4 },
-    { label: "Jun", weekIndex: 8 }
-  ];
-  const dayLabels = [t("M"), "", t("W"), "", t("F"), "", ""];
-  const cellGap = 3;
-  const cellSize = 9;
-  const labelColumnWidth = 14;
-
-  return (
-    <div className="min-w-0 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="truncate text-[11px] font-bold text-slate-100">{copy.settings.trayModuleActivity}</div>
-        <div className="shrink-0 text-[10px] font-medium text-slate-400">{t("Tokens")}</div>
-      </div>
-      <div className="mb-2 grid grid-cols-4 gap-px overflow-hidden rounded-[7px] border border-white/8 bg-white/[.08]">
-        {[
-          { label: t("Longest streak"), value: "8", unit: t("days") },
-          { label: t("Avg / day"), value: "44K" },
-          { label: t("Avg / week"), value: "309K" },
-          { label: t("Total"), value: "23.1M" }
-        ].map((item) => (
-          <div className="min-w-0 bg-slate-950/35 px-1.5 py-1" key={item.label}>
-            <div className="truncate text-[8px] font-semibold text-slate-400">{item.label}</div>
-            <div className="flex min-w-0 items-baseline gap-1">
-              <span className="truncate text-[11px] font-bold text-slate-50">{item.value}</span>
-              {item.unit ? <span className="shrink-0 text-[8px] font-medium text-slate-500">{item.unit}</span> : null}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="min-w-0 overflow-x-auto overflow-y-hidden">
-        <div className="w-max">
-          <div
-            className="mb-1 grid text-[8px] font-medium text-slate-500"
-            style={{
-              columnGap: `${cellGap}px`,
-              gridTemplateColumns: `repeat(10, ${cellSize}px)`,
-              marginLeft: `${labelColumnWidth + cellGap}px`
-            }}
-          >
-            {months.map((month) => (
-              <span className="truncate" key={month.label} style={{ gridColumn: `${month.weekIndex + 1} / span 2` }}>{month.label}</span>
-            ))}
-          </div>
-          <div
-            className="grid"
-            style={{
-              gap: `${cellGap}px`,
-              gridTemplateColumns: `${labelColumnWidth}px repeat(10, ${cellSize}px)`,
-              gridTemplateRows: `repeat(7, ${cellSize}px)`
-            }}
-          >
-            {dayLabels.map((label, index) => (
-              <span className="self-center truncate text-[8px] font-medium leading-none text-slate-500" key={`${label}-${index}`} style={{ gridColumn: 1, gridRow: index + 1 }}>{label}</span>
-            ))}
-            {values.map((value, index) => (
-              <span
-                className="rounded-[3px]"
-                key={index}
-                style={{
-                  backgroundColor: previewActivityColor(value),
-                  gridColumn: Math.floor(index / 7) + 2,
-                  gridRow: index % 7 + 1
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
-        <span>{t("Less")}</span>
-        {[0, 1, 2, 3, 4].map((value) => (
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[3px]" key={value} style={{ backgroundColor: previewActivityColor(value) }} />
-        ))}
-        <span>{t("More")}</span>
-      </div>
-    </div>
-  );
-}
-
-function previewActivityColor(value: number): string {
-  if (value <= 0) return "rgba(129,140,248,.14)";
-  if (value === 1) return "rgba(129,140,248,.32)";
-  if (value === 2) return "rgba(129,140,248,.52)";
-  if (value === 3) return "rgba(129,140,248,.72)";
-  return "rgba(129,140,248,.94)";
-}
-
-function TrayPreviewStats({
-  copy,
-  variant
-}: {
-  copy: AppCopy;
-  variant: TrayComponentVariants["stats"];
-}) {
-  const stats = [
-    { label: trayPreviewText(copy, "Input", "Input", "输入"), value: "41k" },
-    { label: trayPreviewText(copy, "Output", "Output", "输出"), value: "19k" },
-    { label: trayPreviewText(copy, "Cache read", "Cache read", "缓存读取"), value: "28k" },
-    { label: trayPreviewText(copy, "Success", "Success", "成功"), value: "99%" }
-  ];
-
-  if (variant === "compact") {
-    return (
-      <div className="mb-2 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-        {stats.map((stat) => (
-          <div className="flex min-w-0 items-center justify-between gap-2 py-0.5 text-[10px]" key={stat.label}>
-            <span className="truncate font-medium text-slate-400">{stat.label}</span>
-            <span className="shrink-0 font-bold text-slate-50">{stat.value}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (variant === "pills") {
-    return (
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {stats.map((stat) => (
-          <div className="rounded-full border border-white/10 bg-white/[.05] px-2 py-1 text-[10px] font-bold text-slate-100" key={stat.label}>
-            <span className="text-slate-400">{stat.label}</span> {stat.value}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="mb-2 grid grid-cols-2 gap-1.5">
-      {stats.map((stat) => (
-        <div className="min-w-0 rounded-[7px] border border-white/10 bg-white/[.04] px-2 py-1.5" key={stat.label}>
-          <div className="truncate text-[10px] font-medium text-slate-400">{stat.label}</div>
-          <div className="truncate text-[13px] font-bold text-slate-50">{stat.value}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function TrayPreviewTokenMix({
-  copy,
-  variant
-}: {
-  copy: AppCopy;
-  variant: TrayComponentVariants["tokenMix"];
-}) {
-  const bars = [
-    { label: trayPreviewText(copy, "Input", "Input", "输入"), percent: 0.46, value: "46%", className: "bg-blue-400", color: "rgb(96,165,250)" },
-    { label: trayPreviewText(copy, "Output", "Output", "输出"), percent: 0.28, value: "28%", className: "bg-amber-300", color: "rgb(252,211,77)" },
-    { label: trayPreviewText(copy, "Cache read", "Cache read", "缓存读取"), percent: 0.26, value: "26%", className: "bg-rose-300", color: "rgb(253,164,175)" }
-  ];
-
-  return (
-    <div className="min-w-0 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="mb-2 truncate text-[11px] font-bold text-slate-100">{copy.settings.trayModuleTokenMix}</div>
-      {variant === "donut" || variant === "pie" ? (
-        <div className="grid grid-cols-[54px_minmax(0,1fr)] items-center gap-2">
-          <PreviewShareChart rows={bars} variant={variant} />
-          <PreviewShareLegend rows={bars} />
-        </div>
-      ) : null}
-      {variant === "stacked" ? (
-        <div className="space-y-1.5">
-          <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
-            {bars.map((bar) => (
-              <div className={bar.className} key={bar.label} style={{ width: bar.value }} />
-            ))}
-          </div>
-          <PreviewShareLegend rows={bars} />
-        </div>
-      ) : null}
-      {variant === "bars" ? (
-        <div className="space-y-1.5">
-          {bars.map((bar) => (
-            <div className="min-w-0" key={bar.label}>
-              <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-medium text-slate-400">
-                <span className="truncate">{bar.label}</span>
-                <span className="shrink-0">{bar.value}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div className={cn("h-full rounded-full", bar.className)} style={{ width: bar.value }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function TrayPreviewRings({
-  title,
-  variant
-}: {
-  title: string;
-  variant: TrayComponentVariants["rings"];
-}) {
-  return (
-    <div className="min-w-0 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="mb-2 truncate text-[11px] font-bold text-slate-100">{title}</div>
-      <div className="grid grid-cols-2 gap-2">
-        {[
-          { centerUnit: "requests", centerValue: "38", label: "74%", value: 74 },
-          { centerUnit: "tokens", centerValue: "9.1K", label: "91%", value: 91 }
-        ].map((item) => (
-          <div className="relative aspect-square min-w-0" key={item.centerUnit}>
-            <PreviewRadialMetric centerUnit={item.centerUnit} centerValue={item.centerValue} color={item.value > 80 ? "rgb(45,212,191)" : "rgb(129,140,248)"} label={item.label} value={item.value / 100} variant={variant === "rings" ? "ring" : variant === "arcs" ? "arc" : "gauge"} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TrayPreviewModelShare({
-  title,
-  variant
-}: {
-  title: string;
-  variant: TrayComponentVariants["modelShare"];
-}) {
-  const rows = [
-    { label: "claude-sonnet", percent: 0.48, value: "48%", color: "rgb(45,212,191)", className: "bg-teal-300" },
-    { label: "gpt-4.1", percent: 0.31, value: "31%", color: "rgb(129,140,248)", className: "bg-indigo-400" },
-    { label: "deepseek-chat", percent: 0.21, value: "21%", color: "rgb(251,191,36)", className: "bg-amber-300" }
-  ];
-
-  return (
-    <div className="mb-2 min-w-0 rounded-[8px] border border-white/10 bg-white/[.04] p-2">
-      <div className="mb-2 truncate text-[11px] font-bold text-slate-100">{title}</div>
-      {variant === "donut" || variant === "pie" ? (
-        <div className="grid grid-cols-[54px_minmax(0,1fr)] items-center gap-2">
-          <PreviewShareChart rows={rows} variant={variant} />
-          <PreviewShareLegend rows={rows} />
-        </div>
-      ) : null}
-      {variant === "list" ? (
-        <div className="space-y-1">
-          {rows.map((row, index) => (
-            <div className="flex min-w-0 items-center justify-between gap-2 text-[10px]" key={row.label}>
-              <span className="min-w-0 truncate font-medium text-slate-300">{index + 1}. {row.label}</span>
-              <span className="shrink-0 font-semibold text-slate-400">{row.value}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {variant === "bars" ? (
-        rows.map((row) => (
-          <div className="mb-1.5 flex min-w-0 items-center gap-2 last:mb-0" key={row.label}>
-            <div className="min-w-0 flex-1 truncate text-[10px] font-medium text-slate-300">{row.label}</div>
-            <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
-              <div className={cn("h-full rounded-full", row.className)} style={{ width: row.value }} />
-            </div>
-            <div className="w-7 shrink-0 text-right text-[10px] font-semibold text-slate-400">{row.value}</div>
-          </div>
-        ))
-      ) : null}
-    </div>
-  );
-}
-
-function PreviewRadialMetric({
-  centerUnit,
-  centerValue,
-  color,
-  label,
-  value,
-  variant
-}: {
-  centerUnit?: string;
-  centerValue?: string;
-  color: string;
-  label: string;
-  value: number;
-  variant: "arc" | "gauge" | "ring";
-}) {
-  const radius = 15;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(1, value));
-  const span = variant === "ring" ? 1 : variant === "arc" ? 0.78 : 0.55;
-  const dash = circumference * span;
-  const rotation = variant === "ring" ? -90 : variant === "arc" ? 130 : 160;
-
-  return (
-    <div className="relative aspect-square min-w-0">
-      <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 40 40">
-        <circle
-          cx="20"
-          cy="20"
-          fill="none"
-          r={radius}
-          stroke="rgba(148,163,184,.22)"
-          strokeDasharray={`${dash} ${circumference - dash}`}
-          strokeLinecap="round"
-          strokeWidth="4"
-          transform={`rotate(${rotation} 20 20)`}
-        />
-        <circle
-          cx="20"
-          cy="20"
-          fill="none"
-          r={radius}
-          stroke={color}
-          strokeDasharray={`${dash * clamped} ${circumference - dash * clamped}`}
-          strokeLinecap="round"
-          strokeWidth="4"
-          transform={`rotate(${rotation} 20 20)`}
-        />
-      </svg>
-      <div className="absolute inset-0 flex min-w-0 flex-col items-center justify-center px-1 text-center leading-none">
-        <div className="max-w-full truncate text-[11px] font-bold text-slate-100">{centerValue ?? label}</div>
-        {centerUnit ? <div className="mt-0.5 max-w-full truncate text-[8px] font-semibold uppercase text-slate-400">{centerUnit}</div> : null}
-      </div>
-    </div>
-  );
-}
-
-function PreviewShareChart({
-  rows,
-  variant
-}: {
-  rows: Array<{ color: string; percent: number }>;
-  variant: "donut" | "pie";
-}) {
-  const radius = variant === "pie" ? 10 : 13;
-  const strokeWidth = variant === "pie" ? 20 : 7;
-  const circumference = 2 * Math.PI * radius;
-  const total = rows.reduce((sum, row) => sum + Math.max(0, row.percent), 0) || 1;
-  let cursor = 0;
-  const segments = rows.map((row) => {
-    const length = circumference * (Math.max(0, row.percent) / total);
-    const segment = { ...row, length, offset: cursor };
-    cursor += length;
-    return segment;
-  });
-
-  return (
-    <svg aria-hidden="true" className="h-[54px] w-[54px]" viewBox="0 0 40 40">
-      <circle cx="20" cy="20" fill="none" r={radius} stroke="rgba(148,163,184,.16)" strokeWidth={strokeWidth} />
-      {segments.map((segment) => (
-        <circle
-          cx="20"
-          cy="20"
-          fill="none"
-          key={`${segment.color}-${segment.offset}`}
-          r={radius}
-          stroke={segment.color}
-          strokeDasharray={`${segment.length} ${circumference - segment.length}`}
-          strokeDashoffset={-segment.offset}
-          strokeWidth={strokeWidth}
-          transform="rotate(-90 20 20)"
-        />
-      ))}
-      {variant === "donut" ? <circle cx="20" cy="20" fill="rgb(15,23,42)" r="8" /> : null}
-    </svg>
-  );
-}
-
-function PreviewShareLegend({ rows }: { rows: Array<{ color: string; label: string; value: string }> }) {
-  return (
-    <div className="min-w-0 space-y-1">
-      {rows.map((row) => (
-        <div className="flex min-w-0 items-center gap-1.5 text-[9px] font-medium text-slate-400" key={row.label}>
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
-          <span className="min-w-0 flex-1 truncate">{row.label}</span>
-          <span className="shrink-0 text-slate-300">{row.value}</span>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -3448,8 +2612,4 @@ function trayBalanceProgressMeterLabel(meter: ProviderAccountMeter, t: (value: s
 
 function isTrayMascotIconPreference(value: AppConfig["trayIcon"]): value is "cyan" | "orange" | "violet" {
   return value === "cyan" || value === "orange" || value === "violet";
-}
-
-function trayPreviewText(copy: AppCopy, key: string, fallback: string, alternateKey?: string): string {
-  return copy.text[key] ?? (alternateKey ? copy.text[alternateKey] : undefined) ?? fallback;
 }

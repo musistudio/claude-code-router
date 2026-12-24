@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { createBetterSqliteDatabase, type BetterSqliteDatabase } from "@ccr/core/storage/sqlite-native";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
 import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
 
 type SqlValue = bigint | Buffer | number | string | null;
@@ -41,7 +41,7 @@ export type ArchiveRetention = {
 };
 
 export class ContextArchiveStore {
-  private readonly database: BetterSqliteDatabase;
+  private readonly database: DatabaseSync;
 
   constructor(readonly dbFile: string) {
     if (dbFile !== ":memory:") {
@@ -49,10 +49,10 @@ export class ContextArchiveStore {
       mkdirSync(directory, { mode: 0o700, recursive: true });
       securePath(directory, 0o700);
     }
-    this.database = createBetterSqliteDatabase(dbFile);
-    this.database.pragma("journal_mode = WAL");
-    this.database.pragma("synchronous = NORMAL");
-    this.database.pragma("busy_timeout = 5000");
+    this.database = createSqliteDatabase(dbFile);
+    this.database.exec("PRAGMA journal_mode = WAL");
+    this.database.exec("PRAGMA synchronous = NORMAL");
+    this.database.exec("PRAGMA busy_timeout = 5000");
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS archive_snapshots (
         archive_id TEXT PRIMARY KEY,
@@ -82,7 +82,7 @@ export class ContextArchiveStore {
   }
 
   create(input: Omit<ArchiveSnapshot, "generation" | "parentArchiveId" | "status">, retention: ArchiveRetention): ArchiveSnapshot {
-    const transaction = this.database.transaction(() => {
+    const lineage = runSqliteTransaction(this.database, () => {
       const previous = this.database.prepare(`
         SELECT archive_id, generation
         FROM archive_snapshots
@@ -116,7 +116,6 @@ export class ContextArchiveStore {
       );
       return { generation, parentArchiveId };
     });
-    const lineage = transaction();
     this.extendLineageExpiry(input.archiveId, input.expiresAt, retention);
     this.prune(retention, input.archiveId);
     this.secureFiles();

@@ -155,24 +155,7 @@ export function applyTrayThemePreference(theme: AppConfig["theme"] | undefined):
 }
 
 export function useTrayThemePreference(): void {
-  useEffect(() => {
-    const syncTheme = () => {
-      if (!window.ccr) {
-        return;
-      }
-      void window.ccr.getConfig()
-        .then((config) => applyTrayThemePreference(config.theme))
-        .catch(() => undefined);
-    };
-
-    syncTheme();
-    const unsubscribeThemePreference = window.ccr?.onThemePreferenceChanged?.(applyTrayThemePreference);
-    window.addEventListener("focus", syncTheme);
-    return () => {
-      unsubscribeThemePreference?.();
-      window.removeEventListener("focus", syncTheme);
-    };
-  }, []);
+  useEffect(() => window.ccr?.onThemePreferenceChanged?.(applyTrayThemePreference), []);
 }
 
 export function useTrayErrorText() {

@@ -41,6 +41,7 @@ import {
 } from "./options";
 
 import { isPlainRecord, normalizeProviderModelSelector, stringValue, uniqueStrings } from "./common";
+import { mergedGlobalMcpServers } from "./config";
 import { sanitizeConfigId } from "./extensions";
 import { createRouteModelOptions, numberValue } from "./providers";
 import { createGrokMediaModelOptions, migrateLegacyGrokMediaModelSelector } from "@ccr/core/media/models";
@@ -57,7 +58,7 @@ export function createVirtualModelDraft(config: AppConfig): VirtualModelDraft {
   return {
     baseModelMode: "fixed",
     clientToolsPolicy: "allow",
-    customMcpServer: createMcpServerDraft(config.agent?.mcpServers ?? []),
+    customMcpServer: createMcpServerDraft(mergedGlobalMcpServers(config)),
     customToolName: customFusionToolName,
     description: "",
     descriptionTemplate: "",
@@ -113,7 +114,7 @@ export function createVirtualModelDraftFromProfile(profile: VirtualModelProfileC
   const providers = config?.Providers ?? [];
   const customToolConfig = fusionCustomToolConfigFromProfile(profile);
   const customToolName = selectedToolNames.find((toolName) => !isBuiltInFusionToolName(toolName)) ?? customFusionToolName;
-  const configuredMcpServers = config?.agent?.mcpServers ?? [];
+  const configuredMcpServers = mergedGlobalMcpServers(config);
   const customMcpServerConfig = customToolConfig?.mcpServerName
     ? configuredMcpServers.find((server) => server.name === customToolConfig.mcpServerName)
     : undefined;

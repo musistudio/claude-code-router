@@ -10,6 +10,12 @@ type PatternTranslator = {
 const zhExactErrorMessages: Record<string, string> = {
   "Account endpoint returned a non-object payload.": "账户端点返回的内容不是对象。",
   "Account endpoint returned malformed JSON.": "账户端点返回了格式错误的 JSON。",
+  "Antigravity App was not found. Install it or set APP_PATH in the profile.": "找不到 Antigravity 应用。请安装应用，或在配置档案的高级设置中填写 APP_PATH。",
+  "Antigravity CLI was not found. Install agy or set CCR_AGY_BIN in the profile.": "找不到 Antigravity CLI。请安装 agy，或在配置档案中设置 CCR_AGY_BIN。",
+  "Antigravity requires a loopback address for an HTTP gateway. Bind CCR to 127.0.0.1 or all interfaces.": "Antigravity 需要通过回环地址连接 HTTP 网关。请将 CCR 的监听地址设置为 127.0.0.1。",
+  "Antigravity model IDs cannot contain commas or line breaks.": "Antigravity 的模型 ID 不能包含逗号或换行符。",
+  "Quit the running Antigravity App before opening this profile.": "请先完全退出正在运行的 Antigravity，再打开此配置档案。",
+  "Failed to open Antigravity App. Quit any running instance and try again.": "无法打开 Antigravity。请完全退出正在运行的实例后重试。",
   "Base URL is required.": "Base URL 不能为空。",
   "Browser controls are only available from the built-in browser window.": "浏览器控制仅可在内置浏览器窗口中使用。",
   "Bot Gateway QR start response missing qrCodeUrl.": "Bot Gateway 扫码登录启动响应缺少 qrCodeUrl。",

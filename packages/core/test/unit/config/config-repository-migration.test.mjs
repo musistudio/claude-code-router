@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -22,15 +22,14 @@ test("unreadable legacy SQLite sources are preserved for a future migration retr
   const {
     loadPersistedApiKeys
   } = await import("@ccr/core/config/config-repository.ts");
-  assert.deepEqual(await loadPersistedApiKeys(), []);
+  await assert.rejects(loadPersistedApiKeys(), /Failed to read legacy API key database.*file is not a database/i);
   assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), true);
 
   const {
-    createBetterSqliteDatabase
+    createSqliteDatabase
   } = await import("@ccr/core/storage/sqlite-native.ts");
-  const database = createBetterSqliteDatabase(APP_CONFIG_DB_FILE, {
-    fileMustExist: true,
-    readonly: true
+  const database = createSqliteDatabase(APP_CONFIG_DB_FILE, {
+    readOnly: true
   });
   try {
     const migration = database.prepare(`
@@ -48,4 +47,17 @@ test("unreadable legacy SQLite sources are preserved for a future migration retr
   } finally {
     database.close();
   }
+
+  const repaired = createSqliteDatabase(`${LEGACY_API_KEYS_DB_FILE}.repaired`);
+  try {
+    repaired.exec(`
+      CREATE TABLE api_keys (id, name, encrypted_key, encryption, created_at, expires_at, limits_json);
+      INSERT INTO api_keys VALUES ('saved', '', 'test-key', 'plain', '2025-01-01', '', '');
+    `);
+  } finally {
+    repaired.close();
+  }
+  renameSync(`${LEGACY_API_KEYS_DB_FILE}.repaired`, LEGACY_API_KEYS_DB_FILE);
+  assert.deepEqual((await loadPersistedApiKeys()).map(({ id }) => id), ["saved"]);
+  assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), false);
 });

@@ -29,7 +29,7 @@
     "README_zh.md"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.16.0 || >=24.0.0"
   },
   "publishConfig": {
     "access": "public"
@@ -42,7 +42,6 @@
   },
   "dependencies": {
     "@the-next-ai/bot-gateway-sdk": "^0.1.0",
-    "better-sqlite3": "^12.11.1",
     "node-forge": "^1.4.0",
     "undici": "^7.29.0"
   }

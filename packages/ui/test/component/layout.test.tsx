@@ -11,7 +11,7 @@ import { fallbackGatewayStatus, fallbackUpdateStatus } from "@ccr/ui/pages/home/
 import { navigation } from "@ccr/ui/pages/home/shared/options.ts";
 import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } from "@ccr/ui/pages/home/components/update.tsx";
 
-test("sidebar navigation groups pages and hides networking from the sidebar", () => {
+test("sidebar navigation groups pages", () => {
   const groups = groupSidebarNavigation(navigation);
 
   assert.deepEqual(groups.map((group) => group.label), ["Workspace", "Setup", "Monitor", "Advanced"]);
@@ -21,7 +21,6 @@ test("sidebar navigation groups pages and hides networking from the sidebar", ()
     ["logs", "observability"],
     ["virtual-models", "models", "api-keys", "extensions"]
   ]);
-  assert.equal(groups.some((group) => group.items.some((item) => item.id === "networking")), false);
 
   const filteredGroups = groupSidebarNavigation(navigation.filter((item) => item.id !== "observability"));
   assert.deepEqual(filteredGroups.map((group) => group.items.map((item) => item.id)), [
@@ -35,7 +34,7 @@ test("sidebar navigation groups pages and hides networking from the sidebar", ()
 test("sidebar navigation scrolls vertically without displacing the settings footer", () => {
   const html = renderToStaticMarkup(
     <MainLayout
-      activeView="networking"
+      activeView="observability"
       agentAnalysisEnabled={false}
       compactLayout={false}
       config={appConfigFixture()}
@@ -45,7 +44,6 @@ test("sidebar navigation scrolls vertically without displacing the settings foot
       gatewayStatus={fallbackGatewayStatus}
       isMac={false}
       needsTrafficLightSafeArea={false}
-      networkCaptureEnabled={false}
       onOpenServerSettings={() => undefined}
       onOpenSettings={() => undefined}
       onOpenUpdate={() => undefined}
@@ -57,7 +55,7 @@ test("sidebar navigation scrolls vertically without displacing the settings foot
       toggleGatewayService={() => undefined}
       updateActionBusy={false}
       updateStatus={fallbackUpdateStatus}
-      viewProps={{} as never}
+      viewProps={{ observability: { enabled: false } } as never}
       visibleNavigation={navigation}
     />
   );

@@ -1,40 +1,39 @@
-import { createRequire } from "node:module";
-import DatabaseConstructor, { type Database as BetterSqliteDatabase } from "better-sqlite3";
+import type { DatabaseSync } from "node:sqlite";
 
-export type {
-  Database as BetterSqliteDatabase,
-  Statement as BetterSqliteStatement
-} from "better-sqlite3";
+export type { DatabaseSync, StatementSync } from "node:sqlite";
 
-export type BetterSqliteDatabaseOptions = {
-  fileMustExist?: boolean;
-  readonly?: boolean;
-  timeout?: number;
-};
-
-const requireFromHere = createRequire(__filename);
-let resolvedNativeBinding: string | undefined;
-let nativeBindingResolved = false;
-
-export function createBetterSqliteDatabase(
-  filename: string,
-  options: BetterSqliteDatabaseOptions = {}
-): BetterSqliteDatabase {
-  const nativeBinding = resolveBetterSqliteNativeBinding();
-  return nativeBinding
-    ? new DatabaseConstructor(filename, { ...options, nativeBinding })
-    : new DatabaseConstructor(filename, options);
+export function createSqliteDatabase(filename: string, options: { readOnly?: boolean; timeout?: number } = {}): DatabaseSync {
+  // Load on first use so unsupported runtimes report a configuration error at
+  // startup and commands such as --help don't initialize SQLite.
+  const sqlite = process.getBuiltinModule?.("node:sqlite");
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (!sqlite || !(major >= 24 || (major === 22 && minor >= 16))) {
+    throw new Error(`CCR requires node:sqlite from Node.js 22.16+ (22.x) or 24+. Current runtime: ${process.version}.`);
+  }
+  // SQLite's default busy timeout in Node is zero. Keep the existing wait for
+  // concurrent writers unless a latency-sensitive store explicitly opts out.
+  return new sqlite.DatabaseSync(filename, { timeout: 5000, ...options });
 }
 
-function resolveBetterSqliteNativeBinding(): string | undefined {
-  if (nativeBindingResolved) {
-    return resolvedNativeBinding;
-  }
-  nativeBindingResolved = true;
+export function runSqliteTransaction<T>(
+  database: DatabaseSync,
+  operation: () => T,
+  mode: "deferred" | "immediate" = "deferred"
+): T {
+  const nested = database.isTransaction;
+  database.exec(nested ? "SAVEPOINT ccr_nested" : mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
   try {
-    resolvedNativeBinding = requireFromHere.resolve("better-sqlite3/build/Release/better_sqlite3.node");
-  } catch {
-    resolvedNativeBinding = undefined;
+    const result = operation();
+    database.exec(nested ? "RELEASE ccr_nested" : "COMMIT");
+    return result;
+  } catch (error) {
+    if (database.isTransaction) {
+      try {
+        database.exec(nested ? "ROLLBACK TO ccr_nested; RELEASE ccr_nested" : "ROLLBACK");
+      } catch {
+        // Report the operation or commit failure even if SQLite already rolled back.
+      }
+    }
+    throw error;
   }
-  return resolvedNativeBinding;
 }

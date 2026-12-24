@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+allowBuilds:
+  '@parcel/watcher': true
+  core-js: false
+  electron-winstaller: true
+  esbuild: true

@@ -364,7 +364,6 @@ async function prepareProviderRegressionPage(page: Page, withReferences = false)
     config.Providers = [{ ...provider, id: "config-only-id", protocolDetectionMode: "manual" }];
     config.preferredProvider = provider.name;
     config.gateway.enabled = false;
-    config.proxy.enabled = false;
     config.profile.enabled = false;
     config.profile.profiles = withReferences ? [{
       agent: "codex", enabled: false, id: "rename-profile", name: "Rename profile", scope: "ccr",

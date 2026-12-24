@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statS
 import os from "node:os";
 import path from "node:path";
 import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
+import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
 import { buildCodexModelCatalog, type CodexModelCatalog, type CodexModelCatalogItem } from "@ccr/core/agents/codex/model-catalog";
 import { CODEX_APP_NET_RESPONDER_PORT, codexAppApiBaseUrl, codexVirtualAccountRoutes, ensureCodexAppNetResponder } from "@ccr/core/agents/codex/app-net-responder";
@@ -678,7 +679,10 @@ function codexProfileEnv(profile: ProfileConfig, appExecutable: string, spec: Co
       CODEXL_ZCODE_WORKSPACE_NAME: profile.name || providerId
     };
   }
+  const remote = codexRemoteProfileFields(profile);
   const codexEnv = {
+    // Only an explicitly opted-in App launch can route native reads remotely.
+    CCR_CODEX_REMOTE_CLI_URL: spec.kind === "codex" && remote.codexRemoteCliForward ? remote.codexRemoteCliUrl ?? "" : "",
     ...(profile.model.trim() ? { CCR_CODEX_MODEL: profile.model.trim() } : {}),
     ...(process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG?.trim()
       ? { CCR_CODEX_CLI_MIDDLEWARE_LOG: process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG.trim() }

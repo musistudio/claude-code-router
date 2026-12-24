@@ -3,6 +3,7 @@ import {
   AnimatePresence, AppToast, Button, Check, CircleAlert, cn, LoaderCircle, motion, motionEase, reducedMotionTransition,
   useAppText, useReducedMotion, X
 } from "../shared/index";
+import { useAppToast } from "../shared/toast-store";
 
 export function PersistenceFeedback({ actionError, contained = false, disconnected, error, inline = false, onDismissAction, onRetry, state }: {
   actionError: string;
@@ -27,12 +28,12 @@ export function PersistenceFeedback({ actionError, contained = false, disconnect
   if (!message && state !== "saving" && !showSaved) return null;
   return (
     <div className={cn(
-      "border-border bg-popover px-4 py-3 text-[13px] text-popover-foreground",
+      "border-border bg-popover px-3.5 py-2 text-[12px] font-medium text-popover-foreground",
       inline
         ? "shrink-0 border-t"
         : contained
-          ? "pointer-events-auto w-max max-w-full rounded-lg border shadow-lg"
-          : "pointer-events-auto fixed left-1/2 top-5 z-[10000] w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-lg border shadow-lg"
+          ? "ui-toast-enter pointer-events-auto w-max max-w-full rounded-[9px] border shadow-card-elevated"
+          : "ui-toast-enter pointer-events-auto fixed left-1/2 top-5 z-[10000] w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-[9px] border shadow-card-elevated"
     )} role={message ? "alert" : "status"}>
       <div className="flex items-center gap-3">
         {message ? <CircleAlert className="h-4 w-4 shrink-0 text-destructive" /> : state === "saving" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0 text-primary" />}
@@ -60,14 +61,14 @@ export function LightToast({ contained = false, toast }: { contained?: boolean; 
         <motion.div
           animate={{ opacity: 1, y: 0 }}
           className={cn(
-            "pointer-events-none flex items-center gap-2 rounded-full border border-border bg-popover px-3 py-2 text-[12px] font-medium text-popover-foreground shadow-lg",
+            "pointer-events-none flex items-center gap-2 rounded-full border border-border bg-popover px-3.5 py-1.5 text-[12px] font-medium text-popover-foreground shadow-card-elevated",
             contained ? "max-w-full" : "fixed left-1/2 top-5 z-[10000] max-w-[calc(100vw-24px)] -translate-x-1/2"
           )}
-          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
           key={toast.id}
           role="status"
-          transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.16, ease: motionEase }}
+          transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.14, ease: motionEase }}
         >
           <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
           <span className="truncate">{toast.message}</span>
@@ -75,4 +76,9 @@ export function LightToast({ contained = false, toast }: { contained?: boolean; 
       ) : null}
     </AnimatePresence>
   );
+}
+
+export function AppToastHost({ contained = false }: { contained?: boolean }) {
+  const toast = useAppToast();
+  return <LightToast contained={contained} toast={toast} />;
 }

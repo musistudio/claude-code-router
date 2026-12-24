@@ -108,12 +108,7 @@ function syncSqliteConfig() {
   if (!fs.existsSync(appConfigDbFile)) {
     return;
   }
-  let Database;
-  try {
-    Database = require("better-sqlite3");
-  } catch {
-    return;
-  }
+  const Database = require("node:sqlite").DatabaseSync;
   const db = new Database(appConfigDbFile);
   try {
     const row = db.prepare("select value_json from app_config where key = ?").get("default");

@@ -20,11 +20,11 @@ test("legacy SQLite cleanup retries even when an old completion marker exists", 
     ConfigRepository
   } = await import("@ccr/core/config/config-repository.ts");
   const {
-    createBetterSqliteDatabase
+    createSqliteDatabase
   } = await import("@ccr/core/storage/sqlite-native.ts");
 
-  createTargetDatabaseWithOldCompletionMarker(createBetterSqliteDatabase, APP_CONFIG_DB_FILE);
-  createApiKeyDatabase(createBetterSqliteDatabase, LEGACY_API_KEYS_DB_FILE);
+  createTargetDatabaseWithOldCompletionMarker(createSqliteDatabase, APP_CONFIG_DB_FILE);
+  createApiKeyDatabase(createSqliteDatabase, LEGACY_API_KEYS_DB_FILE);
   const orphanWalFile = `${LEGACY_API_KEYS_DB_FILE}-wal`;
   writeFileSync(orphanWalFile, "legacy sidecar content\n", "utf8");
 
@@ -45,9 +45,9 @@ test("legacy SQLite cleanup retries even when an old completion marker exists", 
   assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), false);
   assert.equal(failedRemovals.includes(path.resolve(orphanWalFile)), true);
   assert.equal(existsSync(orphanWalFile), true);
-  assert.equal(readMigration(createBetterSqliteDatabase, APP_CONFIG_DB_FILE), undefined);
+  assert.equal(readMigration(createSqliteDatabase, APP_CONFIG_DB_FILE), undefined);
   assert.equal(readBackupCount(
-    createBetterSqliteDatabase,
+    createSqliteDatabase,
     APP_CONFIG_DB_FILE,
     LEGACY_API_KEYS_DB_FILE
   ), 1);
@@ -58,13 +58,13 @@ test("legacy SQLite cleanup retries even when an old completion marker exists", 
   assert.deepEqual(retryRead.map((apiKey) => apiKey.id), ["legacy-key"]);
   assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), false);
   assert.equal(existsSync(orphanWalFile), false);
-  assert.equal(readMigration(createBetterSqliteDatabase, APP_CONFIG_DB_FILE), "unified-config-store-v1");
+  assert.equal(readMigration(createSqliteDatabase, APP_CONFIG_DB_FILE), "unified-config-store-v1");
   assert.equal(readBackupCount(
-    createBetterSqliteDatabase,
+    createSqliteDatabase,
     APP_CONFIG_DB_FILE,
     LEGACY_API_KEYS_DB_FILE
   ), 1);
-  assert.equal(readCleanupCount(createBetterSqliteDatabase, APP_CONFIG_DB_FILE), 0);
+  assert.equal(readCleanupCount(createSqliteDatabase, APP_CONFIG_DB_FILE), 0);
 });
 
 function createTargetDatabaseWithOldCompletionMarker(createDatabase, file) {
@@ -138,8 +138,7 @@ function readCleanupCount(createDatabase, file) {
 
 function withReadonlyDatabase(createDatabase, file, operation) {
   const database = createDatabase(file, {
-    fileMustExist: true,
-    readonly: true
+    readOnly: true
   });
   try {
     return operation(database);

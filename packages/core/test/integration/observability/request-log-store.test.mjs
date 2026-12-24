@@ -10,7 +10,7 @@ import { createSseErrorDetector, RequestLogStore } from "@ccr/core/observability
 import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model.ts";
 import { resolveStreamRequestLogOutcome } from "@ccr/core/gateway/internal/shared.ts";
 import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
-import { createBetterSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase, runSqliteTransaction } from "@ccr/core/storage/sqlite-native.ts";
 
 const execFileAsync = promisify(execFile);
 const isBoundedHeapWorker = process.env.CCR_REQUEST_LOG_BOUNDED_HEAP_WORKER === "1";
@@ -41,7 +41,7 @@ test("RequestLogStore backfills model summaries when upgrading an existing datab
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store;
   try {
-    const legacy = createBetterSqliteDatabase(dbFile);
+    const legacy = createSqliteDatabase(dbFile);
     try {
       legacy.exec(`
         CREATE TABLE request_logs (
@@ -83,7 +83,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store;
   try {
-    const legacy = createBetterSqliteDatabase(dbFile);
+    const legacy = createSqliteDatabase(dbFile);
     try {
       legacy.exec(`
         CREATE TABLE request_logs (
@@ -111,7 +111,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
         VALUES (?, ?, 503, 0, 'legacy failure', ?)
       `);
       const createdAt = new Date().toISOString();
-      legacy.transaction(() => {
+      runSqliteTransaction(legacy, () => {
         for (let index = 0; index < 1_205; index += 1) {
           insert.run(
             createdAt,
@@ -119,7 +119,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
             JSON.stringify({ "x-ccr-fallback-attempts": String((index % 4) + 1) })
           );
         }
-      })();
+      });
       legacy.exec(`
         UPDATE request_logs
         SET gateway_final_attempt = ((id - 1) % 4) + 1
@@ -134,7 +134,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
     store = new RequestLogStore(dbFile);
     await store.list({ pageSize: 1 });
 
-    const migrated = createBetterSqliteDatabase(dbFile);
+    const migrated = createSqliteDatabase(dbFile);
     try {
       const rows = migrated.prepare(`
         SELECT gateway_final_attempt AS attempt, COUNT(*) AS total
@@ -161,7 +161,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
         FROM request_log_schema_migrations
         ORDER BY migration
       `).all();
-      assert.deepEqual(migrations, [
+      assert.deepEqual(migrations.map(row => ({ ...row })), [
         { completed: 1, migration: "gateway-final-attempt-v1" },
         { completed: 1, migration: "gateway-outcome-v1" }
       ]);
@@ -219,7 +219,7 @@ async function recordLargeAgentRequests(store, dbFile, { paddingBytes, requestCo
   const responseBodySize = Buffer.byteLength(responseBodyText);
 
   await store.list({ pageSize: 1 });
-  const database = createBetterSqliteDatabase(dbFile);
+  const database = createSqliteDatabase(dbFile);
   try {
     const insert = database.prepare(`
       INSERT INTO request_logs (
@@ -242,7 +242,7 @@ async function recordLargeAgentRequests(store, dbFile, { paddingBytes, requestCo
         response_body_size_bytes
       ) VALUES (?, ?, ?, 'POST', '/v1/chat/completions', 'http://127.0.0.1:3456/v1/chat/completions', 'test-provider', 'gpt-test', 200, 1, 50, ?, ?, ?, ?, ?, ?)
     `);
-    database.transaction(() => {
+    runSqliteTransaction(database, () => {
       for (let index = 0; index < requestCount; index += 1) {
         insert.run(
           startedAt,
@@ -256,7 +256,7 @@ async function recordLargeAgentRequests(store, dbFile, { paddingBytes, requestCo
           responseBodySize
         );
       }
-    })();
+    });
   } finally {
     database.close();
   }
@@ -962,7 +962,7 @@ test("RequestLogStore consumes fallback bundles by unique bundle id and only fin
     assert.equal(failure.ok, false);
     assert.equal(failure.responseBody.text, "final-failure-body");
 
-    const database = createBetterSqliteDatabase(dbFile);
+    const database = createSqliteDatabase(dbFile);
     try {
       const count = database.prepare("SELECT COUNT(*) AS total FROM request_log_raw_trace_events").get();
       assert.equal(Number(count.total), 4);
@@ -1906,7 +1906,7 @@ test("RequestLogStore reports when analysis is bounded by the maximum row count"
     const requestCount = 5001;
     const startedAt = new Date().toISOString();
     await store.list({ pageSize: 1 });
-    const database = createBetterSqliteDatabase(dbFile);
+    const database = createSqliteDatabase(dbFile);
     try {
       const insert = database.prepare(`
         INSERT INTO request_logs (
@@ -1932,11 +1932,11 @@ test("RequestLogStore reports when analysis is bounded by the maximum row count"
         "x-codex-session-id": "max-row-session"
       });
       const requestBodyText = JSON.stringify({ model: "gpt-test" });
-      database.transaction(() => {
+      runSqliteTransaction(database, () => {
         for (let index = 0; index < requestCount; index += 1) {
           insert.run(startedAt, startedAt, `max-row-request-${index}`, requestHeaders, requestBodyText);
         }
-      })();
+      });
     } finally {
       database.close();
     }
@@ -1965,7 +1965,8 @@ test("RequestLogStore bounded heap regression", {
   delete workerEnv.NODE_TEST_CONTEXT;
   const { stderr, stdout } = await execFileAsync(
     process.execPath,
-    ["--max-old-space-size=64", "--test", __filename],
+    // Also bound the young generation, whose default size varies by runtime.
+    ["--max-old-space-size=64", "--max-semi-space-size=4", "--test", __filename],
     {
       encoding: "utf8",
       env: workerEnv,
@@ -2213,4 +2214,31 @@ test("#1801 unknown raw trace status is neutral while transport and HTTP errors 
     assert.equal(analysis.totals.errorCount, 2);
     assert.equal(analysis.totals.successRate, 1 / 3);
   } finally { await store.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Antigravity analysis recognizes App and agy headers without matching model names", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-antigravity-"));
+  const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
+  for (const [index, requestHeaders] of [
+    { "x-ccr-client": "antigravity" },
+    { "user-agent": "antigravity/cli/1.6.1 (aidev_client; auth_method=gateway)" },
+    { "user-agent": "generic-client" }
+  ].entries()) {
+    const startedAt = new Date().toISOString();
+    await store.record({
+      completedAt: startedAt, durationMs: 10, method: "POST", path: "/v1/chat/completions",
+      providerName: "test", providerProtocol: "openai_chat_completions", requestHeaders,
+      requestBody: Buffer.from(JSON.stringify({ model: "antigravity/test", messages: [{ role: "user", content: "hi" }] })),
+      requestId: "agy-" + index, responseBodyText: '{"choices":[]}', responseHeaders: {}, startedAt,
+      statusCode: 200, url: "http://127.0.0.1:3456/v1/chat/completions"
+    });
+  }
+  const analysis = await store.analyze({ agent: "antigravity", range: "30d" });
+  assert.equal(analysis.scannedRequestCount, 3);
+  assert.equal(analysis.totals.requestCount, 2);
+  assert.equal(analysis.agents[0]?.label, "Antigravity");
 });

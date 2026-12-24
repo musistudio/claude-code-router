@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import {
-  createBetterSqliteDatabase,
-  type BetterSqliteDatabase,
-  type BetterSqliteStatement
+  createSqliteDatabase,
+  type DatabaseSync,
+  type StatementSync
 } from "@ccr/core/storage/sqlite-native";
 
 export type RequestLogAdmission = {
@@ -22,27 +22,27 @@ const terminalAdmissionRetentionMs = 48 * 60 * 60 * 1_000;
 const requestLogsReconnectCooldownMs = 1_000;
 
 export class RequestLogAdmissionStore {
-  private readonly database: BetterSqliteDatabase;
-  private readonly pendingInsertStatement: BetterSqliteStatement;
-  private readonly pendingReadStatement: BetterSqliteStatement;
-  private readonly readStatement: BetterSqliteStatement;
-  private requestLogsDatabase?: BetterSqliteDatabase;
+  private readonly database: DatabaseSync;
+  private readonly pendingInsertStatement: StatementSync;
+  private readonly pendingReadStatement: StatementSync;
+  private readonly readStatement: StatementSync;
+  private requestLogsDatabase?: DatabaseSync;
   private readonly requestLogsDbFile: string;
-  private requestLogsReadStatement?: BetterSqliteStatement;
+  private requestLogsReadStatement?: StatementSync;
   private requestLogsUnavailableUntil = 0;
   private readonly runtimeId: string;
-  private readonly upsertStatement: BetterSqliteStatement;
+  private readonly upsertStatement: StatementSync;
 
   constructor(dbFile: string, requestLogsDbFile: string, runtimeId: string) {
     mkdirSync(dirname(dbFile), { recursive: true });
-    const database = createBetterSqliteDatabase(dbFile);
+    const database = createSqliteDatabase(dbFile);
     try {
-      database.pragma("journal_mode = WAL");
-      database.pragma("synchronous = NORMAL");
+      database.exec("PRAGMA journal_mode = WAL");
+      database.exec("PRAGMA synchronous = NORMAL");
       // Admission operations run on the gateway thread. Fail immediately on a
       // competing writer; RequestLogRuntime retains and retries the exact
       // operation asynchronously without blocking the event loop.
-      database.pragma("busy_timeout = 0");
+      database.exec("PRAGMA busy_timeout = 0");
       database.exec(`
         CREATE TABLE IF NOT EXISTS request_log_admissions (
           request_id TEXT PRIMARY KEY,
@@ -205,7 +205,7 @@ export class RequestLogAdmissionStore {
         .run(input.requestId);
       this.database.exec("COMMIT");
     } catch (error) {
-      if (this.database.inTransaction) this.database.exec("ROLLBACK");
+      if (this.database.isTransaction) this.database.exec("ROLLBACK");
       throw error;
     }
   }
@@ -248,7 +248,7 @@ export class RequestLogAdmissionStore {
       this.database.exec("COMMIT");
       return "pending";
     } catch (error) {
-      if (this.database.inTransaction) this.database.exec("ROLLBACK");
+      if (this.database.isTransaction) this.database.exec("ROLLBACK");
       throw error;
     }
   }
@@ -268,11 +268,10 @@ export class RequestLogAdmissionStore {
     if (Date.now() < this.requestLogsUnavailableUntil) return { state: "unavailable" };
     try {
       if (!this.requestLogsDatabase) {
-        this.requestLogsDatabase = createBetterSqliteDatabase(this.requestLogsDbFile, {
-          fileMustExist: true,
-          readonly: true
+        this.requestLogsDatabase = createSqliteDatabase(this.requestLogsDbFile, {
+          readOnly: true
         });
-        this.requestLogsDatabase.pragma("busy_timeout = 0");
+        this.requestLogsDatabase.exec("PRAGMA busy_timeout = 0");
         this.requestLogsReadStatement = this.requestLogsDatabase.prepare(`
           SELECT
             gateway_body_capture_policy,
@@ -306,7 +305,7 @@ export class RequestLogAdmissionStore {
 }
 
 function reconcileInterruptedAdmissions(
-  database: BetterSqliteDatabase,
+  database: DatabaseSync,
   requestLogsDbFile: string,
   runtimeId: string
 ): void {
@@ -383,7 +382,7 @@ function admissionFromRow(row: Record<string, unknown>): RequestLogAdmission {
   };
 }
 
-function ensureAdmissionBodyCapturePolicyColumn(database: BetterSqliteDatabase): void {
+function ensureAdmissionBodyCapturePolicyColumn(database: DatabaseSync): void {
   const columns = database.prepare("PRAGMA table_info('request_log_admissions')").all() as Array<Record<string, unknown>>;
   if (!columns.some((column) => column.name === "body_capture_policy")) {
     database.exec("ALTER TABLE request_log_admissions ADD COLUMN body_capture_policy TEXT NOT NULL DEFAULT 'all'");

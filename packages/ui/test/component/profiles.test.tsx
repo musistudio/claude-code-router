@@ -227,7 +227,7 @@ test("explicit allowed model lists require a default model", () => {
   assert.match(html, /Default model is required when allowed model list is set\./);
 });
 
-test("AddProfileForm renders unrestricted allowed models as selected without a default model", () => {
+test("AddProfileForm defaults to unrestricted mode for allowed model list without a default model", () => {
   const config = appConfigFixture();
   config.Providers = [{
     models: ["alpha", "beta"],
@@ -245,18 +245,10 @@ test("AddProfileForm renders unrestricted allowed models as selected without a d
       virtualModelProfiles={config.virtualModelProfiles}
     />
   );
-  const alphaIndex = html.indexOf('title="Provider/alpha"');
-  const betaIndex = html.indexOf('title="Provider/beta"');
-  const alphaLabel = html.slice(alphaIndex, betaIndex);
-  const betaLabel = html.slice(betaIndex, html.indexOf("</label>", betaIndex));
-  const clearIndex = html.indexOf(">Clear</button>");
-  const clearButton = html.slice(html.lastIndexOf("<button", clearIndex), clearIndex);
 
-  assert.ok(alphaIndex >= 0);
-  assert.ok(betaIndex > alphaIndex);
-  assert.match(alphaLabel, /aria-checked="true"/);
-  assert.match(betaLabel, /aria-checked="true"/);
-  assert.match(clearButton, /disabled=""/);
+  assert.match(html, /All configured models/);
+  assert.match(html, /Restrict to selected models/);
+  assert.match(html, /All configured models are allowed for this profile\./);
 });
 
 test("AddProfileForm keeps the default model locked in allowed model lists", () => {
@@ -377,7 +369,7 @@ test("AddProfileForm labels Kimi CLI model fields with Kimi-specific copy", () =
   assert.equal(profileConfigFromDraft(defaultOnlyDraft, []).availableModels, undefined);
 });
 
-test("AddProfileForm shows Kimi allowed models as selected by default", () => {
+test("AddProfileForm defaults Kimi allowed models to all configured models", () => {
   const config = appConfigFixture();
   config.Providers = [{
     models: ["k2", "k3"],
@@ -398,8 +390,8 @@ test("AddProfileForm shows Kimi allowed models as selected by default", () => {
   );
 
   assert.match(html, /Allowed model list/);
-  assert.match(html, /title="Kimi\/k2"[\s\S]*?aria-checked="true"/);
-  assert.match(html, /title="Kimi\/k3"[\s\S]*?aria-checked="true"/);
+  assert.match(html, /All configured models/);
+  assert.match(html, /Restrict to selected models/);
   assert.equal(profileConfigFromDraft(draft, []).availableModels, undefined);
 });
 
@@ -619,25 +611,25 @@ test("profileSummaryItems shows disabled profile enhanced route without private 
 
 test("detected CHATGPT_APP_PATH is used as the Codex profile default", () => {
   const detectedPath = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT";
-  const draft = profileDraftWithDetectedAppPath(createProfileDraft("codex"), `  ${detectedPath}  `);
+  const draft = profileDraftWithDetectedAppPath(createProfileDraft("codex"), { chatgptAppPath: `  ${detectedPath}  ` });
 
   assert.equal(draft.appPath, detectedPath);
-  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/chatgpt" }, detectedPath).appPath, "/custom/chatgpt");
-  assert.equal(profileDraftWithDetectedAppPath(createProfileDraft("claude-code"), detectedPath).appPath, "");
+  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/chatgpt" }, { chatgptAppPath: detectedPath }).appPath, "/custom/chatgpt");
+  assert.equal(profileDraftWithDetectedAppPath(createProfileDraft("claude-code"), { chatgptAppPath: detectedPath }).appPath, "");
 });
 
 test("detected OPENCODE_APP_PATH is used as the OpenCode profile default", () => {
   const detectedPath = "/Applications/OpenCode.app/Contents/MacOS/OpenCode";
-  const draft = profileDraftWithDetectedAppPath(createProfileDraft("opencode"), undefined, detectedPath);
+  const draft = profileDraftWithDetectedAppPath(createProfileDraft("opencode"), { opencodeAppPath: detectedPath });
   assert.equal(draft.appPath, detectedPath);
-  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/opencode" }, undefined, detectedPath).appPath, "/custom/opencode");
+  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/opencode" }, { opencodeAppPath: detectedPath }).appPath, "/custom/opencode");
 });
 
 test("detected WORKBUDDY_APP_PATH is used as the Workbuddy profile default", () => {
   const detectedPath = "/Applications/WorkBuddy AI.app/Contents/MacOS/Electron";
-  const draft = profileDraftWithDetectedAppPath(createProfileDraft("workbuddy"), undefined, undefined, detectedPath);
+  const draft = profileDraftWithDetectedAppPath(createProfileDraft("workbuddy"), { workbuddyAppPath: detectedPath });
   assert.equal(draft.appPath, detectedPath);
-  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/workbuddy" }, undefined, undefined, detectedPath).appPath, "/custom/workbuddy");
+  assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/workbuddy" }, { workbuddyAppPath: detectedPath }).appPath, "/custom/workbuddy");
 });
 
 test("Grok CLI profile defaults to a CCR-scoped CLI entry", () => {
@@ -828,4 +820,32 @@ test("#1910 stale selected model names remain visible and removable", () => {
   assert.match(html, /Gone\/stale/);
   assert.match(html, /Local\/removed/);
   assert.equal((html.match(/>Remove<\/button>/g) ?? []).length, 2);
+});
+
+test("Antigravity profiles round-trip both launch modes, the detected app, and the model list", () => {
+  const detected = "/Applications/Antigravity.app/Contents/MacOS/Antigravity";
+  const draft = profileDraftWithDetectedAppPath(createProfileDraft("antigravity"), { antigravityAppPath: detected });
+  assert.equal(draft.surface, "auto");
+  assert.equal(draft.appPath, detected);
+  assert.equal(draft.name, "Antigravity");
+  assert.match(profileAgentLogoUrl(draft.agent), /antigravity/i);
+  const saved = profileConfigFromDraft({ ...draft, model: "provider/main", availableModels: ["provider/other"] }, []);
+  assert.equal(saved.agent, "antigravity");
+  assert.equal(saved.scope, "ccr");
+  assert.deepEqual(saved.availableModels, ["provider/main", "provider/other"]);
+  assert.equal(saved.configFile, undefined);
+  assert.equal(createProfileDraftFromProfile(saved).appPath, detected);
+  for (const surface of ["app", "cli", "auto"] as const) {
+    const item = normalizeUnknownProfileItem({ ...saved, agent: "agy", surface });
+    assert.equal(item?.agent, "antigravity");
+    assert.equal(item?.surface, surface);
+    assert.equal(item?.appPath, surface === "cli" ? undefined : detected);
+  }
+  const config = appConfigFixture();
+  const html = renderToStaticMarkup(<AddProfileForm botConfigs={config.botConfigs} draft={draft} error=""
+    onChange={() => undefined} onCreateBot={() => undefined} providers={config.Providers} virtualModelProfiles={config.virtualModelProfiles} />);
+  assert.match(html, /Antigravity/);
+  assert.match(html, /CLI &amp; APP/);
+  assert.match(html, /Default model/);
+  assert.doesNotMatch(html, /Codex model/);
 });

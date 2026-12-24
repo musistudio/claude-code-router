@@ -765,47 +765,6 @@ function createClaudeProductPlugin(productName = "design") {
 
     registerClaudeProductBrowserApp(ctx, product, routeHost, localDesignFrontend, localShipFrontend, frontendAssetsOrigin, frontendUrl);
 
-    if (!onlineApp && assetPassthrough) {
-      ctx.registerProxyRoute({
-        host: routeHost,
-        id: product.upstreamAssetsPassthroughId,
-        paths: product.id === "claude-ship" ? ["/assets"] : ["/design/assets", "/assets"],
-        preserveHost: false,
-        upstream: upstreamOrigin
-      });
-    }
-
-    ctx.registerProxyRoute({
-      host: routeHost,
-      id: product.proxyId,
-      paths: routePaths,
-      preserveHost: true,
-      upstream: backend.url
-    });
-
-    if (frontendAssetsHost && frontendAssetsHost.toLowerCase() !== routeHost.toLowerCase()) {
-      const frontendProxyPaths = product.id === "claude-ship"
-        ? [...new Set([...routePaths, ...CLAUDE_SHIP_FRONTEND_STATIC_ROUTE_PATHS])]
-        : routePaths;
-      ctx.registerProxyRoute({
-        host: frontendAssetsHost,
-        id: product.frontendProxyId,
-        paths: frontendProxyPaths,
-        preserveHost: true,
-        upstream: backend.url
-      });
-    }
-
-    for (const fallbackHost of fallbackRouteHosts) {
-      ctx.registerProxyRoute({
-        host: fallbackHost,
-        id: `${product.fallbackRouteIdPrefix}-${fallbackHost}`,
-        paths: FALLBACK_ROUTE_PATHS,
-        preserveHost: true,
-        upstream: backend.url
-      });
-    }
-
     ctx.registerGatewayRoute({
       auth: adminAuth,
       handler(request, response, helpers) {

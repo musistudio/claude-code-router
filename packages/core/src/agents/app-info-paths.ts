@@ -1,11 +1,10 @@
-import type { AppInfo } from "@ccr/core/contracts/app";
+import { findInstalledAntigravityAppExecutable } from "@ccr/core/agents/antigravity/launch";
+import type { AgentAppPaths } from "@ccr/core/contracts/app";
 import { findInstalledCodexAppExecutable, findInstalledWorkbuddyAppExecutable } from "@ccr/core/agents/codex/app-launch";
 import { findInstalledOpenCodeAppExecutable } from "@ccr/core/agents/opencode/app-launch";
 
-type AppPaths = Pick<AppInfo, "chatgptAppPath" | "opencodeAppPath" | "workbuddyAppPath">;
-
-export function createAppInfoPathReader(load: () => AppPaths, now: () => number = Date.now): () => AppPaths {
-  let cached: AppPaths | undefined;
+export function createAppInfoPathReader(load: () => AgentAppPaths, now: () => number = Date.now): () => AgentAppPaths {
+  let cached: AgentAppPaths | undefined;
   let expiresAt = 0;
   return () => {
     if (!cached || now() >= expiresAt) {
@@ -18,6 +17,7 @@ export function createAppInfoPathReader(load: () => AppPaths, now: () => number 
 
 // Launchers still discover afresh; only the informational RPC uses this cache.
 export const getAppInfoPaths = createAppInfoPathReader(() => ({
+  antigravityAppPath: findInstalledAntigravityAppExecutable(),
   chatgptAppPath: findInstalledCodexAppExecutable().executable,
   opencodeAppPath: findInstalledOpenCodeAppExecutable().executable,
   workbuddyAppPath: findInstalledWorkbuddyAppExecutable().executable

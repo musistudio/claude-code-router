@@ -1,0 +1,378 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CornerDownLeft,
+  Layers3,
+  Monitor,
+  Moon,
+  PanelLeft,
+  Play,
+  Plus,
+  Search,
+  Settings,
+  Square,
+  Sun
+} from "lucide-react";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import type { AppConfig, AppCopy, GatewayProviderConfig, GatewayStatus, NavigationId } from "../shared/index";
+import { useAppText } from "../shared/index";
+import type { MainNavigationItem } from "./workspace-layout";
+
+type CommandItem = {
+  group: "actions" | "navigation" | "providers" | "theme";
+  icon: typeof Search;
+  id: string;
+  keywords?: string;
+  label: string;
+  meta?: string;
+  onSelect: () => void;
+  shortcut?: string;
+};
+
+export function CommandPaletteDialog({
+  activeView,
+  copy,
+  gatewayState,
+  isMac,
+  navigationItems,
+  onAddApiKey,
+  onAddProfile,
+  onAddProvider,
+  onAddRoutingRule,
+  onChangeTheme,
+  onClose,
+  onEditProvider,
+  onOpenSettings,
+  onSelectNavigation,
+  onToggleGateway,
+  onToggleSidebar,
+  open,
+  providers,
+  themePreference
+}: {
+  activeView: string;
+  copy: AppCopy;
+  gatewayState: GatewayStatus["state"];
+  isMac: boolean;
+  navigationItems: MainNavigationItem[];
+  onAddApiKey: () => void;
+  onAddProfile: () => void;
+  onAddProvider: () => void;
+  onAddRoutingRule: () => void;
+  onChangeTheme: (theme: AppConfig["theme"]) => void;
+  onClose: () => void;
+  onEditProvider: (index: number) => void;
+  onOpenSettings: () => void;
+  onSelectNavigation: (id: NavigationId) => void;
+  onToggleGateway: () => void;
+  onToggleSidebar: () => void;
+  open: boolean;
+  providers: Array<{ index: number; provider: GatewayProviderConfig }>;
+  themePreference: AppConfig["theme"];
+}) {
+  const t = useAppText();
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const modSymbol = isMac ? "⌘" : "Ctrl+";
+  const running = gatewayState === "running" || gatewayState === "starting";
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActiveIndex(0);
+    }
+  }, [open]);
+
+  const items = useMemo<CommandItem[]>(() => {
+    const navItems: CommandItem[] = navigationItems.map((item, idx) => ({
+      group: "navigation",
+      icon: item.icon,
+      id: `nav:${item.id}`,
+      keywords: `${item.id} ${copy.navigation[item.id]}`,
+      label: copy.navigation[item.id],
+      meta: activeView === item.id ? t("Current") : undefined,
+      onSelect: () => onSelectNavigation(item.id),
+      shortcut: idx < 9 ? `${modSymbol}${idx + 1}` : undefined
+    }));
+
+    const actionItems: CommandItem[] = [
+      {
+        group: "actions",
+        icon: running ? Square : Play,
+        id: "action:toggle-gateway",
+        keywords: "gateway service start pause stop toggle 服务 启动 暂停",
+        label: running ? t("Pause service") : t("Start service"),
+        onSelect: onToggleGateway
+      },
+      {
+        group: "actions",
+        icon: PanelLeft,
+        id: "action:toggle-sidebar",
+        keywords: "sidebar collapse expand 侧边栏 折叠 展开",
+        label: copy.sidebar.collapse,
+        onSelect: onToggleSidebar,
+        shortcut: `${modSymbol}\\`
+      },
+      {
+        group: "actions",
+        icon: Settings,
+        id: "action:open-settings",
+        keywords: "settings preferences 设置 偏好",
+        label: copy.settings.title,
+        onSelect: onOpenSettings,
+        shortcut: `${modSymbol},`
+      },
+      {
+        group: "actions",
+        icon: Plus,
+        id: "action:add-provider",
+        keywords: "add create provider 添加 供应商",
+        label: t("Add provider"),
+        onSelect: onAddProvider
+      },
+      {
+        group: "actions",
+        icon: Plus,
+        id: "action:add-profile",
+        keywords: "add create profile agent 添加 配置",
+        label: t("Add profile"),
+        onSelect: onAddProfile
+      },
+      {
+        group: "actions",
+        icon: Plus,
+        id: "action:add-routing",
+        keywords: "add create routing rule 添加 路由 规则",
+        label: t("Add routing rule"),
+        onSelect: onAddRoutingRule
+      },
+      {
+        group: "actions",
+        icon: Plus,
+        id: "action:add-apikey",
+        keywords: "add create api key 添加 密钥",
+        label: t("Add API key"),
+        onSelect: onAddApiKey
+      }
+    ];
+
+    const providerItems: CommandItem[] = providers.slice(0, 24).map(({ index, provider }) => ({
+      group: "providers",
+      icon: Layers3,
+      id: `provider:${index}:${provider.name}`,
+      keywords: `${provider.name} ${provider.models.slice(0, 6).join(" ")}`,
+      label: provider.name || t("Unnamed"),
+      meta: `${provider.models.length} ${t("models")}`,
+      onSelect: () => onEditProvider(index)
+    }));
+
+    const themeItems: CommandItem[] = [
+      {
+        group: "theme",
+        icon: Monitor,
+        id: "theme:system",
+        keywords: "theme system auto 主题 跟随系统",
+        label: `${t("Theme")}: ${t("System")}`,
+        meta: themePreference === "system" ? t("Active") : undefined,
+        onSelect: () => onChangeTheme("system")
+      },
+      {
+        group: "theme",
+        icon: Sun,
+        id: "theme:light",
+        keywords: "theme light 主题 浅色 亮色",
+        label: `${t("Theme")}: ${t("Light")}`,
+        meta: themePreference === "light" ? t("Active") : undefined,
+        onSelect: () => onChangeTheme("light")
+      },
+      {
+        group: "theme",
+        icon: Moon,
+        id: "theme:dark",
+        keywords: "theme dark 主题 深色 暗色",
+        label: `${t("Theme")}: ${t("Dark")}`,
+        meta: themePreference === "dark" ? t("Active") : undefined,
+        onSelect: () => onChangeTheme("dark")
+      }
+    ];
+
+    return [...navItems, ...actionItems, ...providerItems, ...themeItems];
+  }, [
+    activeView,
+    copy.navigation,
+    copy.settings.title,
+    copy.sidebar.collapse,
+    modSymbol,
+    navigationItems,
+    onAddApiKey,
+    onAddProfile,
+    onAddProvider,
+    onAddRoutingRule,
+    onChangeTheme,
+    onEditProvider,
+    onOpenSettings,
+    onSelectNavigation,
+    onToggleGateway,
+    onToggleSidebar,
+    providers,
+    running,
+    t,
+    themePreference
+  ]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredItems = useMemo(() => {
+    if (!normalizedQuery) {
+      return items;
+    }
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    return items.filter((item) => {
+      const haystack = `${item.label} ${item.keywords ?? ""} ${item.meta ?? ""}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
+  }, [items, normalizedQuery]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [normalizedQuery]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-command-index="${activeIndex}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, open]);
+
+  function runItem(item: CommandItem | undefined) {
+    if (!item) {
+      return;
+    }
+    onClose();
+    item.onSelect();
+  }
+
+  const groupLabels: Record<CommandItem["group"], string> = {
+    actions: t("Quick actions"),
+    navigation: t("Navigation"),
+    providers: t("Providers"),
+    theme: t("Appearance")
+  };
+
+  let runningFlatIndex = 0;
+  const grouped = (["navigation", "actions", "providers", "theme"] as const)
+    .map((group) => ({
+      group,
+      items: filteredItems.filter((item) => item.group === group)
+    }))
+    .filter((entry) => entry.items.length > 0);
+
+  return (
+    <Dialog
+      className="items-start pt-[12vh]"
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          onClose();
+        }
+      }}
+      open={open}
+    >
+      <DialogContent
+        aria-label={t("Command palette")}
+        className="max-h-[min(520px,74dvh)] max-w-[560px]"
+      >
+        <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border/80 px-3.5">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            autoFocus
+            aria-label={t("Search commands, pages, or providers")}
+            className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/75"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActiveIndex((current) => (filteredItems.length === 0 ? 0 : (current + 1) % filteredItems.length));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActiveIndex((current) =>
+                  filteredItems.length === 0 ? 0 : (current - 1 + filteredItems.length) % filteredItems.length
+                );
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                runItem(filteredItems[activeIndex]);
+              }
+            }}
+            placeholder={t("Type a command or search...")}
+            ref={inputRef}
+            type="text"
+            value={query}
+          />
+          <kbd className="rounded border border-border bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+            ESC
+          </kbd>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-1.5" ref={listRef} role="listbox">
+          {filteredItems.length === 0 ? (
+            <div className="px-3 py-10 text-center text-[12px] text-muted-foreground">
+              {t("No matching commands")}
+            </div>
+          ) : (
+            grouped.map(({ group, items: groupItems }) => (
+              <div className="mb-1.5 last:mb-0" key={group}>
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground/80">
+                  {groupLabels[group]}
+                </div>
+                <div className="space-y-0.5">
+                  {groupItems.map((item) => {
+                    const index = runningFlatIndex++;
+                    const active = index === activeIndex;
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        aria-selected={active}
+                        className={cn(
+                          "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] outline-none transition-colors duration-75",
+                          active ? "bg-muted text-foreground" : "text-foreground/85 hover:bg-muted/65"
+                        )}
+                        data-command-index={index}
+                        data-highlighted={active ? "" : undefined}
+                        key={item.id}
+                        onClick={() => runItem(item)}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        role="option"
+                        type="button"
+                      >
+                        <span
+                          className={cn(
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px]",
+                            active ? "bg-primary/12 text-primary" : "bg-muted/80 text-muted-foreground"
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+                        {item.meta ? (
+                          <span className="shrink-0 text-[11px] text-muted-foreground">{item.meta}</span>
+                        ) : null}
+                        {item.shortcut ? (
+                          <kbd className="shrink-0 rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                            {item.shortcut}
+                          </kbd>
+                        ) : active ? (
+                          <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

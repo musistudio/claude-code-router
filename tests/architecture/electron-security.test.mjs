@@ -11,7 +11,10 @@ test("#1957 npm and pnpm Electron locks satisfy the patched desktop runtime floo
   const range = manifest.devDependencies.electron;
   assert.ok(semver.gte(semver.minVersion(range), "42.11.18"));
   const npmVersion = npm.packages["node_modules/electron"].version;
-  const pnpmVersion = pnpm.importers["."].devDependencies.electron.version;
+  // The snapshot includes pnpm's peer dependency suffix, the package key does not.
+  const snapshot = pnpm.importers["."].devDependencies.electron.version;
+  assert.ok(pnpm.snapshots[`electron@${snapshot}`]);
+  const [pnpmVersion] = snapshot.split("(");
   assert.equal(npmVersion, pnpmVersion);
   assert.ok(semver.satisfies(npmVersion, range));
   assert.equal(pnpm.importers["."].devDependencies.electron.specifier, range);

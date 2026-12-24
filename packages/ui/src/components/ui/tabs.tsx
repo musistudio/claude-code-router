@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useSlidingIndicator } from "./sliding-indicator";
 
 type TabsContextValue = {
   onValueChange?: (value: string) => void;
@@ -26,17 +27,49 @@ const Tabs = React.forwardRef<HTMLDivElement, TabsProps>(
 Tabs.displayName = "Tabs";
 
 const TabsList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div
-      className={cn(
-        "inline-flex min-w-0 items-center rounded-md bg-muted p-1 text-muted-foreground",
-        className
-      )}
-      ref={ref}
-      role="tablist"
-      {...props}
-    />
-  )
+  ({ children, className, ...props }, ref) => {
+    const context = React.useContext(TabsContext);
+    const localRef = React.useRef<HTMLDivElement | null>(null);
+    const setRefs = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        localRef.current = node;
+        if (typeof ref === "function") {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
+      },
+      [ref]
+    );
+    const { animate, indicatorStyle, ready } = useSlidingIndicator(
+      localRef,
+      '[role="tab"][data-state="active"]',
+      context?.value
+    );
+
+    return (
+      <div
+        className={cn(
+          "relative inline-flex min-w-0 items-center gap-0.5 rounded-[8px] bg-muted p-0.5 text-muted-foreground",
+          className
+        )}
+        data-sliding-ready={ready ? "true" : undefined}
+        ref={setRefs}
+        role="tablist"
+        {...props}
+      >
+        {ready && indicatorStyle ? (
+          <span
+            aria-hidden="true"
+            className="ui-sliding-pill rounded-[6px] bg-card shadow-[0_1px_2px_var(--shadow-key)] ring-1 ring-inset ring-border/40"
+            data-animate={animate ? "true" : undefined}
+            style={indicatorStyle}
+          />
+        ) : null}
+        {children}
+      </div>
+    );
+  }
 );
 
 TabsList.displayName = "TabsList";
@@ -54,7 +87,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
       <button
         aria-selected={selected}
         className={cn(
-          "inline-flex min-w-0 items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-[12px] font-medium outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+          "relative z-[1] inline-flex min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[6px] px-2.5 py-1 text-[12px] font-medium outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_var(--shadow-key)]",
           className
         )}
         data-state={selected ? "active" : "inactive"}

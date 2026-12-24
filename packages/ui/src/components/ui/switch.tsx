@@ -7,7 +7,7 @@ export interface SwitchProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
 
 const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
   ({ checked = false, className, disabled, onChange, onCheckedChange, title, ...props }, ref) => (
-    <span className={cn("relative inline-flex h-[30px] w-[54px] shrink-0", className)} title={title}>
+    <span className={cn("relative inline-flex h-5 w-9 shrink-0", className)} title={title}>
       <input
         aria-checked={checked}
         checked={checked}
@@ -26,14 +26,16 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
       <span
         aria-hidden="true"
         className={cn(
-          "flex h-full w-full items-center rounded-full px-[3px] transition-all duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/25 peer-disabled:opacity-50",
-          checked ? "bg-primary shadow-[0_0_0_1px_rgba(15,118,110,0.2)]" : "bg-muted shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)]"
+          "flex h-full w-full items-center rounded-full border p-[2px] transition-[background-color,border-color] duration-120 peer-focus-visible:ring-2 peer-focus-visible:ring-ring/35 peer-disabled:opacity-45",
+          checked
+            ? "border-transparent bg-primary"
+            : "border-transparent bg-accent peer-hover:bg-input"
         )}
       >
         <span
           className={cn(
-            "h-6 w-6 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.15)] transition-transform duration-200",
-            checked && "translate-x-[24px]"
+            "h-3.5 w-3.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.22)] transition-transform duration-120 ease-[cubic-bezier(0.22,1,0.36,1)] peer-active:scale-95",
+            checked ? "translate-x-[16px] bg-primary-foreground" : "bg-card dark:bg-foreground/90"
           )}
         />
       </span>

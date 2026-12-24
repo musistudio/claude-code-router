@@ -47,7 +47,7 @@ import {
 } from "./usage";
 import type { RouterConditionSource } from "./options";
 
-export type ViewId = "onboarding" | "overview" | "observability" | "api-keys" | "server" | "profile" | "networking" | "logs" | "providers" | "models" | "routing" | "virtual-models" | "extensions";
+export type ViewId = "cloud" | "onboarding" | "overview" | "observability" | "api-keys" | "profile" | "logs" | "providers" | "models" | "routing" | "virtual-models" | "extensions";
 export type NavigationId = ViewId;
 export type OnboardingStepId = "provider" | "profile" | "enter";
 export type AppLanguagePreference = "system" | "en" | "zh";
@@ -187,6 +187,8 @@ export type AddProfileDraft = {
   botPlatform: string;
   claudeSettingsText: string;
   codexNativeImageGeneration: boolean;
+  codexRemoteCliUrl?: string;
+  codexRemoteCliForward?: boolean;
   codexNativeImageModel: string;
   configFile: string;
   envRows: KeyValueDraftRow[];
@@ -446,7 +448,6 @@ export type PluginSettingsDraft = {
   modulePath: string;
   configText: string;
   permissionsText: string;
-  proxyText: string;
 };
 
 export type RoutingRuleRow = {
@@ -475,5 +476,3 @@ export type AppToast = {
   id: number;
   message: string;
 };
-
-export type ServerActionBusy = "" | "cert" | "proxy";

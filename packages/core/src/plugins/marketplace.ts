@@ -490,9 +490,6 @@ function pluginSurfaceAlias(value: string): string {
     case "route":
     case "routes":
     case "gateway-routes":
-    case "proxy-route":
-    case "proxy":
-    case "proxy-routes":
     case "http-backend":
     case "http-backends":
     case "backend":
@@ -545,9 +542,6 @@ function pluginPermissionAlias(value: string): string {
     case "request-transform":
     case "request-transforms":
       return "gateway-request-transforms";
-    case "proxy":
-    case "proxy-route":
-      return "proxy-routes";
     case "backend":
     case "backends":
     case "http-backend":

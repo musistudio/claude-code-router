@@ -19,7 +19,7 @@ import type { ExtensionInstallDraft, ExtensionListItem, ExtensionSource, PluginI
 
 export type PluginSettingsConfigPatch = Pick<
   GatewayPluginConfig,
-  "apps" | "config" | "coreGateway" | "enabled" | "module" | "permissions" | "proxy" | "surfaces"
+  "apps" | "config" | "coreGateway" | "enabled" | "module" | "permissions" | "surfaces"
 >;
 
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
@@ -34,8 +34,7 @@ export function createPluginSettingsDraft(plugin?: AppConfig["plugins"][number])
     gatewaySurfaceEnabled: plugin?.surfaces?.gateway !== false,
     modulePath: plugin?.module ?? "",
     permissionsText: formatEditableJson(plugin?.permissions ?? []),
-    providerSurfaceEnabled: plugin?.surfaces?.provider !== false,
-    proxyText: formatEditableJson(plugin?.proxy ?? {})
+    providerSurfaceEnabled: plugin?.surfaces?.provider !== false
   };
 }
 
@@ -202,9 +201,6 @@ function pluginPermissionAlias(value: string): string {
     case "request-transform":
     case "request-transforms":
       return "gateway-request-transforms";
-    case "proxy":
-    case "proxy-route":
-      return "proxy-routes";
     case "backend":
     case "backends":
     case "http-backend":
@@ -281,11 +277,6 @@ export function pluginConfigPatchFromSettingsDraft(
     return permissionsResult;
   }
 
-  const proxyResult = parsePluginObjectSettingsText(draft.proxyText, "Plugin proxy must be a JSON object.");
-  if (!proxyResult.ok) {
-    return proxyResult;
-  }
-
   const coreGatewayResult = parsePluginObjectSettingsText(draft.coreGatewayText, "Plugin core gateway must be a JSON object.");
   if (!coreGatewayResult.ok) {
     return coreGatewayResult;
@@ -305,7 +296,6 @@ export function pluginConfigPatchFromSettingsDraft(
       enabled: draft.enabled,
       module: draft.modulePath.trim() || undefined,
       permissions: permissionsResult.value && permissionsResult.value.length > 0 ? permissionsResult.value : undefined,
-      proxy: nonEmptyObject(proxyResult.value) as GatewayPluginConfig["proxy"],
       surfaces: pluginSurfacesFromDraft(draft)
     }
   };
@@ -567,10 +557,6 @@ export function wrapperPluginCapability(item: Record<string, unknown>): string {
   if (permissions.length > 0) capabilities.push(`Permissions: ${permissions.join(", ")}`);
   const apps = Array.isArray(item.apps) ? item.apps.length : 0;
   if (apps > 0) capabilities.push(`${apps} browser ${apps === 1 ? "app" : "apps"}`);
-
-  const proxy = isPlainRecord(item.proxy) ? item.proxy : undefined;
-  const proxyRoutes = isPlainRecord(proxy) && Array.isArray(proxy.routes) ? proxy.routes.length : 0;
-  if (proxyRoutes > 0) capabilities.push(`${proxyRoutes} proxy ${proxyRoutes === 1 ? "route" : "routes"}`);
 
   const coreGateway = isPlainRecord(item.coreGateway) ? item.coreGateway : undefined;
   const providerPlugins = isPlainRecord(coreGateway) && Array.isArray(coreGateway.providerPlugins) ? coreGateway.providerPlugins.length : 0;

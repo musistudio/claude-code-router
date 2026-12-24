@@ -1,6 +1,6 @@
+import { isAgentKind } from "@ccr/core/contracts/app";
 import type {
   AgentAnalysisSnapshot,
-  AgentKind,
   RequestLogListFilter,
   RequestLogPage,
   UsageStatsRange,
@@ -186,42 +186,10 @@ export function logSelectOptions(label: string, values: string[], selected: stri
 }
 
 export function normalizeAgentFilterValue(value: string): AgentFilterValue {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
+  return isAgentKind(value) ? value : "all";
 }
 
-export function agentKindLabel(agent: AgentKind): string {
-  if (agent === "claude-code") {
-    return "Claude Code";
-  }
-  if (agent === "claude-design") {
-    return "Claude Design";
-  }
-  if (agent === "codex") {
-    return "Codex";
-  }
-  if (agent === "grok") {
-    return "Grok CLI";
-  }
-  if (agent === "kimi") {
-    return "Kimi CLI";
-  }
-  if (agent === "kilo") {
-    return "Kilo CLI";
-  }
-  if (agent === "opencode") {
-    return "OpenCode";
-  }
-  if (agent === "pi") {
-    return "Pi";
-  }
-  if (agent === "workbuddy") {
-    return "Workbuddy";
-  }
-  if (agent === "zcode") {
-    return "ZCode";
-  }
-  return "Unknown";
-}
+export { agentDisplayName as agentKindLabel } from "@ccr/core/contracts/app";
 
 export function compactId(value: string): string {
   if (value.length <= 18) {

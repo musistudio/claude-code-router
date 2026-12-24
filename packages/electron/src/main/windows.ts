@@ -1,9 +1,9 @@
 import { distribution } from "@ccr/core/runtime/distribution";
-import { app, BrowserWindow, screen, shell } from "electron";
-import { readFileSync, writeFileSync } from "node:fs";
+import { app, BrowserWindow, nativeTheme, screen, shell } from "electron";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
+import { APP_NAME, DATADIR, IPC_CHANNELS } from "@ccr/core/config/constants";
 import { configureClaudeDesignWindowCdp, type ClaudeDesignWindowCdpOptions } from "./claude-design-window";
 
 type WindowName = "main" | string;
@@ -28,8 +28,9 @@ const pluginAppTrafficLightPosition = {
 const mainWindowDefaultHeight = 760;
 const mainWindowDefaultWidth = 1180;
 const mainWindowMargin = 48;
-const mainWindowMinHeight = 420;
-const mainWindowMinWidth = 360;
+const mainWindowMinHeight = 560;
+const mainWindowMinWidth = 860;
+const mainWindowBoundsFile = path.join(DATADIR, "main-window-bounds.json");
 const pluginAppWindowDefaultHeight = 760;
 const pluginAppWindowDefaultWidth = 1180;
 const pluginAppWindowMinHeight = 520;
@@ -42,13 +43,25 @@ const pluginAppDiagnostics = new WeakSet<object>();
 const pluginAppScreenshotCaptures = new WeakSet<object>();
 const pluginAppScriptRuns = new WeakSet<object>();
 
+// On macOS a hidden BrowserWindow can still report document.visibilityState
+// as "visible". Publish native state as well, including after a page reload.
+export function trackWindowVisibility(window: BrowserWindow): void {
+  const publish = (visible: boolean) => {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send(IPC_CHANNELS.appWindowVisibilityChanged, visible);
+    }
+  };
+  window.on("hide", () => publish(false));
+  window.on("minimize", () => publish(false));
+  window.on("show", () => publish(!window.isMinimized()));
+  window.on("restore", () => publish(window.isVisible()));
+  window.webContents.on("did-finish-load", () => publish(window.isVisible() && !window.isMinimized()));
+}
+
 class WindowsManager {
-  private onboardingFinished = false;
   private windows = new Map<WindowName, BrowserWindow>();
 
-  setOnboardingFinished(finished: boolean): void {
-    this.onboardingFinished = finished;
-  }
+  setOnboardingFinished(_finished: boolean): void {}
 
   createMainWindow(): BrowserWindow {
     const existing = this.getWindow("main");
@@ -57,10 +70,12 @@ class WindowsManager {
       return existing;
     }
 
-    const bounds = getMainWindowInitialBounds(this.onboardingFinished);
+    const bounds = getMainWindowInitialBounds();
 
     const window = new BrowserWindow({
       ...bounds,
+      acceptFirstMouse: true,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#141414" : "#ffffff",
       minHeight: mainWindowMinHeight,
       minWidth: mainWindowMinWidth,
       show: false,
@@ -82,6 +97,20 @@ class WindowsManager {
     });
 
     this.windows.set("main", window);
+    trackWindowVisibility(window);
+
+    let boundsSaveTimer: NodeJS.Timeout | undefined;
+    const scheduleSaveMainWindowBounds = () => {
+      if (boundsSaveTimer) {
+        clearTimeout(boundsSaveTimer);
+      }
+      boundsSaveTimer = setTimeout(() => {
+        boundsSaveTimer = undefined;
+        persistMainWindowBounds(window);
+      }, 250);
+    };
+    window.on("resize", scheduleSaveMainWindowBounds);
+    window.on("move", scheduleSaveMainWindowBounds);
 
     window.once("ready-to-show", () => {
       if (!window.isDestroyed()) {
@@ -89,6 +118,11 @@ class WindowsManager {
       }
     });
     window.on("close", (event) => {
+      if (boundsSaveTimer) {
+        clearTimeout(boundsSaveTimer);
+        boundsSaveTimer = undefined;
+      }
+      persistMainWindowBounds(window);
       if (!shouldHideMainWindowOnClose()) {
         return;
       }
@@ -144,6 +178,8 @@ class WindowsManager {
     const bounds = getPluginAppWindowInitialBounds();
     const window = new BrowserWindow({
       ...bounds,
+      acceptFirstMouse: true,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#141414" : "#ffffff",
       minHeight: pluginAppWindowMinHeight,
       minWidth: pluginAppWindowMinWidth,
       show: false,
@@ -279,6 +315,11 @@ class WindowsManager {
     }
   }
 
+  isMainRenderer(sender: Electron.WebContents, frame: Electron.WebFrameMain | null): boolean {
+    return this.getWindow("main")?.webContents === sender && frame === sender.mainFrame &&
+      frame.url.split(/[?#]/)[0] === this.resolveRendererUrl("pages/home/index.html");
+  }
+
   private resolveRendererUrl(relativeHtmlPath: string): string {
     return pathToFileURL(path.join(__dirname, "../renderer", relativeHtmlPath)).toString();
   }
@@ -296,24 +337,75 @@ app.on("before-quit", () => {
 });
 
 function shouldHideMainWindowOnClose(): boolean {
-  return process.platform === "win32" && !appIsQuitting;
+  return (process.platform === "darwin" || process.platform === "win32") && !appIsQuitting;
 }
 
 function fitWindowSize(preferred: number, minimum: number, available: number): number {
   return Math.max(minimum, Math.min(preferred, available > 0 ? available : preferred));
 }
 
-function getMainWindowInitialBounds(onboardingFinished: boolean): WindowBounds {
-  const { height: availableHeight, width: availableWidth } = screen.getPrimaryDisplay().workAreaSize;
-
-  if (onboardingFinished) {
-    return getMainWindowScreenBounds();
+function getMainWindowInitialBounds(): WindowBounds {
+  const saved = loadPersistedMainWindowBounds();
+  if (saved) {
+    return saved;
   }
 
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = fitWindowSize(mainWindowDefaultWidth, mainWindowMinWidth, workArea.width - mainWindowMargin);
+  const height = fitWindowSize(mainWindowDefaultHeight, mainWindowMinHeight, workArea.height - mainWindowMargin);
   return {
-    height: fitWindowSize(mainWindowDefaultHeight, mainWindowMinHeight, availableHeight - mainWindowMargin),
-    width: fitWindowSize(mainWindowDefaultWidth, mainWindowMinWidth, availableWidth - mainWindowMargin)
+    height,
+    width,
+    x: Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2)),
+    y: Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2))
   };
+}
+
+function loadPersistedMainWindowBounds(): WindowBounds | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(mainWindowBoundsFile, "utf8")) as Partial<WindowBounds>;
+    if (
+      typeof raw.width !== "number"
+      || typeof raw.height !== "number"
+      || !Number.isFinite(raw.width)
+      || !Number.isFinite(raw.height)
+    ) {
+      return undefined;
+    }
+    const display = typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)
+      ? screen.getDisplayMatching({
+        height: Math.max(mainWindowMinHeight, Math.round(raw.height)),
+        width: Math.max(mainWindowMinWidth, Math.round(raw.width)),
+        x: Math.round(raw.x),
+        y: Math.round(raw.y)
+      })
+      : screen.getPrimaryDisplay();
+    const { workArea } = display;
+    const width = fitWindowSize(Math.round(raw.width), mainWindowMinWidth, workArea.width);
+    const height = fitWindowSize(Math.round(raw.height), mainWindowMinHeight, workArea.height);
+    const x = typeof raw.x === "number" && Number.isFinite(raw.x)
+      ? clampNumber(Math.round(raw.x), workArea.x, Math.max(workArea.x, workArea.x + workArea.width - width))
+      : Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2));
+    const y = typeof raw.y === "number" && Number.isFinite(raw.y)
+      ? clampNumber(Math.round(raw.y), workArea.y, Math.max(workArea.y, workArea.y + workArea.height - height))
+      : Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2));
+    return { height, width, x, y };
+  } catch {
+    return undefined;
+  }
+}
+
+function persistMainWindowBounds(window: BrowserWindow): void {
+  if (window.isDestroyed() || window.isMinimized() || window.isMaximized() || window.isFullScreen()) {
+    return;
+  }
+  try {
+    const bounds = window.getBounds();
+    mkdirSync(path.dirname(mainWindowBoundsFile), { recursive: true });
+    writeFileSync(mainWindowBoundsFile, `${JSON.stringify(bounds, null, 2)}\n`, "utf8");
+  } catch {
+    // Ignore persistence errors on read-only or unavailable data directories.
+  }
 }
 
 function getMainWindowScreenBounds(): Required<WindowBounds> {

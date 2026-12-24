@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
 import { providerRuntimeId } from "@ccr/core/routing/model-registry.ts";
-import { createBetterSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
 import { GatewayBillingSynchronizer } from "@ccr/core/usage/billing-sync.ts";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution.ts";
 import { UsageStore } from "@ccr/core/usage/store.ts";
@@ -344,7 +344,7 @@ test("UsageStore prices the routed upstream model when the response echoes a rul
       provider: "ProviderA"
     }]);
 
-    const database = createBetterSqliteDatabase(path.join(dir, "usage.sqlite"));
+    const database = createSqliteDatabase(path.join(dir, "usage.sqlite"));
     try {
       const row = database.prepare("SELECT model, cost_source, cost_usd FROM usage_events").get();
       assert.equal(row.model, "my-alias");
@@ -572,7 +572,7 @@ test("lightweight usage synchronization records and deduplicates Fusion internal
     assert.equal(stats.recentRequests[0]?.credentialId, "test-1");
     assert.equal(estimateCallCount, 0);
 
-    const database = createBetterSqliteDatabase(path.join(dir, "usage.sqlite"));
+    const database = createSqliteDatabase(path.join(dir, "usage.sqlite"));
     try {
       const queryPlan = database
         .prepare("EXPLAIN QUERY PLAN SELECT 1 FROM usage_events WHERE request_id = ? LIMIT 1")

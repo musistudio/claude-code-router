@@ -8,7 +8,7 @@ Use the CLI on developer machines and headless hosts. If you want the tray, desk
 
 ## Requirements And Installation
 
-- Node.js 22 or newer
+- Node.js 22.16+ (22.x) or 24+
 - A supported upstream model provider, or a locally logged-in agent account that CCR can import
 - A locally installed agent executable when using profile launch commands
 
@@ -94,6 +94,8 @@ Create and enable profiles in **Agent Profiles**, then launch one by name or ID:
 ccr "Codex - Work"
 ccr "Codex - Work" app
 ccr "Claude - Review" cli -- --model sonnet
+ccr Antigravity cli -- models
+ccr Antigravity app
 ccr profile-id -- --help
 ```
 
@@ -108,9 +110,13 @@ ccr <profile-name-or-id> [cli|app] [-- <agent arguments>]
 - If the surface is omitted, CCR uses the first surface allowed by the profile: CLI for Claude Code, Codex, Grok CLI, Kimi CLI, and Pi; App for ZCode.
 - Grok CLI, Kimi CLI, and Pi support CLI only. ZCode supports App only. Claude App and ZCode App do not accept trailing agent arguments.
 - Desktop App launches require that app to be installed and a graphical session to be available.
-- Start the CCR service before opening most profiles. Grok CLI, Kimi CLI, and Pi profiles can start a temporary shared service automatically and stop it after the last managed session exits.
+- Start the CCR service before opening most profiles. Antigravity CLI, Grok CLI, Kimi CLI, and Pi profiles can start a temporary shared service automatically and stop it after the last managed session exits.
 
 The desktop application installs a related command named `ccr-app`. Commands copied from desktop Agent Profiles cards use `ccr-app`; the npm package documented here installs `ccr`.
+
+### Antigravity
+
+Create a profile named `Antigravity` with both entry modes enabled. Run `ccr Antigravity` to start `agy`. To launch the app, quit any existing instance and run `ccr Antigravity app`. CCR passes gateway settings to the launched process and leaves `~/.gemini/config/config.json` unchanged. Set the profile environment variable `CCR_AGY_BIN` to override the CLI executable, or use the `APP_PATH` field for the desktop app.
 
 ## Configuration And Runtime Files
 
@@ -145,7 +151,7 @@ Do not expose the gateway without creating CCR client API keys. Upstream provide
 
 ### `ccr` is not found
 
-Confirm Node.js is version 22 or later and that npm's global binary directory is on `PATH`:
+Confirm you have Node.js 22.16+ (22.x) or 24+ and that npm's global binary directory is on `PATH`:
 
 ```sh
 node --version

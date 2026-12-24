@@ -82,10 +82,7 @@ test("plugin settings draft persists advanced fields", () => {
     gatewaySurfaceEnabled: false,
     modulePath: " /tmp/plugin.cjs ",
     permissionsText: JSON.stringify(["trusted-code", "apps"]),
-    providerSurfaceEnabled: true,
-    proxyText: JSON.stringify({
-      routes: [{ host: "api.example.com", upstream: "http://127.0.0.1:1234" }]
-    })
+    providerSurfaceEnabled: true
   };
 
   const result = pluginConfigPatchFromSettingsDraft({ routing: { enabled: true } }, draft);
@@ -103,9 +100,6 @@ test("plugin settings draft persists advanced fields", () => {
     enabled: true,
     module: "/tmp/plugin.cjs",
     permissions: ["trusted-code", "apps"],
-    proxy: {
-      routes: [{ host: "api.example.com", upstream: "http://127.0.0.1:1234" }]
-    },
     surfaces: { apps: true, gateway: false, provider: true }
   });
 });
@@ -120,8 +114,7 @@ test("plugin settings draft omits empty advanced objects", () => {
     gatewaySurfaceEnabled: true,
     modulePath: " ",
     permissionsText: "[]",
-    providerSurfaceEnabled: true,
-    proxyText: "{}"
+    providerSurfaceEnabled: true
   };
 
   const result = pluginConfigPatchFromSettingsDraft(undefined, draft);
@@ -136,7 +129,6 @@ test("plugin settings draft omits empty advanced objects", () => {
     enabled: false,
     module: undefined,
     permissions: undefined,
-    proxy: undefined,
     surfaces: undefined
   });
 });

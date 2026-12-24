@@ -1,8 +1,10 @@
+import { Cloud } from "lucide-react";
+import { useCloudLabel } from "../shared/cloud";
 import {
   AddProfileDraft, AddProviderDraft, AppConfig, Button, Check, ChevronLeft,
   ChevronRight, cn, findProviderPreset, GatewayProviderProbeResult, GatewayStatus, Gauge, getNextOnboardingStep,
-  isOnboardingProfileReady, isOnboardingProviderReady, Layers3, LucideIcon, mergeProviderModelLists, motion, motionEase,
-  LoaderCircle, onboardingMascotSpriteUrl, OnboardingReadinessOptions, OnboardingStepId, onboardingStepOrder, type ProfileAgentOption, providerDraftHasReadyCredentialPool, ProviderConnectivityCheckReport, reducedMotionTransition, splitLines, useAppText, useEffect, useReducedMotion,
+  isOnboardingProfileReady, isOnboardingProviderReady, Layers3, LucideIcon, mergeProviderModelLists,
+  LoaderCircle, onboardingMascotSpriteUrl, OnboardingReadinessOptions, OnboardingStepId, onboardingStepOrder, type ProfileAgentOption, providerDraftHasReadyCredentialPool, ProviderConnectivityCheckReport, splitLines, useAppText, useEffect,
   providerDetectionTargets, usesModelProtocolDetection, useState,
   UserRound, X
 } from "../shared/index";
@@ -49,6 +51,8 @@ export function OnboardingView({
   onChangeProfile,
   onChangeProvider,
   onComplete,
+  onOpenCloud,
+  cloudSignedIn,
   onSelectStep,
   onSubmitProfile,
   onSubmitProvider,
@@ -73,6 +77,8 @@ export function OnboardingView({
   onChangeProfile: (patch: Partial<AddProfileDraft>) => void;
   onChangeProvider: (patch: Partial<AddProviderDraft>, resetProbe?: boolean) => void;
   onComplete: () => void | Promise<void>;
+  onOpenCloud?: () => void;
+  cloudSignedIn?: boolean;
   onSelectStep: (step: OnboardingStepId) => void;
   onSubmitProfile: () => Promise<boolean>;
   onSubmitProvider: () => Promise<boolean>;
@@ -87,7 +93,6 @@ export function OnboardingView({
   readiness?: OnboardingReadinessOptions;
 }) {
   const t = useAppText();
-  const shouldReduceMotion = useReducedMotion();
   const [providerCheckOpen, setProviderCheckOpen] = useState(false);
   const [providerIconDetecting, setProviderIconDetecting] = useState(false);
   const [providerSetupStep, setProviderSetupStep] = useState<ProviderSetupStepId>("provider");
@@ -95,6 +100,7 @@ export function OnboardingView({
   const profileReady = isOnboardingProfileReady(config, readiness);
   const serviceReady = gatewayStatus.state === "running";
   const routeReady = providerReady && profileReady;
+  const l = useCloudLabel();
   const activeIndex = Math.max(0, onboardingStepOrder.indexOf(activeStep));
   const activeDetails = onboardingStepDetails[activeStep];
   const previousStep = onboardingStepOrder[activeIndex - 1];
@@ -185,6 +191,12 @@ export function OnboardingView({
       if (providerSubmitLoading) {
         return;
       }
+      if (providerSetupStep === "models" && !automatic && isProviderSetupStepReady("models") && canSubmitProvider) {
+        const saved = await onSubmitProvider();
+        if (saved) {
+          return;
+        }
+      }
       if (nextProviderSetupStep) {
         if (isProviderSetupStepReady(providerSetupStep)) {
           setProviderSetupStep(nextProviderSetupStep);
@@ -215,20 +227,10 @@ export function OnboardingView({
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 w-full flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.16 }}
-    >
+    <div className="flex h-full min-h-0 w-full flex-col">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="relative flex min-h-0 flex-1 overflow-hidden bg-card">
-          <motion.div
-            className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-hidden"
-            layout
-            style={{ transformPerspective: 900 }}
-            transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.28, ease: motionEase }}
-          >
+          <div className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <OnboardingProgress activeStep={activeStep} automatic={automatic} providerSetupStep={providerSetupStep} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
               <div className="flex h-8 shrink-0 items-center">
@@ -249,7 +251,11 @@ export function OnboardingView({
                 <OnboardingMascotSprite activeStep={activeStep} />
                 <div className="min-w-0">
                   <h2 className="text-[20px] font-semibold tracking-normal">{t(activeDetails.title)}</h2>
-                  <p className="mt-1 text-[12px] leading-5 text-muted-foreground">{t(activeDetails.description)}</p>
+                  {activeStep === "provider" && providerSetupStep === "provider" && onOpenCloud ? (
+                    <Button className="mt-2 h-8 rounded-lg border-primary/20 bg-card text-primary" variant="outline" onClick={onOpenCloud}>
+                      <Cloud className="size-4" /> {cloudSignedIn ? l("从云端恢复配置", "Restore from cloud") : l("登录并同步配置", "Sign in to sync settings")}
+                    </Button>
+                  ) : <p className="mt-1 text-[12px] leading-5 text-muted-foreground">{t(activeDetails.description)}</p>}
                 </div>
               </div>
 
@@ -333,7 +339,7 @@ export function OnboardingView({
                 </Button>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
 
@@ -345,7 +351,7 @@ export function OnboardingView({
           onClose={() => setProviderCheckOpen(false)}
         />
       ) : null}
-    </motion.div>
+    </div>
   );
 }
 
@@ -375,7 +381,7 @@ function OnboardingProgress({
 
   return (
     <div className="relative shrink-0 border-b border-border/60 bg-card/95" aria-label={`${t("Step")} ${activeIndex + 1} / ${stepCount}`}>
-      <div className="mx-auto flex h-11 max-w-[920px] items-center justify-start overflow-x-auto px-3 text-[12px] font-medium sm:justify-center">
+      <div className="mx-auto flex h-11 max-w-[920px] items-center justify-start overflow-x-auto px-3 text-[12px] font-medium sm:px-20 sm:justify-center">
         {onboardingProgressItems.map((item, index) => (
           <div className="flex shrink-0 items-center" key={item.key}>
             <span

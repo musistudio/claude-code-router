@@ -2,7 +2,6 @@ import { GatewayHookError, type RestaiLifecycle } from "../core-runtime/restai-l
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
-import { handleNetworkCaptureMcpRequest, isNetworkCaptureMcpPath } from "@ccr/core/mcp/network-capture-mcp";
 import { LEGACY_GROK_MEDIA_ARTIFACT_PATH_PREFIX, MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@ccr/core/mcp/grok-media-mcp";
 import { LEGACY_GROK_MEDIA_MCP_PATH, MEDIA_TOOLS_MCP_PATH } from "@ccr/core/mcp/grok-media-config";
 import { BROWSER_AUTOMATION_MCP_PATH, browserAutomationMcpEnabled } from "@ccr/core/mcp/toolhub-config";
@@ -196,19 +195,6 @@ export class GatewayHttpRequestHandler {
 
       if (path.startsWith(MEDIA_ARTIFACT_PATH_PREFIX) || path.startsWith(LEGACY_GROK_MEDIA_ARTIFACT_PATH_PREFIX)) {
         handleMediaArtifactRequest(request, response, requestUrl);
-        return;
-      }
-
-      if (isNetworkCaptureMcpPath(path)) {
-        if (!this.config.proxy.captureNetwork) {
-          sendJson(response, 404, { error: { message: "Network capture MCP is disabled." } });
-          return;
-        }
-        const authorization = await authorize(request, response, this.config);
-        if (!authorization.ok) {
-          return;
-        }
-        await handleNetworkCaptureMcpRequest(request, response);
         return;
       }
 

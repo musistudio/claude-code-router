@@ -1,4 +1,5 @@
 import path from "node:path";
+import { antigravityLaunchPlan } from "@ccr/core/agents/antigravity/launch";
 import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
 import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride } from "@ccr/core/agents/claude-code/environment";
 import { claudeCodeConfigDirEnv } from "@ccr/core/agents/claude-code/config-home";
@@ -77,7 +78,8 @@ export function resolveProfileOpenSurface(profile: ProfileConfig, surface?: Prof
   return surfaces[0];
 }
 
-export function defaultProfileOpenSurface(profile: Pick<ProfileConfig, "agent">): ProfileOpenSurface {
+export function defaultProfileOpenSurface(profile: Pick<ProfileConfig, "agent" | "surface">): ProfileOpenSurface {
+  if (profile.agent === "antigravity" && profile.surface === "app") return "app";
   return profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design" ? "app" : "cli";
 }
 
@@ -85,7 +87,7 @@ export function shouldAutoStartProfileGateway(
   profile: Pick<ProfileConfig, "agent">,
   surface: ProfileOpenSurface
 ): boolean {
-  return (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
+  return (profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
 }
 
 export function profileOpenCommand(
@@ -106,9 +108,14 @@ export function buildProfileLaunchPlan(
   configDir: string,
   profile: ProfileConfig,
   surface: ProfileOpenSurface,
-  extraArgs: string[] = []
+  extraArgs: string[] = [],
+  gatewayConfig?: AppConfig
 ): ProfileLaunchPlan {
   const resolvedSurface = resolveProfileOpenSurface(profile, surface);
+  if (profile.agent === "antigravity") {
+    if (!gatewayConfig) throw new Error("Antigravity requires a running CCR gateway.");
+    return antigravityLaunchPlan(gatewayConfig, profile, resolvedSurface, extraArgs);
+  }
   if (profile.agent === "claude-design") {
     throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
   }

@@ -9,7 +9,6 @@ import {
   type GatewayPluginAppConfig,
   type GatewayPluginConfig,
   type GatewayPluginPermission,
-  type GatewayPluginProxyRouteConfig,
   type GatewayPluginSurface,
   type GatewayProviderConfig,
   type InstalledBrowserApp,
@@ -51,10 +50,6 @@ export type GatewayPluginRouteRegistration = {
   methods?: string[];
   path?: string;
   pathPrefix?: string;
-};
-
-export type GatewayPluginProxyRouteRegistration = Omit<GatewayPluginProxyRouteConfig, "upstream"> & {
-  upstream: string | URL | (() => string | URL);
 };
 
 export type GatewayPluginHttpBackendRegistration = {
@@ -150,7 +145,6 @@ export type GatewayPluginRegistration = {
   gatewayRequestTransforms?: GatewayPluginRequestTransformRegistration[];
   onStop?: GatewayPluginStopHandler;
   providerAccountConnectors?: GatewayPluginProviderAccountConnector[];
-  proxyRoutes?: GatewayPluginProxyRouteRegistration[];
   stop?: GatewayPluginStopHandler;
   virtualModelProfiles?: unknown[];
 };
@@ -175,7 +169,6 @@ export type GatewayPluginContext = {
   registerGatewayRequestTransform: (transform: GatewayPluginRequestTransformRegistration) => void;
   registerHttpBackend: (backend: GatewayPluginHttpBackendRegistration) => Promise<RegisteredHttpBackend>;
   registerProviderAccountConnector: (connector: GatewayPluginProviderAccountConnector) => void;
-  registerProxyRoute: (route: GatewayPluginProxyRouteRegistration) => void;
 };
 
 export type GatewayPluginRouteContext = Pick<
@@ -192,27 +185,11 @@ export type PluginSqliteStore = SqliteStore;
 
 export type GatewayPluginRouteMatch = RegisteredGatewayRoute;
 
-export type GatewayPluginProxyRouteMatch = {
-  headers?: Record<string, string>;
-  id: string;
-  preserveHost: boolean;
-  pluginId: string;
-  targetUrl: URL;
-  upstreamUrl: URL;
-};
-
 type RegisteredGatewayRoute = Required<Pick<GatewayPluginRouteRegistration, "handler" | "id">> & {
   auth: "gateway" | "none";
   methods?: string[];
   path?: string;
   pathPrefix?: string;
-  pluginId: string;
-};
-
-type RegisteredProxyRoute = Omit<GatewayPluginProxyRouteRegistration, "host" | "id" | "paths"> & {
-  host: string;
-  id: string;
-  paths?: string[];
   pluginId: string;
 };
 
@@ -245,7 +222,6 @@ type PluginServiceStateSnapshot = {
   gatewayRequestTransforms: RegisteredGatewayRequestTransform[];
   gatewayRoutes: RegisteredGatewayRoute[];
   providerAccountConnectors: Map<string, GatewayPluginProviderAccountConnector>;
-  proxyRoutes: RegisteredProxyRoute[];
   resourceOwnerIds: Set<string>;
   stopHooks: StopHook[];
   virtualModelProfiles: unknown[];
@@ -261,7 +237,6 @@ class GatewayPluginService {
   private apps: InstalledBrowserApp[] = [];
   private gatewayRequestTransforms: RegisteredGatewayRequestTransform[] = [];
   private gatewayRoutes: RegisteredGatewayRoute[] = [];
-  private proxyRoutes: RegisteredProxyRoute[] = [];
   private providerAccountConnectors = new Map<string, GatewayPluginProviderAccountConnector>();
   private resourceOwnerIds = new Set<string>();
   private stopHooks: StopHook[] = [];
@@ -316,7 +291,6 @@ class GatewayPluginService {
     this.coreProviderPlugins = [];
     this.gatewayRequestTransforms = [];
     this.gatewayRoutes = [];
-    this.proxyRoutes = [];
     this.providerAccountConnectors.clear();
     this.virtualModelProfiles = [];
   }
@@ -438,17 +412,6 @@ class GatewayPluginService {
     return this.providerAccountConnectors.get(providerAccountConnectorKey(pluginId, connectorId));
   }
 
-  getProxyRouteHosts(): string[] {
-    return [...new Set(this.proxyRoutes.map((route) => route.host))];
-  }
-
-  getProxyRouteTargets(): Array<{ host: string; paths?: string[] }> {
-    return this.proxyRoutes.map((route) => ({
-      host: route.host,
-      paths: route.paths ? [...route.paths] : undefined
-    }));
-  }
-
   matchGatewayRoute(method: string | undefined, requestPath: string): GatewayPluginRouteMatch | undefined {
     const normalizedMethod = (method || "GET").toUpperCase();
     return this.gatewayRoutes.find((route) => {
@@ -481,32 +444,6 @@ class GatewayPluginService {
     }
   }
 
-  resolveProxyRoute(targetUrl: URL): GatewayPluginProxyRouteMatch | undefined {
-    let bestMatch: { matchedPathPrefix: string; route: RegisteredProxyRoute } | undefined;
-    for (const route of this.proxyRoutes) {
-      const matchedPathPrefix = matchProxyRoute(route, targetUrl);
-      if (matchedPathPrefix === undefined) {
-        continue;
-      }
-
-      if (!bestMatch || matchedPathPrefix.length > bestMatch.matchedPathPrefix.length) {
-        bestMatch = { matchedPathPrefix, route };
-      }
-    }
-    if (!bestMatch) {
-      return undefined;
-    }
-
-    return {
-      headers: bestMatch.route.headers,
-      id: bestMatch.route.id,
-      pluginId: bestMatch.route.pluginId,
-      preserveHost: bestMatch.route.preserveHost === true,
-      targetUrl,
-      upstreamUrl: buildPluginProxyUpstreamUrl(bestMatch.route, targetUrl, bestMatch.matchedPathPrefix)
-    };
-  }
-
   private async loadConfiguredPlugin(pluginConfig: GatewayPluginConfig): Promise<void> {
     const permissions = pluginPermissionAccess(pluginConfig);
     if (pluginSurfaceEnabled(pluginConfig, "provider")) {
@@ -514,12 +451,6 @@ class GatewayPluginService {
     }
     if (pluginSurfaceEnabled(pluginConfig, "gateway")) {
       this.registerConfiguredGateway(pluginConfig, permissions);
-      if ((pluginConfig.proxy?.routes ?? []).length > 0) {
-        this.requirePluginPermission(permissions, "proxy-routes", "register configured proxy routes");
-      }
-      for (const route of pluginConfig.proxy?.routes ?? []) {
-        this.registerProxyRoute(pluginConfig.id, route);
-      }
     }
     if (pluginSurfaceEnabled(pluginConfig, "apps")) {
       this.registerConfiguredApps(pluginConfig, permissions);
@@ -573,13 +504,6 @@ class GatewayPluginService {
     }
     for (const transform of registration.gatewayRequestTransforms ?? []) {
       this.registerGatewayRequestTransform(pluginId, transform);
-    }
-    if ((registration.proxyRoutes ?? []).length > 0) {
-      this.requirePluginSurface(pluginConfig, "gateway", "register proxy routes");
-      this.requirePluginPermission(permissions, "proxy-routes", "register proxy routes");
-    }
-    for (const route of registration.proxyRoutes ?? []) {
-      this.registerProxyRoute(pluginId, route);
     }
     if ((registration.providerAccountConnectors ?? []).length > 0) {
       this.requirePluginSurface(pluginConfig, "provider", "register provider account connectors");
@@ -706,21 +630,6 @@ class GatewayPluginService {
     });
   }
 
-  private registerProxyRoute(pluginId: string, route: GatewayPluginProxyRouteRegistration): void {
-    const host = route.host.trim().toLowerCase();
-    if (!host) {
-      throw new Error(`Plugin ${pluginId} registered a proxy route without host.`);
-    }
-
-    this.proxyRoutes.push({
-      ...route,
-      host,
-      id: route.id || `${pluginId}:proxy:${this.proxyRoutes.length + 1}`,
-      paths: route.paths?.map(normalizeRoutePath).filter((path): path is string => Boolean(path)),
-      pluginId
-    });
-  }
-
   private createPluginContext(pluginConfig: GatewayPluginConfig, permissions: PluginPermissionAccess): GatewayPluginContext {
     const pluginDataDir = path.join(DATADIR, "plugins", sanitizeFileSegment(pluginConfig.id));
     mkdirSync(pluginDataDir, { recursive: true });
@@ -781,11 +690,6 @@ class GatewayPluginService {
         this.requirePluginSurface(pluginConfig, "provider", "register provider account connectors");
         this.requirePluginPermission(permissions, "provider-account-connectors", "register provider account connectors");
         this.registerProviderAccountConnector(pluginConfig.id, connector);
-      },
-      registerProxyRoute: (route) => {
-        this.requirePluginSurface(pluginConfig, "gateway", "register proxy routes");
-        this.requirePluginPermission(permissions, "proxy-routes", "register proxy routes");
-        this.registerProxyRoute(pluginConfig.id, route);
       }
     };
   }
@@ -925,7 +829,6 @@ class GatewayPluginService {
       gatewayRequestTransforms: [...this.gatewayRequestTransforms],
       gatewayRoutes: [...this.gatewayRoutes],
       providerAccountConnectors: new Map(this.providerAccountConnectors),
-      proxyRoutes: [...this.proxyRoutes],
       resourceOwnerIds: new Set(this.resourceOwnerIds),
       stopHooks: [...this.stopHooks],
       virtualModelProfiles: [...this.virtualModelProfiles]
@@ -941,7 +844,6 @@ class GatewayPluginService {
     this.gatewayRequestTransforms = snapshot.gatewayRequestTransforms;
     this.gatewayRoutes = snapshot.gatewayRoutes;
     this.providerAccountConnectors = snapshot.providerAccountConnectors;
-    this.proxyRoutes = snapshot.proxyRoutes;
     this.resourceOwnerIds = snapshot.resourceOwnerIds;
     this.stopHooks = snapshot.stopHooks;
     this.virtualModelProfiles = snapshot.virtualModelProfiles;
@@ -1044,62 +946,6 @@ function normalizeLoadedPlugin(moduleValue: unknown): LoadedPlugin {
   throw new Error("Plugin module must export a function, default plugin, or plugin object.");
 }
 
-function matchProxyRoute(route: RegisteredProxyRoute, targetUrl: URL): string | undefined {
-  if (!matchesHost(route.host, targetUrl.hostname)) {
-    return undefined;
-  }
-  if (!route.paths?.length) {
-    return "";
-  }
-  let matchedPathPrefix: string | undefined;
-  for (const pathPrefix of route.paths) {
-    const normalizedPathPrefix = normalizeRoutePath(pathPrefix) ?? "/";
-    if (!matchesPathPrefix(normalizedPathPrefix, targetUrl.pathname)) {
-      continue;
-    }
-    if (!matchedPathPrefix || normalizedPathPrefix.length > matchedPathPrefix.length) {
-      matchedPathPrefix = normalizedPathPrefix;
-    }
-  }
-  return matchedPathPrefix;
-}
-
-function buildPluginProxyUpstreamUrl(route: RegisteredProxyRoute, targetUrl: URL, matchedPathPrefix: string): URL {
-  const upstreamValue = typeof route.upstream === "function" ? route.upstream() : route.upstream;
-  const upstreamUrl = new URL(upstreamValue.toString());
-  const basePath = upstreamUrl.pathname === "/" ? "" : upstreamUrl.pathname.replace(/\/+$/, "");
-  let forwardedPath = targetUrl.pathname;
-  const stripPrefix = resolveStripPathPrefix(route.stripPathPrefix, matchedPathPrefix);
-
-  if (stripPrefix && matchesPathPrefix(stripPrefix, forwardedPath)) {
-    forwardedPath = forwardedPath.slice(stripPrefix.length) || "/";
-    if (!forwardedPath.startsWith("/")) {
-      forwardedPath = `/${forwardedPath}`;
-    }
-  }
-  if (route.rewritePathPrefix !== undefined) {
-    const rewritePrefix = normalizeRoutePath(route.rewritePathPrefix) ?? "/";
-    const suffix = matchedPathPrefix && matchesPathPrefix(matchedPathPrefix, targetUrl.pathname)
-      ? targetUrl.pathname.slice(matchedPathPrefix.length)
-      : targetUrl.pathname;
-    forwardedPath = joinUrlPaths(rewritePrefix, suffix || "/");
-  }
-
-  upstreamUrl.pathname = joinUrlPaths(basePath, forwardedPath);
-  upstreamUrl.search = targetUrl.search;
-  return upstreamUrl;
-}
-
-function resolveStripPathPrefix(value: boolean | string | undefined, matchedPathPrefix: string): string | undefined {
-  if (value === true) {
-    return matchedPathPrefix || undefined;
-  }
-  if (typeof value === "string") {
-    return normalizeRoutePath(value);
-  }
-  return undefined;
-}
-
 function normalizePluginApp(pluginId: string, app: GatewayPluginAppConfig, index: number): InstalledBrowserApp | undefined {
   const name = app.name?.trim();
   const url = normalizePluginAppUrl(app.url);
@@ -1149,22 +995,6 @@ function normalizeRoutePath(value: string | undefined): string | undefined {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
-function matchesHost(pattern: string, hostname: string): boolean {
-  const normalizedPattern = pattern.toLowerCase();
-  const normalizedHost = hostname.toLowerCase();
-  if (normalizedPattern === normalizedHost) {
-    return true;
-  }
-  if (normalizedPattern.startsWith("*.")) {
-    const suffix = normalizedPattern.slice(1);
-    return normalizedHost.endsWith(suffix) && normalizedHost !== suffix.slice(1);
-  }
-  if (normalizedPattern.startsWith(".")) {
-    return normalizedHost.endsWith(normalizedPattern);
-  }
-  return false;
-}
-
 function matchesPathPrefix(prefix: string, requestPath: string): boolean {
   const normalizedPrefix = normalizeRoutePath(prefix) ?? "/";
   const normalizedPath = normalizeRoutePath(requestPath) ?? "/";
@@ -1174,12 +1004,6 @@ function matchesPathPrefix(prefix: string, requestPath: string): boolean {
 function isPluginAdminGatewayRoute(route: RegisteredGatewayRoute): boolean {
   const routePath = normalizeRoutePath(route.pathPrefix ?? route.path) ?? "/";
   return routePath === "/plugins" || routePath.startsWith("/plugins/");
-}
-
-function joinUrlPaths(prefix: string, suffix: string): string {
-  const normalizedPrefix = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
-  const normalizedSuffix = suffix.startsWith("/") ? suffix : `/${suffix}`;
-  return `${normalizedPrefix}${normalizedSuffix}` || "/";
 }
 
 function createPluginLogger(pluginId: string): PluginLogger {

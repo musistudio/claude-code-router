@@ -12,7 +12,6 @@
     "trusted-code",
     "apps",
     "gateway-routes",
-    "proxy-routes",
     "http-backends",
     "sqlite-store"
   ],

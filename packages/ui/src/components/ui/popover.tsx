@@ -8,7 +8,7 @@ export interface PopoverContentProps extends React.HTMLAttributes<HTMLDivElement
 const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
   ({ className, ...props }, ref) => (
     <div
-      className={cn("rounded-md border border-border bg-popover text-popover-foreground shadow-card-elevated", className)}
+      className={cn("rounded-[12px] border-0 bg-popover text-popover-foreground shadow-card-elevated", className)}
       ref={ref}
       {...props}
     />

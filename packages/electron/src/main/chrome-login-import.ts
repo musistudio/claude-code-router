@@ -517,7 +517,8 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
       p { color: color-mix(in srgb, CanvasText 72%, transparent); font-size: 13px; line-height: 1.45; margin: 0; }
       ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; }
       li { font-size: 13px; }
-      button { background: #0f766e; border: 1px solid #0f766e; border-radius: 8px; color: white; cursor: pointer; font: inherit; font-weight: 750; height: 38px; padding: 0 14px; }
+      button { background: #0066dc; border: 1px solid #0066dc; border-radius: 8px; color: white; cursor: pointer; font: inherit; font-weight: 750; height: 38px; padding: 0 14px; }
+      button:hover:not(:disabled) { background: #0055ba; border-color: #0055ba; }
       button:disabled { cursor: default; opacity: 0.52; }
       .status { border-radius: 8px; color: color-mix(in srgb, CanvasText 68%, transparent); font-size: 12px; line-height: 1.4; min-height: 18px; overflow-wrap: anywhere; }
       .status.error { color: #b91c1c; }

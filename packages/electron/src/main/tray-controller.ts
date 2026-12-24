@@ -7,7 +7,7 @@ import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
 import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
 import { getTodayUsageTotals, onUsageRecorded } from "@ccr/core/usage/store";
 import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@ccr/core/observability/stream-experience";
-import windowsManager from "./windows";
+import windowsManager, { trackWindowVisibility } from "./windows";
 import type { AppConfig, ProviderAccountMeter, TrayBalanceProgressConfig, TrayIconPreference } from "@ccr/core/contracts/app";
 
 const popoverMenuWidth = 420;
@@ -34,14 +34,15 @@ const trayMascotIconPaths: Record<TrayMascotIconId, string> = {
 };
 
 class TrayController {
-  private detailCloseTimer?: NodeJS.Timeout;
-  private detailOpen = false;
-  private detailPopover?: BrowserWindow;
   private ignorePopoverBlurUntil = 0;
   private popover?: BrowserWindow;
   private randomTrayIconDateKey?: string;
   private resolvedRandomTrayIcon?: TrayMascotIconId;
   private refreshTimer?: NodeJS.Timeout;
+  private usageTimer?: NodeJS.Timeout;
+  private titlePending = false;
+  private titleDirty = false;
+  private trayTooltip?: string;
   private liveRateRefreshTimer?: NodeJS.Timeout;
   private suppressMainWindowActivationUntil = 0;
   private tray?: Tray;
@@ -75,52 +76,44 @@ class TrayController {
     void this.refreshIconFromConfig();
 
     this.unsubscribeUsageUpdates = onUsageRecorded(() => {
-      this.refreshUsageTitle();
+      // Coalesce bursts of completed requests into one daily totals query.
+      if (this.trayShowTokenRate || this.usageTimer) return;
+      this.usageTimer = setTimeout(() => {
+        this.usageTimer = undefined;
+        this.refreshUsageTitle();
+      }, 750);
     });
     this.unsubscribeLiveRateUpdates = onLiveTokenRateChanged((snapshot) => {
       if (this.trayShowTokenRate) {
         this.applyLiveTokenRateTitle(snapshot);
       }
     });
-    this.refreshUsageTitle();
     this.refreshTimer = setInterval(() => {
       this.refreshUsageTitle();
     }, 15_000);
-    this.liveRateRefreshTimer = setInterval(() => {
-      if (this.trayShowTokenRate) {
-        this.applyLiveTokenRateTitle(getLiveTokenRateSnapshot());
-      }
-    }, 250);
-    this.liveRateRefreshTimer.unref?.();
+    this.syncLiveRateRefreshTimer();
   }
 
   hidePopover(): void {
-    this.clearDetailCloseTimer();
-    this.detailOpen = false;
-    this.hideDetailPopover();
     if (this.popover && !this.popover.isDestroyed()) {
       this.popover.hide();
     }
   }
 
   destroy(): void {
-    this.clearDetailCloseTimer();
+    clearTimeout(this.usageTimer);
+    this.usageTimer = undefined;
+    this.trayTooltip = undefined;
+    this.titleDirty = false;
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = undefined;
     }
-    if (this.liveRateRefreshTimer) {
-      clearInterval(this.liveRateRefreshTimer);
-      this.liveRateRefreshTimer = undefined;
-    }
+    this.stopLiveRateRefreshTimer();
     this.unsubscribeLiveRateUpdates?.();
     this.unsubscribeLiveRateUpdates = undefined;
     this.unsubscribeUsageUpdates?.();
     this.unsubscribeUsageUpdates = undefined;
-    if (this.detailPopover && !this.detailPopover.isDestroyed()) {
-      this.detailPopover.destroy();
-      this.detailPopover = undefined;
-    }
     if (this.popover && !this.popover.isDestroyed()) {
       this.popover.destroy();
       this.popover = undefined;
@@ -133,7 +126,18 @@ class TrayController {
 
   refreshUsageTitle(): void {
     this.refreshRandomTrayIconForCurrentDay();
-    void this.refreshTrayTitle();
+    if (this.titlePending) {
+      this.titleDirty = true;
+      return;
+    }
+    this.titlePending = true;
+    void this.refreshTrayTitle().finally(() => {
+      this.titlePending = false;
+      if (this.titleDirty) {
+        this.titleDirty = false;
+        this.refreshUsageTitle();
+      }
+    });
   }
 
   consumeMainWindowActivationSuppression(): boolean {
@@ -157,35 +161,51 @@ class TrayController {
     }
     this.trayIconPreference = nextPreference;
     this.trayShowTokenRate = nextConfig.trayShowTokenRate === true;
+    this.syncLiveRateRefreshTimer();
     this.trayBalanceProgress = normalizeTrayBalanceProgressConfig(nextConfig.trayBalanceProgress);
     if (nextPreference === "progress" && this.trayBalanceProgress) {
-      await this.refreshBalanceProgressTrayIcon();
+      if (this.trayShowTokenRate) void this.refreshBalanceProgressTrayIcon();
     } else {
       this.applyTrayIcon(this.resolveTrayIconId(nextPreference));
     }
-    await this.refreshTrayTitle();
+    this.refreshUsageTitle();
   }
 
   refreshTheme(theme: AppConfig["theme"]): void {
-    for (const window of [this.popover, this.detailPopover]) {
-      if (!window || window.isDestroyed()) {
-        continue;
-      }
-      applyTrayWindowMaterial(window);
-      if (!window.webContents.isDestroyed()) {
-        window.webContents.send(IPC_CHANNELS.appThemePreferenceChanged, theme);
-      }
+    if (!this.popover || this.popover.isDestroyed()) {
+      return;
+    }
+    applyTrayWindowMaterial(this.popover);
+    if (!this.popover.webContents.isDestroyed()) {
+      this.popover.webContents.send(IPC_CHANNELS.appThemePreferenceChanged, theme);
     }
   }
 
-  setDetailOpen(open: boolean, _provider?: string): void {
-    if (open) {
-      this.detailOpen = false;
-      this.hideDetailPopover();
-      this.repositionMenu(false);
+  setDetailOpen(_open: boolean, _provider?: string): void {
+    // Legacy tray detail popover has been removed; keep IPC handler as a no-op.
+  }
+
+  private syncLiveRateRefreshTimer(): void {
+    if (!this.trayShowTokenRate || !this.tray) {
+      this.stopLiveRateRefreshTimer();
       return;
     }
-    this.scheduleDetailClose();
+    if (this.liveRateRefreshTimer) {
+      return;
+    }
+    this.liveRateRefreshTimer = setInterval(() => {
+      if (this.trayShowTokenRate) {
+        this.applyLiveTokenRateTitle(getLiveTokenRateSnapshot());
+      }
+    }, 250);
+    this.liveRateRefreshTimer.unref?.();
+  }
+
+  private stopLiveRateRefreshTimer(): void {
+    if (this.liveRateRefreshTimer) {
+      clearInterval(this.liveRateRefreshTimer);
+      this.liveRateRefreshTimer = undefined;
+    }
   }
 
   private togglePopover(): void {
@@ -204,9 +224,6 @@ class TrayController {
 
   private showPopover(): void {
     const popover = this.ensurePopover();
-    this.clearDetailCloseTimer();
-    this.detailOpen = false;
-    this.hideDetailPopover();
     const { menu } = resolvePopoverLayout(this.tray?.getBounds(), false);
 
     popover.setBounds(menu, false);
@@ -248,6 +265,7 @@ class TrayController {
       width: popoverMenuWidth
     });
 
+    trackWindowVisibility(this.popover);
     reinforceTrayWindowMaterial(this.popover);
     prepareTrayWindowForSharpRendering(this.popover);
     this.popover.setAlwaysOnTop(true, "pop-up-menu");
@@ -291,44 +309,13 @@ class TrayController {
     windowsManager.showMainWindow();
   }
 
-  private scheduleDetailClose(): void {
-    this.clearDetailCloseTimer();
-    this.detailCloseTimer = setTimeout(() => {
-      this.detailCloseTimer = undefined;
-      this.detailOpen = false;
-      this.hideDetailPopover();
-      this.repositionMenu(false);
-    }, 140);
-  }
-
-  private clearDetailCloseTimer(): void {
-    if (this.detailCloseTimer) {
-      clearTimeout(this.detailCloseTimer);
-      this.detailCloseTimer = undefined;
-    }
-  }
-
-  private hideDetailPopover(): void {
-    if (this.detailPopover && !this.detailPopover.isDestroyed()) {
-      this.detailPopover.hide();
-    }
-  }
-
-  private repositionMenu(detailOpen = this.detailOpen): void {
-    if (!this.popover || this.popover.isDestroyed() || !this.popover.isVisible()) {
-      return;
-    }
-    const { menu } = resolvePopoverLayout(this.tray?.getBounds(), detailOpen);
-    this.popover.setBounds(menu, false);
-  }
-
   private handlePopoverBlur(): void {
     setTimeout(() => {
       if (Date.now() < this.ignorePopoverBlurUntil) {
         return;
       }
       const focused = BrowserWindow.getFocusedWindow();
-      if (focused && (focused === this.popover || focused === this.detailPopover)) {
+      if (focused && focused === this.popover) {
         return;
       }
       this.hidePopover();
@@ -350,13 +337,13 @@ class TrayController {
       if (this.trayIconPreference === "progress" && this.trayBalanceProgress) {
         await this.refreshBalanceProgressTrayIcon();
       }
-      this.applyTrayTitle(formatTokenTitle(totals.totalTokens));
+      if (!this.trayShowTokenRate) this.applyTrayTitle(formatTokenTitle(totals.totalTokens));
     } catch {
       this.applyTrayTitle(trayTokenFallbackTitle);
     }
   }
 
-  private applyTrayTitle(title: string): void {
+  private applyTrayTitle(title: string, detail = ""): void {
     if (!this.tray) {
       return;
     }
@@ -365,16 +352,19 @@ class TrayController {
     if (supportsTrayTitle() && titleChanged) {
       this.tray.setTitle(title);
     }
-    this.tray.setToolTip(`${APP_NAME} Usage\n${title}`);
+    const tooltip = `${APP_NAME} Usage\n${title}${detail}`;
+    if (this.trayTooltip !== tooltip) {
+      this.tray.setToolTip(tooltip);
+      this.trayTooltip = tooltip;
+    }
   }
 
   private applyLiveTokenRateTitle(snapshot: { activeRequests: number; tokensPerSecond: number }): void {
     const title = snapshot.activeRequests > 0
       ? formatTokenRateTitle(snapshot.tokensPerSecond)
       : trayTokenRateFallbackTitle;
-    this.applyTrayTitle(title);
-    this.tray?.setToolTip(
-      `${APP_NAME} Usage\n${title}\n${snapshot.activeRequests} active stream${snapshot.activeRequests === 1 ? "" : "s"} · estimated`
+    this.applyTrayTitle(title,
+      `\n${snapshot.activeRequests} active stream${snapshot.activeRequests === 1 ? "" : "s"} · estimated`
     );
   }
 
@@ -398,13 +388,15 @@ class TrayController {
     if (!this.trayBalanceProgress) {
       return;
     }
+    const target = this.trayBalanceProgress;
     try {
-      const snapshots = await getProviderAccountSnapshots(this.trayBalanceProgress.provider);
+      const snapshots = await getProviderAccountSnapshots(target.provider);
+      if (this.trayBalanceProgress !== target) return;
       const snapshot = snapshots.find((account) => account.provider === this.trayBalanceProgress?.provider) ?? snapshots[0];
       const meter = snapshot?.meters.find((candidate) => candidate.id === this.trayBalanceProgress?.meterId);
       this.applyProgressTrayIcon(meter ? calculateTrayBalanceProgress(meter) : 0);
     } catch {
-      this.applyProgressTrayIcon(0);
+      if (this.trayBalanceProgress === target) this.applyProgressTrayIcon(0);
     }
   }
 

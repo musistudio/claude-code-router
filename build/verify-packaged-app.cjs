@@ -1,28 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const betterSqliteNativeRelativePath = path.join(
-  "app.asar.unpacked",
-  "node_modules",
-  "better-sqlite3",
-  "build",
-  "Release",
-  "better_sqlite3.node"
-);
-const betterSqlitePackageRelativePath = path.join("app.asar.unpacked", "node_modules", "better-sqlite3");
-const betterSqlitePrunablePaths = [
-  "deps",
-  "src",
-  "binding.gyp",
-  "README.md",
-  "docs",
-  "benchmark",
-  "benchmarks",
-  "test",
-  path.join("build", "Release", "obj"),
-  path.join("build", "Release", "obj.target")
-];
-
 module.exports = async function verifyPackagedApp(context) {
   const platform = context?.electronPlatformName;
   const arch = normalizeArch(context?.arch);
@@ -41,33 +19,7 @@ module.exports = async function verifyPackagedApp(context) {
   if (hostInfo.platform !== platform || (arch && !nativeArchMatches(hostInfo, arch))) {
     throw new Error(`RestAI host targets ${formatNativeInfo(hostInfo)}, expected ${platform}/${arch}.`);
   }
-  cleanupBetterSqlitePackage(resourcesDir);
-
-  const nativeModule = path.join(resourcesDir, betterSqliteNativeRelativePath);
-  assertFile(nativeModule, "better-sqlite3 native module");
-
-  const nativeInfo = inspectNativeModule(nativeModule);
-  if (nativeInfo.platform !== platform) {
-    throw new Error(
-      `Packaged better-sqlite3 native module targets ${formatNativeInfo(nativeInfo)}, ` +
-        `but electron-builder is packaging ${platform}/${arch}. Rebuild native dependencies for the target platform before packaging.`
-    );
-  }
-
-  if (arch && !nativeArchMatches(nativeInfo, arch)) {
-    throw new Error(
-      `Packaged better-sqlite3 native module targets ${formatNativeInfo(nativeInfo)}, ` +
-        `but electron-builder is packaging ${platform}/${arch}. Run npm run rebuild:sqlite3 on the target platform before packaging.`
-    );
-  }
 };
-
-function cleanupBetterSqlitePackage(resourcesDir) {
-  const packageDir = path.join(resourcesDir, betterSqlitePackageRelativePath);
-  for (const relativePath of betterSqlitePrunablePaths) {
-    fs.rmSync(path.join(packageDir, relativePath), { force: true, recursive: true });
-  }
-}
 
 function findResourcesDir(appOutDir, platform) {
   if (platform !== "darwin") {

@@ -16,6 +16,7 @@ declare global {
       reload: (tabId?: string) => Promise<BuiltInBrowserState>;
       resolveAutomationHandoff: (status: "completed" | "dismissed") => Promise<BuiltInBrowserState>;
       selectTab: (tabId: string) => Promise<BuiltInBrowserState>;
+      setOverlayOpen?: (open: boolean) => Promise<void>;
       startChromeLoginImport: (request: ChromeLoginImportRequest) => Promise<ChromeLoginImportJob>;
       onStateChanged: (callback: (state: BuiltInBrowserState) => void) => () => void;
     };
@@ -42,6 +43,29 @@ function BrowserChrome() {
     [state.activeTabId, state.tabs]
   );
   const handoff = state.automationHandoff;
+  const isMac = state.platform ? state.platform === "darwin" : /mac/i.test(navigator.platform);
+
+  useEffect(() => {
+    void window.ccrBrowser?.setOverlayOpen?.(chromeImportDialogOpen);
+    return () => {
+      if (chromeImportDialogOpen) {
+        void window.ccrBrowser?.setOverlayOpen?.(false);
+      }
+    };
+  }, [chromeImportDialogOpen]);
+
+  useEffect(() => {
+    if (!chromeImportDialogOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setChromeImportDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [chromeImportDialogOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,31 +187,32 @@ function BrowserChrome() {
 
   return (
     <div className={`browser-shell ${handoff ? "has-handoff" : ""}`}>
-      <div className="tabs-row">
-        <div className="traffic-space" />
+      <div className={`tabs-row ${isMac ? "is-mac" : "non-mac"}`}>
+        {isMac ? <div className="traffic-space" /> : null}
         <div className="tabs-strip">
           {state.tabs.map((tab) => (
-            <button
+            <div
               className={`tab ${tab.id === state.activeTabId ? "active" : ""}`}
               key={tab.id}
-              onClick={() => void run(window.ccrBrowser?.selectTab(tab.id))}
-              title={tab.title || tab.url}
-              type="button"
             >
-              <span className="tab-title">{tab.isLoading ? "Loading" : tab.title || tab.url || "New Tab"}</span>
-              <span
+              <button
+                className="tab-select"
+                onClick={() => void run(window.ccrBrowser?.selectTab(tab.id))}
+                title={tab.title || tab.url}
+                type="button"
+              >
+                <span className="tab-title">{tab.isLoading ? "Loading" : tab.title || tab.url || "New Tab"}</span>
+              </button>
+              <button
+                aria-label={`Close ${tab.title || tab.url || "tab"}`}
                 className="tab-close"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void run(window.ccrBrowser?.closeTab(tab.id));
-                }}
-                role="button"
-                tabIndex={-1}
+                onClick={() => void run(window.ccrBrowser?.closeTab(tab.id))}
                 title="Close tab"
+                type="button"
               >
                 <X size={13} strokeWidth={2.2} />
-              </span>
-            </button>
+              </button>
+            </div>
           ))}
           <button className="new-tab-button" onClick={() => void run(window.ccrBrowser?.newTab())} title="New tab" type="button">
             <Plus size={15} strokeWidth={2.2} />
@@ -271,8 +296,22 @@ function BrowserChrome() {
       ) : null}
 
       {chromeImportDialogOpen ? (
-        <div className="chrome-import-backdrop" role="presentation">
-          <form className="chrome-import-dialog" onSubmit={submitChromeLoginImport}>
+        <div
+          className="chrome-import-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setChromeImportDialogOpen(false);
+            }
+          }}
+          role="presentation"
+        >
+          <form
+            aria-label="Import login from Chrome"
+            aria-modal="true"
+            className="chrome-import-dialog"
+            onSubmit={submitChromeLoginImport}
+            role="dialog"
+          >
             <div className="chrome-import-header">
               <div className="chrome-import-title">Import login from Chrome</div>
               <button
@@ -409,6 +448,12 @@ style.textContent = `
     color: CanvasText;
   }
 
+  button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #0066dc;
+    outline-offset: 1px;
+  }
+
   .browser-shell {
     display: grid;
     grid-template-rows: 38px 44px minmax(0, 1fr);
@@ -429,6 +474,11 @@ style.textContent = `
     display: flex;
     min-width: 0;
     padding: 5px 8px 0 0;
+  }
+
+  .tabs-row.non-mac {
+    padding-left: 8px;
+    padding-right: 144px;
   }
 
   .traffic-space {
@@ -459,13 +509,31 @@ style.textContent = `
   }
 
   .tab {
-    gap: 6px;
+    -webkit-app-region: no-drag;
+    align-items: center;
+    border-radius: 7px;
+    display: inline-flex;
+    gap: 2px;
     height: 31px;
     justify-content: flex-start;
     max-width: 210px;
     min-width: 86px;
-    padding: 0 7px 0 10px;
+    padding: 0 5px 0 2px;
     width: clamp(110px, 18vw, 210px);
+  }
+
+  .tab-select {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    outline: none;
+    padding: 0 4px 0 8px;
   }
 
   .tab.active {
@@ -491,11 +559,16 @@ style.textContent = `
 
   .tab-close {
     align-items: center;
+    background: transparent;
+    border: 0;
     border-radius: 50%;
+    cursor: pointer;
     display: inline-flex;
     flex: 0 0 auto;
     height: 18px;
     justify-content: center;
+    outline: none;
+    padding: 0;
     width: 18px;
   }
 
@@ -531,8 +604,8 @@ style.textContent = `
   }
 
   .icon-button.active-import {
-    background: color-mix(in srgb, #0f766e 16%, transparent);
-    color: color-mix(in srgb, #0f766e 82%, CanvasText);
+    background: color-mix(in srgb, #0066dc 16%, transparent);
+    color: color-mix(in srgb, #0066dc 82%, CanvasText);
   }
 
   input {
@@ -615,13 +688,13 @@ style.textContent = `
   }
 
   .handoff-button.primary {
-    background: #166534;
-    border-color: #166534;
+    background: #0066dc;
+    border-color: #0066dc;
     color: white;
   }
 
   .handoff-button.primary:hover {
-    background: #14532d;
+    background: #0055ba;
   }
 
   .chrome-import-backdrop {
@@ -696,8 +769,8 @@ style.textContent = `
   }
 
   .chrome-import-message {
-    background: color-mix(in srgb, #0f766e 10%, Canvas);
-    color: color-mix(in srgb, #0f766e 82%, CanvasText);
+    background: color-mix(in srgb, #0066dc 10%, Canvas);
+    color: color-mix(in srgb, #0066dc 82%, CanvasText);
   }
 
   .chrome-import-actions {
@@ -732,13 +805,13 @@ style.textContent = `
   }
 
   .chrome-import-button.primary {
-    background: #166534;
-    border-color: #166534;
+    background: #0066dc;
+    border-color: #0066dc;
     color: white;
   }
 
   .chrome-import-button.primary:hover:not(:disabled) {
-    background: #14532d;
+    background: #0055ba;
   }
 
   .spin {

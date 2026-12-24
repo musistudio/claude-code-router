@@ -61,6 +61,8 @@ test("web RPC accepts loopback tools with a valid auth token", async () => {
     assert.equal(response.status, 200);
     assert.equal(payload.ok, true);
     assert.equal(payload.value.name, "Claude Code Router");
+    const rejectedUrl = await rpc(runtime.url, authToken, "queryCodexRemoteCli", [{ url: "ws://remote.example", token: "private" }]);
+    assert.deepEqual(rejectedUrl, { ok: true, value: { error: "invalid" } });
   } finally {
     await runtime.close();
   }

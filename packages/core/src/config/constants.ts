@@ -22,11 +22,7 @@ export const LEGACY_API_KEYS_DB_FILES = [
   LEGACY_API_KEYS_DB_FILE,
   ...(process.platform === "win32" ? [path.join(LEGACY_WINDOWS_CONFIGDIR, "api-keys.sqlite")] : [])
 ];
-export const CERTDIR = path.join(DATADIR, "certs");
 export const PROVIDER_ICON_CACHE_DIR = path.join(DATADIR, "provider-icons");
-export const PROXY_CA_CERT_FILE = path.join(CERTDIR, "ca.pem");
-export const PROXY_CA_CERT_DER_FILE = path.join(CERTDIR, "ca.cer");
-export const PROXY_CA_KEY_FILE = path.join(CERTDIR, "key.pem");
 export const REQUEST_LOGS_DB_FILE = path.join(DATADIR, "request-logs.sqlite");
 export const REQUEST_LOG_BODIES_DIR = path.join(DATADIR, "request-log-bodies");
 export const CONTEXT_ARCHIVE_DB_FILE = path.join(DATADIR, "context-archive.sqlite");

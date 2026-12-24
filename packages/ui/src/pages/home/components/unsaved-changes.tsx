@@ -11,13 +11,13 @@ export function useDraftClose(draft: unknown, onClose: () => void) {
     else setConfirming(true);
   };
   const confirmation = confirming ? (
-    <Dialog className="z-[140]" onOpenChange={(open) => !open && setConfirming(false)}>
-      <DialogContent className="max-w-md">
+    <Dialog onOpenChange={(open) => !open && setConfirming(false)}>
+      <DialogContent size="md">
         <DialogHeader><DialogTitle>{t("Unsaved changes")}</DialogTitle></DialogHeader>
-        <DialogBody><p className="text-[13px] leading-6">{t("Your changes have not been saved. Keep editing or discard them?")}</p></DialogBody>
+        <DialogBody><p className="text-[13px] leading-relaxed text-muted-foreground">{t("Your changes have not been saved. Keep editing or discard them?")}</p></DialogBody>
         <DialogFooter>
-          <Button autoFocus onClick={() => setConfirming(false)} variant="outline">{t("Keep editing")}</Button>
-          <Button onClick={onClose} variant="destructive">{t("Discard changes")}</Button>
+          <Button onClick={() => setConfirming(false)} type="button" variant="outline">{t("Keep editing")}</Button>
+          <Button onClick={onClose} type="button" variant="destructive">{t("Discard changes")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

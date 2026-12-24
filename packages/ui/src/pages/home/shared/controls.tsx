@@ -97,7 +97,11 @@ export function AgentLogo({ agent, className }: { agent: ProfileConfig["agent"];
       className={cn("flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[5px]", className)}
       title={label}
     >
-      <img alt={`${label} icon`} className="h-full w-full rounded-[inherit] object-cover" src={profileAgentLogoUrl(agent)} />
+      <img
+        alt={`${label} icon`}
+        className={cn("h-full w-full rounded-[inherit] object-cover", agent === "antigravity" && "scale-[1.2]")}
+        src={profileAgentLogoUrl(agent)}
+      />
     </span>
   );
 }
@@ -358,8 +362,8 @@ export function ServiceControlButton({
     <Button
       aria-label={title}
       className={cn(
-        "app-no-drag app-service-control inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25",
-        active && "text-emerald-700 hover:text-emerald-800"
+        "app-no-drag app-service-control inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-muted-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-muted/80 hover:text-foreground active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring/30",
+        active && "text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
       )}
       disabled={busy}
       onMouseDown={(event) => event.stopPropagation()}
@@ -445,7 +449,7 @@ export function EndpointTitleBar({
 
   return (
     <div
-      className="app-no-drag fixed left-1/2 top-2 z-50 w-[min(560px,56vw,calc(100%_-_48px))] min-w-[220px] -translate-x-1/2 max-[720px]:static max-[720px]:w-full max-[720px]:min-w-0 max-[720px]:translate-x-0"
+      className="app-no-drag relative z-40 mx-auto flex w-fit max-w-[min(360px,100%)] min-w-0 justify-center max-[720px]:w-full"
       ref={rootRef}
       title={`${t("Endpoint")} ${value} - ${statusLabel}`}
     >
@@ -454,23 +458,33 @@ export function EndpointTitleBar({
         aria-expanded={open}
         aria-haspopup="dialog"
         className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-card px-3 text-left shadow-sm outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/25",
-          open && "border-ring/35 bg-muted/40"
+          "flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-full bg-secondary px-3 text-left outline-none transition-[background-color,color,transform] duration-75 hover:bg-accent active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-ring/35",
+          open && "bg-accent"
         )}
-        onClick={() => setOpen((current) => !current)}
+        onPointerDown={(event) => {
+          if (event.button === 0) {
+            event.preventDefault();
+            setOpen((current) => !current);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setOpen((current) => !current);
+          }
+        }}
         type="button"
         unstyled
       >
         <span
           aria-hidden="true"
           className={cn(
-            "h-2.5 w-2.5 shrink-0 rounded-full",
-            running ? "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.16)]" : "bg-muted-foreground/45"
+            "h-1.5 w-1.5 shrink-0 rounded-full",
+            running ? "bg-emerald-500 shadow-[0_0_0_2.5px_rgba(16,171,97,0.22)]" : "bg-muted-foreground/45"
           )}
         />
         <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{t("Endpoint")}</span>
-        <span className="h-3 w-px shrink-0 bg-border" />
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground">{value}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground/90">{value}</span>
         <span className="sr-only">{t("Service status")}: {statusLabel}</span>
       </Button>
 

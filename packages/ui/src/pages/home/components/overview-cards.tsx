@@ -166,10 +166,10 @@ function OverviewRingMetric({ ratio, tone }: { ratio: number; tone: MetricTone }
 }
 
 function overviewMetricToneColor(tone: MetricTone): string {
-  if (tone === "blue") return "#007aff";
-  if (tone === "indigo") return "#5856d6";
-  if (tone === "amber") return "#ff9f0a";
-  if (tone === "rose") return "#ff3b30";
+  if (tone === "blue") return "#1680f3";
+  if (tone === "indigo") return "#7c5cff";
+  if (tone === "amber") return "#da830e";
+  if (tone === "rose") return "#e5484d";
   if (tone === "slate") return "#8e8e93";
-  return "#30b0c7";
+  return "#10a693";
 }

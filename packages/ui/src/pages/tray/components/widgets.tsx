@@ -4,18 +4,34 @@ import {
 } from "../shared";
 import { useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import { buildTokenActivity, type TokenActivityCell } from "../../../lib/usage-activity";
 export function RangeSwitch({ range, onChange }: { range: UsageStatsRange; onChange: (range: UsageStatsRange) => void }) {
   const t = useTrayText();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const { animate, indicatorStyle, ready } = useSlidingIndicator(groupRef, '[data-active="true"]', range);
 
   return (
-    <div className="tray-segmented flex">
+    <div className="tray-segmented flex" data-sliding-ready={ready ? "true" : undefined} ref={groupRef}>
+      {ready && indicatorStyle ? (
+        <span
+          aria-hidden="true"
+          className="ui-sliding-pill tray-segmented-pill"
+          data-animate={animate ? "true" : undefined}
+          style={indicatorStyle}
+        />
+      ) : null}
       {ranges.map((item) => (
         <button
-          className="tray-segmented-item h-7 px-2.5 text-[11px] font-semibold"
+          className="tray-segmented-item h-7 cursor-pointer px-2.5 text-[11px] font-semibold"
           data-active={range === item}
           key={item}
           type="button"
+          onPointerDown={(event) => {
+            if (event.button === 0) {
+              onChange(item);
+            }
+          }}
           onClick={() => onChange(item)}
         >
           {rangeLabel(item, t)}
@@ -115,7 +131,7 @@ export function AnimatedUsageChart({
           </linearGradient>
         </defs>
         {[20, 68, 116, 164, 212].map((x) => (
-          <line key={x} stroke="rgba(235,235,245,.075)" strokeWidth="1" x1={x} x2={x} y1="0" y2="72" />
+          <line key={x} stroke="var(--tray-divider)" strokeWidth="1" x1={x} x2={x} y1="0" y2="72" />
         ))}
         {variant === "bar" ? (
           <>
@@ -608,7 +624,6 @@ function ShareChart({
           transform="rotate(-90 20 20)"
         />
       ))}
-      {variant === "donut" ? <circle cx="20" cy="20" fill="rgb(36,36,38)" r="8" /> : null}
     </svg>
   );
 }

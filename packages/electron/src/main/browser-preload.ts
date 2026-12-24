@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("ccrBrowser", {
   reload: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserReload, tabId) as Promise<BuiltInBrowserState>,
   resolveAutomationHandoff: (status: "completed" | "dismissed") => ipcRenderer.invoke(IPC_CHANNELS.browserResolveAutomationHandoff, status) as Promise<BuiltInBrowserState>,
   selectTab: (tabId: string) => ipcRenderer.invoke(IPC_CHANNELS.browserSelectTab, tabId) as Promise<BuiltInBrowserState>,
+  setOverlayOpen: (open: boolean) => ipcRenderer.invoke(IPC_CHANNELS.browserSetOverlayOpen, open) as Promise<void>,
   startChromeLoginImport: (request: ChromeLoginImportRequest) => ipcRenderer.invoke(IPC_CHANNELS.browserStartChromeLoginImport, request) as Promise<ChromeLoginImportJob>,
   onStateChanged: (callback: (state: BuiltInBrowserState) => void) => {
     const handler = (_event: IpcRendererEvent, state: BuiltInBrowserState) => callback(state);

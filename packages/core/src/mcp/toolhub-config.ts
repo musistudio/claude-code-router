@@ -30,6 +30,33 @@ export type ToolHubClaudeCodeMcpConfig = {
   mcpServers: Record<string, ClaudeCodeMcpServerConfig>;
 };
 
+export function dedupeMcpServers<T>(servers: T[]): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const server of servers) {
+    const rawName = server && typeof server === "object" && "name" in server && typeof (server as { name?: unknown }).name === "string"
+      ? (server as { name: string }).name.trim().toLowerCase()
+      : "";
+    if (rawName) {
+      if (seen.has(rawName)) {
+        continue;
+      }
+      seen.add(rawName);
+    }
+    result.push(server);
+  }
+  return result;
+}
+
+export function mergeGlobalMcpServers(
+  config: Pick<AppConfig, "agent" | "toolHub"> | undefined
+): GatewayMcpServerConfig[] {
+  return dedupeMcpServers([
+    ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
+    ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : [])
+  ]);
+}
+
 export function toolHubBackendServers(
   config: AppConfig | undefined,
   extraServers: unknown[] = [],
@@ -38,12 +65,12 @@ export function toolHubBackendServers(
     includeBuiltIns?: boolean;
   } = {}
 ): unknown[] {
-  return [
+  return dedupeMcpServers([
     ...(options.includeBuiltIns === false ? [] : toolHubBuiltInBackendServers(config, options)),
     ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
     ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : []),
     ...extraServers
-  ].filter(isToolHubBackendServer);
+  ].filter(isToolHubBackendServer));
 }
 
 export function toolHubBuiltInBackendServers(

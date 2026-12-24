@@ -4,7 +4,7 @@
 
 ### Manage every agent and provider from one place.
 
-Connect Claude Code, Claude Design, Codex, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients to the providers you choose—then route, fail over, extend, and observe every request from one app.
+Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients to the providers you choose—then route, fail over, extend, and observe every request from one app.
 
 <p>
   <a href="https://github.com/musistudio/claude-code-router/releases"><img alt="Download Desktop" src="https://img.shields.io/badge/Download-Desktop_App-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
@@ -27,7 +27,7 @@ Connect Claude Code, Claude Design, Codex, Grok CLI, Kimi CLI, Kilo Code, OpenCo
 
 ## Why use Claude Code Router?
 
-Claude Code Router (CCR) is a local model gateway and control plane for coding agents. It gives Claude Code, Claude Design, Codex, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients **one stable local endpoint**, while you manage the providers, models, accounts, routing rules, and tools behind it from one place.
+Claude Code Router (CCR) is a local model gateway and control plane for coding agents. It gives Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients **one stable local endpoint**, while you manage the providers, models, accounts, routing rules, and tools behind it from one place.
 
 Use CCR to:
 
@@ -119,6 +119,15 @@ CCR supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Conten
       </a>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="20%">
+      <a href="docs/src/content/docs/en/configuration/agents/antigravity.md">
+        <img src="/packages/ui/src/assets/agent-logos/antigravity.png" width="44" height="44" alt="Antigravity logo" />
+        <br />
+        <strong>Antigravity (CLI & APP)</strong>
+      </a>
+    </td>
+  </tr>
 </table>
 
 </div>
@@ -175,14 +184,25 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
 2. Open **Providers → Add Provider**. Choose a built-in preset or a custom endpoint, enter the API key, select the protocol and models, then save.
 3. Open **Server** and click **Start**. The local model gateway listens on `http://127.0.0.1:3456` by default.
-4. Open **Agent Config**, choose Claude Code, Claude Design, Codex, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, or WorkBuddy, select a model, and apply the profile.
+4. Open **Agent Config**, choose Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, or WorkBuddy, select a model, and apply the profile.
 5. Start using your agent. Open **Logs** to confirm the resolved provider, model, status, tokens, latency, and errors.
 
 Your agent is now connected to CCR. To add conditions, retries, request rewrites, or fallback models, open **Routing**.
 
+### CCR Cloud on desktop
+
+Click your avatar in the upper-right corner to open **CCR Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `CCR_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
+
+1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
+2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.
+3. Select chat models under **Cloud models**, then click **Add to CCR**. Choose the `ccr-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
+4. Choose **Set up sync** on the first device, generate a separate key and save it in a password manager before uploading. When you sign in during setup on another device, CCR offers to restore existing cloud settings. Enter the original sync key, choose **Download** and confirm. You can also open **Sync** later from your avatar. Use **Sync now** for manual updates. Conflicting changes require a choice. Downloads first create a local encrypted backup. Restore it under **More actions**.
+
+End-to-end encryption covers providers and credentials, routing, preferred provider, timeout and virtual models. Only sync to trusted devices. The sync key is never uploaded or saved automatically. Resetting your account password cannot recover it. The gateway still processes inference requests. Desktop and `ccr cloud` share a session, sync history and encrypted format when using the same configuration directory.
+
 ### CLI
 
-The npm CLI requires Node.js 22 or newer. It starts the same gateway and a browser-based management UI without Electron:
+The npm CLI requires Node.js 22.16+ (22.x) or 24+. It starts the same gateway and a browser-based management UI without Electron:
 
 ```sh
 npm install -g @musistudio/claude-code-router@latest
@@ -201,19 +221,19 @@ Docker exposes the management UI and gateway routes through `http://127.0.0.1:34
 
 ## Build desktop apps
 
-Install Node.js 22+, Git and stable Rust, then run `npm ci`. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
+Install Node.js 22.16+ on the 22.x line or Node.js 24+, Git and stable Rust, then run `npm ci`. CCR uses the built-in `node:sqlite` module in both Node.js and Electron. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
 
 | Target | Command | Output |
 | --- | --- | --- |
 | macOS local DMG/ZIP | `npm run build:app:mac` | `release-local/` |
 | Windows local NSIS installer | `npm run build:app:win` | `release-local/` |
 
-Windows app packaging must run on Windows x64 because `better-sqlite3` ships a native Electron module. The release workflow builds macOS on macOS runners and Windows on `windows-latest` when a `v*` tag is pushed.
+Run Windows app packaging on Windows x64. The release workflow builds macOS on macOS runners and Windows on `windows-latest` when a `v*` tag is pushed.
 
 ## How it works
 
 ```text
-Claude Code · Claude Design · Codex · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · Compatible API clients
+Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · Compatible API clients
                               │
                               ▼
                  Claude Code Router :3456
@@ -227,7 +247,7 @@ Claude Code · Claude Design · Codex · Grok CLI · Kimi CLI · Kilo Code · Op
 
 | Area | Highlights |
 | --- | --- |
-| **Agents** | Profiles for Claude Code, Claude Design, Codex, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, and WorkBuddy; model overrides; scopes; environment settings; CLI and app launch entries; multi-instance workflows |
+| **Agents** | Profiles for Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, and WorkBuddy; model overrides; scopes; environment settings; CLI and app launch entries; multi-instance workflows |
 | **Providers** | Presets and custom endpoints; protocol probing; model discovery; connectivity checks; local login import where supported; single keys and credential pools |
 | **Models & routing** | Searchable catalog; model descriptions for task selection; conditions on headers and bodies; prefixes; rewrites; retries; ordered fallbacks |
 | **Tools & extensions** | Fusion models; ToolHub; built-in browser automation; Chrome login-state import; wrapper and core gateway plugins; local routes and virtual models |

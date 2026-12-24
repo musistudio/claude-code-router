@@ -1,15 +1,16 @@
 import { ProfileGrid, ProfileTile, ProfileLaunchActions, ProfileActionTooltip } from "./profile-cards";
+import { CodexRemotePreview, CodexRemoteSettings } from "./codex-remote";
 import { useDraftClose } from "./unsaved-changes";
 import {
-  AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, AnimatedPopover, AnimatePresence, AppConfig, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, BotHandoffScanTarget, Button,
+  AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, AnimatedPopover, AnimatePresence, AppConfig, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, Button,
   Check, ChevronDown, CircleAlert, Copy,
   createKeyValueDraftRow,
   createRoutingRuleDraft, createRoutingRuleDraftFromRule,
   cn, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader,
-  DialogTitle, Field, GatewayProviderConfig, Info, Input, KeyValueRowsControl, LoaderCircle, motion,
+  DialogTitle, Field, GatewayProviderConfig, hasInvalidCodexRemoteUrl, Info, Input, KeyValueRowsControl, LoaderCircle, motion,
   normalizeProfileScope, normalizeProfileSurface, Pencil, Plus, PopoverContent,
   profileAgentLabel, profileAgentOptions, ProfileConfig, type ProfileAgentOption, profileModelProviderOptions, profileOpenSurfaces, profileScopeLabel, profileScopeOptions, profileSummaryItems, profileSurfaceLabel, profileSurfaceOptions,
-  Play, Power, RefreshCw, Search, Select, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppErrorText, useAppText, useLayoutEffect, type KeyValueDraftRow, type ProfileOpenSurface, type ProfileRuntimeStatus, type ReactDragEvent, type ReactNode, type VirtualModelProfileConfig,
+  Play, Power, Search, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppText, useLayoutEffect, type KeyValueDraftRow, type ProfileOpenSurface, type ProfileRuntimeStatus, type ReactDragEvent, type ReactNode, type VirtualModelProfileConfig,
   copyTextToClipboard, formatClaudeSettingsDraft, formatRouterRuleCondition, formatRouterRuleTarget, isClaudeSettingsDraftValid, isPlainRecord, isRoutingRuleDraftSubmittable, normalizeProviderModelSelector, routerRuleTypeLabel, routingRuleFromDraft, type RouterRule, uniqueStrings, useResolvedAppLanguage, validateProfileEnvRows,
   useCallback, useEffect, useMemo, useRef, useState, X
 } from "../shared/index";
@@ -100,9 +101,23 @@ export function ProfileView({
       error={applyError ? t(applyError) : undefined}
     >
       {visibleProfiles.length === 0 ? (
-        <div className="col-span-full flex h-32 items-center justify-center rounded-md border border-dashed border-border bg-muted/20 text-[12px] text-muted-foreground">
-          {t("No profiles configured")}
-        </div>
+        <section className="col-span-full min-w-0">
+          <h3 className="mb-2 text-[12px] font-medium text-muted-foreground">{t("Connect agent")}</h3>
+          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))]">
+            {agentOptions.map(({ label, value }) => (
+              <Button
+                aria-label={t(label)}
+                className="h-12 min-w-0 justify-start gap-2"
+                key={value}
+                onClick={() => addProfile(value)}
+                variant="outline"
+              >
+                <AgentLogo agent={value} />
+                <span className="truncate">{t(label)}</span>
+              </Button>
+            ))}
+          </div>
+        </section>
       ) : null}
       {visibleProfiles.map(({ profile, index }) => {
         const scope = normalizeProfileScope(profile.scope);
@@ -239,6 +254,9 @@ export function ProfileView({
                 </div>
               </div>
             ))}
+            {profile.agent === "codex" && profile.codexRemoteCliUrl && (
+              <CodexRemotePreview key={profile.codexRemoteCliUrl} url={profile.codexRemoteCliUrl} forward={profile.codexRemoteCliForward} />
+            )}
             {runtimeEntry?.botGateway ? (
               <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]">
                 <div className="truncate text-muted-foreground">{t("Bot activity")}</div>
@@ -315,7 +333,7 @@ export function DeleteProfileDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Delete Profile")}</DialogTitle>
@@ -325,30 +343,31 @@ export function DeleteProfileDialog({
           </Button>
         </DialogHeader>
 
-        <DialogBody>
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-            <div className="flex items-start gap-2 text-[12px] font-medium text-destructive">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{t("Delete this agent profile from the configuration?")}</span>
+        <DialogBody className="space-y-3">
+          <p className="text-[13px] leading-relaxed text-foreground">
+            {t("Delete this agent profile from the configuration?")}
+          </p>
+          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
+              <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
             </div>
-            <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-              <div className="truncate" title={name}>
-                <span className="font-medium text-foreground">{t("Name")}:</span> {name}
-              </div>
-              <div className="truncate" title={agent}>
-                <span className="font-medium text-foreground">{t("Agent")}:</span> {agent}
-              </div>
-              <div>{t("This action is applied immediately to the draft config and will auto-save with other changes.")}</div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Agent")}</span>
+              <span className="min-w-0 truncate text-foreground" title={agent}>{agent}</span>
             </div>
           </div>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            {t("This action is applied immediately to the draft config and will auto-save with other changes.")}
+          </p>
         </DialogBody>
 
         <DialogFooter>
-          <Button autoFocus onClick={onClose} type="button" variant="outline">
+          <Button onClick={onClose} type="button" variant="outline">
             {t("Cancel")}
           </Button>
           <Button onClick={onConfirm} type="button" variant="destructive">
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
             {t("Delete")}
           </Button>
         </DialogFooter>
@@ -428,6 +447,11 @@ export function ProfileOpenDialog({
                 </Button>
               ) : null}
             </div>
+            {profile.agent === "antigravity" && surfaces.includes("app") && !appRunning ? (
+              <p className="text-[12px] text-muted-foreground">
+                {t("If Antigravity is already open, quit it before starting it from CCR.")}
+              </p>
+            ) : null}
             {mode === "choose" ? (
               <div className="space-y-3">
                 {surfaces.includes("cli") ? (
@@ -634,7 +658,7 @@ function AgentSelectControl({
                       )}
                       key={agent}
                       onClick={() => {
-                        onChange(agent);
+                        if (!selected) onChange(agent);
                         setOpen(false);
                       }}
                       role="option"
@@ -690,10 +714,14 @@ export function AddProfileForm({
     () => profileAllowedModelValues(modelProviderOptions),
     [modelProviderOptions]
   );
-  const hasExplicitAllowedModelSelection = draft.availableModels.length > 0;
-  const allowedModelSelectorValue = draft.availableModels.length > 0
-    ? draft.availableModels
-    : allAllowedModelValues;
+  const [restrictAllowedModels, setRestrictAllowedModels] = useState(() => draft.availableModels.length > 0);
+  useEffect(() => {
+    if (draft.availableModels.length > 0) {
+      setRestrictAllowedModels(true);
+    }
+  }, [draft.availableModels.length]);
+  const hasExplicitAllowedModelSelection = restrictAllowedModels && draft.availableModels.length > 0;
+  const allowedModelSelectorValue = restrictAllowedModels ? draft.availableModels : allAllowedModelValues;
   const modelPlaceholder = firstProfileModelPlaceholder(modelProviderOptions);
   const validation = profileDraftValidation(draft, botConfigs, availableModelCount);
   const isClaudeDesignProfile = draft.agent === "claude-design";
@@ -701,6 +729,7 @@ export function AddProfileForm({
   const optionalFieldLabel = t("Optional");
   const requiredFieldLabel = t("Required");
   const advancedIssueCount = [
+    hasInvalidCodexRemoteUrl(draft),
     validation.allowedModels,
     validation.bot,
     validation.claudeSettings,
@@ -709,7 +738,11 @@ export function AddProfileForm({
   ].filter(Boolean).length;
   const advancedSummary = advancedIssueCount > 0
     ? t("Advanced settings need attention")
-    : t("Models, paths, routing, bot, compact, Claude settings, and env");
+    : draft.agent === "antigravity"
+      ? t(showAppPathField
+          ? "Allowed models, app path, routing, and environment variables"
+          : "Allowed models, routing, and environment variables")
+      : t("Models, paths, routing, bot, compact, Claude settings, and env");
   const handleAppPathDrop = useCallback((event: ReactDragEvent<HTMLElement>) => {
     if (!showAppPathField) {
       return;
@@ -745,7 +778,7 @@ export function AddProfileForm({
         <Field label={t("Agent")} requirement="required" requirementLabel={requiredFieldLabel}>
           <AgentSelectControl
             agentOptions={agentOptions}
-            onChange={(agent) => onChange(agent === "grok" || agent === "kimi" || agent === "pi"
+            onChange={(agent) => onChange(agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi"
               ? {
                   agent,
                   availableModels: [],
@@ -754,7 +787,7 @@ export function AddProfileForm({
                   botEnabled: false,
                   model: "",
                   scope: "ccr",
-                  surface: "cli"
+                  surface: agent === "antigravity" ? "auto" : "cli"
                 }
               : agent === "kilo"
                 ? {
@@ -791,7 +824,7 @@ export function AddProfileForm({
             onChange={(scope) => onChange({ scope: normalizeProfileScope(scope) })}
             options={translateOptions(
               draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi"
-                || draft.agent === "claude-design"
+                || draft.agent === "claude-design" || draft.agent === "antigravity"
                 ? profileScopeOptions.filter((option) => option.value === "ccr")
                 : profileScopeOptions,
               t
@@ -882,8 +915,8 @@ export function AddProfileForm({
               onChange={(model) => onChange({ model })}
             />
           </Field>
-        ) : draft.agent === "pi" ? (
-          <Field className="sm:col-span-2" label={t("Pi model")} requirement="optional" requirementLabel={optionalFieldLabel}>
+        ) : draft.agent === "pi" || draft.agent === "antigravity" ? (
+          <Field className="sm:col-span-2" label={t(draft.agent === "antigravity" ? "Default model" : "Pi model")} requirement="optional" requirementLabel={optionalFieldLabel}>
             <ModelSelector
               placeholder={modelPlaceholder}
               providers={providers}
@@ -958,20 +991,62 @@ export function AddProfileForm({
                       providers={providers}
                     />
                     <Field className="sm:col-span-2" label={t("Allowed model list")} requirement="optional" requirementLabel={optionalFieldLabel}>
-                      <ModelMultiSelector
-                        providers={providers}
-                        hasExplicitSelection={hasExplicitAllowedModelSelection}
-                        requiredValues={draft.model.trim() ? [draft.model] : []}
-                        value={allowedModelSelectorValue}
-                        virtualModelProfiles={virtualModelProfiles}
-                        onChange={(availableModels) => {
-                          const nextAvailableModels = normalizeAllowedModelSelection(availableModels, allAllowedModelValues);
-                          onChange({
-                            availableModels: nextAvailableModels,
-                            model: nextAvailableModels.length === 0 || nextAvailableModels.includes(draft.model) ? draft.model : nextAvailableModels[0] ?? ""
-                          });
-                        }}
-                      />
+                      <div className="space-y-2">
+                        <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5">
+                          <Button
+                            className={cn(
+                              "h-7 rounded px-2.5 text-[11px] font-medium transition-colors",
+                              !restrictAllowedModels ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                            )}
+                            onClick={() => {
+                              setRestrictAllowedModels(false);
+                              if (draft.availableModels.length > 0) {
+                                onChange({ availableModels: [] });
+                              }
+                            }}
+                            type="button"
+                            unstyled
+                          >
+                            {t("All configured models")}
+                          </Button>
+                          <Button
+                            className={cn(
+                              "h-7 rounded px-2.5 text-[11px] font-medium transition-colors",
+                              restrictAllowedModels ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                            )}
+                            onClick={() => {
+                              setRestrictAllowedModels(true);
+                              if (draft.availableModels.length === 0 && draft.model.trim()) {
+                                onChange({ availableModels: [normalizeProviderModelSelector(draft.model)] });
+                              }
+                            }}
+                            type="button"
+                            unstyled
+                          >
+                            {t("Restrict to selected models")}
+                          </Button>
+                        </div>
+                        {restrictAllowedModels ? (
+                          <ModelMultiSelector
+                            providers={providers}
+                            hasExplicitSelection={hasExplicitAllowedModelSelection}
+                            requiredValues={draft.model.trim() ? [draft.model] : []}
+                            value={allowedModelSelectorValue}
+                            virtualModelProfiles={virtualModelProfiles}
+                            onChange={(availableModels) => {
+                              const nextAvailableModels = uniqueStrings(availableModels.map(normalizeProviderModelSelector).filter(Boolean));
+                              onChange({
+                                availableModels: nextAvailableModels,
+                                model: nextAvailableModels.length === 0 || nextAvailableModels.includes(draft.model) ? draft.model : nextAvailableModels[0] ?? ""
+                              });
+                            }}
+                          />
+                        ) : (
+                          <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
+                            {t("All configured models are allowed for this profile.")}
+                          </div>
+                        )}
+                      </div>
                       {validation.allowedModels ? <ProfileFieldHint>{t(validation.allowedModels)}</ProfileFieldHint> : null}
                     </Field>
                     {draft.agent === "codex" ? (
@@ -998,6 +1073,8 @@ export function AddProfileForm({
                             value={draft.codexNativeImageModel}
                           />
                         ) : null}
+                        <CodexRemoteSettings value={draft.codexRemoteCliUrl} forward={draft.codexRemoteCliForward} appEnabled={draft.surface !== "cli"}
+                          onChange={(codexRemoteCliUrl, codexRemoteCliForward) => onChange({ codexRemoteCliUrl, codexRemoteCliForward })} />
                       </>
                     ) : null}
                     {draft.agent === "claude-code" || draft.agent === "codex" ? (
@@ -1009,7 +1086,7 @@ export function AddProfileForm({
                         />
                       </div>
                     ) : null}
-                    {draft.surface !== "cli" ? (
+                    {draft.agent !== "antigravity" && draft.surface !== "cli" ? (
                       <div className="sm:col-span-2">
                         <BotGatewaySelectForm botConfigs={botConfigs} draft={draft} onChange={onChange} onCreateBot={onCreateBot} />
                         {validation.bot ? <ProfileFieldHint>{t(validation.bot)}</ProfileFieldHint> : null}
@@ -1034,6 +1111,11 @@ export function AddProfileForm({
                       />
                     ) : null}
                     <Field className="sm:col-span-2" label={t("Environment variables")} requirement="optional" requirementLabel={optionalFieldLabel}>
+                      {draft.agent === "antigravity" && draft.surface !== "app" ? (
+                        <p className="text-[11px] text-muted-foreground">
+                          {t("To use a custom agy executable, set CCR_AGY_BIN to its full path.")}
+                        </p>
+                      ) : null}
                       <KeyValueRowsControl
                         addLabel={t("Add env variable")}
                         rows={draft.envRows}
@@ -1277,7 +1359,7 @@ function ClaudeConfigEditor({
       {open ? (
         <Dialog onOpenChange={setOpen} open>
           <DialogContent className="h-[min(780px,calc(100dvh-1.5rem))] max-w-[980px]">
-            <DialogHeader>
+            <DialogHeader divider>
               <DialogTitle>{t("Claude settings")}</DialogTitle>
               <Button aria-label={t("Close dialog")} onClick={() => setOpen(false)} size="iconSm" title={t("Close")} type="button" variant="ghost">
                 <X className="h-4 w-4" />
@@ -1827,14 +1909,6 @@ function profileAllowedModelValues(providers: ReturnType<typeof profileModelProv
   ).filter(Boolean));
 }
 
-function normalizeAllowedModelSelection(value: string[], allValues: string[]): string[] {
-  const selected = uniqueStrings(value.map(normalizeProviderModelSelector).filter(Boolean));
-  const allSelected = allValues.length > 0 &&
-    selected.length === allValues.length &&
-    selected.every((model) => allValues.includes(model));
-  return allSelected ? [] : selected;
-}
-
 function profileDraftValidation(
   draft: AddProfileDraft,
   botConfigs: BotGatewaySavedConfig[],
@@ -1879,7 +1953,7 @@ function profileNumberDraftValid(value: string, min: number, max: number): boole
 }
 
 function profileAppPathLabel(agent: ProfileConfig["agent"]): "APP_PATH" | undefined {
-  if (agent === "claude-code" || agent === "codex" || agent === "opencode" || agent === "workbuddy") {
+  if (agent === "antigravity" || agent === "claude-code" || agent === "codex" || agent === "opencode" || agent === "workbuddy") {
     return "APP_PATH";
   }
   return undefined;
@@ -1933,19 +2007,6 @@ function appPathFromDroppedText(value: string): string {
 }
 
 const ADD_BOT_SELECT_VALUE = "__add_bot__";
-const HANDOFF_TARGET_NONE_VALUE = "__ccr_handoff_target_none__";
-
-type BotHandoffScanState = {
-  error: string;
-  loading: boolean;
-  results: BotHandoffScanTarget[];
-};
-
-const emptyHandoffScanState: BotHandoffScanState = {
-  error: "",
-  loading: false,
-  results: []
-};
 
 function BotGatewaySelectForm({
   botConfigs,
@@ -1959,7 +2020,6 @@ function BotGatewaySelectForm({
   onCreateBot: () => void;
 }) {
   const t = useAppText();
-  const formatError = useAppErrorText();
   const requiredFieldLabel = t("Required");
   const options = [
     { label: t("None"), value: "none" },
@@ -1970,52 +2030,6 @@ function BotGatewaySelectForm({
   const selectedBot = draft.botEnabled
     ? botConfigs.find((config) => config.id === selectedValue)
     : undefined;
-  const [wifiScan, setWifiScan] = useState<BotHandoffScanState>(emptyHandoffScanState);
-  const [bluetoothScan, setBluetoothScan] = useState<BotHandoffScanState>(emptyHandoffScanState);
-  const autoHandoffScanRef = useRef(false);
-
-  const scanHandoffTargets = useCallback(async (kind: "bluetooth" | "wifi") => {
-    const setScan = kind === "wifi" ? setWifiScan : setBluetoothScan;
-    const scanner = kind === "wifi"
-      ? window.ccr?.scanBotHandoffWifiTargets
-      : window.ccr?.scanBotHandoffBluetoothTargets;
-    if (!scanner) {
-      setScan({
-        error: t("Handoff target scan is available in the Electron app."),
-        loading: false,
-        results: []
-      });
-      return;
-    }
-    setScan({ ...emptyHandoffScanState, loading: true });
-    try {
-      const results = await scanner();
-      setScan({
-        error: "",
-        loading: false,
-        results
-      });
-    } catch (error) {
-      setScan({
-        error: formatError(error),
-        loading: false,
-        results: []
-      });
-    }
-  }, [formatError, t]);
-
-  useEffect(() => {
-    if (!draft.botEnabled || !draft.botHandoffEnabled || !selectedBot) {
-      autoHandoffScanRef.current = false;
-      return;
-    }
-    if (autoHandoffScanRef.current) {
-      return;
-    }
-    autoHandoffScanRef.current = true;
-    void scanHandoffTargets("wifi");
-    void scanHandoffTargets("bluetooth");
-  }, [draft.botEnabled, draft.botHandoffEnabled, scanHandoffTargets, selectedBot]);
 
   function updateEnabled(botEnabled: boolean) {
     if (!botEnabled) {
@@ -2103,24 +2117,6 @@ function BotGatewaySelectForm({
                         onChange={(event) => onChange({ botHandoffIdleSeconds: event.target.value })}
                       />
                     </Field>
-                    <HandoffTargetPicker
-                      label={t("Phone Wi-Fi target")}
-                      scan={wifiScan}
-                      selectedTarget={firstHandoffTarget(draft.botHandoffPhoneWifiTargets)}
-                      onRefresh={() => void scanHandoffTargets("wifi")}
-                      onSelect={(botHandoffPhoneWifiTargets) => onChange({ botHandoffPhoneWifiTargets })}
-                    />
-                    <HandoffTargetPicker
-                      className="sm:col-span-2"
-                      label={t("Phone Bluetooth target")}
-                      scan={bluetoothScan}
-                      selectedTarget={firstHandoffTarget(draft.botHandoffPhoneBluetoothTargets)}
-                      onRefresh={() => void scanHandoffTargets("bluetooth")}
-                      onSelect={(botHandoffPhoneBluetoothTargets) => onChange({ botHandoffPhoneBluetoothTargets })}
-                    />
-                    <div className="sm:col-span-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
-                      {t("Phone presence targets are experimental and do not affect runtime handoff yet. Handoff currently uses screen lock and idle time.")}
-                    </div>
                   </div>
                 ) : null}
               </div>
@@ -2130,112 +2126,6 @@ function BotGatewaySelectForm({
       ) : null}
     </div>
   );
-}
-
-function HandoffTargetPicker({
-  className,
-  label,
-  scan,
-  selectedTarget,
-  onRefresh,
-  onSelect
-}: {
-  className?: string;
-  label: string;
-  scan: BotHandoffScanState;
-  selectedTarget: string;
-  onRefresh: () => void;
-  onSelect: (targetValue: string) => void;
-}) {
-  const t = useAppText();
-  const options = selectedTarget && !scan.results.some((target) => handoffTargetMatchesSavedValue(target, selectedTarget))
-    ? [
-        {
-          detail: "",
-          id: `selected:${selectedTarget}`,
-          label: selectedTarget,
-          source: "selected",
-          target: selectedTarget
-        },
-        ...scan.results
-      ]
-    : scan.results;
-  const placeholderText = scan.loading
-    ? t("Scanning targets")
-    : options.length > 0
-      ? t("Select a scanned target")
-      : t("No targets found");
-  const selectedOption = options.find((target) => handoffTargetMatchesSavedValue(target, selectedTarget));
-  const selectValue = selectedTarget || HANDOFF_TARGET_NONE_VALUE;
-  const selectOptions = [
-    ...(selectedTarget ? [{ label: t("None"), value: HANDOFF_TARGET_NONE_VALUE }] : []),
-    ...(!selectedTarget ? [{ disabled: true, label: placeholderText, value: HANDOFF_TARGET_NONE_VALUE }] : []),
-    ...options.map((target) => ({
-      label: handoffTargetSelectionText(target),
-      value: handoffTargetSavedValue(target)
-    }))
-  ];
-
-  return (
-    <div className={cn("min-w-0 space-y-1", className)}>
-      <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 items-center gap-2">
-        <Select
-          className="min-w-0 flex-1"
-          disabled={scan.loading || (!selectedTarget && options.length === 0)}
-          onValueChange={(value) => onSelect(value === HANDOFF_TARGET_NONE_VALUE ? "" : value)}
-          options={selectOptions}
-          value={selectValue}
-        />
-        <Button
-          className="h-8 w-8 border-0 bg-transparent p-0 shadow-none hover:bg-transparent"
-          aria-label={t("Refresh targets")}
-          disabled={scan.loading}
-          onClick={onRefresh}
-          title={t("Refresh targets")}
-          type="button"
-          unstyled
-        >
-          <RefreshCw className={cn("h-5 w-5 text-muted-foreground hover:text-foreground", scan.loading && "animate-spin")} />
-        </Button>
-      </div>
-      {selectedOption?.detail ? (
-        <div className="truncate text-[11px] text-muted-foreground" title={selectedOption.detail}>
-          {selectedOption.detail}
-        </div>
-      ) : null}
-      {scan.error ? (
-        <div className="break-words text-[11px] text-destructive">{scan.error}</div>
-      ) : null}
-    </div>
-  );
-}
-
-function firstHandoffTarget(value: string): string {
-  return value.split(/\r?\n/).map((item) => item.trim()).find(Boolean) ?? "";
-}
-
-function handoffTargetSelectionText(target: BotHandoffScanTarget): string {
-  if (target.source !== "bluetooth") {
-    return target.label;
-  }
-  const label = target.label.trim();
-  const value = target.target.trim();
-  if (!label || !value || label === value || label.includes(value)) {
-    return label || value;
-  }
-  return `${label}(${value})`;
-}
-
-function handoffTargetSavedValue(target: BotHandoffScanTarget): string {
-  if (target.source === "bluetooth") {
-    return handoffTargetSelectionText(target);
-  }
-  return target.target;
-}
-
-function handoffTargetMatchesSavedValue(target: BotHandoffScanTarget, savedValue: string): boolean {
-  return target.target === savedValue || handoffTargetSavedValue(target) === savedValue;
 }
 
 export function AddProfileDialog({

@@ -1,7 +1,7 @@
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, dialog } from "electron";
 import { setupApplicationMenu } from "./app-menu";
-import { loadAppConfig } from "@ccr/core/config/config";
+import { AppConfigLoadError, loadAppConfig } from "@ccr/core/config/config";
 import { loadOnboardingFinished } from "@ccr/core/config/onboarding-state";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
@@ -10,7 +10,6 @@ import "./ipc";
 import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service";
 import { ensureCcrCliLauncher, persistPreparedCcrCliPath, prepareCcrCliLauncherRuntime, syncRunningCodexAppUsageBridges, type CcrCliLauncherPreparation } from "@ccr/core/profiles/launch-service";
 import { syncLaunchAtLogin } from "./launch-at-login";
-import { proxyService } from "@ccr/core/proxy/service";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
 import { browserAutomationMcpService } from "./browser-automation-mcp";
@@ -22,10 +21,8 @@ import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshServic
 import type { AppConfig } from "@ccr/core/contracts/app";
 
 const gotTheLock = app.requestSingleInstanceLock();
-const quitProxyRestoreTimeoutMs = 30_000;
 let quitPrepared = false;
 let stoppingForQuit = false;
-let ensureProxyModePromise: Promise<void> | undefined;
 let startServicesPromise: Promise<void> | undefined;
 let stopForQuitPromise: Promise<void> | undefined;
 
@@ -44,23 +41,22 @@ function startPrimaryInstance(): void {
   app.on("second-instance", (_event, argv) => {
     windowsManager.showMainWindow();
     deepLinkService.handleArgv(argv);
-    queueEnsureConfiguredProxyModeActive("second-instance");
   });
 
   void app.whenReady().then(async () => {
-    await refreshModelCatalog();
+    // The bundled/cached catalog is available while the CDN request is pending.
+    void refreshModelCatalog();
     const config = await loadAppConfig();
     applyNativeThemePreference(config.theme);
     windowsManager.setOnboardingFinished(await loadOnboardingFinished());
-    configureProxyDesktopIntegration();
+    setupApplicationMenu();
+    const mainWindow = windowsManager.createMainWindow();
     let ccrLauncherPreparation: CcrCliLauncherPreparation | undefined;
     try {
       ccrLauncherPreparation = prepareCcrCliLauncherRuntime();
     } catch (error) {
       console.error(`Failed to prepare ccr CLI runtime: ${formatError(error)}`);
     }
-    setupApplicationMenu();
-    const mainWindow = windowsManager.createMainWindow();
     if (ccrLauncherPreparation?.persistentPathRequired) {
       mainWindow.once("ready-to-show", () => {
         setTimeout(() => {
@@ -75,20 +71,27 @@ function startPrimaryInstance(): void {
     trayController.start();
     appUpdateService.start();
     appUpdateService.setInstallPreparation(prepareForUpdateInstall);
-    void startConfiguredServices("startup");
+    void startConfiguredServices("startup", ccrLauncherPreparation);
 
     app.on("activate", () => {
       const mainWindow = windowsManager.getWindow("main");
       if (!trayController.consumeMainWindowActivationSuppression() && (!mainWindow || !mainWindow.isVisible())) {
         windowsManager.showMainWindow();
       }
-      queueEnsureConfiguredProxyModeActive("activate");
     });
   }).catch((error) => {
     const detail = formatErrorDetail(error);
     console.error(`Failed to initialize ${app.name || "application"}: ${detail}`);
     try {
-      dialog.showErrorBox("Claude Code Router failed to start", detail);
+      if (error instanceof AppConfigLoadError) {
+        const chinese = app.getLocale().startsWith("zh");
+        dialog.showErrorBox(
+          chinese ? "CCR 配置读取失败" : "CCR configuration could not be loaded",
+          error.message
+        );
+      } else {
+        dialog.showErrorBox("Claude Code Router failed to start", detail);
+      }
     } catch {
       // Keep the console log as the fallback diagnostic channel.
     }
@@ -119,31 +122,6 @@ function startPrimaryInstance(): void {
 
   process.once("SIGINT", () => handleTerminationSignal("SIGINT"));
   process.once("SIGTERM", () => handleTerminationSignal("SIGTERM"));
-}
-
-function configureProxyDesktopIntegration(): void {
-  proxyService.setDesktopIntegration({
-    requestMacosCertificateInstallPermission,
-    revealFile: async (file) => {
-      shell.showItemInFolder(file);
-    }
-  });
-}
-
-async function requestMacosCertificateInstallPermission(): Promise<boolean> {
-  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-  const options = {
-    buttons: ["Continue", "Cancel"],
-    cancelId: 1,
-    defaultId: 0,
-    detail:
-      "macOS will ask for administrator credentials. This is required so Chrome can trust HTTPS certificates generated by CCR proxy mode.",
-    message: "Install CCR Proxy CA into the macOS System keychain?",
-    noLink: true,
-    type: "warning" as const
-  };
-  const result = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  return result.response === 0;
 }
 
 function prepareAndQuit(): void {
@@ -182,7 +160,7 @@ function stopServicesForQuit(): Promise<void> {
   if (!stopForQuitPromise) {
     stopProviderModelAutoRefreshService();
     stopForQuitPromise = gatewayService
-      .stop({ proxyRestoreTimeoutMs: quitProxyRestoreTimeoutMs })
+      .stop()
       .then(() => undefined)
       .catch((error) => {
         console.error(`Failed to stop services before quit: ${formatError(error)}`);
@@ -212,7 +190,7 @@ function stopServicesForQuit(): Promise<void> {
   return stopForQuitPromise;
 }
 
-function startConfiguredServices(reason: string): Promise<void> {
+function startConfiguredServices(reason: string, preparation?: CcrCliLauncherPreparation): Promise<void> {
   if (!startServicesPromise) {
     startServicesPromise = loadAppConfig()
       .then(async (config) => {
@@ -222,7 +200,7 @@ function startConfiguredServices(reason: string): Promise<void> {
           console.error(`Failed to sync Claude App gateway config during ${reason}: ${formatError(error)}`);
         }
         try {
-          ensureCcrCliLauncher(config, { persistPath: false });
+          ensureCcrCliLauncher(config, { persistPath: false, preparation });
         } catch (error) {
           console.error(`Failed to install ccr CLI launcher during ${reason}: ${formatError(error)}`);
         }
@@ -244,10 +222,6 @@ function startConfiguredServices(reason: string): Promise<void> {
           }
         }
         await syncRunningCodexAppUsageBridges(config);
-        if (config.proxy.enabled && config.proxy.systemProxy) {
-          const proxyStatus = await proxyService.ensureSystemProxyActive();
-          logProxySystemProxyIssue(reason, proxyStatus);
-        }
         syncProviderModelAutoRefresh(config);
       })
       .catch((error) => {
@@ -277,51 +251,6 @@ function syncProviderModelAutoRefresh(config: AppConfig): void {
       trayController.refreshUsageTitle();
     }
   });
-}
-
-function queueEnsureConfiguredProxyModeActive(reason: string): void {
-  void (startServicesPromise ?? Promise.resolve())
-    .then(() => ensureConfiguredProxyModeActive(reason))
-    .catch((error) => {
-      console.error(`Failed to ensure proxy mode during ${reason}: ${formatError(error)}`);
-    });
-}
-
-function ensureConfiguredProxyModeActive(reason: string): Promise<void> {
-  if (stoppingForQuit) {
-    return Promise.resolve();
-  }
-
-  if (!ensureProxyModePromise) {
-    ensureProxyModePromise = loadAppConfig()
-      .then(async (config) => {
-        if (!config.proxy.enabled || !config.proxy.systemProxy) {
-          return;
-        }
-
-        const proxyStatus = proxyService.getStatus();
-        if (proxyStatus.state !== "running") {
-          await startConfiguredServices(reason);
-          return;
-        }
-
-        const ensuredStatus = await proxyService.ensureSystemProxyActive();
-        logProxySystemProxyIssue(reason, ensuredStatus);
-      })
-      .finally(() => {
-        ensureProxyModePromise = undefined;
-      });
-  }
-  return ensureProxyModePromise;
-}
-
-function logProxySystemProxyIssue(reason: string, status: ReturnType<typeof proxyService.getStatus>): void {
-  if (status.systemProxy.state === "active") {
-    return;
-  }
-
-  const details = status.systemProxy.lastError ? `: ${status.systemProxy.lastError}` : "";
-  console.error(`Proxy mode is enabled, but system proxy is ${status.systemProxy.state} during ${reason}${details}`);
 }
 
 function formatError(error: unknown): string {

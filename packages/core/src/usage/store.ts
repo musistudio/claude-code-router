@@ -1,12 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import { isMainThread } from "node:worker_threads";
+import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
+import { UsageQueryClient } from "./query-client";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { decodeClaudeAppGatewayRouteId } from "@ccr/core/agents/claude-app/gateway-routes";
 import { REQUEST_LOGS_DB_FILE, USAGE_DB_FILE } from "@ccr/core/config/constants";
 import { estimateUsageCostUsd, providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
-import { createBetterSqliteDatabase, type BetterSqliteDatabase } from "@ccr/core/storage/sqlite-native";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
 import { normalizeUsageInputTokens } from "@ccr/core/usage/normalization";
 import { isKnownProviderSelector, resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
@@ -23,7 +26,7 @@ import type {
   UsageTotals
 } from "@ccr/core/contracts/app";
 
-type SqlDatabase = BetterSqliteDatabase;
+type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;
 
 type UsageNumbers = {
@@ -77,6 +80,7 @@ type UsageStatsQueryOptions = {
 };
 
 type UsageStoreOptions = {
+  cacheStats?: boolean;
   estimateCost?: typeof estimateUsageCostUsd;
   requestLogDbFile?: string;
 };
@@ -130,12 +134,15 @@ const emptyTotals: UsageTotals = {
 
 export class UsageStore {
   private database?: SqlDatabase;
+  private readonly statsCache?: Map<string, UsageStatsSnapshot>;
+  private cacheRevision?: string;
   private readonly estimateCost: typeof estimateUsageCostUsd;
   private initPromise?: Promise<SqlDatabase>;
   private readonly requestLogDbFile?: string;
   private requestLogBackfillFailureLogged = false;
 
   constructor(private readonly dbFile: string, options: UsageStoreOptions = {}) {
+    if (options.cacheStats) this.statsCache = new Map();
     this.estimateCost = options.estimateCost ?? estimateUsageCostUsd;
     this.requestLogDbFile = options.requestLogDbFile;
   }
@@ -298,16 +305,46 @@ export class UsageStore {
     this.backfillFromRequestLogs(database, since);
     const query = buildUsageWhereClause(since, filter);
 
-    return {
-      clientModels: readClientModelRows(database, query),
-      generatedAt: now.toISOString(),
-      models: readModelRows(database, query),
-      providerModels: readProviderModelRows(database, query),
-      range: normalizedRange,
-      recentRequests: readRecentRequestRows(database, query),
-      series: readUsageSeries(database, normalizedRange, now, query),
-      totals: readUsageTotals(database, query)
-    };
+    // All six reads must describe the same snapshot, even if the gateway
+    // records another request on a different connection during aggregation.
+    return runSqliteTransaction(database, () => {
+      const cache = this.statsCache;
+      const generatedAt = now.toISOString();
+      let key = "";
+      if (cache) {
+        // data_version covers other connections, total_changes covers local
+        // backfills and resets. The indexed lower bound changes as events age
+        // out of rolling ranges, even when there are no writes.
+        const revision = database.prepare(`
+          SELECT data_version, total_changes() AS changes,
+            (SELECT MIN(created_at) FROM usage_events WHERE created_at >= ?) AS oldest
+          FROM pragma_data_version
+        `).get(since.toISOString());
+        const nextRevision = JSON.stringify([revision?.data_version, revision?.changes, floorHour(now).getTime(), now.getTimezoneOffset()]);
+        if (this.cacheRevision !== nextRevision) {
+          cache.clear();
+          this.cacheRevision = nextRevision;
+        }
+        key = JSON.stringify([normalizedRange, query.where, query.params.slice(1), revision?.oldest]);
+        const cached = cache.get(key);
+        if (cached) return { ...cached, generatedAt };
+      }
+      const snapshot = {
+        clientModels: readClientModelRows(database, query),
+        generatedAt,
+        models: readModelRows(database, query),
+        providerModels: readProviderModelRows(database, query),
+        range: normalizedRange,
+        recentRequests: readRecentRequestRows(database, query),
+        series: readUsageSeries(database, normalizedRange, now, query),
+        totals: readUsageTotals(database, query)
+      };
+      if (cache) {
+        if (cache.size >= 8) cache.delete(cache.keys().next().value!);
+        cache.set(key, snapshot);
+      }
+      return snapshot;
+    });
   }
 
   async getTotalsSince(since: Date, filter: UsageStatsFilter | null | undefined = {}, options: UsageStatsQueryOptions | null | undefined = {}): Promise<UsageTotals> {
@@ -321,7 +358,7 @@ export class UsageStore {
     const resetAt = new Date().toISOString();
     let deletedEvents = 0;
 
-    database.transaction(() => {
+    runSqliteTransaction(database, () => {
       const result = database.prepare("DELETE FROM usage_events").run();
       deletedEvents = Number(result.changes);
       database.prepare(`
@@ -329,7 +366,7 @@ export class UsageStore {
         VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
       `).run(usageStatsResetAtKey, resetAt);
-    })();
+    });
 
     usageEvents.emit("recorded");
     return { deletedEvents, resetAt };
@@ -346,8 +383,13 @@ export class UsageStore {
 
   private async open(): Promise<SqlDatabase> {
     mkdirSync(dirname(this.dbFile), { recursive: true });
-    const database = createBetterSqliteDatabase(this.dbFile);
+    const database = createSqliteDatabase(this.dbFile);
     configureSqliteDatabase(database);
+    // SQLite's localtime modifier can call the OS for every row. Use the
+    // same local calendar (including DST) as the chart's bucket labels.
+    database.function("usage_bucket", (value, unit) =>
+      formatBucketKey(new Date(String(value)), unit === "hour" ? "hour" : "day")
+    );
 
     database.exec(`
       CREATE TABLE IF NOT EXISTS usage_events (
@@ -417,6 +459,27 @@ export class UsageStore {
   private backfillFromAttachedRequestLog(database: SqlDatabase, requestLogDbFile: string, since: Date): void {
     database.exec(`ATTACH DATABASE ${sqlString(requestLogDbFile)} AS request_log_source`);
     try {
+      const missingEvents = `
+          FROM request_log_source.request_logs AS logs
+          WHERE logs.source_usage_id IS NULL
+            AND logs.path NOT LIKE ?
+            AND logs.created_at >= ?
+            AND NOT EXISTS (
+              SELECT 1
+              FROM usage_events AS existing
+              WHERE (
+                logs.request_id <> ''
+                AND existing.request_id = logs.request_id
+              ) OR (
+                logs.request_id = ''
+                AND existing.created_at = logs.created_at
+                AND existing.path = logs.path
+                AND existing.model = logs.model
+              )
+            )`;
+      // Most refreshes only see events that have already been recorded.
+      // Avoid holding the writer lock while scanning those logs.
+      if (!database.prepare(`SELECT 1 ${missingEvents} LIMIT 1`).get("%/count_tokens%", since.toISOString())) return;
       database.prepare(`
           INSERT INTO usage_events (
             created_at,
@@ -457,23 +520,7 @@ export class UsageStore {
             logs.total_tokens,
             logs.cost_usd,
             'request_log'
-          FROM request_log_source.request_logs AS logs
-          WHERE logs.source_usage_id IS NULL
-            AND logs.path NOT LIKE ?
-            AND logs.created_at >= ?
-            AND NOT EXISTS (
-              SELECT 1
-              FROM usage_events AS existing
-              WHERE (
-                logs.request_id <> ''
-                AND existing.request_id = logs.request_id
-              ) OR (
-                logs.request_id = ''
-                AND existing.created_at = logs.created_at
-                AND existing.path = logs.path
-                AND existing.model = logs.model
-              )
-            )
+          ${missingEvents}
         `).run("%/count_tokens%", since.toISOString());
     } finally {
       database.exec("DETACH DATABASE request_log_source");
@@ -482,6 +529,12 @@ export class UsageStore {
 }
 
 export const usageStore = new UsageStore(USAGE_DB_FILE, { requestLogDbFile: REQUEST_LOGS_DB_FILE });
+
+// Only the desktop host shares its event loop with window and menu handling.
+// Writes stay on the existing gateway connection, reads use a dedicated worker.
+const usageQueries = isMainThread && isDesktopAppRuntime()
+  ? new UsageQueryClient({ dbFile: USAGE_DB_FILE, requestLogDbFile: REQUEST_LOGS_DB_FILE })
+  : usageStore;
 
 export function onUsageRecorded(listener: () => void): () => void {
   usageEvents.on("recorded", listener);
@@ -527,7 +580,7 @@ function ensureUsageSchema(database: SqlDatabase): void {
 
 export async function getUsageStats(range?: UsageStatsRange | null, filter?: UsageStatsFilter | null): Promise<UsageStatsSnapshot> {
   try {
-    return await usageStore.getStats(range, filter);
+    return await usageQueries.getStats(range, filter);
   } catch (error) {
     console.warn(`[usage] Failed to read usage stats: ${formatError(error)}`);
     return emptySnapshot(normalizeUsageRange(range));
@@ -536,7 +589,9 @@ export async function getUsageStats(range?: UsageStatsRange | null, filter?: Usa
 
 export async function resetOverviewStatistics(): Promise<UsageStatsResetResult> {
   try {
-    return await usageStore.resetStatistics();
+    const result = await usageQueries.resetStatistics();
+    if (usageQueries !== usageStore) usageEvents.emit("recorded");
+    return result;
   } catch (error) {
     console.warn(`[usage] Failed to reset overview statistics: ${formatError(error)}`);
     throw error;
@@ -545,7 +600,7 @@ export async function resetOverviewStatistics(): Promise<UsageStatsResetResult> 
 
 export async function getTodayUsageTotals(filter?: UsageStatsFilter | null, options?: UsageStatsQueryOptions | null): Promise<UsageTotals> {
   try {
-    return await usageStore.getTotalsSince(floorDay(new Date()), filter, options);
+    return await usageQueries.getTotalsSince(floorDay(new Date()), filter, options);
   } catch (error) {
     console.warn(`[usage] Failed to read today's usage totals: ${formatError(error)}`);
     return { ...emptyTotals };
@@ -554,7 +609,7 @@ export async function getTodayUsageTotals(filter?: UsageStatsFilter | null, opti
 
 export async function getUsageTotalsSince(since: Date, filter?: UsageStatsFilter | null, options?: UsageStatsQueryOptions | null): Promise<UsageTotals> {
   try {
-    return await usageStore.getTotalsSince(since, filter, options);
+    return await usageQueries.getTotalsSince(since, filter, options);
   } catch (error) {
     console.warn(`[usage] Failed to read usage totals: ${formatError(error)}`);
     return { ...emptyTotals };
@@ -661,9 +716,9 @@ function normalizeUsageQueryOptions(options: UsageStatsQueryOptions | null | und
 }
 
 function configureSqliteDatabase(database: SqlDatabase): void {
-  database.pragma("journal_mode = WAL");
-  database.pragma("synchronous = NORMAL");
-  database.pragma("busy_timeout = 5000");
+  database.exec("PRAGMA journal_mode = WAL");
+  database.exec("PRAGMA synchronous = NORMAL");
+  database.exec("PRAGMA busy_timeout = 5000");
 }
 
 function queryRows(database: SqlDatabase, sql: string, params: SqlValue[] = []): Record<string, SqlValue>[] {
@@ -790,19 +845,17 @@ function readUsageSeries(
   query: UsageWhereClause
 ): UsageSeriesPoint[] {
   const unit: "day" | "hour" = range === "today" || range === "24h" ? "hour" : "day";
-  const bucketExpression = unit === "hour"
-    ? "strftime('%Y-%m-%d %H:00', created_at, 'localtime')"
-    : "strftime('%Y-%m-%d', created_at, 'localtime')";
+
   const rows = queryRows(
     database,
     `
       SELECT
-        ${bucketExpression} AS bucket,
+        usage_bucket(created_at, ?) AS bucket,
         ${usageTotalsSelect(true)}
       FROM (${latestUsageAttemptQuery(query.where)}) AS usage_events
       GROUP BY bucket
     `,
-    query.params
+    [unit, ...query.params]
   );
   const totalsByBucket = new Map(rows.map((row) => [String(row.bucket ?? ""), usageTotalsFromRow(row)]));
 

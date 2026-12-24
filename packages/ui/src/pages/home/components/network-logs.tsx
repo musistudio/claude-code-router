@@ -5,23 +5,20 @@ import { Maximize2, Route, X } from "lucide-react";
 import type { RequestRouteTrace, RequestRouteTraceChange, RequestRouteTraceHop } from "@ccr/core/contracts/app";
 import {
   AnimatedIconSwap, Check, ChevronDown, ChevronLeft,
-  ChevronRight, clampNumber, clientInitial, cn, Copy, copyTextToClipboard,
+  ChevronRight, clampNumber, cn, Copy, copyTextToClipboard,
   createLogBodyPreviewText, Database, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, formatBytes, formatCompactNumber, formatDuration,
-  formatLogDateTime, formatLogTokenSummary, formatNetworkRequestRaw, formatNetworkResponseRaw, formatRouteTracePath, formatUsdCost,
+  formatLogDateTime, formatLogTokenSummary, formatRouteTracePath, formatUsdCost,
   FormattedLogBody,
   isJsonContainer, isLargeLogBody, jsonChildPath, logRequestModel,
   LogBodyFormatMode, logBodyLargeTextThreshold, logBodyPreviewTextLimit, LogBodyWorkerResponse,
-  logResolvedRouteModel, logSelectOptions, motion, MoveRight, Network, networkCodeLabel,
-  networkExchangeMatchesQuery, networkHeaderRows, networkLifecycleLabel, networkQueryRows, networkRowId, networkSummaryRows,
-  Pause, Play, ProxyNetworkBody, ProxyNetworkExchange, ProxyNetworkSnapshot, ProxyStatus,
+  logResolvedRouteModel, logSelectOptions, motion, MoveRight,
+  networkHeaderRows,
   ReactNode, ReactPointerEvent, RefreshCw, RequestLogBody, RequestLogBodyChunk, RequestLogEntry, RequestLogListFilter,
   RequestLogPage, requestLogPageSizeOptions, RequestLogStatusFilter, requestLogStatusOptions, Search, Select,
-  translateOptions, Trash2, useAppNumberLocale, useAppText, useCallback, useEffect, useMemo, useRef,
+  translateOptions, useAppNumberLocale, useAppText, useCallback, useEffect, useMemo, useRef,
   useState
 } from "../shared/index";
 import { TooltipPortal } from "@/components/ui/tooltip";
-type NetworkRequestTab = "body" | "header" | "query" | "raw" | "summary";
-type NetworkResponseTab = "body" | "header" | "raw";
 
 const logJsonAutoExpandEntryLimit = 60;
 const logJsonContainerPreviewLimit = 80;
@@ -49,309 +46,8 @@ const baseLogTableColumns: LogTableColumn[] = [
 ];
 const credentialLogTableColumn: LogTableColumn = { id: "credential", minWidth: 128 };
 
-export function NetworkingView({
-  clearCaptures,
-  proxyStatus,
-  refreshCaptures,
-  setCaptureEnabled,
-  snapshot
-}: {
-  clearCaptures: () => void;
-  proxyStatus: ProxyStatus;
-  refreshCaptures: () => void;
-  setCaptureEnabled: (enabled: boolean) => void;
-  snapshot: ProxyNetworkSnapshot;
-}) {
-  const t = useAppText();
-  const [requestTab, setRequestTab] = useState<NetworkRequestTab>("header");
-  const [responseTab, setResponseTab] = useState<NetworkResponseTab>("body");
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string>();
-  const [listHeightPercent, setListHeightPercent] = useState(48);
-  const [requestWidthPercent, setRequestWidthPercent] = useState(50);
-  const networkBodyRef = useRef<HTMLDivElement>(null);
-  const networkDetailPanesRef = useRef<HTMLDivElement>(null);
-  const normalizedQuery = query.trim().toLowerCase();
-  const captures = useMemo(
-    () => snapshot.items.filter((item) => networkExchangeMatchesQuery(item, normalizedQuery)),
-    [normalizedQuery, snapshot.items]
-  );
-  const selected = captures.find((item) => item.id === selectedId) ?? captures[0];
-
-  useEffect(() => {
-    if (selectedId && captures.some((item) => item.id === selectedId)) {
-      return;
-    }
-    setSelectedId(captures[0]?.id);
-  }, [captures, selectedId]);
-
-  function startListResize(event: ReactPointerEvent<HTMLButtonElement>) {
-    const container = networkBodyRef.current;
-    if (!container) {
-      return;
-    }
-
-    event.preventDefault();
-    const rect = container.getBoundingClientRect();
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = "row-resize";
-    document.body.style.userSelect = "none";
-
-    const update = (pointerEvent: PointerEvent) => {
-      const next = ((pointerEvent.clientY - rect.top) / rect.height) * 100;
-      setListHeightPercent(clampNumber(next, 22, 78));
-    };
-    const stop = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("pointermove", update);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-
-    window.addEventListener("pointermove", update);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  }
-
-  function startDetailResize(event: ReactPointerEvent<HTMLButtonElement>) {
-    const container = networkDetailPanesRef.current;
-    if (!container) {
-      return;
-    }
-
-    event.preventDefault();
-    const rect = container.getBoundingClientRect();
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-
-    const update = (pointerEvent: PointerEvent) => {
-      const next = ((pointerEvent.clientX - rect.left) / rect.width) * 100;
-      setRequestWidthPercent(clampNumber(next, 24, 76));
-    };
-    const stop = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("pointermove", update);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-
-    window.addEventListener("pointermove", update);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  }
-
-  return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="network-view min-w-0"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <div className="network-shell flex min-h-0 flex-col overflow-hidden rounded-lg border">
-        <div className="network-toolbar flex h-10 min-w-0 shrink-0 items-center gap-2 border-b px-3 max-[720px]:h-auto max-[720px]:flex-wrap max-[720px]:py-2">
-          <div className="relative min-w-[220px] flex-1 max-[720px]:min-w-0 max-[720px]:basis-full">
-            <Search className="network-search-icon pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2" />
-            <input
-              aria-label={t("Search network captures")}
-              className="network-filter-input h-7 w-full rounded-md border pl-8 pr-2 text-[12px] font-semibold outline-none"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("Filter")}
-              value={query}
-            />
-          </div>
-          <span className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase",
-            proxyStatus.state === "running" ? "network-service-running" : "network-service-muted"
-          )}>
-            {t(proxyStatus.state)}
-          </span>
-          <span className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase",
-            snapshot.captureEnabled ? "network-service-running" : "network-service-paused"
-          )}>
-            {snapshot.captureEnabled ? t("capturing") : t("paused")}
-          </span>
-          <span className="network-count rounded-full px-2 py-0.5 text-[11px] font-semibold">{captures.length}</span>
-          <button
-            aria-label={snapshot.captureEnabled ? t("Pause network capture") : t("Resume network capture")}
-            className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            onClick={() => setCaptureEnabled(!snapshot.captureEnabled)}
-            title={snapshot.captureEnabled ? t("Pause capture") : t("Resume capture")}
-            type="button"
-          >
-            {snapshot.captureEnabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          </button>
-          <button aria-label={t("Refresh network captures")} className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring/30" onClick={refreshCaptures} title={t("Refresh")} type="button">
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
-          <button aria-label={t("Clear network captures")} className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring/30" disabled={snapshot.items.length === 0} onClick={clearCaptures} title={t("Clear")} type="button">
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="network-workspace flex min-h-0 flex-1 flex-col" ref={networkBodyRef}>
-          <div
-            className="network-table-scroll min-h-0 overflow-auto border-b"
-            style={{ flex: selected ? `0 0 ${listHeightPercent}%` : "1 1 auto" }}
-          >
-            <div className="grid gap-2 p-2 min-[721px]:hidden">
-              {captures.map((item, index) => (
-                <NetworkCaptureCard
-                  exchange={item}
-                  key={item.id}
-                  onSelect={() => setSelectedId(item.id)}
-                  rowId={networkRowId(item, index, captures.length)}
-                  selected={selected?.id === item.id}
-                />
-              ))}
-            </div>
-            <div className="min-w-[1180px] max-[720px]:hidden">
-              <div className="network-table-header sticky top-0 z-10 grid h-9 grid-cols-[34px_64px_minmax(460px,1fr)_220px_104px_116px_88px] items-center border-b text-[12px] font-semibold">
-                <NetworkHeaderCell label="" />
-                <NetworkHeaderCell label="ID" />
-                <NetworkHeaderCell label="URL" />
-                <NetworkHeaderCell label={t("Client")} />
-                <NetworkHeaderCell label={t("Method")} />
-                <NetworkHeaderCell label={t("Status")} />
-                <NetworkHeaderCell label={t("Code")} />
-              </div>
-
-              {captures.length === 0 ? (
-                <div className="network-empty flex h-[320px] flex-col items-center justify-center gap-2 text-center text-[12px]">
-                  <Network className="network-empty-icon h-7 w-7" />
-                  <div>{snapshot.items.length === 0 ? (snapshot.captureEnabled ? t("No network captures") : t("Network capture is paused")) : t("No matching captures")}</div>
-                  <div className="network-empty-subtle font-mono text-[11px]">{proxyStatus.endpoint || t("Proxy not running")}</div>
-                </div>
-              ) : null}
-
-              {captures.map((item, index) => (
-                <button
-                  className={cn(
-                    "network-row grid h-9 w-full grid-cols-[34px_64px_minmax(460px,1fr)_220px_104px_116px_88px] items-center border-0 px-0 text-left text-[12px] font-semibold outline-none transition-colors",
-                    index % 2 === 0 ? "network-row-even" : "network-row-odd",
-                    selected?.id === item.id && "network-row-selected"
-                  )}
-                  key={item.id}
-                  onClick={() => setSelectedId(item.id)}
-                  type="button"
-                >
-                  <div className="flex justify-center">
-                    <NetworkStatusDot exchange={item} />
-                  </div>
-                  <div className="network-row-id truncate px-2 text-right">{networkRowId(item, index, captures.length)}</div>
-                  <div className="truncate px-2" title={item.url}>{item.url}</div>
-                  <div className="min-w-0 px-2">
-                    <NetworkClientCell client={item.client} />
-                  </div>
-                  <div className="network-row-secondary truncate px-2">{item.method}</div>
-                  <div className="network-row-secondary truncate px-2">{networkLifecycleLabel(item)}</div>
-                  <div className="network-row-secondary truncate px-2">{networkCodeLabel(item)}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {selected ? (
-            <>
-              <button
-                aria-label={t("Resize request list and detail panels")}
-                className="network-resize-handle-y shrink-0"
-                onPointerDown={startListResize}
-                title={t("Resize list/detail")}
-                type="button"
-              />
-              <div className="network-detail flex min-h-0 flex-1 flex-col">
-                <div className="network-detail-bar flex h-12 min-w-0 shrink-0 items-center gap-2 border-b px-3 max-[720px]:h-auto max-[720px]:flex-wrap max-[720px]:py-2">
-                  <span className="network-method-pill rounded-full px-3 py-1 text-[12px] font-bold">{selected.method}</span>
-                  <span className={cn(
-                    "rounded-full px-3 py-1 text-[12px] font-bold uppercase",
-                    selected.state === "pending" ? "network-state-pill-active" : selected.state === "error" ? "network-state-pill-error" : "network-state-pill-completed"
-                  )}>
-                    {networkLifecycleLabel(selected)}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-semibold" title={selected.url}>
-                    <span className="network-url-scheme">{selected.protocol}://</span>
-                    <span className="network-url-host">{selected.host}</span>
-                    <span className="network-url-path">{selected.path}</span>
-                  </span>
-                </div>
-
-                <div className="network-detail-panes flex min-h-0 flex-1 max-[720px]:flex-col" ref={networkDetailPanesRef}>
-                  <div className="min-w-0" style={{ flex: `0 0 ${requestWidthPercent}%` }}>
-                    <NetworkRequestInspector exchange={selected} selectedTab={requestTab} setSelectedTab={setRequestTab} />
-                  </div>
-                  <button
-                    aria-label={t("Resize request and response panels")}
-                    className="network-resize-handle-x shrink-0 max-[720px]:hidden"
-                    onPointerDown={startDetailResize}
-                    title={t("Resize request/response")}
-                    type="button"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <NetworkResponseInspector exchange={selected} selectedTab={responseTab} setSelectedTab={setResponseTab} />
-                  </div>
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-function NetworkCaptureCard({
-  exchange,
-  onSelect,
-  rowId,
-  selected
-}: {
-  exchange: ProxyNetworkExchange;
-  onSelect: () => void;
-  rowId: string;
-  selected: boolean;
-}) {
-  return (
-    <button
-      className={cn(
-        "network-row rounded-md border px-3 py-2 text-left text-[12px] outline-none transition-colors",
-        selected && "network-row-selected"
-      )}
-      onClick={onSelect}
-      type="button"
-    >
-      <div className="flex min-w-0 items-start gap-2">
-        <span className="mt-1 shrink-0"><NetworkStatusDot exchange={exchange} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="network-row-id shrink-0 font-mono text-[11px]">#{rowId}</span>
-            <span className="min-w-0 truncate font-mono font-semibold" title={exchange.url}>{exchange.host}{exchange.path}</span>
-          </div>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="network-method-pill rounded-full px-2 py-0.5 text-[11px] font-bold">{exchange.method}</span>
-            <span className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-bold uppercase",
-              exchange.state === "pending" ? "network-state-pill-active" : exchange.state === "error" ? "network-state-pill-error" : "network-state-pill-completed"
-            )}>
-              {networkLifecycleLabel(exchange)}
-            </span>
-            <span className="network-row-secondary rounded-full px-2 py-0.5 text-[11px] font-semibold">{networkCodeLabel(exchange)}</span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <NetworkClientCell client={exchange.client} />
-          </div>
-        </div>
-      </div>
-    </button>
-  );
-}
-
 export function LogsView({
+  compact = false,
   enabled = true,
   error,
   filter,
@@ -363,6 +59,7 @@ export function LogsView({
   refreshLogs,
   updateFilter
 }: {
+  compact?: boolean;
   enabled?: boolean;
   error: string;
   filter: RequestLogListFilter;
@@ -469,8 +166,9 @@ export function LogsView({
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
-    const update = (pointerEvent: PointerEvent) => {
-      const delta = clampNumber(pointerEvent.clientX - startX, minDelta, maxDelta);
+    let frameId: number | undefined;
+    let pendingDelta: number | undefined;
+    const commitDelta = (delta: number) => {
       setLogColumnWidths((current) => ({
         ...current,
         ...measuredWidths,
@@ -478,7 +176,28 @@ export function LogsView({
         [rightColumn.id]: Math.round(startRightWidth - delta)
       }));
     };
+    const update = (pointerEvent: PointerEvent) => {
+      pendingDelta = clampNumber(pointerEvent.clientX - startX, minDelta, maxDelta);
+      if (frameId !== undefined) {
+        return;
+      }
+      frameId = window.requestAnimationFrame(() => {
+        frameId = undefined;
+        if (pendingDelta !== undefined) {
+          commitDelta(pendingDelta);
+          pendingDelta = undefined;
+        }
+      });
+    };
     const stop = () => {
+      if (frameId !== undefined) {
+        window.cancelAnimationFrame(frameId);
+        frameId = undefined;
+      }
+      if (pendingDelta !== undefined) {
+        commitDelta(pendingDelta);
+        pendingDelta = undefined;
+      }
       document.body.style.cursor = previousCursor;
       document.body.style.userSelect = previousUserSelect;
       window.removeEventListener("pointermove", update);
@@ -504,13 +223,8 @@ export function LogsView({
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="network-view min-w-0"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <div className="network-shell flex min-h-0 flex-col overflow-hidden rounded-lg border">
+    <div className="network-view min-w-0">
+      <div className="network-shell flex min-h-0 flex-col overflow-hidden rounded-[12px] border border-border/70">
         <div className="network-toolbar flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
           <div className="relative min-w-[220px] flex-1">
             <Search className="network-search-icon pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2" />
@@ -524,21 +238,21 @@ export function LogsView({
           </div>
           <Select
             aria-label={t("Filter request log status")}
-            className="h-7 w-[118px] bg-[length:14px] px-2 pr-7 text-[11px]"
+            className="h-7 w-[118px] px-2 text-[11px]"
             onValueChange={(value) => updateFilter({ status: value as RequestLogStatusFilter })}
             options={translateOptions(requestLogStatusOptions, t)}
             value={filter.status ?? "all"}
           />
           <Select
             aria-label={t("Filter request log provider")}
-            className="h-7 w-[148px] bg-[length:14px] px-2 pr-7 text-[11px]"
+            className="h-7 w-[148px] px-2 text-[11px]"
             onValueChange={(value) => updateFilter({ provider: value || undefined })}
             options={logSelectOptions(t("全部供应商"), page.options.providers, filter.provider)}
             value={filter.provider ?? ""}
           />
           <Select
             aria-label={t("Filter request log model")}
-            className="h-7 w-[168px] bg-[length:14px] px-2 pr-7 text-[11px]"
+            className="h-7 w-[168px] px-2 text-[11px]"
             onValueChange={(value) => updateFilter({ model: value || undefined })}
             options={logSelectOptions(t("全部模型"), page.options.models, filter.model)}
             value={filter.model ?? ""}
@@ -546,7 +260,7 @@ export function LogsView({
           {hasAnyCredentialInfo ? (
             <Select
               aria-label={t("Filter request log credential")}
-              className="h-7 w-[150px] bg-[length:14px] px-2 pr-7 text-[11px]"
+              className="h-7 w-[150px] px-2 text-[11px]"
               onValueChange={(value) => updateFilter({ credential: value || undefined })}
               options={logSelectOptions(t("All credentials"), page.options.credentials, filter.credential)}
               value={filter.credential ?? ""}
@@ -578,7 +292,7 @@ export function LogsView({
             </button>
             <Select
               aria-label={t("Request log page size")}
-              className="h-7 w-[92px] bg-[length:14px] px-2 pr-7 text-[11px]"
+              className="h-7 w-[92px] px-2 text-[11px]"
               onValueChange={(value) => updateFilter({ pageSize: Number(value) })}
               options={translateOptions(requestLogPageSizeOptions, t)}
               value={String(page.pageSize)}
@@ -641,44 +355,28 @@ export function LogsView({
               ) : null}
 
               {page.items.length > 0 ? (
-                <>
-                  <div className="grid gap-2 p-2 min-[721px]:hidden">
-                    {page.items.map((item, index) => (
-                      <LogMobileCard
-                        detailError={detailErrorById[item.id]}
-                        detailLoading={detailLoadingId === item.id}
-                        expanded={expandedId === item.id}
-                        hasCredentialInfo={hasAnyCredentialInfo}
-                        index={index}
-                        item={expandedId === item.id ? detailById[item.id] ?? item : item}
-                        key={item.id}
-                        onToggle={toggleExpandedLog}
-                      />
-                    ))}
-                  </div>
-                  <div className="max-[720px]:hidden">
-                    {page.items.map((item, index) => (
-                      <LogRow
-                        detailError={detailErrorById[item.id]}
-                        detailLoading={detailLoadingId === item.id}
-                        expanded={expandedId === item.id}
-                        hasCredentialInfo={hasAnyCredentialInfo}
-                        index={index}
-                        item={expandedId === item.id ? detailById[item.id] ?? item : item}
-                        key={item.id}
-                        logTableGridClass={logTableGridClass}
-                        logTableGridStyle={logTableGridStyle}
-                        onToggle={toggleExpandedLog}
-                      />
-                    ))}
-                  </div>
-                </>
+                <div className={compact ? "grid gap-2 p-2" : undefined}>
+                  {page.items.map((item, index) => {
+                    const props = {
+                      detailError: detailErrorById[item.id],
+                      detailLoading: detailLoadingId === item.id,
+                      expanded: expandedId === item.id,
+                      hasCredentialInfo: hasAnyCredentialInfo,
+                      index,
+                      item: expandedId === item.id ? detailById[item.id] ?? item : item,
+                      onToggle: toggleExpandedLog
+                    };
+                    return compact
+                      ? <LogMobileCard key={item.id} {...props} />
+                      : <LogRow key={item.id} {...props} logTableGridClass={logTableGridClass} logTableGridStyle={logTableGridStyle} />;
+                  })}
+                </div>
               ) : null}
             </div>
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -792,7 +490,7 @@ function logTableColumnLabel(columnId: LogTableColumnId, t: (value: string) => s
   }
 }
 
-function LogMobileCard({
+const LogMobileCard = memo(function LogMobileCard({
   detailError,
   detailLoading,
   expanded,
@@ -867,7 +565,7 @@ function LogMobileCard({
       {expanded ? <LogExpandedDetails detailError={detailError} detailLoading={detailLoading} entry={item} /> : null}
     </div>
   );
-}
+});
 
 function LogCompactMetric({ label, value }: { label: string; value: string }) {
   return (
@@ -922,7 +620,7 @@ const LogRow = memo(function LogRow({
           {createdAt}
         </div>
         <div className="flex min-w-0 items-center gap-2 px-2">
-          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform", expanded && "rotate-180")} />
+          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", expanded && "rotate-180")} />
           <LogStatusDot entry={item} />
           <span className="network-row-secondary truncate">{item.statusCode || "-"}</span>
           {item.retryAttempts.length > 0 ? (
@@ -959,7 +657,7 @@ export function LogExpandedDetails({
   const hasCredentialInfo = logHasCredentialInfo(entry);
 
   return (
-    <div className="network-detail border-b">
+    <div className="ui-disclosure-enter network-detail border-b">
       <div className="network-detail-bar flex min-h-10 min-w-0 items-center gap-2 border-b px-3 py-1.5">
         <span className={cn(
           "rounded-full px-3 py-1 text-[12px] font-bold uppercase",
@@ -971,34 +669,43 @@ export function LogExpandedDetails({
           {entry.method} {entry.path}
         </span>
       </div>
-      <div className={cn("network-body-meta grid grid-cols-2 gap-y-2 border-b px-3 py-2 text-[12px] sm:grid-cols-4", hasCredentialInfo ? "lg:grid-cols-12" : "lg:grid-cols-9")}>
-        <LogMetric label={t("持续时间")} value={formatDuration(entry.durationMs)} />
-        <LogMetric label={t("Stream")} value={entry.isStream ? t("Streaming") : t("Non-streaming")} />
-        {entry.outputTokensPerSecond !== undefined ? <LogMetric label={t("Output speed")} value={formatTokenRate(entry.outputTokensPerSecond)} /> : null}
-        {entry.responseHeadersMs !== undefined ? <LogMetric label={t("Headers ready")} value={formatDuration(entry.responseHeadersMs)} /> : null}
-        {entry.timeToFirstSignalMs !== undefined ? <LogMetric label={t("First signal")} value={formatDuration(entry.timeToFirstSignalMs)} /> : null}
-        {entry.timeToFirstTextMs !== undefined ? <LogMetric label={t("First text")} value={formatDuration(entry.timeToFirstTextMs)} /> : null}
-        {entry.upstreamTimeToFirstSignalMs !== undefined ? <LogMetric label={t("Upstream first signal")} value={formatDuration(entry.upstreamTimeToFirstSignalMs)} /> : null}
-        {entry.activeOutputMs !== undefined ? <LogMetric label={t("Output window")} value={formatDuration(entry.activeOutputMs)} /> : null}
-        {entry.p95InterEventGapMs !== undefined ? <LogMetric label={t("P95 gap")} value={formatDuration(entry.p95InterEventGapMs)} /> : null}
-        {entry.maxInterEventGapMs !== undefined ? <LogMetric label={t("Max stall")} value={formatDuration(entry.maxInterEventGapMs)} /> : null}
-        {entry.tailMs !== undefined ? <LogMetric label={t("Tail wait")} value={formatDuration(entry.tailMs)} /> : null}
-        {entry.streamSpeedSampleStatus ? <LogMetric label={t("Speed sample")} value={t(streamSpeedSampleLabel(entry.streamSpeedSampleStatus))} /> : null}
-        <LogMetric label={t("Request ID")} value={entry.requestId || "-"} />
-        <LogMetric label={t("Client")} value={entry.client || "-"} />
-        <LogMetric label={t("Provider")} value={entry.provider || "-"} />
-        <LogMetric label={t("Model")} value={entry.model || "-"} />
-        {entry.credentialId ? <LogMetric label={t("Credential")} value={entry.credentialId} /> : null}
-        {entry.credentialChain.length ? <LogMetric label={t("Credential chain")} value={entry.credentialChain.join(" > ")} /> : null}
-        {hasCredentialInfo ? <LogMetric label={t("Credential saturated")} value={entry.credentialSaturated ? t("Yes") : t("No")} /> : null}
-        {entry.retryAttempts.length > 0 ? <LogMetric label={t("Retry attempts")} value={String(entry.retryAttempts.length)} /> : null}
-        <LogMetric label={t("输入")} value={formatCompactNumber(entry.inputTokens, numberLocale)} />
-        <LogMetric label={t("输出")} value={formatCompactNumber(entry.outputTokens, numberLocale)} />
-        <LogMetric label={t("Thinking")} value={formatCompactNumber(entry.reasoningTokens, numberLocale)} />
-        <LogMetric label={t("缓存读取")} value={formatCompactNumber(entry.cacheReadTokens, numberLocale)} />
-        <LogMetric label={t("缓存写入")} value={formatCompactNumber(entry.cacheWriteTokens, numberLocale)} />
-        <LogMetric label={t("总计")} value={formatCompactNumber(entry.totalTokens, numberLocale)} />
-        <LogMetric label={t("Cost")} value={formatUsdCost(entry.costUsd ?? 0)} />
+      <div className="network-body-meta border-b px-3 py-2 text-[12px]">
+        <div className="grid grid-cols-2 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
+          <LogMetric label={t("持续时间")} value={formatDuration(entry.durationMs)} />
+          <LogMetric label={t("Stream")} value={entry.isStream ? t("Streaming") : t("Non-streaming")} />
+          <LogMetric label={t("Provider")} value={entry.provider || "-"} />
+          <LogMetric label={t("Model")} value={entry.model || "-"} />
+          <LogMetric label={t("总计")} value={formatCompactNumber(entry.totalTokens, numberLocale)} />
+          <LogMetric label={t("Cost")} value={formatUsdCost(entry.costUsd ?? 0)} />
+          <LogMetric label={t("Client")} value={entry.client || "-"} />
+        </div>
+        <details className="mt-2 border-t border-border/50 pt-2">
+          <summary className="cursor-pointer select-none text-[11px] font-medium text-muted-foreground hover:text-foreground">
+            {t("Technical details")}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-y-2 sm:grid-cols-4 lg:grid-cols-8">
+            <LogMetric label={t("Request ID")} value={entry.requestId || "-"} />
+            <LogMetric label={t("输入")} value={formatCompactNumber(entry.inputTokens, numberLocale)} />
+            <LogMetric label={t("输出")} value={formatCompactNumber(entry.outputTokens, numberLocale)} />
+            <LogMetric label={t("Thinking")} value={formatCompactNumber(entry.reasoningTokens, numberLocale)} />
+            <LogMetric label={t("缓存读取")} value={formatCompactNumber(entry.cacheReadTokens, numberLocale)} />
+            <LogMetric label={t("缓存写入")} value={formatCompactNumber(entry.cacheWriteTokens, numberLocale)} />
+            {entry.outputTokensPerSecond !== undefined ? <LogMetric label={t("Output speed")} value={formatTokenRate(entry.outputTokensPerSecond)} /> : null}
+            {entry.responseHeadersMs !== undefined ? <LogMetric label={t("Headers ready")} value={formatDuration(entry.responseHeadersMs)} /> : null}
+            {entry.timeToFirstSignalMs !== undefined ? <LogMetric label={t("First signal")} value={formatDuration(entry.timeToFirstSignalMs)} /> : null}
+            {entry.timeToFirstTextMs !== undefined ? <LogMetric label={t("First text")} value={formatDuration(entry.timeToFirstTextMs)} /> : null}
+            {entry.upstreamTimeToFirstSignalMs !== undefined ? <LogMetric label={t("Upstream first signal")} value={formatDuration(entry.upstreamTimeToFirstSignalMs)} /> : null}
+            {entry.activeOutputMs !== undefined ? <LogMetric label={t("Output window")} value={formatDuration(entry.activeOutputMs)} /> : null}
+            {entry.p95InterEventGapMs !== undefined ? <LogMetric label={t("P95 gap")} value={formatDuration(entry.p95InterEventGapMs)} /> : null}
+            {entry.maxInterEventGapMs !== undefined ? <LogMetric label={t("Max stall")} value={formatDuration(entry.maxInterEventGapMs)} /> : null}
+            {entry.tailMs !== undefined ? <LogMetric label={t("Tail wait")} value={formatDuration(entry.tailMs)} /> : null}
+            {entry.streamSpeedSampleStatus ? <LogMetric label={t("Speed sample")} value={t(streamSpeedSampleLabel(entry.streamSpeedSampleStatus))} /> : null}
+            {entry.credentialId ? <LogMetric label={t("Credential")} value={entry.credentialId} /> : null}
+            {entry.credentialChain.length ? <LogMetric label={t("Credential chain")} value={entry.credentialChain.join(" > ")} /> : null}
+            {hasCredentialInfo ? <LogMetric label={t("Credential saturated")} value={entry.credentialSaturated ? t("Yes") : t("No")} /> : null}
+            {entry.retryAttempts.length > 0 ? <LogMetric label={t("Retry attempts")} value={String(entry.retryAttempts.length)} /> : null}
+          </div>
+        </details>
       </div>
       {entry.retryAttempts.length > 0 ? <LogRetryAttempts attempts={entry.retryAttempts} /> : null}
       {entry.routeTrace ? <LogRouteTrace trace={entry.routeTrace} /> : null}
@@ -1087,7 +794,7 @@ function LogRouteTraceDialog({
   return (
     <Dialog className="items-start" onOpenChange={(open) => !open && onClose()} open>
       <DialogContent className="h-[calc(100dvh-1.5rem)] max-w-[1240px] origin-top sm:h-[min(820px,calc(100dvh-3rem))]">
-        <DialogHeader>
+        <DialogHeader divider>
           <div className="min-w-0">
             <DialogTitle>{t("Route graph")}</DialogTitle>
             <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
@@ -2664,123 +2371,6 @@ function NetworkHeaderCell({
   );
 }
 
-function NetworkStatusDot({ exchange }: { exchange: ProxyNetworkExchange }) {
-  return (
-    <span
-      className={cn(
-        "h-3 w-3 rounded-full",
-        exchange.state === "error"
-          ? "network-dot-error"
-          : exchange.state === "pending"
-            ? "network-dot-active"
-            : (exchange.statusCode ?? 0) >= 400
-              ? "network-dot-error"
-              : "network-dot-completed"
-      )}
-    />
-  );
-}
-
-function NetworkClientCell({ client }: { client: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <span className="network-client-icon flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[8px] font-bold">
-        {clientInitial(client)}
-      </span>
-      <span className="min-w-0 truncate" title={client}>{client}</span>
-    </div>
-  );
-}
-
-function NetworkRequestInspector({
-  exchange,
-  selectedTab,
-  setSelectedTab
-}: {
-  exchange: ProxyNetworkExchange;
-  selectedTab: NetworkRequestTab;
-  setSelectedTab: (tab: NetworkRequestTab) => void;
-}) {
-  const t = useAppText();
-
-  return (
-    <div className="network-pane-split flex h-full min-w-0 flex-col">
-      <div className="network-pane-header flex h-10 min-w-0 shrink-0 items-center gap-3 border-b px-3">
-        <span className="network-pane-title shrink-0 text-[14px] font-bold">{t("Request")}</span>
-        <div className="flex min-w-0 items-center gap-3">
-          {(["header", "query", "body", "raw", "summary"] as const).map((tab) => (
-            <button
-              className={cn(
-                "network-tab border-0 bg-transparent p-0 text-[12px] font-semibold capitalize outline-none",
-                selectedTab === tab && "network-tab-active"
-              )}
-              key={tab}
-              onClick={() => setSelectedTab(tab)}
-              type="button"
-            >
-              {t(tab)}
-            </button>
-          ))}
-          <span className="network-tab-divider h-4 w-px border-l" />
-          <button className="network-tab border-0 bg-transparent p-0" type="button">+</button>
-        </div>
-      </div>
-
-      <div className="network-pane-body min-h-0 flex-1 overflow-auto">
-        {selectedTab === "header" ? <NetworkKeyValueTable rows={networkHeaderRows(exchange.requestHeaders)} /> : null}
-        {selectedTab === "query" ? <NetworkKeyValueTable rows={networkQueryRows(exchange.url)} emptyLabel={t("No query parameters")} /> : null}
-        {selectedTab === "body" ? <NetworkBodyViewer body={exchange.requestBody} /> : null}
-        {selectedTab === "raw" ? <NetworkInspectorCode value={formatNetworkRequestRaw(exchange)} /> : null}
-        {selectedTab === "summary" ? <NetworkKeyValueTable rows={networkSummaryRows(exchange)} /> : null}
-      </div>
-    </div>
-  );
-}
-
-function NetworkResponseInspector({
-  exchange,
-  selectedTab,
-  setSelectedTab
-}: {
-  exchange: ProxyNetworkExchange;
-  selectedTab: NetworkResponseTab;
-  setSelectedTab: (tab: NetworkResponseTab) => void;
-}) {
-  const t = useAppText();
-
-  return (
-    <div className="flex h-full min-w-0 flex-col">
-      <div className="network-pane-header flex h-10 min-w-0 shrink-0 items-center justify-between gap-3 border-b px-3">
-        <span className="network-pane-title shrink-0 text-[14px] font-bold">{t("Response")}</span>
-        <div className="flex items-center gap-3">
-          {(["body", "header", "raw"] as const).map((tab) => (
-            <button
-              className={cn(
-                "network-tab border-0 bg-transparent p-0 text-[12px] font-semibold capitalize outline-none",
-                selectedTab === tab && "network-tab-active"
-              )}
-              key={tab}
-              onClick={() => setSelectedTab(tab)}
-              type="button"
-            >
-              {t(tab)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="network-pane-body min-h-0 flex-1 overflow-auto">
-        {exchange.error ? (
-          <div className="network-error-box m-4 rounded-md border px-3 py-2 text-[12px]">{exchange.error}</div>
-        ) : null}
-        {selectedTab === "body" ? <NetworkBodyViewer body={exchange.responseBody} /> : null}
-        {selectedTab === "header" ? <NetworkKeyValueTable rows={networkHeaderRows(exchange.responseHeaders ?? {})} emptyLabel={t("No response headers")} /> : null}
-        {selectedTab === "raw" ? <NetworkInspectorCode value={formatNetworkResponseRaw(exchange)} /> : null}
-      </div>
-    </div>
-  );
-}
-
 function NetworkKeyValueTable({ emptyLabel = "No values", rows }: { emptyLabel?: string; rows: Array<[string, string]> }) {
   const t = useAppText();
 
@@ -2807,33 +2397,5 @@ function NetworkKeyValueTable({ emptyLabel = "No values", rows }: { emptyLabel?:
         </div>
       ))}
     </div>
-  );
-}
-
-function NetworkBodyViewer({ body }: { body?: ProxyNetworkBody }) {
-  const t = useAppText();
-
-  if (!body || (!body.text && body.sizeBytes === 0)) {
-    return <div className="px-4 py-10 text-center text-[12px] font-semibold text-[#777d86]">{t("No body")}</div>;
-  }
-
-  return (
-    <div className="min-w-0">
-      <div className="network-body-meta flex min-h-9 flex-wrap items-center gap-2 border-b px-3 py-1.5 text-[11px] font-semibold">
-        <span>{formatBytes(body.sizeBytes)}</span>
-        {body.contentType ? <span>{body.contentType}</span> : null}
-        {body.encoding === "base64" ? <span>base64</span> : null}
-        {body.decodedFrom ? <span>{body.decodedFrom} {t("decoded")}</span> : null}
-        {body.truncated ? <span>{t("truncated")}</span> : null}
-      </div>
-      {body.error ? <div className="network-body-warning border-b px-3 py-2 text-[12px]">{body.error}</div> : null}
-      <NetworkInspectorCode value={body.text || t("No body")} />
-    </div>
-  );
-}
-
-function NetworkInspectorCode({ value }: { value: string }) {
-  return (
-    <pre className="network-code min-h-[240px] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-5">{value}</pre>
   );
 }

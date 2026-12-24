@@ -1,5 +1,11 @@
-export type AppInfo = {
+export type AgentAppPaths = {
+  antigravityAppPath?: string;
   chatgptAppPath?: string;
+  opencodeAppPath?: string;
+  workbuddyAppPath?: string;
+};
+
+export type AppInfo = AgentAppPaths & {
   configDbFile: string;
   configDir: string;
   dataDir: string;
@@ -7,11 +13,9 @@ export type AppInfo = {
   launchAtLoginSupported: boolean;
   requestLogsDbFile: string;
   name: string;
-  opencodeAppPath?: string;
   platform: string;
   usageDbFile: string;
   version: string;
-  workbuddyAppPath?: string;
 };
 
 export type AppDataExportResult = {
@@ -829,10 +833,6 @@ export type GatewayRuntimeConfig = {
   port: number;
 };
 
-export type ProxyMode = "gateway" | "transparent";
-
-export type ProxyForwardMode = ProxyMode | "plugin";
-
 export type ProxyUpstreamMode = "none" | "system" | "custom";
 
 export type ProxyUpstreamCustomConfig = {
@@ -845,22 +845,6 @@ export type ProxyUpstreamCustomConfig = {
 export type ProxyUpstreamConfig = {
   custom: ProxyUpstreamCustomConfig;
   mode: ProxyUpstreamMode;
-};
-
-export type ProxyRouteTarget = {
-  host: string;
-  paths?: string[];
-};
-
-export type GatewayPluginProxyRouteConfig = {
-  headers?: Record<string, string>;
-  host: string;
-  id?: string;
-  paths?: string[];
-  preserveHost?: boolean;
-  rewritePathPrefix?: string;
-  stripPathPrefix?: boolean | string;
-  upstream: string;
 };
 
 export type GatewayPluginAppConfig = {
@@ -902,7 +886,6 @@ export const GATEWAY_PLUGIN_PERMISSION_IDS = [
   "trusted-code",
   "apps",
   "gateway-routes",
-  "proxy-routes",
   "http-backends",
   "provider-account-connectors",
   "gateway-request-transforms",
@@ -923,15 +906,15 @@ export type KnownGatewayPluginDefaults = {
 
 export const KNOWN_GATEWAY_PLUGIN_DEFAULTS: Record<string, KnownGatewayPluginDefaults> = {
   "claude-design": {
-    permissions: ["trusted-code", "apps", "gateway-routes", "proxy-routes", "http-backends", "sqlite-store"],
+    permissions: ["trusted-code", "apps", "gateway-routes", "http-backends", "sqlite-store"],
     surfaces: { apps: true, gateway: true, provider: false }
   },
   "claude-ship": {
-    permissions: ["trusted-code", "apps", "gateway-routes", "proxy-routes", "http-backends", "sqlite-store"],
+    permissions: ["trusted-code", "apps", "gateway-routes", "http-backends", "sqlite-store"],
     surfaces: { apps: true, gateway: true, provider: false }
   },
   "cursor-proxy": {
-    permissions: ["trusted-code", "gateway-routes", "proxy-routes", "http-backends"],
+    permissions: ["trusted-code", "gateway-routes", "http-backends"],
     surfaces: { apps: false, gateway: true, provider: false }
   }
 };
@@ -1248,9 +1231,6 @@ export type GatewayPluginConfig = {
   id: string;
   module?: string;
   permissions?: GatewayPluginPermission[];
-  proxy?: {
-    routes?: GatewayPluginProxyRouteConfig[];
-  };
   surfaces?: GatewayPluginSurfacesConfig;
 };
 
@@ -1288,14 +1268,6 @@ export type PluginMarketplaceEntry = {
 };
 
 export type ProxyRuntimeConfig = {
-  browserMode: boolean;
-  captureNetwork: boolean;
-  enabled: boolean;
-  host: string;
-  mode: ProxyMode;
-  port: number;
-  systemProxy: boolean;
-  targets: ProxyRouteTarget[];
   upstream: ProxyUpstreamConfig;
 };
 
@@ -1352,12 +1324,6 @@ export type OverviewWidgetType =
   | "metric"
   | "model-distribution"
   | "provider-analysis"
-  | "share-fuel-cockpit"
-  | "share-model-leaderboard"
-  | "share-route-map"
-  | "share-spend-receipt"
-  | "share-token-calendar"
-  | "share-usage-wrapped"
   | "system-status"
   | "token-activity"
   | "token-mix"
@@ -1449,18 +1415,12 @@ export const LEGACY_DEFAULT_OVERVIEW_WIDGETS: OverviewWidgetConfig[] = [
 export const DEFAULT_OVERVIEW_WIDGETS: OverviewWidgetConfig[] = [
   { enabled: true, id: "system-status", size: "4:1", type: "system-status", variant: "timeline" },
   { enabled: true, id: "metric-requests", metric: "requests", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-success-rate", metric: "success-rate", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-avg-latency", metric: "avg-latency", size: "1:1", type: "metric", variant: "card" },
+  { enabled: true, id: "metric-total-tokens", metric: "total-tokens", size: "1:1", type: "metric", variant: "card" },
   { enabled: true, id: "metric-estimated-cost", metric: "estimated-cost", size: "1:1", type: "metric", variant: "card" },
+  { enabled: true, id: "metric-success-rate", metric: "success-rate", size: "1:1", type: "metric", variant: "card" },
   { enabled: true, id: "usage-trend", size: "4:2", type: "usage-trend", variant: "composed" },
-  { enabled: true, id: "metric-input-tokens", metric: "input-tokens", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-output-tokens", metric: "output-tokens", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-cache-tokens", metric: "cache-tokens", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-cache-ratio", metric: "cache-ratio", size: "1:1", type: "metric", variant: "card" },
   { enabled: true, id: "account-balance", size: "4:2", type: "account-balance", variant: "cards" },
-  { enabled: true, id: "token-activity", size: "4:2", type: "token-activity", variant: "heatmap" },
-  { enabled: true, id: "token-mix", size: "1:2", type: "token-mix", variant: "bars" },
-  { enabled: true, id: "client-analysis", size: "2:2", type: "client-analysis", variant: "table" },
+  { enabled: true, id: "model-distribution", size: "2:2", type: "model-distribution", variant: "bars" },
   { enabled: true, id: "provider-analysis", size: "2:2", type: "provider-analysis", variant: "table" }
 ];
 
@@ -1492,18 +1452,36 @@ export type TrayWidgetConfig = {
 
 export const DEFAULT_TRAY_WINDOW_MODULES: TrayWindowModuleId[] = [...TRAY_WINDOW_MODULE_IDS];
 export const DEFAULT_TRAY_WIDGETS: TrayWidgetConfig[] = [
-  { id: "source-tabs", type: "source-tabs" },
   { id: "header", type: "header" },
   { id: "account", type: "account", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.account },
-  { id: "token-flow", type: "token-flow", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow },
-  { id: "activity", type: "activity" },
   { id: "stats", type: "stats", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.stats },
-  { id: "token-mix", type: "token-mix", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.tokenMix },
-  { id: "rings", type: "rings", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.rings },
-  { id: "model-share", type: "model-share", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.modelShare }
+  { id: "token-flow", type: "token-flow", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow }
 ];
 
-export type ProfileClientKind = "claude-code" | "codex" | "grok" | "kimi" | "kilo" | "opencode" | "pi" | "workbuddy" | "zcode" | "claude-design";
+export const PROFILE_AGENT_LABELS = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  grok: "Grok CLI",
+  kimi: "Kimi CLI",
+  kilo: "Kilo CLI",
+  opencode: "OpenCode",
+  pi: "Pi",
+  workbuddy: "Workbuddy",
+  zcode: "ZCode",
+  "claude-design": "Claude Design"
+} as const;
+
+export type ProfileClientKind = keyof typeof PROFILE_AGENT_LABELS;
+
+export function isProfileClientKind(value: unknown): value is ProfileClientKind {
+  return typeof value === "string" && Object.hasOwn(PROFILE_AGENT_LABELS, value);
+}
+
+export function isAntigravityAgent(value: string): boolean {
+  return /^(?:agy|antigravity(?:[. -](?:cli|app))?)$/i.test(value.trim());
+}
+
 export type CodexProfileConfigFormat = "legacy" | "separate_profile_files";
 export type CodexRemoteFrontendMode = "app" | "cli" | "claude-code";
 export const CODEX_NATIVE_IMAGE_GENERATION_HEADER = "x-openai-actor-authorization";
@@ -1528,6 +1506,8 @@ export type ClaudeCodeProfileConfig = {
 export type CodexProfileConfig = {
   cliMiddleware: boolean;
   codexCliPath: string;
+  codexRemoteCliUrl?: string;
+  codexRemoteCliForward?: boolean;
   codexHome: string;
   codexNativeImageGeneration?: boolean;
   codexNativeImageModel?: string;
@@ -1552,6 +1532,8 @@ export type ProfileConfig = {
   cliMiddleware?: boolean;
   claudeSettings?: Record<string, unknown>;
   codexCliPath?: string;
+  codexRemoteCliUrl?: string;
+  codexRemoteCliForward?: boolean;
   codexHome?: string;
   codexNativeImageGeneration?: boolean;
   codexNativeImageModel?: string;
@@ -1709,24 +1691,6 @@ export type ApiKeyConfig = {
   key: string;
   limits?: ApiKeyLimitConfig;
   name?: string;
-};
-
-export type ProxySystemStatus = {
-  lastError?: string;
-  state: "active" | "error" | "inactive" | "restored" | "unsupported";
-  upstream?: string;
-};
-
-export type ProxyCertificateTrustState = "missing" | "trusted" | "unknown" | "unsupported" | "untrusted";
-
-export type ProxyCertificateStatus = {
-  caCertFile: string;
-  caFingerprintSha256?: string;
-  canInstall: boolean;
-  message: string;
-  platform: string;
-  state: ProxyCertificateTrustState;
-  trusted: boolean;
 };
 
 export type BotGatewayHandoffConfig = {
@@ -1933,18 +1897,6 @@ export type GatewayStatus = {
   state: "stopped" | "starting" | "running" | "error";
 };
 
-export type ProxyStatus = {
-  caCertFile: string;
-  endpoint: string;
-  lastError?: string;
-  lastStartedAt?: string;
-  mode: ProxyMode;
-  port: number;
-  state: "stopped" | "starting" | "running" | "error";
-  systemProxy: ProxySystemStatus;
-  targetHosts: string[];
-};
-
 export type BuiltInBrowserTabState = {
   canGoBack: boolean;
   canGoForward: boolean;
@@ -1976,6 +1928,7 @@ export type BuiltInBrowserState = {
   activeTabId?: string;
   apps: InstalledBrowserApp[];
   automationHandoff?: BuiltInBrowserAutomationHandoff;
+  platform?: string;
   tabs: BuiltInBrowserTabState[];
 };
 
@@ -2039,59 +1992,6 @@ export type ChromeLoginImportLocalStorage = {
   origin: string;
 };
 
-export type ProxyCertificateInstallResult = {
-  caCertFile: string;
-  manualCommand?: string;
-  message: string;
-  ok: boolean;
-  status: ProxyCertificateStatus;
-};
-
-export type ProxyNetworkCaptureState = "complete" | "error" | "pending";
-
-export type ProxyNetworkBody = {
-  bodyRef?: string;
-  contentType?: string;
-  decodedFrom?: string;
-  encoding: "base64" | "utf8";
-  error?: string;
-  preview?: boolean;
-  sizeBytes: number;
-  text: string;
-  truncated: boolean;
-};
-
-export type ProxyNetworkExchange = {
-  client: string;
-  completedAt?: string;
-  durationMs?: number;
-  error?: string;
-  host: string;
-  id: string;
-  method: string;
-  mode: ProxyForwardMode;
-  path: string;
-  protocol: "http" | "https";
-  requestBody: ProxyNetworkBody;
-  requestHeaders: Record<string, string | string[]>;
-  responseBody?: ProxyNetworkBody;
-  responseHeaders?: Record<string, string | string[]>;
-  routedToGateway: boolean;
-  startedAt: string;
-  state: ProxyNetworkCaptureState;
-  statusCode?: number;
-  upstreamUrl: string;
-  url: string;
-};
-
-export type ProxyNetworkSnapshot = {
-  capturedAt: string;
-  captureEnabled: boolean;
-  items: ProxyNetworkExchange[];
-  maxBodyBytes: number;
-  maxEntries: number;
-};
-
 export type RequestLogStatusFilter = "all" | "error" | "success";
 
 export type RequestLogListFilter = {
@@ -2108,7 +2008,17 @@ export type RequestLogDetailRequest = {
   id: number;
 };
 
-export type RequestLogBody = ProxyNetworkBody;
+export type RequestLogBody = {
+  bodyRef?: string;
+  contentType?: string;
+  decodedFrom?: string;
+  encoding: "base64" | "utf8";
+  error?: string;
+  preview?: boolean;
+  sizeBytes: number;
+  text: string;
+  truncated: boolean;
+};
 
 export type RequestLogBodySide = "request" | "response";
 
@@ -2379,7 +2289,15 @@ export type UsageStatsResetResult = {
   resetAt: string;
 };
 
-export type AgentKind = "claude-code" | "codex" | "grok" | "kimi" | "kilo" | "opencode" | "pi" | "workbuddy" | "zcode" | "claude-design" | "unknown";
+export type AgentKind = ProfileClientKind | "unknown";
+
+export function isAgentKind(value: unknown): value is AgentKind {
+  return value === "unknown" || isProfileClientKind(value);
+}
+
+export function agentDisplayName(agent: AgentKind): string {
+  return isProfileClientKind(agent) ? PROFILE_AGENT_LABELS[agent] : "Unknown";
+}
 
 export type AgentAnalysisFilter = {
   agent?: AgentKind | "all";

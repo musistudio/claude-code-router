@@ -1,3 +1,4 @@
+import { useWindowedRows } from "../shared/use-windowed-rows";
 import { useDraftClose } from "./unsaved-changes";
 import {
   AddProviderDraft, AnimatedDisclosure, AnimatedIconSwap, AnimatedListItem, AnimatedPopover, AnimatePresence, AppConfig, Badge,
@@ -17,13 +18,14 @@ import {
   providerDetectionTargets, usesModelProtocolDetection, verifiedProviderModels, providerDisplayIcon, providerGlobalBaseUrlForProbe, providerModelDisplayName, providerModelDisplayTitle, providerProbeModelsForProtocol, providerProtocolOptions, providerUsageFieldPatch, ProviderUsageFieldTarget, providerUsageMethodOptions, Search, SelectControl,
   RefreshCw, resolveProviderDeepLinkPreset, ShieldCheck, splitLines, Switch, Tabs, TabsList, TabsTrigger, Textarea, Toggle, translatedProviderProtocolLabel, translateOptions,
   translateProbeProtocolMessage, Trash2, uniqueProviderName, uniqueProviderProtocols, useAppErrorText, useAppText, useEffect, useLayoutEffect, useMemo,
-  useRef, useState, X, isGatewayProviderEnabled, isPlainRecord
+  useRef, useState, X, isGatewayProviderEnabled, isPlainRecord, isProviderNameDuplicate
 } from "../shared/index";
 import { PopoverPortal } from "@/components/ui/popover";
 import { Tooltip, TooltipPortal } from "@/components/ui/tooltip";
 import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
 import type { ChromeLoginImportJob, LocalAgentProviderCandidate, OpenRouterProviderCatalogItem, OpenRouterProviderCatalogRequest, ProviderAccountHttpJsonConnectorConfig, ProviderAccountWebContentJsonConnectorConfig } from "@ccr/core/contracts/app";
-import type { ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, type ReactNode } from "react";
+import type { ModelCatalogItem } from "../shared/types";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 const emptyProviderPlugins: unknown[] = [];
@@ -39,6 +41,17 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
 }) {
   const t = useAppText();
   const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(true);
+  useClientLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => setWide(list.clientWidth >= 1080);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
   const [expandedProviders, setExpandedProviders] = useState<Set<string>>(() => new Set());
   const normalizedQuery = query.trim().toLowerCase();
   const visibleProviders = useMemo(
@@ -92,15 +105,10 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="flex-row items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
+          <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t("Search providers")}
@@ -115,7 +123,7 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
             {t("Add")}
           </Button>
         </CardHeader>
-        <CardContent className="@container min-h-0 flex-1 overflow-auto p-0">
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0" ref={listRef}>
           {providers.length === 0 ? (
             <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
               <Layers3 className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
@@ -127,8 +135,8 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
             <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching providers")}</div>
           ) : null}
           {visibleProviders.length > 0 ? (
-            <>
-              <div className="grid gap-2 p-3 @[1080px]:hidden">
+            !wide ? (
+              <div className="grid gap-2 p-3">
                 <AnimatePresence initial={false}>
                   {visibleProviders.map(({ provider, index }) => {
                     const itemKey = providerListItemKey(provider, index);
@@ -151,18 +159,18 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                   })}
                 </AnimatePresence>
               </div>
-              <div className="hidden min-w-0 @[1080px]:block">
+            ) : (
+              <div className="min-w-0">
                 <div className="min-w-[1080px]">
-                  <div className="sticky top-0 z-10 grid h-10 grid-cols-[minmax(260px,1fr)_80px_minmax(150px,0.65fr)_minmax(260px,1fr)_132px] items-center gap-3 border-b border-border/60 bg-muted/95 px-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(260px,1fr)_80px_minmax(150px,0.65fr)_minmax(260px,1fr)_132px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                     <div className="truncate">{t("Provider")}</div>
                     <div className="truncate">{t("Models")}</div>
                     <div className="truncate">{t("Account Usage")}</div>
                     <div className="truncate">{t("Endpoint")}</div>
                     <div aria-hidden="true" />
                   </div>
-                  <div className="divide-y divide-border/60">
-                    <AnimatePresence initial={false}>
-                      {visibleProviders.map(({ provider, index }) => {
+                  <div className="divide-y divide-border/50">
+                    {visibleProviders.map(({ provider, index }) => {
                         const itemKey = providerListItemKey(provider, index);
                         const providerEnabled = isGatewayProviderEnabled(provider);
                         const expanded = providerEnabled && expandedProviders.has(itemKey);
@@ -172,8 +180,8 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                           <AnimatedListItem key={itemKey}>
                             <div
                               className={cn(
-                                "grid min-h-[58px] grid-cols-[minmax(260px,1fr)_80px_minmax(150px,0.65fr)_minmax(260px,1fr)_132px] items-center gap-3 px-4 py-2.5 transition-colors",
-                                providerEnabled ? "cursor-pointer hover:bg-muted/35" : "bg-muted/10 text-muted-foreground"
+                                "group/row grid min-h-[56px] grid-cols-[minmax(260px,1fr)_80px_minmax(150px,0.65fr)_minmax(260px,1fr)_132px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75",
+                                providerEnabled ? "cursor-pointer hover:bg-secondary/70" : "opacity-60 text-muted-foreground"
                               )}
                               onClick={() => toggleProvider(provider, index)}
                               onKeyDown={(event) => {
@@ -198,13 +206,13 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                                     title={expanded ? t("Collapse models") : t("Expand models")}
                                     type="button"
                                   >
-                                    {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                    <ChevronRight className={cn("h-3.5 w-3.5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", expanded && "rotate-90")} />
                                   </button>
                                 ) : <div aria-hidden="true" className="h-6 w-6 shrink-0" />}
-                                <ProviderPresetIcon className="h-8 w-8 rounded-md" iconUrl={providerIconUrl} />
+                                <ProviderPresetIcon className="h-8 w-8 rounded-[7px]" iconUrl={providerIconUrl} />
                                 <div className="min-w-0">
-                                  <div className="truncate text-[12px] font-semibold text-foreground">{provider.name || t("Unnamed")}</div>
-                                  <div className="mt-0.5 truncate text-[10px] text-muted-foreground" title={providerCapabilitiesSummary(provider, t)}>
+                                  <div className="truncate text-[13px] font-medium text-foreground">{provider.name || t("Unnamed")}</div>
+                                  <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground" title={providerCapabilitiesSummary(provider, t)}>
                                     {providerCapabilitiesSummary(provider, t)}
                                   </div>
                                 </div>
@@ -241,32 +249,34 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                                     title={t(providerEnabled ? "Enabled" : "Disabled")}
                                   />
                                 </div>
-                                <Button
-                                  aria-label={`${t("Edit")} ${provider.name || t("provider")}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    editProvider(index);
-                                  }}
-                                  size="iconSm"
-                                  title={t("Edit provider")}
-                                  type="button"
-                                  variant="ghost"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  aria-label={`${t("Remove")} ${provider.name || t("provider")}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    removeProvider(index);
-                                  }}
-                                  size="iconSm"
-                                  title={t("Remove provider")}
-                                  type="button"
-                                  variant="ghost"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                <div className="ui-hover-actions flex items-center gap-0.5">
+                                  <Button
+                                    aria-label={`${t("Edit")} ${provider.name || t("provider")}`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      editProvider(index);
+                                    }}
+                                    size="iconSm"
+                                    title={t("Edit provider")}
+                                    type="button"
+                                    variant="ghost"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    aria-label={`${t("Remove")} ${provider.name || t("provider")}`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      removeProvider(index);
+                                    }}
+                                    size="iconSm"
+                                    title={t("Remove provider")}
+                                    type="button"
+                                    variant="ghost"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
                               </div>
                             </div>
                             <AnimatePresence initial={false}>
@@ -291,11 +301,11 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                                           const displayName = providerModelDisplayName(provider, model);
                                           return (
                                             <button
-                                              aria-label={`${t("Double click to copy")} ${displayName}`}
+                                              aria-label={`${t("Click to copy")} ${displayName}`}
                                               className="inline-flex max-w-full items-center rounded-full border border-border bg-background px-2.5 py-1 text-[11px] leading-4 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                                               key={modelKey}
-                                              onDoubleClick={() => void copyModel(model)}
-                                              title={`${providerModelDisplayTitle(provider, model)} · ${t("Double click to copy")}`}
+                                              onClick={() => void copyModel(model)}
+                                              title={`${providerModelDisplayTitle(provider, model)} · ${t("Click to copy")}`}
                                               type="button"
                                             >
                                               <span className="min-w-0 truncate">{displayName}</span>
@@ -311,15 +321,14 @@ export function ProvidersView({ accountSnapshots, addProvider, editProvider, not
                           </AnimatedListItem>
                         );
                       })}
-                    </AnimatePresence>
                   </div>
                 </div>
               </div>
-            </>
+            )
           ) : null}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -412,7 +421,7 @@ function ProviderMobileCard({
             type="button"
           >
             <span>{expanded ? t("Hide models") : t("Show models")}</span>
-            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", expanded && "rotate-90")} />
           </button>
         ) : null}
 
@@ -428,10 +437,10 @@ function ProviderMobileCard({
                       const displayName = providerModelDisplayName(provider, model);
                       return (
                         <button
-                          className="inline-flex max-w-full items-center rounded-full border border-border bg-background px-2.5 py-1 text-[11px] leading-4 text-foreground"
+                          className="inline-flex max-w-full items-center rounded-full border border-border bg-background px-2.5 py-1 text-[11px] leading-4 text-foreground transition-colors hover:bg-accent"
                           key={`${provider.name}:${model}`}
-                          onDoubleClick={() => void onCopyModel(model)}
-                          title={`${providerModelDisplayTitle(provider, model)} · ${t("Double click to copy")}`}
+                          onClick={() => void onCopyModel(model)}
+                          title={`${providerModelDisplayTitle(provider, model)} · ${t("Click to copy")}`}
                           type="button"
                         >
                           <span className="truncate">{displayName}</span>
@@ -467,13 +476,13 @@ export function ModelsView({
   }>();
   const [query, setQuery] = useState("");
   const rows = useMemo(() => createModelCatalogItems(config), [config]);
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = useDeferredValue(query.trim().toLowerCase());
   const visibleRows = useMemo(
     () => rows.filter((row) => modelCatalogItemMatchesQuery(row, normalizedQuery)),
     [normalizedQuery, rows]
   );
 
-  function openDescriptionDialog(row: (typeof rows)[number]) {
+  const openDescriptionDialog = useCallback((row: ModelCatalogItem) => {
     if (row.providerIndex === undefined) {
       return;
     }
@@ -486,7 +495,7 @@ export function ModelsView({
       providerIndex: row.providerIndex,
       providerName: row.providerName
     });
-  }
+  }, []);
 
   function closeDescriptionDialog() {
     setDescriptionDraft("");
@@ -502,17 +511,12 @@ export function ModelsView({
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="flex-row flex-wrap items-center gap-2">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
           <div className="min-w-[180px] flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <CardTitle className="min-w-0">{t("Models")}</CardTitle>
+              <CardTitle className="min-w-0 text-[18px] font-semibold tracking-[-0.02em]">{t("Models")}</CardTitle>
             </div>
           </div>
           <div className="relative w-[320px] max-w-full">
@@ -526,71 +530,7 @@ export function ModelsView({
             />
           </div>
         </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-          {rows.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
-              <Box className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
-              <div className="text-[12px] text-muted-foreground">{t("No models available")}</div>
-            </div>
-          ) : null}
-          {rows.length > 0 && visibleRows.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching models")}</div>
-          ) : null}
-          {visibleRows.length > 0 ? (
-            <div className="min-w-0">
-              <div className="min-w-[680px]">
-                <div className="sticky top-0 z-10 grid h-10 grid-cols-[minmax(0,1fr)_minmax(260px,1.5fr)] items-center gap-3 border-b border-border/60 bg-muted/95 px-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <div className="truncate">{t("Model")}</div>
-                  <div className="truncate">{t("Description")}</div>
-                </div>
-                <div className="divide-y divide-border/60">
-                  <AnimatePresence initial={false}>
-                    {visibleRows.map((row) => (
-                      <AnimatedListItem
-                        className="grid min-h-[60px] grid-cols-[minmax(0,1fr)_minmax(260px,1.5fr)] items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35"
-                        key={row.key}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-[12px] font-semibold text-foreground" title={row.displayName ?? row.model}>
-                            {row.displayName ?? row.model}
-                          </div>
-                          <div className="truncate font-mono text-[11px] text-muted-foreground" title={row.providerName ? `${row.providerName}/${row.model}` : row.model}>
-                            {row.providerName ? `${row.providerName}/${row.model}` : row.model}
-                          </div>
-                        </div>
-                        <div className="min-w-0">
-                          {row.providerIndex !== undefined ? (
-                            <div className="flex min-w-0 items-start gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="line-clamp-2 text-[12px] leading-5 text-muted-foreground" title={row.description ?? ""}>
-                                  {row.description || "-"}
-                                </div>
-                              </div>
-                              <Button
-                                aria-label={`${t("Edit description")} ${row.displayName ?? row.model}`}
-                                className="h-7 w-7 shrink-0 p-0"
-                                onClick={() => openDescriptionDialog(row)}
-                                title={t("Edit description")}
-                                type="button"
-                                variant="ghost"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="line-clamp-2 text-[12px] leading-5 text-muted-foreground" title={row.description ?? ""}>
-                              {row.description || "-"}
-                            </div>
-                          )}
-                        </div>
-                      </AnimatedListItem>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
+        <ModelCatalogList empty={rows.length === 0} onEdit={openDescriptionDialog} query={normalizedQuery} rows={visibleRows} />
       </Card>
       <ModelCatalogDescriptionDialog
         draft={descriptionDraft}
@@ -599,9 +539,89 @@ export function ModelsView({
         onSave={saveDescriptionDialog}
         target={descriptionTarget}
       />
-    </motion.div>
+    </div>
   );
 }
+
+// Descriptions are clamped to two lines. Keep a fixed row height so scrolling
+// never requires measuring individual rows or animating offscreen items.
+const modelRowHeight = 64;
+
+const ModelCatalogList = memo(function ModelCatalogList({ empty, onEdit, query, rows }: {
+  empty: boolean;
+  onEdit: (row: ModelCatalogItem) => void;
+  query: string;
+  rows: ModelCatalogItem[];
+}) {
+  const t = useAppText();
+  const { listRef, onScroll, start, end, padding } = useWindowedRows(rows.length, modelRowHeight, query);
+  return (
+    <CardContent className="min-h-0 flex-1 overflow-auto p-0" onScroll={onScroll} ref={listRef}>
+      {empty ? (
+        <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
+          <Box className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
+          <div className="text-[12px] text-muted-foreground">{t("No models available")}</div>
+        </div>
+      ) : null}
+      {!empty && rows.length === 0 ? (
+        <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching models")}</div>
+      ) : null}
+      {rows.length > 0 ? (
+        <div className="min-w-0">
+          <div className="min-w-[680px]">
+            <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(260px,1.5fr)] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
+              <div className="truncate">{t("Model")}</div>
+              <div className="truncate">{t("Description")}</div>
+            </div>
+            <div style={padding}>
+              {rows.slice(start, end).map((row) => (
+                <div
+                  style={{ height: modelRowHeight }}
+                  className="grid border-b border-border/60 grid-cols-[minmax(0,1fr)_minmax(260px,1.5fr)] items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35"
+                  key={row.key}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[12px] font-semibold text-foreground" title={row.displayName ?? row.model}>
+                      {row.displayName ?? row.model}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground" title={row.providerName ? `${row.providerName}/${row.model}` : row.model}>
+                      {row.providerName ? `${row.providerName}/${row.model}` : row.model}
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    {row.providerIndex !== undefined ? (
+                      <div className="flex min-w-0 items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="line-clamp-2 text-[12px] leading-5 text-muted-foreground" title={row.description ?? ""}>
+                            {row.description || "-"}
+                          </div>
+                        </div>
+                        <Button
+                          aria-label={`${t("Edit description")} ${row.displayName ?? row.model}`}
+                          className="h-7 w-7 shrink-0 p-0"
+                          onClick={() => onEdit(row)}
+                          title={t("Edit description")}
+                          type="button"
+                          variant="ghost"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="line-clamp-2 text-[12px] leading-5 text-muted-foreground" title={row.description ?? ""}>
+                        {row.description || "-"}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </CardContent>
+  );
+});
 
 function ModelCatalogDescriptionDialog({
   draft,
@@ -628,9 +648,12 @@ function ModelCatalogDescriptionDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
-      <DialogContent className="max-w-[560px]">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("Edit description")}</DialogTitle>
+          <Button aria-label={t("Close dialog")} onClick={onClose} size="iconSm" title={t("Close")} type="button" variant="ghost">
+            <X className="h-4 w-4" />
+          </Button>
         </DialogHeader>
         <DialogBody className="space-y-3">
           <div className="min-w-0">
@@ -713,7 +736,7 @@ export function DeleteProviderDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Delete Provider")}</DialogTitle>
@@ -723,30 +746,31 @@ export function DeleteProviderDialog({
           </Button>
         </DialogHeader>
 
-        <DialogBody>
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-            <div className="flex items-start gap-2 text-[12px] font-medium text-destructive">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{t("Delete this provider from the configuration?")}</span>
+        <DialogBody className="space-y-3">
+          <p className="text-[13px] leading-relaxed text-foreground">
+            {t("Delete this provider from the configuration?")}
+          </p>
+          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
+              <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
             </div>
-            <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-              <div className="truncate">
-                <span className="font-medium text-foreground">{t("Name")}:</span> {name}
-              </div>
-              <div className="truncate" title={baseUrl}>
-                <span className="font-medium text-foreground">{t("Base URL")}:</span> {baseUrl || t("Not set")}
-              </div>
-              <div>{t("This action is applied immediately to the draft config and will auto-save with other changes.")}</div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Base URL")}</span>
+              <span className="min-w-0 truncate font-mono text-[11px] text-foreground" title={baseUrl}>{baseUrl || t("Not set")}</span>
             </div>
           </div>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            {t("This action is applied immediately to the draft config and will auto-save with other changes.")}
+          </p>
         </DialogBody>
 
         <DialogFooter>
-          <Button autoFocus onClick={onClose} type="button" variant="outline">
+          <Button onClick={onClose} type="button" variant="outline">
             {t("Cancel")}
           </Button>
           <Button onClick={onConfirm} type="button" variant="destructive">
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
             {t("Delete")}
           </Button>
         </DialogFooter>
@@ -1932,7 +1956,7 @@ function ProviderCredentialModeTabs({
               className={cn(
                 "relative flex min-h-[64px] min-w-0 flex-col items-start justify-center overflow-hidden whitespace-normal rounded-[5px] border px-3 py-2 text-left outline-none transition-[background-color,border-color,box-shadow,color] focus-visible:ring-2 focus-visible:ring-ring/25",
                 selected
-                  ? "border-primary/65 bg-primary/10 text-primary shadow-[0_1px_2px_rgba(15,118,110,0.16),inset_0_0_0_1px_rgba(20,184,166,0.28)]"
+                  ? "border-primary/65 bg-primary/10 text-primary shadow-[0_1px_2px_rgba(0,102,220,0.16),inset_0_0_0_1px_rgba(59,130,246,0.28)]"
                   : "border-transparent text-muted-foreground hover:border-border hover:bg-background/70 hover:text-foreground"
               )}
               key={option.value}
@@ -1950,11 +1974,12 @@ function ProviderCredentialModeTabs({
   );
 }
 
-function ModelProtocolResults({ models, probe, loading, onDetect }: {
+function ModelProtocolResults({ models, probe, loading, onDetect, onRemoveModel }: {
   models: string[];
   probe?: GatewayProviderProbeResult;
   loading: boolean;
   onDetect?: (recheckAll?: boolean) => Promise<unknown>;
+  onRemoveModel?: (model: string) => void;
 }) {
   const t = useAppText();
   const { added, targets } = providerDetectionTargets(models, probe);
@@ -1988,19 +2013,35 @@ function ModelProtocolResults({ models, probe, loading, onDetect }: {
             const rows = probe.protocols.filter(row => row.model === model);
             const supported = uniqueProviderProtocols(rows.filter(row => row.supported).map(row => row.protocol));
             return (
-              <details className="py-2 text-[12px]" key={model}>
-                <summary className="cursor-pointer break-all">
-                  <span className="mr-2 font-mono">{model}</span>
-                  {supported.length ? supported.map(protocol => (
-                    <Badge className="mr-1" key={protocol} variant="success">{translatedProviderProtocolLabel(protocol, t)}</Badge>
-                  )) : <Badge variant="warning">{t(rows.length ? "No verified protocol" : "Pending detection")}</Badge>}
-                </summary>
-                {rows.map((row, index) => (
-                  <div className="mt-1 break-words text-muted-foreground" key={index}>
-                    {translatedProviderProtocolLabel(row.protocol, t)} · {translateProbeProtocolMessage(row.message, t)}
-                  </div>
-                ))}
-              </details>
+              <div className="flex items-start gap-2 py-2 text-[12px]" key={model}>
+                <details className="min-w-0 flex-1">
+                  <summary className="cursor-pointer break-all">
+                    <span className="mr-2 font-mono">{model}</span>
+                    {supported.length ? supported.map(protocol => (
+                      <Badge className="mr-1" key={protocol} variant="success">{translatedProviderProtocolLabel(protocol, t)}</Badge>
+                    )) : <Badge variant="warning">{t(rows.length ? "No verified protocol" : "Pending detection")}</Badge>}
+                  </summary>
+                  {rows.map((row, index) => (
+                    <div className="mt-1 break-words text-muted-foreground" key={index}>
+                      {translatedProviderProtocolLabel(row.protocol, t)} · {translateProbeProtocolMessage(row.message, t)}
+                    </div>
+                  ))}
+                </details>
+                {onRemoveModel && models.length > 1 ? (
+                  <Button
+                    aria-label={`${t("Remove")} ${model}`}
+                    className="shrink-0"
+                    disabled={loading}
+                    onClick={() => onRemoveModel(model)}
+                    size="iconSm"
+                    title={`${t("Remove")} ${model}`}
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                ) : null}
+              </div>
             );
           })}
         </div>
@@ -2084,7 +2125,7 @@ export function AddProviderForm({
     const rows = automatic ? connectivityProbe?.protocols.filter(row => row.model && selected.has(row.model)) : probe?.protocols;
     return uniqueProviderProbeProtocolRows(rows ?? []);
   }, [automatic, configuredModels, connectivityProbe, probe]);
-  const catalogModelIds = new Set(probe?.models ?? []);
+  const catalogModelIds = useMemo(() => new Set(probe?.models ?? []), [probe?.models]);
   const credentialApiKey = providerConnectivityApiKeyFromDraft(draft);
   const credentialPoolReady = providerDraftHasReadyCredentialPool(draft);
   const hasConnectivityCheckInputs = Boolean(
@@ -2092,14 +2133,15 @@ export function AddProviderForm({
     credentialApiKey &&
     configuredModels.length > 0
   );
-  const providerIdentityReady = importMode || Boolean(selectedPreset || draft.baseUrl.trim());
+  const providerNameValid = Boolean(draft.name.trim()) && (mode === "edit" || !isProviderNameDuplicate(providers, draft.name));
+  const providerIdentityReady = (importMode || Boolean(selectedPreset || draft.baseUrl.trim())) && providerNameValid;
   const credentialReady = localAgentImport || Boolean(
     draft.credentialMode === "pool"
       ? credentialPoolReady
       : draft.apiKey.trim()
   );
   const modelsReady = configuredModels.length > 0;
-  const verified = verifiedProviderModels(connectivityProbe);
+  const verified = useMemo(() => verifiedProviderModels(connectivityProbe), [connectivityProbe]);
   const connectionVerified = localAgentImport || (configuredModels.length > 0 && configuredModels.every(model => verified.has(model)));
   const showStep = (step: ProviderSetupStepId) => !activeStep || activeStep === step;
 
@@ -2236,6 +2278,7 @@ export function AddProviderForm({
         modelMetadata: undefined,
         modelSearch: "",
         presetId,
+        protocolDetectionMode: "auto",
         providerPlugins: [],
         selectedModels: [],
         selectedProtocols: []
@@ -2248,6 +2291,7 @@ export function AddProviderForm({
     const previousPreset = findProviderPreset(draft.presetId);
     const generatedName = providerDraftNameShouldFollowPreset(draft.name, previousPreset, t);
     const accountDraft = createProviderAccountDraftFromConfig(defaultProviderAccountConfigForPreset(presetId));
+    const presetProtocols = uniqueProviderProtocols(preset?.endpoints.flatMap((item) => item.protocols) ?? endpoint?.protocols ?? []);
     onChange({
       ...accountDraft,
       baseUrl: endpoint?.baseUrl ?? "",
@@ -2260,10 +2304,11 @@ export function AddProviderForm({
       modelsText: draft.modelsText.trim() || preset?.defaultModels?.join("\n") || "",
       name: mode === "add" && preset && generatedName ? uniqueProviderName(providers, t(preset.name)) : draft.name,
       presetId,
+      protocolDetectionMode: preset && presetProtocols.length > 0 ? "manual" : "auto",
       providerPlugins: [],
       protocol: endpoint?.protocols[0] ?? draft.protocol,
       selectedModels: [],
-      selectedProtocols: uniqueProviderProtocols(preset?.endpoints.flatMap((item) => item.protocols) ?? endpoint?.protocols ?? [])
+      selectedProtocols: presetProtocols
     }, true);
   }
 
@@ -2451,7 +2496,13 @@ export function AddProviderForm({
               title={t(automatic ? "Detect protocols" : "Verify connection")}
             />
             {automatic ? (
-              <ModelProtocolResults loading={connectivityLoading} models={configuredModels} onDetect={onCheck} probe={connectivityProbe} />
+              <ModelProtocolResults
+                loading={connectivityLoading}
+                models={configuredModels}
+                onDetect={onCheck}
+                onRemoveModel={(modelToRemove) => updateConfiguredModels(configuredModels.filter((model) => model !== modelToRemove))}
+                probe={connectivityProbe}
+              />
             ) : <ProviderConnectionStatusPanel
               className="sm:col-span-2"
               connectivityLoading={connectivityLoading}
@@ -2461,6 +2512,37 @@ export function AddProviderForm({
               onCheck={onCheck}
               probeLoading={probeLoading}
             />}
+
+            {activeStep === "verify" && manualProtocolDetection && !localAgentImport ? (
+              <Field className="sm:col-span-2" label={t("Manual protocol selection")}>
+                <div className="space-y-1.5 rounded-md border border-border bg-background p-2.5">
+                  {providerProtocolOptions.map((option) => {
+                    const protocol = option.value;
+                    const checked = draft.selectedProtocols.includes(protocol);
+                    return (
+                      <div className="grid grid-cols-[20px_minmax(118px,1fr)_minmax(88px,max-content)] items-center gap-2 text-[11px]" key={protocol}>
+                        <Checkbox
+                          aria-label={`${t("Add")} ${translatedProviderProtocolLabel(protocol, t)}`}
+                          checked={checked}
+                          onCheckedChange={() => {
+                            onChange({
+                              protocolDetectionMode: "manual",
+                              selectedProtocols: checked
+                                ? draft.selectedProtocols.filter((selected) => selected !== protocol)
+                                : uniqueProviderProtocols([...draft.selectedProtocols, protocol])
+                            });
+                          }}
+                        />
+                        <span className="truncate font-medium">{translatedProviderProtocolLabel(protocol, t)}</span>
+                        <span className={cn("inline-flex min-w-0 items-center justify-end", checked ? "text-foreground" : "text-muted-foreground")}>
+                          <span className="truncate">{checked ? t("Selected") : ""}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Field>
+            ) : null}
 
             <div className="sm:col-span-2">
               <button
@@ -2498,6 +2580,7 @@ export function AddProviderForm({
                         onCheckedChange={(autoFetchModels) => onChange({ autoFetchModels })}
                       />
                     </div>
+                    {activeStep !== "verify" ? (
                     <div className="sm:col-span-2 flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-[12px] font-semibold">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="min-w-0 truncate">{t("Auto detect protocols")}</span>
@@ -2525,6 +2608,7 @@ export function AddProviderForm({
                         onCheckedChange={updateAutoProtocolDetection}
                       />
                     </div>
+                    ) : null}
                     <div className="flex items-center justify-between gap-3 sm:col-span-2">
                       <div>
                         <div className="text-[13px] font-medium">{t("Deferred tool loading")}</div>
@@ -3577,7 +3661,11 @@ export function AddProviderDialog({
   const verified = verifiedProviderModels(connectivityProbe);
   const selectedPreset = findProviderPreset(draft.presetId);
   const localAgentImport = draft.providerPlugins.length > 0;
-  const providerIdentityReady = Boolean(importProvider) || Boolean(selectedPreset || draft.baseUrl.trim());
+  const providerNameDuplicate = mode === "add" && isProviderNameDuplicate(providers, draft.name);
+  const providerNameValid = Boolean(draft.name.trim()) && !providerNameDuplicate;
+  const providerIdentityReady = (Boolean(importProvider) || Boolean(selectedPreset || draft.baseUrl.trim())) && providerNameValid;
+  const unverifiedModels = automatic && !localAgentImport ? checkModels.filter((model) => !verified.has(model)) : [];
+  const verifiedModels = automatic && !localAgentImport ? checkModels.filter((model) => verified.has(model)) : [];
   const credentialPoolReady = providerDraftHasReadyCredentialPool(draft);
   const credentialReady = localAgentImport || Boolean(
     draft.credentialMode === "pool"
@@ -3660,13 +3748,13 @@ export function AddProviderDialog({
       <Dialog onOpenChange={(open) => !open && !submitting && close()}>
         <DialogContent
           className={cn(
-            "origin-center border-border/70 bg-background shadow-[0_18px_70px_rgba(15,23,42,0.16)]",
+            "origin-center",
             wizardMode
               ? "h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-h-none max-w-none sm:h-[min(760px,calc(100dvh-3rem))] sm:w-[min(1040px,calc(100vw-3rem))]"
               : "h-[calc(100dvh-1.5rem-clamp(8px,2dvh,20px))] max-w-[820px] sm:h-[min(860px,calc(100dvh-3rem-clamp(8px,3dvh,28px)))]"
           )}
         >
-          <DialogHeader className={cn("h-11", wizardMode && "border-b-0")}>
+          <DialogHeader divider={!wizardMode}>
             <DialogTitle>{title ?? (mode === "edit" ? t("Edit Provider") : t("Add Provider"))}</DialogTitle>
             <Button aria-label={t("Close dialog")} disabled={submitting} onClick={close} size="iconSm" title={t("Close")} type="button" variant="ghost">
               <X className="h-4 w-4" />
@@ -3685,7 +3773,7 @@ export function AddProviderDialog({
             />
           ) : null}
 
-          <DialogBody className="bg-background px-5 py-4">
+          <DialogBody className="px-5 py-4">
             <AddProviderForm
               activeStep={wizardMode ? activeStep : undefined}
               connectivityLoading={connectivityLoading}
@@ -3707,7 +3795,49 @@ export function AddProviderDialog({
             />
           </DialogBody>
 
-          <DialogFooter className={cn("px-5 py-3", wizardMode && previousStep && "justify-between")}>
+          {(!wizardMode || !nextStep) && !canSubmit && !submitLoading && unverifiedModels.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-5 py-2 text-[12px] text-amber-900 dark:text-amber-100">
+              <span>
+                {unverifiedModels.length} {t("unverified model(s) blocking save. Detect protocols, remove them, or switch to manual protocol.")}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {verifiedModels.length > 0 ? (
+                  <Button
+                    onClick={() => {
+                      const verifiedSet = new Set(verifiedModels);
+                      onChange({
+                        modelsText: splitLines(draft.modelsText).filter((model) => verifiedSet.has(model)).join("\n"),
+                        selectedModels: draft.selectedModels.filter((model) => verifiedSet.has(model))
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {t("Remove unverified")}
+                  </Button>
+                ) : null}
+                <Button
+                  onClick={() => onChange({
+                    protocolDetectionMode: "manual",
+                    selectedProtocols: draft.selectedProtocols.length > 0 ? draft.selectedProtocols : [draft.protocol]
+                  })}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("Use manual protocol")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {wizardMode && activeStep === "provider" && (providerNameDuplicate || (!draft.name.trim() && (Boolean(selectedPreset) || Boolean(draft.baseUrl.trim())))) ? (
+            <div className="border-t border-destructive/30 bg-destructive/5 px-5 py-2 text-[12px] text-destructive">
+              {providerNameDuplicate ? t("Provider name already exists.") : t("Provider name is required.")}
+            </div>
+          ) : null}
+
+          <DialogFooter className={cn(wizardMode && previousStep && "justify-between")} divider>
             {wizardMode && previousStep ? (
               <Button disabled={submitting} onClick={() => setActiveStep(previousStep)} type="button" variant="outline">
                 <ChevronLeft className="h-4 w-4" />
@@ -3716,10 +3846,24 @@ export function AddProviderDialog({
             ) : null}
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               {wizardMode && nextStep ? (
-                <Button disabled={nextDisabled} onClick={goToNextStep} type="button">
-                  {t(detectNext ? "Detect protocols" : "Next")}
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
+                activeStep === "models" && !automatic && canSubmit ? (
+                  <>
+                    <Button disabled={nextDisabled} onClick={goToNextStep} type="button" variant="outline">
+                      {t("Verify connection")}
+                    </Button>
+                    <Button disabled={submitDisabled} onClick={() => void submit()} type="button">
+                      <AnimatedIconSwap iconKey={submitLoading ? "loading" : "done"}>
+                        {submitLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                      </AnimatedIconSwap>
+                      {submitLoading ? t("Loading") : submitLabel ?? t("Done")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button disabled={nextDisabled} onClick={goToNextStep} type="button">
+                    {t(detectNext ? "Detect protocols" : "Next")}
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                )
               ) : (
                 <Button disabled={submitDisabled} onClick={() => void submit()} type="button">
                   <AnimatedIconSwap iconKey={submitLoading ? "loading" : finalWizardSubmit ? "done" : mode}>
@@ -3786,8 +3930,8 @@ export function ProviderConnectivityCheckDialog({
   }
 
   return (
-    <Dialog className="z-[110]" onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="max-w-[520px]">
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="max-w-[480px]">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Check Connection")}</DialogTitle>
@@ -5068,11 +5212,11 @@ function ModelMetadataEditor({
                       ) : null}
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <ModelPriceInput label={`${t("Input")}(1M tokens/$)`} onChange={(value) => updatePricing(model, "inputUsdPerMillionTokens", value)} value={effectivePricing.inputUsdPerMillionTokens} />
-                      <ModelPriceInput label={`${t("Output")}(1M tokens/$)`} onChange={(value) => updatePricing(model, "outputUsdPerMillionTokens", value)} value={effectivePricing.outputUsdPerMillionTokens} />
-                      <ModelPriceInput label={`${t("Cache read")}(1M tokens/$)`} onChange={(value) => updatePricing(model, "cacheReadUsdPerMillionTokens", value)} value={effectivePricing.cacheReadUsdPerMillionTokens} />
-                      <ModelPriceInput label={`${t("Cache write 5m")}(1M tokens/$)`} onChange={(value) => updatePricing(model, "cacheWrite5mUsdPerMillionTokens", value)} value={effectivePricing.cacheWrite5mUsdPerMillionTokens} />
-                      <ModelPriceInput label={`${t("Cache write 1h")}(1M tokens/$)`} onChange={(value) => updatePricing(model, "cacheWrite1hUsdPerMillionTokens", value)} value={effectivePricing.cacheWrite1hUsdPerMillionTokens} />
+                      <ModelPriceInput label={`${t("Input")} ($ / 1M tokens)`} onChange={(value) => updatePricing(model, "inputUsdPerMillionTokens", value)} value={effectivePricing.inputUsdPerMillionTokens} />
+                      <ModelPriceInput label={`${t("Output")} ($ / 1M tokens)`} onChange={(value) => updatePricing(model, "outputUsdPerMillionTokens", value)} value={effectivePricing.outputUsdPerMillionTokens} />
+                      <ModelPriceInput label={`${t("Cache read")} ($ / 1M tokens)`} onChange={(value) => updatePricing(model, "cacheReadUsdPerMillionTokens", value)} value={effectivePricing.cacheReadUsdPerMillionTokens} />
+                      <ModelPriceInput label={`${t("Cache write 5m")} ($ / 1M tokens)`} onChange={(value) => updatePricing(model, "cacheWrite5mUsdPerMillionTokens", value)} value={effectivePricing.cacheWrite5mUsdPerMillionTokens} />
+                      <ModelPriceInput label={`${t("Cache write 1h")} ($ / 1M tokens)`} onChange={(value) => updatePricing(model, "cacheWrite1hUsdPerMillionTokens", value)} value={effectivePricing.cacheWrite1hUsdPerMillionTokens} />
                     </div>
                     <div className="text-[10px] leading-4 text-muted-foreground/75">{t("Input and output prices are both required to override catalog pricing.")}</div>
                   </div>

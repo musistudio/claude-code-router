@@ -7,7 +7,6 @@ import {
   Gauge,
   KeyRound,
   Layers3,
-  Network,
   Route,
   UserRound,
   type LucideIcon
@@ -18,7 +17,8 @@ import {
   BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_VISION_TOOL_NAME,
   BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME,
-  OVERVIEW_WIDGET_SIZE_VALUES
+  OVERVIEW_WIDGET_SIZE_VALUES,
+  PROFILE_AGENT_LABELS
 } from "@ccr/core/contracts/app";
 import type {
   AgentKind,
@@ -72,8 +72,7 @@ import trayCyanIconUrl from "@/assets/tray-cyan.png";
 import trayOrangeIconUrl from "@/assets/tray-orange.png";
 import trayVioletIconUrl from "@/assets/tray-violet.png";
 
-type ViewId = "onboarding" | "overview" | "observability" | "api-keys" | "server" | "profile" | "networking" | "logs" | "providers" | "models" | "routing" | "virtual-models" | "extensions";
-type NavigationId = ViewId;
+import type { NavigationId } from "./types";
 type OnboardingStepId = "provider" | "profile" | "enter";
 type ProviderAccountDraftMode = "standard" | "http-json" | "browser" | "raw";
 type ApiKeyLimitMetric = "images" | "requests" | "tokens";
@@ -114,34 +113,15 @@ export const agentAnalysisRangeOptions: Array<{ label: string; value: UsageStats
   { label: "30d", value: "30d" }
 ];
 
-export const agentFilterOptions: Array<{ label: string; value: AgentFilterValue }> = [
-  { label: "All agents", value: "all" },
-  { label: "Claude Code", value: "claude-code" },
-  { label: "Codex", value: "codex" },
-  { label: "Grok CLI", value: "grok" },
-  { label: "Kimi CLI", value: "kimi" },
-  { label: "Kilo CLI", value: "kilo" },
-  { label: "OpenCode", value: "opencode" },
-  { label: "Pi", value: "pi" },
-  { label: "Workbuddy", value: "workbuddy" },
-  { label: "ZCode", value: "zcode" },
-  { label: "Claude Design", value: "claude-design" },
-  { label: "Unknown", value: "unknown" }
-];
-
 export type ProfileAgentOption = { label: string; value: ProfileConfig["agent"] };
 
-export const profileAgentOptions: ProfileAgentOption[] = [
-  { label: "Claude Code", value: "claude-code" },
-  { label: "Codex", value: "codex" },
-  { label: "Grok CLI", value: "grok" },
-  { label: "Kimi CLI", value: "kimi" },
-  { label: "Kilo CLI", value: "kilo" },
-  { label: "OpenCode", value: "opencode" },
-  { label: "Pi", value: "pi" },
-  { label: "Workbuddy", value: "workbuddy" },
-  { label: "ZCode", value: "zcode" },
-  { label: "Claude Design", value: "claude-design" }
+export const profileAgentOptions: ProfileAgentOption[] = (Object.keys(PROFILE_AGENT_LABELS) as ProfileConfig["agent"][])
+  .map(value => ({ label: PROFILE_AGENT_LABELS[value], value }));
+
+export const agentFilterOptions: Array<{ label: string; value: AgentFilterValue }> = [
+  { label: "All agents", value: "all" },
+  ...profileAgentOptions,
+  { label: "Unknown", value: "unknown" }
 ];
 
 export function profileAgentOptionsForRuntime(desktop: boolean): ProfileAgentOption[] {
@@ -422,7 +402,6 @@ export const navigation: Array<{ icon: LucideIcon; id: NavigationId }> = [
   { icon: Box, id: "models" },
   { icon: Activity, id: "observability" },
   { icon: Database, id: "logs" },
-  { icon: Network, id: "networking" },
   { icon: Braces, id: "extensions" }
 ];
 

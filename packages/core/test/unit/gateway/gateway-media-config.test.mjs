@@ -7,7 +7,6 @@ import { shouldRunGatewayRuntime } from "@ccr/core/gateway/core-runtime/supervis
 test("media tools start their internal gateway runtime when the public gateway is disabled", () => {
   const config = createDefaultAppConfig();
   config.gateway.enabled = false;
-  config.proxy.enabled = false;
   config.mediaTools.enabled = true;
 
   assert.equal(shouldRunGatewayRuntime(config), true);

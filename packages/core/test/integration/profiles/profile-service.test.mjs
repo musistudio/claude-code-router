@@ -4,9 +4,9 @@ import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, 
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { loadAppConfig } from "@ccr/core/config/config.ts";
+import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config.ts";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { replacePersistedApiKeys, replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
+import { loadPersistedAppConfig, replacePersistedApiKeys, replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
 import { CONFIGDIR } from "@ccr/core/config/constants.ts";
 import { applyProfileConfig, cleanupGeneratedBinBackups, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service.ts";
 
@@ -1016,6 +1016,40 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test("offline remote Codex queries never change the local launcher or model route", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const profileId = "codex-remote-reader";
+  const config = createDefaultAppConfig();
+  config.Providers = [{ api_base_url: "https://example.test/v1", models: ["local-model"], name: "test" }];
+  config.APIKEYS = [{
+    createdAt: "2026-01-01T00:00:00.000Z", id: `profile:${profileId}`, key: "ccr-local-test", name: "Profile: Remote reader"
+  }];
+  config.profile.profiles = [{
+    agent: "codex", enabled: true, id: profileId, name: "Remote reader", scope: "ccr",
+    model: "test/local-model", providerId: "local-router", codexRemoteCliUrl: "ws://127.0.0.1:1/offline",
+    surface: "app", codexRemoteCliForward: true, env: { CCR_CODEX_REMOTE_CLI_URL: "wss://stale.example" }
+  }];
+  await replacePersistedAppConfig(config);
+  const loaded = await saveAppConfig(await loadAppConfig());
+  assert.equal(loaded.profile.profiles[0].codexRemoteCliUrl, "ws://127.0.0.1:1/offline");
+  assert.equal(loaded.profile.profiles[0].codexRemoteCliForward, true);
+  const applied = await applyProfileFixture({ ...loaded, APIKEYS: config.APIKEYS });
+  assert.equal(applied.clients[0].ok, true);
+  const contents = readFileSync(path.join(CONFIGDIR, "profiles", profileId, "codex", "config.toml"), "utf8");
+  const launcher = path.join(CONFIGDIR, "bin", `ccr-codex-cli-stdio-${profileId}${process.platform === "win32" ? ".cmd" : ""}`);
+  assert.doesNotMatch(contents + readFileSync(launcher, "utf8"), /127\.0\.0\.1:1\/offline|stale\.example/);
+  assert.match(contents, /model_provider = "local-router"/);
+  assert.match(contents, /model = "test\/local-model"/);
+  assert.ok(contents.includes(`base_url = "http://127.0.0.1:${loaded.gateway.port}/v1"`));
+  delete loaded.profile.profiles[0].codexRemoteCliUrl;
+  const cleared = await saveAppConfig(loaded);
+  assert.equal(cleared.profile.profiles[0].codexRemoteCliUrl, undefined);
+  assert.equal(cleared.profile.profiles[0].codexRemoteCliForward, undefined);
+  assert.equal(cleared.profile.codex.codexRemoteCliUrl, undefined);
+  cleared.profile.profiles[0].codexRemoteCliUrl = "wss://remote.example?token=secret";
+  await saveAppConfig(cleared);
+  assert.doesNotMatch(JSON.stringify(await loadPersistedAppConfig()), /token=secret/);
 });
 
 test("Codex native image generation preserves the gateway URL, provider ID and model", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
@@ -2314,4 +2348,37 @@ test("profile service keeps a default ~/.claude profile on Claude Code's own glo
     }
     rmSync(home, { force: true, recursive: true });
   }
+});
+
+test("Antigravity configuration uses a profile key and leaves the shared Gemini config untouched", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const config = createDefaultAppConfig();
+  config.Providers = [{ name: "test", models: ["main", "other"], api_base_url: "https://example.test/v1", api_key: "test-key" }];
+  config.profile.profiles = [{
+    id: "agy-work", agent: "Antigravity.app", enabled: true, model: "test/main", available_models: ["test/other"],
+    surface: "auto", antigravityAppPath: "/Applications/Antigravity.app", env: { CCR_AGY_BIN: "/custom/agy" }
+  }];
+  const file = path.join(process.env.CCR_INTERNAL_HOME_DIR, ".gemini", "config", "config.json");
+  mkdirSync(path.dirname(file), { recursive: true });
+  const source = '{"userSettings":{"example":true}}';
+  writeFileSync(file, source);
+  await replacePersistedAppConfig(config);
+  const loaded = await loadAppConfig();
+  const profile = loaded.profile.profiles[0];
+  assert.equal(profile.agent, "antigravity");
+  assert.equal(profile.name, "Antigravity");
+  assert.equal(profile.scope, "ccr");
+  assert.equal(profile.surface, "auto");
+  assert.equal(profile.appPath, "/Applications/Antigravity.app");
+  assert.equal(profile.env.CCR_AGY_BIN, "/custom/agy");
+  assert.deepEqual(profile.availableModels, ["test/main", "test/other"]);
+  const applied = await applyProfileFixture(loaded);
+  assert.equal(applied.clients[0].client, "antigravity");
+  assert.equal(applied.clients[0].ok, true, applied.clients[0].message);
+  assert.ok(loaded.APIKEYS.find(key => key.id === "profile:agy-work")?.key);
+  profile.enabled = false;
+  const disabled = await applyProfileConfig(loaded);
+  assert.equal(disabled.clients[0].client, "antigravity");
+  assert.equal(disabled.clients[0].enabled, false);
+  assert.equal(loaded.APIKEYS.some(key => key.id === "profile:agy-work"), false);
+  assert.equal(readFileSync(file, "utf8"), source);
 });

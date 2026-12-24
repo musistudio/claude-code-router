@@ -1,4 +1,6 @@
 import { codexBaseInstructions } from "@ccr/core/agents/codex/base-instructions";
+import { codexRemoteToken, createNativeCodexReader, privatePluginTools } from "@ccr/core/agents/codex/remote-cli-runtime";
+import { codexRemoteCliUrl, privateCodexMarkets } from "@ccr/core/contracts/codex-remote";
 
 export function codexCliMiddlewareRuntimeScript(): string {
   return String.raw`#!/usr/bin/env node
@@ -35,11 +37,7 @@ const CLAUDE_CODE_CHINA_TIME_ZONES = new Set([
   "china standard time",
   "prc"
 ]);
-const ACCOUNT_REMOTE_PLUGIN_MARKETPLACE_KINDS = new Set([
-  "created-by-me-remote",
-  "shared-with-me",
-  "workspace-directory"
-]);
+const ACCOUNT_REMOTE_PLUGIN_MARKETPLACE_KINDS = new Set(${JSON.stringify(privateCodexMarkets)});
 const SIGNED_CODEX_SUPERVISOR_SOURCE = [
   'const { spawn } = require("node:child_process");',
   "const executable = process.argv[1];",
@@ -321,6 +319,20 @@ function defaultCodexArgs() {
     : ["app-server", "--analytics-default-enabled"];
 }
 
+function nativeCodexReader(runtimeAgent) {
+  if (runtimeAgent !== "codex" || normalizeProfileSurface(nonEmptyEnv("CCR_PROFILE_SURFACE")) !== "app" ||
+      typeof WebSocket !== "function" || nonEmptyEnv("CCR_WORKBUDDY_PROFILE")) return;
+  const url = (${codexRemoteCliUrl.toString()})(nonEmptyEnv("CCR_CODEX_REMOTE_CLI_URL"));
+  if (!url) return;
+  const authFile = nonEmptyEnv("CCR_CODEX_REMOTE_CLI_AUTH_FILE");
+  return (${createNativeCodexReader.toString()})({
+    url, log, markets: ACCOUNT_REMOTE_PLUGIN_MARKETPLACE_KINDS,
+    plugins: (${privatePluginTools.toString()})(),
+    timeoutMs: Math.min(7000, numberEnv("CCR_CODEX_REMOTE_CLI_TIMEOUT_MS", 3000)),
+    authorization: () => (${codexRemoteToken.toString()})(url, authFile, fs, path, os)
+  });
+}
+
 async function runCodexCliMiddleware(args) {
   const runtimeAgent = codexRuntimeAgent();
   const realCli = expandHome(codexRuntimeRealCli(runtimeAgent));
@@ -349,8 +361,9 @@ async function runCodexCliMiddleware(args) {
 
   const requestMap = new Map();
   const current = { cwd: "" };
+  const remote = nativeCodexReader(runtimeAgent);
   const stdinRl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
-  stdinRl.on("line", (line) => {
+  function handleLocalLine(line) {
     const custom = customAppServerLineResponse(line);
     if (custom) {
       writeLine(process.stdout, custom);
@@ -358,10 +371,19 @@ async function runCodexCliMiddleware(args) {
     }
     const rewritten = rewriteCodexStdinLine(line);
     trackRequestLine(rewritten, requestMap, current);
-    if (!child.stdin.destroyed) child.stdin.write(rewritten + "\n");
+    if (child.stdin.writable) child.stdin.write(rewritten + "\n");
+  }
+  stdinRl.on("line", (line) => {
+    if (remote && remote.forward(line, reply => {
+      if (reply) writeLine(process.stdout, reply);
+      else handleLocalLine(line);
+    })) return;
+    handleLocalLine(line);
   });
   stdinRl.on("close", () => {
-    if (!child.stdin.destroyed) child.stdin.end();
+    const finish = () => { if (child.stdin.writable) child.stdin.end(); };
+    if (remote) remote.drain(finish);
+    else finish();
   });
 
   const imagePreviewFilter = runtimeAgent === "codex" && boolEnv("CCR_CODEX_NATIVE_IMAGE_GENERATION") &&
@@ -378,6 +400,7 @@ async function runCodexCliMiddleware(args) {
   });
 
   const exit = await waitForChildResult(child);
+  remote?.stop();
   cleanupAuthBootstrap();
   log("codex_cli_exit", { code: exit.code, signal: exit.signal, exitCode: exit.exitCode });
   process.exitCode = exit.exitCode;
@@ -7491,6 +7514,9 @@ function withoutKeys(env, keys) {
 
 function childEnvForAgent(agent) {
   const next = withoutKeys(process.env, ["CODEX_CLI_PATH", "ZCODE_CLI_PATH", "CCR_REAL_CODEX_CLI_PATH", "CODEXL_REAL_CODEX_CLI_PATH", "CCR_REAL_ZCODE_CLI_PATH", "CODEXL_REAL_ZCODE_CLI_PATH"]);
+  delete next.CCR_CODEX_REMOTE_CLI_URL;
+  delete next.CCR_CODEX_REMOTE_CLI_AUTH_FILE;
+  delete next.CCR_CODEX_REMOTE_CLI_TIMEOUT_MS;
   const blockedPrefixes = agent === "zcode" ? ["CCR_CODEX_", "CODEXL_CODEX_"] : ["CCR_ZCODE_", "CODEXL_ZCODE_"];
   for (const key of Object.keys(next)) {
     if (blockedPrefixes.some((prefix) => key.startsWith(prefix))) {

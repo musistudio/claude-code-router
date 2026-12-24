@@ -51,6 +51,7 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
 | Remote frontend mode | `app` / `cli` / `claude-code` | Leave default unless you have a specific reason. |
 | CCR managed compact | Toggle | Lets CCR manage context compaction for this profile. |
 | Native image generation | Advanced settings toggle | Enables Codex image generation through an Images API provider. |
+| Remote Codex CLI | Advanced settings toggle, off by default | Preview account limits and private plugins in CCR. Optionally enable reads from the ChatGPT app. |
 | Image generation model | Shown when native image generation is enabled | Select a provider and model for image generation and editing. The default follows Codex (`gpt-image-2`). Providers must return base64 images. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
 | Bot | Select a saved Bot (App entry only) | Binds an AgentClaw IM bot to the ChatGPT app entry. |
@@ -72,6 +73,60 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
 Desktop apps opened from CCR use the official sidebar usage component to show the current model provider's balance or remaining allowance. Switching models updates the provider. Hover to see the provider name, balances, usage, reset times, and update times. Fusion models use their underlying model provider. The indicator reuses CCR's account connectors and cache, checks for updates every minute, and works with media tools disabled.
 
 The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. CCR automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from CCR once.
+
+## Check remote Codex limits and private plugins
+
+On the server, start [Codex App Server](https://learn.chatgpt.com/docs/app-server) as the user who signed in to Codex with ChatGPT. This example listens on loopback only.
+
+```sh
+codex app-server --listen ws://127.0.0.1:4500
+```
+
+Open an SSH tunnel on the machine running the CCR backend. Replace `devbox` with your SSH destination. For the web interface, run this command on the CCR server.
+
+```sh
+ssh -N -L 127.0.0.1:4500:127.0.0.1:4500 devbox
+```
+
+1. Under **Agent Config → Codex → Advanced settings**, enable **Remote Codex CLI** and enter `ws://127.0.0.1:4500`. Use `wss://` for a direct remote connection. Omit credentials, query parameters and fragments.
+2. If the server requires WebSocket authentication, enter its connection token without the `Bearer` prefix. Never enter ChatGPT login credentials. CCR does not save preview tokens. Closing the panel or changing the endpoint clears the token.
+3. Click **Query remote CLI**. You can also query from the saved profile card. The panel shows usage windows, reset times, available credit balances, plugins you created, plugins shared with you, the workspace directory and plugin shares. Results depend on server version and account permissions.
+
+Manual previews wait up to seven seconds and keep successful results if other queries fail. No local files, paths or sessions are sent. The query leaves plugin installation and ChatGPT app sign-in unchanged. Codex still runs locally when the server is offline. CCR continues to route models and displays provider usage separately.
+
+> App Server also supports commands that can modify the host. Keep unauthenticated servers off public networks. On shared hosts, use `--ws-auth capability-token --ws-token-file /path/to/token` and restrict access to the token file.
+
+### Use remote reads in the ChatGPT app
+
+Choose an entry mode that includes App, then enable **Use remote limits and private catalogs in ChatGPT** under the remote URL. Save and relaunch that ChatGPT instance from CCR. This switch defaults to off for existing and new profiles. The launcher needs a Node.js runtime with built-in WebSocket support.
+
+For WebSocket authentication, create a private JSON file readable only by your user on the machine running ChatGPT. Under the profile's **Environment variables**, set `CCR_CODEX_REMOTE_CLI_AUTH_FILE` to its absolute path. Use the exact profile URL and replace the placeholder with the server's WebSocket token.
+
+```json
+{"url":"ws://127.0.0.1:4500","token":"REPLACE_WITH_WS_TOKEN"}
+```
+
+| Request from ChatGPT | Handling |
+| --- | --- |
+| Account-level `account/rateLimits/read` | Read remote windows and balances. Thread, provider and background automation checks stay local. |
+| `plugin/list` limited to created, shared or workspace plugins | Send only marketplace kinds and an explicit refresh flag. Public, local and mixed catalogs keep their existing local behavior. |
+| `plugin/share/list` | Read shared plugins without applying remote paths or installed state locally. |
+| `plugin/search` scoped to `personal` or `workspace` | Send the query, scope and pagination parameters. Working directories stay local. Global and unscoped searches use the local CLI. |
+| `plugin/read` with a private remote marketplace and plugin name | Read details. Requests specifying a local marketplace path stay local. |
+
+The middleware connects on demand. Reads fall back after three seconds by default. After a connection failure the next five seconds of requests stay local. A later request tries the server again. Private catalogs may be empty during fallback. Set `CCR_CODEX_REMOTE_CLI_TIMEOUT_MS` to adjust the timeout up to 7000 milliseconds.
+
+### View remote data on the Usage and Plugins pages
+
+Keep CCR Desktop running and open ChatGPT from CCR. The following pages work with the sidebar collapsed.
+
+- **Settings → Usage → Overview** uses the remote Codex account's primary and secondary usage windows. The app controls how it displays percentages and reset times. The native Usage menu includes rows labeled **Remote Codex** for limits and credits. Provider balances, model routing and availability decisions stay local.
+- On **Plugins**, browse the native personal and workspace directories. Use the native search box to match names, summaries, developers, categories or versions. CCR filters the loaded listings locally and forwards private search RPCs as described above. The public marketplace and local installed inventory are unchanged.
+- Select a card to open its native detail page and see the description and names of skills, apps and MCP servers. If a detail request fails, the catalog summary remains available. Viewing a remote plugin leaves it uninstalled and its tools disconnected.
+
+The visible window refreshes about once a minute. If the connection drops, CCR removes its additions from the query cache and preserves the latest local results. Partial failures leave successful results visible. After changing the endpoint, credential path or switch, quit the instance and reopen it from CCR.
+
+CCR updates active native queries for the local host. Sign-in, workspace permissions, available tabs, hosted HTTP requests and usage history stay unchanged. Use the CCR profile card to preview listings if the app lacks a directory, the remote CLI omits a valid plugin service ID or an upgrade changes the query format. CCR does not forward installation, activation, publishing, sharing changes, credit resets or tool calls.
 
 ## Native image generation and editing
 

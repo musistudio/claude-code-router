@@ -99,7 +99,7 @@ test("Switch renders accessible checked and disabled state", () => {
   assert.match(html, /aria-checked="true"/);
   assert.match(html, /aria-label="Enable provider"/);
   assert.match(html, /disabled=""/);
-  assert.match(html, /translate-x-\[24px\]/);
+  assert.match(html, /translate-x-\[16px\]/);
 });
 
 test("Tabs render shadcn-style state and tab semantics", () => {

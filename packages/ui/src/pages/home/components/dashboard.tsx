@@ -1,4 +1,5 @@
 import { OverviewCardHeading, OverviewMetricCard } from "./overview-cards";
+import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import {
   agentAnalysisRangeOptions, AgentAnalysisSessionSelection, AgentAnalysisSnapshot, AgentAnalysisTracePayloadFullResult, AgentAnalysisTracePayloadRequest, AgentAnalysisTraceRun, agentFilterOptions, AgentFilterValue, agentKindLabel,
   AnimatePresence, AnimatedDisclosure, AnimatedIconSwap,
@@ -10,9 +11,9 @@ import {
   DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, Field, formatAxisNumber, formatBytes,
   formatCompactNumber, formatDuration, formatLogDateTime, formatPercent, formatPercentFixed, formatProviderAccountDetailDate, formatProviderAccountMeterTitle, formatProviderAccountMeterValue,
   formatStatusBucketDate, formatSystemStatusRange, formatUsdCost, KeyboardSensor,
-  LabelList, LayoutGroup, Line, LoaderCircle, MeasuringStrategy, MetricTone,
+  LabelList, Line, LoaderCircle, MeasuringStrategy, MetricTone,
   motion, normalizeAgentFilterValue, normalizeOverviewWidget, normalizeOverviewWidgets,
-  OverviewAccountCardSize, OverviewMetricKind, overviewMetricOptions, overviewWidgetCollisionDetection, OverviewWidgetConfig, OverviewWidgetSize, overviewWidgetSizeOptions,
+  OverviewMetricKind, overviewMetricOptions, overviewWidgetCollisionDetection, OverviewWidgetConfig, OverviewWidgetSize, overviewWidgetSizeOptions,
   OverviewWidgetType, OverviewWidgetVariant, Pencil, Pie, PieChart, Plus,
   PointerSensor, primaryProviderAccountMeter, providerAccountMeterDetailValidityProgress, providerAccountMeterProgress, providerAccountMetersForDisplay, providerAccountProgressClass, isGatewayProviderEnabled, isProviderAccountManualResetMeter,
   providerAccountSnapshotKey, providerAccountSnapshotLabel, providerDisplayIcon,
@@ -24,10 +25,9 @@ import {
   useState, X, XAxis, YAxis
 } from "../shared/index";
 import { buildTokenActivity, type TokenActivityCell } from "@/lib/usage-activity";
-import { LogExpandedDetails } from "./network-logs";
-import { ShareCardWidget } from "./share-cards";
+import { LogExpandedDetails, MonitorDisabledView } from "./network-logs";
 import {
-  CalendarDays, ChartNoAxesCombined, ChartPie, CreditCard, GripHorizontal, Inbox, Layers3,
+  Activity, CalendarDays, ChartNoAxesCombined, ChartPie, CreditCard, GripHorizontal, Inbox, Layers3,
   Rocket, Server, UsersRound, WalletCards, Wifi
 } from "lucide-react";
 import { Tooltip as UiTooltip, TooltipPortal } from "@/components/ui/tooltip";
@@ -281,39 +281,6 @@ export function OverviewView({
     });
   }
 
-  function changeWidgetAccountCardSize(id: string, accountKey: string, size: OverviewAccountCardSize | undefined) {
-    const current = widgets.find((widget) => widget.id === id);
-    if (!current) {
-      return;
-    }
-    const accountCardSizes = { ...(current.accountCardSizes ?? {}) };
-    if (size) {
-      accountCardSizes[accountKey] = size;
-    } else {
-      delete accountCardSizes[accountKey];
-    }
-    updateWidget(id, {
-      accountCardSizes: Object.keys(accountCardSizes).length > 0 ? accountCardSizes : undefined
-    });
-  }
-
-  function changeWidgetAccountCardOrder(id: string, accountCardOrder: string[]) {
-    updateWidget(id, {
-      accountCardOrder: accountCardOrder.length > 0 ? accountCardOrder : undefined
-    });
-  }
-
-  function changeWidgetShareData(id: string, type: ShareOverviewWidgetType) {
-    const current = widgets.find((widget) => widget.id === id);
-    if (!current) {
-      return;
-    }
-    updateWidget(id, {
-      type,
-      variant: overviewWidgetVariantOptions(type)[0]?.value ?? current.variant
-    });
-  }
-
   function resetLayout() {
     onWidgetsChange(DEFAULT_OVERVIEW_WIDGETS.map((widget) => ({ ...widget })));
     setSelectedWidgetId(undefined);
@@ -348,7 +315,7 @@ export function OverviewView({
   const widgetGrid = (
     <DndContext
       collisionDetection={overviewWidgetCollisionDetection}
-      measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+      measuring={{ droppable: { strategy: MeasuringStrategy.WhileDragging } }}
       sensors={sensors}
       onDragCancel={cancelWidgetSort}
       onDragEnd={finishWidgetSort}
@@ -356,43 +323,38 @@ export function OverviewView({
       onDragStart={startWidgetSort}
     >
       <SortableContext items={visibleWidgets.map((widget) => widget.id)} strategy={rectSortingStrategy}>
-        <LayoutGroup>
-          <section className="grid auto-rows-[132px] grid-cols-1 gap-4 sm:auto-rows-[140px] sm:grid-cols-2 xl:auto-rows-[148px] xl:grid-cols-4" data-overview-widget-grid>
-            {visibleWidgets.map((widget) => (
-              <SortableOverviewWidget editing={editing} key={widget.id} widget={widget} onSelect={() => setSelectedWidgetId(widget.id)}>
-                <OverviewWidgetFrame
-                  editing={editing}
-                  selected={selectedWidgetId === widget.id}
+        <section className="grid auto-rows-[132px] grid-cols-1 gap-3.5 sm:auto-rows-[140px] sm:grid-cols-2 xl:auto-rows-[148px] xl:grid-cols-4" data-overview-widget-grid>
+          {visibleWidgets.map((widget) => (
+            <SortableOverviewWidget editing={editing} key={widget.id} widget={widget} onSelect={() => setSelectedWidgetId(widget.id)}>
+              <OverviewWidgetFrame
+                editing={editing}
+                selected={selectedWidgetId === widget.id}
+                widget={widget}
+                onResize={(size) => updateWidget(widget.id, { size })}
+                onSelect={() => setSelectedWidgetId(widget.id)}
+              >
+                <OverviewWidgetRenderer
+                  providerAccounts={providerAccounts}
+                  providerAccountRefreshing={providerAccountRefreshing}
+                  providers={filterProviders}
+                  refreshProviderAccounts={refreshProviderAccounts}
+                  usageRange={usageRange}
+                  usageStats={usageStats}
                   widget={widget}
-                  onResize={(size) => updateWidget(widget.id, { size })}
-                  onSelect={() => setSelectedWidgetId(widget.id)}
-                >
-                  <OverviewWidgetRenderer
-                    editing={editing}
-                    onChangeAccountCardOrder={(accountKeys) => changeWidgetAccountCardOrder(widget.id, accountKeys)}
-                    onChangeAccountCardSize={(accountKey, size) => changeWidgetAccountCardSize(widget.id, accountKey, size)}
-                    providerAccounts={providerAccounts}
-                    providerAccountRefreshing={providerAccountRefreshing}
-                    providers={filterProviders}
-                    refreshProviderAccounts={refreshProviderAccounts}
-                    usageRange={usageRange}
-                    usageStats={usageStats}
-                    widget={widget}
-                  />
-                </OverviewWidgetFrame>
-              </SortableOverviewWidget>
-            ))}
-            {visibleWidgets.length === 0 ? (
-              <OverviewEmptyState className="col-span-1 sm:col-span-2 xl:col-span-4" label={t("No widgets configured")} />
-            ) : null}
-          </section>
-          {showAccountSetup ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-[13px]">
-              <span className="text-muted-foreground">{t("No account balance connectors configured")}</span>
-              {onConfigureProviderAccounts ? <Button onClick={onConfigureProviderAccounts} variant="outline">{t("Configure account usage")}</Button> : null}
-            </div>
+                />
+              </OverviewWidgetFrame>
+            </SortableOverviewWidget>
+          ))}
+          {visibleWidgets.length === 0 ? (
+            <OverviewEmptyState className="col-span-1 sm:col-span-2 xl:col-span-4" label={t("No widgets configured")} />
           ) : null}
-        </LayoutGroup>
+        </section>
+        {showAccountSetup ? (
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 text-[13px]">
+            <span className="text-muted-foreground">{t("No account balance connectors configured")}</span>
+            {onConfigureProviderAccounts ? <Button onClick={onConfigureProviderAccounts} size="sm" variant="outline">{t("Configure account usage")}</Button> : null}
+          </div>
+        ) : null}
       </SortableContext>
       <DragOverlay adjustScale={false}>
         {activeWidget ? (
@@ -411,27 +373,24 @@ export function OverviewView({
   );
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="overview-view space-y-5"
+    <div
+      className="overview-view space-y-4"
       data-editing={editing}
-      initial={{ opacity: 0 }}
       ref={viewRef}
-      transition={{ duration: 0.15 }}
     >
-      <div className="overview-toolbar flex flex-wrap items-center justify-between gap-3">
+      <div className="overview-toolbar flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <OverviewUsageRangeSelector range={usageRange} setRange={setUsageRange} />
           <Select
             aria-label={t("Provider")}
-            className="h-9 w-[168px] rounded-[10px] bg-[length:14px] px-3 pr-8 text-[12px] shadow-none"
+            className="h-8 w-[164px] text-[12px]"
             onValueChange={changeProviderFilter}
             options={providerOptions}
             value={providerFilter}
           />
           <Select
             aria-label={t("Model")}
-            className="h-9 w-[220px] rounded-[10px] bg-[length:14px] px-3 pr-8 text-[12px] shadow-none"
+            className="h-8 w-[212px] text-[12px]"
             onValueChange={changeModelFilter}
             options={modelOptions}
             value={modelFilter}
@@ -496,7 +455,6 @@ export function OverviewView({
               onChangeBreakdownData={(type) => selectedWidget ? changeWidgetBreakdownData(selectedWidget.id, type) : undefined}
               onChangeCategory={(category) => selectedWidget ? changeWidgetCategory(selectedWidget.id, category) : undefined}
               onChangeMetric={(metric) => selectedWidget ? updateWidget(selectedWidget.id, { metric }) : undefined}
-              onChangeShareData={(type) => selectedWidget ? changeWidgetShareData(selectedWidget.id, type) : undefined}
               onChangeSize={(size) => selectedWidget ? updateWidget(selectedWidget.id, { size }) : undefined}
               onChangeVariant={(variant) => selectedWidget ? updateWidget(selectedWidget.id, { variant }) : undefined}
               onRemove={() => selectedWidget ? removeWidget(selectedWidget.id) : undefined}
@@ -518,7 +476,7 @@ export function OverviewView({
         }}
         onConfirm={() => void confirmResetStatistics()}
       />
-    </motion.div>
+    </div>
   );
 }
 
@@ -539,7 +497,7 @@ export function OverviewStatisticsResetDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !busy) onClose(); }}>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Reset overview statistics")}</DialogTitle>
@@ -549,26 +507,23 @@ export function OverviewStatisticsResetDialog({
           </Button>
         </DialogHeader>
 
-        <DialogBody>
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-            <div className="flex items-start gap-2 text-[12px] font-medium text-destructive">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{t("Reset Overview statistics?")}</span>
-            </div>
-            <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-              <div>{t("Overview statistics data will be deleted and cannot be recovered.")}</div>
-              <div>{t("This clears the usage events used by the Overview page. Request logs and configuration are not deleted.")}</div>
-            </div>
+        <DialogBody className="space-y-2.5">
+          <p className="text-[13px] font-medium leading-relaxed text-foreground">
+            {t("Reset Overview statistics?")}
+          </p>
+          <div className="space-y-1 text-[12px] leading-relaxed text-muted-foreground">
+            <p>{t("Overview statistics data will be deleted and cannot be recovered.")}</p>
+            <p>{t("This clears the usage events used by the Overview page. Request logs and configuration are not deleted.")}</p>
           </div>
-          {error ? <div className="mt-3 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[11px] text-destructive">{error}</div> : null}
+          {error ? <div className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{error}</div> : null}
         </DialogBody>
 
         <DialogFooter>
-          <Button autoFocus disabled={busy} onClick={onClose} type="button" variant="outline">
+          <Button disabled={busy} onClick={onClose} type="button" variant="outline">
             {t("Cancel")}
           </Button>
           <Button disabled={busy} onClick={onConfirm} type="button" variant="destructive">
-            {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             {busy ? t("Resetting") : t("Reset")}
           </Button>
         </DialogFooter>
@@ -585,18 +540,43 @@ function OverviewUsageRangeSelector({
   setRange: (range: UsageStatsRange) => void;
 }) {
   const t = useAppText();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const { animate, indicatorStyle, ready } = useSlidingIndicator(
+    groupRef,
+    '[data-active="true"]',
+    range
+  );
 
   return (
-    <div aria-label={t("Usage over time")} className="overview-segmented flex" role="group">
+    <div
+      aria-label={t("Usage over time")}
+      className="overview-segmented flex"
+      data-sliding-ready={ready ? "true" : undefined}
+      ref={groupRef}
+      role="group"
+    >
+      {ready && indicatorStyle ? (
+        <span
+          aria-hidden="true"
+          className="ui-sliding-pill overview-segmented-pill"
+          data-animate={animate ? "true" : undefined}
+          style={indicatorStyle}
+        />
+      ) : null}
       {usageRangeOptions.map((option) => (
         <Button
           aria-pressed={range === option.value}
           className={cn(
-            "overview-segmented-item h-7 px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground",
+            "overview-segmented-item h-7 cursor-pointer px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground",
             range === option.value && "text-foreground"
           )}
           data-active={range === option.value}
           key={option.value}
+          onPointerDown={(event) => {
+            if (event.button === 0) {
+              setRange(option.value);
+            }
+          }}
           onClick={() => setRange(option.value)}
           type="button"
           unstyled
@@ -753,7 +733,6 @@ function OverviewWidgetProperties({
   onChangeBreakdownData,
   onChangeCategory,
   onChangeMetric,
-  onChangeShareData,
   onChangeSize,
   onChangeVariant,
   onRemove
@@ -765,7 +744,6 @@ function OverviewWidgetProperties({
   onChangeBreakdownData: (type: "model-distribution" | "token-mix") => void;
   onChangeCategory: (category: OverviewWidgetCategory) => void;
   onChangeMetric: (metric: OverviewMetricKind) => void;
-  onChangeShareData: (type: ShareOverviewWidgetType) => void;
   onChangeSize: (size: OverviewWidgetSize) => void;
   onChangeVariant: (variant: OverviewWidgetVariant) => void;
   onRemove: () => void;
@@ -792,9 +770,6 @@ function OverviewWidgetProperties({
     }
     if (category === "breakdown") {
       onChangeBreakdownData(value as "model-distribution" | "token-mix");
-    }
-    if (category === "share-card") {
-      onChangeShareData(value as ShareOverviewWidgetType);
     }
   };
 
@@ -907,15 +882,14 @@ function SortableOverviewWidget({
   const { onKeyDown, onPointerDown, ...dragListeners } = listeners ?? {};
 
   return (
-    <motion.div
+    <div
       className={cn(
         "min-h-0 min-w-0",
         overviewWidgetSizeClass(widget.size),
         editing && "cursor-grab touch-none",
-        isDragging && "relative z-20 cursor-grabbing opacity-70"
+        isDragging && "relative z-20 cursor-grabbing opacity-65"
       )}
       data-overview-widget-id={widget.id}
-      layout
       onFocus={editing ? onSelect : undefined}
       ref={setNodeRef}
       style={{
@@ -938,7 +912,7 @@ function SortableOverviewWidget({
       }}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -1209,9 +1183,6 @@ function overviewWidgetResizeCursor(axis: OverviewWidgetResizeAxis): string {
 }
 
 function OverviewWidgetRenderer({
-  editing,
-  onChangeAccountCardOrder,
-  onChangeAccountCardSize,
   providerAccounts,
   providerAccountRefreshing = false,
   providers,
@@ -1220,9 +1191,6 @@ function OverviewWidgetRenderer({
   usageStats,
   widget
 }: {
-  editing?: boolean;
-  onChangeAccountCardOrder?: (accountKeys: string[]) => void;
-  onChangeAccountCardSize?: (accountKey: string, size: OverviewAccountCardSize) => void;
   providerAccounts: ProviderAccountSnapshot[];
   providerAccountRefreshing?: boolean;
   providers: GatewayProviderConfig[];
@@ -1236,7 +1204,7 @@ function OverviewWidgetRenderer({
   if (widget.type === "system-status") {
     content = <SystemStatusBar usageRange={usageRange} usageStats={usageStats} variant={widget.variant === "compact" ? "compact" : "timeline"} />;
   } else if (widget.type === "account-balance") {
-    content = <ProviderAccountsOverview accountCardOrder={widget.accountCardOrder} accountCardSizes={widget.accountCardSizes} accountProviders={overviewWidgetAccountProviderValues(widget)} accounts={providerAccounts} dimensions={dimensions} editing={editing} providers={providers} refreshing={providerAccountRefreshing} variant={overviewAccountVariant(widget.variant)} onChangeAccountCardOrder={onChangeAccountCardOrder} onChangeAccountCardSize={onChangeAccountCardSize} onRefresh={refreshProviderAccounts} />;
+    content = <ProviderAccountsOverview accountCardOrder={widget.accountCardOrder} accountProviders={overviewWidgetAccountProviderValues(widget)} accounts={providerAccounts} dimensions={dimensions} providers={providers} refreshing={providerAccountRefreshing} variant={overviewAccountVariant(widget.variant)} onRefresh={refreshProviderAccounts} />;
   } else if (widget.type === "metric") {
     content = <OverviewMetricWidget metric={widget.metric ?? "requests"} totals={usageStats.totals} variant={overviewMetricVariant(widget.variant)} />;
   } else if (widget.type === "usage-trend") {
@@ -1249,8 +1217,6 @@ function OverviewWidgetRenderer({
     content = <ModelDistributionOverviewWidget dimensions={dimensions} rows={usageStats.models} variant={overviewTokenMixVariant(widget.variant)} />;
   } else if (widget.type === "client-analysis") {
     content = <OverviewAnalysisWidget dimensions={dimensions} kind="client" rows={usageStats.clientModels} variant={widget.variant === "compact" ? "compact" : "table"} />;
-  } else if (isShareOverviewWidgetType(widget.type)) {
-    content = <ShareCardWidget providerAccounts={providerAccounts} type={widget.type} usageRange={usageRange} usageStats={usageStats} />;
   } else {
     content = <OverviewAnalysisWidget dimensions={dimensions} kind="provider" rows={usageStats.providerModels} variant={widget.variant === "compact" ? "compact" : "table"} />;
   }
@@ -1295,17 +1261,17 @@ function UsageTrendWidget({
     : { bottom: 4, left: 0, right: 8, top: 8 };
   const legendItems = variant === "composed"
     ? [
-        { color: "#007aff", label: t("Total tokens") },
-        { color: "#34c759", label: t("Requests") },
+        { color: "#1680f3", label: t("Total tokens") },
+        { color: "#10ab61", label: t("Requests") },
         { color: overviewCacheColor, label: t("Cache tokens") }
       ]
     : variant === "bar"
       ? [
-          { color: "#007aff", label: t("Total tokens") },
-          { color: "#34c759", label: t("Requests") }
+          { color: "#1680f3", label: t("Total tokens") },
+          { color: "#10ab61", label: t("Requests") }
         ]
       : [
-          { color: "#007aff", label: t("Total tokens") },
+          { color: "#1680f3", label: t("Total tokens") },
           { color: overviewCacheColor, label: t("Cache tokens") }
         ];
 
@@ -1323,29 +1289,29 @@ function UsageTrendWidget({
               <Tooltip content={<UsageTooltip />} portal={chartTooltipPortal()} />
               {variant === "composed" ? (
                 <>
-                  <Area dataKey="totalTokens" fill="#007aff" fillOpacity={0.12} name={t("Total tokens")} stroke="#007aff" strokeWidth={2.25} type="monotone" yAxisId="tokens" />
-                  <Bar barSize={12} dataKey="requestCount" fill="#34c759" name={t("Requests")} radius={[4, 4, 0, 0]} yAxisId="requests">
+                  <Area dataKey="totalTokens" fill="#1680f3" fillOpacity={0.10} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2} type="monotone" yAxisId="tokens" />
+                  <Bar barSize={12} dataKey="requestCount" fill="#10ab61" isAnimationActive={false} name={t("Requests")} radius={[3, 3, 0, 0]} yAxisId="requests">
                     <LabelList content={<RequestHealthBarLabel />} dataKey="requestCount" />
                   </Bar>
-                  <Line dataKey="cacheTokens" dot={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={2} type="monotone" yAxisId="tokens" />
+                  <Line dataKey="cacheTokens" dot={false} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
                 </>
               ) : null}
               {variant === "area" ? (
                 <>
-                  <Area dataKey="totalTokens" fill="#007aff" fillOpacity={0.14} name={t("Total tokens")} stroke="#007aff" strokeWidth={2.25} type="monotone" yAxisId="tokens" />
-                  <Area dataKey="cacheTokens" fill={overviewCacheColor} fillOpacity={0.12} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={2} type="monotone" yAxisId="tokens" />
+                  <Area dataKey="totalTokens" fill="#1680f3" fillOpacity={0.12} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2} type="monotone" yAxisId="tokens" />
+                  <Area dataKey="cacheTokens" fill={overviewCacheColor} fillOpacity={0.10} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
                 </>
               ) : null}
               {variant === "line" ? (
                 <>
-                  <Line dataKey="totalTokens" dot={false} name={t("Total tokens")} stroke="#007aff" strokeWidth={2.5} type="monotone" yAxisId="tokens" />
-                  <Line dataKey="cacheTokens" dot={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={2} type="monotone" yAxisId="tokens" />
+                  <Line dataKey="totalTokens" dot={false} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2.25} type="monotone" yAxisId="tokens" />
+                  <Line dataKey="cacheTokens" dot={false} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
                 </>
               ) : null}
               {variant === "bar" ? (
                 <>
-                  <Bar barSize={14} dataKey="totalTokens" fill="#007aff" name={t("Total tokens")} radius={[4, 4, 0, 0]} yAxisId="tokens" />
-                  <Line dataKey="requestCount" dot={false} name={t("Requests")} stroke="#34c759" strokeWidth={2} type="monotone" yAxisId="requests" />
+                  <Bar barSize={14} dataKey="totalTokens" fill="#1680f3" isAnimationActive={false} name={t("Total tokens")} radius={[3, 3, 0, 0]} yAxisId="tokens" />
+                  <Line dataKey="requestCount" dot={false} isAnimationActive={false} name={t("Requests")} stroke="#10ab61" strokeWidth={1.75} type="monotone" yAxisId="requests" />
                 </>
               ) : null}
             </ComposedChart>
@@ -1589,12 +1555,12 @@ function formatActivityTokenCount(value: number): string {
 }
 
 function overviewActivityColor(intensity: TokenActivityCell["intensity"], inRange: boolean): string {
-  if (!inRange) return "rgba(0,122,255,.05)";
-  if (intensity === 0) return "rgba(0,122,255,.12)";
-  if (intensity === 1) return "rgba(0,122,255,.30)";
-  if (intensity === 2) return "rgba(0,122,255,.50)";
-  if (intensity === 3) return "rgba(0,122,255,.72)";
-  return "rgba(0,122,255,.94)";
+  if (!inRange) return "rgba(22,128,243,.05)";
+  if (intensity === 0) return "rgba(22,128,243,.11)";
+  if (intensity === 1) return "rgba(22,128,243,.28)";
+  if (intensity === 2) return "rgba(22,128,243,.48)";
+  if (intensity === 3) return "rgba(22,128,243,.70)";
+  return "rgba(22,128,243,.92)";
 }
 
 function TokenMixOverviewWidget({
@@ -1608,8 +1574,8 @@ function TokenMixOverviewWidget({
 }) {
   const t = useAppText();
   const tokenMix = [
-    { color: "#007aff", name: t("Input"), value: totals.inputTokens },
-    { color: "#ff9f0a", name: t("Output"), value: totals.outputTokens },
+    { color: "#1680f3", name: t("Input"), value: totals.inputTokens },
+    { color: "#da830e", name: t("Output"), value: totals.outputTokens },
     { color: overviewCacheColor, name: t("Cache"), value: totals.cacheTokens }
   ];
   const total = tokenMix.reduce((sum, item) => sum + item.value, 0);
@@ -1645,6 +1611,7 @@ function TokenMixOverviewWidget({
                       data={tokenMix}
                       dataKey="value"
                       innerRadius={variant === "donut" ? Math.min(height, width) * 0.22 : 0}
+                      isAnimationActive={false}
                       nameKey="name"
                       outerRadius={Math.min(height, width) * 0.34}
                       paddingAngle={variant === "donut" ? 2 : 0}
@@ -1669,7 +1636,7 @@ function TokenMixOverviewWidget({
                 <XAxis axisLine={false} hide={dimensions.height <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={formatAxisNumber} tickLine={false} type="number" />
                 <YAxis axisLine={false} dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} type="category" width={dimensions.width <= 1 ? 42 : 52} />
                 <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+                <Bar dataKey="value" isAnimationActive={false} radius={[0, 4, 4, 0]}>
                   {tokenMix.map((item) => (
                     <Cell fill={item.color} key={item.name} />
                   ))}
@@ -1728,6 +1695,7 @@ function ModelDistributionOverviewWidget({
                       data={modelRows}
                       dataKey="value"
                       innerRadius={variant === "donut" ? Math.min(height, width) * 0.22 : 0}
+                      isAnimationActive={false}
                       nameKey="name"
                       outerRadius={Math.min(height, width) * 0.34}
                       paddingAngle={variant === "donut" ? 2 : 0}
@@ -1751,7 +1719,7 @@ function ModelDistributionOverviewWidget({
                 <XAxis axisLine={false} hide={dimensions.height <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={formatAxisNumber} tickLine={false} type="number" />
                 <YAxis axisLine={false} dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} type="category" width={dimensions.width <= 1 ? 58 : 88} />
                 <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+                <Bar dataKey="value" isAnimationActive={false} radius={[0, 4, 4, 0]}>
                   {modelRows.map((item) => (
                     <Cell fill={item.color} key={item.name} />
                   ))}
@@ -1766,7 +1734,7 @@ function ModelDistributionOverviewWidget({
 }
 
 function overviewModelDistributionRows(rows: UsageComparisonRow[], translate: (value: string) => string): Array<{ color: string; name: string; value: number }> {
-  const colors = ["#007aff", "#34c759", "#ff9f0a", "#ff3b30", "#af52de", "#8e8e93"];
+  const colors = ["#1680f3", "#10ab61", "#da830e", "#10a693", "#7c5cff", "#8e8e93"];
   const positiveRows = rows
     .filter((row) => row.totalTokens > 0)
     .sort((a, b) => b.totalTokens - a.totalTokens);
@@ -1869,19 +1837,11 @@ function overviewWidgetTemplates(): OverviewWidgetConfig[] {
     { enabled: true, id: "usage-trend", size: "3:2", type: "usage-trend", variant: "composed" },
     { enabled: true, id: "token-activity", size: "4:2", type: "token-activity", variant: "heatmap" },
     { enabled: true, id: "token-mix", size: "1:2", type: "token-mix", variant: "bars" },
-    { enabled: true, id: "client-analysis", size: "2:2", type: "client-analysis", variant: "table" },
-    { enabled: true, id: "share-usage-wrapped", size: "1:4", type: "share-usage-wrapped", variant: "card" },
-    { enabled: true, id: "share-route-map", size: "1:4", type: "share-route-map", variant: "card" },
-    { enabled: true, id: "share-model-leaderboard", size: "1:4", type: "share-model-leaderboard", variant: "card" },
-    { enabled: true, id: "share-fuel-cockpit", size: "1:4", type: "share-fuel-cockpit", variant: "card" },
-    { enabled: true, id: "share-token-calendar", size: "1:4", type: "share-token-calendar", variant: "card" },
-    { enabled: true, id: "share-spend-receipt", size: "1:4", type: "share-spend-receipt", variant: "card" }
+    { enabled: true, id: "client-analysis", size: "2:2", type: "client-analysis", variant: "table" }
   ];
 }
 
-type ShareOverviewWidgetType = Extract<OverviewWidgetType, "share-fuel-cockpit" | "share-model-leaderboard" | "share-route-map" | "share-spend-receipt" | "share-token-calendar" | "share-usage-wrapped">;
-
-type OverviewWidgetCategory = "account-balance" | "activity" | "analysis" | "breakdown" | "metric" | "share-card" | "system-status" | "usage-trend";
+type OverviewWidgetCategory = "account-balance" | "activity" | "analysis" | "breakdown" | "metric" | "system-status" | "usage-trend";
 
 function overviewWidgetCategoryOptions(): Array<{ label: string; value: OverviewWidgetCategory }> {
   return [
@@ -1891,8 +1851,7 @@ function overviewWidgetCategoryOptions(): Array<{ label: string; value: Overview
     "usage-trend",
     "activity",
     "breakdown",
-    "analysis",
-    "share-card"
+    "analysis"
   ].map((category) => ({
     label: overviewWidgetCategoryLabel(category as OverviewWidgetCategory),
     value: category as OverviewWidgetCategory
@@ -1910,17 +1869,6 @@ function overviewBreakdownDataOptions(): Array<{ label: string; value: "model-di
   return [
     { label: "Token distribution", value: "token-mix" },
     { label: "Model distribution", value: "model-distribution" }
-  ];
-}
-
-function overviewShareCardDataOptions(): Array<{ label: string; value: ShareOverviewWidgetType }> {
-  return [
-    { label: "AI Usage Wrapped", value: "share-usage-wrapped" },
-    { label: "CCR Route Map", value: "share-route-map" },
-    { label: "Model Leaderboard", value: "share-model-leaderboard" },
-    { label: "AI Fuel Cockpit", value: "share-fuel-cockpit" },
-    { label: "Token Calendar Poster", value: "share-token-calendar" },
-    { label: "Spend Receipt", value: "share-spend-receipt" }
   ];
 }
 
@@ -1954,9 +1902,6 @@ function overviewWidgetDataOptions(widget: OverviewWidgetConfig, providerAccount
   if (category === "breakdown") {
     return overviewBreakdownDataOptions();
   }
-  if (category === "share-card") {
-    return overviewShareCardDataOptions();
-  }
   return [{ label: "Usage over time", value: "usage-trend" }];
 }
 
@@ -1976,9 +1921,6 @@ function overviewWidgetDataValue(widget: OverviewWidgetConfig): string {
   }
   if (category === "activity") {
     return "token-activity";
-  }
-  if (category === "share-card") {
-    return widget.type;
   }
   return category;
 }
@@ -2014,9 +1956,6 @@ function overviewWidgetCategory(type: OverviewWidgetType): OverviewWidgetCategor
   if (type === "token-activity") {
     return "activity";
   }
-  if (isShareOverviewWidgetType(type)) {
-    return "share-card";
-  }
   return type;
 }
 
@@ -2030,16 +1969,10 @@ function overviewWidgetTypeForCategory(category: OverviewWidgetCategory, current
   if (category === "activity") {
     return "token-activity";
   }
-  if (category === "share-card") {
-    return isShareOverviewWidgetType(currentType) ? currentType : "share-usage-wrapped";
-  }
   return category;
 }
 
 function overviewWidgetTemplateKey(widget: OverviewWidgetConfig): string {
-  if (isShareOverviewWidgetType(widget.type)) {
-    return widget.type;
-  }
   return overviewWidgetCategory(widget.type);
 }
 
@@ -2048,7 +1981,6 @@ function overviewWidgetCategoryLabel(category: OverviewWidgetCategory): string {
   if (category === "analysis") return "Analysis component";
   if (category === "activity") return "Activity component";
   if (category === "metric") return "Metric component";
-  if (category === "share-card") return "Share card";
   if (category === "system-status") return "Status component";
   if (category === "breakdown") return "Breakdown component";
   return "Trend component";
@@ -2059,22 +1991,17 @@ function overviewWidgetCategoryDescription(category: OverviewWidgetCategory): st
   if (category === "analysis") return "Client or provider";
   if (category === "activity") return "Token activity heatmap";
   if (category === "metric") return "Requests, tokens, cost";
-  if (category === "share-card") return "Social media PNG cards";
   if (category === "system-status") return "Status timeline";
   if (category === "breakdown") return "Token or model distribution";
   return "Usage over time";
 }
 
 function overviewWidgetPaletteTitle(widget: OverviewWidgetConfig): string {
-  return isShareOverviewWidgetType(widget.type)
-    ? overviewWidgetTypeLabel(widget.type)
-    : overviewWidgetCategoryLabel(overviewWidgetCategory(widget.type));
+  return overviewWidgetCategoryLabel(overviewWidgetCategory(widget.type));
 }
 
 function overviewWidgetPaletteDescription(widget: OverviewWidgetConfig): string {
-  return isShareOverviewWidgetType(widget.type)
-    ? overviewWidgetCategoryLabel("share-card")
-    : overviewWidgetCategoryDescription(overviewWidgetCategory(widget.type));
+  return overviewWidgetCategoryDescription(overviewWidgetCategory(widget.type));
 }
 
 function overviewWidgetTitle(widget: OverviewWidgetConfig, translate: (value: string) => string): string {
@@ -2090,12 +2017,6 @@ function overviewWidgetTypeLabel(type: OverviewWidgetType): string {
   if (type === "metric") return "Metric";
   if (type === "model-distribution") return "Model Distribution";
   if (type === "provider-analysis") return "Provider Analysis";
-  if (type === "share-fuel-cockpit") return "AI Fuel Cockpit";
-  if (type === "share-model-leaderboard") return "Model Leaderboard";
-  if (type === "share-route-map") return "CCR Route Map";
-  if (type === "share-spend-receipt") return "Spend Receipt";
-  if (type === "share-token-calendar") return "Token Calendar Poster";
-  if (type === "share-usage-wrapped") return "AI Usage Wrapped";
   if (type === "system-status") return "System status";
   if (type === "token-activity") return "Activity";
   if (type === "token-mix") return "Token Mix";
@@ -2149,24 +2070,10 @@ function overviewWidgetVariantOptions(type: OverviewWidgetType): Array<{ label: 
       { label: "Compact", value: "compact" }
     ];
   }
-  if (isShareOverviewWidgetType(type)) {
-    return [
-      { label: "Card", value: "card" }
-    ];
-  }
   return [
     { label: "Table", value: "table" },
     { label: "Compact", value: "compact" }
   ];
-}
-
-function isShareOverviewWidgetType(type: OverviewWidgetType): type is ShareOverviewWidgetType {
-  return type === "share-fuel-cockpit" ||
-    type === "share-model-leaderboard" ||
-    type === "share-route-map" ||
-    type === "share-spend-receipt" ||
-    type === "share-token-calendar" ||
-    type === "share-usage-wrapped";
 }
 
 function overviewWidgetSizeClass(size: OverviewWidgetSize): string {
@@ -2181,7 +2088,7 @@ function overviewWidgetOverlaySizeClass(size: OverviewWidgetSize): string {
 
 type OverviewWidgetDimensions = { height: 1 | 2 | 3 | 4; width: 1 | 2 | 3 | 4 };
 
-const overviewCacheColor = "#af52de";
+const overviewCacheColor = "#10a693";
 
 function overviewWidgetDimensions(size: OverviewWidgetSize): OverviewWidgetDimensions {
   const [widthText, heightText] = size.split(":");
@@ -2484,26 +2391,18 @@ function SystemStatusBar({
 
 function ProviderAccountsOverview({
   accountCardOrder,
-  accountCardSizes,
   accountProviders,
   accounts,
   dimensions,
-  editing = false,
-  onChangeAccountCardOrder,
-  onChangeAccountCardSize,
   onRefresh,
   providers,
   refreshing = false,
   variant = "cards"
 }: {
   accountCardOrder?: string[];
-  accountCardSizes?: Record<string, OverviewAccountCardSize>;
   accountProviders?: string[];
   accounts: ProviderAccountSnapshot[];
   dimensions: OverviewWidgetDimensions;
-  editing?: boolean;
-  onChangeAccountCardOrder?: (accountKeys: string[]) => void;
-  onChangeAccountCardSize?: (accountKey: string, size: OverviewAccountCardSize) => void;
   onRefresh?: () => void | Promise<void>;
   providers: GatewayProviderConfig[];
   refreshing?: boolean;
@@ -2519,38 +2418,6 @@ function ProviderAccountsOverview({
   const visibleAccounts = providerAccountOrderAccounts(filteredAccounts, accountCardOrder);
   const isSingleAccount = visibleAccounts.length === 1;
   const showHeading = dimensions.height >= 2 && dimensions.width >= 2;
-  const bentoLayout = !isSingleAccount && variant === "cards"
-    ? providerAccountBentoLayout(visibleAccounts, dimensions, accountCardSizes)
-    : undefined;
-  const accountGridItems = bentoLayout?.items ?? visibleAccounts.map((account) => ({ account, span: undefined }));
-  const accountCardSortSensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 6
-      }
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates
-    })
-  );
-
-  function finishAccountCardSort(event: DragEndEvent) {
-    if (!onChangeAccountCardOrder) {
-      return;
-    }
-    const activeId = String(event.active.id);
-    const overId = event.over ? String(event.over.id) : "";
-    if (!overId || activeId === overId) {
-      return;
-    }
-    const currentOrder = visibleAccounts.map(providerAccountSnapshotKey);
-    const activeIndex = currentOrder.indexOf(activeId);
-    const overIndex = currentOrder.indexOf(overId);
-    if (activeIndex < 0 || overIndex < 0 || activeIndex === overIndex) {
-      return;
-    }
-    onChangeAccountCardOrder(arrayMove(currentOrder, activeIndex, overIndex));
-  }
 
   return (
     <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
@@ -2619,134 +2486,31 @@ function ProviderAccountsOverview({
               );
             })}
           </div>
-        ) : variant === "cards" ? (
-          <DndContext sensors={accountCardSortSensors} onDragEnd={finishAccountCardSort}>
-            <SortableContext items={accountGridItems.map(({ account }) => providerAccountSnapshotKey(account))} strategy={rectSortingStrategy}>
-              <div
-                className={cn(
-                  "grid h-full min-h-0 grid-flow-dense items-stretch overflow-hidden",
-                  providerAccountBentoGridRowClass(),
-                  providerAccountGapClass(dimensions),
-                  providerAccountBentoGridClass(dimensions, visibleAccounts.length)
-                )}
-                data-provider-account-grid="true"
-              >
-                {accountGridItems.map(({ account, span }) => {
-                  const accountKey = providerAccountSnapshotKey(account);
-                  return (
-                    <SortableProviderAccountCard account={account} disabled={!editing || !onChangeAccountCardOrder} key={accountKey} span={span}>
-                      {(dragHandle) => (
-                        <ProviderAccountSummaryCard account={account} bentoSpan={span} dimensions={dimensions} dragHandle={dragHandle} editing={editing} providers={providers} refreshing={refreshing} variant={variant} onChangeCardSize={onChangeAccountCardSize} onRefresh={onRefresh} />
-                      )}
-                    </SortableProviderAccountCard>
-                  );
-                })}
-                {(bentoLayout?.hiddenCount ?? 0) > 0 ? (
-                  <ProviderAccountBentoOverflowTile count={bentoLayout?.hiddenCount ?? 0} />
-                ) : null}
-              </div>
-            </SortableContext>
-          </DndContext>
         ) : (
           <div
             className={cn(
-              "grid h-full min-h-0 auto-rows-max content-start grid-cols-1 overflow-y-auto pb-2 pr-2 [scrollbar-gutter:stable]",
+              "grid h-full min-h-0 auto-rows-max content-start grid-cols-1 overflow-y-auto pb-2 pr-1",
               providerAccountGapClass(dimensions),
               providerAccountGridClass(dimensions, visibleAccounts.length)
             )}
             data-provider-account-grid="true"
           >
-            {accountGridItems.map(({ account, span }) => {
-              return <ProviderAccountSummaryCard account={account} bentoSpan={span} dimensions={dimensions} editing={editing} key={providerAccountSnapshotKey(account)} providers={providers} refreshing={refreshing} variant={variant} onChangeCardSize={onChangeAccountCardSize} onRefresh={onRefresh} />;
-            })}
+            {visibleAccounts.map((account) => (
+              <ProviderAccountSummaryCard
+                account={account}
+                dimensions={dimensions}
+                key={providerAccountSnapshotKey(account)}
+                providers={providers}
+                refreshing={refreshing}
+                variant={variant}
+                onRefresh={onRefresh}
+              />
+            ))}
           </div>
         )}
       </CardContent>
     </Card>
   );
-}
-
-function SortableProviderAccountCard({
-  account,
-  children,
-  disabled,
-  span
-}: {
-  account: ProviderAccountSnapshot;
-  children: (dragHandle: ReactNode) => ReactNode;
-  disabled: boolean;
-  span?: ProviderAccountBentoSpan;
-}) {
-  const t = useAppText();
-  const accountKey = providerAccountSnapshotKey(account);
-  const {
-    attributes,
-    isDragging,
-    listeners,
-    setActivatorNodeRef,
-    setNodeRef,
-    transform,
-    transition
-  } = useSortable({
-    disabled,
-    id: accountKey
-  });
-  const { onKeyDown, onPointerDown, ...dragListeners } = listeners ?? {};
-  const dragHandle = disabled ? null : (
-    <button
-      {...attributes}
-      {...dragListeners}
-      aria-label={t("Move account card")}
-      className="shrink-0 cursor-grab rounded-md p-1 text-muted-foreground/75 opacity-0 transition-[background-color,color,opacity] hover:bg-muted hover:text-foreground active:cursor-grabbing focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 group-hover/account-card:opacity-100"
-      data-account-card-drag-handle="true"
-      data-overview-widget-drag-lock="true"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        onKeyDown?.(event);
-      }}
-      onPointerDown={(event) => {
-        event.stopPropagation();
-        onPointerDown?.(event);
-      }}
-      ref={setActivatorNodeRef}
-      title={t("Move account card")}
-      type="button"
-    >
-      <GripHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
-    </button>
-  );
-
-  return (
-    <div
-      className={cn(
-        "min-h-0 min-w-0",
-        span ? providerAccountBentoSpanClass(span) : undefined,
-        !disabled && "cursor-grab active:cursor-grabbing",
-        isDragging && "relative z-30 opacity-70"
-      )}
-      data-provider-account-sortable-id={accountKey}
-      data-overview-widget-drag-lock="true"
-      onPointerDown={(event) => {
-        event.stopPropagation();
-        if (providerAccountCardSortShouldIgnoreTarget(event.target)) {
-          return;
-        }
-        onPointerDown?.(event);
-      }}
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition
-      }}
-    >
-      {children(dragHandle)}
-    </div>
-  );
-}
-
-function providerAccountCardSortShouldIgnoreTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("button,a,input,select,textarea,[contenteditable='true'],[data-account-card-resize-handle]"));
 }
 
 function ProviderAccountSinglePanel({
@@ -2805,22 +2569,14 @@ function ProviderAccountSinglePanel({
 
 function ProviderAccountSummaryCard({
   account,
-  bentoSpan,
   dimensions,
-  dragHandle,
-  editing = false,
-  onChangeCardSize,
   onRefresh,
   providers,
   refreshing = false,
   variant
 }: {
   account: ProviderAccountSnapshot;
-  bentoSpan?: ProviderAccountBentoSpan;
   dimensions: OverviewWidgetDimensions;
-  dragHandle?: ReactNode;
-  editing?: boolean;
-  onChangeCardSize?: (accountKey: string, size: OverviewAccountCardSize) => void;
   onRefresh?: () => void | Promise<void>;
   providers: GatewayProviderConfig[];
   refreshing?: boolean;
@@ -2831,68 +2587,22 @@ function ProviderAccountSummaryCard({
   const balanceMeter = primaryProviderAccountBalanceMeter(account);
   const showQuotaVisual = providerAccountUsesQuotaVisual(variant) && quotaMeters.length > 0;
   const primaryMeter = primaryProviderAccountDisplayMeter(account);
-  const cardBentoSpan = bentoSpan ?? providerAccountBentoSpan(account, dimensions);
-  const compactBento = cardBentoSpan.height === 1;
-  const baseBentoSecondaryLimit = providerAccountBentoSecondaryLimit(dimensions, cardBentoSpan);
-  const bentoSecondaryLimit = compactBento
-    ? baseBentoSecondaryLimit
-    : Math.max(baseBentoSecondaryLimit, providerAccountMeterLimitAvoidingOrphanExtra(account, 1 + baseBentoSecondaryLimit) - 1);
-  const meterLimit = variant === "cards" && !compactBento
-    ? Math.max(providerAccountMeterLimit(dimensions, false, variant), 1 + bentoSecondaryLimit)
-    : providerAccountMeterLimit(dimensions, false, variant);
+  const meterLimit = providerAccountMeterLimitAvoidingOrphanExtra(
+    account,
+    providerAccountMeterLimit(dimensions, false, variant)
+  );
   const meters = providerAccountMetersForDisplayOrdered(account, meterLimit);
   const secondaryMeters = primaryMeter
-    ? meters.filter((meter) => meter !== primaryMeter).slice(0, bentoSecondaryLimit)
+    ? meters.filter((meter) => meter !== primaryMeter)
     : [];
   const primaryProgress = primaryMeter && isProviderAccountQuotaMeter(primaryMeter) ? providerAccountMeterProgress(primaryMeter) : undefined;
-  const resizeHandle = editing && onChangeCardSize
-    ? <ProviderAccountCardResizeHandle account={account} currentSize={providerAccountBentoSizeFromSpan(cardBentoSpan)} maxHeight={providerAccountBentoRowCount(dimensions) >= 2 ? 2 : 1} maxWidth={providerAccountBentoColumnCount(dimensions, 2) >= 2 ? 2 : 1} onResize={onChangeCardSize} />
-    : null;
 
   if (variant === "cards") {
-    if (compactBento) {
-      return (
-        <div className={cn("overview-account-bento-tile overview-nested-surface group/account-card relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden border p-2.5", providerAccountBentoSpanClass(cardBentoSpan))} data-account-status={account.status} data-provider-account-card-layout="compact">
-          <div className="flex min-w-0 shrink-0 items-start justify-between gap-2.5">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5" data-provider-account-compact-brand="true">
-              <ProviderAccountLogo account={account} className="h-8 w-8 rounded-md shadow-sm" providers={providers} />
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-semibold leading-tight">{providerAccountSnapshotLabel(account)}</div>
-              </div>
-            </div>
-            {dragHandle || providerAccountShowRefresh(dimensions) ? (
-              <div className="flex shrink-0 items-center gap-1" data-provider-account-compact-actions="true">
-                {dragHandle}
-                {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} className="h-7 w-7" iconClassName="h-4 w-4" refreshing={refreshing} onRefresh={onRefresh} /> : null}
-              </div>
-            ) : null}
-          </div>
-          <div className="mt-auto min-h-0 min-w-0 pt-2">
-            {primaryMeter ? (
-              <div className="min-w-0 text-right" data-provider-account-compact-meter="true">
-                <div className="truncate text-[10px] font-semibold leading-none text-muted-foreground">
-                  {formatProviderAccountMeterTitle(primaryMeter, t)}
-                </div>
-                <div className="mt-1 truncate text-[19px] font-semibold leading-none tracking-tight">{formatProviderAccountMeterValue(primaryMeter, t)}</div>
-              </div>
-            ) : (
-              <div className="line-clamp-2 min-w-0 text-[11px] font-medium leading-snug text-muted-foreground" data-provider-account-compact-message="true">
-                {account.message || account.errors?.[0]?.message || t("Unavailable")}
-              </div>
-            )}
-          </div>
-          {primaryProgress !== undefined && providerAccountShowProgress(dimensions) ? (
-            <div className="overview-account-bento-track mt-1.5 h-1.5 shrink-0 overflow-hidden rounded-full">
-              <div className="overview-account-bento-fill h-full rounded-full" style={{ width: `${primaryProgress}%` }} />
-            </div>
-          ) : null}
-          {resizeHandle}
-        </div>
-      );
-    }
-
     return (
-      <div className={cn("overview-account-bento-tile overview-nested-surface group/account-card relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden border", providerAccountBentoSpanClass(cardBentoSpan), providerAccountCardPaddingClass(dimensions))} data-account-status={account.status} data-provider-account-card-layout="expanded">
+      <div
+        className={cn("overview-account-bento-tile overview-nested-surface relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden border", providerAccountCardPaddingClass(dimensions))}
+        data-account-status={account.status}
+      >
         <div className="flex min-w-0 shrink-0 items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
             <ProviderAccountLogo account={account} className="h-8 w-8 rounded-md" providers={providers} />
@@ -2901,10 +2611,9 @@ function ProviderAccountSummaryCard({
               {providerAccountShowRefreshTime(dimensions) ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
             </div>
           </div>
-          {dragHandle || providerAccountShowRefresh(dimensions) ? (
+          {providerAccountShowRefresh(dimensions) ? (
             <div className="flex shrink-0 items-center gap-1">
-              {dragHandle}
-              {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} /> : null}
+              <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} />
             </div>
           ) : null}
         </div>
@@ -2929,7 +2638,7 @@ function ProviderAccountSummaryCard({
             </div>
 
             {secondaryMeters.length > 0 ? (
-              <div className="mt-auto min-h-0 space-y-1.5 border-t border-border/45 pt-2">
+              <div className="mt-3 min-h-0 space-y-1.5 border-t border-border/45 pt-2">
                 {secondaryMeters.map((meter) => (
                   <ProviderAccountMeterLine account={account} compact dimensions={dimensions} key={meter.id} meter={meter} onRefresh={onRefresh} />
                 ))}
@@ -2941,7 +2650,6 @@ function ProviderAccountSummaryCard({
             <span className="min-w-0 truncate">{account.message || account.errors?.[0]?.message || t("Unavailable")}</span>
           </div>
         )}
-        {resizeHandle}
       </div>
     );
   }
@@ -2975,249 +2683,6 @@ function ProviderAccountSummaryCard({
       ) : (
         <div className="mt-2 truncate text-[12px] text-muted-foreground">{account.message || account.errors?.[0]?.message || t("Unavailable")}</div>
       )}
-    </div>
-  );
-}
-
-function ProviderAccountCardResizeHandle({
-  account,
-  currentSize,
-  maxHeight,
-  maxWidth,
-  onResize
-}: {
-  account: ProviderAccountSnapshot;
-  currentSize: OverviewAccountCardSize;
-  maxHeight: 1 | 2;
-  maxWidth: 1 | 2;
-  onResize: (accountKey: string, size: OverviewAccountCardSize) => void;
-}) {
-  const t = useAppText();
-  const size = overviewAccountCardSizeDimensions(currentSize);
-
-  function startResize(handle: OverviewAccountCardResizeHandle, event: ReactPointerEvent<HTMLButtonElement>) {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const accountKey = providerAccountSnapshotKey(account);
-    const startSize = size;
-    const startY = event.clientY;
-    const startX = event.clientX;
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    let activeSize = currentSize;
-    document.body.style.cursor = providerAccountCardResizeCursor(handle);
-    document.body.style.userSelect = "none";
-
-    const update = (pointerEvent: PointerEvent) => {
-      const nextWidth = providerAccountNextResizeDimension(
-        startSize.width,
-        maxWidth,
-        providerAccountCardResizeWidthDelta(handle, pointerEvent.clientX - startX)
-      );
-      const nextHeight = providerAccountNextResizeDimension(
-        startSize.height,
-        maxHeight,
-        providerAccountCardResizeHeightDelta(handle, pointerEvent.clientY - startY)
-      );
-      const nextSize = overviewAccountCardSize(nextWidth, nextHeight);
-      if (nextSize === activeSize) {
-        return;
-      }
-      activeSize = nextSize;
-      onResize(accountKey, nextSize);
-    };
-    const stop = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("pointermove", update);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-
-    window.addEventListener("pointermove", update);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  }
-
-  return (
-    <>
-      {overviewAccountCardResizeHandles.map((handle) => (
-        <button
-          aria-label={t("Resize account card")}
-          className={providerAccountCardResizeHandleClass(handle)}
-          data-account-card-resize-handle={handle}
-          key={handle}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-          onPointerDown={(event) => startResize(handle, event)}
-          title={t("Resize account card")}
-          type="button"
-        >
-          {providerAccountCardResizeHandleIcon(handle)}
-        </button>
-      ))}
-    </>
-  );
-}
-
-type OverviewAccountCardResizeHandle = "bottom" | "bottom-left" | "bottom-right" | "left" | "right" | "top" | "top-left" | "top-right";
-
-const overviewAccountCardResizeHandles: OverviewAccountCardResizeHandle[] = [
-  "top",
-  "right",
-  "bottom",
-  "left",
-  "top-left",
-  "top-right",
-  "bottom-right",
-  "bottom-left"
-];
-
-function overviewAccountCardSizeDimensions(size: OverviewAccountCardSize): ProviderAccountBentoSpan {
-  const [widthText, heightText] = size.split(":");
-  return {
-    height: heightText === "2" ? 2 : 1,
-    width: widthText === "2" ? 2 : 1
-  };
-}
-
-function overviewAccountCardSize(width: 1 | 2, height: 1 | 2): OverviewAccountCardSize {
-  return `${width}:${height}` as OverviewAccountCardSize;
-}
-
-function providerAccountNextResizeDimension(start: 1 | 2, max: 1 | 2, delta: number): 1 | 2 {
-  if (max === 1) {
-    return 1;
-  }
-  if (delta >= 18) {
-    return 2;
-  }
-  if (delta <= -18) {
-    return 1;
-  }
-  return start;
-}
-
-function providerAccountCardResizeWidthDelta(handle: OverviewAccountCardResizeHandle, deltaX: number): number {
-  if (handle.includes("right")) {
-    return deltaX;
-  }
-  if (handle.includes("left")) {
-    return -deltaX;
-  }
-  return 0;
-}
-
-function providerAccountCardResizeHeightDelta(handle: OverviewAccountCardResizeHandle, deltaY: number): number {
-  if (handle.includes("bottom")) {
-    return deltaY;
-  }
-  if (handle.includes("top")) {
-    return -deltaY;
-  }
-  return 0;
-}
-
-function providerAccountCardResizeCursor(handle: OverviewAccountCardResizeHandle): string {
-  if (handle === "left" || handle === "right") {
-    return "ew-resize";
-  }
-  if (handle === "top" || handle === "bottom") {
-    return "ns-resize";
-  }
-  if (handle === "top-left" || handle === "bottom-right") {
-    return "nwse-resize";
-  }
-  return "nesw-resize";
-}
-
-function providerAccountCardResizeHandleClass(handle: OverviewAccountCardResizeHandle): string {
-  const base = "group/account-resize absolute z-20 touch-none border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/20";
-  if (handle === "top") {
-    return cn(base, "left-10 right-10 top-0 h-4 cursor-ns-resize");
-  }
-  if (handle === "bottom") {
-    return cn(base, "bottom-0 left-10 right-10 h-4 cursor-ns-resize");
-  }
-  if (handle === "left") {
-    return cn(base, "bottom-10 left-0 top-10 w-4 cursor-ew-resize");
-  }
-  if (handle === "right") {
-    return cn(base, "bottom-10 right-0 top-10 w-4 cursor-ew-resize");
-  }
-  const cornerClass = "h-8 w-8";
-  if (handle === "top-left") {
-    return cn(base, cornerClass, "left-0 top-0 cursor-nwse-resize");
-  }
-  if (handle === "top-right") {
-    return cn(base, cornerClass, "right-0 top-0 cursor-nesw-resize");
-  }
-  if (handle === "bottom-left") {
-    return cn(base, cornerClass, "bottom-0 left-0 cursor-nesw-resize");
-  }
-  return cn(base, cornerClass, "bottom-0 right-0 cursor-nwse-resize");
-}
-
-function providerAccountCardResizeHandleIcon(handle: OverviewAccountCardResizeHandle): ReactNode {
-  const markerClass = "pointer-events-none absolute rounded-full bg-muted-foreground/35 opacity-0 transition-[background-color,opacity] group-hover/account-card:opacity-100 group-hover/account-resize:bg-primary/55 group-focus-visible/account-resize:opacity-100 group-focus-visible/account-resize:bg-primary/55";
-  if (handle === "top" || handle === "bottom" || handle === "left" || handle === "right") {
-    return (
-      <span
-        aria-hidden="true"
-        className={cn(
-          markerClass,
-          (handle === "top" || handle === "bottom")
-            ? "left-1/2 h-0.5 w-12 -translate-x-1/2"
-            : "top-1/2 h-12 w-0.5 -translate-y-1/2",
-          handle === "top" && "top-1.5",
-          handle === "bottom" && "bottom-1.5",
-          handle === "left" && "left-1.5",
-          handle === "right" && "right-1.5"
-        )}
-      />
-    );
-  }
-  const cornerLineClass = "absolute rounded-full bg-muted-foreground/35 transition-colors group-hover/account-resize:bg-primary/55 group-focus-visible/account-resize:bg-primary/55";
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute h-3.5 w-3.5 opacity-0 transition-opacity group-hover/account-card:opacity-100 group-focus-visible/account-resize:opacity-100",
-        handle === "top-left" && "left-2 top-2",
-        handle === "top-right" && "right-2 top-2",
-        handle === "bottom-left" && "bottom-2 left-2",
-        handle === "bottom-right" && "bottom-2 right-2"
-      )}
-    >
-      <span
-        className={cn(
-          cornerLineClass,
-          "h-0.5 w-3.5",
-          handle.includes("top") ? "top-0" : "bottom-0",
-          handle.includes("left") ? "left-0" : "right-0"
-        )}
-      />
-      <span
-        className={cn(
-          cornerLineClass,
-          "h-3.5 w-0.5",
-          handle.includes("top") ? "top-0" : "bottom-0",
-          handle.includes("left") ? "left-0" : "right-0"
-        )}
-      />
-    </span>
-  );
-}
-
-function ProviderAccountBentoOverflowTile({ count }: { count: number }) {
-  const t = useAppText();
-  return (
-    <div className="overview-account-bento-more overview-account-bento-tile overview-nested-surface row-span-1 flex min-h-0 min-w-0 flex-col justify-center overflow-hidden border p-3 text-center" data-account-status="unknown">
-      <div className="truncate text-[22px] font-semibold tracking-tight">+{count}</div>
-      <div className="truncate text-[11px] font-medium text-muted-foreground">{t("More")}</div>
     </div>
   );
 }
@@ -3607,7 +3072,7 @@ function CodexResetCreditDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && status !== "resetting") onClose(); }}>
-      <DialogContent className="max-w-[620px] overflow-hidden border-border/70 bg-background p-0 text-foreground shadow-[0_28px_90px_rgba(15,23,42,0.24)]">
+      <DialogContent className="max-w-[620px] overflow-hidden p-0">
         <DialogBody
           className="relative overflow-hidden p-0"
           onKeyDown={(event) => {
@@ -4171,203 +3636,6 @@ function providerAccountCardPaddingClass(dimensions: OverviewWidgetDimensions): 
   return dimensions.height <= 1 || dimensions.width <= 1 ? "p-2" : "p-3";
 }
 
-function providerAccountBentoGridRowClass(): string {
-  return "auto-rows-fr";
-}
-
-function providerAccountBentoSecondaryLimit(dimensions: OverviewWidgetDimensions, span?: ProviderAccountBentoSpan): number {
-  if (span?.height === 1 || dimensions.height <= 1) return 0;
-  if (span?.height === 2) return dimensions.height >= 3 || dimensions.width >= 2 ? 2 : 1;
-  if (dimensions.width <= 1) return 1;
-  if (dimensions.height === 2) return 1;
-  return 2;
-}
-
-type ProviderAccountBentoSpan = {
-  height: 1 | 2;
-  width: 1 | 2;
-};
-
-function providerAccountBentoLayout(accounts: ProviderAccountSnapshot[], dimensions: OverviewWidgetDimensions, cardSizes: Record<string, OverviewAccountCardSize> | undefined): {
-  hiddenCount: number;
-  items: Array<{ account: ProviderAccountSnapshot; span: ProviderAccountBentoSpan }>;
-} {
-  const columns = providerAccountBentoColumnCount(dimensions, accounts.length);
-  const maxRows = providerAccountBentoRowCount(dimensions);
-  const maxUnits = providerAccountBentoMaxUnits(dimensions, accounts.length);
-  const items = accounts.map((account) => ({
-    account,
-    manual: providerAccountConfiguredCardSize(account, cardSizes) !== undefined,
-    span: providerAccountBentoSpan(account, dimensions, cardSizes)
-  }));
-  let usedUnits = providerAccountBentoUsedUnits(items);
-
-  for (let index = items.length - 1; index >= 0 && usedUnits > maxUnits; index -= 1) {
-    if (items[index].span.height === 2 && !items[index].manual) {
-      usedUnits -= items[index].span.width;
-      items[index] = { ...items[index], span: { ...items[index].span, height: 1 } };
-    }
-  }
-
-  let visibleItems = items;
-  if (usedUnits > maxUnits) {
-    const visibleBudget = Math.max(0, maxUnits - 1);
-    visibleItems = [];
-    let visibleUnits = 0;
-
-    for (const item of items) {
-      const itemUnits = providerAccountBentoSpanUnits(item.span);
-      if (visibleUnits + itemUnits > visibleBudget) {
-        break;
-      }
-      visibleItems.push(item);
-      visibleUnits += itemUnits;
-    }
-  }
-
-  // 格子预算挡不住「行数超限」：双行卡片会把 dense 排布撑出额外行，
-  // auto-rows-fr 会把组件高度均分给实际用到的每一行，行数超过组件高度档位时
-  // 行高会被压到卡片最小内容高度以下，单行卡片内容被裁切。
-  // 这里按真实 dense 排布模拟行数，超限时先降级双行卡片（跳过手动尺寸），再从尾部隐藏。
-  for (let guard = 0; guard <= items.length * 2 + 1; guard += 1) {
-    const rowsUsed = providerAccountBentoPackedRowCount(visibleItems, columns, visibleItems.length < items.length);
-    if (rowsUsed <= maxRows || visibleItems.length === 0) {
-      break;
-    }
-    let demotableIndex = -1;
-    for (let index = visibleItems.length - 1; index >= 0; index -= 1) {
-      if (visibleItems[index].span.height === 2 && !visibleItems[index].manual) {
-        demotableIndex = index;
-        break;
-      }
-    }
-    if (demotableIndex >= 0) {
-      visibleItems = visibleItems.map((item, index) => index === demotableIndex
-        ? { ...item, span: { ...item.span, height: 1 as const } }
-        : item);
-      continue;
-    }
-    if (visibleItems.length <= 1) {
-      break;
-    }
-    visibleItems = visibleItems.slice(0, -1);
-  }
-
-  return {
-    hiddenCount: accounts.length - visibleItems.length,
-    items: visibleItems
-  };
-}
-
-function providerAccountBentoPackedRowCount(items: Array<{ span: ProviderAccountBentoSpan }>, columns: number, includeOverflowTile: boolean): number {
-  const occupied = new Set<string>();
-  let rowCount = 0;
-  const place = (itemWidth: number, itemHeight: number) => {
-    const width = Math.max(1, Math.min(itemWidth, columns));
-    const height = Math.max(1, itemHeight);
-    for (let row = 0; ; row += 1) {
-      for (let column = 0; column + width <= columns; column += 1) {
-        let fits = true;
-        for (let offsetY = 0; offsetY < height && fits; offsetY += 1) {
-          for (let offsetX = 0; offsetX < width; offsetX += 1) {
-            if (occupied.has(`${row + offsetY}:${column + offsetX}`)) {
-              fits = false;
-              break;
-            }
-          }
-        }
-        if (fits) {
-          for (let offsetY = 0; offsetY < height; offsetY += 1) {
-            for (let offsetX = 0; offsetX < width; offsetX += 1) {
-              occupied.add(`${row + offsetY}:${column + offsetX}`);
-            }
-          }
-          rowCount = Math.max(rowCount, row + height);
-          return;
-        }
-      }
-    }
-  };
-  for (const item of items) {
-    place(item.span.width, item.span.height);
-  }
-  if (includeOverflowTile) {
-    place(1, 1);
-  }
-  return rowCount;
-}
-
-function providerAccountBentoUsedUnits(items: Array<{ span: ProviderAccountBentoSpan }>): number {
-  return items.reduce((total, item) => total + providerAccountBentoSpanUnits(item.span), 0);
-}
-
-function providerAccountBentoSpanUnits(span: ProviderAccountBentoSpan): number {
-  return span.width * span.height;
-}
-
-function providerAccountBentoMaxUnits(dimensions: OverviewWidgetDimensions, itemCount: number): number {
-  return Math.max(1, providerAccountBentoColumnCount(dimensions, itemCount) * providerAccountBentoRowCount(dimensions));
-}
-
-function providerAccountBentoColumnCount(dimensions: OverviewWidgetDimensions, itemCount: number): 1 | 2 | 3 {
-  if (dimensions.width >= 3) return itemCount <= 2 ? 2 : 3;
-  if (dimensions.width >= 2) return 2;
-  return 1;
-}
-
-function providerAccountBentoRowCount(dimensions: OverviewWidgetDimensions): number {
-  // Bento 行高由 auto-rows-fr 在组件内容高度内均分，单行卡片的最小内容高度约 100px，
-  // 组件每个高度档位（overview 网格一行约 148px）只够容纳等量的 bento 行；
-  // 行数一旦超过组件高度档位，行高会被均分压缩到卡片最小高度以下，内容被裁切。
-  return dimensions.height;
-}
-
-function providerAccountBentoGridClass(dimensions: OverviewWidgetDimensions, itemCount: number): string {
-  const columns = providerAccountBentoColumnCount(dimensions, itemCount);
-  if (columns === 3) return "grid-cols-3";
-  if (columns === 2) return "grid-cols-2";
-  return "grid-cols-1";
-}
-
-function providerAccountBentoSpan(account: ProviderAccountSnapshot, dimensions: OverviewWidgetDimensions, cardSizes?: Record<string, OverviewAccountCardSize>): ProviderAccountBentoSpan {
-  const configuredSize = providerAccountConfiguredCardSize(account, cardSizes);
-  if (configuredSize) {
-    return providerAccountBentoSpanFromSize(configuredSize, dimensions);
-  }
-  if (dimensions.height <= 1) return { height: 1, width: 1 };
-  if (dimensions.width <= 1) return { height: 1, width: 1 };
-  if (providerAccountQuotaMeters(account).length > 0) return { height: 2, width: 1 };
-  if (dimensions.height >= 3 && account.meters.length > 2) return { height: 2, width: 1 };
-  return { height: 1, width: 1 };
-}
-
-function providerAccountConfiguredCardSize(account: ProviderAccountSnapshot, cardSizes?: Record<string, OverviewAccountCardSize>): OverviewAccountCardSize | undefined {
-  return cardSizes?.[providerAccountSnapshotKey(account)] ?? cardSizes?.[account.provider];
-}
-
-function providerAccountBentoSpanFromSize(size: OverviewAccountCardSize, dimensions: OverviewWidgetDimensions): ProviderAccountBentoSpan {
-  const [widthText, heightText] = size.split(":");
-  return {
-    height: providerAccountClampBentoSpanDimension(heightText === "2" ? 2 : 1, providerAccountBentoRowCount(dimensions) >= 2 ? 2 : 1),
-    width: providerAccountClampBentoSpanDimension(widthText === "2" ? 2 : 1, providerAccountBentoColumnCount(dimensions, 2) >= 2 ? 2 : 1)
-  };
-}
-
-function providerAccountBentoSizeFromSpan(span: ProviderAccountBentoSpan): OverviewAccountCardSize {
-  return `${span.width}:${span.height}` as OverviewAccountCardSize;
-}
-
-function providerAccountClampBentoSpanDimension(value: 1 | 2, max: 1 | 2): 1 | 2 {
-  return max === 1 ? 1 : value;
-}
-
-function providerAccountBentoSpanClass(span: ProviderAccountBentoSpan): string {
-  return cn(
-    span.width === 2 ? "col-span-2" : "col-span-1",
-    span.height === 2 ? "row-span-2" : "row-span-1"
-  );
-}
-
 function providerAccountGapClass(dimensions: OverviewWidgetDimensions): string {
   return dimensions.height <= 1 || dimensions.width <= 1 ? "gap-2" : "gap-3";
 }
@@ -4400,10 +3668,14 @@ function providerAccountShowProgress(dimensions: OverviewWidgetDimensions): bool
 
 export function AgentAnalysisView({
   agentFilter,
+  enabled = true,
   error,
   loading,
+  onEnable,
+  onEnableRequestLogs,
   range,
   refreshAnalysis,
+  requestLogsEnabled = true,
   selectedSession,
   setAgentFilter,
   setRange,
@@ -4411,10 +3683,14 @@ export function AgentAnalysisView({
   snapshot
 }: {
   agentFilter: AgentFilterValue;
+  enabled?: boolean;
   error: string;
   loading: boolean;
+  onEnable?: () => void;
+  onEnableRequestLogs?: () => void;
   range: UsageStatsRange;
   refreshAnalysis: () => void;
+  requestLogsEnabled?: boolean;
   selectedSession?: AgentAnalysisSessionSelection;
   setAgentFilter: (value: AgentFilterValue) => void;
   setRange: (range: UsageStatsRange) => void;
@@ -4423,13 +3699,20 @@ export function AgentAnalysisView({
 }) {
   const t = useAppText();
 
+  if (!enabled) {
+    return (
+      <MonitorDisabledView
+        actionLabel="Enable agent observability"
+        description="Agent observability records agent sessions, call chains, and tool trajectories."
+        icon={<Activity className="h-8 w-8" />}
+        onEnable={onEnable}
+        title="Agent observability is off"
+      />
+    );
+  }
+
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col gap-4 pr-1"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-4 pr-1">
       <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2">
         <div className="min-w-0">
           <div className="text-[13px] font-semibold">{t("Sessions")}</div>
@@ -4440,27 +3723,12 @@ export function AgentAnalysisView({
         <div className="min-w-0 flex-1" />
         <Select
           aria-label={t("Filter agent")}
-          className="h-8 w-[160px] bg-[length:14px] px-2 pr-7 text-[12px]"
+          className="h-8 w-[160px] text-[12px]"
           onValueChange={(value) => setAgentFilter(normalizeAgentFilterValue(value))}
           options={translateOptions(agentFilterOptions, t)}
           value={agentFilter}
         />
-        <div className="flex rounded-md border border-border bg-background p-0.5">
-          {agentAnalysisRangeOptions.map((option) => (
-            <Button
-              className={cn(
-                "h-7 rounded px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground",
-                range === option.value && "bg-card text-foreground shadow-sm"
-              )}
-              key={option.value}
-              onClick={() => setRange(option.value)}
-              type="button"
-              unstyled
-            >
-              {t(option.label)}
-            </Button>
-          ))}
-        </div>
+        <AgentAnalysisRangeSelector range={range} setRange={setRange} />
         <Button aria-label={t("Refresh observability")} className="h-8 gap-1.5 px-2.5 text-[12px]" onClick={refreshAnalysis} title={t("Refresh observability")} type="button" variant="outline">
           <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
           {t("Refresh")}
@@ -4485,6 +3753,8 @@ export function AgentAnalysisView({
           clearSession={() => setSelectedSession(undefined)}
           detail={snapshot.selectedSession}
           loading={loading}
+          onEnableRequestLogs={onEnableRequestLogs}
+          requestLogsEnabled={requestLogsEnabled}
           selectedSession={selectedSession}
         />
       ) : null}
@@ -4496,7 +3766,61 @@ export function AgentAnalysisView({
           sessions={snapshot.sessions}
         />
       </section>
-    </motion.div>
+    </div>
+  );
+}
+
+function AgentAnalysisRangeSelector({
+  range,
+  setRange
+}: {
+  range: UsageStatsRange;
+  setRange: (range: UsageStatsRange) => void;
+}) {
+  const t = useAppText();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const { animate, indicatorStyle, ready } = useSlidingIndicator(
+    groupRef,
+    '[data-active="true"]',
+    range
+  );
+
+  return (
+    <div
+      className="overview-segmented flex"
+      data-sliding-ready={ready ? "true" : undefined}
+      ref={groupRef}
+      role="group"
+    >
+      {ready && indicatorStyle ? (
+        <span
+          aria-hidden="true"
+          className="ui-sliding-pill overview-segmented-pill"
+          data-animate={animate ? "true" : undefined}
+          style={indicatorStyle}
+        />
+      ) : null}
+      {agentAnalysisRangeOptions.map((option) => (
+        <Button
+          className={cn(
+            "overview-segmented-item h-7 cursor-pointer px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground",
+            range === option.value && "text-foreground"
+          )}
+          data-active={range === option.value}
+          key={option.value}
+          onPointerDown={(event) => {
+            if (event.button === 0) {
+              setRange(option.value);
+            }
+          }}
+          onClick={() => setRange(option.value)}
+          type="button"
+          unstyled
+        >
+          {t(option.label)}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -4504,11 +3828,15 @@ function AgentSessionDetailCard({
   clearSession,
   detail,
   loading,
+  onEnableRequestLogs,
+  requestLogsEnabled = true,
   selectedSession
 }: {
   clearSession: () => void;
   detail?: AgentAnalysisSnapshot["selectedSession"];
   loading: boolean;
+  onEnableRequestLogs?: () => void;
+  requestLogsEnabled?: boolean;
   selectedSession?: AgentAnalysisSessionSelection;
 }) {
   const t = useAppText();
@@ -4523,7 +3851,7 @@ function AgentSessionDetailCard({
   return (
     <Dialog className="items-start" onOpenChange={(open) => !open && clearSession()} open>
       <DialogContent className="h-[calc(100dvh-1.5rem)] max-w-[1200px] origin-top sm:h-[min(900px,calc(100dvh-3rem))]">
-        <DialogHeader>
+        <DialogHeader divider>
           <div className="min-w-0">
             <DialogTitle>{t("Trace Detail")}</DialogTitle>
             <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={session?.id ?? selectedSession?.id}>
@@ -4543,7 +3871,13 @@ function AgentSessionDetailCard({
 
             {detailTab === "trace" ? <AgentTracePanel trace={detail.trace} /> : null}
             {detailTab === "trajectory" ? <AgentSessionTrajectoryPanel detail={detail} /> : null}
-            {detailTab === "requests" ? <AgentSessionRequestsPanel detail={detail} /> : null}
+            {detailTab === "requests" ? (
+              <AgentSessionRequestsPanel
+                detail={detail}
+                onEnableRequestLogs={onEnableRequestLogs}
+                requestLogsEnabled={requestLogsEnabled}
+              />
+            ) : null}
           </div>
         )}
         </DialogBody>
@@ -4589,7 +3923,15 @@ function AgentSessionDetailTabs({
   );
 }
 
-function AgentSessionRequestsPanel({ detail }: { detail: AgentSessionDetail }) {
+function AgentSessionRequestsPanel({
+  detail,
+  onEnableRequestLogs,
+  requestLogsEnabled = true
+}: {
+  detail: AgentSessionDetail;
+  onEnableRequestLogs?: () => void;
+  requestLogsEnabled?: boolean;
+}) {
   const t = useAppText();
   const requests = useMemo(() => [...detail.requests].sort(compareSessionRequestsByTime), [detail.requests]);
   const [selectedRequestLogId, setSelectedRequestLogId] = useState<number>();
@@ -4647,7 +3989,9 @@ function AgentSessionRequestsPanel({ detail }: { detail: AgentSessionDetail }) {
       {typeof selectedRequestLogId === "number" ? (
         <AgentSessionRequestLogDialog
           onClose={() => setSelectedRequestLogId(undefined)}
+          onEnableRequestLogs={onEnableRequestLogs}
           requestLogId={selectedRequestLogId}
+          requestLogsEnabled={requestLogsEnabled}
         />
       ) : null}
     </div>
@@ -4656,10 +4000,14 @@ function AgentSessionRequestsPanel({ detail }: { detail: AgentSessionDetail }) {
 
 function AgentSessionRequestLogDialog({
   onClose,
-  requestLogId
+  onEnableRequestLogs,
+  requestLogId,
+  requestLogsEnabled = true
 }: {
   onClose: () => void;
+  onEnableRequestLogs?: () => void;
   requestLogId: number;
+  requestLogsEnabled?: boolean;
 }) {
   const t = useAppText();
   const [entry, setEntry] = useState<RequestLogEntry>();
@@ -4710,7 +4058,7 @@ function AgentSessionRequestLogDialog({
   return (
     <Dialog className="items-start" onOpenChange={(open) => !open && onClose()} open>
       <DialogContent className="h-[calc(100dvh-1.5rem)] max-w-[1180px] origin-top sm:h-[min(820px,calc(100dvh-3rem))]">
-        <DialogHeader>
+        <DialogHeader divider>
           <div className="min-w-0">
             <DialogTitle>{t("Request Log")}</DialogTitle>
             <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={String(requestLogId)}>
@@ -4731,8 +4079,20 @@ function AgentSessionRequestLogDialog({
                   <LoaderCircle className="h-4 w-4 animate-spin" />
                   <span>{t("Loading full payload...")}</span>
                 </div>
+              ) : !requestLogsEnabled ? (
+                <div className="max-w-[420px] space-y-3 rounded-md border border-border bg-muted/20 px-4 py-4">
+                  <div className="font-semibold text-foreground">{t("Request logs are off")}</div>
+                  <div className="text-[12px] leading-5 text-muted-foreground">
+                    {t("Enable request logs to capture and inspect full request payloads for future sessions.")}
+                  </div>
+                  {onEnableRequestLogs ? (
+                    <Button onClick={onEnableRequestLogs} size="sm" type="button">
+                      {t("Enable request logs")}
+                    </Button>
+                  ) : null}
+                </div>
               ) : (
-                <div className={cn("rounded-md border px-4 py-3 font-semibold", error && "border-rose-200 bg-rose-50 text-rose-700")}>
+                <div className={cn("rounded-md border px-4 py-3 font-semibold", error && "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300")}>
                   {error || t("Request log not found.")}
                 </div>
               )}
@@ -4858,7 +4218,7 @@ function agentListRowClassName({
     "bg-card/40 transition-colors hover:bg-muted/30",
     danger && "bg-rose-500/5 hover:bg-rose-500/10",
     warning && "bg-amber-500/5 hover:bg-amber-500/10",
-    selected && "bg-teal-500/10 shadow-[inset_2px_0_0_rgba(20,184,166,0.7)] hover:bg-teal-500/15"
+    selected && "bg-primary/10 shadow-[inset_2px_0_0_var(--primary)] hover:bg-primary/15"
   );
 }
 
@@ -5413,7 +4773,7 @@ function AgentTrajectoryNodeRow({
     <div
       className={cn(
         "flex w-full min-w-0 items-start bg-card/30 px-2.5 py-2 text-left transition-colors [contain-intrinsic-size:36px] [content-visibility:auto] hover:bg-muted/40",
-        selected && "bg-primary/10 shadow-[inset_2px_0_0_hsl(var(--primary))] hover:bg-primary/10"
+        selected && "bg-primary/10 shadow-[inset_2px_0_0_var(--primary)] hover:bg-primary/10"
       )}
       onClick={onSelect}
       onKeyDown={(event) => {
@@ -5604,9 +4964,9 @@ function ToolPayloadDialog({
     : undefined;
 
   return (
-    <Dialog className="z-[110] items-start" onOpenChange={(open) => !open && onClose()} open>
+    <Dialog className="items-start" onOpenChange={(open) => !open && onClose()} open>
       <DialogContent className="h-[calc(100dvh-1.5rem)] max-w-[1180px] origin-top sm:h-[min(820px,calc(100dvh-3rem))]">
-        <DialogHeader>
+        <DialogHeader divider>
           <div className="min-w-0">
             <DialogTitle>{run.toolName || run.name}</DialogTitle>
             <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={tool?.callId}>
@@ -5840,7 +5200,7 @@ function JsonPropertyName({ name }: { name: string }) {
   const displayName = /^\d+$/.test(name) ? name : JSON.stringify(name);
   return (
     <>
-      <span className={cn("shrink-0", /^\d+$/.test(name) ? "text-slate-500" : "text-sky-700")}>{displayName}</span>
+      <span className={cn("shrink-0", /^\d+$/.test(name) ? "text-slate-500 dark:text-slate-400" : "text-sky-700 dark:text-sky-300")}>{displayName}</span>
       <span className="text-muted-foreground">:</span>
     </>
   );
@@ -5851,13 +5211,13 @@ function JsonPrimitive({ value }: { value: unknown }) {
     return <span className="text-muted-foreground">null</span>;
   }
   if (typeof value === "string") {
-    return <span className="text-emerald-700">{JSON.stringify(value)}</span>;
+    return <span className="text-emerald-700 dark:text-emerald-300">{JSON.stringify(value)}</span>;
   }
   if (typeof value === "number") {
-    return <span className="text-amber-700">{String(value)}</span>;
+    return <span className="text-amber-700 dark:text-amber-300">{String(value)}</span>;
   }
   if (typeof value === "boolean") {
-    return <span className="text-violet-700">{String(value)}</span>;
+    return <span className="text-violet-700 dark:text-violet-300">{String(value)}</span>;
   }
   return <span className="text-muted-foreground">{String(value)}</span>;
 }
@@ -5901,7 +5261,7 @@ function traceRunBarStyle(run: AgentAnalysisTraceRun, traceDurationMs: number): 
 function traceRunDotClass(run: AgentAnalysisTraceRun): string {
   if (run.status === "error") return "bg-rose-500";
   if (run.status === "partial") return "bg-amber-500";
-  if (run.kind === "agent") return "bg-teal-500";
+  if (run.kind === "agent") return "bg-primary";
   if (run.kind === "route") return "bg-cyan-500";
   if (run.kind === "subagent") return "bg-amber-500";
   if (run.kind === "tool") return "bg-emerald-500";
@@ -5911,7 +5271,7 @@ function traceRunDotClass(run: AgentAnalysisTraceRun): string {
 function traceRunBarClass(run: AgentAnalysisTraceRun): string {
   if (run.status === "error") return "bg-rose-500";
   if (run.status === "partial") return "bg-amber-500";
-  if (run.kind === "agent") return "bg-teal-500";
+  if (run.kind === "agent") return "bg-primary";
   if (run.kind === "route") return "bg-cyan-500";
   if (run.kind === "subagent") return "bg-amber-500";
   if (run.kind === "tool") return "bg-emerald-500";
@@ -5919,9 +5279,9 @@ function traceRunBarClass(run: AgentAnalysisTraceRun): string {
 }
 
 function traceRunStatusBadgeClass(status: AgentAnalysisTraceRun["status"]): string {
-  if (status === "error") return "border-rose-200 bg-rose-50 text-rose-700";
-  if (status === "partial") return "border-amber-200 bg-amber-50 text-amber-700";
-  return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "error") return "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300";
+  if (status === "partial") return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300";
+  return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300";
 }
 
 function traceRunStatusLabel(status: AgentAnalysisTraceRun["status"]): string {
@@ -5983,18 +5343,18 @@ function trajectoryNodeRoleTag(kind: AgentTrajectoryNodeKind): string {
 }
 
 function trajectoryNodeBadgeClass(node: AgentTrajectoryNode): string {
-  if (node.status === "error") return "bg-rose-100 text-rose-700";
-  if (node.kind === "system") return "bg-slate-100 text-slate-700";
-  if (node.kind === "context") return "bg-emerald-100 text-emerald-700";
-  if (node.kind === "developer") return "bg-indigo-100 text-indigo-700";
-  if (node.kind === "user") return "bg-blue-100 text-blue-700";
-  if (node.kind === "assistant") return "bg-violet-100 text-violet-700";
-  if (node.kind === "tool-result") return "bg-emerald-100 text-emerald-700";
-  if (node.kind === "tool") return "bg-amber-100 text-amber-700";
-  if (node.kind === "route") return "bg-cyan-100 text-cyan-700";
-  if (node.kind === "subagent") return "bg-emerald-100 text-emerald-700";
-  if (node.kind === "agent") return "bg-teal-100 text-teal-700";
-  return "bg-slate-100 text-slate-700";
+  if (node.status === "error") return "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+  if (node.kind === "system") return "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300";
+  if (node.kind === "context") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+  if (node.kind === "developer") return "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300";
+  if (node.kind === "user") return "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300";
+  if (node.kind === "assistant") return "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300";
+  if (node.kind === "tool-result") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+  if (node.kind === "tool") return "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
+  if (node.kind === "route") return "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300";
+  if (node.kind === "subagent") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+  if (node.kind === "agent") return "bg-primary/15 text-primary";
+  return "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300";
 }
 
 function trajectoryNodePreview(value: string): string {
@@ -6279,7 +5639,7 @@ function UsageTooltip({
         {payload.map((item) => (
           <div className="flex min-w-[150px] items-center justify-between gap-4" key={item.name}>
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color || "#0f766e" }} />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color || "#0066dc" }} />
               {item.name}
             </span>
             <span className="font-medium">{formatCompactNumber(Number(item.value) || 0)}</span>
@@ -6326,7 +5686,10 @@ function useElementSize<T extends HTMLElement>(containerRef: { current: T | null
       return;
     }
 
-    const updateSize = (width: number, height: number) => {
+    let frameId: number | undefined;
+    let pending: { height: number; width: number } | undefined;
+
+    const commitSize = (width: number, height: number) => {
       const next = {
         height: Math.max(0, Math.floor(height)),
         width: Math.max(0, Math.floor(width))
@@ -6334,18 +5697,48 @@ function useElementSize<T extends HTMLElement>(containerRef: { current: T | null
       setSize((current) => (current.height === next.height && current.width === next.width ? current : next));
     };
 
+    const scheduleSize = (width: number, height: number) => {
+      pending = { height, width };
+      if (frameId !== undefined) {
+        return;
+      }
+      frameId = window.requestAnimationFrame(() => {
+        frameId = undefined;
+        if (pending) {
+          commitSize(pending.width, pending.height);
+          pending = undefined;
+        }
+      });
+    };
+
     const rect = container.getBoundingClientRect();
-    updateSize(rect.width, rect.height);
+    commitSize(rect.width, rect.height);
 
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) {
         return;
       }
-      updateSize(entry.contentRect.width, entry.contentRect.height);
+      // Freeze chart SVG redraws during sidebar slide animation; measure once on settle.
+      if (document.documentElement.dataset.sidebarAnimating === "true") {
+        return;
+      }
+      scheduleSize(entry.contentRect.width, entry.contentRect.height);
     });
 
+    const handleSidebarSettled = () => {
+      const nextRect = container.getBoundingClientRect();
+      commitSize(nextRect.width, nextRect.height);
+    };
+
     observer.observe(container);
-    return () => observer.disconnect();
+    window.addEventListener("ccr:sidebar-settled", handleSidebarSettled);
+    return () => {
+      if (frameId !== undefined) {
+        window.cancelAnimationFrame(frameId);
+      }
+      window.removeEventListener("ccr:sidebar-settled", handleSidebarSettled);
+      observer.disconnect();
+    };
   }, [containerRef]);
 
   return size;

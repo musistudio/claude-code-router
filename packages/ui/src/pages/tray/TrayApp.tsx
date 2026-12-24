@@ -8,6 +8,9 @@ import {
   AccountSummaryPanel, AnimatedUsageChart, ChartShell, ModelShareChart, RingMetrics,
   SourceGrid, StatsGrid, TokenActivityPanel, TokenMixPanel, TrayStatusStrip
 } from "./components/index";
+import { useRef } from "react";
+import { preserveEqualPollingSnapshot, startVisiblePolling } from "../home/shared/polling";
+import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 
 type TrayHeaderRange = Exclude<UsageStatsRange, "today">;
@@ -20,7 +23,9 @@ export function TrayApp() {
   useTrayThemePreference();
   const [allSnapshots, setAllSnapshots] = useState<SnapshotMap>(emptySnapshots);
   const [configuredProviders, setConfiguredProviders] = useState<AppConfig["Providers"]>([]);
-  const [error, setError] = useState("");
+  const [usageError, setUsageError] = useState("");
+  const [configError, setConfigError] = useState("");
+  const [accountError, setAccountError] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<string>();
   const [snapshots, setSnapshots] = useState<SnapshotMap>(emptySnapshots);
@@ -29,58 +34,92 @@ export function TrayApp() {
   const [trayWidgets, setTrayWidgets] = useState<TrayWidgetConfig[]>(DEFAULT_TRAY_WIDGETS);
   const [selectedRange, setSelectedRange] = useState<TrayHeaderRange>("30d");
 
-  const refresh = useCallback(async () => {
-    if (!window.ccr) {
-      setSnapshots(emptySnapshots);
-      setAllSnapshots(emptySnapshots);
-      setAccountSnapshots([]);
-      return;
-    }
+  const hasProviderSwitcher = trayWidgets.some((widget) => widget.type === "source-tabs");
+  const hasAccountWidget = trayWidgets.some((widget) => widget.type === "account");
+  const error = usageError || configError || (hasAccountWidget && accountError);
+  const accountRequest = useRef(0);
 
-    setLoading(true);
-    setError("");
+  // Configuration and account connectors can be slow. Neither should delay
+  // the active chart when the user opens the tray or changes the range.
+  useEffect(() => {
+    const ccr = window.ccr;
+    if (!ccr) return;
+    let cancelled = false;
+    const poll = startVisiblePolling(async () => {
+      try {
+        const config = await ccr.getConfig();
+        if (cancelled) return;
+        const providers = config.Providers.filter((provider) => isGatewayProviderEnabled(provider) && provider.name.trim());
+        const widgets = normalizeTrayWidgets(config.trayWidgets, config.trayWindowModules, config.trayComponentVariants);
+        setConfiguredProviders((current) => preserveEqualPollingSnapshot(current, providers));
+        setTrayWidgets((current) => preserveEqualPollingSnapshot(current, widgets));
+        applyTrayThemePreference(config.theme);
+        setConfigError("");
+      } catch (reason) {
+        if (!cancelled) setConfigError(formatError(reason));
+      }
+    }, 30000);
+    return () => {
+      cancelled = true;
+      poll.stop();
+    };
+  }, [formatError]);
+
+  useEffect(() => {
+    const ccr = window.ccr;
+    if (!ccr) return;
+    let cancelled = false;
+    const filter: UsageStatsFilter = selectedProvider ? { provider: selectedProvider } : { includeProxy: true };
+    const poll = startVisiblePolling(async (foreground) => {
+      if (foreground) setLoading(true);
+      try {
+        const stats = await ccr.getUsageStats(selectedRange, filter);
+        if (cancelled) return;
+        setSnapshots((current) => ({ ...current, [selectedRange]: stats }));
+        if (!selectedProvider && selectedRange === "30d") {
+          setAllSnapshots((current) => ({ ...current, "30d": stats }));
+        } else if (hasProviderSwitcher) {
+          const allMonth = await ccr.getUsageStats("30d", { includeProxy: true });
+          if (!cancelled) setAllSnapshots((current) => ({ ...current, "30d": allMonth }));
+        }
+        if (!cancelled) setUsageError("");
+      } catch (reason) {
+        if (!cancelled) setUsageError(formatError(reason));
+      } finally {
+        if (!cancelled && foreground) setLoading(false);
+      }
+    }, 5000);
+    return () => {
+      cancelled = true;
+      poll.stop();
+    };
+  }, [formatError, hasProviderSwitcher, selectedProvider, selectedRange]);
+
+  const loadAccounts = useCallback(async (forceRefresh: boolean) => {
+    if (!window.ccr) return;
+    const id = ++accountRequest.current;
+    if (forceRefresh) setAccountRefreshing(true);
     try {
-      const filter: UsageStatsFilter = selectedProvider ? { provider: selectedProvider } : { includeProxy: true };
-      const [today, day, week, month, allMonth, config, accounts] = await Promise.all([
-        window.ccr.getUsageStats("today", filter),
-        window.ccr.getUsageStats("24h", filter),
-        window.ccr.getUsageStats("7d", filter),
-        window.ccr.getUsageStats("30d", filter),
-        selectedProvider ? window.ccr.getUsageStats("30d", { includeProxy: true }) : Promise.resolve(undefined),
-        window.ccr.getConfig(),
-        window.ccr.getProviderAccountSnapshots(selectedProvider)
-      ]);
-
-      setSnapshots({ today, "24h": day, "7d": week, "30d": month });
-      setAllSnapshots((current) => ({ ...current, "30d": allMonth ?? month }));
-      setAccountSnapshots(accounts);
-      setConfiguredProviders(config.Providers.filter((provider) => isGatewayProviderEnabled(provider) && provider.name.trim()));
-      setTrayWidgets(normalizeTrayWidgets(config.trayWidgets, config.trayWindowModules, config.trayComponentVariants));
-      applyTrayThemePreference(config.theme);
-    } catch (nextError) {
-      setError(formatError(nextError));
+      const accounts = await window.ccr.getProviderAccountSnapshots(selectedProvider, forceRefresh ? { forceRefresh } : undefined);
+      if (id === accountRequest.current) {
+        setAccountSnapshots((current) => preserveEqualPollingSnapshot(current, accounts));
+        setAccountError("");
+      }
+    } catch (reason) {
+      if (id === accountRequest.current) setAccountError(formatError(reason));
     } finally {
-      setLoading(false);
+      if (id === accountRequest.current) setAccountRefreshing(false);
     }
   }, [formatError, selectedProvider]);
 
-  const refreshAccountSnapshots = useCallback(async () => {
-    if (!window.ccr) {
-      setAccountSnapshots([]);
-      return;
-    }
-
-    setAccountRefreshing(true);
-    setError("");
-    try {
-      const accounts = await window.ccr.getProviderAccountSnapshots(selectedProvider, { forceRefresh: true });
-      setAccountSnapshots(accounts);
-    } catch (nextError) {
-      setError(formatError(nextError));
-    } finally {
-      setAccountRefreshing(false);
-    }
-  }, [formatError, selectedProvider]);
+  useEffect(() => {
+    if (!hasAccountWidget) return;
+    const poll = startVisiblePolling(() => loadAccounts(false), 30000);
+    return () => {
+      accountRequest.current += 1;
+      poll.stop();
+    };
+  }, [hasAccountWidget, loadAccounts]);
 
   useEffect(() => {
     document.body.classList.add("tray-window");
@@ -93,25 +132,13 @@ export function TrayApp() {
     return () => {
       document.body.classList.remove("tray-window");
       window.removeEventListener("keydown", closeOnEscape);
-      void window.ccr?.setTrayDetailOpen(false);
     };
   }, []);
-
-  useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, 5000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [refresh]);
 
   const tabs = useMemo(() => createSourceTabs(allSnapshots["30d"].models, configuredProviders), [allSnapshots, configuredProviders]);
   const activeStats = snapshots[selectedRange];
   const activeTotals = activeStats.totals;
   const topModel = activeStats.models[0];
-  const hasProviderSwitcher = trayWidgets.some((widget) => widget.type === "source-tabs");
   const hasAnyVisibleModule = trayWidgets.length > 0;
 
   useEffect(() => {
@@ -150,7 +177,7 @@ export function TrayApp() {
               topModel={topModel}
               widget={widget}
               onChangeRange={setSelectedRange}
-              onRefreshAccount={refreshAccountSnapshots}
+              onRefreshAccount={() => loadAccounts(true)}
               onSelectProvider={setSelectedProvider}
             />
           ))}
@@ -274,15 +301,30 @@ function TrayHeaderRangeSwitch({
   onChange: (range: TrayHeaderRange) => void;
 }) {
   const t = useTrayText();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const { animate, indicatorStyle, ready } = useSlidingIndicator(groupRef, '[data-active="true"]', range);
 
   return (
-    <div className="tray-segmented flex shrink-0">
+    <div className="tray-segmented flex shrink-0" data-sliding-ready={ready ? "true" : undefined} ref={groupRef}>
+      {ready && indicatorStyle ? (
+        <span
+          aria-hidden="true"
+          className="ui-sliding-pill tray-segmented-pill"
+          data-animate={animate ? "true" : undefined}
+          style={indicatorStyle}
+        />
+      ) : null}
       {trayHeaderRanges.map((item) => (
         <button
-          className="tray-segmented-item h-5 px-1.5 text-[10px] font-semibold"
+          className="tray-segmented-item h-5 cursor-pointer px-1.5 text-[10px] font-semibold"
           data-active={range === item}
           key={item}
           type="button"
+          onPointerDown={(event) => {
+            if (event.button === 0) {
+              onChange(item);
+            }
+          }}
           onClick={() => onChange(item)}
         >
           {rangeLabel(item, t)}

@@ -1,9 +1,3 @@
-type PollingRefresh = () => Promise<unknown> | unknown;
-
-type PollingOptions = {
-  immediate?: boolean;
-};
-
 function isPlainSnapshotObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
@@ -42,50 +36,66 @@ export function preserveEqualPollingSnapshot<T>(current: T, next: T): T {
   return pollingSnapshotsEqual(current, next) ? current : next;
 }
 
-export function startVisiblePolling(refresh: PollingRefresh, intervalMs: number, options: PollingOptions = {}): () => void {
-  let cancelled = false;
+// The home views don't display the generation timestamp. A new timestamp
+// alone shouldn't repaint a chart, log table, or trace tree.
+export function preserveEqualViewSnapshot<T extends { generatedAt: string }>(current: T, next: T): T {
+  return pollingSnapshotsEqual(current, { ...next, generatedAt: current.generatedAt }) ? current : next;
+}
+
+type PollingRefresh = (foreground: boolean) => Promise<unknown> | unknown;
+
+export function startVisiblePolling(refresh: PollingRefresh, intervalMs: number, initialDelayMs = 0) {
+  let stopped = false;
   let inFlight = false;
-  let pending = false;
+  let first = true;
+  let timer: number | undefined;
+  let windowVisible = true;
+  let visible = !document.hidden;
 
-  const run = () => {
-    if (cancelled || document.hidden) {
-      pending = true;
-      return;
-    }
-    if (inFlight) {
-      pending = true;
-      return;
-    }
-
-    pending = false;
-    inFlight = true;
-    void Promise.resolve(refresh())
-      .catch(() => {
-        // Callers own user-facing error state.
-      })
-      .finally(() => {
-        inFlight = false;
-        if (pending) {
-          run();
-        }
-      });
-  };
-
-  const onVisibilityChange = () => {
-    if (!document.hidden) {
-      run();
-    }
-  };
-
-  if (options.immediate !== false) {
-    run();
+  function schedule(delay: number) {
+    if (!stopped && visible) timer = window.setTimeout(() => void run(), delay);
   }
-  const timer = window.setInterval(run, intervalMs);
-  document.addEventListener("visibilitychange", onVisibilityChange);
 
-  return () => {
-    cancelled = true;
-    window.clearInterval(timer);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+  async function run(manual = false) {
+    if (stopped || !visible || inFlight) return;
+    window.clearTimeout(timer);
+    inFlight = true;
+    const foreground = first || manual;
+    first = false;
+    try {
+      await refresh(foreground);
+    } catch {
+      // Callers own user-facing error state.
+    } finally {
+      inFlight = false;
+      // Slow queries must not build up a backlog or run back-to-back.
+      schedule(intervalMs);
+    }
+  }
+
+  function onVisibilityChange() {
+    const next = windowVisible && !document.hidden;
+    if (next === visible) return;
+    visible = next;
+    window.clearTimeout(timer);
+    if (visible) void run();
+  }
+
+  const unsubscribe = window.ccr?.onWindowVisibilityChanged?.((shown) => {
+    windowVisible = shown;
+    onVisibilityChange();
+  });
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  if (initialDelayMs > 0) schedule(initialDelayMs);
+  else void run();
+
+  return {
+    refresh: () => void run(true),
+    stop() {
+      stopped = true;
+      window.clearTimeout(timer);
+      unsubscribe?.();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   };
 }

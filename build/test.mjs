@@ -29,6 +29,7 @@ const testProjects = {
       "runtime/fusion-vision-mcp": path.join(packageRoots.core, "mcp", "fusion-vision-mcp.ts"),
       "runtime/local-agent-auth-provider-hook": path.join(packageRoots.core, "gateway", "core-runtime", "local-agent-auth-provider-hook.ts"),
       "runtime/media-tools-proxy-mcp": path.join(packageRoots.core, "mcp", "media-tools-proxy-mcp.ts"),
+      "runtime/query-worker": path.join(packageRoots.core, "usage", "query-worker.ts"),
       "runtime/request-log-worker": path.join(packageRoots.core, "observability", "request-log-worker.ts"),
       "runtime/router-plugin": path.join(packageRoots.core, "gateway", "core-runtime", "router-plugin.ts"),
       "runtime/route-script-worker": path.join(packageRoots.core, "routing", "route-script-worker.ts"),
@@ -102,7 +103,6 @@ for (const [name, project] of selectedProjects) {
     bundle: true,
     entryPoints,
     external: [
-      "better-sqlite3",
       "electron"
     ],
     format: "cjs",

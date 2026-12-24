@@ -2,12 +2,16 @@ import { CdpClient } from "@ccr/core/agents/cdp-client";
 import { waitForCodexDevToolsPort, waitForCodexPageTarget } from "@ccr/core/agents/codex/media-preview-bridge";
 import { codexAppUsageInjectionScript, codexNativeUsageData, type CodexAppUsage } from "@ccr/core/agents/codex/app-usage";
 import { readCodexAppProfileUsage } from "@ccr/core/agents/codex/app-usage-service";
+import { createCodexAppRemoteSource } from "@ccr/core/agents/codex/app-remote-source";
+import { codexAppRemoteCacheScript } from "@ccr/core/agents/codex/app-remote-cache";
+import { loadAppConfig } from "@ccr/core/config/config";
 import type { ProfileConfig } from "@ccr/core/contracts/app";
 import { appendFile } from "node:fs/promises";
 import path from "node:path";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 
 const bindingName = "__ccrProviderUsageRequest";
+const managedAppPage = 'window.top === window.self && location.protocol === "app:" && ["-", "codex", "chatgpt"].includes(location.hostname)';
 
 type UsagePageTarget = { type?: string; url?: string; webSocketDebuggerUrl?: string };
 type UsageWindowState = { navigation: boolean; root: boolean; buttons: number };
@@ -30,7 +34,7 @@ export async function selectCodexAppUsageWindow<T extends UsagePageTarget>(targe
   return { target, candidatePages: pages.length, navigationPages };
 }
 
-/** A separate bridge so the sidebar is available even when media tools are disabled. */
+/** Keep native usage and plugin views independent of the media tools. */
 export class CodexAppUsageBridge {
   private client?: CdpClient;
   private stopped = true;
@@ -38,7 +42,11 @@ export class CodexAppUsageBridge {
   private scriptId?: string;
   private diagnosticSignature?: string;
 
-  constructor(private readonly options: { profile: ProfileConfig; userDataDir: string; logger?: Pick<Console, "warn"> }) {}
+  private readonly readRemote: ReturnType<typeof createCodexAppRemoteSource>;
+
+  constructor(private readonly options: { profile: ProfileConfig; userDataDir: string; logger?: Pick<Console, "warn"> }) {
+    this.readRemote = createCodexAppRemoteSource(options.profile, loadAppConfig);
+  }
 
   start(): void {
     if (!this.stopped || this.runPromise) return;
@@ -83,7 +91,7 @@ export class CodexAppUsageBridge {
           try {
             probe = await CdpClient.connect(page.webSocketDebuggerUrl!, { label: "Codex usage window discovery" });
             const state = await probe.send("Runtime.evaluate", {
-              expression: '({navigation:!!document.querySelector("[data-app-navigation-rail],[class~=\\"group/sidebar-rail\\"]"),root:!!document.querySelector("#root"),buttons:document.querySelectorAll("button").length})', returnByValue: true
+              expression: '({navigation:!!document.querySelector("#app-shell-sidebar,[data-app-navigation-rail],[class~=\\"group/sidebar-rail\\"]"),root:!!document.querySelector("#root"),buttons:document.querySelectorAll("button").length})', returnByValue: true
             }) as { result?: { value?: { navigation: boolean; root: boolean; buttons: number } } };
             return state.result?.value;
           } finally { probe?.close(); }
@@ -96,7 +104,17 @@ export class CodexAppUsageBridge {
         this.client = client;
         const initial = await this.readUsage(undefined, true);
         if (this.stopped) return;
-        const script = codexAppUsageInjectionScript(initial);
+        const remoteScript = this.readRemote && initial.enabled !== false ? `
+          if (${managedAppPage}) {
+            const mountRemoteDirectory = () => {
+              if (!globalThis.__ccrProviderUsage) return;
+              try { ${codexAppRemoteCacheScript()} } catch { /* preserve provider usage */ }
+            };
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountRemoteDirectory, { once: true });
+            else mountRemoteDirectory();
+          }
+        ` : "";
+        const script = codexAppUsageInjectionScript(initial) + remoteScript;
         client.on("Runtime.bindingCalled", params => { void this.handleBinding(client!, params).catch(() => undefined); });
         await client.send("Page.enable");
         await client.send("Runtime.enable");
@@ -130,7 +148,7 @@ export class CodexAppUsageBridge {
   private async handleBinding(client: CdpClient, value: unknown): Promise<void> {
     const params = value as { name?: string; payload?: string; executionContextId?: number };
     if (this.stopped || params.name !== bindingName || !params.payload || params.payload.length > 4096) return;
-    let request: { kind?: string; id?: number; model?: string; diagnostics?: Record<string, unknown> };
+    let request: { kind?: string; id?: number; ref?: unknown; model?: string; diagnostics?: Record<string, unknown> };
     try { request = JSON.parse(params.payload); } catch { return; }
     if (request.diagnostics) {
       const diagnostics = Object.fromEntries(Object.entries(request.diagnostics).filter(([key, value]) =>
@@ -141,6 +159,18 @@ export class CodexAppUsageBridge {
       if (signature !== this.diagnosticSignature) { this.diagnosticSignature = signature; this.log("native-state", diagnostics); }
     }
     if (request.kind === "diagnostic") return;
+    if (request.kind === "remote-read" || request.kind === "remote-detail") {
+      if (!this.readRemote || this.client !== client || !Number.isSafeInteger(request.id)) return;
+      const detail = request.kind === "remote-detail";
+      const result = detail ? await this.readRemote.detail(request.ref) : await this.readRemote();
+      if (this.stopped || this.client !== client) return;
+      // Only return private data to the managed top-level page, never the
+      // execution context of a calling frame or to the shared HTTP responder.
+      await client.send("Runtime.evaluate", {
+        expression: `if (${managedAppPage}) globalThis.__ccrRemoteDirectory?.${detail ? "receiveDetail" : "receive"}(${request.id}, ${JSON.stringify(result)})`
+      });
+      return;
+    }
     if (!Number.isSafeInteger(request.id) || typeof request.model !== "string") return;
     let usage: CodexAppUsage;
     try {

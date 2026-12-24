@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell, WebContentsView, type OpenDialogOptions, type Rectangle, type SaveDialogOptions } from "electron";
+import { desktopCloud } from "./cloud";
+import type { CloudRequest } from "@ccr/core/contracts/cloud";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -22,7 +24,6 @@ import {
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
   LEGACY_WINDOWS_CONFIG_FILE,
-  PROXY_CA_CERT_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
 } from "@ccr/core/config/constants";
@@ -42,11 +43,11 @@ import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayPro
 import { syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
 import { applyProfileConfig, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
 import { desktopCliCommandName, getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
+import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
 import { findProfileForOpen, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core";
 import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
-import { ensureProxyCertificateAuthority } from "@ccr/core/proxy/certificates";
-import { proxyService } from "@ccr/core/proxy/service";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
+import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
 import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
@@ -54,7 +55,7 @@ import { getUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
 import { applyNativeThemePreference } from "./native-theme";
 import { registerProviderAccountWebContentFetchHandler } from "./provider-account-webcontent";
 import windowsManager from "./windows";
-import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppInfo, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@ccr/core/contracts/app";
+import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppInfo, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayMcpServerConfig, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@ccr/core/contracts/app";
 const imageExportTargets = new Map<string, string>();
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
@@ -67,8 +68,9 @@ function applyAppThemePreference(theme: AppConfig["theme"]): void {
 }
 
 ipcMain.handle(IPC_CHANNELS.appGetInfo, () => {
-  const { chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
+  const { antigravityAppPath, chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
   return {
+    ...(antigravityAppPath ? { antigravityAppPath } : {}),
     ...(chatgptAppPath ? { chatgptAppPath } : {}),
     configDbFile: APP_CONFIG_DB_FILE,
     configDir: CONFIGDIR,
@@ -98,6 +100,17 @@ ipcMain.handle(IPC_CHANNELS.appRenderHtmlPng, async (event, request: AppRenderHt
   return renderHtmlPng(BrowserWindow.fromWebContents(event.sender), request);
 });
 
+ipcMain.handle(IPC_CHANNELS.appCloud, async (event, request: CloudRequest) => {
+  if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return { ok: false, error: "failed" };
+  const result = await desktopCloud(request, (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }),
+    url => shell.openExternal(url));
+  if (request.action === "oauth" && result.ok && !event.sender.isDestroyed()) {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window?.isMinimized()) window.restore();
+    window?.show();
+  }
+  return result;
+});
 ipcMain.handle(IPC_CHANNELS.appGetConfig, () => loadAppConfig());
 ipcMain.handle(IPC_CHANNELS.appGetOnboardingFinished, () => loadOnboardingFinished());
 ipcMain.handle(IPC_CHANNELS.appGetPendingProviderDeepLinks, () => deepLinkService.consumePendingProviderRequests());
@@ -108,6 +121,7 @@ ipcMain.handle(IPC_CHANNELS.appGetProfileOpenCommand, async (_event, request: Pr
     ensureLauncher: true
   });
 });
+ipcMain.handle(IPC_CHANNELS.appQueryCodexRemoteCli, (_event, request: unknown) => queryCodexRemoteCli(request));
 ipcMain.handle(IPC_CHANNELS.appGetProfileRuntimeStatus, () => {
   return getProfileRuntimeStatus();
 });
@@ -118,9 +132,6 @@ ipcMain.handle(IPC_CHANNELS.appGetProviderPresets, () => getProviderPresets());
 ipcMain.handle(IPC_CHANNELS.appGetAgentAnalysis, (_event, filter?: AgentAnalysisFilter) => getAgentAnalysis(filter));
 ipcMain.handle(IPC_CHANNELS.appGetAgentTracePayload, (_event, request: AgentAnalysisTracePayloadRequest) => getAgentTracePayload(request));
 ipcMain.handle(IPC_CHANNELS.appGetGatewayStatus, () => gatewayService.getStatus());
-ipcMain.handle(IPC_CHANNELS.appGetProxyCertificateStatus, () => proxyService.getCertificateStatus());
-ipcMain.handle(IPC_CHANNELS.appGetProxyNetworkCaptures, () => proxyService.getNetworkCaptures());
-ipcMain.handle(IPC_CHANNELS.appGetProxyStatus, () => proxyService.getStatus());
 ipcMain.handle(IPC_CHANNELS.appGetPluginMarketplace, () => getPluginMarketplace());
 ipcMain.handle(IPC_CHANNELS.appGetRequestLogDetail, (_event, request) => getRequestLogDetail(request));
 ipcMain.handle(IPC_CHANNELS.appGetRequestLogBodyChunk, (_event, request) => getRequestLogBodyChunk(request));
@@ -130,14 +141,18 @@ ipcMain.handle(IPC_CHANNELS.appGetUsageStats, (_event, range?: UsageStatsRange, 
 ipcMain.handle(IPC_CHANNELS.appFetchProviderManifest, (_event, request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
 ipcMain.handle(IPC_CHANNELS.appImportLocalAgentProvider, (_event, request: LocalAgentProviderImportRequest) => importLocalAgentProvider(request));
 ipcMain.handle(IPC_CHANNELS.appProbeLocalAgentProvider, (_event, request) => probeLocalAgentProvider(request));
-ipcMain.handle(IPC_CHANNELS.appInstallProxyCertificate, () => proxyService.installCertificate());
-ipcMain.handle(IPC_CHANNELS.appListMcpServerTools, async (_event, serverName: string) => {
-  const name = typeof serverName === "string" ? serverName.trim() : "";
+ipcMain.handle(IPC_CHANNELS.appListMcpServerTools, async (_event, serverOrName: string | GatewayMcpServerConfig) => {
+  if (serverOrName && typeof serverOrName === "object" && typeof serverOrName.transport === "string") {
+    return listMcpServerTools(serverOrName);
+  }
+  const name = typeof serverOrName === "string" ? serverOrName.trim() : "";
   if (!name) {
     throw new Error("MCP server name is required.");
   }
   const config = await loadAppConfig();
-  const server = config.agent.mcpServers.find((candidate) => candidate.name === name);
+  const globalServers = mergeGlobalMcpServers(config);
+  const server = globalServers.find((candidate) => candidate.name === name)
+    ?? globalServers.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
   if (!server) {
     throw new Error("MCP server must be saved before tool discovery.");
   }
@@ -165,10 +180,6 @@ ipcMain.handle(IPC_CHANNELS.appCloseTray, () => {
 });
 ipcMain.handle(IPC_CHANNELS.appDetectProviderIcon, (_event, request: ProviderIconDetectionRequest) => {
   return detectProviderIcon(request);
-});
-ipcMain.handle(IPC_CHANNELS.appClearProxyNetworkCaptures, () => proxyService.clearNetworkCaptures());
-ipcMain.handle(IPC_CHANNELS.appSetProxyNetworkCaptureEnabled, (_event, enabled: boolean) => {
-  return proxyService.setNetworkCaptureEnabled(Boolean(enabled));
 });
 ipcMain.handle(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -308,20 +319,10 @@ ipcMain.handle(IPC_CHANNELS.appUpdateInstall, () => appUpdateService.installUpda
 ipcMain.handle(IPC_CHANNELS.appQuit, () => {
   app.quit();
 });
-ipcMain.handle(IPC_CHANNELS.appRevealProxyCertificate, () => {
-  ensureProxyCertificateAuthority();
-  shell.showItemInFolder(PROXY_CA_CERT_FILE);
-});
 ipcMain.handle(IPC_CHANNELS.appSaveConfig, async (_event, config: AppConfig, options?: AppSaveConfigOptions) => {
   const previousConfig = await loadAppConfig();
-  if (config.proxy.enabled) {
-    const certificateStatus = await proxyService.getCertificateStatus();
-    if (!certificateStatus.trusted) {
-      throw new Error(certificateStatus.message);
-    }
-  }
   const launchAtLoginChanged = Boolean(config.launchAtLogin) !== Boolean(previousConfig.launchAtLogin);
-  let savedConfig = await saveAppConfig(config);
+  const savedConfig = await saveAppConfig(config);
   applyAppThemePreference(savedConfig.theme);
   if (launchAtLoginChanged) {
     try {
@@ -334,11 +335,16 @@ ipcMain.handle(IPC_CHANNELS.appSaveConfig, async (_event, config: AppConfig, opt
       throw error;
     }
   }
+  return applySavedConfig(previousConfig, savedConfig, options);
+});
+
+async function applySavedConfig(previousConfig: AppConfig, savedConfig: AppConfig, options?: AppSaveConfigOptions) {
   const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
   savedConfig = syncedClaudeAppConfig.config;
   let runtimeStatus = gatewayService.getStatus();
   const restartRequired = syncedClaudeAppConfig.configChanged ||
     shouldRestartGatewayForRuntimeConfigChange(previousConfig, savedConfig);
+  const gatewayActive = runtimeStatus.state === "running" || runtimeStatus.state === "starting";
   if (runtimeStatus.gatewayManagedExternally) {
     if (restartRequired) {
       runtimeStatus = await gatewayService.restart(savedConfig);
@@ -346,8 +352,8 @@ ipcMain.handle(IPC_CHANNELS.appSaveConfig, async (_event, config: AppConfig, opt
       await gatewayService.updateConfig(savedConfig);
       runtimeStatus = gatewayService.getStatus();
     }
-  } else if (restartRequired) {
-    runtimeStatus = await gatewayService.start(savedConfig);
+  } else if (restartRequired && gatewayActive) {
+    runtimeStatus = await gatewayService.restart(savedConfig);
   } else {
     await gatewayService.updateConfig(savedConfig);
   }
@@ -359,7 +365,7 @@ ipcMain.handle(IPC_CHANNELS.appSaveConfig, async (_event, config: AppConfig, opt
   invalidateProviderAccountSnapshotCache();
   syncProviderModelAutoRefresh(savedConfig);
   return savedConfig;
-});
+}
 ipcMain.handle(IPC_CHANNELS.appSetThemePreference, async (_event, theme: unknown) => {
   const savedTheme = await saveAppThemePreference(theme);
   applyAppThemePreference(savedTheme);
@@ -377,7 +383,6 @@ ipcMain.handle(IPC_CHANNELS.appSaveApiKeys, async (_event, apiKeys: ApiKeyConfig
 ipcMain.handle(IPC_CHANNELS.appSetOnboardingFinished, async () => {
   await markOnboardingFinished();
   windowsManager.setOnboardingFinished(true);
-  windowsManager.resizeMainWindowToScreenSize();
   return true;
 });
 ipcMain.handle(IPC_CHANNELS.appRestartGateway, async () => {
@@ -410,14 +415,6 @@ ipcMain.handle(IPC_CHANNELS.appSetTrayDetailOpen, (_event, open: boolean, provid
 ipcMain.handle(IPC_CHANNELS.appShowMainWindow, () => {
   trayController.hidePopover();
   windowsManager.showMainWindow();
-});
-ipcMain.handle(IPC_CHANNELS.appRestartProxy, async () => {
-  const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
-  const config = syncedClaudeAppConfig.config;
-  const status = await gatewayService.restart(config);
-  await applyProfileIfServiceRunning(config, status);
-  await builtInBrowserService.syncProxy(config);
-  return proxyService.getStatus();
 });
 
 async function applyProfileIfServiceRunning(config: AppConfig, status: GatewayStatus): Promise<void> {
@@ -1302,9 +1299,6 @@ function pluginSurfaceAlias(value: string): string {
     case "route":
     case "routes":
     case "gateway-routes":
-    case "proxy-route":
-    case "proxy":
-    case "proxy-routes":
     case "http-backend":
     case "http-backends":
     case "backend":
@@ -1353,9 +1347,6 @@ function pluginPermissionAlias(value: string): string {
     case "request-transform":
     case "request-transforms":
       return "gateway-request-transforms";
-    case "proxy":
-    case "proxy-route":
-      return "proxy-routes";
     case "backend":
     case "backends":
     case "http-backend":

@@ -1,4 +1,5 @@
 import type { AppConfig, ProfileConfig, ProviderAccountMeter, ProviderAccountSnapshot } from "@ccr/core/contracts/app";
+import type { CodexRemoteLimit } from "@ccr/core/contracts/codex-remote";
 import { buildCodexModelCatalogIds } from "@ccr/core/agents/codex/model-catalog";
 import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
@@ -165,7 +166,8 @@ export function codexAppUsageInjectionScript(initial: Pick<CodexAppUsage, "model
   return `(${codexAppUsageBootstrap.toString()})(${JSON.stringify({ model, models, provider, enabled })});`;
 }
 
-type NativeUsageQuery = { queryKey: unknown[]; state: { data?: Record<string, unknown> | null }; setData(data: unknown): void; getObserversCount?(): number };
+type NativeUsageQuery = { queryKey: unknown[]; state: { data?: Record<string, unknown> | null }; setData(data: unknown): void; getObserversCount?(): number; isActive?(): boolean };
+export type CodexUsageRows = CodexNativeUsageData["ambient_usage"]["default"]["menu"]["rows"];
 type NativeQueryClient = {
   getQueryCache(): { getAll(): NativeUsageQuery[]; subscribe(listener: (event: { type?: string; query?: NativeUsageQuery }) => void): () => void };
   setQueryData(key: unknown[], data: unknown): void;
@@ -182,7 +184,13 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
   const scope = globalThis as typeof globalThis & {
     __ccrProviderUsageRequest?: (payload: string) => void;
     __STATSIG__?: { firstInstance?: NativeUsageDisplayClient; instances?: Record<string, NativeUsageDisplayClient> };
-    __ccrProviderUsage?: { dispose(): void; receive(id: number, usage: CodexAppUsage, native: CodexNativeUsageData): void };
+    __ccrProviderUsage?: {
+      dispose(): void;
+      receive(id: number, usage: CodexAppUsage, native: CodexNativeUsageData): void;
+      remoteLimits(limits: CodexRemoteLimit[]): void;
+      rescan(): void;
+    };
+    __ccrRemoteDirectory?: { dispose(): void; scan(client?: NativeQueryClient): void };
   };
   scope.__ccrProviderUsage?.dispose();
   let model = initial.model;
@@ -194,6 +202,9 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
   let client: NativeQueryClient | undefined;
   let unsubscribe: (() => void) | undefined;
   let projection: CodexNativeUsageData | undefined;
+  let providerData: CodexNativeUsageData | undefined;
+  let remote: CodexRemoteLimit[] = [];
+  const railSelector = '#app-shell-sidebar,[data-app-navigation-rail],[class~="group/sidebar-rail"]';
   let displayClient: NativeUsageDisplayClient | undefined;
   let originalGate: NativeUsageDisplayClient["getFeatureGate"] | undefined;
   let displayGate: NativeUsageDisplayClient["getFeatureGate"] | undefined;
@@ -272,18 +283,39 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
       applying = false;
     }
   }
-  function patch(query: NativeUsageQuery): void {
-    if (disposed || applying || !enabled || !projection || !usageQuery(query) || query.state.data && owned.has(query.state.data)) return;
-    const original = query.state.data;
-    originals.set(query, original);
-    const next = {
+  function patch(query: NativeUsageQuery, force = false): void {
+    if (disposed || applying || !enabled || !usageQuery(query)) return;
+    const current = query.state.data;
+    const ours = current && owned.has(current);
+    if (ours && !force) return;
+    const original = ours ? originals.get(query) : current;
+    const active = query.isActive?.() ?? (query.getObserversCount?.() ?? 1) > 0;
+    const useRemote = active && query.queryKey.length === 3 && !!query.queryKey[1] && !!query.queryKey[2] &&
+      (!original?.user_id || original.user_id === query.queryKey[1]) &&
+      (!original?.account_id || original.account_id === query.queryKey[2]);
+    const source = useRemote ? projection : providerData;
+    if (!source) {
+      // A slow provider poll must not hold up an already mounted Usage page.
+      // Until it completes only update windows on an existing account record.
+      const windows = useRemote && remoteWindows();
+      if (windows && original && original.rate_limit && typeof original.rate_limit === "object") {
+        if (!ours) originals.set(query, original);
+        write(query, { ...original, rate_limit: { ...original.rate_limit, ...windows } });
+      } else if (ours && original) {
+        applying = true;
+        try { query.setData(original); } finally { applying = false; }
+        originals.delete(query);
+      }
+      return;
+    }
+    if (!ours) originals.set(query, original);
+    write(query, {
       ...original,
       user_id: original?.user_id ?? query.queryKey[1] ?? "ccr-virtual-user",
       account_id: original?.account_id ?? query.queryKey[2] ?? "ccr-virtual-account",
       plan_type: original?.plan_type ?? "plus",
-      ...projection
-    };
-    write(query, next);
+      ...source
+    });
   }
   function restore(): void {
     for (const [query, original] of originals) {
@@ -294,22 +326,54 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     }
     originals.clear();
   }
+  function remoteWindows() {
+    const account = remote.find(limit => (limit.id ?? limit.name).toLowerCase() === "codex");
+    function windowFor(item?: CodexRemoteLimit["windows"][number]): CodexNativeUsageWindow | null {
+      if (!item?.minutes) return null;
+      return { used_percent: item.usedPercent, limit_window_seconds: item.minutes * 60,
+        reset_at: item.resetsAt ?? null, reset_after_seconds: item.resetsAt ? Math.max(0, item.resetsAt - Math.floor(Date.now() / 1000)) : null };
+    }
+    const primary = windowFor(account?.windows[0]);
+    return primary ? { primary_window: primary, secondary_window: windowFor(account?.windows[1]) } : undefined;
+  }
+  function accountUsage(provider: CodexNativeUsageData): CodexNativeUsageData {
+    if (!remote.length) return provider;
+    const zh = (document.documentElement?.lang || navigator.language).toLowerCase().startsWith("zh");
+    const title = zh ? "远端 Codex" : "Remote Codex";
+    const rows: CodexUsageRows = [];
+    for (const limit of remote) {
+      const prefix = title + " · " + (limit.name.toLowerCase() === "codex" ? "" : limit.name + " · ");
+      for (const item of limit.windows) {
+        const m = item.minutes;
+        const label = !m ? (zh ? "额度" : "Limit") : m % 1440 === 0 ? m / 1440 + (zh ? " 天" : "d")
+          : m % 60 === 0 ? m / 60 + (zh ? " 小时" : "h") : m + (zh ? " 分钟" : "m");
+        const left = Math.round(Math.max(0, 100 - item.usedPercent) * 10) / 10;
+        rows.push({ label: prefix + label, value: {
+          text: zh ? "剩余 " + left + "%" : left + "% remaining", tone: left === 0 ? "warning" : "neutral"
+        }, hover: item.resetsAt ? { text: (zh ? "重置 " : "Resets ") + new Date(item.resetsAt * 1000).toLocaleString() } : undefined });
+      }
+      if (limit.unlimited || limit.balance != null) rows.push({
+        label: prefix + (zh ? "信用余额" : "Credits"),
+        value: { text: limit.unlimited ? (zh ? "无限制" : "Unlimited") : limit.balance!, tone: "neutral" }
+      });
+    }
+    // The overview reads the two primary windows directly. Leave spending,
+    // provider credits, account identity and model eligibility with the host.
+    const entry = provider.ambient_usage.default;
+    return { ...provider,
+      rate_limit: { ...provider.rate_limit, ...remoteWindows() },
+      ambient_usage: { default: { ...entry, menu: { ...entry.menu, rows: [...entry.menu.rows, ...rows] } } }
+    };
+  }
   function apply(): void {
     if (!enabled) { restore(); return; }
+    projection = providerData && accountUsage(providerData);
     if (!client) return;
-    for (const query of client.getQueryCache().getAll()) {
-      if (query.state.data && owned.has(query.state.data)) {
-        // Re-project a fresh supplier snapshot while retaining the native response for restoration.
-        const original = originals.get(query);
-        const next = { ...query.state.data, ...projection };
-        write(query, next);
-        originals.set(query, original);
-      } else patch(query);
-    }
+    for (const query of client.getQueryCache().getAll()) patch(query, true);
   }
   function officialButtons(): HTMLElement[] {
     return [...document.querySelectorAll<HTMLElement>('button')].filter(button =>
-      (Boolean(button.closest('[data-app-navigation-rail],[class~="group/sidebar-rail"]')) &&
+      (Boolean(button.closest(railSelector)) &&
       ["Usage", "用量", "使用量", "使用情况"].includes(button.getAttribute("aria-label") || ""))
       || Boolean(projection && button.getAttribute("aria-description") === projection.ambient_usage.default.source.heading)
     );
@@ -415,7 +479,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
       usageObserverCount: queries.reduce((sum, query) => sum + (query.getObserversCount?.() ?? 0), 0),
       projectionApplied: queries.some(query => Boolean(query.state.data && owned.has(query.state.data))),
       usageIdentityMatchesQuery: queries.some(query => query.queryKey.length === 3 && Boolean(query.queryKey[1]) && query.state.data?.user_id === query.queryKey[1] && query.state.data?.account_id === query.queryKey[2]),
-      railFound: Boolean(document.querySelector('[data-app-navigation-rail]')),
+      railFound: Boolean(document.querySelector(railSelector)),
       officialProviderDataPresent: officialButtons().some(button => button.getAttribute("aria-description") === projection?.ambient_usage.default.source.heading),
       nativeRingPresent: officialButtons().some(button => Boolean(button.querySelector('svg path[pathLength="100"]'))),
       nativeRingAdapted: indicators.size > 0,
@@ -437,12 +501,13 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     if (disposed || !document.body) return;
     enableOfficialDisplay();
     if (!client) {
-      const rail = document.querySelector("[data-app-navigation-rail]") || document.querySelector('[class~="group/sidebar-rail"]');
-      const seeds = [rail, document.querySelector("#root")?.firstElementChild, ...document.querySelectorAll('[data-app-navigation-rail] button')];
+      const rail = document.querySelector(railSelector);
+      const seeds = [rail, document.querySelector("#root")?.firstElementChild, document.querySelector("#plugins-store-page-search"),
+        document.querySelector('[data-settings-panel],main,[role="main"]'), ...(rail?.querySelectorAll("button") ?? [])];
       for (const seed of seeds) if (seed && (client = findClient(seed))) break;
       if (client) {
         unsubscribe = client.getQueryCache().subscribe(event => {
-          if (event.query && event.type !== "removed") patch(event.query);
+          if (event.query && event.type !== "removed") patch(event.query, event.type === "observerAdded" || event.type === "observerRemoved");
           if (event.query && event.type === "removed") originals.delete(event.query);
         });
         apply();
@@ -454,6 +519,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
       .find((text): text is string => Boolean(text && models.includes(text)));
     if (selected && selected !== model) {
       model = selected;
+      providerData = undefined;
       projection = undefined;
       restore();
       request();
@@ -469,6 +535,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     for (const [button, enter] of hovers) if (!button.isConnected) { button.removeEventListener("mouseenter", enter); hovers.delete(button); }
     for (const button of indicators.keys()) if (!button.isConnected) restoreIndicator(button);
     report();
+    scope.__ccrRemoteDirectory?.scan(client);
   }
   function scheduleScan(): void {
     if (!scanTimer) scanTimer = setTimeout(scan, 100);
@@ -477,7 +544,10 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
   const interval = setInterval(() => { scan(); request(); }, 60_000);
   function start(): void {
     if (!document.body || disposed) return;
-    observer.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-model"] });
+    observer.observe(document.body, {
+      childList: true, characterData: true, subtree: true, attributes: true,
+      attributeFilter: ["aria-label", "data-model"]
+    });
     scan(); request();
   }
   scope.__ccrProviderUsage = {
@@ -485,13 +555,22 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
       if (disposed || id !== sequence || usage.model !== model) return;
       if (usage.models.length) models = usage.models;
       enabled = usage.enabled !== false;
+      if (!enabled) scope.__ccrRemoteDirectory?.dispose();
       notifyDisplay();
-      projection = native;
+      providerData = native;
+      apply();
+      scheduleScan();
+    },
+    rescan: scheduleScan,
+    remoteLimits(limits) {
+      if (disposed) return;
+      remote = limits;
       apply();
       scheduleScan();
     },
     dispose() {
       disposed = true;
+      scope.__ccrRemoteDirectory?.dispose();
       observer.disconnect();
       clearInterval(interval);
       if (scanTimer) clearTimeout(scanTimer);
@@ -503,6 +582,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
         displayClient.getFeatureGate = originalGate;
         notifyDisplay();
       }
+      delete scope.__ccrProviderUsage;
       for (const [button, enter] of hovers) button.removeEventListener("mouseenter", enter);
       hovers.clear();
     }

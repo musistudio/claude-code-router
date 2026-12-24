@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import http, { type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
-import { createBetterSqliteDatabase, type BetterSqliteDatabase, type BetterSqliteStatement } from "@ccr/core/storage/sqlite-native";
+import { createSqliteDatabase, type DatabaseSync, type StatementSync } from "@ccr/core/storage/sqlite-native";
 
 type MaybePromise<T> = T | Promise<T>;
 export type SqliteValue = bigint | Buffer | number | string | Uint8Array | null;
@@ -147,7 +147,7 @@ class SqliteStoreImpl implements SqliteStore {
   }
 
   persist(): void {
-    // better-sqlite3 writes mutations directly to the database/WAL. Keep this
+    // SQLite writes mutations directly to the database/WAL. Keep this
     // method for the plugin API without reintroducing whole-database rewrites.
   }
 
@@ -160,7 +160,7 @@ export const backendService = new BackendService();
 
 function openSqliteDatabaseWithRecovery(ownerId: string, dbFile: string): SqlDatabase {
   try {
-    const database = openBetterSqliteDatabase(dbFile);
+    const database = openSqliteDatabase(dbFile);
     assertSqliteDatabaseIntegrity(database);
     return database;
   } catch (error) {
@@ -177,20 +177,20 @@ function openSqliteDatabaseWithRecovery(ownerId: string, dbFile: string): SqlDat
       `[backend:${ownerId}] SQLite store is corrupt and will be rebuilt: ${dbFile}. ` +
       `Corrupt copy saved to ${backupFile}. Error: ${formatError(error)}`
     );
-    return openBetterSqliteDatabase(dbFile);
+    return openSqliteDatabase(dbFile);
   }
 }
 
-function openBetterSqliteDatabase(dbFile: string): SqlDatabase {
-  const raw = createBetterSqliteDatabase(dbFile);
-  raw.pragma("journal_mode = WAL");
-  raw.pragma("synchronous = NORMAL");
-  raw.pragma("busy_timeout = 5000");
+function openSqliteDatabase(dbFile: string): SqlDatabase {
+  const raw = createSqliteDatabase(dbFile);
+  raw.exec("PRAGMA journal_mode = WAL");
+  raw.exec("PRAGMA synchronous = NORMAL");
+  raw.exec("PRAGMA busy_timeout = 5000");
   return new SqliteCompatDatabase(raw);
 }
 
 class SqliteCompatDatabase implements SqlDatabase {
-  constructor(private readonly raw: BetterSqliteDatabase) {}
+  constructor(private readonly raw: DatabaseSync) {}
 
   close(): void {
     this.raw.close();
@@ -204,12 +204,12 @@ class SqliteCompatDatabase implements SqlDatabase {
     }
 
     const statement = this.raw.prepare(sql);
-    if (!statement.reader) {
+    const columns = statement.columns().map((column) => column.name);
+    if (columns.length === 0) {
       statement.run(...normalizedParams);
       return [];
     }
 
-    const columns = statement.columns().map((column) => column.name);
     const rows = statement.all(...normalizedParams) as Array<Record<string, unknown>>;
     return [{
       columns,
@@ -238,7 +238,7 @@ class SqliteCompatStatement implements SqliteStatement {
   private rowIndex = -1;
   private rows?: Array<Record<string, SqliteValue>>;
 
-  constructor(private readonly statement: BetterSqliteStatement) {}
+  constructor(private readonly statement: StatementSync) {}
 
   bind(params: SqliteValue[] = []): void {
     this.boundParams = normalizeSqliteParams(params);
@@ -262,7 +262,7 @@ class SqliteCompatStatement implements SqliteStatement {
   }
 
   step(): boolean {
-    if (!this.statement.reader) {
+    if (this.statement.columns().length === 0) {
       return false;
     }
     this.rows ??= (this.statement.all(...this.boundParams) as Array<Record<string, unknown>>)

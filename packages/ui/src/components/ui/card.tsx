@@ -4,10 +4,10 @@ import { cn } from "@/lib/utils";
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, style, ...props }, ref) => (
     <div
-      className={cn("overflow-hidden rounded-lg border border-border bg-card text-card-foreground transition-shadow duration-200", className)}
+      className={cn("overflow-hidden rounded-[12px] border-[0.5px] border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-150", className)}
       ref={ref}
       style={{
-        boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.02), inset 0 1px 0 var(--card-inset-highlight)",
+        boxShadow: "0 2px 8px var(--shadow-card), inset 0 0.5px 0 var(--card-inset-highlight)",
         ...style
       }}
       {...props}
@@ -18,7 +18,7 @@ Card.displayName = "Card";
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div className={cn("flex min-h-12 flex-col justify-center border-b border-border/60 px-4 py-3", className)} ref={ref} {...props} />
+    <div className={cn("flex min-h-11 flex-col justify-center border-b border-border/75 px-4 py-2.5", className)} ref={ref} {...props} />
   )
 );
 CardHeader.displayName = "CardHeader";

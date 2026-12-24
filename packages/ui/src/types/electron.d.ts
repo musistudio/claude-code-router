@@ -1,4 +1,6 @@
 export {};
+import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
+import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
 
 import type {
   AgentAnalysisFilter,
@@ -32,6 +34,7 @@ import type {
   ChromeLoginImportJob,
   ChromeLoginImportRequest,
   ClaudeAppGatewayApplyResult,
+  GatewayMcpServerConfig,
   GatewayMcpToolInfo,
   GatewayProviderConnectivityCheckReport,
   GatewayProviderConnectivityCheckRequest,
@@ -68,10 +71,6 @@ import type {
   ProviderManifestFetchRequest,
   ProviderManifestFetchResult,
   ProfileApplyResult,
-  ProxyCertificateInstallResult,
-  ProxyCertificateStatus,
-  ProxyNetworkSnapshot,
-  ProxyStatus,
   RequestLogDetailRequest,
   RequestLogBodyChunk,
   RequestLogBodyChunkRequest,
@@ -99,7 +98,6 @@ declare global {
       captureElementPng?: (request: AppCaptureElementPngRequest) => Promise<AppCaptureElementPngResult>;
       checkProviderConnectivity: (request: GatewayProviderConnectivityCheckRequest) => Promise<GatewayProviderConnectivityCheckReport>;
       closeBotGatewayQrWindow: (request: BotGatewayQrWindowCloseRequest) => Promise<BotGatewayQrWindowCloseResult>;
-      clearProxyNetworkCaptures: () => Promise<ProxyNetworkSnapshot>;
       closeTray: () => Promise<void>;
       detectProviderIcon: (request: ProviderIconDetectionRequest) => Promise<ProviderIconDetectionResult>;
       exportData: () => Promise<AppDataExportResult>;
@@ -116,22 +114,20 @@ declare global {
       getPendingProviderDeepLinks: () => Promise<ProviderDeepLinkRequest[]>;
       getProfileOpenCommand: (request: ProfileOpenRequest) => Promise<ProfileOpenCommandResult>;
       getProfileRuntimeStatus: () => Promise<ProfileRuntimeStatus>;
+      cloud?: (request: CloudRequest) => Promise<CloudResult>;
+      queryCodexRemoteCli: (request: CodexRemoteQuery) => Promise<CodexRemoteResult<CodexRemoteSnapshot>>;
       getProviderAccountSnapshots: (provider?: string, options?: ProviderAccountSnapshotRequestOptions) => Promise<ProviderAccountSnapshot[]>;
       getProviderCatalogModels: (request: ProviderCatalogModelsRequest) => Promise<ProviderCatalogModelsResult>;
       getOpenRouterProviderCatalog: (request: OpenRouterProviderCatalogRequest) => Promise<OpenRouterProviderCatalogResult>;
       getProviderPresets: () => Promise<ProviderPreset[]>;
       getPluginMarketplace: () => Promise<PluginMarketplaceEntry[]>;
-      getProxyCertificateStatus: () => Promise<ProxyCertificateStatus>;
-      getProxyNetworkCaptures: () => Promise<ProxyNetworkSnapshot>;
-      getProxyStatus: () => Promise<ProxyStatus>;
       getRequestLogDetail: (request: RequestLogDetailRequest) => Promise<RequestLogEntry | undefined>;
       getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => Promise<RequestLogBodyChunk | undefined>;
       getRequestLogs: (filter?: RequestLogListFilter) => Promise<RequestLogPage>;
       getUpdateStatus: () => Promise<AppUpdateStatus>;
       getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => Promise<UsageStatsSnapshot>;
-      installProxyCertificate: () => Promise<ProxyCertificateInstallResult>;
       importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => Promise<LocalAgentProviderImportResult>;
-      listMcpServerTools: (serverName: string) => Promise<GatewayMcpToolInfo[]>;
+      listMcpServerTools: (server: string | GatewayMcpServerConfig) => Promise<GatewayMcpToolInfo[]>;
       openBuiltInBrowser: (url?: string) => Promise<void>;
       openBotGatewayQrWindow: (request: BotGatewayQrWindowOpenRequest) => Promise<BotGatewayQrWindowOpenResult>;
       openExternal: (url: string) => Promise<void>;
@@ -142,18 +138,15 @@ declare global {
       probeProviderCandidates: (request: GatewayProviderProbeCandidatesRequest) => Promise<GatewayProviderProbeCandidateResult | undefined>;
       probeProvider: (request: GatewayProviderProbeRequest) => Promise<GatewayProviderProbeResult>;
       quitApp: () => Promise<void>;
-      revealProxyCertificate: () => Promise<void>;
       renderHtmlPng?: (request: AppRenderHtmlPngRequest) => Promise<AppRenderHtmlPngResult>;
       resetCodexRateLimitCredit: (request: ProviderAccountResetRequest) => Promise<ProviderAccountResetResult>;
       resetOverviewStatistics: () => Promise<UsageStatsResetResult>;
       restartGateway: () => Promise<GatewayStatus>;
-      restartProxy: () => Promise<ProxyStatus>;
       saveApiKeys: (apiKeys: ApiKeyConfig[]) => Promise<AppConfig>;
       /** Saves settings while preserving the credentials managed by saveApiKeys. */
       saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => Promise<AppConfig>;
       selectPluginDirectory: () => Promise<PluginDirectorySelection | undefined>;
       setOnboardingFinished: () => Promise<boolean>;
-      setProxyNetworkCaptureEnabled: (enabled: boolean) => Promise<ProxyNetworkSnapshot>;
       setThemePreference?: (theme: AppConfig["theme"]) => Promise<AppConfig["theme"]>;
       setTrayDetailOpen: (open: boolean, provider?: string) => Promise<void>;
       showMainWindow: () => Promise<void>;
@@ -176,6 +169,7 @@ declare global {
       onOpenUpdateRequest: (callback: () => void) => () => void;
       onProviderDeepLink: (callback: (request: ProviderDeepLinkRequest) => void) => () => void;
       onThemePreferenceChanged?: (callback: (theme: AppConfig["theme"]) => void) => () => void;
+      onWindowVisibilityChanged?: (callback: (visible: boolean) => void) => () => void;
       onUpdateStatusChanged: (callback: (status: AppUpdateStatus) => void) => () => void;
     };
   }

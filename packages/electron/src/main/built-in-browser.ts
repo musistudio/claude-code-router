@@ -69,6 +69,7 @@ class BuiltInBrowserService {
   private readonly automationEvents = new EventEmitter();
   private readonly automationEventHistory: BrowserAutomationEvent[] = [];
   private hideWindowAfterAutomationHandoff = false;
+  private overlayOpen = false;
   private proxyConfigKey = "";
   private tabOrder: string[] = [];
   private tabs = new Map<string, BrowserTab>();
@@ -387,6 +388,11 @@ class BuiltInBrowserService {
       this.assertBrowserSender(event);
       return this.resolveAutomationHandoff(status === "dismissed" ? "dismissed" : "completed");
     });
+    ipcMain.handle(IPC_CHANNELS.browserSetOverlayOpen, (event, open: boolean) => {
+      this.assertBrowserSender(event);
+      this.overlayOpen = Boolean(open);
+      this.layoutActiveView();
+    });
   }
 
   private ensureWindow(): BrowserWindow {
@@ -434,7 +440,14 @@ class BuiltInBrowserService {
               y: Math.round((titleBarHeight - 14) / 2)
             }
           }
-        : { titleBarStyle: "hidden" as const }),
+        : {
+            titleBarOverlay: {
+              color: "#00000000",
+              height: 38,
+              symbolColor: "#64748b"
+            },
+            titleBarStyle: "hidden" as const
+          }),
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
@@ -448,6 +461,7 @@ class BuiltInBrowserService {
     this.window = window;
     window.on("resize", () => this.layoutActiveView());
     window.on("closed", () => {
+      this.overlayOpen = false;
       this.destroyTabs();
       if (this.window === window) {
         this.window = undefined;
@@ -846,7 +860,7 @@ class BuiltInBrowserService {
       return;
     }
 
-    if (isBrowserHomeUrl(activeTab.url)) {
+    if (this.overlayOpen || isBrowserHomeUrl(activeTab.url)) {
       activeTab.view.setVisible(false);
       return;
     }
@@ -870,6 +884,7 @@ class BuiltInBrowserService {
       activeTabId: this.activeTabId,
       apps: this.apps.map((app) => ({ ...app })),
       ...(this.automationHandoff ? { automationHandoff: { ...this.automationHandoff } } : {}),
+      platform: process.platform,
       tabs: this.tabOrder
         .map((id) => this.tabs.get(id))
         .filter((tab): tab is BrowserTab => Boolean(tab))

@@ -1,5 +1,6 @@
 import { distribution } from "@ccr/core/runtime/distribution";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,10 +21,11 @@ import { endpoint } from "@ccr/core/gateway/core-runtime/supervisor";
 import { gatewayService } from "@ccr/core/gateway/service";
 import { TOOL_HUB_MCP_RUNTIME_FILE_NAME, bundledToolHubMcpEntryPathCandidates } from "@ccr/core/mcp/toolhub-config";
 import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
-import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core";
+import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface, type ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { applyProfileConfig, cleanupGeneratedBinBackups } from "@ccr/core/profiles/service";
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
+import { findRunningDesktopAppPid } from "@ccr/core/platform/desktop-app-process";
 import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "@ccr/core/platform/windows-system";
 
 const pathLabel = distribution ? APP_STORAGE_NAME : "Claude Code Router";
@@ -73,6 +75,7 @@ export type CcrCliLauncherPreparation = {
 };
 
 type EnsureCcrCliLauncherOptions = {
+  preparation?: CcrCliLauncherPreparation;
   persistPath?: boolean;
 };
 
@@ -140,7 +143,15 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
   if (profile.agent === "opencode" && surface === "app") {
     return await openOpenCodeAppProfile(config, profile);
   }
-  const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface);
+  const launchConfig = profile.agent === "antigravity" ? profileGatewayConfigFor(config, profile) : config;
+  const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface, [], launchConfig);
+  if (profile.agent === "antigravity") {
+    // Keep all active profile keys on the shared gateway. Only the child
+    // process receives the selected profile's key.
+    const status = await gatewayService.ensureStarted(config);
+    if (status.state !== "running") throw new Error(status.lastError || "CCR gateway did not start.");
+    if (surface === "app") return openAntigravityAppProfile(profile, plan);
+  }
   if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
     throw new Error(`Profile launcher was not found: ${plan.command}. Re-save the profile and try again.`);
   }
@@ -168,6 +179,35 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
     profileName: profile.name,
     surface
   };
+}
+
+async function openAntigravityAppProfile(profile: ProfileConfig, plan: ProfileLaunchPlan): Promise<ProfileOpenResult> {
+  const launchSignature = createHash("sha256").update(JSON.stringify([plan.command, plan.env])).digest("hex");
+  const result = { profileId: profile.id, profileName: profile.name, surface: "app" as const };
+  const existing = runningProfileApp(profile.id, "app");
+  if (existing?.launchSignature === launchSignature) {
+    activateProfileAppWindow(existing);
+    return { ...result, message: `Antigravity App is already running with ${profile.name}.` };
+  }
+  // Electron would otherwise forward the open request to the old process,
+  // retaining its old gateway credentials and model list.
+  if (existing || runningProfileAppForAgent("antigravity", "app") || findRunningDesktopAppPid(plan.command)) {
+    throw new Error("Quit the running Antigravity App before opening this profile.");
+  }
+
+  const env: NodeJS.ProcessEnv = { ...process.env, ...plan.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(plan.command, plan.args, { detached: true, env, stdio: "ignore" });
+  child.unref();
+  const entry = registerProfileApp(profile, "app", {
+    child, command: plan.command, launchSignature, pid: child.pid, userDataDir: ""
+  });
+  if (!await waitForStableProfileAppStart(entry, 12000, 1000)) {
+    cleanupProfileAppEntry(profileRuntimeKey(profile.id, "app"), entry);
+    throw new Error(`Failed to open Antigravity App. ${entry.spawnError || "Quit any running instance and try again."}`);
+  }
+  activateProfileAppWindow(entry);
+  return { ...result, message: `Opened Antigravity App with ${profile.name}.` };
 }
 
 async function openOpenCodeAppProfile(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): Promise<ProfileOpenResult> {
@@ -606,6 +646,8 @@ function existingGatewayApiKeyCandidates(
   profile: ReturnType<typeof findProfileForOpen>,
   candidateConfig: AppConfig
 ): Array<string | undefined> {
+  // Another profile's key would apply its routing and model permissions.
+  if (profile.agent === "antigravity") return [config.APIKEY];
   const values = [
     config.APIKEY,
     ...(Array.isArray(config.APIKEYS) ? config.APIKEYS.map((apiKey) => apiKey.key) : []),
@@ -832,16 +874,19 @@ export function getProfileRuntimeStatus(): ProfileRuntimeStatus {
   return {
     profiles: [...runningProfileApps.values()]
       .filter((entry) => !entry.stopRequested)
-      .map((entry) => ({
-        agent: entry.agent,
-        ...(profileBotRuntimeStatus(entry.profileId) ? { botGateway: profileBotRuntimeStatus(entry.profileId) } : {}),
-        pid: entry.pid,
-        profileId: entry.profileId,
-        profileName: entry.profileName,
-        startedAt: entry.startedAt,
-        state: entry.state,
-        surface: entry.surface
-      }))
+      .map((entry) => {
+        const botGateway = profileBotRuntimeStatus(entry.profileId);
+        return {
+          agent: entry.agent,
+          ...(botGateway ? { botGateway } : {}),
+          pid: entry.pid,
+          profileId: entry.profileId,
+          profileName: entry.profileName,
+          startedAt: entry.startedAt,
+          state: entry.state,
+          surface: entry.surface
+        };
+      })
   };
 }
 
@@ -1765,7 +1810,7 @@ export function persistPreparedCcrCliPath(preparation: CcrCliLauncherPreparation
 }
 
 export function ensureCcrCliLauncher(config?: AppConfig, options: EnsureCcrCliLauncherOptions = {}): string {
-  const preparation = prepareCcrCliLauncherRuntime();
+  const preparation = options.preparation ?? prepareCcrCliLauncherRuntime();
   const { binDir } = preparation;
   const runtimeFile = path.join(binDir, desktopCliRuntimeFileName);
 
@@ -1900,7 +1945,8 @@ function windowsProfileCliDispatches(config: AppConfig): Array<{ launcher: strin
   const dispatches: Array<{ launcher: string; profileRef: string }> = [];
   const refs = new Set<string>();
   for (const profile of config.profile.profiles) {
-    if (!profile.enabled || !profileOpenSurfaces(profile).includes("cli")) {
+    // Antigravity is spawned directly with a process-local environment, not a batch wrapper.
+    if (profile.agent === "antigravity" || !profile.enabled || !profileOpenSurfaces(profile).includes("cli")) {
       continue;
     }
     const launcher = buildProfileLaunchPlan(CONFIGDIR, profile, "cli").command;
@@ -2191,6 +2237,7 @@ function stringRecord(value: Record<string, string> | undefined): Record<string,
 function findProfileApiKey(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): string {
   const keyId = profileApiKeyId(profile);
   const key = config.APIKEYS.find((apiKey) => apiKey.id === keyId)?.key.trim();
+  if (profile.agent === "antigravity") return key || "";
   return key || config.APIKEYS.find((apiKey) => apiKey.key.trim())?.key.trim() || config.APIKEY.trim();
 }
 

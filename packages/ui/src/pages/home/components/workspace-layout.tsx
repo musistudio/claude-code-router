@@ -1,17 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { MorphIcon } from "@musistudio/lucide-morph-react";
 import { collapseSidebarToExpandInspectorMorph } from "@/lib/morph-icon";
+import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import {
-  AnimatePresence,
   AppCopy,
   Button,
   cn,
-  listSpringTransition,
   LucideIcon,
-  motion,
-  motionEase,
   NavigationId,
-  reducedMotionTransition,
   ViewId,
   viewUsesInternalScroll
 } from "../shared/index";
@@ -67,6 +63,7 @@ export function WorkspaceLayout({
   windowControlSafeAreaWidth,
   controls,
   titleBar,
+  reserveTitleBarEnd,
   footer,
   banner,
   children
@@ -84,11 +81,34 @@ export function WorkspaceLayout({
   windowControlSafeAreaWidth: number;
   controls?: ReactNode;
   titleBar: ReactNode;
+  reserveTitleBarEnd?: boolean;
   footer: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }) {
   const navigationGroups = groupSidebarNavigation(visibleNavigation);
+  const previousSidebarOpen = useRef(sidebarOpen);
+  const navRef = useRef<HTMLElement>(null);
+  const navIndicator = useSlidingIndicator(navRef, '[data-sliding-item="true"][aria-current="page"]', `${activeView}:${compactLayout}`);
+
+  useEffect(() => {
+    if (previousSidebarOpen.current === sidebarOpen) {
+      return;
+    }
+    previousSidebarOpen.current = sidebarOpen;
+    if (typeof document === "undefined") {
+      return;
+    }
+    document.documentElement.dataset.sidebarAnimating = "true";
+    const timer = window.setTimeout(() => {
+      delete document.documentElement.dataset.sidebarAnimating;
+      window.dispatchEvent(new Event("ccr:sidebar-settled"));
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      delete document.documentElement.dataset.sidebarAnimating;
+    };
+  }, [sidebarOpen]);
 
   return (
     <>
@@ -102,7 +122,7 @@ export function WorkspaceLayout({
           aria-controls="primary-sidebar"
           aria-expanded={sidebarOpen}
           aria-label={sidebarOpen ? copy.sidebar.collapse : copy.sidebar.expand}
-          className="app-sidebar-toggle inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
+          className="app-sidebar-toggle inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] border border-transparent bg-transparent p-0 text-muted-foreground outline-none transition-[background-color,color,transform] duration-75 hover:bg-secondary hover:text-foreground active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-ring/35"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={onToggleSidebar}
           title={sidebarOpen ? copy.sidebar.collapse : copy.sidebar.expand}
@@ -113,7 +133,7 @@ export function WorkspaceLayout({
             active={!sidebarOpen}
             asset={collapseSidebarToExpandInspectorMorph}
             color="currentColor"
-            duration={300}
+            duration={shouldReduceMotion ? 0 : 160}
             size={16}
             strokeWidth={2}
           />
@@ -121,72 +141,76 @@ export function WorkspaceLayout({
         {controls}
       </div>
 
-      <motion.aside
-        animate={{
-          width: sidebarOpen ? (compactLayout ? "100%" : 248) : 0
-        }}
+      <aside
         aria-hidden={!sidebarOpen}
         className={cn(
-          "app-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar/95 max-[720px]:h-auto",
+          "app-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none max-[720px]:h-auto max-[720px]:transition-none",
+          sidebarOpen && !compactLayout && "border-r border-border/60",
           sidebarOpen && compactLayout && "border-b border-border"
         )}
         id="primary-sidebar"
-        initial={false}
-        style={{ pointerEvents: sidebarOpen ? "auto" : "none" }}
-        transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.3, ease: motionEase }}
+        style={{ width: sidebarOpen ? (compactLayout ? "100%" : 224) : 0, pointerEvents: sidebarOpen ? "auto" : "none" }}
       >
-        <AnimatePresence initial={false}>
-          {sidebarOpen ? (
-            <motion.div
-              animate={{ opacity: 1 }}
-              className="flex min-h-0 w-[248px] flex-1 flex-col max-[720px]:w-full"
-              exit={{ opacity: 0 }}
-              initial={{ opacity: 0 }}
-              transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.3, ease: motionEase }}
-            >
-              <div className="flex h-14 shrink-0 max-[720px]:h-12">
-                <div className="app-no-drag shrink-0" style={{ width: windowControlSafeAreaWidth }} />
-                <div className="app-drag min-w-0 flex-1" />
-              </div>
-
-              <nav
-                className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3 max-[720px]:flex-none max-[720px]:flex-row max-[720px]:gap-1 max-[720px]:overflow-x-auto max-[720px]:overflow-y-hidden max-[720px]:py-2"
-                aria-label={copy.sidebar.primaryNavigation}
-              >
-                {navigationGroups.map((group) => (
-                  <div className="grid min-w-0 gap-1 max-[720px]:contents" key={group.id}>
-                    <div className="px-2 text-[13px] font-medium text-muted-foreground max-[720px]:hidden">
-                      {copy.text[group.label] ?? group.label}
-                    </div>
-                    <div className="grid min-w-0 gap-1 max-[720px]:contents">
-                      {group.items.map((item) => (
-                        <SidebarNavigationButton
-                          active={activeView === item.id}
-                          item={item}
-                          key={item.id}
-                          label={copy.navigation[item.id]}
-                          onClick={() => onSelectNavigationItem(item.id)}
-                          shouldReduceMotion={shouldReduceMotion}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </nav>
-
-              <div className="grid shrink-0 gap-1 border-t border-border/60 p-2 max-[720px]:border-t max-[720px]:pt-2">
-                {footer}
-              </div>
-
-              <div className="h-3 shrink-0 max-[720px]:hidden" />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </motion.aside>
-
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div
-          className="app-drag relative flex h-12 shrink-0 items-center bg-background/95 px-5 max-[720px]:h-auto max-[720px]:px-3 max-[720px]:py-2"
+          className={cn(
+            "flex min-h-0 w-[224px] flex-1 flex-col transition-opacity duration-120 ease-out motion-reduce:transition-none max-[720px]:w-full",
+            sidebarOpen ? "opacity-100" : "opacity-0"
+          )}
+        >
+          <div className="flex h-12 shrink-0 max-[720px]:h-12">
+            <div className="app-no-drag shrink-0" style={{ width: windowControlSafeAreaWidth }} />
+            <div className="app-drag min-w-0 flex-1" />
+          </div>
+
+          <nav
+            className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 py-2 max-[720px]:flex-none max-[720px]:flex-row max-[720px]:gap-1 max-[720px]:overflow-x-auto max-[720px]:overflow-y-hidden max-[720px]:py-2"
+            aria-label={copy.sidebar.primaryNavigation}
+            data-sliding-ready={navIndicator.ready ? "true" : undefined}
+            ref={navRef}
+          >
+            {navIndicator.ready && navIndicator.indicatorStyle ? (
+              <span
+                aria-hidden="true"
+                className="ui-sliding-pill rounded-[7px] bg-accent"
+                data-animate={navIndicator.animate ? "true" : undefined}
+                style={navIndicator.indicatorStyle}
+              />
+            ) : null}
+            {navigationGroups.map((group) => (
+              <div className="grid min-w-0 gap-0.5 max-[720px]:contents" key={group.id}>
+                <div className="mb-0.5 px-2.5 text-[11px] font-medium text-muted-foreground/75 max-[720px]:hidden">
+                  {copy.text[group.label] ?? group.label}
+                </div>
+                <div className="grid min-w-0 gap-0.5 max-[720px]:contents">
+                  {group.items.map((item) => (
+                    <SidebarNavigationButton
+                      active={activeView === item.id}
+                      item={item}
+                      key={item.id}
+                      label={copy.navigation[item.id]}
+                      onClick={() => onSelectNavigationItem(item.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          <div className="grid shrink-0 gap-1 border-t border-border/60 p-2 max-[720px]:border-t max-[720px]:pt-2">
+            {footer}
+          </div>
+
+          <div className="h-1.5 shrink-0 max-[720px]:hidden" />
+        </div>
+      </aside>
+
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+        <div
+          className={cn(
+            "app-drag relative flex h-12 shrink-0 items-center bg-background pl-5 transition-[padding-left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none max-[720px]:h-auto max-[720px]:pl-3 max-[720px]:py-2",
+            // Electron can swallow native clicks when a drag region overlaps a sibling button.
+            reserveTitleBarEnd ? "mr-16" : "pr-5 max-[720px]:pr-3"
+          )}
           style={
             needsTrafficLightSafeArea || !sidebarOpen
               ? { paddingLeft: `${windowControlSafeAreaWidth + 12}px` }
@@ -204,7 +228,7 @@ export function WorkspaceLayout({
         {banner}
         <div
           className={cn(
-            "min-h-0 flex-1 px-5 pb-5 pt-5 max-[720px]:px-3 max-[720px]:pb-3 max-[720px]:pt-3",
+            "min-h-0 flex-1 px-6 pb-6 pt-2 max-[720px]:px-3 max-[720px]:pb-3 max-[720px]:pt-2",
             viewUsesInternalScroll(activeView) ? "overflow-hidden" : "overflow-auto"
           )}
         >
@@ -219,38 +243,48 @@ function SidebarNavigationButton({
   active,
   item,
   label,
-  onClick,
-  shouldReduceMotion
+  onClick
 }: {
   active: boolean;
   item: MainNavigationItem;
   label: string;
   onClick: () => void;
-  shouldReduceMotion: boolean | null;
 }) {
+  const pointerSelectedRef = useRef(false);
+
   return (
     <Button
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium text-muted-foreground transition-all duration-150 max-[720px]:min-w-[118px]",
+        "group relative z-[1] flex h-8 min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-75 active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-ring/35 max-[720px]:min-w-[116px]",
         active
-          ? "bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
-          : "hover:bg-muted/80 hover:text-foreground"
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-secondary hover:text-foreground"
       )}
-      onClick={onClick}
+      data-sliding-item="true"
+      onPointerDown={(event) => {
+        if (event.button === 0) {
+          pointerSelectedRef.current = true;
+          onClick();
+        }
+      }}
+      onClick={() => {
+        if (pointerSelectedRef.current) {
+          pointerSelectedRef.current = false;
+          return;
+        }
+        onClick();
+      }}
       type="button"
       unstyled
     >
-      <motion.span
+      <item.icon
         className={cn(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
-          active && "bg-primary/10 text-primary"
+          "h-4 w-4 shrink-0 transition-colors duration-75",
+          active ? "text-foreground" : "text-muted-foreground/85 group-hover:text-foreground"
         )}
-        layout="position"
-        transition={shouldReduceMotion ? reducedMotionTransition : listSpringTransition}
-      >
-        <item.icon className="h-3.5 w-3.5" />
-      </motion.span>
+        strokeWidth={active ? 2 : 1.75}
+      />
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </Button>
   );

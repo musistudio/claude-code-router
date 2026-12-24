@@ -124,6 +124,8 @@ test("starts the managed gateway from IPC without runtime config JSON", async ()
     config.preferredProvider = "Electron CDP Provider";
     config.gateway.enabled = true;
     await window.ccr?.saveConfig(config, { applyProfile: false });
+    // Saving settings leaves a stopped desktop gateway idle.
+    await window.ccr!.startGateway();
     return window.ccr?.getGatewayStatus();
   });
 
@@ -251,6 +253,94 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   expect(virtualSession.allAccounts).toHaveLength(1);
 });
 
+test("connects Antigravity from the desktop profile page with its icon and both launch actions", async () => {
+  const { mainPage: page, testHome, gatewayPort } = requireRuntime();
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.Providers = [{
+      api_base_url: "http://127.0.0.1:9/v1",
+      api_key: "e2e-provider-key",
+      models: ["test-model"],
+      name: "Local",
+      type: "openai_chat_completions"
+    }];
+    config.preferredProvider = "Local";
+    config.gateway.enabled = true;
+    config.profile = { ...config.profile, enabled: true, profiles: [] };
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.ccr!.setOnboardingFinished!();
+    localStorage.setItem("ccr.ui.language", "zh");
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Agent 配置档案" }).click();
+  const connect = page.getByRole("button", { name: "Antigravity", exact: true });
+  const logo = page.getByAltText("Antigravity icon");
+  await expect(connect.getByAltText("Antigravity icon")).toHaveAttribute("src", /antigravity/i);
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await connect.click();
+  const dialog = page.getByRole("dialog", { name: "添加配置" });
+  const selector = dialog.locator('[aria-controls="profile-agent-select-options"]');
+  await expect(selector).toContainText("Antigravity");
+  await selector.click();
+  await page.getByRole("option", { name: /Codex/ }).click();
+  await selector.click();
+  const option = page.getByRole("option", { name: /Antigravity/ });
+  await expect(option.getByAltText("Antigravity icon")).toBeVisible();
+  await option.click();
+  await expect(dialog.getByRole("combobox", { name: /入口模式/ })).toHaveValue("auto");
+  await dialog.getByRole("button", { name: "添加", exact: true }).click();
+  const launch = page.getByRole("dialog", { name: /打开\s*Agent/ });
+  await expect(dialog).toBeHidden();
+  await expect(launch.locator("code")).toHaveText(/ccr-app.*Antigravity/);
+  await expect(launch.getByRole("button", { name: "App" })).toBeEnabled();
+  await expect(launch.getByAltText("Antigravity icon")).toBeVisible();
+  await launch.getByRole("button", { name: "关闭" }).click();
+  await expect(launch).toBeHidden();
+  await expect(logo).toBeVisible();
+  const app = page.getByRole("button", { name: "启动 App Antigravity" });
+  const cli = page.getByRole("button", { name: "复制 CLI 命令 Antigravity" });
+  await expect(app).toBeEnabled();
+  await expect(cli).toBeEnabled();
+  const profiles = await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles);
+  expect(profiles).toMatchObject([{ agent: "antigravity", scope: "ccr", surface: "auto" }]);
+  const appPath = await page.evaluate(async () => (await window.ccr!.getAppInfo()).antigravityAppPath);
+  expect(profiles[0].appPath).toBe(appPath);
+
+  async function changeEntryMode(surface: "app" | "cli", executable?: string) {
+    await page.getByRole("button", { name: "编辑 Antigravity" }).click();
+    const edit = page.getByRole("dialog", { name: "编辑配置" });
+    await edit.getByRole("combobox", { name: /入口模式/ }).selectOption(surface);
+    await expect(edit.getByLabel(/APP_PATH/)).toHaveCount(surface === "app" ? 1 : 0);
+    await expect(edit.getByText(/CCR_AGY_BIN/)).toHaveCount(surface === "cli" ? 1 : 0);
+    if (executable) await edit.getByLabel(/APP_PATH/).fill(executable);
+    await edit.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(edit).toBeHidden();
+    await expect(app).toHaveCount(surface === "app" ? 1 : 0);
+    await expect(cli).toHaveCount(surface === "cli" ? 1 : 0);
+  }
+
+  // Only launch the temporary POSIX fixture, never an installed copy of Antigravity.
+  const stub = process.platform === "win32" ? undefined : path.join(testHome, "Antigravity");
+  if (stub) {
+    writeFileSync(stub, `#!/bin/sh
+printf '%s\\n' "$AGY_LLM_GATEWAY_URL" "$AGY_LLM_GATEWAY_MODELS" "$CCR_PROFILE_SURFACE" > "$0.launch"
+exec sleep 30
+`, { mode: 0o700 });
+  }
+  await changeEntryMode("app", stub);
+  if (stub) {
+    expect(await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles[0].appPath)).toBe(stub);
+    await app.click();
+    await page.getByRole("button", { name: "停止 App Antigravity" }).click();
+    await expect(app).toBeEnabled();
+    expect(readFileSync(stub + ".launch", "utf8").trim().split("\n")).toEqual([
+      `http://${host}:${gatewayPort}`, "Local/test-model", "app"
+    ]);
+    await page.evaluate(() => window.ccr!.stopGateway());
+  }
+  await changeEntryMode("cli");
+});
+
 async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {
   const cdpPort = await findAvailablePort();
   const gatewayPort = await findAvailablePort();
@@ -366,7 +456,7 @@ function writeElectronE2eConfig(
 
 function createLegacyApiKeyDatabase(file: string): void {
   runElectronNode(`
-    const Database = require("better-sqlite3");
+    const Database = require("node:sqlite").DatabaseSync;
     const database = new Database(process.env.CCR_E2E_SQLITE_FILE);
     database.exec(\`
       CREATE TABLE api_keys (
@@ -406,8 +496,8 @@ function readGatewayRuntimeMarker(file: string): Record<string, unknown> | undef
 
 function readSqliteRows<Row>(file: string, query: string): Row[] {
   const output = runElectronNode(`
-    const Database = require("better-sqlite3");
-    const database = new Database(process.env.CCR_E2E_SQLITE_FILE, { readonly: true });
+    const Database = require("node:sqlite").DatabaseSync;
+    const database = new Database(process.env.CCR_E2E_SQLITE_FILE, { readOnly: true });
     const rows = database.prepare(process.env.CCR_E2E_SQLITE_QUERY).all();
     database.close();
     process.stdout.write(JSON.stringify(rows));

@@ -160,7 +160,7 @@ try {
   const roundTrip = await rpc(baseUrl, "saveConfig", token, [redactedConfig.value, { applyProfile: false }]);
   assert.equal(roundTrip.status, 200);
   assert.equal((await roundTrip.json()).ok, true);
-  const storedKey = run("docker", ["exec", containerId, "node", "-e", "const Database=require('better-sqlite3');const db=new Database('/data/.claude-code-router/config.sqlite');const config=JSON.parse(db.prepare(\"select value_json from app_config where key = 'default'\").get().value_json);process.stdout.write(config.Providers[0].apiKey || config.Providers[0].api_key || '');db.close();"]);
+  const storedKey = run("docker", ["exec", containerId, "node", "-e", "const Database=require('node:sqlite').DatabaseSync;const db=new Database('/data/.claude-code-router/config.sqlite');const config=JSON.parse(db.prepare(\"select value_json from app_config where key = 'default'\").get().value_json);process.stdout.write(config.Providers[0].apiKey || config.Providers[0].api_key || '');db.close();"]);
   assert.equal(storedKey, "test-openrouter-key", "a masked config round trip must preserve the upstream key");
 
   const gatewayKey = randomUUID();
@@ -297,8 +297,8 @@ const configDir = "/data/.claude-code-router";
 const appConfigDbFile = path.join(configDir, "config.sqlite");
 let persistedGateway = null;
 if (fs.existsSync(appConfigDbFile)) {
-  const Database = require("better-sqlite3");
-  const db = new Database(appConfigDbFile, { readonly: true });
+  const Database = require("node:sqlite").DatabaseSync;
+  const db = new Database(appConfigDbFile, { readOnly: true });
   try {
     const row = db.prepare("select value_json from app_config where key = ?").get("default");
     if (row && row.value_json) {

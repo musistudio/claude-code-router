@@ -3,7 +3,6 @@ import { loadAppConfig } from "@ccr/core/config/config";
 import {
   customUpstreamProxyFromConfig,
   readCurrentSystemUpstreamProxy,
-  systemProxyManager,
   upstreamProxyUrl,
   type UpstreamProxyConfig,
   type UpstreamProxyServer
@@ -90,12 +89,10 @@ async function configuredProxyUrlForRequest(url: URL): Promise<string | undefine
 
 async function readSystemProxy(config?: AppConfig): Promise<SystemProxyCache> {
   const now = Date.now();
-  const activeManagedEndpointUrl = systemProxyManager.getManagedEndpointUrl();
   const configuredManagedEndpointUrl = config ? managedProxyEndpointUrl(config) : undefined;
   if (
     systemProxyCache &&
     systemProxyCache.expiresAt > now &&
-    (!activeManagedEndpointUrl || systemProxyCache.managedEndpointUrl === activeManagedEndpointUrl) &&
     (!configuredManagedEndpointUrl || systemProxyCache.managedEndpointUrl === configuredManagedEndpointUrl)
   ) {
     return systemProxyCache;
@@ -120,16 +117,8 @@ async function readSystemProxy(config?: AppConfig): Promise<SystemProxyCache> {
 }
 
 async function readSystemProxyUncached(config?: AppConfig): Promise<Omit<SystemProxyCache, "expiresAt">> {
-  const { managedEndpointUrl, systemProxyActive } = await readManagedProxyEndpoint(config);
-  if (systemProxyActive) {
-    const managedUpstreamProxy = systemProxyManager.getUpstreamProxy();
-    if (managedUpstreamProxy) {
-      return {
-        managedEndpointUrl,
-        upstreamProxy: managedUpstreamProxy
-      };
-    }
-  }
+  const resolvedConfig = config ?? await loadProxyConfig();
+  const managedEndpointUrl = resolvedConfig ? managedProxyEndpointUrl(resolvedConfig) : fallbackManagedEndpointUrl;
 
   try {
     return {
@@ -140,37 +129,6 @@ async function readSystemProxyUncached(config?: AppConfig): Promise<Omit<SystemP
     console.warn(`[network] Failed to read system proxy: ${formatError(error)}`);
     return { managedEndpointUrl };
   }
-}
-
-async function readManagedProxyEndpoint(config?: AppConfig): Promise<{ managedEndpointUrl: string; systemProxyActive: boolean }> {
-  const activeManagedEndpointUrl = systemProxyManager.getManagedEndpointUrl();
-  if (activeManagedEndpointUrl) {
-    return {
-      managedEndpointUrl: activeManagedEndpointUrl,
-      systemProxyActive: true
-    };
-  }
-
-  if (config) {
-    return {
-      managedEndpointUrl: managedProxyEndpointUrl(config),
-      systemProxyActive: config.proxy.enabled && config.proxy.systemProxy
-    };
-  }
-
-  try {
-    config = await loadAppConfig();
-    return {
-      managedEndpointUrl: managedProxyEndpointUrl(config),
-      systemProxyActive: config.proxy.enabled && config.proxy.systemProxy
-    };
-  } catch (error) {
-    console.warn(`[network] Failed to read proxy config: ${formatError(error)}`);
-  }
-  return {
-    managedEndpointUrl: fallbackManagedEndpointUrl,
-    systemProxyActive: false
-  };
 }
 
 async function loadProxyConfig(): Promise<AppConfig | undefined> {

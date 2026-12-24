@@ -202,12 +202,6 @@ import type {
   CodexProfileConfigFormat,
   ProfileScope,
   ProfileSurface,
-  ProxyCertificateInstallResult,
-  ProxyCertificateStatus,
-  ProxyNetworkBody,
-  ProxyNetworkExchange,
-  ProxyNetworkSnapshot,
-  ProxyStatus,
   RequestLogBody,
   RequestLogBodyChunk,
   RequestLogEntry,
@@ -262,9 +256,6 @@ import {
   fallbackConfig,
   fallbackGatewayStatus,
   fallbackInfo,
-  fallbackProxyCertificateStatus,
-  fallbackProxyNetworkSnapshot,
-  fallbackProxyStatus,
   fallbackUpdateStatus
 } from "./fallbacks";
 import {
@@ -283,29 +274,13 @@ import {
   disclosureSpringTransition,
   listSpringTransition,
   motionEase,
-  pageSpringTransition,
-  reducedMotionTransition,
-  ViewMotionShell
+  reducedMotionTransition
 } from "./motion";
 import {
-  clientInitial,
   formatBytes,
   formatDuration,
   formatHeaderName,
-  formatNetworkDateTime,
-  formatNetworkHeaders,
-  formatNetworkRequestRaw,
-  formatNetworkResponseRaw,
-  formatNetworkTime,
-  networkCodeLabel,
-  networkExchangeMatchesQuery,
-  networkHeaderRows,
-  networkLifecycleLabel,
-  networkQueryRows,
-  networkRowId,
-  networkStatusLabel,
-  networkStatusVariant,
-  networkSummaryRows
+  networkHeaderRows
 } from "./network";
 import {
   agentKindLabel,
@@ -387,9 +362,6 @@ export {
   fallbackConfig,
   fallbackGatewayStatus,
   fallbackInfo,
-  fallbackProxyCertificateStatus,
-  fallbackProxyNetworkSnapshot,
-  fallbackProxyStatus,
   fallbackUpdateStatus
 };
 export {
@@ -399,29 +371,13 @@ export {
   disclosureSpringTransition,
   listSpringTransition,
   motionEase,
-  pageSpringTransition,
-  reducedMotionTransition,
-  ViewMotionShell
+  reducedMotionTransition
 };
 export {
-  clientInitial,
   formatBytes,
   formatDuration,
   formatHeaderName,
-  formatNetworkDateTime,
-  formatNetworkHeaders,
-  formatNetworkRequestRaw,
-  formatNetworkResponseRaw,
-  formatNetworkTime,
-  networkCodeLabel,
-  networkExchangeMatchesQuery,
-  networkHeaderRows,
-  networkLifecycleLabel,
-  networkQueryRows,
-  networkRowId,
-  networkStatusLabel,
-  networkStatusVariant,
-  networkSummaryRows
+  networkHeaderRows
 };
 export {
   agentKindLabel,
@@ -572,8 +528,7 @@ export type {
   OverviewWidgetVariant, OpenRouterProviderCatalogItem, OpenRouterProviderCatalogRequest, OpenRouterProviderCatalogResult, PluginDependency, PluginDirectorySelection, PluginMarketplaceEntry, ProviderAccountConfig, ProviderAccountConnectorConfig, ProviderAccountHttpJsonConnectorConfig,
   ProviderAccountMeter, ProviderAccountStandardConnectorConfig, ProviderAccountSnapshot, ProviderAccountTestPath, ProviderAccountTestResult, ProviderDeepLinkPayload, ProviderDeepLinkRequest,
   ProviderCredentialConfig,
-  ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, CodexProfileConfigFormat, ProfileScope, ProfileSurface, ProxyCertificateInstallResult, ProxyCertificateStatus, ProxyNetworkBody,
-  ProxyNetworkExchange, ProxyNetworkSnapshot, ProxyStatus, RequestLogBody, RequestLogBodyChunk, RequestLogEntry, RequestLogListFilter, RequestLogPage,
+  ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, CodexProfileConfigFormat, ProfileScope, ProfileSurface, RequestLogBody, RequestLogBodyChunk, RequestLogEntry, RequestLogListFilter, RequestLogPage,
   RequestLogStatusFilter, RouterConfig, RouterFallbackConfig, RouterFallbackMode, RouterRule, RouterRuleType, TrayComponentVariants,
   TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant, TrayWindowModuleId, UsageComparisonRow, UsageSeriesPoint, UsageStatsFilter, UsageStatsRange, UsageStatsSnapshot, UsageTotals,
   VirtualModelBaseModelMode, VirtualModelExecutionMode, VirtualModelFusionCustomToolConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider, VirtualModelProfileConfig, VirtualModelToolVisibility, ProviderIdentitySafetyIssue, ProviderPreset, ProviderPresetEndpoint

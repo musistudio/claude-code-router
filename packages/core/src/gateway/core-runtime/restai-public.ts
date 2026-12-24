@@ -6,6 +6,7 @@ import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/share
 import { providerRuntimeId } from "@ccr/core/routing/model-registry";
 import { USAGE_DB_FILE } from "@ccr/core/config/constants";
 import type { AppConfig } from "@ccr/core/contracts/app";
+import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
 import { pluginService } from "@ccr/core/plugins/service";
 import { profileForApiKey } from "@ccr/core/profiles/model-allowlist";
@@ -13,8 +14,7 @@ import { configuredApiKeys } from "../auth/api-key-authorizer";
 import type { RestaiRuntime } from "./restai";
 
 export function nativeIngress(config: AppConfig) {
-  // A combined proxy server also owns CONNECT and network capture.
-  return config.gateway.enabled && !config.proxy.enabled && !config.proxy.captureNetwork && isIP(config.gateway.host) !== 0;
+  return config.gateway.enabled && isIP(config.gateway.host) !== 0;
 }
 
 export function acceptGatewayBridge(request: IncomingMessage, token?: string) {
@@ -67,7 +67,7 @@ function dynamicConfig(config: AppConfig) {
   return {
     Providers: providers.map(p => ({ ...p, runtimeId: providerRuntimeId(p) })), Router: config.Router, CUSTOM_ROUTER_PATH: config.CUSTOM_ROUTER_PATH,
     providerPlugins: config.providerPlugins, virtualModelProfiles: profiles,
-    gateway: {mcpServers: profiles.length ? [...(config.agent?.mcpServers ?? []), ...(config.toolHub.mcpServers ?? [])] : []}
+    gateway: {mcpServers: profiles.length ? mergeGlobalMcpServers(config) : []}
   };
 }
 

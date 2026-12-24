@@ -58,9 +58,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/package.json
 COPY --from=rust-base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-  && apt-get -o Acquire::Retries=3 update && apt-get install -y --no-install-recommends python3 make g++
-RUN --mount=type=cache,target=/root/.npm npm_config_nodedir=/usr/local npm_config_build_from_source=true npm ci --omit=dev --workspace=@claude-code-router/core --include-workspace-root=false --no-audit --no-fund --prefer-offline
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace=@claude-code-router/core --include-workspace-root=false --no-audit --no-fund --prefer-offline
 
 FROM ${RUNTIME_NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \

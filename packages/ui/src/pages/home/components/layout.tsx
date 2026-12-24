@@ -1,6 +1,5 @@
-import type { ComponentProps } from "react";
+import { memo, useEffect, useState, type ComponentProps } from "react";
 import {
-  AnimatePresence,
   AppConfig,
   AppCopy,
   Button,
@@ -13,16 +12,17 @@ import {
   LoaderCircle,
   NavigationId,
   RefreshCw,
+  Search,
   ServiceControlButton,
   Settings,
   ViewId,
-  useAppText,
-  ViewMotionShell
+  useAppText
 } from "../shared/index";
+import { CloudView } from "./cloud";
 import { ApiKeysView } from "./api-keys";
 import { AgentAnalysisView, OverviewView } from "./dashboard";
 import { ExtensionsView } from "./extensions";
-import { LogsView, NetworkingView } from "./network-logs";
+import { LogsView } from "./network-logs";
 import { OnboardingView } from "./onboarding";
 import { ProfileView } from "./profiles";
 import { ModelsView, ProvidersView } from "./providers";
@@ -33,11 +33,11 @@ import { WorkspaceLayout, type MainNavigationItem } from "./workspace-layout";
 export { groupSidebarNavigation, type MainNavigationItem, type SidebarNavigationGroup } from "./workspace-layout";
 
 type MainViewProps = {
+  cloud: ComponentProps<typeof CloudView>;
   apiKeys: ComponentProps<typeof ApiKeysView>;
   extensions: ComponentProps<typeof ExtensionsView>;
   logs: ComponentProps<typeof LogsView>;
   models: ComponentProps<typeof ModelsView>;
-  networking: ComponentProps<typeof NetworkingView>;
   observability: ComponentProps<typeof AgentAnalysisView>;
   overview: ComponentProps<typeof OverviewView>;
   profile: ComponentProps<typeof ProfileView>;
@@ -57,7 +57,7 @@ export function OnboardingLayout({
 }) {
   return (
     <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
-      <div className="app-drag absolute inset-x-0 top-0 z-10 h-10" />
+      <div className={cn("app-drag absolute left-0 top-0 z-10 h-10", onboarding.onOpenCloud ? "right-16" : "right-0")} />
       <div className="pointer-events-none absolute inset-x-0 top-12 z-30 px-5 max-[720px]:top-10 max-[720px]:px-3">
         <GatewayStartupErrorBanner
           className="pointer-events-auto mx-auto max-w-2xl shadow-lg"
@@ -69,7 +69,7 @@ export function OnboardingLayout({
   );
 }
 
-export function MainLayout({
+export const MainLayout = memo(function MainLayout({
   activeView,
   compactLayout,
   config,
@@ -81,8 +81,7 @@ export function MainLayout({
   gatewayTargetActive,
   isMac,
   needsTrafficLightSafeArea,
-  agentAnalysisEnabled,
-  networkCaptureEnabled,
+  onOpenCommandPalette,
   onOpenUpdate,
   onOpenServerSettings,
   onOpenSettings,
@@ -97,7 +96,6 @@ export function MainLayout({
   visibleNavigation
 }: {
   activeView: ViewId;
-  agentAnalysisEnabled: boolean;
   compactLayout: boolean;
   config: AppConfig;
   copy: AppCopy;
@@ -108,7 +106,7 @@ export function MainLayout({
   gatewayTargetActive?: boolean;
   isMac: boolean;
   needsTrafficLightSafeArea: boolean;
-  networkCaptureEnabled: boolean;
+  onOpenCommandPalette?: () => void;
   onOpenUpdate: () => void;
   onOpenServerSettings: () => void;
   onOpenSettings: () => void;
@@ -120,10 +118,10 @@ export function MainLayout({
   updateActionBusy: boolean;
   updateStatus: AppUpdateStatus;
   viewProps: MainViewProps;
-  requestLogsEnabled: boolean;
   visibleNavigation: MainNavigationItem[];
 }) {
   const showUpdateButton = updateStatus.supported;
+  const hasCloudAvatar = typeof window !== "undefined" && !!window.ccr?.cloud;
   const windowControlSafeAreaWidth = showUpdateButton ? (isMac ? 188 : 124) : isMac ? 152 : 88;
   return (
     <WorkspaceLayout
@@ -157,20 +155,47 @@ export function MainLayout({
         </>
       }
       footer={
-        <Button
-          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium text-muted-foreground transition-all duration-150 hover:bg-muted/80 hover:text-foreground"
-          onClick={onOpenSettings}
-          title={copy.settings.title}
-          type="button"
-          unstyled
-        >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-            <Settings className="h-3.5 w-3.5" />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{copy.settings.button}</span>
-        </Button>
+        <>
+          {onOpenCommandPalette ? (
+            <Button
+              className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-[7px] border border-transparent px-2 text-left text-[12px] font-medium text-muted-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-muted/85 hover:text-foreground active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring/30"
+              onClick={onOpenCommandPalette}
+              title={copy.text["Command palette"] ?? "Command palette"}
+              type="button"
+              unstyled
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px]">
+                <Search className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{copy.text["Quick jump"] ?? "Quick jump"}</span>
+              <kbd className="shrink-0 rounded border border-border/80 bg-background/70 px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+                {isMac ? "⌘K" : "Ctrl+K"}
+              </kbd>
+            </Button>
+          ) : null}
+          <Button
+            className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-[7px] border border-transparent px-2 text-left text-[13px] font-medium text-muted-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-muted/85 hover:text-foreground active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring/30"
+            onClick={onOpenSettings}
+            title={copy.settings.title}
+            type="button"
+            unstyled
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px]">
+              <Settings className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{copy.settings.button}</span>
+            <kbd className="shrink-0 rounded border border-border/80 bg-background/70 px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground opacity-75">
+              {isMac ? "⌘," : "Ctrl+,"}
+            </kbd>
+          </Button>
+        </>
       }
-      titleBar={<EndpointTitleBar config={config} endpoint={gatewayEndpoint} gatewayStatus={gatewayStatus} />}
+      reserveTitleBarEnd={hasCloudAvatar}
+      titleBar={
+        <div className={cn("min-w-0 flex-1", hasCloudAvatar && "pl-11")}>
+          <EndpointTitleBar config={config} endpoint={gatewayEndpoint} gatewayStatus={gatewayStatus} />
+        </div>
+      }
       banner={
         <GatewayStartupErrorBanner
           className="mx-5 mt-3 max-[720px]:mx-3"
@@ -179,10 +204,10 @@ export function MainLayout({
         />
       }
     >
-      <MainViewSwitch activeView={activeView} agentAnalysisEnabled={agentAnalysisEnabled} networkCaptureEnabled={networkCaptureEnabled} viewProps={viewProps} />
+      <MainViewSwitch activeView={activeView} viewProps={viewProps} />
     </WorkspaceLayout>
   );
-}
+});
 
 export function UpdateEntryButton({
   actionBusy,
@@ -281,32 +306,87 @@ export function GatewayStartupErrorBanner({
   );
 }
 
-function MainViewSwitch({
-  activeView,
-  agentAnalysisEnabled,
-  networkCaptureEnabled,
-  viewProps
-}: {
-  activeView: ViewId;
-  agentAnalysisEnabled: boolean;
-  networkCaptureEnabled: boolean;
-  viewProps: MainViewProps;
-}) {
+const CloudPage = memo(CloudView);
+const OverviewPage = memo(OverviewView);
+const AgentAnalysisPage = memo(AgentAnalysisView);
+const ApiKeysPage = memo(ApiKeysView);
+const ProfilePage = memo(ProfileView);
+const LogsPage = memo(LogsView);
+const ProvidersPage = memo(ProvidersView);
+const ModelsPage = memo(ModelsView);
+const RoutingPage = memo(RoutingView);
+const VirtualModelsPage = memo(VirtualModelsView);
+const ExtensionsPage = memo(ExtensionsView);
+
+const keepAliveViews = new Set<ViewId>(["overview", "providers", "logs"]);
+
+function MainViewSwitch({ activeView, viewProps }: { activeView: ViewId; viewProps: MainViewProps }) {
+  const [visitedKeepAlive, setVisitedKeepAlive] = useState<Set<ViewId>>(() =>
+    keepAliveViews.has(activeView) ? new Set([activeView]) : new Set()
+  );
+
+  useEffect(() => {
+    if (!keepAliveViews.has(activeView)) {
+      return;
+    }
+    setVisitedKeepAlive((current) => {
+      if (current.has(activeView)) {
+        return current;
+      }
+      const next = new Set(current);
+      next.add(activeView);
+      return next;
+    });
+  }, [activeView]);
+
+  const mountOverview = activeView === "overview" || visitedKeepAlive.has("overview");
+  const mountProviders = activeView === "providers" || visitedKeepAlive.has("providers");
+  const mountLogs = activeView === "logs" || visitedKeepAlive.has("logs");
+
   return (
-    <AnimatePresence initial={false} mode="wait">
-      <ViewMotionShell key={activeView} view={activeView}>
-        {activeView === "overview" ? <OverviewView {...viewProps.overview} /> : null}
-        {activeView === "observability" && agentAnalysisEnabled ? <AgentAnalysisView {...viewProps.observability} /> : null}
-        {activeView === "api-keys" ? <ApiKeysView {...viewProps.apiKeys} /> : null}
-        {activeView === "profile" ? <ProfileView {...viewProps.profile} /> : null}
-        {activeView === "networking" && networkCaptureEnabled ? <NetworkingView {...viewProps.networking} /> : null}
-        {activeView === "logs" ? <LogsView {...viewProps.logs} /> : null}
-        {activeView === "providers" ? <ProvidersView {...viewProps.providers} /> : null}
-        {activeView === "models" ? <ModelsView {...viewProps.models} /> : null}
-        {activeView === "routing" ? <RoutingView {...viewProps.routing} /> : null}
-        {activeView === "virtual-models" ? <VirtualModelsView {...viewProps.virtualModels} /> : null}
-        {activeView === "extensions" ? <ExtensionsView {...viewProps.extensions} /> : null}
-      </ViewMotionShell>
-    </AnimatePresence>
+    <div className="h-full min-h-0">
+      {mountOverview ? (
+        <div
+          aria-hidden={activeView !== "overview" ? true : undefined}
+          className={activeView === "overview" ? "ui-view-enter h-full min-h-0" : "hidden h-full min-h-0"}
+          data-view="overview"
+          hidden={activeView !== "overview"}
+        >
+          <OverviewPage {...viewProps.overview} />
+        </div>
+      ) : null}
+      {mountProviders ? (
+        <div
+          aria-hidden={activeView !== "providers" ? true : undefined}
+          className={activeView === "providers" ? "ui-view-enter h-full min-h-0" : "hidden h-full min-h-0"}
+          data-view="providers"
+          hidden={activeView !== "providers"}
+        >
+          <ProvidersPage {...viewProps.providers} />
+        </div>
+      ) : null}
+      {mountLogs ? (
+        <div
+          aria-hidden={activeView !== "logs" ? true : undefined}
+          className={activeView === "logs" ? "ui-view-enter h-full min-h-0" : "hidden h-full min-h-0"}
+          data-view="logs"
+          hidden={activeView !== "logs"}
+        >
+          <LogsPage {...viewProps.logs} />
+        </div>
+      ) : null}
+      {!keepAliveViews.has(activeView) ? (
+        <div className="ui-view-enter h-full min-h-0" data-view={activeView} key={activeView}>
+          {activeView === "cloud" ? <CloudPage {...viewProps.cloud} /> : null}
+          {activeView === "observability" ? <AgentAnalysisPage {...viewProps.observability} /> : null}
+          {activeView === "api-keys" ? <ApiKeysPage {...viewProps.apiKeys} /> : null}
+          {activeView === "profile" ? <ProfilePage {...viewProps.profile} /> : null}
+          {activeView === "models" ? <ModelsPage {...viewProps.models} /> : null}
+          {activeView === "routing" ? <RoutingPage {...viewProps.routing} /> : null}
+          {activeView === "virtual-models" ? <VirtualModelsPage {...viewProps.virtualModels} /> : null}
+          {activeView === "extensions" ? <ExtensionsPage {...viewProps.extensions} /> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

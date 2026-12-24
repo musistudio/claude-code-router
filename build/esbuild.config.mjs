@@ -75,14 +75,12 @@ const forbiddenLightweightMcpInputs = [
   { prefix: "packages/core/src/storage/", reason: "native SQLite storage is not allowed in lightweight MCP subprocesses" },
   { prefix: "packages/electron/src/", reason: "Electron runtime modules are not allowed in lightweight MCP subprocesses" },
   { prefix: "packages/ui/src/", reason: "UI modules do not belong in stdio MCP subprocesses" },
-  { prefix: "node_modules/better-sqlite3/", reason: "native SQLite is not allowed in lightweight MCP subprocesses" },
   { prefix: "node_modules/electron/", reason: "Electron runtime modules are not allowed in lightweight MCP subprocesses" }
 ];
-const forbiddenLightweightMcpExternalImports = new Set(["better-sqlite3", "electron"]);
+const forbiddenLightweightMcpExternalImports = new Set(["node:sqlite", "electron"]);
 
 const nodeExternals = [
   "electron",
-  "better-sqlite3",
   ...builtinModules,
   ...builtinModules.map((moduleName) => `node:${moduleName}`)
 ];
@@ -231,6 +229,7 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
       path.join(coreSourceRoot, "mcp", "media-tools-proxy-mcp.ts"),
       path.join(coreSourceRoot, "mcp", "toolhub-mcp.ts"),
       path.join(coreSourceRoot, "observability", "request-log-worker.ts"),
+      path.join(coreSourceRoot, "usage", "query-worker.ts"),
       path.join(coreSourceRoot, "routing", "route-script-worker.ts"),
       localAgentAuthProviderHookInput,
       upstreamHeaderSanitizerInput,

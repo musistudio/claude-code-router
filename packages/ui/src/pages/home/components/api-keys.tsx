@@ -3,9 +3,9 @@ import {
   ApiKeyLimitDraftRow, ApiKeyLimitMetric, apiKeyLimitMetricOptions, ApiKeyListItem, apiKeyMatchesQuery, Button,
   Card, CardContent, CardHeader, Check, ChevronDown, CircleAlert,
   cn, Copy, copyTextToClipboard, createApiKeyLimitDraftRow, Dialog, DialogBody,
-  DialogContent, DialogFooter, DialogHeader, DialogTitle, disclosureSpringTransition, Field,
+  DialogContent, DialogFooter, DialogHeader, DialogTitle, Field,
   formatApiKeyExpiration, formatApiKeyLimits, Input, KeyRound, limitWindowOptions, LimitWindowPreset,
-  motion, Pencil, Plus, Search, SelectControl, translateOptions,
+  Pencil, Plus, Search, SelectControl, translateOptions,
   Trash2, useAppText, useMemo, useState, X
 } from "../shared/index";
 export function ApiKeysView({
@@ -37,15 +37,10 @@ export function ApiKeysView({
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="flex-row items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
+          <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t("Search API keys")}
@@ -75,22 +70,21 @@ export function ApiKeysView({
           {visibleApiKeys.length > 0 ? (
             <div className="min-w-0">
               <div className="min-w-[980px]">
-                <div className="sticky top-0 z-10 grid h-10 grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 border-b border-border/60 bg-muted/95 px-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("Key")}</div>
                   <div className="truncate">{t("Expires")}</div>
                   <div className="truncate">{t("Limits")}</div>
                   <div aria-hidden="true" />
                 </div>
-                <div className="divide-y divide-border/60">
-                  <AnimatePresence initial={false}>
+                <div className="divide-y divide-border/50">
                   {visibleApiKeys.map((apiKey) => (
                     <AnimatedListItem
-                      className="grid min-h-[58px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35"
+                      className="group/row grid min-h-[56px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70"
                       key={`${apiKey.keyValue}-${apiKey.index}`}
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-[12px] font-semibold" title={apiKey.name}>{apiKey.name}</div>
+                        <div className="truncate text-[13px] font-medium" title={apiKey.name}>{apiKey.name}</div>
                       </div>
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold leading-5" title={apiKey.masked}>
@@ -114,7 +108,7 @@ export function ApiKeysView({
                       <div className="min-w-0 truncate text-[11px] text-muted-foreground" title={t(formatApiKeyLimits(apiKey.limits))}>
                         {t(formatApiKeyLimits(apiKey.limits))}
                       </div>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="ui-hover-actions flex items-center justify-end gap-1">
                         <Button aria-label={t("Edit API key")} onClick={() => editApiKey(apiKey.index)} size="iconSm" title={t("Edit API key")} type="button" variant="ghost">
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -124,14 +118,13 @@ export function ApiKeysView({
                       </div>
                     </AnimatedListItem>
                   ))}
-                  </AnimatePresence>
                 </div>
               </div>
             </div>
           ) : null}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -155,7 +148,7 @@ export function AddApiKeyDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent size="lg">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Add API Key")}</DialogTitle>
@@ -166,7 +159,7 @@ export function AddApiKeyDialog({
         </DialogHeader>
 
         <DialogBody>
-          <motion.div className="grid grid-cols-1 gap-3 sm:grid-cols-2" layout transition={disclosureSpringTransition}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={t("Name")}>
               <Input autoFocus value={draft.name} onChange={(event) => onChange({ name: event.target.value })} />
             </Field>
@@ -182,7 +175,7 @@ export function AddApiKeyDialog({
                 <Input type="datetime-local" value={draft.expiresAt} onChange={(event) => onChange({ expiresAt: event.target.value })} />
               </Field>
             ) : null}
-          </motion.div>
+          </div>
           <ApiKeyAdvancedSettings draft={draft} onChange={onChange} />
 
           {error ? <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive flex items-start gap-2"><CircleAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{error}</span></div> : null}
@@ -221,7 +214,7 @@ export function ApiKeyCreatedDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[560px]">
+      <DialogContent size="lg">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("API key created")}</DialogTitle>
@@ -295,7 +288,7 @@ export function EditApiKeyDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent size="lg">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Edit API Key")}</DialogTitle>

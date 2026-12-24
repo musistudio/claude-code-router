@@ -21,14 +21,14 @@ function buttonVariants({
   variant?: ButtonVariant;
 }) {
   return cn(
-    "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-45",
-    variant === "default" && "border-primary/70 bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,118,110,0.2),inset_0_1px_0_rgba(255,255,255,0.14)] hover:border-primary hover:bg-primary/90 active:bg-primary/80",
-    variant === "secondary" && "border-border bg-secondary text-secondary-foreground shadow-[0_1px_1px_rgba(0,0,0,.04)] hover:bg-muted",
-    variant === "ghost" && "border-transparent bg-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-    variant === "outline" && "border-input bg-background text-foreground shadow-[0_1px_1px_rgba(0,0,0,.03)] hover:border-muted-foreground/45 hover:bg-muted/55",
-    variant === "destructive" && "border-destructive/80 bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
-    variant === "subtle" && "border-transparent bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground",
-    size === "sm" && "h-7 px-2 text-[12px]",
+    "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,opacity,transform] duration-75 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40",
+    variant === "default" && "border-transparent bg-primary text-primary-foreground hover:opacity-90 active:opacity-80",
+    variant === "secondary" && "border-transparent bg-secondary text-secondary-foreground hover:bg-accent",
+    variant === "ghost" && "border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground active:bg-accent",
+    variant === "outline" && "border-[0.5px] border-input bg-card text-foreground shadow-[0_1px_2px_var(--shadow-card)] hover:bg-surface-subtle",
+    variant === "destructive" && "border-transparent bg-destructive text-destructive-foreground hover:opacity-90 active:opacity-80",
+    variant === "subtle" && "border-transparent bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground",
+    size === "sm" && "h-7 px-2.5 text-[12px]",
     size === "default" && "h-8 px-3",
     size === "icon" && "h-8 w-8 px-0",
     size === "iconSm" && "h-7 w-7 px-0",

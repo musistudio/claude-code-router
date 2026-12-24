@@ -2,7 +2,8 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, hasAvailableGatewayModels, isGatewayProviderEnabled, type AppConfig, type ProfileApplyResult, type ProfileClientApplyStatus, type ProfileClientKind, type ProfileConfig } from "@ccr/core/contracts/app";
+import { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, agentDisplayName, availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, hasAvailableGatewayModels, isGatewayProviderEnabled, type AppConfig, type ProfileApplyResult, type ProfileClientApplyStatus, type ProfileClientKind, type ProfileConfig } from "@ccr/core/contracts/app";
+import { antigravityGatewayEnv } from "@ccr/core/agents/antigravity/launch";
 import { CLAUDE_CODE_AUTH_MODE_ENV, resolveClaudeCodeGatewayAuthMode, type ClaudeCodeGatewayAuthMode } from "@ccr/core/agents/claude-code/auth-mode";
 import { CLAUDE_CONFIG_DIR_ENV, claudeCodeConfigDirEnv, isDefaultClaudeConfigDir, resolveClaudeCodeGlobalConfigFile } from "@ccr/core/agents/claude-code/config-home";
 import { updatePersistedApiKeys } from "@ccr/core/config/config-repository";
@@ -267,25 +268,7 @@ export async function applyProfileConfig(
 
   for (const profile of profiles) {
     const token = profileApiKeys.get(profile.id) ?? fallbackClientToken;
-    result.clients.push(
-      profile.agent === "claude-code"
-        ? applyClaudeCodeProfile(config, profile, token, appliedAt)
-        : profile.agent === "grok"
-          ? applyGrokProfile(config, profile, token, appliedAt)
-          : profile.agent === "kimi"
-            ? applyKimiProfile(config, profile, token, appliedAt)
-            : profile.agent === "pi"
-              ? applyPiProfile(config, profile, token, appliedAt)
-              : profile.agent === "claude-design"
-                ? applyClaudeDesignProfile(profile, appliedAt)
-                : profile.agent === "opencode"
-                  ? applyOpenCodeProfile(config, profile, token, appliedAt)
-                  : profile.agent === "kilo"
-                ? applyKiloProfile(config, profile, token, appliedAt)
-              : profile.agent === "zcode"
-                ? applyZcodeProfile(config, profile, token, appliedAt)
-                  : applyCodexProfile(config, profile, token, appliedAt)
-    );
+    result.clients.push(applySingleProfile(config, profile, token, appliedAt));
   }
   syncClaudeCodeManagedGatewaySettings(config, profiles);
   result.clients.push(...takeoverStatuses);
@@ -428,24 +411,32 @@ function cleanupClaudeCodeUnavailableProfileArtifacts(profile: ProfileConfig): {
 
 export function applyProfileRuntimeConfig(config: AppConfig, profile: ProfileConfig, token: string): ProfileClientApplyStatus {
   cleanupGeneratedBinBackups();
-  const appliedAt = new Date().toISOString();
-  return profile.agent === "claude-code"
-    ? applyClaudeCodeProfile(config, profile, token, appliedAt)
-    : profile.agent === "grok"
-      ? applyGrokProfile(config, profile, token, appliedAt)
-      : profile.agent === "kimi"
-        ? applyKimiProfile(config, profile, token, appliedAt)
-        : profile.agent === "pi"
-          ? applyPiProfile(config, profile, token, appliedAt)
-          : profile.agent === "claude-design"
-            ? applyClaudeDesignProfile(profile, appliedAt)
-            : profile.agent === "opencode"
-              ? applyOpenCodeProfile(config, profile, token, appliedAt)
-              : profile.agent === "kilo"
-                ? applyKiloProfile(config, profile, token, appliedAt)
-                : profile.agent === "zcode"
-                ? applyZcodeProfile(config, profile, token, appliedAt)
-                  : applyCodexProfile(config, profile, token, appliedAt);
+  return applySingleProfile(config, profile, token, new Date().toISOString());
+}
+
+function applySingleProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
+  switch (profile.agent) {
+    case "antigravity": {
+      if (!profile.enabled) return disabledProfileStatus(profile);
+      const status = { appliedAt, client: profile.agent, enabled: true, path: CONFIGDIR };
+      try {
+        antigravityGatewayEnv(config, profile, token);
+        return { ...status, ok: true, message: "CCR will configure Antigravity when it starts." };
+      } catch (error) {
+        return { ...status, ok: false, message: formatError(error) };
+      }
+    }
+    case "claude-code": return applyClaudeCodeProfile(config, profile, token, appliedAt);
+    case "grok": return applyGrokProfile(config, profile, token, appliedAt);
+    case "kimi": return applyKimiProfile(config, profile, token, appliedAt);
+    case "pi": return applyPiProfile(config, profile, token, appliedAt);
+    case "claude-design": return applyClaudeDesignProfile(profile, appliedAt);
+    case "opencode": return applyOpenCodeProfile(config, profile, token, appliedAt);
+    case "kilo": return applyKiloProfile(config, profile, token, appliedAt);
+    case "zcode": return applyZcodeProfile(config, profile, token, appliedAt);
+    case "workbuddy":
+    case "codex": return applyCodexProfile(config, profile, token, appliedAt);
+  }
 }
 
 function applyClaudeDesignProfile(profile: ProfileConfig, appliedAt: string): ProfileClientApplyStatus {
@@ -631,7 +622,7 @@ function writeClaudeModelDiscoveryFingerprintState(state: Record<string, unknown
 }
 
 function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
-  const clientName = codexCompatibleClientName(profile.agent);
+  const clientName = agentDisplayName(profile.agent);
   const configFile = resolveCodexConfigFile(profile);
   if (!profile.enabled) {
     return restoreDisabledGlobalProfile(
@@ -966,6 +957,7 @@ async function pruneInactiveProfileApiKeys(config: AppConfig, profiles: ProfileC
 }
 
 function profilePath(profile: ProfileConfig): string {
+  if (profile.agent === "antigravity") return CONFIGDIR;
   return profile.agent === "claude-code"
     ? resolveClaudeCodeSettingsFile(profile)
     : profile.agent === "grok"
@@ -3534,6 +3526,9 @@ function restoreDisabledGlobalProfile(
 }
 
 function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus {
+  if (profile.agent === "antigravity") {
+    return disabledStatus("antigravity", CONFIGDIR, "Antigravity profile is disabled.");
+  }
   if (profile.agent === "claude-code") {
     return restoreDisabledGlobalProfile(profile, resolveClaudeCodeSettingsFile(profile), "Claude Code profile is disabled.", claudeCodeManagedContentPredicate(profile));
   }
@@ -3571,7 +3566,7 @@ function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus
     );
   }
   const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
-  const clientName = codexCompatibleClientName(profile.agent);
+  const clientName = agentDisplayName(profile.agent);
   return restoreDisabledGlobalProfile(
     profile,
     resolveCodexConfigFile(profile),
@@ -3841,8 +3836,8 @@ function inactiveGlobalCleanupStatus(
     client,
     enabled: false,
     message: restoreResult.missingBackup
-      ? `No active global ${codexCompatibleClientName(client)} profile is configured, but the global config is managed by CCR and no original backup was found.`
-      : `${codexCompatibleClientName(client)} global config was restored because no active global profile is configured.`,
+      ? `No active global ${agentDisplayName(client)} profile is configured, but the global config is managed by CCR and no original backup was found.`
+      : `${agentDisplayName(client)} global config was restored because no active global profile is configured.`,
     ok: !restoreResult.missingBackup,
     path: resolveUserPath(file)
   };
@@ -3927,11 +3922,11 @@ function disabledRestoreStatus(
     client,
     enabled: false,
     message: restoreResult.missingBackup
-      ? `${disabledMessage} No original ${codexCompatibleClientName(client)} config backup was found for ${profileName}.`
+      ? `${disabledMessage} No original ${agentDisplayName(client)} config backup was found for ${profileName}.`
       : restoreResult.restored
         ? restoreResult.changed
-          ? `${codexCompatibleClientName(client)} config was restored from the CCR backup because the global profile is disabled.`
-          : `${codexCompatibleClientName(client)} config already matches the CCR backup; profile is disabled.`
+          ? `${agentDisplayName(client)} config was restored from the CCR backup because the global profile is disabled.`
+          : `${agentDisplayName(client)} config already matches the CCR backup; profile is disabled.`
         : disabledMessage,
     ok: !restoreResult.missingBackup,
     path: resolveUserPath(file)
@@ -4257,34 +4252,6 @@ function normalizeProfileSurface(value: ProfileConfig["surface"]): "auto" | "cli
   return value === "cli" || value === "app" ? value : "auto";
 }
 
-function codexCompatibleClientName(agent: ProfileConfig["agent"]): string {
-  if (agent === "claude-code") {
-    return "Claude Code";
-  }
-  if (agent === "grok") {
-    return "Grok CLI";
-  }
-  if (agent === "kimi") {
-    return "Kimi CLI";
-  }
-  if (agent === "opencode") {
-    return "OpenCode";
-  }
-  if (agent === "kilo") {
-    return "Kilo CLI";
-  }
-  if (agent === "pi") {
-    return "Pi";
-  }
-  if (agent === "workbuddy") {
-    return "Workbuddy";
-  }
-  if (agent === "claude-design") {
-    return "Claude Design";
-  }
-  return agent === "zcode" ? "ZCode" : "Codex";
-}
-
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
   return agent === "zcode"
     ? "~/.zcode/cli/config.json"
@@ -4313,6 +4280,8 @@ function defaultCodexCompatibleHome(agent: ProfileConfig["agent"], configFile: s
 
 function profileEnv(profile: ProfileConfig): Record<string, string> {
   return stringRecord(profile.env).filter(([key]) => isEnvName(key)).reduce<Record<string, string>>((result, [key, value]) => {
+    // Do not let a saved shell override reactivate forwarding or replace the App's validated URL.
+    if (profile.agent === "codex" && key.toUpperCase() === "CCR_CODEX_REMOTE_CLI_URL") return result;
     if (key === CLAUDE_CODE_AUTH_MODE_ENV) {
       return result;
     }

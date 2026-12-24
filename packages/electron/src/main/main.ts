@@ -46,7 +46,7 @@ function reportFatalStartupError(error: unknown): void {
   console.error(detail);
 
   try {
-    dialog.showErrorBox("Claude Code Router failed to start", startupErrorMessage(detail));
+    dialog.showErrorBox("Claude Code Router failed to start", detail);
   } catch {
     // If the platform dialog is unavailable, the console output above still
     // preserves the actionable failure for command-line launches.
@@ -70,24 +70,6 @@ function configureRuntimeUserDataPath(currentUserDataPath: string): string {
   copyMissingDirectoryContents(currentUserDataPath, sharedUserDataPath, "Electron app data directory");
   app.setPath("userData", sharedUserDataPath);
   return app.getPath("userData");
-}
-
-function startupErrorMessage(detail: string): string {
-  if (isBetterSqliteNativeError(detail)) {
-    return [
-      "The bundled SQLite native module could not be loaded.",
-      "",
-      "This usually means the Windows package was built with a missing or incompatible better-sqlite3 binary. Rebuild the app with npm run rebuild:sqlite3 before packaging, or build the Windows artifact on a Windows x64 runner.",
-      "",
-      detail
-    ].join("\n");
-  }
-
-  return detail;
-}
-
-function isBetterSqliteNativeError(detail: string): boolean {
-  return /better[-_]sqlite3|better_sqlite3\.node|NODE_MODULE_VERSION|ERR_DLOPEN_FAILED|Cannot find module ['"]better-sqlite3/i.test(detail);
 }
 
 function formatErrorDetail(error: unknown): string {

@@ -29,9 +29,12 @@ import {
   X,
   type VirtualModelProfileConfig
 } from "../shared/index";
+import { useWindowedRows } from "../shared/use-windowed-rows";
 import { PopoverPortal } from "@/components/ui/popover";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+const noVirtualModels: VirtualModelProfileConfig[] = [];
 
 export function ModelSelector({
   ariaLabel,
@@ -41,7 +44,7 @@ export function ModelSelector({
   providers,
   value,
   valueUnavailable = false,
-  virtualModelProfiles = []
+  virtualModelProfiles = noVirtualModels
 }: {
   ariaLabel?: string;
   defaultOption?: string;
@@ -76,10 +79,17 @@ export function ModelSelector({
     filteredProviders.find((provider) => provider.name === activeProviderName) ??
     filteredProviders.find((provider) => provider.name === parsedValue.provider) ??
     filteredProviders[0];
-  const filteredModels = activeProvider
-    ? activeProvider.models.filter((model) => profileModelMatchesQuery(activeProvider.name, model, query, profileModelOptionDisplayName(activeProvider, model)))
-    : [];
-  const displayValue = profileModelDisplayValue(value, parsedValue, providers, defaultOption ?? placeholder, virtualModelProfiles);
+  const filteredModels = useMemo(() => {
+    if (!open || !activeProvider) return [];
+    if (!query.trim()) return activeProvider.models;
+    return activeProvider.models.filter((model) =>
+      profileModelMatchesQuery(activeProvider.name, model, query, profileModelOptionDisplayName(activeProvider, model))
+    );
+  }, [activeProvider, open, query]);
+  const displayValue = useMemo(
+    () => profileModelDisplayValue(value, parsedValue, providers, defaultOption ?? placeholder, virtualModelProfiles),
+    [value, parsedValue, providers, defaultOption, placeholder, virtualModelProfiles]
+  );
   const displayLabel = valueUnavailable ? `${displayValue} (${t("Unavailable")})` : displayValue;
   const showDefaultOption = defaultOption?.toLowerCase().includes(query.trim().toLowerCase());
 
@@ -89,7 +99,8 @@ export function ModelSelector({
       return;
     }
 
-    function updatePopoverLayout() {
+    function updatePopoverLayout(event?: Event) {
+      if (event?.target instanceof Node && panelRef.current?.contains(event.target)) return;
       const root = rootRef.current;
       if (!root) {
         return;
@@ -191,8 +202,8 @@ export function ModelSelector({
     <div className="relative min-w-0" ref={rootRef}>
       <div
         className={cn(
-          "flex h-10 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25",
-          open && "border-ring/35 bg-muted/40",
+          "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] shadow-control outline-none transition-[background-color,box-shadow,color] duration-100 hover:bg-surface-subtle focus-within:ring-2 focus-within:ring-ring/35",
+          open && "bg-surface-subtle",
           !value.trim() && "text-muted-foreground"
         )}
       >
@@ -201,8 +212,19 @@ export function ModelSelector({
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={ariaLabel}
-          className="min-w-0 flex-1 truncate text-left outline-none"
-          onClick={toggleSelector}
+          className="min-w-0 flex-1 cursor-pointer truncate text-left outline-none"
+          onPointerDown={(event) => {
+            if (event.button === 0) {
+              event.preventDefault();
+              toggleSelector();
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              toggleSelector();
+            }
+          }}
           type="button"
         >
           {displayLabel}
@@ -225,7 +247,7 @@ export function ModelSelector({
           title={open ? t("Collapse") : t("Expand")}
           type="button"
         >
-          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} />
         </button>
       </div>
 
@@ -306,32 +328,14 @@ export function ModelSelector({
                         );
                       })}
                     </div>
-                    <div className="min-w-0 overflow-auto bg-background p-1">
-                      {!activeProvider ? (
-                        <div className="px-2 py-10 text-center text-[12px] text-muted-foreground">{t("No matching models")}</div>
-                      ) : null}
-                      {activeProvider && filteredModels.length === 0 ? (
-                        <div className="px-2 py-10 text-center text-[12px] text-muted-foreground">{t("No matching models")}</div>
-                      ) : null}
-                      {activeProvider && filteredModels.map((model) => {
-                        const selected = parsedValue.provider === activeProvider.name && parsedValue.model === model;
-                        const displayName = profileModelOptionDisplayName(activeProvider, model);
-                        return (
-                          <button
-                            className={cn(
-                              "flex h-9 w-full min-w-0 items-center gap-2 rounded-[5px] px-2 text-left text-[12px] outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25",
-                              selected && "bg-primary/10 text-primary"
-                            )}
-                            key={`${activeProvider.name}/${model}`}
-                            onClick={() => chooseModel(activeProvider.name, model)}
-                            type="button"
-                          >
-                            <span className="min-w-0 flex-1 truncate" title={displayName}>{displayName}</span>
-                            {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ModelChoices
+                      key={activeProvider?.name}
+                      models={filteredModels}
+                      query={query}
+                      selected={parsedValue.provider === activeProvider?.name ? parsedValue.model : undefined}
+                      displayName={(model) => profileModelOptionDisplayName(activeProvider, model)}
+                      onSelect={(model) => { if (activeProvider) chooseModel(activeProvider.name, model); }}
+                    />
                   </div>
                 )}
               </PopoverContent>
@@ -343,13 +347,48 @@ export function ModelSelector({
   );
 }
 
+function ModelChoices({ models, query, selected, displayName, onSelect }: {
+  models: string[];
+  query: string;
+  selected?: string;
+  displayName: (model: string) => string;
+  onSelect: (model: string) => void;
+}) {
+  const t = useAppText();
+  const { listRef, onScroll, start, end, padding } = useWindowedRows(models.length, 36, query);
+  return (
+    <div className="min-w-0 overflow-auto bg-background p-1" ref={listRef} onScroll={onScroll}>
+      {!models.length ? <div className="px-2 py-10 text-center text-[12px] text-muted-foreground">{t("No matching models")}</div> : null}
+      <div style={padding}>
+        {models.slice(start, end).map((model) => {
+          const label = displayName(model);
+          return (
+            <button
+              className={cn(
+                "flex h-[36px] w-full min-w-0 items-center gap-2 rounded-[5px] px-2 text-left text-[12px] outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25",
+                selected === model && "bg-primary/10 text-primary"
+              )}
+              key={model}
+              onClick={() => onSelect(model)}
+              type="button"
+            >
+              <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+              {selected === model ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ModelMultiSelector({
   hasExplicitSelection = true,
   onChange,
   providers,
   requiredValues = [],
   value,
-  virtualModelProfiles = []
+  virtualModelProfiles = noVirtualModels
 }: {
   hasExplicitSelection?: boolean;
   onChange: (value: string[]) => void;
@@ -364,19 +403,27 @@ export function ModelMultiSelector({
     () => profileModelProviderOptions(providers, virtualModelProfiles),
     [providers, virtualModelProfiles]
   );
-  const configuredValues = new Set(providerOptions.flatMap(provider => provider.models.map(model => modelSelectionKey(`${provider.name}/${model}`))));
+  const allModels = useMemo(() => providerOptions.flatMap((provider) => provider.models.map((model) => ({
+    displayName: profileModelOptionDisplayName(provider, model),
+    provider: provider.name,
+    value: `${provider.name}/${model}`
+  }))), [providerOptions]);
+  const configuredValues = useMemo(() => new Set(allModels.map(model => modelSelectionKey(model.value))), [allModels]);
   const unavailable = value.filter(model => !configuredValues.has(modelSelectionKey(model)));
   const normalizedQuery = query.trim().toLowerCase();
-  const models = providerOptions.flatMap((provider) => provider.models
-    .map((model) => ({
-      displayName: profileModelOptionDisplayName(provider, model),
-      provider: provider.name,
-      value: `${provider.name}/${model}`
-    })))
-    .filter((model) => !normalizedQuery ||
-      model.provider.toLowerCase().includes(normalizedQuery) ||
-      model.value.toLowerCase().includes(normalizedQuery) ||
-      model.displayName.toLowerCase().includes(normalizedQuery));
+  const models = useMemo(() => !normalizedQuery ? allModels : allModels.filter((model) =>
+    model.value.toLowerCase().includes(normalizedQuery) ||
+    model.displayName.toLowerCase().includes(normalizedQuery)
+  ), [allModels, normalizedQuery]);
+  const [columns, setColumns] = useState(2);
+  useClientLayoutEffect(() => {
+    const wide = window.matchMedia("(min-width: 40rem)");
+    const resize = () => setColumns(wide.matches ? 2 : 1);
+    resize();
+    wide.addEventListener("change", resize);
+    return () => wide.removeEventListener("change", resize);
+  }, []);
+  const { listRef, onScroll, start, end, padding } = useWindowedRows(models.length, 44, normalizedQuery, columns);
   const required = new Set(requiredValues.map(modelSelectionKey).filter(Boolean));
   const selected = new Set([...value, ...requiredValues].map(modelSelectionKey).filter(Boolean));
   const canClearSelection = hasExplicitSelection && Array.from(selected).some((key) => !required.has(key));
@@ -436,21 +483,21 @@ export function ModelMultiSelector({
           ))}
         </div>
       ) : null}
-      <div className="max-h-[220px] overflow-auto p-2">
+      <div className="max-h-[220px] overflow-auto p-2" ref={listRef} onScroll={onScroll}>
         {models.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-muted/30 px-3 py-6 text-center text-[12px] text-muted-foreground">
             {t(providerOptions.length === 0 ? "No models configured" : "No matching models")}
           </div>
         ) : null}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {models.map((model) => {
+        <div className="grid grid-cols-1 gap-[8px] sm:grid-cols-2" style={padding}>
+          {models.slice(start, end).map((model) => {
             const key = modelSelectionKey(model.value);
             const checked = selected.has(key);
             const locked = checked && required.has(key);
             return (
               <Label
                 className={cn(
-                  "flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2 text-left text-[12px] transition-colors hover:bg-muted",
+                  "flex h-[36px] min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2 text-left text-[12px] transition-colors hover:bg-muted",
                   checked && "border-primary bg-accent",
                   locked && "cursor-not-allowed opacity-75 hover:bg-accent"
                 )}

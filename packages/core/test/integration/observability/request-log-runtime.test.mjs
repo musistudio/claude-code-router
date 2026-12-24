@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 import { RequestLogAdmissionStore } from "@ccr/core/observability/request-log-admission-store.ts";
 import { createRequestLogRuntime, RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
 import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
-import { createBetterSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
 
 const workerFile = [
   path.resolve(__dirname, "../../../runtime/request-log-worker.js"),
@@ -1259,7 +1259,7 @@ test("RequestLogRuntime reconstructs a missing admission from the committed requ
   } finally {
     await first.close({ timeoutMs: 5_000 });
   }
-  const sidecar = createBetterSqliteDatabase(admissionDbFile);
+  const sidecar = createSqliteDatabase(admissionDbFile);
   try {
     sidecar.prepare("DELETE FROM request_log_admissions WHERE request_id = ?")
       .run("committed-with-missing-admission");
@@ -1319,7 +1319,7 @@ test("RequestLogAdmissionStore polls an existing raw admission without rewriting
   try {
     await requestLogs.initialize();
     assert.equal(admissions.resolveForRawTrace("poll-pending-request", 5_000), "pending");
-    const firstRead = createBetterSqliteDatabase(admissionDbFile);
+    const firstRead = createSqliteDatabase(admissionDbFile);
     let first;
     try {
       first = firstRead.prepare(`
@@ -1333,7 +1333,7 @@ test("RequestLogAdmissionStore polls an existing raw admission without rewriting
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     assert.equal(admissions.resolveForRawTrace("poll-pending-request", 5_000), "pending");
-    const database = createBetterSqliteDatabase(admissionDbFile);
+    const database = createSqliteDatabase(admissionDbFile);
     try {
       const second = database.prepare(`
         SELECT first_seen_at, last_seen_at
@@ -1385,7 +1385,7 @@ test("RequestLogAdmissionStore prunes terminal admissions and provides reconcili
       requestId: "expired-terminal-admission",
       runtimeId: "retention-runtime"
     });
-    const database = createBetterSqliteDatabase(admissionDbFile);
+    const database = createSqliteDatabase(admissionDbFile);
     try {
       database.prepare(`
         UPDATE request_log_admissions SET recorded_at = 0 WHERE request_id = ?
@@ -1449,9 +1449,9 @@ test("RequestLogRuntime retains admission operations across a long SQLite lock w
     runtime.rejectRecord("admission-store-bootstrap", "sampled");
     locker = new Worker(`
       const { parentPort, workerData } = require("node:worker_threads");
-      const Database = require("better-sqlite3");
+      const Database = require("node:sqlite").DatabaseSync;
       const database = new Database(workerData.dbFile);
-      database.pragma("busy_timeout = 1000");
+      database.exec("PRAGMA busy_timeout = 1000");
       database.exec("BEGIN IMMEDIATE");
       parentPort.postMessage("locked");
       setTimeout(() => {
@@ -1491,7 +1491,7 @@ test("RequestLogRuntime retains admission operations across a long SQLite lock w
     assert.equal(timerFired, true);
     await lockerExited;
     await waitForCondition(() => {
-      const database = createBetterSqliteDatabase(admissionDbFile);
+      const database = createSqliteDatabase(admissionDbFile);
       try {
         const row = database.prepare(`
           SELECT request_id, state

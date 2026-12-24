@@ -12,9 +12,9 @@ import {
   ONBOARDING_FINISHED_FILE
 } from "@ccr/core/config/constants";
 import type { ApiKeyConfig, ApiKeyLimitConfig } from "@ccr/core/contracts/app";
-import { createBetterSqliteDatabase, type BetterSqliteDatabase } from "@ccr/core/storage/sqlite-native";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
 
-type SqlDatabase = BetterSqliteDatabase;
+type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;
 
 type StoredApiKeyRow = {
@@ -52,6 +52,19 @@ export class AppConfigConflictError extends Error {
   }
 }
 
+export function parseAppConfigJson(text: string): Record<string, unknown> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    // V8 syntax errors can echo credentials from the input. Keep only the location.
+    const location = formatError(error).match(/at position \d+(?: \(line \d+ column \d+\))?/)?.[0];
+    throw new Error(`Invalid configuration JSON${location ? " " + location : ""}.`);
+  }
+  if (!isObject(value)) throw new Error("The configuration must be a JSON object.");
+  return value;
+}
+
 /** Theme and gateway credentials have independent, atomic save operations. */
 export function appConfigRevision(value: unknown): string {
   const { theme: _theme, configRevision: _revision, APIKEY: _key, APIKEYS: _keys, ...settings } =
@@ -78,8 +91,10 @@ export class ConfigRepository {
   async readSetting(key: string): Promise<unknown | undefined> {
     const database = await this.getDatabase();
     const row = queryRows(database, "SELECT value_json FROM app_config WHERE key = ? LIMIT 1", [key])[0];
-    const valueJson = readString(row?.value_json);
-    return valueJson ? JSON.parse(valueJson) as unknown : undefined;
+    if (!row) return undefined;
+    const valueJson = readString(row.value_json);
+    if (!valueJson) throw new Error(`Empty value in app_config for "${key}".`);
+    return key === appConfigKey ? parseAppConfigJson(valueJson) : JSON.parse(valueJson) as unknown;
   }
 
   async replaceAppConfig(value: unknown): Promise<void> {
@@ -92,7 +107,7 @@ export class ConfigRepository {
     const database = await this.getDatabase();
     runTransaction(database, () => {
       const row = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string } | undefined;
-      replaceAppConfigRow(database, appConfigKey, update(row ? JSON.parse(row.value_json) : undefined));
+      replaceAppConfigRow(database, appConfigKey, update(row ? parseAppConfigJson(row.value_json) : undefined));
     });
     secureDatabaseFilePermissions(this.dbFile);
   }
@@ -155,7 +170,7 @@ export class ConfigRepository {
     runTransaction(database, () => {
       if (expectedRevision !== undefined) {
         const row = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string } | undefined;
-        if (appConfigRevision(row ? JSON.parse(row.value_json) : undefined) !== expectedRevision) throw new AppConfigConflictError();
+        if (appConfigRevision(row ? parseAppConfigJson(row.value_json) : undefined) !== expectedRevision) throw new AppConfigConflictError();
       }
       replaceAppConfigRow(database, appConfigKey, value);
       replaceApiKeyRows(database, normalized);
@@ -194,7 +209,7 @@ export class ConfigRepository {
     const dbDir = dirname(this.dbFile);
     mkdirSync(dbDir, { mode: privateDirMode, recursive: true });
     securePathPermissions(dbDir, privateDirMode);
-    const database = createBetterSqliteDatabase(this.dbFile);
+    const database = createSqliteDatabase(this.dbFile);
     try {
       configureSqliteDatabase(database);
       createSchema(database);
@@ -359,6 +374,15 @@ function migrateLegacySqliteStores(database: SqlDatabase, removeFile: (file: str
   const legacyApiKeys = readLegacyApiKeyRows();
   const appConfigRows = legacyAppConfig.rows;
   const apiKeyRows = legacyApiKeys.rows;
+  // A failed first import must not seed defaults that would win over the
+  // original rows on the next attempt (ON CONFLICT DO NOTHING).
+  if (legacyAppConfig.failure && !appConfigRows.some(row => row.key === appConfigKey) &&
+      !database.prepare("SELECT 1 FROM app_config WHERE key = ?").get(appConfigKey)) {
+    throw legacyAppConfig.failure;
+  }
+  if (legacyApiKeys.failure && !apiKeyRows.length && !database.prepare("SELECT 1 FROM api_keys LIMIT 1").get()) {
+    throw legacyApiKeys.failure;
+  }
   const failedFiles = uniquePaths([...legacyAppConfig.failedFiles, ...legacyApiKeys.failedFiles]);
   const readableFiles = uniquePaths([...legacyAppConfig.readableFiles, ...legacyApiKeys.readableFiles])
     .filter((file) => !failedFiles.some((failedFile) => samePath(file, failedFile)));
@@ -578,6 +602,7 @@ type LegacyAppConfigRow = {
 };
 
 type LegacySqliteReadResult<Row> = {
+  failure?: Error;
   failedFiles: string[];
   readableFiles: string[];
   rows: Row[];
@@ -595,12 +620,12 @@ function readLegacyAppConfigRows(): LegacySqliteReadResult<LegacyAppConfigRow> {
     }
     let database: SqlDatabase | undefined;
     try {
-      database = createBetterSqliteDatabase(dbFile, { fileMustExist: true, readonly: true });
+      database = createSqliteDatabase(dbFile, { readOnly: true });
       const rows = queryRows(database, "SELECT key, value_json, updated_at FROM app_config");
-      result.readableFiles.push(dbFile);
-      result.rows.push(...rows.flatMap((row): LegacyAppConfigRow[] => {
+      const settings = rows.flatMap((row): LegacyAppConfigRow[] => {
         const key = readString(row.key);
         const valueJson = readString(row.value_json);
+        if (key === appConfigKey) parseAppConfigJson(valueJson ?? "");
         if (!key || !valueJson) {
           return [];
         }
@@ -609,10 +634,13 @@ function readLegacyAppConfigRows(): LegacySqliteReadResult<LegacyAppConfigRow> {
           updatedAt: readString(row.updated_at) || new Date(0).toISOString(),
           valueJson
         }];
-      }));
+      });
+      result.rows.push(...settings);
+      result.readableFiles.push(dbFile);
     } catch (error) {
       result.failedFiles.push(dbFile);
-      console.warn(`[config] Failed to read legacy app config database ${dbFile}: ${formatError(error)}`);
+      result.failure ??= new Error(`Failed to read legacy app config database ${dbFile}: ${formatError(error)}`, { cause: error });
+      console.warn(`[config] ${result.failure.message}`);
     } finally {
       database?.close();
     }
@@ -632,7 +660,7 @@ function readLegacyApiKeyRows(): LegacySqliteReadResult<Record<string, SqlValue>
     }
     let database: SqlDatabase | undefined;
     try {
-      database = createBetterSqliteDatabase(dbFile, { fileMustExist: true, readonly: true });
+      database = createSqliteDatabase(dbFile, { readOnly: true });
       const rows = queryRows(database, `
         SELECT id, name, encrypted_key, encryption, created_at, expires_at, limits_json
         FROM api_keys
@@ -642,7 +670,8 @@ function readLegacyApiKeyRows(): LegacySqliteReadResult<Record<string, SqlValue>
       result.rows.push(...rows);
     } catch (error) {
       result.failedFiles.push(dbFile);
-      console.warn(`[config] Failed to read legacy API key database ${dbFile}: ${formatError(error)}`);
+      result.failure ??= new Error(`Failed to read legacy API key database ${dbFile}: ${formatError(error)}`, { cause: error });
+      console.warn(`[config] ${result.failure.message}`);
     } finally {
       database?.close();
     }
@@ -815,18 +844,7 @@ function uniqueApiKeyId(id: string, seenIds: Set<string>, index: number): string
 }
 
 function runTransaction(database: SqlDatabase, operation: () => void): void {
-  try {
-    database.exec("BEGIN IMMEDIATE");
-    operation();
-    database.exec("COMMIT");
-  } catch (error) {
-    try {
-      database.exec("ROLLBACK");
-    } catch {
-      // Preserve the original transaction error.
-    }
-    throw error;
-  }
+  runSqliteTransaction(database, operation, "immediate");
 }
 
 function sqliteDataFiles(file: string): string[] {
@@ -834,9 +852,9 @@ function sqliteDataFiles(file: string): string[] {
 }
 
 function configureSqliteDatabase(database: SqlDatabase): void {
-  database.pragma("journal_mode = WAL");
-  database.pragma("synchronous = NORMAL");
-  database.pragma("busy_timeout = 5000");
+  database.exec("PRAGMA journal_mode = WAL");
+  database.exec("PRAGMA synchronous = NORMAL");
+  database.exec("PRAGMA busy_timeout = 5000");
 }
 
 function queryRows(database: SqlDatabase, sql: string, params: SqlValue[] = []): Array<Record<string, SqlValue>> {

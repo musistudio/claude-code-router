@@ -17,14 +17,14 @@ test("legacy API keys are merged without replacing existing target keys", async 
     LEGACY_API_KEYS_DB_FILE
   } = await import("@ccr/core/config/constants.ts");
   const {
-    createBetterSqliteDatabase
+    createSqliteDatabase
   } = await import("@ccr/core/storage/sqlite-native.ts");
 
-  createApiKeyDatabase(createBetterSqliteDatabase, APP_CONFIG_DB_FILE, {
+  createApiKeyDatabase(createSqliteDatabase, APP_CONFIG_DB_FILE, {
     id: "existing-key",
     key: "sk-existing"
   });
-  createApiKeyDatabase(createBetterSqliteDatabase, LEGACY_API_KEYS_DB_FILE, {
+  createApiKeyDatabase(createSqliteDatabase, LEGACY_API_KEYS_DB_FILE, {
     id: "legacy-key",
     key: "sk-legacy"
   });
@@ -39,9 +39,8 @@ test("legacy API keys are merged without replacing existing target keys", async 
   ]);
   assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), false);
 
-  const database = createBetterSqliteDatabase(APP_CONFIG_DB_FILE, {
-    fileMustExist: true,
-    readonly: true
+  const database = createSqliteDatabase(APP_CONFIG_DB_FILE, {
+    readOnly: true
   });
   try {
     const migration = database.prepare(`

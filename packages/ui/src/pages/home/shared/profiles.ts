@@ -1,3 +1,5 @@
+import antigravityLogoUrl from "@/assets/agent-logos/antigravity.png";
+import { codexRemoteCliUrl, codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.png";
 import grokLogoUrl from "@/assets/agent-logos/grok.ico";
@@ -11,9 +13,13 @@ import {
   CLAUDE_CODE_DEFAULT_ENV,
   CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV,
   enforceSingleEnabledGlobalProfilePerAgent,
+  isAntigravityAgent,
+  isProfileClientKind,
+  PROFILE_AGENT_LABELS,
   normalizeProfileScopeValue
 } from "@ccr/core/contracts/app";
 import type {
+  AgentAppPaths,
   AppConfig,
   BotGatewayRuntimeConfig,
   BotGatewaySavedConfig,
@@ -541,7 +547,7 @@ function countClaudeSettingsLeaves(value: unknown): number {
 }
 
 export function createProfileDraft(agent: ProfileConfig["agent"] = "claude-code", name?: string): AddProfileDraft {
-  const surface = agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : "cli";
+  const surface = agent === "antigravity" ? "auto" : normalizeProfileSurfaceForAgent(agent, "cli");
   return {
     agent,
     appPath: "",
@@ -572,17 +578,15 @@ export function createProfileDraft(agent: ProfileConfig["agent"] = "claude-code"
 
 export function profileDraftWithDetectedAppPath(
   draft: AddProfileDraft,
-  chatgptAppPath?: string,
-  opencodeAppPath?: string,
-  workbuddyAppPath?: string
+  paths: AgentAppPaths
 ): AddProfileDraft {
-  const detectedPath = (draft.agent === "codex"
-    ? chatgptAppPath
-    : draft.agent === "opencode"
-      ? opencodeAppPath
-      : draft.agent === "workbuddy"
-        ? workbuddyAppPath
-      : "")?.trim() || "";
+  const detectedPaths: Partial<Record<ProfileConfig["agent"], string | undefined>> = {
+    antigravity: paths.antigravityAppPath,
+    codex: paths.chatgptAppPath,
+    opencode: paths.opencodeAppPath,
+    workbuddy: paths.workbuddyAppPath
+  };
+  const detectedPath = detectedPaths[draft.agent]?.trim();
   if (draft.appPath.trim() || !detectedPath) {
     return draft;
   }
@@ -617,15 +621,16 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       surface
     };
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
     return {
       ...createProfileDraft(profile.agent, profile.name),
       ...createProfileRoutingDraft(profile.routing),
+      appPath: profile.agent === "antigravity" ? profile.appPath ?? "" : "",
       availableModels: profileDraftAvailableModels(profile),
       envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
       model: profile.model,
       scope: "ccr",
-      surface: "cli"
+      surface: normalizeProfileSurfaceForAgent(profile.agent, profile.surface)
     };
   }
   if (profile.agent === "claude-design") {
@@ -648,6 +653,7 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
     botConfigId,
     botEnabled: surface !== "cli" && Boolean(selectedBot || profile.botGateway?.enabled),
     codexNativeImageGeneration: Boolean(profile.codexNativeImageGeneration),
+    ...codexRemoteProfileFields(profile),
     codexNativeImageModel: profile.codexNativeImageModel ?? "",
     configFile: profile.configFile ?? defaultCodexConfigFile(profile.agent),
     envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
@@ -661,7 +667,14 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
   };
 }
 
+export function hasInvalidCodexRemoteUrl(draft: AddProfileDraft): boolean {
+  return draft.agent === "codex" && draft.codexRemoteCliUrl !== undefined && !codexRemoteCliUrl(draft.codexRemoteCliUrl);
+}
+
 export function isProfileDraftSubmittable(draft: AddProfileDraft): boolean {
+  if (hasInvalidCodexRemoteUrl(draft)) {
+    return false;
+  }
   if (!draft.name.trim()) {
     return false;
   }
@@ -671,7 +684,7 @@ export function isProfileDraftSubmittable(draft: AddProfileDraft): boolean {
   if (draft.agent === "claude-code" && !isClaudeSettingsDraftValid(draft.claudeSettingsText)) {
     return false;
   }
-  const botAllowed = draft.surface !== "cli";
+  const botAllowed = draft.agent !== "antigravity" && draft.surface !== "cli";
   if (botAllowed && draft.botEnabled && !draft.botConfigId.trim()) {
     return false;
   }
@@ -718,7 +731,7 @@ export function profileConfigFromDraft(
   botConfigs: BotGatewaySavedConfig[] = []
 ): ProfileConfig {
   const id = existingProfile?.id ?? uniqueProfileId(existingProfiles, draft.name || draft.agent);
-  const botAllowed = draft.surface !== "cli";
+  const botAllowed = draft.agent !== "antigravity" && draft.surface !== "cli";
   const selectedBot = botAllowed && draft.botEnabled
     ? botConfigs.find((config) => config.id === draft.botConfigId.trim())
     : undefined;
@@ -740,6 +753,7 @@ export function profileConfigFromDraft(
     ...botGateway,
     claudeSettings: draft.agent === "claude-code" ? parseClaudeSettingsDraft(draft.claudeSettingsText) : undefined,
     codexNativeImageGeneration: draft.codexNativeImageGeneration,
+    ...codexRemoteProfileFields(draft),
     codexNativeImageModel: draft.codexNativeImageModel,
     configFile: draft.configFile,
     enabled: existingProfile?.enabled ?? true,
@@ -1308,7 +1322,7 @@ export function profileSummaryItems(
     ? config.botConfigs.find((item) => item.id === profile.botConfigId)
     : undefined;
   const resolvedBotGateway = savedBot?.botGateway ?? profile.botGateway ?? config.botGateway;
-  const botSummaryItems = surface !== "cli" && resolvedBotGateway?.enabled && resolvedBotGateway.platform !== "none"
+  const botSummaryItems = profile.agent !== "antigravity" && surface !== "cli" && resolvedBotGateway?.enabled && resolvedBotGateway.platform !== "none"
     ? [{ label: t("Bot"), value: `${t("Enabled")} (${savedBot ? botGatewaySavedConfigLabel(savedBot, t) : t(botGatewayPlatformLabel(resolvedBotGateway.platform))})` }]
     : [];
   const managedCompactItems = profile.agent === "zcode"
@@ -1397,8 +1411,8 @@ export function profileSummaryItems(
 }
 
 export function normalizeProfileItem(profile: ProfileConfig, index: number): ProfileConfig {
-  const agent = normalizeProfileAgent(profile.agent);
-  const name = profile.name.trim() || profileAgentLabel(profile.agent);
+  const agent = isProfileClientKind(profile.agent) ? profile.agent : "claude-code";
+  const name = profile.name.trim() || profileAgentLabel(agent);
   const model = profile.model.trim();
   const explicitAvailableModels = uniqueStrings((profile.availableModels ?? []).map(normalizeProfileClientModel).filter(Boolean));
   const availableModels = explicitAvailableModels.length > 0
@@ -1437,9 +1451,10 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       surface
     };
   }
-  if (agent === "grok" || agent === "kimi" || agent === "pi") {
+  if (agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
     return {
       agent,
+      ...(agent === "antigravity" && surface !== "cli" && profile.appPath?.trim() ? { appPath: profile.appPath.trim() } : {}),
       ...(availableModels ? { availableModels } : {}),
       enabled: profile.enabled,
       env: codexCompatibleProfileEnv(env),
@@ -1448,7 +1463,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       name,
       ...(routing ? { routing } : {}),
       scope: "ccr",
-      surface: "cli"
+      surface
     };
   }
   if (agent === "claude-design") {
@@ -1472,6 +1487,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
     ...(availableModels ? { availableModels } : {}),
     cliMiddleware: true,
     codexCliPath: "",
+    ...(agent === "codex" ? codexRemoteProfileFields(profile) : {}),
     codexHome: "",
     ...(agent === "codex" && profile.codexNativeImageGeneration ? { codexNativeImageGeneration: true } : {}),
     ...(agent === "codex" ? { codexNativeImageModel: profile.codexNativeImageModel?.trim() || undefined } : {}),
@@ -1525,6 +1541,7 @@ export function legacyProfileItemsFromProfileConfig(profile: AppConfig["profile"
       agent: "codex",
       cliMiddleware: profile.codex.cliMiddleware,
       codexCliPath: profile.codex.codexCliPath,
+      ...codexRemoteProfileFields(profile.codex),
       codexHome: profile.codex.codexHome,
       codexNativeImageGeneration: profile.codex.codexNativeImageGeneration,
       codexNativeImageModel: profile.codex.codexNativeImageModel,
@@ -1551,6 +1568,8 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     ? "claude-code"
     : rawAgent === "codex"
       ? "codex"
+      : isAntigravityAgent(rawAgent)
+        ? "antigravity"
       : rawAgent === "grok" || rawAgent === "grok-cli" || rawAgent === "grok cli"
         ? "grok"
       : rawAgent === "kimi" || rawAgent === "kimi-cli" || rawAgent === "kimi cli" || rawAgent === "kimi-code" || rawAgent === "kimi code"
@@ -1586,6 +1605,7 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     claudeSettings: normalizeClaudeSettingsConfig(value.claudeSettings ?? value.claude_settings),
     cliMiddleware: typeof value.cliMiddleware === "boolean" ? value.cliMiddleware : undefined,
     codexCliPath: typeof value.codexCliPath === "string" ? value.codexCliPath : undefined,
+    ...codexRemoteProfileFields(value),
     codexHome: typeof value.codexHome === "string" ? value.codexHome : undefined,
     codexNativeImageGeneration: value.codexNativeImageGeneration === true,
     codexNativeImageModel: typeof value.codexNativeImageModel === "string" ? value.codexNativeImageModel : undefined,
@@ -1659,6 +1679,9 @@ function readUnknownProfileAppPath(value: Record<string, unknown>, agent: Profil
   if (agent === "codex") {
     return readUnknownString(value, "chatgptAppPath", "chatgpt_app_path", "codexAppPath", "codex_app_path");
   }
+  if (agent === "antigravity") {
+    return readUnknownString(value, "antigravityAppPath", "antigravity_app_path");
+  }
   if (agent === "opencode") {
     return readUnknownString(value, "openCodeAppPath", "opencodeAppPath", "opencode_app_path");
   }
@@ -1694,34 +1717,7 @@ export function uniqueProfileId(existingProfiles: ProfileConfig[], value: string
 }
 
 export function profileAgentLabel(agent: ProfileConfig["agent"]): string {
-  if (agent === "claude-code") {
-    return "Claude Code";
-  }
-  if (agent === "zcode") {
-    return "ZCode";
-  }
-  if (agent === "grok") {
-    return "Grok CLI";
-  }
-  if (agent === "kimi") {
-    return "Kimi CLI";
-  }
-  if (agent === "kilo") {
-    return "Kilo CLI";
-  }
-  if (agent === "pi") {
-    return "Pi";
-  }
-  if (agent === "workbuddy") {
-    return "Workbuddy";
-  }
-  if (agent === "opencode") {
-    return "OpenCode";
-  }
-  if (agent === "claude-design") {
-    return "Claude Design";
-  }
-  return "Codex";
+  return PROFILE_AGENT_LABELS[agent];
 }
 
 export function profileScopeLabel(scope: ProfileScope): string {
@@ -1772,43 +1768,26 @@ function shellCommandQuote(value: string): string {
     : `'${value.replace(/'/g, "'\\''")}'`;
 }
 
+const profileAgentLogos: Record<ProfileConfig["agent"], string> = {
+  antigravity: antigravityLogoUrl,
+  "claude-code": claudeCodeLogoUrl,
+  "claude-design": claudeCodeLogoUrl,
+  codex: codexLogoUrl,
+  grok: grokLogoUrl,
+  kilo: kiloLogoUrl,
+  kimi: moonshotProviderIconUrl,
+  opencode: openCodeLogoUrl,
+  pi: piLogoUrl,
+  workbuddy: workbuddyLogoUrl,
+  zcode: zcodeLogoUrl
+};
+
 export function profileAgentLogoUrl(agent: ProfileConfig["agent"]): string {
-  if (agent === "claude-code") {
-    return claudeCodeLogoUrl;
-  }
-  if (agent === "claude-design") {
-    return claudeCodeLogoUrl;
-  }
-  if (agent === "zcode") {
-    return zcodeLogoUrl;
-  }
-  if (agent === "grok") {
-    return grokLogoUrl;
-  }
-  if (agent === "kimi") {
-    return moonshotProviderIconUrl;
-  }
-  if (agent === "pi") {
-    return piLogoUrl;
-  }
-  if (agent === "opencode") {
-    return openCodeLogoUrl;
-  }
-  if (agent === "kilo") {
-    return kiloLogoUrl;
-  }
-  if (agent === "workbuddy") {
-    return workbuddyLogoUrl;
-  }
-  return codexLogoUrl;
+  return profileAgentLogos[agent];
 }
 
 function normalizeCodexCompatibleAgent(agent: ProfileConfig["agent"]): "codex" | "kilo" | "opencode" | "workbuddy" | "zcode" {
   return agent === "zcode" ? "zcode" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "workbuddy" ? "workbuddy" : "codex";
-}
-
-function normalizeProfileAgent(agent: ProfileConfig["agent"]): ProfileConfig["agent"] {
-  return agent === "claude-design" ? "claude-design" : agent === "zcode" ? "zcode" : agent === "workbuddy" ? "workbuddy" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "pi" ? "pi" : agent === "grok" ? "grok" : agent === "kimi" ? "kimi" : agent === "codex" ? "codex" : "claude-code";
 }
 
 function normalizeProfileSurfaceForAgent(agent: ProfileConfig["agent"], surface: unknown): ProfileSurface {
@@ -1816,6 +1795,7 @@ function normalizeProfileSurfaceForAgent(agent: ProfileConfig["agent"], surface:
 }
 
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
+  if (agent === "antigravity") return "";
   return agent === "zcode"
     ? "~/.zcode/cli/config.json"
     : agent === "opencode"

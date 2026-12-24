@@ -16,7 +16,7 @@ import {
 import type { AppConfig, GatewayNetworkEndpoint } from "@ccr/core/contracts/app";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { isRecord, numberValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { formatError, readHeader } from "@ccr/core/gateway/http/io";
+import { formatError } from "@ccr/core/gateway/http/io";
 import { gatewayRuntimeMarkerFile, requireFromHere } from "@ccr/core/gateway/internal/shared";
 import type { CoreGatewayHealth, ManagedGatewayRuntimeMarker } from "@ccr/core/gateway/internal/shared";
 import type { RestaiRuntime } from "@ccr/core/gateway/core-runtime/restai";
@@ -642,20 +642,15 @@ async function readCoreGatewayHealth(coreEndpoint: string): Promise<CoreGatewayH
 }
 
 export function shouldRunUnifiedServer(config: AppConfig): boolean {
-  return config.gateway.enabled || config.proxy.enabled;
+  return config.gateway.enabled;
 }
 
 export function shouldRunGatewayRuntime(config: AppConfig): boolean {
-  return config.gateway.enabled ||
-    config.mediaTools.enabled ||
-    (config.proxy.enabled && config.proxy.mode === "gateway");
+  return config.gateway.enabled || config.mediaTools.enabled;
 }
 
-export function shouldServeGatewayRequest(config: AppConfig, request: IncomingMessage): boolean {
-  if (config.gateway.enabled) {
-    return true;
-  }
-  return config.proxy.enabled && config.proxy.mode === "gateway" && readHeader(request.headers["x-ccr-proxy-mode"]) === "gateway";
+export function shouldServeGatewayRequest(config: AppConfig, _request?: IncomingMessage): boolean {
+  return config.gateway.enabled;
 }
 
 export function applyCors(response: ServerResponse, config?: AppConfig): void {

@@ -14,25 +14,13 @@ import {
   StatsGrid,
   TokenActivityPanel,
   TokenMixPanel,
-  TrayStatusStrip,
-  UsageDetailPanel,
-  UsageOverviewPanel
+  TrayStatusStrip
 } from "@ccr/ui/pages/tray/components/index.ts";
 import { TrayApp } from "@ccr/ui/pages/tray/TrayApp.tsx";
-import { TrayDetailApp } from "@ccr/ui/pages/tray/TrayDetailApp.tsx";
 import { applyTrayThemePreference, createSourceTabs } from "@ccr/ui/pages/tray/shared.tsx";
 import { accountSnapshots, installBrowserGlobals, usageStats, usageTotals } from "../fixtures/index.ts";
 
 installBrowserGlobals();
-
-const componentVariants = {
-  account: "bar",
-  modelShare: "bars",
-  rings: "rings",
-  stats: "cards",
-  tokenFlow: "line",
-  tokenMix: "bars"
-} as const;
 
 test("Tray theme follows the explicit app preference and resets to system", () => {
   applyTrayThemePreference("dark");
@@ -43,75 +31,6 @@ test("Tray theme follows the explicit app preference and resets to system", () =
 
   applyTrayThemePreference("system");
   assert.equal(document.documentElement.dataset.theme, undefined);
-});
-
-test("UsageOverviewPanel renders every enabled overview tray module", () => {
-  const activeStats = usageStats("30d");
-  const html = renderToStaticMarkup(
-    <UsageOverviewPanel
-      accountRefreshing
-      accountSnapshots={accountSnapshots()}
-      activeStats={activeStats}
-      componentVariants={componentVariants}
-      loading
-      modules={new Set(["account", "token-flow", "activity", "stats", "token-mix", "rings", "model-share"])}
-      monthTotals={usageTotals({ totalTokens: 32000 })}
-      todayTotals={usageTotals({ requestCount: 12, totalTokens: 3400 })}
-      topModel={activeStats.models[0]}
-      weekTotals={usageTotals({ totalTokens: 8600 })}
-    />
-  );
-
-  assert.match(html, /openai \/ Primary Key/);
-  assert.match(html, /30d Token Flow/);
-  assert.match(html, /Activity/);
-  assert.match(html, /Today tokens/);
-  assert.match(html, /Token Mix/);
-  assert.match(html, /Circular metrics/);
-  assert.match(html, /Model Share/);
-  assert.match(html, /Syncing usage\.\.\./);
-});
-
-test("UsageDetailPanel renders configured detail widgets and empty state", () => {
-  const activeStats = usageStats("7d");
-  const html = renderToStaticMarkup(
-    <UsageDetailPanel
-      accountSnapshots={accountSnapshots()}
-      activeStats={activeStats}
-      provider="openai"
-      range="7d"
-      widgets={[
-        { id: "tabs", type: "source-tabs" },
-        { id: "header", type: "header" },
-        { id: "stats", type: "stats", variant: "compact" },
-        { id: "account", type: "account", variant: "stacked" },
-        { id: "flow", type: "token-flow", variant: "area" },
-        { id: "activity", type: "activity" },
-        { id: "mix", type: "token-mix", variant: "stacked" },
-        { id: "rings", type: "rings", variant: "arcs" },
-        { id: "share", type: "model-share", variant: "list" }
-      ]}
-      onRangeChange={() => undefined}
-    />
-  );
-  const emptyHtml = renderToStaticMarkup(
-    <UsageDetailPanel
-      accountSnapshots={[]}
-      activeStats={activeStats}
-      range="30d"
-      widgets={[{ id: "tabs", type: "source-tabs" }]}
-      onRangeChange={() => undefined}
-    />
-  );
-
-  assert.match(html, /Usage Detail/);
-  assert.match(html, /7d - OpenAI/);
-  assert.match(html, /7d tokens/);
-  assert.match(html, /Token Flow/);
-  assert.match(html, /Token Mix/);
-  assert.match(html, /Circular metrics/);
-  assert.match(html, /Model Share/);
-  assert.match(emptyHtml, /No tray modules enabled/);
 });
 
 test("TrayStatusStrip renders open and quit actions", () => {
@@ -351,12 +270,9 @@ test("ModelShareChart renders populated variants and empty state", () => {
   assert.match(emptyHtml, /No usage captured yet/);
 });
 
-test("TrayApp and TrayDetailApp render their shell components without browser runtime", () => {
+test("TrayApp renders its shell components without browser runtime", () => {
   const trayHtml = renderToStaticMarkup(<TrayApp />);
-  const detailHtml = renderToStaticMarkup(<TrayDetailApp provider="openai" />);
 
   assert.match(trayHtml, /Usage Overview/);
   assert.match(trayHtml, /Open CCR/);
-  assert.match(detailHtml, /Usage Detail/);
-  assert.match(detailHtml, /OpenAI/);
 });

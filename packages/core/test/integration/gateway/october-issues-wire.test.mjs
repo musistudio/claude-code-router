@@ -145,7 +145,6 @@ test("#1867 a killed managed core restarts and restores the real service health"
     config.gateway = { ...config.gateway, enabled: true, host: "127.0.0.1", port: publicPort, coreHost: "127.0.0.1", corePort };
     config.Router.fallback = { mode: "model-chain", models: ["Provider/native"], retryCount: 0 };
     config.mediaTools.enabled = false;
-    config.proxy.enabled = false; config.proxy.captureNetwork = false;
     config.contextArchive.enabled = false;
     config.observability.requestLogs = false; config.observability.requestLogBodyCapture = "none";
     config.profile.enabled = false; config.profile.profiles = [];

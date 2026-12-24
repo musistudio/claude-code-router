@@ -1,5 +1,6 @@
 import type {
-  AppConfig
+  AppConfig,
+  GatewayMcpServerConfig
 } from "@ccr/core/contracts/app";
 import {
   fallbackConfig
@@ -10,6 +11,41 @@ import { normalizeOverviewWidgets, normalizeThemePreference, normalizeTrayBalanc
 import { legacyProfileItemsFromProfileConfig, normalizeBotGatewayRuntimeConfig, normalizeBotGatewaySavedConfigs, normalizeCodexConfigFormat, normalizeProfileItems } from "./profiles";
 import { normalizeRouterConfig } from "./routing";
 import { normalizeMcpServers } from "./virtual-models";
+
+export function mergedGlobalMcpServers(
+  config: Pick<AppConfig, "agent" | "toolHub"> | undefined
+): GatewayMcpServerConfig[] {
+  const seen = new Set<string>();
+  const servers: GatewayMcpServerConfig[] = [];
+  const combined = [
+    ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
+    ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : [])
+  ];
+  for (const server of combined) {
+    const key = server.name.trim().toLowerCase();
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    servers.push(server);
+  }
+  return servers;
+}
+
+export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpServerConfig[]): AppConfig {
+  const normalized = normalizeMcpServers(servers);
+  return {
+    ...config,
+    agent: {
+      ...(config.agent ?? fallbackConfig.agent),
+      mcpServers: normalized
+    },
+    toolHub: {
+      ...(config.toolHub ?? fallbackConfig.toolHub),
+      mcpServers: []
+    }
+  };
+}
 
 export function normalizeConfig(config: AppConfig): AppConfig {
   const router = normalizeRouterConfig(config.Router);
@@ -112,9 +148,6 @@ export function normalizeObservabilityConfig(config: Partial<AppConfig["observab
 
 export function normalizeProxyConfig(config: Partial<AppConfig["proxy"]> | undefined): AppConfig["proxy"] {
   return {
-    ...fallbackConfig.proxy,
-    ...(config || {}),
-    targets: Array.isArray(config?.targets) ? config.targets : fallbackConfig.proxy.targets,
     upstream: normalizeProxyUpstreamConfig(config?.upstream)
   };
 }

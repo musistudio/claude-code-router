@@ -85,8 +85,7 @@ module.exports = {
           };
         }
       }],
-      providerAccountConnectors: [{ id: "good-account", resolve() { return []; } }],
-      proxyRoutes: [{ host: "good.local", upstream: "http://127.0.0.1" }]
+      providerAccountConnectors: [{ id: "good-account", resolve() { return []; } }]
     };
   }
 };
@@ -109,8 +108,7 @@ module.exports = {
           virtualModelProfiles: [{ id: "broken-config-vm" }]
         },
         id: "broken",
-        module: brokenPlugin,
-        proxy: { routes: [{ host: "broken.local", upstream: "http://127.0.0.1" }] }
+        module: brokenPlugin
       },
       {
         id: "good",
@@ -149,7 +147,6 @@ module.exports = {
     assert.equal(transformed.applied[0].responseHeaders["x-good-savings"], "0.0001");
     assert.ok(transformed.applied[0].changes.some((change) => change.scope === "body"));
     assert.ok(transformed.applied[0].changes.some((change) => change.path === "/headers/x-good-transform"));
-    assert.deepEqual(pluginService.getProxyRouteTargets(), [{ host: "good.local", paths: undefined }]);
     assert.deepEqual(pluginService.getCoreProviderPlugins().map((plugin) => plugin.key), ["good-context-provider", "good-provider"]);
     assert.deepEqual(pluginService.getVirtualModelProfiles().map((profile) => profile.id), ["good-context-vm", "good-vm"]);
     assert.deepEqual(pluginService.getCoreGatewayConfig(), {

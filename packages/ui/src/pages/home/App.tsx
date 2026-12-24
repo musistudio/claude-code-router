@@ -1,44 +1,50 @@
 import {
-  AddApiKeyDraft, AddProfileDraft, AddProviderDraft, AddRoutingRuleDraft, AgentAnalysisSessionSelection, AgentAnalysisSnapshot, AgentFilterValue,
+  AddApiKeyDraft, AddProfileDraft, AddProviderDraft, AddRoutingRuleDraft, AgentAnalysisSessionSelection, AgentFilterValue,
   ApiKeyConfig, AppConfig, appCopy, AppI18nContext, AppInfo, AppSaveConfigOptions, AppUpdateStatus,
-  AppLanguagePreference, applyProviderProbeResult, AppToast, BotGatewaySavedConfig, buildExtensionList, claudeDesignRoutingConfigFromDraft,
-  ClaudeDesignRoutingDraft, ClaudeDesignRoutingRuleDraft, cloneConfig, createApiKeyDraft, createApiKeyEditDraft,
-  createApiKeyList, createClaudeDesignRoutingDraft, createClaudeDesignRoutingRuleDraft, createCursorProxyRoutingDraft, createCursorProxyRoutingRuleDraft, createEmptyAgentAnalysis,
+  AppLanguagePreference, applyProviderProbeResult, BotGatewaySavedConfig, buildExtensionList,
+  cloneConfig, createApiKeyDraft, createApiKeyEditDraft,
+  createApiKeyList, createEmptyAgentAnalysis,
   copyTextToClipboard, createEmptyRequestLogPage, createEmptyUsageStats, createExtensionInstallDraft, createGeneratedApiKey, createPluginSettingsDraft, createProfileDraft,
   createProfileDraftFromProfile, createProviderDraft, createProviderDraftFromDeepLinkPayload, createProviderDraftFromProvider, createRoutingRuleDraft, createRoutingRuleDraftFromRule,
   createVirtualModelDraft, createVirtualModelDraftFromProfile, DEFAULT_TRAY_WIDGETS, detectSystemLanguage, detectSystemTheme,
   enforceSingleEnabledGlobalProfilePerAgent,
   ExtensionConfigTarget, ExtensionDeleteTarget, ExtensionInstallDraft, ExtensionSource, fallbackAgentAnalysis, fallbackConfig,
-  fallbackGatewayStatus, fallbackInfo, fallbackProxyNetworkSnapshot, fallbackProxyStatus, fallbackRequestLogPage,
-  fallbackUpdateStatus, fallbackUsageStats, formatAppError, GatewayProviderConfig, GatewayProviderProtocol,
+  fallbackGatewayStatus, fallbackInfo, fallbackRequestLogPage,
+  fallbackUpdateStatus, fallbackUsageStats, formatAppError, GatewayMcpServerConfig, GatewayProviderConfig, GatewayProviderProtocol,
   fusionCustomMcpServerFromDraft, fusionCustomToolConfigFromProfile,
-  GatewayProviderProbeResult, gatewayServiceMessage, GatewayStatus, getDefaultOnboardingStep, isClaudeDesignPluginConfig, isClaudeDesignRoutingDraftValid,
-  isCursorProxyPluginConfig, isGatewayProviderEnabled, isMacPlatform, isPlainRecord, isProfileDraftSubmittable, isProviderNameDuplicate, isProviderProbeCandidateReady,
+  GatewayProviderProbeResult, gatewayServiceMessage, GatewayStatus, getDefaultOnboardingStep,
+  isGatewayProviderEnabled, isMacPlatform, isPlainRecord, isProfileDraftSubmittable, isProviderNameDuplicate, isProviderProbeCandidateReady,
   isRoutingRuleDraftSubmittable,
   isTraySupportedPlatform,
-  LayoutGroup, mergeModelDisplayNames, mergeModelMetadata, mergeProviderModelLists, modelDescriptionsForModels, modelDisplayNamesForModels, modelMetadataForModels,
+  mergedGlobalMcpServers, mergeModelDisplayNames, mergeModelMetadata, mergeProviderModelLists, modelDescriptionsForModels, modelDisplayNamesForModels, modelMetadataForModels,
   navigation, NavigationId, normalizeApiKeys, normalizeBotGatewaySavedConfigs, normalizeConfig, normalizeLanguagePreference, normalizeObservabilityConfig, normalizeOverviewWidgets, normalizeProxyConfig,
   normalizeProfileItem, normalizeProviderBaseUrl, normalizeRouterFallbackConfig, normalizeThemePreference, normalizeToolHubConfig, normalizeTrayBalanceProgressConfig, normalizeTrayIconPreference,
   normalizeTrayWidgets, normalizeTrayWindowModules, normalizeVirtualModelDraftPatch, OnboardingReadinessOptions, OnboardingStepId, onboardingStepOrder,
   OverviewWidgetConfig, parseProviderAccountDraft, parseProviderExtraJsonDraft, pluginConfigPatchFromSettingsDraft,
   mergeProviderProtocolProbe, providerCredentialsFromDraft, providerDetectionTargets, providerProbeAccountDraftPatch, providerProtocolsReady, providerVerifiedCapabilitiesForSave, savedProviderProtocolProbe, usesModelProtocolDetection,
-  persistLanguagePreference, PluginInstallCandidate, PluginMarketplaceEntry, PluginRoutingConfigTarget, PluginSettingsDraft, presetCapabilitiesFromDraft,
+  persistLanguagePreference, PluginInstallCandidate, PluginMarketplaceEntry, PluginSettingsDraft, presetCapabilitiesFromDraft,
   pickRecommendedProviderModels, probeProviderCandidates, probeProviderDeepLinkPayload, profileAgentLabel, profileAgentOptionsForRuntime, profileDraftWithDetectedAppPath, profileEnvRowsForAgent, ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, profileConfigFromDraft, providerAccountApiKeySafetyIssue,
   profileOpenCommandFallback, profileOpenSurfaces, ProviderAccountSnapshot, providerApiKeySafetyIssue, ProviderConnectivityCheckReport, ProviderDeepLinkPayload, ProviderDeepLinkRequest, providerIdentitySafetyIssue, providerProbeCandidates,
-  providerAutoFetchKnownModelsForSave, providerBaseUrl, providerCapabilitiesForProtocols, providerCapabilitiesForSave, providerConnectivityApiKeyFromDraft, providerConnectivityProviderPlugins, providerGlobalBaseUrlForProbe, providerManualFieldsForSave, providerProbeCandidatesApiKeySafetyIssue, providerProbeHasSupportedProtocol, providerProbeInputKey, providerProtocolOptions, providerSelectableProtocolsFromProbe, ProxyNetworkSnapshot,
-  ProxyStatus, readLanguagePreference, RequestLogListFilter, RequestLogPage, ResolvedLanguage,
+  providerAutoFetchKnownModelsForSave, providerBaseUrl, providerCapabilitiesForProtocols, providerCapabilitiesForSave, providerConnectivityApiKeyFromDraft, providerConnectivityProviderPlugins, providerGlobalBaseUrlForProbe, providerManualFieldsForSave, providerProbeCandidatesApiKeySafetyIssue, providerProbeHasSupportedProtocol, providerProbeInputKey, providerProtocolOptions, providerSelectableProtocolsFromProbe,
+  readLanguagePreference, replaceGlobalMcpServers, RequestLogListFilter, ResolvedLanguage,
   ResolvedTheme, resolvePluginInstallPlan, resolveProviderDeepLinkCatalogModels, removeLocalAgentProviderPluginsForProvider, RouterRule, routingRuleFromDraft, SettingsPageId,
   setProviderPresets, splitLines, translateAppErrorMessage, translateText, TrayBalanceProgressConfig, TrayWidgetConfig,
   uniqueProviderProtocols, updateApiKeyEditableConfig, UsageStatsFilter, UsageStatsRange, UsageStatsSnapshot, useEffect,
   useMemo, useReducedMotion, useRef, useState, validateVirtualModelDraft, ViewId,
   VirtualModelDraft, virtualModelProfileFromDraft, virtualModelProfilesUseMediaTools
 } from "./shared/index";
-import { preserveEqualPollingSnapshot, startVisiblePolling } from "./shared/polling";
+import type { CloudRequest, CloudResult, CloudUser } from "@ccr/core/contracts/cloud";
+import { CloudAvatarButton, CloudSignIn, CloudView } from "./components/cloud";
+import { startTransition, useCallback, useLayoutEffect } from "react";
+import { useMonitorSnapshot } from "./shared/use-monitor-snapshot";
+import { preserveEqualPollingSnapshot, preserveEqualViewSnapshot, startVisiblePolling } from "./shared/polling";
 import { configsEqual, createConfigSaveQueue, mergeSavedApiKeys, reconcileSavedConfig } from "./shared/config-persistence";
 import { renameProviderReferences } from "./shared/provider-references";
 import {
-  AppDialogStack, FeedbackStack, LightToast, MainLayout, OnboardingLayout, PersistenceFeedback, shouldCheckForUpdateOnOpen
+  AppDialogStack, AppToastHost, CommandPaletteDialog, FeedbackStack, MainLayout, OnboardingLayout, PersistenceFeedback, shouldCheckForUpdateOnOpen
 } from "./components/index";
+import { useDesktopHotkeys } from "./shared/hotkeys";
+import { publishAppToast } from "./shared/toast-store";
 import { hasAvailableGatewayModels } from "@ccr/core/contracts/app";
 
 type ProfileOpenDialogState = {
@@ -179,7 +185,19 @@ function canInstallExtensionCandidate(candidate: PluginInstallCandidate): boolea
   return Boolean(candidate.id.trim() && (candidate.modulePath.trim() || (candidate.apps?.length ?? 0) > 0));
 }
 
+// Dialog drafts live in App. Give the page behind a dialog stable handlers
+// without closing over the config or selections from an earlier render.
+function usePageAction<Args extends unknown[], Result>(action: (...args: Args) => Result) {
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; }, [action]);
+  return useCallback((...args: Args) => latest.current(...args), []);
+}
+
 function App() {
+  const [cloudUser, setCloudUser] = useState<CloudUser>();
+  const [cloudOrigin, setCloudOrigin] = useState<string>();
+  const cloudReturnView = useRef<ViewId>("overview");
+  const [onboardingCloud, setOnboardingCloud] = useState(false);
   const [activeView, setActiveView] = useState<ViewId>("onboarding");
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStepId>(() => getDefaultOnboardingStep(fallbackConfig));
   const [onboardingFinished, setOnboardingFinished] = useState(() => !window.ccr);
@@ -187,11 +205,10 @@ function App() {
   const [appInfo, setAppInfo] = useState<AppInfo>(fallbackInfo);
   const [draftConfig, setDraftConfig] = useState<AppConfig>(fallbackConfig);
   const [configLoaded, setConfigLoaded] = useState(() => !window.ccr);
+  const [configLoadError, setConfigLoadError] = useState("");
   const [onboardingStatusLoaded, setOnboardingStatusLoaded] = useState(() => !window.ccr);
   const [providerPresetsLoaded, setProviderPresetsLoaded] = useState(() => !window.ccr);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayStatus>(fallbackGatewayStatus);
-  const [proxyNetworkSnapshot, setProxyNetworkSnapshot] = useState<ProxyNetworkSnapshot>(fallbackProxyNetworkSnapshot);
-  const [proxyStatus, setProxyStatus] = useState<ProxyStatus>(fallbackProxyStatus);
   const [updateActionBusy, setUpdateActionBusy] = useState<"" | "check" | "download" | "install">("");
   const [updateActionError, setUpdateActionError] = useState("");
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
@@ -247,10 +264,7 @@ function App() {
   const [extensionConfigTarget, setExtensionConfigTarget] = useState<ExtensionConfigTarget>();
   const [pluginSettingsDraft, setPluginSettingsDraft] = useState<PluginSettingsDraft>(() => createPluginSettingsDraft());
   const [pluginSettingsError, setPluginSettingsError] = useState("");
-  const [pluginRoutingConfigTarget, setPluginRoutingConfigTarget] = useState<PluginRoutingConfigTarget>();
   const [extensionDeleteTarget, setExtensionDeleteTarget] = useState<ExtensionDeleteTarget>();
-  const [claudeDesignRoutingDraft, setClaudeDesignRoutingDraft] = useState<ClaudeDesignRoutingDraft>(() => createClaudeDesignRoutingDraft());
-  const [cursorProxyRoutingDraft, setCursorProxyRoutingDraft] = useState<ClaudeDesignRoutingDraft>(() => createCursorProxyRoutingDraft());
   const [virtualModelDialogOpen, setVirtualModelDialogOpen] = useState(false);
   const [virtualModelDraft, setVirtualModelDraft] = useState<VirtualModelDraft>(() => createVirtualModelDraft(fallbackConfig));
   const [virtualModelEditIndex, setVirtualModelEditIndex] = useState<number>();
@@ -262,28 +276,22 @@ function App() {
   const [routingRuleDraft, setRoutingRuleDraft] = useState<AddRoutingRuleDraft>(() => createRoutingRuleDraft());
   const [savedConfig, setSavedConfig] = useState<AppConfig>(fallbackConfig);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialPage, setSettingsInitialPage] = useState<SettingsPageId>("appearance");
+  const [settingsInitialPage, setSettingsInitialPage] = useState<SettingsPageId>("general");
   const [settingsBotAddRequestKey, setSettingsBotAddRequestKey] = useState(0);
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia("(max-width: 720px)").matches);
-  const [toast, setToast] = useState<AppToast>();
   const [languagePreference, setLanguagePreference] = useState<AppLanguagePreference>(() => readLanguagePreference());
   const [themePreference, setThemePreference] = useState<AppConfig["theme"]>(() => fallbackConfig.theme || "system");
   const [systemLanguage, setSystemLanguage] = useState<ResolvedLanguage>(() => detectSystemLanguage());
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => detectSystemTheme());
-  const [requestLogError, setRequestLogError] = useState("");
   const [requestLogFilter, setRequestLogFilter] = useState<RequestLogListFilter>({
     page: 1,
     pageSize: 25,
     status: "all"
   });
   const [focusedRequestLogId, setFocusedRequestLogId] = useState<number>();
-  const [requestLogLoading, setRequestLogLoading] = useState(false);
-  const [requestLogPage, setRequestLogPage] = useState<RequestLogPage>(fallbackRequestLogPage);
-  const [agentAnalysis, setAgentAnalysis] = useState<AgentAnalysisSnapshot>(fallbackAgentAnalysis);
   const [agentAnalysisAgent, setAgentAnalysisAgent] = useState<AgentFilterValue>("all");
-  const [agentAnalysisError, setAgentAnalysisError] = useState("");
-  const [agentAnalysisLoading, setAgentAnalysisLoading] = useState(false);
   const [agentAnalysisRange, setAgentAnalysisRange] = useState<UsageStatsRange>("7d");
   const [agentAnalysisSession, setAgentAnalysisSession] = useState<AgentAnalysisSessionSelection>();
   const [usageModelFilter, setUsageModelFilter] = useState("");
@@ -347,11 +355,11 @@ function App() {
       .catch(() => setProviderPresets([]))
       .finally(() => setProviderPresetsLoaded(true));
     void window.ccr.getConfig()
-      .then(syncConfigState)
-      .catch(() => {
-        // Fall back to the bundled defaults; the rest of the UI can still render.
+      .then((config) => {
+        syncConfigState(config);
+        setConfigLoaded(true);
       })
-      .finally(() => setConfigLoaded(true));
+      .catch((error) => setConfigLoadError(formatError(error)));
     void window.ccr.getOnboardingFinished()
       .then((finished) => {
         setOnboardingFinished(finished);
@@ -360,42 +368,43 @@ function App() {
       })
       .catch(() => setActiveView("onboarding"))
       .finally(() => setOnboardingStatusLoaded(true));
-    void window.ccr.getPluginMarketplace().then(setPluginMarketplace).catch(() => setPluginMarketplace([]));
     const unsubscribeOpenSettings = window.ccr.onOpenSettingsRequest(openSettingsDialog);
     const unsubscribeOpenUpdate = window.ccr.onOpenUpdateRequest(openUpdateDialog);
-    const refreshRuntimeStatus = async () => {
-      const ccr = window.ccr;
-      if (!ccr) {
-        return;
+    const poll = startVisiblePolling(async () => {
+      try {
+        const next = await window.ccr!.getGatewayStatus();
+        setGatewayStatus((current) => preserveEqualPollingSnapshot(current, next));
+        setRuntimeDisconnected(false);
+      } catch {
+        setRuntimeDisconnected(true);
       }
-      await Promise.allSettled([
-        ccr.getGatewayStatus().then((next) => {
-          setGatewayStatus((current) => preserveEqualPollingSnapshot(current, next));
-          setRuntimeDisconnected(false);
-        }).catch(() => {
-          setRuntimeDisconnected(true);
-        }),
-        ccr.getProxyStatus().then((next) => {
-          setProxyStatus((current) => preserveEqualPollingSnapshot(current, next));
-        }),
-        refreshProfileRuntimeStatus()
-      ]);
-    };
-    const stopPolling = startVisiblePolling(refreshRuntimeStatus, 2000);
+    }, 2000);
     return () => {
-      stopPolling();
+      poll.stop();
       unsubscribeOpenSettings();
       unsubscribeOpenUpdate();
     };
   }, []);
 
   useEffect(() => {
-    if (!appInfo.chatgptAppPath && !appInfo.opencodeAppPath && !appInfo.workbuddyAppPath) {
-      return;
-    }
-    setProfileDraft((current) => profileDraftWithDetectedAppPath(current, appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath));
-    setProfileEditDraft((current) => profileDraftWithDetectedAppPath(current, appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath));
-  }, [appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath]);
+    if (activeView !== "extensions" || !window.ccr) return;
+    let cancelled = false;
+    void window.ccr.getPluginMarketplace().then((entries) => {
+      if (!cancelled) setPluginMarketplace(entries);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [activeView]);
+
+  const needsProfileStatus = activeView === "profile" || Boolean(profileOpenDialog);
+  useEffect(() => {
+    if (!needsProfileStatus || !window.ccr) return;
+    return startVisiblePolling(refreshProfileRuntimeStatus, 2000).stop;
+  }, [needsProfileStatus]);
+
+  useEffect(() => {
+    setProfileDraft((current) => profileDraftWithDetectedAppPath(current, appInfo));
+    setProfileEditDraft((current) => profileDraftWithDetectedAppPath(current, appInfo));
+  }, [appInfo]);
 
   useEffect(() => {
     if (!isProfileAgentAvailable(profileAgentTab)) {
@@ -484,28 +493,28 @@ function App() {
     void openImportProviderDialog(payload);
   }, [configLoaded, providerDeepLinkRequest?.id, providerDeepLinkRequest?.provider, providerPresetsLoaded]);
 
+  const overviewVisible = activeView === "overview" && configLoaded && !settingsOpen;
   useEffect(() => {
-    if (!window.ccr) {
+    if (!overviewVisible) return;
+    const ccr = window.ccr;
+    if (!ccr) {
       setUsageStats(createEmptyUsageStats(usageRange));
       return;
     }
 
-    let cancelled = false;
-    const refreshUsageStats = () => {
+    const filter = overviewUsageStatsFilter(usageRange, usageProviderFilter, usageModelFilter);
+    const poll = startVisiblePolling(async () => {
       const requestId = ++usageStatsRequestId.current;
-      const filter = overviewUsageStatsFilter(usageRange, usageProviderFilter, usageModelFilter);
-      void window.ccr?.getUsageStats(usageRange, filter).then((snapshot) => {
-        if (!cancelled && requestId === usageStatsRequestId.current) {
-          setUsageStats(snapshot);
-        }
-      }).catch(() => undefined);
-    };
-    const stopPolling = startVisiblePolling(refreshUsageStats, 5000);
+      const snapshot = await ccr.getUsageStats(usageRange, filter);
+      if (requestId === usageStatsRequestId.current) {
+        startTransition(() => setUsageStats((current) => preserveEqualViewSnapshot(current, snapshot)));
+      }
+    }, 5000);
     return () => {
-      cancelled = true;
-      stopPolling();
+      usageStatsRequestId.current += 1;
+      poll.stop();
     };
-  }, [usageModelFilter, usageProviderFilter, usageRange]);
+  }, [overviewVisible, usageModelFilter, usageProviderFilter, usageRange]);
 
   useEffect(() => {
     if (!usageProviderFilter) {
@@ -530,42 +539,37 @@ function App() {
     }
   }, [draftConfig.Providers, usageModelFilter, usageProviderFilter]);
 
+  const needsAccounts = configLoaded && (overviewVisible || activeView === "providers" || settingsOpen);
+  const accountRequestId = useRef(0);
   useEffect(() => {
-    if (!window.ccr) {
-      setProviderAccountSnapshots([]);
+    if (!needsAccounts) return;
+    if (!window.ccr || !savedConfig.Providers.some((provider) => isGatewayProviderEnabled(provider) &&
+      (provider.account?.enabled || provider.credentials?.some((credential) => credential.account?.enabled)))) {
+      setProviderAccountSnapshots((current) => current.length ? [] : current);
       return;
     }
-
-    let cancelled = false;
-    const refreshProviderAccounts = () => {
-      void loadProviderAccountSnapshots()
-        .then((snapshots) => {
-          if (!cancelled) {
-            setProviderAccountSnapshots(snapshots);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setProviderAccountSnapshots([]);
-          }
-        });
-    };
-    const stopPolling = startVisiblePolling(refreshProviderAccounts, 30000);
+    const poll = startVisiblePolling(async () => {
+      const requestId = ++accountRequestId.current;
+      const snapshots = await loadProviderAccountSnapshots().catch(() => []);
+      if (requestId === accountRequestId.current) {
+        startTransition(() => setProviderAccountSnapshots((current) => preserveEqualPollingSnapshot(current, snapshots)));
+      }
+    }, 30000);
     return () => {
-      cancelled = true;
-      stopPolling();
+      accountRequestId.current += 1;
+      poll.stop();
     };
-  }, [draftConfig.Providers]);
+  }, [needsAccounts, savedConfig.Providers]);
 
   async function refreshProviderAccountsNow() {
     if (providerAccountRefreshing) {
       return;
     }
+    const requestId = ++accountRequestId.current;
     setProviderAccountRefreshing(true);
     try {
-      setProviderAccountSnapshots(await loadProviderAccountSnapshots(true));
-    } catch {
-      setProviderAccountSnapshots([]);
+      const snapshots = await loadProviderAccountSnapshots(true).catch(() => []);
+      if (requestId === accountRequestId.current) setProviderAccountSnapshots(snapshots);
     } finally {
       setProviderAccountRefreshing(false);
     }
@@ -573,137 +577,25 @@ function App() {
 
   const requestLogsEnabled = Boolean(draftConfig.observability.requestLogs);
   const agentAnalysisEnabled = Boolean(draftConfig.observability.agentAnalysis);
-  const agentAnalysisFilterKey = JSON.stringify({
-    agent: agentAnalysisAgent,
-    range: agentAnalysisRange,
-    sessionAgent: agentAnalysisSession?.agent,
-    sessionId: agentAnalysisSession?.id
-  });
-
-  useEffect(() => {
-    if (activeView !== "observability") {
-      return;
-    }
-    if (!agentAnalysisEnabled) {
-      setAgentAnalysis(createEmptyAgentAnalysis(agentAnalysisRange));
-      setAgentAnalysisError("");
-      setAgentAnalysisLoading(false);
-      return;
-    }
-    if (!window.ccr) {
-      setAgentAnalysis(createEmptyAgentAnalysis(agentAnalysisRange));
-      return;
-    }
-
-    let cancelled = false;
-    const refreshAgentAnalysis = (showLoading = false) => {
-      if (showLoading) {
-        setAgentAnalysisLoading(true);
-      }
-      void window.ccr?.getAgentAnalysis({
+  const loadAnalysis = useCallback(async () => window.ccr
+    ? window.ccr.getAgentAnalysis({
         agent: agentAnalysisAgent,
         range: agentAnalysisRange,
         sessionAgent: agentAnalysisSession?.agent,
         sessionId: agentAnalysisSession?.id
       })
-        .then((snapshot) => {
-          if (!cancelled) {
-            setAgentAnalysis(snapshot);
-            setAgentAnalysisError("");
-          }
-        })
-        .catch((error) => {
-          if (!cancelled) {
-            setAgentAnalysisError(formatError(error));
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setAgentAnalysisLoading(false);
-          }
-        });
-    };
-
-    const stopPolling = startVisiblePolling(() => refreshAgentAnalysis(), 5000, { immediate: false });
-    refreshAgentAnalysis(true);
-    return () => {
-      cancelled = true;
-      stopPolling();
-    };
-  }, [activeView, agentAnalysisEnabled, agentAnalysisFilterKey]);
-
-  const requestLogFilterKey = JSON.stringify(requestLogFilter);
-
-  useEffect(() => {
-    if (activeView !== "logs") {
-      return;
-    }
-    if (!requestLogsEnabled) {
-      setRequestLogPage(createEmptyRequestLogPage(requestLogFilter));
-      setRequestLogError("");
-      setRequestLogLoading(false);
-      return;
-    }
-    if (!window.ccr) {
-      setRequestLogPage(createEmptyRequestLogPage(requestLogFilter));
-      return;
-    }
-
-    let cancelled = false;
-    const refreshRequestLogs = (showLoading = false) => {
-      if (showLoading) {
-        setRequestLogLoading(true);
-      }
-      void window.ccr?.getRequestLogs(requestLogFilter)
-        .then((page) => {
-          if (!cancelled) {
-            setRequestLogPage(page);
-            setRequestLogError("");
-          }
-        })
-        .catch((error) => {
-          if (!cancelled) {
-            setRequestLogError(formatError(error));
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setRequestLogLoading(false);
-          }
-        });
-    };
-
-    const stopPolling = startVisiblePolling(() => refreshRequestLogs(), 5000, { immediate: false });
-    refreshRequestLogs(true);
-    return () => {
-      cancelled = true;
-      stopPolling();
-    };
-  }, [activeView, requestLogsEnabled, requestLogFilterKey]);
-
-  useEffect(() => {
-    if (activeView !== "networking" || !draftConfig.proxy.captureNetwork) {
-      return;
-    }
-    if (!window.ccr) {
-      setProxyNetworkSnapshot(fallbackProxyNetworkSnapshot);
-      return;
-    }
-
-    let cancelled = false;
-    const refreshNetworkCaptures = () => {
-      void window.ccr?.getProxyNetworkCaptures().then((snapshot) => {
-        if (!cancelled) {
-          setProxyNetworkSnapshot(snapshot);
-        }
-      });
-    };
-    const stopPolling = startVisiblePolling(refreshNetworkCaptures, 1500);
-    return () => {
-      cancelled = true;
-      stopPolling();
-    };
-  }, [activeView, draftConfig.proxy.captureNetwork]);
+    : createEmptyAgentAnalysis(agentAnalysisRange), [agentAnalysisAgent, agentAnalysisRange, agentAnalysisSession]);
+  const loadLogs = useCallback(async () => window.ccr
+    ? window.ccr.getRequestLogs(requestLogFilter)
+    : createEmptyRequestLogPage(requestLogFilter), [requestLogFilter]);
+  const analysis = useMonitorSnapshot(
+    activeView === "observability" && agentAnalysisEnabled && !settingsOpen,
+    loadAnalysis, fallbackAgentAnalysis, formatError
+  );
+  const logs = useMonitorSnapshot(
+    activeView === "logs" && requestLogsEnabled && !settingsOpen,
+    loadLogs, fallbackRequestLogPage, formatError, requestLogFilter.query
+  );
 
   const dirty = draftConfig !== savedConfig;
   const apiKeys = useMemo(() => createApiKeyList(draftConfig), [draftConfig.APIKEY, draftConfig.APIKEYS]);
@@ -727,25 +619,35 @@ function App() {
       extension.source === "plugins" && extension.index === extensionConfigTarget.index
     );
   }, [draftConfig.plugins, extensionConfigTarget]);
-  const pluginRoutingConfigItem = useMemo(() => {
-    if (!pluginRoutingConfigTarget) {
-      return undefined;
-    }
-    return draftConfig.plugins[pluginRoutingConfigTarget.index];
-  }, [draftConfig.plugins, pluginRoutingConfigTarget]);
   const providers = useMemo(() => draftConfig.Providers.map((provider, index) => ({ provider, index })), [draftConfig.Providers]);
   const gatewayEndpoint = gatewayStatus.endpoint || draftConfig.routerEndpoint;
   const gatewayStartupError = gatewayStatus.state === "error"
     ? translateAppErrorMessage(copy, gatewayStatus.lastError || "Service did not start.")
     : "";
-  const networkCaptureEnabled = draftConfig.proxy.enabled && draftConfig.proxy.captureNetwork;
-  const visibleNavigation = useMemo(
-    () => navigation.filter((item) =>
-      (item.id !== "networking" || networkCaptureEnabled) &&
-      (item.id !== "observability" || agentAnalysisEnabled)
-    ),
-    [agentAnalysisEnabled, networkCaptureEnabled]
-  );
+  const showingCloud = activeView === "cloud" || (activeView === "onboarding" && onboardingCloud);
+  const showingSignIn = showingCloud && !cloudUser;
+  useEffect(() => {
+    const invoke = window.ccr?.cloud;
+    if (!invoke || (showingCloud && !showingSignIn)) return;
+    let current = true;
+    let loading = false;
+    async function refreshIdentity() {
+      if (loading || !invoke) return;
+      loading = true;
+      try {
+        const result = await invoke({ action: "identity" });
+        if (!current) return;
+        if (result.ok) {
+          setCloudUser(result.dashboard?.user);
+          setCloudOrigin(result.dashboard?.origin);
+        } else if (result.error === "expired") setCloudUser(undefined);
+      } catch { /* Offline startup must not block local setup. */ }
+      finally { loading = false; }
+    }
+    void refreshIdentity();
+    window.addEventListener("focus", refreshIdentity);
+    return () => { current = false; window.removeEventListener("focus", refreshIdentity); };
+  }, [showingCloud, showingSignIn]);
   const autoSaveRequestId = useRef(0);
   const autoSaveTimer = useRef<number>();
   const explicitSaveKey = useRef<string>();
@@ -760,27 +662,28 @@ function App() {
   const onboardingProfileDraftSource = useRef("");
   const providerProbeRequestId = useRef(0);
   const providerConnectivityRequestId = useRef(0);
-  const toastTimer = useRef<number>();
 
   const shouldReduceMotion = useReducedMotion();
   const isMac = isMacPlatform(appInfo.platform);
   const traySupported = isTraySupportedPlatform(appInfo.platform);
   const needsTrafficLightSafeArea = isMac && !sidebarOpen;
-  const providerTypedModels = splitLines(providerDraft.modelsText);
-  const providerDialogModels = mergeProviderModelLists(providerDraft.selectedModels, providerTypedModels);
-  const canSubmitProvider =
+  const providerDialogModels = useMemo(
+    () => mergeProviderModelLists(providerDraft.selectedModels, splitLines(providerDraft.modelsText)),
+    [providerDraft.selectedModels, providerDraft.modelsText]
+  );
+  const canSubmitProvider = useMemo(() =>
     Boolean(providerDraft.name.trim() && providerDraft.baseUrl.trim()) &&
     providerDialogModels.length > 0 &&
     providerProtocolsReady(providerDraft, providerDialogModels, providerConnectivityProbe,
-      providerEditIndex === undefined ? undefined : draftConfig.Providers[providerEditIndex]);
-  const profileRouteTargetReady = hasAvailableGatewayModels(draftConfig);
+      providerEditIndex === undefined ? undefined : draftConfig.Providers[providerEditIndex]),
+    [providerDraft, providerDialogModels, providerConnectivityProbe, providerEditIndex, draftConfig.Providers]
+  );
+  const profileRouteTargetReady = useMemo(() => hasAvailableGatewayModels(draftConfig), [draftConfig]);
   const canSubmitProfile = profileRouteTargetReady && isProfileDraftSubmittable(profileDraft) && isProfileBotSelectionValid(profileDraft, draftConfig.botConfigs);
   const canSubmitProfileEdit = profileRouteTargetReady && profileEditIndex !== undefined && isProfileDraftSubmittable(profileEditDraft) && isProfileBotSelectionValid(profileEditDraft, draftConfig.botConfigs);
   const canSubmitApiKey = Boolean(apiKeyDraft.name.trim()) && (apiKeyDraft.expirationPreset !== "custom" || Boolean(apiKeyDraft.expiresAt.trim()));
   const canSubmitApiKeyEdit = apiKeyEditDraft.expirationPreset !== "custom" || Boolean(apiKeyEditDraft.expiresAt.trim());
   const canSubmitRoutingRule = isRoutingRuleDraftSubmittable(routingRuleDraft);
-  const canSubmitClaudeDesignRouting = isClaudeDesignRoutingDraftValid(claudeDesignRoutingDraft);
-  const canSubmitCursorProxyRouting = isClaudeDesignRoutingDraftValid(cursorProxyRoutingDraft);
   const virtualModelValidationError = useMemo(() => validateVirtualModelDraft(virtualModelDraft), [virtualModelDraft]);
   const translatedVirtualModelValidationError = useMemo(
     () => virtualModelValidationError ? translateAppErrorMessage(copy, virtualModelValidationError) : "",
@@ -801,18 +704,6 @@ function App() {
     requireProfileConfirmation: activeView === "onboarding" && !onboardingFinished
   }), [activeView, onboardingFinished, onboardingProfileConfirmed]);
   const deferProfileApplyOnSave = activeView === "onboarding" && !onboardingFinished && !onboardingProfileConfirmed;
-
-  useEffect(() => {
-    if (!networkCaptureEnabled && activeView === "networking") {
-      setActiveView("overview");
-    }
-  }, [activeView, networkCaptureEnabled]);
-
-  useEffect(() => {
-    if (activeView === "observability" && !agentAnalysisEnabled) {
-      setActiveView("overview");
-    }
-  }, [activeView, agentAnalysisEnabled]);
 
   useEffect(() => {
     if (activeView !== "onboarding" || !configLoaded || !onboardingStatusLoaded || !providerPresetsLoaded) {
@@ -850,12 +741,10 @@ function App() {
     setProfileAgentTab(profile.agent);
     setProfileDraft(profileDraftWithDetectedAppPath(
       createProfileDraftFromProfile(profile, draftConfig.botConfigs),
-      appInfo.chatgptAppPath,
-      appInfo.opencodeAppPath,
-      appInfo.workbuddyAppPath
+      appInfo
     ));
     setProfileActionError("");
-  }, [activeView, onboardingStep, onboardingProfileConfirmed, configLoaded, draftConfig.profile.profiles, draftConfig.botConfigs, profileDraft.agent, appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath]);
+  }, [activeView, onboardingStep, onboardingProfileConfirmed, configLoaded, draftConfig.profile.profiles, draftConfig.botConfigs, profileDraft.agent, appInfo]);
 
   useEffect(() => {
     if (activeView !== "onboarding" || !configLoaded || !onboardingStatusLoaded || !providerPresetsLoaded || providerAddOpen) {
@@ -882,14 +771,8 @@ function App() {
     setProviderConnectivityLoading(false);
   }, [activeView, configLoaded, onboardingStatusLoaded, providerPresetsLoaded, draftConfig.Providers, draftConfig.preferredProvider, providerAddOpen]);
 
-  useEffect(() => () => {
-    if (toastTimer.current !== undefined) {
-      window.clearTimeout(toastTimer.current);
-    }
-  }, []);
-
   useEffect(() => {
-    if (!window.ccr || !dirty || explicitConfigSaves.current > 0) {
+    if (!window.ccr || !configLoaded || !dirty || explicitConfigSaves.current > 0) {
       return;
     }
 
@@ -897,7 +780,7 @@ function App() {
       ...draftConfig,
       theme: themePreference
     });
-    if (explicitSaveKey.current === JSON.stringify(configToSave)) {
+    if (explicitSaveKey.current && explicitSaveKey.current === JSON.stringify(configToSave)) {
       return;
     }
     const requestId = ++autoSaveRequestId.current;
@@ -926,7 +809,7 @@ function App() {
       window.clearTimeout(timer);
       if (autoSaveTimer.current === timer) autoSaveTimer.current = undefined;
     };
-  }, [dirty, draftConfig, deferProfileApplyOnSave, themePreference, autoSaveResumeRevision]);
+  }, [configLoaded, dirty, draftConfig, deferProfileApplyOnSave, themePreference, autoSaveResumeRevision]);
 
   function syncConfigState(config: AppConfig) {
     const normalized = normalizeConfig(config);
@@ -943,14 +826,7 @@ function App() {
   }
 
   function showToast(message: string) {
-    if (toastTimer.current !== undefined) {
-      window.clearTimeout(toastTimer.current);
-    }
-    setToast({ id: Date.now(), message });
-    toastTimer.current = window.setTimeout(() => {
-      setToast(undefined);
-      toastTimer.current = undefined;
-    }, 1800);
+    publishAppToast(message);
   }
 
   async function resetOverviewStatistics() {
@@ -1129,6 +1005,37 @@ function App() {
         setConfigSnapshots(normalized, draft);
       }
     );
+  }
+
+  async function requestCloud(request: CloudRequest): Promise<CloudResult> {
+    const bridge = window.ccr;
+    const invoke = bridge?.cloud;
+    if (!bridge || !invoke) return { ok: false, error: "unavailable" };
+    if (request.action !== "connect" && request.action !== "sync") {
+      const result = await invoke(request);
+      if (request.action === "logout" || (!result.ok && result.error === "expired")) setCloudUser(undefined);
+      else if (result.ok && result.dashboard) setCloudUser(result.dashboard.user);
+      return result;
+    }
+    // Use the same queue as normal edits. The main process rechecks the
+    // revision against SQLite immediately before working on the snapshot.
+    const base = currentDraft.current;
+    return configSaveQueue.current.run(async () => {
+      if (base !== currentSaved.current || currentDraft.current !== base) {
+        return { result: { ok: false, error: "staleConfig" } as CloudResult };
+      }
+      const result = await invoke(request);
+      if (!result.ok && result.error === "expired") setCloudUser(undefined);
+      const changed = result.ok
+        ? request.action === "connect" || result.outcome === "pull" || result.outcome === "restore"
+        : result.error === "runtime" || result.error === "staleConfig";
+      return { result, saved: changed ? await bridge.getConfig() : undefined };
+    }, ({ saved }) => {
+      if (!saved) return;
+      const normalized = normalizeConfig(saved);
+      const draft = normalizeConfig(reconcileSavedConfig(base, currentDraft.current, normalized));
+      setConfigSnapshots(normalized, draft);
+    }).then(({ result }) => result);
   }
 
   async function persistApiKeys(apiKeys: ApiKeyConfig[], setError: (message: string) => void): Promise<boolean> {
@@ -2132,10 +2039,10 @@ function App() {
       }
       config.virtualModelProfiles = values;
       config.mediaTools.enabled = virtualModelProfilesUseMediaTools(values);
-      const existingMcpServers = [...(config.agent?.mcpServers ?? [])];
+      const existingMcpServers = mergedGlobalMcpServers(config);
       const replacementIndex = previousMcpServerName
         ? existingMcpServers.findIndex((server) => server.name === previousMcpServerName)
-        : existingMcpServers.findIndex((server) => server.name === virtualModelDraft.customMcpServer.name.trim());
+        : existingMcpServers.findIndex((server) => server.name.trim().toLowerCase() === virtualModelDraft.customMcpServer.name.trim().toLowerCase());
       const customMcpServer = fusionCustomMcpServerFromDraft(virtualModelDraft, existingMcpServers, replacementIndex >= 0 ? replacementIndex : undefined);
       if (customMcpServer) {
         if (replacementIndex >= 0) {
@@ -2143,14 +2050,8 @@ function App() {
         } else {
           existingMcpServers.push(customMcpServer);
         }
-      } else if (previousMcpServerName && replacementIndex >= 0) {
-        existingMcpServers.splice(replacementIndex, 1);
       }
-      config.agent = {
-        ...(config.agent ?? { mcpServers: [] }),
-        mcpServers: existingMcpServers
-      };
-      return config;
+      return replaceGlobalMcpServers(config, existingMcpServers);
     });
     setVirtualModelEditIndex(undefined);
     setVirtualModelDialogOpen(false);
@@ -2367,108 +2268,6 @@ function App() {
     setPluginSettingsError("");
   }
 
-  function updateClaudeDesignRoutingDraft(patch: Partial<ClaudeDesignRoutingDraft>) {
-    setClaudeDesignRoutingDraft((current) => ({ ...current, ...patch }));
-  }
-
-  function addClaudeDesignRoutingRule() {
-    setClaudeDesignRoutingDraft((current) => ({
-      ...current,
-      rules: [...current.rules, createClaudeDesignRoutingRuleDraft(current.rules)]
-    }));
-  }
-
-  function updateClaudeDesignRoutingRule(index: number, patch: Partial<ClaudeDesignRoutingRuleDraft>) {
-    setClaudeDesignRoutingDraft((current) => ({
-      ...current,
-      rules: current.rules.map((rule, ruleIndex) => ruleIndex === index ? { ...rule, ...patch } : rule)
-    }));
-  }
-
-  function removeClaudeDesignRoutingRule(index: number) {
-    setClaudeDesignRoutingDraft((current) => ({
-      ...current,
-      rules: current.rules.filter((_, ruleIndex) => ruleIndex !== index)
-    }));
-  }
-
-  function submitClaudeDesignRoutingDraft() {
-    if (!pluginRoutingConfigTarget || !canSubmitClaudeDesignRouting) {
-      return;
-    }
-
-    updateConfig((config) => {
-      const values = [...(config.plugins ?? [])];
-      const item = values[pluginRoutingConfigTarget.index];
-      if (!item || !isClaudeDesignPluginConfig(item)) {
-        return config;
-      }
-
-      const configRecord = isPlainRecord(item.config) ? { ...item.config } : {};
-      values[pluginRoutingConfigTarget.index] = {
-        ...item,
-        config: {
-          ...configRecord,
-          routing: claudeDesignRoutingConfigFromDraft(claudeDesignRoutingDraft)
-        }
-      };
-      config.plugins = values;
-      return config;
-    });
-    setPluginRoutingConfigTarget(undefined);
-  }
-
-  function updateCursorProxyRoutingDraft(patch: Partial<ClaudeDesignRoutingDraft>) {
-    setCursorProxyRoutingDraft((current) => ({ ...current, ...patch }));
-  }
-
-  function addCursorProxyRoutingRule() {
-    setCursorProxyRoutingDraft((current) => ({
-      ...current,
-      rules: [...current.rules, createCursorProxyRoutingRuleDraft(current.rules)]
-    }));
-  }
-
-  function updateCursorProxyRoutingRule(index: number, patch: Partial<ClaudeDesignRoutingRuleDraft>) {
-    setCursorProxyRoutingDraft((current) => ({
-      ...current,
-      rules: current.rules.map((rule, ruleIndex) => ruleIndex === index ? { ...rule, ...patch } : rule)
-    }));
-  }
-
-  function removeCursorProxyRoutingRule(index: number) {
-    setCursorProxyRoutingDraft((current) => ({
-      ...current,
-      rules: current.rules.filter((_, ruleIndex) => ruleIndex !== index)
-    }));
-  }
-
-  function submitCursorProxyRoutingDraft() {
-    if (!pluginRoutingConfigTarget || !canSubmitCursorProxyRouting) {
-      return;
-    }
-
-    updateConfig((config) => {
-      const values = [...(config.plugins ?? [])];
-      const item = values[pluginRoutingConfigTarget.index];
-      if (!item || !isCursorProxyPluginConfig(item)) {
-        return config;
-      }
-
-      const configRecord = isPlainRecord(item.config) ? { ...item.config } : {};
-      values[pluginRoutingConfigTarget.index] = {
-        ...item,
-        config: {
-          ...configRecord,
-          routing: claudeDesignRoutingConfigFromDraft(cursorProxyRoutingDraft)
-        }
-      };
-      config.plugins = values;
-      return config;
-    });
-    setPluginRoutingConfigTarget(undefined);
-  }
-
   function setExtensionEnabled(source: ExtensionSource, index: number, enabled: boolean, groupIndexes?: number[]) {
     const indexes = new Set(extensionActionIndexes(index, groupIndexes));
     updateConfig((config) => {
@@ -2642,7 +2441,7 @@ function App() {
   }
 
   function openSettingsDialog() {
-    setSettingsInitialPage("appearance");
+    setSettingsInitialPage("general");
     setSettingsOpen(true);
   }
 
@@ -2696,73 +2495,12 @@ function App() {
     try {
       const status = shouldStop ? await window.ccr.stopGateway() : await window.ccr.startGateway();
       setGatewayStatus(status);
-      const nextProxyStatus = await window.ccr.getProxyStatus();
-      setProxyStatus(nextProxyStatus);
       setActionMessage(translateAppErrorMessage(copy, gatewayServiceMessage(status, shouldStop)));
     } catch (error) {
       setActionError(formatError(error));
     } finally {
       setGatewayActionBusy(false);
       setGatewayActionTargetActive(undefined);
-    }
-  }
-
-  async function refreshProxyNetworkCaptures() {
-    if (!window.ccr) {
-      setProxyNetworkSnapshot(fallbackProxyNetworkSnapshot);
-      return;
-    }
-    setProxyNetworkSnapshot(await window.ccr.getProxyNetworkCaptures());
-  }
-
-  async function refreshRequestLogs() {
-    if (!requestLogsEnabled) {
-      setRequestLogPage(createEmptyRequestLogPage(requestLogFilter));
-      setRequestLogError("");
-      setRequestLogLoading(false);
-      return;
-    }
-    if (!window.ccr) {
-      setRequestLogPage(createEmptyRequestLogPage(requestLogFilter));
-      return;
-    }
-
-    setRequestLogLoading(true);
-    try {
-      setRequestLogPage(await window.ccr.getRequestLogs(requestLogFilter));
-      setRequestLogError("");
-    } catch (error) {
-      setRequestLogError(formatError(error));
-    } finally {
-      setRequestLogLoading(false);
-    }
-  }
-
-  async function refreshAgentAnalysis() {
-    if (!agentAnalysisEnabled) {
-      setAgentAnalysis(createEmptyAgentAnalysis(agentAnalysisRange));
-      setAgentAnalysisError("");
-      setAgentAnalysisLoading(false);
-      return;
-    }
-    if (!window.ccr) {
-      setAgentAnalysis(createEmptyAgentAnalysis(agentAnalysisRange));
-      return;
-    }
-
-    setAgentAnalysisLoading(true);
-    try {
-      setAgentAnalysis(await window.ccr.getAgentAnalysis({
-        agent: agentAnalysisAgent,
-        range: agentAnalysisRange,
-        sessionAgent: agentAnalysisSession?.agent,
-        sessionId: agentAnalysisSession?.id
-      }));
-      setAgentAnalysisError("");
-    } catch (error) {
-      setAgentAnalysisError(formatError(error));
-    } finally {
-      setAgentAnalysisLoading(false);
     }
   }
 
@@ -2784,35 +2522,10 @@ function App() {
     setAgentAnalysisSession(undefined);
   }
 
-  async function clearProxyNetworkCaptures() {
-    if (!window.ccr) {
-      setProxyNetworkSnapshot(fallbackProxyNetworkSnapshot);
-      return;
-    }
-    setProxyNetworkSnapshot(await window.ccr.clearProxyNetworkCaptures());
-  }
-
-  async function setProxyNetworkCaptureEnabled(enabled: boolean) {
-    updateConfig((next) => ({ ...next, proxy: { ...next.proxy, captureNetwork: enabled } }));
-    setProxyNetworkSnapshot((current) => ({ ...current, captureEnabled: enabled }));
-    if (!enabled && activeView === "networking") {
-      setActiveView("overview");
-    }
-    if (!window.ccr) {
-      return;
-    }
-    try {
-      setProxyNetworkSnapshot(await window.ccr.setProxyNetworkCaptureEnabled(enabled));
-      setActionError("");
-    } catch (error) {
-      setActionError(formatError(error));
-    }
-  }
-
   function openAddProfileDialog(agent: ProfileConfig["agent"] = profileAgentTab) {
     const resolvedAgent = isProfileAgentAvailable(agent) ? agent : defaultAvailableProfileAgent;
     setProfileAgentTab(resolvedAgent);
-    setProfileDraft(profileDraftWithDetectedAppPath(createProfileDraft(resolvedAgent), appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath));
+    setProfileDraft(profileDraftWithDetectedAppPath(createProfileDraft(resolvedAgent), appInfo));
     setProfileActionError("");
     setProfileAddOpen(true);
   }
@@ -2825,9 +2538,7 @@ function App() {
     setProfileEditIndex(index);
     setProfileEditDraft(profileDraftWithDetectedAppPath(
       createProfileDraftFromProfile(profile, draftConfig.botConfigs),
-      appInfo.chatgptAppPath,
-      appInfo.opencodeAppPath,
-      appInfo.workbuddyAppPath
+      appInfo
     ));
     setProfileActionError("");
   }
@@ -3049,7 +2760,7 @@ function App() {
         return profileDraftWithDetectedAppPath({
           ...createProfileDraft(patch.agent, name),
           envRows: profileEnvRowsForAgent(patch.agent, current.envRows)
-        }, appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath);
+        }, appInfo);
       }
       return next;
     });
@@ -3064,7 +2775,7 @@ function App() {
         return profileDraftWithDetectedAppPath({
           ...createProfileDraft(patch.agent, name),
           envRows: profileEnvRowsForAgent(patch.agent, current.envRows)
-        }, appInfo.chatgptAppPath, appInfo.opencodeAppPath, appInfo.workbuddyAppPath);
+        }, appInfo);
       }
       return next;
     });
@@ -3241,6 +2952,283 @@ function App() {
     setProfileDeleteIndex(undefined);
   }
 
+  const overviewOnConfigureProviderAccounts = usePageAction(() => selectNavigationItem("providers"));
+  const overviewOnWidgetsChange = usePageAction(changeOverviewWidgets);
+  const overviewRefreshProviderAccounts = usePageAction(refreshProviderAccountsNow);
+  const overviewResetStatistics = usePageAction(resetOverviewStatistics);
+  const usageFilters = useMemo(() => ({
+    modelFilter: usageModelFilter,
+    providerFilter: usageProviderFilter,
+    providers: draftConfig.Providers,
+    setModelFilter: setUsageModelFilter,
+    setProviderFilter: setUsageProviderFilter
+  }), [draftConfig.Providers, usageModelFilter, usageProviderFilter]);
+
+  const profileAddAction = usePageAction(openAddProfileDialog);
+  const profileCopyCliAction = usePageAction(copyProfileCliCommand);
+  const profileEditAction = usePageAction(openEditProfileDialog);
+  const profileOpenAppAction = usePageAction(openProfileAppFromList);
+  const profileRecoverAction = usePageAction(recoverGlobalProfile);
+  const profileStopAppAction = usePageAction(stopProfileAppFromList);
+  const profileUpdateItemAction = usePageAction(updateProfileItem);
+
+  const providerAddAction = usePageAction(openAddProviderDialog);
+  const providerEditAction = usePageAction(openEditProviderDialog);
+  const notifyAction = usePageAction(showToast);
+  const providerSetEnabledAction = usePageAction(setProviderEnabled);
+
+  const stableRequestCloud = usePageAction(requestCloud);
+  const apiKeyAddAction = usePageAction(openAddApiKeyDialog);
+  const apiKeyEditAction = usePageAction(openEditApiKeyDialog);
+  const apiKeyRemoveAction = usePageAction(removeApiKey);
+  const extensionConfigureAction = usePageAction(openConfigureExtension);
+  const extensionInstallAction = usePageAction(openInstallExtensionDialog);
+  const extensionOpenAppAction = usePageAction((index: number, appId?: string) => void openExtensionApp(index, appId));
+  const extensionRemoveAction = usePageAction((source: ExtensionSource, index: number, groupIndexes: number[]) =>
+    setExtensionDeleteTarget({ groupIndexes: extensionActionIndexes(index, groupIndexes), index, source })
+  );
+  const extensionSetEnabledAction = usePageAction(setExtensionEnabled);
+  const logsEnableAction = usePageAction(() => changeObservabilityConfig({ requestLogs: true }));
+  const logsFocusedHandledAction = usePageAction(() => setFocusedRequestLogId(undefined));
+  const logsUpdateFilterAction = usePageAction(updateRequestLogFilter);
+  const modelsUpdateDescriptionAction = usePageAction(updateProviderModelDescription);
+  const observabilityEnableAction = usePageAction(() => changeObservabilityConfig({ agentAnalysis: true }));
+  const observabilitySetAgentAction = usePageAction(updateAgentAnalysisAgent);
+  const observabilitySetRangeAction = usePageAction(updateAgentAnalysisRange);
+  const routingAddAction = usePageAction(openAddRoutingRuleDialog);
+  const routingEditAction = usePageAction(openEditRoutingRuleDialog);
+  const routingMoveAction = usePageAction(moveRoutingRule);
+  const routingUpdateFallbackAction = usePageAction((fallback: AppConfig["Router"]["fallback"]) => updateConfig((config) => {
+    config.Router.fallback = normalizeRouterFallbackConfig(fallback);
+    return config;
+  }));
+  const routingUpdateRuleAction = usePageAction(updateRoutingRule);
+  const virtualModelAddAction = usePageAction(openAddVirtualModelDialog);
+  const virtualModelEditAction = usePageAction(openEditVirtualModelDialog);
+  const virtualModelRemoveAction = usePageAction(removeVirtualModel);
+  const virtualModelSetEnabledAction = usePageAction(setVirtualModelEnabled);
+
+  const stableOpenCommandPalette = usePageAction(() => setCommandPaletteOpen(true));
+  const stableOpenUpdate = usePageAction(openSidebarUpdateDialog);
+  const stableOpenServerSettings = usePageAction(openGeneralSettingsDialog);
+  const stableOpenSettings = usePageAction(openSettingsDialog);
+  const stableSelectNavigation = usePageAction(selectNavigationItem);
+  const stableToggleSidebar = usePageAction(() => setSidebarOpen((current) => !current));
+  const stableToggleGateway = usePageAction(toggleGatewayService);
+
+  const cloudViewProps = useMemo(() => ({
+    config: draftConfig,
+    dirty,
+    request: stableRequestCloud
+  }), [dirty, draftConfig, stableRequestCloud]);
+
+  const apiKeysViewProps = useMemo(() => ({
+    addApiKey: apiKeyAddAction,
+    apiKeys,
+    editApiKey: apiKeyEditAction,
+    error: apiKeyError,
+    notify: notifyAction,
+    removeApiKey: apiKeyRemoveAction
+  }), [apiKeyAddAction, apiKeyEditAction, apiKeyError, apiKeyRemoveAction, apiKeys, notifyAction]);
+
+  const extensionsViewProps = useMemo(() => ({
+    configureExtension: extensionConfigureAction,
+    config: draftConfig,
+    installExtension: extensionInstallAction,
+    openExtensionApp: extensionOpenAppAction,
+    removeExtension: extensionRemoveAction,
+    setExtensionEnabled: extensionSetEnabledAction
+  }), [draftConfig, extensionConfigureAction, extensionInstallAction, extensionOpenAppAction, extensionRemoveAction, extensionSetEnabledAction]);
+
+  const logsViewProps = useMemo(() => ({
+    compact: compactLayout,
+    enabled: requestLogsEnabled,
+    error: logs.error,
+    filter: requestLogFilter,
+    focusedRequestId: focusedRequestLogId,
+    loading: logs.loading,
+    onEnable: logsEnableAction,
+    onFocusedRequestHandled: logsFocusedHandledAction,
+    page: logs.snapshot,
+    refreshLogs: logs.refresh,
+    updateFilter: logsUpdateFilterAction
+  }), [compactLayout, focusedRequestLogId, logs.error, logs.loading, logs.refresh, logs.snapshot, logsEnableAction, logsFocusedHandledAction, logsUpdateFilterAction, requestLogFilter, requestLogsEnabled]);
+
+  const modelsViewProps = useMemo(() => ({
+    config: draftConfig,
+    updateModelDescription: modelsUpdateDescriptionAction
+  }), [draftConfig, modelsUpdateDescriptionAction]);
+
+  const observabilityViewProps = useMemo(() => ({
+    agentFilter: agentAnalysisAgent,
+    enabled: agentAnalysisEnabled,
+    error: analysis.error,
+    loading: analysis.loading,
+    onEnable: observabilityEnableAction,
+    onEnableRequestLogs: logsEnableAction,
+    range: agentAnalysisRange,
+    refreshAnalysis: analysis.refresh,
+    requestLogsEnabled,
+    selectedSession: agentAnalysisSession,
+    setAgentFilter: observabilitySetAgentAction,
+    setRange: observabilitySetRangeAction,
+    setSelectedSession: setAgentAnalysisSession,
+    snapshot: analysis.snapshot
+  }), [agentAnalysisAgent, agentAnalysisEnabled, agentAnalysisRange, agentAnalysisSession, analysis.error, analysis.loading, analysis.refresh, analysis.snapshot, logsEnableAction, observabilityEnableAction, observabilitySetAgentAction, observabilitySetRangeAction, requestLogsEnabled]);
+
+  const overviewViewProps = useMemo(() => ({
+    onConfigureProviderAccounts: overviewOnConfigureProviderAccounts,
+    onWidgetsChange: overviewOnWidgetsChange,
+    overviewWidgets: draftConfig.overviewWidgets,
+    providerAccounts: providerAccountSnapshots,
+    providerAccountRefreshing,
+    refreshProviderAccounts: overviewRefreshProviderAccounts,
+    resetOverviewStatistics: overviewResetStatistics,
+    setUsageRange,
+    usageFilters,
+    usageRange,
+    usageStats
+  }), [draftConfig.overviewWidgets, overviewOnConfigureProviderAccounts, overviewOnWidgetsChange, overviewRefreshProviderAccounts, overviewResetStatistics, providerAccountRefreshing, providerAccountSnapshots, usageFilters, usageRange, usageStats]);
+
+  const profileViewProps = useMemo(() => ({
+    addProfile: profileAddAction,
+    agentOptions: availableProfileAgentOptions,
+    applyError: profileActionError,
+    config: draftConfig,
+    copyProfileCliCommand: profileCopyCliAction,
+    editProfile: profileEditAction,
+    openProfileApp: profileOpenAppAction,
+    profileActionBusy,
+    profileRuntimeStatus,
+    recoverGlobalProfile: profileRecoverAction,
+    removeProfile: setProfileDeleteIndex,
+    stopProfileApp: profileStopAppAction,
+    updateProfileItem: profileUpdateItemAction
+  }), [availableProfileAgentOptions, draftConfig, profileActionBusy, profileActionError, profileAddAction, profileCopyCliAction, profileEditAction, profileOpenAppAction, profileRecoverAction, profileRuntimeStatus, profileStopAppAction, profileUpdateItemAction]);
+
+  const providersViewProps = useMemo(() => ({
+    accountSnapshots: providerAccountSnapshots,
+    addProvider: providerAddAction,
+    editProvider: providerEditAction,
+    notify: notifyAction,
+    providers,
+    removeProvider: setProviderDeleteIndex,
+    setProviderEnabled: providerSetEnabledAction
+  }), [notifyAction, providerAccountSnapshots, providerAddAction, providerEditAction, providerSetEnabledAction, providers]);
+
+  const routingViewProps = useMemo(() => ({
+    addRule: routingAddAction,
+    config: draftConfig,
+    editRule: routingEditAction,
+    moveRule: routingMoveAction,
+    providers: draftConfig.Providers,
+    removeRule: setRoutingDeleteIndex,
+    updateFallback: routingUpdateFallbackAction,
+    updateRule: routingUpdateRuleAction
+  }), [draftConfig, routingAddAction, routingEditAction, routingMoveAction, routingUpdateFallbackAction, routingUpdateRuleAction]);
+
+  const virtualModelsViewProps = useMemo(() => ({
+    addVirtualModel: virtualModelAddAction,
+    editVirtualModel: virtualModelEditAction,
+    profiles: draftConfig.virtualModelProfiles ?? [],
+    removeVirtualModel: virtualModelRemoveAction,
+    setVirtualModelEnabled: virtualModelSetEnabledAction
+  }), [draftConfig.virtualModelProfiles, virtualModelAddAction, virtualModelEditAction, virtualModelRemoveAction, virtualModelSetEnabledAction]);
+
+  const mainViewProps = useMemo(() => ({
+    apiKeys: apiKeysViewProps,
+    cloud: cloudViewProps,
+    extensions: extensionsViewProps,
+    logs: logsViewProps,
+    models: modelsViewProps,
+    observability: observabilityViewProps,
+    overview: overviewViewProps,
+    profile: profileViewProps,
+    providers: providersViewProps,
+    routing: routingViewProps,
+    virtualModels: virtualModelsViewProps
+  }), [apiKeysViewProps, cloudViewProps, extensionsViewProps, logsViewProps, modelsViewProps, observabilityViewProps, overviewViewProps, profileViewProps, providersViewProps, routingViewProps, virtualModelsViewProps]);
+
+  const hasOpenDialog = Boolean(
+    commandPaletteOpen ||
+    settingsOpen ||
+    updateDialogOpen ||
+    providerAddOpen ||
+    providerDeleteIndex !== undefined ||
+    providerDeepLinkRequest ||
+    profileAddOpen ||
+    profileEditIndex !== undefined ||
+    profileDeleteIndex !== undefined ||
+    profileOpenDialog ||
+    apiKeyAddOpen ||
+    apiKeyEditIndex !== undefined ||
+    createdApiKey ||
+    routingAddOpen ||
+    routingDeleteIndex !== undefined ||
+    virtualModelDialogOpen ||
+    extensionInstallOpen ||
+    extensionConfigTarget ||
+    extensionDeleteTarget
+  );
+
+  useDesktopHotkeys({
+    enabled: configLoaded && activeView !== "onboarding" && !showingSignIn,
+    hasOpenDialog,
+    isMac,
+    onFocusSearch: () => {
+      const activeContainer = document.querySelector<HTMLElement>(`[data-view="${activeView}"]:not([hidden])`);
+      const input = activeContainer?.querySelector<HTMLInputElement>('input[type="search"], input[aria-label*="Search"], input[aria-label*="搜索"], input[placeholder*="搜索"], input[placeholder*="Search"]');
+      input?.focus();
+      input?.select();
+    },
+    onSelectIndex: (index) => {
+      const item = navigation[index];
+      if (item) {
+        selectNavigationItem(item.id);
+      }
+    },
+    onToggleCommandPalette: () => {
+      setCommandPaletteOpen((current) => !current);
+    },
+    onToggleSettings: () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+      } else {
+        openSettingsDialog();
+      }
+    },
+    onToggleSidebar: () => {
+      setSidebarOpen((current) => !current);
+    }
+  });
+
+  if (!configLoaded) {
+    return (
+      <main className="flex h-full items-center justify-center bg-background p-6 text-foreground">
+        {configLoadError ? (
+          <section role="alert" className="max-w-lg space-y-3">
+            <h1 className="font-semibold">{t("Failed to load configuration")}</h1>
+            <p className="break-words whitespace-pre-wrap text-sm">{configLoadError}</p>
+            <button className="rounded-md border px-3 py-1.5 text-sm" onClick={() => window.location.reload()}>
+              {t("Reload configuration")}
+            </button>
+          </section>
+        ) : <span role="status">{t("Loading")}</span>}
+      </main>
+    );
+  }
+
+  if (showingSignIn) {
+    return (
+      <AppI18nContext.Provider value={copy}>
+        <CloudSignIn origin={cloudOrigin} run={stableRequestCloud} onBack={() => {
+          if (activeView === "onboarding") setOnboardingCloud(false);
+          else setActiveView(cloudReturnView.current);
+        }} />
+      </AppI18nContext.Provider>
+    );
+  }
+
   const persistenceFeedback = (
     <PersistenceFeedback
       actionError={actionError}
@@ -3256,9 +3244,22 @@ function App() {
 
   return (
     <AppI18nContext.Provider value={copy}>
-      <LayoutGroup id="home-shell">
         <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background text-foreground max-[720px]:flex-col">
-          {activeView === "onboarding" ? (
+          {window.ccr?.cloud && <CloudAvatarButton user={cloudUser} active={showingCloud} onClick={() => {
+            if (activeView === "onboarding") setOnboardingCloud(true);
+            else if (activeView !== "cloud") {
+              cloudReturnView.current = activeView;
+              setActiveView("cloud");
+            }
+          }} />}
+          {activeView === "onboarding" && onboardingCloud ? (
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div className="app-drag mr-16 h-12 shrink-0" />
+              <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+                <CloudView config={draftConfig} dirty={dirty} request={requestCloud} onBack={() => setOnboardingCloud(false)} />
+              </div>
+            </main>
+          ) : activeView === "onboarding" ? (
             <OnboardingLayout
               gatewayStartupError={gatewayStartupError}
               loaded={configLoaded && onboardingStatusLoaded && providerPresetsLoaded}
@@ -3272,6 +3273,8 @@ function App() {
                 gatewayStatus,
                 onCheckProvider: checkProviderDraft,
                 onComplete: completeOnboarding,
+                onOpenCloud: window.ccr?.cloud ? () => setOnboardingCloud(true) : undefined,
+                cloudSignedIn: !!cloudUser,
                 onChangeProfile: updateProfileDraft,
                 onChangeProvider: updateProviderDraft,
                 onSelectStep: setOnboardingStep,
@@ -3291,7 +3294,6 @@ function App() {
           ) : (
             <MainLayout
               activeView={activeView}
-              agentAnalysisEnabled={agentAnalysisEnabled}
               compactLayout={compactLayout}
               config={draftConfig}
               copy={copy}
@@ -3302,135 +3304,19 @@ function App() {
               gatewayTargetActive={gatewayActionTargetActive}
               isMac={isMac}
               needsTrafficLightSafeArea={needsTrafficLightSafeArea}
-              networkCaptureEnabled={networkCaptureEnabled}
-              onOpenUpdate={openSidebarUpdateDialog}
-              onOpenServerSettings={openGeneralSettingsDialog}
-              onOpenSettings={openSettingsDialog}
-              onSelectNavigationItem={selectNavigationItem}
-              onToggleSidebar={() => setSidebarOpen((current) => !current)}
-              requestLogsEnabled={requestLogsEnabled}
+              onOpenCommandPalette={stableOpenCommandPalette}
+              onOpenUpdate={stableOpenUpdate}
+              onOpenServerSettings={stableOpenServerSettings}
+              onOpenSettings={stableOpenSettings}
+              onSelectNavigationItem={stableSelectNavigation}
+              onToggleSidebar={stableToggleSidebar}
               shouldReduceMotion={shouldReduceMotion}
               sidebarOpen={sidebarOpen}
-              toggleGatewayService={toggleGatewayService}
+              toggleGatewayService={stableToggleGateway}
               updateActionBusy={Boolean(updateActionBusy)}
               updateStatus={updateDialogStatus}
-              visibleNavigation={visibleNavigation}
-              viewProps={{
-                apiKeys: {
-                  addApiKey: openAddApiKeyDialog,
-                  apiKeys,
-                  editApiKey: openEditApiKeyDialog,
-                  error: apiKeyError,
-                  notify: showToast,
-                  removeApiKey
-                },
-                extensions: {
-                  configureExtension: openConfigureExtension,
-                  config: draftConfig,
-                  installExtension: openInstallExtensionDialog,
-                  openExtensionApp: (index, appId) => void openExtensionApp(index, appId),
-                  removeExtension: (source, index, groupIndexes) => setExtensionDeleteTarget({ groupIndexes: extensionActionIndexes(index, groupIndexes), index, source }),
-                  setExtensionEnabled
-                },
-                logs: {
-                  enabled: requestLogsEnabled,
-                  error: requestLogError,
-                  filter: requestLogFilter,
-                  focusedRequestId: focusedRequestLogId,
-                  loading: requestLogLoading,
-                  onEnable: () => changeObservabilityConfig({ requestLogs: true }),
-                  onFocusedRequestHandled: () => setFocusedRequestLogId(undefined),
-                  page: requestLogPage,
-                  refreshLogs: () => void refreshRequestLogs(),
-                  updateFilter: updateRequestLogFilter
-                },
-                models: {
-                  config: draftConfig,
-                  updateModelDescription: updateProviderModelDescription
-                },
-                networking: {
-                  clearCaptures: () => void clearProxyNetworkCaptures(),
-                  proxyStatus,
-                  refreshCaptures: () => void refreshProxyNetworkCaptures(),
-                  setCaptureEnabled: (enabled) => void setProxyNetworkCaptureEnabled(enabled),
-                  snapshot: proxyNetworkSnapshot
-                },
-                observability: {
-                  agentFilter: agentAnalysisAgent,
-                  error: agentAnalysisError,
-                  loading: agentAnalysisLoading,
-                  range: agentAnalysisRange,
-                  refreshAnalysis: () => void refreshAgentAnalysis(),
-                  selectedSession: agentAnalysisSession,
-                  setAgentFilter: updateAgentAnalysisAgent,
-                  setRange: updateAgentAnalysisRange,
-                  setSelectedSession: setAgentAnalysisSession,
-                  snapshot: agentAnalysis
-                },
-                overview: {
-                  onConfigureProviderAccounts: () => selectNavigationItem("providers"),
-                  usageFilters: {
-                    modelFilter: usageModelFilter,
-                    providerFilter: usageProviderFilter,
-                    providers: draftConfig.Providers,
-                    setModelFilter: setUsageModelFilter,
-                    setProviderFilter: setUsageProviderFilter
-                  },
-                  resetOverviewStatistics,
-                  onWidgetsChange: changeOverviewWidgets,
-                  overviewWidgets: normalizeOverviewWidgets(draftConfig.overviewWidgets),
-                  providerAccounts: providerAccountSnapshots,
-                  providerAccountRefreshing,
-                  refreshProviderAccounts: () => void refreshProviderAccountsNow(),
-                  setUsageRange,
-                  usageRange,
-                  usageStats
-                },
-                profile: {
-                  addProfile: openAddProfileDialog,
-                  agentOptions: availableProfileAgentOptions,
-                  applyError: profileActionError,
-                  copyProfileCliCommand: (index) => void copyProfileCliCommand(index),
-                  config: draftConfig,
-                  editProfile: openEditProfileDialog,
-                  openProfileApp: (index) => void openProfileAppFromList(index),
-                  profileActionBusy,
-                  profileRuntimeStatus,
-                  recoverGlobalProfile: (index) => void recoverGlobalProfile(index),
-                  removeProfile: setProfileDeleteIndex,
-                  stopProfileApp: (index) => void stopProfileAppFromList(index),
-                  updateProfileItem
-                },
-                providers: {
-                  accountSnapshots: providerAccountSnapshots,
-                  addProvider: openAddProviderDialog,
-                  editProvider: openEditProviderDialog,
-                  notify: showToast,
-                  providers,
-                  removeProvider: setProviderDeleteIndex,
-                  setProviderEnabled
-                },
-                routing: {
-                  addRule: openAddRoutingRuleDialog,
-                  config: draftConfig,
-                  editRule: openEditRoutingRuleDialog,
-                  moveRule: moveRoutingRule,
-                  providers: draftConfig.Providers,
-                  removeRule: setRoutingDeleteIndex,
-                  updateFallback: (fallback) => updateConfig((config) => {
-                    config.Router.fallback = normalizeRouterFallbackConfig(fallback);
-                    return config;
-                  }),
-                  updateRule: updateRoutingRule
-                },
-                virtualModels: {
-                  addVirtualModel: openAddVirtualModelDialog,
-                  editVirtualModel: openEditVirtualModelDialog,
-                  profiles: draftConfig.virtualModelProfiles ?? [],
-                  removeVirtualModel,
-                  setVirtualModelEnabled
-                }
-              }}
+              visibleNavigation={navigation}
+              viewProps={mainViewProps}
             />
           )}
 
@@ -3455,34 +3341,6 @@ function App() {
               onChange: updateApiKeyEditDraft,
               onClose: () => setApiKeyEditIndex(undefined),
               onSubmit: submitApiKeyEditDraft
-            } : undefined}
-            claudeDesignConfig={pluginRoutingConfigItem && isClaudeDesignPluginConfig(pluginRoutingConfigItem) ? {
-              canSubmit: canSubmitClaudeDesignRouting,
-              draft: claudeDesignRoutingDraft,
-              routesLabel: "Claude Design routes",
-              sourceModelLabel: "Claude Design model",
-              sourceModelDefaults: { model: "claude-opus-4-8", pattern: "claude-" },
-              onAddRule: addClaudeDesignRoutingRule,
-              onChange: updateClaudeDesignRoutingDraft,
-              onChangeRule: updateClaudeDesignRoutingRule,
-              onClose: () => setPluginRoutingConfigTarget(undefined),
-              onRemoveRule: removeClaudeDesignRoutingRule,
-              onSubmit: submitClaudeDesignRoutingDraft,
-              providers: draftConfig.Providers
-            } : undefined}
-            cursorProxyConfig={pluginRoutingConfigItem && isCursorProxyPluginConfig(pluginRoutingConfigItem) ? {
-              canSubmit: canSubmitCursorProxyRouting,
-              draft: cursorProxyRoutingDraft,
-              routesLabel: "Cursor Proxy routes",
-              sourceModelLabel: "Cursor model",
-              sourceModelDefaults: { model: "default", pattern: "cursor-" },
-              onAddRule: addCursorProxyRoutingRule,
-              onChange: updateCursorProxyRoutingDraft,
-              onChangeRule: updateCursorProxyRoutingRule,
-              onClose: () => setPluginRoutingConfigTarget(undefined),
-              onRemoveRule: removeCursorProxyRoutingRule,
-              onSubmit: submitCursorProxyRoutingDraft,
-              providers: draftConfig.Providers
             } : undefined}
             extensionDelete={extensionDeleteItem ? {
               extension: extensionDeleteItem,
@@ -3628,9 +3486,13 @@ function App() {
               initialPage: settingsInitialPage,
               languagePreference,
               launchAtLogin: Boolean(draftConfig.launchAtLogin),
+              mcpServers: mergedGlobalMcpServers(draftConfig),
               onChangeBotConfigs: changeBotConfigs,
               onChangeLaunchAtLogin: changeLaunchAtLogin,
               onChangeLanguage: changeLanguagePreference,
+              onChangeMcpServers: (servers: GatewayMcpServerConfig[]) => {
+                updateConfig((config) => replaceGlobalMcpServers(config, servers));
+              },
               onChangeObservability: changeObservabilityConfig,
               onChangeProxy: changeProxyConfig,
               onChangeTheme: changeThemePreference,
@@ -3675,7 +3537,7 @@ function App() {
               canSubmit: canSubmitVirtualModel,
               draft: virtualModelDraft,
               error: virtualModelError || translatedVirtualModelValidationError,
-              mcpServers: draftConfig.agent?.mcpServers ?? [],
+              mcpServers: mergedGlobalMcpServers(draftConfig),
               mode: virtualModelEditIndex === undefined ? "add" : "edit",
               onChange: updateVirtualModelDraft,
               onClose: () => {
@@ -3683,15 +3545,62 @@ function App() {
                 setVirtualModelEditIndex(undefined);
               },
               onSubmit: submitVirtualModelDraft,
+              onUpsertMcpServer: (server: GatewayMcpServerConfig) => {
+                updateConfig((config) => {
+                  const existing = mergedGlobalMcpServers(config);
+                  const index = existing.findIndex((item) => item.name.trim().toLowerCase() === server.name.trim().toLowerCase());
+                  if (index >= 0) {
+                    existing[index] = server;
+                  } else {
+                    existing.push(server);
+                  }
+                  return replaceGlobalMcpServers(config, existing);
+                });
+              },
               providers: draftConfig.Providers
             } : undefined}
           />
+          <CommandPaletteDialog
+            activeView={activeView}
+            copy={copy}
+            gatewayState={gatewayStatus.state}
+            isMac={isMac}
+            navigationItems={navigation}
+            onAddApiKey={() => {
+              selectNavigationItem("api-keys");
+              openAddApiKeyDialog();
+            }}
+            onAddProfile={() => {
+              selectNavigationItem("profile");
+              openAddProfileDialog();
+            }}
+            onAddProvider={() => {
+              selectNavigationItem("providers");
+              openAddProviderDialog();
+            }}
+            onAddRoutingRule={() => {
+              selectNavigationItem("routing");
+              openAddRoutingRuleDialog();
+            }}
+            onChangeTheme={(theme) => changeThemePreference(theme ?? "system")}
+            onClose={() => setCommandPaletteOpen(false)}
+            onEditProvider={(index) => {
+              selectNavigationItem("providers");
+              openEditProviderDialog(index);
+            }}
+            onOpenSettings={openSettingsDialog}
+            onSelectNavigation={selectNavigationItem}
+            onToggleGateway={toggleGatewayService}
+            onToggleSidebar={() => setSidebarOpen((current) => !current)}
+            open={commandPaletteOpen}
+            providers={providers}
+            themePreference={themePreference}
+          />
           <FeedbackStack>
             {!settingsOpen ? persistenceFeedback : null}
-            <LightToast contained toast={toast} />
+            <AppToastHost contained />
           </FeedbackStack>
         </div>
-      </LayoutGroup>
     </AppI18nContext.Provider>
   );
 }

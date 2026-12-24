@@ -6,7 +6,7 @@ import {
   createFusionWebSearchEnvRows, createKeyValueDraftRow, customFusionToolName, fusionToolExecutionFlagsFromTools, fusionToolOptions,
   fusionWebSearchProviderOptions, GatewayMcpServerConfig, GatewayMcpToolInfo, GatewayProviderConfig, Input, isBuiltInFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, isFusionVisionToolName, isFusionWebSearchToolName, KeyValueRowsControl, LoaderCircle,
   mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions,
-  mcpStdioMessageModeOptions, motion, normalizeFusionToolName, Pencil,
+  mcpStdioMessageModeOptions, normalizeFusionToolName, Pencil,
   PluginMarketplaceEntry, pluginSurfaceSummary, Plus, PopoverContent, RouteTargetControl, Search, selectedFusionToolNames,
   SelectControl, Toggle, Trash2, translateOptions, uniqueStrings, useAppErrorText, useAppText, useEffect, useLayoutEffect, useMemo,
   useRef, useState, validateMcpServerDraft, virtualModelBaseModelSummary, VirtualModelDraft, virtualModelMatchesQuery, virtualModelMatchSummary,
@@ -16,6 +16,7 @@ import {
 import { PopoverPortal } from "@/components/ui/popover";
 import { createGrokMediaModelOptions } from "@ccr/core/media/models";
 import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
+import { ModelSelector } from "./model-selector";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -86,24 +87,21 @@ export function VirtualModelsView({
   );
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col gap-3"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="flex-row items-center gap-2">
-          <CardTitle className="min-w-0 shrink-0 truncate">{t("Virtual Models")}</CardTitle>
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label={t("Search virtual models")}
-              className="pl-8"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("Search virtual models")}
-              value={query}
-            />
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <CardTitle className="min-w-0 shrink-0 truncate text-[18px] font-semibold tracking-[-0.02em]">{t("Virtual Models")}</CardTitle>
+            <div className="relative w-full max-w-[320px] min-w-0">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label={t("Search virtual models")}
+                className="pl-8"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("Search virtual models")}
+                value={query}
+              />
+            </div>
           </div>
           <Button aria-label={t("Add virtual model")} onClick={addVirtualModel} title={t("Add virtual model")} type="button">
             <Plus className="h-4 w-4" />
@@ -125,7 +123,7 @@ export function VirtualModelsView({
           {visibleProfiles.length > 0 ? (
             <div className="min-w-0">
               <div className={cn("w-full", virtualModelTableMinWidthClass)}>
-                <div className={cn("sticky top-0 z-10 grid h-10 items-center gap-3 border-b border-border/60 bg-muted/95 px-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground", virtualModelTableGridClass)}>
+                <div className={cn("sticky top-0 z-10 grid h-9 items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground", virtualModelTableGridClass)}>
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("New model")}</div>
                   <div className="truncate">{t("Base model")}</div>
@@ -133,15 +131,14 @@ export function VirtualModelsView({
                   <div className="truncate">{t("Status")}</div>
                   <div aria-hidden="true" />
                 </div>
-                <div className="divide-y divide-border/60">
-                  <AnimatePresence initial={false}>
-                    {visibleProfiles.map(({ index, profile }) => (
+                <div className="divide-y divide-border/50">
+                  {visibleProfiles.map(({ index, profile }) => (
                       <AnimatedListItem
-                        className={cn("grid min-h-[58px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35", virtualModelTableGridClass)}
+                        className={cn("group/row grid min-h-[56px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70", virtualModelTableGridClass)}
                         key={`${profile.id || profile.key}-${index}`}
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-[12px] font-semibold" title={profile.displayName || profile.key}>{profile.displayName || profile.key}</div>
+                          <div className="truncate text-[13px] font-medium" title={profile.displayName || profile.key}>{profile.displayName || profile.key}</div>
                           <div className="truncate text-[11px] text-muted-foreground" title={profile.key}>{profile.key}</div>
                         </div>
                         <div className="min-w-0 truncate text-[11px] text-muted-foreground" title={virtualModelMatchSummary(profile)}>
@@ -158,7 +155,7 @@ export function VirtualModelsView({
                         <div className="flex min-w-0 items-center gap-2">
                           <Toggle checked={profile.enabled !== false} onChange={(enabled) => setVirtualModelEnabled(index, enabled)} />
                         </div>
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="ui-hover-actions flex items-center justify-end gap-1">
                           <Button aria-label={`${t("Edit virtual model")} ${profile.displayName || profile.key}`} onClick={() => editVirtualModel(index)} size="iconSm" title={t("Edit virtual model")} type="button" variant="ghost">
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
@@ -168,14 +165,13 @@ export function VirtualModelsView({
                         </div>
                       </AnimatedListItem>
                     ))}
-                  </AnimatePresence>
                 </div>
               </div>
             </div>
           ) : null}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -211,8 +207,8 @@ export function MediaModelConfigurationPanel({
       : { videoGenerationFallbackModels: models };
   }
 
-  function addFallbackModel() {
-    const model = fallbackModelDraft.trim();
+  function addFallbackModel(rawModel = fallbackModelDraft) {
+    const model = rawModel.trim();
     if (!model) {
       return;
     }
@@ -243,15 +239,17 @@ export function MediaModelConfigurationPanel({
         </Field>
         <Field label={t(kind === "image" ? "Image fallback model" : "Video fallback model")}>
           <SelectControl
-            onChange={setFallbackModelDraft}
+            onChange={(nextModel) => {
+              if (nextModel.trim()) {
+                addFallbackModel(nextModel);
+              } else {
+                setFallbackModelDraft("");
+              }
+            }}
             options={[{ label: t("Select model"), value: "" }, ...options]}
             value={fallbackModelDraft}
           />
         </Field>
-        <Button disabled={!fallbackModelDraft.trim()} onClick={addFallbackModel} type="button">
-          <Plus className="h-4 w-4" />
-          {t("Add")}
-        </Button>
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">
         {fallbackModels.length === 0 ? (
@@ -281,6 +279,7 @@ export function VirtualModelDialog({
   onChange,
   onClose,
   onSubmit,
+  onUpsertMcpServer,
   providers
 }: {
   canSubmit: boolean;
@@ -291,6 +290,7 @@ export function VirtualModelDialog({
   onChange: (patch: Partial<VirtualModelDraft>) => void;
   onClose: () => void;
   onSubmit: () => void;
+  onUpsertMcpServer?: (server: GatewayMcpServerConfig) => void;
   providers: GatewayProviderConfig[];
 }) {
   const t = useAppText();
@@ -303,6 +303,7 @@ export function VirtualModelDialog({
   const [customMcpDialogDraft, setCustomMcpDialogDraft] = useState(draft.customMcpServer);
   const [customMcpDialogError, setCustomMcpDialogError] = useState("");
   const [addingFusionTool, setAddingFusionTool] = useState(false);
+  const [serverSwitchNotice, setServerSwitchNotice] = useState("");
   const [mcpToolStateByServer, setMcpToolStateByServer] = useState<Record<string, {
     error?: string;
     loading?: boolean;
@@ -340,11 +341,20 @@ export function VirtualModelDialog({
 
   function applyFusionTools(nextTools: string[], server?: GatewayMcpServerConfig, selectedCustomTool?: string) {
     const currentCustomServerName = draft.customMcpServer.name.trim();
+    const switchedServer = Boolean(server && currentCustomServerName && currentCustomServerName !== server.name);
+    const droppedCustomTools = switchedServer
+      ? nextTools.filter((tool) => !isBuiltInFusionToolName(tool) && tool !== selectedCustomTool)
+      : [];
     const normalizedTools = uniqueFusionTools(
-      server && currentCustomServerName && currentCustomServerName !== server.name
+      switchedServer
         ? nextTools.filter((tool) => isBuiltInFusionToolName(tool) || tool === selectedCustomTool)
         : nextTools
     );
+    if (droppedCustomTools.length > 0 && server) {
+      setServerSwitchNotice(`${t("Switched custom MCP server")}: ${currentCustomServerName} -> ${server.name}`);
+    } else if (serverSwitchNotice) {
+      setServerSwitchNotice("");
+    }
     const flags = fusionToolExecutionFlagsFromTools(normalizedTools);
     const customTool = normalizedTools.find((tool) => !isBuiltInFusionToolName(tool));
     onChange({
@@ -389,19 +399,10 @@ export function VirtualModelDialog({
 
   async function discoverMcpServerTools(server: GatewayMcpServerConfig, force = false): Promise<GatewayMcpToolInfo[]> {
     if (!window.ccr?.listMcpServerTools) {
-      const message = "MCP tool discovery is available in the Electron app.";
+      const message = "MCP tool discovery is unavailable.";
       setMcpToolStateByServer((current) => ({
         ...current,
         [server.name]: { error: message, loading: false, tools: [] }
-      }));
-      return [];
-    }
-    const savedServer = mcpServers.find((candidate) => candidate.name === server.name);
-    if (!savedServer) {
-      const message = "MCP server must be saved before tool discovery.";
-      setMcpToolStateByServer((current) => ({
-        ...current,
-        [server.name]: { error: message, loading: false, tools: current[server.name]?.tools ?? [] }
       }));
       return [];
     }
@@ -417,7 +418,7 @@ export function VirtualModelDialog({
       [server.name]: { ...current[server.name], error: "", loading: true }
     }));
     try {
-      const tools = await window.ccr.listMcpServerTools(savedServer.name);
+      const tools = await window.ccr.listMcpServerTools(server);
       setMcpToolStateByServer((current) => ({
         ...current,
         [server.name]: { loading: false, tools }
@@ -452,8 +453,9 @@ export function VirtualModelDialog({
         apiKey: "",
         apiKeyEnv: ""
       };
-    const editIndex = mcpServers.findIndex((server) => server.name === normalizedDraft.name.trim());
+    const editIndex = mcpServers.findIndex((server) => server.name.trim().toLowerCase() === normalizedDraft.name.trim().toLowerCase());
     const server = mcpServerConfigFromDraft(normalizedDraft, mcpServers, editIndex >= 0 ? editIndex : undefined);
+    onUpsertMcpServer?.(server);
     onChange({ customMcpServer: createMcpServerDraftFromConfig(server) });
     setCustomMcpDialogOpen(false);
     const tools = await discoverMcpServerTools(server, true);
@@ -462,6 +464,8 @@ export function VirtualModelDialog({
       const currentTools = selectedFusionToolNames(draft.toolsText);
       applyFusionTools(currentTools.includes(nextTool) ? currentTools : [...currentTools, nextTool], server, nextTool);
       setAddingFusionTool(false);
+    } else {
+      setAddingFusionTool(true);
     }
   }
 
@@ -485,7 +489,12 @@ export function VirtualModelDialog({
               </Field>
               <div className="flex h-5 items-center justify-center font-mono text-[13px] font-semibold text-muted-foreground">=</div>
               <Field label={t("Base model")}>
-                <RouteTargetControl modelOptions={modelOptions} onChange={(fixedModel) => onChange({ fixedModel })} value={draft.fixedModel} />
+                <ModelSelector
+                  onChange={(fixedModel) => onChange({ fixedModel })}
+                  placeholder={t("Select model")}
+                  providers={providers}
+                  value={draft.fixedModel}
+                />
               </Field>
               <div className="flex h-5 items-center justify-center font-mono text-[13px] font-semibold text-muted-foreground">+</div>
               <Field label={t("Tools")}>
@@ -496,6 +505,7 @@ export function VirtualModelDialog({
                   mcpServers={availableMcpServers}
                   mcpToolStateByServer={mcpToolStateByServer}
                   modelOptions={modelOptions}
+                  providers={providers}
                   onAddCustomMcpTool={openCustomMcpDialog}
                   onAddTool={() => setAddingFusionTool(true)}
                   onAppendTool={appendFusionTool}
@@ -516,6 +526,10 @@ export function VirtualModelDialog({
                 />
               </Field>
             </div>
+
+            {serverSwitchNotice ? (
+              <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200">{serverSwitchNotice}</div>
+            ) : null}
 
             {error ? (
               <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">{t(error)}</div>
@@ -707,7 +721,7 @@ function CustomMcpToolDialog({
   }
 
   return (
-    <Dialog className="z-[110]" onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
+    <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
       <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <div className="min-w-0">
@@ -807,6 +821,7 @@ function FusionToolConfigurationPanel({
   imageModelOptions,
   modelOptions,
   onChange,
+  providers,
   toolName,
   videoModelOptions
 }: {
@@ -814,11 +829,12 @@ function FusionToolConfigurationPanel({
   imageModelOptions: ReturnType<typeof createGrokMediaModelOptions>;
   modelOptions: ReturnType<typeof createRouteModelOptions>;
   onChange: (patch: Partial<VirtualModelDraft>) => void;
+  providers: GatewayProviderConfig[];
   toolName: string;
   videoModelOptions: ReturnType<typeof createGrokMediaModelOptions>;
 }) {
   if (isFusionVisionToolName(toolName)) {
-    return <VisionToolConfigurationPanel draft={draft} modelOptions={modelOptions} onChange={onChange} />;
+    return <VisionToolConfigurationPanel draft={draft} modelOptions={modelOptions} onChange={onChange} providers={providers} />;
   }
   if (isFusionWebSearchToolName(toolName)) {
     return <WebSearchToolConfigurationPanel draft={draft} onChange={onChange} />;
@@ -835,17 +851,19 @@ function FusionToolConfigurationPanel({
 function VisionToolConfigurationPanel({
   draft,
   modelOptions,
-  onChange
+  onChange,
+  providers
 }: {
   draft: VirtualModelDraft;
   modelOptions: ReturnType<typeof createRouteModelOptions>;
   onChange: (patch: Partial<VirtualModelDraft>) => void;
+  providers: GatewayProviderConfig[];
 }) {
   const t = useAppText();
   const [fallbackModelDraft, setFallbackModelDraft] = useState("");
 
-  function addFallbackModel() {
-    const model = fallbackModelDraft.trim();
+  function addFallbackModel(rawModel = fallbackModelDraft) {
+    const model = rawModel.trim();
     if (!model) {
       return;
     }
@@ -856,7 +874,12 @@ function VisionToolConfigurationPanel({
   return (
     <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-muted/25 p-3">
       <Field label={t("Vision model")}>
-        <RouteTargetControl modelOptions={modelOptions} onChange={(visionModel) => onChange({ visionModel })} value={draft.visionModel} />
+        <ModelSelector
+          onChange={(visionModel) => onChange({ visionModel })}
+          placeholder={t("Select model")}
+          providers={providers}
+          value={draft.visionModel}
+        />
       </Field>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(96px,140px)_minmax(0,1fr)_auto]">
         <Field label={t("Retries")}>
@@ -869,12 +892,24 @@ function VisionToolConfigurationPanel({
           />
         </Field>
         <Field label={t("Vision fallback model")}>
-          <RouteTargetControl modelOptions={modelOptions} onChange={setFallbackModelDraft} value={fallbackModelDraft} />
+          <RouteTargetControl
+            modelOptions={modelOptions}
+            onChange={(nextModel) => {
+              if (modelOptions.length > 0 && nextModel.trim()) {
+                addFallbackModel(nextModel);
+              } else {
+                setFallbackModelDraft(nextModel);
+              }
+            }}
+            value={fallbackModelDraft}
+          />
         </Field>
-        <Button disabled={!fallbackModelDraft.trim()} onClick={addFallbackModel} type="button">
-          <Plus className="h-4 w-4" />
-          {t("Add")}
-        </Button>
+        {modelOptions.length === 0 ? (
+          <Button disabled={!fallbackModelDraft.trim()} onClick={() => addFallbackModel()} type="button">
+            <Plus className="h-4 w-4" />
+            {t("Add")}
+          </Button>
+        ) : null}
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">
         {draft.visionFallbackModels.length === 0 ? (
@@ -909,6 +944,7 @@ function FusionToolsListControl({
   onChangeTool,
   onDiscoverMcpTools,
   onRemoveTool,
+  providers,
   selectedMcpServerName,
   videoModelOptions,
   values
@@ -931,6 +967,7 @@ function FusionToolsListControl({
   onChangeTool: (index: number, value: string, server?: GatewayMcpServerConfig) => void;
   onDiscoverMcpTools: (server?: GatewayMcpServerConfig, force?: boolean) => void;
   onRemoveTool: (index: number) => void;
+  providers: GatewayProviderConfig[];
   selectedMcpServerName: string;
   videoModelOptions: ReturnType<typeof createGrokMediaModelOptions>;
   values: string[];
@@ -971,6 +1008,7 @@ function FusionToolsListControl({
             imageModelOptions={imageModelOptions}
             modelOptions={modelOptions}
             onChange={onChange}
+            providers={providers}
             toolName={value}
             videoModelOptions={videoModelOptions}
           />
@@ -1043,6 +1081,7 @@ function FusionToolSelectControl({
 }) {
   const t = useAppText();
   const [open, setOpen] = useState(false);
+  const [manualToolNames, setManualToolNames] = useState<Record<string, string>>({});
   const [popoverLayout, setPopoverLayout] = useState<{
     left: number;
     maxHeight: number;
@@ -1271,7 +1310,53 @@ function FusionToolSelectControl({
                           <div className="px-2 py-2 text-[11px] text-muted-foreground">{t("No tools discovered")}</div>
                         ) : null}
                         {state?.error ? (
-                          <div className="px-2 py-2 text-[11px] text-destructive" title={state.error}>{t("Tool discovery failed")}</div>
+                          <div className="space-y-1.5 px-2 py-2 text-[11px] text-destructive">
+                            <div className="font-medium">{t("Tool discovery failed")}</div>
+                            <div className="break-words text-[10px] leading-4 opacity-90">{state.error}</div>
+                          </div>
+                        ) : null}
+                        {!state?.loading && (Boolean(state?.error) || (state?.tools && discoveredTools.length === 0)) ? (
+                          <div className="flex items-center gap-1.5 px-1.5 py-1.5">
+                            <Input
+                              className="h-7 text-[11px]"
+                              onChange={(event) => {
+                                const nextName = event.target.value;
+                                setManualToolNames((current) => ({ ...current, [server.name]: nextName }));
+                              }}
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  const nextName = normalizeFusionToolName(manualToolNames[server.name] ?? "");
+                                  if (nextName) {
+                                    onChange(nextName, server);
+                                    setManualToolNames((current) => ({ ...current, [server.name]: "" }));
+                                    setOpen(false);
+                                  }
+                                }
+                              }}
+                              placeholder={t("Enter tool name manually")}
+                              value={manualToolNames[server.name] ?? ""}
+                            />
+                            <Button
+                              disabled={!normalizeFusionToolName(manualToolNames[server.name] ?? "")}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                const nextName = normalizeFusionToolName(manualToolNames[server.name] ?? "");
+                                if (!nextName) {
+                                  return;
+                                }
+                                onChange(nextName, server);
+                                setManualToolNames((current) => ({ ...current, [server.name]: "" }));
+                                setOpen(false);
+                              }}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              {t("Add")}
+                            </Button>
+                          </div>
                         ) : null}
                       </div>
                     </div>

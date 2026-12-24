@@ -1,4 +1,5 @@
 import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
+import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -8,15 +9,16 @@ import {
   archiveLegacyJsonConfigFiles,
   loadPersistedApiKeys,
   loadPersistedAppConfig,
+  parseAppConfigJson,
   replacePersistedApiKeys,
   updatePersistedAppConfig,
   replacePersistedConfigSnapshot
 } from "@ccr/core/config/config-repository";
-import { LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE } from "@ccr/core/config/constants";
+import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE } from "@ccr/core/config/constants";
 import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
+import { CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isAntigravityAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { maxRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
 import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
@@ -35,7 +37,6 @@ import type {
   GatewayMcpServerTransport,
   GatewayPluginConfig,
   GatewayPluginAppConfig,
-  GatewayPluginProxyRouteConfig,
   GatewayPluginPermission,
   GatewayPluginSurface,
   GatewayProviderCapability,
@@ -59,7 +60,6 @@ import type {
   ProfileConfig,
   ProfileRoutingConfig,
   ProfileRuntimeConfig,
-  ProxyRouteTarget,
   ProxyRuntimeConfig,
   RouterBuiltInRulesConfig,
   RouterConfig,
@@ -243,18 +243,32 @@ function isWebhookRelatedBotGatewayKey(key: string): boolean {
   return normalized.includes("webhook") || normalized === "sendmode";
 }
 
+export class AppConfigLoadError extends Error {
+  constructor(file: string, cause: unknown) {
+    super(`Failed to load configuration from ${file}. ${formatError(cause)}`, { cause });
+    this.name = "AppConfigLoadError";
+  }
+}
+
 export async function loadAppConfig(): Promise<AppConfig> {
+  let sourceFile = APP_CONFIG_DB_FILE;
   try {
     const loadedRawConfig = await loadRawAppConfig();
+    sourceFile = loadedRawConfig.legacyJsonFile ?? APP_CONFIG_DB_FILE;
     const rawValue = loadedRawConfig.value;
     const value = interpolateRawAppConfigEnvVars(rawValue, loadedRawConfig.source) as Partial<AppConfig>;
     const picked = pickConfig(value);
+    const rawProviders = "Providers" in value ? value.Providers : (value as Record<string, unknown>).providers;
+    if (rawProviders !== undefined && (!Array.isArray(rawProviders) || (rawProviders.length > 0 && !picked.Providers?.length))) {
+      throw new Error("Invalid Providers configuration. Expected an array of providers with names.");
+    }
     const providers = picked.Providers ?? DEFAULT_CONFIG.Providers;
     const port = picked.PORT ?? endpointPort(picked.routerEndpoint) ?? DEFAULT_CONFIG.PORT;
     const host = picked.HOST ?? DEFAULT_CONFIG.HOST;
     const endpoint = picked.routerEndpoint ?? `http://${normalizeEndpointHost(host)}:${port}`;
     const gatewayConfig = picked.gateway ?? {};
     const corePort = gatewayConfig.corePort ?? nextPort(port);
+    sourceFile = APP_CONFIG_DB_FILE;
     const configFileApiKeys = normalizeApiKeys(picked.APIKEYS, picked.APIKEY).filter((apiKey) => !isDefaultSeedApiKey(apiKey));
     const persistedApiKeys = (await loadPersistedApiKeys()).filter((apiKey) => !isDefaultSeedApiKey(apiKey));
     const loadedApiKeys = uniqueApiKeyConfigs([...persistedApiKeys, ...configFileApiKeys]);
@@ -326,8 +340,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
       },
       proxy: {
         ...DEFAULT_CONFIG.proxy,
-        ...(picked.proxy ?? {}),
-        targets: picked.proxy?.targets?.length ? picked.proxy.targets : DEFAULT_CONFIG.proxy.targets
+        ...(picked.proxy ?? {})
       },
       routerEndpoint: endpoint,
       toolHub: {
@@ -358,22 +371,8 @@ export async function loadAppConfig(): Promise<AppConfig> {
     return config;
   } catch (error) {
     if (error instanceof AppConfigConflictError) return loadAppConfig();
-    console.warn(`[config] Failed to load config: ${formatError(error)}`);
-    const persistedApiKeys = await loadPersistedApiKeys().catch((storeError) => {
-      console.warn(`[config] Failed to load API keys: ${formatError(storeError)}`);
-      return [] as ApiKeyConfig[];
-    });
-    const apiKeys = ensureGatewayApiKeys(persistedApiKeys.filter((apiKey) => !isDefaultSeedApiKey(apiKey)));
-    if (persistedApiKeys.length === 0) {
-      await replacePersistedApiKeys(apiKeys).catch((storeError) => {
-        console.warn(`[config] Failed to persist generated API key: ${formatError(storeError)}`);
-      });
-    }
-    return {
-      ...DEFAULT_CONFIG,
-      APIKEY: apiKeys[0]?.key ?? "",
-      APIKEYS: apiKeys
-    };
+    if (error instanceof AppConfigLoadError) throw error;
+    throw new AppConfigLoadError(sourceFile, error);
   }
 }
 
@@ -506,6 +505,8 @@ function synchronizeLegacyCodexProfile(
   if (!profile) {
     return {
       ...legacy,
+      codexRemoteCliUrl: undefined,
+      codexRemoteCliForward: undefined,
       enabled: false
     };
   }
@@ -513,6 +514,7 @@ function synchronizeLegacyCodexProfile(
     ...legacy,
     cliMiddleware: profile.cliMiddleware ?? legacy.cliMiddleware,
     codexCliPath: profile.codexCliPath ?? legacy.codexCliPath,
+    ...codexRemoteProfileFields(profile),
     codexHome: profile.codexHome ?? legacy.codexHome,
     codexNativeImageGeneration: profile.codexNativeImageGeneration,
     codexNativeImageModel: profile.codexNativeImageModel,
@@ -722,23 +724,16 @@ async function loadRawAppConfig(): Promise<RawAppConfigLoadResult> {
 
 function readLegacyJsonConfig(): LegacyJsonConfigLoadResult | undefined {
   const files = uniqueStrings([LEGACY_ACTIVE_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE, LEGACY_CONFIG_FILE]);
+  let failure: AppConfigLoadError | undefined;
   for (const file of files) {
-    if (!existsSync(file)) {
-      continue;
-    }
     try {
-      const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-      if (isObject(parsed)) {
-        return {
-          file,
-          value: parsed as Partial<AppConfig>
-        };
-      }
-      console.warn(`[config] Ignoring legacy config with non-object root: ${file}`);
+      return { file, value: parseAppConfigJson(readFileSync(file, "utf8")) as Partial<AppConfig> };
     } catch (error) {
-      console.warn(`[config] Failed to read legacy config ${file}: ${formatError(error)}`);
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      failure ??= new AppConfigLoadError(file, error);
     }
   }
+  if (failure) throw failure;
   return undefined;
 }
 
@@ -787,6 +782,9 @@ function sanitizeProfileConfigForDisk(profile: AppConfig["profile"]): AppConfig[
         frontendMode?: unknown;
         remoteFrontendMode?: unknown;
       };
+      if (cleanedProfile.agent === "codex") {
+        Object.assign(cleanedProfile, codexRemoteProfileFields(cleanedProfile));
+      }
       return cleanedProfile;
     })
   };
@@ -1183,7 +1181,7 @@ function parseOverviewAccountCardSize(value: unknown): OverviewAccountCardSize |
 }
 
 function parseOverviewWidgetType(value: unknown): OverviewWidgetType | undefined {
-  return parseEnumValue(value, ["account-balance", "client-analysis", "metric", "model-distribution", "provider-analysis", "share-fuel-cockpit", "share-model-leaderboard", "share-route-map", "share-spend-receipt", "share-token-calendar", "share-usage-wrapped", "system-status", "token-activity", "token-mix", "usage-trend"], undefined);
+  return parseEnumValue(value, ["account-balance", "client-analysis", "metric", "model-distribution", "provider-analysis", "system-status", "token-activity", "token-mix", "usage-trend"], undefined);
 }
 
 function parseOverviewWidgetSize(value: unknown, type: OverviewWidgetType): OverviewWidgetSize | undefined {
@@ -1236,9 +1234,6 @@ function defaultOverviewWidgetSize(type: OverviewWidgetType): OverviewWidgetSize
   if (type === "system-status") {
     return "4:1";
   }
-  if (isShareOverviewWidgetType(type)) {
-    return "1:4";
-  }
   return "4:2";
 }
 
@@ -1264,23 +1259,11 @@ function defaultOverviewWidgetVariant(type: OverviewWidgetType): OverviewWidgetV
   if (type === "system-status") {
     return "timeline";
   }
-  if (isShareOverviewWidgetType(type)) {
-    return "card";
-  }
   return "table";
 }
 
 function overviewWidgetId(type: OverviewWidgetType, metric?: OverviewMetricKind): string {
   return type === "metric" ? `metric-${metric ?? "requests"}` : type;
-}
-
-function isShareOverviewWidgetType(type: OverviewWidgetType): boolean {
-  return type === "share-fuel-cockpit" ||
-    type === "share-model-leaderboard" ||
-    type === "share-route-map" ||
-    type === "share-spend-receipt" ||
-    type === "share-token-calendar" ||
-    type === "share-usage-wrapped";
 }
 
 function parseTrayIconPreference(value: unknown): TrayIconPreference | undefined {
@@ -2554,49 +2537,9 @@ function parseProxy(value: unknown): Partial<ProxyRuntimeConfig> | undefined {
   }
 
   const proxy: Partial<ProxyRuntimeConfig> = {};
-  const captureNetwork = typeof value.captureNetwork === "boolean"
-    ? value.captureNetwork
-    : typeof value.networkCaptureEnabled === "boolean"
-      ? value.networkCaptureEnabled
-      : undefined;
-  if (captureNetwork !== undefined) {
-    proxy.captureNetwork = captureNetwork;
-  }
-  const browserMode = typeof value.browserMode === "boolean"
-    ? value.browserMode
-    : typeof value.builtInBrowser === "boolean"
-      ? value.builtInBrowser
-      : typeof value.builtInBrowserMode === "boolean"
-        ? value.builtInBrowserMode
-        : undefined;
-  if (browserMode !== undefined) {
-    proxy.browserMode = browserMode;
-  }
-  if (typeof value.enabled === "boolean") {
-    proxy.enabled = value.enabled;
-  }
-  if (typeof value.host === "string" && value.host.trim()) {
-    proxy.host = value.host.trim();
-  }
-  const proxyPort = readPort(value.port);
-  if (proxyPort) {
-    proxy.port = proxyPort;
-  }
-  if (value.mode === "gateway" || value.mode === "transparent") {
-    proxy.mode = value.mode;
-  }
-  if (typeof value.systemProxy === "boolean") {
-    proxy.systemProxy = value.systemProxy;
-  } else if (typeof value.systemProxyEnabled === "boolean") {
-    proxy.systemProxy = value.systemProxyEnabled;
-  }
   const upstream = parseProxyUpstream(value.upstream ?? value.upstreamProxy ?? value.outboundProxy);
   if (upstream) {
     proxy.upstream = upstream;
-  }
-  const targets = parseProxyTargets(value.targets);
-  if (targets) {
-    proxy.targets = targets;
   }
   return proxy;
 }
@@ -2653,36 +2596,6 @@ function parseProxyUpstreamMode(value: unknown): ProxyRuntimeConfig["upstream"][
   return undefined;
 }
 
-function parseProxyTargets(value: unknown): ProxyRouteTarget[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-
-  const targets = value
-    .map((item): ProxyRouteTarget | undefined => {
-      if (typeof item === "string" && item.trim()) {
-        return { host: item.trim().toLowerCase() };
-      }
-      if (!isObject(item)) {
-        return undefined;
-      }
-      const host = readString(item.host)?.toLowerCase();
-      if (!host) {
-        return undefined;
-      }
-      const paths = Array.isArray(item.paths)
-        ? item.paths.map((path) => readString(path)).filter((path): path is string => Boolean(path))
-        : undefined;
-      return {
-        host,
-        paths: paths?.length ? paths : undefined
-      };
-    })
-    .filter((item): item is ProxyRouteTarget => Boolean(item));
-
-  return targets.length ? targets : undefined;
-}
-
 function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
@@ -2697,7 +2610,6 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
       const id = readString(item.id) || readString(item.key) || `plugin-${index + 1}`;
       const modulePath = readString(item.module) || readString(item.path);
       const apps = parseGatewayPluginApps(item.apps);
-      const proxyRoutes = parseGatewayPluginProxyRoutes(isObject(item.proxy) ? item.proxy.routes : undefined);
       const coreGateway = parseGatewayPluginCoreGateway(item.coreGateway);
       const rawSurfaces = item.surfaces ?? item.surface;
       const parsedPermissions = parseGatewayPluginPermissions(item.permissions);
@@ -2713,7 +2625,6 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
         id,
         ...(modulePath ? { module: modulePath } : {}),
         ...(permissions !== undefined ? { permissions } : {}),
-        ...(proxyRoutes ? { proxy: { routes: proxyRoutes } } : {}),
         ...(surfaces ? { surfaces } : {})
       };
     })
@@ -3278,9 +3189,6 @@ function gatewayPluginSurfaceAlias(value: string): string {
     case "route":
     case "routes":
     case "gateway-routes":
-    case "proxy-route":
-    case "proxy":
-    case "proxy-routes":
     case "http-backend":
     case "http-backends":
     case "backend":
@@ -3379,9 +3287,6 @@ function gatewayPluginPermissionAlias(value: string): string {
     case "request-transform":
     case "request-transforms":
       return "gateway-request-transforms";
-    case "proxy":
-    case "proxy-route":
-      return "proxy-routes";
     case "backend":
     case "backends":
     case "http-backend":
@@ -3444,47 +3349,6 @@ function parseGatewayPluginApps(value: unknown): GatewayPluginAppConfig[] | unde
     .filter((item): item is GatewayPluginAppConfig => Boolean(item));
 
   return apps.length ? apps : undefined;
-}
-
-function parseGatewayPluginProxyRoutes(value: unknown): GatewayPluginProxyRouteConfig[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-
-  const routes = value
-    .map((item, index): GatewayPluginProxyRouteConfig | undefined => {
-      if (!isObject(item)) {
-        return undefined;
-      }
-      const host = readString(item.host)?.toLowerCase();
-      const upstream = readString(item.upstream) || readString(item.target) || readString(item.backend);
-      if (!host || !upstream) {
-        return undefined;
-      }
-      const paths = Array.isArray(item.paths)
-        ? item.paths.map((path) => readString(path)).filter((path): path is string => Boolean(path))
-        : undefined;
-      const headers = parseStringRecord(item.headers);
-      const stripPathPrefix =
-        typeof item.stripPathPrefix === "boolean" || typeof item.stripPathPrefix === "string"
-          ? item.stripPathPrefix
-          : undefined;
-      const rewritePathPrefix = readString(item.rewritePathPrefix);
-
-      return {
-        ...(headers ? { headers } : {}),
-        host,
-        id: readString(item.id) || `route-${index + 1}`,
-        ...(paths?.length ? { paths } : {}),
-        ...(typeof item.preserveHost === "boolean" ? { preserveHost: item.preserveHost } : {}),
-        ...(rewritePathPrefix ? { rewritePathPrefix } : {}),
-        ...(stripPathPrefix !== undefined ? { stripPathPrefix } : {}),
-        upstream
-      };
-    })
-    .filter((item): item is GatewayPluginProxyRouteConfig => Boolean(item));
-
-  return routes.length ? routes : undefined;
 }
 
 function parseGatewayPluginCoreGateway(value: unknown): GatewayPluginConfig["coreGateway"] | undefined {
@@ -3577,6 +3441,7 @@ function parseProfile(value: unknown): LoadedProfileConfig | undefined {
     if (typeof codex.cliMiddleware === "boolean") {
       profile.codex.cliMiddleware = codex.cliMiddleware;
     }
+    Object.assign(profile.codex, codexRemoteProfileFields(codex));
     if (typeof codex.codexNativeImageGeneration === "boolean") {
       profile.codex.codexNativeImageGeneration = codex.codexNativeImageGeneration;
     }
@@ -3666,7 +3531,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
       }
       const enabled = typeof item.enabled === "boolean" ? item.enabled : true;
       const id = readString(item.id) || `profile-${index + 1}`;
-      const name = readString(item.name) || defaultProfileAgentName(agent);
+      const name = readString(item.name) || PROFILE_AGENT_LABELS[agent];
       const model = readString(item.model) ?? "";
       const parsedAvailableModels = parseStringList(item.availableModels ?? item.available_models ?? item.models);
       const availableModels = parsedAvailableModels.length > 0
@@ -3715,9 +3580,11 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         };
       }
 
-      if (agent === "grok" || agent === "kimi" || agent === "pi") {
+      if (agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
+        const appPath = agent === "antigravity" && surface !== "cli" ? readProfileAppPath(item, agent) : undefined;
         return {
           agent,
+          ...(appPath ? { appPath } : {}),
           ...(availableModels ? { availableModels } : {}),
           enabled,
           env: codexCompatibleProfileEnv(env),
@@ -3726,7 +3593,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
           name,
           ...(routing ? { routing } : {}),
           scope: "ccr",
-          surface: "cli"
+          surface: agent === "antigravity" ? surface : "cli"
         };
       }
 
@@ -3759,6 +3626,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         ...(botGateway ? { botGateway } : {}),
         cliMiddleware: true,
         codexCliPath: readString(item.codexCliPath) || readString(item.cliPath) || readString(item.codexPath) || "",
+        ...(agent === "codex" ? codexRemoteProfileFields(item) : {}),
         codexHome: readString(item.codexHome) || readString(item.home) || "",
         ...(agent === "codex" && item.codexNativeImageGeneration === true ? { codexNativeImageGeneration: true } : {}),
         ...(agent === "codex" ? { codexNativeImageModel: readString(item.codexNativeImageModel)?.trim() || undefined } : {}),
@@ -3830,6 +3698,8 @@ function readProfileAppPath(item: Record<string, unknown>, agent: ProfileConfig[
       ? readString(item.claudeAppPath) || readString(item.claude_app_path)
       : agent === "codex"
         ? readString(item.chatgptAppPath) || readString(item.chatgpt_app_path) || readString(item.codexAppPath) || readString(item.codex_app_path)
+        : agent === "antigravity"
+          ? readString(item.antigravityAppPath) || readString(item.antigravity_app_path)
         : agent === "opencode"
           ? readString(item.openCodeAppPath) || readString(item.opencodeAppPath) || readString(item.opencode_app_path)
           : agent === "workbuddy"
@@ -3847,6 +3717,9 @@ function parseProfileAgent(value: unknown): ProfileConfig["agent"] | undefined {
   }
   if (normalized === "codex") {
     return "codex";
+  }
+  if (isAntigravityAgent(normalized)) {
+    return "antigravity";
   }
   if (normalized === "grok" || normalized === "grok-cli" || normalized === "grok cli") {
     return "grok";
@@ -3883,37 +3756,6 @@ function readManagedCompact(value: Record<string, unknown>): boolean | undefined
     value.contextArchiveCompact ??
     value.context_archive_compact;
   return typeof candidate === "boolean" ? candidate : undefined;
-}
-
-function defaultProfileAgentName(agent: ProfileConfig["agent"]): string {
-  if (agent === "claude-code") {
-    return "Claude Code";
-  }
-  if (agent === "zcode") {
-    return "ZCode";
-  }
-  if (agent === "grok") {
-    return "Grok CLI";
-  }
-  if (agent === "kimi") {
-    return "Kimi CLI";
-  }
-  if (agent === "opencode") {
-    return "OpenCode";
-  }
-  if (agent === "kilo") {
-    return "Kilo CLI";
-  }
-  if (agent === "pi") {
-    return "Pi";
-  }
-  if (agent === "workbuddy") {
-    return "Workbuddy";
-  }
-  if (agent === CLAUDE_DESIGN_PLUGIN_ID) {
-    return "Claude Design";
-  }
-  return "Codex";
 }
 
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
@@ -3978,6 +3820,7 @@ function profileFromCodexConfig(config: CodexProfileConfig): ProfileConfig {
     agent: "codex",
     cliMiddleware: true,
     codexCliPath: config.codexCliPath,
+    ...codexRemoteProfileFields(config),
     codexHome: config.codexHome,
     ...(config.codexNativeImageGeneration ? { codexNativeImageGeneration: true } : {}),
     codexNativeImageModel: config.codexNativeImageModel,

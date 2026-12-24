@@ -12,7 +12,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
       <input
         aria-checked={checked}
         checked={checked}
-        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none rounded border border-input bg-background outline-none transition-[border-color,background-color,box-shadow] checked:border-primary checked:bg-primary hover:border-muted-foreground/45 focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50"
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none rounded-[4px] border border-input bg-background shadow-[inset_0_1px_1px_rgba(15,23,42,0.04)] outline-none transition-[border-color,background-color,box-shadow] duration-100 checked:border-primary checked:bg-primary hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
         disabled={disabled}
         onChange={(event) => {
           onChange?.(event);
@@ -22,7 +22,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
         type="checkbox"
         {...props}
       />
-      <Check className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 text-primary-foreground opacity-0 transition-opacity peer-checked:opacity-100" />
+      <Check className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 scale-75 text-primary-foreground opacity-0 transition-[opacity,transform] duration-120 ease-[cubic-bezier(0.22,1,0.36,1)] peer-checked:scale-100 peer-checked:opacity-100" />
     </span>
   )
 );

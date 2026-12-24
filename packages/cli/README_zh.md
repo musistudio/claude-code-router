@@ -8,7 +8,7 @@ CLI 适合开发机和无桌面的服务器。如果你需要系统托盘、桌�
 
 ## 环境要求与安装
 
-- Node.js 22 或更高版本
+- Node.js 22.16 及以上的 22.x 版本或 Node.js 24+
 - 一个可用的上游模型供应商，或 CCR 支持导入的本机 Agent 登录态
 - 使用配置启动命令时，本机需要已经安装对应 Agent
 
@@ -94,6 +94,8 @@ ccr serve [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gat
 ccr "Codex - Work"
 ccr "Codex - Work" app
 ccr "Claude - Review" cli -- --model sonnet
+ccr Antigravity cli -- models
+ccr Antigravity app
 ccr profile-id -- --help
 ```
 
@@ -108,9 +110,13 @@ ccr <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 - 省略入口类型时，Claude Code、Codex、Grok CLI、Kimi CLI、Pi 默认使用 CLI，ZCode 默认使用 App。
 - Grok CLI、Kimi CLI 和 Pi 只支持 CLI，ZCode 只支持 App。Claude App 和 ZCode App 不接受额外 Agent 参数。
 - 启动桌面 App 时，本机必须已安装对应应用，并且当前环境必须有图形会话。
-- 大多数配置需要先启动 CCR 服务。Grok CLI、Kimi CLI 和 Pi 配置可以自动启动一个临时共享服务，并在最后一个受管会话退出后停止。
+- 大多数配置需要先启动 CCR 服务。Antigravity CLI、Grok CLI、Kimi CLI 和 Pi 配置可以自动启动一个临时共享服务，并在最后一个受管会话退出后停止。
 
 桌面应用会安装一个相关命令 `ccr-app`。桌面 Agent 配置档案卡片复制出来的命令使用 `ccr-app`；本文介绍的 npm 包安装的是 `ccr`。
+
+### Antigravity
+
+在 Agent 配置中创建名为 `Antigravity` 的档案，选择 CLI 与 App。运行 `ccr Antigravity` 打开 `agy`，或先完全退出已运行的桌面应用，再执行 `ccr Antigravity app`。CCR 只在启动进程时传入网关设置，不改写 `~/.gemini/config/config.json`。可通过档案环境变量 `CCR_AGY_BIN` 指定 CLI 可执行文件，通过 `APP_PATH` 指定桌面应用。
 
 ## 配置与运行文件
 
@@ -145,7 +151,7 @@ CCR 写入 SQLite 时不要直接编辑或复制活跃数据库。优先使用 U
 
 ### 找不到 `ccr` 命令
 
-确认 Node.js 不低于 22，并检查 npm 全局可执行目录是否在 `PATH`：
+确认使用 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+，并检查 npm 全局可执行目录是否在 `PATH`：
 
 ```sh
 node --version

@@ -1,11 +1,11 @@
 import { useDraftClose } from "./unsaved-changes";
 import {
-  AddRoutingRuleDraft, AnimatedListItem, AnimatePresence, AppConfig, ArrowDown,
+  AddRoutingRuleDraft, AnimatedListItem, AppConfig, ArrowDown,
   ArrowUp, Badge, buildRoutingRuleRows, Button, Card, CardContent,
-  CardHeader, Check, CircleAlert, clampNumber, cn, createRouteModelOptions, createRoutingRewriteDraftRow,
+  CardHeader, Check, clampNumber, cn, createRouteModelOptions, createRoutingRewriteDraftRow,
   Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  disclosureSpringTransition, Field, formatRouterRuleCondition, formatRouterRuleTarget, GatewayProviderConfig, Input,
-  AppI18nContext, appCopy, ExternalLink, FolderOpen, motion, normalizeRouteScriptSampleRequest, normalizeRouterFallbackConfig, Pencil, Plus, Route, RouterFallbackConfig,
+  Field, formatRouterRuleCondition, formatRouterRuleTarget, GatewayProviderConfig, Input,
+  AppI18nContext, appCopy, ExternalLink, FolderOpen, normalizeRouteScriptSampleRequest, normalizeRouterFallbackConfig, Pencil, Plus, Route, RouterFallbackConfig,
   RouterFallbackMode, routerConditionSourceOptions, routerFallbackModeOptions, RouterRule, routerRewriteOperationOptions, routerRuleOperatorOptions,
   routerRuleTypeOptions,
   RouteTargetControl, routingRuleRowMatchesQuery, Search, SelectControl, Toggle, translateOptions,
@@ -47,15 +47,10 @@ export function RoutingView({
   );
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader className="flex-row items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
+          <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t("Search routing rules")}
@@ -71,7 +66,7 @@ export function RoutingView({
           </Button>
         </CardHeader>
         <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-          <div className="border-b border-border/60 px-4 py-3">
+          <div className="mb-3 rounded-[10px] bg-surface-subtle px-3.5 py-2.5">
             <RouterFallbackControl
               fallback={fallback}
               label={t("Default on failure")}
@@ -92,27 +87,26 @@ export function RoutingView({
           {visibleRules.length > 0 ? (
             <div className="min-w-0">
               <div className="min-w-[940px]">
-                <div className="sticky top-0 z-10 grid h-10 grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 border-b border-border/60 bg-muted/95 px-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("Condition")}</div>
                   <div className="truncate">{t("Request action")}</div>
                   <div className="truncate">{t("Status")}</div>
                   <div className="truncate text-right">{t("Action")}</div>
                 </div>
-                <div className="divide-y divide-border/60">
-                  <AnimatePresence initial={false}>
+                <div className="divide-y divide-border/50">
                   {visibleRules.map((row) => {
                     const rowSourceLabel = row.sourceLabel;
                     const rowTarget = row.target === "Profile model unset" ? t(row.target) : row.target;
                     const toggleDisabledReason = row.toggleDisabledReason ? t(row.toggleDisabledReason) : undefined;
                     return (
                       <AnimatedListItem
-                        className="grid min-h-[58px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/35"
+                        className="group/row grid min-h-[56px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70"
                         key={row.key}
                       >
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-2">
-                          <div className="truncate text-[12px] font-semibold">{row.name || t("Unnamed")}</div>
+                          <div className="truncate text-[13px] font-medium">{row.name || t("Unnamed")}</div>
                           {row.readonly ? <Badge variant="outline">{t("Plugin")}</Badge> : null}
                         </div>
                         <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={`${rowSourceLabel}: ${row.ruleId}`}>
@@ -151,7 +145,7 @@ export function RoutingView({
                           />
                         </Tooltip>
                       </div>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="ui-hover-actions flex items-center justify-end gap-1">
                         <Button aria-label={`${t("Move")} ${row.name || t("rule")} ${t("up")}`} disabled={row.readonly || row.index === undefined || row.index === 0} onClick={() => row.index !== undefined && moveRule(row.index, -1)} size="iconSm" title={t("Move up")} type="button" variant="ghost">
                           <ArrowUp className="h-3.5 w-3.5" />
                         </Button>
@@ -180,14 +174,13 @@ export function RoutingView({
                       </AnimatedListItem>
                     );
                   })}
-                  </AnimatePresence>
                 </div>
               </div>
             </div>
           ) : null}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -224,8 +217,8 @@ export function RouterFallbackControl({
     }));
   }
 
-  function addFallbackModel() {
-    const model = fallbackModelDraft.trim();
+  function addFallbackModel(rawModel = fallbackModelDraft) {
+    const model = rawModel.trim();
     if (!model) {
       return;
     }
@@ -274,14 +267,22 @@ export function RouterFallbackControl({
             <Field label={t("Fallback target")}>
               <RouteTargetControl
                 modelOptions={modelOptions}
-                onChange={setFallbackModelDraft}
+                onChange={(nextModel) => {
+                  if (modelOptions.length > 0 && nextModel.trim()) {
+                    addFallbackModel(nextModel);
+                  } else {
+                    setFallbackModelDraft(nextModel);
+                  }
+                }}
                 value={fallbackModelDraft}
               />
             </Field>
-            <Button disabled={!fallbackModelDraft.trim()} onClick={addFallbackModel} type="button">
-              <Plus className="h-4 w-4" />
-              {t("Add")}
-            </Button>
+            {modelOptions.length === 0 ? (
+              <Button disabled={!fallbackModelDraft.trim()} onClick={() => addFallbackModel()} type="button">
+                <Plus className="h-4 w-4" />
+                {t("Add")}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -327,7 +328,7 @@ export function DeleteRoutingRuleDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{t("Delete Routing Rule")}</DialogTitle>
@@ -337,33 +338,35 @@ export function DeleteRoutingRuleDialog({
           </Button>
         </DialogHeader>
 
-        <DialogBody>
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5">
-            <div className="flex items-start gap-2 text-[12px] font-medium text-destructive">
-              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{t("Delete this routing rule from the configuration?")}</span>
+        <DialogBody className="space-y-3">
+          <p className="text-[13px] leading-relaxed text-foreground">
+            {t("Delete this routing rule from the configuration?")}
+          </p>
+          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
+              <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
             </div>
-            <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-              <div className="truncate" title={name}>
-                <span className="font-medium text-foreground">{t("Name")}:</span> {name}
-              </div>
-              <div className="truncate" title={condition}>
-                <span className="font-medium text-foreground">{t("Condition")}:</span> {condition}
-              </div>
-              <div className="truncate" title={target}>
-                <span className="font-medium text-foreground">{t("Request action")}:</span> {target}
-              </div>
-              <div>{t("This action is applied immediately to the draft config and will auto-save with other changes.")}</div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Condition")}</span>
+              <span className="min-w-0 truncate text-foreground" title={condition}>{condition}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">{t("Request action")}</span>
+              <span className="min-w-0 truncate text-foreground" title={target}>{target}</span>
             </div>
           </div>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            {t("This action is applied immediately to the draft config and will auto-save with other changes.")}
+          </p>
         </DialogBody>
 
         <DialogFooter>
-          <Button autoFocus onClick={onClose} type="button" variant="outline">
+          <Button onClick={onClose} type="button" variant="outline">
             {t("Cancel")}
           </Button>
           <Button onClick={onConfirm} type="button" variant="destructive">
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" />
             {t("Delete")}
           </Button>
         </DialogFooter>
@@ -508,7 +511,7 @@ export function AddRoutingRuleDialog({
         </DialogHeader>
 
         <DialogBody>
-          <motion.div className="grid grid-cols-1 gap-3 sm:grid-cols-2" layout="position" transition={disclosureSpringTransition}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2" label={t("Name")}>
               <Input value={draft.name} onChange={(event) => onChange({ name: event.target.value })} />
             </Field>
@@ -709,7 +712,7 @@ export function AddRoutingRuleDialog({
               onChange={(fallback) => onChange({ fallback })}
               providers={providers}
             />
-          </motion.div>
+          </div>
         </DialogBody>
 
         <DialogFooter>

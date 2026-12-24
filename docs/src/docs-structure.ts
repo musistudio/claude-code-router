@@ -148,6 +148,13 @@ export const docPages: DocPageDef[] = [
     source: { zh: "configuration/agents/codex.md", en: "configuration/agents/codex.md" },
   },
   {
+    key: "configuration/agents/antigravity",
+    section: "configuration",
+    label: { zh: "Antigravity", en: "Antigravity" },
+    path: { zh: "/configuration/agents/antigravity/", en: "/en/configuration/agents/antigravity/" },
+    source: { zh: "configuration/agents/antigravity.md", en: "configuration/agents/antigravity.md" },
+  },
+  {
     key: "configuration/agents/grok",
     section: "configuration",
     label: { zh: "Grok CLI", en: "Grok CLI" },
@@ -473,6 +480,7 @@ export const docSections: DocSectionDef[] = [
         items: [
           pageItem("configuration/agents/claude-code"),
           pageItem("configuration/agents/codex"),
+          pageItem("configuration/agents/antigravity"),
           pageItem("configuration/agents/grok"),
           pageItem("configuration/agents/kimi"),
           pageItem("configuration/agents/kilo"),

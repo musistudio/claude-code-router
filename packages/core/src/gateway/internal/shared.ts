@@ -65,7 +65,6 @@ export type ApiKeyLimitRule = {
 
 export type GatewayStopOptions = {
   nextConfig?: AppConfig;
-  proxyRestoreTimeoutMs?: number;
 };
 
 

@@ -4,19 +4,9 @@ import {
   DEFAULT_TRAY_COMPONENT_VARIANTS,
   DEFAULT_TRAY_WIDGETS,
   DEFAULT_TRAY_WINDOW_MODULES,
-  type AppConfig,
-  type ProxyRouteTarget
+  type AppConfig
 } from "@ccr/core/contracts/app";
 import { defaultRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
-
-export const DEFAULT_PROXY_TARGETS: ProxyRouteTarget[] = [
-  { host: "api.anthropic.com", paths: ["/v1/messages", "/v1/messages/count_tokens"] },
-  { host: "api.openai.com", paths: ["/v1/chat/completions", "/v1/responses", "/v1/models"] },
-  { host: "generativelanguage.googleapis.com", paths: ["/v1beta/models", "/v1/models"] },
-  { host: "openrouter.ai", paths: ["/api/v1/chat/completions", "/api/v1/responses", "/api/v1/models"] },
-  { host: "api.deepseek.com", paths: ["/chat/completions", "/v1/chat/completions", "/models", "/v1/models"] },
-  { host: "api.mistral.ai", paths: ["/v1/chat/completions", "/v1/models"] }
-];
 
 export type DefaultAppConfigOptions = {
   coreHost?: string;
@@ -192,14 +182,6 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
       ]
     },
     proxy: {
-      browserMode: true,
-      captureNetwork: false,
-      enabled: false,
-      host: "127.0.0.1",
-      mode: "gateway",
-      port: 7890,
-      systemProxy: false,
-      targets: DEFAULT_PROXY_TARGETS,
       upstream: {
         custom: {
           password: "",

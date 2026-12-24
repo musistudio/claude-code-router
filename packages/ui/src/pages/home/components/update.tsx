@@ -56,7 +56,7 @@ export function UpdateDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && !installing && onClose()} open>
-      <DialogContent className="max-w-[520px]">
+      <DialogContent className="max-w-[460px]">
         <DialogHeader>
           <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
             <DialogTitle>{t("Online updates")}</DialogTitle>

@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { createBetterSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase, runSqliteTransaction } from "@ccr/core/storage/sqlite-native.ts";
 
 const execFileAsync = promisify(execFile);
 const isBackfillHeapWorker = process.env.CCR_REQUEST_LOG_BACKFILL_WORKER === "1";
@@ -32,7 +32,7 @@ async function seedRequestLogs(dbFile, { bodyPaddingBytes, requestCount }) {
   await store.initialize();
   await store.close();
 
-  const database = createBetterSqliteDatabase(dbFile);
+  const database = createSqliteDatabase(dbFile);
   try {
     // Reproduce databases created before model-summary columns were introduced.
     database.exec("ALTER TABLE request_logs DROP COLUMN requested_model; ALTER TABLE request_logs DROP COLUMN resolved_model; ALTER TABLE request_logs DROP COLUMN response_model;");
@@ -41,7 +41,7 @@ async function seedRequestLogs(dbFile, { bodyPaddingBytes, requestCount }) {
     const streamingBody = JSON.stringify({ model: "gpt-test", stream: true });
     const insert = database.prepare(insertRequestLog);
     const startedAt = new Date().toISOString();
-    database.transaction(() => {
+    runSqliteTransaction(database, () => {
       for (let index = 0; index < requestCount; index += 1) {
         insert.run(
           startedAt,
@@ -68,21 +68,22 @@ async function seedRequestLogs(dbFile, { bodyPaddingBytes, requestCount }) {
         JSON.stringify({ "content-type": "text/event-stream" }),
         nonStreamingBody
       );
-    })();
+    });
   } finally {
     database.close();
   }
 }
 
 function readStreamFlagCounts(dbFile) {
-  const database = createBetterSqliteDatabase(dbFile);
+  const database = createSqliteDatabase(dbFile);
   try {
-    return database.prepare(`
+    const counts = database.prepare(`
       SELECT
         SUM(CASE WHEN is_stream = 1 THEN 1 ELSE 0 END) AS streaming,
         SUM(CASE WHEN is_stream = 0 THEN 1 ELSE 0 END) AS non_streaming
       FROM request_logs
     `).get();
+    return { ...counts };
   } finally {
     database.close();
   }
@@ -152,7 +153,7 @@ test("RequestLogStore backfill worker opens the seeded database in 64 MB", {
   const store = new RequestLogStore(dbFile);
   try {
     await store.initialize();
-    const db = createBetterSqliteDatabase(dbFile);
+    const db = createSqliteDatabase(dbFile);
     try {
       assert.equal(db.prepare("SELECT COUNT(*) AS n FROM request_logs WHERE requested_model = 'gpt-test'").get().n, 514);
     } finally { db.close(); }

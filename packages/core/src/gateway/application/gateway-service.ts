@@ -10,7 +10,6 @@ import { loadAppConfig } from "@ccr/core/config/config";
 import { backendService } from "@ccr/core/plugins/backend-service";
 import { getSystemProxyUrlForProtocol } from "@ccr/core/proxy/system-proxy-fetch";
 import { pluginService } from "@ccr/core/plugins/service";
-import { proxyService } from "@ccr/core/proxy/service";
 import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
 import { acceptGatewayBridge, compilePublicGateway, nativeIngress } from "../core-runtime/restai-public";
 import { attachRestaiSockets } from "../core-runtime/restai-websocket";
@@ -230,12 +229,6 @@ class GatewayService {
       if (shouldRunServer) {
         await this.listen(config, native ? coreAuthToken : undefined);
       }
-      if (this.server) {
-        const proxyStatus = await proxyService.attach(config, this.server);
-        if (proxyStatus.state === "error" && !config.gateway.enabled) {
-          throw new Error(proxyStatus.lastError || "Proxy service failed to start.");
-        }
-      }
 
       if (restai) {
         const [http, https] = await Promise.all([
@@ -394,7 +387,6 @@ class GatewayService {
     await this.routeScriptRuntime.close();
     await mediaService.stop();
 
-    await proxyService.stop(options.proxyRestoreTimeoutMs);
     await pluginService.stop(options.nextConfig ? { nextConfig: options.nextConfig } : {});
     await backendService.stopAll();
     await this.browserWebSearchMcpIntegration?.stopBrowserWebSearchMcpServers().catch((error) => {
@@ -448,7 +440,6 @@ class GatewayService {
       authToken: this.coreAuthToken,
       baseUrl: this.plugins?.endpoint ?? runtimeCoreEndpoint
     });
-    proxyService.updateConfig(config);
     this.status = {
       ...this.status,
       coreEndpoint: runtimeCoreEndpoint,
@@ -524,13 +515,6 @@ class GatewayService {
     this.server = createServer((request, response) => {
       if (!accept(request)) {
         response.writeHead(403).end();
-        return;
-      }
-      if (proxyService.shouldHandleHttpRequest(request)) {
-        void proxyService.handleHttpRequest(request, response).catch((error) => {
-          response.writeHead(502, { "content-type": "application/json" });
-          response.end(JSON.stringify({ error: { message: formatError(error) } }));
-        });
         return;
       }
 

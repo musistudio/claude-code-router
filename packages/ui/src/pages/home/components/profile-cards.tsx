@@ -9,7 +9,6 @@ import {
   Check,
   cn,
   LoaderCircle,
-  motion,
   Play,
   Power,
   type ProfileConfig,
@@ -33,24 +32,19 @@ export function ProfileGrid({
   error?: string;
 }) {
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-    >
-      <Card className="flex h-full min-h-0 min-w-0 flex-col">
-        <CardHeader>
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+        <CardHeader className="border-0 px-0 pb-4 pt-0">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <CardTitle>{title}</CardTitle>
-              <p className="mt-1 text-[12px] text-muted-foreground">{description}</p>
+              <CardTitle className="text-[18px] font-semibold tracking-[-0.02em]">{title}</CardTitle>
+              <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">{actions}</div>
           </div>
         </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-auto max-[720px]:p-3">
-          <div className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))] max-[720px]:gap-2.5">
+        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
+          <div className="grid min-w-0 gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))] max-[720px]:gap-2.5">
             {children}
           </div>
 
@@ -61,7 +55,7 @@ export function ProfileGrid({
           ) : null}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }
 export function ProfileTile({
@@ -81,8 +75,10 @@ export function ProfileTile({
   return (
     <div
       className={cn(
-        "flex min-h-[220px] min-w-0 flex-col rounded-md border border-border p-3 transition-colors",
-        profile.enabled ? "bg-background hover:bg-muted/10" : "bg-muted/20"
+        "flex min-h-[220px] min-w-0 flex-col rounded-[12px] border p-4 transition-[background-color,border-color] duration-100",
+        profile.enabled
+          ? "border-border/60 bg-surface-subtle hover:border-border"
+          : "border-transparent bg-muted/40 opacity-65"
       )}
     >
       <div className="flex min-w-0 items-start justify-between gap-3">

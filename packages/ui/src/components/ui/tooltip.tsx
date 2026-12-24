@@ -11,10 +11,19 @@ type TooltipPosition = {
 };
 
 const tooltipViewportMargin = 12;
+const tooltipOpenDelayMs = 180;
+const tooltipWarmWindowMs = 320;
 const tooltipDefaultSize = {
   height: 32,
   width: 180
 };
+
+let activeTooltipCount = 0;
+let lastTooltipClosedAt = 0;
+
+function isTooltipGroupWarm(): boolean {
+  return activeTooltipCount > 0 || (Date.now() - lastTooltipClosedAt) < tooltipWarmWindowMs;
+}
 
 const useClientLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
@@ -31,7 +40,7 @@ const TooltipPortal = React.forwardRef<HTMLDivElement, TooltipPortalProps>(
     return createPortal(
       <div
         className={cn(
-          "pointer-events-none fixed z-[200] max-w-[min(260px,calc(100vw-24px))] rounded-md border border-border/70 bg-popover px-2 py-1 text-[11px] font-medium leading-4 text-popover-foreground shadow-card-elevated ring-1 ring-black/5",
+          "ui-tooltip-enter pointer-events-none fixed z-[200] max-w-[min(260px,calc(100vw-24px))] rounded-[8px] border-0 bg-popover px-2.5 py-1 text-[11.5px] font-medium leading-4 text-popover-foreground shadow-card-elevated",
           className
         )}
         ref={ref}
@@ -72,11 +81,32 @@ function Tooltip({
 }: TooltipProps) {
   const triggerRef = React.useRef<HTMLSpanElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
+  const openTimerRef = React.useRef<number | undefined>(undefined);
   const closeTimerRef = React.useRef<number | undefined>(undefined);
   const contentActiveRef = React.useRef(false);
   const triggerActiveRef = React.useRef(false);
   const [open, setOpen] = React.useState(false);
+  const [instant, setInstant] = React.useState(false);
   const [position, setPosition] = React.useState<TooltipPosition>();
+  const countedOpenRef = React.useRef(false);
+
+  const markClosed = React.useCallback(() => {
+    if (countedOpenRef.current) {
+      countedOpenRef.current = false;
+      activeTooltipCount = Math.max(0, activeTooltipCount - 1);
+      lastTooltipClosedAt = Date.now();
+    }
+    setOpen(false);
+  }, []);
+
+  const markOpen = React.useCallback((isInstant: boolean) => {
+    if (!countedOpenRef.current) {
+      countedOpenRef.current = true;
+      activeTooltipCount += 1;
+    }
+    setInstant(isInstant);
+    setOpen(true);
+  }, []);
 
   const updatePosition = React.useCallback(() => {
     if (typeof window === "undefined") {
@@ -94,17 +124,22 @@ function Tooltip({
       ? { height: contentRect.height, width: contentRect.width }
       : tooltipDefaultSize;
 
-    setPosition(resolveTooltipPosition({
+    const next = resolveTooltipPosition({
       align,
       contentHeight: contentSize.height,
       contentWidth: contentSize.width,
       gap,
       side,
       triggerRect
-    }));
+    });
+    setPosition((current) =>
+      current && Math.abs(current.left - next.left) < 0.5 && Math.abs(current.top - next.top) < 0.5
+        ? current
+        : next
+    );
   }, [align, gap, side]);
 
-  const show = React.useCallback(() => {
+  const show = React.useCallback((immediate = false) => {
     if (disabled) {
       return;
     }
@@ -112,30 +147,54 @@ function Tooltip({
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = undefined;
     }
-    setOpen(true);
-    updatePosition();
-  }, [disabled, updatePosition]);
+    if (openTimerRef.current !== undefined) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = undefined;
+    }
+    const warm = isTooltipGroupWarm();
+    if (immediate || open || warm || typeof window === "undefined") {
+      markOpen(warm && !open);
+      updatePosition();
+      return;
+    }
+    openTimerRef.current = window.setTimeout(() => {
+      openTimerRef.current = undefined;
+      if (triggerActiveRef.current || contentActiveRef.current) {
+        markOpen(false);
+        updatePosition();
+      }
+    }, tooltipOpenDelayMs);
+  }, [disabled, markOpen, open, updatePosition]);
 
   const closeIfInactive = React.useCallback(() => {
     if (!interactive || (!triggerActiveRef.current && !contentActiveRef.current)) {
-      setOpen(false);
+      markClosed();
     }
-  }, [interactive]);
+  }, [interactive, markClosed]);
 
   const hide = React.useCallback(() => {
+    if (openTimerRef.current !== undefined) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = undefined;
+    }
     if (!interactive || typeof window === "undefined") {
-      setOpen(false);
+      markClosed();
       return;
     }
     if (closeTimerRef.current !== undefined) {
       window.clearTimeout(closeTimerRef.current);
     }
     closeTimerRef.current = window.setTimeout(closeIfInactive, 80);
-  }, [closeIfInactive, interactive]);
+  }, [closeIfInactive, interactive, markClosed]);
 
   const handleTriggerEnter = React.useCallback(() => {
     triggerActiveRef.current = true;
-    show();
+    show(false);
+  }, [show]);
+
+  const handleTriggerFocus = React.useCallback(() => {
+    triggerActiveRef.current = true;
+    show(true);
   }, [show]);
 
   const handleTriggerLeave = React.useCallback(() => {
@@ -145,7 +204,7 @@ function Tooltip({
 
   const handleContentEnter = React.useCallback(() => {
     contentActiveRef.current = true;
-    show();
+    show(true);
   }, [show]);
 
   const handleContentLeave = React.useCallback(() => {
@@ -173,6 +232,14 @@ function Tooltip({
   }, [open, updatePosition]);
 
   React.useEffect(() => () => {
+    if (countedOpenRef.current) {
+      countedOpenRef.current = false;
+      activeTooltipCount = Math.max(0, activeTooltipCount - 1);
+      lastTooltipClosedAt = Date.now();
+    }
+    if (openTimerRef.current !== undefined) {
+      window.clearTimeout(openTimerRef.current);
+    }
     if (closeTimerRef.current !== undefined) {
       window.clearTimeout(closeTimerRef.current);
     }
@@ -184,7 +251,7 @@ function Tooltip({
       className={cn("inline-flex shrink-0", className)}
       data-ui-tooltip-trigger=""
       onBlur={handleTriggerLeave}
-      onFocus={handleTriggerEnter}
+      onFocus={handleTriggerFocus}
       onMouseEnter={handleTriggerEnter}
       onMouseLeave={handleTriggerLeave}
       ref={triggerRef}
@@ -192,6 +259,7 @@ function Tooltip({
       {children}
       <TooltipPortal
         className={cn(interactive && "pointer-events-auto", contentClassName)}
+        data-instant={instant ? "" : undefined}
         onBlur={handleContentLeave}
         onFocus={handleContentEnter}
         onMouseEnter={handleContentEnter}

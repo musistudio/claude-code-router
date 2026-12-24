@@ -1,4 +1,4 @@
-import { requestLogOutcome } from "@ccr/core/contracts/app";
+import { agentDisplayName, isAgentKind, requestLogOutcome } from "@ccr/core/contracts/app";
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, opendirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -11,7 +11,7 @@ import {
   normalizeBillingTiers,
   usagePriceCatalogNeedsRefresh
 } from "@ccr/core/models/pricing-service";
-import { createBetterSqliteDatabase, type BetterSqliteDatabase, type BetterSqliteStatement } from "@ccr/core/storage/sqlite-native";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync, type StatementSync } from "@ccr/core/storage/sqlite-native";
 import { normalizeUsageInputTokens } from "@ccr/core/usage/normalization";
 import {
   createRequestLogRuntime,
@@ -72,7 +72,7 @@ import type {
   UsageStatsRange
 } from "@ccr/core/contracts/app";
 
-type SqlDatabase = BetterSqliteDatabase;
+type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;
 type HeaderRecord = Record<string, string | string[] | undefined>;
 
@@ -428,8 +428,8 @@ type AgentAnalysisCacheEntry = {
 export class RequestLogStore {
   private database?: SqlDatabase;
   private initPromise?: Promise<SqlDatabase>;
-  private insertRequestStatement?: BetterSqliteStatement;
-  private insertRouteTraceStatement?: BetterSqliteStatement;
+  private insertRequestStatement?: StatementSync;
+  private insertRouteTraceStatement?: StatementSync;
   private lastRetentionCleanupDay?: string;
   private bodySweep?: Generator<string>;
   private bodySweepCompletedAt = 0;
@@ -453,7 +453,7 @@ export class RequestLogStore {
 
   async checkpoint(): Promise<void> {
     const database = await this.getDatabase();
-    database.pragma("wal_checkpoint(PASSIVE)");
+    database.exec("PRAGMA wal_checkpoint(PASSIVE)");
   }
 
   async close(): Promise<void> {
@@ -520,7 +520,7 @@ export class RequestLogStore {
       flushRequestLogBodyDeletes(database, this.bodyDir);
       return { pricingRefreshNeeded };
     } catch (error) {
-      if (database.inTransaction) database.exec("ROLLBACK");
+      if (database.isTransaction) database.exec("ROLLBACK");
       flushRequestLogBodyDeletes(database, this.bodyDir);
       throw error;
     }
@@ -569,7 +569,7 @@ export class RequestLogStore {
     );
     const update = database.prepare("UPDATE request_logs SET cost_usd = ? WHERE id = ? AND cost_usd IS NULL");
     let updated = 0;
-    database.transaction(() => {
+    runSqliteTransaction(database, () => {
       for (const row of rows) {
         const cost = estimateUsageCostUsdFromLoadedCatalog({
           cacheReadTokens: normalizeCount(row.cache_read_tokens),
@@ -583,7 +583,7 @@ export class RequestLogStore {
         if (!cost) continue;
         updated += Number(update.run(cost.amountUsd, normalizeCount(row.id)).changes);
       }
-    })();
+    });
     if (updated > 0) this.revision += 1;
     const lastId = rows.length === limit
       ? normalizeCount(rows[rows.length - 1]?.id)
@@ -668,10 +668,10 @@ export class RequestLogStore {
       pricing: input.pricing,
       provider: providerName
     };
-    const cost = database.inTransaction
+    const cost = database.isTransaction
       ? estimateUsageCostUsdFromLoadedCatalog(costInput)
       : await estimateUsageCostUsd(costInput);
-    const ownsBodyTransaction = !database.inTransaction;
+    const ownsBodyTransaction = !database.isTransaction;
     if (ownsBodyTransaction) database.exec("BEGIN IMMEDIATE");
     try {
       const capturedRequestBody = bodyFromBuffer(
@@ -837,15 +837,15 @@ export class RequestLogStore {
           );
         }
       };
-      if (database.inTransaction) insert();
-      else database.transaction(insert)();
+      if (database.isTransaction) insert();
+      else runSqliteTransaction(database, insert);
       if (inserted) this.revision += 1;
       if (ownsBodyTransaction) {
         database.exec("COMMIT");
         flushRequestLogBodyDeletes(database, this.bodyDir);
       }
     } catch (error) {
-      if (ownsBodyTransaction && database.inTransaction) database.exec("ROLLBACK");
+      if (ownsBodyTransaction && database.isTransaction) database.exec("ROLLBACK");
       if (ownsBodyTransaction) flushRequestLogBodyDeletes(database, this.bodyDir);
       throw error;
     }
@@ -1006,7 +1006,7 @@ export class RequestLogStore {
           pricing: existingUsageContext.pricing,
           provider
         };
-        const cost = database.inTransaction
+        const cost = database.isTransaction
           ? estimateUsageCostUsdFromLoadedCatalog(costInput)
           : await estimateUsageCostUsd(costInput);
 
@@ -1047,7 +1047,7 @@ export class RequestLogStore {
         url
       }) ? 1 : 0);
     }
-    const ownsBodyTransaction = !database.inTransaction;
+    const ownsBodyTransaction = !database.isTransaction;
     if (ownsBodyTransaction) database.exec("BEGIN IMMEDIATE");
     try {
       const shouldApplyRequestBody = input.requestBodyText !== undefined ||
@@ -1097,8 +1097,8 @@ export class RequestLogStore {
           database.prepare(`UPDATE request_logs SET ${sets.join(", ")} WHERE request_id = ?`).run(...params, requestId);
         }
       };
-      if (database.inTransaction) update();
-      else database.transaction(update)();
+      if (database.isTransaction) update();
+      else runSqliteTransaction(database, update);
       if (sets.length > 0) {
         this.revision += 1;
       }
@@ -1108,7 +1108,7 @@ export class RequestLogStore {
       }
       return true;
     } catch (error) {
-      if (ownsBodyTransaction && database.inTransaction) database.exec("ROLLBACK");
+      if (ownsBodyTransaction && database.isTransaction) database.exec("ROLLBACK");
       if (ownsBodyTransaction) flushRequestLogBodyDeletes(database, this.bodyDir);
       throw error;
     }
@@ -1447,7 +1447,7 @@ export class RequestLogStore {
 
   private async open(): Promise<SqlDatabase> {
     mkdirSync(dirname(this.dbFile), { recursive: true });
-    const database = createBetterSqliteDatabase(this.dbFile);
+    const database = createSqliteDatabase(this.dbFile);
     configureSqliteDatabase(database);
 
     database.exec(`
@@ -1577,8 +1577,8 @@ export class RequestLogStore {
   private pruneOldRequestLogs(database: SqlDatabase): void {
     // Cleanup must never unlink a reference whose row could be restored by an
     // enclosing write batch rollback. Run retention before opening that batch.
-    if (database.inTransaction) return;
-    database.transaction(() => this.sweepOrphanBodies(database)).immediate();
+    if (database.isTransaction) return;
+    runSqliteTransaction(database, () => this.sweepOrphanBodies(database), "immediate");
     const now = new Date();
     const dayKey = formatLocalDayKey(now);
     if (this.lastRetentionCleanupDay === dayKey) {
@@ -1602,7 +1602,7 @@ export class RequestLogStore {
     }
 
     while (true) {
-      const removed = database.transaction(() => {
+      const removed = runSqliteTransaction(database, () => {
         const rows = queryRows(database, `SELECT id, request_body_ref, response_body_ref FROM request_logs
           WHERE source_usage_id IS NULL AND created_at < ? LIMIT 128`, [cutoff]);
         const remove = database.prepare("DELETE FROM request_logs WHERE id = ?");
@@ -1610,7 +1610,7 @@ export class RequestLogStore {
         deleteRequestLogBodyRefs(database, this.bodyDir, rows.flatMap((row) =>
           [String(row.request_body_ref ?? ""), String(row.response_body_ref ?? "")]).filter(Boolean));
         return rows.length;
-      }).immediate();
+      }, "immediate");
       flushRequestLogBodyDeletes(database, this.bodyDir);
       if (removed === 0) break;
     }
@@ -2058,7 +2058,11 @@ function inferAgentKind(
   requestPayloads: unknown[],
   responsePayloads: unknown[]
 ): AgentKind {
-  const headerAgent = inferAgentFromText(readAgentHeaderSignals(entry.requestHeaders));
+  const signals = readAgentHeaderSignals(entry.requestHeaders);
+  if (/\bantigravity\b|\bagy\//.test(signals)) {
+    return "antigravity";
+  }
+  const headerAgent = inferAgentFromText(signals);
   if (headerAgent) {
     return headerAgent;
   }
@@ -4295,45 +4299,11 @@ function normalizeAgentAnalysisRange(value: UsageStatsRange | undefined): UsageS
 }
 
 function normalizeAgentFilter(value: AgentAnalysisFilter["agent"] | undefined): AgentKind | "all" {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
+  return isAgentKind(value) ? value : "all";
 }
 
 function normalizeSessionAgentFilter(value: AgentAnalysisFilter["sessionAgent"] | undefined): AgentKind | undefined {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
-}
-
-function agentDisplayName(agent: AgentKind): string {
-  if (agent === "claude-code") {
-    return "Claude Code";
-  }
-  if (agent === "claude-design") {
-    return "Claude Design";
-  }
-  if (agent === "codex") {
-    return "Codex";
-  }
-  if (agent === "grok") {
-    return "Grok CLI";
-  }
-  if (agent === "kimi") {
-    return "Kimi CLI";
-  }
-  if (agent === "kilo") {
-    return "Kilo CLI";
-  }
-  if (agent === "opencode") {
-    return "OpenCode";
-  }
-  if (agent === "pi") {
-    return "Pi";
-  }
-  if (agent === "workbuddy") {
-    return "Workbuddy";
-  }
-  if (agent === "zcode") {
-    return "ZCode";
-  }
-  return "Unknown";
+  return isAgentKind(value) ? value : undefined;
 }
 
 function uniqueNonEmpty(values: string[]): string[] {
@@ -4483,7 +4453,7 @@ function migrateRequestLogModelSummaries(database: SqlDatabase): void {
     // Fetch only a bounded page of IDs. Retain at most one pair of bodies.
     const ids = queryRows(database, "SELECT rowid AS id FROM request_logs WHERE rowid > ? ORDER BY rowid LIMIT 128", [afterId]);
     if (ids.length === 0) break;
-    database.transaction(() => {
+    runSqliteTransaction(database, () => {
       for (const { id } of ids) {
         const row = read.get(id) as Record<string, SqlValue>;
         const requestedModel = requestLogRequestedModel(String(row.request_body_text ?? ""), String(row.path ?? "")) ?? "";
@@ -4491,7 +4461,7 @@ function migrateRequestLogModelSummaries(database: SqlDatabase): void {
         const responseModel = requestLogResponseModel(String(row.response_body_text ?? "")) ?? "";
         update.run(requestedModel, resolvedModel, responseModel, id);
       }
-    })();
+    });
     afterId = Number(ids[ids.length - 1].id);
   }
 }
@@ -4671,7 +4641,7 @@ function migrateGatewayOutcome(database: SqlDatabase): void {
       database.exec("COMMIT");
       lastId = batchLastId;
     } catch (error) {
-      if (database.inTransaction) database.exec("ROLLBACK");
+      if (database.isTransaction) database.exec("ROLLBACK");
       throw error;
     }
   }
@@ -4715,7 +4685,7 @@ function migrateGatewayFinalAttempt(database: SqlDatabase): void {
       updateProgress.run(lastId, Date.now(), gatewayFinalAttemptMigrationName);
       database.exec("COMMIT");
     } catch (error) {
-      if (database.inTransaction) database.exec("ROLLBACK");
+      if (database.isTransaction) database.exec("ROLLBACK");
       throw error;
     }
   }
@@ -4772,7 +4742,7 @@ function ensurePendingRawTraceUpdateSchema(database: SqlDatabase): void {
 // prune, bodies and all. Reading them as one result set can exceed the worker
 // heap before that prune gets a chance to run, which is why the two workers
 // respawn forever (issue #1898). Collect the row ids first and read one row at
-// a time instead: better-sqlite3 rejects writes while a statement is still
+// a time instead: avoid writes while a statement is still
 // iterating this connection, so the ids loop must close before the updates.
 function backfillRequestLogStreamFlags(database: SqlDatabase): void {
   const ids: number[] = [];
@@ -4944,14 +4914,14 @@ function buildLogWhereClause(filter: RequestLogListFilter): { params: SqlValue[]
 }
 
 function configureSqliteDatabase(database: SqlDatabase): void {
-  database.pragma("foreign_keys = ON");
-  database.pragma("journal_mode = WAL");
-  database.pragma("synchronous = NORMAL");
-  database.pragma("busy_timeout = 5000");
+  database.exec("PRAGMA foreign_keys = ON");
+  database.exec("PRAGMA journal_mode = WAL");
+  database.exec("PRAGMA synchronous = NORMAL");
+  database.exec("PRAGMA busy_timeout = 5000");
 }
 
 function insertRequestRouteTrace(
-  statement: BetterSqliteStatement,
+  statement: StatementSync,
   requestLogId: number,
   requestId: string,
   trace: RequestRouteTrace
@@ -4970,7 +4940,7 @@ function insertRequestRouteTrace(
   );
 }
 
-function prepareRequestRouteTraceInsert(database: SqlDatabase): BetterSqliteStatement {
+function prepareRequestRouteTraceInsert(database: SqlDatabase): StatementSync {
   return database.prepare(`
     INSERT INTO request_route_traces (
       request_log_id,
@@ -5756,24 +5726,24 @@ function requestLogBodyIsReferenced(database: SqlDatabase, ref: string, pendingR
 const pendingBodyDeletes = new WeakMap<SqlDatabase, Set<string>>();
 
 function deleteRequestLogBodyRefs(database: SqlDatabase, bodyDir: string, refs: string[]): void {
-  if (database.inTransaction) {
+  if (database.isTransaction) {
     const pending = pendingBodyDeletes.get(database) ?? new Set<string>();
     for (const ref of refs) pending.add(ref);
     pendingBodyDeletes.set(database, pending);
     return;
   }
-  database.transaction(() => deleteUnreferencedBodyRefs(database, bodyDir, refs)).immediate();
+  runSqliteTransaction(database, () => deleteUnreferencedBodyRefs(database, bodyDir, refs), "immediate");
 }
 
 function flushRequestLogBodyDeletes(database: SqlDatabase, bodyDir: string): void {
-  if (database.inTransaction) return;
+  if (database.isTransaction) return;
   const refs = pendingBodyDeletes.get(database);
   pendingBodyDeletes.delete(database);
   if (!refs?.size) return;
   try {
     // Both a successful commit and a rollback are safe: recheck the surviving
     // references under the same lock that writers use to publish body files.
-    database.transaction(() => deleteUnreferencedBodyRefs(database, bodyDir, [...refs])).immediate();
+    runSqliteTransaction(database, () => deleteUnreferencedBodyRefs(database, bodyDir, [...refs]), "immediate");
   } catch { /* The periodic sweep retries orphan files if cleanup cannot lock. */ }
 }
 

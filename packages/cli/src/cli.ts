@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runCloudCommand } from "./cloud-command";
 import { parseProfileArgs, runProfileChild, type ProfileCliOptions } from "./profile-command";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -30,6 +31,7 @@ type WebCliOptions = {
   open: boolean;
   port?: number;
   profileManaged: boolean;
+  silentStartup?: boolean;
   startGateway: boolean;
 };
 
@@ -65,6 +67,10 @@ const defaultCliCommandName = "ccr";
 const prepareProfileOnlyEnv = "CCR_CLI_PREPARE_PROFILE_ONLY";
 
 async function main(): Promise<void> {
+  if (process.argv[2] === "cloud") {
+    await runCloudCommand(process.argv.slice(3));
+    return;
+  }
   const options = parseArgs(process.argv.slice(2));
   if (!options.help && options.command !== "stop") await refreshModelCatalog();
   if (options.command === "start") {
@@ -129,7 +135,10 @@ async function main(): Promise<void> {
   if (profile.agent === "claude-code" && resolvedSurface === "app" && profileOptions.agentArgs.length > 0) {
     throw new Error("Claude App profiles do not support agent arguments.");
   }
-  if (profile.agent === "codex" && resolvedSurface === "app" && profileOptions.agentArgs.length === 0) {
+  if (profile.agent === "antigravity" && resolvedSurface === "app" && profileOptions.agentArgs.length > 0) {
+    throw new Error("Antigravity App profiles do not support agent arguments.");
+  }
+  if ((profile.agent === "codex" || profile.agent === "antigravity") && resolvedSurface === "app" && profileOptions.agentArgs.length === 0) {
     const state = await startService({
       command: "start",
       daemon: false,
@@ -167,6 +176,8 @@ async function main(): Promise<void> {
         help: false,
         open: false,
         profileManaged: true,
+        // Preserve agy stdout for --output-format json and stream-json.
+        silentStartup: profile.agent === "antigravity",
         startGateway: true
       });
       launchConfig = await ensureProfileGateway(config, profile, profile.name || profile.id || "profile", {
@@ -209,7 +220,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const plan = buildProfileLaunchPlan(configDir, profile, resolvedSurface, profileOptions.agentArgs);
+    const plan = buildProfileLaunchPlan(configDir, profile, resolvedSurface, profileOptions.agentArgs, launchConfig);
     process.exitCode = await runProfileChild(plan, {
       ...process.env,
       ...plan.env,
@@ -372,7 +383,7 @@ async function startService(options: WebCliOptions): Promise<ServiceState> {
     if (!state) {
       throw new Error(`CCR service did not report ready within ${serviceStartTimeoutMs}ms.`);
     }
-    process.stdout.write(`CCR service started at ${state.url} (pid ${state.pid}).\n`);
+    if (!options.silentStartup) process.stdout.write(`CCR service started at ${state.url} (pid ${state.pid}).\n`);
     if (options.open) {
       await openManagementUrl(state.url);
     }
@@ -397,7 +408,7 @@ async function reuseRunningService(current: ServiceState, options: WebCliOptions
   if (state !== current) {
     writeServiceState(state);
   }
-  process.stdout.write(`CCR service is already running at ${state.url} (pid ${state.pid}).\n`);
+  if (!options.silentStartup) process.stdout.write(`CCR service is already running at ${state.url} (pid ${state.pid}).\n`);
   if (options.open) {
     await openManagementUrl(state.url);
   }
@@ -533,6 +544,7 @@ function printHelp(exitCode: number): void {
     `  ${command} ui [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
     `  ${command} serve [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
     `  ${command} stop`,
+    `  ${command} cloud --help`,
     `  ${command} <profile-name-or-id> [cli|app] [-- <agent args>]`,
     "",
     "Notes:",
@@ -547,7 +559,9 @@ function printHelp(exitCode: number): void {
     `  ${command} stop`,
     `  ${command} Codex`,
     `  ${command} default-codex -- --model gpt-5-codex`,
-    `  ${command} default-codex app`
+    `  ${command} default-codex app`,
+    `  ${command} Antigravity cli -- models`,
+    `  ${command} Antigravity app`
   ].join("\n");
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);

@@ -24,7 +24,6 @@ import {
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
   LEGACY_WINDOWS_CONFIG_FILE,
-  PROXY_CA_CERT_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
 } from "@ccr/core/config/constants";
@@ -37,11 +36,11 @@ import { getProviderPresets } from "@ccr/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
 import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
 import { applyProfileConfig, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
+import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
 import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
 import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
-import { ensureProxyCertificateAuthority } from "@ccr/core/proxy/certificates";
-import { proxyService } from "@ccr/core/proxy/service";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
+import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
 import { closeRequestLogRuntime, getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
 import { shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
 import { getUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
@@ -61,6 +60,7 @@ import type {
   BotGatewayQrLoginStartRequest,
   BotGatewayQrLoginWaitRequest,
   BotGatewayQrWindowOpenRequest,
+  GatewayMcpServerConfig,
   GatewayPluginAppConfig,
   GatewayPluginPermission,
   GatewayPluginSurface,
@@ -331,7 +331,6 @@ const rpcHandlers: Record<string, RpcHandler> = {
       }
     });
   },
-  clearProxyNetworkCaptures: () => proxyService.clearNetworkCaptures(),
   closeBotGatewayQrWindow: (_request) => ({ closed: false }),
   detectProviderIcon: (request) => detectProviderIcon(request as ProviderIconDetectionRequest),
   exportData: () => exportAppData(),
@@ -353,27 +352,29 @@ const rpcHandlers: Record<string, RpcHandler> = {
   getPluginMarketplace,
   getProfileOpenCommand: async (request) => getProfileOpenCommand(await loadAppConfig(), request as ProfileOpenRequest),
   getProfileRuntimeStatus: () => getProfileRuntimeStatus(),
+  queryCodexRemoteCli: (request) => queryCodexRemoteCli(request),
   getProviderAccountSnapshots: (provider, options) => getProviderAccountSnapshots(provider as string | undefined, options as ProviderAccountSnapshotRequestOptions | undefined),
   getProviderCatalogModels: (request) => getProviderCatalogModels(request as ProviderCatalogModelsRequest),
   getOpenRouterProviderCatalog: (request) => getOpenRouterProviderCatalog(request as OpenRouterProviderCatalogRequest),
   getProviderPresets: () => getProviderPresets(),
-  getProxyCertificateStatus: () => proxyService.getCertificateStatus(),
-  getProxyNetworkCaptures: () => proxyService.getNetworkCaptures(),
-  getProxyStatus: () => proxyService.getStatus(),
   getRequestLogDetail: (request) => getRequestLogDetail(request as RequestLogDetailRequest),
   getRequestLogBodyChunk: (request) => getRequestLogBodyChunk(request as RequestLogBodyChunkRequest),
   getRequestLogs: (filter) => getRequestLogs(filter as RequestLogListFilter | undefined),
   getUpdateStatus: () => unsupportedUpdateStatus,
   getUsageStats: (range, filter) => getUsageStats(range as UsageStatsRange | undefined, filter as UsageStatsFilter | undefined),
   importLocalAgentProvider: (request) => importLocalAgentProvider(request as LocalAgentProviderImportRequest),
-  installProxyCertificate: () => proxyService.installCertificate(),
-  listMcpServerTools: async (serverName) => {
-    const name = typeof serverName === "string" ? serverName.trim() : "";
+  listMcpServerTools: async (serverOrName) => {
+    if (serverOrName && typeof serverOrName === "object" && "transport" in serverOrName && typeof (serverOrName as { transport?: unknown }).transport === "string") {
+      return listMcpServerTools(serverOrName as GatewayMcpServerConfig);
+    }
+    const name = typeof serverOrName === "string" ? serverOrName.trim() : "";
     if (!name) {
       throw new Error("MCP server name is required.");
     }
     const config = await loadAppConfig();
-    const server = config.agent.mcpServers.find((candidate) => candidate.name === name);
+    const globalServers = mergeGlobalMcpServers(config);
+    const server = globalServers.find((candidate) => candidate.name === name)
+      ?? globalServers.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
     if (!server) {
       throw new Error("MCP server must be saved before tool discovery.");
     }
@@ -424,17 +425,6 @@ const rpcHandlers: Record<string, RpcHandler> = {
     await applyProfileIfServiceRunning(config, status);
     return status;
   },
-  restartProxy: async () => {
-    const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
-    const config = syncedClaudeAppConfig.config;
-    const status = await gatewayService.restart(config);
-    await applyProfileIfServiceRunning(config, status);
-    return proxyService.getStatus();
-  },
-  revealProxyCertificate: async () => {
-    ensureProxyCertificateAuthority();
-    await revealFile(PROXY_CA_CERT_FILE);
-  },
   resetCodexRateLimitCredit: (request) => resetCodexRateLimitCredit(request as ProviderAccountResetRequest),
   resetOverviewStatistics: () => resetOverviewStatistics(),
   saveApiKeys: async (apiKeys) => {
@@ -449,18 +439,13 @@ const rpcHandlers: Record<string, RpcHandler> = {
   saveConfig: async (config, options) => {
     const previousConfig = await loadAppConfig();
     const nextInput = restoreWebConfigSecrets(config as AppConfig, previousConfig);
-    if (nextInput.proxy.enabled) {
-      const certificateStatus = await proxyService.getCertificateStatus();
-      if (!certificateStatus.trusted) {
-        throw new Error(certificateStatus.message);
-      }
-    }
     let savedConfig = await saveAppConfig(nextInput);
     const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
     savedConfig = syncedClaudeAppConfig.config;
     let runtimeStatus = gatewayService.getStatus();
     const restartRequired = syncedClaudeAppConfig.configChanged ||
       shouldRestartGatewayForRuntimeConfigChange(previousConfig, savedConfig);
+    const gatewayActive = runtimeStatus.state === "running" || runtimeStatus.state === "starting";
     if (runtimeStatus.gatewayManagedExternally) {
       if (restartRequired) {
         runtimeStatus = await gatewayService.restart(savedConfig);
@@ -468,8 +453,8 @@ const rpcHandlers: Record<string, RpcHandler> = {
         await gatewayService.updateConfig(savedConfig);
         runtimeStatus = gatewayService.getStatus();
       }
-    } else if (restartRequired) {
-      runtimeStatus = await gatewayService.start(savedConfig);
+    } else if (restartRequired && gatewayActive) {
+      runtimeStatus = await gatewayService.restart(savedConfig);
     } else {
       await gatewayService.updateConfig(savedConfig);
     }
@@ -487,7 +472,6 @@ const rpcHandlers: Record<string, RpcHandler> = {
     await markOnboardingFinished();
     return true;
   },
-  setProxyNetworkCaptureEnabled: (enabled) => proxyService.setNetworkCaptureEnabled(Boolean(enabled)),
   startBotGatewayQrLogin: (request) => startBotGatewayQrLogin(request as BotGatewayQrLoginStartRequest),
   startGateway: async () => {
     const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
@@ -525,13 +509,6 @@ async function startConfiguredServices(reason: string): Promise<void> {
       const profileResult = await applyProfileConfig(config, { excludeAgents: ["zcode"] });
       logProfileApplyResult(profileResult);
     }
-    if (config.proxy.enabled && config.proxy.systemProxy) {
-      const proxyStatus = await proxyService.ensureSystemProxyActive();
-      if (proxyStatus.systemProxy.state !== "active") {
-        const details = proxyStatus.systemProxy.lastError ? `: ${proxyStatus.systemProxy.lastError}` : "";
-        console.error(`Proxy mode is enabled, but system proxy is ${proxyStatus.systemProxy.state} during ${reason}${details}`);
-      }
-    }
     syncProviderModelAutoRefresh(config);
   } catch (error) {
     console.error(`Failed to start configured services during ${reason}: ${formatError(error)}`);
@@ -540,7 +517,7 @@ async function startConfiguredServices(reason: string): Promise<void> {
 
 async function stopConfiguredServices(): Promise<void> {
   stopProviderModelAutoRefreshService();
-  await gatewayService.stop({ proxyRestoreTimeoutMs: 30_000 }).catch((error) => {
+  await gatewayService.stop().catch((error) => {
     console.error(`Failed to stop gateway: ${formatError(error)}`);
   });
   try {
@@ -577,8 +554,9 @@ function logProfileApplyResult(result: ProfileApplyResult): void {
 }
 
 function getCliAppInfo(): AppInfo {
-  const { chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
+  const { antigravityAppPath, chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
   return {
+    ...(antigravityAppPath ? { antigravityAppPath } : {}),
     ...(chatgptAppPath ? { chatgptAppPath } : {}),
     configDbFile: APP_CONFIG_DB_FILE,
     configDir: CONFIGDIR,
@@ -1124,9 +1102,6 @@ function pluginSurfaceAlias(value: string): string {
     case "route":
     case "routes":
     case "gateway-routes":
-    case "proxy-route":
-    case "proxy":
-    case "proxy-routes":
     case "http-backend":
     case "http-backends":
     case "backend":
@@ -1175,9 +1150,6 @@ function pluginPermissionAlias(value: string): string {
     case "request-transform":
     case "request-transforms":
       return "gateway-request-transforms";
-    case "proxy":
-    case "proxy-route":
-      return "proxy-routes";
     case "backend":
     case "backends":
     case "http-backend":
@@ -1449,18 +1421,6 @@ function normalizeGatewayBrowserAppHost(host: string): string {
   if (!host || host === "0.0.0.0") return "127.0.0.1";
   if (host === "::" || host === "[::]") return "[::1]";
   return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-}
-
-async function revealFile(file: string): Promise<void> {
-  if (process.platform === "darwin") {
-    await execDetached("/usr/bin/open", ["-R", file]);
-    return;
-  }
-  if (process.platform === "win32") {
-    await execDetached("explorer.exe", ["/select,", file]);
-    return;
-  }
-  await execDetached("xdg-open", [path.dirname(file)]);
 }
 
 export function openSystemExternal(target: string): Promise<void> {

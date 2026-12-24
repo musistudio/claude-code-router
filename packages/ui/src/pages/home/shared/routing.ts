@@ -339,26 +339,6 @@ export function isRouterRuleType(value: string): value is RouterRuleType {
   return routerRuleTypeOptions.some((option) => option.value === value) || legacyRouterRuleTypes.includes(value as RouterRuleType);
 }
 
-export function formatProxyTargets(targets: AppConfig["proxy"]["targets"]): string {
-  return targets
-    .map((target) => [target.host, ...(target.paths ?? [])].join(" "))
-    .join("\n");
-}
-
-export function parseProxyTargetsText(value: string): AppConfig["proxy"]["targets"] {
-  return value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [host, ...pathParts] = line.split(/[\s,]+/).filter(Boolean);
-      return {
-        host: host.toLowerCase(),
-        paths: pathParts.length ? pathParts.map((item) => (item.startsWith("/") ? item : `/${item}`)) : undefined
-      };
-    });
-}
-
 export type KnownWrapperPluginConfig<TId extends string> = AppConfig["plugins"][number] & { id: TId };
 
 export function isClaudeDesignPluginConfig(item: unknown): item is KnownWrapperPluginConfig<"claude-design"> {

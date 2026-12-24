@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { createBetterSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
 
 function record(requestId) {
   const now = new Date().toISOString();
@@ -29,7 +29,7 @@ test("#1930 sweep preserves old pending and shared live refs, and retries orphan
     await store.record(record("stale"));
     await store.writeBatch([{ kind: "raw-trace-update", sequence: 1,
       input: { requestId: "pending", requestBodyText: "pending body ".repeat(20000) } }]);
-    db = createBetterSqliteDatabase(dbFile);
+    db = createSqliteDatabase(dbFile);
     const liveRef = db.prepare("SELECT request_body_ref AS ref FROM request_logs WHERE request_id='live'").get().ref;
     const pending = JSON.parse(db.prepare("SELECT update_json FROM request_log_pending_updates").get().update_json);
     const pendingRef = pending.requestBodyRef;
@@ -92,7 +92,7 @@ test("#1930 GC waits for an in-flight publication from another worker", async ()
     fs.mkdirSync(path.dirname(file), { recursive: true });
     worker = new Worker(`
       const {parentPort,workerData}=require('node:worker_threads');
-      const fs=require('node:fs'); const Database=require(workerData.module);
+      const fs=require('node:fs'); const { DatabaseSync: Database } = require('node:sqlite');
       const db=new Database(workerData.dbFile);
       db.exec('BEGIN IMMEDIATE');
       fs.writeFileSync(workerData.file,'still live');
@@ -100,7 +100,7 @@ test("#1930 GC waits for an in-flight publication from another worker", async ()
       db.prepare("UPDATE request_logs SET request_body_ref=? WHERE request_id='publishing'").run(workerData.ref);
       parentPort.postMessage('locked');
       setTimeout(()=>{db.exec('COMMIT');db.close();parentPort.postMessage('committed');},150);
-    `, { eval: true, workerData: { module: require.resolve("better-sqlite3"), dbFile, file, ref } });
+    `, { eval: true, workerData: { dbFile, file, ref } });
     await new Promise((resolve, reject) => { worker.once("message", resolve); worker.once("error", reject); });
     second = new RequestLogStore(dbFile); await second.initialize();
     assert.ok(fs.existsSync(file), "GC must observe the committed reference after acquiring the publication lock");
@@ -116,7 +116,7 @@ test("#1930 a rolled-back suppression batch retains its restored pending body re
   try {
     await store.writeBatch([{ kind: "raw-trace-update", sequence: 1, input: {
       requestId: "rollback", requestBodyText: "pending body ".repeat(20000) } }]);
-    db = createBetterSqliteDatabase(dbFile);
+    db = createSqliteDatabase(dbFile);
     const read = () => JSON.parse(db.prepare("SELECT update_json FROM request_log_pending_updates WHERE request_id='rollback'").get().update_json);
     const ref = read().requestBodyRef;
     assert.ok(ref);
