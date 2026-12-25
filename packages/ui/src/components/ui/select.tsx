@@ -1,3 +1,4 @@
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,10 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const [open, setOpen] = React.useState(false);
     const [highlightedIndex, setHighlightedIndex] = React.useState<number>(-1);
     const [layout, setLayout] = React.useState<FloatingLayout>();
-    const { ending, mounted } = useFloatingPresence(open, 50);
+    const reduced = useReducedMotion();
+    const [keyboardOpen, setKeyboardOpen] = React.useState(false);
+    const instant = reduced || keyboardOpen;
+    const { ending, mounted } = useFloatingPresence(open, instant ? 0 : undefined);
     const pointerToggledRef = React.useRef(false);
 
     const nativeSelectRef = React.useRef<HTMLSelectElement | null>(null);
@@ -190,11 +194,12 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       [resolvedOptions]
     );
 
-    const openMenu = React.useCallback(() => {
+    const openMenu = React.useCallback((keyboard = false) => {
       if (disabled || resolvedOptions.length === 0) {
         return;
       }
       updateLayout();
+      setKeyboardOpen(keyboard);
       const selectedIdx = resolvedOptions.findIndex((option) => option.value === currentValue && !option.disabled);
       setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : findNextEnabledIndex(-1, 1));
       setOpen(true);
@@ -338,7 +343,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           className={cn(
-            "inline-flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] font-medium text-foreground shadow-control outline-none transition-[background-color,box-shadow,color] duration-100 hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-45",
+            "inline-flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] font-medium text-foreground shadow-control outline-none transition-[background-color,box-shadow,color] duration-(--ui-duration-feedback) hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-45",
             open && "bg-surface-subtle",
             triggerClass
           )}
@@ -377,7 +382,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             }
             if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
               event.preventDefault();
-              openMenu();
+              openMenu(true);
             }
           }}
           ref={triggerRef}
@@ -388,7 +393,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <ChevronDown
             aria-hidden="true"
             className={cn(
-              "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-(--ui-duration-popover)",
               open && "rotate-180 text-foreground"
             )}
           />
@@ -398,12 +403,13 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           {mounted && layout ? (
             <div
               className="ui-floating-popup fixed z-[160]"
+              data-instant={instant ? "" : undefined}
+              aria-hidden={ending || undefined}
               data-ending-style={ending ? "" : undefined}
               data-side={layout.placement === "above" ? "top" : "bottom"}
               style={{
                 left: `${layout.left}px`,
                 width: `${layout.width}px`,
-                ["--ui-popup-offset-y" as string]: layout.placement === "above" ? "4px" : "-4px",
                 ...(layout.placement === "above"
                   ? { bottom: `${layout.offset}px` }
                   : { top: `${layout.offset}px` })
@@ -424,7 +430,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                     <button
                       aria-selected={selected}
                       className={cn(
-                        "flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-normal outline-none transition-colors duration-75",
+                        "flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-normal outline-none transition-colors duration-(--ui-duration-feedback)",
                         option.disabled && "pointer-events-none opacity-45",
                         highlighted ? "bg-accent text-foreground" : "text-foreground/90 hover:bg-secondary",
                         selected && "font-medium text-foreground"
@@ -455,7 +461,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                       <Check
                         aria-hidden="true"
                         className={cn(
-                          "h-3.5 w-3.5 shrink-0 text-primary transition-opacity duration-75",
+                          "h-3.5 w-3.5 shrink-0 text-primary transition-opacity duration-(--ui-duration-feedback)",
                           selected ? "opacity-100" : "opacity-0"
                         )}
                       />

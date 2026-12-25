@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AddProfileForm, ProfileView } from "@ccr/ui/pages/home/components/profiles.tsx";
-import { CodexRemoteResults } from "@ccr/ui/pages/home/components/codex-remote.tsx";
+import { CodexRemotePreview, CodexRemoteResults, CodexRemoteSettings } from "@ccr/ui/pages/home/components/codex-remote.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
 import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeProfileItems, profileConfigFromDraft } from "@ccr/ui/pages/home/shared/profiles.ts";
-import { appConfigFixture } from "../fixtures/index.ts";
 
 test("optional remote CLI URL survives profile edits and clears without changing local settings", () => {
   const local = { ...createProfileDraft("codex", "work"), model: "custom/local-model", providerId: "test-provider" };
@@ -33,15 +31,11 @@ test("optional remote CLI URL survives profile edits and clears without changing
   assert.equal(normalizeProfileItems([{ ...saved, agent: "workbuddy" }])[0].codexRemoteCliUrl, undefined);
 });
 
-test("Codex settings and saved cards expose a separate read-only query", () => {
-  const config = appConfigFixture();
-  const draft = { ...createProfileDraft("codex", "work"), surface: "app" as const, codexRemoteCliUrl: "wss://codex.example/rpc", codexRemoteCliForward: true };
-  config.profile.profiles = [profileConfigFromDraft(draft, [])];
+test("Codex remote settings and preview expose a separate read-only query", () => {
   const html = renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.zh}>
-      <AddProfileForm draft={draft} mode="edit" botConfigs={[]} error="" onChange={() => {}} onCreateBot={() => {}} providers={config.Providers} />
-      <ProfileView config={config} addProfile={() => {}} applyError="" copyProfileCliCommand={() => {}} editProfile={() => {}}
-        openProfileApp={() => {}} profileRuntimeStatus={{ profiles: [] }} removeProfile={() => {}} stopProfileApp={() => {}} updateProfileItem={() => {}} />
+      <CodexRemoteSettings appEnabled forward onChange={() => undefined} value="wss://codex.example/rpc" />
+      <CodexRemotePreview forward url="wss://codex.example/rpc" />
     </AppI18nContext.Provider>
   );
   assert.match(html, /wss:\/\/codex.example\/rpc/);

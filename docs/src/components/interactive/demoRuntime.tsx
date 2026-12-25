@@ -6,6 +6,7 @@
  * click / type it (dispatching real DOM events so the unmodified UI components'
  * own handlers fire) — the user sees the mouse operate, step by step.
  */
+import { interaction, motionMs } from "../../../../packages/ui/src/motion/tokens";
 import type { CSSProperties, ReactNode } from "react";
 
 export type Locale = "zh" | "en";
@@ -122,7 +123,7 @@ export interface CursorState {
   visible: boolean;
 }
 
-const MOVE_MS = 480;
+const MOVE_MS = motionMs["demo-pointer"];
 
 export function VirtualCursor({ state }: { state: CursorState }) {
   if (!state.visible) return null;
@@ -131,7 +132,7 @@ export function VirtualCursor({ state }: { state: CursorState }) {
     left: state.x,
     top: state.y,
     transform: `translate(-2px,-2px) scale(${state.clicking ? 0.82 : 1})`,
-    transition: `left ${MOVE_MS}ms cubic-bezier(.45,1.15,.5,1), top ${MOVE_MS}ms cubic-bezier(.45,1.15,.5,1), transform 120ms`,
+    transition: "left var(--ui-duration-demo-pointer) var(--ui-ease-pointer), top var(--ui-duration-demo-pointer) var(--ui-ease-pointer), transform var(--ui-duration-press)",
     zIndex: 99999,
     pointerEvents: "none",
     willChange: "left, top",
@@ -235,32 +236,32 @@ export function createCursorApi(
   return {
     async moveTo(el) {
       startTracking(el);
-      await sleep(MOVE_MS + 100);
+      await sleep(MOVE_MS + interaction.demoSettle);
     },
     async pointAt(el) {
       startTracking(el);
-      await sleep(MOVE_MS + 100);
+      await sleep(MOVE_MS + interaction.demoSettle);
       setCursor((c) => ({ ...c, clicking: true }));
-      await sleep(160);
+      await sleep(motionMs["popover"]);
       setCursor((c) => ({ ...c, clicking: false }));
-      await sleep(140);
+      await sleep(motionMs["slide"]);
       stopTracking();
     },
     async click(el) {
       startTracking(el);
-      await sleep(MOVE_MS + 100);
+      await sleep(MOVE_MS + interaction.demoSettle);
       setCursor((c) => ({ ...c, clicking: true }));
-      await sleep(160);
+      await sleep(motionMs["popover"]);
       fireClick(el);
-      await sleep(220);
+      await sleep(motionMs["panel"]);
       setCursor((c) => ({ ...c, clicking: false }));
       stopTracking();
     },
     async type(el, text) {
       startTracking(el);
-      await sleep(MOVE_MS + 100);
+      await sleep(MOVE_MS + interaction.demoSettle);
       setCursor((c) => ({ ...c, clicking: true }));
-      await sleep(140);
+      await sleep(motionMs["slide"]);
       el.focus();
       setCursor((c) => ({ ...c, clicking: false }));
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -270,9 +271,9 @@ export function createCursorApi(
         value += ch;
         setter?.call(el, value);
         el.dispatchEvent(new InputEvent("input", { bubbles: true }));
-        await sleep(55);
+        await sleep(motionMs["demo-typing"]);
       }
-      await sleep(180);
+      await sleep(motionMs["panel"]);
       stopTracking();
     },
     hide() {

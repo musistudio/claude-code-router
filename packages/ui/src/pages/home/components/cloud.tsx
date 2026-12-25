@@ -10,10 +10,12 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { cloudProvider, formatCloudAmount, useCloudLabel, type CloudPanelProps, type CloudRun } from "../shared/cloud";
+import appIcon from "../../../../../../build/icon.png";
 import githubIcon from "@/assets/cloud/github.svg";
 import googleIcon from "@/assets/cloud/google.svg";
 import { CloudSky } from "./cloud-sky";
 import { CloudModels } from "./cloud-models";
+import { CloudNetwork } from "./cloud-network";
 import { CloudSync } from "./cloud-sync";
 
 type CloudProps = {
@@ -22,8 +24,11 @@ type CloudProps = {
   request: CloudRun;
   onBack?: () => void;
 };
-type CloudDialog = "account" | "redeem" | "sync";
+type CloudDialog = "account" | "redeem" | "sync" | "network";
 const problems: Record<CloudProblem, [string, string]> = {
+  mfaRequired: ["请输入动态验证码或恢复码。", "Enter your authenticator or recovery code."],
+  upgrade: ["请升级 CCR Cloud 服务端并执行迁移后重试。", "Upgrade CCR Cloud and apply the database migrations first."],
+  reauth: ["请退出并重新登录，5 分钟内再重置云端配置。", "Sign out and sign back in, then reset within five minutes."],
   oauthUnavailable: ["此登录方式尚未启用，请联系管理员。", "This sign-in method is not configured. Contact your administrator."],
   oauthFailed: ["授权失败，请重新登录。", "Authorization failed. Please try again."],
   oauthUnverified: ["已有账户的邮箱尚未验证，请联系管理员。", "Contact your administrator to verify your existing account."],
@@ -53,19 +58,43 @@ const problems: Record<CloudProblem, [string, string]> = {
   failed: ["操作未完成，请刷新后检查账户和配置。", "Action incomplete. Refresh and check your account and settings."]
 };
 
-export function CloudAvatarButton({ user, active, onClick }: { user?: CloudUser; active: boolean; onClick: () => void }) {
+export function CloudAvatarButton({ user, active, onClick, iconOnly = false }: {
+  user?: CloudUser;
+  active: boolean;
+  onClick: () => void;
+  iconOnly?: boolean;
+}) {
   const l = useCloudLabel();
   const [failedImage, setFailedImage] = useState<string>();
   const label = user ? "CCR Cloud · " + user.email : l("登录 CCR Cloud", "Sign in to CCR Cloud");
-  const initial = user && Array.from(user.name?.trim() || user.email)[0]?.toUpperCase();
+  const name = user?.name?.trim() || user?.email.split("@")[0] || user?.email;
+  const initials = Array.from(name ?? "").slice(0, 2).join("").toUpperCase();
   return (
-    <Button unstyled type="button" title={label} aria-label={label} aria-pressed={active}
-      data-testid="cloud-avatar" onClick={onClick}
-      className={cn("app-no-drag absolute right-5 top-2 z-[90] grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-muted-foreground outline-none transition-[background-color,color,transform] duration-75 hover:bg-accent hover:text-foreground active:scale-[0.96] focus-visible:bg-accent focus-visible:text-foreground",
-        user && "bg-primary text-primary-foreground hover:opacity-90 hover:text-primary-foreground focus-visible:opacity-75")}>
-      {user?.avatar && failedImage !== user.avatar
-        ? <img src={user.avatar} alt="" draggable={false} className="size-full object-cover" onError={() => setFailedImage(user.avatar)} />
-        : user ? initial : <UserRound className="size-[18px]" aria-hidden />}
+    <Button
+      unstyled
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      data-testid="cloud-avatar"
+      onClick={onClick}
+      className={cn(
+        "app-no-drag flex min-w-0 cursor-pointer items-center text-muted-foreground outline-none transition-colors hover:bg-sidebar-active hover:text-foreground focus-visible:bg-sidebar-active focus-visible:text-foreground",
+        iconOnly ? "absolute right-5 top-2 z-[90] size-8 justify-center rounded-full bg-secondary"
+          : "h-9 w-full gap-2 rounded-[8px] px-2.5 text-left text-[13px]",
+        active && "bg-sidebar-active text-foreground"
+      )}
+    >
+      <span className={cn(
+        "grid shrink-0 place-items-center overflow-hidden rounded-full",
+        iconOnly ? "size-8 text-xs" : "size-5 text-[9px]",
+        user && "bg-[#9b59b6] font-medium text-white"
+      )}>
+        {user?.avatar && failedImage !== user.avatar
+          ? <img src={user.avatar} alt="" draggable={false} className="size-full object-cover" onError={() => setFailedImage(user.avatar)} />
+          : user ? initials : <UserRound className="size-[18px]" aria-hidden />}
+      </span>
+      {!iconOnly && <span className="truncate">{name || l("登录", "Sign in")}</span>}
     </Button>
   );
 }
@@ -123,9 +152,9 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
         setProblem(result.error);
         return result;
       }
-      if (input.action === "keygen") return result;
+      if (input.action === "keygen" || input.action === "networkPortal") return result;
       if (onBack && result.outcome === "pull") setRestored(true);
-      if (input.action !== "revoke") setDialog(undefined);
+      if (input.action !== "revoke" && input.action !== "removeDevice" && input.action !== "networkStart" && input.action !== "networkStop") setDialog(undefined);
       const refreshed = await refresh();
       if (refreshed.ok) {
         const notices = {
@@ -169,11 +198,12 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
   const user = state?.user;
   const details = user && { state, uid: user.uid, run, busy, config, dirty };
   const headings = {
+    network: l("设备组网", "Device network"),
     account: l("账户", "Account"), redeem: l("兑换充值码", "Redeem code"),
     sync: newDevice ? l("恢复云端配置", "Restore cloud settings") : l("配置同步", "Sync settings")
   };
   const back = onBack && <Button variant="ghost" disabled={busy} onClick={onBack} className="-ml-2 px-2">
-    <ArrowLeft size={15} />{l("返回设置", "Back to setup")}
+    <ArrowLeft size={15} />{l("返回", "Back")}
   </Button>;
   const refreshButton = (
     <Button variant="ghost" size="icon" aria-label={l("刷新", "Refresh")} title={l("刷新", "Refresh")}
@@ -202,12 +232,18 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
         {!dialog && <CloudError problem={problem} />}
         {restored && onBack && <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/10 px-4 py-3 text-sm">
           <span className="flex items-center gap-2"><Check className="size-4 text-primary" />{l("已恢复云端配置", "Cloud settings restored")}</span>
-          <Button disabled={busy} onClick={onBack}>{l("继续设置", "Continue setup")}<ChevronRight size={14} /></Button>
+          <Button disabled={busy} onClick={onBack}>{l("完成", "Done")}<ChevronRight size={14} /></Button>
         </div>}
         {!config.configRevision && !dialog && <p role="alert" className="text-[13px] text-destructive">
           {l("无法读取本地配置。请检查配置存储并重启 CCR。", "Local settings unavailable. Check storage and restart CCR.")}
         </p>}
         <CloudSummary {...details} show={show} />
+        {state.network && <Button variant="outline" disabled={busy} className="w-full justify-start rounded-xl" aria-haspopup="dialog" onClick={() => show("network")}>
+          <Cloud size={16} />{headings.network}
+          <span className="ml-auto truncate text-xs text-muted-foreground">
+            {state.network.sharing ? l("本机正在共享", "Sharing this device") : l("在线设备", "Online devices") + " · " + state.network.devices.length}
+          </span><ChevronRight size={14} />
+        </Button>}
         <CloudModels {...details} key={config.configRevision} />
         {message && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full bg-foreground px-4 py-2 text-[13px] text-background shadow-lg">
           <Check size={15} />{message}
@@ -220,6 +256,7 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
             </DialogHeader>
             <DialogBody ref={dialogBody} className="space-y-4 pb-5">
               <CloudError problem={problem} />
+              {dialog === "network" && <CloudNetwork {...details} />}
               {dialog === "account" && <CloudAccount {...details} />}
               {dialog === "redeem" && <Redeem {...details} />}
               {dialog === "sync" && (state.sync ? <CloudSync {...details} sync={state.sync} /> :
@@ -237,11 +274,13 @@ export function CloudSignIn({ run, origin, onBack }: {
 }) {
   const l = useCloudLabel();
   const [provider, setProvider] = useState<CloudProvider>();
+  const [code, setCode] = useState("");
+  const [verifying, setVerifying] = useState(false);
   const [problem, setProblem] = useState<CloudProblem>();
   const pending = useRef(false);
   const cancel = () => void run({ action: "cancelOAuth" });
 
-  useEffect(() => () => { if (pending.current) void run({ action: "cancelOAuth" }); }, [run]);
+  useEffect(() => () => { void run({ action: "cancelOAuth" }); }, [run]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.repeat) return;
@@ -268,6 +307,22 @@ export function CloudSignIn({ run, origin, onBack }: {
     }
   }
 
+  async function verify() {
+    if (pending.current || !code.trim()) return;
+    pending.current = true;
+    setVerifying(true);
+    setCode("");
+    try {
+      const result = await run({ action: "verifyMfa", code: code.trim() });
+      setProblem(result.ok ? undefined : result.error);
+    } catch {
+      setProblem("unavailable");
+    } finally {
+      pending.current = false;
+      setVerifying(false);
+    }
+  }
+
   return (
     <main data-testid="cloud-view" className="relative isolate flex h-full w-full flex-col overflow-hidden bg-[#f6faff] text-[#151a26] dark:bg-[#0d1422] dark:text-white">
       <CloudSky />
@@ -281,18 +336,28 @@ export function CloudSignIn({ run, origin, onBack }: {
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-20 pt-6">
         <div className="mx-auto my-auto w-full max-w-[332px] text-center">
-          <div className="mx-auto grid size-16 place-items-center rounded-[19px] bg-gradient-to-b from-[#62b9ff] via-[#318aff] to-[#2462e9] text-white shadow-[inset_0_2px_2px_#ffffff65,inset_0_-2px_4px_#114fcd66,0_8px_24px_-5px_#3788fb66]" title={origin}>
-            <Cloud size={38} strokeWidth={2.25} aria-hidden />
-          </div>
-          <h1 className="mb-8 mt-5 text-[28px] font-semibold leading-9 tracking-tight">
+          <img src={appIcon} alt="" draggable={false} className="mx-auto size-20 object-contain" />
+          <h1 className="mt-3 text-[28px] font-semibold leading-9 tracking-tight">
             {l("登录 CCR Cloud", "Sign in to CCR Cloud")}
           </h1>
-          <div className="grid gap-3" aria-busy={!!provider}>
+          <p className="mb-7 mt-2 text-balance text-sm leading-6 text-slate-600 dark:text-slate-300">
+            {l("登录后可订阅套餐，在多台设备间同步配置。", "Subscribe to a plan and sync your settings across devices.")}
+          </p>
+          {problem === "mfaRequired" ? (
+            <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void verify(); }}>
+              <label htmlFor="cloud-mfa">{l(...problems.mfaRequired)}</label>
+              <Input id="cloud-mfa" type="password" autoComplete="one-time-code" maxLength={24}
+                value={code} onChange={event => setCode(event.target.value)} disabled={verifying} />
+              <Button type="submit" disabled={verifying || !code.trim()}>{l("验证登录", "Verify sign-in")}</Button>
+              <Button type="button" variant="outline" disabled={verifying}
+                onClick={() => { cancel(); setProblem(undefined); setCode(""); }}>{l("取消", "Cancel")}</Button>
+            </form>
+          ) : <div className="grid gap-3" aria-busy={!!provider}>
             {(["github", "google"] as const).map(id => {
               const brand = id === "github" ? "GitHub" : "Google";
               return (
                 <Button key={id} unstyled disabled={!!provider} onClick={() => void signIn(id)}
-                  className={cn("flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border text-[15px] font-medium shadow-sm transition hover:shadow-md active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 disabled:cursor-default",
+                  className={cn("flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border text-[15px] font-medium shadow-sm transition hover:shadow-md active:scale-(--ui-press-scale) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 disabled:cursor-default",
                     id === "github" ? "border-white/10 bg-[#191d25] text-white hover:bg-[#2a303c]" : "border-[#d9dfe8] bg-white text-[#20242c] hover:bg-[#fbfcff]",
                     provider && provider !== id && "opacity-50")}>
                   {provider === id ? <LoaderCircle size={20} className="animate-spin" aria-hidden /> :
@@ -301,14 +366,14 @@ export function CloudSignIn({ run, origin, onBack }: {
                 </Button>
               );
             })}
-          </div>
-          {origin && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):3480$/.test(origin) &&
+          </div>}
+          {origin &&
             <p className="mt-4 break-all text-xs text-muted-foreground">{origin}</p>}
           {provider && <div className="mt-4 flex items-center justify-center gap-2 text-[13px]">
             <span role="status">{l("请在浏览器中完成授权", "Finish in your browser")}</span>
             <Button variant="outline" size="sm" onClick={cancel}>{l("取消", "Cancel")}</Button>
           </div>}
-          {problem && <div className="mt-4 rounded-xl bg-card/90 text-left"><CloudError problem={problem} /></div>}
+          {problem && problem !== "mfaRequired" && <div className="mt-4 rounded-xl bg-card/90 text-left"><CloudError problem={problem} /></div>}
         </div>
       </div>
     </main>
@@ -328,7 +393,10 @@ function CloudSummary({ state: { account, sync }, config, busy, show }: CloudPan
             <path key={i} d={`M-10 ${148 + i * 3} C120 ${155 - i * 6} 156 ${127 + i * 6} 217 ${79 + i * 3} S285 ${21 + i * 4} 315 ${21 + i * 4}`} />
           ))}
         </svg>
-        <h2 className="relative flex items-center gap-2 text-[13px] font-medium"><Wallet className="text-primary" size={17} />{l("可用余额", "Available balance")}</h2>
+        <h2 className="relative flex items-center gap-2 text-[13px] font-medium"><Wallet className="text-primary" size={17} />{account?.sharedQuota ? l("个人可用余额", "Personal balance") : l("可用余额", "Available balance")}</h2>
+        {account?.sharedQuota && <p className="relative my-2 text-xs" role="status">
+          {l("模型费用由组织支付", "Billed to organization")} · {account.sharedQuota.name} · {account.sharedQuota.availableForRequests ? l("有可用额度", "Funded") : l("余额或额度不足，请联系管理员", "Insufficient funds or quota. Contact your admin.")}
+        </p>}
         {account ? <div className="relative flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-all text-[30px] font-semibold leading-9 tracking-tight tabular-nums">
             {formatCloudAmount(account.available)} <span className="text-xs font-medium tracking-normal text-muted-foreground">{account.currency}</span>
@@ -367,6 +435,7 @@ function Redeem({ state, uid, run, busy }: CloudPanelProps) {
       event.preventDefault();
       void run({ action: "redeem", uid, code: code.trim() });
     }}>
+      {state.account?.sharedQuota && <p className="text-sm text-amber-600">{l("兑换仅充入个人钱包，不会增加组织的推理额度。当前付款组织", "Vouchers only credit your personal wallet. Inference is billed to")} · {state.account.sharedQuota.name}</p>}
       <Input type="password" aria-label={l("充值码", "Voucher")} autoComplete="off" className="h-10 rounded-lg" value={code}
         disabled={busy} placeholder={l("输入充值码", "Enter code") + " · " + state.account?.currency} maxLength={64} onChange={e => setCode(e.target.value)} />
       <Button className="h-9 w-full rounded-lg" disabled={busy || !code.trim()} type="submit">
@@ -380,7 +449,8 @@ function CloudAccount({ state, uid, config, busy, run }: CloudPanelProps) {
   const l = useCloudLabel();
   const { keyId } = cloudProvider(config);
   const [revokeId, setRevokeId] = useState("");
-  const { account, keys, user } = state;
+  const { account, keys, user, devices } = state;
+  const [removeId, setRemoveId] = useState("");
   return <>
     <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1 break-all">
@@ -393,12 +463,26 @@ function CloudAccount({ state, uid, config, busy, run }: CloudPanelProps) {
       <span>{l("总余额", "Total")} {formatCloudAmount(account.balance)} {account.currency}</span>
       <span>{l("冻结", "Held")} {formatCloudAmount(account.held)} {account.currency}</span>
     </div>}
+    {!!devices?.length && <section className="space-y-2">
+      <h3 className="text-[13px] font-medium">{l("登录设备", "Devices")}</h3>
+      {devices.map(device => <div key={device.id} className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="min-w-0 flex-1 break-all">{device.name} · {device.id.slice(0, 8)}
+          <div className="text-muted-foreground">{new Date(device.lastSeenAt).toLocaleString()} · {device.keyCount} {l("把密钥", "keys")}</div>
+        </div>
+        {device.current ? l("本机", "This device") : removeId === device.id ? <div className="flex flex-wrap items-center gap-2">
+          <span className="text-destructive">{l("下线设备并撤销其关联的云端密钥？", "Sign out and revoke its linked Cloud keys?")}</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoveId("")}>{l("取消", "Cancel")}</Button>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void run({action:"removeDevice",uid,id:device.id})}>{l("确认下线", "Confirm sign-out")}</Button>
+        </div> : <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoveId(device.id)}>{l("下线", "Sign out device")}</Button>}
+      </div>)}
+      <p className="text-xs text-muted-foreground">{l("旧版共享密钥和第三方凭据需另行撤销。", "Revoke legacy shared keys and third-party credentials separately.")}</p>
+    </section>}
     {keys?.length ? <section className="space-y-2">
       <h3 className="flex items-center gap-2 text-[13px] font-medium"><KeyRound size={14} />{l("模型密钥", "Model keys")}</h3>
       <div className="divide-y divide-border">
         {keys.map(key => <div key={key.id} className="flex flex-wrap items-center gap-2 py-2 text-xs">
           <span className="min-w-0 flex-1 truncate" title={key.name}>#{key.id} · {key.name}</span>
-          {keyId === key.id && <span className="text-primary">{l("本机", "This device")}</span>}
+          {keyId === key.id && devices?.some(d => d.current && d.id === key.deviceId) && <span className="text-primary">{l("本机", "This device")}</span>}
           {revokeId === key.id ? <div className="flex w-full flex-wrap items-center gap-2">
             <span className="mr-auto text-destructive">{l("所有使用此密钥的设备将失去访问权限。", "All devices using this key will lose access.")}</span>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRevokeId("")}>{l("取消", "Cancel")}</Button>

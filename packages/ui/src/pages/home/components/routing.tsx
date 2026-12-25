@@ -1,3 +1,4 @@
+import { RouteSimulation } from "./recipe-library";
 import { useDraftClose } from "./unsaved-changes";
 import {
   AddRoutingRuleDraft, AnimatedListItem, AppConfig, ArrowDown,
@@ -13,6 +14,7 @@ import {
 } from "../shared/index";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
+  ROUTER_MAX_RETRY_AFTER_MS,
   ROUTER_FALLBACK_MAX_RETRY_COUNT,
   ROUTER_SCRIPT_API_VERSION,
   type RouterRuleScript
@@ -101,7 +103,7 @@ export function RoutingView({
                     const toggleDisabledReason = row.toggleDisabledReason ? t(row.toggleDisabledReason) : undefined;
                     return (
                       <AnimatedListItem
-                        className="group/row grid min-h-[56px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70"
+                        className="group/row grid min-h-[56px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                         key={row.key}
                       >
                       <div className="min-w-0">
@@ -208,6 +210,7 @@ export function RouterFallbackControl({
   const t = useAppText();
   const [fallbackModelDraft, setFallbackModelDraft] = useState("");
   const modelOptions = useMemo(() => createRouteModelOptions(providers), [providers]);
+  const retries = fallback.mode === "retry" ? fallback.retryCount : fallback.mode === "model-chain" ? fallback.models.length : 0;
   const fallbackModeOptions = translateOptions(routerFallbackModeOptions, t);
 
   function updateFallbackPatch(patch: Partial<RouterFallbackConfig>) {
@@ -286,6 +289,10 @@ export function RouterFallbackControl({
           </div>
         ) : null}
       </div>
+      {retries > 0 && <p className="mt-2 text-xs text-muted-foreground">
+        {t("Maximum attempts")} {1 + retries} · {t("Maximum retry wait excluding requests")} {retries * ROUTER_MAX_RETRY_AFTER_MS / 1000}s
+        {fallback.mode === "model-chain" && <> · {t("Requests may be sent to the providers below.")}</>}
+      </p>}
       {fallback.mode === "model-chain" ? (
         <div className="mt-3 flex min-w-0 flex-wrap gap-2">
           {fallback.models.length === 0 ? (
@@ -376,8 +383,10 @@ export function DeleteRoutingRuleDialog({
 }
 
 export function AddRoutingRuleDialog({
+  preview,
   allowedRuleTypes,
   canSubmit,
+  copyDestination,
   draft,
   mode,
   onChange,
@@ -385,8 +394,10 @@ export function AddRoutingRuleDialog({
   onSubmit,
   providers
 }: {
+  preview?: { profiles: string[]; rule: RouterRule };
   allowedRuleTypes?: Array<AddRoutingRuleDraft["type"]>;
   canSubmit: boolean;
+  copyDestination?: string;
   draft: AddRoutingRuleDraft;
   mode: "add" | "edit";
   onChange: (patch: Partial<AddRoutingRuleDraft>) => void;
@@ -504,6 +515,7 @@ export function AddRoutingRuleDialog({
         <DialogHeader>
           <div className="min-w-0">
             <DialogTitle>{mode === "edit" ? t("Edit Routing Rule") : t("Add Routing Rule")}</DialogTitle>
+            {copyDestination && <div className="mt-1 text-xs text-muted-foreground">{t("Independent copy for")} · {copyDestination}</div>}
           </div>
           <Button aria-label={t("Close dialog")} onClick={close} size="iconSm" title={t("Close")} type="button" variant="ghost">
             <X className="h-4 w-4" />
@@ -712,6 +724,10 @@ export function AddRoutingRuleDialog({
               onChange={(fallback) => onChange({ fallback })}
               providers={providers}
             />
+            {preview && <details className="sm:col-span-2">
+              <summary className="mb-2 cursor-pointer text-sm">{t("Route preview")}</summary>
+              <RouteSimulation key={JSON.stringify(preview.rule)} profiles={preview.profiles} draftRule={preview.rule} disabled={false} />
+            </details>}
           </div>
         </DialogBody>
 

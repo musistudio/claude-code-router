@@ -90,7 +90,7 @@ export function CommandPaletteDialog({
       group: "navigation",
       icon: item.icon,
       id: `nav:${item.id}`,
-      keywords: `${item.id} ${copy.navigation[item.id]}`,
+      keywords: `${item.id} ${copy.navigation[item.id]}${item.id === "providers" ? " agent profile routing 供应商 路由 配置档案" : ""}`,
       label: copy.navigation[item.id],
       meta: activeView === item.id ? t("Current") : undefined,
       onSelect: () => onSelectNavigation(item.id),
@@ -271,6 +271,7 @@ export function CommandPaletteDialog({
 
   return (
     <Dialog
+      instant
       className="items-start pt-[12vh]"
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
@@ -334,7 +335,7 @@ export function CommandPaletteDialog({
                       <button
                         aria-selected={active}
                         className={cn(
-                          "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] outline-none transition-colors duration-75",
+                          "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] outline-none transition-colors duration-(--ui-duration-feedback)",
                           active ? "bg-muted text-foreground" : "text-foreground/85 hover:bg-muted/65"
                         )}
                         data-command-index={index}

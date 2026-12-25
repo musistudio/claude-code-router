@@ -16,6 +16,7 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
   const [copied, setCopied] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [confirm, setConfirm] = useState<CloudSyncMode>();
+  const [resetRevision, setResetRevision] = useState<number>();
   const hasCloud = sync.revision > 0;
   const newDevice = hasCloud && !sync.lastRevision;
   const [enterKey, setEnterKey] = useState(hasCloud);
@@ -23,25 +24,40 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
   useEffect(() => {
     setConfirm(undefined);
     setConflict(false);
+    setKey("");
+    setGenerated(false);
+    setStored(false);
   }, [uid, config.configRevision]);
   async function generate() {
     const result = await run({ action: "keygen", uid });
     if (result.ok && result.generatedKey) {
       setKey(result.generatedKey);
       setGenerated(true);
+      setStored(false);
+      setCopied(false);
+      setConflict(false);
+      if (hasCloud) {
+        setResetRevision(sync.revision);
+        setConfirm("reset");
+      }
       setEnterKey(true);
     }
   }
   async function apply(mode: CloudSyncMode) {
     setConfirm(undefined);
     const result = await run({ action: "sync", uid, key: key.trim(), mode, configRevision: config.configRevision!,
-      replace: conflict && (mode === "push" || mode === "pull") });
-    if (!result.ok && result.error === "conflict") setConflict(true);
+      expectedRevision: mode === "reset" ? resetRevision : undefined, replace: conflict && (mode === "push" || mode === "pull") });
+    if (!result.ok && mode === "reset") {
+      setKey("");
+      setStored(false);
+      setGenerated(false);
+    } else if (!result.ok && result.error === "conflict") setConflict(true);
   }
   const label = {
     pull: conflict ? l("保留云端版本", "Keep cloud version") : l("下载配置", "Download"),
     push: conflict ? l("保留本地版本", "Keep local version") : l("上传配置", "Upload"),
     restore: l("恢复本地备份", "Restore local backup"),
+    reset: l("重置云端配置", "Reset cloud settings"),
     sync: l("立即同步", "Sync now")
   };
   const primary = newDevice ? "pull" : hasCloud ? "sync" : "push";
@@ -55,8 +71,8 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
         <ChevronDown className="text-muted-foreground group-open:rotate-180" size={14} />
       </summary>
       <p className="pt-2 text-xs leading-5 text-muted-foreground">
-        {l("在本机用 AES-256-GCM 加密供应商及凭据、路由、首选供应商、超时和虚拟模型。端口、插件、会话和同步密钥留在本机。",
-          "Providers and credentials, routing, preferred provider, timeout and virtual models are encrypted on device with AES-256-GCM. Ports, plugins, sessions and sync keys stay local.")}
+        {l("在本机用 AES-256-GCM 加密供应商及凭据、路由、首选供应商、超时和虚拟模型。端口、插件、会话和同步密钥留在本机。CCR Cloud 模型密钥按设备单独签发。",
+          "Providers and credentials, routing, preferred provider, timeout and virtual models are encrypted on device with AES-256-GCM. Ports, plugins, sessions and sync keys stay local. CCR Cloud model keys are issued separately per device.")}
       </p>
     </details>
   );
@@ -93,12 +109,13 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
     </div>
     {dirty && <p className="text-xs text-muted-foreground">{l("请先保存本地配置", "Save local changes first")}</p>}
     {confirm ? <div className="space-y-3">
-      <p className="rounded-lg bg-amber-500/10 p-3 text-[13px] leading-5">{confirm === "push"
+      <p className="rounded-lg bg-amber-500/10 p-3 text-[13px] leading-5">{confirm === "reset" ? l("将用本机设置和新密钥永久替换云端配置。旧版本无法找回，其他设备需要新密钥。请在重新登录后 5 分钟内操作。", "Replace the cloud copy permanently with local settings and a new key. Other devices will need the new key. Sign in again within five minutes before resetting.")
+        : confirm === "push"
         ? l("用本机配置替换云端版本？云端只保留最新版本。", "Replace cloud settings? Only the latest revision is kept.")
         : confirm === "restore" ? l("用上次下载前的备份覆盖本机配置？", "Replace local settings with the backup from your last download?")
         : l("用云端配置替换本机配置？原配置会先在本机加密备份。", "Replace local settings? An encrypted backup will be saved on this device first.")}</p>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => setConfirm(undefined)}>{l("取消", "Cancel")}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { if (confirm === "reset") { setKey(""); setGenerated(false); setStored(false); } setConfirm(undefined); }}>{l("取消", "Cancel")}</Button>
         <Button disabled={disabled} onClick={() => void apply(confirm)}>{l("确认", "Confirm")} · {label[confirm]}</Button>
       </div>
     </div> : conflict ? <div className="flex flex-wrap justify-end gap-2">
@@ -116,6 +133,7 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
         <div className="mt-3 flex flex-wrap gap-2">
           {hasCloud && !newDevice && <Button variant="outline" disabled={disabled} onClick={() => setConfirm("pull")}><CloudDownload size={15} />{label.pull}</Button>}
           {hasCloud && <Button variant="outline" disabled={disabled} onClick={() => setConfirm("push")}><CloudUpload size={15} />{label.push}</Button>}
+          {hasCloud && <Button variant="outline" className="text-destructive" disabled={busy || dirty} onClick={() => void generate()}>{l("丢失密钥？重置云端配置", "Lost your key? Reset cloud settings")}</Button>}
           {sync.hasBackup && <Button variant="outline" disabled={disabled} onClick={() => setConfirm("restore")}><RotateCcw size={14} />{label.restore}</Button>}
         </div>
       </details>}

@@ -3,9 +3,17 @@ const importButton = document.getElementById("import-button");
 const domainPreview = document.getElementById("domain-preview");
 const domainList = document.getElementById("domain-list");
 const statusElement = document.getElementById("status");
+const grabSiteButton = document.getElementById("grab-site-button");
+const siteDetectHint = document.getElementById("site-detect-hint");
+const tokenList = document.getElementById("token-list");
 
 document.addEventListener("DOMContentLoaded", () => {
   void restoreLastImportUrl();
+  void inspectActiveTabForProvider();
+});
+
+grabSiteButton?.addEventListener("click", () => {
+  void grabAndSendActiveSite();
 });
 
 importButton.addEventListener("click", () => {
@@ -310,4 +318,95 @@ function setStatus(message, kind = "") {
 
 function formatError(error) {
   return error instanceof Error ? error.message : String(error);
+}
+
+let activeSiteSnapshot = null;
+
+async function inspectActiveTabForProvider() {
+  if (!grabSiteButton || !siteDetectHint || !tokenList) return;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+      siteDetectHint.textContent = "Open a provider console or New-API dashboard to grab it in one click.";
+      grabSiteButton.disabled = true;
+      return;
+    }
+    const origin = new URL(tab.url).origin;
+    const hostName = new URL(tab.url).hostname.replace(/^api\./i, "");
+    activeSiteSnapshot = { baseUrl: `${origin}/v1`, name: hostName, origin, source: tab.url, tokens: [] };
+    siteDetectHint.textContent = `Current site: ${origin}`;
+
+    const [frame] = await chrome.scripting.executeScript({
+      func: async () => {
+        try {
+          const userRaw = window.localStorage.getItem("user");
+          const user = userRaw ? JSON.parse(userRaw) : null;
+          const headers = {};
+          if (user?.id) headers["New-Api-User"] = String(user.id);
+          const resp = await fetch("/api/token/?p=0&size=8", { credentials: "include", headers });
+          if (!resp.ok) return { isNewApi: Boolean(user?.id), tokens: [] };
+          const json = await resp.json().catch(() => null);
+          const list = Array.isArray(json?.data?.items)
+            ? json.data.items
+            : Array.isArray(json?.data)
+              ? json.data
+              : [];
+          const tokens = list
+            .filter((item) => item && typeof item.key === "string" && item.key.trim())
+            .map((item) => ({
+              key: item.key.startsWith("sk-") ? item.key : `sk-${item.key}`,
+              name: item.name || "Token"
+            }));
+          return { isNewApi: true, tokens };
+        } catch {
+          return { isNewApi: false, tokens: [] };
+        }
+      },
+      target: { tabId: tab.id },
+      world: "MAIN"
+    });
+
+    const detected = frame?.result;
+    if (detected?.isNewApi) {
+      activeSiteSnapshot.tokens = detected.tokens || [];
+      siteDetectHint.textContent = detected.tokens.length > 0
+        ? `New-API detected (${detected.tokens.length} token(s) found) — click any token to push to CCR:`
+        : `New-API detected at ${origin}. Click below to send endpoint to CCR.`;
+      tokenList.textContent = "";
+      for (const item of detected.tokens) {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "domain-pill";
+        pill.style.cursor = "pointer";
+        pill.style.height = "auto";
+        pill.style.background = "color-mix(in srgb, #0066dc 12%, Canvas)";
+        pill.style.color = "CanvasText";
+        pill.textContent = `${item.name} (${item.key.slice(0, 8)}...)`;
+        pill.addEventListener("click", () => sendProviderToCcr({ ...activeSiteSnapshot, apiKey: item.key }));
+        tokenList.appendChild(pill);
+      }
+    }
+  } catch {
+    // Ignore restricted pages (chrome://, Web Store, etc.).
+  }
+}
+
+async function grabAndSendActiveSite() {
+  if (!activeSiteSnapshot) {
+    setStatus("No active HTTP(S) provider tab detected.", "error");
+    return;
+  }
+  const firstToken = activeSiteSnapshot.tokens?.[0]?.key;
+  sendProviderToCcr({ ...activeSiteSnapshot, ...(firstToken ? { apiKey: firstToken } : {}) });
+}
+
+function sendProviderToCcr(payload) {
+  const params = new URLSearchParams();
+  params.set("baseUrl", payload.baseUrl);
+  if (payload.name) params.set("name", payload.name);
+  if (payload.apiKey) params.set("apiKey", payload.apiKey);
+  if (payload.source) params.set("source", payload.source);
+  const deepLink = `ccr://provider/import?${params.toString()}`;
+  void chrome.tabs.create({ url: deepLink });
+  setStatus(`Sent ${payload.name || payload.baseUrl} to CCR Desktop.`, "ok");
 }

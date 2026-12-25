@@ -1,0 +1,159 @@
+[
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "coding",
+    "name": "Coding alias",
+    "kind": "routing",
+    "inputs": {
+      "primary": {
+        "title": "Primary model",
+        "type": "model"
+      }
+    },
+    "description": "Route model names starting with coding- to a local selection.",
+    "spec": {
+      "rules": [
+        {
+          "id": "coding-alias",
+          "name": "Coding alias",
+          "type": "model-prefix",
+          "pattern": "coding-",
+          "target": "${primary}"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "long-context",
+    "name": "Long context",
+    "kind": "routing",
+    "inputs": {
+      "primary": {
+        "title": "Primary model",
+        "type": "model"
+      }
+    },
+    "description": "Select a long-context model above 64,000 estimated tokens.",
+    "spec": {
+      "rules": [
+        {
+          "id": "long-context",
+          "name": "Long context",
+          "type": "condition",
+          "condition": {
+            "left": "request.tokenCount",
+            "operator": ">",
+            "right": "64000"
+          },
+          "target": "${primary}"
+        }
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "backup",
+    "name": "Backup model",
+    "kind": "routing",
+    "inputs": {
+      "backup": {
+        "title": "Backup model",
+        "type": "model"
+      }
+    },
+    "description": "Replace the global fallback with a single backup model.",
+    "spec": {
+      "rules": [],
+      "fallback": {
+        "mode": "model-chain",
+        "models": [
+          "${backup}"
+        ],
+        "retryCount": 1
+      }
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "review",
+    "name": "Code review",
+    "kind": "virtual-model",
+    "inputs": {
+      "primary": {
+        "title": "Primary model",
+        "type": "model"
+      }
+    },
+    "description": "Expose Fusion/review with review instructions and no internal tools.",
+    "spec": {
+      "id": "review",
+      "key": "review",
+      "displayName": "Code review",
+      "match": {
+        "exactAliases": [
+          "review"
+        ],
+        "prefixes": [],
+        "suffixes": []
+      },
+      "baseModel": {
+        "mode": "fixed",
+        "fixedModel": "${primary}"
+      },
+      "execution": {
+        "mode": "decorate_only",
+        "clientToolsPolicy": "allow",
+        "streamMode": "buffered"
+      },
+      "materialization": {
+        "enabled": true,
+        "includeInGatewayModels": true
+      },
+      "tools": [],
+      "instructions": {
+        "prepend": "Review the code for correctness, regressions and missing tests. Rank findings by severity."
+      }
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "codex-local",
+    "name": "Codex workspace",
+    "kind": "profile",
+    "inputs": {
+      "primary": {
+        "title": "Primary model",
+        "type": "model"
+      }
+    },
+    "description": "Create a CCR-scoped Codex profile without changing global settings.",
+    "spec": {
+      "id": "codex-local",
+      "name": "Codex workspace",
+      "agent": "codex",
+      "model": "${primary}"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "version": "1.0.0",
+    "id": "openai",
+    "name": "OpenAI Responses",
+    "kind": "provider",
+    "description": "Connect to api.openai.com with your own API key.",
+    "spec": {
+      "name": "OpenAI",
+      "type": "openai_responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "models": [
+        "gpt-4.1"
+      ]
+    }
+  }
+]

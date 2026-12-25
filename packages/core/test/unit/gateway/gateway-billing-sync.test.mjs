@@ -9,6 +9,7 @@ test("core gateway disables the full-trace billing webhook without disabling raw
   config.gateway.host = "0.0.0.0";
   config.gateway.port = 4567;
   config.observability.requestLogs = true;
+  config.observability.requestLogBodyCapture = "all";
 
   const compiled = await compileCoreGatewayConfig(
     config,

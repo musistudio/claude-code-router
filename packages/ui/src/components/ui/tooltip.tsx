@@ -1,3 +1,4 @@
+import { interaction } from "@/motion/tokens";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,8 @@ type TooltipPosition = {
 };
 
 const tooltipViewportMargin = 12;
-const tooltipOpenDelayMs = 180;
-const tooltipWarmWindowMs = 320;
+const tooltipOpenDelayMs = interaction.tooltipDelay;
+const tooltipWarmWindowMs = interaction.tooltipWarmWindow;
 const tooltipDefaultSize = {
   height: 32,
   width: 180
@@ -184,7 +185,7 @@ function Tooltip({
     if (closeTimerRef.current !== undefined) {
       window.clearTimeout(closeTimerRef.current);
     }
-    closeTimerRef.current = window.setTimeout(closeIfInactive, 80);
+    closeTimerRef.current = window.setTimeout(closeIfInactive, interaction.tooltipCloseDelay);
   }, [closeIfInactive, interactive, markClosed]);
 
   const handleTriggerEnter = React.useCallback(() => {
@@ -211,6 +212,18 @@ function Tooltip({
     contentActiveRef.current = false;
     hide();
   }, [hide]);
+
+  // A drag can disable the trigger while a delayed tooltip is opening.
+  React.useEffect(() => {
+    if (!disabled) return;
+    triggerActiveRef.current = false;
+    contentActiveRef.current = false;
+    if (openTimerRef.current !== undefined) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = undefined;
+    }
+    markClosed();
+  }, [disabled, markClosed]);
 
   useClientLayoutEffect(() => {
     if (!open) {
@@ -264,7 +277,7 @@ function Tooltip({
         onFocus={handleContentEnter}
         onMouseEnter={handleContentEnter}
         onMouseLeave={handleContentLeave}
-        open={open && Boolean(position)}
+        open={!disabled && open && Boolean(position)}
         ref={contentRef}
         style={position ? { left: position.left, top: position.top } : undefined}
       >

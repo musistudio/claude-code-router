@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "id": "codex-review",
+  "name": "Codex with review alias",
+  "kind": "profile",
+  "inputs": {
+    "primary": {
+      "title": "Primary model",
+      "type": "model"
+    }
+  },
+  "description": "Add a CCR profile, a review virtual model and scoped routing.",
+  "spec": {
+    "id": "codex-review",
+    "name": "Codex review",
+    "agent": "codex",
+    "model": "${primary}",
+    "virtualModels": [
+      {
+        "id": "review",
+        "key": "review",
+        "displayName": "Code review",
+        "match": {
+          "exactAliases": [
+            "review"
+          ],
+          "prefixes": [],
+          "suffixes": []
+        },
+        "baseModel": {
+          "mode": "fixed",
+          "fixedModel": "${primary}"
+        },
+        "execution": {
+          "mode": "decorate_only",
+          "clientToolsPolicy": "allow",
+          "streamMode": "buffered"
+        },
+        "materialization": {
+          "enabled": true,
+          "includeInGatewayModels": true
+        },
+        "tools": [],
+        "instructions": {
+          "prepend": "Review the code for correctness, regressions and missing tests. Rank findings by severity."
+        }
+      }
+    ],
+    "routing": {
+      "enabled": true,
+      "enhancedRoute": false,
+      "rules": [
+        {
+          "id": "coding-alias",
+          "name": "Coding alias",
+          "type": "model-prefix",
+          "pattern": "coding-",
+          "target": "${primary}"
+        }
+      ]
+    }
+  }
+}

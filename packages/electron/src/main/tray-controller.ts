@@ -7,19 +7,19 @@ import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
 import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
 import { getTodayUsageTotals, onUsageRecorded } from "@ccr/core/usage/store";
 import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@ccr/core/observability/stream-experience";
+import { applyTrayLiquidGlass, isNativeLiquidGlassSupported, syncTrayLiquidGlassLayout } from "./tray-glass";
 import windowsManager, { trackWindowVisibility } from "./windows";
 import type { AppConfig, ProviderAccountMeter, TrayBalanceProgressConfig, TrayIconPreference } from "@ccr/core/contracts/app";
 
-const popoverMenuWidth = 420;
-const popoverPreferredHeight = 740;
-const popoverDetailGap = 12;
-const popoverDetailTopOffset = 0;
-const popoverDetailWidth = 420;
+const popoverMenuWidth = 368;
+const popoverInitialHeight = 440;
+const popoverMinHeight = 180;
+const popoverMaxHeight = 680;
 const popoverMargin = 8;
 const trayActivationSuppressMs = 750;
 const trayMenuBarIconSize = 20;
-const trayWindowDarkBackgroundColor = "#1c1c1e";
-const trayWindowLightBackgroundColor = "#f2f2f7";
+const trayWindowDarkBackgroundColor = "#161618";
+const trayWindowLightBackgroundColor = "#f5f5f7";
 const trayTokenFallbackTitle = "0 tokens";
 const trayTokenRateFallbackTitle = "0 tok/s";
 const trayIconFallbackPath = path.join(__dirname, "../assets/tray.png");
@@ -36,6 +36,9 @@ const trayMascotIconPaths: Record<TrayMascotIconId, string> = {
 class TrayController {
   private ignorePopoverBlurUntil = 0;
   private popover?: BrowserWindow;
+  private popoverPreferredHeight = popoverInitialHeight;
+  private popoverReady = false;
+  private pendingPopoverShow = false;
   private randomTrayIconDateKey?: string;
   private resolvedRandomTrayIcon?: TrayMascotIconId;
   private refreshTimer?: NodeJS.Timeout;
@@ -87,6 +90,7 @@ class TrayController {
       if (this.trayShowTokenRate) {
         this.applyLiveTokenRateTitle(snapshot);
       }
+      this.publishLiveTokenRateToPopover(snapshot);
     });
     this.refreshTimer = setInterval(() => {
       this.refreshUsageTitle();
@@ -118,6 +122,8 @@ class TrayController {
       this.popover.destroy();
       this.popover = undefined;
     }
+    this.popoverReady = false;
+    this.pendingPopoverShow = false;
     if (this.tray) {
       this.tray.destroy();
       this.tray = undefined;
@@ -175,7 +181,7 @@ class TrayController {
     if (!this.popover || this.popover.isDestroyed()) {
       return;
     }
-    applyTrayWindowMaterial(this.popover);
+    applyTrayWindowMaterial(this.popover, theme);
     if (!this.popover.webContents.isDestroyed()) {
       this.popover.webContents.send(IPC_CHANNELS.appThemePreferenceChanged, theme);
     }
@@ -183,6 +189,40 @@ class TrayController {
 
   setDetailOpen(_open: boolean, _provider?: string): void {
     // Legacy tray detail popover has been removed; keep IPC handler as a no-op.
+  }
+
+  resizePopover(requestedHeight: number): void {
+    if (!Number.isFinite(requestedHeight) || requestedHeight <= 0) {
+      return;
+    }
+    const clampedHeight = Math.round(clamp(requestedHeight, popoverMinHeight, popoverMaxHeight));
+    if (Math.abs(clampedHeight - this.popoverPreferredHeight) < 2) {
+      return;
+    }
+    this.popoverPreferredHeight = clampedHeight;
+    if (!this.popover || this.popover.isDestroyed()) {
+      return;
+    }
+    const nextBounds = resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight);
+    const current = this.popover.getBounds();
+    if (
+      Math.abs(current.height - nextBounds.height) < 2 &&
+      Math.abs(current.y - nextBounds.y) < 2 &&
+      Math.abs(current.width - nextBounds.width) < 2
+    ) {
+      return;
+    }
+    this.popover.setBounds(nextBounds, false);
+    if (isNativeLiquidGlassSupported()) {
+      syncTrayLiquidGlassLayout(this.popover);
+    }
+  }
+
+  private publishLiveTokenRateToPopover(snapshot: { activeRequests: number; tokensPerSecond: number }): void {
+    if (!this.popover || this.popover.isDestroyed() || !this.popover.isVisible() || this.popover.webContents.isDestroyed()) {
+      return;
+    }
+    this.popover.webContents.send(IPC_CHANNELS.appLiveTokenRateChanged, snapshot);
   }
 
   private syncLiveRateRefreshTimer(): void {
@@ -224,13 +264,31 @@ class TrayController {
 
   private showPopover(): void {
     const popover = this.ensurePopover();
-    const { menu } = resolvePopoverLayout(this.tray?.getBounds(), false);
+    const bounds = resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight);
 
-    popover.setBounds(menu, false);
+    popover.setBounds(bounds, false);
+    if (!this.popoverReady) {
+      this.pendingPopoverShow = true;
+      return;
+    }
+    this.presentPopover(popover);
+  }
+
+  private presentPopover(popover: BrowserWindow): void {
+    if (popover.isDestroyed()) {
+      return;
+    }
+    this.pendingPopoverShow = false;
+    const bounds = resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight);
+    popover.setBounds(bounds, false);
+    if (isNativeLiquidGlassSupported()) {
+      syncTrayLiquidGlassLayout(popover);
+    }
     this.ignorePopoverBlurUntil = Date.now() + 120;
     popover.show();
     popover.focus();
     popover.moveTop();
+    this.publishLiveTokenRateToPopover(getLiveTokenRateSnapshot());
   }
 
   private ensurePopover(): BrowserWindow {
@@ -238,13 +296,15 @@ class TrayController {
       return this.popover;
     }
 
-    this.popover = new BrowserWindow({
+    this.popoverReady = false;
+    this.pendingPopoverShow = false;
+    const popover = new BrowserWindow({
       acceptFirstMouse: true,
       alwaysOnTop: true,
       frame: false,
       fullscreenable: false,
       hasShadow: true,
-      height: popoverPreferredHeight,
+      height: this.popoverPreferredHeight,
       maximizable: false,
       minimizable: false,
       movable: false,
@@ -264,19 +324,30 @@ class TrayController {
       },
       width: popoverMenuWidth
     });
+    this.popover = popover;
 
-    trackWindowVisibility(this.popover);
-    reinforceTrayWindowMaterial(this.popover);
-    prepareTrayWindowForSharpRendering(this.popover);
-    this.popover.setAlwaysOnTop(true, "pop-up-menu");
-    this.popover.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    this.popover.on("blur", () => this.handlePopoverBlur());
-    this.popover.on("closed", () => {
-      this.popover = undefined;
+    trackWindowVisibility(popover);
+    reinforceTrayWindowMaterial(popover);
+    prepareTrayWindowForSharpRendering(popover);
+    popover.setAlwaysOnTop(true, "pop-up-menu");
+    popover.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    popover.once("ready-to-show", () => {
+      this.popoverReady = true;
+      if (this.pendingPopoverShow && this.popover === popover) {
+        this.presentPopover(popover);
+      }
+    });
+    popover.on("blur", () => this.handlePopoverBlur());
+    popover.on("closed", () => {
+      if (this.popover === popover) {
+        this.popover = undefined;
+        this.popoverReady = false;
+        this.pendingPopoverShow = false;
+      }
     });
 
-    void this.popover.loadURL(createTrayPageUrl("menu"));
-    return this.popover;
+    void popover.loadURL(createTrayPageUrl("menu"));
+    return popover;
   }
 
   private showContextMenu(): void {
@@ -442,40 +513,27 @@ function supportsTrayTitle(): boolean {
 
 function resolvePopoverLayout(
   trayBounds: Electron.Rectangle | undefined,
-  detailOpen: boolean
-): { detail: Electron.Rectangle; menu: Electron.Rectangle } {
+  preferredHeight: number
+): Electron.Rectangle {
   const anchor = trayBounds
     ? { x: trayBounds.x + trayBounds.width / 2, y: trayBounds.y + trayBounds.height / 2 }
     : screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(anchor);
   const workArea = display.workArea;
-  const availableWidth = Math.max(360, workArea.width - popoverMargin * 2);
+  const availableWidth = Math.max(320, workArea.width - popoverMargin * 2);
   const menuWidth = Math.min(popoverMenuWidth, availableWidth);
-  const preferredGroupWidth = detailOpen ? menuWidth + popoverDetailGap + popoverDetailWidth : menuWidth;
-  const groupWidth = Math.min(preferredGroupWidth, availableWidth);
-  const detailWidth = detailOpen ? Math.max(0, groupWidth - menuWidth - popoverDetailGap) : 0;
-  const height = Math.min(popoverPreferredHeight, Math.max(460, workArea.height - popoverMargin * 2));
+  const maxAvailableHeight = Math.max(popoverMinHeight, Math.min(popoverMaxHeight, workArea.height - popoverMargin * 2));
+  const height = clamp(Math.round(preferredHeight), popoverMinHeight, maxAvailableHeight);
   const menuX = Math.round(anchor.x - menuWidth / 2);
-  const x = clamp(menuX, workArea.x + popoverMargin, workArea.x + workArea.width - groupWidth - popoverMargin);
+  const x = clamp(menuX, workArea.x + popoverMargin, workArea.x + workArea.width - menuWidth - popoverMargin);
   const y = resolvePopoverY(trayBounds, workArea, height);
 
-  const menu = alignBoundsToDevicePixels({
+  return alignBoundsToDevicePixels({
     height,
     width: menuWidth,
     x,
     y
   }, display.scaleFactor);
-  const detail = alignBoundsToDevicePixels(
-    {
-      height: Math.max(260, menu.height - popoverDetailTopOffset),
-      width: detailWidth,
-      x: menu.x + menu.width + popoverDetailGap,
-      y: menu.y + popoverDetailTopOffset
-    },
-    display.scaleFactor
-  );
-
-  return { detail, menu };
 }
 
 function resolvePopoverY(
@@ -519,6 +577,13 @@ function resolvePopoverY(
 function createTrayPageUrl(mode: "detail" | "menu", provider?: string): string {
   const url = new URL(pathToFileURL(path.join(__dirname, "../renderer/pages/tray/index.html")).toString());
   url.searchParams.set("mode", mode);
+  url.searchParams.set("platform", process.platform);
+  if (process.platform === "darwin") {
+    url.searchParams.set("glass", isNativeLiquidGlassSupported() ? "liquid" : "vibrancy");
+  }
+  if (nativeTheme.themeSource === "light" || nativeTheme.themeSource === "dark") {
+    url.searchParams.set("theme", nativeTheme.themeSource);
+  }
   if (provider) {
     url.searchParams.set("provider", provider);
   }
@@ -532,19 +597,34 @@ function reinforceTrayWindowMaterial(window: BrowserWindow): void {
 
   applyMaterial();
   window.webContents.on("did-finish-load", applyMaterial);
-  if (process.platform !== "darwin") {
-    nativeTheme.on("updated", applyMaterial);
-    window.once("closed", () => nativeTheme.off("updated", applyMaterial));
-  }
+  window.on("show", () => {
+    if (isNativeLiquidGlassSupported()) {
+      syncTrayLiquidGlassLayout(window);
+    }
+  });
+  nativeTheme.on("updated", applyMaterial);
+  window.once("closed", () => nativeTheme.off("updated", applyMaterial));
 }
 
-function applyTrayWindowMaterial(window: BrowserWindow): void {
+function applyTrayWindowMaterial(window: BrowserWindow, theme?: AppConfig["theme"]): void {
   if (window.isDestroyed()) {
     return;
   }
   if (process.platform === "darwin") {
     window.setBackgroundColor("#00000000");
-    window.setVibrancy("under-window");
+    const resolvedTheme = theme === "light" || theme === "dark" || theme === "system"
+      ? theme
+      : nativeTheme.themeSource;
+    const isDark = resolvedTheme === "dark" || (resolvedTheme !== "light" && nativeTheme.shouldUseDarkColors);
+    // Keep Liquid Glass tint whisper-light (12%-14%) so live blur and optical edge refraction
+    // stay vividly visible while gently anchoring dark/light glass against opposite-polarity windows.
+    const tintColor = isDark
+      ? { a: 0.14, b: 0.11, g: 0.08, r: 0.08 }
+      : { a: 0.12, b: 1.0, g: 1.0, r: 1.0 };
+    if (applyTrayLiquidGlass(window, { cornerRadius: 16, style: "regular", theme: resolvedTheme, tintColor })) {
+      return;
+    }
+    window.setVibrancy("hud");
     return;
   }
   window.setBackgroundColor(trayWindowBackgroundColor());
@@ -561,10 +641,17 @@ function trayWindowMaterialOptions(): Pick<
   "backgroundColor" | "transparent" | "vibrancy" | "visualEffectState"
 > {
   if (process.platform === "darwin") {
+    // Do NOT enable Electron built-in vibrancy alongside NSGlassEffectView; they conflict and muddy the blur.
+    if (isNativeLiquidGlassSupported()) {
+      return {
+        backgroundColor: "#00000000",
+        transparent: true
+      };
+    }
     return {
       backgroundColor: "#00000000",
       transparent: true,
-      vibrancy: "under-window",
+      vibrancy: "hud",
       visualEffectState: "active"
     };
   }

@@ -43,7 +43,7 @@ import {
 import { isPlainRecord, normalizeProviderModelSelector, stringValue, uniqueStrings } from "./common";
 import { mergedGlobalMcpServers } from "./config";
 import { sanitizeConfigId } from "./extensions";
-import { createRouteModelOptions, numberValue } from "./providers";
+import { createRouteModelOptions, fusionModelNameFromSelector, numberValue } from "./providers";
 import { createGrokMediaModelOptions, migrateLegacyGrokMediaModelSelector } from "@ccr/core/media/models";
 import { clampNumber } from "./services";
 import { fusionCustomToolMetadataKey, fusionMediaMetadataKey, fusionVisionMetadataKey, fusionWebSearchMetadataKey } from "./types";
@@ -174,6 +174,14 @@ export function createVirtualModelToolDraft(tool?: Partial<VirtualModelProfileCo
     name: tool?.name ?? "",
     visibility: tool?.visibility === "client" ? "client" : "internal"
   };
+}
+
+export function withMountedTool(draft: VirtualModelDraft, name: string | undefined, creating: boolean): VirtualModelDraft {
+  if (!name) return draft;
+  const tools = creating ? [] : selectedFusionToolNames(draft.toolsText);
+  // A custom server needs an actual tool selected in the MCP picker.
+  if (name !== customFusionToolName && !tools.includes(name)) tools.push(name);
+  return { ...draft, toolsText: tools.join(", "), ...fusionToolExecutionFlagsFromTools(tools) };
 }
 
 export function virtualModelMatchModeFromProfile(profile: VirtualModelProfileConfig): VirtualModelMatchMode {
@@ -526,12 +534,16 @@ export function validateVirtualModelDraft(draft: VirtualModelDraft): string {
 export function virtualModelProfileFromDraft(
   draft: VirtualModelDraft,
   existingProfiles: VirtualModelProfileConfig[],
-  editIndex: number | undefined
+  editIndex: number | undefined,
+  fork = false
 ): VirtualModelProfileConfig {
-  const matchValues = parseVirtualModelTextList(draft.exactAliasesText);
+  // A scoped edit creates its own alias and tool names, but inherits the
+  // original execution policy, metadata, and instructions.
+  const matchValues = fork ? [uniqueVirtualModelKey(existingProfiles)] : parseVirtualModelTextList(draft.exactAliasesText);
   const primaryMatchValue = matchValues[0] ?? draft.key.trim();
   const key = sanitizeConfigId(primaryMatchValue) || sanitizeConfigId(draft.key) || primaryMatchValue || draft.key.trim();
-  const id = editIndex === undefined ? uniqueVirtualModelId(existingProfiles, key, editIndex) : draft.id || uniqueVirtualModelId(existingProfiles, key, editIndex);
+  const id = fork || editIndex === undefined ? uniqueVirtualModelId(existingProfiles, key)
+    : draft.id || uniqueVirtualModelId(existingProfiles, key, editIndex);
   const displayName = titleFromConfigKey(primaryMatchValue) || primaryMatchValue || draft.displayName.trim() || key;
   const fusionVisionConfig = fusionVisionConfigFromDraft(draft, id);
   const fusionWebSearchConfig = fusionWebSearchConfigFromDraft(draft, id);
@@ -553,6 +565,7 @@ export function virtualModelProfileFromDraft(
     }
     return [toolName];
   });
+  const previous = editIndex === undefined ? undefined : existingProfiles[editIndex];
   const tools = virtualModelToolsFromDraft(draft, toolNames);
   const flags = fusionToolExecutionFlagsFromTools(toolNames);
   const metadata = {
@@ -561,6 +574,39 @@ export function virtualModelProfileFromDraft(
     ...(fusionMediaConfig ? { [fusionMediaMetadataKey]: fusionMediaConfig } : {}),
     ...(fusionCustomToolConfig ? { [fusionCustomToolMetadataKey]: fusionCustomToolConfig } : {})
   };
+  if (previous?.baseModel?.fixedModel) {
+    // The canvas only edits tools. Preserve the identity and advanced settings of imported profiles.
+    const mergedMetadata = { ...previous.metadata };
+    for (const key of [fusionVisionMetadataKey, fusionWebSearchMetadataKey, fusionMediaMetadataKey, fusionCustomToolMetadataKey]) {
+      delete mergedMetadata[key];
+    }
+    const vision = fusionVisionConfigFromProfile(previous);
+    if (vision && fusionVisionConfig) {
+      if (vision.apiKey) fusionVisionConfig.apiKey = vision.apiKey;
+      if (vision.baseUrl) fusionVisionConfig.baseUrl = vision.baseUrl;
+      if (vision.timeoutMs) fusionVisionConfig.timeoutMs = vision.timeoutMs;
+    }
+    const search = fusionWebSearchConfigFromProfile(previous);
+    if (search && fusionWebSearchConfig) {
+      if (search.resultCount) fusionWebSearchConfig.resultCount = search.resultCount;
+      if (search.timeoutMs) fusionWebSearchConfig.timeoutMs = search.timeoutMs;
+    }
+    return {
+      ...previous,
+      ...(fork ? { key, id, displayName, match: { exactAliases: [key], prefixes: [], suffixes: [] } } : {}),
+      enabled: draft.enabled,
+      execution: { ...previous.execution, ...flags },
+      metadata: { ...mergedMetadata, ...metadata },
+      tools: tools.map(tool => {
+        const original = previous.tools.find(item => item.name === tool.name);
+        if (original || !fork) return original ?? tool;
+        const oldName = tool.name === fusionVisionConfig?.toolName ? vision?.toolName
+          : tool.name === fusionWebSearchConfig?.toolName ? search?.toolName : undefined;
+        const oldTool = previous.tools.find(item => item.name === oldName);
+        return oldTool ? { ...oldTool, name: tool.name } : tool;
+      })
+    };
+  }
   return {
     baseModel: virtualModelBaseModelFromDraft(draft),
     displayName,
@@ -679,7 +725,8 @@ export function normalizeCoreModelSelector(value: string): string {
 }
 
 export function uniqueVirtualModelKey(profiles: VirtualModelProfileConfig[]): string {
-  const existing = new Set(profiles.map((profile) => profile.key));
+  const existing = new Set(profiles.flatMap(profile => [profile.key, profile.displayName, ...(profile.match?.exactAliases ?? [])])
+    .filter(Boolean).map(name => fusionModelNameFromSelector(name).toLowerCase()));
   for (let index = profiles.length + 1; index < 1000; index += 1) {
     const candidate = `fusion-${index}`;
     if (!existing.has(candidate)) {
@@ -712,22 +759,6 @@ export function titleFromConfigKey(value: string): string {
   return words.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join(" ");
 }
 
-export function virtualModelMatchesQuery(profile: VirtualModelProfileConfig, query: string): boolean {
-  if (!query) {
-    return true;
-  }
-  return [
-    profile.id,
-    profile.key,
-    profile.displayName,
-    profile.description ?? "",
-    virtualModelMatchSummary(profile),
-    virtualModelBaseModelSummary(profile),
-    virtualModelToolSummary(profile),
-    virtualModelExecutionSummary(profile)
-  ].some((value) => value.toLowerCase().includes(query));
-}
-
 export function virtualModelMatchSummary(profile: VirtualModelProfileConfig): string {
   const match = profile.match ?? { exactAliases: [], prefixes: [], suffixes: [] };
   if (match.exactAliases?.length) {
@@ -738,23 +769,6 @@ export function virtualModelMatchSummary(profile: VirtualModelProfileConfig): st
     ...(match.suffixes ?? []).map((value) => `*${value}`)
   ];
   return parts.length ? parts.join(", ") : "-";
-}
-
-export function virtualModelBaseModelSummary(profile: VirtualModelProfileConfig): string {
-  const base = profile.baseModel;
-  if (!base) {
-    return "request";
-  }
-  if (base.fixedModel) {
-    return base.fixedModel;
-  }
-  if (base.mode === "strip_prefix") {
-    return "strip prefix";
-  }
-  if (base.mode === "strip_suffix") {
-    return "strip suffix";
-  }
-  return base.mode || "request";
 }
 
 export function virtualModelToolSummary(profile: VirtualModelProfileConfig): string {
@@ -857,7 +871,7 @@ export function selectedFusionToolNameFromProfile(toolDrafts: VirtualModelToolDr
   return selectedFusionToolNamesFromProfile(toolDrafts, profile)[0] ?? BUILTIN_FUSION_VISION_TOOL_NAME;
 }
 
-export function selectedFusionToolNamesFromProfile(toolDrafts: VirtualModelToolDraft[], profile: VirtualModelProfileConfig): string[] {
+export function selectedFusionToolNamesFromProfile(toolDrafts: Pick<VirtualModelToolDraft, "name">[], profile: VirtualModelProfileConfig): string[] {
   const visionConfig = fusionVisionConfigFromProfile(profile);
   const webSearchConfig = fusionWebSearchConfigFromProfile(profile);
   const mediaConfig = fusionMediaConfigFromProfile(profile);
@@ -896,7 +910,7 @@ export function selectedFusionToolNamesFromProfile(toolDrafts: VirtualModelToolD
   if (profile.execution?.matchWebSearch && profile.execution?.matchMultimodal) {
     return [BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME];
   }
-  return [BUILTIN_FUSION_VISION_TOOL_NAME];
+  return profile.execution?.matchMultimodal || visionConfig ? [BUILTIN_FUSION_VISION_TOOL_NAME] : [];
 }
 
 export function fusionToolExecutionFlags(name: string): Pick<VirtualModelDraft, "matchMultimodal" | "matchWebSearch"> {
@@ -968,15 +982,6 @@ export function createMcpToolOptions(mcpServers: GatewayMcpServerConfig[], selec
     }
   }
   return options;
-}
-
-export function virtualModelExecutionSummary(profile: VirtualModelProfileConfig): string {
-  const execution = profile.execution;
-  const features = [
-    execution?.matchMultimodal ? "image" : "",
-    execution?.matchWebSearch ? "web search" : ""
-  ].filter(Boolean);
-  return `${execution?.mode || "tool_loop"}${features.length ? ` · ${features.join(", ")}` : ""}`;
 }
 
 export function createMcpServerDraft(servers: GatewayMcpServerConfig[] = []): McpServerDraft {

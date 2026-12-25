@@ -1,3 +1,5 @@
+import { browserToolsEnabled } from "@ccr/core/runtime/features";
+import { browserMotionCss } from "@/motion/browser";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeft, ArrowRight, Check, KeyRound, LoaderCircle, Plus, RotateCw, UserRound, X } from "lucide-react";
@@ -256,7 +258,7 @@ function BrowserChrome() {
           spellCheck={false}
           value={addressDraft}
         />
-        <button
+        {browserToolsEnabled && <button
           className={`icon-button ${chromeImportJob?.status === "pending" ? "active-import" : ""}`}
           disabled={!activeTab}
           onClick={() => void handleChromeImportButton()}
@@ -264,7 +266,7 @@ function BrowserChrome() {
           type="button"
         >
           <KeyRound size={16} strokeWidth={2.2} />
-        </button>
+        </button>}
       </form>
 
       {handoff ? (
@@ -814,15 +816,7 @@ style.textContent = `
     background: #0055ba;
   }
 
-  .spin {
-    animation: spin 0.9s linear infinite;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
-  }
+  ${browserMotionCss}
 
   @media (max-width: 720px) {
     .automation-handoff {
@@ -841,12 +835,6 @@ style.textContent = `
     .handoff-button {
       padding: 0 8px;
       width: 32px;
-    }
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
     }
   }
 `;

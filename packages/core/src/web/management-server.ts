@@ -1,3 +1,4 @@
+import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
 import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets } from "@ccr/core/web/provider-secrets";
 import { spawn } from "node:child_process";
@@ -8,7 +9,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import packageJson from "../../package.json";
-import { loadOnboardingFinished, markOnboardingFinished } from "@ccr/core/config/onboarding-state";
+import { loadOnboardingFinished } from "@ccr/core/config/onboarding-state";
 import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@ccr/core/agents/bot-gateway/handoff-scan-service";
 import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@ccr/core/agents/bot-gateway/qr-login-service";
 import { syncClaudeAppGatewayConfig, restoreClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
@@ -30,14 +31,17 @@ import {
 import { detectProviderIcon } from "@ccr/core/providers/icons";
 import { fetchProviderManifest } from "@ccr/core/providers/manifest-service";
 import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@ccr/core/agents/local-providers/service";
+import { previewDiscoveredProviders } from "@ccr/core/providers/local-discovery";
+import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
 import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
 import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-provider-catalog";
 import { getProviderPresets } from "@ccr/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
 import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import { applyProfileConfig, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
+import { applyProfileConfig, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
 import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
 import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
+import { recipeActivation, recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
 import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
 import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
@@ -348,9 +352,22 @@ const rpcHandlers: Record<string, RpcHandler> = {
       serviceToken === process.env.CCR_SERVICE_INSTANCE_TOKEN
   }),
   getLocalAgentProviderCandidates: () => getLocalAgentProviderCandidates(),
-  getOnboardingFinished: () => loadOnboardingFinished(),
+  scanDiscoveredProviders: async (source) => {
+    if (source !== "services") throw new Error("Credential discovery is only available locally.");
+    const config = await loadAppConfig();
+    return previewDiscoveredProviders(source, config.Providers);
+  },
+  connectProviderOAuth: async (request) => {
+    const req = request as ProviderOAuthConnectRequest;
+    if (req?.provider === "openrouter") {
+      return connectOpenRouterPkceOAuth((url) => openSystemExternal(url));
+    }
+    throw new Error("Unsupported OAuth provider.");
+  },
+  recipe: (request) => recipeCommand(request as RecipeRequest, recipeActivation(gatewayService, (previous, saved) => applyWebConfig(previous, saved, false))),
   getPluginMarketplace,
   getProfileOpenCommand: async (request) => getProfileOpenCommand(await loadAppConfig(), request as ProfileOpenRequest),
+  previewGlobalProfileFiles: request => previewGlobalProfileFiles(request as ProfileFilePreviewRequest),
   getProfileRuntimeStatus: () => getProfileRuntimeStatus(),
   queryCodexRemoteCli: (request) => queryCodexRemoteCli(request),
   getProviderAccountSnapshots: (provider, options) => getProviderAccountSnapshots(provider as string | undefined, options as ProviderAccountSnapshotRequestOptions | undefined),
@@ -439,39 +456,11 @@ const rpcHandlers: Record<string, RpcHandler> = {
   saveConfig: async (config, options) => {
     const previousConfig = await loadAppConfig();
     const nextInput = restoreWebConfigSecrets(config as AppConfig, previousConfig);
-    let savedConfig = await saveAppConfig(nextInput);
-    const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
-    savedConfig = syncedClaudeAppConfig.config;
-    let runtimeStatus = gatewayService.getStatus();
-    const restartRequired = syncedClaudeAppConfig.configChanged ||
-      shouldRestartGatewayForRuntimeConfigChange(previousConfig, savedConfig);
-    const gatewayActive = runtimeStatus.state === "running" || runtimeStatus.state === "starting";
-    if (runtimeStatus.gatewayManagedExternally) {
-      if (restartRequired) {
-        runtimeStatus = await gatewayService.restart(savedConfig);
-      } else {
-        await gatewayService.updateConfig(savedConfig);
-        runtimeStatus = gatewayService.getStatus();
-      }
-    } else if (restartRequired && gatewayActive) {
-      runtimeStatus = await gatewayService.restart(savedConfig);
-    } else {
-      await gatewayService.updateConfig(savedConfig);
-    }
-    if ((options as AppSaveConfigOptions | undefined)?.applyProfile !== false) {
-      await applyProfileIfServiceRunning(savedConfig, runtimeStatus);
-    }
-    invalidateProviderAccountSnapshotCache();
-    syncProviderModelAutoRefresh(savedConfig);
-    return savedConfig;
+    return applyWebConfig(previousConfig, await saveAppConfig(nextInput), (options as AppSaveConfigOptions | undefined)?.applyProfile !== false);
   },
   scanBotHandoffBluetoothTargets: () => scanBotHandoffBluetoothTargets(),
   scanBotHandoffWifiTargets: () => scanBotHandoffWifiTargets(),
   selectPluginDirectory: (directory) => inspectPluginDirectory(readRequiredString(directory, "Plugin directory path is required.")),
-  setOnboardingFinished: async () => {
-    await markOnboardingFinished();
-    return true;
-  },
   startBotGatewayQrLogin: (request) => startBotGatewayQrLogin(request as BotGatewayQrLoginStartRequest),
   startGateway: async () => {
     const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
@@ -921,11 +910,19 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
   const apps = readPluginApps(manifest, packageJsonManifest);
   const permissions = readPluginPermissions(manifest, packageJsonManifest);
   const surfaces = readPluginSurfaces(manifest, packageJsonManifest);
+  const dependencies = readPluginDependencies(directory, manifest, packageJsonManifest);
+  if (manifest?.runtime !== undefined && manifest.runtime !== "application-v1") {
+    throw new Error("Unsupported extension runtime.");
+  }
+  if (manifest?.runtime === "application-v1" && (!moduleValue || dependencies.length)) {
+    throw new Error("Applications must ship as standalone bundles.");
+  }
   return {
     ...(apps.length ? { apps } : {}),
-    dependencies: readPluginDependencies(directory, manifest, packageJsonManifest),
+    dependencies,
     directory,
     id,
+    ...(manifest?.runtime === "application-v1" ? { runtime: manifest.runtime } : {}),
     modulePath: resolvePluginDirectoryModule(directory, moduleValue, Boolean(manifest || packageJsonManifest)),
     ...(name ? { name } : {}),
     ...(permissions ? { permissions } : {}),
@@ -1566,4 +1563,31 @@ function isAddressInUseError(error: unknown): boolean {
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function applyWebConfig(previousConfig: AppConfig, savedConfig: AppConfig, applyProfile: boolean) {
+  const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
+  savedConfig = syncedClaudeAppConfig.config;
+  let runtimeStatus = gatewayService.getStatus();
+  const restartRequired = syncedClaudeAppConfig.configChanged ||
+    shouldRestartGatewayForRuntimeConfigChange(previousConfig, savedConfig);
+  const gatewayActive = runtimeStatus.state === "running" || runtimeStatus.state === "starting";
+  if (runtimeStatus.gatewayManagedExternally) {
+    if (restartRequired) {
+      runtimeStatus = await gatewayService.restart(savedConfig);
+    } else {
+      await gatewayService.updateConfig(savedConfig);
+      runtimeStatus = gatewayService.getStatus();
+    }
+  } else if (restartRequired && gatewayActive) {
+    runtimeStatus = await gatewayService.restart(savedConfig);
+  } else {
+    await gatewayService.updateConfig(savedConfig);
+  }
+  if (applyProfile) {
+    await applyProfileIfServiceRunning(savedConfig, runtimeStatus);
+  }
+  invalidateProviderAccountSnapshotCache();
+  syncProviderModelAutoRefresh(savedConfig);
+  return savedConfig;
 }

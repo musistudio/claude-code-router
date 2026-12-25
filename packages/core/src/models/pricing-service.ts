@@ -285,6 +285,21 @@ function hasBillableUsage(input: UsageCostInput): boolean {
     normalizeCount(input.cacheWrite1hTokens) > 0;
 }
 
+/** Snapshot price metadata for an explicit export, never the device credential or endpoint. */
+export async function networkModelPricing(config: AppConfig, provider: string, model: string, protocol: string) {
+  const rates = providerModelPricingForUsage(config, provider, model, protocol);
+  if (rates) return { source: "device", rates };
+  const catalog = await getPriceCatalog();
+  const price = findModelPrice(catalog.index, model, provider);
+  if (!price) return;
+  return { source: price.source, rates: {
+    inputUsdPerMillionTokens: price.inputUsdPerToken * 1e6,
+    outputUsdPerMillionTokens: price.outputUsdPerToken * 1e6,
+    cacheReadUsdPerMillionTokens: price.cacheReadUsdPerToken === undefined ? undefined : price.cacheReadUsdPerToken * 1e6,
+    cacheWriteUsdPerMillionTokens: price.cacheWriteUsdPerToken === undefined ? undefined : price.cacheWriteUsdPerToken * 1e6
+  } as UsagePricing };
+}
+
 async function getPriceCatalog(): Promise<PriceCatalog> {
   if (catalog && Date.now() - catalog.loadedAt < catalogTtlMs) {
     return catalog;

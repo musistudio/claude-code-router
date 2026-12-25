@@ -26,6 +26,8 @@ const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_I
 
 export function createPluginSettingsDraft(plugin?: AppConfig["plugins"][number]): PluginSettingsDraft {
   return {
+    ...(plugin?.integrity ? { pinned: true } : {}),
+    ...(plugin?.runtime === "application-v1" ? { application: true, keyId: plugin.applicationGrant?.keyId ?? "", allowedModels: plugin.applicationGrant?.models ?? [] } : {}),
     appsText: formatEditableJson(plugin?.apps ?? []),
     appsSurfaceEnabled: plugin?.surfaces?.apps !== false,
     coreGatewayText: formatEditableJson(plugin?.coreGateway ?? {}),
@@ -413,24 +415,33 @@ export function resolvePluginInstallPlan(
   function visit(candidate: PluginInstallCandidate) {
     const installedPlugin = installedById.get(candidate.id);
     if (installedPlugin) {
-      if (!installedPluginSatisfiesDependency(installedPlugin, candidate)) {
+      if ((candidate.integrity && installedPlugin.integrity !== candidate.integrity) || !installedPluginSatisfiesDependency(installedPlugin, candidate)) {
         missing.add(candidate.id);
       }
       return;
     }
-    if (planned.has(candidate.id)) {
+    const previous = planned.get(candidate.id);
+    if (previous) {
+      if (previous.integrity !== candidate.integrity || previous.modulePath !== candidate.modulePath ||
+          !pluginSurfacesSatisfy(previous.surfaces, candidate.surfaces)) missing.add(candidate.id);
       return;
     }
     if (visiting.has(candidate.id)) {
+      missing.add(candidate.id);
       return;
     }
 
     visiting.add(candidate.id);
     for (const dependency of candidate.dependencies) {
       const dependencyCandidate = pluginDependencyCandidate(dependency, marketplaceById);
+      if (dependency.integrity && dependencyCandidate && dependencyCandidate.integrity !== dependency.integrity) {
+        missing.add(dependency.id);
+        continue;
+      }
       if (!dependencyCandidate) {
         const installedDependency = installedById.get(dependency.id);
-        if (!installedDependency || !installedPluginSatisfiesDependency(installedDependency, dependency)) {
+        if (!installedDependency || (dependency.integrity && installedDependency.integrity !== dependency.integrity) ||
+            !installedPluginSatisfiesDependency(installedDependency, dependency)) {
           missing.add(dependency.id);
         }
         continue;
@@ -456,6 +467,7 @@ export function pluginDependencyCandidate(
     return {
       dependencies: [],
       id: dependency.id,
+      ...(dependency.integrity ? { integrity: dependency.integrity } : {}),
       modulePath: dependency.modulePath,
       name: dependency.name,
       permissions: dependency.permissions,
@@ -471,6 +483,9 @@ export function pluginDependencyCandidate(
     apps: entry.apps,
     dependencies: entry.dependencies,
     id: entry.id,
+    ...(entry.version ? { version: entry.version } : {}),
+    ...(entry.runtime ? { runtime: entry.runtime } : {}),
+    ...(entry.integrity ? { integrity: entry.integrity } : {}),
     modulePath: entry.modulePath,
     name: entry.name,
     permissions: entry.permissions,
@@ -709,4 +724,41 @@ export function slugValue(value: string): string {
 
 export function stringListValue(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => stringValue(item)).filter((item): item is string => Boolean(item)) : [];
+}
+
+export function replacePinnedExtension(item: GatewayPluginConfig, candidate: PluginInstallCandidate): GatewayPluginConfig {
+  const { module, integrity, apps, version, runtime, permissions, surfaces } = item;
+  if (!module || !integrity || !candidate.modulePath || !candidate.integrity || candidate.id !== item.id ||
+      candidate.integrity === integrity || candidate.runtime !== runtime) {
+    throw new Error("Cannot replace this pinned release.");
+  }
+  return {
+    ...item,
+    module: candidate.modulePath,
+    integrity: candidate.integrity,
+    permissions: candidate.permissions,
+    apps: candidate.apps,
+    surfaces: candidate.surfaces,
+    version: candidate.version,
+    applicationGrant: undefined,
+    previousRelease: { module, integrity, apps, version, runtime, permissions, surfaces }
+  };
+}
+
+export function restorePinnedExtension(item: GatewayPluginConfig): GatewayPluginConfig {
+  const previous = item.previousRelease;
+  if (!previous || !previous.integrity || !previous.module || previous.runtime !== item.runtime) {
+    throw new Error("No compatible previous release.");
+  }
+  return {
+    ...item,
+    module: previous.module,
+    integrity: previous.integrity,
+    permissions: previous.permissions,
+    apps: previous.apps,
+    surfaces: previous.surfaces,
+    version: previous.version,
+    previousRelease: undefined,
+    applicationGrant: undefined
+  };
 }

@@ -1,6 +1,7 @@
+import { toastMotion } from "@/motion/presets";
 import * as React from "react";
 import {
-  AnimatePresence, AppToast, Button, Check, CircleAlert, cn, LoaderCircle, motion, motionEase, reducedMotionTransition,
+  AnimatePresence, AppToast, Button, Check, CircleAlert, cn, LoaderCircle, motion,
   useAppText, useReducedMotion, X
 } from "../shared/index";
 import { useAppToast } from "../shared/toast-store";
@@ -59,16 +60,13 @@ export function LightToast({ contained = false, toast }: { contained?: boolean; 
     <AnimatePresence initial={false}>
       {toast ? (
         <motion.div
-          animate={{ opacity: 1, y: 0 }}
+          {...toastMotion(shouldReduceMotion)}
           className={cn(
             "pointer-events-none flex items-center gap-2 rounded-full border border-border bg-popover px-3.5 py-1.5 text-[12px] font-medium text-popover-foreground shadow-card-elevated",
             contained ? "max-w-full" : "fixed left-1/2 top-5 z-[10000] max-w-[calc(100vw-24px)] -translate-x-1/2"
           )}
-          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
           key={toast.id}
           role="status"
-          transition={shouldReduceMotion ? reducedMotionTransition : { duration: 0.14, ease: motionEase }}
         >
           <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
           <span className="truncate">{toast.message}</span>

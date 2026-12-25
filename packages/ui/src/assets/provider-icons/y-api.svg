@@ -1,0 +1,19 @@
+<!-- https://y-api.bestvirtualgoods.com/favicon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="26">
+      <stop offset="0" stop-color="#7c8ff2"/>
+      <stop offset="1" stop-color="#4356c8"/>
+    </linearGradient>
+    <radialGradient id="tile" cx=".3" cy=".12" r="1.2">
+      <stop offset="0" stop-color="#fafbff"/>
+      <stop offset="1" stop-color="#ebeffb"/>
+    </radialGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#tile)"/>
+  <g fill="none" stroke="url(#ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 8h5l4 7 4-7h5M16 15v10"/>
+    <path d="M7 5v6"/>
+  </g>
+  <path d="m21 5 4 3-4 3" fill="none" stroke="url(#ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(1.3 -0.65)"/>
+</svg>

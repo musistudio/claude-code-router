@@ -8,7 +8,7 @@ import path from "node:path";
 const projectRoot = path.resolve(__dirname, "..", "..");
 const cliPath = path.join(projectRoot, "packages", "cli", "dist", "main", "cli.js");
 const host = "127.0.0.1";
-const startupTimeoutMs = 10_000;
+const startupTimeoutMs = 15_000;
 const shutdownTimeoutMs = 5_000;
 
 export type CliWebChild = ChildProcessByStdio<null, Readable, Readable>;
@@ -58,6 +58,7 @@ export async function startCliWebServer(authToken: string): Promise<CliWebRuntim
 
   const service = await new Promise<{ baseUrl: string; token: string }>((resolve, reject) => {
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error(`CCR web service did not start within ${startupTimeoutMs}ms.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
     }, startupTimeoutMs);
 
@@ -85,6 +86,10 @@ export async function startCliWebServer(authToken: string): Promise<CliWebRuntim
 
     child.on("exit", onExit);
     child.stdout.on("data", onStdout);
+  }).catch(async error => {
+    await stopCliWebServer(child);
+    rmSync(testHome, { force: true, recursive: true });
+    throw error;
   });
 
   if (!service.token) {

@@ -268,11 +268,11 @@ test("connects Antigravity from the desktop profile page with its icon and both 
     config.gateway.enabled = true;
     config.profile = { ...config.profile, enabled: true, profiles: [] };
     await window.ccr!.saveConfig(config, { applyProfile: false });
-    await window.ccr!.setOnboardingFinished!();
     localStorage.setItem("ccr.ui.language", "zh");
   });
   await page.reload();
-  await page.getByRole("button", { name: "Agent 配置档案" }).click();
+  await page.getByRole("button", { name: "配置", exact: true }).click();
+  await page.getByRole("button", { name: "Agent 管理", exact: true }).click();
   const connect = page.getByRole("button", { name: "Antigravity", exact: true });
   const logo = page.getByAltText("Antigravity icon");
   await expect(connect.getByAltText("Antigravity icon")).toHaveAttribute("src", /antigravity/i);

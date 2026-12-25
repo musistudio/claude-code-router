@@ -1,3 +1,4 @@
+import { browserToolsEnabled, agentClawEnabled } from "@ccr/core/runtime/features";
 import {
   Activity, AppConfig, AppCopy, AppInfo, AppLanguagePreference, Boxes, BotGatewayConfigDraft, botGatewayAuthSpecsForPlatform,
   botGatewayDefaultAuthType, botGatewayFieldsForAuth, botGatewayPickAuthFields, botGatewayPlatformLabel, botGatewayPlatformOptions,
@@ -9,8 +10,8 @@ import {
   mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions, mcpStdioMessageModeOptions, McpServerDraft, normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProviderModelSelector, normalizeProxyUpstreamConfig, normalizeToolHubConfig, Palette, Pencil, Plus, Power, ProfileConfig, profileAgentLabel,
   ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
   Settings, SettingsPageId, themeDisplayName,
-  translateOptions, TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType,
-  trayMascotIconUrls, defaultTrayWidgetVariant, normalizeTrayWidget, normalizeTrayWidgets, Switch, Textarea, Trash2, useAppText, useEffect, useMemo, useRef, useState, validateMcpServerDraft,
+  translateOptions, TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
+  trayMascotIconUrls, defaultTrayWidgetVariant, normalizeTrayWidget, normalizeTrayWidgets, trayWidgetVariantOptions, Switch, Textarea, Trash2, useAppText, useEffect, useMemo, useRef, useState, validateMcpServerDraft,
   providerAccountSnapshotKey, providerAccountSnapshotLabel, uniqueStrings, X
 } from "../shared/index";
 import { ModelSelector } from "./model-selector";
@@ -163,7 +164,7 @@ export function AppSettingsDialog({
             />
           );
         }
-        if (activePage === "bots") {
+        if (agentClawEnabled && activePage === "bots") {
           return (
             <BotSettingsPage
               addRequestKey={botAddRequestKey}
@@ -207,18 +208,16 @@ function SettingsLayout({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px]">
-        <DialogHeader divider>
-          <div className="min-w-0">
-            <DialogTitle>{copy.settings.title}</DialogTitle>
-          </div>
+      <DialogContent className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px] bg-sidebar">
+        <DialogHeader className="h-12 px-4 py-0">
+          <DialogTitle className="text-[13px] font-medium text-muted-foreground">{copy.settings.title}</DialogTitle>
           <Button aria-label={copy.settings.close} onClick={onClose} size="iconSm" title={copy.settings.close} type="button" variant="ghost">
             <X className="h-4 w-4" />
           </Button>
         </DialogHeader>
 
         <DialogBody className="flex overflow-hidden p-0 max-[640px]:flex-col">
-          <div className="hidden shrink-0 border-b border-border p-3 max-[640px]:block">
+          <div className="hidden shrink-0 px-2 pb-2 max-[640px]:block">
             <Select
               aria-label={copy.settings.title}
               onChange={(event) => setActivePage(event.target.value as SettingsPageId)}
@@ -226,21 +225,21 @@ function SettingsLayout({
                 { label: copy.settings.general, value: "general" },
                 { label: copy.settings.observability, value: "observability" },
                 { label: copy.settings.toolHub, value: "toolhub" },
-                { label: copy.settings.bots, value: "bots" },
+                ...(agentClawEnabled ? [{ label: copy.settings.bots, value: "bots" }] : []),
                 ...(traySupported ? [{ label: copy.settings.tray, value: "tray" }] : [])
               ]}
               value={visiblePage}
             />
           </div>
           <aside
-            className="relative flex w-[216px] shrink-0 flex-col border-r border-border/80 bg-sidebar/75 p-2 max-[640px]:hidden"
+            className="relative flex w-[192px] shrink-0 flex-col overflow-y-auto p-2 max-[640px]:hidden"
             data-sliding-ready={sidebarIndicator.ready ? "true" : undefined}
             ref={sidebarRef}
           >
             {sidebarIndicator.ready && sidebarIndicator.indicatorStyle ? (
               <span
                 aria-hidden="true"
-                className="ui-sliding-pill rounded-[7px] bg-accent"
+                className="ui-sliding-pill rounded-[8px] bg-sidebar-active"
                 data-animate={sidebarIndicator.animate ? "true" : undefined}
                 style={sidebarIndicator.indicatorStyle}
               />
@@ -265,13 +264,13 @@ function SettingsLayout({
               label={copy.settings.toolHub}
               onClick={() => setActivePage("toolhub")}
             />
-            <SettingsPageButton
+            {agentClawEnabled && <SettingsPageButton
               active={visiblePage === "bots"}
               className="mt-1"
               icon={Boxes}
               label={copy.settings.bots}
               onClick={() => setActivePage("bots")}
-            />
+            />}
             {traySupported ? (
               <SettingsPageButton
                 active={visiblePage === "tray"}
@@ -283,7 +282,7 @@ function SettingsLayout({
             ) : null}
           </aside>
 
-          <section className="min-h-0 flex-1 overflow-auto p-5">
+          <section className="mb-2 mr-2 min-h-0 min-w-0 flex-1 overflow-auto rounded-[12px] bg-background p-5 ring-1 ring-border-subtle max-[640px]:ml-2 max-[640px]:p-3">
             <div className="ui-view-enter" key={visiblePage}>
               {renderPage(visiblePage)}
             </div>
@@ -311,10 +310,10 @@ function SettingsPageButton({
   return (
     <Button
       className={cn(
-        "group relative z-[1] flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-75 active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-ring/35",
+        "group relative z-[1] flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-(--ui-duration-feedback) focus-visible:ring-2 focus-visible:ring-ring/35",
         active
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+          ? "bg-sidebar-active text-foreground"
+          : "text-muted-foreground hover:bg-sidebar-active/60 hover:text-foreground",
         className
       )}
       aria-current={active ? "page" : undefined}
@@ -613,6 +612,14 @@ function ObservabilitySettingsPage({
           label={copy.settings.requestLogs}
           onChange={(requestLogs) => onChange({ requestLogs })}
         />
+        {(observability.requestLogs || observability.agentAnalysis) && <label className="grid gap-2 rounded-lg border p-3 text-sm">
+          {copy.text["Request and response bodies"] ?? "Request and response bodies"}
+          <Select value={observability.requestLogBodyCapture ?? "none"}
+            options={([["none", "Metadata only"], ["errors", "Errors only"], ["all", "All requests"]] as const)
+              .map(([value, key]) => ({ value, label: copy.text[key] ?? key }))}
+            onChange={event => onChange({ requestLogBodyCapture: event.target.value as "none" | "errors" | "all" })} />
+          <span className="text-xs text-muted-foreground">{copy.text["Bodies may contain private data."] ?? "Bodies may contain private data."}</span>
+        </label>}
         <SettingsSwitchRow
           checked={observability.agentAnalysis}
           description={copy.settings.agentAnalysisDescription}
@@ -787,13 +794,13 @@ function ToolHubSettingsPage({
       </div>
       {toolHub.enabled ? (
         <>
-          <SettingsSwitchRow
+          {browserToolsEnabled && <SettingsSwitchRow
             checked={toolHub.browserAutomation}
             description={copy.settings.toolHubBrowserAutomationDescription}
             icon={Globe}
             label={copy.settings.toolHubBrowserAutomation}
             onChange={(browserAutomation) => onChange({ browserAutomation })}
-          />
+          />}
           <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
             <Field className="md:col-span-2" label={copy.settings.toolHubModel}>
               <ModelSelector
@@ -2025,22 +2032,29 @@ function authMethodLabel(platform: string, authType: string): string {
 
 type TrayLayoutPreset = {
   description: string;
-  id: "minimal" | "balanced" | "full";
+  id: "analytics" | "balanced" | "full" | "minimal";
   label: string;
   types: TrayWidgetType[];
 };
 
-const TRAY_MODULE_ORDER: TrayWidgetType[] = [
-  "source-tabs",
-  "header",
-  "account",
-  "stats",
-  "token-flow",
-  "activity",
-  "token-mix",
-  "rings",
-  "model-share"
-];
+const TRAY_MODULE_ORDER = DEFAULT_TRAY_WIDGETS.map(widget => widget.type);
+
+const TRAY_MODULE_META: Record<TrayWidgetType, { description: string; label: string }> = {
+  "source-tabs": { description: "Quick provider filter tabs at the top.", label: "Provider tabs" },
+  header: { description: "Title, last updated time, and range switcher.", label: "Overview header" },
+  "live-rate": { description: "Real-time tok/s waveform and active stream count.", label: "Live stream" },
+  account: { description: "Remaining quotas, reset credits, and account balances.", label: "Account balance" },
+  "health-pulse": { description: "Uptime pulse strip showing errors and latency by bucket.", label: "Health pulse" },
+  stats: { description: "2×2 summary of tokens, requests, cost, and success rate.", label: "Key metrics" },
+  "token-flow": { description: "Interactive trend chart with Tokens / Requests / Cost switch.", label: "Token flow" },
+  "request-heatmap": { description: "Model or provider failure-rate & volume matrix over time.", label: "Request heatmap" },
+  "model-performance": { description: "Latency vs cost per 1K requests bubble quadrant.", label: "Model performance" },
+  "route-flow": { description: "Interactive Client → Provider → Model Sankey flow.", label: "Route flow" },
+  activity: { description: "30-week token activity heatmap and streaks.", label: "Activity calendar" },
+  "token-mix": { description: "Input, output, and cache breakdown.", label: "Token mix" },
+  rings: { description: "Radial tick gauges for success rate and cache ratio.", label: "Circular metrics" },
+  "model-share": { description: "Top models ranked by token share.", label: "Model share" }
+};
 
 const TRAY_LAYOUT_PRESETS: TrayLayoutPreset[] = [
   {
@@ -2056,10 +2070,16 @@ const TRAY_LAYOUT_PRESETS: TrayLayoutPreset[] = [
     types: ["header", "account", "stats", "token-flow"]
   },
   {
-    description: "Provider tabs, balance, stats, trend, and breakdowns.",
+    description: "Live stream, health pulse, heatmap, performance, and route flow.",
+    id: "analytics",
+    label: "Analytics",
+    types: ["header", "live-rate", "account", "health-pulse", "token-flow", "request-heatmap", "model-performance", "route-flow"]
+  },
+  {
+    description: "Provider tabs, live telemetry, balance, and all visual analytics.",
     id: "full",
-    label: "Full",
-    types: ["source-tabs", "header", "account", "stats", "token-flow", "token-mix", "rings", "model-share"]
+    label: "Full layout",
+    types: TRAY_MODULE_ORDER
   }
 ];
 
@@ -2185,14 +2205,21 @@ function TraySettingsPage({
     onChangeTrayWidgets(DEFAULT_TRAY_WIDGETS.map((widget) => ({ ...widget })));
   }
 
-  function toggleModule(type: TrayWidgetType, enabled: boolean) {
-    const nextTypes = new Set(enabledTypes);
-    if (enabled) {
-      nextTypes.add(type);
-    } else {
-      nextTypes.delete(type);
-    }
-    onChangeTrayWidgets(trayWidgetsForTypes([...nextTypes], widgets));
+  function toggleModule(type: TrayWidgetType, checked: boolean) {
+    const nextTypes = checked
+      ? [...enabledTypes, type]
+      : [...enabledTypes].filter((item) => item !== type);
+    onChangeTrayWidgets(trayWidgetsForTypes(nextTypes, widgets));
+  }
+
+  function changeModuleVariant(type: TrayWidgetType, variant: string) {
+    onChangeTrayWidgets(
+      normalizeTrayWidgets(
+        widgets.map((widget) =>
+          widget.type === type ? { ...widget, variant: variant as TrayWidgetVariant } : widget
+        )
+      )
+    );
   }
 
   function changeAccountProviders(accountProviders: string[]) {
@@ -2283,7 +2310,7 @@ function TraySettingsPage({
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {TRAY_LAYOUT_PRESETS.map((preset) => {
             const active = activePresetId === preset.id;
             return (
@@ -2305,50 +2332,60 @@ function TraySettingsPage({
           })}
         </div>
 
-        <div className="divide-y divide-border/60 rounded-md border border-border/80">
-          {TRAY_MODULE_ORDER.map((type) => {
-            const enabled = enabledTypes.has(type);
-            return (
-              <div className="px-3 py-2.5" key={type}>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate text-[12px] font-medium text-foreground">
-                    {trayWidgetTypeLabel(type, copy)}
-                  </span>
-                  <Switch
-                    checked={enabled}
-                    onCheckedChange={(checked) => toggleModule(type, checked)}
-                  />
-                </div>
-                {type === "account" && enabled && accountDataOptions.length > 1 ? (
-                  <div className="mt-2.5 border-t border-border/50 pt-2.5">
-                    <Field label={trayT("Account filter")}>
-                      <TrayAccountDataSelector
-                        options={accountDataOptions}
-                        value={selectedAccountProviderValues}
-                        onChange={changeAccountProviders}
+        <div className="space-y-2 border-t border-border/70 pt-3">
+          <div className="text-[12px] font-semibold text-foreground">{trayT("Custom modules")}</div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {TRAY_MODULE_ORDER.map((type) => {
+              const meta = TRAY_MODULE_META[type];
+              const existing = widgets.find((widget) => widget.type === type);
+              const enabled = Boolean(existing);
+              const variantOptions = trayWidgetVariantOptions(type);
+              const activeVariant = existing?.variant ?? defaultTrayWidgetVariant(type) ?? "";
+              return (
+                <div
+                  className={cn(
+                    "flex min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-2 transition-colors",
+                    enabled ? "border-border bg-card/70" : "border-border/60 bg-muted/20"
+                  )}
+                  key={type}
+                >
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+                    <Checkbox
+                      checked={enabled}
+                      className="mt-0.5"
+                      onCheckedChange={(checked) => toggleModule(type, checked)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12px] font-medium text-foreground">{trayT(meta.label)}</span>
+                      <span className="mt-0.5 block truncate text-[10.5px] text-muted-foreground" title={trayT(meta.description)}>
+                        {trayT(meta.description)}
+                      </span>
+                    </span>
+                  </label>
+                  {enabled && variantOptions.length > 0 ? (
+                    <div className="w-[96px] shrink-0">
+                      <Select
+                        className="h-7 px-2 text-[11px]"
+                        onValueChange={(value) => changeModuleVariant(type, value)}
+                        options={variantOptions.map((option) => ({ label: trayT(option.label), value: option.value }))}
+                        value={activeVariant}
                       />
-                    </Field>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
+
+        {accountWidget && accountDataOptions.length > 1 && (
+          <Field label={trayT("Account filter")}>
+            <TrayAccountDataSelector options={accountDataOptions} value={selectedAccountProviderValues} onChange={changeAccountProviders} />
+          </Field>
+        )}
       </div>
     </div>
   );
-}
-
-function trayWidgetTypeLabel(type: TrayWidgetType, copy: AppCopy): string {
-  if (type === "source-tabs") return copy.settings.trayModuleSourceTabs;
-  if (type === "header") return copy.settings.trayModuleHeader;
-  if (type === "account") return copy.settings.trayModuleAccount;
-  if (type === "token-flow") return copy.settings.trayModuleTokenFlow;
-  if (type === "activity") return copy.settings.trayModuleActivity;
-  if (type === "stats") return copy.settings.trayModuleStats;
-  if (type === "token-mix") return copy.settings.trayModuleTokenMix;
-  if (type === "rings") return copy.settings.trayModuleRings;
-  return copy.settings.trayModuleModelShare;
 }
 
 function trayWidgetAccountProviderValues(widget: TrayWidgetConfig): string[] {

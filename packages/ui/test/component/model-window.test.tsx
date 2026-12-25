@@ -3,18 +3,22 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ModelMultiSelector } from "@ccr/ui/pages/home/components/model-selector.tsx";
-import { ModelsView } from "@ccr/ui/pages/home/components/providers.tsx";
+import { computePipelineSankeyLayout } from "@ccr/ui/pages/home/shared/route-map.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 const models = Array.from({ length: 1000 }, (_, index) => `model-${String(index).padStart(3, "0")}`);
 const config = appConfigFixture();
 config.Providers = [{ name: "Local", models }];
 
-test("the catalog mounts only an initial window of a large model list", () => {
-  const html = renderToStaticMarkup(<ModelsView config={config} updateModelDescription={() => undefined} />);
-  assert.match(html, /model-000/);
-  assert.doesNotMatch(html, /model-999/);
-  assert.ok(new Set(html.match(/model-\d+/g)).size < 60);
+test("the routing canvas only expands a searchable page of unused models on demand", () => {
+  const layout = (query?: string) => computePipelineSankeyLayout([], undefined, false, undefined, config.Providers, "",
+    query === undefined ? undefined : { provider: "Local", query, page: 0 });
+  assert.deepEqual(layout().modelNodes, []);
+  const expanded = layout("");
+  assert.equal(expanded.catalogPage?.total, models.length);
+  assert.equal(expanded.modelNodes.length, 6);
+  assert.equal(expanded.modelNodes[0].target.key, "Local/model-000");
+  assert.deepEqual(layout("999").modelNodes.map(row => row.target.key), ["Local/model-999"]);
 });
 
 test("offscreen selections stay valid in a windowed model picker", () => {

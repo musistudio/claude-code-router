@@ -1,3 +1,4 @@
+import { codexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -20,6 +21,28 @@ import { findProviderPreset } from "@ccr/core/providers/presets/index.ts";
 const localAgentProviderApiKey = "ccr-local-agent-login";
 const codexDefaultBaseUrl = "https://chatgpt.com/backend-api/codex";
 const zcodeDefaultBaseUrl = "https://zcode.z.ai/api/v1/zcode-plan/anthropic";
+
+test("Codex maps actual quota durations, excluding empty slots even when the mapping supplies a limit", async (t) => {
+  const connector = codexProviderAccountConfig().connectors.find(item => item.endpoint.endsWith("/wham/usage"));
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  async function quotas(payload) {
+    globalThis.fetch = async () => Response.json(payload);
+    const result = await testProviderAccountConnector({ apiKey: "test", baseUrl: codexDefaultBaseUrl, connector });
+    return result.meters.filter(meter => meter.kind === "quota").map(({ window, label, remaining }) => [window, label, remaining]);
+  }
+  const weekly = { used_percent: 93, limit_window_seconds: 604800, reset_at: Math.floor(Date.now() / 1000) + 37 * 3600 };
+  const session = { used_percent: 100, limit_window_seconds: 18000 };
+  assert.deepEqual(await quotas({ rate_limit: { primary_window: weekly, secondary_window: null } }),
+    [["weekly", "Weekly quota", 7]]);
+  assert.deepEqual(await quotas({ rate_limit: { primary_window: session, secondary_window: weekly } }),
+    [["5h", "5h quota", 0], ["weekly", "Weekly quota", 7]]);
+  assert.deepEqual(await quotas({ rate_limits: { primary: { used_percent: 0, window_minutes: 10080 } } }),
+    [["weekly", "Weekly quota", 100]]);
+  assert.deepEqual(await quotas({ rate_limit: { primary_window: { used_percent: 30 } } }),
+    [["primary", "Primary quota", 70]]);
+  assert.deepEqual(await quotas({ rate_limit: {} }), []);
+});
 
 test("Grok billing connector maps credit usage payload", async (t) => {
   const previousFetch = globalThis.fetch;

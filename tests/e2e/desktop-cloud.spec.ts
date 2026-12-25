@@ -1,6 +1,6 @@
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -32,7 +32,7 @@ function cloudDeviceFactory(base: string, origin: string) {
 
 // Playwright sends clicks directly to the renderer, bypassing the native title bar.
 // Check the whole avatar against Electron drag rectangles before each click.
-test("avatar opens sign-in outside window drag regions during setup and in the workspace", async () => {
+test("avatar opens sign-in outside window drag regions in the workspace", async () => {
   test.skip(process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, "Needs a desktop display");
   const base = mkdtempSync(join(tmpdir(), "ccr-avatar-"));
   const root = resolve(__dirname, "../..");
@@ -67,20 +67,47 @@ test("avatar opens sign-in outside window drag regions during setup and in the w
       await expect(page.locator("#primary-sidebar")).toHaveCount(0);
       await expect(avatar).toHaveCount(0);
       await expect.poll(() => login.evaluate(el => el.clientWidth === innerWidth && el.clientHeight === innerHeight)).toBe(true);
-      await expect.poll(() => login.evaluate(el => [...el.querySelectorAll("img")].filter(img => img.naturalWidth).length)).toBe(2);
+      await expect(login.getByText(/订阅套餐.*同步配置/)).toBeVisible();
+      await expect.poll(() => login.evaluate(el => [...el.querySelectorAll("img")].filter(img => img.naturalWidth).length)).toBe(3);
     };
-    await expect(page.getByRole("button", { name: "登录并同步配置" })).toBeVisible();
+    await expect(page.locator('[data-view="providers"]')).toBeVisible();
     await openLogin();
     await page.keyboard.press("Escape");
     await checkHitArea();
-    await page.evaluate(() => window.ccr!.setOnboardingFinished());
     await page.reload();
-    await expect(page.locator("#primary-sidebar")).toBeAttached();
+    const endpoint = page.locator('[aria-controls="endpoint-info-panel"]');
+    const capsule = endpoint.locator("..");
+    const service = capsule.locator(".app-service-control");
+    const checkEndpoint = async () => {
+      await expect(service).toBeVisible();
+      await expect(endpoint).not.toContainText("端点");
+      expect((await service.boundingBox())!.x).toBeLessThan((await endpoint.boundingBox())!.x);
+      const icon = service.locator(":scope > span:last-child");
+      await endpoint.hover();
+      await expect(icon).toHaveCSS("opacity", "0");
+      await service.hover();
+      await expect(icon).toHaveCSS("opacity", "1");
+      await expect.poll(() => capsule.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return Math.abs(rect.left + rect.width / 2 - innerWidth / 2);
+      })).toBeLessThan(1);
+      await endpoint.click();
+      await expect(page.locator("#endpoint-info-panel")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#endpoint-info-panel")).toBeHidden();
+    };
+    await checkEndpoint();
+    const sidebar = page.locator("#primary-sidebar");
+    await expect(sidebar.getByTestId("cloud-avatar")).toBeVisible();
+    const bounds = (await sidebar.boundingBox())!;
+    const account = (await avatar.boundingBox())!;
+    expect(bounds.y + bounds.height - account.y - account.height).toBeLessThan(16);
     await openLogin();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.isVisible())?.setSize(860, 560));
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(860);
     await page.getByRole("button", { name: "返回", exact: true }).click();
     await expect(page.locator("#primary-sidebar")).toBeAttached();
+    await checkEndpoint();
     await checkHitArea();
   } finally {
     await app.close();
@@ -157,7 +184,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     const avatar = page.getByTestId("cloud-avatar");
     await expect(avatar).toHaveAccessibleName("登录 CCR Cloud");
     await expect(avatar.locator("svg")).toBeVisible();
-    await expect(page.getByRole("button", { name: "登录并同步配置" })).toBeVisible();
+    await expect(page.locator('[data-view="providers"]')).toBeVisible();
     await snapshot("first-run");
     await avatar.click();
     await expect(cloud.locator("input")).toHaveCount(0);
@@ -287,13 +314,12 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await expect(cloud.getByText("云端版本 4")).toBeVisible();
     expect((await command("pull")).stdout).toContain("Imported revision 4");
     expect(await page.evaluate(key => JSON.stringify([localStorage, sessionStorage]).includes(key), key)).toBe(false);
-    await button("返回设置").click();
-    await page.evaluate(() => window.ccr!.setOnboardingFinished());
+    await button("返回").click();
     await page.reload();
     await expect(page.locator("#primary-sidebar")).toBeAttached();
     await expect(page.locator("#primary-sidebar")).not.toContainText("CCR Cloud");
     await expect(avatar).toHaveAccessibleName("CCR Cloud · " + email);
-    await snapshot("overview");
+    await snapshot("configuration");
     await avatar.click();
     await expect(cloud.getByText(email)).toBeVisible();
     await snapshot("workspace");
@@ -319,7 +345,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
       await setup.waitForFunction(() => window.ccr?.cloud !== undefined);
       await setup.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
       await setup.reload();
-      await setup.getByRole("button", { name: "登录并同步配置" }).click();
+      await setup.getByTestId("cloud-avatar").click();
       const panel = setup.getByTestId("cloud-view");
       await mockBrowser(second);
       await signIn(second, setup, "Google");
@@ -334,7 +360,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
       await setup.getByRole("dialog").getByRole("button", { name: "确认 · 下载配置" }).click();
       await expect(panel.getByText("已恢复云端配置")).toBeVisible();
       await expect.poll(names).toEqual(["ccr-cloud"]);
-      await panel.getByRole("button", { name: "继续设置" }).click();
+      await panel.getByRole("button", { name: "完成" }).click();
       await expect(panel).toHaveCount(0);
       await expect(setup.getByTestId("cloud-avatar")).toHaveAccessibleName("CCR Cloud · " + email);
     } finally {
@@ -343,5 +369,49 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
   } finally {
     await app.close();
     rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("desktop shares only selected local models over the personal network and stops on demand", async () => {
+  const code = process.env.CCR_NETWORK_TEST_LOGIN;
+  test.skip(!origin || !code, "Requires a one-time login code on the isolated test Portal");
+  if (!origin || !code || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
+  const root = resolve(__dirname, "../..");
+  const base = mkdtempSync(join(tmpdir(), "ccr-federation-"));
+  const env = cloudDeviceFactory(base, origin)("network");
+  const cli = join(root, "packages/cli/dist/main/cli.js");
+  const run = async (args: string[]) => (await promisify(execFile)(process.execPath, [cli, "cloud", ...args], {
+    env: {...env, CCR_CLOUD_LOGIN_CODE: code}, timeout: 12000
+  })).stdout;
+  let app: ElectronApplication | undefined;
+  try {
+    writeFileSync(join(env.HOME, ".claude-code-router/config.json"),JSON.stringify({
+      ...JSON.parse(readFileSync(join(env.HOME, ".claude-code-router/config.json"),"utf8")),
+      Providers:[{ name:"mine",type:"openai_chat_completions",baseUrl:"http://127.0.0.1:9/v1",models:["text","hidden"],
+        modelMetadata:{text:{pricing:{inputUsdPerMillionTokens:2,outputUsdPerMillionTokens:3}}}}]
+    }));
+    await run(["login","--device"]);
+    app = await _electron.launch({ executablePath: electron as unknown as string, args: ["--disable-gpu", root], cwd: root, env });
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => window.ccr?.cloud !== undefined);
+    await page.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+    await page.reload();
+    await page.getByTestId("cloud-avatar").click();
+    await page.getByRole("button",{name:/设备组网/}).click();
+    const panel=page.getByRole("dialog");
+    await expect(panel.getByText(/devices\.localhost/)).toBeVisible();
+    await panel.getByLabel("mine/text").check();
+    await panel.getByRole("button",{name:/开始共享/}).click();
+    const stop=panel.getByRole("button",{name:"停止共享本机模型"});
+    await expect(stop).toBeVisible({timeout:12000});
+    const list=await run(["network"]);
+    expect(list).toContain("/mine/text");
+    expect(list).not.toContain("hidden");
+    await stop.click();
+    await expect(panel.getByRole("button",{name:/开始共享/})).toBeVisible();
+    expect(await run(["network"])).not.toContain("/mine/text");
+  } finally {
+    await app?.close();
+    rmSync(base, { recursive:true,force:true });
   }
 });

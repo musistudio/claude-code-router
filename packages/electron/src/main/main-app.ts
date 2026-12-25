@@ -1,8 +1,8 @@
+import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
 import { app, dialog } from "electron";
 import { setupApplicationMenu } from "./app-menu";
 import { AppConfigLoadError, loadAppConfig } from "@ccr/core/config/config";
-import { loadOnboardingFinished } from "@ccr/core/config/onboarding-state";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
 import { gatewayService } from "@ccr/core/gateway/service";
@@ -33,7 +33,7 @@ if (!gotTheLock) {
 }
 
 function startPrimaryInstance(): void {
-  gatewayService.setBrowserAutomationMcpIntegration(browserAutomationMcpService);
+  if (browserToolsEnabled) gatewayService.setBrowserAutomationMcpIntegration(browserAutomationMcpService);
   gatewayService.setBrowserWebSearchMcpIntegration(browserWebSearchMcpService);
   deepLinkService.register();
   deepLinkService.handleArgv(process.argv);
@@ -48,7 +48,6 @@ function startPrimaryInstance(): void {
     void refreshModelCatalog();
     const config = await loadAppConfig();
     applyNativeThemePreference(config.theme);
-    windowsManager.setOnboardingFinished(await loadOnboardingFinished());
     setupApplicationMenu();
     const mainWindow = windowsManager.createMainWindow();
     let ccrLauncherPreparation: CcrCliLauncherPreparation | undefined;

@@ -1,3 +1,64 @@
+const SEND_SELECTION_MENU_ID = "ccr-send-selection-provider";
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus?.removeAll(() => {
+    chrome.contextMenus?.create({
+      contexts: ["selection"],
+      id: SEND_SELECTION_MENU_ID,
+      title: "Send provider config / curl to CCR"
+    });
+  });
+});
+
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== SEND_SELECTION_MENU_ID) {
+    return;
+  }
+  const text = typeof info.selectionText === "string" ? info.selectionText.trim() : "";
+  if (!text) return;
+  const deepLink = buildProviderDeepLinkFromSelection(text, tab?.url);
+  if (deepLink) {
+    void chrome.tabs.create({ url: deepLink });
+  }
+});
+
+function buildProviderDeepLinkFromSelection(text, pageUrl) {
+  const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+  const keyMatch = text.match(/\b(?:sk-[a-zA-Z0-9._-]{10,}|AIza[0-9A-Za-z_-]{20,})\b/) ||
+    text.match(/Bearer\s+([a-zA-Z0-9._-]{12,})/i);
+  const modelMatch = text.match(/"model"\s*:\s*"([^"]+)"/);
+
+  let baseUrl = urlMatch ? urlMatch[0].replace(/[.,;)]+$/, "") : "";
+  let protocol = "";
+  if (/\/chat\/completions\/?$/i.test(baseUrl)) {
+    baseUrl = baseUrl.replace(/\/chat\/completions\/?$/i, "");
+    protocol = "openai_chat_completions";
+  } else if (/\/responses\/?$/i.test(baseUrl)) {
+    baseUrl = baseUrl.replace(/\/responses\/?$/i, "");
+    protocol = "openai_responses";
+  } else if (/\/messages\/?$/i.test(baseUrl)) {
+    baseUrl = baseUrl.replace(/\/v1\/messages\/?$/i, "").replace(/\/messages\/?$/i, "");
+    protocol = "anthropic_messages";
+  }
+  if (!baseUrl && pageUrl && /^https?:\/\//i.test(pageUrl)) {
+    try {
+      baseUrl = `${new URL(pageUrl).origin}/v1`;
+    } catch {
+      baseUrl = "";
+    }
+  }
+  if (!baseUrl) return "";
+
+  const params = new URLSearchParams();
+  params.set("baseUrl", baseUrl);
+  const apiKey = keyMatch ? (keyMatch[1] || keyMatch[0]) : "";
+  if (apiKey) params.set("apiKey", apiKey);
+  if (protocol) params.set("protocol", protocol);
+  if (modelMatch?.[1]) params.set("models", modelMatch[1]);
+  if (pageUrl) params.set("source", pageUrl);
+  return `ccr://provider/import?${params.toString()}`;
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || message.type !== "ccr-login-import-confirm") {
     return false;

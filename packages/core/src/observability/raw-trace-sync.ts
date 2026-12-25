@@ -1449,7 +1449,7 @@ export function buildRawTraceConfig(
   rawTraceSyncToken: string,
   options: { standaloneUsageCapture?: boolean } = {}
 ): Record<string, unknown> {
-  const bodyCapture = config.observability.requestLogBodyCapture ?? "all";
+  const bodyCapture = config.observability.requestLogBodyCapture ?? "none";
   const maxBodyBytes = resolveRawTraceBodyLimit(config.observability.requestLogMaxBodyBytes);
   const bodyCaptureEnabled = bodyCapture !== "none" && maxBodyBytes >= 1024;
   const requestLogsEnabled = shouldRecordRequestLogs(config);
@@ -1494,7 +1494,7 @@ export function applyRawTraceRequestLogPolicy(
   input: RequestLogRawTraceUpdateInput
 ): RawTraceRequestLogPolicy {
   const outcome = rawTraceRequestOutcome(input.statusCode);
-  const configuredBodyCapture = config.observability.requestLogBodyCapture ?? "all";
+  const configuredBodyCapture = config.observability.requestLogBodyCapture ?? "none";
   const bodyCapturePolicy = resolveRawTraceBodyLimit(config.observability.requestLogMaxBodyBytes) > 0
     ? configuredBodyCapture
     : "none";

@@ -671,3 +671,35 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
     globalThis.fetch = originalFetch;
   }
 });
+
+test("a rejected Responses request cannot change the next route or silently retry", async t => {
+  const { compileRestaiRuntime } = await import("@ccr/core/gateway/core-runtime/restai.ts");
+  const config = createDefaultAppConfig();
+  const baseUrl = "https://service.example/v1";
+  config.Providers = [{
+    name: "Acme", id: "acme", baseUrl, api_key: "test", models: ["one"],
+    type: "openai_responses", forwardThinkingParameters: true,
+    capabilities: [{ baseUrl, type: "openai_responses", models: ["one"] }]
+  }];
+  const restai = { ...compileRestaiRuntime(config), endpoint: "http://127.0.0.1:3457", runtimeId: "test" };
+  const original = structuredClone(config.Providers);
+  const requests = [];
+  const responses = [[404, "Unknown model"], [400, "Unsupported thinking parameter"], [422, "Unknown field defer_loading"]];
+  t.mock.method(globalThis, "fetch", async url => {
+    const [status, message] = responses[requests.length];
+    requests.push(url.pathname);
+    return Response.json({ error: { message } }, { status });
+  });
+  for (const [status] of responses) {
+    const result = await fetchUpstreamWithFallback({
+      config, restai, coreAuthToken: "test", headers: {}, method: "POST",
+      body: Buffer.from(JSON.stringify({ model: "Acme/one", input: "hello" })),
+      fallback: config.Router.fallback, path: "/v1/responses", routedModel: "Acme/one",
+      upstreamUrl: "http://127.0.0.1:3457/v1/responses"
+    });
+    assert.equal(result.response.status, status);
+    assert.deepEqual(config.Providers, original);
+  }
+  assert.equal(requests.length, 3);
+  assert.equal(new Set(requests).size, 1);
+});

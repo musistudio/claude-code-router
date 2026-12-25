@@ -1,3 +1,5 @@
+import { providerPresets } from "@ccr/core/providers/presets";
+import { providerPresetIconUrls } from "@ccr/ui/pages/home/shared/options.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
@@ -6,21 +8,41 @@ import {
   AccountSummaryPanel,
   AnimatedUsageChart,
   ChartShell,
+  HealthPulsePanel,
+  LiveTokenRatePanel,
+  ModelPerformancePanel,
   ModelShareChart,
   RadialMetric,
   RangeSwitch,
+  RequestHeatmapPanel,
   RingMetrics,
+  RouteFlowPanel,
   SourceGrid,
   StatsGrid,
   TokenActivityPanel,
   TokenMixPanel,
   TrayStatusStrip
 } from "@ccr/ui/pages/tray/components/index.ts";
-import { TrayApp } from "@ccr/ui/pages/tray/TrayApp.tsx";
-import { applyTrayThemePreference, createSourceTabs } from "@ccr/ui/pages/tray/shared.tsx";
+import { accountIconColor, fallbackAccountColor } from "@ccr/ui/pages/tray/components/account-color.ts";
+import { TrayApp, TrayRuntimeWidget } from "@ccr/ui/pages/tray/TrayApp.tsx";
+import {
+  applyTrayThemePreference, resolveTrayProviderIcon, calculateMeterPace, createSourceTabs, DEFAULT_TRAY_COMPONENT_VARIANTS,
+  DEFAULT_TRAY_WIDGETS, normalizeTrayWidgets, trayWidgetsFromModules, trayWidgetVariantOptions, TRAY_WINDOW_MODULE_IDS
+} from "@ccr/ui/pages/tray/shared.tsx";
 import { accountSnapshots, installBrowserGlobals, usageStats, usageTotals } from "../fixtures/index.ts";
 
 installBrowserGlobals();
+
+test("Tray and overview share preset artwork and respect custom icons", () => {
+  const rasterPresets = new Set(["claudeapi", "code0", "infistar-ai", "runapi", "unity2"]);
+  for (const { id, name } of providerPresets) {
+    const icon = resolveTrayProviderIcon({ id, name, models: [] });
+    assert.ok(icon, id);
+    assert.equal(icon, providerPresetIconUrls[id], id);
+    if (!rasterPresets.has(id)) assert.match(icon, /\.svg$/, id);
+    assert.equal(resolveTrayProviderIcon({ id, name, models: [], icon: "/custom.png" }), "/custom.png");
+  }
+});
 
 test("Tray theme follows the explicit app preference and resets to system", () => {
   applyTrayThemePreference("dark");
@@ -81,6 +103,16 @@ test("Tray source tabs resolve configured, preset, local, and fallback provider 
   assert.equal(tabByProvider.get("unknown")?.iconUrl, undefined);
 });
 
+test("account colors follow opaque logo hues and adapt monochrome icons to the theme", () => {
+  const orange = accountIconColor(new Uint8ClampedArray([
+    255, 255, 255, 255, 0, 0, 255, 0, 217, 119, 87, 255
+  ]));
+  assert.match(orange, /hsl\(15 /);
+  assert.match(accountIconColor(new Uint8ClampedArray([77, 107, 254, 255])), /hsl\(230 /);
+  assert.equal(accountIconColor(new Uint8ClampedArray([0, 0, 0, 255])), "light-dark(#25272b, #e4e6eb)");
+  assert.equal(fallbackAccountColor("Provider"), fallbackAccountColor(" provider "));
+});
+
 test("AccountSummaryPanel covers empty and metered account states", () => {
   const emptyHtml = renderToStaticMarkup(<AccountSummaryPanel snapshots={[]} variant="bar" />);
   const meteredHtml = renderToStaticMarkup(
@@ -94,10 +126,101 @@ test("AccountSummaryPanel covers empty and metered account states", () => {
   assert.match(meteredHtml, /openai \/ Primary Key/);
   assert.match(meteredHtml, /anthropic \/ Secondary Key/);
   assert.match(meteredHtml, /5h quota/);
-  assert.match(meteredHtml, /42 requests/);
-  assert.match(meteredHtml, /style="\s*width:42%"/);
+  assert.doesNotMatch(meteredHtml, /\$12\.34|Cash balance/);
+  assert.deepEqual([...meteredHtml.matchAll(/data-layer="(\w+)"/g)].map((match) => match[1]),
+    ["outer", "inner", "center"]);
+  assert.match(meteredHtml, /5h quota · 42%/);
+  assert.match(meteredHtml, /Weekly quota · 62%/);
+  assert.doesNotMatch(meteredHtml, /tray-progress-track|data-signal/);
   assert.match(selectedHtml, /anthropic \/ Secondary Key/);
   assert.doesNotMatch(selectedHtml, /openai \/ Primary Key/);
+});
+
+test("all account styles nest the five-hour window under weekly quota regardless of source order", () => {
+  const [account] = accountSnapshots();
+  for (const meters of [account.meters, [...account.meters].reverse()]) {
+    for (const variant of ["bar", "compact", "ring", "arc", "stacked"] as const) {
+      const html = renderToStaticMarkup(<AccountSummaryPanel snapshots={[{ ...account, meters }]} variant={variant} />);
+      assert.match(html, /data-window="parent".*?>Weekly quota<.*data-window="child".*?>5h quota</);
+      assert.match(html, /aria-label="Weekly quota › 5h quota · 42%"/);
+      assert.match(html, /data-window="parent".*?tray-quota-branch.*?<i[ >].*?data-window="child".*?<i[ >]/);
+    }
+  }
+  const single = { ...account, meters: account.meters.slice(0, 1) };
+  assert.doesNotMatch(renderToStaticMarkup(<AccountSummaryPanel snapshots={[single]} variant="stacked" />), /data-window=/);
+});
+
+test("stacked quotas use independent rings and light one dot per available reset", () => {
+  const [account] = accountSnapshots();
+  for (const remaining of [0, 2]) {
+    const meters = [...account.meters].reverse().concat([{
+      id: "codex_manual_resets", kind: "requests" as const, label: "Manual resets",
+      unit: "resets", window: "manual-reset", remaining
+    }]);
+    const html = renderToStaticMarkup(<AccountSummaryPanel snapshots={[{ ...account, meters }]} variant="stacked" />);
+    assert.match(html, /data-layer="outer"[^>]*><title>Weekly quota · 62%/);
+    assert.match(html, /data-layer="inner"[^>]*><title>5h quota · 42%/);
+    assert.match(html, /data-layer="center"[^>]*><text[^>]*>42%/);
+    assert.equal(html.match(/<circle [^>]*opacity="1"/g)?.length ?? 0, remaining);
+    assert.equal(html.match(/<circle /g)?.length, 4);
+    assert.match(html, />42%</);
+    assert.match(html, />62%</);
+    assert.doesNotMatch(html, /Cash balance/);
+  }
+});
+
+test("all account styles convert request quotas to remaining percentages and retain balances", () => {
+  for (const variant of ["bar", "compact", "ring", "arc", "stacked"] as const) {
+    const html = renderToStaticMarkup(<AccountSummaryPanel snapshots={accountSnapshots()} variant={variant} />);
+    assert.match(html, />42%</);
+    assert.match(html, />62%</);
+    assert.match(html, /tray-balance-amount/);
+    assert.match(html, />\$88</);
+    assert.doesNotMatch(html, /42 requests|310 requests|62% · 62%/);
+  }
+});
+
+test("a long standalone balance keeps the full amount and gives up the decorative icon", () => {
+  const account = accountSnapshots()[1];
+  const remaining = 123456789.123456;
+  const html = renderToStaticMarkup(
+    <AccountSummaryPanel variant="stacked" snapshots={[{
+      ...account, meters: [{ ...account.meters[0], remaining }]
+    }]} />
+  );
+  assert.match(html, /data-long="true"/);
+  assert.ok(html.includes("$" + remaining.toLocaleString(undefined, { maximumFractionDigits: 6 })));
+  assert.equal(html.match(/<img /g)?.length, 1);
+});
+
+test("quota percentages handle used-only, missing limits, zero and native percentages", () => {
+  const [snapshot] = accountSnapshots();
+  const meter = snapshot.meters[0];
+  const render = (fields: Partial<typeof meter>) => renderToStaticMarkup(
+    <AccountSummaryPanel variant="bar" snapshots={[{ ...snapshot, meters: [{ ...meter, ...fields }] }]} />
+  );
+  assert.match(render({ remaining: undefined, used: 33, limit: 200 }), />83.5%</);
+  assert.match(render({ limit: undefined }), />—</);
+  assert.match(render({ limit: undefined, unit: "%", remaining: 72 }), />72%</);
+  assert.match(render({ remaining: 0 }), /width:0%/);
+  assert.match(render({ remaining: 200 }), />100%</);
+});
+
+test("reset credits show count and expiry without a validity bar alongside weekly quota", () => {
+  const [account] = accountSnapshots();
+  const expiresAt = new Date(Date.now() + 21 * 3600000).toISOString();
+  const meters = [account.meters[1], {
+    id: "codex_manual_resets", kind: "requests" as const, label: "Manual resets",
+    unit: "resets", remaining: 1, resetAt: expiresAt,
+    details: [{ effectiveAt: new Date(Date.now() - 3600000).toISOString(), expiresAt }]
+  }];
+  for (const variant of ["bar", "compact", "ring", "arc", "stacked"] as const) {
+    const html = renderToStaticMarkup(<AccountSummaryPanel snapshots={[{ ...account, meters }]} variant={variant} />);
+    assert.match(html, /Manual resets \(expires in 21h\)/);
+    assert.match(html, />1 resets</);
+    assert.match(html, />62%</);
+    assert.equal(html.match(/tray-progress-track/g)?.length ?? 0, variant === "bar" || variant === "compact" ? 1 : 0);
+  }
 });
 
 test("AccountSummaryPanel prioritizes Codex manual reset meter with expiration", () => {
@@ -116,7 +239,7 @@ test("AccountSummaryPanel prioritizes Codex manual reset meter with expiration",
               remaining: 66,
               resetAt,
               unit: "%",
-              window: "primary"
+              window: "5h"
             },
             {
               id: "codex_secondary_quota",
@@ -125,7 +248,7 @@ test("AccountSummaryPanel prioritizes Codex manual reset meter with expiration",
               limit: 100,
               remaining: 80,
               unit: "%",
-              window: "secondary"
+              window: "weekly"
             },
             {
               id: "codex_manual_resets",
@@ -154,12 +277,12 @@ test("AccountSummaryPanel prioritizes Codex manual reset meter with expiration",
     />
   );
 
-  assert.match(html, /Primary quota/);
+  assert.match(html, /5h quota/);
   assert.match(html, /Manual resets/);
   assert.match(html, /expires in/);
   assert.match(html, /2 resets/);
   assert.match(html, /width:/);
-  assert.doesNotMatch(html, /Secondary quota/);
+  assert.match(html, /Weekly quota/);
 });
 
 test("RangeSwitch renders every usage range option", () => {
@@ -194,7 +317,7 @@ test("StatsGrid renders cards, compact, and pill variants", () => {
   const pillsHtml = renderToStaticMarkup(<StatsGrid items={items} variant="pills" />);
 
   assert.match(cardsHtml, /grid-cols-2/);
-  assert.match(compactHtml, /py-0\.5/);
+  assert.match(compactHtml, /py-1\.5/);
   assert.match(pillsHtml, /rounded-full/);
   assert.match(`${cardsHtml}${compactHtml}${pillsHtml}`, /Tokens/);
   assert.match(`${cardsHtml}${compactHtml}${pillsHtml}`, /12K/);
@@ -209,10 +332,10 @@ test("AnimatedUsageChart renders line, area, bar, and sparkline output", () => {
 
   assert.match(lineHtml, /aria-label="Usage chart"/);
   assert.match(lineHtml, /line-chart-primary-fill/);
-  assert.match(lineHtml, /stroke="rgba\(10,132,255,.98\)"/);
+  assert.match(lineHtml, /stroke="var\(--tray-blue\)"/);
   assert.match(areaHtml, /fill="url\(#area-chart-primary-fill\)"/);
   assert.match(barHtml, /<rect /);
-  assert.match(sparkHtml, /stroke-width="3"/);
+  assert.match(sparkHtml, /stroke-width="1\.6"/);
 });
 
 test("TokenActivityPanel renders summary, grid, and legend", () => {
@@ -237,7 +360,8 @@ test("TokenMixPanel renders bars, stacked, and share chart variants", () => {
 
   assert.match(barsHtml, /Token Mix/);
   assert.match(barsHtml, /Input/);
-  assert.match(stackedHtml, /bg-\[#0a84ff\]/);
+  assert.match(barsHtml, /tray-tick-track/);
+  assert.match(stackedHtml, /background-color:var\(--tray-blue\)/);
   assert.match(donutHtml, /aria-label="Share chart"/);
 });
 
@@ -248,6 +372,7 @@ test("RingMetrics and RadialMetric render accessible radial charts", () => {
   );
 
   assert.match(ringsHtml, /Circular metrics/);
+  assert.equal(ringsHtml.match(/role="img"/g)?.length, 2);
   assert.match(ringsHtml, /Success/);
   assert.match(ringsHtml, /Cache/);
   assert.match(radialHtml, /aria-label="Cache 24%"/);
@@ -263,11 +388,13 @@ test("ModelShareChart renders populated variants and empty state", () => {
   const emptyHtml = renderToStaticMarkup(<ModelShareChart rows={[]} variant="bars" />);
 
   assert.match(barsHtml, /Model Share/);
+  assert.match(barsHtml, /tray-tick-track/);
   assert.match(barsHtml, /gpt-4\.1/);
   assert.match(listHtml, /1\. gpt-4\.1/);
   assert.match(listHtml, /62%/);
   assert.match(donutHtml, /aria-label="Share chart"/);
   assert.match(emptyHtml, /No usage captured yet/);
+  assert.match(emptyHtml, /tray-panel-subtle/);
 });
 
 test("TrayApp renders its shell components without browser runtime", () => {
@@ -275,4 +402,146 @@ test("TrayApp renders its shell components without browser runtime", () => {
 
   assert.match(trayHtml, /Usage Overview/);
   assert.match(trayHtml, /Open CCR/);
+});
+
+test("calculateMeterPace and AccountSummaryPanel render CodexBar pace marker and burn-down ETA", () => {
+  const now = Date.now();
+  const fastMeter = {
+    id: "5h_quota",
+    kind: "quota" as const,
+    label: "5h quota",
+    limit: 100,
+    remaining: 25,
+    resetAt: new Date(now + 4 * 3_600_000).toISOString(),
+    unit: "%"
+  };
+  const pace = calculateMeterPace(fastMeter, now);
+  assert.ok(pace);
+  assert.equal(pace.tone, "fast");
+  assert.ok(pace.etaLabel);
+  assert.equal(pace.idealRemainingPercent, 80);
+
+  const html = renderToStaticMarkup(
+    <AccountSummaryPanel
+      snapshots={[
+        {
+          meters: [fastMeter],
+          provider: "Codex API",
+          source: "http-json",
+          status: "warning",
+          updatedAt: new Date(now).toISOString()
+        }
+      ]}
+      variant="bar"
+    />
+  );
+  assert.match(html, /tray-pace-marker/);
+  assert.match(html, /Burning fast/);
+  assert.match(html, /Est\. run-out/);
+});
+
+test("New Tray analysis widgets render live stream, health pulse, heatmap, performance, and route flow", () => {
+  const stats = usageStats();
+  const routePoints = [
+    {
+      bucket: stats.series[0]?.bucket ?? "2026-12-20",
+      client: "claude-code",
+      costUsd: 12.4,
+      durationMs: 14000,
+      errorCount: 1,
+      model: "claude-sonnet-4.5",
+      provider: "anthropic",
+      requestCount: 10,
+      successCount: 9,
+      totalTokens: 120000
+    },
+    {
+      bucket: stats.series[1]?.bucket ?? "2026-12-21",
+      client: "codex",
+      costUsd: 8.2,
+      durationMs: 9500,
+      errorCount: 0,
+      model: "gpt-6.2-sol",
+      provider: "openai",
+      requestCount: 8,
+      successCount: 8,
+      totalTokens: 96000
+    }
+  ];
+  const enrichedStats = { ...stats, routeSeries: routePoints };
+
+  const liveHtml = renderToStaticMarkup(
+    <LiveTokenRatePanel liveRate={{ activeRequests: 2, tokensPerSecond: 84.6 }} samples={[0, 24, 62, 84.6]} />
+  );
+  assert.match(liveHtml, /Live Stream/);
+  assert.match(liveHtml, /2 active streams/);
+  assert.match(liveHtml, /84\.6/);
+  assert.match(liveHtml, /tray-live-dot-active/);
+  assert.match(liveHtml, /preserveAspectRatio="none"/);
+  assert.match(liveHtml, /vector-effect="non-scaling-stroke"/);
+  assert.match(liveHtml, /<circle cx="100%"/);
+
+  const pulseHtml = renderToStaticMarkup(<HealthPulsePanel series={stats.series} totals={stats.totals} />);
+  assert.match(pulseHtml, /Health Pulse/);
+  assert.match(pulseHtml, /tray-pulse-bar/);
+
+  const heatHtml = renderToStaticMarkup(<RequestHeatmapPanel stats={enrichedStats} />);
+  assert.match(heatHtml, /Request Heatmap/);
+  assert.match(heatHtml, /claude-sonnet-4\.5/);
+  assert.match(heatHtml, /tray-heat-cell/);
+
+  const perfHtml = renderToStaticMarkup(<ModelPerformancePanel points={routePoints} />);
+  assert.match(perfHtml, /Model Performance/);
+  assert.match(perfHtml, /claude-sonnet-4\.5/);
+  assert.match(perfHtml, /gpt-6\.2-sol/);
+
+  const flowHtml = renderToStaticMarkup(<RouteFlowPanel points={routePoints} />);
+  assert.match(flowHtml, /Route Flow/);
+  assert.match(flowHtml, /claude-code/);
+  assert.match(flowHtml, /anthropic/);
+  assert.match(flowHtml, /gpt-6\.2-sol/);
+});
+
+test("pie shares draw a full disk for a single category and only the track when empty", () => {
+  const rows = usageStats().models.slice(0, 1);
+  const full = renderToStaticMarkup(<ModelShareChart rows={rows} variant="pie" />);
+  assert.equal(full.match(/A22 22/g)?.length, 2);
+  assert.match(full, /tray-share-key/);
+  const empty = renderToStaticMarkup(<ModelShareChart rows={[{ ...rows[0], totalTokens: 0 }]} variant="pie" />);
+  assert.doesNotMatch(empty, /tray-share-slice|NaN|Infinity/);
+});
+
+test("default tray includes the complete gallery while explicit layouts remain intact", () => {
+  assert.deepEqual(normalizeTrayWidgets(undefined), DEFAULT_TRAY_WIDGETS);
+  assert.deepEqual(DEFAULT_TRAY_WIDGETS.map(widget => widget.type), TRAY_WINDOW_MODULE_IDS.filter(id => id !== "footer"));
+  assert.equal(DEFAULT_TRAY_WIDGETS.find(widget => widget.type === "account")?.variant, "ring");
+  const saved = [{ id: "my-meter", type: "account", variant: "bar", accountProviders: ["a", "b"] }];
+  assert.deepEqual(normalizeTrayWidgets(saved), saved);
+  assert.deepEqual(normalizeTrayWidgets([]), []);
+});
+
+test("every registered tray widget and variant renders through the runtime", () => {
+  const stats = usageStats("30d", {
+    routeSeries: [{
+      bucket: "2026-06-20T00:00:00.000Z", client: "cli", provider: "openai", model: "test",
+      requestCount: 4, errorCount: 1, successCount: 3, totalTokens: 1000, costUsd: .12, durationMs: 1800
+    }]
+  });
+  const widgets = trayWidgetsFromModules([...TRAY_WINDOW_MODULE_IDS], DEFAULT_TRAY_COMPONENT_VARIANTS);
+  assert.deepEqual(widgets.map(w => w.type), TRAY_WINDOW_MODULE_IDS.filter(id => id !== "footer"));
+  for (const [index, widget] of widgets.entries()) {
+    const variants = trayWidgetVariantOptions(widget.type).map(option => option.value);
+    for (const variant of variants.length ? variants : [undefined]) {
+      const html = renderToStaticMarkup(<TrayRuntimeWidget
+        widget={{ ...widget, variant }} index={index} selectedRange="30d"
+        activeStats={stats} activeTotals={stats.totals} topModel={stats.models[0]}
+        accountSnapshots={accountSnapshots()} accountRefreshing={false}
+        configuredProviders={[]} tabs={createSourceTabs(stats.models, [])}
+        liveRate={{ activeRequests: 1, tokensPerSecond: 12 }} liveRateSamples={[2, 6, 12]}
+        onChangeRange={() => {}} onRefreshAccount={() => {}} onSelectProvider={() => {}}
+      />);
+      assert.ok(html.includes("tray-"), widget.type);
+      assert.doesNotMatch(html, /NaN|Infinity/, widget.type);
+    }
+  }
 });

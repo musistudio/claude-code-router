@@ -1,10 +1,9 @@
-import type { RouterFallbackMode } from "@ccr/core/contracts/app";
+import { ROUTER_MAX_RETRY_AFTER_MS, type RouterFallbackMode } from "@ccr/core/contracts/app";
 import { classifyRouteFailure } from "@ccr/core/routing/failure-classifier";
 import { clampNumber } from "@ccr/core/gateway/internal/collections";
 
 const upstreamRetryBackoffBaseMs = 1_000;
 const upstreamRetryBackoffMaxMs = 30_000;
-const upstreamRetryAfterMaxMs = 60_000;
 
 export function shouldFallbackAfterStatus(statusCode: number, mode: RouterFallbackMode): boolean {
   return classifyRouteFailure(statusCode, mode).shouldFallback;
@@ -13,7 +12,7 @@ export function shouldFallbackAfterStatus(statusCode: number, mode: RouterFallba
 export function retryDelayAfterStatus(headers: Headers, failedAttemptIndex: number): number {
   const retryAfterMs = parseRetryAfterHeaderMs(headers.get("retry-after"));
   if (retryAfterMs !== undefined && retryAfterMs > 0) {
-    return clampNumber(retryAfterMs, 1, upstreamRetryAfterMaxMs);
+    return clampNumber(retryAfterMs, 1, ROUTER_MAX_RETRY_AFTER_MS);
   }
   return exponentialRetryBackoffMs(failedAttemptIndex);
 }

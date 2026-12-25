@@ -1,9 +1,9 @@
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
-import codexLogoUrl from "@/assets/agent-logos/codex.png";
-import grokLogoUrl from "@/assets/agent-logos/grok.ico";
-import openCodeLogoUrl from "@/assets/agent-logos/opencode.ico";
+import codexLogoUrl from "@/assets/agent-logos/codex.svg";
+import grokLogoUrl from "@/assets/agent-logos/grok.svg";
+import openCodeLogoUrl from "@/assets/agent-logos/opencode.svg";
 import zcodeLogoUrl from "@/assets/agent-logos/zcode.png";
-import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
+import moonshotProviderIconUrl from "@/assets/provider-icons/kimi.svg";
 import {
   ROUTER_SCRIPT_API_VERSION,
   ROUTER_SCRIPT_MAX_TIMEOUT_MS
@@ -59,7 +59,7 @@ import { fusionModelProviderName } from "./profiles";
 import { normalizeRouterFallbackConfig } from "./routing";
 import { keyValueRowsFromRecord, recordFromKeyValueRows, validateKeyValueRows, virtualModelMatchSummary } from "./virtual-models";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import type { AddProviderDraft, AddRoutingRuleDraft, ModelCatalogItem, ProviderCredentialDraft, ProviderProbeCandidate, ProviderProbeCandidateResult, ProviderUsageFieldTarget, RoutingRewriteDraftRow, RoutingRuleRow, ViewId } from "./types";
+import type { AddProviderDraft, AddRoutingRuleDraft, ProviderCredentialDraft, ProviderProbeCandidate, ProviderProbeCandidateResult, ProviderUsageFieldTarget, RoutingRewriteDraftRow, RoutingRuleRow, ViewId } from "./types";
 
 export const localAgentProviderIconUrls: Record<LocalAgentProviderKind, string> = {
   "claude-code": claudeCodeLogoUrl,
@@ -71,39 +71,6 @@ export const localAgentProviderIconUrls: Record<LocalAgentProviderKind, string> 
 };
 
 const localAgentProviderApiKeyValue = "ccr-local-agent-login";
-
-export function createModelCatalogItems(config: AppConfig): ModelCatalogItem[] {
-  const rows: ModelCatalogItem[] = [];
-  config.Providers.forEach((provider, providerIndex) => {
-    const providerName = provider.name?.trim();
-    if (!isGatewayProviderEnabled(provider) || !providerName) {
-      return;
-    }
-    for (const model of mergeProviderModelLists(provider.models)) {
-      const description = provider.modelDescriptions?.[model]?.trim();
-      const displayName = provider.modelDisplayNames?.[model]?.trim();
-      rows.push({
-        ...(description ? { description } : {}),
-        ...(displayName ? { displayName } : {}),
-        key: `provider-model:${providerIndex}:${providerName}:${model}`,
-        model,
-        providerIndex,
-        providerName
-      });
-    }
-  });
-  const virtualModels = (config.virtualModelProfiles ?? [])
-    .filter(virtualModelIsCatalogVisible)
-    .flatMap(virtualModelCatalogNames);
-
-  return [
-    ...rows,
-    ...uniqueStrings(virtualModels).map((model, index) => ({
-      key: `virtual-model:${index}:${model}`,
-      model
-    }))
-  ];
-}
 
 export function virtualModelIsCatalogVisible(profile: VirtualModelProfileConfig): boolean {
   return profile.enabled !== false &&
@@ -148,17 +115,6 @@ function virtualModelRawCatalogNames(profile: VirtualModelProfileConfig): string
     return [matchSummary];
   }
   return [profile.key || profile.displayName].filter(Boolean);
-}
-
-export function modelCatalogItemMatchesQuery(row: ModelCatalogItem, query: string): boolean {
-  if (!query) {
-    return true;
-  }
-
-  return row.model.toLowerCase().includes(query) ||
-    (row.providerName ?? "").toLowerCase().includes(query) ||
-    (row.displayName ?? "").toLowerCase().includes(query) ||
-    (row.description ?? "").toLowerCase().includes(query);
 }
 
 export function createRouteModelOptions(providers: GatewayProviderConfig[]): Array<{ label: string; value: string }> {
@@ -785,6 +741,7 @@ export function createProviderDraftFromProvider(provider: GatewayProviderConfig)
     catalogModelMetadata: undefined,
     credentialMode: providerDraftHasReadyCredentialPool({ credentials }) ? "pool" : "apiKey",
     credentials,
+    forwardThinkingParameters: provider.forwardThinkingParameters,
     extraBodyText: providerExtraJsonDraftText(provider.extraBody),
     extraHeadersText: providerExtraJsonDraftText(provider.extraHeaders),
     supportsDeferredTools: provider.supportsDeferredTools !== false,
@@ -2568,7 +2525,7 @@ export function providerMatchesQuery(provider: GatewayProviderConfig, query: str
 }
 
 export function viewUsesInternalScroll(view: ViewId): boolean {
-  return view === "observability" || view === "api-keys" || view === "profile" || view === "logs" || view === "providers" || view === "models" || view === "routing" || view === "virtual-models" || view === "extensions";
+  return view === "observability" || view === "api-keys" || view === "logs" || view === "providers" || view === "extensions";
 }
 
 export function uniqueProviderName(providers: GatewayProviderConfig[], baseName = "provider"): string {

@@ -247,6 +247,8 @@ export type ProviderModelMetadata = {
   defaultReasoningLevel?: string | null;
   defaultReasoningSummary?: string;
   effectiveContextWindowPercent?: number;
+  /** Model-level override for provider forwardThinkingParameters. */
+  forwardThinkingParameters?: boolean;
   maxContextWindow?: number;
   maxOutputTokens?: number;
   openRouterDiscountRouting?: ProviderModelOpenRouterDiscountRoutingConfig;
@@ -254,10 +256,34 @@ export type ProviderModelMetadata = {
   reasoningEffortMap?: Record<string, string>;
   reasoningRequired?: boolean;
   serviceTiers?: unknown[];
+  /** Model-level override for provider supportsDeferredTools. */
+  supportsDeferredTools?: boolean;
   supportsFastMode?: boolean;
   supportedReasoningLevels?: ProviderReasoningLevel[];
   supportsReasoningSummaries?: boolean;
 };
+
+export function effectiveProviderModelSupportsDeferredTools(
+  provider: Pick<GatewayProviderConfig, "modelMetadata" | "supportsDeferredTools"> | undefined,
+  model: string | undefined
+): boolean {
+  const modelValue = model ? provider?.modelMetadata?.[model]?.supportsDeferredTools : undefined;
+  if (typeof modelValue === "boolean") {
+    return modelValue;
+  }
+  return provider?.supportsDeferredTools !== false;
+}
+
+export function effectiveProviderModelForwardThinkingParameters(
+  provider: Pick<GatewayProviderConfig, "forwardThinkingParameters" | "modelMetadata"> | undefined,
+  model: string | undefined
+): boolean {
+  const modelValue = model ? provider?.modelMetadata?.[model]?.forwardThinkingParameters : undefined;
+  if (typeof modelValue === "boolean") {
+    return modelValue;
+  }
+  return provider?.forwardThinkingParameters === true;
+}
 
 export function effectiveContextWindowPercentFor(metadata: ProviderModelMetadata | undefined): number | undefined {
   if (metadata?.contextWindowPinned) {
@@ -762,6 +788,7 @@ export type RouterRule = {
 
 export type RouterFallbackMode = "off" | "retry" | "model-chain";
 
+export const ROUTER_MAX_RETRY_AFTER_MS = 60_000;
 export const ROUTER_FALLBACK_MAX_RETRY_COUNT = 9999;
 
 export type RouterFallbackConfig = {
@@ -1218,7 +1245,23 @@ export type InstalledBrowserApp = GatewayPluginAppConfig & {
   pluginId: string;
 };
 
+export type GatewayPluginRelease = {
+  module: string;
+  integrity: string;
+  version?: string;
+  runtime?: "application-v1";
+  permissions?: GatewayPluginPermission[];
+  surfaces?: GatewayPluginSurfacesConfig;
+  apps?: GatewayPluginAppConfig[];
+};
+
 export type GatewayPluginConfig = {
+  version?: string;
+  previousRelease?: GatewayPluginRelease;
+  applicationGrant?: { keyId: string; models: string[] };
+  runtime?: "application-v1";
+  /** SHA-256 pinned at installation for registry modules. */
+  integrity?: string;
   apps?: GatewayPluginAppConfig[];
   config?: unknown;
   coreGateway?: {
@@ -1244,6 +1287,7 @@ export type PluginDependency = {
 };
 
 export type PluginDirectorySelection = {
+  runtime?: "application-v1";
   apps?: GatewayPluginAppConfig[];
   dependencies: PluginDependency[];
   directory: string;
@@ -1255,6 +1299,8 @@ export type PluginDirectorySelection = {
 };
 
 export type PluginMarketplaceEntry = {
+  version?: string;
+  runtime?: "application-v1";
   apps?: GatewayPluginAppConfig[];
   capabilities: string[];
   dependencies: PluginDependency[];
@@ -1310,7 +1356,7 @@ export type TrayComponentVariants = {
 };
 
 export const DEFAULT_TRAY_COMPONENT_VARIANTS: TrayComponentVariants = {
-  account: "bar",
+  account: "ring",
   modelShare: "bars",
   rings: "rings",
   stats: "cards",
@@ -1412,23 +1458,21 @@ export const LEGACY_DEFAULT_OVERVIEW_WIDGETS: OverviewWidgetConfig[] = [
   { enabled: true, id: "provider-analysis", size: "2:2", type: "provider-analysis", variant: "table" }
 ];
 
+// The analysis board is always present. Only account cards are configurable.
 export const DEFAULT_OVERVIEW_WIDGETS: OverviewWidgetConfig[] = [
-  { enabled: true, id: "system-status", size: "4:1", type: "system-status", variant: "timeline" },
-  { enabled: true, id: "metric-requests", metric: "requests", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-total-tokens", metric: "total-tokens", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-estimated-cost", metric: "estimated-cost", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "metric-success-rate", metric: "success-rate", size: "1:1", type: "metric", variant: "card" },
-  { enabled: true, id: "usage-trend", size: "4:2", type: "usage-trend", variant: "composed" },
-  { enabled: true, id: "account-balance", size: "4:2", type: "account-balance", variant: "cards" },
-  { enabled: true, id: "model-distribution", size: "2:2", type: "model-distribution", variant: "bars" },
-  { enabled: true, id: "provider-analysis", size: "2:2", type: "provider-analysis", variant: "table" }
+  { enabled: true, id: "account-balance", size: "4:2", type: "account-balance", variant: "cards" }
 ];
 
 export const TRAY_WINDOW_MODULE_IDS = [
   "source-tabs",
   "header",
+  "live-rate",
   "account",
+  "health-pulse",
   "token-flow",
+  "request-heatmap",
+  "model-performance",
+  "route-flow",
   "activity",
   "stats",
   "token-mix",
@@ -1451,12 +1495,34 @@ export type TrayWidgetConfig = {
 };
 
 export const DEFAULT_TRAY_WINDOW_MODULES: TrayWindowModuleId[] = [...TRAY_WINDOW_MODULE_IDS];
-export const DEFAULT_TRAY_WIDGETS: TrayWidgetConfig[] = [
-  { id: "header", type: "header" },
-  { id: "account", type: "account", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.account },
-  { id: "stats", type: "stats", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.stats },
-  { id: "token-flow", type: "token-flow", variant: DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow }
-];
+export function defaultTrayWidgetVariant(
+  type: TrayWidgetType,
+  variants: TrayComponentVariants = DEFAULT_TRAY_COMPONENT_VARIANTS
+): TrayWidgetVariant | undefined {
+  switch (type) {
+    case "account": return variants.account;
+    case "model-share": return variants.modelShare;
+    case "rings": return variants.rings;
+    case "stats": return variants.stats;
+    case "token-flow": return variants.tokenFlow;
+    case "token-mix": return variants.tokenMix;
+    default: return undefined;
+  }
+}
+
+export function trayWidgetsFromModules(
+  modules: readonly TrayWindowModuleId[],
+  variants: TrayComponentVariants = DEFAULT_TRAY_COMPONENT_VARIANTS
+): TrayWidgetConfig[] {
+  const widgets = modules.filter((type): type is TrayWidgetType => type !== "footer").map(type => {
+    const variant = defaultTrayWidgetVariant(type, variants);
+    return { id: type, type, ...(variant ? { variant } : {}) };
+  });
+  const pinned: readonly TrayWidgetType[] = TRAY_TOP_WIDGET_TYPES;
+  return [...widgets.filter(widget => pinned.includes(widget.type)), ...widgets.filter(widget => !pinned.includes(widget.type))];
+}
+
+export const DEFAULT_TRAY_WIDGETS = trayWidgetsFromModules(TRAY_WINDOW_MODULE_IDS);
 
 export const PROFILE_AGENT_LABELS = {
   "claude-code": "Claude Code",
@@ -1521,6 +1587,8 @@ export type CodexProfileConfig = {
   remoteFrontendMode?: CodexRemoteFrontendMode;
   showAllSessions: boolean;
 };
+
+export type ProfileFilePreviewRequest = Pick<ProfileConfig, "agent" | "settingsFile" | "configFile">;
 
 export type ProfileConfig = {
   agent: ProfileClientKind;
@@ -2273,7 +2341,22 @@ export type UsageComparisonRow = UsageTotals & {
   provider?: string;
 };
 
+/** Non-empty time buckets, grouped without credentials or individual request IDs. */
+export type UsageRoutePoint = {
+  bucket: string;
+  client: string;
+  provider: string;
+  model: string;
+  requestCount: number;
+  successCount: number;
+  errorCount: number;
+  totalTokens: number;
+  costUsd: number;
+  durationMs: number;
+};
+
 export type UsageStatsSnapshot = {
+  routeSeries?: UsageRoutePoint[];
   clientModels: UsageComparisonRow[];
   generatedAt: string;
   models: UsageComparisonRow[];

@@ -1,10 +1,12 @@
 import { installRestai } from "./restai.mjs";
-import "../scripts/generate-models-json.mjs";
-import "./../scripts/generate-claude-code-config-options.mjs";
 import { buildBrowserRenderer, buildMain, buildRenderer, buildRequestLogBodyWorker, buildStyles, buildTrayRenderer, buildWebClientBridge, cleanDist, copyAppAssets, copyBrowserRendererHtml, copyBundledClaudeRuntimePlugins, copyModelCatalog, copyRendererHtml, copyTrayRendererHtml, syncUiRendererToRuntimeDists } from "./esbuild.config.mjs";
 
 const mode = process.argv.includes("--dev") ? "development" : "production";
 
+if (!process.argv.includes("--use-local-catalogs")) {
+  await import("../scripts/generate-models-json.mjs");
+  await import("../scripts/generate-claude-code-config-options.mjs");
+}
 cleanDist();
 installRestai();
 copyAppAssets();

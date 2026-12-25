@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { disposeCliWebRuntime, startCliWebServer, type CliWebRuntime } from "./cli-web-runtime";
 
 // The web UI defaults to the system language, and this suite asserts strings
-// that are localized ("Providers" nav, the "Edit <name>" provider button
+// that are localized ("Configuration" nav, the "Edit <name>" provider button
 // aria-label). Pin the context to English so the spec is independent of the
 // host's locale instead of hard-coding dual-language selectors.
 test.use({ locale: "en-US" });
@@ -38,6 +38,715 @@ test.afterAll(async () => {
   runtime = undefined;
 });
 
+test("agent shortcuts start and stop each surface independently without changing route focus", async ({ page }) => {
+  await seedProviderConfig(page);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.profile.profiles = [{
+      agent: "codex", id: "quick", name: "Test Codex", scope: "ccr", enabled: true,
+      model: "config-only/config-only-model", surface: "auto"
+    }];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  const running = new Set<string>();
+  const calls: string[] = [];
+  await page.route("**/api/ccr/rpc", async route => {
+    const { method, args } = route.request().postDataJSON();
+    if (method === "getProfileRuntimeStatus") {
+      const profiles = [...running].map(surface => ({ profileId: "quick", state: "running", surface }));
+      return route.fulfill({ json: { ok: true, value: { profiles } } });
+    }
+    if (method !== "openProfile" && method !== "stopProfile") return route.continue();
+    const { profileId, surface } = args[0];
+    calls.push([method, profileId, surface].join("/"));
+    if (method === "openProfile") running.add(surface);
+    else running.delete(surface);
+    return route.fulfill({ json: { ok: true, value: { profileId, surface, stopped: true, message: "Done" } } });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const card = graph.locator('[data-agent-id="quick"]');
+  const button = (name: string) => card.getByRole("button", { name, exact: true });
+  const shortcuts = card.locator(".route-agent-actions");
+  await expect(shortcuts).toHaveCSS("opacity", "0");
+  const body = card.locator(":scope > button");
+  const initialBounds = await body.boundingBox();
+  await card.hover();
+  await expect(shortcuts).toHaveCSS("opacity", "1");
+  await expect(shortcuts.locator("button")).toHaveCount(3);
+  const checkToolbar = async () => {
+    expect(await body.boundingBox()).toEqual(initialBounds);
+    const bounds = (await card.boundingBox())!;
+    const bar = (await shortcuts.boundingBox())!;
+    expect(bar.x + bar.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    expect(bar.x + bar.width).toBeGreaterThan(bounds.x + bounds.width - 12);
+    expect(bar.y).toBeGreaterThan(bounds.y + bounds.height * 0.75);
+    expect(bar.y + bar.height).toBeGreaterThan(bounds.y + bounds.height);
+    const rows = await shortcuts.locator("button").evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    expect(new Set(rows).size).toBe(1);
+  };
+  await checkToolbar();
+  await button("Launch CLI").click();
+  await button("Launch App").click();
+  await expect(button("Stop CLI")).toBeEnabled();
+  await checkToolbar();
+  await button("Stop App").click();
+  await expect(button("Launch App")).toBeEnabled();
+  await button("Stop CLI").click();
+  await expect(button("Launch CLI")).toBeEnabled();
+  expect(calls).toEqual(["openProfile/quick/cli", "openProfile/quick/app", "stopProfile/quick/app", "stopProfile/quick/cli"]);
+  await expect(graph).toHaveAttribute("data-route-focus", "global");
+  await card.click();
+  await expect(graph).toHaveAttribute("data-route-focus", "quick");
+  await button("Agent details").click();
+  await expect(page.locator("[data-inspector-open]")).toBeVisible();
+  await expect(graph).toHaveAttribute("data-route-focus", "quick");
+});
+
+test("focuses agent routes and loads the full model library only to change an individual binding", async ({ page }) => {
+  await seedProviderConfig(page, false);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.Providers[0].models.push("vendor/second");
+    for (let i = 1; i <= 15; i++) {
+      config.Providers.push({ api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key-" + i, type: "openai_chat_completions",
+        id: "remote-" + i, name: "remote-" + i,
+        models: Array.from({ length: 20 }, (_, j) => "shared-" + j) });
+    }
+    config.profile.profiles = [{
+      agent: "claude-code", enabled: false, id: "route-test", name: "Test Claude", scope: "ccr",
+      model: "config-only/config-only-model", sonnetModel: "config-only/config-only-model"
+    }, {
+      agent: "codex", enabled: false, id: "route-codex", name: "Test Codex", scope: "ccr",
+      model: "remote-1/shared-1", codexNativeImageGeneration: true
+    }];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const models = graph.locator('[data-sankey-node="model"]');
+  await expect(graph).toHaveAttribute("data-route-focus", "global");
+  await expect(models).toHaveCount(2);
+  await expect(graph.locator("[data-drop-provider]")).toHaveCount(2);
+  await graph.getByRole("button", { name: /More providers/ }).click();
+  await expect(graph.locator("[data-drop-provider]")).toHaveCount(16);
+  await graph.getByRole("button", { name: /Collapse providers/ }).click();
+  await expect(graph.locator("[data-drop-provider]")).toHaveCount(2);
+  await expect(graph).not.toContainText("shared-18");
+  await expect(graph).not.toContainText("vendor/second");
+  await expect(page.locator("[data-library-model]")).toHaveCount(0);
+  await expect(graph.locator("[data-route-id]")).toHaveCount(3);
+  const primary = graph.locator('[data-route-id="agent:route-test:model"]');
+  const grid = graph.locator(".route-map-grid");
+  const beforeSelection = await grid.boundingBox();
+  await primary.click();
+  await expect(graph.locator("footer")).toHaveCount(0);
+  const actions = graph.locator("[data-node-actions]");
+  await expect(actions).toBeVisible();
+  expect(await grid.boundingBox()).toEqual(beforeSelection);
+  const nodeBox = (await primary.boundingBox())!;
+  const panelBox = (await actions.boundingBox())!;
+  const gap = Math.max(panelBox.x - nodeBox.x - nodeBox.width, nodeBox.x - panelBox.x - panelBox.width,
+    panelBox.y - nodeBox.y - nodeBox.height, nodeBox.y - panelBox.y - panelBox.height);
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThanOrEqual(10);
+  await graph.locator('[data-agent-id="route-codex"]').hover();
+  await expect(graph.locator("[data-node-actions]")).toContainText("Test Claude › Primary model › config-only › config-only-model");
+  await expect(graph.getByRole("button", { name: "Disconnect", exact: true })).toBeDisabled();
+  await expect(graph).toHaveAttribute("data-route-focus", "global");
+  await expect(graph.locator('[data-agent-id="route-test"]')).toHaveAttribute("data-active", "true");
+  await expect(graph.locator('[data-agent-id="route-codex"]')).toHaveAttribute("data-muted", "true");
+  await expect(graph.locator('[data-provider-name="config-only"]')).toHaveAttribute("data-active", "true");
+  await expect(graph.locator('[data-provider-name="remote-1"]')).toHaveAttribute("data-muted", "true");
+  await graph.locator(".route-map-grid").click({ position: { x: 4, y: 60 } });
+  await expect(primary).toHaveAttribute("aria-pressed", "false");
+  await primary.hover();
+  await graph.getByRole("button", { name: "Change model · Test Claude · Primary model", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Model library" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await graph.locator('[data-agent-id="route-test"]').click();
+  await expect(models).toHaveCount(1);
+  await expect(graph.locator('[data-drop-provider="remote-1"]')).toHaveCount(0);
+  const providerSearch = graph.getByRole("textbox", { name: "Search providers" });
+  await providerSearch.fill("remote-1");
+  await expect(graph.locator('[data-drop-provider="remote-1"]')).toHaveCount(1);
+  await providerSearch.clear();
+  await expect(graph).not.toContainText("shared-1");
+  await expect(graph.locator("[data-route-id]")).toHaveCount(2);
+  const opus = page.locator('[data-route-role="opusModel"]');
+  await expect(opus).toHaveCount(0);
+  await page.getByRole("button", { name: "More roles" }).click();
+  await opus.click();
+  await page.getByRole("button", { name: "Bind model", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Model library" });
+  await picker.getByPlaceholder("Search providers or models").fill("remote-15/shared-18");
+  await expect(picker.locator("[data-library-model]")).toHaveCount(1);
+  await picker.locator("[data-library-model]").click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(models).toHaveCount(1);
+  await graph.getByRole("button", { name: "Bind model", exact: true }).click();
+  await picker.getByPlaceholder("Search providers or models").fill("second");
+  await picker.locator('[data-library-model="config-only/vendor/second"]').click();
+  await picker.getByRole("button", { name: "Bind model", exact: true }).click();
+  await expect(models).toHaveCount(2);
+  await expect.poll(() => page.evaluate(async () => {
+    const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+    return [profile.model, profile.opusModel, profile.sonnetModel];
+  })).toEqual(["config-only/config-only-model", "config-only/vendor/second", "config-only/config-only-model"]);
+  await graph.getByRole("button", { name: "Change model", exact: true }).click();
+  await expect(picker.getByText("Recently selected")).toBeVisible();
+  await expect(picker.getByRole("button", { name: /Connect a new provider/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await graph.locator('[data-agent-id="route-codex"]').click();
+  await expect(models).toHaveCount(1);
+  const image = page.locator('[data-route-role="codexNativeImageModel"]');
+  await graph.locator("[data-drag-model]").dragTo(image);
+  await expect(image).not.toHaveAttribute("title", /shared-1/);
+  await graph.locator('[data-agent-id="route-codex"]').click();
+  await expect(models).toHaveCount(3);
+  const model = graph.locator('[data-drag-model="config-only/vendor/second"]');
+  const codex = graph.locator('[data-route-id="agent:route-codex:model"]');
+  await model.dragTo(codex);
+  await expect.poll(() => page.evaluate(async () =>
+    (await window.ccr!.getConfig()).profile.profiles[1].model)).toBe("config-only/vendor/second");
+  await primary.hover();
+  await graph.getByRole("button", { name: "Change model · Test Claude · Primary model", exact: true }).click();
+  await picker.getByPlaceholder("Search providers or models").fill("second");
+  await expect(page.locator("[data-library-model]")).toHaveCount(1);
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await graph.locator('[data-agent-id="route-test"]').click();
+  await expect(opus).toHaveAttribute("title", /vendor\/second/);
+});
+
+test("wires an agent and an individual route to an unused provider without changing sibling roles", async ({ page }) => {
+  await seedProviderConfig(page);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const provider = { api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions" as const };
+    config.Providers.push({ ...provider, name: "alternate", id: "alternate", models: ["one", "vendor/two"] },
+      { ...provider, name: "disabled", id: "disabled", enabled: false, models: ["none"] });
+    config.profile.profiles = [{
+      agent: "claude-code", enabled: false, id: "wire", name: "Wire agent", scope: "ccr",
+      model: "config-only/config-only-model", opusModel: "config-only/config-only-model"
+    }];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const agent = graph.locator('[data-agent-id="wire"]');
+  const opus = graph.locator('[data-route-role="opusModel"]');
+  const provider = graph.locator('[data-drop-provider="alternate"]');
+  const picker = page.getByRole("dialog", { name: "Model library" });
+  const current = () => page.evaluate(async () => {
+    const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+    return [profile.model, profile.opusModel];
+  });
+  await graph.getByRole("button", { name: /More providers/ }).click();
+  await expect(graph.locator('[data-drop-provider="disabled"]')).toHaveCount(0);
+  await agent.dragTo(graph.locator('[data-wire-port="new-rule"]'));
+  await expect(page.getByRole("dialog", { name: "Add Routing Rule" })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await agent.hover();
+  await page.mouse.down();
+  await provider.hover();
+  await expect(graph.locator("[data-wire-preview]")).toHaveAttribute("d", /^M /);
+  await expect(provider).toHaveAttribute("data-wire-over", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(graph.locator("[data-wire-preview]")).not.toHaveAttribute("d", /^M /);
+  await expect(picker).toBeHidden();
+  await agent.dragTo(provider);
+  await expect(picker).toContainText("Wire agent › Primary model");
+  await expect(picker.locator("[data-library-model]")).toHaveCount(2);
+  await picker.locator('[data-library-model="alternate/one"]').click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  expect(await current()).toEqual(["config-only/config-only-model", "config-only/config-only-model"]);
+
+  const search = graph.getByRole("textbox", { name: "Search providers" });
+  await search.fill("alter");
+  await expect(graph.locator('[data-sankey-node="provider"]')).toHaveCount(1);
+  await opus.dragTo(provider);
+  await expect(picker).toContainText("Wire agent › Opus");
+  await picker.locator('[data-library-model="alternate/vendor/two"]').click();
+  await picker.getByRole("button", { name: "Change model", exact: true }).click();
+  await expect.poll(current).toEqual(["config-only/config-only-model", "alternate/vendor/two"]);
+  await search.clear();
+  await expect(opus).toContainText("vendor/two");
+  await expect(graph.locator('[data-model-provider="alternate"][data-drag-model]')).toHaveCount(1);
+  await provider.dragTo(agent);
+  await expect(picker).toContainText("Wire agent › Primary model");
+  await picker.locator('[data-library-model="alternate/one"]').click();
+  await picker.getByRole("button", { name: "Change model", exact: true }).click();
+  await expect.poll(current).toEqual(["alternate/one", "alternate/vendor/two"]);
+  await opus.click();
+  const actions = graph.locator("[data-node-actions]");
+  await actions.getByRole("button", { name: "Change provider" }).click();
+  const providers = page.getByRole("dialog", { name: "Change provider" });
+  await expect(providers.getByRole("button", { name: /disabled/ })).toHaveCount(0);
+  await providers.getByRole("button", { name: /config-only/ }).click();
+  await picker.locator('[data-library-model="config-only/config-only-model"]').click();
+  await picker.getByRole("button", { name: "Change model", exact: true }).click();
+  await expect.poll(current).toEqual(["alternate/one", "config-only/config-only-model"]);
+  await actions.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await actions.getByRole("button", { name: "Cancel" }).click();
+  expect(await current()).toEqual(["alternate/one", "config-only/config-only-model"]);
+  await actions.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await actions.getByRole("button", { name: "Confirm disconnect" }).click();
+  await expect.poll(async () => (await current()).map(value => value || "")).toEqual(["alternate/one", ""]);
+});
+
+test("keeps the model column compact and attaches tools to chosen routes with reversible wires", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.Providers[0].models.push(...Array.from({ length: 22 }, (_, n) => "family/choice-" + n));
+    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "tool-cc", name: "Claude Code", scope: "ccr",
+      model: "config-only/config-only-model", opusModel: "config-only/config-only-model" }];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  const open = async () => {
+    await page.reload();
+    await waitForBridge(page);
+    await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  };
+  await open();
+  await expect(page.getByRole("button", { name: /^(Fusion|Models)$/ })).toHaveCount(0);
+  const graph = page.locator("[data-route-focus]");
+  const vendor = graph.locator('[data-drop-provider="config-only"]');
+  const models = graph.locator('[data-sankey-node="model"]');
+  const base = graph.locator('[data-drag-model="config-only/config-only-model"]');
+  const vision = graph.locator('[data-tool-name="vision_understand"]');
+  const web = graph.locator('[data-tool-name="web_search"]');
+  const alias = graph.locator('[data-drag-model^="Fusion/"]');
+  const dialog = page.getByRole("dialog", { name: "Attach tools" });
+  const manage = page.getByRole("dialog", { name: "Manage model tools" });
+  const getState = () => page.evaluate(async () => {
+    const cfg = await window.ccr!.getConfig();
+    const agent = cfg.profile.profiles[0];
+    return [agent.model, agent.opusModel, cfg.virtualModelProfiles?.length ?? 0, cfg.virtualModelProfiles?.[0]?.baseModel?.fixedModel];
+  });
+  await expect(models).toHaveCount(1);
+  await expect(graph.locator("[data-provider-model-wire]")).toHaveCount(1);
+  await expect(vision).toHaveCount(0);
+  const ports = vendor.locator(".route-port");
+  await expect(ports).toHaveCount(2);
+  expect(await vendor.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".route-port")].map(port => {
+      const { x, y, width, height } = port.getBoundingClientRect();
+      return [Math.round((x + width / 2 - rect.x) / rect.width), Math.round(y + height / 2 - rect.y - rect.height / 2)];
+    });
+  })).toEqual([[0, 0], [1, 0]]);
+  await expect(base.locator("[data-model-owner]")).toHaveCount(1);
+  await expect(base.locator("[data-model-owner] img")).toHaveAttribute("alt", "Claude Code");
+  await base.focus();
+  const usage = page.getByRole("tooltip").filter({ has: page.locator("[data-model-usage]") });
+  await expect(usage).toContainText("Claude Code");
+  await expect(usage).toContainText("Primary model · Opus");
+  await base.blur();
+  await expect(usage).toBeHidden();
+  await expect(base).toContainText("2 routes");
+  await graph.getByRole("button", { name: /All tools/ }).click();
+  const xs = await Promise.all([graph.locator('[data-agent-id="tool-cc"]'), graph.locator('[data-route-role="model"]'), vendor, base, vision]
+    .map(node => node.evaluate(el => el.getBoundingClientRect().left)));
+  expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+  await vendor.click();
+  await expect(models).toHaveCount(1);
+  await graph.getByRole("button", { name: "Show models", exact: true }).click();
+  await expect(models).toHaveCount(7);
+  await expect(ports).toHaveCount(2);
+  await expect(graph.locator("[data-model-owner]")).toHaveCount(1);
+  await graph.getByRole("button", { name: "Next page" }).click();
+  await expect(graph.locator('[data-drag-model="config-only/family/choice-6"]')).toBeVisible();
+  await graph.getByRole("searchbox", { name: "Search models" }).fill("choice-21");
+  await expect(models).toHaveCount(2);
+  await graph.locator("[data-node-actions]").getByRole("button", { name: "Collapse models" }).click();
+  await expect(models).toHaveCount(1);
+  await base.hover();
+  const attach = graph.getByRole("button", { name: "Attach tools · config-only/config-only-model" });
+  await attach.click();
+  await expect(attach).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toContainText("Choose a tool to attach");
+  await vision.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(graph.locator("[data-model-tool-wire]")).toHaveCount(0);
+  await base.dragTo(vision);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("checkbox", { name: /Opus/ }).check();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(graph.locator('[data-model-tool-wire="vision_understand"]')).toHaveCount(1);
+  await expect(alias).toBeVisible();
+  await expect.poll(getState).toEqual(["config-only/config-only-model", "Fusion/fusion-1", 1, "config-only/config-only-model"]);
+  await open();
+  await expect(graph.locator('[data-model-provider="config-only"]')).toHaveCount(2);
+  await graph.getByRole("button", { name: /All tools/ }).click();
+  await web.dragTo(alias);
+  await expect(manage).toContainText("Claude Code · Opus");
+  await manage.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(graph.locator("[data-model-tool-wire]")).toHaveCount(2);
+  await expect.poll(() => page.evaluate(async () =>
+    (await window.ccr!.getConfig()).virtualModelProfiles?.[0]?.execution.matchWebSearch)).toBe(true);
+  await alias.click();
+  await expect(manage).toBeHidden();
+  await graph.getByRole("button", { name: "Manage model tools" }).click();
+  await manage.getByRole("button", { name: "Detach all tools" }).click();
+  await manage.getByRole("button", { name: "Confirm removal" }).click();
+  await expect.poll(getState).toEqual(["config-only/config-only-model", "config-only/config-only-model", 0, undefined]);
+  await expect(graph.locator("[data-model-tool-wire]")).toHaveCount(0);
+  await expect(models).toHaveCount(1);
+});
+
+test("provider icons show only their agent's routes and models on that provider", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.Providers[0].models.push("family/second", "third");
+    config.Providers[0].modelDisplayNames = { "family/second": "Fast model" };
+    config.Providers.push({ api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions",
+      name: "another", id: "another", models: ["outside"] });
+    config.profile.profiles = [
+      { agent: "claude-code", enabled: false, id: "cc", name: "Work Claude", scope: "ccr",
+        model: "config-only/config-only-model", opusModel: "config-only/family/second", sonnetModel: "another/outside" },
+      { agent: "codex", enabled: false, id: "cd", name: "My Codex", scope: "ccr", model: "config-only/third" }
+    ];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const vendor = graph.locator('[data-drop-provider="config-only"]');
+  const icons = vendor.locator("[data-provider-owner] img");
+  const usage = page.locator('[data-provider-usage="config-only"]');
+  await expect(icons).toHaveCount(2);
+  await expect(icons.first()).toHaveAttribute("alt", "Work Claude");
+  await expect(icons.last()).toHaveAttribute("alt", "My Codex");
+  await expect(graph.locator('[data-drop-provider="another"] [data-provider-owner]')).toHaveCount(1);
+  await vendor.focus();
+  await expect(usage.locator("[data-usage-route]")).toHaveCount(3);
+  await expect(usage).toContainText("3 models");
+  await icons.first().hover();
+  await expect(usage.locator("[data-usage-source]")).toHaveCount(1);
+  await expect(usage).not.toContainText("3 models");
+  await expect(usage).toContainText("Work Claude");
+  await expect(usage.locator('[data-usage-route="agent:cc:model"]')).toContainText("Primary model→config-only-model");
+  await expect(usage.locator('[data-usage-route="agent:cc:opusModel"]')).toContainText("Opus→Fast model · family/second");
+  await expect(usage).not.toContainText("Sonnet");
+  await expect(usage).not.toContainText("third");
+  await expect(graph.locator('.route-node:has([data-drop-model="config-only/third"])')).toHaveAttribute("data-muted", "true");
+  await icons.last().hover();
+  await expect(usage).toContainText("My Codex");
+  await expect(usage).not.toContainText("Work Claude");
+  await expect(usage.locator("[data-usage-route]")).toHaveText(["Primary model→third"]);
+  await expect(vendor).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(10, 10);
+  await expect(usage).toBeHidden();
+  await graph.locator('[data-agent-id="cd"]').click();
+  await expect(icons).toHaveCount(2);
+  await icons.first().hover();
+  await expect(usage.locator("[data-usage-route]")).toHaveCount(2);
+  await expect(usage).toContainText("Work Claude");
+  await expect(graph.locator("[data-node-actions]")).toHaveCount(0);
+});
+
+test("pinning a route scopes shared tool edits and removal without changing the other agent", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const model = "config-only/config-only-model";
+    config.profile.profiles = [
+      { agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "ccr", model, opusModel: model },
+      { agent: "codex", enabled: false, id: "cd", name: "Codex", scope: "ccr", model }
+    ];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const state = () => page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const [cc, cd] = config.profile.profiles;
+    return [cc.model, cc.opusModel, cd.model, config.virtualModelProfiles?.map(vm => !!vm.execution.matchWebSearch)];
+  });
+  const base = graph.locator('[data-drag-model="config-only/config-only-model"]');
+  const vision = graph.locator('[data-tool-name="vision_understand"]');
+  const icons = base.locator("[data-model-owner] img");
+  await expect(icons).toHaveCount(2);
+  await expect(icons.first()).toHaveAttribute("alt", "Claude Code");
+  await expect(icons.last()).toHaveAttribute("alt", "Codex");
+  const [first, second] = await icons.evaluateAll(items => items.map(item => item.getBoundingClientRect()));
+  expect(second.x).toBeGreaterThan(first.x);
+  expect(second.x).toBeLessThan(first.right);
+  await icons.first().hover();
+  const usage = page.locator('[data-model-usage="config-only/config-only-model"]');
+  await expect(usage.locator('[data-usage-source="agent:cc"]')).toContainText("Claude Code");
+  await expect(usage.locator('[data-usage-source="agent:cc"]')).toContainText("Primary model · Opus");
+  await expect(usage.locator('[data-usage-source="agent:cd"]')).toContainText("Codex");
+  await expect(usage.locator('[data-usage-source="agent:cd"]')).toContainText("Primary model");
+  await expect(usage.locator('[data-usage-source="agent:cd"]')).not.toContainText("Opus");
+  await expect(usage.locator("[data-highlighted]")).toHaveAttribute("data-usage-source", "agent:cc");
+  await expect(graph.locator('[data-agent-id="cd"]')).toHaveAttribute("data-muted", "true");
+  await icons.last().hover();
+  await expect(usage.locator("[data-highlighted]")).toHaveAttribute("data-usage-source", "agent:cd");
+  await expect(graph.locator('[data-agent-id="cc"]')).toHaveAttribute("data-muted", "true");
+  await expect(base).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(10, 10);
+  await expect(usage).toBeHidden();
+  await base.click();
+  await expect(graph.locator("[data-node-actions]")).toContainText("Claude Code › Primary model · Opus");
+  await expect(graph.locator("[data-node-actions]")).toContainText("Codex › Primary model");
+  await base.click();
+  await expect(vision).toHaveCount(0);
+  const bounds = (await base.boundingBox())!;
+  await page.mouse.move(10, 10);
+  await base.hover();
+  await expect(usage).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width, bounds.y + bounds.height / 2);
+  await expect(usage).toBeHidden();
+  await vision.hover();
+  await page.mouse.up();
+  const dialog = page.getByRole("dialog", { name: "Attach tools" });
+  await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "All references" }).click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  const shared = "Fusion/fusion-1";
+  await expect.poll(state).toEqual([shared, shared, shared, [false]]);
+  const opus = graph.locator('[data-route-role="opusModel"]');
+  await opus.click();
+  await graph.locator('[data-tool-name="web_search"]').dragTo(graph.locator('[data-drag-model="Fusion/fusion-1"]'));
+  const manage = page.getByRole("dialog", { name: "Manage model tools" });
+  await expect(manage.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(manage.getByRole("checkbox", { name: /Opus/ })).toBeChecked();
+  await manage.getByRole("button", { name: "Current agent" }).click();
+  await expect(manage.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  await manage.getByRole("button", { name: "This route" }).click();
+  await expect(manage).toContainText("A separate tool configuration will be created");
+  await manage.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(state).toEqual([shared, "Fusion/fusion-2", shared, [false, true]]);
+  await expect(graph.locator('[data-drag-model="Fusion/fusion-1"] [data-model-owner]')).toHaveCount(2);
+  await expect(graph.locator('[data-drag-model="Fusion/fusion-2"] [data-model-owner] img')).toHaveAttribute("alt", "Claude Code");
+  await graph.locator('[data-route-id="agent:cc:model"]').click();
+  await graph.locator("[data-node-actions]").getByRole("button", { name: "Manage model tools" }).click();
+  await manage.getByRole("button", { name: "Detach tools from selected routes" }).click();
+  await expect(manage.getByRole("alert")).toContainText("only the selected routes");
+  await manage.getByRole("button", { name: "Confirm removal" }).click();
+  await expect.poll(state).toEqual(["config-only/config-only-model", "Fusion/fusion-2", shared, [false, true]]);
+});
+
+test("keeps tools in reach below a long provider list and can prepare an unbound model by clicking", async ({ page }) => {
+  await seedProviderConfig(page);
+  await page.setViewportSize({ width: 1360, height: 800 });
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "ccr",
+      model: "config-only/config-only-model" }];
+    config.Providers.push(...Array.from({ length: 15 }, (_, i) => ({
+      api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions" as const,
+      id: "provider-" + i, name: "provider-" + i, models: ["example"]
+    })));
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  await graph.getByRole("button", { name: /More providers/ }).click();
+  const grid = graph.locator(".route-map-grid");
+  const allTools = graph.getByRole("button", { name: /All tools/ });
+  await expect(graph.getByRole("group", { name: "Canvas zoom" })).toHaveCount(0);
+  const agent = graph.locator('[data-agent-id="cc"]');
+  const initial = (await agent.boundingBox())!;
+  const headings = graph.locator(".route-map-heading");
+  const headingSizes = () => headings.evaluateAll(items => items.map(el => {
+    const title = el.querySelector(".route-heading-title")!;
+    const icon = title.querySelector("svg")!.getBoundingClientRect();
+    return [getComputedStyle(title).fontSize, icon.width, icon.height, el.getBoundingClientRect().height];
+  }));
+  const initialSizes = await headingSizes();
+  expect(initialSizes).toHaveLength(5);
+  const checkColumns = async () => {
+    expect(await headingSizes()).toEqual(initialSizes);
+    const nodes = [agent, graph.locator('[data-route-role="model"]'), graph.locator('[data-provider-name="config-only"]'),
+      graph.locator('[data-sankey-node="model"]'), allTools];
+    for (const [i, node] of nodes.entries()) {
+      const header = (await headings.nth(i).boundingBox())!;
+      const box = (await node.first().boundingBox())!;
+      expect(Math.abs(header.x - box.x), "column " + i).toBeLessThan(2);
+      expect(Math.abs(header.width - box.width), "column " + i).toBeLessThan(3);
+    }
+  };
+  const checkPinned = async () => {
+    await checkColumns();
+    const positions = await allTools.evaluate(el => {
+      const grid = el.closest(".route-map-grid")!;
+      return [0, 55, 130, 270, 330, 0].map(y => {
+        grid.scrollTop = y;
+        return el.getBoundingClientRect().top;
+      });
+    });
+    expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1);
+  };
+  await checkPinned();
+  await grid.dispatchEvent("wheel", { ctrlKey: true, deltaY: 50, clientX: 600, clientY: 350 });
+  expect((await agent.boundingBox())!.width).toBe(initial.width);
+  for (const width of [1024, 1600, 1360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await checkPinned();
+    const available = await grid.evaluate(el => el.clientWidth);
+    expect((await agent.boundingBox())!.width).toBeCloseTo(available * 0.16, 0);
+    expect(await grid.evaluate(el => el.scrollWidth)).toBe(available);
+  }
+  const lastProvider = graph.locator('[data-drop-provider="provider-14"]');
+  await lastProvider.click();
+  const actions = graph.locator("[data-node-actions]");
+  await expect(actions).toBeInViewport({ ratio: 1 });
+  await grid.evaluate(el => { el.scrollTop = 0; });
+  await expect(actions).toBeHidden();
+  await lastProvider.scrollIntoViewIfNeeded();
+  await expect(actions).toBeInViewport({ ratio: 1 });
+  await graph.getByRole("button", { name: "Show models", exact: true }).click();
+  await graph.getByRole("button", { name: /All tools/ }).click();
+  const model = graph.locator('[data-drag-model="provider-14/example"]');
+  const search = graph.locator('[data-tool-name="web_search"]');
+  await expect(model).toBeInViewport();
+  await expect(search).toBeInViewport();
+  await search.click();
+  await model.click();
+  const dialog = page.getByRole("dialog", { name: "Attach tools" });
+  await expect(dialog).toContainText("provider-14/example");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    return [config.profile.profiles[0].model, config.virtualModelProfiles?.[0]?.baseModel?.fixedModel];
+  })).toEqual(["config-only/config-only-model", "provider-14/example"]);
+  await graph.locator(".route-map-heading").getByRole("button", { name: "Collapse models" }).click();
+  const alias = graph.locator('[data-drag-model^="Fusion/"]');
+  await expect(alias).toHaveCount(0);
+  await graph.getByRole("button", { name: "Saved models with tools" }).click();
+  await alias.scrollIntoViewIfNeeded();
+  await expect(alias).toContainText("Web search");
+  await alias.dragTo(graph.locator('[data-route-role="model"]'));
+  await expect.poll(() => page.evaluate(async () =>
+    (await window.ccr!.getConfig()).profile.profiles[0].model)).toEqual("Fusion/fusion-1");
+  const wire = graph.locator('[data-model-tool-wire="web_search"]');
+  await expect(wire).toHaveCount(1);
+  for (const scrollTop of [0, 180, 320]) {
+    await grid.evaluate((el, top) => { el.scrollTop = top; }, scrollTop);
+    await expect.poll(async () => wire.evaluate(element => {
+      const path = element as SVGPathElement;
+      const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
+      const tool = document.querySelector('[data-tool-name="web_search"]')!.getBoundingClientRect();
+      return Math.hypot(end.x - tool.left, end.y - (tool.top + tool.bottom) / 2);
+    })).toBeLessThan(2);
+  }
+});
+
+test("drawing a wire to another agent's condition reviews and saves an independent rule", async ({ page }) => {
+  await prepareProviderRegressionPage(page, true);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const original = config.profile.profiles[0];
+    original.routing = {
+      enabled: true, enhancedRoute: true,
+      rules: [{ ...config.Router.rules[0], id: "source-only", name: "Source condition" }]
+    };
+    config.profile.profiles.push({ agent: "claude-code", id: "destination", name: "Destination",
+      enabled: false, scope: "ccr", model: original.model });
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  const route = graph.locator('[data-route-id="agent:rename-profile:rule:source-only:0"]');
+  const dest = graph.locator('[data-agent-id="destination"]');
+  const dialog = page.getByRole("dialog", { name: "Add Routing Rule" });
+  await route.dragTo(dest);
+  await expect(dialog).toContainText("Independent copy for · Destination");
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(graph.getByText("Source condition", { exact: true })).toHaveCount(1);
+  await dest.dragTo(route);
+  await dialog.locator('input[value="Source condition"]').fill("Independent condition");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const { profile } = await window.ccr!.getConfig();
+    const source = profile.profiles[0].routing?.rules[0];
+    const copy = profile.profiles[1].routing?.rules[0];
+    return [source?.name, copy?.name, source?.id !== copy?.id, copy?.rewrites?.[0].value, copy?.fallback?.models[0]];
+  })).toEqual(["Source condition", "Independent condition", true, "config-only/config-only-model", "config-only/config-only-model"]);
+});
+
+test("edits an agent condition without changing shared fallback or global rules", async ({ page }) => {
+  await prepareProviderRegressionPage(page, true);
+  await page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    config.Providers[0].models.push("alternate");
+    config.profile.profiles[0].routing = {
+      enabled: true, enhancedRoute: false,
+      rules: Array.from({ length: 7 }, (_, i) => ({
+        ...config.Router.rules[0], name: "Condition " + i, id: "local-" + i
+      }))
+    };
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+  });
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const graph = page.locator("[data-route-focus]");
+  await expect(graph.locator('[data-sankey-node="gateway"]')).toBeVisible();
+  await graph.locator('[data-route-group="agent:rename-profile"]').first().click();
+  await expect(graph).toHaveAttribute("data-route-focus", "rename-profile");
+  await expect(graph.getByRole("button", { name: /Conditional routing rules 1\/2/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(graph.locator('[data-sankey-node="gateway"]')).toHaveCount(0);
+  await graph.getByRole("button", { name: /Conditional routing rules 2\/2/ }).click();
+  await expect(graph.locator("[data-route-id]")).toHaveCount(1);
+  await graph.getByRole("button", { name: "Edit rule", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Routing Rule" });
+  await expect(editor).toBeVisible();
+  await editor.getByRole("button", { name: "Close dialog" }).click();
+  await graph.getByRole("button", { name: "Change model", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Model library" });
+  await picker.locator('[data-library-model="config-only/alternate"]').click();
+  await picker.getByRole("button", { name: "Change model", exact: true }).click();
+  const original = "config-only/config-only-model";
+  await expect.poll(() => page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const profile = config.profile.profiles[0];
+    const rules = profile.routing!.rules;
+    return [rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], rules[0].rewrites?.[0].value,
+      profile.model, profile.routing?.enhancedRoute, config.Router.rules[0].rewrites?.[0].value, config.Router.fallback.models[0]];
+  })).toEqual(["config-only/alternate", original, original, original, false, original, original]);
+  await graph.locator("[data-node-actions]").getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(graph.getByRole("alert")).toContainText("disable this rule");
+  await graph.getByRole("button", { name: "Confirm disconnect" }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const config = await window.ccr!.getConfig();
+    const rules = config.profile.profiles[0].routing!.rules;
+    return [rules.length, rules[6].enabled, rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], config.Router.rules[0].enabled];
+  })).toEqual([7, false, "config-only/alternate", original, true]);
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
+  await page.getByRole("button", { name: "Agent management", exact: true }).click();
+  await expect(page.locator('[data-view="profile"]')).toContainText("Rename profile");
+  await page.getByRole("button", { name: "Back to connections", exact: true }).click();
+  await expect(graph).toHaveAttribute("data-route-focus", "rename-profile");
+  await graph.getByRole("button", { name: "Add routing rule", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Add Routing Rule" })).toBeVisible();
+});
+
 test("keeps config-only provider fields when the provider is saved from the dialog", async ({ page }) => {
   const current = requireRuntime();
 
@@ -47,13 +756,14 @@ test("keeps config-only provider fields when the provider is saved from the dial
     const config = await window.ccr!.getConfig();
     config.Providers = [provider];
     await window.ccr!.saveConfig(config);
-    await window.ccr!.setOnboardingFinished?.();
   }, configOnlyProvider);
 
   await page.reload();
   await waitForBridge(page);
 
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
+  await page.getByRole("button", { name: "Provider management", exact: true }).click();
   const editButton = page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first();
   await editButton.click();
 
@@ -86,13 +796,14 @@ test("edits extraBody from the advanced settings section", async ({ page }) => {
     const config = await window.ccr!.getConfig();
     config.Providers = [provider];
     await window.ccr!.saveConfig(config);
-    await window.ccr!.setOnboardingFinished?.();
   }, configOnlyProvider);
 
   await page.reload();
   await waitForBridge(page);
 
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
+  await page.getByRole("button", { name: "Provider management", exact: true }).click();
   await page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first().click();
   await page.getByRole("button", { name: /^(Advanced settings|高级设置)$/ }).click();
 
@@ -120,13 +831,14 @@ test("refuses to save a malformed advanced JSON box", async ({ page }) => {
     const config = await window.ccr!.getConfig();
     config.Providers = [provider];
     await window.ccr!.saveConfig(config);
-    await window.ccr!.setOnboardingFinished?.();
   }, configOnlyProvider);
 
   await page.reload();
   await waitForBridge(page);
 
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
+  await page.getByRole("button", { name: "Provider management", exact: true }).click();
   await page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first().click();
   await page.getByRole("button", { name: /^(Advanced settings|高级设置)$/ }).click();
   await page.getByLabel(/Extra request body|附加请求体/).fill("{ not json");
@@ -263,8 +975,9 @@ test("discarding a failed provider creation never saves the abandoned draft", as
 
   // Observe past the autosave debounce, including a real navigation, so a
   // rejected form candidate cannot leak into an unrelated settings save.
-  await page.getByRole("button", { name: "Global Routing", exact: true }).click();
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  await page.getByRole("button", { name: "Global rules", exact: true }).click();
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.getByRole("button", { name: "Provider management", exact: true }).click();
   expect(saves.attempts).toBe(1);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
   const extraSave = await page.waitForRequest((request) => {
@@ -278,6 +991,33 @@ test("discarding a failed provider creation never saves the abandoned draft", as
   await page.reload();
   await waitForBridge(page);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
+});
+
+test("provider edits only warn for user changes after automatic model discovery", async ({ page }) => {
+  await prepareProviderRegressionPage(page, false, "auto");
+  // Matching an existing model moves it from modelsText to selectedModels.
+  await interceptProviderRpc(page, false, [...configOnlyProvider.models, "discovered-model"]);
+  await expect(page.getByRole("button", { name: /^(Pipeline|List) view$/ })).toHaveCount(0);
+  await expect(page.getByPlaceholder("Search agents, models, or providers")).toHaveCount(0);
+  await page.locator('[data-manage-provider="0"]').click();
+  await page.getByRole("button", { name: "Connection & defaults", exact: true }).click();
+  const edit = page.getByRole("button", { name: "Pool / Usage / Full editor" });
+  const dialog = page.getByRole("dialog", { name: "Edit Provider", exact: true });
+  const close = dialog.getByRole("button", { name: "Close dialog", exact: true });
+  const name = dialog.getByLabel("Name", { exact: true });
+  await edit.click();
+  await expect(dialog.getByText("discovered-model", { exact: true })).toBeVisible();
+  await close.click();
+  await expect(dialog).toBeHidden();
+
+  await edit.click();
+  await name.fill("Changed");
+  await expect(dialog.getByText("discovered-model", { exact: true })).toBeVisible();
+  await close.click();
+  await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await name.fill(configOnlyProvider.name);
+  await close.click();
+  await expect(dialog).toBeHidden();
 });
 
 test("renaming a provider in the dialog keeps saved routing and model references", async ({ page }) => {
@@ -328,16 +1068,20 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   // Keep the completed provider form open while changing an existing routing
   // setting through its real React controls. This puts a global draft edit
   // immediately before the explicit form save cancels its debounce timer.
-  await page.getByRole("button", { name: "Global Routing", exact: true, includeHidden: true })
+  await page.getByRole("button", { name: "Global rules", exact: true, includeHidden: true })
     .evaluate((button: HTMLButtonElement) => button.click());
   const ruleRow = page.locator('[data-view="routing"] div.grid')
     .filter({ has: page.locator('[title="Router: rename-reference"]') });
   const ruleSwitch = ruleRow.getByRole("switch", { includeHidden: true });
   await expect(ruleSwitch).toBeChecked();
+  // Keep the 400ms autosave debounce pending during the explicit save.
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
   await ruleSwitch.evaluate((input: HTMLInputElement) => input.click());
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
-
+  await dialog.getByRole("button", { name: "Done", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   await expect(dialog.getByRole("alert")).toContainText("Simulated provider save failure");
+  await page.clock.resume();
   await expect.poll(async () => page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     return {
@@ -354,14 +1098,52 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
 });
 
-async function prepareProviderRegressionPage(page: Page, withReferences = false): Promise<void> {
+test("a custom MCP connection is saved with its tool binding and discarded on cancel", async ({ page }) => {
+  await prepareProviderRegressionPage(page, true);
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.route("**/api/ccr/rpc", async route => {
+    if (route.request().postDataJSON().method === "listMcpServerTools") {
+      return route.fulfill({ json: { ok: true, value: [{ name: "lookup" }] } });
+    }
+    return route.continue();
+  });
+  const graph = page.locator("[data-route-focus]");
+  await graph.locator('[data-route-id="agent:rename-profile:model"]').click();
+  const attach = page.getByRole("dialog", { name: "Attach tools" });
+  const open = async () => {
+    await graph.getByRole("button", { name: "Custom MCP", exact: true }).dragTo(graph.locator("[data-drag-model]"));
+    await attach.locator('button[aria-controls="fusion-tool-select-options"]').click();
+    await page.getByRole("button", { name: "Add custom MCP" }).click();
+    const add = page.getByRole("dialog", { name: "Add custom MCP" });
+    await add.getByLabel("MCP server").fill("fixture-server");
+    await add.getByLabel("Command").fill("fixture-server");
+    await add.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(attach).toContainText("fixture-server / lookup");
+  };
+  const state = () => page.evaluate(async () => {
+    const cfg = await window.ccr!.getConfig();
+    return [cfg.agent.mcpServers.some(server => server.name === "fixture-server"), cfg.profile.profiles[0].model];
+  });
+  await open();
+  await attach.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(attach).toBeHidden();
+  expect(await state()).toEqual([false, "config-only/config-only-model"]);
+  await open();
+  await attach.getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(state).toEqual([true, "Fusion/fusion-1"]);
+});
+
+async function seedProviderConfig(page: Page, withReferences = false, protocolDetectionMode: "manual" | "auto" = "manual"): Promise<void> {
   const current = requireRuntime();
   await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
   await waitForBridge(page);
-  await page.evaluate(async ({ provider, withReferences }) => {
+  await page.evaluate(async ({ provider, withReferences, protocolDetectionMode }) => {
     const config = await window.ccr!.getConfig();
     const selector = `${provider.name}/${provider.models[0]}`;
-    config.Providers = [{ ...provider, id: "config-only-id", protocolDetectionMode: "manual" }];
+    config.Providers = [{ ...provider, id: "config-only-id", protocolDetectionMode }];
+    config.virtualModelProfiles = [];
     config.preferredProvider = provider.name;
     config.gateway.enabled = false;
     config.profile.enabled = false;
@@ -379,14 +1161,19 @@ async function prepareProviderRegressionPage(page: Page, withReferences = false)
     config.toolHub.enabled = false;
     config.toolHub.llm.model = withReferences ? selector : "";
     await window.ccr!.saveConfig(config, { applyProfile: false });
-    await window.ccr!.setOnboardingFinished?.();
-  }, { provider: configOnlyProvider, withReferences });
-  await page.reload();
-  await waitForBridge(page);
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  }, { provider: configOnlyProvider, withReferences, protocolDetectionMode });
 }
 
-async function interceptProviderRpc(page: Page, failFirstSave: boolean): Promise<{ attempts: number; providerNames: string[][] }> {
+async function prepareProviderRegressionPage(page: Page, withReferences = false, protocolDetectionMode: "manual" | "auto" = "manual"): Promise<void> {
+  await seedProviderConfig(page, withReferences, protocolDetectionMode);
+  await page.reload();
+  await waitForBridge(page);
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
+  await page.getByRole("button", { name: "Provider management", exact: true }).click();
+}
+
+async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: string[] = []): Promise<{ attempts: number; providerNames: string[][] }> {
   const saves = { attempts: 0, providerNames: [] as string[][] };
   await page.route("**/api/ccr/rpc", async (route) => {
     const request = route.request().postDataJSON() as {
@@ -405,7 +1192,7 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean): Promise
       const candidate = request.args?.[0]?.candidates?.[0] ?? { baseUrl: "http://127.0.0.1:9/v1" };
       expect(request.args?.[0]?.mode).toBe("models");
       await route.fulfill({ json: { ok: true, value: {
-        candidate, probe: { capabilities: [], models: [], normalizedBaseUrl: candidate.baseUrl, protocols: [] }
+        candidate, probe: { capabilities: [], models, normalizedBaseUrl: candidate.baseUrl, protocols: [] }
       } } });
       return;
     }

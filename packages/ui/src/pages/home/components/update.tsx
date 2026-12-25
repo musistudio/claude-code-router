@@ -95,7 +95,7 @@ export function UpdateDialog({
                 className="h-2 overflow-hidden rounded-full bg-muted"
                 role="progressbar"
               >
-                <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${progressPercent ?? 0}%` }} />
+                <div className="h-full rounded-full bg-primary transition-[width] duration-(--ui-duration-panel)" style={{ width: `${progressPercent ?? 0}%` }} />
               </div>
               <div className="text-[11px] text-muted-foreground">{formatDownloadProgress(status.progress)}</div>
             </div>

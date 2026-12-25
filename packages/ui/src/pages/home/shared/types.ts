@@ -1,11 +1,4 @@
 import {
-  closestCenter,
-  getFirstCollision,
-  pointerWithin,
-  rectIntersection,
-  type CollisionDetection
-} from "@dnd-kit/core";
-import {
   type LucideIcon
 } from "lucide-react";
 import type {
@@ -47,9 +40,8 @@ import {
 } from "./usage";
 import type { RouterConditionSource } from "./options";
 
-export type ViewId = "cloud" | "onboarding" | "overview" | "observability" | "api-keys" | "profile" | "logs" | "providers" | "models" | "routing" | "virtual-models" | "extensions";
+export type ViewId = "cloud" | "overview" | "observability" | "api-keys" | "logs" | "providers" | "extensions";
 export type NavigationId = ViewId;
-export type OnboardingStepId = "provider" | "profile" | "enter";
 export type AppLanguagePreference = "system" | "en" | "zh";
 export type ResolvedLanguage = "en" | "zh";
 export type ResolvedTheme = "light" | "dark";
@@ -67,24 +59,8 @@ export type TrayModuleOption = {
   value: TrayEditableModuleId;
 };
 
-export const overviewWidgetCollisionDetection: CollisionDetection = (args) => {
-  const pointerCollisions = pointerWithin(args);
-  const pointerCollision = getFirstCollision(pointerCollisions, "id");
-  if (pointerCollision) {
-    return pointerCollisions;
-  }
-
-  const rectCollisions = rectIntersection(args);
-  const rectCollision = getFirstCollision(rectCollisions, "id");
-  if (rectCollision) {
-    return rectCollisions;
-  }
-
-  return closestCenter(args);
-};
-
 export const fallbackAgentAnalysis = createEmptyAgentAnalysis("7d");
-export const fallbackUsageStats = createEmptyUsageStats("7d");
+export const fallbackUsageStats = createEmptyUsageStats("24h");
 export const fallbackRequestLogPage = createEmptyRequestLogPage();
 
 export type AddProviderDraft = {
@@ -100,6 +76,8 @@ export type AddProviderDraft = {
   catalogModelMetadata?: Record<string, ProviderModelMetadata>;
   credentialMode: "apiKey" | "pool";
   credentials: ProviderCredentialDraft[];
+  reviewImport?: boolean;
+  forwardThinkingParameters?: boolean;
   extraBodyText: string;
   extraHeadersText: string;
   supportsDeferredTools: boolean;
@@ -379,6 +357,9 @@ export type KeyValueDraftRow = {
 };
 
 export type ExtensionInstallDraft = {
+  version?: string;
+  runtime?: "application-v1";
+  integrity?: string;
   apps?: PluginMarketplaceEntry["apps"];
   dependencies: PluginDependency[];
   key: string;
@@ -419,16 +400,10 @@ export type ExtensionListItem = {
   target: string;
 };
 
-export type ModelCatalogItem = {
-  description?: string;
-  displayName?: string;
-  key: string;
-  model: string;
-  providerIndex?: number;
-  providerName?: string;
-};
-
 export type PluginInstallCandidate = {
+  version?: string;
+  runtime?: "application-v1";
+  integrity?: string;
   apps?: PluginMarketplaceEntry["apps"];
   dependencies: PluginDependency[];
   id: string;
@@ -439,6 +414,10 @@ export type PluginInstallCandidate = {
 };
 
 export type PluginSettingsDraft = {
+  application?: boolean;
+  pinned?: boolean;
+  keyId?: string;
+  allowedModels?: string[];
   appsText: string;
   coreGatewayText: string;
   enabled: boolean;

@@ -1,33 +1,24 @@
 import {
   Activity,
-  Box,
-  Boxes,
   Braces,
   Database,
   Gauge,
   KeyRound,
-  Layers3,
   Route,
-  UserRound,
   type LucideIcon
 } from "lucide-react";
 import {
-  BUILTIN_FUSION_TOOL_SERVER_NAME,
   BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_VISION_TOOL_NAME,
   BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME,
-  OVERVIEW_WIDGET_SIZE_VALUES,
   PROFILE_AGENT_LABELS
 } from "@ccr/core/contracts/app";
 import type {
   AgentKind,
-  AppConfig,
   GatewayMcpServerTransport,
   GatewayMcpStdioMessageMode,
   GatewayProviderProtocol,
-  OverviewMetricKind,
-  OverviewWidgetSize,
   ProviderAccountBrowserCredentialsMode,
   ProfileConfig,
   ProfileScope,
@@ -43,37 +34,36 @@ import type {
   VirtualModelFusionWebSearchProvider,
   VirtualModelToolVisibility
 } from "@ccr/core/contracts/app";
-import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.png";
-import bailianProviderIconUrl from "@/assets/provider-icons/bailian.ico";
+import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.svg";
+import bailianProviderIconUrl from "@/assets/provider-icons/bailian.svg";
 import claudeapiProviderIconUrl from "@/assets/provider-icons/claudeapi.png";
 import code0ProviderIconUrl from "@/assets/provider-icons/code0.png";
-import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.ico";
-import fennoProviderIconUrl from "@/assets/provider-icons/fenno.jpg";
+import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.svg";
+import fennoProviderIconUrl from "@/assets/provider-icons/fenno.svg";
 import geminiProviderIconUrl from "@/assets/provider-icons/gemini.svg";
 import infistarAiProviderIconUrl from "@/assets/provider-icons/infistar-ai.jpg";
-import minimaxProviderIconUrl from "@/assets/provider-icons/minimax.ico";
-import mistralProviderIconUrl from "@/assets/provider-icons/mistral.webp";
-import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
+import minimaxProviderIconUrl from "@/assets/provider-icons/minimax.svg";
+import mistralProviderIconUrl from "@/assets/provider-icons/mistral.svg";
+import moonshotProviderIconUrl from "@/assets/provider-icons/kimi.svg";
 import nvidiaProviderIconUrl from "@/assets/provider-icons/nvidia.svg";
-import openaiProviderIconUrl from "@/assets/provider-icons/openai.png";
-import openrouterProviderIconUrl from "@/assets/provider-icons/openrouter.ico";
-import qiniuAiProviderIconUrl from "@/assets/provider-icons/qiniu-ai.png";
+import openaiProviderIconUrl from "@/assets/provider-icons/openai.svg";
+import openrouterProviderIconUrl from "@/assets/provider-icons/openrouter.svg";
+import qiniuAiProviderIconUrl from "@/assets/provider-icons/qiniu-ai.svg";
 import runapiProviderIconUrl from "@/assets/provider-icons/runapi.jpg";
-import siliconflowProviderIconUrl from "@/assets/provider-icons/siliconflow.png";
-import teamorouterProviderIconUrl from "@/assets/provider-icons/teamorouter.png";
+import siliconflowProviderIconUrl from "@/assets/provider-icons/siliconflow.svg";
+import teamorouterProviderIconUrl from "@/assets/provider-icons/teamorouter.svg";
 import unity2ProviderIconUrl from "@/assets/provider-icons/unity2.jpg";
-import xiaomiMimoProviderIconUrl from "@/assets/provider-icons/xiaomi-mimo.png";
+import xiaomiMimoProviderIconUrl from "@/assets/provider-icons/xiaomi-mimo.svg";
+import yApiProviderIconUrl from "@/assets/provider-icons/y-api.svg";
 import zaiGlobalCodingProviderIconUrl from "@/assets/provider-icons/zai-global-coding.svg";
 import zaiGlobalGeneralProviderIconUrl from "@/assets/provider-icons/zai-global-general.svg";
-import zhipuCnCodingProviderIconUrl from "@/assets/provider-icons/zhipu-cn-coding.png";
-import zhipuCnGeneralProviderIconUrl from "@/assets/provider-icons/zhipu-cn-general.png";
-import openCodeProviderIconUrl from "@/assets/agent-logos/opencode.ico";
+import zhipuProviderIconUrl from "@/assets/provider-icons/zhipu.svg";
+import openCodeProviderIconUrl from "@/assets/agent-logos/opencode.svg";
 import trayCyanIconUrl from "@/assets/tray-cyan.png";
 import trayOrangeIconUrl from "@/assets/tray-orange.png";
 import trayVioletIconUrl from "@/assets/tray-violet.png";
 
 import type { NavigationId } from "./types";
-type OnboardingStepId = "provider" | "profile" | "enter";
 type ProviderAccountDraftMode = "standard" | "http-json" | "browser" | "raw";
 type ApiKeyLimitMetric = "images" | "requests" | "tokens";
 type ApiKeyExpirationPreset = "7d" | "30d" | "90d" | "custom" | "never";
@@ -88,23 +78,6 @@ export const usageRangeOptions: Array<{ label: string; value: UsageStatsRange }>
   { label: "24h", value: "24h" },
   { label: "7d", value: "7d" },
   { label: "30d", value: "30d" }
-];
-
-export const overviewWidgetSizeOptions: Array<{ label: string; value: OverviewWidgetSize }> = [
-  ...OVERVIEW_WIDGET_SIZE_VALUES.map((size) => ({ label: size, value: size }))
-];
-
-export const overviewMetricOptions: Array<{ label: string; value: OverviewMetricKind }> = [
-  { label: "Requests", value: "requests" },
-  { label: "Total tokens", value: "total-tokens" },
-  { label: "Input tokens", value: "input-tokens" },
-  { label: "Output tokens", value: "output-tokens" },
-  { label: "Cache tokens", value: "cache-tokens" },
-  { label: "Cache ratio", value: "cache-ratio" },
-  { label: "Estimated cost", value: "estimated-cost" },
-  { label: "Success rate", value: "success-rate" },
-  { label: "Errors", value: "errors" },
-  { label: "Average latency", value: "avg-latency" }
 ];
 
 export const agentAnalysisRangeOptions: Array<{ label: string; value: UsageStatsRange }> = [
@@ -285,22 +258,22 @@ export const virtualModelToolVisibilityOptions: Array<{ label: string; value: Vi
 export const fusionToolOptions: Array<{ description: string; label: string; value: string }> = [
   {
     description: "Generic image understanding tool for OCR, screenshot analysis, chart reading, UI comparison, error diagnosis, and other multi-image tasks.",
-    label: `${BUILTIN_FUSION_TOOL_SERVER_NAME} / ${BUILTIN_FUSION_VISION_TOOL_NAME}`,
+    label: "Image recognition",
     value: BUILTIN_FUSION_VISION_TOOL_NAME
   },
   {
     description: "Generic web search tool supporting hidden in-app browser search plus Brave, Bing, Google CSE, Serper, SerpAPI, Serply, Tavily, and Exa.",
-    label: `${BUILTIN_FUSION_TOOL_SERVER_NAME} / ${BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME}`,
+    label: "Web search",
     value: BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME
   },
   {
     description: "Generate and edit images with a media-capable provider model.",
-    label: `${BUILTIN_FUSION_TOOL_SERVER_NAME} / ${BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME}`,
+    label: "Image generation",
     value: BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME
   },
   {
     description: "Generate and manage asynchronous videos with a media-capable provider model.",
-    label: `${BUILTIN_FUSION_TOOL_SERVER_NAME} / ${BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME}`,
+    label: "Video generation",
     value: BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME
   }
 ];
@@ -378,10 +351,11 @@ export const providerPresetIconUrls: Record<string, string> = {
   "xiaomi-token-plan-ams": xiaomiMimoProviderIconUrl,
   "xiaomi-token-plan-cn": xiaomiMimoProviderIconUrl,
   "xiaomi-token-plan-sgp": xiaomiMimoProviderIconUrl,
+  "y-api": yApiProviderIconUrl,
   "zai-global-coding": zaiGlobalCodingProviderIconUrl,
   "zai-global-general": zaiGlobalGeneralProviderIconUrl,
-  "zhipu-cn-coding": zhipuCnCodingProviderIconUrl,
-  "zhipu-cn-general": zhipuCnGeneralProviderIconUrl
+  "zhipu-cn-coding": zhipuProviderIconUrl,
+  "zhipu-cn-general": zhipuProviderIconUrl
 };
 
 export const trayMascotIconUrls: Record<"cyan" | "orange" | "violet", string> = {
@@ -394,49 +368,11 @@ export const mcpServerStartupTimeoutMs = 600000;
 
 export const navigation: Array<{ icon: LucideIcon; id: NavigationId }> = [
   { icon: Gauge, id: "overview" },
-  { icon: Layers3, id: "providers" },
-  { icon: UserRound, id: "profile" },
-  { icon: Route, id: "routing" },
-  { icon: Boxes, id: "virtual-models" },
-  { icon: KeyRound, id: "api-keys" },
-  { icon: Box, id: "models" },
+  { icon: Route, id: "providers" },
   { icon: Activity, id: "observability" },
   { icon: Database, id: "logs" },
+  { icon: KeyRound, id: "api-keys" },
   { icon: Braces, id: "extensions" }
 ];
 
-export const onboardingStepOrder: OnboardingStepId[] = ["provider", "profile", "enter"];
-
-export type OnboardingReadinessOptions = {
-  profileConfirmed?: boolean;
-  requireProfileConfirmation?: boolean;
-};
-
-export function isOnboardingProviderReady(config: AppConfig): boolean {
-  return config.Providers.length > 0;
-}
-
-export function isOnboardingProfileReady(config: AppConfig, options: OnboardingReadinessOptions = {}): boolean {
-  const profileConfigured = config.profile.profiles.some((profile) => profile.enabled);
-  return profileConfigured && (!options.requireProfileConfirmation || Boolean(options.profileConfirmed));
-}
-
-export function getDefaultOnboardingStep(config: AppConfig, options: OnboardingReadinessOptions = {}): OnboardingStepId {
-  if (!isOnboardingProviderReady(config)) {
-    return "provider";
-  }
-  if (!isOnboardingProfileReady(config, options)) {
-    return "profile";
-  }
-  return "enter";
-}
-
-export function getNextOnboardingStep(activeStep: OnboardingStepId, config: AppConfig, options: OnboardingReadinessOptions = {}): OnboardingStepId | undefined {
-  const activeIndex = onboardingStepOrder.indexOf(activeStep);
-  for (const step of onboardingStepOrder.slice(activeIndex + 1)) {
-    if (step === "enter" || step === getDefaultOnboardingStep(config, options)) {
-      return step;
-    }
-  }
-  return undefined;
-}
+export const sidebarNavigation = navigation.filter(({ id }) => id !== "observability");

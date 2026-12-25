@@ -2,7 +2,7 @@ import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-to
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline, Readable } from "node:stream";
-import type { ApiKeyConfig, AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProfileConfig, RouterRule } from "@ccr/core/contracts/app";
+import { effectiveProviderModelSupportsDeferredTools, type ApiKeyConfig, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig, type RouterRule } from "@ccr/core/contracts/app";
 import {
   claudeCodeWifTokenPath,
   exchangeClaudeCodeWifToken,
@@ -417,8 +417,10 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       transformRequest: (input: { upstreamRequest: UpstreamRequest; targetProviderConfig?: { name?: string } }) => {
         const provider = modelRegistryForConfig(config).findProvider(input.targetProviderConfig?.name);
         const upstream = input.upstreamRequest;
-        if (provider?.supportsDeferredTools !== false || (upstream.bodyEncoding && upstream.bodyEncoding !== "json")) return { ok: true, value: upstream };
+        if (!provider || (upstream.bodyEncoding && upstream.bodyEncoding !== "json")) return { ok: true, value: upstream };
         const body = readJsonObjectBody(upstream.body);
+        const modelName = typeof body.model === "string" ? body.model : undefined;
+        if (effectiveProviderModelSupportsDeferredTools(provider, modelName)) return { ok: true, value: upstream };
         const clean = withoutDeferredToolFlags(body);
         const encoded = typeof upstream.body === "string" ? JSON.stringify(clean)
           : Buffer.isBuffer(upstream.body) || upstream.body instanceof Uint8Array ? Buffer.from(JSON.stringify(clean)) : clean;

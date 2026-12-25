@@ -1,26 +1,20 @@
-import { ProfileGrid, ProfileTile, ProfileLaunchActions, ProfileActionTooltip } from "./profile-cards";
-import { CodexRemotePreview, CodexRemoteSettings } from "./codex-remote";
-import { useDraftClose } from "./unsaved-changes";
 import {
-  AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, AnimatedPopover, AnimatePresence, AppConfig, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, Button,
-  Check, ChevronDown, CircleAlert, Copy,
+  AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, Button,
+  Check, Copy,
   createKeyValueDraftRow,
   createRoutingRuleDraft, createRoutingRuleDraftFromRule,
   cn, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader,
-  DialogTitle, Field, GatewayProviderConfig, hasInvalidCodexRemoteUrl, Info, Input, KeyValueRowsControl, LoaderCircle, motion,
-  normalizeProfileScope, normalizeProfileSurface, Pencil, Plus, PopoverContent,
-  profileAgentLabel, profileAgentOptions, ProfileConfig, type ProfileAgentOption, profileModelProviderOptions, profileOpenSurfaces, profileScopeLabel, profileScopeOptions, profileSummaryItems, profileSurfaceLabel, profileSurfaceOptions,
-  Play, Power, Search, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppText, useLayoutEffect, type KeyValueDraftRow, type ProfileOpenSurface, type ProfileRuntimeStatus, type ReactDragEvent, type ReactNode, type VirtualModelProfileConfig,
+  DialogTitle, Field, GatewayProviderConfig, Info, Input, LoaderCircle,
+  Pencil, Plus,
+  profileAgentLabel, ProfileConfig, profileModelProviderOptions, profileOpenSurfaces,
+  Play, Power, Search, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppText, type KeyValueDraftRow, type ProfileOpenSurface, type ReactNode,
   copyTextToClipboard, formatClaudeSettingsDraft, formatRouterRuleCondition, formatRouterRuleTarget, isClaudeSettingsDraftValid, isPlainRecord, isRoutingRuleDraftSubmittable, normalizeProviderModelSelector, routerRuleTypeLabel, routingRuleFromDraft, type RouterRule, uniqueStrings, useResolvedAppLanguage, validateProfileEnvRows,
-  useCallback, useEffect, useMemo, useRef, useState, X
+  useEffect, useMemo, useRef, useState, X
 } from "../shared/index";
 import claudeCodeConfigOptionsJson from "@/generated/claude-code-config-options.json";
-import { PopoverPortal } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ModelMultiSelector, ModelSelector } from "./model-selector";
+import { ModelSelector } from "./model-selector";
 import { AddRoutingRuleDialog } from "./routing";
-
-const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type ClaudeCodeConfigOption = {
   default?: string;
@@ -47,242 +41,8 @@ const claudeCodeConfigOptions = claudeCodeConfigOptionsJson as ClaudeCodeConfigC
 const CLAUDE_CONFIG_SETTINGS_TAB = "settings";
 const CLAUDE_CONFIG_ENV_TAB = "env";
 
-type ProfileActionBusy = {
-  profileId: string;
-  surface: ProfileOpenSurface;
-};
 
-export function ProfileView({
-  addProfile,
-  applyError,
-  agentOptions = profileAgentOptions,
-  copyProfileCliCommand,
-  config,
-  editProfile,
-  openProfileApp,
-  profileActionBusy,
-  profileRuntimeStatus,
-  recoverGlobalProfile,
-  removeProfile,
-  stopProfileApp,
-  updateProfileItem
-}: {
-  addProfile: (agent?: ProfileConfig["agent"]) => void;
-  agentOptions?: ProfileAgentOption[];
-  applyError: string;
-  copyProfileCliCommand: (index: number) => void;
-  config: AppConfig;
-  editProfile: (index: number) => void;
-  openProfileApp: (index: number) => void;
-  profileActionBusy?: ProfileActionBusy;
-  profileRuntimeStatus: ProfileRuntimeStatus;
-  recoverGlobalProfile?: (index: number) => void;
-  removeProfile: (index: number) => void;
-  stopProfileApp: (index: number) => void;
-  updateProfileItem: (index: number, patch: Partial<ProfileConfig>) => void;
-}) {
-  const t = useAppText();
-  const profiles = config.profile.profiles;
-  const visibleAgentValues = new Set(agentOptions.map((option) => option.value));
-  const visibleProfiles = profiles
-    .map((profile, index) => ({ index, profile }))
-    .filter(({ profile }) => visibleAgentValues.has(profile.agent));
-
-  return (
-    <ProfileGrid
-      title={t("Agent profiles")}
-      description={t("Create profiles that tell each agent which model and entry mode to use.")}
-      actions={
-        <Button onClick={() => addProfile()} size="sm" type="button">
-          <Plus className="h-3.5 w-3.5" />
-          {t("Add profile")}
-        </Button>
-      }
-      error={applyError ? t(applyError) : undefined}
-    >
-      {visibleProfiles.length === 0 ? (
-        <section className="col-span-full min-w-0">
-          <h3 className="mb-2 text-[12px] font-medium text-muted-foreground">{t("Connect agent")}</h3>
-          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))]">
-            {agentOptions.map(({ label, value }) => (
-              <Button
-                aria-label={t(label)}
-                className="h-12 min-w-0 justify-start gap-2"
-                key={value}
-                onClick={() => addProfile(value)}
-                variant="outline"
-              >
-                <AgentLogo agent={value} />
-                <span className="truncate">{t(label)}</span>
-              </Button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {visibleProfiles.map(({ profile, index }) => {
-        const scope = normalizeProfileScope(profile.scope);
-        const surface =
-          profile.agent === "zcode" || profile.agent === "claude-design"
-            ? "app"
-            : normalizeProfileSurface(profile.surface);
-        const openSurfaces = profileOpenSurfaces(profile);
-        const summaryItems = profileSummaryItems(profile, config, t);
-        const cliBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "cli";
-        const appBusy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === "app";
-        const runtimeEntry = profileRuntimeStatus.profiles.find(
-          (entry) => entry.profileId === profile.id && entry.surface === "app" && entry.state === "running"
-        );
-        const appRunning = Boolean(runtimeEntry);
-        const appActionLabel = appRunning ? "Stop" : "Start";
-        const appActionTooltip = `${t(appActionLabel)} ${t("App")}`;
-        const cliActionTooltip = `${t("Copy")} ${t("CLI command")}`;
-        const showProfileLaunchActions = profile.enabled;
-        const profileActionDisabled = Boolean(profileActionBusy);
-
-        return (
-          <ProfileTile
-            key={profile.id}
-            profile={profile}
-            control={
-              <Toggle
-                checked={profile.enabled}
-                onChange={(enabled) => updateProfileItem(index, { enabled })}
-                title={t(profile.enabled ? "Enabled" : "Disabled")}
-              />
-            }
-            extra={
-              scope === "global" && ["claude-code", "codex"].includes(profile.agent) && recoverGlobalProfile ? (
-                <Button
-                  className="mt-2 self-start"
-                  disabled={profileActionDisabled}
-                  onClick={() => recoverGlobalProfile(index)}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t("Restore original settings")}
-                </Button>
-              ) : null
-            }
-            actions={
-              <>
-                <ProfileLaunchActions
-                  name={profile.name || t("Profile")}
-                  cliActionTooltip={cliActionTooltip}
-                  appActionTooltip={appActionTooltip}
-                  onCopy={
-                    showProfileLaunchActions && openSurfaces.includes("cli")
-                      ? () => copyProfileCliCommand(index)
-                      : undefined
-                  }
-                  onApp={
-                    showProfileLaunchActions && openSurfaces.includes("app")
-                      ? () => (appRunning ? stopProfileApp(index) : openProfileApp(index))
-                      : undefined
-                  }
-                  profileActionDisabled={profileActionDisabled}
-                  appRunning={appRunning}
-                  cliBusy={cliBusy}
-                  appBusy={appBusy}
-                />
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <ProfileActionTooltip label={t("Edit")}>
-                    <Button
-                      aria-label={`${t("Edit")} ${profile.name || t("Profile")}`}
-                      onClick={() => editProfile(index)}
-                      size="iconSm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                  </ProfileActionTooltip>
-                  <ProfileActionTooltip label={t("Remove profile")}>
-                    <Button
-                      aria-label={t("Remove profile")}
-                      className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
-                      onClick={() => removeProfile(index)}
-                      size="iconSm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </ProfileActionTooltip>
-                </div>
-              </>
-            }
-          >
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Badge variant="secondary">{t(profileAgentLabel(profile.agent))}</Badge>
-              <Badge variant={scope === "ccr" ? "success" : scope === "global" ? "warning" : "outline"}>
-                {t(profileScopeLabel(scope))}
-              </Badge>
-              <Badge variant="outline">{t(profileSurfaceLabel(surface))}</Badge>
-              {runtimeEntry?.botGateway ? (
-                <Badge
-                  variant={
-                    runtimeEntry.botGateway.state === "connected"
-                      ? "success"
-                      : runtimeEntry.botGateway.lastError
-                        ? "warning"
-                        : "outline"
-                  }
-                >
-                  {t("Bot")} ·{" "}
-                  {t(
-                    runtimeEntry.botGateway.state === "connected"
-                      ? "Connected"
-                      : runtimeEntry.botGateway.state === "starting"
-                        ? "Starting"
-                        : runtimeEntry.botGateway.state
-                  )}
-                </Badge>
-              ) : null}
-            </div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-              {t("Configuration")}
-            </div>
-            {summaryItems.map((item) => (
-              <div
-                className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]"
-                key={item.label}
-              >
-                <div className="truncate text-muted-foreground">{item.label}</div>
-                <div className="min-w-0 truncate font-medium text-foreground" title={item.value}>
-                  {item.value}
-                </div>
-              </div>
-            ))}
-            {profile.agent === "codex" && profile.codexRemoteCliUrl && (
-              <CodexRemotePreview key={profile.codexRemoteCliUrl} url={profile.codexRemoteCliUrl} forward={profile.codexRemoteCliForward} />
-            )}
-            {runtimeEntry?.botGateway ? (
-              <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-baseline gap-2 text-[12px]">
-                <div className="truncate text-muted-foreground">{t("Bot activity")}</div>
-                <div
-                  className="min-w-0 truncate font-medium text-foreground"
-                  title={runtimeEntry.botGateway.lastError || runtimeEntry.botGateway.lastEventAt || ""}
-                >
-                  {runtimeEntry.botGateway.lastError
-                    ? runtimeEntry.botGateway.lastError
-                    : runtimeEntry.botGateway.lastEventAt
-                      ? `${t("Last event")}: ${new Date(runtimeEntry.botGateway.lastEventAt).toLocaleString()}`
-                      : t("Waiting for messages")}
-                  {runtimeEntry.botGateway.outboxCount > 0
-                    ? ` · ${runtimeEntry.botGateway.outboxCount} ${t("pending")}`
-                    : ""}
-                </div>
-              </div>
-            ) : null}
-          </ProfileTile>
-        );
-      })}
-    </ProfileGrid>
-  );
-}
-
-function ManagedCompactSetting({
+export function ManagedCompactSetting({
   agent,
   checked,
   onChange
@@ -516,687 +276,73 @@ function ProfileCliCommandBlock({
   );
 }
 
-function AgentSelectControl({
-  agentOptions,
-  onChange,
-  value
-}: {
-  agentOptions: ProfileAgentOption[];
-  onChange: (agent: ProfileConfig["agent"]) => void;
-  value: ProfileConfig["agent"];
-}) {
+
+export function GlobalProfileFiles({ draft }: { draft: AddProfileDraft }) {
   const t = useAppText();
-  const [open, setOpen] = useState(false);
-  const [popoverLayout, setPopoverLayout] = useState<{
-    left: number;
-    maxHeight: number;
-    offset: number;
-    placement: "above" | "below";
-    width: number;
-  }>();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useClientLayoutEffect(() => {
-    if (!open) {
-      setPopoverLayout(undefined);
-      return;
-    }
-
-    function updatePopoverLayout() {
-      const root = rootRef.current;
-      if (!root) {
-        return;
-      }
-      const anchor = root.getBoundingClientRect();
-      const margin = 12;
-      const gap = 6;
-      const viewportHeight = window.innerHeight;
-      const listHeight = agentOptions.length * 36 + 8;
-      const below = Math.max(0, viewportHeight - anchor.bottom - margin - gap);
-      const above = Math.max(0, anchor.top - margin - gap);
-      const placement = below < listHeight && above > below ? "above" : "below";
-      setPopoverLayout({
-        left: Math.max(margin, Math.min(anchor.left, window.innerWidth - anchor.width - margin)),
-        maxHeight: Math.min(listHeight, Math.max(120, placement === "above" ? above : below)),
-        offset: placement === "above" ? viewportHeight - anchor.top + gap : anchor.bottom + gap,
-        placement,
-        width: anchor.width
-      });
-    }
-
-    updatePopoverLayout();
-    window.addEventListener("resize", updatePopoverLayout);
-    window.addEventListener("scroll", updatePopoverLayout, true);
-    return () => {
-      window.removeEventListener("resize", updatePopoverLayout);
-      window.removeEventListener("scroll", updatePopoverLayout, true);
-    };
-  }, [open]);
-
+  const { agent, configFile, settingsFile } = draft;
+  const [files, setFiles] = useState<string[]>();
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div className="relative min-w-0" ref={rootRef}>
-      <button
-        aria-controls="profile-agent-select-options"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] font-medium shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25",
-          open && "border-ring/35 bg-muted/40"
-        )}
-        onClick={() => setOpen((current) => !current)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-        type="button"
-      >
-        <AgentLogo agent={value} className="h-5 w-5 rounded-[5px]" />
-        <span className="min-w-0 flex-1 truncate">{t(profileAgentLabel(value))}</span>
-        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-      </button>
-
-      <PopoverPortal open={open && Boolean(popoverLayout)}>
-        <AnimatePresence initial={false}>
-          {open && popoverLayout ? (
-            <AnimatedPopover
-              className="fixed z-[140]"
-              placement={popoverLayout.placement}
-              style={{
-                left: `${popoverLayout.left}px`,
-                maxHeight: `${popoverLayout.maxHeight}px`,
-                width: `${popoverLayout.width}px`,
-                ...(popoverLayout.placement === "above"
-                  ? { bottom: `${popoverLayout.offset}px` }
-                  : { top: `${popoverLayout.offset}px` })
-              }}
-            >
-              <PopoverContent
-                className="overflow-auto p-1"
-                id="profile-agent-select-options"
-                ref={panelRef}
-                role="listbox"
-                style={{ maxHeight: `${popoverLayout.maxHeight}px` }}
-              >
-                {agentOptions.map((option) => {
-                  const agent = option.value;
-                  const selected = value === agent;
-
-                  return (
-                    <button
-                      aria-selected={selected}
-                      className={cn(
-                        "flex h-9 w-full min-w-0 items-center gap-2 rounded-[5px] px-2 text-left text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
-                        selected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
-                      )}
-                      key={agent}
-                      onClick={() => {
-                        if (!selected) onChange(agent);
-                        setOpen(false);
-                      }}
-                      role="option"
-                      type="button"
-                    >
-                      <AgentLogo agent={agent} className="h-6 w-6 rounded-[5px]" />
-                      <span className="min-w-0 flex-1 truncate">{t(profileAgentLabel(agent))}</span>
-                      {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-                    </button>
-                  );
-                })}
-              </PopoverContent>
-            </AnimatedPopover>
-          ) : null}
-        </AnimatePresence>
-      </PopoverPortal>
-    </div>
-  );
+    let active = true;
+    setFiles(undefined);
+    window.ccr?.previewGlobalProfileFiles?.({ agent, configFile, settingsFile })
+      .then(paths => { if (active) setFiles(paths); })
+      .catch(() => { if (active) setFiles([]); });
+    return () => { active = false; };
+  }, [agent, configFile, settingsFile]);
+  return <div className="space-y-1 rounded-md border border-amber-500/40 p-3 text-xs sm:col-span-2">
+    <p>{t("Global profile changes the default client configuration.")}</p>
+    {files?.map(file => <div className="break-all font-mono" key={file}>{file}</div>)}
+    {files?.length === 0 && <p>{t("File preview unavailable")}</p>}
+  </div>;
 }
 
-export function AddProfileForm({
-  agentOptions = profileAgentOptions,
-  botConfigs,
-  draft,
-  error,
-  mode = "add",
-  onChange,
-  onCreateBot,
-  providers,
-  virtualModelProfiles = []
-}: {
-  agentOptions?: ProfileAgentOption[];
-  botConfigs: BotGatewaySavedConfig[];
-  draft: AddProfileDraft;
-  error: string;
-  mode?: "add" | "edit";
-  onChange: (patch: Partial<AddProfileDraft>) => void;
-  onCreateBot: () => void;
+
+export function ProfileRuleDialog({ index, rules, onClose, onSave, providers, template, destination }: {
+  index?: number;
+  template?: RouterRule;
+  destination?: string;
+  rules: RouterRule[];
+  onClose: () => void;
+  onSave: (rules: RouterRule[]) => void;
   providers: GatewayProviderConfig[];
-  virtualModelProfiles?: VirtualModelProfileConfig[];
 }) {
-  const t = useAppText();
-  const [advancedOpen, setAdvancedOpen] = useState(mode === "edit");
-  const [appPathDragActive, setAppPathDragActive] = useState(false);
-  const appPathLabel = profileAppPathLabel(draft.agent);
-  const showAppPathField = draft.surface !== "cli" && Boolean(appPathLabel);
-  const modelProviderOptions = useMemo(
-    () => profileModelProviderOptions(providers, virtualModelProfiles),
-    [providers, virtualModelProfiles]
-  );
-  const availableModelCount = modelProviderOptions.reduce((count, provider) => count + provider.models.length, 0);
-  const allAllowedModelValues = useMemo(
-    () => profileAllowedModelValues(modelProviderOptions),
-    [modelProviderOptions]
-  );
-  const [restrictAllowedModels, setRestrictAllowedModels] = useState(() => draft.availableModels.length > 0);
-  useEffect(() => {
-    if (draft.availableModels.length > 0) {
-      setRestrictAllowedModels(true);
-    }
-  }, [draft.availableModels.length]);
-  const hasExplicitAllowedModelSelection = restrictAllowedModels && draft.availableModels.length > 0;
-  const allowedModelSelectorValue = restrictAllowedModels ? draft.availableModels : allAllowedModelValues;
-  const modelPlaceholder = firstProfileModelPlaceholder(modelProviderOptions);
-  const validation = profileDraftValidation(draft, botConfigs, availableModelCount);
-  const isClaudeDesignProfile = draft.agent === "claude-design";
-  const showAdvancedSettings = !isClaudeDesignProfile;
-  const optionalFieldLabel = t("Optional");
-  const requiredFieldLabel = t("Required");
-  const advancedIssueCount = [
-    hasInvalidCodexRemoteUrl(draft),
-    validation.allowedModels,
-    validation.bot,
-    validation.claudeSettings,
-    validation.handoff,
-    validation.env
-  ].filter(Boolean).length;
-  const advancedSummary = advancedIssueCount > 0
-    ? t("Advanced settings need attention")
-    : draft.agent === "antigravity"
-      ? t(showAppPathField
-          ? "Allowed models, app path, routing, and environment variables"
-          : "Allowed models, routing, and environment variables")
-      : t("Models, paths, routing, bot, compact, Claude settings, and env");
-  const handleAppPathDrop = useCallback((event: ReactDragEvent<HTMLElement>) => {
-    if (!showAppPathField) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    setAppPathDragActive(false);
-    const appPath = appPathFromDropEvent(event);
-    if (appPath) {
-      onChange({ appPath });
-    }
-  }, [onChange, showAppPathField]);
-  const handleAppPathDragOver = useCallback((event: ReactDragEvent<HTMLElement>) => {
-    if (!showAppPathField) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-    setAppPathDragActive(true);
-  }, [showAppPathField]);
-  const handleAppPathDragLeave = useCallback(() => {
-    setAppPathDragActive(false);
-  }, []);
-
+  const existing = index === undefined ? undefined : rules[index];
+  const initial = existing ?? template;
+  const [draft, setDraft] = useState(() => initial ? createProfileRoutingRuleDraftFromRule(initial) : createRoutingRuleDraft());
+  const canSubmit = isRoutingRuleDraftSubmittable(draft);
   return (
-    <>
-      <div
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-        onDragLeave={showAppPathField ? handleAppPathDragLeave : undefined}
-        onDragOver={showAppPathField ? handleAppPathDragOver : undefined}
-        onDrop={showAppPathField ? handleAppPathDrop : undefined}
-      >
-        <Field label={t("Agent")} requirement="required" requirementLabel={requiredFieldLabel}>
-          <AgentSelectControl
-            agentOptions={agentOptions}
-            onChange={(agent) => onChange(agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi"
-              ? {
-                  agent,
-                  availableModels: [],
-                  botConfigId: "",
-                  botConfigured: true,
-                  botEnabled: false,
-                  model: "",
-                  scope: "ccr",
-                  surface: agent === "antigravity" ? "auto" : "cli"
-                }
-              : agent === "kilo"
-                ? {
-                    agent,
-                    botConfigId: "",
-                    botConfigured: true,
-                    botEnabled: false,
-                    surface: "cli"
-                  }
-              : agent === "claude-design"
-                ? {
-                    agent,
-                    availableModels: [],
-                    botConfigId: "",
-                    botConfigured: true,
-                    botEnabled: false,
-                    envRows: [],
-                    model: "",
-                    scope: "ccr",
-                    surface: "app"
-                  }
-              : agent === "workbuddy" || agent === "zcode"
-                  ? { agent, surface: "app" }
-                  : { agent })}
-            value={draft.agent}
-          />
-        </Field>
-        <Field label={t("Profile name")} requirement="required" requirementLabel={requiredFieldLabel}>
-          <Input value={draft.name} onChange={(event) => onChange({ name: event.target.value })} />
-          {validation.name ? <ProfileFieldHint>{t(validation.name)}</ProfileFieldHint> : null}
-        </Field>
-        <Field label={t("Effect scope")} requirement="required" requirementLabel={requiredFieldLabel}>
-          <SelectControl
-            onChange={(scope) => onChange({ scope: normalizeProfileScope(scope) })}
-            options={translateOptions(
-              draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi"
-                || draft.agent === "claude-design" || draft.agent === "antigravity"
-                ? profileScopeOptions.filter((option) => option.value === "ccr")
-                : profileScopeOptions,
-              t
-            )}
-            value={draft.scope}
-          />
-        </Field>
-        <Field label={t("Entry mode")} requirement="required" requirementLabel={requiredFieldLabel}>
-          <SelectControl
-            onChange={(surface) => {
-              const nextSurface = normalizeProfileSurface(surface);
-              onChange(nextSurface !== "cli"
-                ? { surface: nextSurface }
-                : {
-                    botConfigId: "",
-                    botConfigured: true,
-                    botEnabled: false,
-                    surface: nextSurface
-                  });
-            }}
-            options={translateOptions(
-              draft.agent === "workbuddy" || draft.agent === "zcode" || draft.agent === "claude-design"
-                ? profileSurfaceOptions.filter((option) => option.value === "app")
-                : draft.agent === "grok" || draft.agent === "kimi" || draft.agent === "pi" || draft.agent === "kilo"
-                    ? profileSurfaceOptions.filter((option) => option.value === "cli")
-                    : profileSurfaceOptions,
-              t
-            )}
-            value={draft.surface}
-          />
-        </Field>
-        {draft.agent === "claude-code" ? (
-          <>
-            <Field label={t("Default model")} requirement="required" requirementLabel={requiredFieldLabel}>
-              <ModelSelector
-                placeholder={modelPlaceholder || t("Select default model")}
-                providers={providers}
-                value={draft.model}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(model) => onChange({ model })}
-              />
-              {validation.defaultModel ? <ProfileFieldHint>{t(validation.defaultModel)}</ProfileFieldHint> : null}
-            </Field>
-            <Field label={t("Fable model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-              <ModelSelector
-                placeholder={t("Keep Claude Code default")}
-                providers={providers}
-                value={draft.fableModel}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(fableModel) => onChange({ fableModel })}
-              />
-            </Field>
-            <Field label={t("Opus model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-              <ModelSelector
-                placeholder={t("Keep Claude Code default")}
-                providers={providers}
-                value={draft.opusModel}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(opusModel) => onChange({ opusModel })}
-              />
-            </Field>
-            <Field label={t("Sonnet model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-              <ModelSelector
-                placeholder={t("Keep Claude Code default")}
-                providers={providers}
-                value={draft.sonnetModel}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(sonnetModel) => onChange({ sonnetModel })}
-              />
-            </Field>
-            <Field label={t("Haiku model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-              <ModelSelector
-                placeholder={t("Keep Claude Code default")}
-                providers={providers}
-                value={draft.haikuModel}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(haikuModel) => onChange({ haikuModel, smallFastModel: haikuModel })}
-              />
-            </Field>
-          </>
-        ) : draft.agent === "grok" ? (
-          <Field className="sm:col-span-2" label={t("Grok model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-            <ModelSelector
-              placeholder={modelPlaceholder}
-              providers={providers}
-              value={draft.model}
-              virtualModelProfiles={virtualModelProfiles}
-              onChange={(model) => onChange({ model })}
-            />
-          </Field>
-        ) : draft.agent === "pi" || draft.agent === "antigravity" ? (
-          <Field className="sm:col-span-2" label={t(draft.agent === "antigravity" ? "Default model" : "Pi model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-            <ModelSelector
-              placeholder={modelPlaceholder}
-              providers={providers}
-              value={draft.model}
-              virtualModelProfiles={virtualModelProfiles}
-              onChange={(model) => onChange({ model })}
-            />
-          </Field>
-        ) : draft.agent === "kimi" ? (
-          <>
-            <Field className="sm:col-span-2" label={t("Kimi model")} requirement="required" requirementLabel={requiredFieldLabel}>
-              <ModelSelector
-                placeholder={modelPlaceholder}
-                providers={providers}
-                value={draft.model}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(model) => onChange({ model })}
-              />
-              {validation.kimiModel ? <ProfileFieldHint>{t(validation.kimiModel)}</ProfileFieldHint> : null}
-            </Field>
-          </>
-        ) : draft.agent === "claude-design" ? null : (
-          <>
-            <Field className="sm:col-span-2" label={t(draft.agent === "zcode" ? "ZCode model" : draft.agent === "opencode" ? "OpenCode model" : draft.agent === "kilo" ? "Kilo model" : draft.agent === "workbuddy" ? "Workbuddy model" : "Codex model")} requirement="optional" requirementLabel={optionalFieldLabel}>
-              <ModelSelector
-                placeholder={modelPlaceholder}
-                providers={providers}
-                value={draft.model}
-                virtualModelProfiles={virtualModelProfiles}
-                onChange={(model) => onChange({ model })}
-              />
-            </Field>
-          </>
-        )}
-        {showAdvancedSettings ? (
-          <div className="sm:col-span-2">
-            <button
-              className={cn(
-                "flex min-h-9 w-full min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2 text-left outline-none transition-colors hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring/25",
-                advancedOpen && "rounded-b-none"
-              )}
-              onClick={() => setAdvancedOpen((current) => !current)}
-              type="button"
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-[12px] font-semibold text-foreground">{t("Advanced settings")}</span>
-                <span className={cn("mt-0.5 block truncate text-[11px]", advancedIssueCount > 0 ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
-                  {advancedSummary}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                {advancedIssueCount > 0 ? <Badge variant="warning">{advancedIssueCount}</Badge> : null}
-                <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", advancedOpen && "rotate-180")} />
-              </span>
-            </button>
-            <AnimatePresence initial={false}>
-              {advancedOpen ? (
-                <motion.div
-                  animate={{ height: "auto", opacity: 1 }}
-                  className="overflow-hidden"
-                  exit={{ height: 0, opacity: 0 }}
-                  initial={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.16 }}
-                >
-                  <div className="grid grid-cols-1 gap-3 rounded-b-md border border-t-0 border-border bg-background/60 p-3 sm:grid-cols-2">
-                    {draft.agent === "claude-code" || draft.agent === "codex" ? (
-                      <ProfileEnhancedRouteSetting draft={draft} onChange={onChange} />
-                    ) : null}
-                    <ProfileRoutingSettings
-                      draft={draft}
-                      onChange={onChange}
-                      providers={providers}
-                    />
-                    <Field className="sm:col-span-2" label={t("Allowed model list")} requirement="optional" requirementLabel={optionalFieldLabel}>
-                      <div className="space-y-2">
-                        <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5">
-                          <Button
-                            className={cn(
-                              "h-7 rounded px-2.5 text-[11px] font-medium transition-colors",
-                              !restrictAllowedModels ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                            )}
-                            onClick={() => {
-                              setRestrictAllowedModels(false);
-                              if (draft.availableModels.length > 0) {
-                                onChange({ availableModels: [] });
-                              }
-                            }}
-                            type="button"
-                            unstyled
-                          >
-                            {t("All configured models")}
-                          </Button>
-                          <Button
-                            className={cn(
-                              "h-7 rounded px-2.5 text-[11px] font-medium transition-colors",
-                              restrictAllowedModels ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                            )}
-                            onClick={() => {
-                              setRestrictAllowedModels(true);
-                              if (draft.availableModels.length === 0 && draft.model.trim()) {
-                                onChange({ availableModels: [normalizeProviderModelSelector(draft.model)] });
-                              }
-                            }}
-                            type="button"
-                            unstyled
-                          >
-                            {t("Restrict to selected models")}
-                          </Button>
-                        </div>
-                        {restrictAllowedModels ? (
-                          <ModelMultiSelector
-                            providers={providers}
-                            hasExplicitSelection={hasExplicitAllowedModelSelection}
-                            requiredValues={draft.model.trim() ? [draft.model] : []}
-                            value={allowedModelSelectorValue}
-                            virtualModelProfiles={virtualModelProfiles}
-                            onChange={(availableModels) => {
-                              const nextAvailableModels = uniqueStrings(availableModels.map(normalizeProviderModelSelector).filter(Boolean));
-                              onChange({
-                                availableModels: nextAvailableModels,
-                                model: nextAvailableModels.length === 0 || nextAvailableModels.includes(draft.model) ? draft.model : nextAvailableModels[0] ?? ""
-                              });
-                            }}
-                          />
-                        ) : (
-                          <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
-                            {t("All configured models are allowed for this profile.")}
-                          </div>
-                        )}
-                      </div>
-                      {validation.allowedModels ? <ProfileFieldHint>{t(validation.allowedModels)}</ProfileFieldHint> : null}
-                    </Field>
-                    {draft.agent === "codex" ? (
-                      <>
-                        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2">
-                          <span className="text-[12px] font-medium">{t("Show all sessions")}</span>
-                          <Toggle checked={draft.showAllSessions} onChange={(showAllSessions) => onChange({ showAllSessions })} />
-                        </div>
-                        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2">
-                          <div className="min-w-0">
-                            <div className="text-[12px] font-medium">{t("Native image generation")}</div>
-                            <div className="text-[11px] text-muted-foreground">{t("Uses a configured Images API provider.")}</div>
-                          </div>
-                          <Toggle
-                            ariaLabel={t("Native image generation")}
-                            checked={draft.codexNativeImageGeneration}
-                            onChange={(codexNativeImageGeneration) => onChange({ codexNativeImageGeneration })}
-                          />
-                        </div>
-                        {draft.codexNativeImageGeneration ? (
-                          <CodexImageModelField
-                            onChange={(codexNativeImageModel) => onChange({ codexNativeImageModel })}
-                            providers={providers}
-                            value={draft.codexNativeImageModel}
-                          />
-                        ) : null}
-                        <CodexRemoteSettings value={draft.codexRemoteCliUrl} forward={draft.codexRemoteCliForward} appEnabled={draft.surface !== "cli"}
-                          onChange={(codexRemoteCliUrl, codexRemoteCliForward) => onChange({ codexRemoteCliUrl, codexRemoteCliForward })} />
-                      </>
-                    ) : null}
-                    {draft.agent === "claude-code" || draft.agent === "codex" ? (
-                      <div className="sm:col-span-2">
-                        <ManagedCompactSetting
-                          agent={draft.agent}
-                          checked={draft.managedCompact}
-                          onChange={(managedCompact) => onChange({ managedCompact })}
-                        />
-                      </div>
-                    ) : null}
-                    {draft.agent !== "antigravity" && draft.surface !== "cli" ? (
-                      <div className="sm:col-span-2">
-                        <BotGatewaySelectForm botConfigs={botConfigs} draft={draft} onChange={onChange} onCreateBot={onCreateBot} />
-                        {validation.bot ? <ProfileFieldHint>{t(validation.bot)}</ProfileFieldHint> : null}
-                        {validation.handoff ? <ProfileFieldHint>{t(validation.handoff)}</ProfileFieldHint> : null}
-                      </div>
-                    ) : null}
-                    {showAppPathField && appPathLabel ? (
-                      <Field className="sm:col-span-2" label={t(appPathLabel)} requirement="optional" requirementLabel={optionalFieldLabel}>
-                        <Input
-                          className={appPathDragActive ? "border-primary bg-primary/5" : undefined}
-                          placeholder={t("Drop the app here or paste the executable path")}
-                          value={draft.appPath}
-                          onChange={(event) => onChange({ appPath: event.target.value })}
-                        />
-                      </Field>
-                    ) : null}
-                    {draft.agent === "claude-code" ? (
-                      <ClaudeConfigEditor
-                        draft={draft}
-                        error={validation.claudeSettings ? t(validation.claudeSettings) : ""}
-                        onChange={onChange}
-                      />
-                    ) : null}
-                    <Field className="sm:col-span-2" label={t("Environment variables")} requirement="optional" requirementLabel={optionalFieldLabel}>
-                      {draft.agent === "antigravity" && draft.surface !== "app" ? (
-                        <p className="text-[11px] text-muted-foreground">
-                          {t("To use a custom agy executable, set CCR_AGY_BIN to its full path.")}
-                        </p>
-                      ) : null}
-                      <KeyValueRowsControl
-                        addLabel={t("Add env variable")}
-                        rows={draft.envRows}
-                        onChange={(envRows) => onChange({ envRows })}
-                      />
-                      {validation.env ? <ProfileFieldHint>{t(validation.env)}</ProfileFieldHint> : null}
-                    </Field>
-                  </div>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-          </div>
-        ) : null}
-      </div>
-      {validation.models ? (
-        <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
-          <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{t(validation.models)}</span>
-        </div>
-      ) : null}
-      {error ? (
-        <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
-          {t(error)}
-        </div>
-      ) : null}
-    </>
+    <AddRoutingRuleDialog
+      copyDestination={template ? destination : undefined}
+      canSubmit={canSubmit}
+      draft={draft}
+      mode={index === undefined ? "add" : "edit"}
+      onChange={patch => setDraft(current => ({ ...current, ...patch }))}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!canSubmit) return;
+        const rule = routingRuleFromDraft(draft, rules, existing);
+        onSave(index === undefined ? [...rules, rule] : rules.map((item, i) => i === index ? rule : item));
+        onClose();
+      }}
+      allowedRuleTypes={["condition"]}
+      providers={providers}
+    />
   );
 }
 
-function ProfileRoutingSettings({
+export function ProfileRoutingSettings({
   draft,
   onChange,
   providers
 }: {
-  draft: AddProfileDraft;
-  onChange: (patch: Partial<AddProfileDraft>) => void;
+  draft: Pick<AddProfileDraft, "routingEnabled" | "routingRules">;
+  onChange: (patch: Partial<Pick<AddProfileDraft, "routingEnabled" | "routingRules">>) => void;
   providers: GatewayProviderConfig[];
 }) {
   const t = useAppText();
-  const [ruleDialog, setRuleDialog] = useState<{ draft: AddRoutingRuleDraft; index?: number }>();
-  const canSubmitRule = ruleDialog ? isRoutingRuleDraftSubmittable(ruleDialog.draft) : false;
-
-  function openAddRuleDialog() {
-    setRuleDialog({
-      draft: createRoutingRuleDraft()
-    });
-  }
-
-  function openEditRuleDialog(index: number) {
-    const rule = draft.routingRules[index];
-    if (!rule) {
-      return;
-    }
-    setRuleDialog({
-      draft: createProfileRoutingRuleDraftFromRule(rule),
-      index
-    });
-  }
-
-  function updateRuleDialog(patch: Partial<AddRoutingRuleDraft>) {
-    setRuleDialog((current) => current ? { ...current, draft: { ...current.draft, ...patch } } : current);
-  }
-
-  function submitRuleDialog() {
-    if (!ruleDialog || !canSubmitRule) {
-      return;
-    }
-    const rule = routingRuleFromDraft(
-      ruleDialog.draft,
-      draft.routingRules,
-      ruleDialog.index === undefined ? undefined : draft.routingRules[ruleDialog.index]
-    );
-    const routingRules = ruleDialog.index === undefined
-      ? [...draft.routingRules, rule]
-      : draft.routingRules.map((item, index) => index === ruleDialog.index ? rule : item);
-    onChange({
-      routingEnabled: true,
-      routingRules
-    });
-    setRuleDialog(undefined);
-  }
+  const [ruleDialog, setRuleDialog] = useState<{ index?: number }>();
+  const openAddRuleDialog = () => setRuleDialog({});
+  const openEditRuleDialog = (index: number) => setRuleDialog({ index });
 
   function removeRule(index: number) {
     onChange({
@@ -1269,14 +415,11 @@ function ProfileRoutingSettings({
         </div>
       ) : null}
       {ruleDialog ? (
-        <AddRoutingRuleDialog
-          canSubmit={canSubmitRule}
-          draft={ruleDialog.draft}
-          mode={ruleDialog.index === undefined ? "add" : "edit"}
-          onChange={updateRuleDialog}
+        <ProfileRuleDialog
+          index={ruleDialog.index}
+          rules={draft.routingRules}
           onClose={() => setRuleDialog(undefined)}
-          onSubmit={submitRuleDialog}
-          allowedRuleTypes={["condition"]}
+          onSave={routingRules => onChange({ routingEnabled: true, routingRules })}
           providers={providers}
         />
       ) : null}
@@ -1284,50 +427,8 @@ function ProfileRoutingSettings({
   );
 }
 
-function ProfileEnhancedRouteSetting({
-  draft,
-  onChange
-}: {
-  draft: AddProfileDraft;
-  onChange: (patch: Partial<AddProfileDraft>) => void;
-}) {
-  const t = useAppText();
-  const enhancedRouteDescription = draft.agent === "codex"
-    ? t("Enhanced route description Codex")
-    : t("Enhanced route description Claude Code");
 
-  return (
-    <div className="sm:col-span-2 rounded-md border border-border bg-muted/20 p-3">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="text-[12px] font-semibold">{t("Enhanced route")}</span>
-          <Tooltip
-            aria-label={enhancedRouteDescription}
-            className="h-5 w-5 items-center justify-center rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            content={enhancedRouteDescription}
-            contentClassName="w-[260px] max-w-[calc(100vw-64px)] whitespace-normal px-2.5 py-2 text-left font-medium leading-4"
-            side="right"
-            tabIndex={0}
-          >
-            <button
-              aria-label={enhancedRouteDescription}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
-              type="button"
-            >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </Tooltip>
-        </span>
-        <Toggle
-          checked={draft.routingEnhancedRoute}
-          onChange={(routingEnhancedRoute) => onChange({ routingEnhancedRoute })}
-        />
-      </div>
-    </div>
-  );
-}
-
-function ClaudeConfigEditor({
+export function ClaudeConfigEditor({
   draft,
   error,
   onChange
@@ -1855,7 +956,7 @@ function createProfileRoutingRuleDraftFromRule(rule: RouterRule): AddRoutingRule
       };
 }
 
-function CodexImageModelField({ onChange, providers, value }: {
+export function CodexImageModelField({ onChange, providers, value }: {
   onChange: (value: string) => void;
   providers: GatewayProviderConfig[];
   value: string;
@@ -1897,19 +998,14 @@ function ProfileFieldHint({ children }: { children: ReactNode }) {
   return <div className="text-[11px] leading-4 text-amber-700 dark:text-amber-300">{children}</div>;
 }
 
-function firstProfileModelPlaceholder(providers: ReturnType<typeof profileModelProviderOptions>): string {
-  const provider = providers[0];
-  const model = provider?.models[0];
-  return provider && model ? `${provider.name}/${model}` : "";
-}
 
-function profileAllowedModelValues(providers: ReturnType<typeof profileModelProviderOptions>): string[] {
+export function profileAllowedModelValues(providers: ReturnType<typeof profileModelProviderOptions>): string[] {
   return uniqueStrings(providers.flatMap((provider) =>
     provider.models.map((model) => normalizeProviderModelSelector(`${provider.name}/${model}`))
   ).filter(Boolean));
 }
 
-function profileDraftValidation(
+export function profileDraftValidation(
   draft: AddProfileDraft,
   botConfigs: BotGatewaySavedConfig[],
   availableModelCount: number
@@ -1952,63 +1048,17 @@ function profileNumberDraftValid(value: string, min: number, max: number): boole
   return Number.isFinite(numeric) && numeric >= min && numeric <= max;
 }
 
-function profileAppPathLabel(agent: ProfileConfig["agent"]): "APP_PATH" | undefined {
+export function profileAppPathLabel(agent: ProfileConfig["agent"]): "APP_PATH" | undefined {
   if (agent === "antigravity" || agent === "claude-code" || agent === "codex" || agent === "opencode" || agent === "workbuddy") {
     return "APP_PATH";
   }
   return undefined;
 }
 
-function appPathFromDropEvent(event: ReactDragEvent<HTMLElement>): string {
-  for (const file of Array.from(event.dataTransfer.files ?? [])) {
-    const path = filePathFromDroppedFile(file);
-    if (path) {
-      return path;
-    }
-  }
-  return appPathFromDroppedText(
-    event.dataTransfer.getData("text/uri-list") ||
-    event.dataTransfer.getData("text/plain")
-  );
-}
-
-function filePathFromDroppedFile(file: File): string {
-  try {
-    const bridgedPath = window.ccr?.getFilePath?.(file)?.trim();
-    if (bridgedPath) {
-      return bridgedPath;
-    }
-  } catch {
-    // Fall through to Electron versions that still expose File.path.
-  }
-  const legacyPath = (file as File & { path?: string }).path?.trim();
-  return legacyPath || "";
-}
-
-function appPathFromDroppedText(value: string): string {
-  const line = value
-    .split(/\r?\n/)
-    .map((item) => item.trim())
-    .find((item) => item && !item.startsWith("#")) || "";
-  if (!line) {
-    return "";
-  }
-  if (!line.startsWith("file:")) {
-    return line;
-  }
-  try {
-    const pathname = decodeURIComponent(new URL(line).pathname);
-    return /^\/[A-Za-z]:\//.test(pathname)
-      ? pathname.slice(1)
-      : pathname;
-  } catch {
-    return "";
-  }
-}
 
 const ADD_BOT_SELECT_VALUE = "__add_bot__";
 
-function BotGatewaySelectForm({
+export function BotGatewaySelectForm({
   botConfigs,
   draft,
   onChange,
@@ -2128,78 +1178,3 @@ function BotGatewaySelectForm({
   );
 }
 
-export function AddProfileDialog({
-  agentOptions,
-  botConfigs,
-  canSubmit,
-  draft,
-  error,
-  mode = "add",
-  onChange,
-  onCreateBot,
-  onClose,
-  providers,
-  submitting = false,
-  virtualModelProfiles = [],
-  onSubmit
-}: {
-  agentOptions?: ProfileAgentOption[];
-  botConfigs: BotGatewaySavedConfig[];
-  canSubmit: boolean;
-  draft: AddProfileDraft;
-  error: string;
-  mode?: "add" | "edit";
-  onChange: (patch: Partial<AddProfileDraft>) => void;
-  onCreateBot: () => void;
-  onClose: () => void;
-  providers: GatewayProviderConfig[];
-  submitting?: boolean;
-  virtualModelProfiles?: VirtualModelProfileConfig[];
-  onSubmit: () => Promise<boolean> | boolean | void;
-}) {
-  const t = useAppText();
-  const { close, confirmation } = useDraftClose(draft, onClose);
-
-  return (
-    <>
-    <Dialog onOpenChange={(open) => !open && !submitting && close()} open>
-      <DialogContent>
-        <DialogHeader>
-          <div>
-            <DialogTitle>{mode === "edit" ? t("Edit Profile") : t("Add Profile")}</DialogTitle>
-          </div>
-        </DialogHeader>
-        <DialogBody>
-          <AddProfileForm
-            agentOptions={agentOptions}
-            botConfigs={botConfigs}
-            draft={draft}
-            error={error}
-            mode={mode}
-            onChange={onChange}
-            onCreateBot={onCreateBot}
-            providers={providers}
-            virtualModelProfiles={virtualModelProfiles}
-          />
-        </DialogBody>
-        <DialogFooter>
-          <div className="flex justify-end gap-2">
-            <Button disabled={submitting} onClick={close} type="button" variant="outline">
-              {t("Cancel")}
-            </Button>
-            <Button disabled={!canSubmit || submitting} onClick={() => void onSubmit()} type="button">
-              {submitting || mode === "add" ? (
-                <AnimatedIconSwap iconKey={submitting ? "submitting" : "add"}>
-                  {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                </AnimatedIconSwap>
-              ) : null}
-              {mode === "edit" ? t("Save") : t("Add")}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    {confirmation}
-    </>
-  );
-}

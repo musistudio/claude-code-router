@@ -72,6 +72,20 @@ export function appConfigRevision(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(settings)).digest("hex");
 }
 
+// Store the inverse only for changed settings. The previous length is
+// sufficient for an append, without copying other providers' credentials.
+function recipeInverse(current: Record<string, unknown>, next: unknown) {
+  if (!isObject(next)) throw new Error("Invalid recipe settings.");
+  const changes: Record<string, unknown> = Object.create(null);
+  for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
+    const before = current[key], after = next[key];
+    if (key === "theme" || JSON.stringify(before) === JSON.stringify(after)) continue;
+    changes[key] = Array.isArray(before) && Array.isArray(after) && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before)
+      ? { length: before.length } : { value: before };
+  }
+  return changes;
+}
+
 export class ConfigRepository {
   private database?: SqlDatabase;
   private initPromise?: Promise<SqlDatabase>;
@@ -103,13 +117,44 @@ export class ConfigRepository {
     secureDatabaseFilePermissions(this.dbFile);
   }
 
-  async updateAppConfig(update: (current: unknown | undefined) => unknown): Promise<void> {
+  async updateAppConfig(update: (current: unknown | undefined) => unknown, checkpoint = false): Promise<void> {
     const database = await this.getDatabase();
     runTransaction(database, () => {
       const row = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string } | undefined;
-      replaceAppConfigRow(database, appConfigKey, update(row ? parseAppConfigJson(row.value_json) : undefined));
+      const current = row ? parseAppConfigJson(row.value_json) : undefined;
+      const next = update(current);
+      if (checkpoint && current) {
+        replaceJsonRow(database, "runtime_state", "recipeUndo", {
+          revision: appConfigRevision(next), previous: recipeInverse(current, next)
+        });
+      } else if (appConfigRevision(next) !== appConfigRevision(current)) {
+        database.prepare("DELETE FROM runtime_state WHERE key = ?").run("recipeUndo");
+      }
+      replaceAppConfigRow(database, appConfigKey, next);
     });
     secureDatabaseFilePermissions(this.dbFile);
+  }
+
+  async undoRecipe(revision: string): Promise<void> {
+    const database = await this.getDatabase();
+    runTransaction(database, () => {
+      const row = database.prepare("SELECT value_json FROM runtime_state WHERE key = ?").get("recipeUndo") as { value_json: string } | undefined;
+      if (!row) throw new Error("No recipe change to undo.");
+      const undo = parseAppConfigJson(row.value_json);
+      const stored = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string };
+      const current = parseAppConfigJson(stored.value_json);
+      if (undo.revision !== revision || revision !== appConfigRevision(current) || !isObject(undo.previous)) {
+        throw new AppConfigConflictError();
+      }
+      for (const [key, change] of Object.entries(undo.previous)) {
+        if (!isObject(change)) throw new Error("Invalid recipe checkpoint.");
+        if (typeof change.length === "number" && Array.isArray(current[key])) current[key] = current[key].slice(0, change.length);
+        else if (Object.hasOwn(change, "value")) current[key] = change.value;
+        else delete current[key];
+      }
+      replaceAppConfigRow(database, appConfigKey, current);
+      database.prepare("DELETE FROM runtime_state WHERE key = ?").run("recipeUndo");
+    });
   }
 
   async replaceSetting(key: string, value: unknown): Promise<void> {
@@ -241,8 +286,8 @@ export async function replacePersistedAppConfig(value: unknown): Promise<void> {
   await configRepository.replaceAppConfig(value);
 }
 
-export async function updatePersistedAppConfig(update: (current: unknown | undefined) => unknown): Promise<void> {
-  await configRepository.updateAppConfig(update);
+export async function updatePersistedAppConfig(update: (current: unknown | undefined) => unknown, checkpoint = false): Promise<void> {
+  await configRepository.updateAppConfig(update, checkpoint);
 }
 
 export async function replacePersistedAppSetting(key: string, value: unknown): Promise<void> {

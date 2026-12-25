@@ -27,15 +27,18 @@ test("serves the management UI in a browser", async ({ page }) => {
   await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
   await expect(page).toHaveTitle("Claude Code Router");
   await expect(page.locator("#root")).toBeAttached();
-  await expect(page.locator("body")).toContainText(/Configure provider|Connect agent|Let's start/, { timeout: 15_000 });
+  const configuration = page.locator('[data-view="providers"]');
+  await expect(configuration).toBeVisible();
+  await page.reload();
+  await expect(configuration).toBeVisible();
   await expect(page.evaluate(() => Boolean(window.ccr?.getAppInfo))).resolves.toBe(true);
   await expect(page.evaluate(async () => {
     const presets = await window.ccr?.getProviderPresets?.();
     return presets?.map((preset) => preset.id) ?? [];
   })).resolves.toContain("openai");
 
-  await page.getByRole("button", { name: /Select preset provider|选择 预设供应商/ }).first().click();
-  await expect(page.getByRole("option", { name: "OpenAI" })).toBeVisible();
+  await configuration.getByRole("button", { name: /^(Add provider|添加供应商)$/ }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("serves static assets used by the web UI", async ({ request }) => {

@@ -1,23 +1,25 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
+import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { CloudError } from "./error";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import type { AppConfig } from "@ccr/core/contracts/app";
-import type { CloudAccount, CloudDashboard, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@ccr/core/contracts/cloud";
+import type { CloudAccount, CloudDashboard, CloudDevice, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@ccr/core/contracts/cloud";
 import {
   decide, fingerprint, portable, remoteId, seal, unseal,
   type Cursor, type Envelope
 } from "./snapshot";
 
-type Session = CloudUser & { cookie: string };
+type Session = CloudUser & { cookie: string; deviceId?: string };
 type Principal = { id: string; email: string; name?: string; avatarUrl?: string; bootstrap: boolean };
 type Account = CloudAccount & { id: string };
 type Key = CloudKey & { routes: string[]; models: string[] };
 type Save = (config: AppConfig) => Promise<AppConfig>;
 
-function origin() {
-  const url = new URL(process.env.CCR_CLOUD_URL || "http://127.0.0.1:3480");
+declare const __CCR_CLOUD_ORIGIN__: string;
+function origin(raw: string) {
+  const url = new URL(raw);
   const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
   if ((url.protocol !== "https:" && !(loopback && url.protocol === "http:")) ||
     url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
@@ -39,12 +41,29 @@ function write(path: string, value: unknown) {
 // One session, cursor and encrypted backup per origin/account, shared by
 // Electron and the CLI. Never put a Portal cookie or sync key in AppConfig.
 export class CloudClient {
-  readonly host = origin();
+  readonly host: string;
+
+  static setServer(value: string, root = CONFIGDIR) {
+    if (process.env.CCR_CLOUD_URL) throw new Error("Unset CCR_CLOUD_URL before changing the saved server.");
+    const directory = join(root, "cloud");
+    const path = join(directory, "server.json");
+    if (value === "--default") {
+      if (existsSync(path)) unlinkSync(path);
+      return;
+    }
+    const host = origin(value);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    write(path, host);
+  }
   private readonly directory: string;
   private readonly sessionPath: string;
   private session?: Session;
+  // Portal challenges expire after five minutes and are never persisted as sessions.
+  private challenge?: { cookie: string; expiresAt: number };
 
   constructor(root = CONFIGDIR) {
+    this.host = origin(process.env.CCR_CLOUD_URL || read<string>(join(root, "cloud", "server.json")) ||
+      (typeof __CCR_CLOUD_ORIGIN__ === "string" ? __CCR_CLOUD_ORIGIN__ : "http://127.0.0.1:3480"));
     this.directory = join(root, "cloud", fingerprint(this.host));
     this.sessionPath = join(this.directory, "portal-session.json");
     this.session = read<Session>(this.sessionPath);
@@ -59,12 +78,12 @@ export class CloudClient {
   requireUser(expected?: string) {
     const user = this.user;
     if (!user || (expected !== undefined && user.uid !== expected)) {
-      throw new CloudError("expired", "Run ccr cloud login <email> first.");
+      throw new CloudError("expired", "Run ccr cloud login first.");
     }
     return user;
   }
 
-  private async request(path: string, method = "GET", body?: unknown, anonymous = false, timeout = 30000): Promise<Response> {
+  private async request(path: string, method = "GET", body?: unknown, anonymous = false, timeout = 30000, loginCookie?: string): Promise<Response> {
     if (!anonymous) this.requireUser();
     let res: Response;
     try {
@@ -72,7 +91,7 @@ export class CloudClient {
         method, redirect: "error", signal: AbortSignal.timeout(timeout),
         headers: {
           "content-type": "application/json", origin: this.host, "x-portal-csrf": "1",
-          ...(!anonymous && this.session ? { cookie: this.session.cookie } : {})
+          ...(loginCookie ? { cookie: loginCookie } : !anonymous && this.session ? { cookie: this.session.cookie } : {})
         },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
@@ -83,13 +102,15 @@ export class CloudClient {
     await res.body?.cancel();
     if (res.status === 429) throw new CloudError("rateLimit", "Too many requests. Try again later.");
     if (res.status >= 500) throw new CloudError("unavailable", "CCR Cloud is unavailable.");
-    if (res.status === 401 && !anonymous) throw new CloudError("expired", "Portal session expired. Run ccr cloud login <email>.");
-    if (res.status === 409 && path === "ccr-sync/snapshot") throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
-    if (path === "session" && anonymous) throw new CloudError("invalidLogin", "Check your email and password.");
-    if (path === "identity/register") {
-      if (res.status === 403) throw new CloudError("closed", "Registration is closed. Check Portal settings and CCR_CLOUD_URL.");
-      throw new CloudError("registration", "Registration failed. Check your email and password or sign in.");
+    if (res.status === 401 && !anonymous) throw new CloudError("expired", "Portal session expired. Run ccr cloud login.");
+    if (res.status === 404 && (path.startsWith("session/device") || path === "session/cli" || path === "ccr-sync/snapshot/reset")) {
+      throw new CloudError("upgrade", "Update CCR Cloud and apply migrations to enable device sign-in, key binding and sync reset.");
     }
+    if (path === "session" && anonymous) throw new CloudError("invalidLogin", "Administrator login failed. Members use ccr cloud login.");
+    if (path === "session/device" && res.status === 403) throw new CloudError("expired", "Device removed. Sign in again.");
+    if (path === "session/cli") throw new CloudError("invalidLogin", "Invalid, expired or already used CLI code. Generate another code in the web console.");
+    if (path === "ccr-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with ccr cloud login and reset within five minutes.");
+    if (res.status === 409 && path.startsWith("ccr-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
     if (path.startsWith("redemption-code/")) throw new CloudError("voucher", "Check the voucher, currency and redemption status.");
     throw new CloudError("failed", `CCR Cloud HTTP ${res.status} · Request rejected`);
   }
@@ -98,27 +119,28 @@ export class CloudClient {
     return (await this.request(path, method, body)).json() as Promise<T>;
   }
 
-  async signIn(email: string, password: string, register: boolean) {
-    if (typeof password !== "string" || password.trim().startsWith("ccre_")) {
-      throw new CloudError("invalidLogin", "Use an account password here, never the private sync key.");
+  async loginAdmin(email: string, password: string) {
+    if (!email.includes("@") || !password || /^(ccre_|ccrl_|rk_)/.test(password.trim())) {
+      throw new CloudError("invalidLogin", "Use an administrator email and password. Members sign in via OAuth.");
     }
-    if (register) {
-      await (await this.request("identity/register", "POST", {
-        email, password, name: email.split("@")[0].slice(0, 100)
-      }, true)).body?.cancel();
-    }
-    const res = await this.request("session", "POST", { email, password }, true);
-    return this.saveSession(res);
+    return this.saveSession(await this.request("session", "POST", { email, password }, true));
   }
+
+  get deviceBound() { return Boolean(this.session?.deviceId); }
 
   async loginProviders(): Promise<CloudProvider[]> {
     const providers = ["github", "google"] as const;
+    let unavailable = 0;
     const enabled = await Promise.all(providers.map(async provider => {
       try {
         const res = await this.request("auth/" + provider + "/desktop", "GET", undefined, true, 4500);
         return (await res.json() as { available?: boolean }).available === true;
-      } catch { return false; }
+      } catch (e) {
+        if (e instanceof CloudError && e.code === "unavailable") unavailable++;
+        return false;
+      }
     }));
+    if (unavailable === providers.length) throw new CloudError("unavailable", "Cannot reach " + this.host + ". Check ccr cloud server and your network.");
     return providers.filter((_, index) => enabled[index]);
   }
 
@@ -127,17 +149,102 @@ export class CloudClient {
     return this.saveSession(response);
   }
 
-  private async saveSession(res: Response) {
+  async exchangeCliCode(code: string) {
+    if (!/^ccrl_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the CCR Cloud console.");
+    return this.saveSession(await this.request("session/cli", "POST", {code}, true));
+  }
+
+  private async bindDevice() {
+    const user = this.requireUser();
+    const file = join(this.directory, fingerprint(user.uid) + ".device");
+    let token = read<string>(file);
+    if (!token) {
+      token = randomBytes(32).toString("hex");
+      write(file, token);
+    }
+    const name = (process.env.CCR_CLOUD_DEVICE_NAME || hostname()).replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0,80) || "CCR";
+    const device = await this.api<{id: string}>("session/device", "POST", {token, name});
+    if (!device?.id) throw new CloudError("failed", "Missing device ID. Update the Cloud server.");
+    return device.id;
+  }
+
+  private async ensureDevice() {
+    this.requireUser();
+    if (this.session?.deviceId) return this.session.deviceId;
+    const deviceId = await this.bindDevice();
+    if (!this.session || read<Session>(this.sessionPath)?.cookie !== this.session.cookie) {
+      throw new CloudError("expired", "Session changed. Sign in again.");
+    }
+    this.session.deviceId = deviceId;
+    write(this.sessionPath, this.session);
+    return deviceId;
+  }
+
+  async devices() {
+    await this.ensureDevice();
+    return (await this.api<{devices: CloudDevice[]}>("session/devices")).devices;
+  }
+
+  async removeDevice(id: string) {
+    if (!/^[a-f0-9-]{36}$/.test(id) || id === this.session?.deviceId) throw new Error("Specify another device ID from ccr cloud devices.");
+    await this.request("session/devices/" + id + "/revoke", "POST", {});
+  }
+
+  async verifyMfa(value: string) {
+    const challenge = this.challenge;
+    this.challenge = undefined;
+    const code = value.trim();
+    if (!challenge || challenge.expiresAt <= Date.now() || !/^(?:\d{6}|[a-f0-9]{24})$/.test(code)) {
+      throw new CloudError("invalidLogin", "Invalid or expired verification. Sign in again.");
+    }
+    const res = await this.request("security/totp/verify", "POST", { code }, true, 30000, challenge.cookie);
     const cookie = res.headers.get("set-cookie")?.split(";")[0];
-    const { principal } = await res.json() as { principal: Principal };
+    const { authenticated } = await res.json() as { authenticated?: boolean };
+    if (authenticated !== true || !cookie || cookie === challenge.cookie || !/^restai_portal_session=[a-f0-9]{64}$/.test(cookie)) {
+      throw new CloudError("invalidLogin", "Verification failed. Sign in again.");
+    }
+    const status = await this.request("session", "GET", undefined, true, 30000, cookie);
+    return this.saveSession(status, cookie);
+  }
+
+  private async saveSession(res: Response, verifiedCookie?: string) {
+    this.challenge = undefined;
+    const cookie = verifiedCookie ?? res.headers.get("set-cookie")?.split(";")[0];
+    const { principal, mfaPending } = await res.json() as { principal?: Principal; mfaPending?: boolean };
+    if (mfaPending && !verifiedCookie && cookie && /^restai_portal_session=[a-f0-9]{64}$/.test(cookie)) {
+      this.challenge = { cookie, expiresAt: Date.now() + 300000 };
+      throw new CloudError("mfaRequired", "Enter a verification or recovery code.");
+    }
     if (!cookie || !/^restai_portal_session=[a-f0-9]{64}$/.test(cookie) || !principal?.id || !principal.email || principal.bootstrap) {
       throw new CloudError("invalidLogin", "Expected a Portal user session.");
     }
-    const next = { email: principal.email, cookie, uid: principal.id };
+    const next: Session = { email: principal.email, cookie, uid: principal.id };
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    write(this.sessionPath, next);
-    if (this.session && this.session.cookie !== cookie) await this.request("session", "DELETE").catch(() => {});
+    const previous = this.session;
     this.session = next;
+    try {
+      try {
+        next.deviceId = await this.bindDevice();
+      } catch (e) {
+        if (!(e instanceof CloudError)) throw e;
+        if (e.code === "expired") {
+          // Only a new, authenticated login can re-enroll after a remote sign-out.
+          write(join(this.directory, fingerprint(next.uid) + ".device"), randomBytes(32).toString("hex"));
+          next.deviceId = await this.bindDevice();
+        } else if (e.code !== "upgrade") throw e;
+        // Older servers can still authenticate. Never issue a model key without a binding.
+      }
+      write(this.sessionPath, next);
+    } catch (e) {
+      await this.request("session", "DELETE").catch(() => {});
+      this.session = previous;
+      throw e;
+    }
+    if (previous && previous.cookie !== cookie) {
+      this.session = previous;
+      await this.request("session", "DELETE").catch(() => {});
+      this.session = next;
+    }
     return this.requireUser();
   }
 
@@ -169,6 +276,25 @@ export class CloudClient {
     return this.api<Account>("billing/accounts/self", "POST", { idempotencyKey: randomUUID() });
   }
 
+  async networkStatus() {
+    return this.api<import("./network").NetworkStatus>("ccr-cloud/network");
+  }
+
+  async networkKey(create: boolean) {
+    return this.api<{baseUrl: string; key?: string}>("ccr-cloud/network/key", create ? "POST" : "DELETE", {});
+  }
+
+  async joinNetwork(models: import("./network").NetworkModel[]) {
+    const device = await this.ensureDevice();
+    const grant = await this.api<import("./network").NetworkGrant>("ccr-cloud/network/join", "POST", { models });
+    if (grant.node !== device) throw new CloudError("failed", "Device mismatch.");
+    return grant;
+  }
+
+  async networkLease(lease: string, leave = false) {
+    return this.api<{ online: boolean }>(leave ? "ccr-cloud/network/leave" : "ccr-cloud/network/renew", "POST", { lease });
+  }
+
   async catalog() {
     const { models } = await this.api<{ models: CloudOffer[] }>("billing/gateway/offers");
     return models.map(({ id, name, currency, inputPerMillion, outputPerMillion }) =>
@@ -195,17 +321,19 @@ export class CloudClient {
         return undefined;
       }
     }
-    const [account, offers, sync] = await Promise.all([
+    const [account, offers, sync, devices] = await Promise.all([
       optional(this.personalAccount()),
       optional(this.catalog()),
-      optional(this.api<{revision: number; updatedAt: string | null}>("ccr-sync/status"))
+      optional(this.api<{revision: number; updatedAt: string | null}>("ccr-sync/status")),
+      optional(this.devices())
     ]);
     const keys = account && await optional(this.keys(account.id));
     return {
-      origin: this.host, user,
-      account: account && { currency: account.currency, balance: account.balance, held: account.held, available: account.available },
+      origin: this.host, user, devices,
+      account: account && { currency: account.currency, balance: account.balance, held: account.held, available: account.available,
+        sharedQuota: account.sharedQuota && { name: account.sharedQuota.name, availableForRequests: account.sharedQuota.availableForRequests } },
       offers: account && offers?.filter(row => row.currency === account.currency),
-      keys: keys?.map(({ id, name }) => ({ id, name })),
+      keys: keys?.map(({ id, name, deviceId }) => ({ id, name, deviceId })),
       sync: sync && { revision: sync.revision, updatedAt: sync.updatedAt, hasBackup: existsSync(this.cursorPath + ".backup"),
         lastRevision: read<Cursor>(this.cursorPath)?.revision }
     };
@@ -219,18 +347,53 @@ export class CloudClient {
     return account;
   }
 
+  // One explicit, bounded paid request. Never retry an ambiguous response.
+  async testModel(config: AppConfig, model: string) {
+    const provider = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
+    const id = provider?.api_key?.match(/^rk_([1-9]\d*)\./)?.[1];
+    if (!provider || provider.enabled === false || !this.session?.deviceId || !id ||
+        provider.baseUrl?.replace(/\/$/, "") !== this.host + "/v1" || !provider.models.includes(model)) {
+      throw new Error("Connect this device first with ccr cloud connect <model>.");
+    }
+    const account = await this.personalAccount();
+    const key = (await this.keys(account.id, id)).find(k => k.id === id && k.deviceId === this.session?.deviceId);
+    const offer = (await this.catalog()).find(m => m.id === model && m.currency === account.currency);
+    if (!offer || !key?.models.includes(model) || !key.routes.includes("/v1/chat/completions")) {
+      throw new Error("Model or device key unavailable. Run ccr cloud connect <model>.");
+    }
+    const response = await fetch(this.host + "/v1/chat/completions", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(60000),
+      headers: { "content-type": "application/json", authorization: "Bearer " + provider.api_key },
+      body: JSON.stringify({ model, messages: [{role: "user", content: "Reply OK."}], max_tokens: 8, stream: false })
+    }).catch(() => { throw new Error("No gateway response. Check usage before retrying."); });
+    const requestId = response.headers.get("x-request-id");
+    if (!response.ok) {
+      await response.body?.cancel();
+      const payer = account.sharedQuota ? "organization " + account.sharedQuota.name : "personal wallet";
+      const reason = response.status === 402 ? " Check funds and quota for " + payer + "." : "";
+      throw new Error("Gateway HTTP " + response.status + (requestId ? " · request " + requestId : "") + reason);
+    }
+    const reply = await response.json() as { id?: string; choices?: unknown[]; usage?: {prompt_tokens: number; completion_tokens: number} };
+    if (!reply.choices?.length) throw new Error("Invalid completion. Check usage before retrying.");
+    const usage = reply.usage;
+    const estimate = usage && offer.inputPerMillion != null && offer.outputPerMillion != null
+      ? (usage.prompt_tokens * Number(offer.inputPerMillion) + usage.completion_tokens * Number(offer.outputPerMillion)) / 1e6
+      : undefined;
+    return { requestId: requestId || reply.id, currency: account.currency, estimate, payer: account.sharedQuota?.name };
+  }
+
   async revoke(id: string) {
     if (!/^\d+$/.test(id)) throw new Error("Expected a numeric key ID.");
     const account = await this.personalAccount();
     await this.request(`billing/accounts/${encodeURIComponent(account.id)}/keys/${id}/revoke`, "POST", {});
   }
 
-  async connect(config: AppConfig, save: Save, selection?: string[]) {
+  async connect(config: AppConfig, save: Save, selection?: string[], source: "cli" | "desktop" = "desktop") {
     const name = "ccr-cloud";
     const provider = config.Providers.find(p => p.name.toLowerCase() === name);
     const baseUrl = this.host + "/v1";
     const keyId = provider?.api_key?.match(/^rk_([1-9]\d*)\./)?.[1];
-    if (provider && (!selection || provider.baseUrl?.replace(/\/$/, "") !== baseUrl || !keyId ||
+    if (provider && (provider.baseUrl?.replace(/\/$/, "") !== baseUrl || (provider.api_key && !keyId) ||
       provider.type !== "openai_chat_completions" || provider.credentials?.length)) {
       throw new CloudError("existingProvider", "Provider ccr-cloud already exists.");
     }
@@ -241,11 +404,12 @@ export class CloudClient {
       throw new CloudError("invalidModels", "Select 1–256 published chat models for " + account.currency);
     }
     const route = "/v1/chat/completions";
+    const deviceId = await this.ensureDevice();
     const prior = keyId && (await this.keys(account.id, keyId)).find(k => k.id === keyId);
-    const reuse = prior && prior.routes.includes(route) && models.every(model => prior.models.includes(model));
+    const reuse = prior && prior.deviceId === deviceId && prior.routes.includes(route) && models.every(model => prior.models.includes(model));
     const path = `billing/accounts/${encodeURIComponent(account.id)}/keys`;
     const issued = reuse ? undefined : await this.api<{ key: CloudKey; rawKey: string }>(path, "POST", {
-      name: selection ? "CCR Desktop" : "CCR CLI", idempotencyKey: randomUUID(), models, routes: [route]
+      name: source === "cli" ? "CCR CLI" : "CCR Desktop", idempotencyKey: randomUUID(), models, routes: [route]
     });
     const credential = issued ? issued.rawKey : provider?.api_key;
     if (!credential) throw new Error("Portal did not return a new model key.");
@@ -261,7 +425,35 @@ export class CloudClient {
     return models.length;
   }
 
-  async sync(config: AppConfig, save: Save, action: CloudSyncMode, key: string, replace = false): Promise<{ outcome: "push" | "pull" | "restore" | "same"; revision: number }> {
+  // The snapshot carries a model selection. Only this installation may supply its CCR Cloud key.
+  private async importSettings(config: AppConfig, settings: ReturnType<typeof portable>, save: Save) {
+    const next = { ...config, ...settings };
+    const cloud = next.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
+    if (!cloud || cloud.api_key || cloud.credentials?.length || cloud.type !== "openai_chat_completions" || cloud.baseUrl?.replace(/\/$/, "") !== this.host + "/v1") return save(next);
+    const existing = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud" &&
+      p.baseUrl?.replace(/\/$/, "") === this.host + "/v1" && /^rk_[1-9]\d*\./.test(p.api_key || ""));
+    cloud.api_key = existing?.api_key || "";
+    if (cloud.enabled === false || !cloud.models.length) return save(next);
+    let result: AppConfig | undefined;
+    let saving = false;
+    try {
+      await this.connect(next, async value => {
+        saving = true;
+        result = await save({ ...value, preferredProvider: next.preferredProvider });
+        return result;
+      }, cloud.models);
+    } catch (error) {
+      if (saving || !(error instanceof CloudError) || !["invalidModels", "unavailable", "failed", "upgrade"].includes(error.code)) throw error;
+      // Billing may be disabled independently of sync. Leave a disconnected selection.
+      cloud.api_key = "";
+      cloud.enabled = false;
+      return save(next);
+    }
+    if (!result) throw new Error("Failed to save cloud settings.");
+    return result;
+  }
+
+  async sync(config: AppConfig, save: Save, action: CloudSyncMode, key: string, replace = false, expectedRevision?: number): Promise<{ outcome: "push" | "pull" | "restore" | "same"; revision: number }> {
     const { uid } = this.requireUser();
     if (!/^ccre_[\w-]{43}$/.test(key)) throw new CloudError("invalidKey", "Expected a sync key from ccr cloud keygen.");
     const cursorPath = this.cursorPath;
@@ -274,6 +466,14 @@ export class CloudClient {
       return { outcome: "restore" as const, revision: backup.revision };
     }
     const local = portable(config);
+    if (action === "reset") {
+      if (!expectedRevision || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new CloudError("conflict", "Refresh the snapshot before resetting.");
+      const next = seal(local, key, uid, expectedRevision + 1);
+      const result = await this.api<{revision: number}>("ccr-sync/snapshot/reset", "POST", {confirm: "REPLACE", snapshot: next});
+      if (result.revision !== next.revision) throw new Error("Invalid cloud revision.");
+      write(cursorPath, {revision: next.revision, local: fingerprint(local), remote: remoteId(next)});
+      return {outcome:"push", revision:next.revision};
+    }
     const result = await this.api<{ uid: string; envelope: Envelope | null }>("ccr-sync/snapshot");
     const envelope = result.envelope;
     if (result.uid !== uid || envelope === undefined) throw new CloudError("unknownSnapshot", "Unexpected cloud account or snapshot.");
@@ -289,8 +489,8 @@ export class CloudClient {
       return { outcome: direction, revision: next.revision };
     }
     if (!remote || !envelope) throw new CloudError("missing", "Missing cloud snapshot.");
-    write(backupPath, seal(local, key, backupUid, envelope.revision));
-    const saved = await save({ ...config, ...remote });
+    write(backupPath, seal({ ...local, Providers: config.Providers }, key, backupUid, envelope.revision));
+    const saved = await this.importSettings(config, remote, save);
     write(cursorPath, { revision: envelope.revision, local: fingerprint(portable(saved)), remote: remoteId(envelope) });
     return { outcome: direction, revision: envelope.revision };
   }

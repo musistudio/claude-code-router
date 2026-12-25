@@ -41,7 +41,6 @@
     "test:integration": "node ../../build/test.mjs cli --scope integration && node ../../build/run-tests.mjs cli"
   },
   "dependencies": {
-    "@the-next-ai/bot-gateway-sdk": "^0.1.0",
     "node-forge": "^1.4.0",
     "undici": "^7.29.0"
   }

@@ -4,7 +4,7 @@ import { fetchRestai, type RestaiDispatch } from "@ccr/core/gateway/core-runtime
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import { Readable } from "node:stream";
-import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProviderCredentialConfig, RequestRouteTraceChange, RouterFallbackConfig } from "@ccr/core/contracts/app";
+import { effectiveProviderModelForwardThinkingParameters, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProviderCredentialConfig, type RequestRouteTraceChange, type RouterFallbackConfig } from "@ccr/core/contracts/app";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan";
 import { rewriteRouteModelInUrl } from "@ccr/core/routing/protocol-adapter";
@@ -26,7 +26,6 @@ import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequest
 import type { ApiKeyLimitUsage, ProviderCredentialRoutingTarget, UpstreamAttempt, UpstreamFailedAttempt, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import type { RouteTraceObserver } from "@ccr/core/observability/route-trace";
 import { monotonicNowMs } from "@ccr/core/observability/stream-experience";
-
 const providerCredentialSpilloverThreshold = 0.8;
 const openRouterDiscountModelHeader = "x-ccr-openrouter-discount-model";
 const openRouterDiscountProviderHeader = "x-ccr-openrouter-discount-provider-id";
@@ -869,7 +868,10 @@ function usageAwareOpenAiChatAttemptBody(input: {
     // OpenAI-protocol client's `thinking` is a vendor extension the provider must opt into.
     dropThinkingParameters:
       clientProtocol === "anthropic_messages" ||
-      input.target?.provider?.forwardThinkingParameters !== true
+      !effectiveProviderModelForwardThinkingParameters(
+        input.target?.provider,
+        modelSelector?.model ?? stringValue(parsedBody?.model)
+      )
   });
   return providerProtocol === "openai_chat_completions"
     ? usageAwareOpenAiChatBody(sanitizedBody)

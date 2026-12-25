@@ -190,8 +190,15 @@
   </head>
   <body>
     <main>
-      <h1>CCR Login Import</h1>
-      <p>Import browser login state only into a local CCR job. The URL must point to localhost or 127.0.0.1.</p>
+      <h1>CCR Web Connector</h1>
+      <section class="domains" id="quick-grab-panel">
+        <strong class="step-title">One-Click Provider Grabber</strong>
+        <p id="site-detect-hint">Detect New-API / One-API tokens or push the active site straight into CCR Desktop.</p>
+        <div id="token-list" class="domain-list"></div>
+        <button id="grab-site-button" type="button">Detect &amp; Send Current Site to CCR</button>
+      </section>
+      <hr style="border:0;border-top:1px solid color-mix(in srgb, CanvasText 12%, transparent);margin:2px 0;" />
+      <p><strong>Login Cookie Import</strong> — import browser cookies/localStorage into a local CCR job.</p>
       <ol class="steps" aria-label="Import steps">
         <li class="step">
           <span class="step-index">1</span>

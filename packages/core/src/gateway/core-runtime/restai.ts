@@ -3,7 +3,7 @@ import { GatewayHookError, hookContext } from "./restai-lifecycle";
 import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor";
 import { applyResponsesSessionAffinity } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
 import { clientExtensionHeaders, openCodeSessionHeader } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer";
-import { isGatewayProviderEnabled, type AppConfig, type GatewayProviderProtocol } from "@ccr/core/contracts/app";
+import { effectiveProviderModelSupportsDeferredTools, isGatewayProviderEnabled, type AppConfig, type GatewayProviderProtocol } from "@ccr/core/contracts/app";
 import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
 import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider, type ProviderCredentialRoutingTarget, type UpstreamAttempt } from "@ccr/core/gateway/internal/shared";
 import { isRecord } from "@ccr/core/gateway/internal/value";
@@ -247,7 +247,7 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
   if (convertedResponse && input.plugins) body = input.plugins.history.resolve(owner, body);
   // stream_options belongs to Chat, including when the client is Messages.
   if (client !== "openai_chat_completions" && target.protocol === "openai_chat_completions") delete body.stream_options;
-  if (target.provider.supportsDeferredTools === false) body = withoutDeferredToolFlags(body);
+  if (!effectiveProviderModelSupportsDeferredTools(target.provider, model)) body = withoutDeferredToolFlags(body);
   const scoped = hasModelScopedProtocols(target.provider);
   const key = (name: string) => routeKey(name, client, scoped || gemini || client === "gemini_generate_content" ? model : "", stream);
   const url = input.paths.get(key(names[0]))?.upstream_url;

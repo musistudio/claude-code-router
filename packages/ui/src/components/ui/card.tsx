@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, style, ...props }, ref) => (
     <div
-      className={cn("overflow-hidden rounded-[12px] border-[0.5px] border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-150", className)}
+      className={cn("overflow-hidden rounded-[12px] border-[0.5px] border-border bg-card text-card-foreground transition-[border-color,box-shadow] duration-(--ui-duration-popover)", className)}
       ref={ref}
       style={{
         boxShadow: "0 2px 8px var(--shadow-card), inset 0 0.5px 0 var(--card-inset-highlight)",

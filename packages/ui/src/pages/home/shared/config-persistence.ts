@@ -74,3 +74,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function mergeSavedApiKeys(config: AppConfig, saved: AppConfig): AppConfig {
   return { ...config, APIKEY: saved.APIKEY, APIKEYS: saved.APIKEYS };
 }
+
+// One in-memory inverse for routing edits. Never serialize provider credentials
+// to history or replace independently managed gateway keys, permissions or theme.
+const routeKeys = ["Providers", "preferredProvider", "Router", "profile", "providerPlugins", "virtualModelProfiles", "toolHub"] as const;
+export type RouteUndo = { revision: string; previous: Partial<Pick<AppConfig, typeof routeKeys[number]>> };
+
+export function routeUndo(before: AppConfig, after: AppConfig): RouteUndo | undefined {
+  if (!after.configRevision || before.configRevision === after.configRevision) return;
+  const changes = routeKeys.filter(key => !configsEqual(before[key], after[key]));
+  if (!changes.length) return;
+  // A mixed write that changes extension permissions cannot safely be replayed partially.
+  if (!configsEqual(before.plugins, after.plugins)) return;
+  return { revision: after.configRevision, previous: Object.fromEntries(changes.map(key => [key, before[key]])) };
+}
+
+export function restoreRouteEdit(current: AppConfig, undo: RouteUndo): AppConfig | undefined {
+  if (current.configRevision !== undo.revision) return;
+  return { ...current, ...undo.previous };
+}

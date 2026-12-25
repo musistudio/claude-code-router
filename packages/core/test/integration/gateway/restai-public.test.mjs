@@ -10,7 +10,7 @@ import { acceptGatewayBridge } from "@ccr/core/gateway/core-runtime/restai-publi
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone } from "./restai-standalone-fixture.mjs";
 
-async function mock(t) {
+async function mock(t, failureStatus = () => 429) {
   const calls = [];
   const server = createServer(async (req, res) => {
     const parts = [];
@@ -18,7 +18,7 @@ async function mock(t) {
     const body = JSON.parse(Buffer.concat(parts));
     calls.push({ headers: req.headers, body, url: req.url });
     const failed = req.headers.authorization === "Bearer exhausted";
-    res.writeHead(failed ? 429 : 200, { "content-type": "application/json", "retry-after": "0.01" });
+    res.writeHead(failed ? failureStatus() : 200, { "content-type": "application/json", "retry-after": "0.01" });
     res.end(JSON.stringify(failed ? { error: { message: "quota" } } : {
       id: "chatcmpl_public", object: "chat.completion", model: body.model, created: 1,
       choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
@@ -159,3 +159,30 @@ test("native retry honors the configured retry count", async t => {
   assert.equal((await post(endpoint, "test-ccr")).status, 429);
   assert.equal(calls.length, 3);
 });
+
+for (const mode of ["retry", "model-chain"]) {
+  test("native and plugin-host gateways agree on " + mode + " for client and upstream failures", async t => {
+    let failure = 0;
+    const { calls, provider } = await mock(t, () => failure);
+    const config = createDefaultAppConfig();
+    config.APIKEYS = [{ id: "host-only", key: "host-only", limits: { maxRequests: 1000, windowMs: 60000 } }];
+    config.Router.fallback = { mode, models: mode === "model-chain" ? ["B/demo"] : [], retryCount: 1 };
+    const endpoint = await startRestai([{ ...provider, api_key: "exhausted" }, { ...provider, name: "B" }], config);
+    t.after(stopRestai);
+    for (const status of [400, 401, 403, 404, 408, 409, 429, 503]) {
+      failure = status;
+      const expected = mode === "model-chain" ? ["Bearer exhausted", "Bearer vendor"]
+        : [408, 409, 429, 503].includes(status) ? ["Bearer exhausted", "Bearer exhausted"] : ["Bearer exhausted"];
+      for (const native of [true, false]) {
+        const offset = calls.length;
+        // A constrained gateway key selects the plugin host without changing the upstream request.
+        const result = await post(endpoint, native ? "test-ccr" : "host-only");
+        const label = [mode, status, native ? "native" : "host"].join(" ");
+        const body = await result.text();
+        assert.equal(result.headers.get("x-ccr-engine"), native ? "restai" : null, label);
+        assert.deepEqual(calls.slice(offset).map(call => call.headers.authorization), expected, label);
+        assert.equal(result.status, mode === "model-chain" ? 200 : status, label + " " + body);
+      }
+    }
+  });
+}

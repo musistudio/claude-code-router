@@ -1,0 +1,882 @@
+/* Tray popover visual system — native macOS Liquid Glass (NSGlassEffectView) + CodexBar minimalism. */
+
+@layer base {
+  body.tray-window,
+  .overview-accounts {
+    /* Harmonized with Overview page (overview-analysis.css), vivid enough for translucent Liquid Glass. */
+    --tray-blue: light-dark(#2463eb, #7eb0ff);
+    --tray-violet: light-dark(#7447e6, #cbb0ff);
+    --tray-teal: light-dark(#0b967f, #4eecc4);
+    --tray-amber: light-dark(#c97306, #ffd170);
+    --tray-rose: light-dark(#d41f42, #ff8fa3);
+    --tray-slate: light-dark(#526072, #b8c2d1);
+
+    /* High-luminance ink + subtle optical text-shadow keeps labels crisp over ~65% transparent glass. */
+    --tray-text: light-dark(rgba(0, 0, 0, 0.90), rgba(255, 255, 255, 0.98));
+    --tray-text-secondary: light-dark(rgba(0, 0, 0, 0.68), rgba(255, 255, 255, 0.86));
+    --tray-text-muted: light-dark(rgba(0, 0, 0, 0.54), rgba(255, 255, 255, 0.72));
+    --tray-text-shadow: light-dark(0 0.5px 1px rgba(255, 255, 255, 0.42), 0 1px 2px rgba(0, 0, 0, 0.38));
+
+    /* Whisper-light shell tint so NSGlassEffectView's live frosted blur stays unmistakable. */
+    --tray-shell-bg: light-dark(rgba(255, 255, 255, 0.06), rgba(14, 14, 18, 0.08));
+    --tray-shell-border: transparent;
+
+    /* Translucent smoked/frosted glass cards — clearly see blurred desktop behind while framing text cleanly. */
+    --tray-card-bg: light-dark(rgba(255, 255, 255, 0.28), rgba(16, 16, 22, 0.19));
+    --tray-card-subtle-bg: light-dark(rgba(255, 255, 255, 0.18), rgba(16, 16, 22, 0.14));
+    --tray-card-hover-bg: light-dark(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.10));
+    --tray-border: light-dark(rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.16));
+    --tray-outer-ring: light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.20));
+    --tray-hairline: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.13));
+    --tray-card-shadow: light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.16));
+    --tray-card-specular: light-dark(rgba(255, 255, 255, 0.80), rgba(255, 255, 255, 0.20));
+
+    /* Translucent segmented control & ghost toolbar controls. */
+    --tray-segmented-bg: light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.22));
+    --tray-segmented-pill-bg: light-dark(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.24));
+    --tray-segmented-pill-shadow: light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.28));
+    --tray-control-bg: light-dark(rgba(255, 255, 255, 0.28), rgba(16, 16, 22, 0.18));
+    --tray-control-hover-bg: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.14));
+    --tray-track: light-dark(rgba(0, 0, 0, 0.11), rgba(255, 255, 255, 0.20));
+    --tray-ring: light-dark(rgba(36, 99, 235, 0.48), rgba(126, 176, 255, 0.58));
+
+    /* Active & status tones. */
+    --tray-accent-bg: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.22));
+    --tray-accent-border: light-dark(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.28));
+    --tray-accent-text: light-dark(rgba(0, 0, 0, 0.92), rgba(255, 255, 255, 0.98));
+    --tray-status-ok: light-dark(#047857, #4eecc4);
+    --tray-status-warning: light-dark(#b45309, #ffd170);
+    --tray-status-error: light-dark(#dc2626, #ff8fa3);
+    --tray-error-bg: light-dark(rgba(220, 38, 38, 0.14), rgba(255, 143, 163, 0.20));
+    --tray-error-border: light-dark(rgba(220, 38, 38, 0.28), rgba(255, 143, 163, 0.36));
+
+    /* Floating tooltip surface (needs higher opacity for crisp legibility above heatmap). */
+    --tray-tooltip-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(28, 28, 32, 0.92));
+    --tray-tooltip-border: light-dark(rgba(0, 0, 0, 0.10), rgba(255, 255, 255, 0.14));
+    --tray-tooltip-shadow: light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.42));
+
+  }
+
+  body.tray-window {
+    background: transparent;
+    color: var(--tray-text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* macOS < 26 fallback (NSVisualEffectView vibrancy): add a whisper tint for legibility. */
+  body.tray-window[data-glass="vibrancy"] {
+    --tray-shell-bg: light-dark(rgba(255, 255, 255, 0.14), rgba(18, 18, 22, 0.16));
+    --tray-card-bg: light-dark(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.07));
+  }
+
+  /* High-contrast opaque surfaces on Windows (no native macOS glass). */
+  body.tray-window[data-platform="win32"] {
+    --tray-text-shadow: none;
+    --tray-shell-bg: light-dark(#f5f5f7, #161618);
+    --tray-shell-border: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.10));
+    --tray-card-bg: light-dark(#ffffff, #1e1e22);
+    --tray-card-subtle-bg: light-dark(#f0f0f4, #1a1a1e);
+    --tray-border: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.095));
+    --tray-outer-ring: transparent;
+    --tray-control-bg: light-dark(#ffffff, #232328);
+    --tray-segmented-pill-bg: light-dark(#ffffff, rgba(255, 255, 255, 0.16));
+    --tray-accent-bg: light-dark(#ffffff, rgba(255, 255, 255, 0.14));
+  }
+
+  body.tray-window #root {
+    background: transparent;
+    isolation: isolate;
+  }
+
+  body.tray-window * {
+    user-select: none;
+    -webkit-font-smoothing: inherit;
+    text-rendering: inherit;
+  }
+
+  /* Native macOS popovers never show a persistent scrollbar rail. */
+  body.tray-window,
+  body.tray-window * {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  body.tray-window::-webkit-scrollbar,
+  body.tray-window *::-webkit-scrollbar {
+    display: none;
+    height: 0;
+    width: 0;
+  }
+
+  body.tray-window svg {
+    shape-rendering: geometricPrecision;
+    text-rendering: geometricPrecision;
+  }
+
+  body.tray-window img {
+    image-rendering: auto;
+  }
+}
+
+@layer components {
+  .tray-shell {
+    background: var(--tray-shell-bg);
+    border: 0;
+    border-radius: 16px;
+    box-shadow: none;
+    color: var(--tray-text);
+    font-variant-numeric: tabular-nums;
+    text-shadow: var(--tray-text-shadow);
+  }
+
+  body.tray-window[data-platform="win32"] .tray-shell {
+    border: 1px solid var(--tray-shell-border);
+    border-radius: 0;
+  }
+
+  /* Soft scroll-edge fade masks when content overflows viewport. */
+  .tray-scroll-area[data-scroll-fade-top="true"] {
+    mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.5) 6px, #000 18px, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.5) 6px, #000 18px, #000 100%);
+  }
+
+  .tray-scroll-area[data-scroll-fade-bottom="true"] {
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), rgba(0, 0, 0, 0.5) calc(100% - 6px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), rgba(0, 0, 0, 0.5) calc(100% - 6px), transparent 100%);
+  }
+
+  .tray-scroll-area[data-scroll-fade-top="true"][data-scroll-fade-bottom="true"] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      rgba(0, 0, 0, 0.5) 6px,
+      #000 18px,
+      #000 calc(100% - 18px),
+      rgba(0, 0, 0, 0.5) calc(100% - 6px),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      rgba(0, 0, 0, 0.5) 6px,
+      #000 18px,
+      #000 calc(100% - 18px),
+      rgba(0, 0, 0, 0.5) calc(100% - 6px),
+      transparent 100%
+    );
+  }
+
+  /* Typography helpers (SF Pro tabular numerals). */
+  .tray-text {
+    color: var(--tray-text);
+  }
+
+  .tray-text-secondary {
+    color: var(--tray-text-secondary);
+  }
+
+  .tray-text-muted {
+    color: var(--tray-text-muted);
+  }
+
+  .tray-num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "cv05" 1;
+  }
+
+  .tray-focusable:focus {
+    outline: none;
+  }
+
+  .tray-focusable:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--tray-ring);
+  }
+
+  /* Sheer glass-on-glass surface (lets native Liquid Glass flow right through). */
+  .tray-panel {
+    background: var(--tray-card-bg);
+    border: 1px solid var(--tray-border);
+    border-radius: 12px;
+    box-shadow:
+      0 0 0 0.5px var(--tray-outer-ring),
+      0 1px 2px var(--tray-card-shadow),
+      inset 0 0.5px 0 var(--tray-card-specular);
+    color: var(--tray-text);
+  }
+
+  .tray-panel-subtle {
+    background: var(--tray-card-subtle-bg);
+    border: 1px solid var(--tray-hairline);
+    border-radius: 10px;
+    color: var(--tray-text-secondary);
+  }
+
+  /* Pill / standalone stat chip (kept in @layer components so rounded-full wins cleanly). */
+  .tray-stat-cell {
+    background: var(--tray-card-bg);
+    border: 1px solid var(--tray-border);
+    border-radius: 10px;
+    box-shadow:
+      0 0 0 0.5px var(--tray-outer-ring),
+      inset 0 0.5px 0 var(--tray-card-specular);
+    color: var(--tray-text);
+  }
+
+  .tray-divider-top {
+    border-top: 1px solid var(--tray-hairline);
+  }
+
+  .tray-divider-left {
+    border-left: 1px solid var(--tray-hairline);
+  }
+
+  /* Sleek Apple/CodexBar 4px progress bars and Overview segmented tick bars (.oa-rank). */
+  .tray-progress-track {
+    background: var(--tray-track);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .tray-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width var(--ui-duration-panel) var(--ui-ease-out);
+  }
+
+  .tray-tick-track {
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tray-track);
+    mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
+    -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
+    overflow: hidden;
+  }
+
+  .tray-tick-fill {
+    height: 100%;
+    transition: width var(--ui-duration-panel) var(--ui-ease-out);
+  }
+
+  /* CodexBar-style vertical pace marker overlaid on quota progress bar. */
+  .tray-pace-marker {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 1.5px;
+    border-radius: 999px;
+    background: var(--tray-text);
+    opacity: 0.78;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  /* Live stream breathing indicator dot. */
+  .tray-live-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--tray-slate);
+    opacity: 0.65;
+  }
+
+  .tray-live-dot-active {
+    background: var(--tray-teal);
+    opacity: 1;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tray-teal) 65%, transparent);
+    animation: ui-status-pulse var(--ui-duration-working) var(--ui-ease-breathe) infinite;
+  }
+
+  /* Health pulse interactive bars & heatmap cells. */
+  .tray-pulse-track {
+    container-type: inline-size;
+    --pulse-gap: 2.5px;
+    gap: var(--pulse-gap);
+    height: 26px;
+  }
+
+  .tray-pulse-bar {
+    --bar-width: calc((100cqw + var(--pulse-gap)) / var(--pulse-count) - var(--pulse-gap));
+    border-radius: min(5px, var(--bar-width) * .39);
+    cursor: pointer;
+    transition: opacity var(--ui-duration-feedback) var(--ui-ease-out),
+      transform var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-pulse-bar:hover,
+  .tray-pulse-bar[data-active="true"] {
+    transform: scaleY(1.12);
+  }
+
+  .tray-heat-cell {
+    container-type: size;
+    border-radius: min(5px, 39%);
+    cursor: pointer;
+    background: transparent;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-heat-cell:hover,
+  .tray-heat-cell[data-active="true"] {
+    background: var(--tray-control-hover-bg);
+    box-shadow: inset 0 0 0 1px var(--tray-border);
+  }
+
+  /* Interactive model/route chips inside analysis panels. */
+  .tray-flow-chip {
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: var(--tray-card-subtle-bg);
+    color: var(--tray-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      border-color var(--ui-duration-feedback) var(--ui-ease-out),
+      color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-flow-chip:hover {
+    background: var(--tray-control-hover-bg);
+    color: var(--tray-text);
+  }
+
+  .tray-flow-chip[aria-pressed="true"] {
+    background: var(--tray-accent-bg);
+    border-color: var(--tray-accent-border);
+    color: var(--tray-accent-text);
+  }
+
+  /* Compact inline metric pill switch (Overview .oa-switch adapted for sheer Liquid Glass). */
+  .tray-mini-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--tray-segmented-bg);
+  }
+
+  .tray-mini-switch-btn {
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--tray-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      color var(--ui-duration-feedback) var(--ui-ease-out),
+      box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-mini-switch-btn:hover {
+    color: var(--tray-text);
+  }
+
+  .tray-mini-switch-btn[aria-pressed="true"] {
+    background: var(--tray-segmented-pill-bg);
+    box-shadow:
+      0 1px 2px var(--tray-segmented-pill-shadow),
+      inset 0 0.5px 0 var(--tray-card-specular);
+    color: var(--tray-text);
+  }
+
+  /* Top status strip — slim native macOS popover toolbar. */
+  .tray-status-strip {
+    border-bottom: 1px solid var(--tray-hairline);
+  }
+
+  .tray-header-action {
+    border-radius: 7px;
+    color: var(--tray-text);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-header-action:hover {
+    background: var(--tray-control-hover-bg);
+  }
+
+  /* Ghost toolbar icon button (borderless until hovered). */
+  .tray-icon-button {
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    color: var(--tray-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-icon-button:hover {
+    background: var(--tray-control-hover-bg);
+    color: var(--tray-text);
+  }
+
+  .tray-icon-button[data-tone="danger"]:hover {
+    background: var(--tray-error-bg);
+    color: var(--tray-status-error);
+  }
+
+  .tray-account-tile {
+    --tray-brand-secondary: color-mix(in srgb, var(--tray-brand) 62%, light-dark(white, black));
+    padding: 7px 8px;
+    background: color-mix(in srgb, var(--tray-brand) 7%, transparent);
+    border-radius: 10px;
+  }
+  .tray-account-tile .tray-progress-fill { background: var(--quota-color, var(--tray-brand)); }
+  .tray-account-tile .tray-progress-track { background: color-mix(in srgb, var(--tray-brand) 15%, transparent); }
+  .tray-account-tile .tray-num.tray-text, .tray-account-name {
+    color: color-mix(in srgb, var(--tray-brand, var(--tray-text)) 67%, var(--tray-text));
+  }
+  .tray-balance {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 6px;
+  }
+  .tray-balance-amount {
+    margin-top: 3px;
+    font-size: clamp(22px, 9cqi, 32px);
+    font-weight: 680;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+  }
+  .tray-balance-amount[data-long="true"] { font-size: clamp(16px, 6cqi, 24px); }
+  .tray-balance img {
+    visibility: hidden;
+    width: clamp(44px, 20cqi, 76px);
+    aspect-ratio: 1;
+    object-fit: contain;
+    opacity: 0.22;
+    flex: none;
+  }
+  @container (width < 205px) {
+    .tray-balance img { display: none; }
+  }
+
+  .tray-account-alert {
+    flex: none;
+    color: var(--tray-rose);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .tray-account-alert[data-status="warning"] { color: var(--tray-amber); }
+
+  .tray-account-refresh {
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    color: var(--tray-text-muted);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-account-refresh[data-account-status="warning"] {
+    color: var(--tray-status-warning);
+  }
+
+  .tray-account-refresh[data-account-status="critical"],
+  .tray-account-refresh[data-account-status="error"] {
+    color: var(--tray-status-error);
+  }
+
+  .tray-account-refresh:hover:not(:disabled) {
+    background: var(--tray-control-hover-bg);
+    color: var(--tray-text);
+  }
+
+  /* Native macOS rounded-rect segmented control. */
+  .tray-segmented {
+    background: var(--tray-segmented-bg);
+    border-radius: 8px;
+    padding: 2px;
+    position: relative;
+  }
+
+  .tray-segmented-pill {
+    background: var(--tray-segmented-pill-bg);
+    border-radius: 6px;
+    box-shadow:
+      0 1px 2.5px var(--tray-segmented-pill-shadow),
+      inset 0 0.5px 0 var(--tray-card-specular);
+  }
+
+  .tray-segmented-item {
+    border-radius: 6px;
+    color: var(--tray-text-secondary);
+    position: relative;
+    z-index: 1;
+    transition: color var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-segmented-item:hover {
+    color: var(--tray-text);
+  }
+
+  .tray-segmented:not([data-sliding-ready="true"]) .tray-segmented-item[data-active="true"] {
+    background: var(--tray-segmented-pill-bg);
+    box-shadow:
+      0 1px 2.5px var(--tray-segmented-pill-shadow),
+      inset 0 0.5px 0 var(--tray-card-specular);
+  }
+
+  .tray-segmented-item[data-active="true"] {
+    color: var(--tray-text);
+  }
+
+  /* Provider source tabs — quiet Apple-style segmented pills. */
+  .tray-source-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--tray-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      border-color var(--ui-duration-feedback) var(--ui-ease-out),
+      color var(--ui-duration-feedback) var(--ui-ease-out),
+      box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .tray-source-tab:hover {
+    background: var(--tray-control-hover-bg);
+    color: var(--tray-text);
+  }
+
+  .tray-source-tab[data-active="true"] {
+    background: var(--tray-accent-bg);
+    border-color: var(--tray-accent-border);
+    box-shadow:
+      0 1px 2px var(--tray-card-shadow),
+      inset 0 0.5px 0 var(--tray-card-specular);
+    color: var(--tray-accent-text);
+  }
+
+  .tray-source-icon {
+    border-radius: 4px;
+  }
+
+  /* Error alert banner. */
+  .tray-error-banner {
+    background: var(--tray-error-bg);
+    border: 1px solid var(--tray-error-border);
+    border-radius: 10px;
+    color: var(--tray-status-error);
+  }
+
+  .tray-line-draw {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tray-progress-fill,
+    .tray-tick-fill {
+      transition: none;
+    }
+  }
+}
+
+@layer utilities {
+  /* Overrides TooltipPortal defaults cleanly. */
+  .tray-activity-tooltip {
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    background: var(--tray-tooltip-bg);
+    border: 1px solid var(--tray-tooltip-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 22px var(--tray-tooltip-shadow);
+    color: var(--tray-text);
+  }
+
+  .tray-activity-tooltip-detail {
+    color: var(--tray-text-secondary);
+  }
+}
+
+@layer components {
+  .tray-share-slice { transform-origin: center; }
+  .tray-share-slice[data-active="true"] { scale: 1.08; }
+  .tray-share-slice[data-active="false"] { opacity: .28; }
+  .tray-share-key[data-active="false"] { opacity: .58; }
+  .tray-share-key[data-active="true"] > span:first-child { scale: 1.4; }
+  .tray-share-key[data-active="true"] > span:nth-child(2) { translate: 3px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .tray-share-slice, .tray-share-key, .tray-share-key > span {
+      transition: opacity var(--ui-duration-panel) var(--ui-ease-out),
+        scale var(--ui-duration-morph) var(--ui-ease-playful),
+        translate var(--ui-duration-panel) var(--ui-ease-out);
+    }
+    .tray-share-center span { animation: tray-share-in var(--ui-duration-panel) var(--ui-ease-playful); }
+    .tray-usage-plot .tray-line-draw {
+      stroke-dasharray: 1;
+      animation: tray-trace calc(2 * var(--ui-duration-morph)) var(--ui-ease-out);
+    }
+    .tray-usage-plot rect { transition: fill-opacity var(--ui-duration-slide) var(--ui-ease-out); }
+    .tray-point-wave {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: tray-wave calc(2 * var(--ui-duration-panel)) ease-out;
+    }
+    .tray-tick-fill { position: relative; overflow: hidden; }
+    .tray-share-row:hover .tray-tick-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, #ffffffaa, transparent);
+      animation: tray-glint calc(3 * var(--ui-duration-morph)) ease-out both;
+    }
+  }
+  @keyframes tray-trace { from { stroke-dashoffset: 1; } }
+  @keyframes tray-share-in { from { opacity: .3; scale: .75; } }
+  @keyframes tray-wave { from { scale: .5; opacity: .45; } to { scale: 2; opacity: 0; } }
+  @keyframes tray-glint { from { translate: -100%; } to { translate: 100%; } }
+}
+
+@layer components {
+  .tray-sources { container-type: inline-size; }
+  @container (max-width: 365px) {
+    .tray-sources.grid-cols-4 .tray-source-tab { grid-column: span 2; }
+  }
+  .tray-mini-switch { position: relative; }
+  .tray-mini-switch .ui-sliding-pill {
+    background: var(--tray-segmented-pill-bg);
+    box-shadow: 0 1px 2px var(--tray-segmented-pill-shadow);
+    border-radius: 999px;
+  }
+  .tray-mini-switch-btn { position: relative; }
+  .tray-mini-switch[data-ready="true"] .tray-mini-switch-btn[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .tray-heat-cell[data-column="true"] { background: var(--tray-control-hover-bg); }
+  .tray-radial rect { transform-box: fill-box; transform-origin: center bottom; }
+  .tray-activity-cell:hover { outline: 1px solid var(--tray-text-secondary); }
+  .tray-tick-track:has(.tray-stack-segment:hover) .tray-stack-segment:not(:hover) { opacity: .45; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tray-model-line { transition: opacity var(--ui-duration-slide), translate var(--ui-duration-slide) var(--ui-ease-out); }
+    .tray-model-line:hover { translate: 2px; }
+    .tray-panel:has(.tray-model-line:hover) .tray-model-line:not(:hover) { opacity: .55; }
+    .tray-stat-value { animation: tray-value-in var(--ui-duration-panel) var(--ui-ease-out); }
+    .tray-progress-fill, .tray-tick-fill, .tray-stack-segment {
+      transform-origin: left;
+      animation: tray-fill-in var(--ui-duration-morph) var(--ui-ease-out);
+    }
+    .tray-stack-segment { transition: width var(--ui-duration-panel) var(--ui-ease-out), opacity var(--ui-duration-slide); }
+    .tray-account-tile:hover .tray-progress-fill { position: relative; overflow: hidden; }
+    .tray-account-tile:hover .tray-progress-fill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, #ffffff90, transparent);
+      animation: tray-glint calc(3 * var(--ui-duration-morph)) ease-out both;
+    }
+    .tray-radial rect {
+      animation: tray-light-in var(--ui-duration-panel) ease-out backwards;
+      transition: transform var(--ui-duration-panel) var(--ui-ease-out), fill var(--ui-duration-slide);
+    }
+    .tray-live-plot path { transition: d var(--ui-duration-morph) var(--ui-ease-out); }
+    .tray-live-plot circle { transition: cy var(--ui-duration-morph) var(--ui-ease-out); }
+    .tray-pulse-bar { transition: opacity var(--ui-duration-slide), transform var(--ui-duration-slide), scale var(--ui-duration-slide); }
+    .tray-heat-cell > span {
+      transform-origin: bottom;
+      transition: height var(--ui-duration-panel) var(--ui-ease-out), background-color var(--ui-duration-panel), scale var(--ui-duration-slide);
+    }
+    .tray-heat-cell[data-active="true"] > span { scale: 1 1.12; }
+    .tray-source-icon, .tray-activity-cell, .tray-account-refresh svg, .tray-icon-button svg {
+      transition: scale var(--ui-duration-slide) var(--ui-ease-playful), rotate var(--ui-duration-morph) var(--ui-ease-out);
+    }
+    .tray-source-tab:is(:hover, :focus-visible) .tray-source-icon,
+    .tray-activity-cell:hover { scale: 1.18; }
+    .tray-account-refresh:hover:enabled svg { rotate: 45deg; }
+    .tray-icon-button:active svg { scale: .85; }
+    .tray-bubbles circle {
+      transition: cx var(--ui-duration-popover) var(--ui-ease-out), cy var(--ui-duration-popover) var(--ui-ease-out),
+        r var(--ui-duration-popover), stroke var(--ui-duration-popover), fill-opacity var(--ui-duration-popover);
+    }
+    .tray-bubbles path { transition: transform var(--ui-duration-popover) var(--ui-ease-out); }
+    .tray-routes :is(path, rect) { transition: opacity var(--ui-duration-popover) var(--ui-ease-out); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tray-pulse-bar, .tray-radial rect { transform: none !important; scale: none !important; }
+    .tray-live-dot-active { animation: none; }
+  }
+  @keyframes tray-value-in { from { opacity: .5; translate: 0 2px; } }
+  @keyframes tray-fill-in { from { transform: scaleX(0); } }
+  @keyframes tray-light-in { from { opacity: .16; } }
+}
+
+@layer components {
+  .tray-account-stack { display: flex; align-items: center; gap: 14px; }
+  .tray-account-stack svg { flex: none; }
+  .tray-account-stack .tray-focusable {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 6px;
+  }
+  .tray-account-stack i { width: 6px; height: 6px; flex: none; border-radius: 50%; }
+  .tray-account-stack [data-window="parent"] > span:first-of-type {
+    color: var(--tray-text);
+    font-weight: 600;
+  }
+  /* Dot centers sit at (7,13) and (27,13) in adjacent rows.
+     Leave 8px from each center to its connector endpoint. */
+  .tray-account-stack [data-window], .tray-quota-pair [data-window] {
+    position: relative;
+    min-width: 0;
+    padding: 4px 4px 4px 16px;
+    line-height: 18px;
+    border-radius: 7px;
+  }
+  .tray-account-stack [data-window="child"], .tray-quota-pair [data-window="child"] {
+    padding-left: 36px;
+    --quota-color: var(--tray-brand-secondary);
+  }
+  .tray-quota-pair [data-window] > i, .tray-account-stack [data-window] > i {
+    position: absolute;
+    left: 4px;
+    top: 10px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--quota-color, var(--tray-brand));
+  }
+  .tray-quota-pair [data-window="child"] > i, .tray-account-stack [data-window="child"] > i { left: 24px; }
+  .tray-quota-branch {
+    position: absolute;
+    pointer-events: none;
+    top: 20px;
+    left: 6px;
+    height: calc(100% - 15px);
+    overflow: visible;
+    color: var(--branch, color-mix(in srgb, var(--tray-brand) 45%, transparent));
+  }
+  .tray-account-stack [data-linked="true"] .tray-quota-branch { color: var(--tray-brand); }
+  .tray-account-stack .tray-focusable[data-linked="true"] { background: color-mix(in srgb, var(--tray-brand) 6%, transparent); }
+  .tray-account-stack [data-active="true"] { background: color-mix(in srgb, var(--tray-brand) 12%, transparent); }
+  .tray-account-stack g[data-linked="true"] path:first-of-type { opacity: .29; }
+  @media (prefers-reduced-motion: no-preference) {
+    .tray-account-stack g { transition: stroke-width 180ms ease-out; }
+    .tray-account-stack g path:first-of-type { transition: opacity 180ms; }
+    .tray-account-stack .tray-focusable { transition: background-color 180ms; }
+    .tray-quota-branch { transition: color 180ms; }
+    .tray-account-stack path[pathLength] {
+      animation: tray-stack-sweep 650ms var(--ui-ease-out) backwards;
+      transition: stroke-dashoffset 420ms var(--ui-ease-out);
+    }
+    .tray-account-stack [data-layer="inner"] path[pathLength] { animation-delay: 100ms; }
+    .tray-account-stack circle {
+      animation: tray-stack-dot 260ms ease-out backwards;
+      transition: opacity 260ms, r 160ms;
+    }
+    @keyframes tray-stack-sweep { from { stroke-dashoffset: 1; } }
+    @keyframes tray-stack-dot { from { opacity: 0; translate: 0 -3px; } }
+  }
+}
+
+@layer components {
+  .tray-quota-pair {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 9px;
+    --branch: color-mix(in srgb, var(--tray-brand) 45%, transparent);
+  }
+  .tray-quota-rows { min-width: 0; flex: 1; }
+  .tray-quota-pair:not([data-variant="bar"]) {
+    padding: 3px 6px 6px;
+    background: color-mix(in srgb, var(--tray-brand) 6%, transparent);
+  }
+  .tray-quota-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--tray-text-secondary);
+  }
+  .tray-quota-line .tray-num { margin-left: auto; flex: none; font-weight: 650; font-size: 12px; }
+  .tray-quota-line .tray-progress-track { flex: 1; min-width: 24px; height: 4px; }
+  .tray-quota-pair [data-window="parent"] :is(.tray-quota-line, .tray-text-secondary) {
+    font-size: 11px; font-weight: 600; color: var(--tray-text);
+  }
+  .tray-quota-pair [data-window="parent"] .tray-quota-line .tray-num { font-size: 14px; }
+  .tray-quota-pair [data-window] .tray-num, .tray-account-stack [data-window] .tray-num,
+  .tray-quota-pair [data-window] .tray-text-secondary, .tray-account-stack [data-window] .tray-text-secondary {
+    line-height: 18px;
+  }
+  .tray-quota-dial { width: 78px; height: 78px; position: relative; flex: none; }
+  .tray-quota-dial > * { position: absolute; inset: 0; }
+  .tray-quota-dial [data-period="session"] { inset: 12px; }
+  .tray-quota-dial > span {
+    display: grid; place-items: center; font-size: 11px; font-weight: 650; pointer-events: none;
+  }
+  .tray-quota-pair[data-variant="bar"] [data-window="child"] .tray-progress-track { height: 4px; }
+  .tray-quota-resets {
+    margin: 5px 4px 0;
+    border-top: 1px solid var(--tray-hairline);
+    padding-top: 5px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+  }
+  .tray-quota-pair:not([data-variant="bar"]) + .tray-quota-resets { padding-inline: 6px; }
+  .tray-quota-pair:has([data-window="child"]:is(:hover, :focus-visible)) {
+    --branch: var(--tray-brand);
+    background: color-mix(in srgb, var(--tray-brand) 10%, transparent);
+    border-radius: 7px;
+  }
+  .tray-quota-pair [data-window]:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--tray-brand) 5%, transparent);
+  }
+  .tray-quota-pair:has([data-window="child"]:is(:hover, :focus-visible)) .tray-radial { transform: scale(1.09); }
+  .tray-quota-pair:has([data-window="child"]:is(:hover, :focus-visible)) .tray-progress-track { transform: scaleY(1.25); }
+  @media (prefers-reduced-motion: no-preference) {
+    .tray-quota-pair, .tray-quota-pair [data-window] { transition: background-color 180ms; }
+    .tray-quota-pair :is(.tray-radial, .tray-progress-track) { transition: transform 180ms ease-out; }
+  }
+}
+
+@layer components {
+  .tray-route-legend { container-type: inline-size; }
+  .tray-route-legend .tray-flow-chip { align-items: center; gap: 4px; padding: 2px 6px; }
+  .tray-route-legend .truncate { min-width: 0; }
+  @container (max-width: 359px) {
+    .tray-route-legend .tray-flow-chip {
+      flex-direction: column;
+      gap: 0;
+      padding-inline: 3px;
+    }
+    .tray-route-legend .truncate { max-width: 100%; }
+  }
+  .tray-share-bars {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr) max-content 32px;
+    gap: 8px;
+  }
+  .tray-model-bars { grid-template-columns: minmax(0, 1fr) clamp(48px, 50% - 48px, 40%) max-content 32px; }
+  .tray-share-bars .tray-share-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+
+@layer components {
+  .tray-usage-content, .tray-ring-grid { container-type: inline-size; }
+  .tray-usage-summary { display: flex; }
+  .tray-ring-item { gap: 10px; padding-inline: 12px; }
+  .tray-ring-dial { width: 54px; height: 54px; }
+  @container (max-width: 300px) {
+    .tray-ring-item { gap: 6px; padding-inline: 7px; }
+    .tray-ring-dial { width: 48px; height: 48px; }
+    .tray-usage-summary:has(.tray-mini-switch) { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .tray-usage-summary .tray-mini-switch { justify-self: start; }
+  }
+}

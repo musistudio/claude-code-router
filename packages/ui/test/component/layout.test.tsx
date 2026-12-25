@@ -3,35 +3,22 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@ccr/ui/pages/home/components/layout.tsx";
-import { MediaModelConfigurationPanel, VirtualModelsView } from "@ccr/ui/pages/home/components/virtual-models.tsx";
+import { MediaModelConfigurationPanel } from "@ccr/ui/pages/home/components/virtual-models.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
 import { createVirtualModelDraft } from "@ccr/ui/pages/home/shared/virtual-models.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 import { fallbackGatewayStatus, fallbackUpdateStatus } from "@ccr/ui/pages/home/shared/fallbacks.ts";
-import { navigation } from "@ccr/ui/pages/home/shared/options.ts";
+import { ServiceControlButton } from "@ccr/ui/pages/home/shared/controls.tsx";
+import { navigation, sidebarNavigation } from "@ccr/ui/pages/home/shared/options.ts";
 import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } from "@ccr/ui/pages/home/components/update.tsx";
 
 test("sidebar navigation groups pages", () => {
-  const groups = groupSidebarNavigation(navigation);
-
-  assert.deepEqual(groups.map((group) => group.label), ["Workspace", "Setup", "Monitor", "Advanced"]);
-  assert.deepEqual(groups.map((group) => group.items.map((item) => item.id)), [
-    ["overview"],
-    ["providers", "profile", "routing"],
-    ["logs", "observability"],
-    ["virtual-models", "models", "api-keys", "extensions"]
-  ]);
-
-  const filteredGroups = groupSidebarNavigation(navigation.filter((item) => item.id !== "observability"));
-  assert.deepEqual(filteredGroups.map((group) => group.items.map((item) => item.id)), [
-    ["overview"],
-    ["providers", "profile", "routing"],
-    ["logs"],
-    ["virtual-models", "models", "api-keys", "extensions"]
-  ]);
+  const groups = groupSidebarNavigation(sidebarNavigation).map(group => group.items.map(item => item.id));
+  assert.deepEqual(groups, [["overview", "providers", "logs"], ["api-keys", "extensions"]]);
+  assert.deepEqual(sidebarNavigation.map(item => item.id), groups.flat());
 });
 
-test("sidebar navigation scrolls vertically without displacing the settings footer", () => {
+test("sidebar scrolls independently with icon-only search and settings in the window controls", () => {
   const html = renderToStaticMarkup(
     <MainLayout
       activeView="observability"
@@ -43,12 +30,11 @@ test("sidebar navigation scrolls vertically without displacing the settings foot
       gatewayEndpoint="http://127.0.0.1:3456"
       gatewayStatus={fallbackGatewayStatus}
       isMac={false}
-      needsTrafficLightSafeArea={false}
+      onOpenCommandPalette={() => undefined}
       onOpenServerSettings={() => undefined}
       onOpenSettings={() => undefined}
       onOpenUpdate={() => undefined}
       onSelectNavigationItem={() => undefined}
-      onToggleSidebar={() => undefined}
       requestLogsEnabled={false}
       shouldReduceMotion={true}
       sidebarOpen
@@ -61,8 +47,22 @@ test("sidebar navigation scrolls vertically without displacing the settings foot
   );
 
   assert.match(html, /<nav class="[^"]*overflow-y-auto[^"]*max-\[720px\]:overflow-y-hidden[^"]*"/);
-  assert.match(html, /class="grid shrink-0 gap-1 border-t/);
-  assert.ok(html.indexOf("</nav>") < html.indexOf("Settings"));
+  const controls = html.slice(0, html.indexOf("<aside"));
+  assert.match(controls, /aria-label="Quick jump"[^>]*><svg/);
+  assert.match(controls, /aria-label="Settings"[^>]*><svg/);
+  assert.doesNotMatch(controls, /<kbd|<\/svg>[^<]|<\/svg><span/);
+  assert.doesNotMatch(html, /aria-controls="primary-sidebar"/);
+  assert.match(html, /id="primary-sidebar" style="width:160px/);
+});
+
+test("the service icon reflects runtime state and pending actions", () => {
+  const render = (state: "running" | "stopped" | "starting" | "error", busy = false) =>
+    renderToStaticMarkup(<ServiceControlButton busy={busy} state={state} onClick={() => {}} />);
+  assert.match(render("running"), /aria-label="Pause service".*motion-safe:animate-pulse/);
+  assert.match(render("stopped"), /aria-label="Start service".*data-state="stopped"/);
+  assert.match(render("starting"), /aria-busy="true".*motion-safe:animate-spin/);
+  assert.match(render("running", true), /data-state="pending".*disabled=""/);
+  assert.match(render("error"), /aria-label="Start service".*text-destructive/);
 });
 
 test("GatewayStartupErrorBanner renders startup failure details", () => {
@@ -83,23 +83,6 @@ test("GatewayStartupErrorBanner stays hidden without a failure message", () => {
   const html = renderToStaticMarkup(<GatewayStartupErrorBanner message="" />);
 
   assert.equal(html, "");
-});
-
-test("Fusion page does not render a standalone Grok media panel", () => {
-  const html = renderToStaticMarkup(
-    <AppI18nContext.Provider value={appCopy.zh}>
-      <VirtualModelsView
-        addVirtualModel={() => undefined}
-        editVirtualModel={() => undefined}
-        profiles={[]}
-        removeVirtualModel={() => undefined}
-        setVirtualModelEnabled={() => undefined}
-      />
-    </AppI18nContext.Provider>
-  );
-
-  assert.doesNotMatch(html, /Grok 生图与生视频/);
-  assert.doesNotMatch(html, /Fusion 内置工具/);
 });
 
 test("media tool configuration renders a generic provider model selector without backend settings", () => {

@@ -299,7 +299,7 @@ function recordProviderConnectivityRequestLog(
   if (successful && !requestLogSampled(requestId, options.successSampleRate ?? 1)) {
     return;
   }
-  const bodyCapturePolicy = options.bodyCapturePolicy ?? "all";
+  const bodyCapturePolicy = options.bodyCapturePolicy ?? "none";
   const captureBody = bodyCapturePolicy === "all" || (bodyCapturePolicy === "errors" && !successful);
   const responseBodyText = JSON.stringify({
     message: check.report.message,

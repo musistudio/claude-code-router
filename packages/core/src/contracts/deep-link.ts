@@ -11,6 +11,7 @@ import type {
   ProviderModelPricing
 } from "@ccr/core/contracts/app";
 import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { decodeProviderRecipeLink } from "@ccr/core/providers/quick-import";
 
 export const appDeepLinkProtocol = "ccr";
 export const providerDeepLinkHost = "provider";
@@ -41,6 +42,27 @@ export function isAppDeepLinkUrl(value: string): boolean {
 export function createProviderDeepLinkRequest(rawUrl: string, receivedAt = new Date()): ProviderDeepLinkRequest {
   const id = `${receivedAt.getTime()}-${Math.random().toString(36).slice(2, 10)}`;
   try {
+    const recipe = decodeProviderRecipeLink(rawUrl);
+    if (recipe) {
+      return {
+        id,
+        provider: {
+          baseUrl: recipe.baseUrl,
+          capabilities: recipe.capabilities,
+          modelDescriptions: recipe.modelDescriptions,
+          modelDisplayNames: recipe.modelDisplayNames,
+          modelMetadata: recipe.modelMetadata,
+          models: recipe.models,
+          name: recipe.name,
+          protocol: recipe.type && providerProtocols.has(recipe.type as GatewayProviderProtocol)
+            ? (recipe.type as GatewayProviderProtocol)
+            : undefined
+        },
+        rawUrl,
+        receivedAt: receivedAt.toISOString()
+      };
+    }
+
     const manifest = parseProviderManifestDeepLinkPayload(rawUrl);
     if (manifest) {
       return {

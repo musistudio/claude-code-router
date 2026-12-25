@@ -8,7 +8,9 @@ import { minimaxChinaProviderPreset } from "@ccr/core/providers/presets/minimax/
 import { moonshotGlobalProviderPreset } from "@ccr/core/providers/presets/moonshot/index.ts";
 import { qiniuAiProviderPreset } from "@ccr/core/providers/presets/qiniu-ai/index.ts";
 import { xiaomiMimoProviderPreset } from "@ccr/core/providers/presets/xiaomi/index.ts";
-import { AddProviderDialog, AddProviderForm, ProviderConnectivityCheckDialog, ProvidersView, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@ccr/ui/pages/home/components/providers.tsx";
+import { ProviderConnectivityCheckDialog, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@ccr/ui/pages/home/components/providers.tsx";
+import { ConnectProviderPanel } from "@ccr/ui/pages/home/components/quick-connect/connect-provider-sheet.tsx";
+import { ProviderInspector } from "@ccr/ui/pages/home/components/inspector/provider-inspector.tsx";
 import {
   applyProviderProbeResult,
   createProviderConfigFromDeepLink,
@@ -366,338 +368,6 @@ test("provider auto fetch known model baseline preserves excluded and removed mo
   }), undefined);
 });
 
-test("AddProviderForm renders auto model refresh in advanced settings", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    autoFetchModels: true,
-    baseUrl: "https://local.example/v1",
-    modelsText: "custom-model",
-    name: "Local OpenAI",
-    selectedProtocols: ["openai_chat_completions" as const]
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "verify",
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Auto fetch latest models/);
-  assert.match(html, /aria-label="Auto fetch latest models"/);
-  assert.match(html, /data-ui-tooltip-trigger/);
-  assert.match(html, /aria-label="Poll the provider models endpoint every 10 minutes and add newly discovered models automatically\."/);
-  assert.match(html, /aria-checked="true"/);
-});
-
-test("#1912 deferred tool compatibility defaults on and remains editable after saving false", () => {
-  assert.equal(createProviderDraft([]).supportsDeferredTools, true);
-  const draft = createProviderDraftFromProvider({ name: "Legacy", models: ["tool-model"], supportsDeferredTools: false });
-  assert.equal(draft.supportsDeferredTools, false);
-  const html = renderToStaticMarkup(React.createElement(AddProviderForm, {
-    activeStep: "verify", draft, error: "", mode: "edit", onChange: () => undefined,
-    probeLoading: false, providers: []
-  }));
-  assert.match(html, /aria-label="Deferred tool loading"[^>]*aria-checked="false"|aria-checked="false"[^>]*aria-label="Deferred tool loading"/);
-  assert.match(html, /tool definitions are sent without defer_loading/);
-});
-
-test("edit provider dialog keeps advanced settings collapsed by default", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    baseUrl: "https://local.example/v1",
-    modelsText: "custom-model",
-    name: "Local OpenAI",
-    protocolDetectionMode: "manual" as const,
-    selectedProtocols: ["openai_chat_completions" as const]
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderDialog, {
-      canSubmit: true,
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      onClose: () => undefined,
-      onSubmit: async () => true,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.ok(html.indexOf("Credential pool") < html.indexOf("Advanced settings"));
-  assert.match(html, /lucide-chevron-right[\s\S]*?Advanced settings/);
-  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*>[\s\S]*?lucide-chevron-right[\s\S]*?Advanced settings/);
-  assert.doesNotMatch(html, /Detection mode/);
-  assert.doesNotMatch(html, /Auto detect protocols/);
-  assert.doesNotMatch(html, /Auto detect protocols info/);
-  assert.doesNotMatch(html, /OpenAI Chat/);
-  assert.doesNotMatch(html, /Selected/);
-  assert.doesNotMatch(html, /No protocol detection yet/);
-});
-
-test("edit provider dialog hides API endpoint input for preset providers", () => {
-  setProviderPresets([geminiProviderPreset]);
-  const endpoint = geminiProviderPreset.endpoints[0]?.baseUrl ?? "";
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: endpoint,
-    modelsText: "gemini-1.5-pro",
-    name: "Google Gemini",
-    presetId: geminiProviderPreset.id
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderDialog, {
-      canSubmit: true,
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      onClose: () => undefined,
-      onSubmit: async () => true,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Google Gemini/);
-  assert.ok(endpoint);
-  assert.equal((html.match(new RegExp(endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2);
-  assert.doesNotMatch(html, /<label[^>]*>API endpoint<\/label>/);
-});
-
-test("edit provider dialog hides the setup progress overview", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    modelsText: "model-a\nmodel-b",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderDialog, {
-      canSubmit: true,
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      onClose: () => undefined,
-      onSubmit: async () => true,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Edit Provider/);
-  assert.match(html, /Choose provider/);
-  assert.match(html, /Add credentials/);
-  assert.match(html, /Pick models/);
-  assert.match(html, /Pick models.*Detect protocols/);
-  assert.match(html, />Save</);
-  assert.doesNotMatch(html, /aria-current="step"/);
-  assert.doesNotMatch(html, />Done</);
-  assert.doesNotMatch(html, />In progress</);
-  assert.doesNotMatch(html, />Pending</);
-});
-
-test("AddProviderDialog progressively reveals provider setup steps", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    modelsText: "test-model",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderDialog, {
-      canSubmit: true,
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      onCheck: async () => ({ failed: [], passed: [], results: [] }),
-      onClose: () => undefined,
-      onSubmit: async () => true,
-      probe: {
-        capabilities: [],
-        detectedProtocol: "openai_chat_completions" as const,
-        models: [],
-        normalizedBaseUrl: draft.baseUrl,
-        protocols: [{
-          endpoint: draft.baseUrl,
-          protocol: "openai_chat_completions" as const,
-          status: 200,
-          supported: true
-        }]
-      },
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Choose provider/);
-  assert.match(html, /role="progressbar"/);
-  assert.match(html, /h-0\.5 bg-border/);
-  assert.match(html, /aria-valuenow="1"/);
-  assert.match(html, /items-center justify-center/);
-  assert.match(html, /sm:h-\[min\(760px,calc\(100dvh-3rem\)\)\]/);
-  assert.match(html, /sm:w-\[min\(1040px,calc\(100vw-3rem\)\)\]/);
-  assert.doesNotMatch(html, /max-w-\[760px\]/);
-  assert.doesNotMatch(html, /max-w-\[1040px\]/);
-  assert.doesNotMatch(html, />1 \/ 4</);
-  assert.match(html, />Next</);
-  assert.doesNotMatch(html, />Cancel<\/button>/);
-  assert.doesNotMatch(html, /Add credentials/);
-  assert.doesNotMatch(html, /Select models/);
-  assert.doesNotMatch(html, />(?:Verify connection|Detect protocols)</);
-  assert.doesNotMatch(html, /type="password"/);
-  assert.doesNotMatch(html, /placeholder="Model name"/);
-  assert.doesNotMatch(html, /Protocols detected/);
-  assert.doesNotMatch(html, /Not verified yet/);
-});
-
-test("AddProviderDialog keeps Next available while provider probing runs", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    baseUrl: "https://api.example/v1",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderDialog, {
-      canSubmit: false,
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      onClose: () => undefined,
-      onSubmit: async () => true,
-      probeLoading: true,
-      providers: []
-    })
-  );
-  const nextButton = html.match(/<button[^>]*>Next<svg/)?.[0] ?? "";
-
-  assert.ok(nextButton);
-  assert.doesNotMatch(nextButton, /\sdisabled(?:=|\s|>)/);
-});
-
-test("AddProviderForm renders API key visibility toggle", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "credentials",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /type="password"/);
-  assert.match(html, /aria-label="Show API key"/);
-  assert.match(html, /aria-pressed="false"/);
-});
-
-test("AddProviderForm shows preset endpoint under the selected provider name", () => {
-  setProviderPresets([geminiProviderPreset]);
-  const endpoint = geminiProviderPreset.endpoints[0]?.baseUrl ?? "";
-  const draft = {
-    ...createProviderDraft([]),
-    baseUrl: endpoint,
-    name: "Google Gemini",
-    presetId: geminiProviderPreset.id
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "provider",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Google Gemini/);
-  assert.ok(endpoint);
-  assert.equal((html.match(new RegExp(endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2);
-});
-
-test("AddProviderForm lets users choose credential pool in credentials step", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    credentialMode: "pool" as const,
-    credentials: [{
-      ...createProviderCredentialDraft(0),
-      apiKey: "sk-pool",
-      name: "Primary pool key"
-    }],
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "credentials",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /role="tablist"/);
-  assert.match(html, /API key/);
-  assert.match(html, /Credential pool/);
-  assert.match(html, /Pool keys/);
-  assert.match(html, /Primary pool key/);
-  assert.match(html, /aria-selected="true"[^>]*>[\s\S]*Credential pool/);
-  assert.match(html, /data-state="active"[^>]*>[\s\S]*Credential pool/);
-  assert.match(html, /aria-selected="true" class="[^"]*border-primary\/65 bg-primary\/10 text-primary/);
-  assert.match(html, /aria-selected="true" class="[^"]*flex-col[^"]*items-start[^"]*whitespace-normal/);
-  assert.doesNotMatch(html, /bottom-2 left-0 top-2 w-0\.5/);
-  assert.doesNotMatch(html, /Show credential settings/);
-});
-
-test("model selection discloses inference costs before the verification step, then displays per-model results", () => {
-  const draft = { ...createProviderDraft([]), apiKey: "test", baseUrl: "https://api.example/v1",
-    modelsText: "alpha\nbeta", name: "Example", presetId: customProviderPresetId };
-  const props = { draft, error: "", mode: "add" as const, onChange: () => undefined,
-    onCheck: async () => undefined, probeLoading: false, providers: [] };
-  const selection = renderToStaticMarkup(React.createElement(AddProviderForm, { ...props, activeStep: "models" }));
-  assert.match(selection, /Provider charges may apply/);
-  assert.match(selection, /Auto detect protocols/);
-  assert.doesNotMatch(selection, /Protocols detected/);
-  const probe = { normalizedBaseUrl: draft.baseUrl, models: [], protocols: [
-    { model: "alpha", protocol: "openai_chat_completions" as const, endpoint: draft.baseUrl, supported: true, message: "HTTP 200" },
-    { model: "beta", protocol: "openai_chat_completions" as const, endpoint: draft.baseUrl, supported: false, message: "HTTP 429" }
-  ] };
-  const html = renderToStaticMarkup(React.createElement(AddProviderForm, { ...props, activeStep: "verify", connectivityProbe: probe }));
-  assert.match(html, /alpha.*OpenAI Chat.*beta.*No verified protocol.*HTTP 429/);
-  assert.match(html, /Detect again/);
-  assert.equal(providerProtocolsReady(draft, ["alpha", "beta"], probe), false);
-  assert.equal(providerProtocolsReady(draft, ["alpha"], probe), true);
-  assert.equal(providerProtocolsReady(draft, ["alpha"]), false);
-  assert.equal(providerProtocolsReady({ ...draft, protocolDetectionMode: "manual" }, ["alpha"]), true);
-});
-
 test("catalog refresh preserves manual protocols and edits keep verified model scopes", () => {
   const baseUrl = "https://local.example/v1";
   const capabilities = [
@@ -771,202 +441,6 @@ test("incremental detection limits legacy provider-wide defaults to the original
   }
 });
 
-test("AddProviderForm renders a two-column model picker", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    modelDisplayNames: {
-      "model-a": "Model A"
-    },
-    modelsText: "custom-model",
-    name: "Example",
-    presetId: customProviderPresetId,
-    selectedModels: ["model-a"]
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probe: {
-        capabilities: [],
-        detectedProtocol: "openai_chat_completions" as const,
-        models: ["model-a", "model-b"],
-        normalizedBaseUrl: "https://api.example/v1",
-        protocols: []
-      },
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Pick models/);
-  assert.match(html, /Provider models/);
-  assert.match(html, /Added models/);
-  assert.match(html, /Search provider models/);
-  assert.match(html, /Search added models/);
-  assert.match(html, /Custom model/);
-  assert.match(html, /Model A/);
-  assert.match(html, /model-b/);
-  assert.match(html, /custom-model/);
-  assert.match(html, /overflow-y-auto/);
-  assert.doesNotMatch(html, /overscroll-contain/);
-  assert.doesNotMatch(html, /placeholder="Custom model"/);
-  assert.doesNotMatch(html, /Select models/);
-});
-
-test("AddProviderForm renders provider model refresh control when available", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const probe = {
-    capabilities: [],
-    detectedProtocol: "openai_chat_completions" as const,
-    models: ["model-a", "model-b"],
-    normalizedBaseUrl: "https://api.example/v1",
-    protocols: []
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      onRefreshModels: async () => undefined,
-      probe,
-      probeLoading: false,
-      providers: []
-    })
-  );
-  const loadingHtml = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      onRefreshModels: async () => undefined,
-      probe,
-      probeLoading: true,
-      providers: []
-    })
-  );
-  const withoutRefreshHtml = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      probe,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /aria-label="Refresh provider models"/);
-  assert.match(html, /title="Refresh provider models"/);
-  assert.match(html, /lucide-refresh-cw/);
-  assert.match(loadingHtml, /aria-label="Refreshing provider models"[^>]*disabled/);
-  assert.match(loadingHtml, /lucide-refresh-cw[^"]*animate-spin/);
-  assert.doesNotMatch(withoutRefreshHtml, /Refresh provider models/);
-});
-
-test("AddProviderForm keeps edit model lists scrollable without blocking dialog scroll chaining", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    modelsText: "model-a\nmodel-b",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      draft,
-      error: "",
-      mode: "edit",
-      onChange: () => undefined,
-      probe: {
-        capabilities: [],
-        detectedProtocol: "openai_chat_completions" as const,
-        models: ["model-a", "model-b", "model-c"],
-        normalizedBaseUrl: "https://api.example/v1",
-        protocols: []
-      },
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /Pick models/);
-  assert.match(html, /Provider models/);
-  assert.match(html, /Added models/);
-  assert.match(html, /overflow-y-auto/);
-  assert.match(html, /lg:h-\[min\(500px,calc\(100dvh-300px\)\)\]/);
-  assert.doesNotMatch(html, /overscroll-contain/);
-});
-
-test("AddProviderForm shows skeleton rows while provider models load", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: true,
-      providers: []
-    })
-  );
-
-  assert.match(html, /aria-busy="true"/);
-  assert.match(html, /Loading provider models/);
-  assert.match(html, /provider-skeleton-shimmer/);
-  assert.doesNotMatch(html, /No provider models/);
-  // The added-models panel holds local draft state, so it keeps rendering its real contents and
-  // controls while the provider catalog probe is still running.
-  assert.match(html, /Custom model/);
-  assert.match(html, /No models added/);
-});
-
-test("AddProviderForm explains an empty provider catalog once the probe settles", () => {
-  const draft = {
-    ...createProviderDraft([]),
-    apiKey: "sk-test",
-    baseUrl: "https://api.example/v1",
-    name: "Example",
-    presetId: customProviderPresetId
-  };
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      activeStep: "models",
-      draft,
-      error: "",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /No provider models/);
-  assert.match(html, /Add model IDs with Custom model/);
-});
-
 test("connectivity check confirmation warns about spending provider credits", () => {
   const html = renderToStaticMarkup(
     React.createElement(ProviderConnectivityCheckDialog, {
@@ -981,21 +455,6 @@ test("connectivity check confirmation warns about spending provider credits", ()
   assert.match(html, /Models to check/);
   assert.match(html, /example-model-mini/);
   assert.match(html, /Start check/);
-});
-
-test("AddProviderForm marks the provider error banner as an alert", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(AddProviderForm, {
-      draft: createProviderDraft([]),
-      error: "Invalid API key.",
-      mode: "add",
-      onChange: () => undefined,
-      probeLoading: false,
-      providers: []
-    })
-  );
-
-  assert.match(html, /role="alert"[^>]*>[\s\S]*Invalid API key\./);
 });
 
 test("provider connectivity API key follows selected credential mode", () => {
@@ -1560,79 +1019,6 @@ test("provider display icon prefers custom icons and falls back to preset icons"
   );
 });
 
-test("ProvidersView renders configured provider icons in the list", () => {
-  const iconUrl = "https://custom.example/icon.png";
-  const html = renderToStaticMarkup(
-    React.createElement(ProvidersView, {
-      accountSnapshots: [],
-      addProvider: () => undefined,
-      editProvider: () => undefined,
-      notify: () => undefined,
-      providers: [
-        {
-          index: 0,
-          provider: {
-            api_base_url: "https://custom.example/v1",
-            icon: iconUrl,
-            models: ["custom-model"],
-            name: "Custom Provider",
-            type: "openai_chat_completions"
-          }
-        }
-      ],
-      removeProvider: () => undefined,
-      setProviderEnabled: () => undefined
-    })
-  );
-
-  assert.match(html, /Custom Provider/);
-  assert.match(html, /src="https:\/\/custom\.example\/icon\.png"/);
-});
-
-test("ProvidersView puts provider enabled state in actions and hides disabled models", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(ProvidersView, {
-      accountSnapshots: [],
-      addProvider: () => undefined,
-      editProvider: () => undefined,
-      notify: () => undefined,
-      providers: [
-        {
-          index: 0,
-          provider: {
-            api_base_url: "https://ready.example/v1",
-            api_key: "sk-ready",
-            models: ["ready-model"],
-            name: "Ready Provider",
-            type: "openai_chat_completions"
-          }
-        },
-        {
-          index: 1,
-          provider: {
-            api_base_url: "https://empty.example/v1",
-            api_key: "sk-empty",
-            enabled: false,
-            models: ["disabled-model"],
-            name: "Disabled Provider",
-            type: "openai_chat_completions"
-          }
-        }
-      ],
-      removeProvider: () => undefined,
-      setProviderEnabled: () => undefined
-    })
-  );
-
-  assert.doesNotMatch(html, /Status/);
-  assert.match(html, /Endpoint/);
-  assert.match(html, /Account Usage/);
-  assert.doesNotMatch(html, /Usable/);
-  assert.match(html, /Disabled Provider/);
-  assert.match(html, /Enable provider Disabled Provider/);
-  assert.doesNotMatch(html, /disabled-model/);
-});
-
 test("New API user balance template adds configurable user self connector", () => {
   const account = newApiKeyUsageAccountConfig("https://gateway.example/v1");
   const text = providerAccountConnectorsTextWithNewApiUserBalanceTemplate(
@@ -1713,3 +1099,49 @@ function providerInstallLinkPayload(link) {
   const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));
 }
+
+
+test("ConnectProviderPanel renders unified omnibox, category pills, and preset gallery", () => {
+  setProviderPresets([geminiProviderPreset, minimaxChinaProviderPreset, moonshotGlobalProviderPreset]);
+  const html = renderToStaticMarkup(
+    React.createElement(ConnectProviderPanel, {
+      onConnect: async () => true,
+      providers: []
+    })
+  );
+  assert.match(html, /Search providers or paste API key, cURL, JSON, URL/);
+  assert.match(html, /Custom API endpoint/);
+  assert.match(html, /Gemini/);
+  assert.doesNotMatch(html, /Choose how this provider authenticates model requests/);
+});
+
+test("ProviderInspector renders tabbed Models, Connection, Usage, and Advanced views with inline actions", () => {
+  const provider = {
+    api_base_url: "https://custom.example/v1",
+    api_key: "sk-custom",
+    icon: "https://custom.example/icon.png",
+    models: ["custom-model"],
+    name: "Custom Provider",
+    type: "openai_chat_completions" as const
+  };
+  const html = renderToStaticMarkup(
+    React.createElement(ProviderInspector, {
+      allProviders: [provider],
+      diagnosticsByKey: new Map(),
+      notify: () => undefined,
+      onClose: () => undefined,
+      onRemove: () => undefined,
+      onSelectModel: () => undefined,
+      onSetEnabled: () => undefined,
+      onUpdateProvider: () => undefined,
+      provider
+    })
+  );
+  assert.match(html, /Custom Provider/);
+  assert.match(html, /Models \(1\)/);
+  assert.match(html, /Connection/);
+  assert.match(html, /Usage/);
+  assert.match(html, /Advanced/);
+  assert.match(html, /custom-model/);
+  assert.match(html, /src="https:\/\/custom\.example\/icon\.png"/);
+});

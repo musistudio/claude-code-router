@@ -4,11 +4,42 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { prepareNetwork } from "@ccr/core/cloud/network";
 import { CloudClient } from "@ccr/core/cloud/client";
 import { CloudError } from "@ccr/core/cloud/error";
 import { newSyncKey, type Envelope } from "@ccr/core/cloud/snapshot";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { cloudAvatar } from "@ccr/electron/main/cloud-login.ts";
+
+test("Network exports contain selected models and price snapshots only", async () => {
+  const provider = {
+    name: "my-provider", api_key: "private-device-key", models: ["private", "org/shared"],
+    capabilities: [
+      {type: "openai_chat_completions" as const, models: ["private"], baseUrl: "https://private.example/v1"},
+      {type: "openai_chat_completions" as const, models: ["org/shared"], baseUrl: "https://selected.example/v1"}
+    ],
+    billing: {inputPerMillionUsd: 1.1, outputPerMillionUsd: 0, tiers: {input: [
+      {upToTokens: 20, perMillionUsd: 0.5}, {perMillionUsd: 1.125}
+    ]}}
+  };
+  const config = {...createDefaultAppConfig(), Providers: [provider]};
+  const host = "https://cloud.example";
+  const target = "my-provider/org/shared";
+  const {models, local} = await prepareNetwork(config, host, [target]);
+  assert.equal(local.length, 1);
+  assert.equal(local[0].url, "https://selected.example/v1/chat/completions");
+  assert.equal(local[0].key, provider.api_key);
+  assert.equal(models[0].name, target);
+  assert.equal(models[0].rates.output, "0");
+  assert.equal(models[0].rates.tiers?.input?.[1].perMillionUsd, "1.125");
+  assert.doesNotMatch(JSON.stringify(models), /private|example|api_key/);
+  for (const list of [[], [target, target], ["my-provider/*"], ["my-provider/invalid"]])
+    await assert.rejects(prepareNetwork(config, host, list));
+  for (const override of [{enabled:false}, {api_key:"ccrn_personal"}, {api_key:"rk_1.cloud"},
+    {extraHeaders: {"X-Private": "secret"}}, {transformer: {name: "requires-hook"}}])
+    await assert.rejects(prepareNetwork({...config, Providers:[{...provider, ...override}]}, host, [target]));
+  await assert.rejects(prepareNetwork(config, "https://selected.example", [target]));
+});
 
 test("Cloud avatars accept only bounded images from the provider's HTTPS host", async t => {
   const original = globalThis.fetch;
@@ -34,6 +65,73 @@ test("Cloud avatars accept only bounded images from the provider's HTTPS host", 
   assert.equal(await cloudAvatar("https://lh3.googleusercontent.com/profile"), "data:image/jpeg;base64,AQID");
   assert.equal(await cloudAvatar("https://avatars.githubusercontent.com/u/12"), "data:image/jpeg;base64,AQID");
   assert.equal(requests.at(-1), "https://avatars.githubusercontent.com/u/12?s=96");
+});
+
+test("Legacy servers can sign in but cannot issue unbound device keys", async t => {
+  const root = mkdtempSync(join(tmpdir(), "ccr-cloud-legacy-"));
+  const original = globalThis.fetch;
+  const cookie = "restai_portal_session=" + randomBytes(32).toString("hex");
+  let status = 404;
+  let keyCreated = false;
+  t.after(() => { globalThis.fetch = original; rmSync(root, { recursive: true, force: true }); });
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/session/desktop" || (path === "/api/session" && init?.method === "POST")) {
+      return Response.json({ principal: { id: "legacy", email: "admin@example.test", bootstrap: false } },
+        { headers: { "set-cookie": cookie + "; HttpOnly" } });
+    }
+    if (path === "/api/session/device") return new Response(null, { status });
+    if (path === "/api/session" && init?.method === "DELETE") return Response.json({});
+    if (path === "/api/billing/accounts/self") return Response.json({ id: "a", currency: "USD" });
+    if (path === "/api/billing/gateway/offers") return Response.json({models:[{id:"mini",currency:"USD"}]});
+    if (path.endsWith("/keys")) keyCreated = true;
+    throw new Error("Unexpected route");
+  };
+  const client = new CloudClient(root);
+  await client.exchangeDesktopCode("google", "code", "verifier");
+  assert.equal(new CloudClient(root).requireUser().uid, "legacy");
+  assert.equal(client.deviceBound, false);
+  await assert.rejects(client.connect(createDefaultAppConfig(), async next => next, ["mini"]), { code:"upgrade" });
+  assert.equal(keyCreated, false);
+  await client.logout();
+  status = 503;
+  await assert.rejects(client.loginAdmin("admin@example.test", "test-password"), { code:"unavailable" });
+  assert.equal(new CloudClient(root).user, undefined);
+});
+
+test("Cloud MFA keeps the pending cookie in memory until Portal rotates it and binds the device", async t => {
+  const root = mkdtempSync(join(tmpdir(), "ccr-mfa-"));
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; rmSync(root, { recursive: true, force: true }); });
+  const pending = "restai_portal_session=" + randomBytes(32).toString("hex");
+  const verified = "restai_portal_session=" + randomBytes(32).toString("hex");
+  const calls: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    const cookie = new Headers(init?.headers).get("cookie");
+    calls.push(path);
+    if (path === "/api/session/desktop") {
+      assert.equal(cookie, null);
+      return Response.json({ authenticated: false, mfaPending: true }, { headers: { "set-cookie": pending } });
+    }
+    if (path === "/api/security/totp/verify") {
+      assert.equal(cookie, pending);
+      assert.deepEqual(JSON.parse(String(init?.body)), { code: "123456" });
+      return Response.json({ authenticated: true }, { headers: { "set-cookie": verified } });
+    }
+    assert.equal(cookie, verified);
+    if (path === "/api/session") return Response.json({ principal: { id: "mfa", email: "user@example.test", bootstrap: false } });
+    if (path === "/api/session/device") return Response.json({ id: "device" });
+    throw new Error("Unexpected request");
+  };
+  const client = new CloudClient(root);
+  await assert.rejects(client.exchangeDesktopCode("github", "code", "proof"), { code: "mfaRequired" });
+  assert.equal(new CloudClient(root).user, undefined);
+  assert.deepEqual(calls, ["/api/session/desktop"]);
+  assert.equal((await client.verifyMfa("123456")).uid, "mfa");
+  assert.equal(new CloudClient(root).deviceBound, true);
+  await assert.rejects(client.verifyMfa("123456"), { code: "invalidLogin" });
+  assert.deepEqual(calls, ["/api/session/desktop", "/api/security/totp/verify", "/api/session", "/api/session/device"]);
 });
 
 test("Cloud session and E2EE boundaries are shared across desktop and CLI", async t => {
@@ -63,13 +161,15 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
     assert.equal(headers.get("origin"), host);
     assert.equal(headers.get("x-portal-csrf"), "1");
     assert.equal(init?.redirect, "error");
-    assert.equal(headers.get("cookie"), name === "POST /api/session" ? null : cookie);
+    assert.equal(headers.get("cookie"), name === "POST /api/session/desktop" ? null : cookie);
     for (const value of [secret, providerKey, "my-private-provider"]) {
       assert.ok(!JSON.stringify({url, init}).includes(value));
     }
-    if (name === "POST /api/session") {
+    if (name === "POST /api/session/desktop") {
       return Response.json({ principal: user }, { headers: { "set-cookie": cookie + "; HttpOnly" } });
     }
+    if (name === "POST /api/session/device") return Response.json({ id: "dev-1" });
+    if (name === "GET /api/session/devices") return Response.json({ devices: [] });
     if (name === "GET /api/session") return Response.json({ principal: user });
     if (name === "GET /api/ccr-sync/status") return Response.json({ revision: snapshot?.revision ?? 0, updatedAt: null });
     if (name === "GET /api/ccr-sync/snapshot") return Response.json({ uid: user.id, envelope: snapshot });
@@ -97,14 +197,20 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
     process.env.CCR_CLOUD_URL = url;
     assert.throws(() => new CloudClient(root));
   }
+  delete process.env.CCR_CLOUD_URL;
+  assert.throws(() => CloudClient.setServer("http://cloud.example.test", root));
+  CloudClient.setServer(host, root);
+  assert.equal(new CloudClient(root).host, host);
+  process.env.CCR_CLOUD_URL = "https://override.example.test";
+  assert.equal(new CloudClient(root).host, process.env.CCR_CLOUD_URL);
   process.env.CCR_CLOUD_URL = host;
   const desktop = new CloudClient(root);
   assert.equal(await desktop.identity(), undefined);
-  await assert.rejects(desktop.signIn(user.email, secret, false), CloudError);
+  await assert.rejects(desktop.exchangeCliCode(secret), CloudError);
   assert.equal(calls.length, 0);
-  await desktop.signIn(user.email, password, false);
+  await desktop.exchangeDesktopCode("github", randomBytes(32).toString("hex"), password);
   assert.equal((await desktop.identity())?.uid, user.id);
-  assert.deepEqual(calls, ["POST /api/session", "GET /api/session"]);
+  assert.deepEqual(calls, ["POST /api/session/desktop", "POST /api/session/device", "GET /api/session"]);
   const cli = new CloudClient(root);
   assert.equal(cli.requireUser().uid, user.id);
   assert.throws(() => cli.requireUser("other"), CloudError);

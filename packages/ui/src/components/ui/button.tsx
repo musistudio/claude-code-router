@@ -21,7 +21,7 @@ function buttonVariants({
   variant?: ButtonVariant;
 }) {
   return cn(
-    "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,opacity,transform] duration-75 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40",
+    "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,opacity,scale] duration-(--ui-duration-press) active:scale-(--ui-press-scale) focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40",
     variant === "default" && "border-transparent bg-primary text-primary-foreground hover:opacity-90 active:opacity-80",
     variant === "secondary" && "border-transparent bg-secondary text-secondary-foreground hover:bg-accent",
     variant === "ghost" && "border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground active:bg-accent",

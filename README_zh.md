@@ -29,6 +29,8 @@
 
 Claude Code Router（CCR）是面向编程 Agent 的本地模型网关与控制平面。它为 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy 和兼容 API 客户端提供**一个稳定的本地入口**，让你在一个地方管理入口背后的供应商、模型、账号、路由规则与工具。
 
+在「发现」中可以预览、模拟、应用和撤销社区配置。详见[配置方案与可信应用](docs/recipes.md)，包含 CLI 示例、分享规则与应用授权说明。
+
 你可以使用 CCR：
 
 - **统一管理所有 Agent 与 Provider**，不再为每个客户端维护一套独立模型配置。
@@ -182,12 +184,45 @@ CCR 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conten
 
    </details>
 
-2. 打开 **供应商 → 添加供应商**。选择内置预设或自定义端点，填写 API Key，选择协议与模型，然后保存。
-3. 打开 **服务** 并点击 **启动**。本地模型网关默认监听 `http://127.0.0.1:3456`。
-4. 打开 **Agent配置**，选择 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode 或 WorkBuddy，指定模型并应用配置档案。
-5. 开始使用 Agent。在 **日志** 中确认最终供应商、模型、状态、Token、耗时与错误。
+2. 首次使用可跟随引导接入供应商、绑定 Agent、验证并启动。以后在 **模型路由 → 添加供应商** 选择预设或粘贴配置，核对地址、协议和模型后保存。查找本地服务与导入凭据需要分别触发。Web 端查找的是网关主机上的服务。
+3. 在 **模型路由 → 路由菜单 → Agent 管理** 中为 Agent 选择模型，确认配置档案的生效范围。将档案设为全局默认前，先核对准备写入的主要客户端文件。
+4. 点击 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对实际命中的供应商、模型、状态和耗时。新配置默认关闭请求日志和正文采集。会话分析单独启用。
+5. 在 **模型路由 → 路由菜单 → 路由预演** 查看命中原因和备用顺序。预演在本机完成，主动发起的真实推理测试可能产生费用。
 
-现在 Agent 已经连接到 CCR。如需增加条件规则、自动重试、请求改写或 Fallback 模型，请打开 **路由**。
+默认构建精简了 IM 接力、浏览器自动化和部分内置应用。参见[构建选项、接入命令与配置恢复](docs/local-workflow.md)。
+
+### CCR Cloud（CLI）
+
+用 `ccr cloud server` 核对服务地址。自建部署可用 `ccr cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`ccr cloud server --default` 恢复打包默认值。
+
+```sh
+ccr cloud login
+ccr cloud status
+ccr cloud models
+```
+
+CLI 可以独立登录。管理员可使用 `ccr cloud login --admin <email>`，在隐藏提示中输入密码。可用 `ccr cloud login github` 或 `ccr cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `ccr cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
+
+如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，CCR 才会保存会话并绑定这台设备。
+
+兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `ccr cloud connect <model>` 配置模型。运行 `ccr cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
+
+用 `ccr cloud devices` 和 `ccr cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `ccr cloud keygen` 生成并保存新密钥，5 分钟内运行 `ccr cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
+
+#### 个人设备组网
+
+登录后在桌面端的 CCR Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
+
+```sh
+ccr cloud network key --confirm
+ccr cloud network start my-provider/my-model
+```
+
+首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `ccr cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
+
+`ccr cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `ccr cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
+
+正式发布时通过构建变量 `CCR_CLOUD_RELEASE_URL` 指定官方 HTTPS 地址。
 
 ### CCR Cloud（桌面端）
 
@@ -209,7 +244,7 @@ npm install -g @musistudio/claude-code-router@latest
 ccr ui
 ```
 
-打开 `http://127.0.0.1:3458`，然后按照上面的 **供应商 → 服务 → Agent 配置档案** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://ccrdesk.top/guides/cli/)。
+打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://ccrdesk.top/guides/cli/)。
 
 ### Docker
 

@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatCodexResetCardExpiry, formatCodexResetCardNumber, OverviewStatisticsResetDialog, OverviewView } from "@ccr/ui/pages/home/components/dashboard.tsx";
+import { OverviewStatisticsResetDialog, OverviewView } from "@ccr/ui/pages/home/components/dashboard.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { parseStatusBucketDate } from "@ccr/ui/pages/home/shared/controls.tsx";
 import { formatProviderAccountMeterValue, providerAccountMeterDetailValidityProgress } from "@ccr/ui/pages/home/shared/provider-accounts.ts";
 import type { GatewayProviderConfig, OverviewWidgetConfig, ProviderAccountSnapshot } from "@ccr/core/contracts/app.ts";
 import { accountSnapshots, installBrowserGlobals, usageStats } from "../fixtures/index.ts";
 
 installBrowserGlobals();
 
-test("OverviewView renders every overview widget type", () => {
+test("OverviewView shows the new charts and account cards with saved widget settings", () => {
   const widgets: OverviewWidgetConfig[] = [
     { enabled: true, id: "status", size: "4:1", type: "system-status", variant: "timeline" },
     { enabled: true, id: "account", size: "4:2", type: "account-balance", variant: "nested-rings" },
@@ -34,7 +33,6 @@ test("OverviewView renders every overview widget type", () => {
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -42,25 +40,14 @@ test("OverviewView renders every overview widget type", () => {
   assert.match(html, /All providers/);
   assert.match(html, /All models/);
   assert.match(html, /Reset statistics/);
-  assert.match(html, /aria-label="Edit widgets"/);
+  assert.doesNotMatch(html, /aria-label="Overview layout"/);
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /overview-heading-icon/);
-  assert.match(html, /overview-metric-card/);
-  assert.doesNotMatch(html, /2026-06-20T00:00:00\.000Z/);
-  assert.match(html, /System status/);
-  assert.match(html, /API Service/);
   assert.match(html, /openai \/ Primary Key/);
-  assert.match(html, /Requests/);
-  assert.match(html, /Cache ratio/);
-  assert.match(html, /Errors/);
-  assert.match(html, /Usage Trend/);
-  assert.match(html, /Activity/);
-  assert.match(html, /Token Mix/);
-  assert.match(html, /Model Distribution/);
-  assert.match(html, /Client Analysis/);
-  assert.match(html, /Provider Analysis/);
-  assert.match(html, /claude-code/);
-  assert.match(html, /openai/);
+  assert.match(html, /Request heatmap/);
+  assert.match(html, /Requests and failures/);
+  assert.match(html, /Route flow/);
+  assert.doesNotMatch(html, /Usage Trend|Token Mix|System status|overview-metric-card/);
 });
 
 test("OverviewStatisticsResetDialog warns before deleting statistics", () => {
@@ -105,50 +92,24 @@ test("OverviewView keeps Chinese token copy as Token", () => {
   const html = renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.zh}>
       <OverviewView
-        overviewWidgets={[
-          { enabled: true, id: "metric-total", metric: "total-tokens", size: "1:1", type: "metric", variant: "card" },
-          { enabled: true, id: "trend", size: "3:2", type: "usage-trend", variant: "composed" },
-          { enabled: true, id: "activity", size: "4:2", type: "token-activity", variant: "heatmap" },
-          { enabled: true, id: "token-mix", size: "2:2", type: "token-mix", variant: "donut" }
-        ]}
+        overviewWidgets={[]}
         providerAccounts={accountSnapshots()}
         refreshProviderAccounts={() => undefined}
         setUsageRange={() => undefined}
         usageRange="30d"
-        usageStats={usageStats("30d")}
-        onWidgetsChange={() => undefined}
+        usageStats={usageStats("30d", { routeSeries: [{
+          bucket: "2026-06-20T00:00:00.000Z", client: "agent", model: "model", provider: "provider",
+          requestCount: 1, successCount: 1, errorCount: 0, costUsd: 0, totalTokens: 120, durationMs: 32
+        }] })}
       />
     </AppI18nContext.Provider>
   );
 
   assert.match(html, /Token/);
-  assert.match(html, /Token 构成/);
-  assert.match(html, /总 Token/);
   assert.doesNotMatch(html, /令牌/);
 });
 
-test("overview status dates accept ISO usage buckets", () => {
-  assert.equal(parseStatusBucketDate("2026-06-20T00:00:00.000Z")?.toISOString(), "2026-06-20T00:00:00.000Z");
-});
-
-test("overview metric cards only show progress for ratio-based data", () => {
-  const renderMetric = (metric: "cache-ratio" | "requests", variant: "bar" | "card") => renderToStaticMarkup(
-    <OverviewView
-      overviewWidgets={[{ enabled: true, id: `metric-${metric}-${variant}`, metric, size: "1:1", type: "metric", variant }]}
-      providerAccounts={[]}
-      setUsageRange={() => undefined}
-      usageRange="30d"
-      usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
-    />
-  );
-
-  assert.doesNotMatch(renderMetric("requests", "card"), /overview-metric-track/);
-  assert.match(renderMetric("cache-ratio", "card"), /overview-metric-track/);
-  assert.match(renderMetric("requests", "bar"), /overview-metric-track/);
-});
-
-test("OverviewView renders the empty widget layout state", () => {
+test("OverviewView keeps the analysis board with no saved widgets", () => {
   const html = renderToStaticMarkup(
     <OverviewView
       overviewWidgets={[]}
@@ -156,15 +117,14 @@ test("OverviewView renders the empty widget layout state", () => {
       setUsageRange={() => undefined}
       usageRange="7d"
       usageStats={usageStats("7d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
   assert.doesNotMatch(html, /<h2 class="[^"]*">Overview<\/h2>/);
   assert.match(html, /All providers/);
   assert.match(html, /All models/);
-  assert.match(html, /No widgets configured/);
-  assert.match(html, /aria-label="Edit widgets"/);
+  assert.match(html, /oa-board/);
+  assert.doesNotMatch(html, /aria-label="Overview layout"/);
 });
 
 test("OverviewView renders all multi-provider account cards in a responsive grid without nested drag/resize handles or overflow truncation", () => {
@@ -193,7 +153,6 @@ test("OverviewView renders all multi-provider account cards in a responsive grid
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -245,7 +204,6 @@ test("OverviewView shows primary balance without noisy breakdown sub-meters", ()
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -297,7 +255,6 @@ test("OverviewView shows secondary meters on multi-quota account cards", () => {
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -366,7 +323,6 @@ test("OverviewView expands a single leftover account meter instead of showing pl
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -405,7 +361,6 @@ test("OverviewView does not render folded account meter counts", () => {
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -429,7 +384,6 @@ test("OverviewView preserves legacy account card order when configured", () => {
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
   const anthropicIndex = html.indexOf("anthropic / Secondary Key");
@@ -477,7 +431,6 @@ test("OverviewView filters account balance widgets by multiple selected accounts
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -502,7 +455,6 @@ test("OverviewView keeps legacy single accountProvider filters working", () => {
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -531,7 +483,6 @@ test("OverviewView renders provider logos in account balance widgets", () => {
       }}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -552,7 +503,7 @@ test("OverviewView prioritizes Codex manual resets before folded balance meters"
         remaining: 96,
         resetAt,
         unit: "%",
-        window: "primary"
+        window: "5h"
       },
       {
         id: "codex_secondary_quota",
@@ -562,7 +513,7 @@ test("OverviewView prioritizes Codex manual resets before folded balance meters"
         remaining: 68,
         resetAt,
         unit: "%",
-        window: "secondary"
+        window: "weekly"
       },
       {
         id: "codex_individual_limit",
@@ -614,12 +565,12 @@ test("OverviewView prioritizes Codex manual resets before folded balance meters"
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
-  assert.match(html, /Primary quota/);
-  assert.match(html, /Secondary quota/);
+  assert.match(html, /Weekly quota/);
+  assert.match(html, /5h quota/);
+  assert.match(html, /tray-quota-branch/);
   assert.match(html, /Manual resets/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /aria-label="Expand Manual resets/);
@@ -668,7 +619,6 @@ test("OverviewView does not render an outer progress bar for Codex manual resets
       setUsageRange={() => undefined}
       usageRange="30d"
       usageStats={usageStats("30d")}
-      onWidgetsChange={() => undefined}
     />
   );
 
@@ -715,8 +665,56 @@ test("provider account reset credit detail progress uses each validity window", 
   }, Date.parse("2026-07-06T00:00:00.000Z")), undefined);
 });
 
-test("Codex reset cards format the credit id and expiry like card data", () => {
-  assert.deepEqual(formatCodexResetCardNumber("reset-root-1"), ["rese", "t-ro", "ot-1"]);
-  assert.equal(formatCodexResetCardExpiry("2026-08-02T00:00:00Z"), "08/02");
-  assert.equal(formatCodexResetCardExpiry("not-a-date"), "--/--");
+test("OverviewView follows the matching Tray account style and distinguishes quota from balance", () => {
+  for (const variant of ["bar", "compact", "ring", "arc", "stacked"] as const) {
+    const html = renderToStaticMarkup(
+      <AppI18nContext.Provider value={appCopy.zh}>
+        <OverviewView
+          overviewWidgets={[{ enabled: true, id: "account", size: "4:2", type: "account-balance", variant: "cards" }]}
+          trayWidgets={[
+            { id: "all", type: "account", variant: "bar" },
+            { id: "specific", type: "account", accountProviders: ["openai::primary"], variant }
+          ]}
+          providerAccounts={accountSnapshots()}
+          setUsageRange={() => undefined}
+          usageRange="30d"
+          usageStats={usageStats("30d")}
+        />
+      </AppI18nContext.Provider>
+    );
+    assert.ok(html.includes(`data-account-variant="${variant}"`));
+    assert.match(html, /data-account-variant="bar"/);
+    assert.match(html, /周额度.*62%.*5 小时额度.*42%/s);
+    assert.match(html, /tray-balance-amount/);
+    assert.match(html, /\$88/);
+    assert.doesNotMatch(html, /\$12\.34|310 请求/);
+  }
+});
+
+test("a weekly-only Codex account shows quota and reset credits without usage statistics", () => {
+  const account: ProviderAccountSnapshot = {
+    provider: "Codex API", source: "http-json", status: "warning", updatedAt: new Date().toISOString(),
+    meters: [
+      { id: "codex_primary_quota", kind: "quota", label: "Weekly quota", window: "weekly", remaining: 7,
+        limit: 100, unit: "%", resetAt: new Date(Date.now() + 37 * 3600000).toISOString() },
+      { id: "codex_secondary_quota", kind: "quota", label: "Secondary quota", window: "secondary", limit: 100, unit: "%" },
+      { id: "codex_manual_resets", kind: "requests", label: "Manual resets", remaining: 1, unit: "resets" },
+      { id: "codex_lifetime_tokens", kind: "tokens", label: "Lifetime tokens", used: 724, unit: "tokens" },
+      { id: "codex_peak_daily_tokens", kind: "tokens", label: "Peak daily tokens", used: 0, unit: "tokens", window: "daily" }
+    ]
+  };
+  for (const variant of ["bar", "compact", "ring", "arc", "stacked"] as const) {
+    const html = renderToStaticMarkup(
+      <AppI18nContext.Provider value={appCopy.zh}>
+        <OverviewView overviewWidgets={[{ enabled: true, id: "account", size: "4:2", type: "account-balance", variant: "cards" }]}
+          trayWidgets={[{ id: "codex", type: "account", variant }]} providerAccounts={[account]}
+          setUsageRange={() => undefined} usageRange="30d" usageStats={usageStats("30d")} />
+      </AppI18nContext.Provider>
+    ).split('data-provider-account-grid="true"')[1];
+    assert.match(html, /周额度.*37h/);
+    assert.match(html, />7%</);
+    assert.match(html, /1 张/);
+    assert.doesNotMatch(html, /累计 Token|日峰值 Token|Lifetime tokens|Peak daily tokens|>724</);
+    assert.doesNotMatch(html, /5 小时额度|副额度|tray-quota-branch|data-layer="inner"|>—</);
+  }
 });

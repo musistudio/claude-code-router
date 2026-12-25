@@ -1,3 +1,5 @@
+import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@ccr/core/contracts/app";
+import { trayWidgetVariantOptions } from "../../tray/variant-options";
 import {
   DEFAULT_OVERVIEW_WIDGETS,
   LEGACY_DEFAULT_OVERVIEW_WIDGETS,
@@ -31,6 +33,8 @@ import {
 import { positiveInteger } from "./api-keys";
 import type { MetricTone } from "./controls";
 import type { AppLanguagePreference, ResolvedLanguage, ResolvedTheme } from "./types";
+
+export { defaultTrayWidgetVariant, trayWidgetsFromModules, trayWidgetVariantOptions };
 
 export function cloneConfig(config: AppConfig): AppConfig {
   return JSON.parse(JSON.stringify(config)) as AppConfig;
@@ -201,7 +205,22 @@ export function normalizeTrayWidgetAccountProviders(value: Record<string, unknow
 }
 
 export function normalizeTrayWidgetType(value: unknown): TrayWidgetType | undefined {
-  return typeof value === "string" && ["account", "activity", "header", "model-share", "rings", "source-tabs", "stats", "token-flow", "token-mix"].includes(value)
+  return typeof value === "string" && [
+    "account",
+    "activity",
+    "header",
+    "health-pulse",
+    "live-rate",
+    "model-performance",
+    "model-share",
+    "request-heatmap",
+    "rings",
+    "route-flow",
+    "source-tabs",
+    "stats",
+    "token-flow",
+    "token-mix"
+  ].includes(value)
     ? value as TrayWidgetType
     : undefined;
 }
@@ -211,67 +230,6 @@ export function normalizeTrayWidgetVariant(type: TrayWidgetType, value: unknown)
   return typeof value === "string" && (variants as readonly string[]).includes(value)
     ? value as TrayWidgetVariant
     : defaultTrayWidgetVariant(type);
-}
-
-export function trayWidgetVariantOptions(type: TrayWidgetType): Array<{ label: string; value: TrayWidgetVariant }> {
-  if (type === "account") {
-    return [
-      { label: "Bars", value: "bar" },
-      { label: "Compact", value: "compact" },
-      { label: "Ring", value: "ring" },
-      { label: "Arc", value: "arc" },
-      { label: "Stacked", value: "stacked" }
-    ];
-  }
-  if (type === "token-flow") {
-    return [
-      { label: "Line", value: "line" },
-      { label: "Area", value: "area" },
-      { label: "Bar", value: "bar" },
-      { label: "Sparkline", value: "sparkline" }
-    ];
-  }
-  if (type === "stats") {
-    return [
-      { label: "Cards", value: "cards" },
-      { label: "Compact", value: "compact" },
-      { label: "Pills", value: "pills" }
-    ];
-  }
-  if (type === "token-mix") {
-    return [
-      { label: "Bars", value: "bars" },
-      { label: "Stacked", value: "stacked" },
-      { label: "Donut", value: "donut" },
-      { label: "Pie", value: "pie" }
-    ];
-  }
-  if (type === "rings") {
-    return [
-      { label: "Rings", value: "rings" },
-      { label: "Arc", value: "arcs" },
-      { label: "Gauges", value: "gauges" }
-    ];
-  }
-  if (type === "model-share") {
-    return [
-      { label: "Bars", value: "bars" },
-      { label: "List", value: "list" },
-      { label: "Donut", value: "donut" },
-      { label: "Pie", value: "pie" }
-    ];
-  }
-  return [];
-}
-
-export function defaultTrayWidgetVariant(type: TrayWidgetType): TrayWidgetVariant | undefined {
-  if (type === "account") return DEFAULT_TRAY_COMPONENT_VARIANTS.account;
-  if (type === "model-share") return DEFAULT_TRAY_COMPONENT_VARIANTS.modelShare;
-  if (type === "rings") return DEFAULT_TRAY_COMPONENT_VARIANTS.rings;
-  if (type === "stats") return DEFAULT_TRAY_COMPONENT_VARIANTS.stats;
-  if (type === "token-flow") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow;
-  if (type === "token-mix") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenMix;
-  return undefined;
 }
 
 export function trayWidgetId(type: TrayWidgetType): string {
@@ -305,21 +263,6 @@ function dedupeTraySingletonWidgets(widgets: TrayWidgetConfig[]): TrayWidgetConf
     seenSingletons.add(widget.type);
     return true;
   });
-}
-
-export function trayWidgetsFromModules(modules: TrayWindowModuleId[], variants: TrayComponentVariants): TrayWidgetConfig[] {
-  return orderTrayWidgetsForLayout(modules
-    .filter((moduleId): moduleId is TrayWidgetType => moduleId !== "footer")
-    .map((type) => ({
-      id: trayWidgetId(type),
-      type,
-      ...((type === "account") ? { variant: variants.account } : {}),
-      ...((type === "model-share") ? { variant: variants.modelShare } : {}),
-      ...((type === "rings") ? { variant: variants.rings } : {}),
-      ...((type === "stats") ? { variant: variants.stats } : {}),
-      ...((type === "token-flow") ? { variant: variants.tokenFlow } : {}),
-      ...((type === "token-mix") ? { variant: variants.tokenMix } : {})
-    })));
 }
 
 export function normalizeEnumValue<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -600,13 +543,4 @@ export function metricToneBar(tone: MetricTone) {
   if (tone === "amber") return "bg-amber-500";
   if (tone === "slate") return "bg-slate-500";
   return "bg-rose-500";
-}
-
-export function metricToneStroke(tone: MetricTone): string {
-  if (tone === "teal") return "rgb(20,184,166)";
-  if (tone === "blue") return "rgb(59,130,246)";
-  if (tone === "indigo") return "rgb(99,102,241)";
-  if (tone === "amber") return "rgb(245,158,11)";
-  if (tone === "slate") return "rgb(100,116,139)";
-  return "rgb(244,63,94)";
 }

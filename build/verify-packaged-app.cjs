@@ -19,6 +19,15 @@ module.exports = async function verifyPackagedApp(context) {
   if (hostInfo.platform !== platform || (arch && !nativeArchMatches(hostInfo, arch))) {
     throw new Error(`RestAI host targets ${formatNativeInfo(hostInfo)}, expected ${platform}/${arch}.`);
   }
+  if (platform === "darwin") {
+    const trayGlass = path.join(resourcesDir, "app.asar.unpacked", "dist", "main", "tray-glass.node");
+    if (fs.existsSync(trayGlass)) {
+      const glassInfo = inspectNativeModule(trayGlass);
+      if (glassInfo.platform !== "darwin" || (arch && !nativeArchMatches(glassInfo, arch))) {
+        throw new Error(`Tray glass addon targets ${formatNativeInfo(glassInfo)}, expected darwin/${arch}.`);
+      }
+    }
+  }
 };
 
 function findResourcesDir(appOutDir, platform) {

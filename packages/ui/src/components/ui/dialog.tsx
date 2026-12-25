@@ -1,3 +1,4 @@
+import { backdropMotion, dialogMotion } from "@/motion/presets";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -14,7 +15,7 @@ type MotionSafeSectionAttributes = Omit<
 >;
 
 const DialogStackContext = React.createContext(0);
-export const DialogScopeContext = React.createContext<{ id: string; titleId: string } | null>(null);
+export const DialogScopeContext = React.createContext<{ id: string; titleId: string; instant: boolean } | null>(null);
 const dialogRootSelector = "[data-ui-dialog-root]";
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -29,8 +30,6 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "reset",
   "submit"
 ]);
-
-const SHARP_EASE = [0.165, 0.84, 0.44, 1] as const;
 
 function dialogFocusTargets(root: HTMLElement): HTMLElement[] {
   const portals = Array.from(root.ownerDocument.querySelectorAll<HTMLElement>("[data-ui-dialog-owner]"))
@@ -95,6 +94,7 @@ function DialogStackLayer({
 export interface DialogProps extends MotionSafeDivAttributes {
   onOpenChange?: (open: boolean) => void;
   open?: boolean;
+  instant?: boolean;
 }
 
 function Dialog({
@@ -104,13 +104,14 @@ function Dialog({
   onMouseDown,
   onOpenChange,
   open = true,
+  instant = false,
   ...props
 }: DialogProps) {
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotion() || instant;
   const rootRef = React.useRef<HTMLDivElement>(null);
   const pointerDownOnBackdropRef = React.useRef(false);
   const id = React.useId();
-  const scope = React.useMemo(() => ({ id, titleId: `${id}-title` }), [id]);
+  const scope = React.useMemo(() => ({ id, titleId: `${id}-title`, instant }), [id, instant]);
   const onOpenChangeRef = React.useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
 
@@ -182,15 +183,13 @@ function Dialog({
   const overlay = (
     <DialogScopeContext.Provider value={scope}>
       <motion.div
-        animate={{ opacity: 1, transition: shouldReduceMotion ? { duration: 0.08, ease: "easeOut" } : { duration: 0.16, ease: SHARP_EASE } }}
+        {...backdropMotion(shouldReduceMotion)}
         className={cn(
           "ui-dialog-backdrop fixed inset-0 z-[100] flex items-center justify-center overflow-hidden p-4 sm:p-6",
           className
         )}
         data-ui-dialog-root=""
-        exit={{ opacity: 0, transition: { duration: 0.08, ease: "easeOut" } }}
         id={id}
-        initial={{ opacity: 0 }}
         onClick={(event) => {
           onClick?.(event);
           const startedOnBackdrop = pointerDownOnBackdropRef.current;
@@ -240,20 +239,13 @@ export interface DialogContentProps extends MotionSafeSectionAttributes {
 
 const DialogContent = React.forwardRef<HTMLElement, DialogContentProps>(
   ({ className, size, ...props }, ref) => {
-    const shouldReduceMotion = useReducedMotion();
     const stackDepth = React.useContext(DialogStackContext);
     const scope = React.useContext(DialogScopeContext);
-    const stackedScale = Math.max(0.96, 1 - stackDepth * 0.015);
+    const shouldReduceMotion = useReducedMotion() || scope?.instant === true;
 
     return (
       <motion.section
-        animate={shouldReduceMotion
-          ? { opacity: 1, transition: { duration: 0.08, ease: "easeOut" } }
-          : {
-              opacity: 1,
-              scale: stackDepth > 0 ? stackedScale : 1,
-              transition: { duration: 0.18, ease: SHARP_EASE }
-            }}
+        {...dialogMotion(shouldReduceMotion, stackDepth)}
         aria-hidden={stackDepth > 0 ? true : undefined}
         aria-labelledby={props["aria-label"] ? undefined : scope?.titleId}
         aria-modal={stackDepth > 0 ? undefined : true}
@@ -262,10 +254,6 @@ const DialogContent = React.forwardRef<HTMLElement, DialogContentProps>(
           size ? DIALOG_SIZE_CLASSES[size] : "max-w-[600px]",
           className
         )}
-        exit={shouldReduceMotion
-          ? { opacity: 0, transition: { duration: 0.06 } }
-          : { opacity: 0, scale: 0.975, transition: { duration: 0.075, ease: [0.2, 0, 0, 1] } }}
-        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
         ref={ref}
         role="dialog"
         tabIndex={-1}

@@ -1,3 +1,4 @@
+import { bundledProductApps } from "@ccr/core/runtime/features";
 import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
 import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import { createHash, randomBytes } from "node:crypto";
@@ -18,7 +19,7 @@ import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGA
 import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isAntigravityAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
+import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isAntigravityAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { maxRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
 import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
@@ -414,7 +415,11 @@ export async function saveAppThemePreference(theme: unknown): Promise<AppConfig[
   });
 }
 
-async function saveAppConfigNow(config: AppConfig): Promise<AppConfig> {
+export function saveRecipeConfig(config: AppConfig): Promise<AppConfig> {
+  return enqueueAppConfigWrite(() => saveAppConfigNow(config, true));
+}
+
+async function saveAppConfigNow(config: AppConfig, checkpoint = false): Promise<AppConfig> {
   const normalizedConfig = reconcileProfileModelSelections(withSingleEnabledGlobalProfiles(config));
   assertProviderApiKeysAreSafe(normalizedConfig);
   const pluginMigration = migrateKnownGatewayPluginConfigs(normalizedConfig.plugins);
@@ -423,7 +428,7 @@ async function saveAppConfigNow(config: AppConfig): Promise<AppConfig> {
   await writeSanitizedConfig({
     ...normalizedConfig,
     plugins: pluginMigration.plugins
-  });
+  }, checkpoint);
   return loadAppConfig();
 }
 
@@ -737,14 +742,14 @@ function readLegacyJsonConfig(): LegacyJsonConfigLoadResult | undefined {
   return undefined;
 }
 
-async function writeSanitizedConfig(config: AppConfig): Promise<void> {
+async function writeSanitizedConfig(config: AppConfig, checkpoint = false): Promise<void> {
   const sanitized = sanitizeConfigForDisk(config);
   await updatePersistedAppConfig((current) => {
     if (current !== undefined && config.configRevision !== appConfigRevision(current)) {
       throw new AppConfigConflictError();
     }
     return { ...sanitized, theme: isObject(current) && current.theme !== undefined ? current.theme : config.theme };
-  });
+  }, checkpoint);
 }
 
 function sanitizeConfigForDisk(config: AppConfig): Record<string, unknown> {
@@ -1328,7 +1333,22 @@ function parseTrayWidgetAccountProviders(value: Record<string, unknown>): string
 }
 
 function parseTrayWidgetType(value: unknown): TrayWidgetType | undefined {
-  return parseEnumValue(value, ["account", "activity", "header", "model-share", "rings", "source-tabs", "stats", "token-flow", "token-mix"], undefined);
+  return parseEnumValue(value, [
+    "account",
+    "activity",
+    "header",
+    "health-pulse",
+    "live-rate",
+    "model-performance",
+    "model-share",
+    "request-heatmap",
+    "rings",
+    "route-flow",
+    "source-tabs",
+    "stats",
+    "token-flow",
+    "token-mix"
+  ], undefined);
 }
 
 function parseTrayWidgetVariant(type: TrayWidgetType, value: unknown): TrayWidgetVariant | undefined {
@@ -1346,16 +1366,6 @@ function trayWidgetVariantValues(type: TrayWidgetType): TrayWidgetVariant[] {
   if (type === "token-flow") return ["line", "area", "bar", "sparkline"];
   if (type === "token-mix") return ["bars", "stacked", "donut", "pie"];
   return [];
-}
-
-function defaultTrayWidgetVariant(type: TrayWidgetType): TrayWidgetVariant | undefined {
-  if (type === "account") return DEFAULT_TRAY_COMPONENT_VARIANTS.account;
-  if (type === "model-share") return DEFAULT_TRAY_COMPONENT_VARIANTS.modelShare;
-  if (type === "rings") return DEFAULT_TRAY_COMPONENT_VARIANTS.rings;
-  if (type === "stats") return DEFAULT_TRAY_COMPONENT_VARIANTS.stats;
-  if (type === "token-flow") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow;
-  if (type === "token-mix") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenMix;
-  return undefined;
 }
 
 function trayWidgetId(type: TrayWidgetType): string {
@@ -1389,21 +1399,6 @@ function dedupeTraySingletonWidgets(widgets: TrayWidgetConfig[]): TrayWidgetConf
     seenSingletons.add(widget.type);
     return true;
   });
-}
-
-function trayWidgetsFromModules(modules: TrayWindowModuleId[], variants: TrayComponentVariants): TrayWidgetConfig[] {
-  return orderTrayWidgetsForLayout(modules
-    .filter((moduleId): moduleId is TrayWidgetType => moduleId !== "footer")
-    .map((type) => ({
-      id: trayWidgetId(type),
-      type,
-      ...((type === "account") ? { variant: variants.account } : {}),
-      ...((type === "model-share") ? { variant: variants.modelShare } : {}),
-      ...((type === "rings") ? { variant: variants.rings } : {}),
-      ...((type === "stats") ? { variant: variants.stats } : {}),
-      ...((type === "token-flow") ? { variant: variants.tokenFlow } : {}),
-      ...((type === "token-mix") ? { variant: variants.tokenMix } : {})
-    })));
 }
 
 function parseTrayComponentVariants(value: unknown): TrayComponentVariants | undefined {
@@ -1554,6 +1549,8 @@ function parseProviderModelMetadata(value: unknown): ProviderModelMetadata | und
   const pricing = parseProviderModelPricing(value.pricing);
   const reasoningEffortMap = parseStringRecord(value.reasoningEffortMap ?? value.reasoning_effort_map);
   const reasoningRequired = value.reasoningRequired ?? value.reasoning_required;
+  const forwardThinkingParameters = readBoolean(value.forwardThinkingParameters ?? value.forward_thinking_parameters);
+  const supportsDeferredTools = readBoolean(value.supportsDeferredTools ?? value.supports_deferred_tools);
   const metadata: ProviderModelMetadata = {
     ...(Array.isArray(value.additionalSpeedTiers) ? { additionalSpeedTiers: value.additionalSpeedTiers } : {}),
     ...(Array.isArray(value.additional_speed_tiers) ? { additionalSpeedTiers: value.additional_speed_tiers } : {}),
@@ -1567,6 +1564,7 @@ function parseProviderModelMetadata(value: unknown): ProviderModelMetadata | und
     ...(readString(value.defaultReasoningSummary) ? { defaultReasoningSummary: readString(value.defaultReasoningSummary) } : {}),
     ...(readString(value.default_reasoning_summary) ? { defaultReasoningSummary: readString(value.default_reasoning_summary) } : {}),
     ...(effectiveContextWindowPercent ? { effectiveContextWindowPercent } : {}),
+    ...(forwardThinkingParameters !== undefined ? { forwardThinkingParameters } : {}),
     ...(maxContextWindow ? { maxContextWindow } : {}),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
     ...(openRouterDiscountRouting ? { openRouterDiscountRouting } : {}),
@@ -1575,6 +1573,7 @@ function parseProviderModelMetadata(value: unknown): ProviderModelMetadata | und
     ...(typeof reasoningRequired === "boolean" ? { reasoningRequired } : {}),
     ...(Array.isArray(value.serviceTiers) ? { serviceTiers: value.serviceTiers } : {}),
     ...(Array.isArray(value.service_tiers) ? { serviceTiers: value.service_tiers } : {}),
+    ...(supportsDeferredTools !== undefined ? { supportsDeferredTools } : {}),
     ...(typeof value.supportsFastMode === "boolean" ? { supportsFastMode: value.supportsFastMode } : {}),
     ...(typeof value.supports_fast_mode === "boolean" ? { supportsFastMode: value.supports_fast_mode } : {}),
     ...(supportedReasoningLevels ? { supportedReasoningLevels } : {}),
@@ -2608,10 +2607,16 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
       }
 
       const id = readString(item.id) || readString(item.key) || `plugin-${index + 1}`;
+      // An unsupported application runtime must never fall through to the legacy in-process loader.
+      if (item.runtime !== undefined && item.runtime !== "application-v1") return undefined;
+      if (item.integrity !== undefined && typeof item.integrity !== "string") return undefined;
       const modulePath = readString(item.module) || readString(item.path);
       const apps = parseGatewayPluginApps(item.apps);
       const coreGateway = parseGatewayPluginCoreGateway(item.coreGateway);
       const rawSurfaces = item.surfaces ?? item.surface;
+      const prior = isObject(item.previousRelease) ? item.previousRelease : undefined;
+      const oldModule = readString(prior?.module);
+      const oldHash = readString(prior?.integrity);
       const parsedPermissions = parseGatewayPluginPermissions(item.permissions);
       const parsedSurfaces = parseGatewayPluginSurfaces(rawSurfaces);
       const permissions = item.permissions === undefined ? knownGatewayPluginDefaultPermissions(id) : parsedPermissions;
@@ -2624,6 +2629,18 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
         enabled: typeof item.enabled === "boolean" ? item.enabled : true,
         id,
         ...(modulePath ? { module: modulePath } : {}),
+        ...(item.runtime === "application-v1" ? { runtime: "application-v1" as const } : {}),
+        ...(item.runtime === "application-v1" && isObject(item.applicationGrant) && typeof item.applicationGrant.keyId === "string"
+          && Array.isArray(item.applicationGrant.models) ? { applicationGrant: { keyId: item.applicationGrant.keyId,
+            models: item.applicationGrant.models.filter((model): model is string => typeof model === "string") } } : {}),
+        ...(typeof item.version === "string" ? { version: item.version } : {}),
+        ...(prior && oldModule && oldHash ? { previousRelease: {
+          module: oldModule, integrity: oldHash, version: readString(prior.version),
+          apps: parseGatewayPluginApps(prior.apps), permissions: parseGatewayPluginPermissions(prior.permissions),
+          surfaces: parseGatewayPluginSurfaces(prior.surfaces),
+          ...(prior.runtime === "application-v1" ? { runtime: prior.runtime } : {})
+        } } : {}),
+        ...(typeof item.integrity === "string" ? { integrity: item.integrity } : {}),
         ...(permissions !== undefined ? { permissions } : {}),
         ...(surfaces ? { surfaces } : {})
       };
@@ -2959,7 +2976,7 @@ function withClaudeProductRuntimePluginConfig(config: AppConfig, pluginId: strin
   }
   const plugin = claudeProductRuntimePluginConfig(pluginId);
   if (!plugin) {
-    throw new Error(`${productName} runtime module was not found. Rebuild app assets so the bundled ${productName} plugin is copied into the Electron dist.`);
+    throw new Error(`${productName} runtime module was not found. Install the trusted app from Settings → Extensions or build with CCR_FEATURES=product-apps so the bundled ${productName} plugin is copied into the Electron dist.`);
   }
   if (existingIndex >= 0) {
     const existing = config.plugins[existingIndex];
@@ -3034,7 +3051,7 @@ function resolveBundledOrExternalizedPluginModule(pluginId: string, previousModu
 }
 
 function resolveBundledRuntimePluginModule(pluginId: string): string {
-  if (!isDesktopBundledClaudeRuntimePlugin(pluginId)) {
+  if (!bundledProductApps || !isDesktopBundledClaudeRuntimePlugin(pluginId)) {
     return "";
   }
   for (const candidate of bundledRuntimePluginModuleCandidates(pluginId)) {

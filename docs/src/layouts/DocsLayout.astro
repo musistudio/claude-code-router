@@ -1,5 +1,12 @@
 ---
 import "../styles/global.css";
+import { motionMs, motionVariables } from "../../../packages/ui/src/motion/tokens";
+
+function motionRule(reduced: boolean) {
+  return ":root{" + Object.entries(motionVariables(reduced))
+    .map(([name, value]) => name + ":" + value).join(";") + "}";
+}
+const motionCss = motionRule(false) + "@media(prefers-reduced-motion:reduce){" + motionRule(true) + "}";
 import {
   ArrowLeft,
   ArrowRight,
@@ -141,6 +148,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
 <html lang={htmlLang}>
   <head>
     <meta charset="UTF-8" />
+    <style is:inline set:html={motionCss} />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={pageDescription} />
     <meta property="og:title" content={pageTitle} />
@@ -502,7 +510,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
           }
         });
     </script>
-    <script define:vars={{ searchNoResults, searchIndexUrl, searchLoadingLabel: ui.searchLoading }}>
+    <script define:vars={{ searchNoResults, searchIndexUrl, searchLoadingLabel: ui.searchLoading, tocDuration: motionMs.panel }}>
       const themeToggle = document.querySelector("[data-theme-toggle]");
       const themeStorageKey = "ccr-docs-theme";
       const themeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -932,7 +940,6 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
           if (reduceTocMotion) return; // let the browser toggle instantly
           event.preventDefault();
           tocAnimating = true;
-          const DURATION = 180;
 
           const finish = () => {
             tocPanel.style.transition = "";
@@ -952,7 +959,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
             const target = Number.isNaN(max)
               ? tocPanel.scrollHeight
               : Math.min(tocPanel.scrollHeight, max);
-            tocPanel.style.transition = `height ${DURATION}ms ease`;
+            tocPanel.style.transition = "height var(--ui-duration-panel) var(--ui-ease-out)";
             tocPanel.style.height = `${target}px`;
             const onEnd = (e) => {
               if (e.propertyName !== "height") return;
@@ -965,13 +972,13 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
                 tocPanel.removeEventListener("transitionend", onEnd);
                 finish();
               }
-            }, DURATION + 80);
+            }, tocDuration + 80);
           } else {
             // Collapsing: animate the current height down to 0, then close.
             tocPanel.style.overflow = "hidden";
             tocPanel.style.height = `${tocPanel.offsetHeight}px`;
             tocPanel.getBoundingClientRect(); // force reflow before transitioning
-            tocPanel.style.transition = `height ${DURATION}ms ease`;
+            tocPanel.style.transition = "height var(--ui-duration-panel) var(--ui-ease-out)";
             tocPanel.style.height = "0px";
             const onEnd = (e) => {
               if (e.propertyName !== "height") return;
@@ -986,7 +993,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
                 tocInline.open = false;
                 finish();
               }
-            }, DURATION + 80);
+            }, tocDuration + 80);
           }
         });
       }

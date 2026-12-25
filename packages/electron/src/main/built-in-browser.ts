@@ -984,6 +984,7 @@ function resolveInstalledBrowserApps(config: AppConfig, runtimeApps: InstalledBr
     if (plugin.id === "claude-design") {
       continue;
     }
+    if (plugin.runtime === "application-v1") continue;
     for (const app of configuredBrowserAppsForPlugin(plugin.id, plugin.apps)) {
       const normalized = normalizeConfiguredBrowserApp(config, plugin.id, app, apps.size + 1);
       if (normalized) {

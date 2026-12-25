@@ -182,12 +182,45 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
    </details>
 
-2. Open **Providers → Add Provider**. Choose a built-in preset or a custom endpoint, enter the API key, select the protocol and models, then save.
-3. Open **Server** and click **Start**. The local model gateway listens on `http://127.0.0.1:3456` by default.
-4. Open **Agent Config**, choose Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, or WorkBuddy, select a model, and apply the profile.
-5. Start using your agent. Open **Logs** to confirm the resolved provider, model, status, tokens, latency, and errors.
+2. Follow the first-run guide to connect a provider, bind an agent, and start the gateway. To add another provider, open **Model routing → Add provider**. Choose a preset or paste a configuration and review its endpoint, protocol, and models. Service discovery and credential import require separate actions. Web discovery runs on the gateway host.
+3. In **Model routing → Routing menu → Agent management**, select a model and check the profile scope. Review the main client files before applying a global default.
+4. Click **Start service**. The gateway defaults to `http://127.0.0.1:3456`. Enable logging in **Diagnostics → Requests**, send a request from your agent, then check the resolved provider, model, status, and latency. Request logging and body capture default to off in new configurations. Session analysis has its own switch.
+5. Use **Model routing → Routing menu → Route preview** to check rule matches and fallback order locally. A live inference test may incur charges.
 
-Your agent is now connected to CCR. To add conditions, retries, request rewrites, or fallback models, open **Routing**.
+The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `CCR_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
+
+### CCR Cloud CLI
+
+Check the server with `ccr cloud server`. For a private deployment, run `ccr cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `CCR_CLOUD_URL` overrides it. `ccr cloud server --default` restores the build default.
+
+```sh
+ccr cloud login
+ccr cloud status
+ccr cloud models
+```
+
+The CLI can sign in independently. Administrators can use `ccr cloud login --admin <email>` and enter their password at the hidden prompt. Choose GitHub or Google with `ccr cloud login github` or `ccr cloud login google`. Use `--no-browser` to open the link manually on the same machine. Over SSH, use `ccr cloud login --device`. Sign into the web console on a trusted browser, generate a single-use code under Devices within five minutes of signing in, then paste it into the hidden prompt within 90 seconds. Keep it private.
+
+If your account uses two-factor authentication, enter a six-digit authenticator code or a one-time recovery code at the hidden prompt. CCR saves the session and links this device only after verification succeeds.
+
+Check who pays for inference before redeeming a voucher. Vouchers credit the personal wallet. Run `ccr cloud connect <model>` to configure a model. `ccr cloud test <model> --confirm` sends one paid request with an eight-token output limit and displays the request ID and a price estimate when available. Check Billing for the settled amount.
+
+Use `ccr cloud devices` and `ccr cloud remove-device <id>` to sign out another device and revoke its linked Cloud keys. Revoke older unbound keys separately and rotate third-party credentials with their providers. If you lose the sync key, confirm a trusted local copy exists, sign in again, generate and save a new key with `ccr cloud keygen`, then use `ccr cloud reset-sync --confirm` within five minutes. This permanently replaces the encrypted cloud copy with your local settings.
+
+#### Personal device network
+
+Sign in, then select local models under CCR Cloud on desktop or use the commands below. Replace `my-provider/my-model` with your configured provider and model ID. The CLI and desktop share one session per device.
+
+```sh
+ccr cloud network key --confirm
+ccr cloud network start my-provider/my-model
+```
+
+Store the new key securely. Issuing a key replaces the previous one. Keep the second command running and press Ctrl+C to stop. Run `ccr cloud network` in another terminal for your personal base URL and the full model ID, including the device ID. Use that URL, network key and model ID in an OpenAI-compatible Chat Completions client. Streaming is supported. An offline device never falls back to a paid model.
+
+`ccr cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `ccr cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
+
+Official builds use `CCR_CLOUD_RELEASE_URL` set to an HTTPS origin at build time.
 
 ### CCR Cloud on desktop
 
@@ -209,7 +242,7 @@ npm install -g @musistudio/claude-code-router@latest
 ccr ui
 ```
 
-Open `http://127.0.0.1:3458`, then follow the same **Providers → Server → Agent Profiles** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://ccrdesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
+Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://ccrdesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
 
 ### Docker
 

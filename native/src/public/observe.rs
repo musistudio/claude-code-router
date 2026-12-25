@@ -28,8 +28,8 @@ impl Policy {
         let enabled = c["requestLogs"] == true || c["agentAnalysis"] == true;
         let capture = match c["requestLogBodyCapture"].as_str() {
             Some("errors") => "errors",
-            Some("none") => "none",
-            _ => "all",
+            Some("all") => "all",
+            _ => "none",
         };
         Self {
             enabled,

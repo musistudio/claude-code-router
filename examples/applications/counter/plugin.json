@@ -1,0 +1,9 @@
+{
+  "id": "local-counter",
+  "name": "Local counter",
+  "version": "1.0.0",
+  "runtime": "application-v1",
+  "module": "./index.mjs",
+  "permissions": ["trusted-code", "apps", "http-backends", "sqlite-store"],
+  "surfaces": { "apps": true, "gateway": false, "provider": false }
+}

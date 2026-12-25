@@ -1,3 +1,4 @@
+import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { join as pathJoin } from "node:path";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import type { AppConfig, GatewayMcpServerConfig } from "@ccr/core/contracts/app";
@@ -98,7 +99,7 @@ export function toolHubBuiltInBackendServers(
 }
 
 export function browserAutomationMcpEnabled(config: AppConfig | undefined): boolean {
-  return Boolean(config?.toolHub?.enabled && config.toolHub.browserAutomation);
+  return browserToolsEnabled && Boolean(config?.toolHub?.enabled && config.toolHub.browserAutomation);
 }
 
 export function toolHubMcpRuntimeConfig(

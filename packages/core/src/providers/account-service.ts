@@ -1341,6 +1341,26 @@ function normalizeRemoteErrors(value: unknown, source: ProviderAccountConnectorS
   return errors.length > 0 ? errors : undefined;
 }
 
+// Codex slots describe ordering, not periods. Weekly-only plans put the week in primary_window.
+function codexQuotaPeriod(slot: "primary" | "secondary", payload: unknown) {
+  const seconds = readMappedNumber([
+    `$.rate_limit.${slot}_window.limit_window_seconds`,
+    `$.rate_limits.${slot}.limit_window_seconds`
+  ], payload);
+  const minutes = seconds === undefined ? readMappedNumber([
+    `$.rate_limit.${slot}_window.window_minutes`,
+    `$.rate_limits.${slot}.window_minutes`,
+    `$.rate_limits.${slot}.windowDurationMins`
+  ], payload) : seconds / 60;
+  switch (minutes) {
+    case 300: return { window: "5h", label: "5h quota" };
+    case 1440: return { window: "daily", label: "Daily quota" };
+    case 10080: return { window: "weekly", label: "Weekly quota" };
+    case 43200: return { window: "monthly", label: "Monthly quota" };
+    default: return undefined;
+  }
+}
+
 function mappedMeterFromPayload(
   config: ProviderAccountMappedMeterConfig,
   payload: unknown,
@@ -1355,19 +1375,22 @@ function mappedMeterFromPayload(
   const limit = readMappedNumber(config.limit, payload);
   const remaining = readMappedNumber(config.remaining, payload);
   const used = readMappedNumber(config.used, payload);
-  if (limit === undefined && remaining === undefined && used === undefined) {
+  const slot = id === "codex_primary_quota" ? "primary" : id === "codex_secondary_quota" ? "secondary" : undefined;
+  // A constant limit of 100 alone is not evidence that this window exists.
+  if (remaining === undefined && used === undefined && (limit === undefined || slot)) {
     return undefined;
   }
+  const period = slot ? codexQuotaPeriod(slot, payload) : undefined;
   return normalizeMeter({
     id,
     kind: config.kind,
-    label,
+    label: period?.label ?? label,
     limit,
     remaining,
     resetAt: readMappedDateString(config.resetAt, payload),
     unit,
     used,
-    window: config.window
+    window: period?.window ?? config.window
   }, source);
 }
 

@@ -968,3 +968,36 @@ test("#1875 success rate counts the latest attempt for each client request", asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("route buckets preserve filtered totals beyond the client table limit and ignore recovered failures", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-route-series-"));
+  try {
+    const store = new UsageStore(path.join(dir, "usage.sqlite"));
+    const now = new Date();
+    for (let i = 0; i < 28; i++) {
+      await store.record({
+        client: "codex",
+        credentialId: "private-key-id",
+        createdAt: new Date(now.getTime() - (27 - i) * 60000).toISOString(),
+        durationMs: 150, method: "POST", path: "/v1/messages",
+        model: "model-" + i, provider: i === 27 ? "second" : "first",
+        requestId: i < 2 ? "retry" : "req-" + i,
+        statusCode: i === 0 || i === 7 ? 500 : 200,
+        costUsd: 0.0125, usage: { inputTokens: 8, outputTokens: 2 }
+      });
+    }
+    const stats = await store.getStats("24h", { provider: "first" });
+    assert.equal(stats.clientModels.length, 25);
+    assert.equal(stats.routeSeries.length, 27);
+    assert.ok(stats.routeSeries.every(row => row.provider === "first" && !("credentialId" in row)));
+    for (const key of ["requestCount", "errorCount", "totalTokens", "costUsd"]) {
+      const sum = stats.routeSeries.reduce((total, row) => total + row[key], 0);
+      assert.ok(Math.abs(sum - stats.totals[key]) < 1e-9);
+    }
+    assert.equal(stats.routeSeries.find(row => row.model === "model-0").errorCount, 0);
+    assert.equal(stats.routeSeries.find(row => row.model === "model-7").errorCount, 1);
+    assert.ok(Math.abs(stats.series.reduce((sum, row) => sum + row.costUsd, 0) - 27 * .0125) < 1e-9);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

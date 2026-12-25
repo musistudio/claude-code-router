@@ -1,3 +1,4 @@
+import { motionMs } from "@/motion/tokens";
 import * as React from "react";
 
 export type FloatingPlacement = "above" | "below";
@@ -67,10 +68,10 @@ export type FloatingPresencePhase = "ending" | "open" | "starting";
 
 /**
  * Pure CSS transition presence hook paired with native CSS @starting-style:
- * mounts immediately with 0ms JS delay on open, and gives a fast 50ms
+ * mounts immediately with 0ms JS delay on open, and allows the
  * [data-ending-style] exit transition before unmount.
  */
-export function useFloatingPresence(open: boolean, exitDurationMs = 50) {
+export function useFloatingPresence(open: boolean, exitDurationMs: number = motionMs.feedback) {
   const [mounted, setMounted] = React.useState(open);
   const [ending, setEnding] = React.useState(false);
 
@@ -85,6 +86,11 @@ export function useFloatingPresence(open: boolean, exitDurationMs = 50) {
       return;
     }
 
+    if (!exitDurationMs) {
+      setMounted(false);
+      setEnding(false);
+      return;
+    }
     setEnding(true);
     const timer = window.setTimeout(() => {
       setMounted(false);

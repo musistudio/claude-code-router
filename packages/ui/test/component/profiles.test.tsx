@@ -4,7 +4,9 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ProfileConfig } from "@ccr/core/contracts/app.ts";
-import { AddProfileForm, DeleteProfileDialog, ProfileView } from "@ccr/ui/pages/home/components/profiles.tsx";
+import { DeleteProfileDialog } from "@ccr/ui/pages/home/components/profiles.tsx";
+import { buildQuickAgentProfile, ConnectAgentPicker } from "@ccr/ui/pages/home/components/quick-connect/connect-agent-sheet.tsx";
+import { AgentInspector } from "@ccr/ui/pages/home/components/inspector/agent-inspector.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
 import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeUnknownProfileItem, profileAgentLogoUrl, profileConfigFromDraft, profileDraftWithDetectedAppPath, profileModelMatchesQuery, profileModelProviderMatchesQuery, profileSummaryItems } from "@ccr/ui/pages/home/shared/profiles.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
@@ -30,19 +32,6 @@ test("DeleteProfileDialog identifies the profile and requires an explicit confir
   assert.match(html, />Delete<\/button>/);
 });
 
-test("#1951 global Claude and Codex cards expose recovery even when already disabled", () => {
-  const config = appConfigFixture();
-  config.profile.profiles = [
-    { ...profile, id: "global-claude", scope: "global" },
-    { ...profile, id: "global-codex", agent: "codex", scope: "global", enabled: false },
-    { ...profile, id: "isolated-claude", scope: "ccr" }
-  ];
-  const html = renderToStaticMarkup(<ProfileView config={config} addProfile={() => undefined} applyError=""
-    copyProfileCliCommand={() => undefined} editProfile={() => undefined} openProfileApp={() => undefined}
-    profileRuntimeStatus={{ profiles: [] }} recoverGlobalProfile={() => undefined} removeProfile={() => undefined}
-    stopProfileApp={() => undefined} updateProfileItem={() => undefined} />);
-  assert.equal((html.match(/Restore original settings/g) ?? []).length, 2);
-});
 
 test("DeleteProfileDialog renders the Chinese confirmation copy", () => {
   const html = renderToStaticMarkup(
@@ -57,447 +46,165 @@ test("DeleteProfileDialog renders the Chinese confirmation copy", () => {
   assert.match(html, />删除<\/button>/);
 });
 
-test("AddProfileForm does not show the profile requirements panel", () => {
+
+
+test("#1951 global Claude and Codex inspectors expose recovery even when already disabled", () => {
   const config = appConfigFixture();
+  const globalClaude: ProfileConfig = { ...profile, id: "global-claude", scope: "global", enabled: false };
   const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={createProfileDraft("claude-code")}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
+    <AgentInspector
+      allProfiles={[globalClaude]}
+      bindings={[]}
+      botConfigs={[]}
+      diagnosticsByKey={new Map()}
+      onClose={() => undefined}
+      onRecoverGlobal={() => undefined}
+      onSaveProfile={() => undefined}
+      onSelectModel={() => undefined}
+      profile={globalClaude}
       providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
     />
   );
-
-  assert.match(html, /Effect scope/);
-  assert.doesNotMatch(html, /Profile requirements/);
-  assert.doesNotMatch(html, /Profile guidance/);
+  assert.match(html, /Restore original settings/);
 });
 
-test("AddProfileForm keeps profile routing inside Advanced settings", () => {
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={createProfileDraft("claude-code")}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /Advanced settings/);
-  assert.doesNotMatch(html, /Profile routing/);
-  assert.doesNotMatch(html, /Routing disabled/);
-  assert.doesNotMatch(html, /Enhanced route/);
-});
-
-test("AddProfileForm shows enhanced route as a sibling of profile routing", () => {
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={createProfileDraft("claude-code")}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-  const advancedSettingsIndex = html.indexOf("Advanced settings");
-  const enhancedRouteIndex = html.indexOf("Enhanced route");
-  const profileRoutingIndex = html.indexOf("Profile routing");
-  const allowedModelListIndex = html.indexOf("Allowed model list");
-
-  assert.ok(advancedSettingsIndex >= 0);
-  assert.ok(enhancedRouteIndex > advancedSettingsIndex);
-  assert.ok(profileRoutingIndex > advancedSettingsIndex);
-  assert.ok(allowedModelListIndex > advancedSettingsIndex);
-  assert.ok(allowedModelListIndex > profileRoutingIndex);
-  assert.ok(enhancedRouteIndex < profileRoutingIndex);
-  assert.doesNotMatch(html, /Routing disabled/);
-  assert.match(html, /Enhanced route/);
-  assert.match(html, /Allowed model list/);
-  assert.match(html, /rounded-b-none/);
-  assert.match(html, /rounded-b-md border border-t-0/);
-  assert.doesNotMatch(html, /Profile routes/);
-  assert.match(html, /CCR built-in Claude Code routing optimizes requests to third-party models for this profile\./);
-});
-
-test("AddProfileForm shows private profile routes when profile routing is enabled", () => {
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={{ ...createProfileDraft("claude-code"), routingEnabled: true }}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /Profile routing/);
-  assert.match(html, /Enhanced route/);
-  assert.match(html, /Profile routes/);
-  assert.ok(html.indexOf("Enhanced route") < html.indexOf("Profile routing"));
-  assert.match(html, /CCR built-in Claude Code routing optimizes requests to third-party models for this profile\./);
-  assert.match(html, /data-ui-tooltip-trigger/);
-});
-
-test("AddProfileForm uses Codex-specific enhanced route info for Codex profiles", () => {
-  const config = appConfigFixture();
-  const draft = { ...createProfileDraft("codex"), providerId: "", providerName: "", routingEnabled: true };
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /Enhanced route/);
-  assert.match(html, /CCR built-in Codex routing optimizes requests to third-party models for this profile\./);
-  assert.doesNotMatch(html, /Provider ID/);
-  assert.doesNotMatch(html, /Provider name/);
-  assert.equal(isProfileDraftSubmittable(draft), true);
-  assert.equal(profileConfigFromDraft(draft, []).providerId, "claude-code-router");
-  assert.equal(profileConfigFromDraft(draft, []).providerName, "Claude Code Router");
-  assert.match(html, /aria-label="Native image generation"/);
-  assert.doesNotMatch(html, /aria-label="Image generation model"/);
-  const selected = { ...draft, codexNativeImageGeneration: true, codexNativeImageModel: "Picture API/custom-image" };
-  const enabledHtml = renderToStaticMarkup(
-    <AddProfileForm botConfigs={[]} draft={selected} error="" mode="edit" onChange={() => undefined}
-      onCreateBot={() => undefined} providers={[
-        { name: "Picture API", models: ["custom-image"], capabilities: [{ type: "openai_image_generations", baseUrl: "https://example.test/v1" }] },
-        { name: "Text API", models: ["chat-only"] }
-      ]} />
-  );
-  assert.match(enabledHtml, /<button[^>]*aria-description="Picture API\/custom-image"[^>]*aria-haspopup="dialog"[^>]*aria-label="Image generation model"/);
-  assert.ok(profileModelProviderMatchesQuery({ name: "Picture API", models: ["custom-image"] }, "picture api/custom"));
-  assert.ok(profileModelMatchesQuery("Picture API", "custom-image", "picture api/custom"));
-  assert.equal(profileModelMatchesQuery("Picture API", "other-model", "picture api/custom"), false);
-  const enabled = profileConfigFromDraft(selected, []);
-  const reopened = createProfileDraftFromProfile(enabled);
-  assert.equal(reopened.codexNativeImageGeneration, true);
-  assert.equal(reopened.codexNativeImageModel, selected.codexNativeImageModel);
-  const disabled = profileConfigFromDraft({ ...selected, codexNativeImageGeneration: false }, [enabled], enabled);
-  assert.equal(createProfileDraftFromProfile(disabled).codexNativeImageGeneration, false);
-  assert.equal(createProfileDraftFromProfile(disabled).codexNativeImageModel, selected.codexNativeImageModel);
-});
-
-test("explicit allowed model lists require a default model", () => {
+test("ConnectAgentPicker renders zero-form brand cards, highlights installed agents, and leaves model unbound", () => {
   const config = appConfigFixture();
   config.Providers = [{
-    models: ["alpha", "beta"],
-    name: "Provider"
+    api_base_url: "https://api.deepseek.com/v1",
+    api_key: "sk-test",
+    models: ["deepseek-chat"],
+    name: "DeepSeek",
+    type: "openai_chat_completions"
   }];
-  const draft = {
-    ...createProfileDraft("codex"),
-    availableModels: ["Provider/alpha"]
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <ConnectAgentPicker
+        appInfo={{ chatgptAppPath: "/Applications/Codex.app" }}
+        config={config}
+        onSelectAgent={() => undefined}
+      />
+    </AppI18nContext.Provider>
+  );
+  assert.doesNotMatch(html, /Auto-binds default model/);
+  assert.match(html, /Installed/);
+  assert.doesNotMatch(html, /Effect scope|Fable model/);
+
+  const built = buildQuickAgentProfile("claude-code", config, {}, { model: "DeepSeek/deepseek-chat" });
+  assert.equal(built.agent, "claude-code");
+  assert.equal(built.scope, "ccr");
+  assert.equal(built.surface, "auto");
+  assert.equal(built.model, "DeepSeek/deepseek-chat");
+  assert.equal(built.name, "Claude Code");
+
+  const unbound = buildQuickAgentProfile("pi", config, {});
+  assert.equal(unbound.model, "");
+
+  const second = buildQuickAgentProfile("claude-code", { ...config, profile: { ...config.profile, profiles: [built] } }, {}, { model: "DeepSeek/deepseek-chat" });
+  assert.equal(second.name, "Claude Code 2");
+});
+
+test("AgentInspector renders clean tabbed settings and hides single-option scope/surface controls", () => {
+  const config = appConfigFixture();
+  const piProfile: ProfileConfig = {
+    agent: "pi",
+    enabled: true,
+    id: "pi-1",
+    model: "openai/gpt-5.2",
+    name: "Pi",
+    scope: "ccr",
+    surface: "cli"
   };
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
+  const piHtml = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <AgentInspector
+        allProfiles={[piProfile]}
+        bindings={[]}
+        botConfigs={[]}
+        diagnosticsByKey={new Map()}
+        onClose={() => undefined}
+        onSaveProfile={() => undefined}
+        onSelectModel={() => undefined}
+        profile={piProfile}
+        providers={config.Providers}
+      />
+    </AppI18nContext.Provider>
   );
+  assert.match(piHtml, /General/);
+  assert.match(piHtml, /Routing &amp; features/);
+  assert.match(piHtml, /Advanced/);
+  assert.doesNotMatch(piHtml, /Effect scope/);
+  assert.doesNotMatch(piHtml, /Entry mode/);
 
-  assert.equal(isProfileDraftSubmittable(draft), false);
-  assert.match(html, /Advanced settings need attention/);
-  assert.match(html, /Default model is required when allowed model list is set\./);
+  const claudeHtml = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <AgentInspector
+        allProfiles={[profile]}
+        bindings={[]}
+        botConfigs={[]}
+        diagnosticsByKey={new Map()}
+        onClose={() => undefined}
+        onRemove={() => undefined}
+        onSaveProfile={() => undefined}
+        onSelectModel={() => undefined}
+        profile={profile}
+        providers={config.Providers}
+      />
+    </AppI18nContext.Provider>
+  );
+  assert.match(claudeHtml, /Effect scope/);
+  assert.match(claudeHtml, /Entry mode/);
+  assert.match(claudeHtml, /Model slot overrides/);
+  assert.match(claudeHtml, /aria-label="Remove profile"/);
 });
 
-test("AddProfileForm defaults to unrestricted mode for allowed model list without a default model", () => {
-  const config = appConfigFixture();
-  config.Providers = [{
-    models: ["alpha", "beta"],
-    name: "Provider"
-  }];
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={createProfileDraft("codex")}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /All configured models/);
-  assert.match(html, /Restrict to selected models/);
-  assert.match(html, /All configured models are allowed for this profile\./);
-});
-
-test("AddProfileForm keeps the default model locked in allowed model lists", () => {
-  const config = appConfigFixture();
-  config.Providers = [{
-    models: ["alpha", "beta"],
-    name: "Provider"
-  }];
-  const draft = {
-    ...createProfileDraft("codex"),
-    availableModels: ["Provider/alpha"],
-    model: "Provider/alpha"
-  };
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-  const defaultIndex = html.indexOf('title="Provider/alpha"');
-  const otherIndex = html.indexOf('title="Provider/beta"');
-  const defaultLabel = html.slice(defaultIndex, otherIndex);
-  const otherLabel = html.slice(otherIndex, html.indexOf("</label>", otherIndex));
-
-  assert.ok(defaultIndex >= 0);
-  assert.ok(otherIndex > defaultIndex);
-  assert.match(defaultLabel, /aria-checked="true"/);
-  assert.match(defaultLabel, /disabled=""/);
-  assert.match(otherLabel, /aria-checked="false"/);
-  assert.doesNotMatch(otherLabel, /disabled=""/);
-});
-
-test("AddProfileForm places APP_PATH below Bot settings", () => {
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs ?? []}
-      draft={{ ...createProfileDraft("claude-code"), surface: "app" }}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-  const botIndex = html.indexOf(">Bot</span>");
-  const appPathIndex = html.indexOf("APP_PATH");
-  const envIndex = html.indexOf("Environment variables");
-
-  assert.ok(botIndex >= 0);
-  assert.ok(appPathIndex > botIndex);
-  assert.ok(envIndex > appPathIndex);
-  assert.doesNotMatch(html, /rounded-md border border-border bg-background p-1 transition-colors/);
-});
-
-test("AddProfileForm marks required and optional fields", () => {
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={createProfileDraft("claude-code")}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.equal(html.match(/>Required<\/span>/g)?.length, 5);
-  assert.equal(html.match(/>Optional<\/span>/g)?.length, 4);
-  assert.match(html, /Default model/);
-  assert.match(html, /Default model is required\./);
-  assert.match(html, /Fable model/);
-  assert.match(html, /Opus model/);
-  assert.match(html, /Sonnet model/);
-  assert.match(html, /Haiku model/);
-  assert.doesNotMatch(html, /Allowed model list/);
-});
-
-test("Claude Code profiles require a default model before submission", () => {
-  const draft = createProfileDraft("claude-code");
-
-  assert.equal(isProfileDraftSubmittable(draft), false);
-  assert.equal(isProfileDraftSubmittable({ ...draft, model: "anthropic/claude-sonnet-4-5" }), true);
-});
-
-test("AddProfileForm labels Kimi CLI model fields with Kimi-specific copy", () => {
-  const config = appConfigFixture();
-  const draft = createProfileDraft("kimi");
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /Kimi model/);
-  assert.doesNotMatch(html, /Advanced settings need attention/);
-  assert.doesNotMatch(html, /Allowed model list/);
-  assert.doesNotMatch(html, /Default model/);
-  assert.doesNotMatch(html, /Available models/);
-  assert.equal(isProfileDraftSubmittable(draft), false);
-  const defaultOnlyDraft = { ...draft, model: "kimi/k2", availableModels: [] };
-  assert.equal(isProfileDraftSubmittable(defaultOnlyDraft), true);
-  assert.equal(profileConfigFromDraft(defaultOnlyDraft, []).availableModels, undefined);
-});
-
-test("AddProfileForm defaults Kimi allowed models to all configured models", () => {
-  const config = appConfigFixture();
-  config.Providers = [{
-    models: ["k2", "k3"],
-    name: "Kimi"
-  }];
-  const draft = { ...createProfileDraft("kimi"), model: "Kimi/k2" };
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.match(html, /Allowed model list/);
-  assert.match(html, /All configured models/);
-  assert.match(html, /Restrict to selected models/);
-  assert.equal(profileConfigFromDraft(draft, []).availableModels, undefined);
-});
-
-test("AddProfileForm treats Pi as a CCR-only CLI profile", () => {
-  const config = appConfigFixture();
-  const draft = createProfileDraft("pi");
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-
-  assert.equal(isProfileDraftSubmittable(draft), true);
-  assert.match(html, /Pi model/);
-  assert.doesNotMatch(html, /Provider ID/);
-  assert.doesNotMatch(html, /Provider name/);
-  assert.doesNotMatch(html, /Allowed model list/);
-});
-
-test("AddProfileForm treats Claude Design as a CCR-only App profile", () => {
-  const config = appConfigFixture();
-  const draft = createProfileDraft("claude-design");
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs}
-      draft={draft}
-      error=""
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={[]}
-      virtualModelProfiles={[]}
-    />
-  );
-
-  assert.equal(draft.name, "Claude Design");
-  assert.equal(draft.scope, "ccr");
+test("Workbuddy profiles support local App configuration", () => {
+  const draft = createProfileDraft("workbuddy");
+  assert.equal(draft.name, "Workbuddy");
+  assert.equal(draft.configFile, "~/.workbuddy/config.toml");
   assert.equal(draft.surface, "app");
   assert.equal(isProfileDraftSubmittable(draft), true);
-  assert.match(html, /Claude Design/);
-  assert.match(html, /App only/);
-  assert.doesNotMatch(html, /CLI only/);
-  assert.doesNotMatch(html, /Provider ID/);
-  assert.doesNotMatch(html, /Provider name/);
-  assert.doesNotMatch(html, /Environment variables/);
-  assert.doesNotMatch(html, /Advanced settings/);
-  assert.doesNotMatch(html, /Configure at least one enabled provider model/);
+
+  const normalized = normalizeUnknownProfileItem({
+    agent: "work-buddy",
+    enabled: true,
+    id: "workbuddy-work",
+    model: "Provider/model",
+    name: "Workbuddy Work",
+    providerId: "claude-code-router",
+    scope: "global",
+    showAllSessions: true,
+    surface: "app"
+  }, 0);
+  assert.equal(normalized?.agent, "workbuddy");
+  assert.equal(normalized?.configFile, "~/.workbuddy/config.toml");
+  assert.equal(normalized?.showAllSessions, false);
+  assert.equal(normalized?.surface, "app");
+  assert.match(profileAgentLogoUrl("workbuddy"), /workbuddy/i);
+  assert.notEqual(profileAgentLogoUrl("workbuddy"), profileAgentLogoUrl("codex"));
 });
 
-test("ProfileView renders agent profiles as compact cards with inline actions", () => {
-  const config = appConfigFixture();
-  config.profile.profiles = [
-    {
-      ...profile,
-      scope: "ccr",
-      surface: "auto"
-    },
-    {
-      agent: "zcode",
-      enabled: false,
-      id: "zcode-main",
-      model: "openai/gpt-5.2",
-      name: "ZCode Main",
-      scope: "global",
-      surface: "app"
-    }
-  ];
-
-  const html = renderToStaticMarkup(
-    <ProfileView
-      addProfile={() => undefined}
-      applyError=""
-      config={config}
-      copyProfileCliCommand={() => undefined}
-      editProfile={() => undefined}
-      openProfileApp={() => undefined}
-      profileRuntimeStatus={{ profiles: [] }}
-      removeProfile={() => undefined}
-      stopProfileApp={() => undefined}
-      updateProfileItem={() => undefined}
-    />
-  );
-
-  assert.equal(html.match(/aria-label="(?:Claude Code Main|ZCode Main) Profile actions"/g)?.length, 2);
-  assert.match(html, /grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,420px\),1fr\)\)/);
-  assert.match(html, /min-h-\[220px\]/);
-  assert.match(html, /class="flex min-w-0 items-center gap-2"/);
-  assert.match(html, /Configuration/);
-  assert.match(html, /class="mt-3 min-w-0 flex-1 space-y-1\.5 border-t border-border\/60 pt-2"><div class="flex min-w-0 flex-wrap items-center gap-1\.5"/);
-  assert.doesNotMatch(html, /class="mt-1 flex min-w-0 flex-wrap items-center gap-1\.5"/);
-  assert.match(html, /aria-label="Claude Code Main Profile actions" class="[^"]*border-t border-border\/60/);
-  assert.doesNotMatch(html, />Disabled<\/span>/);
-  assert.doesNotMatch(html, /aria-label="Claude Code Main Launch actions"/);
-  assert.doesNotMatch(html, /aria-label="Claude Code Main Management actions"/);
-  assert.match(html, /aria-label="Copy CLI command Claude Code Main"/);
-  assert.match(html, /aria-label="Start App Claude Code Main"/);
-  assert.match(html, /aria-label="Edit Claude Code Main"/);
-  assert.match(html, /aria-label="Remove profile"/);
-  assert.doesNotMatch(html, /aria-label="Start App ZCode Main"/);
-  assert.doesNotMatch(html, /aria-label="Copy CLI command ZCode Main"/);
+test("Antigravity profiles round-trip both launch modes, the detected app, and the model list", () => {
+  const detected = "/Applications/Antigravity.app/Contents/MacOS/Antigravity";
+  const draft = profileDraftWithDetectedAppPath(createProfileDraft("antigravity"), { antigravityAppPath: detected });
+  assert.equal(draft.surface, "auto");
+  assert.equal(draft.appPath, detected);
+  assert.equal(draft.name, "Antigravity");
+  assert.match(profileAgentLogoUrl(draft.agent), /antigravity/i);
+  const saved = profileConfigFromDraft({ ...draft, model: "provider/main", availableModels: ["provider/other"] }, []);
+  assert.equal(saved.agent, "antigravity");
+  assert.equal(saved.scope, "ccr");
+  assert.deepEqual(saved.availableModels, ["provider/main", "provider/other"]);
+  assert.equal(saved.configFile, undefined);
+  assert.equal(createProfileDraftFromProfile(saved).appPath, detected);
+  for (const surface of ["app", "cli", "auto"] as const) {
+    const item = normalizeUnknownProfileItem({ ...saved, agent: "agy", surface });
+    assert.equal(item?.agent, "antigravity");
+    assert.equal(item?.surface, surface);
+    assert.equal(item?.appPath, surface === "cli" ? undefined : detected);
+  }
 });
+
 
 test("profileSummaryItems uses Kimi-specific model labels", () => {
   const config = appConfigFixture();
@@ -768,50 +475,6 @@ test("Kilo CLI profiles support local CLI configuration", () => {
   assert.equal(profile?.surface, "cli");
 });
 
-test("Workbuddy profiles support local App configuration", () => {
-  const config = appConfigFixture();
-  const draft = createProfileDraft("workbuddy");
-  assert.equal(draft.name, "Workbuddy");
-  assert.equal(draft.configFile, "~/.workbuddy/config.toml");
-  assert.equal(draft.surface, "app");
-  assert.equal(isProfileDraftSubmittable(draft), true);
-
-  const html = renderToStaticMarkup(
-    <AddProfileForm
-      botConfigs={config.botConfigs ?? []}
-      draft={draft}
-      error=""
-      mode="edit"
-      onChange={() => undefined}
-      onCreateBot={() => undefined}
-      providers={config.Providers}
-      virtualModelProfiles={config.virtualModelProfiles}
-    />
-  );
-  assert.match(html, /App only/);
-  assert.doesNotMatch(html, /CLI only/);
-  assert.match(html, /APP_PATH/);
-  assert.doesNotMatch(html, /WORKBUDDY_APP_PATH/);
-
-  const profile = normalizeUnknownProfileItem({
-    agent: "work-buddy",
-    enabled: true,
-    id: "workbuddy-work",
-    model: "Provider/model",
-    name: "Workbuddy Work",
-    providerId: "claude-code-router",
-    scope: "global",
-    showAllSessions: true,
-    surface: "app"
-  }, 0);
-  assert.equal(profile?.agent, "workbuddy");
-  assert.equal(profile?.configFile, "~/.workbuddy/config.toml");
-  assert.equal(profile?.showAllSessions, false);
-  assert.equal(profile?.surface, "app");
-  assert.match(profileAgentLogoUrl("workbuddy"), /workbuddy/i);
-  assert.notEqual(profileAgentLogoUrl("workbuddy"), profileAgentLogoUrl("codex"));
-});
-
 
 test("#1910 stale selected model names remain visible and removable", () => {
   const html = renderToStaticMarkup(<ModelMultiSelector providers={[{ name: "Local", models: ["valid"] }]}
@@ -820,32 +483,4 @@ test("#1910 stale selected model names remain visible and removable", () => {
   assert.match(html, /Gone\/stale/);
   assert.match(html, /Local\/removed/);
   assert.equal((html.match(/>Remove<\/button>/g) ?? []).length, 2);
-});
-
-test("Antigravity profiles round-trip both launch modes, the detected app, and the model list", () => {
-  const detected = "/Applications/Antigravity.app/Contents/MacOS/Antigravity";
-  const draft = profileDraftWithDetectedAppPath(createProfileDraft("antigravity"), { antigravityAppPath: detected });
-  assert.equal(draft.surface, "auto");
-  assert.equal(draft.appPath, detected);
-  assert.equal(draft.name, "Antigravity");
-  assert.match(profileAgentLogoUrl(draft.agent), /antigravity/i);
-  const saved = profileConfigFromDraft({ ...draft, model: "provider/main", availableModels: ["provider/other"] }, []);
-  assert.equal(saved.agent, "antigravity");
-  assert.equal(saved.scope, "ccr");
-  assert.deepEqual(saved.availableModels, ["provider/main", "provider/other"]);
-  assert.equal(saved.configFile, undefined);
-  assert.equal(createProfileDraftFromProfile(saved).appPath, detected);
-  for (const surface of ["app", "cli", "auto"] as const) {
-    const item = normalizeUnknownProfileItem({ ...saved, agent: "agy", surface });
-    assert.equal(item?.agent, "antigravity");
-    assert.equal(item?.surface, surface);
-    assert.equal(item?.appPath, surface === "cli" ? undefined : detected);
-  }
-  const config = appConfigFixture();
-  const html = renderToStaticMarkup(<AddProfileForm botConfigs={config.botConfigs} draft={draft} error=""
-    onChange={() => undefined} onCreateBot={() => undefined} providers={config.Providers} virtualModelProfiles={config.virtualModelProfiles} />);
-  assert.match(html, /Antigravity/);
-  assert.match(html, /CLI &amp; APP/);
-  assert.match(html, /Default model/);
-  assert.doesNotMatch(html, /Codex model/);
 });

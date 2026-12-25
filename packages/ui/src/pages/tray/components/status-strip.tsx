@@ -1,45 +1,59 @@
+import { ArrowUpRight } from "lucide-react";
 import {
-  appLogoUrl, formatCompactNumber, Power, useTrayText
+  appLogoUrl, formatCompactNumber, LoaderCircle, Power, type UsageStatsRange, useTrayText
 } from "../shared";
 
-export function TrayStatusStrip({ totalTokens }: { totalTokens: number }) {
+export function TrayStatusStrip({
+  loading = false,
+  totalTokens
+}: {
+  loading?: boolean;
+  range?: UsageStatsRange;
+  totalTokens: number;
+}) {
   const t = useTrayText();
 
   return (
-    <div className="tray-status-strip mb-3 flex min-w-0 items-center justify-between gap-3 border-b pb-2.5">
+    <div className="tray-status-strip flex shrink-0 min-w-0 items-center justify-between gap-2 px-3 py-2">
       <button
         aria-label={t("Open CCR")}
-        className="tray-header-action -ml-1 flex min-w-0 items-center gap-2 rounded-[9px] px-1 py-0.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/35"
+        className="tray-header-action tray-focusable group -ml-1.5 flex min-w-0 items-center gap-2 px-1.5 py-1 text-left"
         title={t("Open CCR")}
         type="button"
         onClick={() => void window.ccr?.showMainWindow()}
       >
-        <TrayWindowHeaderIcon />
-        <div className="min-w-0">
-          <div className="truncate text-[12px] font-semibold text-slate-50">{formatCompactNumber(totalTokens)} {t("tokens")}</div>
-          <div className="truncate text-[10px] font-medium text-slate-400">CCR</div>
+        <img alt="" className="h-5 w-5 shrink-0 rounded-[5px] object-contain" src={appLogoUrl} />
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span className="tray-text shrink-0 text-[12.5px] font-semibold tracking-[-0.01em]">CCR</span>
+          <span aria-hidden="true" className="tray-text-muted text-[11px]">·</span>
+          <span className="tray-num tray-text-secondary truncate text-[11px] font-medium">
+            {formatCompactNumber(totalTokens)} {t("tokens")}
+          </span>
         </div>
+        <ArrowUpRight className="tray-text-muted h-3 w-3 shrink-0 opacity-0 transition-all group-hover:translate-x-px group-hover:-translate-y-px group-hover:opacity-100" />
       </button>
-      <button
-        aria-label={t("Quit")}
-        className="tray-icon-button flex h-7 w-7 shrink-0 items-center justify-center"
-        title={t("Quit")}
-        type="button"
-        onClick={() => void window.ccr?.quitApp()}
-      >
-        <Power className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
 
-function TrayWindowHeaderIcon() {
-  return (
-    <span
-      aria-hidden="true"
-      className="tray-header-icon flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border"
-    >
-      <img alt="" className="h-[72%] w-[72%] object-contain" src={appLogoUrl} />
-    </span>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {loading ? (
+          <span
+            aria-label={t("Syncing usage...")}
+            className="tray-text-muted inline-flex h-6 w-6 items-center justify-center"
+            title={t("Syncing usage...")}
+          >
+            <LoaderCircle className="h-3 w-3 animate-spin" />
+          </span>
+        ) : null}
+        <button
+          aria-label={t("Quit")}
+          className="tray-icon-button tray-focusable flex h-6 w-6 shrink-0 items-center justify-center"
+          data-tone="danger"
+          title={t("Quit")}
+          type="button"
+          onClick={() => void window.ccr?.quitApp()}
+        >
+          <Power className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
   );
 }

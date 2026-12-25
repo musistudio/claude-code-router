@@ -32,29 +32,16 @@ test("#1825/#1826/#1819 stale RPC saves preserve providers, rules, fallback and 
   expect((await rpc("saveConfig", [{ ...latest, autoStart: !latest.autoStart }, { applyProfile: false }])).status()).toBe(200);
 });
 
-test("#1800 seven heatmap rows fit their clipping ancestor across wide layouts and resizes", async ({ page }) => {
+test("#1800 overview analysis fits across wide layouts and resizes", async ({ page }) => {
   await page.goto(`${runtime.baseUrl}/?ccr_web_token=${runtime.token}`);
   await expect.poll(() => page.evaluate(() => Boolean(window.ccr?.getConfig))).toBe(true);
-  await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
-    config.overviewWidgets = [{ enabled: true, id: "activity-audit", size: "4:2", type: "token-activity", variant: "heatmap" }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
-    await window.ccr!.setOnboardingFinished?.();
-  });
-  await page.reload();
-  const grid = page.getByRole("img", { name: "Activity Tokens" });
+  await page.locator("#primary-sidebar").getByRole("button", { name: /Overview|概览/ }).click();
+  const board = page.locator(".oa-board");
+  await expect(board.locator(".oa-panel")).toHaveCount(5);
   for (const width of [1200, 1920, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(grid).toBeVisible();
-    await expect.poll(async () => grid.evaluate(element => {
-      const cells = [...element.querySelectorAll<HTMLElement>(".overview-activity-cell")];
-      const rowCount = new Set(cells.map(cell => cell.style.gridRow)).size;
-      let ancestor = element.parentElement;
-      while (ancestor && getComputedStyle(ancestor).overflowY !== "hidden") ancestor = ancestor.parentElement;
-      if (!ancestor) return { rowCount, clipped: -1 };
-      const bounds = ancestor.getBoundingClientRect();
-      return { rowCount, clipped: cells.filter(cell => { const r = cell.getBoundingClientRect(); return r.bottom > bounds.bottom + 0.5 || r.right > bounds.right + 0.5 || r.height <= 0; }).length };
-    })).toEqual({ rowCount: 7, clipped: 0 });
+    await expect(board.locator(".oa-heat")).toBeVisible();
+    await expect.poll(() => board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   }
 });
 
@@ -66,22 +53,42 @@ test("#1800 tray renderer shows all seven activity rows at narrow and wide width
   await page.route("**/pages/tray/index.html*", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto(`${runtime.baseUrl}/?ccr_web_token=${runtime.token}`);
   await expect.poll(() => page.evaluate(() => Boolean(window.ccr?.getConfig))).toBe(true);
+  const trayUrl = `${runtime.baseUrl}/pages/tray/index.html?ccr_web_token=${runtime.token}`;
+  await page.setViewportSize({ width: 368, height: 600 });
+  await page.goto(trayUrl);
+  const widgets = await page.evaluate(async () => (await window.ccr!.getConfig()).trayWidgets);
+  expect(widgets).toHaveLength(14);
+  expect(widgets.find(widget => widget.type === "account")?.variant).toBe("ring");
+  await expect(page.locator(".tray-scroll-area section > *")).toHaveCount(widgets.length);
+  await expect(page.locator(".tray-status-strip")).toHaveCount(1);
+  await expect(page.locator(".tray-live-plot")).toBeVisible();
+  await expect(page.locator(".tray-error-banner")).toHaveCount(0);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
-    config.trayWidgets = [{ id: "activity", type: "activity" }];
+    config.trayWidgets = [{ id: "activity", type: "activity" }, { id: "rings", type: "rings" }];
     await window.ccr!.saveConfig(config, { applyProfile: false });
   });
-  await page.goto(`${runtime.baseUrl}/pages/tray/index.html?ccr_web_token=${runtime.token}`);
+  await page.goto(trayUrl);
+  await expect(page.locator(".tray-scroll-area section > *")).toHaveCount(2);
   const grid = page.getByRole("img", { name: "Activity Tokens" });
-  for (const width of [360, 680, 420]) {
+  for (const width of [320, 368, 360, 680, 420]) {
     await page.setViewportSize({ width, height: 600 });
     await expect(grid).toBeVisible();
+    const dials = page.locator(".tray-ring-dial svg");
+    await expect(dials).toHaveCount(2);
+    const diameter = width === 320 ? 48 : 54;
+    await expect.poll(() => dials.evaluateAll(elements => elements.map(el => {
+      const bounds = el.getBoundingClientRect();
+      return [bounds.width, bounds.height];
+    }))).toEqual([[diameter, diameter], [diameter, diameter]]);
     await expect.poll(async () => grid.evaluate(element => {
       const cells = [...element.querySelectorAll<HTMLElement>("[data-ui-tooltip-trigger]")];
-      return { rows: new Set(cells.map(cell => cell.style.gridRow)).size, clipped: cells.filter(cell => {
+      const gridRight = element.getBoundingClientRect().right;
+      const lastRight = Math.max(...cells.map(cell => cell.getBoundingClientRect().right));
+      return { filled: Math.abs(gridRight - lastRight) < 1, rows: new Set(cells.map(cell => cell.style.gridRow)).size, clipped: cells.filter(cell => {
         const r = cell.getBoundingClientRect();
         return r.height <= 0 || r.bottom > innerHeight + 0.5 || r.right > innerWidth + 0.5;
       }).length };
-    })).toEqual({ rows: 7, clipped: 0 });
+    })).toEqual({ filled: true, rows: 7, clipped: 0 });
   }
 });

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Public and private listeners have disjoint dispatch tables. Only resolved,
 //! authenticated attempts may enter the internal RestAI table.
+mod cloud_edge;
 mod plugins;
 mod public;
 use bytes::Bytes;
@@ -215,6 +216,7 @@ async fn dispatch(
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let (mut startup, managed) = match args.next().as_deref().and_then(|s| s.to_str()) {
+        Some("--cloud-edge") if args.next().is_none() => return cloud_edge::run().await,
         Some("--config") => {
             let path = args.next().ok_or("missing gateway configuration path")?;
             if args.next().is_some() {

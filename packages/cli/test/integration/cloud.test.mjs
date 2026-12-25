@@ -27,6 +27,20 @@ test("cloud snapshots are randomized, authenticated and scoped to a user and rev
   assert.throws(() => seal(settings, "account-password", "a", 1));
 });
 
+test("Cloud model credentials stay on this device, including on legacy imports", () => {
+  const privateKey = "rk_11.credential";
+  const provider = { name: "ccr-cloud", models: ["mini"], api_key: privateKey };
+  const local = { ...config, Providers: [...config.Providers, provider] };
+  const safe = portable(local);
+  assert.equal(safe.Providers.at(-1).api_key, undefined);
+  assert.equal(provider.api_key, privateKey);
+  const old = { ...safe, Providers: local.Providers };
+  assert.equal(unseal(seal(old, key, "a", 1), key, "a").Providers.at(-1).api_key, undefined);
+  const backup = seal(old, key, "local-backup/a", 1);
+  assert.equal(unseal(backup, key, "local-backup/a").Providers.at(-1).api_key, privateKey);
+  assert.throws(() => unseal(backup, key, "a"));
+});
+
 test("sync refuses rollback, forks and concurrent edits", () => {
   const first = seal(settings, key, "a", 1);
   const current = seal(settings, key, "a", 2);

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "CCR Login Import",
-  "description": "Import selected Chrome site login cookies into CCR's in-app browser.",
-  "version": "0.1.0",
+  "name": "CCR Web Connector",
+  "description": "One-click push API providers (New-API, curl, keys) and browser login state into Claude Code Router.",
+  "version": "0.2.0",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "CCR Login Import"
+    "default_title": "CCR Web Connector"
   },
   "background": {
     "service_worker": "background.js"
@@ -22,6 +22,8 @@
     }
   ],
   "permissions": [
+    "activeTab",
+    "contextMenus",
     "cookies",
     "scripting",
     "storage"

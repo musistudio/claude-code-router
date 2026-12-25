@@ -8,10 +8,12 @@ import {
   validateVirtualModelDraft,
   virtualModelProfileFromDraft,
   virtualModelProfilesUseMediaTools,
-  virtualModelToolSummary
+  virtualModelToolSummary,
+  withMountedTool
 } from "@ccr/ui/pages/home/shared/virtual-models.ts";
 import { BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME, BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME } from "@ccr/core/contracts/app.ts";
 import { fusionToolOptions } from "@ccr/ui/pages/home/shared/options.ts";
+import { buildRouteSources, computePipelineSankeyLayout, detachModelTools, setToolRouteModel, toolRouteBindings } from "@ccr/ui/pages/home/shared/route-map.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 test("Fusion draft saves multiple selected tools into one profile", () => {
@@ -172,3 +174,91 @@ function metadataNumber(metadata: Record<string, unknown> | undefined, key: stri
   const fieldValue = (value as Record<string, unknown>)[field];
   return typeof fieldValue === "number" ? fieldValue : undefined;
 }
+
+test("editing a mounted tool leaves imported model settings and secondary aliases intact", () => {
+  const config = appConfigFixture();
+  const draft = createVirtualModelDraft(config);
+  draft.fixedModel = "p/base";
+  draft.visionModel = "p/vision";
+  const original = virtualModelProfileFromDraft(draft, [], undefined);
+  original.key = "legacy";
+  original.displayName = "Custom name";
+  original.match.exactAliases = ["main", "Fusion-2"];
+  original.instructions = { append: "custom instructions" };
+  original.execution.clientToolsPolicy = "deny";
+  original.execution.streamMode = "buffered";
+  original.tools[0].visibility = "client";
+  original.metadata!.extra = "keep";
+  Object.assign(original.metadata!.fusionVision as object, { timeoutMs: 1200 });
+  config.virtualModelProfiles = [original];
+  assert.equal(createVirtualModelDraft(config).key, "fusion-3");
+  const edited = withMountedTool(createVirtualModelDraftFromProfile(original, config), "web_search", false);
+  const saved = virtualModelProfileFromDraft(edited, [original], 0);
+  assert.equal(saved.displayName, original.displayName);
+  assert.deepEqual(saved.match, original.match);
+  assert.deepEqual(saved.instructions, original.instructions);
+  assert.deepEqual(saved.execution, { ...original.execution, matchWebSearch: true });
+  assert.equal(saved.metadata!.extra, "keep");
+  assert.equal((saved.metadata!.fusionVision as { timeoutMs: number }).timeoutMs, 1200);
+  assert.deepEqual(saved.tools[0], original.tools[0]);
+  assert.equal(saved.tools.length, 2);
+
+  const fork = virtualModelProfileFromDraft(edited, [original], 0, true);
+  assert.notEqual(fork.id, original.id);
+  assert.deepEqual(fork.match.exactAliases, ["fusion-3"]);
+  assert.deepEqual(fork.instructions, original.instructions);
+  assert.deepEqual(fork.execution, saved.execution);
+  assert.equal(fork.tools[0].visibility, "client");
+  assert.notEqual(fork.tools[0].name, original.tools[0].name);
+  assert.deepEqual(original.match.exactAliases, ["main", "Fusion-2"]);
+  assert.equal(original.tools.length, 1);
+});
+
+test("detaching a tool restores model selectors in hidden rules, fallback chains and explicit available models", () => {
+  const config = appConfigFixture();
+  const base = "p/family/base";
+  config.Providers = [{ name: "p", models: ["family/base"] }];
+  const draft = createVirtualModelDraft(config);
+  draft.fixedModel = base;
+  draft.exactAliasesText = "search, second-name";
+  const vm = virtualModelProfileFromDraft(withMountedTool(draft, "web_search", true), [], undefined);
+  const alias = "Fusion/search";
+  config.virtualModelProfiles = [vm];
+  config.profile.profiles = [{
+    id: "test", agent: "claude-code", name: "Test", enabled: true, model: base, availableModels: [base, alias],
+    routing: { enabled: false, enhancedRoute: false, rules: [{
+      enabled: false, name: "Later", id: "later", type: "model-prefix", pattern: alias, target: alias,
+      rewrite: { key: "request.body.model", value: "Fusion/second-name" },
+      rewrites: [{ key: "request.body.model", value: alias }, { key: "request.body.instructions", value: alias }],
+      fallback: { mode: "model-chain", models: [alias], retryCount: 1 }
+    }] }
+  }];
+  config.Router.fallback = { mode: "model-chain", models: [base], retryCount: 1 };
+  setToolRouteModel(config, base, alias, ["gateway:default:fallback:0"]);
+  assert.deepEqual(config.Router.fallback.models, [alias]);
+  const layout = computePipelineSankeyLayout(buildRouteSources(config, key => key), undefined, false, undefined, config.Providers, "", undefined, [vm]);
+  assert.equal(layout.providerNodes.length, 1);
+  assert.deepEqual(layout.modelNodes.map(node => node.target.key), [base, alias]);
+  assert.equal(layout.modelNodes[1].target.model, "family/base");
+  const refs = toolRouteBindings(config, base, 0);
+  assert.equal(refs.filter(row => row.route.inactive).length, 2);
+  detachModelTools(config, 0, ["gateway:default:fallback:0"]);
+  assert.deepEqual(config.Router.fallback.models, [base]);
+  assert.equal(config.virtualModelProfiles?.length, 1);
+  const sources = buildRouteSources(config, key => key);
+  const compact = computePipelineSankeyLayout(sources, undefined, false, undefined, config.Providers, "", undefined, [vm]);
+  assert.equal(compact.savedModelCount, 1);
+  assert.deepEqual(compact.modelNodes.map(node => node.target.key), [base]);
+  assert.equal(config.profile.profiles[0].routing!.rules[0].fallback!.models[0], alias);
+  detachModelTools(config, 0);
+  assert.deepEqual(config.virtualModelProfiles, []);
+  assert.deepEqual(config.Router.fallback.models, [base]);
+  const agent = config.profile.profiles[0];
+  assert.deepEqual(agent.availableModels, [base]);
+  const rule = agent.routing!.rules[0];
+  assert.equal(rule.pattern, alias);
+  assert.equal(rule.target, base);
+  assert.equal(rule.rewrite!.value, base);
+  assert.deepEqual(rule.rewrites!.map(change => change.value), [base, alias]);
+  assert.deepEqual(rule.fallback!.models, [base]);
+});

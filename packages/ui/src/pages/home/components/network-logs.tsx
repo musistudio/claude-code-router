@@ -1,3 +1,5 @@
+import { fadeMotion } from "@/motion/presets";
+import { useReducedMotion } from "motion/react";
 import { prepareLogBodyForWorker, logBodyFullTextLimit } from "../shared/log-body-worker-protocol";
 import { memo } from "react";
 import { requestLogOutcome } from "@ccr/core/contracts/app";
@@ -225,12 +227,12 @@ export function LogsView({
   return (
     <div className="network-view min-w-0">
       <div className="network-shell flex min-h-0 flex-col overflow-hidden rounded-[12px] border border-border/70">
-        <div className="network-toolbar flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
-          <div className="relative min-w-[220px] flex-1">
+        <div className="network-toolbar flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-2">
+          <div className="relative min-w-[148px] flex-1">
             <Search className="network-search-icon pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2" />
             <input
               aria-label={t("Search request logs")}
-              className="network-filter-input h-7 w-full rounded-md border pl-8 pr-2 text-[12px] font-semibold outline-none"
+              className="network-filter-input h-7 w-full rounded-md border pl-8 pr-2 text-[12px] font-medium outline-none"
               onChange={(event) => updateFilter({ query: event.target.value })}
               placeholder={t("筛选日志、模型、请求或响应")}
               value={filter.query ?? ""}
@@ -238,21 +240,21 @@ export function LogsView({
           </div>
           <Select
             aria-label={t("Filter request log status")}
-            className="h-7 w-[118px] px-2 text-[11px]"
+            className="h-7 w-[118px] min-w-[96px] px-2 text-[12px]"
             onValueChange={(value) => updateFilter({ status: value as RequestLogStatusFilter })}
             options={translateOptions(requestLogStatusOptions, t)}
             value={filter.status ?? "all"}
           />
           <Select
             aria-label={t("Filter request log provider")}
-            className="h-7 w-[148px] px-2 text-[11px]"
+            className="h-7 w-[148px] min-w-[110px] px-2 text-[12px]"
             onValueChange={(value) => updateFilter({ provider: value || undefined })}
             options={logSelectOptions(t("全部供应商"), page.options.providers, filter.provider)}
             value={filter.provider ?? ""}
           />
           <Select
             aria-label={t("Filter request log model")}
-            className="h-7 w-[168px] px-2 text-[11px]"
+            className="h-7 w-[168px] min-w-[110px] px-2 text-[12px]"
             onValueChange={(value) => updateFilter({ model: value || undefined })}
             options={logSelectOptions(t("全部模型"), page.options.models, filter.model)}
             value={filter.model ?? ""}
@@ -260,47 +262,15 @@ export function LogsView({
           {hasAnyCredentialInfo ? (
             <Select
               aria-label={t("Filter request log credential")}
-              className="h-7 w-[150px] px-2 text-[11px]"
+              className="h-7 w-[150px] min-w-[110px] px-2 text-[12px]"
               onValueChange={(value) => updateFilter({ credential: value || undefined })}
               options={logSelectOptions(t("All credentials"), page.options.credentials, filter.credential)}
               value={filter.credential ?? ""}
             />
           ) : null}
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              aria-label={t("Previous page")}
-              className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring/30"
-              disabled={page.page <= 1}
-              onClick={() => updateFilter({ page: page.page - 1 }, false)}
-              title={t("上一页")}
-              type="button"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <span className="network-count min-w-[132px] rounded-full px-2 py-0.5 text-center text-[11px] font-semibold">
-              {firstItem}-{lastItem} / {page.total}
-            </span>
-            <button
-              aria-label={t("Next page")}
-              className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring/30"
-              disabled={page.page >= page.totalPages}
-              onClick={() => updateFilter({ page: page.page + 1 }, false)}
-              title={t("下一页")}
-              type="button"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-            <Select
-              aria-label={t("Request log page size")}
-              className="h-7 w-[92px] px-2 text-[11px]"
-              onValueChange={(value) => updateFilter({ pageSize: Number(value) })}
-              options={translateOptions(requestLogPageSizeOptions, t)}
-              value={String(page.pageSize)}
-            />
-          </div>
           <button
             aria-label={t("Refresh request logs")}
-            className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="network-control-button flex h-7 w-7 shrink-0 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             onClick={refreshLogs}
             title={t("Refresh")}
             type="button"
@@ -375,6 +345,40 @@ export function LogsView({
             </div>
           </div>
         </div>
+        <div className="network-pagination flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
+          <span className="network-muted whitespace-nowrap text-[12px] font-medium tabular-nums">
+            {firstItem}–{lastItem} / {page.total}
+          </span>
+          <div className="flex items-center gap-2">
+            <Select
+              aria-label={t("Request log page size")}
+              className="h-7 w-[92px] px-2 text-[11px]"
+              onValueChange={(value) => updateFilter({ pageSize: Number(value) })}
+              options={translateOptions(requestLogPageSizeOptions, t)}
+              value={String(page.pageSize)}
+            />
+            <button
+              aria-label={t("Previous page")}
+              className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring/30"
+              disabled={page.page <= 1}
+              onClick={() => updateFilter({ page: page.page - 1 }, false)}
+              title={t("上一页")}
+              type="button"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              aria-label={t("Next page")}
+              className="network-control-button flex h-7 w-7 items-center justify-center rounded-md border outline-none disabled:cursor-not-allowed disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring/30"
+              disabled={page.page >= page.totalPages}
+              onClick={() => updateFilter({ page: page.page + 1 }, false)}
+              title={t("下一页")}
+              type="button"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -393,14 +397,13 @@ export function MonitorDisabledView({
   onEnable?: () => void;
   title: string;
 }) {
+  const reduced = useReducedMotion();
   const t = useAppText();
 
   return (
     <motion.div
-      animate={{ opacity: 1 }}
+      {...fadeMotion(reduced, "popover")}
       className="network-view min-w-0"
-      initial={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
     >
       <div className="network-shell flex min-h-[360px] items-center justify-center rounded-lg border px-4 py-8">
         <div className="max-w-[440px] text-center">
@@ -620,7 +623,7 @@ const LogRow = memo(function LogRow({
           {createdAt}
         </div>
         <div className="flex min-w-0 items-center gap-2 px-2">
-          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", expanded && "rotate-180")} />
+          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-(--ui-duration-popover)", expanded && "rotate-180")} />
           <LogStatusDot entry={item} />
           <span className="network-row-secondary truncate">{item.statusCode || "-"}</span>
           {item.retryAttempts.length > 0 ? (

@@ -1,4 +1,5 @@
 import { installRestai } from "./restai.mjs";
+import { buildTrayGlassAddon, trayGlassSource } from "./tray-glass.mjs";
 import electron from "electron";
 import esbuild from "esbuild";
 import { createHash } from "node:crypto";
@@ -292,6 +293,7 @@ function pollSourceWatchTargets() {
   if (enabled.electron) {
     pollWatchedInput("app assets", appAssetsInput, copyAppAssets);
     pollWatchedInput("bundled Claude runtime plugins", bundledClaudeRuntimePluginsInputDir, copyBundledClaudeRuntimePlugins);
+    pollWatchedInput("tray native glass addon", trayGlassSource, () => buildTrayGlassAddon({ force: true }));
   }
   if ((enabled.cli || enabled.electron) && existsSync(modelCatalogInput)) {
     pollWatchedInput("model catalog", modelCatalogInput, copyModelCatalog, { metadataOnly: true });
@@ -405,6 +407,7 @@ cleanDist();
 if (enabled.electron) {
   copyAppAssets();
   copyBundledClaudeRuntimePlugins();
+  buildTrayGlassAddon();
 }
 if (enabled.cli || enabled.electron) {
   installRestai();
@@ -425,6 +428,7 @@ for (const styleWatchRoot of styleWatchRoots) {
 if (enabled.electron) {
   rememberWatchSignature("app assets", appAssetsInput);
   rememberWatchSignature("bundled Claude runtime plugins", bundledClaudeRuntimePluginsInputDir);
+  rememberWatchSignature("tray native glass addon", trayGlassSource);
 }
 if ((enabled.cli || enabled.electron) && existsSync(modelCatalogInput)) {
   rememberWatchSignature("model catalog", modelCatalogInput, { metadataOnly: true });

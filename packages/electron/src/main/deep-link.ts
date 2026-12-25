@@ -5,6 +5,7 @@ import { CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, knownGatewayPluginDefau
 import { IPC_CHANNELS } from "@ccr/core/config/constants";
 import { loadAppConfig } from "@ccr/core/config/config";
 import { syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
+import { pluginService } from "@ccr/core/plugins/service";
 import { gatewayService } from "@ccr/core/gateway/service";
 import { providerIdentitySafetyIssue } from "@ccr/core/providers/presets/index";
 import { loadClaudeDesignWindowCdpOptions } from "./claude-design-window";
@@ -127,7 +128,9 @@ class DeepLinkService {
     try {
       const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
       const config = configForPluginAppOpen(syncedClaudeAppConfig.config, request.pluginId);
-      const pluginApp = resolvePluginApp(config, request);
+      const application = config.plugins.find(p => p.id === request.pluginId && p.runtime === "application-v1" && p.enabled !== false);
+      const pluginApp = application ? { id: application.id, name: application.apps?.[0]?.name ?? application.id, url: "" }
+        : resolvePluginApp(config, request);
       if (!pluginApp) {
         throw new Error(`Plugin app is not configured or enabled: ${request.pluginId}`);
       }
@@ -138,15 +141,17 @@ class DeepLinkService {
       if (status.state !== "running") {
         throw new Error(status.lastError || "CCR gateway did not start.");
       }
-      const appUrl = resolveGatewayPluginAppUrl(config, pluginAppUrlForOpen(config, request.pluginId, pluginApp.url));
+      const appUrl = application ? pluginService.getApps().find(app => app.pluginId === application.id)?.url
+        : resolveGatewayPluginAppUrl(config, pluginAppUrlForOpen(config, request.pluginId, pluginApp.url));
+      if (!appUrl) throw new Error("Application backend unavailable.");
       const claudeDesignCdp = isClaudeBrowserPlugin(request.pluginId)
         ? await ensureClaudeDesignWindowCdpOptions(config, request.pluginId, startedGateway)
         : undefined;
-      if (!claudeDesignCdp) {
+      if (!claudeDesignCdp && !application) {
         await ensurePluginAppUrlAvailable(config, appUrl, startedGateway);
       }
       logDeepLinkDiagnostic(
-        `[deep-link] Opening plugin app ${request.pluginId}/${pluginApp.id || pluginApp.name} at ${safeUrlForLog(appUrl)}` +
+        `[deep-link] Opening plugin app ${request.pluginId}/${pluginApp.id || pluginApp.name} at ${application ? new URL(appUrl).origin : safeUrlForLog(appUrl)}` +
           (claudeDesignCdp ? ` with Claude browser CDP backend ${claudeDesignCdp.backendUrl}` : "")
       );
 

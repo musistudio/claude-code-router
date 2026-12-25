@@ -19,6 +19,7 @@ import type {
   ProviderModelPricing,
   UsageComparisonRow,
   UsageStatsFilter,
+  UsageRoutePoint,
   UsageSeriesPoint,
   UsageStatsRange,
   UsageStatsResetResult,
@@ -336,7 +337,7 @@ export class UsageStore {
         providerModels: readProviderModelRows(database, query),
         range: normalizedRange,
         recentRequests: readRecentRequestRows(database, query),
-        series: readUsageSeries(database, normalizedRange, now, query),
+        ...readUsageSeries(database, normalizedRange, now, query),
         totals: readUsageTotals(database, query)
       };
       if (cache) {
@@ -843,27 +844,48 @@ function readUsageSeries(
   range: UsageStatsRange,
   now: Date,
   query: UsageWhereClause
-): UsageSeriesPoint[] {
-  const unit: "day" | "hour" = range === "today" || range === "24h" ? "hour" : "day";
-
+): { series: UsageSeriesPoint[]; routeSeries: UsageRoutePoint[] } {
+  const unit = range === "today" || range === "24h" ? "hour" : "day";
   const rows = queryRows(
     database,
     `
-      SELECT
-        usage_bucket(created_at, ?) AS bucket,
+      SELECT usage_bucket(created_at, ?) AS bucket, client, provider, model,
         ${usageTotalsSelect(true)}
       FROM (${latestUsageAttemptQuery(query.where)}) AS usage_events
-      GROUP BY bucket
+      GROUP BY bucket, client, provider, model
     `,
     [unit, ...query.params]
   );
-  const totalsByBucket = new Map(rows.map((row) => [String(row.bucket ?? ""), usageTotalsFromRow(row)]));
 
-  return buildBuckets(range, now).map(({ key, label }) => ({
-    ...(totalsByBucket.get(key) ?? { ...emptyTotals }),
+  // Roll up the additive columns before calculating ratios and averages. This
+  // shares the expensive retry window with the route breakdown.
+  const buckets = new Map<string, Record<string, number>>();
+  const routeSeries = rows.map(({ bucket, client, provider, model, ...values }) => {
+    const key = String(bucket);
+    const totals = buckets.get(key) ?? {};
+    for (const [field, value] of Object.entries(values)) {
+      totals[field] = (totals[field] ?? 0) + Number(value);
+    }
+    buckets.set(key, totals);
+    return {
+      bucket: key,
+      client: normalizeLabel(String(client ?? ""), "unknown"),
+      provider: normalizeLabel(String(provider ?? ""), "unknown"),
+      model: normalizeLabel(String(model ?? ""), "unknown"),
+      requestCount: normalizeCount(values.request_count),
+      successCount: normalizeCount(values.success_count),
+      errorCount: normalizeCount(values.error_count),
+      totalTokens: normalizeCount(values.computed_total_tokens),
+      costUsd: normalizeCost(values.cost_usd),
+      durationMs: normalizeCount(values.duration_ms)
+    };
+  });
+  const series = buildBuckets(range, now).map(({ key, label }) => ({
+    ...usageTotalsFromRow(buckets.get(key)),
     bucket: key,
     label
   }));
+  return { series, routeSeries };
 }
 
 function readModelRows(database: SqlDatabase, query: UsageWhereClause): UsageComparisonRow[] {

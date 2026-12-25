@@ -1,36 +1,39 @@
-import { OverviewCardHeading, OverviewMetricCard } from "./overview-cards";
+import { useId } from "react";
+import { DEFAULT_TRAY_COMPONENT_VARIANTS, type TrayComponentVariants, type TrayWidgetConfig } from "@ccr/core/contracts/app";
+import { AccountMeters, AccountSnapshotBlock, useAccountTiles } from "../../tray/components/account-panel";
+import { accountMetersForDisplay, formatAccountMeterTitle, isAccountManualResetMeter, TrayI18nContext, trayText, useTrayText } from "../../tray/shared";
+import { useResolvedAppLanguage } from "../shared/i18n";
+import { OverviewAnalysis } from "./overview-analysis";
+import { OverviewCardHeading } from "./overview-cards";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import {
   agentAnalysisRangeOptions, AgentAnalysisSessionSelection, AgentAnalysisSnapshot, AgentAnalysisTracePayloadFullResult, AgentAnalysisTracePayloadRequest, AgentAnalysisTraceRun, agentFilterOptions, AgentFilterValue, agentKindLabel,
   AnimatePresence, AnimatedDisclosure, AnimatedIconSwap,
-  Area, arrayMove, Badge, Bar, BarChart, Button,
-  Card, CardContent, CartesianGrid, Cell, constrainOverviewWidgetSize,
-  Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, cn, codexLogoUrl, compactId,
-  compactUserAgent, compareProviderAccountSnapshots, ComposedChart, CSS, Checkbox, DEFAULT_OVERVIEW_WIDGETS, DndContext,
+  Badge, Button,
+  Card, CardContent,
+  ChevronDown, ChevronRight, CircleAlert, cn, compactId,
+  compactUserAgent, compareProviderAccountSnapshots,
   Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, Field, formatAxisNumber, formatBytes,
-  formatCompactNumber, formatDuration, formatLogDateTime, formatPercent, formatPercentFixed, formatProviderAccountDetailDate, formatProviderAccountMeterTitle, formatProviderAccountMeterValue,
-  formatStatusBucketDate, formatSystemStatusRange, formatUsdCost, KeyboardSensor,
-  LabelList, Line, LoaderCircle, MeasuringStrategy, MetricTone,
-  motion, normalizeAgentFilterValue, normalizeOverviewWidget, normalizeOverviewWidgets,
-  OverviewMetricKind, overviewMetricOptions, overviewWidgetCollisionDetection, OverviewWidgetConfig, OverviewWidgetSize, overviewWidgetSizeOptions,
-  OverviewWidgetType, OverviewWidgetVariant, Pencil, Pie, PieChart, Plus,
-  PointerSensor, primaryProviderAccountMeter, providerAccountMeterDetailValidityProgress, providerAccountMeterProgress, providerAccountMetersForDisplay, providerAccountProgressClass, isGatewayProviderEnabled, isProviderAccountManualResetMeter,
-  providerAccountSnapshotKey, providerAccountSnapshotLabel, providerDisplayIcon,
-  ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, ReactPointerEvent, rectSortingStrategy, RefreshCw, RequestLogEntry, Select,
-  SelectControl, SortableContext, sortableKeyboardCoordinates, systemStatusPointTooltip,
-  Tabs, TabsList, TabsTrigger, Tooltip, translateOptions, Trash2, UsageComparisonRow, usageRangeOptions,
-  GatewayProviderConfig, UsageSeriesPoint, UsageStatsRange, UsageStatsSnapshot, usageStatusTone, UsageTotals, useAppText,
-  useEffect, useMemo, useRef, useSensor, useSensors, useSortable,
-  useState, X, XAxis, YAxis
+  formatBytes,
+  formatCompactNumber, formatDuration, formatLogDateTime, formatPercentFixed, formatProviderAccountDetailDate,
+  formatUsdCost,
+  LoaderCircle,
+  normalizeAgentFilterValue, normalizeOverviewWidgets,
+  OverviewWidgetConfig, OverviewWidgetSize,
+  OverviewWidgetVariant,
+  isGatewayProviderEnabled,
+  providerAccountSnapshotKey, providerAccountSnapshotLabel,
+  ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, RefreshCw, RequestLogEntry, Select,
+  Tabs, TabsList, TabsTrigger, translateOptions, Trash2, usageRangeOptions,
+  GatewayProviderConfig, UsageStatsRange, UsageStatsSnapshot, useAppText,
+  useEffect, useMemo, useRef,
+  useState, X
 } from "../shared/index";
-import { buildTokenActivity, type TokenActivityCell } from "@/lib/usage-activity";
 import { LogExpandedDetails, MonitorDisabledView } from "./network-logs";
 import {
-  Activity, CalendarDays, ChartNoAxesCombined, ChartPie, CreditCard, GripHorizontal, Inbox, Layers3,
-  Rocket, Server, UsersRound, WalletCards, Wifi
+  Activity, Inbox,
+  WalletCards,
 } from "lucide-react";
-import { Tooltip as UiTooltip, TooltipPortal } from "@/components/ui/tooltip";
 
 type OverviewUsageFilters = {
   modelFilter: string;
@@ -42,14 +45,10 @@ type OverviewUsageFilters = {
 
 const emptyOverviewProviders: GatewayProviderConfig[] = [];
 
-function chartTooltipPortal(): HTMLElement | null {
-  return typeof document === "undefined" ? null : document.body;
-}
-
 export function OverviewView({
   onConfigureProviderAccounts,
-  onWidgetsChange,
   overviewWidgets,
+  trayWidgets,
   providerAccounts,
   providerAccountRefreshing = false,
   refreshProviderAccounts,
@@ -60,8 +59,8 @@ export function OverviewView({
   usageStats
 }: {
   onConfigureProviderAccounts?: () => void;
-  onWidgetsChange: (widgets: OverviewWidgetConfig[]) => void;
   overviewWidgets: OverviewWidgetConfig[];
+  trayWidgets?: TrayWidgetConfig[];
   providerAccounts: ProviderAccountSnapshot[];
   providerAccountRefreshing?: boolean;
   refreshProviderAccounts?: () => void | Promise<void>;
@@ -72,123 +71,18 @@ export function OverviewView({
   usageStats: UsageStatsSnapshot;
 }) {
   const t = useAppText();
-  const viewRef = useRef<HTMLDivElement>(null);
-  const [activeWidgetId, setActiveWidgetId] = useState<string>();
-  const [selectedWidgetId, setSelectedWidgetId] = useState<string>();
-  const [dragPreviewWidgets, setDragPreviewWidgets] = useState<OverviewWidgetConfig[]>();
-  const [pendingScrollWidgetId, setPendingScrollWidgetId] = useState<string>();
-  const [editing, setEditing] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [resetError, setResetError] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8
-      }
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates
-    })
-  );
-  const widgets = useMemo(() => normalizeOverviewWidgets(overviewWidgets), [overviewWidgets]);
-  const configuredVisibleWidgets = useMemo(() => widgets.filter((widget) => widget.enabled), [widgets]);
-  const displayWidgets = dragPreviewWidgets ?? widgets;
+  const accountWidgets = useMemo(() => normalizeOverviewWidgets(overviewWidgets)
+    .filter(widget => widget.enabled && widget.type === "account-balance"), [overviewWidgets]);
   const accountsUnconfigured = providerAccounts.length === 0 && !(usageFilters?.providers ?? []).some((provider) => provider.account?.enabled);
-  const showAccountSetup = !editing && accountsUnconfigured && displayWidgets.some((widget) => widget.enabled && widget.type === "account-balance");
-  const visibleWidgets = displayWidgets.filter((widget) => widget.enabled && !(showAccountSetup && widget.type === "account-balance"));
-  const activeWidget = visibleWidgets.find((widget) => widget.id === activeWidgetId);
-  const selectedWidget = widgets.find((widget) => widget.id === selectedWidgetId);
+  const showAccountSetup = accountsUnconfigured && accountWidgets.length > 0;
   const filterProviders = usageFilters?.providers ?? emptyOverviewProviders;
   const providerFilter = usageFilters?.providerFilter ?? "";
   const modelFilter = usageFilters?.modelFilter ?? "";
   const providerOptions = useMemo(() => overviewProviderFilterOptions(filterProviders, t), [filterProviders, t]);
   const modelOptions = useMemo(() => overviewModelFilterOptions(filterProviders, providerFilter, t), [filterProviders, providerFilter, t]);
-
-  useEffect(() => {
-    if (!editing) {
-      setActiveWidgetId(undefined);
-      setSelectedWidgetId(undefined);
-      setDragPreviewWidgets(undefined);
-    }
-  }, [editing]);
-
-  useEffect(() => {
-    if (selectedWidgetId && !widgets.some((widget) => widget.id === selectedWidgetId)) {
-      setSelectedWidgetId(undefined);
-    }
-  }, [selectedWidgetId, widgets]);
-
-  useEffect(() => {
-    if (editing && !selectedWidgetId && configuredVisibleWidgets[0]) {
-      setSelectedWidgetId(configuredVisibleWidgets[0].id);
-    }
-  }, [configuredVisibleWidgets, editing, selectedWidgetId]);
-
-  useEffect(() => {
-    if (!editing || !pendingScrollWidgetId || !widgets.some((widget) => widget.enabled && widget.id === pendingScrollWidgetId)) {
-      return;
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      const element = findOverviewWidgetElement(viewRef.current, pendingScrollWidgetId);
-      if (!element) {
-        return;
-      }
-      element.scrollIntoView({ block: "center", inline: "nearest" });
-      setPendingScrollWidgetId(undefined);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [editing, pendingScrollWidgetId, widgets]);
-
-  function updateWidget(id: string, patch: Partial<OverviewWidgetConfig>) {
-    onWidgetsChange(widgets.map((widget) => widget.id === id ? normalizeOverviewWidget({ ...widget, ...patch }) ?? widget : widget));
-  }
-
-  function startWidgetSort(event: DragStartEvent) {
-    const id = String(event.active.id);
-    setActiveWidgetId(id);
-    setSelectedWidgetId(id);
-    setDragPreviewWidgets(widgets);
-  }
-
-  function previewWidgetSort(event: DragOverEvent) {
-    const activeId = String(event.active.id);
-    const overId = event.over ? String(event.over.id) : "";
-    if (!overId || activeId === overId) {
-      return;
-    }
-    setDragPreviewWidgets((current) => {
-      const source = current ?? widgets;
-      const activeIndex = source.findIndex((widget) => widget.id === activeId);
-      const overIndex = source.findIndex((widget) => widget.id === overId);
-      if (activeIndex < 0 || overIndex < 0 || activeIndex === overIndex) {
-        return source;
-      }
-      return arrayMove(source, activeIndex, overIndex);
-    });
-  }
-
-  function finishWidgetSort(event: DragEndEvent) {
-    const overId = event.over ? String(event.over.id) : "";
-    const sortedWidgets = dragPreviewWidgets ?? widgets;
-    setActiveWidgetId(undefined);
-    setDragPreviewWidgets(undefined);
-    if (!overId && sameOverviewWidgetOrder(sortedWidgets, widgets)) {
-      return;
-    }
-    onWidgetsChange(sortedWidgets);
-  }
-
-  function cancelWidgetSort() {
-    setActiveWidgetId(undefined);
-    setDragPreviewWidgets(undefined);
-  }
-
-  function removeWidget(id: string) {
-    onWidgetsChange(widgets.filter((widget) => widget.id !== id));
-    setSelectedWidgetId((current) => current === id ? undefined : current);
-  }
 
   function changeProviderFilter(provider: string) {
     usageFilters?.setProviderFilter(provider);
@@ -199,91 +93,6 @@ export function OverviewView({
 
   function changeModelFilter(model: string) {
     usageFilters?.setModelFilter(model);
-  }
-
-  useEffect(() => {
-    if (!editing || !selectedWidgetId || activeWidgetId) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || (event.key !== "Delete" && event.key !== "Backspace")) {
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : undefined;
-      if (isEditableKeyboardTarget(target)) {
-        return;
-      }
-      if (target && target !== document.body && !viewRef.current?.contains(target)) {
-        return;
-      }
-      event.preventDefault();
-      removeWidget(selectedWidgetId);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeWidgetId, editing, selectedWidgetId, widgets]);
-
-  function addWidget(template: OverviewWidgetConfig) {
-    const id = uniqueOverviewWidgetId(widgets, template.id);
-    const widget = normalizeOverviewWidget({ ...template, enabled: true, id });
-    if (!widget) {
-      return;
-    }
-    onWidgetsChange([...widgets, widget]);
-    setSelectedWidgetId(id);
-    setPendingScrollWidgetId(id);
-    setEditing(true);
-  }
-
-  function changeWidgetCategory(id: string, category: OverviewWidgetCategory) {
-    const current = widgets.find((widget) => widget.id === id);
-    if (!current) {
-      return;
-    }
-    const type = overviewWidgetTypeForCategory(category, current.type);
-    const metric = type === "metric" ? current.metric ?? "requests" : undefined;
-    updateWidget(id, {
-      metric,
-      type,
-      variant: overviewWidgetVariantOptions(type)[0]?.value ?? current.variant
-    });
-  }
-
-  function changeWidgetAnalysisData(id: string, type: "client-analysis" | "provider-analysis") {
-    const current = widgets.find((widget) => widget.id === id);
-    if (!current) {
-      return;
-    }
-    updateWidget(id, {
-      type,
-      variant: overviewWidgetVariantOptions(type)[0]?.value ?? current.variant
-    });
-  }
-
-  function changeWidgetBreakdownData(id: string, type: "model-distribution" | "token-mix") {
-    const current = widgets.find((widget) => widget.id === id);
-    if (!current) {
-      return;
-    }
-    const variants = overviewWidgetVariantOptions(type).map((option) => option.value);
-    updateWidget(id, {
-      type,
-      variant: variants.includes(current.variant) ? current.variant : overviewWidgetVariantOptions(type)[0]?.value ?? current.variant
-    });
-  }
-
-  function changeWidgetAccountProviders(id: string, accountProviders: string[]) {
-    updateWidget(id, {
-      accountProvider: accountProviders.length === 1 ? accountProviders[0] : undefined,
-      accountProviders: accountProviders.length > 0 ? accountProviders : undefined
-    });
-  }
-
-  function resetLayout() {
-    onWidgetsChange(DEFAULT_OVERVIEW_WIDGETS.map((widget) => ({ ...widget })));
-    setSelectedWidgetId(undefined);
   }
 
   function openResetDialog() {
@@ -312,72 +121,44 @@ export function OverviewView({
     }
   }
 
-  const widgetGrid = (
-    <DndContext
-      collisionDetection={overviewWidgetCollisionDetection}
-      measuring={{ droppable: { strategy: MeasuringStrategy.WhileDragging } }}
-      sensors={sensors}
-      onDragCancel={cancelWidgetSort}
-      onDragEnd={finishWidgetSort}
-      onDragOver={previewWidgetSort}
-      onDragStart={startWidgetSort}
-    >
-      <SortableContext items={visibleWidgets.map((widget) => widget.id)} strategy={rectSortingStrategy}>
-        <section className="grid auto-rows-[132px] grid-cols-1 gap-3.5 sm:auto-rows-[140px] sm:grid-cols-2 xl:auto-rows-[148px] xl:grid-cols-4" data-overview-widget-grid>
-          {visibleWidgets.map((widget) => (
-            <SortableOverviewWidget editing={editing} key={widget.id} widget={widget} onSelect={() => setSelectedWidgetId(widget.id)}>
-              <OverviewWidgetFrame
-                editing={editing}
-                selected={selectedWidgetId === widget.id}
-                widget={widget}
-                onResize={(size) => updateWidget(widget.id, { size })}
-                onSelect={() => setSelectedWidgetId(widget.id)}
-              >
-                <OverviewWidgetRenderer
-                  providerAccounts={providerAccounts}
-                  providerAccountRefreshing={providerAccountRefreshing}
-                  providers={filterProviders}
-                  refreshProviderAccounts={refreshProviderAccounts}
-                  usageRange={usageRange}
-                  usageStats={usageStats}
-                  widget={widget}
-                />
-              </OverviewWidgetFrame>
-            </SortableOverviewWidget>
-          ))}
-          {visibleWidgets.length === 0 ? (
-            <OverviewEmptyState className="col-span-1 sm:col-span-2 xl:col-span-4" label={t("No widgets configured")} />
-          ) : null}
-        </section>
-        {showAccountSetup ? (
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 text-[13px]">
-            <span className="text-muted-foreground">{t("No account balance connectors configured")}</span>
-            {onConfigureProviderAccounts ? <Button onClick={onConfigureProviderAccounts} size="sm" variant="outline">{t("Configure account usage")}</Button> : null}
-          </div>
-        ) : null}
-      </SortableContext>
-      <DragOverlay adjustScale={false}>
-        {activeWidget ? (
-          <OverviewWidgetDragOverlay
-            providerAccounts={providerAccounts}
-            providerAccountRefreshing={providerAccountRefreshing}
+  const accountGrid = accountWidgets.length > 0 && !showAccountSetup && (
+    <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4" data-overview-widget-grid>
+      {accountWidgets.map((widget) => (
+        <div key={widget.id} className={cn("overview-widget-frame min-h-0 min-w-0", overviewWidgetWidthClass(overviewWidgetDimensions(widget.size).width))}
+          data-overview-widget-id={widget.id}>
+          <ProviderAccountsOverview
+            accountCardOrder={widget.accountCardOrder}
+            accountProviders={overviewWidgetAccountProviderValues(widget)}
+            accounts={providerAccounts}
+            dimensions={overviewWidgetDimensions(widget.size)}
             providers={filterProviders}
-            refreshProviderAccounts={refreshProviderAccounts}
-            usageRange={usageRange}
-            usageStats={usageStats}
-            widget={activeWidget}
+            refreshing={providerAccountRefreshing}
+            trayWidgets={trayWidgets}
+            variant={overviewAccountVariant(widget.variant)}
+            onRefresh={refreshProviderAccounts}
           />
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+        </div>
+      ))}
+    </section>
+  );
+
+  const widgetGrid = (
+    <>
+      <div className="overview-analysis">
+        <OverviewAnalysis key={JSON.stringify([usageStats.range, modelFilter, providerFilter])} stats={usageStats} />
+      </div>
+      {accountGrid}
+      {showAccountSetup ? (
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 text-[13px]">
+          <span className="text-muted-foreground">{t("No account balance connectors configured")}</span>
+          {onConfigureProviderAccounts ? <Button onClick={onConfigureProviderAccounts} size="sm" variant="outline">{t("Configure account usage")}</Button> : null}
+        </div>
+      ) : null}
+    </>
   );
 
   return (
-    <div
-      className="overview-view space-y-4"
-      data-editing={editing}
-      ref={viewRef}
-    >
+    <div className="overview-view space-y-4">
       <div className="overview-toolbar flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <OverviewUsageRangeSelector range={usageRange} setRange={setUsageRange} />
@@ -396,75 +177,19 @@ export function OverviewView({
             value={modelFilter}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={openResetDialog}
-            size="sm"
-            title={t("Reset statistics")}
-            type="button"
-            variant="outline"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t("Reset statistics")}
-          </Button>
-          {editing ? (
-            <Button onClick={resetLayout} size="sm" type="button" variant="outline">
-              <RefreshCw className="h-3.5 w-3.5" />
-              {t("Reset layout")}
-            </Button>
-          ) : null}
-          <Button
-            aria-label={editing ? t("Done") : t("Edit widgets")}
-            onClick={() => setEditing((value) => !value)}
-            size={editing ? "sm" : "iconSm"}
-            title={editing ? t("Done") : t("Edit widgets")}
-            type="button"
-            variant={editing ? "default" : "outline"}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            {editing ? t("Done") : null}
-          </Button>
-        </div>
+        <Button
+          className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          onClick={openResetDialog}
+          size="sm"
+          title={t("Reset statistics")}
+          type="button"
+          variant="outline"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          {t("Reset statistics")}
+        </Button>
       </div>
-
-      {editing ? (
-        <div className="grid min-h-0 grid-cols-1 gap-4 xl:grid-cols-[220px_minmax(0,1fr)_260px]">
-          <aside className="overview-editor-panel min-w-0 border p-3 xl:sticky xl:top-4 xl:self-start">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="truncate text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("Components")}</h3>
-              <Badge variant="outline">{overviewWidgetTemplates().length}</Badge>
-            </div>
-            <OverviewWidgetPalette onAdd={addWidget} />
-          </aside>
-
-          <main className="min-w-0 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="truncate text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("Preview")}</h3>
-              <Badge variant="outline">{visibleWidgets.length}</Badge>
-            </div>
-            {widgetGrid}
-          </main>
-
-          <aside className="overview-editor-panel min-w-0 border p-3 xl:sticky xl:top-4 xl:self-start">
-            <OverviewWidgetProperties
-              providerAccounts={providerAccounts}
-              widget={selectedWidget}
-              onChangeAccountProviders={(accountProviders) => selectedWidget ? changeWidgetAccountProviders(selectedWidget.id, accountProviders) : undefined}
-              onChangeAnalysisData={(type) => selectedWidget ? changeWidgetAnalysisData(selectedWidget.id, type) : undefined}
-              onChangeBreakdownData={(type) => selectedWidget ? changeWidgetBreakdownData(selectedWidget.id, type) : undefined}
-              onChangeCategory={(category) => selectedWidget ? changeWidgetCategory(selectedWidget.id, category) : undefined}
-              onChangeMetric={(metric) => selectedWidget ? updateWidget(selectedWidget.id, { metric }) : undefined}
-              onChangeSize={(size) => selectedWidget ? updateWidget(selectedWidget.id, { size }) : undefined}
-              onChangeVariant={(variant) => selectedWidget ? updateWidget(selectedWidget.id, { variant }) : undefined}
-              onRemove={() => selectedWidget ? removeWidget(selectedWidget.id) : undefined}
-            />
-          </aside>
-        </div>
-      ) : (
-        widgetGrid
-      )}
-
+      {widgetGrid}
       <OverviewStatisticsResetDialog
         busy={resetBusy}
         error={resetError}
@@ -611,28 +336,6 @@ function OverviewEmptyState({
   );
 }
 
-function OverviewChartLegend({ items }: { items: Array<{ color: string; label: string }> }) {
-  return (
-    <div className="overview-chart-legend hidden items-center gap-3 md:flex">
-      {items.map((item) => (
-        <span className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground" key={item.label}>
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.color }} />
-          <span className="max-w-[96px] truncate">{item.label}</span>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function OverviewDonutCenter({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
-      <span className="text-[17px] font-semibold tracking-[-0.025em] text-foreground">{value}</span>
-      <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
 function overviewProviderFilterOptions(providers: GatewayProviderConfig[], translate: (value: string) => string): Array<{ label: string; value: string }> {
   const providerNames = new Set<string>();
   for (const provider of providers) {
@@ -684,1247 +387,6 @@ function overviewProviderHasModel(providers: GatewayProviderConfig[], providerNa
   );
 }
 
-function isEditableKeyboardTarget(target: Element | undefined): boolean {
-  return Boolean(target?.closest("input, textarea, select, [contenteditable='true'], [contenteditable='plaintext-only'], [role='textbox']"));
-}
-
-function findOverviewWidgetElement(root: HTMLElement | null, id: string): HTMLElement | undefined {
-  if (!root) {
-    return undefined;
-  }
-  return Array.from(root.querySelectorAll<HTMLElement>("[data-overview-widget-id]"))
-    .find((element) => element.dataset.overviewWidgetId === id);
-}
-
-function OverviewWidgetPalette({
-  onAdd
-}: {
-  onAdd: (widget: OverviewWidgetConfig) => void;
-}) {
-  const t = useAppText();
-  const templates = overviewWidgetTemplates();
-
-  return (
-    <div className="grid grid-cols-1 gap-2">
-      {templates.map((template) => (
-        <Button
-          className="overview-palette-item grid h-auto w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2 border px-2.5 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring/25"
-          key={overviewWidgetTemplateKey(template)}
-          onClick={() => onAdd(template)}
-          type="button"
-          unstyled
-        >
-          <Plus className="h-3.5 w-3.5 text-muted-foreground" />
-          <div className="min-w-0">
-            <div className="truncate text-[12px] font-semibold text-foreground">{t(overviewWidgetPaletteTitle(template))}</div>
-            <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{t(overviewWidgetPaletteDescription(template))}</div>
-          </div>
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-function OverviewWidgetProperties({
-  providerAccounts,
-  widget,
-  onChangeAccountProviders,
-  onChangeAnalysisData,
-  onChangeBreakdownData,
-  onChangeCategory,
-  onChangeMetric,
-  onChangeSize,
-  onChangeVariant,
-  onRemove
-}: {
-  providerAccounts: ProviderAccountSnapshot[];
-  widget: OverviewWidgetConfig | undefined;
-  onChangeAccountProviders: (accountProviders: string[]) => void;
-  onChangeAnalysisData: (type: "client-analysis" | "provider-analysis") => void;
-  onChangeBreakdownData: (type: "model-distribution" | "token-mix") => void;
-  onChangeCategory: (category: OverviewWidgetCategory) => void;
-  onChangeMetric: (metric: OverviewMetricKind) => void;
-  onChangeSize: (size: OverviewWidgetSize) => void;
-  onChangeVariant: (variant: OverviewWidgetVariant) => void;
-  onRemove: () => void;
-}) {
-  const t = useAppText();
-
-  if (!widget) {
-    return <OverviewEmptyState compact label={t("No widget selected")} />;
-  }
-
-  const category = overviewWidgetCategory(widget.type);
-  const dataOptions = overviewWidgetDataOptions(widget, providerAccounts);
-  const dataValue = overviewWidgetDataValue(widget);
-  const accountProviderValues = overviewWidgetAccountProviderValues(widget);
-  const sizeOptions = overviewWidgetSizeOptions.filter((option) => (
-    constrainOverviewWidgetSize(option.value, widget.type, widget.variant, accountProviderValues) === option.value
-  ));
-  const changeData = (value: string) => {
-    if (category === "metric") {
-      onChangeMetric(value as OverviewMetricKind);
-    }
-    if (category === "analysis") {
-      onChangeAnalysisData(value as "client-analysis" | "provider-analysis");
-    }
-    if (category === "breakdown") {
-      onChangeBreakdownData(value as "model-distribution" | "token-mix");
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="min-w-0">
-        <h3 className="truncate text-[12px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t("Component properties")}</h3>
-        <div className="mt-1 truncate text-[13px] font-semibold text-foreground">{overviewWidgetTitle(widget, t)}</div>
-      </div>
-
-      <Field label={t("Component category")}>
-        <SelectControl onChange={(value) => onChangeCategory(value as OverviewWidgetCategory)} options={translateOptions(overviewWidgetCategoryOptions(), t)} value={overviewWidgetCategory(widget.type)} />
-      </Field>
-
-      <Field label={t("Data")}>
-        {category === "account-balance" ? (
-          <OverviewAccountDataSelector
-            options={dataOptions}
-            value={accountProviderValues}
-            onChange={onChangeAccountProviders}
-          />
-        ) : (
-          <SelectControl onChange={changeData} options={translateOptions(dataOptions, t)} value={dataValue} />
-        )}
-      </Field>
-
-      <Field label={t("Widget size")}>
-        <SelectControl onChange={(value) => onChangeSize(value as OverviewWidgetSize)} options={translateOptions(sizeOptions, t)} value={widget.size} />
-      </Field>
-
-      <Field label={t("Style")}>
-        <SelectControl onChange={(value) => onChangeVariant(value as OverviewWidgetVariant)} options={translateOptions(overviewWidgetVariantOptions(widget.type), t)} value={widget.variant} />
-      </Field>
-
-      <Button className="w-full justify-center" onClick={onRemove} size="sm" type="button" variant="outline">
-        <Trash2 className="h-3.5 w-3.5" />
-        {t("Remove widget")}
-      </Button>
-    </div>
-  );
-}
-
-function OverviewAccountDataSelector({
-  onChange,
-  options,
-  value
-}: {
-  onChange: (value: string[]) => void;
-  options: Array<{ label: string; value: string }>;
-  value: string[];
-}) {
-  const t = useAppText();
-  const selected = new Set(value);
-  const accountOptions = options.filter((option) => option.value);
-  const allSelected = selected.size === 0;
-
-  function toggleAccount(account: string, checked: boolean) {
-    const next = new Set(selected);
-    if (checked) {
-      next.add(account);
-    } else {
-      next.delete(account);
-    }
-    onChange([...next]);
-  }
-
-  return (
-    <div className="overview-account-data-picker min-w-0 overflow-hidden rounded-md border border-border/70 bg-card/50 p-1.5">
-      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors hover:bg-muted/50">
-        <Checkbox checked={allSelected} onCheckedChange={(checked) => checked ? onChange([]) : undefined} />
-        <span className="min-w-0 flex-1 truncate">{t("All accounts")}</span>
-      </label>
-      <div className="mt-1 max-h-44 space-y-0.5 overflow-y-auto pr-1">
-        {accountOptions.map((option) => (
-          <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12px] transition-colors hover:bg-muted/50" key={option.value}>
-            <Checkbox
-              checked={selected.has(option.value)}
-              onCheckedChange={(checked) => toggleAccount(option.value, checked)}
-            />
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function SortableOverviewWidget({
-  children,
-  editing,
-  onSelect,
-  widget
-}: {
-  children: ReactNode;
-  editing: boolean;
-  onSelect: () => void;
-  widget: OverviewWidgetConfig;
-}) {
-  const {
-    attributes,
-    isDragging,
-    listeners,
-    setNodeRef,
-    transform,
-    transition
-  } = useSortable({
-    disabled: !editing,
-    id: widget.id
-  });
-  const { onKeyDown, onPointerDown, ...dragListeners } = listeners ?? {};
-
-  return (
-    <div
-      className={cn(
-        "min-h-0 min-w-0",
-        overviewWidgetSizeClass(widget.size),
-        editing && "cursor-grab touch-none",
-        isDragging && "relative z-20 cursor-grabbing opacity-65"
-      )}
-      data-overview-widget-id={widget.id}
-      onFocus={editing ? onSelect : undefined}
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition
-      }}
-      {...attributes}
-      {...dragListeners}
-      onKeyDown={(event) => {
-        if (overviewWidgetSortShouldIgnoreTarget(event.target)) {
-          return;
-        }
-        onKeyDown?.(event);
-      }}
-      onPointerDown={(event) => {
-        if (overviewWidgetSortShouldIgnoreTarget(event.target)) {
-          return;
-        }
-        onPointerDown?.(event);
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function overviewWidgetSortShouldIgnoreTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("[data-overview-widget-drag-lock='true']"));
-}
-
-function OverviewWidgetDragOverlay({
-  providerAccounts,
-  providerAccountRefreshing = false,
-  providers,
-  refreshProviderAccounts,
-  usageRange,
-  usageStats,
-  widget
-}: {
-  providerAccounts: ProviderAccountSnapshot[];
-  providerAccountRefreshing?: boolean;
-  providers: GatewayProviderConfig[];
-  refreshProviderAccounts?: () => void | Promise<void>;
-  usageRange: UsageStatsRange;
-  usageStats: UsageStatsSnapshot;
-  widget: OverviewWidgetConfig;
-}) {
-  return (
-    <div className={cn("pointer-events-none overflow-hidden opacity-95 shadow-2xl", overviewWidgetOverlaySizeClass(widget.size))}>
-      <OverviewWidgetRenderer
-        providerAccounts={providerAccounts}
-        providerAccountRefreshing={providerAccountRefreshing}
-        providers={providers}
-        refreshProviderAccounts={refreshProviderAccounts}
-        usageRange={usageRange}
-        usageStats={usageStats}
-        widget={widget}
-      />
-    </div>
-  );
-}
-
-function OverviewWidgetFrame({
-  children,
-  editing,
-  selected,
-  widget,
-  onResize,
-  onSelect
-}: {
-  children: ReactNode;
-  editing: boolean;
-  selected: boolean;
-  widget: OverviewWidgetConfig;
-  onResize: (size: OverviewWidgetSize) => void;
-  onSelect: () => void;
-}) {
-  const t = useAppText();
-  const frameRef = useRef<HTMLDivElement>(null);
-  const selectFrame = () => {
-    if (!editing) {
-      return;
-    }
-    onSelect();
-  };
-
-  function startResize(axis: OverviewWidgetResizeAxis, event: ReactPointerEvent<HTMLButtonElement>) {
-    const grid = frameRef.current?.closest<HTMLElement>("[data-overview-widget-grid]");
-    const metrics = readOverviewWidgetGridMetrics(grid);
-    if (!editing || !metrics) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const start = overviewWidgetDimensions(widget.size);
-    const maxWidth = Math.min(4, Math.max(start.width, metrics.columns)) as 1 | 2 | 3 | 4;
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    let currentSize = widget.size;
-    document.body.style.cursor = overviewWidgetResizeCursor(axis);
-    document.body.style.userSelect = "none";
-
-    const update = (pointerEvent: PointerEvent) => {
-      const widthDelta = axis === "height" ? 0 : Math.round((pointerEvent.clientX - startX) / metrics.columnStep);
-      const heightDelta = axis === "width" ? 0 : Math.round((pointerEvent.clientY - startY) / metrics.rowStep);
-      const nextWidth = clampOverviewWidgetDimension(start.width + widthDelta, 1, maxWidth);
-      const nextHeight = clampOverviewWidgetDimension(start.height + heightDelta, 1, 4);
-      const nextSize = overviewWidgetSize(nextWidth, nextHeight);
-      if (nextSize === currentSize) {
-        return;
-      }
-      currentSize = nextSize;
-      onResize(nextSize);
-    };
-    const stop = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("pointermove", update);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-
-    window.addEventListener("pointermove", update);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  }
-
-  return (
-    <div
-      aria-selected={editing ? selected : undefined}
-      className={cn(
-        "overview-widget-frame group/overview-widget relative h-full min-h-0 min-w-0 transition-opacity",
-        editing && "is-editing",
-        selected && "is-selected"
-      )}
-      role={editing ? "group" : undefined}
-      onFocus={editing ? onSelect : undefined}
-      onPointerDownCapture={selectFrame}
-      ref={frameRef}
-    >
-      {children}
-      {editing ? (
-        <>
-          <span
-            aria-hidden="true"
-            className={cn("overview-widget-drag-handle", selected && "is-selected")}
-          >
-            <GripHorizontal className="h-3.5 w-3.5" />
-          </span>
-          <OverviewWidgetResizeHandle
-            axis="width"
-            label={t("Resize widget width")}
-            selected={selected}
-            onPointerDown={(event) => startResize("width", event)}
-          />
-          <OverviewWidgetResizeHandle
-            axis="height"
-            label={t("Resize widget height")}
-            selected={selected}
-            onPointerDown={(event) => startResize("height", event)}
-          />
-          <OverviewWidgetResizeHandle
-            axis="both"
-            label={t("Resize widget size")}
-            selected={selected}
-            onPointerDown={(event) => startResize("both", event)}
-          />
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-type OverviewWidgetResizeAxis = "both" | "height" | "width";
-
-type OverviewWidgetGridMetrics = {
-  columns: 1 | 2 | 3 | 4;
-  columnStep: number;
-  rowStep: number;
-};
-
-function OverviewWidgetResizeHandle({
-  axis,
-  label,
-  selected,
-  onPointerDown
-}: {
-  axis: OverviewWidgetResizeAxis;
-  label: string;
-  selected: boolean;
-  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
-}) {
-  if (axis === "width") {
-    return (
-      <button
-        aria-label={label}
-        className="absolute -right-2 bottom-7 top-3 z-30 w-4 touch-none cursor-ew-resize rounded-full bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
-        onPointerDown={onPointerDown}
-        title={label}
-        type="button"
-      >
-        <span aria-hidden="true" className={cn("absolute left-1/2 top-1/2 h-12 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/65 opacity-0 transition-opacity group-hover/overview-widget:opacity-100", selected && "opacity-100")} />
-      </button>
-    );
-  }
-
-  if (axis === "height") {
-    return (
-      <button
-        aria-label={label}
-        className="absolute -bottom-2 left-3 right-7 z-30 h-4 touch-none cursor-ns-resize rounded-full bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
-        onPointerDown={onPointerDown}
-        title={label}
-        type="button"
-      >
-        <span aria-hidden="true" className={cn("absolute left-1/2 top-1/2 h-1 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/65 opacity-0 transition-opacity group-hover/overview-widget:opacity-100", selected && "opacity-100")} />
-      </button>
-    );
-  }
-
-  return (
-    <button
-      aria-label={label}
-      className={cn(
-        "absolute -bottom-2 -right-2 z-40 h-5 w-5 touch-none cursor-nwse-resize rounded-[6px] border border-primary/70 bg-background p-0 opacity-0 shadow-sm outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/25 group-hover/overview-widget:opacity-100",
-        selected && "opacity-100"
-      )}
-      onPointerDown={onPointerDown}
-      title={label}
-      type="button"
-    >
-      <span aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-br-[3px] border-b-2 border-r-2 border-primary/70" />
-    </button>
-  );
-}
-
-function readOverviewWidgetGridMetrics(grid: HTMLElement | null | undefined): OverviewWidgetGridMetrics | undefined {
-  if (!grid) {
-    return undefined;
-  }
-  const gridRect = grid.getBoundingClientRect();
-  if (gridRect.width <= 0) {
-    return undefined;
-  }
-  const styles = window.getComputedStyle(grid);
-  const columnTracks = styles.gridTemplateColumns
-    .split(" ")
-    .map((track) => track.trim())
-    .filter((track) => track && track !== "none");
-  const columnCount = Math.max(1, Math.min(4, columnTracks.length || 1)) as 1 | 2 | 3 | 4;
-  const columnGap = parseFiniteCssPixels(styles.columnGap);
-  const rowGap = parseFiniteCssPixels(styles.rowGap);
-  const rowHeight = parseFiniteCssPixels(styles.gridAutoRows) || 148;
-  const columnWidth = (gridRect.width - columnGap * (columnCount - 1)) / columnCount;
-  return {
-    columns: columnCount,
-    columnStep: Math.max(1, columnWidth + columnGap),
-    rowStep: Math.max(1, rowHeight + rowGap)
-  };
-}
-
-function parseFiniteCssPixels(value: string): number {
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function clampOverviewWidgetDimension(value: number, min: 1 | 2 | 3 | 4, max: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 {
-  const clamped = Math.max(min, Math.min(max, value));
-  if (clamped >= 4) return 4;
-  if (clamped >= 3) return 3;
-  if (clamped >= 2) return 2;
-  return 1;
-}
-
-function overviewWidgetSize(width: 1 | 2 | 3 | 4, height: 1 | 2 | 3 | 4): OverviewWidgetSize {
-  return `${width}:${height}` as OverviewWidgetSize;
-}
-
-function overviewWidgetResizeCursor(axis: OverviewWidgetResizeAxis): string {
-  if (axis === "width") {
-    return "ew-resize";
-  }
-  if (axis === "height") {
-    return "ns-resize";
-  }
-  return "nwse-resize";
-}
-
-function OverviewWidgetRenderer({
-  providerAccounts,
-  providerAccountRefreshing = false,
-  providers,
-  refreshProviderAccounts,
-  usageRange,
-  usageStats,
-  widget
-}: {
-  providerAccounts: ProviderAccountSnapshot[];
-  providerAccountRefreshing?: boolean;
-  providers: GatewayProviderConfig[];
-  refreshProviderAccounts?: () => void | Promise<void>;
-  usageRange: UsageStatsRange;
-  usageStats: UsageStatsSnapshot;
-  widget: OverviewWidgetConfig;
-}) {
-  const dimensions = overviewWidgetDimensions(widget.size);
-  let content: ReactNode;
-  if (widget.type === "system-status") {
-    content = <SystemStatusBar usageRange={usageRange} usageStats={usageStats} variant={widget.variant === "compact" ? "compact" : "timeline"} />;
-  } else if (widget.type === "account-balance") {
-    content = <ProviderAccountsOverview accountCardOrder={widget.accountCardOrder} accountProviders={overviewWidgetAccountProviderValues(widget)} accounts={providerAccounts} dimensions={dimensions} providers={providers} refreshing={providerAccountRefreshing} variant={overviewAccountVariant(widget.variant)} onRefresh={refreshProviderAccounts} />;
-  } else if (widget.type === "metric") {
-    content = <OverviewMetricWidget metric={widget.metric ?? "requests"} totals={usageStats.totals} variant={overviewMetricVariant(widget.variant)} />;
-  } else if (widget.type === "usage-trend") {
-    content = <UsageTrendWidget dimensions={dimensions} usageRange={usageRange} usageStats={usageStats} variant={overviewTrendVariant(widget.variant)} />;
-  } else if (widget.type === "token-activity") {
-    content = <TokenActivityOverviewWidget dimensions={dimensions} usageStats={usageStats} />;
-  } else if (widget.type === "token-mix") {
-    content = <TokenMixOverviewWidget dimensions={dimensions} totals={usageStats.totals} variant={overviewTokenMixVariant(widget.variant)} />;
-  } else if (widget.type === "model-distribution") {
-    content = <ModelDistributionOverviewWidget dimensions={dimensions} rows={usageStats.models} variant={overviewTokenMixVariant(widget.variant)} />;
-  } else if (widget.type === "client-analysis") {
-    content = <OverviewAnalysisWidget dimensions={dimensions} kind="client" rows={usageStats.clientModels} variant={widget.variant === "compact" ? "compact" : "table"} />;
-  } else {
-    content = <OverviewAnalysisWidget dimensions={dimensions} kind="provider" rows={usageStats.providerModels} variant={widget.variant === "compact" ? "compact" : "table"} />;
-  }
-
-  return <div className="h-full min-h-0 min-w-0 overflow-hidden">{content}</div>;
-}
-
-function OverviewMetricWidget({
-  metric,
-  totals,
-  variant
-}: {
-  metric: OverviewMetricKind;
-  totals: UsageTotals;
-  variant: "bar" | "card" | "compact" | "ring";
-}) {
-  const t = useAppText();
-  const item = overviewMetricDatum(metric, totals, t);
-  const showsRatio = totals.requestCount > 0 && overviewMetricShowsRatio(metric);
-
-  return <OverviewMetricCard item={item} variant={variant} showsRatio={showsRatio} />;
-}
-
-function overviewMetricShowsRatio(metric: OverviewMetricKind): boolean {
-  return metric === "cache-ratio" || metric === "success-rate" || metric === "errors" ||
-    metric === "input-tokens" || metric === "output-tokens" || metric === "cache-tokens";
-}
-
-function UsageTrendWidget({
-  dimensions,
-  usageStats,
-  variant
-}: {
-  dimensions: OverviewWidgetDimensions;
-  usageRange: UsageStatsRange;
-  usageStats: UsageStatsSnapshot;
-  variant: "area" | "bar" | "composed" | "line";
-}) {
-  const t = useAppText();
-  const chartMargin = dimensions.height <= 1
-    ? { bottom: 0, left: 0, right: 4, top: 8 }
-    : { bottom: 4, left: 0, right: 8, top: 8 };
-  const legendItems = variant === "composed"
-    ? [
-        { color: "#1680f3", label: t("Total tokens") },
-        { color: "#10ab61", label: t("Requests") },
-        { color: overviewCacheColor, label: t("Cache tokens") }
-      ]
-    : variant === "bar"
-      ? [
-          { color: "#1680f3", label: t("Total tokens") },
-          { color: "#10ab61", label: t("Requests") }
-        ]
-      : [
-          { color: "#1680f3", label: t("Total tokens") },
-          { color: overviewCacheColor, label: t("Cache tokens") }
-        ];
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading icon={ChartNoAxesCombined} title={t("Usage Trend")} trailing={dimensions.width >= 2 ? <OverviewChartLegend items={legendItems} /> : null} />
-      <CardContent className="min-h-0 flex-1">
-        <ChartFrame fill>
-          {({ height, width }) => (
-            <ComposedChart data={usageStats.series} height={height} margin={chartMargin} width={width}>
-              <CartesianGrid stroke="var(--overview-chart-grid)" strokeDasharray="2 5" vertical={false} />
-              <XAxis axisLine={false} dataKey="label" hide={dimensions.height <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} />
-              <YAxis axisLine={false} hide={dimensions.width <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={formatAxisNumber} tickLine={false} yAxisId="tokens" />
-              <YAxis axisLine={false} hide orientation="right" yAxisId="requests" />
-              <Tooltip content={<UsageTooltip />} portal={chartTooltipPortal()} />
-              {variant === "composed" ? (
-                <>
-                  <Area dataKey="totalTokens" fill="#1680f3" fillOpacity={0.10} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2} type="monotone" yAxisId="tokens" />
-                  <Bar barSize={12} dataKey="requestCount" fill="#10ab61" isAnimationActive={false} name={t("Requests")} radius={[3, 3, 0, 0]} yAxisId="requests">
-                    <LabelList content={<RequestHealthBarLabel />} dataKey="requestCount" />
-                  </Bar>
-                  <Line dataKey="cacheTokens" dot={false} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
-                </>
-              ) : null}
-              {variant === "area" ? (
-                <>
-                  <Area dataKey="totalTokens" fill="#1680f3" fillOpacity={0.12} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2} type="monotone" yAxisId="tokens" />
-                  <Area dataKey="cacheTokens" fill={overviewCacheColor} fillOpacity={0.10} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
-                </>
-              ) : null}
-              {variant === "line" ? (
-                <>
-                  <Line dataKey="totalTokens" dot={false} isAnimationActive={false} name={t("Total tokens")} stroke="#1680f3" strokeWidth={2.25} type="monotone" yAxisId="tokens" />
-                  <Line dataKey="cacheTokens" dot={false} isAnimationActive={false} name={t("Cache tokens")} stroke={overviewCacheColor} strokeWidth={1.75} type="monotone" yAxisId="tokens" />
-                </>
-              ) : null}
-              {variant === "bar" ? (
-                <>
-                  <Bar barSize={14} dataKey="totalTokens" fill="#1680f3" isAnimationActive={false} name={t("Total tokens")} radius={[3, 3, 0, 0]} yAxisId="tokens" />
-                  <Line dataKey="requestCount" dot={false} isAnimationActive={false} name={t("Requests")} stroke="#10ab61" strokeWidth={1.75} type="monotone" yAxisId="requests" />
-                </>
-              ) : null}
-            </ComposedChart>
-          )}
-        </ChartFrame>
-      </CardContent>
-    </Card>
-  );
-}
-
-function TokenActivityOverviewWidget({
-  dimensions,
-  usageStats
-}: {
-  dimensions: OverviewWidgetDimensions;
-  usageStats: UsageStatsSnapshot;
-}) {
-  const t = useAppText();
-  const weekCount = overviewActivityWeekCount(dimensions);
-  const activity = buildTokenActivity(usageStats.series, {
-    maxWeeks: weekCount,
-    minWeeks: weekCount
-  });
-  const showSummary = dimensions.height >= 2;
-  const showLegend = dimensions.height >= 2 && dimensions.width >= 2;
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading icon={CalendarDays} title={t("Activity")} tone="green" trailing={<Badge variant="outline">{t("Tokens")}</Badge>} />
-      <CardContent className="flex min-h-0 flex-1 flex-col overflow-visible p-3">
-        {showSummary ? (
-          <div className={cn("overview-nested-surface mb-3 grid overflow-hidden border", dimensions.width >= 2 ? "grid-cols-4" : "grid-cols-2")}>
-            <OverviewActivityStat label={t("Longest streak")} value={formatCompactNumber(activity.longestStreak)} unit={t(activity.longestStreak === 1 ? "day" : "days")} />
-            <OverviewActivityStat label={t("Avg / day")} value={formatCompactNumber(Math.round(activity.avgPerDay))} />
-            <OverviewActivityStat label={t("Avg / week")} value={formatCompactNumber(Math.round(activity.avgPerWeek))} />
-            <OverviewActivityStat label={t("Total")} value={formatCompactNumber(activity.totalTokens)} />
-          </div>
-        ) : null}
-
-        <OverviewActivityGrid activity={activity} dimensions={dimensions} />
-
-        {showLegend ? (
-          <div className="mt-2 flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-            <span>{t("Less")}</span>
-            {[0, 1, 2, 3, 4].map((intensity) => (
-              <span
-                aria-hidden="true"
-                className="overview-activity-cell h-3 w-3 rounded-[3px]"
-                key={intensity}
-                style={{ backgroundColor: overviewActivityColor(intensity as TokenActivityCell["intensity"], true) }}
-              />
-            ))}
-            <span>{t("More")}</span>
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-function overviewActivityWeekCount(dimensions: OverviewWidgetDimensions): number {
-  if (dimensions.height <= 1) {
-    if (dimensions.width >= 4) return 72;
-    if (dimensions.width >= 3) return 56;
-    if (dimensions.width >= 2) return 42;
-    return 28;
-  }
-  if (dimensions.width >= 4) return 53;
-  if (dimensions.width >= 3) return 40;
-  if (dimensions.width >= 2) return 26;
-  return 18;
-}
-
-function OverviewActivityStat({
-  label,
-  unit,
-  value
-}: {
-  label: string;
-  unit?: string;
-  value: string;
-}) {
-  return (
-    <div className="overview-activity-stat min-w-0 border-r border-border/60 bg-transparent px-3 py-2 last:border-r-0">
-      <div className="truncate text-[11px] font-medium text-muted-foreground">{label}</div>
-      <div className="mt-0.5 flex min-w-0 items-baseline gap-1">
-        <span className="truncate text-[17px] font-semibold tracking-tight text-foreground">{value}</span>
-        {unit ? <span className="shrink-0 text-[11px] text-muted-foreground">{unit}</span> : null}
-      </div>
-    </div>
-  );
-}
-
-function OverviewActivityGrid({
-  activity,
-  dimensions
-}: {
-  activity: ReturnType<typeof buildTokenActivity>;
-  dimensions: OverviewWidgetDimensions;
-}) {
-  const t = useAppText();
-  const gridFrameRef = useRef<HTMLDivElement>(null);
-  const gridFrameSize = useElementSize(gridFrameRef);
-  const monthLabelRef = useRef<HTMLDivElement>(null);
-  const monthLabelSize = useElementSize(monthLabelRef);
-  const showDayLabels = dimensions.width >= 2;
-  const showMonthLabels = dimensions.height >= 2;
-  const dayLabels = [t("M"), "", t("W"), "", t("F"), "", ""];
-  const cellGap = dimensions.height <= 1 ? 2 : dimensions.width >= 3 ? 4 : 3;
-  const labelColumnWidth = showDayLabels ? 20 : 0;
-  // Reserve the month label row's measured height plus its `mb-1` margin: a hard-coded
-  // height under-reserves, which pushes the last activity row past the frame and clips it.
-  const monthLabelBlockHeight = showMonthLabels ? (monthLabelSize.height || 20) + MONTH_LABEL_BOTTOM_MARGIN : 0;
-  const cellSize = activityGridCellSize({
-    availableHeight: gridFrameSize.height,
-    availableWidth: gridFrameSize.width,
-    cellGap,
-    fallbackCellSize: dimensions.height <= 1 ? 8 : dimensions.width >= 3 ? 10 : 9,
-    labelColumnWidth,
-    monthLabelBlockHeight,
-    weekCount: activity.weekCount
-  });
-  const activityColumns = `repeat(${activity.weekCount}, ${cellSize}px)`;
-  const gridTemplateColumns = `${showDayLabels ? `${labelColumnWidth}px ` : ""}${activityColumns}`;
-  const gridWidth = labelColumnWidth + (labelColumnWidth ? cellGap : 0) + activity.weekCount * cellSize + Math.max(0, activity.weekCount - 1) * cellGap;
-
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" ref={gridFrameRef}>
-      {cellSize > 0 ? (
-        <div className="min-w-0 overflow-visible">
-          <div className="w-full max-w-full" style={{ width: `${gridWidth}px` }}>
-            {showMonthLabels ? (
-              <div
-                className="mb-1 grid text-[10px] font-medium leading-none text-muted-foreground"
-                ref={monthLabelRef}
-                style={{
-                  columnGap: `${cellGap}px`,
-                  gridTemplateColumns: activityColumns,
-                  marginLeft: `${labelColumnWidth ? labelColumnWidth + cellGap : 0}px`
-                }}
-              >
-                {activity.months.map((month) => (
-                  <span
-                    className="truncate"
-                    key={`${month.label}-${month.weekIndex}`}
-                    style={{ gridColumn: `${month.weekIndex + 1} / span ${Math.min(4, activity.weekCount - month.weekIndex)}` }}
-                  >
-                    {month.label}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            <div
-              className="grid min-h-[64px]"
-              role="img"
-              aria-label={`${t("Activity")} ${t("Tokens")}`}
-              style={{
-                gap: `${cellGap}px`,
-                gridTemplateColumns,
-                gridTemplateRows: `repeat(7, ${cellSize}px)`
-              }}
-            >
-              {showDayLabels ? dayLabels.map((label, index) => (
-                <span
-                  className="self-center truncate text-[10px] font-medium leading-none text-muted-foreground"
-                  key={`${label}-${index}`}
-                  style={{ gridColumn: 1, gridRow: index + 1 }}
-                >
-                  {label}
-                </span>
-              )) : null}
-              {activity.cells.map((cell) => (
-                <UiTooltip
-                  aria-label={`${cell.dateLabel}: ${formatActivityTokenCount(cell.totalTokens)} ${t("tokens")}`}
-                  align={cell.weekIndex <= 1 ? "start" : cell.weekIndex >= activity.weekCount - 2 ? "end" : "center"}
-                  className="overview-activity-cell rounded-[4px]"
-                  content={(
-                    <>
-                      <span className="block font-semibold">{cell.dateLabel}</span>
-                      <span className="mt-0.5 block text-muted-foreground">{formatActivityTokenCount(cell.totalTokens)} {t("tokens")}</span>
-                    </>
-                  )}
-                  contentClassName="min-w-[112px] border-border/70 px-2 py-1.5 text-left text-[11px] font-normal"
-                  key={cell.dateKey}
-                  side={cell.dayIndex <= 1 ? "bottom" : "top"}
-                  style={{
-                    backgroundColor: overviewActivityColor(cell.intensity, cell.inObservedRange),
-                    gridColumn: cell.weekIndex + (showDayLabels ? 2 : 1),
-                    gridRow: cell.dayIndex + 1,
-                    height: `${cellSize}px`,
-                    width: `${cellSize}px`
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// Keeps the sizing math in sync with the month label row's `mb-1` class.
-const MONTH_LABEL_BOTTOM_MARGIN = 4;
-
-type ActivityGridCellSizeInput = {
-  availableHeight: number;
-  availableWidth: number;
-  cellGap: number;
-  fallbackCellSize: number;
-  labelColumnWidth: number;
-  monthLabelBlockHeight: number;
-  weekCount: number;
-};
-
-function activityGridCellSize({
-  availableHeight,
-  availableWidth,
-  cellGap,
-  fallbackCellSize,
-  labelColumnWidth,
-  monthLabelBlockHeight,
-  weekCount
-}: ActivityGridCellSizeInput): number {
-  if (weekCount <= 0) {
-    return 0;
-  }
-  if (availableHeight <= 0 || availableWidth <= 0) {
-    return fallbackCellSize;
-  }
-
-  const widthForCells = availableWidth - labelColumnWidth - (labelColumnWidth ? cellGap : 0) - Math.max(0, weekCount - 1) * cellGap;
-  const heightForCells = availableHeight - monthLabelBlockHeight - 6 * cellGap;
-  const maxByWidth = widthForCells / weekCount;
-  const maxByHeight = heightForCells / 7;
-  return Math.max(1, Math.floor(Math.min(maxByWidth, maxByHeight)));
-}
-
-function formatActivityTokenCount(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.round(Math.max(0, value)));
-}
-
-function overviewActivityColor(intensity: TokenActivityCell["intensity"], inRange: boolean): string {
-  if (!inRange) return "rgba(22,128,243,.05)";
-  if (intensity === 0) return "rgba(22,128,243,.11)";
-  if (intensity === 1) return "rgba(22,128,243,.28)";
-  if (intensity === 2) return "rgba(22,128,243,.48)";
-  if (intensity === 3) return "rgba(22,128,243,.70)";
-  return "rgba(22,128,243,.92)";
-}
-
-function TokenMixOverviewWidget({
-  dimensions,
-  totals,
-  variant
-}: {
-  dimensions: OverviewWidgetDimensions;
-  totals: UsageTotals;
-  variant: "bars" | "donut" | "pie" | "stacked";
-}) {
-  const t = useAppText();
-  const tokenMix = [
-    { color: "#1680f3", name: t("Input"), value: totals.inputTokens },
-    { color: "#da830e", name: t("Output"), value: totals.outputTokens },
-    { color: overviewCacheColor, name: t("Cache"), value: totals.cacheTokens }
-  ];
-  const total = tokenMix.reduce((sum, item) => sum + item.value, 0);
-  const showLegend = dimensions.height >= 2 && dimensions.width >= 2;
-  const chartMargin = dimensions.height <= 1
-    ? { bottom: 2, left: 0, right: 8, top: 2 }
-    : { bottom: 8, left: 8, right: 12, top: 8 };
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading icon={ChartPie} title={t("Token Mix")} tone="purple" trailing={<Badge variant="outline">{formatCompactNumber(totals.totalTokens)}</Badge>} />
-      <CardContent className="min-h-0 flex-1 overflow-hidden">
-        {variant === "stacked" ? (
-          <div className="space-y-3">
-            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-              {tokenMix.map((item) => (
-                <div key={item.name} style={{ backgroundColor: item.color, width: `${total > 0 ? Math.max(2, (item.value / total) * 100) : 100 / tokenMix.length}%` }} />
-              ))}
-            </div>
-            {showLegend ? <OverviewTokenLegend rows={tokenMix} /> : null}
-          </div>
-        ) : null}
-        {variant === "donut" || variant === "pie" ? (
-          <div className={cn("grid h-full min-h-0 items-center gap-3", showLegend && "grid-cols-[minmax(96px,1fr)_minmax(0,1fr)]")}>
-            <div className="relative h-full min-h-0">
-              <ChartFrame fill>
-                {({ height, width }) => (
-                  <PieChart height={height} width={width}>
-                    <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                    <Pie
-                      cx="50%"
-                      cy="50%"
-                      data={tokenMix}
-                      dataKey="value"
-                      innerRadius={variant === "donut" ? Math.min(height, width) * 0.22 : 0}
-                      isAnimationActive={false}
-                      nameKey="name"
-                      outerRadius={Math.min(height, width) * 0.34}
-                      paddingAngle={variant === "donut" ? 2 : 0}
-                    >
-                      {tokenMix.map((item) => (
-                        <Cell fill={item.color} key={item.name} />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                )}
-              </ChartFrame>
-              {variant === "donut" ? <OverviewDonutCenter label={t("Tokens")} value={formatCompactNumber(total)} /> : null}
-            </div>
-            {showLegend ? <OverviewTokenLegend rows={tokenMix} /> : null}
-          </div>
-        ) : null}
-        {variant === "bars" ? (
-          <ChartFrame fill>
-            {({ height, width }) => (
-              <BarChart data={tokenMix} height={height} layout="vertical" margin={chartMargin} width={width}>
-                <CartesianGrid stroke="var(--overview-chart-grid)" strokeDasharray="2 5" horizontal={false} />
-                <XAxis axisLine={false} hide={dimensions.height <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={formatAxisNumber} tickLine={false} type="number" />
-                <YAxis axisLine={false} dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} type="category" width={dimensions.width <= 1 ? 42 : 52} />
-                <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                <Bar dataKey="value" isAnimationActive={false} radius={[0, 4, 4, 0]}>
-                  {tokenMix.map((item) => (
-                    <Cell fill={item.color} key={item.name} />
-                  ))}
-                </Bar>
-              </BarChart>
-            )}
-          </ChartFrame>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-function ModelDistributionOverviewWidget({
-  dimensions,
-  rows,
-  variant
-}: {
-  dimensions: OverviewWidgetDimensions;
-  rows: UsageComparisonRow[];
-  variant: "bars" | "donut" | "pie" | "stacked";
-}) {
-  const t = useAppText();
-  const modelRows = overviewModelDistributionRows(rows, t);
-  const total = modelRows.reduce((sum, item) => sum + item.value, 0);
-  const showLegend = dimensions.height >= 2 && dimensions.width >= 2;
-  const chartMargin = dimensions.height <= 1
-    ? { bottom: 2, left: 0, right: 8, top: 2 }
-    : { bottom: 8, left: 8, right: 12, top: 8 };
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading icon={Layers3} title={t("Model Distribution")} tone="orange" trailing={<Badge variant="outline">{formatCompactNumber(total)}</Badge>} />
-      <CardContent className="min-h-0 flex-1 overflow-hidden">
-        {modelRows.length === 0 ? (
-          <OverviewEmptyState className="h-full py-4" compact label={t("No model activity")} />
-        ) : variant === "stacked" ? (
-          <div className="space-y-3">
-            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-              {modelRows.map((item) => (
-                <div key={item.name} style={{ backgroundColor: item.color, width: `${total > 0 ? Math.max(2, (item.value / total) * 100) : 100 / modelRows.length}%` }} />
-              ))}
-            </div>
-            {showLegend ? <OverviewTokenLegend rows={modelRows} /> : null}
-          </div>
-        ) : variant === "donut" || variant === "pie" ? (
-          <div className={cn("grid h-full min-h-0 items-center gap-3", showLegend && "grid-cols-[minmax(96px,1fr)_minmax(0,1fr)]")}>
-            <div className="relative h-full min-h-0">
-              <ChartFrame fill>
-                {({ height, width }) => (
-                  <PieChart height={height} width={width}>
-                    <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                    <Pie
-                      cx="50%"
-                      cy="50%"
-                      data={modelRows}
-                      dataKey="value"
-                      innerRadius={variant === "donut" ? Math.min(height, width) * 0.22 : 0}
-                      isAnimationActive={false}
-                      nameKey="name"
-                      outerRadius={Math.min(height, width) * 0.34}
-                      paddingAngle={variant === "donut" ? 2 : 0}
-                    >
-                      {modelRows.map((item) => (
-                        <Cell fill={item.color} key={item.name} />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                )}
-              </ChartFrame>
-              {variant === "donut" ? <OverviewDonutCenter label={t("Tokens")} value={formatCompactNumber(total)} /> : null}
-            </div>
-            {showLegend ? <OverviewTokenLegend rows={modelRows} /> : null}
-          </div>
-        ) : (
-          <ChartFrame fill>
-            {({ height, width }) => (
-              <BarChart data={modelRows} height={height} layout="vertical" margin={chartMargin} width={width}>
-              <CartesianGrid stroke="var(--overview-chart-grid)" strokeDasharray="2 5" horizontal={false} />
-                <XAxis axisLine={false} hide={dimensions.height <= 1} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickFormatter={formatAxisNumber} tickLine={false} type="number" />
-                <YAxis axisLine={false} dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} tickLine={false} type="category" width={dimensions.width <= 1 ? 58 : 88} />
-                <Tooltip content={<TokenTooltip />} portal={chartTooltipPortal()} />
-                <Bar dataKey="value" isAnimationActive={false} radius={[0, 4, 4, 0]}>
-                  {modelRows.map((item) => (
-                    <Cell fill={item.color} key={item.name} />
-                  ))}
-                </Bar>
-              </BarChart>
-            )}
-          </ChartFrame>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function overviewModelDistributionRows(rows: UsageComparisonRow[], translate: (value: string) => string): Array<{ color: string; name: string; value: number }> {
-  const colors = ["#1680f3", "#10ab61", "#da830e", "#10a693", "#7c5cff", "#8e8e93"];
-  const positiveRows = rows
-    .filter((row) => row.totalTokens > 0)
-    .sort((a, b) => b.totalTokens - a.totalTokens);
-  const topRows = positiveRows.slice(0, 5).map((row, index) => ({
-    color: colors[index] ?? "#64748b",
-    name: row.label,
-    value: row.totalTokens
-  }));
-  const otherValue = positiveRows.slice(5).reduce((sum, row) => sum + row.totalTokens, 0);
-  if (otherValue > 0) {
-    topRows.push({
-      color: colors[5],
-      name: translate("Other"),
-      value: otherValue
-    });
-  }
-  return topRows;
-}
-
-function OverviewTokenLegend({ rows }: { rows: Array<{ color: string; name: string; value: number }> }) {
-  return (
-    <div className="grid grid-cols-1 gap-1.5">
-      {rows.map((row) => (
-        <div className="overview-legend-row flex min-w-0 items-center gap-2 rounded-[8px] px-2 py-1.5 text-[11px]" key={row.name}>
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.name}</span>
-          <span className="shrink-0 font-semibold">{formatCompactNumber(row.value)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function OverviewAnalysisWidget({
-  dimensions,
-  kind,
-  rows,
-  variant
-}: {
-  dimensions: OverviewWidgetDimensions;
-  kind: "client" | "provider";
-  rows: UsageComparisonRow[];
-  variant: "compact" | "table";
-}) {
-  const t = useAppText();
-  const title = kind === "client" ? t("Client Analysis") : t("Provider Analysis");
-  const emptyLabel = kind === "client" ? t("No client usage yet") : t("No provider usage yet");
-  const columns: UsageAnalysisColumn[] = kind === "client"
-    ? [
-      { key: "client", label: t("Client") },
-      { key: "model", label: t("Model") },
-      { key: "provider", label: t("Provider") }
-    ]
-    : [
-      { key: "provider", label: t("Provider") },
-      { key: "credentialId", label: t("Credential") },
-      { key: "model", label: t("Model") }
-    ];
-
-  const rowLimit = overviewAnalysisRowLimit(dimensions);
-  const shouldUseCompact = variant === "compact" || dimensions.width <= 2 || dimensions.height <= 1;
-
-  if (shouldUseCompact) {
-    return (
-      <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-        <OverviewCardHeading icon={UsersRound} title={title} tone="slate" trailing={<Badge variant="outline">{rows.length}</Badge>} />
-        <CardContent className="min-h-0 flex-1 overflow-hidden">
-          {rows.length === 0 ? (
-            <OverviewEmptyState compact label={emptyLabel} />
-          ) : (
-            <div className="space-y-2">
-              {rows.slice(0, rowLimit).map((row) => (
-                <div className="overview-nested-surface flex min-w-0 items-center justify-between gap-3 border px-3 py-2" key={row.key}>
-                  <span className="min-w-0 truncate text-[12px] font-medium">{row.label}</span>
-                  <span className="shrink-0 text-[12px] font-semibold">{formatCompactNumber(row.totalTokens)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return <UsageAnalysisCard columns={columns} dimensions={dimensions} emptyLabel={emptyLabel} rows={rows} title={title} />;
-}
-
-function overviewAnalysisRowLimit(dimensions: OverviewWidgetDimensions): number {
-  if (dimensions.height <= 1) return 2;
-  if (dimensions.height === 2) return 5;
-  if (dimensions.height === 3) return 8;
-  return 12;
-}
-
-function overviewWidgetTemplates(): OverviewWidgetConfig[] {
-  return [
-    { enabled: true, id: "system-status", size: "4:1", type: "system-status", variant: "timeline" },
-    { enabled: true, id: "account-balance", size: "4:2", type: "account-balance", variant: "cards" },
-    { enabled: true, id: "metric-requests", metric: "requests", size: "1:1", type: "metric", variant: "card" },
-    { enabled: true, id: "usage-trend", size: "3:2", type: "usage-trend", variant: "composed" },
-    { enabled: true, id: "token-activity", size: "4:2", type: "token-activity", variant: "heatmap" },
-    { enabled: true, id: "token-mix", size: "1:2", type: "token-mix", variant: "bars" },
-    { enabled: true, id: "client-analysis", size: "2:2", type: "client-analysis", variant: "table" }
-  ];
-}
-
-type OverviewWidgetCategory = "account-balance" | "activity" | "analysis" | "breakdown" | "metric" | "system-status" | "usage-trend";
-
-function overviewWidgetCategoryOptions(): Array<{ label: string; value: OverviewWidgetCategory }> {
-  return [
-    "system-status",
-    "account-balance",
-    "metric",
-    "usage-trend",
-    "activity",
-    "breakdown",
-    "analysis"
-  ].map((category) => ({
-    label: overviewWidgetCategoryLabel(category as OverviewWidgetCategory),
-    value: category as OverviewWidgetCategory
-  }));
-}
-
-function overviewAnalysisDataOptions(): Array<{ label: string; value: "client-analysis" | "provider-analysis" }> {
-  return [
-    { label: "Client Analysis", value: "client-analysis" },
-    { label: "Provider Analysis", value: "provider-analysis" }
-  ];
-}
-
-function overviewBreakdownDataOptions(): Array<{ label: string; value: "model-distribution" | "token-mix" }> {
-  return [
-    { label: "Token distribution", value: "token-mix" },
-    { label: "Model distribution", value: "model-distribution" }
-  ];
-}
-
-function overviewWidgetDataOptions(widget: OverviewWidgetConfig, providerAccounts: ProviderAccountSnapshot[]): Array<{ label: string; value: string }> {
-  const category = overviewWidgetCategory(widget.type);
-  if (category === "metric") {
-    return overviewMetricOptions;
-  }
-  if (category === "analysis") {
-    return overviewAnalysisDataOptions();
-  }
-  if (category === "account-balance") {
-    const selectedValues = overviewWidgetAccountProviderValues(widget);
-    const options = providerAccounts
-      .filter((account) => account.provider)
-      .sort(compareProviderAccountSnapshots)
-      .map((account) => ({ label: providerAccountSnapshotLabel(account), value: providerAccountSnapshotKey(account) }));
-    for (const accountProvider of selectedValues) {
-      if (!options.some((option) => option.value === accountProvider)) {
-        options.push({ label: accountProvider, value: accountProvider });
-      }
-    }
-    return [{ label: "All accounts", value: "" }, ...options];
-  }
-  if (category === "system-status") {
-    return [{ label: "System status", value: "system-status" }];
-  }
-  if (category === "activity") {
-    return [{ label: "Token activity", value: "token-activity" }];
-  }
-  if (category === "breakdown") {
-    return overviewBreakdownDataOptions();
-  }
-  return [{ label: "Usage over time", value: "usage-trend" }];
-}
-
-function overviewWidgetDataValue(widget: OverviewWidgetConfig): string {
-  const category = overviewWidgetCategory(widget.type);
-  if (category === "metric") {
-    return widget.metric ?? "requests";
-  }
-  if (category === "analysis") {
-    return widget.type;
-  }
-  if (category === "breakdown") {
-    return widget.type;
-  }
-  if (category === "account-balance") {
-    return overviewWidgetAccountProviderValues(widget)[0] ?? "";
-  }
-  if (category === "activity") {
-    return "token-activity";
-  }
-  return category;
-}
-
 function overviewWidgetAccountProviderValues(widget: OverviewWidgetConfig): string[] {
   return uniqueOverviewStrings([
     ...(widget.accountProviders ?? []),
@@ -1946,149 +408,7 @@ function uniqueOverviewStrings(values: string[]): string[] {
   return result;
 }
 
-function overviewWidgetCategory(type: OverviewWidgetType): OverviewWidgetCategory {
-  if (type === "client-analysis" || type === "provider-analysis") {
-    return "analysis";
-  }
-  if (type === "model-distribution" || type === "token-mix") {
-    return "breakdown";
-  }
-  if (type === "token-activity") {
-    return "activity";
-  }
-  return type;
-}
-
-function overviewWidgetTypeForCategory(category: OverviewWidgetCategory, currentType: OverviewWidgetType): OverviewWidgetType {
-  if (category === "analysis") {
-    return currentType === "provider-analysis" ? "provider-analysis" : "client-analysis";
-  }
-  if (category === "breakdown") {
-    return currentType === "model-distribution" ? "model-distribution" : "token-mix";
-  }
-  if (category === "activity") {
-    return "token-activity";
-  }
-  return category;
-}
-
-function overviewWidgetTemplateKey(widget: OverviewWidgetConfig): string {
-  return overviewWidgetCategory(widget.type);
-}
-
-function overviewWidgetCategoryLabel(category: OverviewWidgetCategory): string {
-  if (category === "account-balance") return "Account component";
-  if (category === "analysis") return "Analysis component";
-  if (category === "activity") return "Activity component";
-  if (category === "metric") return "Metric component";
-  if (category === "system-status") return "Status component";
-  if (category === "breakdown") return "Breakdown component";
-  return "Trend component";
-}
-
-function overviewWidgetCategoryDescription(category: OverviewWidgetCategory): string {
-  if (category === "account-balance") return "Account Balance";
-  if (category === "analysis") return "Client or provider";
-  if (category === "activity") return "Token activity heatmap";
-  if (category === "metric") return "Requests, tokens, cost";
-  if (category === "system-status") return "Status timeline";
-  if (category === "breakdown") return "Token or model distribution";
-  return "Usage over time";
-}
-
-function overviewWidgetPaletteTitle(widget: OverviewWidgetConfig): string {
-  return overviewWidgetCategoryLabel(overviewWidgetCategory(widget.type));
-}
-
-function overviewWidgetPaletteDescription(widget: OverviewWidgetConfig): string {
-  return overviewWidgetCategoryDescription(overviewWidgetCategory(widget.type));
-}
-
-function overviewWidgetTitle(widget: OverviewWidgetConfig, translate: (value: string) => string): string {
-  if (widget.type === "metric") {
-    return translate(overviewMetricLabel(widget.metric ?? "requests"));
-  }
-  return translate(overviewWidgetTypeLabel(widget.type));
-}
-
-function overviewWidgetTypeLabel(type: OverviewWidgetType): string {
-  if (type === "account-balance") return "Account Balance";
-  if (type === "client-analysis") return "Client Analysis";
-  if (type === "metric") return "Metric";
-  if (type === "model-distribution") return "Model Distribution";
-  if (type === "provider-analysis") return "Provider Analysis";
-  if (type === "system-status") return "System status";
-  if (type === "token-activity") return "Activity";
-  if (type === "token-mix") return "Token Mix";
-  return "Usage Trend";
-}
-
-function overviewWidgetVariantOptions(type: OverviewWidgetType): Array<{ label: string; value: OverviewWidgetVariant }> {
-  if (type === "account-balance") {
-    return [
-      { label: "Cards", value: "cards" },
-      { label: "Compact", value: "compact" },
-      { label: "Bars", value: "bars" },
-      { label: "Ring", value: "ring" },
-      { label: "Semicircle", value: "semicircle" },
-      { label: "Arc", value: "arc" },
-      { label: "Nested rings", value: "nested-rings" }
-    ];
-  }
-  if (type === "metric") {
-    return [
-      { label: "Cards", value: "card" },
-      { label: "Compact", value: "compact" },
-      { label: "Bar", value: "bar" },
-      { label: "Ring", value: "ring" }
-    ];
-  }
-  if (type === "usage-trend") {
-    return [
-      { label: "Composed", value: "composed" },
-      { label: "Area", value: "area" },
-      { label: "Line", value: "line" },
-      { label: "Bar", value: "bar" }
-    ];
-  }
-  if (type === "token-activity") {
-    return [
-      { label: "Heatmap", value: "heatmap" }
-    ];
-  }
-  if (type === "model-distribution" || type === "token-mix") {
-    return [
-      { label: "Bars", value: "bars" },
-      { label: "Stacked", value: "stacked" },
-      { label: "Donut", value: "donut" },
-      { label: "Pie", value: "pie" }
-    ];
-  }
-  if (type === "system-status") {
-    return [
-      { label: "Timeline", value: "timeline" },
-      { label: "Compact", value: "compact" }
-    ];
-  }
-  return [
-    { label: "Table", value: "table" },
-    { label: "Compact", value: "compact" }
-  ];
-}
-
-function overviewWidgetSizeClass(size: OverviewWidgetSize): string {
-  const { height, width } = overviewWidgetDimensions(size);
-  return cn(overviewWidgetWidthClass(width), overviewWidgetHeightClass(height));
-}
-
-function overviewWidgetOverlaySizeClass(size: OverviewWidgetSize): string {
-  const { height, width } = overviewWidgetDimensions(size);
-  return cn(overviewWidgetOverlayWidthClass(width), overviewWidgetOverlayHeightClass(height));
-}
-
 type OverviewWidgetDimensions = { height: 1 | 2 | 3 | 4; width: 1 | 2 | 3 | 4 };
-
-const overviewCacheColor = "#10a693";
 
 function overviewWidgetDimensions(size: OverviewWidgetSize): OverviewWidgetDimensions {
   const [widthText, heightText] = size.split(":");
@@ -2111,285 +431,28 @@ function overviewWidgetWidthClass(width: 1 | 2 | 3 | 4): string {
   return "col-span-1 sm:col-span-2 xl:col-span-4";
 }
 
-function overviewWidgetHeightClass(height: 1 | 2 | 3 | 4): string {
-  if (height === 1) return "row-span-1";
-  if (height === 2) return "row-span-2";
-  if (height === 3) return "row-span-3";
-  return "row-span-4";
-}
-
-function overviewWidgetOverlayWidthClass(width: 1 | 2 | 3 | 4): string {
-  if (width === 1) return "w-[min(260px,calc(100vw-2rem))]";
-  if (width === 2) return "w-[min(536px,calc(100vw-2rem))]";
-  if (width === 3) return "w-[min(812px,calc(100vw-2rem))]";
-  return "w-[min(1088px,calc(100vw-2rem))]";
-}
-
-function overviewWidgetOverlayHeightClass(height: 1 | 2 | 3 | 4): string {
-  if (height === 1) return "h-[148px]";
-  if (height === 2) return "h-[312px]";
-  if (height === 3) return "h-[476px]";
-  return "h-[640px]";
-}
-
-function sameOverviewWidgetOrder(a: OverviewWidgetConfig[], b: OverviewWidgetConfig[]): boolean {
-  return a.length === b.length && a.every((widget, index) => widget.id === b[index]?.id);
-}
-
-function uniqueOverviewWidgetId(widgets: OverviewWidgetConfig[], baseId: string): string {
-  const ids = new Set(widgets.map((widget) => widget.id));
-  if (!ids.has(baseId)) {
-    return baseId;
-  }
-  let index = 2;
-  while (ids.has(`${baseId}-${index}`)) {
-    index += 1;
-  }
-  return `${baseId}-${index}`;
-}
-
-type OverviewAccountVariant = "arc" | "bars" | "cards" | "compact" | "nested-rings" | "ring" | "semicircle";
+type OverviewAccountVariant = TrayComponentVariants["account"];
 
 function overviewAccountVariant(value: OverviewWidgetVariant): OverviewAccountVariant {
-  return value === "arc" || value === "bars" || value === "compact" || value === "nested-rings" || value === "ring" || value === "semicircle" ? value : "cards";
+  if (value === "bars") return "bar";
+  if (value === "semicircle" || value === "arc") return "arc";
+  if (value === "nested-rings") return "stacked";
+  if (value === "compact" || value === "ring") return value;
+  return DEFAULT_TRAY_COMPONENT_VARIANTS.account;
 }
 
-function overviewMetricVariant(value: OverviewWidgetVariant): "bar" | "card" | "compact" | "ring" {
-  return value === "bar" || value === "compact" || value === "ring" ? value : "card";
+function accountVariantForSnapshot(account: ProviderAccountSnapshot, matches: { widget: TrayWidgetConfig; providers: string[] }[], fallback: OverviewAccountVariant) {
+  const key = providerAccountSnapshotKey(account);
+  const match = matches.find(item => item.providers.includes(key))
+    ?? matches.find(item => item.providers.includes(account.provider))
+    ?? matches.find(item => !item.providers.length);
+  if (!match) return fallback;
+  const value = match.widget.variant;
+  return value === "bar" || value === "compact" || value === "ring" || value === "arc" || value === "stacked"
+    ? value : DEFAULT_TRAY_COMPONENT_VARIANTS.account;
 }
 
-function overviewTrendVariant(value: OverviewWidgetVariant): "area" | "bar" | "composed" | "line" {
-  return value === "area" || value === "bar" || value === "line" ? value : "composed";
-}
-
-function overviewTokenMixVariant(value: OverviewWidgetVariant): "bars" | "donut" | "pie" | "stacked" {
-  return value === "donut" || value === "pie" || value === "stacked" ? value : "bars";
-}
-
-function overviewMetricDatum(metric: OverviewMetricKind, totals: UsageTotals, translate: (value: string) => string): { label: string; ratio: number; tone: MetricTone; value: string } {
-  if (metric === "total-tokens") {
-    return { label: translate("Total tokens"), ratio: totals.totalTokens > 0 ? 1 : 0, tone: "teal", value: formatCompactNumber(totals.totalTokens) };
-  }
-  if (metric === "input-tokens") {
-    return { label: translate("Input tokens"), ratio: totals.totalTokens > 0 ? totals.inputTokens / totals.totalTokens : 0, tone: "blue", value: formatCompactNumber(totals.inputTokens) };
-  }
-  if (metric === "output-tokens") {
-    return { label: translate("Output tokens"), ratio: totals.totalTokens > 0 ? totals.outputTokens / totals.totalTokens : 0, tone: "amber", value: formatCompactNumber(totals.outputTokens) };
-  }
-  if (metric === "cache-tokens") {
-    return { label: translate("Cache tokens"), ratio: totals.totalTokens > 0 ? totals.cacheTokens / totals.totalTokens : 0, tone: "indigo", value: formatCompactNumber(totals.cacheTokens) };
-  }
-  if (metric === "cache-ratio") {
-    return { label: translate("Cache ratio"), ratio: totals.cacheRatio, tone: "indigo", value: formatPercent(totals.cacheRatio) };
-  }
-  if (metric === "estimated-cost") {
-    return { label: translate("Estimated cost"), ratio: Math.min(1, Math.max(0, (totals.costUsd ?? 0) / 1)), tone: "slate", value: formatUsdCost(totals.costUsd) };
-  }
-  if (metric === "success-rate") {
-    return { label: translate("Request success rate"), ratio: totals.successRate, tone: "teal", value: totals.requestCount > 0 ? formatPercent(totals.successRate) : "—" };
-  }
-  if (metric === "errors") {
-    return { label: translate("Errors"), ratio: totals.requestCount > 0 ? totals.errorCount / totals.requestCount : 0, tone: "rose", value: formatCompactNumber(totals.errorCount) };
-  }
-  if (metric === "avg-latency") {
-    return { label: translate("Average latency"), ratio: Math.min(1, Math.max(0, totals.avgDurationMs / 10_000)), tone: "amber", value: totals.requestCount > 0 ? formatDuration(totals.avgDurationMs) : "—" };
-  }
-  return { label: translate("Requests"), ratio: totals.requestCount > 0 ? 1 : 0, tone: "teal", value: formatCompactNumber(totals.requestCount) };
-}
-
-function overviewMetricLabel(metric: OverviewMetricKind): string {
-  return overviewMetricOptions.find((option) => option.value === metric)?.label ?? "Requests";
-}
-
-type SystemStatusTone = "error" | "idle" | "ok" | "warn";
-
-type SystemStatusPoint = {
-  dateLabel: string;
-  point: UsageSeriesPoint;
-  tone: SystemStatusTone;
-};
-
-type SystemStatusTooltipState = {
-  arrowLeft: number;
-  left: number;
-  placement: "above" | "below";
-  segment: SystemStatusPoint;
-  top: number;
-};
-
-const systemStatusTooltipWidth = 190;
-const systemStatusTooltipHeight = 104;
-const systemStatusTooltipGap = 10;
-const systemStatusTooltipViewportMargin = 12;
-
-function resolveSystemStatusTooltipPosition(rect: DOMRect): Omit<SystemStatusTooltipState, "segment"> {
-  const availableWidth = Math.max(0, window.innerWidth - systemStatusTooltipViewportMargin * 2);
-  const width = Math.min(systemStatusTooltipWidth, availableWidth);
-  const maxLeft = Math.max(systemStatusTooltipViewportMargin, window.innerWidth - width - systemStatusTooltipViewportMargin);
-  const left = Math.min(
-    Math.max(systemStatusTooltipViewportMargin, rect.left + rect.width / 2 - width / 2),
-    maxLeft
-  );
-  const spaceAbove = rect.top - systemStatusTooltipViewportMargin - systemStatusTooltipGap;
-  const spaceBelow = window.innerHeight - rect.bottom - systemStatusTooltipViewportMargin - systemStatusTooltipGap;
-  const placement = spaceAbove >= systemStatusTooltipHeight || spaceAbove >= spaceBelow ? "above" : "below";
-  const preferredTop = placement === "above"
-    ? rect.top - systemStatusTooltipGap - systemStatusTooltipHeight
-    : rect.bottom + systemStatusTooltipGap;
-  const maxTop = Math.max(
-    systemStatusTooltipViewportMargin,
-    window.innerHeight - systemStatusTooltipHeight - systemStatusTooltipViewportMargin
-  );
-  const top = Math.min(Math.max(systemStatusTooltipViewportMargin, preferredTop), maxTop);
-  const arrowLeft = Math.min(Math.max(12, rect.left + rect.width / 2 - left), Math.max(12, width - 12));
-
-  return { arrowLeft, left, placement, top };
-}
-
-function SystemStatusBar({
-  variant = "timeline",
-  usageRange,
-  usageStats
-}: {
-  variant?: "compact" | "timeline";
-  usageRange: UsageStatsRange;
-  usageStats: UsageStatsSnapshot;
-}) {
-  const t = useAppText();
-  const [statusTooltip, setStatusTooltip] = useState<SystemStatusTooltipState>();
-  const segments = usageStats.series.map((point) => ({
-    dateLabel: formatStatusBucketDate(point.bucket, usageRange),
-    point,
-    tone: usageStatusTone(point)
-  }));
-  const successLabel = usageStats.totals.requestCount > 0
-    ? `${formatPercent(usageStats.totals.successRate)} ${t("Request success rate")}`
-    : t("No requests yet");
-  const overallTone = usageStatusTone(usageStats.totals);
-  const StatusIcon = overallTone === "ok" ? Check : CircleAlert;
-  const rangeLabel = formatSystemStatusRange(segments, usageRange);
-
-  useEffect(() => {
-    if (!statusTooltip) {
-      return;
-    }
-    const dismiss = () => setStatusTooltip(undefined);
-    window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    return () => {
-      window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [statusTooltip]);
-
-  const showStatusTooltip = (segment: SystemStatusPoint, target: HTMLElement) => {
-    setStatusTooltip({ segment, ...resolveSystemStatusTooltipPosition(target.getBoundingClientRect()) });
-  };
-
-  if (variant === "compact") {
-    return (
-      <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-        <CardContent className="flex min-h-0 min-w-0 flex-1 items-center justify-between gap-3 p-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="overview-status-icon flex h-5 w-5 shrink-0 items-center justify-center rounded-full" data-tone={overallTone}>
-              <StatusIcon className="h-3.5 w-3.5" />
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold">{t("API Service")}</div>
-              <div className="truncate text-[11px] text-muted-foreground">{rangeLabel}</div>
-            </div>
-          </div>
-          <Badge variant={overallTone === "ok" ? "success" : overallTone === "warn" ? "warning" : overallTone === "error" ? "danger" : "outline"}>
-            {successLabel}
-          </Badge>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading
-        icon={Server}
-        title={t("System status")}
-        tone={overallTone === "ok" ? "green" : overallTone === "warn" ? "orange" : overallTone === "error" ? "red" : "slate"}
-        trailing={<span className="overview-date-pill block max-w-[320px] truncate">{rangeLabel}</span>}
-      />
-      <CardContent className="min-h-0 flex-1 overflow-hidden p-3">
-        <div className="space-y-2.5">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="overview-status-icon flex h-4 w-4 shrink-0 items-center justify-center rounded-full" data-tone={overallTone}>
-                <StatusIcon className="h-3 w-3" />
-              </span>
-              <span className="min-w-0 truncate text-[13px] font-semibold">{t("API Service")}</span>
-            </div>
-            <Badge variant={overallTone === "ok" ? "success" : overallTone === "warn" ? "warning" : overallTone === "error" ? "danger" : "outline"}>
-              {successLabel}
-            </Badge>
-          </div>
-
-          <div className="flex min-w-0 gap-1" aria-label={t("System status")}>
-            {segments.map((segment, index) => (
-              <span
-                aria-label={systemStatusPointTooltip(segment, t)}
-                className="relative flex h-5 min-w-[3px] flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                key={`${segment.point.bucket}-${index}`}
-                onBlur={() => setStatusTooltip(undefined)}
-                onFocus={(event) => showStatusTooltip(segment, event.currentTarget)}
-                onMouseEnter={(event) => showStatusTooltip(segment, event.currentTarget)}
-                onMouseLeave={() => setStatusTooltip(undefined)}
-                tabIndex={0}
-              >
-                <span
-                  aria-label={systemStatusPointTooltip(segment, t)}
-                  className="overview-status-segment h-full w-full rounded-[4px]"
-                  data-tone={segment.tone}
-                />
-              </span>
-            ))}
-            {statusTooltip ? (
-              <TooltipPortal
-                className="w-[190px] max-w-[calc(100vw-24px)] px-3 py-2 text-left font-normal leading-4"
-                style={{ left: statusTooltip.left, top: statusTooltip.top }}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute h-2 w-2 -translate-x-1/2 rotate-45 bg-popover",
-                    statusTooltip.placement === "above"
-                      ? "-bottom-1 border-b border-r border-border/70"
-                      : "-top-1 border-l border-t border-border/70"
-                  )}
-                  style={{ left: statusTooltip.arrowLeft }}
-                />
-                <span className="block font-semibold">{statusTooltip.segment.dateLabel}</span>
-                <span className="mt-1 flex justify-between gap-3">
-                  <span className="text-muted-foreground">{t("Requests")}</span>
-                  <span className="font-medium">{formatCompactNumber(statusTooltip.segment.point.requestCount)}</span>
-                </span>
-                <span className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">{t("Success rate")}</span>
-                  <span className="font-medium">{statusTooltip.segment.point.requestCount > 0 ? formatPercent(statusTooltip.segment.point.successRate) : "—"}</span>
-                </span>
-                <span className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">{t("Failed requests")}</span>
-                  <span className="font-medium">{formatCompactNumber(statusTooltip.segment.point.errorCount)}</span>
-                </span>
-                <span className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">{t("Duration")}</span>
-                  <span className="font-medium">{formatDuration(statusTooltip.segment.point.avgDurationMs)}</span>
-                </span>
-              </TooltipPortal>
-            ) : null}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function ProviderAccountsOverview({
+export function ProviderAccountsOverview({
   accountCardOrder,
   accountProviders,
   accounts,
@@ -2397,7 +460,8 @@ function ProviderAccountsOverview({
   onRefresh,
   providers,
   refreshing = false,
-  variant = "cards"
+  trayWidgets = [],
+  variant = DEFAULT_TRAY_COMPONENT_VARIANTS.account
 }: {
   accountCardOrder?: string[];
   accountProviders?: string[];
@@ -2406,6 +470,7 @@ function ProviderAccountsOverview({
   onRefresh?: () => void | Promise<void>;
   providers: GatewayProviderConfig[];
   refreshing?: boolean;
+  trayWidgets?: TrayWidgetConfig[];
   variant?: OverviewAccountVariant;
 }) {
   const t = useAppText();
@@ -2416,317 +481,90 @@ function ProviderAccountsOverview({
     : sortedAccounts
       .filter((account) => account.meters.length > 0 || account.status === "error");
   const visibleAccounts = providerAccountOrderAccounts(filteredAccounts, accountCardOrder);
-  const isSingleAccount = visibleAccounts.length === 1;
+  const tiles = useAccountTiles(visibleAccounts, providers);
+  const accountWidgets = trayWidgets.filter(widget => widget.type === "account").map(widget => ({
+    widget,
+    providers: widget.accountProviders ?? (widget.accountProvider ? [widget.accountProvider] : [])
+  }));
+  const copy = trayText[useResolvedAppLanguage()];
   const showHeading = dimensions.height >= 2 && dimensions.width >= 2;
 
   return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      {showHeading ? (
-        <OverviewCardHeading
-          icon={WalletCards}
-          title={t("Account Balance")}
-          tone="green"
-          trailing={<Badge variant="outline">{visibleAccounts.length}</Badge>}
-        />
-      ) : null}
-      <CardContent className={cn("min-h-0 flex-1 overflow-hidden", providerAccountContentPaddingClass(dimensions))}>
-        {visibleAccounts.length === 0 ? (
+    <Card className="overview-card overview-accounts flex h-full min-h-0 min-w-0 flex-col">
+      {showHeading && (
+        <OverviewCardHeading icon={WalletCards} title={t("Account Balance")} tone="green"
+          trailing={<Badge variant="outline">{tiles.length}</Badge>} />
+      )}
+      <CardContent className="min-h-0 flex-1 overflow-y-auto p-3" style={{ maxHeight: dimensions.height * 160 }}>
+        {tiles.length === 0 ? (
           <OverviewEmptyState className="h-full py-4" compact label={t("No account balance connectors configured")} />
-        ) : isSingleAccount ? (
-          <ProviderAccountSinglePanel account={visibleAccounts[0]} dimensions={dimensions} providers={providers} refreshing={refreshing} variant={variant} onRefresh={onRefresh} />
-        ) : variant === "compact" ? (
-          <div className={cn("grid h-full min-h-0 grid-cols-1 overflow-y-auto pr-1", providerAccountGapClass(dimensions), providerAccountGridClass(dimensions, visibleAccounts.length))}>
-            {visibleAccounts.map((account) => {
-              const meter = primaryProviderAccountDisplayMeter(account);
-              return (
-                <div className="overview-nested-surface flex min-h-0 min-w-0 items-center justify-between gap-3 overflow-hidden border px-3 py-2" key={providerAccountSnapshotKey(account)}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <ProviderAccountLogo account={account} className="h-7 w-7 rounded-md" providers={providers} />
-                    <div className="min-w-0">
-                      <div className="truncate text-[12px] font-semibold">{providerAccountSnapshotLabel(account)}</div>
-                      {providerAccountShowSource(dimensions) && meter ? <div className="truncate text-[11px] text-muted-foreground">{t(meter.label)}</div> : null}
-                      {providerAccountShowRefreshTime(dimensions) ? <div className="truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-                    {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} /> : null}
-                    {meter ? <div className="text-[12px] font-semibold">{formatProviderAccountMeterValue(meter)}</div> : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : variant === "bars" ? (
-          <div className={cn("h-full min-h-0 overflow-y-auto pr-1", providerAccountStackClass(dimensions))}>
-            {visibleAccounts.map((account) => {
-              const meter = primaryProviderAccountDisplayMeter(account);
-              const progress = meter && isProviderAccountQuotaMeter(meter) ? providerAccountMeterProgress(meter) : undefined;
-              return (
-                <div className="min-w-0 overflow-hidden" key={providerAccountSnapshotKey(account)}>
-                  <div className="flex min-w-0 items-end justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <ProviderAccountLogo account={account} className="h-6 w-6 rounded-md" providers={providers} />
-                      <div className="min-w-0">
-                        <div className="truncate text-[12px] font-semibold">{providerAccountSnapshotLabel(account)}</div>
-                        {providerAccountShowSource(dimensions) && meter ? <div className="truncate text-[11px] text-muted-foreground">{t(meter.label)}</div> : null}
-                        {providerAccountShowRefreshTime(dimensions) ? <div className="truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 text-[12px] font-semibold">
-                      {meter ? <span>{formatProviderAccountMeterValue(meter)}</span> : null}
-                      {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} /> : null}
-                    </div>
-                  </div>
-                  {progress !== undefined ? (
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                      <div className={cn("h-full rounded-full", providerAccountProgressClass(account.status))} style={{ width: `${progress}%` }} />
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
         ) : (
-          <div
-            className={cn(
-              "grid h-full min-h-0 auto-rows-max content-start grid-cols-1 overflow-y-auto pb-2 pr-1",
-              providerAccountGapClass(dimensions),
-              providerAccountGridClass(dimensions, visibleAccounts.length)
-            )}
-            data-provider-account-grid="true"
-          >
-            {visibleAccounts.map((account) => (
-              <ProviderAccountSummaryCard
-                account={account}
-                dimensions={dimensions}
-                key={providerAccountSnapshotKey(account)}
-                providers={providers}
-                refreshing={refreshing}
-                variant={variant}
-                onRefresh={onRefresh}
-              />
-            ))}
-          </div>
+          <TrayI18nContext.Provider value={value => copy[value] ?? t(value)}>
+            <div className="grid gap-2.5" data-provider-account-grid="true"
+              style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 268px), 1fr))" }}>
+              {tiles.map(tile => (
+                <OverviewAccountTile key={providerAccountSnapshotKey(tile.snapshot)} tile={tile}
+                  variant={accountVariantForSnapshot(tile.snapshot, accountWidgets, variant)}
+                  refreshing={refreshing} onRefresh={onRefresh} />
+              ))}
+            </div>
+          </TrayI18nContext.Provider>
         )}
       </CardContent>
     </Card>
   );
 }
 
-function ProviderAccountSinglePanel({
-  account,
-  dimensions,
-  onRefresh,
-  providers,
-  refreshing = false,
-  variant
-}: {
-  account: ProviderAccountSnapshot;
-  dimensions: OverviewWidgetDimensions;
-  onRefresh?: () => void | Promise<void>;
-  providers: GatewayProviderConfig[];
-  refreshing?: boolean;
+function OverviewAccountTile({ tile, variant, refreshing, onRefresh }: {
+  tile: ReturnType<typeof useAccountTiles>[number];
   variant: OverviewAccountVariant;
+  refreshing: boolean;
+  onRefresh?: () => void | Promise<void>;
 }) {
   const t = useAppText();
-  const quotaMeters = providerAccountQuotaMeters(account);
-  const balanceMeter = primaryProviderAccountBalanceMeter(account);
-  const meterLimit = providerAccountMeterLimitAvoidingOrphanExtra(
-    account,
-    providerAccountMeterLimit(dimensions, true, variant)
-  );
-  const meters = providerAccountMetersForDisplayOrdered(account, meterLimit);
-  const showQuotaVisual = providerAccountUsesQuotaVisual(variant) && quotaMeters.length > 0;
-
-  return (
-    <div className={cn("flex h-full min-h-0 min-w-0 flex-col overflow-hidden", providerAccountStackClass(dimensions))}>
-      <div className="flex min-w-0 shrink-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
-          <ProviderAccountLogo account={account} className={cn("rounded-md", dimensions.height <= 1 ? "h-7 w-7" : "h-9 w-9")} providers={providers} />
-          <div className="min-w-0">
-            <div className={cn("truncate font-semibold", dimensions.height <= 1 ? "text-[12px]" : "text-[13px]")}>{providerAccountSnapshotLabel(account)}</div>
-            {providerAccountShowRefreshTime(dimensions) ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
-          </div>
-        </div>
-        {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} /> : null}
-      </div>
-      {showQuotaVisual ? (
-        <ProviderAccountQuotaVisual account={account} dimensions={dimensions} meters={quotaMeters} variant={variant} />
-      ) : quotaMeters.length === 0 && balanceMeter ? (
-        <ProviderAccountBalanceMetric dimensions={dimensions} meter={balanceMeter} />
-      ) : meters.length > 0 ? (
-        <div className={cn("min-h-0 overflow-hidden", providerAccountStackClass(dimensions))}>
-          {meters.map((meter) => (
-            <ProviderAccountMeterLine account={account} dimensions={dimensions} key={meter.id} meter={meter} single onRefresh={onRefresh} />
-          ))}
-        </div>
-      ) : (
-        <div className="truncate text-[12px] text-muted-foreground">{account.message || account.errors?.[0]?.message || t("Unavailable")}</div>
-      )}
+  const trayTranslate = useTrayText();
+  const account = tile.snapshot;
+  const detailsId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detail, setDetail] = useState<CodexResetCreditDetail>();
+  const displayed = accountMetersForDisplay(account, variant === "stacked" ? 3 : 2);
+  const reset = displayed.find(isAccountManualResetMeter);
+  const extras = account.meters.filter(meter => !displayed.some(item => item.id === meter.id)
+    && (meter.kind !== "balance" || displayed.every(item => item.kind === "balance")));
+  const actions = (
+    <div className="ml-auto flex shrink-0 items-center">
+      {reset?.details?.length ? (
+        <button type="button" aria-controls={detailsId} aria-expanded={detailsOpen}
+          aria-label={`${t(detailsOpen ? "Collapse" : "Expand")} ${formatAccountMeterTitle(reset, trayTranslate)}`}
+          className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-muted/70"
+          onClick={() => setDetailsOpen(open => !open)}>
+          <AnimatedIconSwap iconKey={detailsOpen}>
+            {detailsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </AnimatedIconSwap>
+        </button>
+      ) : null}
+      <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} />
     </div>
   );
-}
 
-function ProviderAccountSummaryCard({
-  account,
-  dimensions,
-  onRefresh,
-  providers,
-  refreshing = false,
-  variant
-}: {
-  account: ProviderAccountSnapshot;
-  dimensions: OverviewWidgetDimensions;
-  onRefresh?: () => void | Promise<void>;
-  providers: GatewayProviderConfig[];
-  refreshing?: boolean;
-  variant: OverviewAccountVariant;
-}) {
-  const t = useAppText();
-  const quotaMeters = providerAccountQuotaMeters(account);
-  const balanceMeter = primaryProviderAccountBalanceMeter(account);
-  const showQuotaVisual = providerAccountUsesQuotaVisual(variant) && quotaMeters.length > 0;
-  const primaryMeter = primaryProviderAccountDisplayMeter(account);
-  const meterLimit = providerAccountMeterLimitAvoidingOrphanExtra(
-    account,
-    providerAccountMeterLimit(dimensions, false, variant)
-  );
-  const meters = providerAccountMetersForDisplayOrdered(account, meterLimit);
-  const secondaryMeters = primaryMeter
-    ? meters.filter((meter) => meter !== primaryMeter)
-    : [];
-  const primaryProgress = primaryMeter && isProviderAccountQuotaMeter(primaryMeter) ? providerAccountMeterProgress(primaryMeter) : undefined;
-
-  if (variant === "cards") {
-    return (
-      <div
-        className={cn("overview-account-bento-tile overview-nested-surface relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden border", providerAccountCardPaddingClass(dimensions))}
-        data-account-status={account.status}
-      >
-        <div className="flex min-w-0 shrink-0 items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2">
-            <ProviderAccountLogo account={account} className="h-8 w-8 rounded-md" providers={providers} />
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold">{providerAccountSnapshotLabel(account)}</div>
-              {providerAccountShowRefreshTime(dimensions) ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
-            </div>
-          </div>
-          {providerAccountShowRefresh(dimensions) ? (
-            <div className="flex shrink-0 items-center gap-1">
-              <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} />
-            </div>
-          ) : null}
+  return (
+    <AccountSnapshotBlock {...tile} showLabel variant={variant} meters={displayed} actions={actions}>
+      {extras.length > 0 && (
+        <div className="mt-2">
+          <AccountMeters meters={extras} variant={variant === "stacked" ? "bar" : variant} />
         </div>
-
-        {primaryMeter ? (
-          <>
-            <div className="mt-3 min-w-0">
-              <div className="flex min-w-0 items-end justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-[11px] font-medium text-muted-foreground">{formatProviderAccountMeterTitle(primaryMeter, t)}</div>
-                  <div className={cn("truncate font-semibold tracking-tight", dimensions.height >= 3 ? "text-[22px]" : "text-[20px]")}>{formatProviderAccountMeterValue(primaryMeter, t)}</div>
-                </div>
-                {primaryProgress !== undefined && primaryMeter.unit.trim() !== "%" ? (
-                  <div className="overview-account-bento-badge shrink-0">{primaryProgress}%</div>
-                ) : null}
-              </div>
-              {primaryProgress !== undefined && providerAccountShowProgress(dimensions) ? (
-                <div className="overview-account-bento-track mt-2 h-2 overflow-hidden rounded-full">
-                  <div className="overview-account-bento-fill h-full rounded-full" style={{ width: `${primaryProgress}%` }} />
-                </div>
-              ) : null}
-            </div>
-
-            {secondaryMeters.length > 0 ? (
-              <div className="mt-3 min-h-0 space-y-1.5 border-t border-border/45 pt-2">
-                {secondaryMeters.map((meter) => (
-                  <ProviderAccountMeterLine account={account} compact dimensions={dimensions} key={meter.id} meter={meter} onRefresh={onRefresh} />
-                ))}
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <div className="mt-3 flex min-h-0 flex-1 items-center overflow-hidden text-[12px] text-muted-foreground">
-            <span className="min-w-0 truncate">{account.message || account.errors?.[0]?.message || t("Unavailable")}</span>
-          </div>
+      )}
+      <AnimatePresence initial={false}>
+        {reset && detailsOpen && (
+          <AnimatedDisclosure>
+            <ProviderAccountMeterDetails detailsId={detailsId} meter={reset} onReset={setDetail} />
+          </AnimatedDisclosure>
         )}
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn("overview-nested-surface flex h-full min-w-0 flex-col overflow-hidden border", providerAccountCardPaddingClass(dimensions))}>
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
-          <ProviderAccountLogo account={account} className="h-8 w-8 rounded-md" providers={providers} />
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold">{providerAccountSnapshotLabel(account)}</div>
-            {providerAccountShowRefreshTime(dimensions) ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{formatProviderAccountRefreshTime(account, t)}</div> : null}
-          </div>
-        </div>
-        {providerAccountShowRefresh(dimensions) ? <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} /> : null}
-      </div>
-      {showQuotaVisual ? (
-        <div className="mt-2 min-h-0 overflow-hidden">
-          <ProviderAccountQuotaVisual account={account} dimensions={dimensions} meters={quotaMeters} variant={variant} />
-        </div>
-      ) : quotaMeters.length === 0 && balanceMeter ? (
-        <div className="mt-2 min-h-0 overflow-hidden">
-          <ProviderAccountBalanceMetric dimensions={dimensions} meter={balanceMeter} compact />
-        </div>
-      ) : meters.length > 0 ? (
-        <div className={cn("mt-2 min-h-0", providerAccountStackClass(dimensions))}>
-          {meters.map((meter) => (
-            <ProviderAccountMeterLine account={account} dimensions={dimensions} key={meter.id} meter={meter} onRefresh={onRefresh} />
-          ))}
-        </div>
-      ) : (
-        <div className="mt-2 truncate text-[12px] text-muted-foreground">{account.message || account.errors?.[0]?.message || t("Unavailable")}</div>
-      )}
-    </div>
+      </AnimatePresence>
+      {reset && <CodexResetCreditDialog account={account} details={reset.details ?? []} detail={detail}
+        open={Boolean(detail)} onClose={() => setDetail(undefined)} onResetComplete={onRefresh} />}
+    </AccountSnapshotBlock>
   );
-}
-
-function ProviderAccountLogo({
-  account,
-  className,
-  providers
-}: {
-  account: ProviderAccountSnapshot;
-  className?: string;
-  providers: GatewayProviderConfig[];
-}) {
-  const iconUrl = providerAccountIconUrl(account, providers);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [iconUrl]);
-  const fallbackLabel = account.provider.trim().slice(0, 1).toUpperCase();
-
-  if (iconUrl && !failed) {
-    return (
-      <span className={cn("flex shrink-0 items-center justify-center overflow-hidden border border-border bg-background p-0.5", className)}>
-        <img alt="" className="h-full w-full object-contain" draggable={false} src={iconUrl} onError={() => setFailed(true)} />
-      </span>
-    );
-  }
-
-  return (
-    <span className={cn("flex shrink-0 items-center justify-center border border-border bg-muted text-[10px] font-semibold text-muted-foreground", className)}>
-      {fallbackLabel || <WalletCards className="h-3.5 w-3.5" />}
-    </span>
-  );
-}
-
-function providerAccountIconUrl(account: ProviderAccountSnapshot, providers: GatewayProviderConfig[]): string {
-  const providerName = account.provider.trim().toLowerCase();
-  if (!providerName) {
-    return "";
-  }
-  const provider = providers.find((item) => (
-    item.name.trim().toLowerCase() === providerName
-      || item.id?.trim().toLowerCase() === providerName
-      || item.provider?.trim().toLowerCase() === providerName
-  ));
-  return provider ? providerDisplayIcon(provider) : "";
 }
 
 function ProviderAccountRefreshButton({
@@ -2749,7 +587,7 @@ function ProviderAccountRefreshButton({
       aria-label={label}
       className={cn("m-0 inline-flex h-6 w-6 shrink-0 appearance-none items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-45", className)}
       disabled={refreshing || !onRefresh}
-      title={`${label} (${account.status})`}
+      title={`${label} (${account.status}) · ${formatProviderAccountRefreshTime(account, t)}`}
       type="button"
       onClick={(event) => {
         event.stopPropagation();
@@ -2779,93 +617,11 @@ function formatProviderAccountUpdatedAt(value: string): string {
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 }
 
-function ProviderAccountMeterLine({
-  account,
-  compact = false,
-  dimensions,
-  meter,
-  onRefresh,
-  single = false
-}: {
-  account: ProviderAccountSnapshot;
-  compact?: boolean;
-  dimensions: OverviewWidgetDimensions;
-  meter: ReturnType<typeof providerAccountMetersForDisplay>[number];
-  onRefresh?: () => void | Promise<void>;
-  single?: boolean;
-}) {
-  const t = useAppText();
-  const progress = isProviderAccountQuotaMeter(meter) ? providerAccountMeterProgress(meter) : undefined;
-  const canExpandDetails = dimensions.height >= 2 && isProviderAccountManualResetMeter(meter) && (meter.details?.length ?? 0) > 0;
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [resetDialogDetail, setResetDialogDetail] = useState<NonNullable<ProviderAccountMeter["details"]>[number]>();
-  const title = formatProviderAccountMeterTitle(meter, t);
-  const detailsId = `provider-account-meter-${providerAccountSnapshotKey(account)}-${meter.id}-details`.replace(/[^a-zA-Z0-9_-]/g, "-");
-  const titleClassName = cn("min-w-0 truncate font-medium text-muted-foreground", compact ? "text-[10px]" : single && dimensions.height >= 2 ? "text-[13px]" : "text-[12px]");
-  const valueClassName = cn("shrink-0 font-semibold tracking-tight", compact ? "text-[12px]" : single && dimensions.height >= 2 ? "text-[18px]" : "text-[15px]");
-  const meterSummary = (
-    <>
-      <div className="flex min-w-0 items-center gap-1.5">
-        {canExpandDetails ? (
-          <AnimatedIconSwap className="text-muted-foreground transition-colors group-hover:text-foreground" iconKey={detailsOpen}>
-            {detailsOpen ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" /> : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />}
-          </AnimatedIconSwap>
-        ) : null}
-        <div className={titleClassName}>{title}</div>
-      </div>
-      <div className={valueClassName}>{formatProviderAccountMeterValue(meter, t)}</div>
-    </>
-  );
-
-  return (
-    <div className="min-w-0 overflow-hidden">
-      {canExpandDetails ? (
-        <button
-          aria-controls={detailsId}
-          aria-expanded={detailsOpen}
-          aria-label={`${t(detailsOpen ? "Collapse" : "Expand")} ${title}`}
-          className={cn("group -mx-1 flex w-[calc(100%+8px)] min-w-0 items-end justify-between gap-3 rounded-md px-1 text-left transition-colors hover:bg-muted/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25", compact ? "py-0" : "py-0.5")}
-          onClick={() => setDetailsOpen((current) => !current)}
-          type="button"
-        >
-          {meterSummary}
-        </button>
-      ) : (
-        <div className="flex min-w-0 items-end justify-between gap-3">
-          {meterSummary}
-        </div>
-      )}
-      {progress !== undefined && providerAccountShowProgress(dimensions) ? (
-        <div className={cn("mt-1.5 overflow-hidden rounded-full", single ? "bg-muted" : "bg-background", compact || dimensions.height <= 1 ? "h-1.5" : "h-2")}>
-          <div className={cn("h-full rounded-full", providerAccountProgressClass(account.status))} style={{ width: `${progress}%` }} />
-        </div>
-      ) : null}
-      <AnimatePresence initial={false}>
-        {canExpandDetails && detailsOpen ? (
-          <AnimatedDisclosure>
-            <ProviderAccountMeterDetails account={account} detailsId={detailsId} meter={meter} onReset={setResetDialogDetail} />
-          </AnimatedDisclosure>
-        ) : null}
-      </AnimatePresence>
-      <CodexResetCreditDialog
-        account={account}
-        details={meter.details ?? []}
-        detail={resetDialogDetail}
-        open={Boolean(resetDialogDetail)}
-        onClose={() => setResetDialogDetail(undefined)}
-        onResetComplete={onRefresh}
-      />
-    </div>
-  );
-}
-
 function ProviderAccountMeterDetails({
-  account,
   detailsId,
   meter,
   onReset
 }: {
-  account: ProviderAccountSnapshot;
   detailsId: string;
   meter: ProviderAccountMeter;
   onReset: (detail: NonNullable<ProviderAccountMeter["details"]>[number]) => void;
@@ -2876,7 +632,6 @@ function ProviderAccountMeterDetails({
   return (
     <div className="mt-2 max-h-48 space-y-2 overflow-y-auto pr-1" id={detailsId}>
       {details.map((detail, index) => {
-        const detailProgress = providerAccountMeterDetailValidityProgress(detail);
         const label = providerAccountMeterDetailLabel(detail, index, t);
         const status = providerAccountMeterDetailStatusLabel(detail.status, t);
         return (
@@ -2908,11 +663,6 @@ function ProviderAccountMeterDetails({
               <div className="truncate">{t("Effective")}: {formatProviderAccountDetailDate(detail.effectiveAt)}</div>
               <div className="truncate text-right">{t("Expires")}: {formatProviderAccountDetailDate(detail.expiresAt)}</div>
             </div>
-            {detailProgress !== undefined ? (
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className={cn("h-full rounded-full", providerAccountProgressClass(account.status))} style={{ width: `${detailProgress}%` }} />
-              </div>
-            ) : null}
           </div>
         );
       })}
@@ -2995,48 +745,18 @@ function CodexResetCreditDialog({
   open: boolean;
 }) {
   const t = useAppText();
-  const cards = useMemo(() => details.filter((item) => Boolean(item.id)), [details]);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [direction, setDirection] = useState(0);
+  const [selected, setSelected] = useState(detail?.id);
   const [status, setStatus] = useState<CodexResetCardStatus>("idle");
   const [error, setError] = useState("");
-  const activeDetail = cards[activeIndex] ?? detail;
-  const detailLabel = activeDetail ? providerAccountMeterDetailLabel(activeDetail, activeIndex, t) : "";
-  const detailStatus = providerAccountMeterDetailStatusLabel(activeDetail?.status, t);
-  const canNavigate = cards.length > 1 && status === "idle";
+  const credits = details.filter(item => item.id);
+  const activeDetail = credits.find(item => item.id === selected) ?? credits[0];
 
   useEffect(() => {
-    if (open) {
-      const initialIndex = cards.findIndex((item) => item.id === detail?.id);
-      setActiveIndex(initialIndex >= 0 ? initialIndex : 0);
-      setDirection(0);
-    }
+    if (!open) return;
+    setSelected(detail?.id);
     setStatus("idle");
     setError("");
-  }, [open, detail?.id]);
-
-  useEffect(() => {
-    if (activeIndex >= cards.length && cards.length > 0) {
-      setActiveIndex(cards.length - 1);
-    }
-  }, [activeIndex, cards.length]);
-
-  function showCard(nextIndex: number, nextDirection: number) {
-    if (!canNavigate) {
-      return;
-    }
-    setDirection(nextDirection);
-    setActiveIndex((nextIndex + cards.length) % cards.length);
-    setError("");
-  }
-
-  function showPreviousCard() {
-    showCard(activeIndex - 1, -1);
-  }
-
-  function showNextCard() {
-    showCard(activeIndex + 1, 1);
-  }
+  }, [open]);
 
   async function resetCredit() {
     if (status !== "idle" || !activeDetail?.id || activeDetail.redeemable === false) {
@@ -3049,410 +769,54 @@ function CodexResetCreditDialog({
 
     setError("");
     setStatus("resetting");
-    const cardTransition = delay(650);
     try {
       await window.ccr.resetCodexRateLimitCredit({
         credentialId: account.credentialId,
         creditId: activeDetail.id,
         provider: account.provider
       });
-      await cardTransition;
       setStatus("complete");
-      await onResetComplete?.();
-      window.setTimeout(() => {
-        onClose();
-        setStatus("idle");
-      }, 1200);
     } catch (resetError) {
-      await cardTransition.catch(() => undefined);
       setError(formatDialogError(resetError));
       setStatus("idle");
+      return;
+    }
+    try {
+      await onResetComplete?.();
+    } catch (refreshError) {
+      setError(formatDialogError(refreshError));
     }
   }
 
+  const busy = status === "resetting";
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && status !== "resetting") onClose(); }}>
-      <DialogContent className="max-w-[620px] overflow-hidden p-0">
-        <DialogBody
-          className="relative overflow-hidden p-0"
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              showPreviousCard();
-            }
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              showNextCard();
-            }
-          }}
-        >
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(circle_at_20%_0%,rgba(16,185,129,0.12),transparent_42%),radial-gradient(circle_at_90%_15%,rgba(99,102,241,0.12),transparent_38%)]" />
-          <Button
-            aria-label={t("Close")}
-            className="absolute right-4 top-4 z-20 text-muted-foreground hover:bg-muted hover:text-foreground"
-            disabled={status === "resetting"}
-            onClick={onClose}
-            size="iconSm"
-            title={t("Close")}
-            type="button"
-            variant="ghost"
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
-          <div className="relative z-10 px-6 pb-3 pt-6 sm:px-8">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <CreditCard className="h-3.5 w-3.5" />
-              {t("Manual reset credit")}
-            </div>
-            <h2 className="mt-1.5 text-[21px] font-semibold tracking-tight">{t("Choose a reset card")}</h2>
-            <p className="mt-1 text-[12px] text-muted-foreground">{t("Use the arrows to switch between available reset credits.")}</p>
-          </div>
-          <div className="relative z-10 px-3 pb-2 sm:px-5">
-            <div className="grid grid-cols-[36px_minmax(0,440px)_36px] items-center justify-center gap-1 sm:grid-cols-[40px_minmax(0,440px)_40px] sm:gap-3">
-              <Button
-                aria-label={t("Previous reset card")}
-                className="rounded-full border border-border/80 bg-background/90 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
-                disabled={!canNavigate}
-                onClick={showPreviousCard}
-                size="iconSm"
-                title={t("Previous reset card")}
-                type="button"
-                variant="ghost"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-
-              <div className="relative min-w-0 pb-3 pt-2 [perspective:1200px]">
-                {cards.length > 1 ? (
-                  <>
-                    <div className="absolute inset-x-5 bottom-0 top-5 rounded-[22px] border border-slate-700/40 bg-slate-900/45 opacity-35" />
-                    <div className="absolute inset-x-2.5 bottom-1.5 top-3.5 rounded-[22px] border border-slate-700/50 bg-slate-900/70 opacity-55" />
-                  </>
-                ) : null}
-                <AnimatePresence custom={direction} initial={false} mode="wait">
-                  <motion.div
-                    animate={{ opacity: 1, rotateY: 0, scale: 1, x: 0 }}
-                    className="relative aspect-[1.586/1] w-full cursor-grab select-none overflow-hidden rounded-[22px] border border-white/10 bg-[radial-gradient(circle_at_82%_18%,rgba(129,140,248,0.42),transparent_29%),radial-gradient(circle_at_14%_92%,rgba(16,185,129,0.34),transparent_34%),linear-gradient(135deg,#171a20_0%,#07090d_55%,#111827_100%)] text-white shadow-[0_22px_45px_rgba(15,23,42,0.34)] active:cursor-grabbing"
-                    drag={canNavigate ? "x" : false}
-                    dragConstraints={{ left: 0, right: 0 }}
-                    dragElastic={0.16}
-                    exit={{ opacity: 0, rotateY: direction > 0 ? -7 : 7, scale: 0.97, x: direction > 0 ? -48 : 48 }}
-                    initial={{ opacity: 0, rotateY: direction > 0 ? 7 : -7, scale: 0.97, x: direction > 0 ? 48 : -48 }}
-                    key={activeDetail?.id ?? "empty-reset-card"}
-                    onDragEnd={(_, info) => {
-                      if (info.offset.x < -48) showNextCard();
-                      if (info.offset.x > 48) showPreviousCard();
-                    }}
-                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full border border-white/[0.07]" />
-                    <div className="pointer-events-none absolute -right-8 -top-14 h-48 w-48 rounded-full border border-white/[0.06]" />
-                    <div className="pointer-events-none absolute inset-0 opacity-[0.045] [background-image:repeating-linear-gradient(115deg,transparent_0,transparent_8px,#fff_9px,transparent_10px)]" />
-                    <div className="relative flex h-full flex-col justify-between p-[clamp(12px,5.5%,26px)]">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 shadow-inner">
-                            <img alt="Codex" className="h-5 w-5 rounded-full" draggable={false} src={codexLogoUrl} />
-                          </div>
-                          <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white">CODEX</div>
-                            <div className="text-[8px] uppercase tracking-[0.16em] text-white/45">RESET CREDIT</div>
-                          </div>
-                        </div>
-                        {detailStatus ? <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-200">{detailStatus}</span> : null}
-                      </div>
-
-                      <div>
-                        <div className="mb-3 flex items-center gap-3">
-                          <div className="relative h-7 w-10 overflow-hidden rounded-md border border-amber-100/40 bg-gradient-to-br from-amber-100 via-yellow-400 to-amber-600 shadow-inner">
-                            <div className="absolute inset-y-0 left-1/2 w-px bg-amber-900/30" />
-                            <div className="absolute inset-x-0 top-1/2 h-px bg-amber-900/30" />
-                            <div className="absolute inset-y-1 left-1/2 w-4 -translate-x-1/2 rounded border border-amber-900/25" />
-                          </div>
-                          <Wifi className="h-6 w-6 rotate-90 text-white/50" />
-                        </div>
-                        <div aria-label={`${t("Card number")}: ${activeDetail?.id ?? "-"}`} className="flex min-h-10 flex-wrap content-center gap-x-3 gap-y-0.5 font-mono text-[clamp(14px,3.8vw,20px)] font-medium tracking-[0.1em] text-white" title={activeDetail?.id}>
-                          {formatCodexResetCardNumber(activeDetail?.id).map((group, index) => <span key={`${group}-${index}`}>{group}</span>)}
-                        </div>
-                      </div>
-
-                      <div className="flex items-end justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="text-[7px] font-medium uppercase tracking-[0.18em] text-white/40">{t("Reset type")}</div>
-                          <div className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.13em] text-white/85" title={detailLabel || undefined}>{detailLabel || "-"}</div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className="text-[7px] font-medium uppercase tracking-[0.18em] text-white/40">{t("Valid thru")}</div>
-                          <div className="mt-0.5 font-mono text-[13px] font-semibold tracking-[0.12em]">{formatCodexResetCardExpiry(activeDetail?.expiresAt)}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-
-              <Button
-                aria-label={t("Next reset card")}
-                className="rounded-full border border-border/80 bg-background/90 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
-                disabled={!canNavigate}
-                onClick={showNextCard}
-                size="iconSm"
-                title={t("Next reset card")}
-                type="button"
-                variant="ghost"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <div aria-label={`${t("Reset card")} ${activeIndex + 1} / ${Math.max(cards.length, 1)}`} className="mt-1 flex h-5 items-center justify-center gap-1.5">
-              {cards.map((card, index) => (
-                <button
-                  aria-label={`${t("Reset card")} ${index + 1}`}
-                  className={cn("h-1.5 rounded-full transition-all", index === activeIndex ? "w-5 bg-foreground" : "w-1.5 bg-muted-foreground/25 hover:bg-muted-foreground/50")}
-                  disabled={status !== "idle"}
-                  key={card.id}
-                  onClick={() => showCard(index, index > activeIndex ? 1 : -1)}
-                  type="button"
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="relative z-10 border-t border-border/70 bg-muted/20 px-6 py-5 sm:px-8">
-            <div className="mb-4 flex min-w-0 items-center justify-between gap-4 text-[11px]">
-              <div className="min-w-0">
-                <div className="text-muted-foreground">{t("Expires")}</div>
-                <div className="mt-0.5 truncate font-medium text-foreground">{formatProviderAccountDetailDate(activeDetail?.expiresAt)}</div>
-              </div>
-              <div className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium text-muted-foreground">{activeIndex + 1} / {Math.max(cards.length, 1)}</div>
-            </div>
-            <Button
-              className={cn(
-                "group relative h-14 w-full overflow-hidden rounded-full border border-red-400/50 bg-gradient-to-b from-orange-500 to-red-600 px-5 text-white shadow-[0_10px_28px_rgba(239,68,68,0.28)] transition-shadow hover:from-orange-400 hover:to-red-600 hover:shadow-[0_14px_36px_rgba(239,68,68,0.4)] disabled:opacity-100",
-                status === "complete" && "border-emerald-400/40 bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-500 hover:to-emerald-700"
-              )}
-              disabled={status !== "idle" || !activeDetail?.id || activeDetail.redeemable === false}
-              onClick={() => void resetCredit()}
-              type="button"
-            >
-              <motion.span
-                animate={status === "resetting" ? { x: [-1, 1, -2, 2, 0], y: [0, -1, 1, -1, 0] } : {}}
-                className="relative z-10 flex items-center justify-center gap-2.5 text-[14px] font-bold uppercase tracking-[0.1em]"
-                transition={status === "resetting" ? { duration: 0.22, repeat: Infinity } : {}}
-              >
-                {status === "idle" ? <><Rocket className="h-5 w-5" /><span>{t("Launch reset")}</span></> : null}
-                {status === "resetting" ? (
-                  <>
-                    <span className="relative">
-                      <Rocket className="h-5 w-5 fill-white" />
-                      <motion.span
-                        animate={{ height: [8, 15, 10], opacity: [0.55, 1, 0.65] }}
-                        className="absolute left-1/2 top-full mt-0.5 w-1.5 -translate-x-1/2 rounded-full bg-gradient-to-b from-yellow-200 via-orange-300 to-transparent blur-[1px]"
-                        transition={{ duration: 0.12, repeat: Infinity }}
-                      />
-                    </span>
-                    <span>{t("Resetting")}</span>
-                  </>
-                ) : null}
-                {status === "complete" ? <><CheckCircle2 className="h-5 w-5" /><span>{t("Reset complete")}</span></> : null}
-              </motion.span>
-              <AnimatePresence>
-                {status === "resetting" ? (
-                  <motion.span
-                    animate={{ opacity: [0.3, 0.7, 0.3], scaleX: [0.8, 1.25, 0.9] }}
-                    className="pointer-events-none absolute inset-x-10 bottom-0 h-4 rounded-full bg-yellow-200/40 blur-xl"
-                    exit={{ opacity: 0 }}
-                    initial={{ opacity: 0 }}
-                    transition={{ duration: 0.18, repeat: Infinity }}
-                  />
-                ) : null}
-              </AnimatePresence>
-            </Button>
-            {error ? <div className="mt-3 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[11px] text-destructive">{error}</div> : null}
-          </div>
+    <Dialog open={open} onOpenChange={next => { if (!next && !busy) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{t("Manual reset credit")}</DialogTitle></DialogHeader>
+        <DialogBody className="space-y-3 p-4">
+          <p className="text-sm">{providerAccountSnapshotLabel(account)}</p>
+          {status === "complete" ? <p role="status">{t("Reset complete")}</p> : <>
+            <Select disabled={busy} aria-label={t("Choose a reset card")} value={activeDetail?.id ?? ""}
+              options={credits.map((item, index) => ({ value: item.id!, label: providerAccountMeterDetailLabel(item, index, t) }))}
+              onValueChange={id => { setSelected(id); setError(""); }} />
+            <p className="text-xs text-muted-foreground">
+              {providerAccountMeterDetailStatusLabel(activeDetail?.status, t)} · {t("Expires")} {formatProviderAccountDetailDate(activeDetail?.expiresAt)}
+            </p>
+          </>}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </DialogBody>
+        <DialogFooter>
+          <Button disabled={busy} variant="outline" onClick={onClose}>{t("Close")}</Button>
+          {status !== "complete" && <Button disabled={busy || !activeDetail?.id || activeDetail.redeemable === false}
+            onClick={() => void resetCredit()}>{t(busy ? "Resetting" : "Launch reset")}</Button>}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-export function formatCodexResetCardNumber(value: string | undefined): string[] {
-  const normalized = value?.trim().replace(/\s+/g, "") || "----";
-  return normalized.match(/.{1,4}/g) ?? [normalized];
-}
-
-export function formatCodexResetCardExpiry(value: string | undefined): string {
-  if (!value) {
-    return "--/--";
-  }
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return "--/--";
-  }
-  return `${String(date.getUTCMonth() + 1).padStart(2, "0")}/${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-}
-
 function formatDialogError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function ProviderAccountBalanceMetric({
-  compact = false,
-  dimensions,
-  meter
-}: {
-  compact?: boolean;
-  dimensions: OverviewWidgetDimensions;
-  meter: ProviderAccountMeter;
-}) {
-  const t = useAppText();
-  const large = !compact && dimensions.height >= 2;
-
-  return (
-    <div className="flex min-h-0 min-w-0 flex-col justify-center overflow-hidden">
-      <div className={cn("truncate font-medium text-muted-foreground", large ? "text-[12px]" : "text-[11px]")}>{formatProviderAccountMeterTitle(meter, t)}</div>
-      <div className={cn("truncate font-semibold tracking-tight", large ? "text-[24px]" : "text-[18px]")}>{formatProviderAccountMeterValue(meter)}</div>
-    </div>
-  );
-}
-
-function ProviderAccountQuotaVisual({
-  account,
-  dimensions,
-  meters,
-  variant
-}: {
-  account: ProviderAccountSnapshot;
-  dimensions: OverviewWidgetDimensions;
-  meters: ProviderAccountMeter[];
-  variant: OverviewAccountVariant;
-}) {
-  const t = useAppText();
-  const displayMeters = providerAccountQuotaMetersForVisual(meters, variant);
-  const showLabels = dimensions.width >= 2 && dimensions.height >= 2;
-  const primary = displayMeters[0];
-
-  if (!primary) {
-    return null;
-  }
-
-  return (
-    <div className={cn("flex min-h-0 min-w-0 items-center overflow-hidden", showLabels ? "justify-center gap-4" : "justify-center")}>
-      <ProviderAccountQuotaGauge account={account} dimensions={dimensions} meters={displayMeters} variant={variant} />
-      {showLabels ? (
-        <div className="min-w-0 space-y-2">
-          {displayMeters.slice(0, variant === "nested-rings" ? 2 : 1).map((meter) => {
-            return (
-              <div className="min-w-0" key={meter.id}>
-                <div className="truncate text-[12px] font-medium text-muted-foreground">{formatProviderAccountMeterTitle(meter, t)}</div>
-                <div className="truncate text-[17px] font-semibold tracking-tight">{formatProviderAccountMeterValue(meter)}</div>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ProviderAccountQuotaGauge({
-  account,
-  dimensions,
-  meters,
-  variant
-}: {
-  account: ProviderAccountSnapshot;
-  dimensions: OverviewWidgetDimensions;
-  meters: ProviderAccountMeter[];
-  variant: OverviewAccountVariant;
-}) {
-  const t = useAppText();
-  const primary = meters[0];
-  const secondary = meters[1];
-  const primaryRatio = providerAccountMeterRatio(primary) ?? 0;
-  const secondaryRatio = secondary ? providerAccountMeterRatio(secondary) ?? 0 : 0;
-  const stroke = providerAccountProgressStroke(account.status);
-  const secondaryStroke = "#2563eb";
-  const compact = dimensions.height <= 1 || dimensions.width <= 1;
-  const sizeClass = compact ? "h-[72px] w-[72px]" : dimensions.height >= 3 ? "h-[124px] w-[124px]" : "h-[104px] w-[104px]";
-
-  if (variant === "semicircle" || variant === "arc") {
-    const start = variant === "semicircle" ? 270 : 225;
-    const end = variant === "semicircle" ? 450 : 495;
-    const path = describeSvgArc(60, 66, 42, start, end);
-    return (
-      <svg aria-hidden="true" className={sizeClass} viewBox="0 0 120 120">
-        <path d={path} fill="none" pathLength={100} stroke="var(--muted)" strokeLinecap="round" strokeWidth="11" />
-        <path d={path} fill="none" pathLength={100} stroke={stroke} strokeDasharray={`${Math.round(primaryRatio * 100)} 100`} strokeLinecap="round" strokeWidth="11" />
-        <text className="fill-foreground text-[18px] font-semibold" dy="0.35em" textAnchor="middle" x="60" y="60">{formatProviderAccountMeterValue(primary)}</text>
-      </svg>
-    );
-  }
-
-  if (variant === "nested-rings" && secondary) {
-    return (
-      <svg aria-hidden="true" className={sizeClass} viewBox="0 0 120 120">
-        <ProviderAccountQuotaCircle cx={60} cy={60} ratio={primaryRatio} radius={44} stroke={stroke} strokeWidth={9} />
-        <ProviderAccountQuotaCircle cx={60} cy={60} ratio={secondaryRatio} radius={30} stroke={secondaryStroke} strokeWidth={9} />
-        <text className="fill-foreground text-[17px] font-semibold" dy="0.35em" textAnchor="middle" x="60" y="55">{formatProviderAccountMeterValue(primary)}</text>
-        <text className="fill-muted-foreground text-[10px] font-medium" dy="0.35em" textAnchor="middle" x="60" y="72">{formatProviderAccountMeterValue(secondary)}</text>
-      </svg>
-    );
-  }
-
-  return (
-    <svg aria-hidden="true" className={sizeClass} viewBox="0 0 120 120">
-      <ProviderAccountQuotaCircle cx={60} cy={60} ratio={primaryRatio} radius={40} stroke={stroke} strokeWidth={10} />
-      <text className="fill-foreground text-[20px] font-semibold" dy="0.35em" textAnchor="middle" x="60" y={dimensions.height >= 2 ? "57" : "60"}>{formatProviderAccountMeterValue(primary)}</text>
-      {dimensions.height >= 2 ? <text className="fill-muted-foreground text-[10px] font-medium" dy="0.35em" textAnchor="middle" x="60" y="75">{formatProviderAccountMeterTitle(primary, t)}</text> : null}
-    </svg>
-  );
-}
-
-function ProviderAccountQuotaCircle({
-  cx,
-  cy,
-  ratio,
-  radius,
-  stroke,
-  strokeWidth
-}: {
-  cx: number;
-  cy: number;
-  ratio: number;
-  radius: number;
-  stroke: string;
-  strokeWidth: number;
-}) {
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(1, ratio));
-
-  return (
-    <>
-      <circle cx={cx} cy={cy} fill="none" r={radius} stroke="var(--muted)" strokeWidth={strokeWidth} />
-      <circle
-        cx={cx}
-        cy={cy}
-        fill="none"
-        r={radius}
-        stroke={stroke}
-        strokeDasharray={circumference}
-        strokeDashoffset={circumference * (1 - clamped)}
-        strokeLinecap="round"
-        strokeWidth={strokeWidth}
-        transform={`rotate(-90 ${cx} ${cy})`}
-      />
-    </>
-  );
-}
-
-function primaryProviderAccountDisplayMeter(account: ProviderAccountSnapshot): ProviderAccountMeter | undefined {
-  return providerAccountQuotaMeters(account)[0] ?? primaryProviderAccountBalanceMeter(account) ?? primaryProviderAccountMeter(account);
 }
 
 const providerAccountBalanceBreakdownMeterIds = new Set(["granted_balance", "topped_up_balance"]);
@@ -3497,173 +861,6 @@ function providerAccountOrderAccounts(accounts: ProviderAccountSnapshot[], order
     }
   }
   return orderedAccounts;
-}
-
-function primaryProviderAccountBalanceMeter(account: ProviderAccountSnapshot): ProviderAccountMeter | undefined {
-  return providerAccountBalanceMeters(account)[0];
-}
-
-function providerAccountMetersForDisplayOrdered(account: ProviderAccountSnapshot, maxCount: number): ProviderAccountMeter[] {
-  const quotaMeters = providerAccountQuotaMeters(account);
-  const manualResetMeters = account.meters.filter(isProviderAccountManualResetMeter);
-  const leadingQuotaCount = manualResetMeters.length > 0 ? Math.min(quotaMeters.length, maxCount <= 2 ? 1 : 2) : quotaMeters.length;
-  const ordered = [
-    ...quotaMeters.slice(0, leadingQuotaCount),
-    ...manualResetMeters,
-    ...providerAccountBalanceMeters(account),
-    ...quotaMeters.slice(leadingQuotaCount)
-  ];
-  const seen = new Set<string>();
-  const unique = ordered.filter((meter) => {
-    const key = `${meter.id}:${meter.kind}:${meter.window ?? ""}`;
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
-  return (unique.length > 0 ? unique : providerAccountMetersForDisplay(account, maxCount)).slice(0, maxCount);
-}
-
-function providerAccountQuotaMeters(account: ProviderAccountSnapshot): ProviderAccountMeter[] {
-  return account.meters
-    .filter(isProviderAccountQuotaMeter)
-    .sort(compareProviderAccountQuotaMeters);
-}
-
-function providerAccountBalanceMeters(account: ProviderAccountSnapshot): ProviderAccountMeter[] {
-  return account.meters
-    .filter(isProviderAccountBalanceMeter)
-    .sort((a, b) => a.label.localeCompare(b.label));
-}
-
-function isProviderAccountBalanceMeter(meter: ProviderAccountMeter): boolean {
-  return meter.kind === "balance";
-}
-
-function isProviderAccountQuotaMeter(meter: ProviderAccountMeter): boolean {
-  return meter.kind !== "balance" && providerAccountMeterRatio(meter) !== undefined;
-}
-
-function compareProviderAccountQuotaMeters(a: ProviderAccountMeter, b: ProviderAccountMeter): number {
-  return providerAccountMeterWindowRank(a) - providerAccountMeterWindowRank(b) || a.label.localeCompare(b.label);
-}
-
-function providerAccountMeterWindowRank(meter: ProviderAccountMeter): number {
-  const text = `${meter.window ?? ""} ${meter.id} ${meter.label}`.toLowerCase();
-  if (meter.window === "5h" || text.includes("5h") || text.includes("primary")) {
-    return 0;
-  }
-  if (meter.window === "weekly" || text.includes("weekly") || text.includes("secondary")) {
-    return 1;
-  }
-  if (meter.window === "daily") return 2;
-  if (meter.window === "monthly") return 3;
-  return 4;
-}
-
-function providerAccountQuotaMetersForVisual(meters: ProviderAccountMeter[], variant: OverviewAccountVariant): ProviderAccountMeter[] {
-  const sorted = [...meters].filter(isProviderAccountQuotaMeter).sort(compareProviderAccountQuotaMeters);
-  if (variant !== "nested-rings") {
-    return sorted.slice(0, 1);
-  }
-  const fiveHour = sorted.find((meter) => providerAccountMeterWindowRank(meter) === 0);
-  const weekly = sorted.find((meter) => providerAccountMeterWindowRank(meter) === 1);
-  const result = [fiveHour ?? sorted[0], weekly ?? sorted.find((meter) => meter !== (fiveHour ?? sorted[0]))].filter((meter): meter is ProviderAccountMeter => Boolean(meter));
-  return result.slice(0, 2);
-}
-
-function providerAccountMeterRatio(meter: ProviderAccountMeter): number | undefined {
-  if (!meter.limit || meter.limit <= 0 || meter.remaining === undefined) {
-    return undefined;
-  }
-  return Math.max(0, Math.min(1, meter.remaining / meter.limit));
-}
-
-function providerAccountUsesQuotaVisual(variant: OverviewAccountVariant): boolean {
-  return variant === "arc" || variant === "nested-rings" || variant === "ring" || variant === "semicircle";
-}
-
-function providerAccountProgressStroke(status: ProviderAccountSnapshot["status"]): string {
-  if (status === "critical" || status === "error") {
-    return "#ef4444";
-  }
-  if (status === "warning") {
-    return "#f59e0b";
-  }
-  return "#10b981";
-}
-
-function describeSvgArc(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): string {
-  const start = svgPolarToCartesian(cx, cy, radius, endAngle);
-  const end = svgPolarToCartesian(cx, cy, radius, startAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
-  return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} 0 ${end.x} ${end.y}`;
-}
-
-function svgPolarToCartesian(cx: number, cy: number, radius: number, angleInDegrees: number): { x: number; y: number } {
-  const angleInRadians = (angleInDegrees - 90) * Math.PI / 180;
-  return {
-    x: cx + radius * Math.cos(angleInRadians),
-    y: cy + radius * Math.sin(angleInRadians)
-  };
-}
-
-function providerAccountMeterLimit(dimensions: OverviewWidgetDimensions, single: boolean, variant: OverviewAccountVariant): number {
-  if (variant === "compact" || variant === "bars" || dimensions.height <= 1) {
-    return 1;
-  }
-  if (single) {
-    if (dimensions.height >= 4) return 6;
-    if (dimensions.height >= 3) return dimensions.width >= 2 ? 5 : 3;
-    return dimensions.width >= 3 ? 3 : 2;
-  }
-  if (dimensions.height >= 3 && dimensions.width >= 3) {
-    return 3;
-  }
-  return 2;
-}
-
-function providerAccountMeterLimitAvoidingOrphanExtra(account: ProviderAccountSnapshot, maxCount: number): number {
-  return account.meters.length - maxCount === 1 ? maxCount + 1 : maxCount;
-}
-
-function providerAccountContentPaddingClass(dimensions: OverviewWidgetDimensions): string {
-  return dimensions.height <= 1 || dimensions.width <= 1 ? "p-2" : "p-3";
-}
-
-function providerAccountCardPaddingClass(dimensions: OverviewWidgetDimensions): string {
-  return dimensions.height <= 1 || dimensions.width <= 1 ? "p-2" : "p-3";
-}
-
-function providerAccountGapClass(dimensions: OverviewWidgetDimensions): string {
-  return dimensions.height <= 1 || dimensions.width <= 1 ? "gap-2" : "gap-3";
-}
-
-function providerAccountStackClass(dimensions: OverviewWidgetDimensions): string {
-  return dimensions.height <= 1 ? "space-y-1.5" : "space-y-2.5";
-}
-
-function providerAccountGridClass(dimensions: OverviewWidgetDimensions, itemCount: number): string {
-  if (dimensions.width >= 3) return itemCount <= 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3";
-  if (dimensions.width >= 2) return "md:grid-cols-2";
-  return "";
-}
-
-function providerAccountShowSource(dimensions: OverviewWidgetDimensions): boolean {
-  return dimensions.height >= 2 && dimensions.width >= 2;
-}
-
-function providerAccountShowRefreshTime(dimensions: OverviewWidgetDimensions): boolean {
-  return dimensions.height >= 2 && dimensions.width >= 2;
-}
-
-function providerAccountShowRefresh(dimensions: OverviewWidgetDimensions): boolean {
-  return dimensions.width >= 2;
-}
-
-function providerAccountShowProgress(dimensions: OverviewWidgetDimensions): boolean {
-  return dimensions.height >= 1;
 }
 
 export function AgentAnalysisView({
@@ -5499,269 +2696,6 @@ function AnalysisNotice({ children }: { children: ReactNode }) {
     <div className="flex shrink-0 items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
       <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span>{children}</span>
-    </div>
-  );
-}
-
-type UsageAnalysisColumn = {
-  key: "client" | "credentialId" | "model" | "provider";
-  label: string;
-};
-
-function UsageAnalysisCard({
-  columns,
-  dimensions,
-  emptyLabel,
-  rows,
-  title
-}: {
-  columns: UsageAnalysisColumn[];
-  dimensions: OverviewWidgetDimensions;
-  emptyLabel: string;
-  rows: UsageComparisonRow[];
-  title: string;
-}) {
-  const t = useAppText();
-  const visibleColumns = dimensions.width >= 4 ? columns : columns.slice(0, 1);
-  const visibleRows = rows.slice(0, overviewAnalysisRowLimit(dimensions));
-  const showCost = dimensions.width >= 4;
-  const showTokenBreakdown = dimensions.width >= 4 && dimensions.height >= 3;
-  const showCacheRate = dimensions.width >= 4 && dimensions.height >= 3;
-
-  return (
-    <Card className="overview-card flex h-full min-h-0 min-w-0 flex-col">
-      <OverviewCardHeading icon={UsersRound} title={title} tone="slate" trailing={<Badge variant="outline">{rows.length}</Badge>} />
-      <CardContent className="min-h-0 flex-1 overflow-hidden">
-        {rows.length === 0 ? (
-          <OverviewEmptyState compact label={emptyLabel} />
-        ) : (
-          <div className={cn("h-full overflow-hidden", agentListSurfaceClassName)}>
-            <table className={cn("table-fixed", agentListTableClassName)}>
-              <thead className="border-b border-border/70 bg-muted/80 text-muted-foreground">
-                <tr>
-                  {visibleColumns.map((column) => (
-                    <th className="px-3 py-2 font-semibold" key={column.key}>{column.label}</th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-semibold">{t("Token")}</th>
-                  {showCost ? <th className="px-3 py-2 text-right font-semibold">{t("Cost")}</th> : null}
-                  <th className="px-3 py-2 text-right font-semibold">{t("Requests")}</th>
-                  {showTokenBreakdown ? <th className="px-3 py-2 text-right font-semibold">{t("Input")}</th> : null}
-                  {showTokenBreakdown ? <th className="px-3 py-2 text-right font-semibold">{t("Output")}</th> : null}
-                  {showTokenBreakdown ? <th className="px-3 py-2 text-right font-semibold">{t("Cache")}</th> : null}
-                  {showCacheRate ? <th className="px-3 py-2 text-right font-semibold">{t("Cache rate")}</th> : null}
-                </tr>
-              </thead>
-              <tbody className={agentListBodyClassName}>
-                {visibleRows.map((row) => (
-                  <tr className={agentListRowClassName()} key={row.key}>
-                    {visibleColumns.map((column) => (
-                      <td className="max-w-[180px] px-3 py-2 font-medium" key={column.key}>
-                        <span className="block truncate" title={row[column.key] || "-"}>{row[column.key] || "-"}</span>
-                      </td>
-                    ))}
-                    <td className="px-3 py-2 text-right font-semibold">{formatCompactNumber(row.totalTokens)}</td>
-                    {showCost ? <td className="px-3 py-2 text-right font-semibold">{formatUsdCost(row.costUsd)}</td> : null}
-                    <td className="px-3 py-2 text-right">{formatCompactNumber(row.requestCount)}</td>
-                    {showTokenBreakdown ? <td className="px-3 py-2 text-right">{formatCompactNumber(row.inputTokens)}</td> : null}
-                    {showTokenBreakdown ? <td className="px-3 py-2 text-right">{formatCompactNumber(row.outputTokens)}</td> : null}
-                    {showTokenBreakdown ? <td className="px-3 py-2 text-right">{formatCompactNumber(row.cacheTokens)}</td> : null}
-                    {showCacheRate ? <td className="px-3 py-2 text-right">{formatPercentFixed(row.cacheRatio)}</td> : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-type UsageTooltipPayloadItem = {
-  color?: string;
-  name?: string;
-  payload?: UsageSeriesPoint;
-  value?: number | string;
-};
-
-type RequestHealthBarLabelProps = {
-  payload?: UsageSeriesPoint;
-  value?: number | string;
-  width?: number | string;
-  x?: number | string;
-  y?: number | string;
-};
-
-function RequestHealthBarLabel({ payload, value, width, x, y }: RequestHealthBarLabelProps) {
-  const requestCount = Number(value ?? payload?.requestCount ?? 0);
-  const xValue = Number(x);
-  const yValue = Number(y);
-  const widthValue = Number(width);
-  if (!payload || requestCount <= 0 || !Number.isFinite(xValue) || !Number.isFinite(yValue) || !Number.isFinite(widthValue)) {
-    return null;
-  }
-
-  const label = `${formatPercent(payload.successRate)} / ${formatCompactNumber(payload.errorCount)}`;
-  return (
-    <text
-      className="fill-muted-foreground"
-      fontSize={10}
-      fontWeight={600}
-      textAnchor="middle"
-      x={xValue + widthValue / 2}
-      y={Math.max(12, yValue - 7)}
-    >
-      {label}
-    </text>
-  );
-}
-
-function UsageTooltip({
-  active,
-  label,
-  payload
-}: {
-  active?: boolean;
-  label?: string;
-  payload?: UsageTooltipPayloadItem[];
-}) {
-  const t = useAppText();
-  if (!active || !payload?.length) {
-    return null;
-  }
-
-  const point = payload.find((item) => item.payload)?.payload;
-
-  return (
-    <div className="overview-tooltip rounded-xl border px-3 py-2.5 text-[11px]">
-      <div className="mb-1 font-semibold">{label}</div>
-      <div className="space-y-1">
-        {payload.map((item) => (
-          <div className="flex min-w-[150px] items-center justify-between gap-4" key={item.name}>
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color || "#0066dc" }} />
-              {item.name}
-            </span>
-            <span className="font-medium">{formatCompactNumber(Number(item.value) || 0)}</span>
-          </div>
-        ))}
-        {point ? (
-          <>
-            <div className="flex min-w-[150px] items-center justify-between gap-4 border-t border-border/60 pt-1">
-              <span className="text-muted-foreground">{t("Success rate")}</span>
-              <span className="font-medium">{formatPercent(point.successRate)}</span>
-            </div>
-            <div className="flex min-w-[150px] items-center justify-between gap-4">
-              <span className="text-muted-foreground">{t("Failed requests")}</span>
-              <span className="font-medium">{formatCompactNumber(point.errorCount)}</span>
-            </div>
-            <div className="flex min-w-[150px] items-center justify-between gap-4">
-              <span className="text-muted-foreground">{t("Cost")}</span>
-              <span className="font-medium">{formatUsdCost(point.costUsd)}</span>
-            </div>
-          </>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function ChartFrame({ children, fill = false }: { children: (size: { height: number; width: number }) => ReactNode; fill?: boolean }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const size = useElementSize(containerRef);
-
-  return (
-    <div className={cn(fill ? "h-full min-h-[120px]" : "h-[260px]", "min-w-0")} ref={containerRef}>
-      {size.height > 0 && size.width > 0 ? children(size) : null}
-    </div>
-  );
-}
-
-function useElementSize<T extends HTMLElement>(containerRef: { current: T | null }) {
-  const [size, setSize] = useState({ height: 0, width: 0 });
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-
-    let frameId: number | undefined;
-    let pending: { height: number; width: number } | undefined;
-
-    const commitSize = (width: number, height: number) => {
-      const next = {
-        height: Math.max(0, Math.floor(height)),
-        width: Math.max(0, Math.floor(width))
-      };
-      setSize((current) => (current.height === next.height && current.width === next.width ? current : next));
-    };
-
-    const scheduleSize = (width: number, height: number) => {
-      pending = { height, width };
-      if (frameId !== undefined) {
-        return;
-      }
-      frameId = window.requestAnimationFrame(() => {
-        frameId = undefined;
-        if (pending) {
-          commitSize(pending.width, pending.height);
-          pending = undefined;
-        }
-      });
-    };
-
-    const rect = container.getBoundingClientRect();
-    commitSize(rect.width, rect.height);
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) {
-        return;
-      }
-      // Freeze chart SVG redraws during sidebar slide animation; measure once on settle.
-      if (document.documentElement.dataset.sidebarAnimating === "true") {
-        return;
-      }
-      scheduleSize(entry.contentRect.width, entry.contentRect.height);
-    });
-
-    const handleSidebarSettled = () => {
-      const nextRect = container.getBoundingClientRect();
-      commitSize(nextRect.width, nextRect.height);
-    };
-
-    observer.observe(container);
-    window.addEventListener("ccr:sidebar-settled", handleSidebarSettled);
-    return () => {
-      if (frameId !== undefined) {
-        window.cancelAnimationFrame(frameId);
-      }
-      window.removeEventListener("ccr:sidebar-settled", handleSidebarSettled);
-      observer.disconnect();
-    };
-  }, [containerRef]);
-
-  return size;
-}
-
-function TokenTooltip({
-  active,
-  label,
-  payload
-}: {
-  active?: boolean;
-  label?: string;
-  payload?: Array<{ name?: string; value?: number | string }>;
-}) {
-  if (!active || !payload?.length) {
-    return null;
-  }
-  const title = label || payload[0]?.name || "";
-
-  return (
-    <div className="overview-tooltip rounded-xl border px-3 py-2.5 text-[11px]">
-      <div className="font-semibold">{title}</div>
-      <div className="mt-1 text-muted-foreground">{formatCompactNumber(Number(payload[0]?.value) || 0)} tokens</div>
     </div>
   );
 }

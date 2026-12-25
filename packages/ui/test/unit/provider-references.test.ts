@@ -1,8 +1,9 @@
+import { routeUndo, restoreRouteEdit } from "@ccr/ui/pages/home/shared/config-persistence";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { ModelRegistry } from "@ccr/core/routing/model-registry";
-import { renameProviderReferences } from "@ccr/ui/pages/home/shared/provider-references";
+import { providerRemovalPlan, renameProviderReferences } from "@ccr/ui/pages/home/shared/provider-references";
 
 test("provider rename migrates profile and router model selectors to resolvable names", () => {
   const config = createDefaultAppConfig();
@@ -43,4 +44,33 @@ test("provider rename handles Fusion and known plugin targets without rewriting 
   assert.equal(fusion.instructions?.append, "Old/model");
   assert.equal(fusion.metadata?.custom, "Old/model");
   assert.deepEqual(renamed.plugins[0].config, { targetProvider: "New", targetModel: "model", routing: { default: "New/default", modelMap: { incoming: "New/mapped" }, rules: [{ target: "New/routed", model: "Old/incoming" }] }, apiKey: "Old/secret" });
+});
+
+test("delete or disable resolves all targets without matching a sibling provider prefix", () => {
+  const before = createDefaultAppConfig();
+  before.configRevision = "previous";
+  before.Providers = [{ name: "A", models: ["one"] }, { name: "A/sub", models: ["two"] }, { name: "B", models: ["three"] }];
+  before.profile.profiles = [{ id: "p", name: "Agent", agent: "codex", enabled: true, model: "A/one" }];
+  before.Router.fallback.models = ["A,one", "A/sub/two"];
+  before.preferredProvider = "A";
+  const review = providerRemovalPlan(before, 0);
+  assert.equal(review.next, undefined);
+  assert.deepEqual([...review.targets], [["A/one", 2]]);
+  assert.deepEqual([...review.locations.get("A/one")!], ["Router", "Agent"]);
+  assert.equal(providerRemovalPlan(before, 0, new Map([["A/one", "B/gone"]])).next, undefined);
+  const choices = new Map([["A/one", "B/three"]]);
+  const disabled = providerRemovalPlan(before, 0, choices, true).next!;
+  assert.equal(disabled.Providers[0].enabled, false);
+  const removed = providerRemovalPlan(before, 0, choices).next!;
+  assert.equal(removed.Providers.length, 2);
+  assert.equal(removed.profile.profiles[0].model, "B/three");
+  assert.deepEqual(removed.Router.fallback.models, ["B/three", "A/sub/two"]);
+  assert.equal(before.profile.profiles[0].model, "A/one");
+  removed.configRevision = "next";
+  const undo = routeUndo(before, removed)!;
+  const restored = restoreRouteEdit({ ...removed, APIKEY: "rotated", APIKEYS: [], theme: "dark" }, undo)!;
+  assert.equal(restored.APIKEY, "rotated");
+  assert.equal(restored.theme, "dark");
+  assert.deepEqual(restored.Providers, before.Providers);
+  assert.equal(restoreRouteEdit(before, undo), undefined);
 });

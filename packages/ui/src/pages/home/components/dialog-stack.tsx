@@ -2,46 +2,46 @@ import type { ComponentProps, ReactElement } from "react";
 import { AnimatePresence, DialogStackLayer } from "../shared/index";
 import { AddApiKeyDialog, ApiKeyCreatedDialog, EditApiKeyDialog } from "./api-keys";
 import { DeleteExtensionDialog, PluginSettingsDialog } from "./extensions";
-import { AddProfileDialog, DeleteProfileDialog, ProfileOpenDialog } from "./profiles";
-import { AddProviderDialog, DeleteProviderDialog, ProviderDeepLinkDialog } from "./providers";
+import { DeleteProfileDialog, ProfileOpenDialog } from "./profiles";
+import { DeleteProviderDialog, ProviderDeepLinkDialog } from "./providers";
+import { ConnectAgentDialog } from "./quick-connect/connect-agent-sheet";
+import { ConnectProviderDialog } from "./quick-connect/connect-provider-sheet";
 import { AddRoutingRuleDialog, DeleteRoutingRuleDialog } from "./routing";
 import { AppSettingsDialog } from "./settings";
 import { UpdateDialog } from "./update";
 import { InstallExtensionDialog, VirtualModelDialog } from "./virtual-models";
 
 export function AppDialogStack({
+  agentConnect,
   apiKeyAdd,
   apiKeyCreated,
   apiKeyEdit,
   extensionDelete,
   extensionInstall,
   extensionSettings,
-  profileAdd,
   profileDelete,
-  profileEdit,
   profileOpen,
+  providerConnect,
   providerDeepLink,
   providerDelete,
-  providerUpsert,
   routingDelete,
   routingUpsert,
   settings,
   update,
   virtualModelUpsert
 }: {
+  agentConnect?: ComponentProps<typeof ConnectAgentDialog>;
   apiKeyAdd?: ComponentProps<typeof AddApiKeyDialog>;
   apiKeyCreated?: ComponentProps<typeof ApiKeyCreatedDialog>;
   apiKeyEdit?: ComponentProps<typeof EditApiKeyDialog>;
   extensionDelete?: ComponentProps<typeof DeleteExtensionDialog>;
   extensionInstall?: ComponentProps<typeof InstallExtensionDialog>;
   extensionSettings?: ComponentProps<typeof PluginSettingsDialog>;
-  profileAdd?: ComponentProps<typeof AddProfileDialog>;
   profileDelete?: ComponentProps<typeof DeleteProfileDialog>;
-  profileEdit?: ComponentProps<typeof AddProfileDialog>;
   profileOpen?: ComponentProps<typeof ProfileOpenDialog>;
+  providerConnect?: ComponentProps<typeof ConnectProviderDialog>;
   providerDeepLink?: ComponentProps<typeof ProviderDeepLinkDialog>;
   providerDelete?: ComponentProps<typeof DeleteProviderDialog>;
-  providerUpsert?: ComponentProps<typeof AddProviderDialog>;
   routingDelete?: ComponentProps<typeof DeleteRoutingRuleDialog>;
   routingUpsert?: ComponentProps<typeof AddRoutingRuleDialog>;
   settings?: ComponentProps<typeof AppSettingsDialog>;
@@ -51,13 +51,12 @@ export function AppDialogStack({
   const dialogs = [
     apiKeyAdd ? { key: "api-key-add", node: <AddApiKeyDialog {...apiKeyAdd} /> } : null,
     apiKeyCreated ? { key: "api-key-created", node: <ApiKeyCreatedDialog {...apiKeyCreated} /> } : null,
-    profileAdd ? { key: "profile-add", node: <AddProfileDialog {...profileAdd} /> } : null,
-    profileEdit ? { key: "profile-edit", node: <AddProfileDialog {...profileEdit} /> } : null,
+    agentConnect ? { key: "agent-connect", node: <ConnectAgentDialog {...agentConnect} /> } : null,
     profileOpen ? { key: "profile-open", node: <ProfileOpenDialog {...profileOpen} /> } : null,
     profileDelete ? { key: "profile-delete", node: <DeleteProfileDialog {...profileDelete} /> } : null,
     apiKeyEdit ? { key: "api-key-edit", node: <EditApiKeyDialog {...apiKeyEdit} /> } : null,
     providerDeepLink ? { key: "provider-deep-link", node: <ProviderDeepLinkDialog {...providerDeepLink} /> } : null,
-    providerUpsert ? { key: "provider-upsert", node: <AddProviderDialog {...providerUpsert} /> } : null,
+    providerConnect ? { key: "provider-connect", node: <ConnectProviderDialog {...providerConnect} /> } : null,
     providerDelete ? { key: "provider-delete", node: <DeleteProviderDialog {...providerDelete} /> } : null,
     routingUpsert ? { key: "routing-upsert", node: <AddRoutingRuleDialog {...routingUpsert} /> } : null,
     routingDelete ? { key: "routing-delete", node: <DeleteRoutingRuleDialog {...routingDelete} /> } : null,

@@ -80,7 +80,7 @@ export function ApiKeysView({
                 <div className="divide-y divide-border/50">
                   {visibleApiKeys.map((apiKey) => (
                     <AnimatedListItem
-                      className="group/row grid min-h-[56px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70"
+                      className="group/row grid min-h-[56px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                       key={`${apiKey.keyValue}-${apiKey.index}`}
                     >
                       <div className="min-w-0">

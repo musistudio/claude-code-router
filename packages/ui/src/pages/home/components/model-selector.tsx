@@ -38,6 +38,9 @@ const noVirtualModels: VirtualModelProfileConfig[] = [];
 
 export function ModelSelector({
   ariaLabel,
+  clearable = true,
+  onAddProvider,
+  recentModels,
   defaultOption,
   onChange,
   placeholder,
@@ -47,6 +50,9 @@ export function ModelSelector({
   virtualModelProfiles = noVirtualModels
 }: {
   ariaLabel?: string;
+  clearable?: boolean;
+  onAddProvider?: () => void;
+  recentModels?: string[];
   defaultOption?: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -91,6 +97,10 @@ export function ModelSelector({
     [value, parsedValue, providers, defaultOption, placeholder, virtualModelProfiles]
   );
   const displayLabel = valueUnavailable ? `${displayValue} (${t("Unavailable")})` : displayValue;
+  const recent = open && !query.trim() ? recentModels?.filter(key =>
+    providerOptions.some(p => p.models.some(m => `${p.name}/${m}` === key))) : undefined;
+  const extraHeight = (onAddProvider ? 36 : 0) + (recent?.length ? 36 : 0);
+  const selectedProvider = onAddProvider && providerOptions.find(p => p.name === parsedValue.provider);
   const showDefaultOption = defaultOption?.toLowerCase().includes(query.trim().toLowerCase());
 
   useClientLayoutEffect(() => {
@@ -117,8 +127,8 @@ export function ModelSelector({
       const above = Math.max(0, anchor.top - margin - gap);
       const placement = below < 240 && above > below ? "above" : "below";
       const availableHeight = Math.max(144, placement === "above" ? above : below);
-      const maxHeight = Math.min(360, availableHeight);
-      const gridHeight = Math.max(showDefaultOption ? 72 : 128, Math.min(280, maxHeight - (showDefaultOption ? 98 : 58)));
+      const maxHeight = Math.min(360 + extraHeight, availableHeight);
+      const gridHeight = Math.max(showDefaultOption ? 72 : 128, Math.min(280, maxHeight - extraHeight - (showDefaultOption ? 98 : 58)));
       setPopoverLayout({
         gridHeight,
         left,
@@ -136,7 +146,7 @@ export function ModelSelector({
       window.removeEventListener("resize", updatePopoverLayout);
       window.removeEventListener("scroll", updatePopoverLayout, true);
     };
-  }, [open, showDefaultOption]);
+  }, [open, showDefaultOption, extraHeight]);
 
   useEffect(() => {
     if (!open) {
@@ -202,7 +212,7 @@ export function ModelSelector({
     <div className="relative min-w-0" ref={rootRef}>
       <div
         className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] shadow-control outline-none transition-[background-color,box-shadow,color] duration-100 hover:bg-surface-subtle focus-within:ring-2 focus-within:ring-ring/35",
+          "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] shadow-control outline-none transition-[background-color,box-shadow,color] duration-(--ui-duration-feedback) hover:bg-surface-subtle focus-within:ring-2 focus-within:ring-ring/35",
           open && "bg-surface-subtle",
           !value.trim() && "text-muted-foreground"
         )}
@@ -227,9 +237,14 @@ export function ModelSelector({
           }}
           type="button"
         >
-          {displayLabel}
+          {selectedProvider && !valueUnavailable ? (
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate">{profileModelOptionDisplayName(selectedProvider, parsedValue.model)}</span>
+              <span className="max-w-[40%] truncate text-[11px] text-muted-foreground">{parsedValue.provider}</span>
+            </span>
+          ) : displayLabel}
         </button>
-        {value.trim() ? (
+        {clearable && value.trim() ? (
           <button
             aria-label={t("Clear")}
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
@@ -247,7 +262,7 @@ export function ModelSelector({
           title={open ? t("Collapse") : t("Expand")}
           type="button"
         >
-          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", open && "rotate-180")} />
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-(--ui-duration-popover)", open && "rotate-180")} />
         </button>
       </div>
 
@@ -266,7 +281,7 @@ export function ModelSelector({
                   : { top: `${popoverLayout.offset}px` })
               }}
             >
-              <PopoverContent aria-label={ariaLabel ?? t("Search models")} className="w-full overflow-hidden p-2" ref={panelRef} role="dialog">
+              <PopoverContent aria-label={ariaLabel ?? t("Search models")} className="w-full overflow-y-auto p-2" style={{ maxHeight: popoverLayout.maxHeight }} ref={panelRef} role="dialog">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -279,6 +294,17 @@ export function ModelSelector({
                   />
                 </div>
 
+                {!!recent?.length && (
+                  <div className="mt-2 flex h-7 items-center gap-1 text-[11px] text-muted-foreground">
+                    <span className="shrink-0">{t("Recently selected")}</span>
+                    {recent.map(key => (
+                      <button type="button" key={key} title={key} className="min-w-0 truncate rounded-md bg-muted px-2 py-1 text-foreground hover:bg-primary/10"
+                        onClick={() => { onChange(key); setOpen(false); setQuery(""); }}>
+                        {key}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {showDefaultOption ? (
                   <button
                     className={cn(
@@ -337,6 +363,12 @@ export function ModelSelector({
                       onSelect={(model) => { if (activeProvider) chooseModel(activeProvider.name, model); }}
                     />
                   </div>
+                )}
+                {onAddProvider && (
+                  <Button type="button" className="mt-2 h-7" size="sm" variant="ghost"
+                    onClick={() => { setOpen(false); onAddProvider(); }}>
+                    + {t("Connect a new provider")}
+                  </Button>
                 )}
               </PopoverContent>
             </AnimatedPopover>

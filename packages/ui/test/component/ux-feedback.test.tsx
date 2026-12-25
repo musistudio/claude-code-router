@@ -60,11 +60,10 @@ test("only the unchanged legacy dashboard receives the new default order", () =>
   assert.deepEqual(normalizeOverviewWidgets([]), []);
 });
 
-test("empty dashboard shows no-data success state and a compact account setup action", () => {
+test("empty detailed dashboard keeps all analytics panels and the account setup action", () => {
   const html = renderToStaticMarkup(
     <OverviewView
       onConfigureProviderAccounts={() => {}}
-      onWidgetsChange={() => {}}
       overviewWidgets={DEFAULT_OVERVIEW_WIDGETS}
       providerAccounts={[]}
       setUsageRange={() => {}}
@@ -73,9 +72,12 @@ test("empty dashboard shows no-data success state and a compact account setup ac
     />
   );
   assert.match(html, /No requests yet/);
-  assert.match(html, /Request success rate/);
+  for (const title of ["Request heatmap", "Model mix", "Requests and failures", "Model performance", "Route flow"]) {
+    assert.ok(html.includes(title), title);
+  }
+  assert.doesNotMatch(html, /NaN|Infinity|oa-stream/);
   assert.doesNotMatch(html, /Availability/);
   assert.match(html, /Configure account usage/);
   assert.doesNotMatch(html, /data-overview-widget-id="account-balance"/);
-  assert.ok(html.indexOf('data-overview-widget-id="metric-estimated-cost"') < html.indexOf('data-overview-widget-id="usage-trend"'));
+  assert.doesNotMatch(html, /data-overview-widget-id="(metric-|system-status)/);
 });

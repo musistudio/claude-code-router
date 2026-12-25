@@ -1,14 +1,14 @@
-import antigravityLogoUrl from "@/assets/agent-logos/antigravity.png";
+import antigravityLogoUrl from "@/assets/agent-logos/antigravity.svg";
 import { codexRemoteCliUrl, codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
-import codexLogoUrl from "@/assets/agent-logos/codex.png";
-import grokLogoUrl from "@/assets/agent-logos/grok.ico";
+import codexLogoUrl from "@/assets/agent-logos/codex.svg";
+import grokLogoUrl from "@/assets/agent-logos/grok.svg";
 import kiloLogoUrl from "@/assets/agent-logos/kilo.svg";
-import openCodeLogoUrl from "@/assets/agent-logos/opencode.ico";
+import openCodeLogoUrl from "@/assets/agent-logos/opencode.svg";
 import piLogoUrl from "@/assets/agent-logos/pi.svg";
-import workbuddyLogoUrl from "@/assets/agent-logos/workbuddy.png";
+import workbuddyLogoUrl from "@/assets/agent-logos/workbuddy.svg";
 import zcodeLogoUrl from "@/assets/agent-logos/zcode.png";
-import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
+import moonshotProviderIconUrl from "@/assets/provider-icons/kimi.svg";
 import {
   CLAUDE_CODE_DEFAULT_ENV,
   CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV,

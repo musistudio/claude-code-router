@@ -1,8 +1,10 @@
+import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@ccr/core/contracts/app";
+import { trayWidgetVariantOptions } from "./variant-options";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { LoaderCircle, Power, RefreshCw } from "lucide-react";
 import appLogoUrl from "@/assets/logo.png";
-import codexLogoUrl from "@/assets/agent-logos/codex.png";
+import codexLogoUrl from "@/assets/agent-logos/codex.svg";
 import trayCyanIconUrl from "@/assets/tray-cyan.png";
 import trayOrangeIconUrl from "@/assets/tray-orange.png";
 import trayVioletIconUrl from "@/assets/tray-violet.png";
@@ -27,6 +29,8 @@ import type {
   UsageStatsSnapshot,
   UsageTotals
 } from "@ccr/core/contracts/app";
+
+export { defaultTrayWidgetVariant, trayWidgetsFromModules, trayWidgetVariantOptions };
 
 export  {
   createContext, useCallback, useContext, useEffect, useMemo, useState, createRoot,
@@ -57,7 +61,10 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "24h": "24 小时",
     "7d": "7 天",
     "30d": "30 天",
+    "active stream": "个活跃流",
+    "active streams": "个活跃流",
     "All": "全部",
+    "All routes": "全部路由",
     "accounts selected": "个账户已选择",
     "Account": "账户",
     "Accounts": "账户",
@@ -67,37 +74,64 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "Avg / week": "周均",
     "Avg latency": "平均延迟",
     "Balance": "余额",
+    "Burning fast": "消耗偏快",
     "Cache": "缓存",
+    "Cache tokens": "缓存令牌",
     "Cash balance": "现金余额",
     "Charge balance": "充值余额",
     "Circular metrics": "环形指标",
+    "Client": "客户端",
     "Cost": "成本",
+    "Cost / 1K": "每千次成本",
     "Credit balance": "信用余额",
     "Current balance": "当前余额",
     "5h quota": "5 小时额度",
+    "Errors": "错误",
+    "Est. run-out": "预计耗尽",
     "F": "五",
+    "Failure rate": "失败率",
     "Granted balance": "赠送余额",
+    "Health Pulse": "健康度",
+    "Idle": "待机",
     "Input": "输入",
     "Individual limit": "个人额度",
+    "Latency × Cost": "延迟 × 成本",
     "Less": "少",
-    "Lifetime tokens": "累计令牌",
+    "Lifetime tokens": "累计 Token",
+    "Live Stream": "实时速率",
     "Longest streak": "最长连续",
     "M": "一",
-    "Manual resets": "主动重置次数",
+    "Manual resets": "重置卡",
+    "Max": "峰值",
+    "Model": "模型",
+    "Model Performance": "模型性能",
     "Monthly budget": "月度预算",
     "Model Share": "模型占比",
     "More": "多",
     "No account data configured": "未配置账户数据",
     "No model yet": "暂无模型",
+    "No requests yet": "暂无请求数据",
+    "No route data yet": "暂无路由数据",
     "No tray modules enabled": "未启用 Tray 模块",
     "No usage captured yet": "暂无用量记录",
+    "On pace": "节奏平稳",
+    "Other": "其他",
     "Output": "输出",
     "Overview": "概览",
     "Open CCR": "打开 CCR",
-    "Peak daily tokens": "日峰值令牌",
+    "Peak": "峰值",
+    "Peak daily tokens": "日峰值 Token",
+    "Plenty": "节奏充裕",
+    "Daily quota": "日额度",
+    "Monthly quota": "月额度",
     "Primary quota": "主额度",
+    "Provider": "供应商",
     "Quit": "退出",
     "Refresh": "刷新",
+    "Request Heatmap": "请求热力",
+    "Requests": "请求",
+    "Reset": "重置",
+    "Route Flow": "路由流向",
     "Secondary quota": "副额度",
     "Subscription": "订阅",
     "Success": "成功",
@@ -107,14 +141,16 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "Today req": "今日请求",
     "Today tokens": "今日令牌",
     "Token Flow": "Token 趋势",
-    "Token Mix": "令牌构成",
-    "Tokens": "令牌",
+    "Token Mix": "Token 构成",
+    "Tokens": "Token",
     "Total": "总计",
+    "Total tokens": "总令牌",
     "Topped-up balance": "充值余额",
     "Total credits": "总额度",
     "Total usage": "总用量",
     "Unavailable": "不可用",
     "Updated just now": "刚刚更新",
+    "Uptime": "可用率",
     "Voucher balance": "代金券余额",
     "Weekly quota": "周额度",
     "W": "三",
@@ -131,9 +167,9 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "minutes": "分钟",
     "ok": "正常",
     "requests": "请求",
-    "resets": "次",
+    "resets": "张",
     "soon": "即将",
-    "tokens": "令牌",
+    "tokens": "Token",
     "unsupported": "不支持",
     "warning": "警告"
   }
@@ -394,7 +430,22 @@ export function normalizeTrayWidgetAccountProviders(value: Record<string, unknow
 }
 
 export function normalizeTrayWidgetType(value: unknown): TrayWidgetType | undefined {
-  return typeof value === "string" && ["account", "activity", "header", "model-share", "rings", "source-tabs", "stats", "token-flow", "token-mix"].includes(value)
+  return typeof value === "string" && [
+    "account",
+    "activity",
+    "header",
+    "health-pulse",
+    "live-rate",
+    "model-performance",
+    "model-share",
+    "request-heatmap",
+    "rings",
+    "route-flow",
+    "source-tabs",
+    "stats",
+    "token-flow",
+    "token-mix"
+  ].includes(value)
     ? value as TrayWidgetType
     : undefined;
 }
@@ -404,67 +455,6 @@ export function normalizeTrayWidgetVariant(type: TrayWidgetType, value: unknown)
   return typeof value === "string" && (variants as readonly string[]).includes(value)
     ? value as TrayWidgetVariant
     : defaultTrayWidgetVariant(type);
-}
-
-export function trayWidgetVariantOptions(type: TrayWidgetType): Array<{ label: string; value: TrayWidgetVariant }> {
-  if (type === "account") {
-    return [
-      { label: "Bars", value: "bar" },
-      { label: "Compact", value: "compact" },
-      { label: "Ring", value: "ring" },
-      { label: "Arc", value: "arc" },
-      { label: "Stacked", value: "stacked" }
-    ];
-  }
-  if (type === "token-flow") {
-    return [
-      { label: "Line", value: "line" },
-      { label: "Area", value: "area" },
-      { label: "Bar", value: "bar" },
-      { label: "Sparkline", value: "sparkline" }
-    ];
-  }
-  if (type === "stats") {
-    return [
-      { label: "Cards", value: "cards" },
-      { label: "Compact", value: "compact" },
-      { label: "Pills", value: "pills" }
-    ];
-  }
-  if (type === "token-mix") {
-    return [
-      { label: "Bars", value: "bars" },
-      { label: "Stacked", value: "stacked" },
-      { label: "Donut", value: "donut" },
-      { label: "Pie", value: "pie" }
-    ];
-  }
-  if (type === "rings") {
-    return [
-      { label: "Rings", value: "rings" },
-      { label: "Arc", value: "arcs" },
-      { label: "Gauges", value: "gauges" }
-    ];
-  }
-  if (type === "model-share") {
-    return [
-      { label: "Bars", value: "bars" },
-      { label: "List", value: "list" },
-      { label: "Donut", value: "donut" },
-      { label: "Pie", value: "pie" }
-    ];
-  }
-  return [];
-}
-
-export function defaultTrayWidgetVariant(type: TrayWidgetType): TrayWidgetVariant | undefined {
-  if (type === "account") return DEFAULT_TRAY_COMPONENT_VARIANTS.account;
-  if (type === "model-share") return DEFAULT_TRAY_COMPONENT_VARIANTS.modelShare;
-  if (type === "rings") return DEFAULT_TRAY_COMPONENT_VARIANTS.rings;
-  if (type === "stats") return DEFAULT_TRAY_COMPONENT_VARIANTS.stats;
-  if (type === "token-flow") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenFlow;
-  if (type === "token-mix") return DEFAULT_TRAY_COMPONENT_VARIANTS.tokenMix;
-  return undefined;
 }
 
 export function trayWidgetId(type: TrayWidgetType): string {
@@ -498,21 +488,6 @@ function dedupeTraySingletonWidgets(widgets: TrayWidgetConfig[]): TrayWidgetConf
     seenSingletons.add(widget.type);
     return true;
   });
-}
-
-export function trayWidgetsFromModules(modules: TrayWindowModuleId[], variants: TrayComponentVariants): TrayWidgetConfig[] {
-  return orderTrayWidgetsForLayout(modules
-    .filter((moduleId): moduleId is TrayWidgetType => moduleId !== "footer")
-    .map((type) => ({
-      id: trayWidgetId(type),
-      type,
-      ...((type === "account") ? { variant: variants.account } : {}),
-      ...((type === "model-share") ? { variant: variants.modelShare } : {}),
-      ...((type === "rings") ? { variant: variants.rings } : {}),
-      ...((type === "stats") ? { variant: variants.stats } : {}),
-      ...((type === "token-flow") ? { variant: variants.tokenFlow } : {}),
-      ...((type === "token-mix") ? { variant: variants.tokenMix } : {})
-    })));
 }
 
 export function normalizeEnumValue<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -637,42 +612,78 @@ export function buildSmoothLinePath(
   points: Array<{ x: number; y: number }>,
   bounds: { bottom: number; left: number; right: number; top: number }
 ): string {
-  if (points.length === 0) {
-    return "";
+  return buildSmoothCurve(points, bounds).path;
+}
+
+export function buildSmoothCurve(
+  points: Array<{ x: number; y: number }>,
+  bounds: { bottom: number; left: number; right: number; top: number }
+) {
+  const controls: Array<[number, number]> = [];
+  // Control points divide each time interval into thirds, so x is linear in t.
+  function sample(index: number) {
+    if (points.length < 2) return points[0] ?? { x: 0, y: 0 };
+    const i = clampNumber(Math.floor(index), 0, points.length - 2);
+    const t = clampNumber(index - i, 0, 1);
+    const u = 1 - t;
+    const [a, b] = controls[i];
+    return {
+      x: points[i].x * u + points[i + 1].x * t,
+      y: u ** 3 * points[i].y + 3 * u * t * (u * a + t * b) + t ** 3 * points[i + 1].y
+    };
   }
-  if (points.length === 1) {
-    return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  if (points.length === 0) return { path: "", sample };
+
+  // Fritsch-Carlson monotone cubic interpolation: silky curves without peak clipping or sub-zero overshoot.
+  const n = points.length;
+  const dx = new Array<number>(n - 1);
+  const slopes = new Array<number>(n - 1);
+  for (let i = 0; i < n - 1; i += 1) {
+    dx[i] = points[i + 1].x - points[i].x;
+    slopes[i] = dx[i] !== 0 ? (points[i + 1].y - points[i].y) / dx[i] : 0;
+  }
+
+  const tangents = new Array<number>(n);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+  for (let i = 1; i < n - 1; i += 1) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      tangents[i] = (2 * slopes[i - 1] * slopes[i]) / (slopes[i - 1] + slopes[i]);
+    }
+  }
+
+  for (let i = 0; i < n - 1; i += 1) {
+    if (slopes[i] === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+      continue;
+    }
+    const alpha = tangents[i] / slopes[i];
+    const beta = tangents[i + 1] / slopes[i];
+    const hypot = Math.hypot(alpha, beta);
+    if (hypot > 3) {
+      const scale = 3 / hypot;
+      tangents[i] = scale * alpha * slopes[i];
+      tangents[i + 1] = scale * beta * slopes[i];
+    }
   }
 
   const commands = [`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`];
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const previous = points[index - 1] ?? points[index];
-    const current = points[index];
-    const next = points[index + 1];
-    const afterNext = points[index + 2] ?? next;
-    const controlOne = {
-      x: current.x + (next.x - previous.x) / 6,
-      y: current.y + (next.y - previous.y) / 6
-    };
-    const controlTwo = {
-      x: next.x - (afterNext.x - current.x) / 6,
-      y: next.y - (afterNext.y - current.y) / 6
-    };
-
+  for (let i = 0; i < n - 1; i += 1) {
+    const step = dx[i] / 3;
+    const cp1x = clampNumber(points[i].x + step, bounds.left, bounds.right);
+    const cp1y = clampNumber(points[i].y + tangents[i] * step, bounds.top, bounds.bottom);
+    const cp2x = clampNumber(points[i + 1].x - step, bounds.left, bounds.right);
+    const cp2y = clampNumber(points[i + 1].y - tangents[i + 1] * step, bounds.top, bounds.bottom);
+    controls.push([cp1y, cp2y]);
     commands.push(
-      [
-        "C",
-        clampNumber(controlOne.x, bounds.left, bounds.right).toFixed(2),
-        clampNumber(controlOne.y, bounds.top, bounds.bottom).toFixed(2),
-        clampNumber(controlTwo.x, bounds.left, bounds.right).toFixed(2),
-        clampNumber(controlTwo.y, bounds.top, bounds.bottom).toFixed(2),
-        next.x.toFixed(2),
-        next.y.toFixed(2)
-      ].join(" ")
+      `C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)} ${cp2x.toFixed(2)} ${cp2y.toFixed(2)} ${points[i + 1].x.toFixed(2)} ${points[i + 1].y.toFixed(2)}`
     );
   }
 
-  return commands.join(" ");
+  return { path: commands.join(" "), sample };
 }
 
 export function clampNumber(value: number, min: number, max: number): number {
@@ -790,32 +801,46 @@ export function accountStatusRank(status: ProviderAccountSnapshot["status"]): nu
 }
 
 export function accountMetersForDisplay(snapshot: ProviderAccountSnapshot, maxCount: number): ProviderAccountMeter[] {
-  const meters = snapshot.meters.slice(0, maxCount);
-  const manualResetMeter = snapshot.meters.find(isAccountManualResetMeter);
+  const subscription = snapshot.meters.filter(meter => meter.kind !== "balance");
+  const manualResetMeter = subscription.find(isAccountManualResetMeter);
+  const quotas = subscription.filter(meter => !isAccountManualResetMeter(meter) && meterRemainingRatio(meter) !== undefined);
+  const week = quotas.find(meter => inferQuotaWindowDurationMs(meter) === 168 * 3_600_000);
+  const session = quotas.find(meter => inferQuotaWindowDurationMs(meter) === 5 * 3_600_000);
+  if (week && session) {
+    const pair = [
+      week.label === "Secondary quota" ? { ...week, label: "Weekly quota" } : week,
+      session.label === "Primary quota" ? { ...session, label: "5h quota" } : session
+    ];
+    return manualResetMeter ? [...pair, manualResetMeter] : pair;
+  }
+  const meters = (maxCount === 3 && subscription.length ? subscription : snapshot.meters).slice(0, maxCount);
   if (!manualResetMeter || meters.includes(manualResetMeter) || meters.length < maxCount) {
     return meters;
   }
   return [...meters.slice(0, Math.max(0, maxCount - 1)), manualResetMeter];
 }
 
-function isAccountManualResetMeter(meter: ProviderAccountMeter): boolean {
+export function isAccountManualResetMeter(meter: ProviderAccountMeter): boolean {
   const text = `${meter.id} ${meter.label} ${meter.window ?? ""}`.toLowerCase();
-  return text.includes("manual_reset") || text.includes("manual reset") || text.includes("manual-reset");
+  return meter.unit === "resets" || text.includes("manual_reset") || text.includes("manual reset") || text.includes("manual-reset");
 }
 
 export function meterRemainingRatio(meter: ProviderAccountMeter): number | undefined {
-  if (!meter.limit || meter.limit <= 0 || meter.remaining === undefined) {
-    return undefined;
-  }
-  return Math.max(0, Math.min(1, meter.remaining / meter.limit));
+  if (meter.kind === "balance" || isAccountManualResetMeter(meter)) return undefined;
+  const limit = meter.limit ?? (meter.unit.trim() === "%" ? 100 : undefined);
+  if (limit === undefined || !Number.isFinite(limit) || limit <= 0) return undefined;
+  const remaining = meter.remaining ?? (meter.used === undefined ? undefined : limit - meter.used);
+  if (remaining === undefined || !Number.isFinite(remaining)) return undefined;
+  return Math.max(0, Math.min(1, remaining / limit));
 }
 
 export function meterProgress(meter: ProviderAccountMeter): number | undefined {
   const ratio = meterRemainingRatio(meter);
-  return ratio === undefined ? undefined : Math.max(3, Math.round(ratio * 100));
+  return ratio === undefined ? undefined : Math.round(ratio * 1000) / 10;
 }
 
 export function meterValidityProgress(meter: ProviderAccountMeter, now = Date.now()): number | undefined {
+  if (isAccountManualResetMeter(meter)) return undefined;
   const detail = currentMeterDetail(meter, now);
   const effectiveAt = meterDetailTimestamp(detail?.effectiveAt);
   const expiresAt = meterDetailTimestamp(detail?.expiresAt);
@@ -848,11 +873,26 @@ export function translateAccountMeterLabel(label: string, translate: (value: str
   return translate(label);
 }
 
+export function remainingResetCount(meter: ProviderAccountMeter): number | undefined {
+  const count = meter.remaining ?? (meter.limit !== undefined && meter.used !== undefined
+    ? meter.limit - meter.used : undefined);
+  return count === undefined || !Number.isFinite(count) ? undefined : Math.max(0, Math.floor(count));
+}
+
 export function formatAccountMeterValue(meter: ProviderAccountMeter, translate: (value: string) => string): string {
-  const value = meter.remaining ?? meter.used ?? meter.limit;
-  if (value === undefined) {
-    return "-";
+  if (isAccountManualResetMeter(meter)) {
+    const count = remainingResetCount(meter);
+    return count === undefined ? "—" : `${formatMeterNumber(count)} ${translate("resets")}`;
   }
+  if (meter.kind === "tokens" && meter.limit === undefined && meter.used !== undefined) {
+    return formatCompactNumber(meter.used);
+  }
+  if (meter.kind !== "balance") {
+    const percent = meterProgress(meter);
+    return percent === undefined ? "—" : `${percent}%`;
+  }
+  const value = meter.remaining ?? meter.used ?? meter.limit;
+  if (value === undefined) return "—";
   const unit = meter.unit.trim();
   const normalizedUnit = unit.toUpperCase();
   if (normalizedUnit === "USD") {
@@ -903,42 +943,126 @@ export function formatAccountReset(value: string, translate: (value: string) => 
   return `${prefix} ${Math.round(hours / 24)}d`;
 }
 
+export type MeterPaceSummary = {
+  etaLabel?: string;
+  idealRemainingPercent: number;
+  tone: "fast" | "plenty" | "steady";
+};
+
+export function calculateMeterPace(meter: ProviderAccountMeter, now = Date.now()): MeterPaceSummary | undefined {
+  const remainingRatio = meterRemainingRatio(meter);
+  if (remainingRatio === undefined || !meter.resetAt) {
+    return undefined;
+  }
+  const resetAtMs = new Date(meter.resetAt).getTime();
+  if (!Number.isFinite(resetAtMs) || resetAtMs <= now) {
+    return undefined;
+  }
+
+  const detail = currentMeterDetail(meter, now);
+  const effectiveAtMs = meterDetailTimestamp(detail?.effectiveAt);
+  const windowDurationMs = effectiveAtMs !== undefined && resetAtMs > effectiveAtMs
+    ? resetAtMs - effectiveAtMs
+    : inferQuotaWindowDurationMs(meter);
+  if (!windowDurationMs || windowDurationMs <= 0) {
+    return undefined;
+  }
+
+  const remainingWindowMs = resetAtMs - now;
+  const elapsedMs = windowDurationMs - remainingWindowMs;
+  if (elapsedMs <= 0 || remainingWindowMs >= windowDurationMs) {
+    return undefined;
+  }
+
+  const elapsedRatio = clampNumber(elapsedMs / windowDurationMs, 0.02, 0.98);
+  const idealRemainingRatio = clampNumber(1 - elapsedRatio, 0.02, 0.98);
+  const idealRemainingPercent = Math.round(idealRemainingRatio * 100);
+  const delta = remainingRatio - idealRemainingRatio;
+
+  if (delta <= -0.08) {
+    const usedRatio = Math.max(0.001, 1 - remainingRatio);
+    const etaMs = elapsedMs * (remainingRatio / usedRatio);
+    const etaLabel = etaMs > 0 && etaMs < remainingWindowMs
+      ? formatCompactEta(etaMs)
+      : undefined;
+    return { etaLabel, idealRemainingPercent, tone: "fast" };
+  }
+  if (delta >= 0.08) {
+    return { idealRemainingPercent, tone: "plenty" };
+  }
+  return { idealRemainingPercent, tone: "steady" };
+}
+
+export function inferQuotaWindowDurationMs(meter: ProviderAccountMeter): number | undefined {
+  switch (meter.window) {
+    case "5h": return 5 * 3_600_000;
+    case "daily": return 86_400_000;
+    case "weekly": return 7 * 86_400_000;
+    case "monthly": return 30 * 86_400_000;
+  }
+  const text = `${meter.id} ${meter.label} ${meter.window ?? ""}`.toLowerCase();
+  const hoursMatch = /\b(\d+)\s*h\b/.exec(text);
+  if (hoursMatch) {
+    const hours = Number(hoursMatch[1]);
+    if (hours > 0 && hours <= 720) return hours * 3_600_000;
+  }
+  const daysMatch = /\b(\d+)\s*d\b/.exec(text);
+  if (daysMatch) {
+    const days = Number(daysMatch[1]);
+    if (days > 0 && days <= 90) return days * 86_400_000;
+  }
+  if (text.includes("week")) {
+    return 7 * 86_400_000;
+  }
+  if (text.includes("monthly") || text.includes("month")) {
+    return 30 * 86_400_000;
+  }
+  if (text.includes("daily") || text.includes("day")) {
+    return 24 * 3_600_000;
+  }
+  if (text.includes("session")) {
+    return 5 * 3_600_000;
+  }
+  return undefined;
+}
+
+function formatCompactEta(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) {
+    return `${hours}h`;
+  }
+  return `${Math.round(hours / 24)}d`;
+}
+
 export function formatAccountMeterTitle(meter: ProviderAccountMeter, translate: (value: string) => string): string {
   const label = translateAccountMeterLabel(meter.label, translate);
   return meter.resetAt ? `${label} (${formatAccountReset(meter.resetAt, translate)})` : label;
 }
 
+export const TRAY_CHART_PALETTE = [
+  "var(--tray-blue)",
+  "var(--tray-violet)",
+  "var(--tray-teal)",
+  "var(--tray-amber)",
+  "var(--tray-rose)",
+  "var(--tray-slate)"
+] as const;
+
 export function accountStatusClass(status: ProviderAccountSnapshot["status"]): string {
   if (status === "critical" || status === "error") {
-    return "bg-rose-400/15 text-rose-100";
+    return "bg-[color-mix(in_srgb,var(--tray-rose)_14%,transparent)] text-[var(--tray-status-error)]";
   }
   if (status === "warning") {
-    return "bg-amber-300/15 text-amber-100";
+    return "bg-[color-mix(in_srgb,var(--tray-amber)_15%,transparent)] text-[var(--tray-status-warning)]";
   }
   if (status === "ok") {
-    return "bg-[#30d158]/15 text-[#b7f7c6]";
+    return "bg-[color-mix(in_srgb,var(--tray-teal)_15%,transparent)] text-[var(--tray-status-ok)]";
   }
-  return "bg-slate-400/15 text-slate-200";
-}
-
-export function accountProgressClass(status: ProviderAccountSnapshot["status"]): string {
-  if (status === "critical" || status === "error") {
-    return "bg-rose-300";
-  }
-  if (status === "warning") {
-    return "bg-amber-300";
-  }
-  return "bg-[#30d158]";
-}
-
-export function accountProgressColor(status: ProviderAccountSnapshot["status"]): string {
-  if (status === "critical" || status === "error") {
-    return "rgb(253,164,175)";
-  }
-  if (status === "warning") {
-    return "rgb(252,211,77)";
-  }
-  return "rgb(48,209,88)";
+  return "bg-[var(--tray-inset-bg)] text-[var(--tray-text-secondary)]";
 }
 
 export function readLanguagePreference(): AppLanguagePreference {

@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { startApplication } from "./application";
+import { assertPublishedDigest, normalizeSha256Integrity, verifySha256 } from "./marketplace";
+import { mkdirSync, readFileSync } from "node:fs";
 import { type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -446,6 +448,27 @@ class GatewayPluginService {
 
   private async loadConfiguredPlugin(pluginConfig: GatewayPluginConfig): Promise<void> {
     const permissions = pluginPermissionAccess(pluginConfig);
+    if (pluginConfig.runtime === "application-v1") {
+      if (!pluginConfig.permissions) throw new Error("Applications must explicitly declare permissions.");
+      this.requirePluginSurface(pluginConfig, "apps", "launch an application");
+      for (const permission of ["trusted-code", "apps", "http-backends"] as const) {
+        this.requirePluginPermission(permissions, permission, "launch an application");
+      }
+      if (pluginConfig.coreGateway || pluginConfig.permissions?.some(p =>
+        !["trusted-code", "apps", "http-backends", "sqlite-store"].includes(p)) || !pluginConfig.module) {
+        throw new Error("Invalid application permissions or entry point.");
+      }
+      const file = verifiedModule(pluginConfig.module, pluginConfig.integrity);
+      const app = await startApplication(pluginConfig, file, this.config!);
+      this.stopHooks.push({ pluginId: pluginConfig.id, stop: app.stop });
+      this.registerApp(pluginConfig.id, { id: pluginConfig.id, name: pluginConfig.apps?.[0]?.name || pluginConfig.id, url: app.url });
+      return;
+    }
+    // Check the complete release before registering even its static surfaces.
+    if (pluginConfig.integrity !== undefined) {
+      if (!pluginConfig.module) throw new Error("Missing pinned module.");
+      verifiedModule(pluginConfig.module, pluginConfig.integrity);
+    }
     if (pluginSurfaceEnabled(pluginConfig, "provider")) {
       this.registerConfiguredProvider(pluginConfig, permissions);
     }
@@ -879,6 +902,17 @@ function pluginPermissionAccess(pluginConfig: Pick<GatewayPluginConfig, "enabled
 
 function pluginPermissionList(access: PluginPermissionAccess): GatewayPluginPermission[] {
   return [...access.permissions];
+}
+
+function verifiedModule(modulePath: string, integrity?: string) {
+  const resolved = resolvePluginModule(modulePath);
+  if (integrity !== undefined) {
+    const hash = normalizeSha256Integrity(integrity);
+    if (!hash) throw new Error("Missing pinned module digest.");
+    assertPublishedDigest(hash);
+    verifySha256(readFileSync(resolved), hash, resolved);
+  }
+  return resolved;
 }
 
 async function loadPluginModule(modulePath: string): Promise<unknown> {

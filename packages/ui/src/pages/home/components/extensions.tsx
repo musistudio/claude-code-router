@@ -7,7 +7,10 @@ import {
   Search, Settings, TextAreaControl, Toggle,
   Trash2, useAppText, useMemo, useState, X
 } from "../shared/index";
+import { availableGatewayModelIds } from "@ccr/core/contracts/app";
+
 export function ExtensionsView({
+  rollbackExtension,
   configureExtension,
   config,
   installExtension,
@@ -15,6 +18,7 @@ export function ExtensionsView({
   removeExtension,
   setExtensionEnabled
 }: {
+  rollbackExtension?: (index: number) => void;
   configureExtension: (source: ExtensionSource, index: number) => void;
   config: AppConfig;
   installExtension: () => void;
@@ -76,7 +80,7 @@ export function ExtensionsView({
                     const appId = extension.source === "plugins" ? openablePluginAppId(config, extension.index) : undefined;
                     return (
                     <AnimatedListItem
-                      className="group/row grid min-h-[56px] grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70"
+                      className="group/row grid min-h-[56px] grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                       key={`${extension.source}-${extension.index}`}
                     >
                       <div className="min-w-0">
@@ -94,6 +98,8 @@ export function ExtensionsView({
                         ) : null}
                       </div>
                       <div className="ui-hover-actions flex items-center justify-end gap-1">
+                        {extension.source === "plugins" && config.plugins[extension.index]?.previousRelease && rollbackExtension &&
+                          <Button variant="ghost" size="iconSm" title={t("Roll back")} onClick={() => rollbackExtension(extension.index)}>↶</Button>}
                         {appId ? (
                           <Button
                             aria-label={`${t("Open")} ${extension.name}`}
@@ -139,6 +145,7 @@ function openablePluginAppId(config: AppConfig, index: number): string | undefin
   if (!plugin || plugin.enabled === false || plugin.surfaces?.apps === false) {
     return undefined;
   }
+  if (plugin.runtime === "application-v1") return plugin.id;
   const configuredApp = plugin.apps?.find((app) => app.name?.trim() && app.url?.trim());
   if (configuredApp) {
     return configuredApp.id?.trim() || configuredApp.name.trim();
@@ -213,6 +220,7 @@ export function DeleteExtensionDialog({
 }
 
 export function PluginSettingsDialog({
+  config,
   draft,
   error,
   extension,
@@ -220,6 +228,7 @@ export function PluginSettingsDialog({
   onClose,
   onSubmit
 }: {
+  config?: AppConfig;
   draft: PluginSettingsDraft;
   error: string;
   extension: ExtensionListItem;
@@ -252,10 +261,27 @@ export function PluginSettingsDialog({
                 <Input readOnly value={extension.name} />
               </Field>
               <Field className="sm:col-span-2" label={t("Module path")}>
-                <Input value={draft.modulePath} onChange={(event) => onChange({ modulePath: event.target.value })} />
+                <Input readOnly={draft.pinned || draft.application} value={draft.modulePath} onChange={(event) => onChange({ modulePath: event.target.value })} />
               </Field>
             </div>
 
+            {draft.application && config && <div className="space-y-2">
+              <Field label={t("Application gateway key")}>
+                <select className="w-full rounded-lg border bg-background p-2" value={draft.keyId}
+                    onChange={e => onChange({ keyId: e.target.value, allowedModels: [] })}>
+                  <option value="">{t("No gateway access")}</option>
+                  {config.APIKEYS.map(k => <option key={k.id} value={k.id}>{k.name || k.id}</option>)}
+                </select>
+              </Field>
+              {draft.keyId && <div className="max-h-44 overflow-auto">
+                <div>{t("Allowed models")}</div>
+                {availableGatewayModelIds(config).map(model => <label key={model} className="flex items-center gap-2 p-1 text-xs">
+                  <input type="checkbox" checked={draft.allowedModels?.includes(model) ?? false}
+                    onChange={e => onChange({ allowedModels: e.target.checked ? [...(draft.allowedModels ?? []), model] : draft.allowedModels?.filter(m => m !== model) })} />
+                  {model}
+                </label>)}
+              </div>}
+            </div>}
             <div className="overflow-hidden rounded-md border border-border bg-background">
               <Button
                 aria-expanded={advancedOpen}

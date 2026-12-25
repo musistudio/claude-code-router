@@ -1,0 +1,326 @@
+/* Keep the visual states shared by the five kinds of routing nodes. */
+.route-map {
+  --map-blue: light-dark(#3566da, #82abff);
+  --map-teal: light-dark(#07866e, #56d1b6);
+  --map-violet: light-dark(#7657cf, #bcabff);
+  --map-amber: light-dark(#b36a1f, #edb871);
+  --map-line: color-mix(in srgb, var(--foreground) 12%, var(--card));
+  --map-shadow: 0 1px 2px var(--shadow-control), 0 3px 9px var(--shadow-card);
+}
+
+.route-map-grid {
+  container-type: inline-size;
+  overflow-anchor: none;
+  background-color: color-mix(in srgb, var(--surface-subtle) 75%, var(--card));
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 9%, transparent) .8px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.route-heading-track { container: route-heading / inline-size; }
+.route-heading-title {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.route-heading-title svg { flex: none; }
+.route-map-heading {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@container route-heading (max-width: 990px) {
+  .route-map-heading { gap: 3px; }
+}
+@container route-heading (max-width: 940px) {
+  .route-map-heading { flex-wrap: wrap; align-content: center; gap: 0 2px; }
+  .route-heading-title { flex: 0 0 100%; gap: 4px; }
+  .route-map-heading .route-action { height: 23px; }
+}
+.route-map-count {
+  color: var(--muted-foreground);
+  background-color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 18px;
+  min-width: 19px;
+  padding: 0 5px;
+  font-weight: 500;
+  text-align: center;
+  border-radius: 6px;
+}
+
+.route-node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  translate: 0 -50%;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--map-line);
+  background: var(--card);
+  box-shadow: var(--map-shadow);
+  font-size: 12px;
+  transition: opacity 130ms, box-shadow 130ms, border-color 130ms, background-color 130ms;
+}
+
+.route-node[data-muted] { opacity: .56; box-shadow: none; }
+.route-node[data-idle] { box-shadow: none; border-style: dashed; }
+.route-node[data-active], .route-node:not([data-muted]):is(:focus-within, :hover) {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--path-color, var(--map-blue)) 72%, var(--card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--path-color, var(--map-blue)) 10%, transparent), var(--map-shadow);
+}
+.route-node[data-active] {
+  background: color-mix(in srgb, var(--path-color, var(--map-blue)) 5%, var(--card));
+}
+
+/* Clip the artwork separately so the wire ports can extend beyond the card. */
+.route-brand {
+  --brand-tint: var(--path-color);
+  isolation: isolate;
+  border-radius: 14px;
+}
+.route-brand[data-sankey-node="provider"] {
+  --brand-tint: var(--map-teal);
+}
+.route-brand-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 48%, color-mix(in srgb, var(--brand-tint) 7%, transparent));
+  box-shadow: inset 0 1px 0 light-dark(#ffffffbd, #ffffff12);
+}
+.route-brand-art:empty {
+  background:
+    radial-gradient(ellipse 65% 150% at 100% 0%, color-mix(in srgb, var(--brand-tint) 17%, transparent), transparent),
+    radial-gradient(ellipse 60% 120% at 0% 100%, color-mix(in srgb, var(--brand-tint) 14%, transparent), transparent);
+}
+.route-brand-glow {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  left: -12px;
+  bottom: -20px;
+  filter: blur(14px) saturate(1.6);
+  opacity: .23;
+}
+.route-brand-watermark {
+  position: absolute;
+  top: 50%;
+  right: -20px;
+  width: min(59%, 110px);
+  aspect-ratio: 1;
+  transform: translateY(-48%) rotate(-16deg);
+  object-fit: contain;
+  filter: blur(3.5px) saturate(1.4);
+  mask-image: linear-gradient(106deg, transparent 8%, #0002 32%, light-dark(#0007, #0008) 73%);
+}
+.route-brand-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: light-dark(#ffffffd9, #ffffff14);
+  color: var(--brand-tint);
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: 0 0 0 1px light-dark(#fff, #ffffff24), 0 2px 5px #1018281a;
+}
+.route-brand-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: white;
+}
+.route-brand[data-sankey-node="provider"] .route-brand-icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+}
+.route-brand[data-sankey-node="provider"] .route-brand-icon img { padding: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .route-brand-watermark { transition: transform 240ms ease-out; }
+  .route-brand:is(:hover, :focus-within, [data-active]) .route-brand-watermark {
+    transform: translate(-2px, -50%) rotate(-10deg) scale(1.05);
+  }
+}
+
+.route-map [data-wire-ready] {
+  outline: 2px solid color-mix(in srgb, var(--map-blue) 38%, transparent);
+  outline-offset: 2px;
+}
+.route-map [data-wire-over] {
+  outline-color: var(--map-blue);
+  background: color-mix(in srgb, var(--map-blue) 12%, var(--card));
+}
+.route-map [data-wire-port]:focus-visible, .route-node button:focus-visible {
+  outline: 2px solid var(--map-blue);
+  outline-offset: 2px;
+}
+
+.route-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.route-action {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.route-action.route-saved-models { display: flex; width: auto; }
+.route-action:hover, .route-action:focus-visible, .route-action[aria-pressed=true] {
+  color: var(--map-blue);
+  background: color-mix(in srgb, var(--map-blue) 10%, var(--card));
+}
+.route-agent-actions {
+  position: absolute;
+  right: 6px;
+  bottom: -16px;
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  gap: 1px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--card) 95%, var(--brand-tint));
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--map-line), var(--map-shadow);
+}
+.route-agent-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 26px;
+  height: 23px;
+  padding-inline: 4px;
+  border-radius: 8px;
+}
+.route-agent-actions button:enabled:is(:hover, :focus-visible) { background: var(--muted); color: var(--map-blue); }
+.route-agent-actions button:disabled { opacity: .5; }
+@media (hover: hover) {
+  .route-node:not(:hover):not(:focus-within) .route-agent-actions:not(:has([aria-busy=true])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-agent-actions { transition: opacity 120ms ease; }
+}
+.route-shortcut {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 8px;
+  width: 25px;
+  height: 25px;
+  color: var(--map-blue);
+  border: 1px solid var(--map-line);
+  border-radius: 7px;
+  background: var(--card);
+  box-shadow: var(--map-shadow);
+}
+.route-node[data-sankey-node="provider"] .route-shortcut {
+  top: 4px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+}
+@media (hover: hover) {
+  .route-node:where(:hover, :focus-within):has(.route-shortcut) button:first-child:not(.route-provider-content) { padding-right: 38px; }
+  .route-node:where(:hover, :focus-within):has(.route-shortcut) .route-provider-name { padding-right: 24px; }
+  .route-node:not(:hover):not(:focus-within) .route-shortcut:not([aria-pressed=true]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (hover: none) {
+  .route-node:has(.route-shortcut) button:first-child:not(.route-provider-content) { padding-right: 38px; }
+  .route-node:has(.route-shortcut) .route-provider-name { padding-right: 24px; }
+}
+@container (max-width: 990px) {
+  .route-node[data-agent-id] > button { gap: 6px; padding-inline: 9px; }
+  .route-brand .route-brand-icon, .route-brand[data-sankey-node="provider"] .route-brand-icon { width: 25px; height: 25px; border-radius: 8px; }
+}
+.route-shortcut:hover, .route-shortcut[aria-pressed=true] { background: var(--map-blue); color: var(--card); }
+.route-model-owners {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  isolation: isolate;
+}
+.route-model-owner, .route-owner-more {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  position: relative;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 50%;
+  background: white;
+  color: var(--path-color);
+  box-shadow: 0 0 0 1.5px var(--card), 0 1px 4px #1111;
+}
+.route-model-owner {
+  width: 20px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--path-color) 42%, white);
+}
+.route-model-owner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.route-model-owners > * + * { margin-left: -6px; }
+.route-model-owners > .route-model-owner:hover {
+  z-index: 1;
+  opacity: 1;
+  border-color: var(--path-color);
+}
+.route-usage-row[data-highlighted] {
+  background: color-mix(in srgb, var(--path-color) 12%, var(--popover));
+}
+.route-owner-more {
+  background: var(--secondary);
+  color: var(--foreground);
+  padding: 0 3px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.route-port {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+  background: var(--path-color, var(--muted-foreground));
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-node { transition: none; }
+}

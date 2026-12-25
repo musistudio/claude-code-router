@@ -46,6 +46,37 @@ ccr ui
 
 管理 Token 和 CCR 客户端 API Key 是两种不同凭据。管理 Token 保护浏览器 UI 和 RPC 接口，CCR 客户端 Key 用于验证发送到模型网关的请求。
 
+## CCR Cloud
+
+用 `ccr cloud server` 核对服务地址。自建部署可用 `ccr cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`ccr cloud server --default` 恢复打包默认值。
+
+```sh
+ccr cloud login
+ccr cloud status
+ccr cloud models
+```
+
+CLI 可以独立登录。管理员可使用 `ccr cloud login --admin <email>`，在隐藏提示中输入密码。可用 `ccr cloud login github` 或 `ccr cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `ccr cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
+
+如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，CCR 才会保存会话并绑定这台设备。
+
+兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `ccr cloud connect <model>` 配置模型。运行 `ccr cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
+
+用 `ccr cloud devices` 和 `ccr cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `ccr cloud keygen` 生成并保存新密钥，5 分钟内运行 `ccr cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
+
+#### 个人设备组网
+
+登录后在桌面端的 CCR Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
+
+```sh
+ccr cloud network key --confirm
+ccr cloud network start my-provider/my-model
+```
+
+首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `ccr cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
+
+`ccr cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `ccr cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
+
 ## 服务命令
 
 | 命令 | 行为 |

@@ -81,7 +81,7 @@ async function waitFor(read) {
 
 test("standalone Rust records errors, late SSE usage, cache pricing and embeddings in both desktop stores", async t => {
   const provider = await mock(t);
-  const {dir,endpoint,stop} = await standalone(t,[provider],{observability:{requestLogs:true}});
+  const {dir,endpoint,stop} = await standalone(t,[provider],{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   for (const model of ["json","sse","inband","cut","failed","embed","missing","invalid-key"]) {
     const result = await send(endpoint,model,{stream:["sse","inband","cut"].includes(model),
       path:model==="embed"?"/v1/embeddings":undefined,headers:model==="invalid-key"?{authorization:"Bearer private-invalid"}:{}});
@@ -123,6 +123,7 @@ test("standalone Rust records errors, late SSE usage, cache pricing and embeddin
 test("managed Rust logs all eight concurrent original provider exchanges before conversion",async t=>{
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
+  config.observability.requestLogBodyCapture="all";
   const endpoint=await startRestai([await mock(t)],config);
   t.after(stopRestai);
   const responses=await Promise.all(batch.map(m=>send(endpoint,m,{path:"/v1/messages"})));
@@ -171,7 +172,7 @@ test("sampling and body limits leave usage intact and retain failed requests", a
 
 test("analysis-only mode observes external writes, sidecar chunks and fallback trace", async t=>{
   const p=await mock(t);
-  const {dir,endpoint,stop}=await standalone(t,[p],{observability:{agentAnalysis:true}, Router:{fallback:{mode:"model-chain",models:["Probe/large"]}}});
+  const {dir,endpoint,stop}=await standalone(t,[p],{observability:{agentAnalysis:true,requestLogBodyCapture:"all"}, Router:{fallback:{mode:"model-chain",models:["Probe/large"]}}});
   const store=new RequestLogStore(join(dir,"request-logs.sqlite"));
   try {
     assert.equal((await store.analyze()).scannedRequestCount,0);
@@ -203,10 +204,11 @@ for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" W
     baseUrl:"http://127.0.0.1:"+server.address().port+"/v1/responses"}];
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
+  config.observability.requestLogBodyCapture="all";
   config.APIKEYS=[{id:"ws-limited",key:"ws-limited",limits:{maxRequests:4,windowMs:86400000}}];
   const {dir,endpoint,stop}=managed
     ? {dir:dirname(REQUEST_LOGS_DB_FILE),endpoint:await startRestai(providers,config),stop:stopRestai}
-    : await standalone(t,providers,{observability:{requestLogs:true}});
+    : await standalone(t,providers,{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   if(managed)t.after(stopRestai);
   const peer=new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:managed?{authorization:"Bearer ws-limited"}:auth});
   t.after(()=>peer.terminate());
@@ -242,7 +244,7 @@ test("Rust migrates legacy SQLite in place and expires only unreferenced request
       "CREATE TABLE request_log_pending_updates(request_id TEXT PRIMARY KEY,received_at INTEGER NOT NULL,update_json TEXT NOT NULL);");
     db.close();
   };
-  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{beforeStart,observability:{requestLogs:true}});
+  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{beforeStart,observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   assert.equal((await send(endpoint,"json")).code,200);
   await stop();
   const events=rows(dir);
@@ -266,6 +268,7 @@ test("Rust migrates legacy SQLite in place and expires only unreferenced request
 test("host-routed requests use the same Rust observer without a second desktop log",async t=>{
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
+  config.observability.requestLogBodyCapture="all";
   config.APIKEYS=[{id:"constrained",key:"limited",limits:{maxRequests:3,windowMs:86400000}}];
   const p=await mock(t);
   const endpoint=await startRestai([p],config);
@@ -305,7 +308,7 @@ test("standalone multipart logs form fields and excludes binary file data",async
   t.after(()=>{upstream.closeAllConnections();upstream.close();});
   const media={name:"Media",api_key:"vendor",models:["image"],billing:rates,capabilities:[
     {type:"openai_image_generations",source:"manual",baseUrl:"http://127.0.0.1:"+upstream.address().port+"/v1"}]};
-  const {dir,endpoint,stop}=await standalone(t,[media],{observability:{requestLogs:true}});
+  const {dir,endpoint,stop}=await standalone(t,[media],{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   const data=new FormData();
   data.set("model","Media/image");
   data.set("prompt","保留文本");
@@ -320,11 +323,11 @@ test("standalone multipart logs form fields and excludes binary file data",async
   assert.doesNotMatch(JSON.stringify(logs),/sensitive-file-data|private.png/);
 });
 
-test("routing decisions, billing headers and plugin rates survive disabled body capture", async t=>{
+test("routing and billing survive the default metadata-only capture policy", async t=>{
   const p=await mock(t);
   delete p.billing;
   const {dir,endpoint,stop}=await standalone(t,[p],{
-    observability:{requestLogs:true,requestLogBodyCapture:"none"},
+    observability:{requestLogs:true},
     plugins:[{permissions:["core-gateway-config"],coreGateway:{config:{billing:{rates:{openai:rates}}}}}],
     Router:{rules:[{id:"rule-1",name:"Test route",type:"script",script:{source:'return {model:"Probe/headers"};'}}]}
   });
@@ -332,6 +335,7 @@ test("routing decisions, billing headers and plugin rates survive disabled body 
   assert.equal(result.code,200,result.body);
   await stop();
   const [log]=rows(dir,"request-logs","request_logs");
+  assert.equal(log.request_body_text + log.response_body_text, "");
   assert.deepEqual([log.requested_model,log.resolved_model,log.input_tokens,log.cache_read_tokens,log.total_tokens,log.cost_usd],
     ["Probe/alias","headers",7,3,14,0.000041]);
   const traceStore=new RequestLogStore(join(dir,"request-logs.sqlite"));
@@ -347,7 +351,7 @@ test("routing decisions, billing headers and plugin rates survive disabled body 
 });
 
 test("early client disconnect records one 499 and releases the streaming observer", {timeout:12000},async t=>{
-  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{observability:{requestLogs:true}});
+  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   const controller=new AbortController();
   const response=await fetch(endpoint+"/v1/chat/completions",{method:"POST",headers:auth,signal:controller.signal,
     body:JSON.stringify({model:"Probe/abort",messages:[{role:"user",content:"hi"}],stream:true})});
@@ -375,7 +379,7 @@ test("full observation queue keeps reading WebSocket completions without droppin
   upstream.listen(0,"127.0.0.1");await once(upstream,"listening");
   t.after(()=>{for(const peer of wss.clients)peer.terminate();wss.close();upstream.close();});
   const {dir,endpoint,stop}=await standalone(t,[{name:"A",type:"openai_responses",api_key:"private-vendor",models:["one"],billing:rates,
-    baseUrl:"http://127.0.0.1:"+upstream.address().port+"/v1/responses"}],{observability:{requestLogs:true}});
+    baseUrl:"http://127.0.0.1:"+upstream.address().port+"/v1/responses"}],{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   const peers=Array.from({length:8},()=>new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:auth}));
   t.after(()=>peers.forEach(peer=>peer.terminate()));
   await Promise.all(peers.map(peer=>once(peer,"open")));

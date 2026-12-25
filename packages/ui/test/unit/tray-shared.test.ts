@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_TRAY_COMPONENT_VARIANTS } from "@ccr/core/contracts/app.ts";
 import {
+  buildSmoothCurve,
   normalizeTrayComponentVariants,
   normalizeTrayIconPreference,
   normalizeTrayWidgets,
@@ -67,10 +68,38 @@ test("legacy tray modules migrate into widgets with current variant preferences"
   );
 });
 
+test("tray widgets support new analysis module types", () => {
+  const widgets = normalizeTrayWidgets([
+    { id: "live-rate", type: "live-rate" },
+    { id: "health-pulse", type: "health-pulse" },
+    { id: "request-heatmap", type: "request-heatmap" },
+    { id: "model-performance", type: "model-performance" },
+    { id: "route-flow", type: "route-flow" }
+  ]);
+  assert.deepEqual(
+    widgets.map((widget) => widget.type),
+    ["live-rate", "health-pulse", "request-heatmap", "model-performance", "route-flow"]
+  );
+});
+
 test("tray icon preference accepts supported values and safely defaults", () => {
   for (const value of ["violet", "orange", "cyan", "progress", "random"] as const) {
     assert.equal(normalizeTrayIconPreference(value), value);
   }
   assert.equal(normalizeTrayIconPreference(undefined), "random");
   assert.equal(normalizeTrayIconPreference("unsupported" as never), "random");
+});
+
+test("usage cursor samples the same cubic as the plotted line without overshooting", () => {
+  const bounds = { left: 0, right: 60, top: 0, bottom: 40 };
+  const points = [{ x: 0, y: 40 }, { x: 30, y: 10 }, { x: 60, y: 35 }];
+  const curve = buildSmoothCurve(points, bounds);
+  points.forEach((point, index) => assert.deepEqual(curve.sample(index), point));
+  assert.deepEqual(curve.sample(.5), { x: 15, y: 21.25 });
+  for (let i = 0; i <= 200; i++) {
+    const point = curve.sample(i / 100);
+    assert.ok(point.y >= 10 && point.y <= (i <= 100 ? 40 : 35));
+  }
+  assert.deepEqual(buildSmoothCurve(points.slice(0, 1), bounds).sample(1), points[0]);
+  assert.equal(buildSmoothCurve([], bounds).path, "");
 });

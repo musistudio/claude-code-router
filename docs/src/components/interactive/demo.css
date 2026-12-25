@@ -80,10 +80,10 @@ body.interactive-demo-page {
     0 7px 18px color-mix(in oklab, var(--primary) 20%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.24);
   transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
+    background-color var(--ui-duration-press) var(--ui-ease-out),
+    border-color var(--ui-duration-press) var(--ui-ease-out),
+    box-shadow var(--ui-duration-press) var(--ui-ease-out),
+    transform var(--ui-duration-press) var(--ui-ease-out);
 }
 
 .docs-demo-play-button:hover:not(:disabled) {

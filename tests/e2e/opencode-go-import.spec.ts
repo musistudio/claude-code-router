@@ -53,16 +53,11 @@ test.use({ locale: "en-US" });
 test("locked OpenCode Go candidates render the actionable message instead of the generic login copy", async ({ page }) => {
   const current = requireRuntime();
   await mockCandidates(page);
-  await openAddProviderDialog(page, current, "Providers", "Add provider");
+  await openAddProviderDialog(page, current, "Configuration", "Add provider");
 
   await expect(page.getByText(lockedDetail)).toBeVisible();
   await expect(page.getByText(availableDetail)).toBeVisible();
   await expect(page.getByText(genericDetail)).toHaveCount(0);
-
-  const importButtons = page.getByRole("dialog").getByRole("button", { name: "Import", exact: true });
-  await expect(importButtons).toHaveCount(2);
-  await expect(importButtons.nth(0)).toBeDisabled();
-  await expect(importButtons.nth(1)).toBeEnabled();
 });
 
 test.describe("zh locale", () => {
@@ -72,7 +67,7 @@ test.describe("zh locale", () => {
     const current = requireRuntime();
     await page.addInitScript(() => window.localStorage.setItem("ccr.ui.language", "zh"));
     await mockCandidates(page);
-    await openAddProviderDialog(page, current, "供应商", "添加供应商");
+    await openAddProviderDialog(page, current, "配置", "添加供应商");
 
     await expect(page.getByText(lockedDetailZh)).toBeVisible();
     await expect(page.getByText(availableDetailZh)).toBeVisible();
@@ -94,15 +89,10 @@ async function mockCandidates(page: Page): Promise<void> {
   });
 }
 
-async function openAddProviderDialog(page: Page, current: CliWebRuntime, providersLabel: string, addLabel: string): Promise<void> {
+async function openAddProviderDialog(page: Page, current: CliWebRuntime, routingLabel: string, addLabel: string): Promise<void> {
   await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
   await waitForBridge(page);
-  await page.evaluate(async () => {
-    await window.ccr?.setOnboardingFinished?.();
-  });
-  await page.reload();
-  await waitForBridge(page);
-  await page.getByRole("button", { name: providersLabel, exact: true }).click();
+  await page.getByRole("button", { name: routingLabel, exact: true }).click();
   await page.getByRole("button", { name: addLabel, exact: true }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
 }

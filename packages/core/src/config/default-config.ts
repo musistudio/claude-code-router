@@ -109,7 +109,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     launchAtLogin: false,
     observability: {
       agentAnalysis: false,
-      requestLogBodyCapture: "all",
+      requestLogBodyCapture: "none",
       requestLogMaxBodyBytes: defaultRequestLogBodyBytes,
       requestLogSuccessSampleRate: 1,
       requestLogs: false

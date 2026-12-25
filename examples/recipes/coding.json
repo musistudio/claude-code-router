@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "id": "coding",
+  "name": "Coding alias",
+  "kind": "routing",
+  "inputs": {
+    "primary": {
+      "title": "Primary model",
+      "type": "model"
+    }
+  },
+  "description": "Route model names starting with coding- to a local selection.",
+  "spec": {
+    "rules": [
+      {
+        "id": "coding-alias",
+        "name": "Coding alias",
+        "type": "model-prefix",
+        "pattern": "coding-",
+        "target": "${primary}"
+      }
+    ]
+  }
+}

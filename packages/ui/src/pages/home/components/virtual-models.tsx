@@ -1,17 +1,17 @@
 import {
-  AnimatedListItem, AnimatedPopover, AnimatePresence, Boxes, Button,
-  Card, CardContent, CardHeader, CardTitle, Check, ChevronDown, ChevronRight,
-  clampNumber, cn, createMcpServerDraftFromConfig, createRouteModelOptions, defaultFusionWebSearchProvider, Dialog, DialogBody, DialogContent, DialogFooter,
+  AnimatedPopover, AnimatePresence, Button,
+  Check, ChevronDown, ChevronRight,
+  clampNumber, cn, createMcpServerDraft, createMcpServerDraftFromConfig, createRouteModelOptions, defaultFusionWebSearchProvider, Dialog, DialogBody, DialogContent, DialogFooter,
   DialogHeader, DialogTitle, ExtensionInstallDraft, Field, FolderOpen, formatPluginDependencies,
   createFusionWebSearchEnvRows, createKeyValueDraftRow, customFusionToolName, fusionToolExecutionFlagsFromTools, fusionToolOptions,
   fusionWebSearchProviderOptions, GatewayMcpServerConfig, GatewayMcpToolInfo, GatewayProviderConfig, Input, isBuiltInFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, isFusionVisionToolName, isFusionWebSearchToolName, KeyValueRowsControl, LoaderCircle,
   mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions,
-  mcpStdioMessageModeOptions, normalizeFusionToolName, Pencil,
-  PluginMarketplaceEntry, pluginSurfaceSummary, Plus, PopoverContent, RouteTargetControl, Search, selectedFusionToolNames,
+  mcpStdioMessageModeOptions, normalizeFusionToolName,
+  PluginMarketplaceEntry, resolvePluginInstallPlan, pluginSurfaceSummary, Plus, PopoverContent, RouteTargetControl, selectedFusionToolNames,
   SelectControl, Toggle, Trash2, translateOptions, uniqueStrings, useAppErrorText, useAppText, useEffect, useLayoutEffect, useMemo,
-  useRef, useState, validateMcpServerDraft, virtualModelBaseModelSummary, VirtualModelDraft, virtualModelMatchesQuery, virtualModelMatchSummary,
+  useRef, useState, validateMcpServerDraft, VirtualModelDraft,
   type KeyValueDraftRow,
-  VirtualModelProfileConfig, virtualModelToolSummary, X
+  X
 } from "../shared/index";
 import { PopoverPortal } from "@/components/ui/popover";
 import { createGrokMediaModelOptions } from "@ccr/core/media/models";
@@ -20,8 +20,6 @@ import { ModelSelector } from "./model-selector";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-const virtualModelTableGridClass = "grid-cols-[minmax(180px,0.9fr)_minmax(220px,1.1fr)_minmax(220px,1.1fr)_minmax(170px,0.85fr)_112px_96px]";
-const virtualModelTableMinWidthClass = "min-w-[1100px]";
 const browserWebSearchEngineEnvKey = "BROWSER_SEARCH_ENGINE";
 const browserWebSearchLanguageEnvKey = "BROWSER_SEARCH_LANGUAGE";
 const browserWebSearchCountryEnvKey = "BROWSER_SEARCH_COUNTRY";
@@ -61,118 +59,6 @@ function uniqueFusionTools(tools: string[]): string[] {
 function visibleFusionToolOption(toolName: string, currentValue: string, excludedValues: Set<string>): boolean {
   const normalized = normalizeFusionToolName(toolName);
   return Boolean(normalized) && (normalized === currentValue || !excludedValues.has(normalized));
-}
-
-export function VirtualModelsView({
-  addVirtualModel,
-  editVirtualModel,
-  profiles,
-  removeVirtualModel,
-  setVirtualModelEnabled
-}: {
-  addVirtualModel: () => void;
-  editVirtualModel: (index: number) => void;
-  profiles: VirtualModelProfileConfig[];
-  removeVirtualModel: (index: number) => void;
-  setVirtualModelEnabled: (index: number, enabled: boolean) => void;
-}) {
-  const t = useAppText();
-  const [query, setQuery] = useState("");
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleProfiles = useMemo(
-    () => profiles
-      .map((profile, index) => ({ index, profile }))
-      .filter(({ profile }) => virtualModelMatchesQuery(profile, normalizedQuery)),
-    [profiles, normalizedQuery]
-  );
-
-  return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
-        <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <CardTitle className="min-w-0 shrink-0 truncate text-[18px] font-semibold tracking-[-0.02em]">{t("Virtual Models")}</CardTitle>
-            <div className="relative w-full max-w-[320px] min-w-0">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label={t("Search virtual models")}
-                className="pl-8"
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("Search virtual models")}
-                value={query}
-              />
-            </div>
-          </div>
-          <Button aria-label={t("Add virtual model")} onClick={addVirtualModel} title={t("Add virtual model")} type="button">
-            <Plus className="h-4 w-4" />
-            {t("Add")}
-          </Button>
-        </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-          {profiles.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
-              <Boxes className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
-              <div className="text-[13px] font-semibold text-foreground">{t("No virtual models configured")}</div>
-              <div className="mx-auto mt-1 max-w-[480px] text-[12px] leading-5 text-muted-foreground">{t("Fusion combines a model with another model or tools into a new model.")}</div>
-              <div className="mt-2 font-mono text-[11px] text-muted-foreground/70">{t("Fusion example")}</div>
-            </div>
-          ) : null}
-          {profiles.length > 0 && visibleProfiles.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching virtual models")}</div>
-          ) : null}
-          {visibleProfiles.length > 0 ? (
-            <div className="min-w-0">
-              <div className={cn("w-full", virtualModelTableMinWidthClass)}>
-                <div className={cn("sticky top-0 z-10 grid h-9 items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground", virtualModelTableGridClass)}>
-                  <div className="truncate">{t("Name")}</div>
-                  <div className="truncate">{t("New model")}</div>
-                  <div className="truncate">{t("Base model")}</div>
-                  <div className="truncate">{t("Tools")}</div>
-                  <div className="truncate">{t("Status")}</div>
-                  <div aria-hidden="true" />
-                </div>
-                <div className="divide-y divide-border/50">
-                  {visibleProfiles.map(({ index, profile }) => (
-                      <AnimatedListItem
-                        className={cn("group/row grid min-h-[56px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-75 hover:bg-secondary/70", virtualModelTableGridClass)}
-                        key={`${profile.id || profile.key}-${index}`}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-[13px] font-medium" title={profile.displayName || profile.key}>{profile.displayName || profile.key}</div>
-                          <div className="truncate text-[11px] text-muted-foreground" title={profile.key}>{profile.key}</div>
-                        </div>
-                        <div className="min-w-0 truncate text-[11px] text-muted-foreground" title={virtualModelMatchSummary(profile)}>
-                          {virtualModelMatchSummary(profile)}
-                        </div>
-                        <div className="min-w-0 truncate text-[11px] text-muted-foreground" title={virtualModelBaseModelSummary(profile)}>
-                          {virtualModelBaseModelSummary(profile)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-[11px] text-muted-foreground" title={virtualModelToolSummary(profile)}>
-                            {virtualModelToolSummary(profile)}
-                          </div>
-                        </div>
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Toggle checked={profile.enabled !== false} onChange={(enabled) => setVirtualModelEnabled(index, enabled)} />
-                        </div>
-                        <div className="ui-hover-actions flex items-center justify-end gap-1">
-                          <Button aria-label={`${t("Edit virtual model")} ${profile.displayName || profile.key}`} onClick={() => editVirtualModel(index)} size="iconSm" title={t("Edit virtual model")} type="button" variant="ghost">
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button aria-label={`${t("Remove virtual model")} ${profile.displayName || profile.key}`} onClick={() => removeVirtualModel(index)} size="iconSm" title={t("Remove virtual model")} type="button" variant="ghost">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </AnimatedListItem>
-                    ))}
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </div>
-  );
 }
 
 export function MediaModelConfigurationPanel({
@@ -271,6 +157,7 @@ export function MediaModelConfigurationPanel({
 }
 
 export function VirtualModelDialog({
+  mount,
   canSubmit,
   draft,
   error,
@@ -279,9 +166,17 @@ export function VirtualModelDialog({
   onChange,
   onClose,
   onSubmit,
-  onUpsertMcpServer,
   providers
 }: {
+  mount?: {
+    model: string;
+    selectingMcp: boolean;
+    routeId?: string;
+    bindings: { id: string; sourceId: string; label: string }[];
+    selected: string[];
+    onSelect: (selected: string[]) => void;
+    onRemove?: () => void;
+  };
   canSubmit: boolean;
   draft: VirtualModelDraft;
   error: string;
@@ -290,7 +185,6 @@ export function VirtualModelDialog({
   onChange: (patch: Partial<VirtualModelDraft>) => void;
   onClose: () => void;
   onSubmit: () => void;
-  onUpsertMcpServer?: (server: GatewayMcpServerConfig) => void;
   providers: GatewayProviderConfig[];
 }) {
   const t = useAppText();
@@ -302,7 +196,14 @@ export function VirtualModelDialog({
   const [customMcpDialogOpen, setCustomMcpDialogOpen] = useState(false);
   const [customMcpDialogDraft, setCustomMcpDialogDraft] = useState(draft.customMcpServer);
   const [customMcpDialogError, setCustomMcpDialogError] = useState("");
-  const [addingFusionTool, setAddingFusionTool] = useState(false);
+  const [addingFusionTool, setAddingFusionTool] = useState(!!mount?.selectingMcp);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const needsRoute = !!mount?.model && mount.bindings.length > 0 && !mount.selected.length;
+  const anchor = mount?.bindings.find(row => row.id === mount.routeId)
+    ?? (mount?.selected.length === 1 ? mount.bindings.find(row => mount.selected.includes(row.id)) : undefined);
+  const agentRoutes = anchor && anchor.sourceId !== "gateway"
+    ? mount?.bindings.filter(row => row.sourceId === anchor.sourceId) ?? [] : [];
+  const scopedEdit = mode === "edit" && mount && mount.selected.length > 0 && mount.selected.length < mount.bindings.length;
   const [serverSwitchNotice, setServerSwitchNotice] = useState("");
   const [mcpToolStateByServer, setMcpToolStateByServer] = useState<Record<string, {
     error?: string;
@@ -392,7 +293,7 @@ export function VirtualModelDialog({
   }
 
   function openCustomMcpDialog() {
-    setCustomMcpDialogDraft(draft.customMcpServer);
+    setCustomMcpDialogDraft(createMcpServerDraft(availableMcpServers));
     setCustomMcpDialogError("");
     setCustomMcpDialogOpen(true);
   }
@@ -453,9 +354,12 @@ export function VirtualModelDialog({
         apiKey: "",
         apiKeyEnv: ""
       };
-    const editIndex = mcpServers.findIndex((server) => server.name.trim().toLowerCase() === normalizedDraft.name.trim().toLowerCase());
-    const server = mcpServerConfigFromDraft(normalizedDraft, mcpServers, editIndex >= 0 ? editIndex : undefined);
-    onUpsertMcpServer?.(server);
+    if (mcpServers.some(server => server.name.trim().toLowerCase() === normalizedDraft.name.trim().toLowerCase())) {
+      setCustomMcpDialogError(t("This MCP server name is already in use. Choose a new name or select the existing server."));
+      return;
+    }
+    // Keep new connections in the tool draft until the selected routes are saved.
+    const server = mcpServerConfigFromDraft(normalizedDraft, mcpServers, undefined);
     onChange({ customMcpServer: createMcpServerDraftFromConfig(server) });
     setCustomMcpDialogOpen(false);
     const tools = await discoverMcpServerTools(server, true);
@@ -474,7 +378,7 @@ export function VirtualModelDialog({
       <DialogContent className="max-w-[640px]">
         <DialogHeader>
           <div className="min-w-0">
-            <DialogTitle>{mode === "edit" ? t("Edit Virtual Model") : t("Add Virtual Model")}</DialogTitle>
+            <DialogTitle>{t(mode === "edit" ? "Manage model tools" : "Attach tools")}</DialogTitle>
           </div>
           <Button aria-label={t("Close dialog")} onClick={onClose} size="iconSm" title={t("Close")} type="button" variant="ghost">
             <X className="h-4 w-4" />
@@ -484,6 +388,42 @@ export function VirtualModelDialog({
         <DialogBody>
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3">
+              {mount?.model ? <>
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/60 px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="break-all font-medium">{mount.model}</div>
+                    <div className="mt-1 break-all text-muted-foreground">{scopedEdit ? t("A separate tool configuration will be created") : <>{t("Tool model alias")} · {draft.exactAliasesText}</>}</div>
+                  </div>
+                  {mode === "edit" && <label className="flex shrink-0 items-center gap-2">{t("Enabled")}
+                    <Toggle ariaLabel={t("Enabled")} checked={draft.enabled} onChange={enabled => onChange({ enabled })} />
+                  </label>}
+                </div>
+                {mount.bindings.length ? <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    {t("Apply to routes")}
+                    <span className="font-normal tabular-nums text-muted-foreground">{mount.selected.length} / {mount.bindings.length}</span>
+                  </div>
+                  {mount.bindings.length > 1 && <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { text: "This route", ids: anchor ? [anchor.id] : [] },
+                      { text: "Current agent", ids: agentRoutes.map(row => row.id) },
+                      { text: "All references", ids: mount.bindings.map(row => row.id) }
+                    ].map(({ text, ids }) => {
+                      return <button key={text} type="button" disabled={!ids.length || confirmRemove}
+                        className="rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                        onClick={() => mount.onSelect(ids)}>{t(text)}</button>;
+                    })}
+                  </div>}
+                  <div className="max-h-36 space-y-1 overflow-y-auto">
+                    {mount.bindings.map(({ id, label }) => <label key={id} className="flex items-center gap-2 py-0.5 text-xs">
+                      {mount.bindings.length > 1 && <input type="checkbox" disabled={confirmRemove} checked={mount.selected.includes(id)}
+                        onChange={event => mount.onSelect(event.target.checked ? [...mount.selected, id] : mount.selected.filter(item => item !== id))} />}
+                      {label}
+                    </label>)}
+                  </div>
+                  {needsRoute && <p className="text-xs text-muted-foreground">{t("Select the routes to update first")}</p>}
+                </div> : <div className="text-xs text-muted-foreground">{t("Drag the saved model to a route to use its tools.")}</div>}
+              </> : <>
               <Field label={t("New model")}>
                 <Input value={draft.exactAliasesText} onChange={(event) => onChange({ exactAliasesText: event.target.value })} />
               </Field>
@@ -497,6 +437,7 @@ export function VirtualModelDialog({
                 />
               </Field>
               <div className="flex h-5 items-center justify-center font-mono text-[13px] font-semibold text-muted-foreground">+</div>
+              </>}
               <Field label={t("Tools")}>
                 <FusionToolsListControl
                   adding={addingFusionTool}
@@ -534,17 +475,24 @@ export function VirtualModelDialog({
             {error ? (
               <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">{t(error)}</div>
             ) : null}
+            {confirmRemove && <div className="rounded-md bg-muted p-3 text-xs" role="alert">
+              {t(scopedEdit ? "Restore only the selected routes to the base model?" : "Remove this tool setup and restore its routes to the base model?")}
+            </div>}
           </div>
         </DialogBody>
 
         <DialogFooter>
-          <Button onClick={onClose} type="button" variant="outline">
+          {mount?.onRemove && !confirmRemove && <Button className="mr-auto text-destructive" disabled={needsRoute} onClick={() => setConfirmRemove(true)} type="button" variant="ghost">
+            <Trash2 className="size-4" />{t(scopedEdit ? "Detach tools from selected routes" : "Detach all tools")}
+          </Button>}
+          <Button onClick={confirmRemove ? () => setConfirmRemove(false) : onClose} type="button" variant="outline">
             {t("Cancel")}
           </Button>
-          <Button disabled={!canSubmit} onClick={onSubmit} type="button">
+          {confirmRemove ? <Button onClick={mount?.onRemove} type="button">{t("Confirm removal")}</Button> :
+          <Button disabled={!canSubmit || needsRoute} onClick={onSubmit} type="button">
             {mode === "edit" ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
 	            {mode === "edit" ? t("Save") : t("Add")}
-	          </Button>
+	          </Button>}
 	        </DialogFooter>
 	      </DialogContent>
 	      <CustomMcpToolDialog
@@ -1388,6 +1336,7 @@ export function InstallExtensionDialog({
   draft,
   error,
   marketplace,
+  installed = [],
   onChange,
   onChooseLocal,
   onClose,
@@ -1397,6 +1346,7 @@ export function InstallExtensionDialog({
   draft: ExtensionInstallDraft;
   error: string;
   marketplace: PluginMarketplaceEntry[];
+  installed?: import("@ccr/core/contracts/app").GatewayPluginConfig[];
   onChange: (patch: Partial<ExtensionInstallDraft>) => void;
   onChooseLocal: () => void;
   onClose: () => void;
@@ -1404,12 +1354,24 @@ export function InstallExtensionDialog({
 }) {
   const t = useAppText();
 
+  const [trust, setTrust] = useState("");
+  const [developer, setDeveloper] = useState(false);
+  const entries = developer ? marketplace : marketplace.filter(entry =>
+    entry.runtime === "application-v1" || (!entry.modulePath && !entry.dependencies.length));
+  const prior = installed.find(p => p.id === draft.key);
+  const install = resolvePluginInstallPlan({ ...draft, id: draft.key }, marketplace, installed.filter(p => p !== prior));
+  const fingerprint = JSON.stringify([draft, prior?.integrity, install]);
+  const executable = Boolean(draft.modulePath || draft.dependencies.length);
+  const requiresDeveloper = !draft.marketplaceId || (executable && draft.runtime !== "application-v1");
   function selectMarketplace(entry: PluginMarketplaceEntry) {
     onChange({
       key: entry.id,
       apps: entry.apps,
       dependencies: entry.dependencies,
       marketplaceId: entry.id,
+      version: entry.version,
+      runtime: entry.runtime,
+      integrity: entry.integrity,
       modulePath: entry.modulePath,
       permissions: entry.permissions,
       selectedName: entry.name,
@@ -1432,10 +1394,17 @@ export function InstallExtensionDialog({
         <DialogBody>
           <div className="space-y-3">
             <div className="space-y-2">
-              {marketplace.length === 0 ? (
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={developer} onChange={e => {
+                  setTrust("");
+                  setDeveloper(e.target.checked);
+                }} />
+                {t("Developer options · local folders and legacy plugins")}
+              </label>
+              {entries.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-8 text-center text-[12px] text-muted-foreground">{t("No marketplace extensions")}</div>
               ) : (
-                marketplace.map((entry) => (
+                entries.map((entry) => (
                   <button
                     className={cn(
                       "flex w-full min-w-0 flex-col gap-1 rounded-md border px-3 py-2 text-left text-[12px] transition-colors",
@@ -1466,16 +1435,31 @@ export function InstallExtensionDialog({
           </div>
         </DialogBody>
 
+        {draft.key && (!requiresDeveloper || developer) && <div className="space-y-1 px-5 pb-2 text-xs">
+          <strong>{t("Review installation")} · {draft.key}</strong>
+          <div className="break-all font-mono">{draft.integrity || draft.modulePath}</div>
+          {prior && <div>{prior.version ?? prior.integrity?.slice(0,12)} → {draft.version ?? draft.integrity?.slice(0,12)}
+            <div>{t("Previous permissions")} · {prior.permissions?.join(", ")}</div></div>}
+          <div className="max-h-24 overflow-auto">{install.items.map(item => <div key={item.id}>
+            {item.id} {item.version} · {item.runtime ?? (item.modulePath ? t("Trusted code") : t("App"))} · {item.permissions?.join(", ")}
+            {item.id !== draft.key && <div className="break-all font-mono">{item.integrity || item.modulePath}</div>}
+          </div>)}</div>
+          {executable && <>
+            <p className="text-amber-600">{t("Trusted code runs with local application privileges and may access files, credentials and the network.")}</p>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={trust === fingerprint}
+              onChange={e => setTrust(e.target.checked ? fingerprint : "")} />{t("I trust this code and its dependencies")}</label>
+          </>}
+        </div>}
         <DialogFooter className="justify-between">
-          <Button onClick={onChooseLocal} type="button" variant="outline">
+          {developer && <Button onClick={onChooseLocal} type="button" variant="outline">
             <FolderOpen className="h-4 w-4" />
             {t("Choose folder")}
-          </Button>
+          </Button>}
           <div className="flex items-center gap-2">
             <Button onClick={onClose} type="button" variant="outline">
               {t("Cancel")}
             </Button>
-            <Button disabled={!canSubmit} onClick={onSubmit} type="button">
+            <Button disabled={!canSubmit || (!developer && requiresDeveloper) || (executable && trust !== fingerprint)} onClick={onSubmit} type="button">
               <Plus className="h-4 w-4" />
               {t("Install")}
             </Button>

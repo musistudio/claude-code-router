@@ -1,4 +1,4 @@
-import type { ApiKeyConfig, AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
+import type { RouterFallbackConfig, ApiKeyConfig, AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
 import { resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { modelRegistryForConfig, normalizeRouteSelector } from "@ccr/core/routing/model-registry";
@@ -187,4 +187,32 @@ function uniqueModels(models: string[]): string[] {
     result.push(normalized);
   }
   return result;
+}
+
+export function profileDeniedModel(
+  config: AppConfig,
+  profile: ProfileConfig | undefined,
+  modelBeforeRouting: string | undefined,
+  effectiveModel: string | undefined
+): string | undefined {
+  const modelToAuthorize = effectiveModel ?? modelBeforeRouting;
+  return modelToAuthorize && !isModelAllowedForProfile(config, profile, modelToAuthorize)
+    ? modelToAuthorize
+    : undefined;
+}
+
+export function profileAllowedRouteFallback(
+  config: AppConfig,
+  profile: ProfileConfig | undefined,
+  fallback: RouterFallbackConfig
+): RouterFallbackConfig {
+  if (fallback.mode !== "model-chain") {
+    return fallback;
+  }
+  const models = fallback.models.filter((model) =>
+    isModelAllowedForProfile(config, profile, model)
+  );
+  return models.length === fallback.models.length
+    ? fallback
+    : { ...fallback, models };
 }

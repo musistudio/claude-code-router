@@ -23,10 +23,13 @@ const maxRedirects = 3;
 const manifestTimeoutMs = 8000;
 const manifestUserAgent = "Claude-Code-Router/provider-manifest";
 
+export async function fetchPublicManifest(url: string): Promise<unknown> {
+  return JSON.parse(await fetchManifestText(normalizeManifestUrl(url)));
+}
+
 export async function fetchProviderManifest(request: ProviderManifestFetchRequest): Promise<ProviderManifestFetchResult> {
   const manifestUrl = normalizeManifestUrl(request.url);
-  const text = await fetchManifestText(manifestUrl);
-  const parsed = JSON.parse(text) as unknown;
+  const parsed = await fetchPublicManifest(manifestUrl.href);
   const provider = parseProviderManifestPayload(parsed);
   delete provider.apiKey;
   await validateRemoteManifestProvider(provider);
@@ -84,8 +87,12 @@ async function fetchManifestText(url: URL, redirectCount = 0): Promise<string> {
           finish(new Error("Provider manifest redirect did not include a Location header."));
           return;
         }
-        const redirectedUrl = normalizeManifestUrl(new URL(location, safeUrl).toString());
-        void fetchManifestText(redirectedUrl, redirectCount + 1).then((value) => finish(undefined, value), finish);
+        try {
+          const redirectedUrl = normalizeManifestUrl(new URL(location, safeUrl).toString());
+          void fetchManifestText(redirectedUrl, redirectCount + 1).then((value) => finish(undefined, value), finish);
+        } catch (error) {
+          finish(error instanceof Error ? error : new Error("Invalid redirect."));
+        }
         return;
       }
 
@@ -155,7 +162,7 @@ function normalizeManifestUrl(value: string): URL {
   return url;
 }
 
-async function validateRemoteManifestProvider(provider: ProviderDeepLinkPayload): Promise<void> {
+export async function validateRemoteManifestProvider(provider: ProviderDeepLinkPayload): Promise<void> {
   await validatePublicHttpsUrl(provider.baseUrl, "Provider Base URL");
   const identityIssue = providerIdentitySafetyIssue({
     baseUrl: provider.baseUrl,

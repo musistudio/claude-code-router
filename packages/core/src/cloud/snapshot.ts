@@ -20,7 +20,16 @@ export type SyncAction = "push" | "pull" | "sync";
 // credentials, listeners, plugin installs and machine paths stay local.
 export function portable(config: AppConfig) {
   const { Providers, Router, preferredProvider, API_TIMEOUT_MS, virtualModelProfiles = [] } = config;
-  return { Providers, Router, preferredProvider, API_TIMEOUT_MS, virtualModelProfiles };
+  // A Cloud model key belongs to the current device. Also sanitize legacy snapshots on read.
+  const providers = Providers.map(p => {
+    if (p.name.toLowerCase() !== "ccr-cloud") return p;
+    const copy = { ...p };
+    for (const field of ["api_key", "apiKey", "apikey"] as const) {
+      if (/^rk_[1-9]\d*\./.test(copy[field] ?? "")) delete copy[field];
+    }
+    return copy;
+  });
+  return { Providers: providers, Router, preferredProvider, API_TIMEOUT_MS, virtualModelProfiles };
 }
 type Settings = ReturnType<typeof portable>;
 
@@ -74,7 +83,10 @@ export function unseal(envelope: Envelope, key: string, uid: string): Settings {
     !Array.isArray(value.Router?.rules) || !value.Router.fallback || !value.Router.builtInRules ||
     typeof value.preferredProvider !== "string" || !Array.isArray(value.virtualModelProfiles) ||
     !["number", "string"].includes(typeof value.API_TIMEOUT_MS)) throw new CloudError("unknownSnapshot", "Invalid CCR configuration.");
-  return portable(value);
+  const settings = portable(value);
+  // Local backups have their own authenticated scope and never leave this machine.
+  if (uid.startsWith("local-backup/")) settings.Providers = value.Providers;
+  return settings;
 }
 
 export function fingerprint(value: unknown): string {

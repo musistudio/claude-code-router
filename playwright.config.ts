@@ -19,6 +19,7 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     actionTimeout: 10_000,
+    launchOptions: { executablePath: process.env.CCR_CHROMIUM_PATH },
     trace: "retain-on-failure"
   },
   workers: 1

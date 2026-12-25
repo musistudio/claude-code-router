@@ -162,10 +162,6 @@ export function formatUsdCost(value: number | undefined): string {
   }).format(normalized);
 }
 
-export function formatAxisNumber(value: number): string {
-  return formatCompactNumber(value);
-}
-
 export function formatPercent(value: number): string {
   return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
 }

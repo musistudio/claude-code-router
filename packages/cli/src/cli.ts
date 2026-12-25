@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { runCloudCommand } from "./cloud-command";
+import { runRecipeCommand } from "./recipe-command";
+import { addProviderUsage, runAddProviderCommand, runImportCurlCommand, runScanProvidersCommand } from "./provider-command";
 import { parseProfileArgs, runProfileChild, type ProfileCliOptions } from "./profile-command";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -67,8 +69,24 @@ const defaultCliCommandName = "ccr";
 const prepareProfileOnlyEnv = "CCR_CLI_PREPARE_PROFILE_ONLY";
 
 async function main(): Promise<void> {
+  if (["recipe", "schema", "capabilities", "config", "routing"].includes(process.argv[2])) {
+    await runRecipeCommand(process.argv.slice(2));
+    return;
+  }
   if (process.argv[2] === "cloud") {
     await runCloudCommand(process.argv.slice(3));
+    return;
+  }
+  if (process.argv[2] === "add") {
+    await runAddProviderCommand(process.argv.slice(3));
+    return;
+  }
+  if (process.argv[2] === "import-curl") {
+    await runImportCurlCommand(process.argv.slice(3));
+    return;
+  }
+  if (process.argv[2] === "scan") {
+    await runScanProvidersCommand(process.argv.slice(3));
     return;
   }
   const options = parseArgs(process.argv.slice(2));
@@ -544,6 +562,10 @@ function printHelp(exitCode: number): void {
     `  ${command} ui [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
     `  ${command} serve [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
     `  ${command} stop`,
+    `  ${command} ${addProviderUsage}`,
+    `  ${command} import-curl [curl snippet]`,
+    `  ${command} scan [--credentials] [--import]`,
+    `  ${command} recipe --help  (catalog, schema, capabilities, routing and config)`,
     `  ${command} cloud --help`,
     `  ${command} <profile-name-or-id> [cli|app] [-- <agent args>]`,
     "",

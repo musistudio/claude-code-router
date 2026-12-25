@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "wrangler pages deploy public --project-name=claude-code-router-cdn",
-    "deploy:preview": "wrangler pages deploy public --project-name=claude-code-router-cdn --branch=preview"
+    "sync:motion": "node sync-motion.mjs",
+    "deploy": "npm run sync:motion && wrangler pages deploy public --project-name=claude-code-router-cdn",
+    "deploy:preview": "npm run sync:motion && wrangler pages deploy public --project-name=claude-code-router-cdn --branch=preview"
   }
 }

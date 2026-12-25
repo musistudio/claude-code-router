@@ -1,3 +1,4 @@
+import { launchProfileTerminal } from "./terminal";
 import { distribution } from "@ccr/core/runtime/distribution";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -145,33 +146,35 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
   }
   const launchConfig = profile.agent === "antigravity" ? profileGatewayConfigFor(config, profile) : config;
   const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface, [], launchConfig);
-  if (profile.agent === "antigravity") {
+  if (profile.agent === "antigravity" && surface === "app") {
     // Keep all active profile keys on the shared gateway. Only the child
     // process receives the selected profile's key.
     const status = await gatewayService.ensureStarted(config);
     if (status.state !== "running") throw new Error(status.lastError || "CCR gateway did not start.");
-    if (surface === "app") return openAntigravityAppProfile(profile, plan);
+    return openAntigravityAppProfile(profile, plan);
   }
   if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
     throw new Error(`Profile launcher was not found: ${plan.command}. Re-save the profile and try again.`);
   }
 
-  const launch = profileLaunchSpawnCommand(plan);
-  const child = spawn(launch.command, launch.args, {
-    detached: true,
-    env: {
-      ...process.env,
-      ...plan.env,
-      ...botGatewayProfileEnv(config, profile, surface),
-      ...(profile.agent === "claude-code" ? claudeCodeUtcTimezoneEnvOverride() : {})
-    },
-    stdio: "ignore"
-  });
-  const spawnError = await waitForImmediateSpawnError(child, 500);
-  if (spawnError) {
-    throw new Error(`Failed to open ${profile.name || profile.id}: ${spawnError}`);
+  if (surface !== "cli") throw new Error("Unsupported App profile.");
+  if (runningProfileApp(profile.id, surface) || startingCli.has(profile.id)) {
+    throw new Error(`CLI already running for ${profile.name || profile.id}.`);
   }
-  child.unref();
+  startingCli.add(profile.id);
+  try {
+    const status = await gatewayService.ensureStarted(config);
+    if (status.state !== "running") throw new Error(status.lastError || "CCR gateway did not start.");
+    const pid = await launchProfileTerminal({
+      ...plan,
+      env: { ...plan.env, ...botGatewayProfileEnv(config, profile, surface) }
+    });
+    await sleep(250);
+    if (!isProcessAlive(pid)) throw new Error(`CLI exited while starting ${profile.name || profile.id}.`);
+    registerExistingProfileApp(profile, surface, { command: plan.command, pid, userDataDir: "" });
+  } finally {
+    startingCli.delete(profile.id);
+  }
 
   return {
     message: `Opened ${profile.name || profile.id}.`,
@@ -875,7 +878,7 @@ export function getProfileRuntimeStatus(): ProfileRuntimeStatus {
     profiles: [...runningProfileApps.values()]
       .filter((entry) => !entry.stopRequested)
       .map((entry) => {
-        const botGateway = profileBotRuntimeStatus(entry.profileId);
+        const botGateway = entry.surface === "app" ? profileBotRuntimeStatus(entry.profileId) : undefined;
         return {
           agent: entry.agent,
           ...(botGateway ? { botGateway } : {}),
@@ -891,17 +894,15 @@ export function getProfileRuntimeStatus(): ProfileRuntimeStatus {
 }
 
 export async function stopProfileFromCcr(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileStopResult> {
-  const profile = findProfileForOpen(config, request.profileId);
-  const surface = resolveProfileOpenSurface(profile, request.surface);
-  if (surface !== "app") {
-    throw new Error(`${profile.name || profile.id} does not support stopping ${surface.toUpperCase()} from CCR.`);
-  }
-
+  const surface = request.surface;
+  // A running session can outlive changes to the profile's enabled surfaces.
+  const profile = config.profile.profiles.find(item => item.id === request.profileId)
+    ?? findProfileForOpen(config, request.profileId);
   const key = profileRuntimeKey(profile.id, surface);
   const entry = runningProfileApps.get(key);
   if (!entry) {
     return {
-      message: `No running app was found for ${profile.name || profile.id}.`,
+      message: `No running ${surface === "cli" ? "CLI" : "app"} was found for ${profile.name || profile.id}.`,
       profileId: profile.id,
       profileName: profile.name,
       stopped: false,
@@ -910,7 +911,7 @@ export async function stopProfileFromCcr(config: AppConfig, request: ProfileOpen
   }
 
   const stopped = await stopRunningProfileApp(key, entry);
-  if (stopped) {
+  if (stopped && surface === "app") {
     if (profile.agent === "claude-code") {
       stopClaudeAppBotWorker(profile.id);
     } else if (profile.agent === "opencode") {
@@ -932,6 +933,7 @@ export async function stopProfileFromCcr(config: AppConfig, request: ProfileOpen
   };
 }
 
+const startingCli = new Set<string>();
 const runningProfileApps = new Map<string, RunningProfileApp>();
 
 function registerProfileApp(
@@ -993,7 +995,7 @@ function registerExistingProfileApp(
     agent: profile.agent,
     command: existing.command,
     pid: existing.pid,
-    pidIsLauncher: true,
+    pidIsLauncher: surface === "app",
     profileId: profile.id,
     profileName: profile.name,
     startedAt: new Date().toISOString(),
@@ -1077,6 +1079,7 @@ function cleanupProfileAppEntry(key: string, entry: RunningProfileApp): void {
   }
   if (entry.monitor) clearInterval(entry.monitor);
   runningProfileApps.delete(key);
+  if (entry.surface === "cli") return;
   if (entry.agent === "claude-code") {
     stopClaudeAppBotWorker(entry.profileId);
   }
@@ -1097,12 +1100,19 @@ async function stopRunningProfileApp(key: string, entry: RunningProfileApp): Pro
   }
 
   entry.stopRequested = true;
-  sendProfileProcessSignal(profileAppMainPid(entry) ?? entry.pid, "SIGTERM");
+  if (entry.surface === "cli" && entry.pid && process.platform !== "win32") {
+    // Terminal shells normally give a foreground command its own process group.
+    try { process.kill(-entry.pid, "SIGTERM"); }
+    catch { sendProfileProcessSignal(entry.pid, "SIGTERM"); }
+  } else {
+    sendProfileProcessSignal(profileAppMainPid(entry) ?? entry.pid, "SIGTERM");
+  }
   if (await waitForProfileAppExit(entry, 5000)) {
     cleanupProfileAppEntry(key, entry);
     return true;
   }
 
+  entry.stopRequested = false;
   return false;
 }
 
@@ -1318,31 +1328,6 @@ async function waitForStableProfileAppStart(
     await sleep(100);
   }
   return false;
-}
-
-function waitForImmediateSpawnError(child: ChildProcess, timeoutMs: number): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    let settled = false;
-    let timer: NodeJS.Timeout | undefined;
-    const finish = (message: string | undefined) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
-      child.off("error", onError);
-      child.off("spawn", onSpawn);
-      resolve(message);
-    };
-    const onError = (error: Error) => finish(formatError(error));
-    const onSpawn = () => finish(undefined);
-    child.once("error", onError);
-    child.once("spawn", onSpawn);
-    timer = setTimeout(() => finish(undefined), timeoutMs);
-    timer.unref?.();
-  });
 }
 
 async function waitForProfileAppExit(entry: Pick<RunningProfileApp, "pid" | "pidIsLauncher" | "userDataDir">, timeoutMs: number): Promise<boolean> {

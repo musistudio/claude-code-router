@@ -87,7 +87,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
       <button
         aria-selected={selected}
         className={cn(
-          "relative z-[1] inline-flex min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[6px] px-2.5 py-1 text-[12px] font-medium outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_var(--shadow-key)]",
+          "relative z-[1] inline-flex min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[6px] px-2.5 py-1 text-[12px] font-medium outline-none transition-colors duration-(--ui-duration-feedback) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_var(--shadow-key)]",
           className
         )}
         data-state={selected ? "active" : "inactive"}

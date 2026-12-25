@@ -1,6 +1,7 @@
+import { motionMs } from "@/motion/tokens";
 import { useEffect, useRef, useState } from "react";
 import { MorphIcon } from "@musistudio/lucide-morph-react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import {
   Check,
   Copy,
@@ -20,10 +21,7 @@ import { cn } from "@/lib/utils";
 import type {
   AppConfig,
   GatewayStatus,
-  ProfileConfig,
-  UsageSeriesPoint,
-  UsageStatsRange,
-  UsageTotals
+  ProfileConfig
 } from "@ccr/core/contracts/app";
 import {
   translateOptions,
@@ -33,13 +31,6 @@ import {
   AnimatedIconSwap,
   AnimatedPopover
 } from "./motion";
-import {
-  formatDuration
-} from "./network";
-import {
-  formatCompactNumber,
-  formatPercent
-} from "./usage";
 
 import { metricToneBar, normalizeProviderModelSelector } from "./common";
 import { profileAgentLabel, profileAgentLogoUrl } from "./profiles";
@@ -268,80 +259,6 @@ export function MetricCard({ className, label, tone, value }: { className?: stri
   );
 }
 
-export type SystemStatusTone = "error" | "idle" | "ok" | "warn";
-
-export type SystemStatusPoint = {
-  dateLabel: string;
-  point: UsageSeriesPoint;
-  tone: SystemStatusTone;
-};
-
-export function usageStatusTone(point: Pick<UsageTotals, "requestCount" | "successRate">): SystemStatusTone {
-  if (point.requestCount <= 0) return "idle";
-  if (point.successRate >= 0.995) return "ok";
-  if (point.successRate >= 0.98) return "warn";
-  return "error";
-}
-
-export function formatSystemStatusRange(segments: SystemStatusPoint[], range: UsageStatsRange): string {
-  if (segments.length === 0) {
-    return range;
-  }
-  const first = segments[0]?.dateLabel ?? "";
-  const last = segments.at(-1)?.dateLabel ?? first;
-  return first === last ? first : `${first} - ${last}`;
-}
-
-export function formatStatusBucketDate(bucket: string, range: UsageStatsRange): string {
-  const parsed = parseStatusBucketDate(bucket);
-  if (!parsed) {
-    return bucket;
-  }
-  const dateOptions: Intl.DateTimeFormatOptions = range === "today" || range === "24h"
-    ? { day: "2-digit", hour: "2-digit", hour12: false, month: "2-digit" }
-    : { day: "2-digit", month: "2-digit" };
-  return new Intl.DateTimeFormat(undefined, dateOptions).format(parsed);
-}
-
-export function parseStatusBucketDate(bucket: string): Date | undefined {
-  if (/^\d{4}-\d{1,2}-\d{1,2}T\d{1,2}:\d{2}/.test(bucket)) {
-    const isoDate = new Date(bucket);
-    if (Number.isFinite(isoDate.getTime())) {
-      return isoDate;
-    }
-  }
-  const match = bucket.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2})(?::00)?)?$/);
-  if (!match) {
-    return undefined;
-  }
-  const [, year, month, day, hour] = match;
-  return new Date(Number(year), Number(month) - 1, Number(day), hour === undefined ? 0 : Number(hour), 0, 0, 0);
-}
-
-export function systemStatusPointTooltip(segment: SystemStatusPoint, t: (value: string) => string): string {
-  return [
-    segment.dateLabel,
-    `${t("Requests")}: ${formatCompactNumber(segment.point.requestCount)}`,
-    `${t("Success rate")}: ${segment.point.requestCount > 0 ? formatPercent(segment.point.successRate) : "—"}`,
-    `${t("Failed requests")}: ${formatCompactNumber(segment.point.errorCount)}`,
-    `${t("Duration")}: ${formatDuration(segment.point.avgDurationMs)}`
-  ].join("\n");
-}
-
-export function systemStatusIconClass(tone: SystemStatusTone): string {
-  if (tone === "ok") return "bg-emerald-500 text-white";
-  if (tone === "warn") return "bg-amber-400 text-amber-950";
-  if (tone === "error") return "bg-rose-500 text-white";
-  return "bg-muted text-muted-foreground";
-}
-
-export function systemStatusSegmentClass(tone: SystemStatusTone): string {
-  if (tone === "ok") return "bg-emerald-500";
-  if (tone === "warn") return "bg-amber-400";
-  if (tone === "error") return "bg-rose-500";
-  return "bg-muted-foreground/25";
-}
-
 export function ServiceControlButton({
   busy,
   onClick,
@@ -354,17 +271,18 @@ export function ServiceControlButton({
   targetActive?: boolean;
 }) {
   const t = useAppText();
+  const reduced = useReducedMotion();
   const runtimeActive = state === "running" || state === "starting";
   const active = targetActive ?? runtimeActive;
+  const pending = busy || state === "starting";
   const title = active ? t("Pause service") : t("Start service");
 
   return (
     <Button
       aria-label={title}
-      className={cn(
-        "app-no-drag app-service-control inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-muted-foreground outline-none transition-[background-color,color,transform] duration-100 hover:bg-muted/80 hover:text-foreground active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring/30",
-        active && "text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
-      )}
+      aria-busy={pending}
+      data-state={pending ? "pending" : state}
+      className="app-no-drag app-service-control group relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-(--ui-duration-press) hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-wait"
       disabled={busy}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={onClick}
@@ -372,23 +290,49 @@ export function ServiceControlButton({
       type="button"
       unstyled
     >
-      <MorphIcon
-        active={active}
-        asset={playPauseMorph}
-        color="currentColor"
-        duration={300}
-        size={14}
-        strokeWidth={2}
-      />
+      {pending ? (
+        <span aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 motion-safe:animate-spin" />
+      ) : (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute size-2 rounded-full bg-current transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none",
+            state === "running" ? "text-emerald-500" : state === "error" ? "text-destructive" : "text-muted-foreground"
+          )}
+        >
+          <span className="absolute -inset-1 rounded-full bg-current/25 motion-safe:animate-pulse" />
+        </span>
+      )}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative grid size-5 place-items-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none",
+          pending ? "text-emerald-700 dark:text-emerald-300"
+            : state === "running" ? "bg-linear-to-b from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_1px_#ffffff55] group-hover:brightness-110"
+            : state === "error" ? "bg-destructive/15 text-destructive ring-1 ring-destructive/30"
+            : "bg-background text-muted-foreground shadow-sm ring-1 ring-border group-hover:text-emerald-600"
+        )}
+      >
+        <MorphIcon
+          active={active}
+          asset={playPauseMorph}
+          color="currentColor"
+          duration={reduced ? 0 : motionMs.morph}
+          size={13}
+          strokeWidth={2.5}
+        />
+      </span>
     </Button>
   );
 }
 
 export function EndpointTitleBar({
+  children,
   config,
   endpoint,
   gatewayStatus
 }: {
+  children: React.ReactNode;
   config: AppConfig;
   endpoint: string;
   gatewayStatus: GatewayStatus;
@@ -449,16 +393,17 @@ export function EndpointTitleBar({
 
   return (
     <div
-      className="app-no-drag relative z-40 mx-auto flex w-fit max-w-[min(360px,100%)] min-w-0 justify-center max-[720px]:w-full"
+      className="app-no-drag relative flex h-8 w-fit min-w-0 max-w-[min(400px,100%)] items-center rounded-full bg-secondary p-1"
       ref={rootRef}
-      title={`${t("Endpoint")} ${value} - ${statusLabel}`}
+      title={`${value} · ${statusLabel}`}
     >
+      {children}
       <Button
         aria-controls="endpoint-info-panel"
         aria-expanded={open}
         aria-haspopup="dialog"
         className={cn(
-          "flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-full bg-secondary px-3 text-left outline-none transition-[background-color,color,transform] duration-75 hover:bg-accent active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-ring/35",
+          "flex h-6 min-w-0 cursor-pointer items-center rounded-full pl-1 pr-2.5 text-left outline-none transition-[background-color,color,scale] duration-(--ui-duration-press) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/35",
           open && "bg-accent"
         )}
         onPointerDown={(event) => {
@@ -476,14 +421,6 @@ export function EndpointTitleBar({
         type="button"
         unstyled
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "h-1.5 w-1.5 shrink-0 rounded-full",
-            running ? "bg-emerald-500 shadow-[0_0_0_2.5px_rgba(16,171,97,0.22)]" : "bg-muted-foreground/45"
-          )}
-        />
-        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{t("Endpoint")}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground/90">{value}</span>
         <span className="sr-only">{t("Service status")}: {statusLabel}</span>
       </Button>

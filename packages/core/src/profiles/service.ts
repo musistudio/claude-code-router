@@ -956,6 +956,17 @@ async function pruneInactiveProfileApiKeys(config: AppConfig, profiles: ProfileC
   config.APIKEY = config.APIKEYS[0]?.key ?? "";
 }
 
+// Resolve paths through the same functions used by apply. This never reads or writes client files.
+export function previewGlobalProfileFiles(input: Pick<ProfileConfig, "agent" | "settingsFile" | "configFile">): string[] {
+  const profile: ProfileConfig = {
+    agent: input.agent, configFile: input.configFile, settingsFile: input.settingsFile,
+    id: "preview", name: "preview", enabled: true, model: "", scope: "global"
+  };
+  if (!["claude-code", "opencode", "kilo", "zcode", "workbuddy", "codex"].includes(profile.agent)) return [];
+  const file = profilePath(profile);
+  return ["codex", "workbuddy"].includes(profile.agent) ? [file, codexModelCatalogFile(file)] : [file];
+}
+
 function profilePath(profile: ProfileConfig): string {
   if (profile.agent === "antigravity") return CONFIGDIR;
   return profile.agent === "claude-code"

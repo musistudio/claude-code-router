@@ -13,12 +13,12 @@ import { navigation } from "@ccr/ui/pages/home/shared/options.ts";
 
 test("Cloud is omitted from all sidebar groups", () => {
   const desktop = groupSidebarNavigation([...navigation, { id: "cloud", icon: Cloud }]);
-  assert.deepEqual(desktop[0].items.map(item => item.id), ["overview"]);
+  assert.deepEqual(desktop[0].items.map(item => item.id), ["overview", "providers", "logs"]);
   assert.ok(!desktop.flatMap(group => group.items).some(item => item.id === "cloud"));
   assert.ok(!groupSidebarNavigation(navigation).flatMap(group => group.items).some(item => item.id === "cloud"));
 });
 
-test("the title bar shows a default avatar, account initial or profile image", () => {
+test("the sidebar shows sign-in, a two-letter avatar and username, or a profile image", () => {
   const user = { uid: "1", email: "user@ccr.test", name: "Alex" };
   const render = (account?: typeof user & { avatar?: string }) => renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.en}>
@@ -28,7 +28,9 @@ test("the title bar shows a default avatar, account initial or profile image", (
   assert.match(render(), /Sign in to CCR Cloud/);
   assert.match(render(), /<svg/);
   assert.doesNotMatch(render(), /ring-|outline-2/);
-  assert.match(render(user), />A<\/button>/);
+  assert.match(render(user), />AL<\/span>/);
+  assert.match(render(user), />Alex<\/span>/);
+  assert.match(render({ ...user, name: "" }), />US<\/span>.*>user<\/span>/);
   assert.match(render({ ...user, avatar: "data:image/png;base64,AAAA" }), /<img src="data:image\/png/);
 });
 
@@ -41,7 +43,8 @@ test("Cloud sign-in offers only branded GitHub and Google buttons in both langua
     );
     assert.ok(html.includes(title));
     assert.doesNotMatch(html, /<input|<form|type="password"|type="email"|创建账户|Create account/);
-    assert.equal(html.match(/<img /g)?.length, 2);
+    assert.equal(html.match(/<img /g)?.length, 3);
+    assert.match(html, lang === "zh" ? /订阅套餐.*同步配置/ : /Subscribe to a plan.*sync your settings across devices/);
     assert.match(html, /GitHub/);
     assert.match(html, /Google/);
     assert.match(html, /https:\/\/cloud.test/);

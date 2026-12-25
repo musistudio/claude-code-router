@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
+import type { RecipeKind } from "@ccr/core/recipes/engine";
+
+const help = `ccr capabilities | schema
+ccr recipe catalog | inspect <file>
+ccr recipe validate|preview <file> [--bind key=value ...]
+ccr recipe apply <file> --token <preview.token> [--bind key=value ...]
+ccr recipe export provider|routing|virtual-model|profile [name-or-id]
+ccr config diff <file> [--bind key=value ...]
+ccr config rollback --token <capabilities.undo>
+ccr routing simulate|explain <body.json> [--path endpoint] [--profile id] [--recipe file] [--bind key=value ...]
+Use - for stdin. Simulation skips local scripts. Apply and rollback persist settings.
+Restart an already running standalone gateway to pick up saved changes.`;
+
+function read(file: string | undefined) {
+  if (!file) throw new Error(help);
+  return readFileSync(file === "-" ? 0 : file, "utf8");
+}
+export async function runRecipeCommand(args: string[]) {
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(help + "\n");
+    return;
+  }
+  const [group, ...rest] = args;
+  const command = ["schema", "capabilities"].includes(group) ? group : rest.shift();
+  const allowed: Record<string, string[]> = { recipe: ["catalog", "inspect", "preview", "validate", "apply", "export"],
+    routing: ["simulate", "explain"], config: ["diff", "rollback"], schema: ["schema"], capabilities: ["capabilities"] };
+  if (!command || !allowed[group]?.includes(command)) throw new Error(help);
+  const request: RecipeRequest = { action: (command === "diff" ? "preview" : command) as RecipeRequest["action"], bindings: Object.create(null) };
+  const positional: string[] = [];
+  while (rest.length) {
+    const key = rest.shift()!;
+    if (!key.startsWith("--")) { positional.push(key); continue; }
+    const value = rest.shift();
+    if (!value || value.startsWith("--")) throw new Error(help);
+    if (key === "--token") request.token = value;
+    else if (key === "--path" && group === "routing") request.path = value;
+    else if (key === "--profile" && group === "routing") request.profile = value;
+    else if (key === "--recipe" && group === "routing") request.document = read(value);
+    else if (key === "--bind" && value.indexOf("=") > 0) {
+      const i = value.indexOf("=");
+      request.bindings![value.slice(0, i)] = value.slice(i + 1);
+    } else throw new Error(help);
+  }
+  if (command === "export") {
+    request.kind = positional.shift() as RecipeKind;
+    request.select = positional.shift();
+  } else if (group === "routing") {
+    const raw = read(positional.shift());
+    try { request.body = JSON.parse(raw); } catch { throw new Error("Invalid request JSON."); }
+  } else if (["inspect", "validate", "preview", "apply", "diff"].includes(command)) request.document = read(positional.shift());
+  if (positional.length) throw new Error(help);
+  const result = await recipeCommand(request);
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+}

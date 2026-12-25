@@ -61,8 +61,6 @@ export function trackWindowVisibility(window: BrowserWindow): void {
 class WindowsManager {
   private windows = new Map<WindowName, BrowserWindow>();
 
-  setOnboardingFinished(_finished: boolean): void {}
-
   createMainWindow(): BrowserWindow {
     const existing = this.getWindow("main");
     if (existing) {
@@ -75,7 +73,7 @@ class WindowsManager {
     const window = new BrowserWindow({
       ...bounds,
       acceptFirstMouse: true,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#141414" : "#ffffff",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e0e" : "#f2f2f5",
       minHeight: mainWindowMinHeight,
       minWidth: mainWindowMinWidth,
       show: false,

@@ -1,23 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type HTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import {
-  closestCenter,
-  DndContext,
-  DragOverlay,
-  getFirstCollision,
-  KeyboardSensor,
-  MeasuringStrategy,
-  pointerWithin,
-  PointerSensor,
-  rectIntersection,
-  useSensor,
-  useSensors,
-  type CollisionDetection,
-  type DragEndEvent,
-  type DragOverEvent,
-  type DragStartEvent
-} from "@dnd-kit/core";
-import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -68,21 +49,6 @@ import {
   X,
   type LucideIcon
 } from "lucide-react";
-import {
-  Area,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  LabelList,
-  Line,
-  Pie,
-  PieChart,
-  Tooltip,
-  XAxis,
-  YAxis
-} from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -106,21 +72,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import appLogoUrl from "@/assets/logo.png";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
-import codexLogoUrl from "@/assets/agent-logos/codex.png";
-import onboardingMascotSpriteUrl from "@/assets/onboarding/mascot-transition.svg";
-import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.png";
-import bailianProviderIconUrl from "@/assets/provider-icons/bailian.ico";
-import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.ico";
+import codexLogoUrl from "@/assets/agent-logos/codex.svg";
+import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.svg";
+import bailianProviderIconUrl from "@/assets/provider-icons/bailian.svg";
+import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.svg";
 import geminiProviderIconUrl from "@/assets/provider-icons/gemini.svg";
-import mistralProviderIconUrl from "@/assets/provider-icons/mistral.webp";
-import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
-import openaiProviderIconUrl from "@/assets/provider-icons/openai.png";
-import openrouterProviderIconUrl from "@/assets/provider-icons/openrouter.ico";
-import siliconflowProviderIconUrl from "@/assets/provider-icons/siliconflow.png";
+import mistralProviderIconUrl from "@/assets/provider-icons/mistral.svg";
+import moonshotProviderIconUrl from "@/assets/provider-icons/kimi.svg";
+import openaiProviderIconUrl from "@/assets/provider-icons/openai.svg";
+import openrouterProviderIconUrl from "@/assets/provider-icons/openrouter.svg";
+import siliconflowProviderIconUrl from "@/assets/provider-icons/siliconflow.svg";
 import zaiGlobalCodingProviderIconUrl from "@/assets/provider-icons/zai-global-coding.svg";
 import zaiGlobalGeneralProviderIconUrl from "@/assets/provider-icons/zai-global-general.svg";
-import zhipuCnCodingProviderIconUrl from "@/assets/provider-icons/zhipu-cn-coding.png";
-import zhipuCnGeneralProviderIconUrl from "@/assets/provider-icons/zhipu-cn-general.png";
+import zhipuCnCodingProviderIconUrl from "@/assets/provider-icons/zhipu.svg";
+import zhipuCnGeneralProviderIconUrl from "@/assets/provider-icons/zhipu.svg";
 import trayCyanIconUrl from "@/assets/tray-cyan.png";
 import trayOrangeIconUrl from "@/assets/tray-orange.png";
 import trayVioletIconUrl from "@/assets/tray-violet.png";
@@ -270,11 +235,7 @@ import {
 import {
   AnimatedDisclosure,
   AnimatedFieldSlot,
-  AnimatedListItem,
-  disclosureSpringTransition,
-  listSpringTransition,
-  motionEase,
-  reducedMotionTransition
+  AnimatedListItem
 } from "./motion";
 import {
   formatBytes,
@@ -292,7 +253,6 @@ import {
   createEmptyUsageSeries,
   createEmptyUsageStats,
   emptyUsageTotals,
-  formatAxisNumber,
   formatCompactNumber,
   formatPercent,
   formatStatusCodeCounts,
@@ -312,18 +272,11 @@ import {
   fusionToolOptions,
   fusionWebSearchEnvKeysByProvider,
   fusionWebSearchProviderOptions,
-  getDefaultOnboardingStep,
-  getNextOnboardingStep,
-  isOnboardingProfileReady,
-  isOnboardingProviderReady,
   limitWindowOptions,
   mcpServerStartupTimeoutMs,
   mcpServerTransportOptions,
   mcpStdioMessageModeOptions,
   navigation,
-  onboardingStepOrder,
-  overviewMetricOptions,
-  overviewWidgetSizeOptions,
   profileAgentOptions,
   profileScopeOptions,
   profileSurfaceOptions,
@@ -367,11 +320,7 @@ export {
 export {
   AnimatedDisclosure,
   AnimatedFieldSlot,
-  AnimatedListItem,
-  disclosureSpringTransition,
-  listSpringTransition,
-  motionEase,
-  reducedMotionTransition
+  AnimatedListItem
 };
 export {
   formatBytes,
@@ -389,7 +338,6 @@ export {
   createEmptyUsageSeries,
   createEmptyUsageStats,
   emptyUsageTotals,
-  formatAxisNumber,
   formatCompactNumber,
   formatPercent,
   formatStatusCodeCounts,
@@ -409,18 +357,11 @@ export {
   fusionToolOptions,
   fusionWebSearchEnvKeysByProvider,
   fusionWebSearchProviderOptions,
-  getDefaultOnboardingStep,
-  getNextOnboardingStep,
-  isOnboardingProfileReady,
-  isOnboardingProviderReady,
   limitWindowOptions,
   mcpServerStartupTimeoutMs,
   mcpServerTransportOptions,
   mcpStdioMessageModeOptions,
   navigation,
-  onboardingStepOrder,
-  overviewMetricOptions,
-  overviewWidgetSizeOptions,
   profileAgentOptions,
   profileScopeOptions,
   profileSurfaceOptions,
@@ -500,20 +441,16 @@ function providerEndpointCanReceiveProviderApiKey(input: {
 
 export {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
-  closestCenter, DndContext, DragOverlay, getFirstCollision, KeyboardSensor, MeasuringStrategy, pointerWithin,
-  PointerSensor, rectIntersection, useSensor, useSensors, arrayMove, rectSortingStrategy, SortableContext,
-  sortableKeyboardCoordinates, useSortable, CSS, AnimatePresence, LayoutGroup, motion, useReducedMotion,
+  AnimatePresence, LayoutGroup, motion, useReducedMotion,
   Activity, ArrowDown, ArrowUp, Box, Boxes, Braces, Check, CheckCircle2,
   ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, Database, Download, FolderOpen,
   ExternalLink, Eye, EyeOff, Gauge, Globe, Info, KeyRound, Layers3, LoaderCircle, MoveRight, Network,
   Palette, PanelLeftClose, PanelLeftOpen, Pause, Pencil, Play, Plus,
   Power, QrCode, RefreshCw, Route, Search, Server, Settings, ShieldCheck,
-  Terminal, Trash2, UserRound, X, Area, Bar, BarChart, CartesianGrid,
-  Cell, ComposedChart, LabelList, Line, Pie, PieChart, Tooltip,
-  XAxis, YAxis, Badge, Button, Card, CardContent, CardHeader,
+  Terminal, Trash2, UserRound, X, Badge, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogStackLayer,
   DialogTitle, Input, Label, PopoverContent, Select, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
-  cn, appLogoUrl, claudeCodeLogoUrl, codexLogoUrl, onboardingMascotSpriteUrl, anthropicProviderIconUrl, bailianProviderIconUrl, deepseekProviderIconUrl,
+  cn, appLogoUrl, claudeCodeLogoUrl, codexLogoUrl, anthropicProviderIconUrl, bailianProviderIconUrl, deepseekProviderIconUrl,
   geminiProviderIconUrl, mistralProviderIconUrl, moonshotProviderIconUrl, openaiProviderIconUrl, openrouterProviderIconUrl, siliconflowProviderIconUrl, zaiGlobalCodingProviderIconUrl,
   zaiGlobalGeneralProviderIconUrl, zhipuCnCodingProviderIconUrl, zhipuCnGeneralProviderIconUrl, trayCyanIconUrl, trayOrangeIconUrl, trayVioletIconUrl, BUILTIN_FUSION_TOOL_SERVER_NAME,
   BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, DEFAULT_OVERVIEW_WIDGETS, DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, enforceSingleEnabledGlobalProfilePerAgent, OVERVIEW_WIDGET_SIZE_VALUES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS,
@@ -521,7 +458,7 @@ export {
   providerIdentitySafetyIssue, getProviderPresets, setProviderPresets, standardProviderAccountConfig, normalizeProviderBaseUrl, providerUrlWithDefaultScheme
 };
 export type {
-  HTMLAttributes, ReactDragEvent, ReactPointerEvent, ReactNode, CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent,
+  HTMLAttributes, ReactDragEvent, ReactPointerEvent, ReactNode,
   LucideIcon, AgentAnalysisFilter, AgentAnalysisSessionSelection, AgentAnalysisSnapshot, AgentAnalysisTrace, AgentAnalysisTracePayloadFullResult, AgentAnalysisTracePayloadRequest, AgentAnalysisTraceRun, AgentAnalysisTraceRunKind, AgentKind, AppConfig, AppInfo, AppSaveConfigOptions, AppUpdateStatus, ApiKeyConfig,
   ApiKeyLimitConfig, BotGatewayQrLoginCancelRequest, BotGatewayQrLoginCancelResult, BotGatewayQrLoginStartRequest, BotGatewayQrLoginStartResult, BotGatewayQrLoginWaitRequest, BotGatewayQrLoginWaitResult, BotGatewayQrWindowOpenResult, BotGatewayRuntimeConfig, BotGatewaySavedConfig, BotHandoffScanTarget, GatewayProviderConfig, GatewayProviderCapability, GatewayPluginAppConfig, GatewayProviderProbeResult, GatewayProviderProtocol, GatewayMcpServerConfig,
   GatewayMcpServerTransport, GatewayMcpStdioMessageMode, GatewayMcpToolInfo, GatewayStatus, OverviewMetricKind, OverviewWidgetConfig, OverviewWidgetSize, OverviewWidgetType,

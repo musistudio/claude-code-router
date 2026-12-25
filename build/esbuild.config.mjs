@@ -1,3 +1,5 @@
+import { configureFeatures, features } from "./features.mjs";
+import { buildTrayGlassAddon } from "./tray-glass.mjs";
 import esbuild from "esbuild";
 import { spawn } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -28,9 +30,10 @@ export const cliMainOutDir = path.join(cliDistDir, "main");
 export const coreMainOutDir = path.join(coreDistDir, "main");
 export const electronMainOutDir = path.join(electronDistDir, "main");
 export const mainOutDir = electronMainOutDir;
-export const botGatewaySdkPackageRoot = path.dirname(requireFromHere.resolve("@the-next-ai/bot-gateway-sdk/package.json"));
-export const botGatewaySdkEntryInput = path.join(botGatewaySdkPackageRoot, "dist", "index.js");
-export const botGatewaySdkRunnerInput = path.join(botGatewaySdkPackageRoot, "bin", "bot-gateway-stdio.mjs");
+function sdkFile(...parts) {
+  const root = path.dirname(requireFromHere.resolve("@the-next-ai/bot-gateway-sdk/package.json"));
+  return path.join(root, ...parts);
+}
 export const electronBotGatewaySdkRootDir = path.join(electronMainOutDir, "bot-gateway-sdk");
 export const electronBotGatewaySdkDistDir = path.join(electronBotGatewaySdkRootDir, "dist");
 export const electronBotGatewaySdkBinDir = path.join(electronBotGatewaySdkRootDir, "bin");
@@ -44,7 +47,7 @@ export const electronRendererOutDir = path.join(electronDistDir, "renderer");
 export const runtimeRendererOutDirs = [cliRendererOutDir, coreRendererOutDir, electronRendererOutDir];
 export const appAssetsDir = path.join(electronDistDir, "assets");
 export const rendererAssetsDir = path.join(rendererOutDir, "assets");
-export const bundledClaudeRuntimePluginIds = ["claude-design", "claude-ship", "new-api-account"];
+export const bundledClaudeRuntimePluginIds = features.productApps ? ["claude-design", "claude-ship", "new-api-account"] : ["new-api-account"];
 export const bundledClaudeRuntimePluginsInputDir = path.join(electronRoot, "bundled-plugins");
 export const electronBundledRuntimePluginsDir = path.join(electronDistDir, "bundled-plugins");
 export const appAssetsInput = path.join(electronRoot, "assets");
@@ -98,8 +101,6 @@ export function ensureDist() {
   mkdirSync(cliMainOutDir, { recursive: true });
   mkdirSync(coreMainOutDir, { recursive: true });
   mkdirSync(electronMainOutDir, { recursive: true });
-  mkdirSync(electronBotGatewaySdkDistDir, { recursive: true });
-  mkdirSync(electronBotGatewaySdkBinDir, { recursive: true });
   mkdirSync(appAssetsDir, { recursive: true });
   mkdirSync(electronBundledRuntimePluginsDir, { recursive: true });
   mkdirSync(rendererAssetsDir, { recursive: true });
@@ -215,10 +216,22 @@ function normalizeDuplicateShebangs(source) {
   return [lines[0], ...lines.slice(index)].join("\n");
 }
 
+function cloudDefines(mode) {
+  const endpoint = mode === "production" ? process.env.CCR_CLOUD_RELEASE_URL : undefined;
+  if (endpoint) {
+    const url = new URL(endpoint);
+    if (url.protocol !== "https:" || url.origin !== endpoint.replace(/\/$/, "")) {
+      throw new Error("CCR_CLOUD_RELEASE_URL must be a bare HTTPS origin");
+    }
+  }
+  return { __CCR_CLOUD_ORIGIN__: JSON.stringify(endpoint || "http://127.0.0.1:3480") };
+}
+
 export function createMainBuildOptions({ mode = "production", plugins = [] } = {}) {
   return {
     absWorkingDir: projectRoot,
     bundle: true,
+    define: cloudDefines(mode),
     entryNames: "[name]",
     entryPoints: [
       path.join(electronSourceRoot, "main", "main.ts"),
@@ -254,6 +267,7 @@ export function createCliBuildOptions({ mode = "production", plugins = [] } = {}
   return {
     absWorkingDir: projectRoot,
     bundle: true,
+    define: cloudDefines(mode),
     entryNames: "[name]",
     entryPoints: [
       path.join(cliSourceRoot, "cli.ts"),
@@ -397,7 +411,7 @@ export function createBotGatewaySdkBuildOptions({ mode = "production", plugins =
   return {
     absWorkingDir: projectRoot,
     bundle: true,
-    entryPoints: [botGatewaySdkEntryInput],
+    entryPoints: [sdkFile("dist", "index.js")],
     external: [
       ...builtinModules,
       ...builtinModules.map((moduleName) => `node:${moduleName}`)
@@ -428,6 +442,7 @@ export function watchPlugin(name, onEnd) {
 }
 
 export async function buildMain(options = {}) {
+  buildTrayGlassAddon();
   const [mainBuildResult] = await Promise.all([
     esbuild.build(createMainBuildOptions(options)),
     buildBotGatewaySdkRuntime(options),
@@ -439,7 +454,9 @@ export async function buildMain(options = {}) {
 }
 
 export async function buildBotGatewaySdkRuntime(options = {}) {
-  ensureDist();
+  if (!features.agentClaw) return;
+  mkdirSync(electronBotGatewaySdkDistDir, { recursive: true });
+  mkdirSync(electronBotGatewaySdkBinDir, { recursive: true });
   await esbuild.build(createBotGatewaySdkBuildOptions(options));
   writeFileSync(
     electronBotGatewaySdkPackageOutput,
@@ -448,10 +465,13 @@ export async function buildBotGatewaySdkRuntime(options = {}) {
   );
   writeFileSync(
     electronBotGatewaySdkRunnerOutput,
-    normalizeDuplicateShebangs(readFileSync(botGatewaySdkRunnerInput, "utf8")),
+    normalizeDuplicateShebangs(readFileSync(sdkFile("bin", "bot-gateway-stdio.mjs"), "utf8")),
     "utf8"
   );
   chmodSync(electronBotGatewaySdkRunnerOutput, 0o755);
+  for (const dir of [cliMainOutDir, coreMainOutDir]) {
+    cpSync(electronBotGatewaySdkRootDir, path.join(dir, "bot-gateway-sdk"), { recursive: true });
+  }
 }
 
 export async function buildCli(options = {}) {
@@ -539,6 +559,7 @@ function packageAliasPlugin() {
   return {
     name: "ccr-package-alias",
     setup(build) {
+      configureFeatures(build);
       build.onResolve({ filter: /^@ccr\/cli\// }, (args) => {
         return { path: resolvePackageImport(cliSourceRoot, args.path.slice("@ccr/cli/".length)) };
       });

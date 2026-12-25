@@ -1,7 +1,7 @@
+import { CircleHelp, Layers3 } from "lucide-react";
 import {
   SourceTab, useState, useTrayText
 } from "../shared";
-import { CircleHelp, Layers3 } from "lucide-react";
 
 function SourceTabIcon({ tab }: { tab: SourceTab }) {
   const [failedIconUrl, setFailedIconUrl] = useState("");
@@ -11,11 +11,11 @@ function SourceTabIcon({ tab }: { tab: SourceTab }) {
   return (
     <span
       aria-hidden="true"
-      className="tray-source-icon flex h-4 w-4 shrink-0 items-center justify-center"
+      className="tray-source-icon flex h-3.5 w-3.5 shrink-0 items-center justify-center"
       data-icon-kind={isAll ? "all" : showProviderIcon ? "provider" : "fallback"}
     >
       {isAll ? (
-        <Layers3 size={11} strokeWidth={2} />
+        <Layers3 size={11} strokeWidth={1.85} />
       ) : showProviderIcon ? (
         <img
           alt=""
@@ -24,7 +24,7 @@ function SourceTabIcon({ tab }: { tab: SourceTab }) {
           onError={() => setFailedIconUrl(tab.iconUrl ?? "")}
         />
       ) : (
-        <CircleHelp size={11} strokeWidth={2} />
+        <CircleHelp size={11} strokeWidth={1.85} />
       )}
     </span>
   );
@@ -40,15 +40,20 @@ export function SourceGrid({
   onSelect: (provider?: string) => void;
 }) {
   const t = useTrayText();
+  const columnClass = tabs.length <= 2
+    ? "grid-cols-2"
+    : tabs.length === 3
+      ? "grid-cols-3"
+      : "grid-cols-4";
 
   return (
-    <div className="mb-2 grid min-w-0 grid-cols-4 gap-1.5">
+    <div className={`tray-panel-subtle tray-sources grid min-w-0 gap-1 p-1 ${columnClass}`}>
       {tabs.map((tab) => {
         const active = tab.provider === selectedProvider || (!tab.provider && !selectedProvider);
         return (
           <button
             aria-pressed={active}
-            className="tray-source-tab flex min-w-0 items-center justify-center gap-1 px-1.5 py-1.5 text-center text-[10px] font-semibold"
+            className="tray-source-tab tray-focusable flex h-7 min-w-0 items-center justify-center gap-1.5 px-2 text-center text-[11px] font-medium"
             data-active={active}
             key={tab.id}
             title={tab.provider ?? t(tab.label)}

@@ -1,3 +1,4 @@
+import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
 export {};
 import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
 import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
@@ -87,6 +88,8 @@ import type {
   UsageStatsSnapshot
 } from "@ccr/core/contracts/app";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import type { DiscoveredProviderCandidate } from "@ccr/core/providers/local-discovery";
+import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@ccr/core/providers/openrouter-oauth";
 
 declare global {
   interface Window {
@@ -99,6 +102,7 @@ declare global {
       checkProviderConnectivity: (request: GatewayProviderConnectivityCheckRequest) => Promise<GatewayProviderConnectivityCheckReport>;
       closeBotGatewayQrWindow: (request: BotGatewayQrWindowCloseRequest) => Promise<BotGatewayQrWindowCloseResult>;
       closeTray: () => Promise<void>;
+      resizeTray?: (height: number) => Promise<void>;
       detectProviderIcon: (request: ProviderIconDetectionRequest) => Promise<ProviderIconDetectionResult>;
       exportData: () => Promise<AppDataExportResult>;
       fetchProviderManifest: (request: ProviderManifestFetchRequest) => Promise<ProviderManifestFetchResult>;
@@ -109,10 +113,14 @@ declare global {
       getConfig: () => Promise<AppConfig>;
       getFilePath?: (file: File) => string;
       getGatewayStatus: () => Promise<GatewayStatus>;
+      getLiveTokenRate?: () => Promise<{ activeRequests: number; tokensPerSecond: number }>;
       getLocalAgentProviderCandidates: () => Promise<LocalAgentProviderCandidate[]>;
-      getOnboardingFinished: () => Promise<boolean>;
+      scanDiscoveredProviders?: (source: "services" | "credentials") => Promise<DiscoveredProviderCandidate[]>;
+      resolveDiscoveredProvider?: (id: string, url: string, preview: string) => Promise<DiscoveredProviderCandidate>;
+      connectProviderOAuth?: (request: ProviderOAuthConnectRequest) => Promise<ProviderOAuthConnectResult>;
       getPendingProviderDeepLinks: () => Promise<ProviderDeepLinkRequest[]>;
       getProfileOpenCommand: (request: ProfileOpenRequest) => Promise<ProfileOpenCommandResult>;
+      previewGlobalProfileFiles: (request: ProfileFilePreviewRequest) => Promise<string[]>;
       getProfileRuntimeStatus: () => Promise<ProfileRuntimeStatus>;
       cloud?: (request: CloudRequest) => Promise<CloudResult>;
       queryCodexRemoteCli: (request: CodexRemoteQuery) => Promise<CodexRemoteResult<CodexRemoteSnapshot>>;
@@ -120,6 +128,7 @@ declare global {
       getProviderCatalogModels: (request: ProviderCatalogModelsRequest) => Promise<ProviderCatalogModelsResult>;
       getOpenRouterProviderCatalog: (request: OpenRouterProviderCatalogRequest) => Promise<OpenRouterProviderCatalogResult>;
       getProviderPresets: () => Promise<ProviderPreset[]>;
+      recipe: (request: import("@ccr/core/recipes/service").RecipeRequest) => Promise<unknown>;
       getPluginMarketplace: () => Promise<PluginMarketplaceEntry[]>;
       getRequestLogDetail: (request: RequestLogDetailRequest) => Promise<RequestLogEntry | undefined>;
       getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => Promise<RequestLogBodyChunk | undefined>;
@@ -146,7 +155,6 @@ declare global {
       /** Saves settings while preserving the credentials managed by saveApiKeys. */
       saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => Promise<AppConfig>;
       selectPluginDirectory: () => Promise<PluginDirectorySelection | undefined>;
-      setOnboardingFinished: () => Promise<boolean>;
       setThemePreference?: (theme: AppConfig["theme"]) => Promise<AppConfig["theme"]>;
       setTrayDetailOpen: (open: boolean, provider?: string) => Promise<void>;
       showMainWindow: () => Promise<void>;
@@ -168,6 +176,7 @@ declare global {
       onOpenSettingsRequest: (callback: () => void) => () => void;
       onOpenUpdateRequest: (callback: () => void) => () => void;
       onProviderDeepLink: (callback: (request: ProviderDeepLinkRequest) => void) => () => void;
+      onLiveTokenRateChanged?: (callback: (snapshot: { activeRequests: number; tokensPerSecond: number }) => void) => () => void;
       onThemePreferenceChanged?: (callback: (theme: AppConfig["theme"]) => void) => () => void;
       onWindowVisibilityChanged?: (callback: (visible: boolean) => void) => () => void;
       onUpdateStatusChanged: (callback: (status: AppUpdateStatus) => void) => () => void;

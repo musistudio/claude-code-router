@@ -5,8 +5,8 @@ import {
   useMemo, useState, useTrayErrorText, useTrayText, useTrayThemePreference
 } from "./shared";
 import {
-  AccountSummaryPanel, AnimatedUsageChart, ChartShell, ModelShareChart, RingMetrics,
-  SourceGrid, StatsGrid, TokenActivityPanel, TokenMixPanel, TrayStatusStrip
+  AccountSummaryPanel, AnimatedUsageChart, ChartShell, HealthPulsePanel, LiveTokenRatePanel, ModelPerformancePanel, ModelShareChart, RequestHeatmapPanel, RingMetrics,
+  RouteFlowPanel, SourceGrid, StatsGrid, TokenActivityPanel, TokenMixPanel, TrayStatusStrip, type TrayLiveTokenRate
 } from "./components/index";
 import { useRef } from "react";
 import { preserveEqualPollingSnapshot, startVisiblePolling } from "../home/shared/polling";
@@ -33,9 +33,18 @@ export function TrayApp() {
   const [accountRefreshing, setAccountRefreshing] = useState(false);
   const [trayWidgets, setTrayWidgets] = useState<TrayWidgetConfig[]>(DEFAULT_TRAY_WIDGETS);
   const [selectedRange, setSelectedRange] = useState<TrayHeaderRange>("30d");
+  const [scrollFade, setScrollFade] = useState<{ bottom: boolean; top: boolean }>({ bottom: false, top: false });
+  const [liveRate, setLiveRate] = useState<TrayLiveTokenRate>({ activeRequests: 0, tokensPerSecond: 0 });
+  const [liveRateSamples, setLiveRateSamples] = useState<number[]>(() => Array(24).fill(0));
+
+  const shellRef = useRef<HTMLElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const hasProviderSwitcher = trayWidgets.some((widget) => widget.type === "source-tabs");
   const hasAccountWidget = trayWidgets.some((widget) => widget.type === "account");
+  const hasLiveRateWidget = trayWidgets.some((widget) => widget.type === "live-rate");
   const error = usageError || configError || (hasAccountWidget && accountError);
   const accountRequest = useRef(0);
 
@@ -122,18 +131,99 @@ export function TrayApp() {
   }, [hasAccountWidget, loadAccounts]);
 
   useEffect(() => {
+    if (!hasLiveRateWidget || !window.ccr) return;
+    let cancelled = false;
+    const recordSample = (snapshot: TrayLiveTokenRate) => {
+      if (cancelled) return;
+      setLiveRate(snapshot);
+      setLiveRateSamples((current) => [...current.slice(-23), Math.max(0, snapshot.tokensPerSecond)]);
+    };
+    const unsubscribe = window.ccr.onLiveTokenRateChanged?.(recordSample);
+    const poll = startVisiblePolling(async () => {
+      const snapshot = await window.ccr?.getLiveTokenRate?.();
+      if (snapshot) {
+        recordSample(snapshot);
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      poll.stop();
+    };
+  }, [hasLiveRateWidget]);
+
+  useEffect(() => {
     document.body.classList.add("tray-window");
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         void window.ccr?.closeTray();
       }
     };
+    // Prevent Chromium from auto-focusing the first button (showing a blue focus ring)
+    // whenever Electron activates the popover via mouse click. Keyboard Tab still works.
+    const suppressInitialButtonFocus = () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLButtonElement) {
+        active.blur();
+      }
+      shellRef.current?.focus({ preventScroll: true });
+    };
     window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("focus", suppressInitialButtonFocus);
     return () => {
       document.body.classList.remove("tray-window");
       window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("focus", suppressInitialButtonFocus);
     };
   }, []);
+
+  const syncScrollFade = useCallback(() => {
+    const scroller = scrollAreaRef.current;
+    if (!scroller) return;
+    const top = scroller.scrollTop > 4;
+    const bottom = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4;
+    setScrollFade((current) => (current.top === top && current.bottom === bottom ? current : { bottom, top }));
+  }, []);
+
+  // Keep the BrowserWindow tightly fitted to active tray widgets (up to maxHeight).
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const strip = stripRef.current;
+    const scroller = scrollAreaRef.current;
+    const content = contentRef.current;
+    if (!strip || !scroller || !content) {
+      return;
+    }
+
+    let frame = 0;
+    const measureAndReport = () => {
+      frame = 0;
+      const desiredHeight = Math.ceil(strip.getBoundingClientRect().height + content.getBoundingClientRect().height + 2);
+      if (desiredHeight > 0) {
+        void window.ccr?.resizeTray?.(desiredHeight);
+      }
+      syncScrollFade();
+    };
+
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(measureAndReport);
+    };
+
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(strip);
+    observer.observe(content);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", syncScrollFade, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      scroller.removeEventListener("scroll", syncScrollFade);
+    };
+  }, [syncScrollFade]);
 
   const tabs = useMemo(() => createSourceTabs(allSnapshots["30d"].models, configuredProviders), [allSnapshots, configuredProviders]);
   const activeStats = snapshots[selectedRange];
@@ -158,51 +248,70 @@ export function TrayApp() {
   }, [selectedProvider, tabs]);
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-transparent text-slate-100">
-      <aside className="tray-shell flex h-full min-h-0 flex-col overflow-y-auto p-3">
-        <TrayStatusStrip totalTokens={activeTotals.totalTokens} />
+    <main className="h-screen w-screen overflow-hidden bg-transparent">
+      <aside className="tray-shell flex h-full min-h-0 flex-col overflow-hidden outline-none" ref={shellRef} tabIndex={-1}>
+        <div ref={stripRef}>
+          <TrayStatusStrip loading={loading} range={selectedRange} totalTokens={activeTotals.totalTokens} />
+        </div>
 
-        <section className="space-y-2">
-          {trayWidgets.map((widget, index) => (
-            <TrayRuntimeWidget
-              accountSnapshots={accountSnapshots}
-              accountRefreshing={accountRefreshing}
-              activeStats={activeStats}
-              activeTotals={activeTotals}
-              index={index}
-              key={`${widget.id}-${index}`}
-              selectedRange={selectedRange}
-              selectedProvider={selectedProvider}
-              tabs={tabs}
-              topModel={topModel}
-              widget={widget}
-              onChangeRange={setSelectedRange}
-              onRefreshAccount={() => loadAccounts(true)}
-              onSelectProvider={setSelectedProvider}
-            />
-          ))}
-        </section>
+        <div
+          className="tray-scroll-area min-h-0 flex-1 overflow-y-auto"
+          data-scroll-fade-bottom={scrollFade.bottom ? "true" : undefined}
+          data-scroll-fade-top={scrollFade.top ? "true" : undefined}
+          ref={scrollAreaRef}
+        >
+          <div className="flex flex-col gap-2 px-2.5 pb-3 pt-2.5" ref={contentRef}>
+            {error ? (
+              <div className="tray-error-banner px-3 py-2 text-[11px] font-medium leading-4">
+                {error}
+              </div>
+            ) : null}
 
-        {loading ? <div className="mt-1.5 text-[11px] font-medium text-slate-300/55">{t("Syncing usage...")}</div> : null}
+            <section className="flex flex-col gap-2">
+              {trayWidgets.map((widget, index) => (
+                <TrayRuntimeWidget
+                  accountSnapshots={accountSnapshots}
+                  accountRefreshing={accountRefreshing}
+                  activeStats={activeStats}
+                  activeTotals={activeTotals}
+                  configuredProviders={configuredProviders}
+                  index={index}
+                  key={`${widget.id}-${index}`}
+                  liveRate={liveRate}
+                  liveRateSamples={liveRateSamples}
+                  selectedRange={selectedRange}
+                  selectedProvider={selectedProvider}
+                  tabs={tabs}
+                  topModel={topModel}
+                  widget={widget}
+                  onChangeRange={setSelectedRange}
+                  onRefreshAccount={() => loadAccounts(true)}
+                  onSelectProvider={setSelectedProvider}
+                />
+              ))}
+            </section>
 
-        {error ? <div className="mt-3 rounded-[12px] border border-rose-400/20 bg-rose-500/15 px-3 py-2 text-[12px] font-medium text-rose-100">{error}</div> : null}
-
-        {!hasAnyVisibleModule && !error ? (
-          <div className="tray-panel-subtle flex min-h-[260px] items-center justify-center px-4 text-center text-[12px] font-medium text-slate-400">
-            {t("No tray modules enabled")}
+            {!hasAnyVisibleModule && !error ? (
+              <div className="tray-panel-subtle flex min-h-[140px] items-center justify-center px-4 text-center text-[11.5px] font-medium tray-text-muted">
+                {t("No tray modules enabled")}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </div>
       </aside>
     </main>
   );
 }
 
-function TrayRuntimeWidget({
+export function TrayRuntimeWidget({
   accountSnapshots,
   accountRefreshing,
   activeStats,
   activeTotals,
+  configuredProviders,
   index,
+  liveRate,
+  liveRateSamples,
   selectedRange,
   selectedProvider,
   tabs,
@@ -216,7 +325,10 @@ function TrayRuntimeWidget({
   accountRefreshing: boolean;
   activeStats: SnapshotMap["30d"];
   activeTotals: UsageTotals;
+  configuredProviders: AppConfig["Providers"];
   index: number;
+  liveRate: TrayLiveTokenRate;
+  liveRateSamples: number[];
   selectedRange: TrayHeaderRange;
   selectedProvider?: string;
   tabs: SourceTab[];
@@ -232,28 +344,69 @@ function TrayRuntimeWidget({
     return <SourceGrid selectedProvider={selectedProvider} tabs={tabs} onSelect={onSelectProvider} />;
   }
 
+  // Frameless native macOS section header — sits directly on the frosted canvas, avoiding nested card clutter.
   if (widget.type === "header") {
     return (
-      <div className="tray-panel flex min-w-0 items-start justify-between gap-2 px-3 py-2.5">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-1 py-0.5">
         <div className="min-w-0">
-          <h1 className="truncate text-[13px] font-bold text-slate-50">{selectedProvider ? formatProviderName(selectedProvider) : t("Usage Overview")}</h1>
-          <p className="mt-0.5 truncate text-[10px] font-medium text-slate-400">{formatUpdated(activeStats.generatedAt, t)}</p>
+          <h1 className="tray-text truncate text-[12.5px] font-semibold leading-tight tracking-[-0.01em]">
+            {selectedProvider ? formatProviderName(selectedProvider) : t("Usage Overview")}
+          </h1>
+          <p className="tray-text-muted mt-0.5 truncate text-[10.5px] font-normal leading-none">
+            {formatUpdated(activeStats.generatedAt, t)}
+          </p>
         </div>
         <TrayHeaderRangeSwitch range={selectedRange} onChange={onChangeRange} />
       </div>
     );
   }
 
+  if (widget.type === "live-rate") {
+    return <LiveTokenRatePanel liveRate={liveRate} samples={liveRateSamples} />;
+  }
+
   if (widget.type === "account") {
-    return <AccountSummaryPanel accountProviders={trayWidgetAccountProviderValues(widget)} refreshing={accountRefreshing} snapshots={accountSnapshots} variant={(widget.variant ?? defaultTrayWidgetVariant("account")) as TrayComponentVariants["account"]} onRefresh={onRefreshAccount} />;
+    return (
+      <AccountSummaryPanel
+        accountProviders={trayWidgetAccountProviderValues(widget)}
+        configuredProviders={configuredProviders}
+        refreshing={accountRefreshing}
+        snapshots={accountSnapshots}
+        variant={(widget.variant ?? defaultTrayWidgetVariant("account")) as TrayComponentVariants["account"]}
+        onRefresh={onRefreshAccount}
+      />
+    );
+  }
+
+  if (widget.type === "health-pulse") {
+    return <HealthPulsePanel series={activeStats.series} totals={activeTotals} />;
   }
 
   if (widget.type === "token-flow") {
     return (
-      <ChartShell meta={topModel?.label ?? t("No model yet")} title={`${rangeLabel(selectedRange, t)} ${t("Token Flow")}`}>
-        <AnimatedUsageChart chartId={`overview-flow-${index}`} series={activeStats.series} variant={(widget.variant ?? defaultTrayWidgetVariant("token-flow")) as TrayComponentVariants["tokenFlow"]} />
+      <ChartShell
+        meta={topModel?.label ?? t("No model yet")}
+        title={`${rangeLabel(selectedRange, t)} ${t("Token Flow")}`}
+      >
+        <AnimatedUsageChart
+          chartId={`overview-flow-${index}`}
+          series={activeStats.series}
+          variant={(widget.variant ?? defaultTrayWidgetVariant("token-flow")) as TrayComponentVariants["tokenFlow"]}
+        />
       </ChartShell>
     );
+  }
+
+  if (widget.type === "request-heatmap") {
+    return <RequestHeatmapPanel stats={activeStats} />;
+  }
+
+  if (widget.type === "model-performance") {
+    return <ModelPerformancePanel fallbackModels={activeStats.models} points={activeStats.routeSeries ?? []} />;
+  }
+
+  if (widget.type === "route-flow") {
+    return <RouteFlowPanel points={activeStats.routeSeries ?? []} />;
   }
 
   if (widget.type === "activity") {
@@ -267,7 +420,7 @@ function TrayRuntimeWidget({
           { label: `${rangeLabel(selectedRange, t)} ${t("tokens")}`, value: formatCompactNumber(activeTotals.totalTokens) },
           { label: `${rangeLabel(selectedRange, t)} ${t("requests")}`, value: formatCompactNumber(activeTotals.requestCount) },
           { label: `${rangeLabel(selectedRange, t)} ${t("Cost")}`, value: formatUsdCost(activeTotals.costUsd) },
-          { label: t("Success rate"), value: formatPercent(activeTotals.successRate) }
+          { label: t("Success rate"), ratio: activeTotals.successRate, value: formatPercent(activeTotals.successRate) }
         ]}
         variant={(widget.variant ?? defaultTrayWidgetVariant("stats")) as TrayComponentVariants["stats"]}
       />
@@ -316,7 +469,7 @@ function TrayHeaderRangeSwitch({
       ) : null}
       {trayHeaderRanges.map((item) => (
         <button
-          className="tray-segmented-item h-5 cursor-pointer px-1.5 text-[10px] font-semibold"
+          className="tray-segmented-item tray-focusable h-[22px] cursor-pointer px-2 text-[10.5px] font-medium"
           data-active={range === item}
           key={item}
           type="button"

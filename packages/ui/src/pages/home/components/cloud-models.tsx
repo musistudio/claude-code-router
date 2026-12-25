@@ -19,7 +19,8 @@ export function CloudModels({ state, uid, run, config, dirty, busy }: CloudPanel
   const selected = new Set((choices ?? provider?.models ?? []).filter(id => available.has(id)));
   const query = search.trim().toLowerCase();
   const visible = models.filter(m => (m.name + " " + m.id).toLowerCase().includes(query));
-  const unchanged = !!provider && provider.enabled !== false && state.keys?.some(k => k.id === keyId)
+  const unchanged = !!provider && provider.enabled !== false && state.keys?.some(k => k.id === keyId &&
+    state.devices?.some(device => device.current && device.id === k.deviceId))
     && provider.models.length === selected.size && provider.models.every(id => selected.has(id));
   const hint = dirty ? l("请先保存本地配置", "Save local changes first")
     : selected.size >= selectionLimit ? l("最多选择 256 个模型", "Select up to 256 models")

@@ -6,7 +6,7 @@ import { type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import type { ApiKeyConfig, AppConfig, ProfileConfig, RequestRouteTraceChange, RequestStreamMetrics, RouterFallbackConfig } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, RequestRouteTraceChange, RequestStreamMetrics } from "@ccr/core/contracts/app";
 import {
   createSseErrorDetector,
   markGatewayRequestLogDropped,
@@ -54,7 +54,7 @@ import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
 import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 import { createClaudeCodeWebSearchContinuationContext, createHostedWebSearchProtocolContext, hostedWebSearchProtocolResponseStream, hostedWebSearchUnavailableMessage, prepareClaudeCodeWebSearchContinuationRequestBody, prepareHostedWebSearchProtocolRequestBody, selectClaudeCodeWebSearchContinuationRecords, selectHostedWebSearchProtocolRecords } from "@ccr/core/gateway/features/hosted-web-search/index";
-import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
+import { profileDeniedModel, profileAllowedRouteFallback, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { pluginService } from "@ccr/core/plugins/service";
 import { finalizeOpenRouterDiscountProviderRouterSelection } from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
 import {
@@ -344,7 +344,7 @@ export class GatewayRequestPipeline {
           restai?.plugins?.finishTrace(requestId, false);
           return;
         }
-        const bodyCapture = config.observability.requestLogBodyCapture ?? "all";
+        const bodyCapture = config.observability.requestLogBodyCapture ?? "none";
         const captureBody = bodyCapture === "all" || (bodyCapture === "errors" && !successful);
         const admission = recordGatewayRequestLog({
           bodyCapturePolicy: bodyCapture,
@@ -1331,34 +1331,6 @@ function shouldBypassCodexBridgeForNativeResponsesTarget(
   const resolved = modelRegistryForConfig(config).resolve(model);
   return resolved?.kind === "provider" &&
     providerProtocolForClientProtocol(resolved.provider, protocol, resolved.model) === "openai_responses";
-}
-
-function profileDeniedModel(
-  config: AppConfig,
-  profile: ProfileConfig | undefined,
-  modelBeforeRouting: string | undefined,
-  effectiveModel: string | undefined
-): string | undefined {
-  const modelToAuthorize = effectiveModel ?? modelBeforeRouting;
-  return modelToAuthorize && !isModelAllowedForProfile(config, profile, modelToAuthorize)
-    ? modelToAuthorize
-    : undefined;
-}
-
-function profileAllowedRouteFallback(
-  config: AppConfig,
-  profile: ProfileConfig | undefined,
-  fallback: RouterFallbackConfig
-): RouterFallbackConfig {
-  if (fallback.mode !== "model-chain") {
-    return fallback;
-  }
-  const models = fallback.models.filter((model) =>
-    isModelAllowedForProfile(config, profile, model)
-  );
-  return models.length === fallback.models.length
-    ? fallback
-    : { ...fallback, models };
 }
 
 export const profileDeniedModelForTest = profileDeniedModel;

@@ -365,9 +365,9 @@ pre {
   line-height: 1;
   white-space: nowrap;
   transition:
-    background 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    border-color var(--ui-duration-feedback) var(--ui-ease-out),
+    color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .top-tab:hover {
@@ -416,8 +416,8 @@ pre {
   user-select: none;
   white-space: nowrap;
   transition:
-    background 140ms ease,
-    color 140ms ease;
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .language-switcher summary::-webkit-details-marker {
@@ -493,9 +493,9 @@ pre {
   background: var(--surface-muted);
   color: var(--muted);
   transition:
-    border-color 140ms ease,
-    background 140ms ease,
-    box-shadow 140ms ease;
+    border-color var(--ui-duration-feedback) var(--ui-ease-out),
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .search:focus-within {
@@ -638,9 +638,9 @@ pre {
   font-size: 13px;
   font-weight: 650;
   transition:
-    background 140ms ease,
-    box-shadow 140ms ease,
-    transform 140ms ease;
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    box-shadow var(--ui-duration-feedback) var(--ui-ease-out),
+    transform var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .cta-button:hover {
@@ -691,10 +691,10 @@ pre {
   background: transparent;
   color: var(--muted);
   transition:
-    border-color 140ms ease,
-    background 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    border-color var(--ui-duration-feedback) var(--ui-ease-out),
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    color var(--ui-duration-feedback) var(--ui-ease-out),
+    box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .icon-button:hover,
@@ -878,8 +878,8 @@ pre {
   font-size: 14px;
   line-height: 1.4;
   transition:
-    background 140ms ease,
-    color 140ms ease;
+    background var(--ui-duration-feedback) var(--ui-ease-out),
+    color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .sidebar-link:hover {
@@ -901,7 +901,7 @@ pre {
   margin-top: 3px;
   color: var(--sidebar-subtle);
   flex: 0 0 auto;
-  transition: transform 150ms ease;
+  transition: transform var(--ui-duration-press) var(--ui-ease-out);
 }
 
 .sidebar-link.active {
@@ -1014,6 +1014,7 @@ pre {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   .sidebar-link svg {
     transition: none;
   }
@@ -1084,9 +1085,9 @@ h1 {
   font-weight: 600;
   box-shadow: var(--tiny-shadow);
   transition:
-    border-color 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    border-color var(--ui-duration-feedback) var(--ui-ease-out),
+    color var(--ui-duration-feedback) var(--ui-ease-out),
+    box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .copy-page:hover {
@@ -1358,9 +1359,9 @@ h1 {
   text-decoration-thickness: 0;
   transform: translateY(0);
   transition:
-    border-color 180ms ease,
-    box-shadow 220ms ease,
-    transform 220ms ease;
+    border-color var(--ui-duration-panel) var(--ui-ease-out),
+    box-shadow var(--ui-duration-panel) var(--ui-ease-out),
+    transform var(--ui-duration-panel) var(--ui-ease-out);
 }
 
 .doc-markdown a.provider-import-button::before {
@@ -1371,7 +1372,7 @@ h1 {
   width: 58%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
   transform: skewX(-18deg);
-  transition: transform 620ms ease;
+  transition: transform var(--ui-duration-brand-sweep) var(--ui-ease-out);
 }
 
 .doc-markdown a.provider-import-button::after {
@@ -1387,8 +1388,8 @@ h1 {
   opacity: 0.82;
   transform: scale(0.96);
   transition:
-    opacity 220ms ease,
-    transform 220ms ease;
+    opacity var(--ui-duration-panel) var(--ui-ease-out),
+    transform var(--ui-duration-panel) var(--ui-ease-out);
 }
 
 .doc-markdown a.provider-import-button:hover,
@@ -1432,7 +1433,7 @@ h1 {
   background: transparent;
   box-shadow: none;
   transform: rotate(0) scale(1);
-  transition: transform 220ms ease;
+  transition: transform var(--ui-duration-panel) var(--ui-ease-out);
 }
 
 .provider-import-icon-shell::before {
@@ -1453,8 +1454,8 @@ h1 {
   object-fit: contain;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12));
   transition:
-    border-color 180ms ease,
-    box-shadow 220ms ease;
+    border-color var(--ui-duration-panel) var(--ui-ease-out),
+    box-shadow var(--ui-duration-panel) var(--ui-ease-out);
 }
 
 .provider-import-mark {
@@ -1481,8 +1482,8 @@ h1 {
   text-align: center;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
   transition:
-    border-color 180ms ease,
-    box-shadow 220ms ease;
+    border-color var(--ui-duration-panel) var(--ui-ease-out),
+    box-shadow var(--ui-duration-panel) var(--ui-ease-out);
 }
 
 .doc-markdown a.provider-import-button:hover .provider-import-icon-shell,
@@ -1724,9 +1725,9 @@ h1 {
   align-items: center;
   justify-content: center;
   transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    color 160ms ease;
+    opacity var(--ui-duration-popover) var(--ui-ease-out),
+    transform var(--ui-duration-popover) var(--ui-ease-out),
+    color var(--ui-duration-popover) var(--ui-ease-out);
 }
 
 .code-copy svg {
@@ -1874,7 +1875,7 @@ pre code span {
   color: var(--toc-text);
   font-size: 13px;
   line-height: 1.45;
-  transition: color 140ms ease;
+  transition: color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .toc a:hover {
@@ -1957,7 +1958,7 @@ pre code span {
   height: 14px;
   margin-left: auto;
   color: var(--subtle);
-  transition: transform 160ms ease;
+  transition: transform var(--ui-duration-popover) var(--ui-ease-out);
 }
 
 .toc-inline[open] summary svg:last-child {
@@ -2018,8 +2019,8 @@ pre code span {
   border-radius: 12px;
   background: var(--surface);
   transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+    border-color var(--ui-duration-feedback) var(--ui-ease-out),
+    box-shadow var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .page-nav-link:hover {
@@ -2055,7 +2056,7 @@ pre code span {
   height: 15px;
   flex: 0 0 auto;
   color: var(--subtle);
-  transition: color 140ms ease;
+  transition: color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .page-nav-link:hover .page-nav-title svg {
@@ -2088,7 +2089,7 @@ pre code span {
   gap: 7px;
   color: var(--muted);
   font-size: 13px;
-  transition: color 140ms ease;
+  transition: color var(--ui-duration-feedback) var(--ui-ease-out);
 }
 
 .edit-page:hover {
@@ -2189,7 +2190,7 @@ pre code span {
     background: rgba(0, 0, 0, 0.28);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 160ms ease;
+    transition: opacity var(--ui-duration-popover) var(--ui-ease-out);
   }
 
   body.sidebar-open .sidebar-backdrop {
@@ -2209,7 +2210,7 @@ pre code span {
     border-bottom: 0;
     box-shadow: var(--shadow);
     transform: translateX(calc(-100% - 10px));
-    transition: transform 180ms cubic-bezier(0.2, 0, 0.13, 1);
+    transition: transform var(--ui-duration-panel) var(--ui-ease-out);
   }
 
   body.sidebar-open .sidebar {
