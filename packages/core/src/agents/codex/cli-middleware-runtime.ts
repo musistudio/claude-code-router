@@ -499,12 +499,9 @@ function spawnAgentCli(command, args, options) {
     return childProcess.spawn(commandFile, args, options);
   }
 
-  const shellCommand = [escapeWindowsCmdCommand(commandFile || command)]
-    .concat(args.map(escapeWindowsCmdArgument))
-    .join(" ");
   return childProcess.spawn(
     process.env.ComSpec || process.env.COMSPEC || "cmd.exe",
-    ["/d", "/s", "/c", '"' + shellCommand + '"'],
+    windowsBatchSpawnArgs(commandFile || command, args),
     { ...options, windowsVerbatimArguments: true }
   );
 }
@@ -538,18 +535,19 @@ function resolveWindowsCommandFile(command, env) {
   return "";
 }
 
-const WINDOWS_CMD_META_CHARS = /([()\][%!^"\`<>&|;, *?])/g;
-
-function escapeWindowsCmdCommand(value) {
-  return String(value).replace(WINDOWS_CMD_META_CHARS, "^$1");
+// Keep in sync with windowsBatchSpawnArgs in platform/windows-batch.ts, which explains the quoting.
+function windowsBatchSpawnArgs(command, args) {
+  const commandLine = [command].concat(args).map(windowsBatchQuoteArgument).join(" ");
+  return ["/d", "/e:on", "/v:off", "/s", "/c", '"' + commandLine + '"'];
 }
 
-function escapeWindowsCmdArgument(value) {
-  let escaped = String(value);
-  escaped = escaped.replace(/(?=(\\+?)?)\1"/g, "$1$1\\\"");
-  escaped = escaped.replace(/(?=(\\+?)?)\1$/g, "$1$1");
-  escaped = '"' + escaped + '"';
-  return escaped.replace(WINDOWS_CMD_META_CHARS, "^$1");
+function windowsBatchQuoteArgument(value) {
+  const quoted = String(value)
+    .replace(/\r?\n/g, " ")
+    .replace(/(\\*)"/g, '$1$1""')
+    .replace(/(\\+)$/, "$1$1")
+    .replace(/%/g, "%%cd:~,%");
+  return '"' + quoted + '"';
 }
 
 function realCliArgs(profile, modelProvider, configFormat, args) {

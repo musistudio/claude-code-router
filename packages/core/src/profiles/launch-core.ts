@@ -6,6 +6,7 @@ import { resolveKiloConfigFile as resolveKiloProfileConfigFile } from "@ccr/core
 import { resolveOpenCodeConfigFile as resolveOpenCodeProfileConfigFile } from "@ccr/core/agents/opencode/profile-config";
 import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/core/agents/pi/profile-config";
 import { resolveZcodeConfigFile } from "@ccr/core/agents/zcode/profile-config";
+import { windowsBatchSpawnArgs } from "@ccr/core/platform/windows-batch";
 
 export type ProfileLaunchPlan = {
   args: string[];
@@ -244,12 +245,8 @@ export function profileLaunchSpawnCommand(plan: Pick<ProfileLaunchPlan, "args" |
       command: plan.command
     };
   }
-  let cmdLine = `"${plan.command}"`;
-  if (plan.args && plan.args.length > 0) {
-    cmdLine += " " + plan.args.join(" ");
-  }
   return {
-    args: ["/d", "/v:off", "/c", cmdLine],
+    args: windowsBatchSpawnArgs(plan.command, plan.args),
     command: process.env.ComSpec || process.env.COMSPEC || "cmd.exe",
     windowsVerbatimArguments: true
   };
