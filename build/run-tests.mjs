@@ -50,6 +50,8 @@ async function runProject(project) {
           CCR_INTERNAL_HOME_DIR: testHome,
           CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
           HOME: testHome,
+          // os.homedir() reads USERPROFILE on Windows. Without it, tests rewrite the real ~/.claude and ~/.codex.
+          USERPROFILE: testHome,
           ...(runtime === "electron" ? { ELECTRON_RUN_AS_NODE: "1" } : {})
         },
         stdio: "inherit"
