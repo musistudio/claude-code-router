@@ -42,10 +42,14 @@ In Claude Desktop, import this bootstrap configuration into a separate test prof
 
 Use a CCR key assigned to an enabled Desktop-capable Claude Code profile (App or Auto entry mode). The response contains that same caller key for inference and the full model list allowed by the profile; it does not return provider keys or the management token. Keep the import private and do not cache bootstrap responses at a reverse proxy or CDN. The import is a one-time setup: subsequent model lists come from CCR. See [Anthropic's Desktop bootstrap documentation](https://claude.com/docs/third-party/claude-desktop/bootstrap).
 
-Two optional server settings affect only the managed Desktop response:
+Optional server settings that affect only the managed Desktop response:
 
 - `CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS`: comma-separated full CCR model selectors. When set, the profile default appears first, followed by matching allowed models in the specified order. Unlisted models remain routable according to the profile's existing permissions and stay in ordinary discovery.
 - `CCR_DESKTOP_BOOTSTRAP_DEFAULT_EFFORT`: `low`, `medium`, `high`, `xhigh`, or `max`, setting Desktop's starting effort for the default model. Desktop can retain a user's own choice according to its settings; this isn't a server-enforced effort.
+
+- `CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST=1`: enable estimated USD cost in Desktop Usage, using CCR's per-model input/output rates and cache overrides. Set rates under **Providers → Edit Provider → Added models → Pricing**. Entries without both input and output pricing are omitted from the overrides; Desktop may use its own list rates for native Claude IDs. Missing cache prices use the input rate, as in CCR. Desktop only accepts one cache-write rate, so it uses the 5-minute rate when available. Estimates are not bills and cannot capture provider-side tiers or fallbacks precisely.
+
+Bootstrap-delivered settings are read-only in Desktop. To change models or their price overrides, edit the provider or profile in CCR. To change bootstrap-only settings above, update the gateway service environment and recreate the service; Desktop will pick up the new configuration on relaunch.
 
 Optionally declare Desktop effort hints in a provider's `modelMetadata` entry (use the actual upstream model ID as the key):
 

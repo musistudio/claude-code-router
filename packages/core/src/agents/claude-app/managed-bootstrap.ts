@@ -1,4 +1,4 @@
-import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type ClaudeDesktopEffortLevel, type ProfileConfig } from "@ccr/core/contracts/app";
+import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
 import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
@@ -10,6 +10,19 @@ export const desktopManagedBootstrapHeaders = {
   "Vary": "Authorization, X-API-Key"
 };
 
+type DesktopManagedModelPrice = {
+  name: string;
+  inputPerMtok: number;
+  outputPerMtok: number;
+  cacheReadPerMtok: number;
+  cacheWritePerMtok: number;
+};
+
+type DesktopManagedModel = {
+  entry: ClaudeAppGatewayInferenceModel;
+  price?: DesktopManagedModelPrice;
+};
+
 export type DesktopManagedBootstrapResponse = {
   defaultModelEffort?: ClaudeDesktopEffortLevel;
   inferenceCredentialKind: "static";
@@ -17,6 +30,8 @@ export type DesktopManagedBootstrapResponse = {
   inferenceGatewayAuthScheme: "bearer";
   inferenceGatewayBaseUrl: string;
   inferenceModels: ClaudeAppGatewayInferenceModel[];
+  inferenceModelPricingEnabled?: true;
+  inferenceModelPricing?: DesktopManagedModelPrice[];
   inferenceProvider: "gateway";
 };
 
@@ -43,12 +58,14 @@ function configuredGatewayUrl(value: string | undefined): string | undefined {
 export type DesktopManagedPickerOptions = {
   defaultEffort?: string;
   featuredModels?: readonly string[];
+  showEstimatedCost?: boolean;
 };
 
 function desktopPickerOptions(): DesktopManagedPickerOptions {
   return {
     defaultEffort: process.env.CCR_DESKTOP_BOOTSTRAP_DEFAULT_EFFORT,
-    featuredModels: process.env.CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS?.split(",")
+    featuredModels: process.env.CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS?.split(","),
+    showEstimatedCost: process.env.CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST === "1"
   };
 }
 
@@ -57,6 +74,22 @@ export function buildDesktopManagedInferenceModels(
   profile: ProfileConfig,
   options: DesktopManagedPickerOptions = {}
 ): ClaudeAppGatewayInferenceModel[] {
+  return buildDesktopManagedModels(config, profile, options).map(({ entry }) => entry);
+}
+
+function desktopManagedModelPrice(name: string, pricing: ProviderModelPricing | undefined): DesktopManagedModelPrice | undefined {
+  const valid = (rate: number | undefined): rate is number =>
+    rate !== undefined && Number.isFinite(rate) && rate >= 0 && rate <= 10_000;
+  const input = pricing?.inputUsdPerMillionTokens;
+  const output = pricing?.outputUsdPerMillionTokens;
+  if (!valid(input) || !valid(output)) return undefined;
+  const read = pricing?.cacheReadUsdPerMillionTokens;
+  // Desktop accepts one write rate, not separate TTLs. Prefer the usual 5-minute rate.
+  const write = pricing?.cacheWrite5mUsdPerMillionTokens ?? pricing?.cacheWriteUsdPerMillionTokens ?? pricing?.cacheWrite1hUsdPerMillionTokens;
+  return { name, inputPerMtok: input, outputPerMtok: output, cacheReadPerMtok: valid(read) ? read : input, cacheWritePerMtok: valid(write) ? write : input };
+}
+
+function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, options: DesktopManagedPickerOptions): DesktopManagedModel[] {
   const routes = buildClaudeAppGatewayModelRoutes(config, {
     ...claudeAppGatewayModelRouteOptions,
     defaultTargetModel: profile.model
@@ -67,7 +100,7 @@ export function buildDesktopManagedInferenceModels(
   // For a model advertised both with and without long context, use one Desktop
   // entry. Its supports1m/prefer1m flags select the long-context route.
   const longContext = new Set(routes.filter((route) => route.oneMillionContext).map((route) => route.targetModel));
-  const entries = new Map<string, ClaudeAppGatewayInferenceModel>();
+  const entries = new Map<string, DesktopManagedModel>();
   for (const route of routes) {
     if (!allowed.has(route.targetModel) || seen.has(route.targetModel)) continue;
     seen.add(route.targetModel);
@@ -80,13 +113,14 @@ export function buildDesktopManagedInferenceModels(
       ? undefined
       : Math.floor(configuredWindow * (effectiveContextWindowPercentFor(metadata) ?? 100) / 100);
     const supports1m = longContext.has(route.targetModel) && (effectiveWindow === undefined || effectiveWindow >= 1_000_000);
-    entries.set(route.targetModel.toLowerCase(), {
+    const entry: ClaudeAppGatewayInferenceModel = {
       labelOverride: route.displayName,
       name: route.id,
       ...(supports1m ? { supports1m: true as const, prefer1m: true as const } : {}),
       ...(behavesAs ? { behavesAs } : {}),
       ...(maxEffort ? { maxEffort } : {})
-    });
+    };
+    entries.set(route.targetModel.toLowerCase(), { entry, price: options.showEstimatedCost ? desktopManagedModelPrice(entry.name, metadata?.pricing) : undefined });
   }
   const featured = options.featuredModels?.map((selector) => selector.trim().toLowerCase()).filter(Boolean);
   if (!featured?.length) return [...entries.values()];
@@ -113,7 +147,9 @@ export function createDesktopManagedBootstrapResponse(
   if (profile?.agent !== "claude-code" || profile.surface === "cli") {
     return bootstrapError(403, "A CCR API key for a Desktop-capable Claude Code profile is required.");
   }
-  const inferenceModels = buildDesktopManagedInferenceModels(config, profile, options);
+  const models = buildDesktopManagedModels(config, profile, options);
+  const inferenceModels = models.map(({ entry }) => entry);
+  const prices = models.flatMap(({ price }) => price ? [price] : []);
   const defaultEffort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === options.defaultEffort?.trim());
   if (!inferenceModels.length) return bootstrapError(503, "No gateway models are available for this profile.");
   return {
@@ -125,6 +161,7 @@ export function createDesktopManagedBootstrapResponse(
       inferenceGatewayAuthScheme: "bearer",
       inferenceGatewayBaseUrl: endpoint,
       inferenceModels,
+      ...(options.showEstimatedCost ? { inferenceModelPricingEnabled: true as const, inferenceModelPricing: prices } : {}),
       inferenceProvider: "gateway"
     }
   };

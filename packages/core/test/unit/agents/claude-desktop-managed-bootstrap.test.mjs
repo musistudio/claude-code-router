@@ -101,3 +101,27 @@ test("featured models affect only the managed picker and the default effort is o
   assert.equal(body.inferenceModels[0].maxEffort, "xhigh");
   assert.equal(createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { defaultEffort: "ultra" }).body.defaultModelEffort, undefined);
 });
+
+test("Desktop estimated prices use scoped route IDs and explicit CCR USD rates only", () => {
+  const { config, apiKey } = fixture();
+  const custom = config.Providers[0].modelMetadata.custom;
+  custom.pricing = {
+    inputUsdPerMillionTokens: 2, outputUsdPerMillionTokens: 10,
+    cacheReadUsdPerMillionTokens: 0.2, cacheWrite5mUsdPerMillionTokens: 0,
+    cacheWrite1hUsdPerMillionTokens: 4
+  };
+  config.Providers[0].modelMetadata.hidden = { pricing: { inputUsdPerMillionTokens: 1, outputUsdPerMillionTokens: 2 } };
+  config.Providers[0].modelMetadata.long.pricing = { inputUsdPerMillionTokens: 0 };
+  const off = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, {});
+  assert.equal(off.body.inferenceModelPricingEnabled, undefined);
+  const on = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { showEstimatedCost: true });
+  assert.equal(on.body.inferenceModelPricingEnabled, true);
+  assert.deepEqual(on.body.inferenceModelPricing, [{
+    name: on.body.inferenceModels[0].name,
+    inputPerMtok: 2, outputPerMtok: 10, cacheReadPerMtok: 0.2, cacheWritePerMtok: 0
+  }]);
+  custom.pricing = { inputUsdPerMillionTokens: 2, outputUsdPerMillionTokens: 10 };
+  const noCacheRates = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { showEstimatedCost: true });
+  assert.equal(noCacheRates.body.inferenceModelPricing[0].cacheReadPerMtok, 2);
+  assert.equal(noCacheRates.body.inferenceModelPricing[0].cacheWritePerMtok, 2);
+});
