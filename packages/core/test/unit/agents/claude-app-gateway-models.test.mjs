@@ -806,3 +806,22 @@ test("Claude App discovery prefers provider context metadata over the static cat
   assert.equal(model.capabilities.context_management.max_input_tokens, 244800);
   assert.equal(model.capabilities.context_window.max_input_tokens, 244800);
 });
+
+test("explicit provider labels override discovery labels without renaming route IDs", () => {
+  const config = createConfig({
+    profileModel: "Provider/primary/gpt-6.2-sol",
+    providers: [{ name: "Provider", models: ["primary/gpt-6.2-sol", "alternate/gpt-6.2-sol", "unlabeled"] }]
+  });
+  const before = buildClaudeAppGatewayModelRoutes(config);
+  const updated = createConfig({
+    profileModel: "Provider/primary/gpt-6.2-sol",
+    providers: [{ ...config.Providers[0], modelDisplayNames: {
+      "primary/gpt-6.2-sol": " GPT Sol 6.2 ",
+      "alternate/gpt-6.2-sol": "Provider/GPT Sol 6.2 (360)"
+    } }]
+  });
+  const routes = buildClaudeAppGatewayModelRoutes(updated, { displayName: () => "Catalog name" });
+  assert.deepEqual(routes.map(route => route.displayName), ["Provider/GPT Sol 6.2", "Provider/GPT Sol 6.2 (360)", "Provider/Catalog name"]);
+  assert.deepEqual(routes.map(route => route.id), before.map(route => route.id));
+  assertPublishedRoutesResolveUniquely(updated);
+});

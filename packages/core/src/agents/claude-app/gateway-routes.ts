@@ -364,10 +364,10 @@ function claudeAppGatewayDisplayNames(
 ): string[] {
   const baseNames = models.map((model) => {
     const targetModel = stripClaudeAppGatewayOneMillionContextSuffix(model);
-    const catalogDisplayName = claudeAppGatewayProviderCatalogDisplayName(targetModel, config);
+    const providerDisplayName = claudeAppGatewayProviderDisplayName(targetModel, config);
     return claudeAppGatewayDisplayNameWithProvider(
       targetModel,
-      options.displayName?.(targetModel) ?? catalogDisplayName ?? claudeAppGatewayBaseDisplayName(targetModel)
+      providerDisplayName.configured ?? options.displayName?.(targetModel) ?? providerDisplayName.catalog ?? claudeAppGatewayBaseDisplayName(targetModel)
     );
   });
   const counts = new Map<string, number>();
@@ -388,15 +388,16 @@ function claudeAppGatewayDisplayNames(
   });
 }
 
-function claudeAppGatewayProviderCatalogDisplayName(
+function claudeAppGatewayProviderDisplayName(
   model: string,
   config: Pick<AppConfig, "Providers" | "virtualModelProfiles">
-): string | undefined {
+): { configured?: string; catalog?: string } {
   const resolved = modelRegistryForConfig(config).resolve(model);
-  if (resolved?.kind !== "provider") {
-    return undefined;
-  }
-  return findProviderModelCatalogEntry(resolved.provider, resolved.model, [model])?.displayName;
+  if (resolved?.kind !== "provider") return {};
+  const configured = resolved.provider.modelDisplayNames?.[resolved.model]?.trim();
+  return configured ? { configured } : {
+    catalog: findProviderModelCatalogEntry(resolved.provider, resolved.model, [model])?.displayName
+  };
 }
 
 function claudeAppGatewayBaseDisplayName(model: string): string {
