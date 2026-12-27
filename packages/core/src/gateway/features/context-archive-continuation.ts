@@ -470,9 +470,13 @@ function anthropicMessagesResponseFromSseEvents(events: ParsedSseEvent[]): Recor
     }
     const deltaType = stringValue(data.delta.type);
     if (deltaType === "text_delta") {
-      block.text = `${stringValue(block.text) ?? ""}${stringValue(data.delta.text) ?? ""}`;
+      block.text = `${rawStringValue(block.text) ?? ""}${rawStringValue(data.delta.text) ?? ""}`;
+    } else if (deltaType === "thinking_delta") {
+      block.thinking = `${rawStringValue(block.thinking) ?? ""}${rawStringValue(data.delta.thinking) ?? ""}`;
+    } else if (deltaType === "signature_delta") {
+      block.signature = `${rawStringValue(block.signature) ?? ""}${rawStringValue(data.delta.signature) ?? ""}`;
     } else if (deltaType === "input_json_delta") {
-      inputJsonByIndex.set(index, `${inputJsonByIndex.get(index) ?? ""}${stringValue(data.delta.partial_json) ?? ""}`);
+      inputJsonByIndex.set(index, `${inputJsonByIndex.get(index) ?? ""}${rawStringValue(data.delta.partial_json) ?? ""}`);
     }
   }
   if (!message && blocks.size === 0) {
@@ -530,7 +534,7 @@ function openAiResponsesResponseFromSseEvents(events: ParsedSseEvent[]): Record<
       continue;
     }
     if (type === "response.function_call_arguments.delta") {
-      argumentsByIndex.set(index, `${argumentsByIndex.get(index) ?? ""}${stringValue(data.delta) ?? ""}`);
+      argumentsByIndex.set(index, `${argumentsByIndex.get(index) ?? ""}${rawStringValue(data.delta) ?? ""}`);
     } else if (type === "response.function_call_arguments.done") {
       const argumentsText = rawStringValue(data.arguments);
       if (argumentsText !== undefined) {
