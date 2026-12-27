@@ -39,7 +39,7 @@ test("managed bootstrap emits the profile default first, filters models and pres
   assert.equal(body.inferenceGatewayApiKey, apiKey.key);
   assert.equal(body.inferenceGatewayAuthScheme, "bearer");
   assert.doesNotMatch(JSON.stringify(body), /global-key|upstream-provider-key|Provider\/hidden/);
-  assert.deepEqual(body.inferenceModels.map(({ labelOverride }) => labelOverride), ["Provider/Custom Model", "Provider/long"]);
+  assert.deepEqual(body.inferenceModels.map(({ labelOverride }) => labelOverride), ["Provider/Custom Model", "Provider/Long"]);
   const [custom, long] = body.inferenceModels;
   assert.equal(custom.behavesAs, "claude-sonnet-5");
   assert.equal(custom.maxEffort, "xhigh");
@@ -95,7 +95,7 @@ test("featured models affect only the managed picker and the default effort is o
   const { status, body } = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, options);
   assert.equal(status, 200);
   assert.equal(body.defaultModelEffort, "medium");
-  assert.deepEqual(body.inferenceModels.map((m) => m.labelOverride), ["Provider/Custom Model", "Provider/long"]);
+  assert.deepEqual(body.inferenceModels.map((m) => m.labelOverride), ["Provider/Custom Model", "Provider/Long"]);
   const discovered = createGatewayModelsResponse(config, { "user-agent": "claude-cli/2.1.0" }, apiKey);
   assert.equal(discovered.data.length, 3);
   assert.equal(body.inferenceModels[0].maxEffort, "xhigh");

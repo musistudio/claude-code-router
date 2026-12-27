@@ -112,7 +112,7 @@ test("gateway HTTP model discovery and request access honor profile model allowl
         "user-agent": "claude-cli/1.0"
       }
     });
-    assert.deepEqual(claudeModels.data.map((model) => model.display_name), ["Provider/alpha"]);
+    assert.deepEqual(claudeModels.data.map((model) => model.display_name), ["Provider/Alpha"]);
 
     const claudeAppModels = await fetchJson(`${endpoint}/v1/models`, {
       headers: authHeaders("profile-alpha-claude-app-key")
@@ -125,7 +125,7 @@ test("gateway HTTP model discovery and request access honor profile model allowl
     const bootstrap = await fetchJson(`${endpoint}/api/claude_cli/bootstrap`, {
       headers: authHeaders("profile-alpha-key")
     });
-    assert.deepEqual(bootstrap.additional_model_options.map((model) => model.display_name), ["Provider/alpha"]);
+    assert.deepEqual(bootstrap.additional_model_options.map((model) => model.display_name), ["Provider/Alpha"]);
     assert.deepEqual(Object.values(bootstrap.auto_compact_windows), []);
 
     const desktopUrl = `${endpoint}/api/ccr/desktop/bootstrap`;

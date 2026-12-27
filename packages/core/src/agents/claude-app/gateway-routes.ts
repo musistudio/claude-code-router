@@ -1,6 +1,7 @@
 import type { AppConfig, ClaudeDesktopEffortLevel } from "@ccr/core/contracts/app";
 import { availableGatewayModelIds, effectiveContextWindowPercentFor, normalizeProfileScopeValue } from "@ccr/core/contracts/app";
 import { findModelCatalogEntry, findProviderModelCatalogEntry, type ModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
+import { normalizeProviderModelDisplayLabel } from "@ccr/core/models/display-label";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
 
@@ -365,10 +366,12 @@ function claudeAppGatewayDisplayNames(
   const baseNames = models.map((model) => {
     const targetModel = stripClaudeAppGatewayOneMillionContextSuffix(model);
     const providerDisplayName = claudeAppGatewayProviderDisplayName(targetModel, config);
-    return claudeAppGatewayDisplayNameWithProvider(
-      targetModel,
-      providerDisplayName.configured ?? options.displayName?.(targetModel) ?? providerDisplayName.catalog ?? claudeAppGatewayBaseDisplayName(targetModel)
-    );
+    const configured = providerDisplayName.configured;
+    const label = configured ?? options.displayName?.(targetModel) ?? providerDisplayName.catalog ?? claudeAppGatewayBaseDisplayName(targetModel);
+    const provider = targetModel.split("/", 1)[0];
+    const prefix = `${provider}/`;
+    const withoutProvider = label.toLowerCase().startsWith(prefix.toLowerCase()) ? label.slice(prefix.length) : label;
+    return claudeAppGatewayDisplayNameWithProvider(targetModel, normalizeProviderModelDisplayLabel(withoutProvider, { humanize: true }));
   });
   const counts = new Map<string, number>();
   for (const baseName of baseNames) {

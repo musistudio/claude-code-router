@@ -49,6 +49,8 @@ Optional server settings that affect only the managed Desktop response:
 
 - `CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST=1`: enable estimated USD cost in Desktop Usage, using CCR's per-model input/output rates and cache overrides. Set rates under **Providers → Edit Provider → Added models → Pricing**. Entries without both input and output pricing are omitted from the overrides; Desktop may use its own list rates for native Claude IDs. Missing cache prices use the input rate, as in CCR. Desktop only accepts one cache-write rate, so it uses the 5-minute rate when available. Estimates are not bills and cannot capture provider-side tiers or fallbacks precisely.
 
+Model labels in Claude discovery and the managed picker are automatically formatted, including provider aliases and custom labels that match a known naming pattern. For example, `gpt-6.2-sol` and `GPT-6.2 Sol` both display as `GPT Sol 6.2`. Provider prefixes, route IDs, and routing remain unchanged.
+
 Bootstrap-delivered settings are read-only in Desktop. To change models or their price overrides, edit the provider or profile in CCR. To change bootstrap-only settings above, update the gateway service environment and recreate the service; Desktop will pick up the new configuration on relaunch.
 
 Optionally declare Desktop effort hints in a provider's `modelMetadata` entry (use the actual upstream model ID as the key):
