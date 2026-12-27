@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDesktopManagedInferenceModels, createDesktopManagedBootstrapResponse } from "@ccr/core/agents/claude-app/managed-bootstrap.ts";
+import { buildDesktopManagedInferenceModels, createDesktopManagedBootstrapResponse, previewDesktopManagedBootstrap } from "@ccr/core/agents/claude-app/managed-bootstrap.ts";
 import { resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes.ts";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
 import { createClaudeCliBootstrapResponse, createGatewayModelsResponse } from "@ccr/core/gateway/features/model-discovery.ts";
@@ -177,4 +177,25 @@ test("managed bootstrap checks the physical context window for Fusion defaults",
     assert.equal(entry.supports1m, supports1m);
     assert.equal(entry.prefer1m, supports1m);
   }
+});
+
+test("advanced policy overrides options but cannot change generated routing, and preview omits secrets", (t) => {
+  const { config, apiKey, profile } = fixture();
+  const old = process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL;
+  process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = endpoint;
+  t.after(() => { if (old === undefined) delete process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL; else process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = old; });
+  config.desktopBootstrap = { prefer1m: false, policy: { allowedEgressHosts: ["*"], modelPrefer1mContext: true,
+    inferenceGatewayBaseUrl: "https://untrusted.example", inferenceModels: [], inferenceGatewayApiKey: "untrusted-key",
+    otlpHeaders: { Authorization: "user-secret" } } };
+  const { body } = createDesktopManagedBootstrapResponse(config, apiKey, endpoint);
+  assert.equal(body.modelPrefer1mContext, true);
+  assert.equal(body.inferenceGatewayBaseUrl, endpoint);
+  assert.equal(body.inferenceGatewayApiKey, apiKey.key);
+  assert.equal(body.inferenceModels.length, 2);
+  assert.deepEqual(body.allowedEgressHosts, ["*"]);
+  const preview = previewDesktopManagedBootstrap(config, profile.id);
+  assert.equal(preview.inferenceGatewayApiKey, "[redacted]");
+  assert.equal(preview.otlpHeaders, "[redacted]");
+  assert.doesNotMatch(JSON.stringify(preview), /desktop-profile-key|global-key|upstream-provider-key|user-secret/);
+  assert.deepEqual(preview.inferenceModels, body.inferenceModels);
 });

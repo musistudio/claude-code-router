@@ -1,3 +1,4 @@
+import { previewDesktopManagedBootstrap } from "@ccr/core/agents/claude-app/managed-bootstrap";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
 import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets } from "@ccr/core/web/provider-secrets";
 import { spawn } from "node:child_process";
@@ -340,6 +341,8 @@ const rpcHandlers: Record<string, RpcHandler> = {
   getAgentTracePayload: (request) => getAgentTracePayload(request as AgentAnalysisTracePayloadRequest),
   getAppInfo: () => getCliAppInfo(),
   getConfig: () => loadAppConfig(),
+  previewDesktopBootstrap: async (profileId) => previewDesktopManagedBootstrap(await loadAppConfig(), readRequiredString(profileId, "Select a Claude Code profile.")),
+
   getGatewayStatus: () => gatewayService.getStatus(),
   getServiceIdentity: (serviceToken) => ({
     pid: process.pid,

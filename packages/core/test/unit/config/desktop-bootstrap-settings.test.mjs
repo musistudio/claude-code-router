@@ -12,7 +12,10 @@ test("Desktop bootstrap options round-trip through application settings", async 
   const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
   const config = await loadAppConfig();
   assert.equal(config.desktopBootstrap, undefined);
-  const settings = { allowExtensions: true, requireSignedExtensions: false, defaultEffort: "medium", showEstimatedCost: false };
+  const settings = { allowExtensions: true, requireSignedExtensions: false, defaultEffort: "medium", showEstimatedCost: false, policy: { allowedEgressHosts: ["*"] } };
   await saveAppConfig({ ...config, desktopBootstrap: settings });
+  const saved = await loadAppConfig();
+  assert.deepEqual(saved.desktopBootstrap, settings);
+  await assert.rejects(saveAppConfig({ ...saved, desktopBootstrap: { policy: { inferenceGatewayApiKey: "invalid" } } }), /not an editable/);
   assert.deepEqual((await loadAppConfig()).desktopBootstrap, settings);
 });

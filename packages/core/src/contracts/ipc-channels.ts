@@ -5,6 +5,8 @@ export const IPC_CHANNELS = {
   appDetectProviderIcon: "ccr:app:detect-provider-icon",
   appExportData: "ccr:app:export-data",
   appGetConfig: "ccr:app:get-config",
+  appPreviewDesktopBootstrap: "ccr:app:preview-desktop-bootstrap",
+
   appGetAgentAnalysis: "ccr:app:get-agent-analysis",
   appGetAgentTracePayload: "ccr:app:get-agent-trace-payload",
   appGetGatewayStatus: "ccr:app:get-gateway-status",

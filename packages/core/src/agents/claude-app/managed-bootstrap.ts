@@ -1,3 +1,4 @@
+import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { CLAUDE_DESKTOP_EFFORT_LEVELS, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
 import { buildClaudeAppGatewayModelRoutes, claudeAppGatewayProviderSupportsOneMillionContext, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
@@ -188,7 +189,9 @@ export function createDesktopManagedBootstrapResponse(
     return bootstrapError(403, "A CCR API key for a Desktop-capable Claude Code profile is required.");
   }
   const settings = config.desktopBootstrap;
-  const showEstimatedCost = settings?.showEstimatedCost ?? options.showEstimatedCost;
+  const policy = settings?.policy;
+  const showEstimatedCost = typeof policy?.inferenceModelPricingEnabled === "boolean"
+    ? policy.inferenceModelPricingEnabled : settings?.showEstimatedCost ?? options.showEstimatedCost;
   const models = buildDesktopManagedModels(config, profile, { ...options, showEstimatedCost });
   const inferenceModels = models.map(({ entry }) => entry);
   const prices = models.flatMap(({ price }) => price ? [price] : []);
@@ -198,13 +201,6 @@ export function createDesktopManagedBootstrapResponse(
     status: 200,
     body: {
       ...(defaultEffort ? { defaultModelEffort: defaultEffort } : {}),
-      inferenceCredentialKind: "static",
-      inferenceGatewayApiKey: apiKey.key,
-      inferenceGatewayAuthScheme: "bearer",
-      inferenceGatewayBaseUrl: endpoint,
-      inferenceModels,
-      ...(showEstimatedCost === undefined ? {} : { inferenceModelPricingEnabled: showEstimatedCost }),
-      ...(showEstimatedCost ? { inferenceModelPricing: prices } : {}),
       ...desktopCapabilityOptions(settings),
       ...(settings?.officialPluginMarketplace ? { allowedPluginMarketplaces: [{
         source: "github" as const,
@@ -213,7 +209,30 @@ export function createDesktopManagedBootstrapResponse(
         credentialKind: "anonymous" as const,
         installationPreference: "available" as const
       }] } : {}),
-      inferenceProvider: "gateway"
+      ...policy,
+      // Keep routing and credentials downstream of the policy overlay, even
+      // when a caller supplies an unvalidated in-memory configuration.
+      inferenceProvider: "gateway",
+      inferenceCredentialKind: "static",
+      inferenceGatewayApiKey: apiKey.key,
+      inferenceGatewayAuthScheme: "bearer",
+      inferenceGatewayBaseUrl: endpoint,
+      inferenceModels,
+      ...(showEstimatedCost === undefined ? {} : { inferenceModelPricingEnabled: showEstimatedCost }),
+      inferenceModelPricing: showEstimatedCost ? prices : undefined
     }
   };
+}
+
+/** Preview the same bootstrap payload without placing a real CCR key in it. */
+export function previewDesktopManagedBootstrap(config: AppConfig, profileId: string): Record<string, unknown> {
+  const profile = config.profile.profiles.find((item) => item.id === profileId);
+  if (!profile) throw new Error("Select a Claude Code profile for the Desktop bootstrap preview.");
+  const result = createDesktopManagedBootstrapResponse(config, {
+    id: profileApiKeyId(profile), key: "[redacted]", createdAt: ""
+  });
+  if (result.status !== 200) throw new Error(result.body.error.message);
+  return JSON.parse(JSON.stringify(result.body, (key, value) =>
+    /^(?:authorization|cookie|headers|otlpHeaders|api[-_]?key|token|password|secret|clientSecret)$/i.test(key)
+      ? "[redacted]" : value));
 }

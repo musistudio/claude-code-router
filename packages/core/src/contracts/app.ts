@@ -1862,6 +1862,7 @@ export const DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS = [
 
 export type DesktopBootstrapSettings = Partial<Record<typeof DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS[number], boolean>> & {
   defaultEffort?: ClaudeDesktopEffortLevel;
+  policy?: Record<string, unknown>;
 };
 
 export type AppConfig = {

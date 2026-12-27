@@ -1,3 +1,4 @@
+import { validateDesktopBootstrapPolicy } from "@ccr/core/contracts/desktop-bootstrap-policy";
 import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -416,6 +417,7 @@ export async function saveAppThemePreference(theme: unknown): Promise<AppConfig[
 }
 
 async function saveAppConfigNow(config: AppConfig): Promise<AppConfig> {
+  if (config.desktopBootstrap?.policy !== undefined) validateDesktopBootstrapPolicy(config.desktopBootstrap.policy);
   const normalizedConfig = reconcileProfileModelSelections(withSingleEnabledGlobalProfiles(config));
   assertProviderApiKeysAreSafe(normalizedConfig);
   const pluginMigration = migrateKnownGatewayPluginConfigs(normalizedConfig.plugins);
@@ -891,6 +893,13 @@ function pickConfig(value: Partial<AppConfig>): LoadedAppConfig {
   if (isObject(desktopBootstrap)) {
     const effort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === desktopBootstrap.defaultEffort);
     config.desktopBootstrap = effort ? { defaultEffort: effort } : {};
+    if (desktopBootstrap.policy !== undefined) {
+      try {
+        config.desktopBootstrap.policy = validateDesktopBootstrapPolicy(desktopBootstrap.policy);
+      } catch (error) {
+        console.warn("[config] Ignoring invalid Desktop bootstrap policy:", error);
+      }
+    }
     for (const key of DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS) {
       const checked = desktopBootstrap[key];
       if (typeof checked === "boolean") config.desktopBootstrap[key] = checked;
