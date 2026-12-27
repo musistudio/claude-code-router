@@ -18,7 +18,7 @@ import { normalizeRouteScriptResult } from "@ccr/core/routing/route-script-resul
 import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
 import type { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
+import { filterModelIdsForProfile } from "@ccr/core/profiles/model-allowlist";
 
 export { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
 
@@ -901,6 +901,9 @@ function injectClaudeCodeAgentToolDescription(body: Record<string, unknown>, con
     return;
   }
 
+  if (!body.tools.some((tool) => isRecord(tool) && claudeCodeSubagentToolKind(tool))) {
+    return;
+  }
   const instructions = claudeCodeAgentToolInstructions(config, profile);
   if (!instructions) {
     return;
@@ -997,16 +1000,21 @@ function claudeCodeAgentToolInstructions(config: AppConfig, profile?: ProfileCon
 }
 
 function configuredSubagentModelDescriptionRows(config: AppConfig, profile?: ProfileConfig): string[] {
+  const describedModels = new Set(config.Providers.flatMap((provider) =>
+    isGatewayProviderEnabled(provider) && provider.name?.trim()
+      ? provider.models.filter((model) => provider.modelDescriptions?.[model.trim()]?.trim())
+        .map((model) => `${provider.name.trim()}/${model.trim()}`.toLowerCase())
+      : []));
+  if (!describedModels.size) return [];
+  const routes = buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions)
+    .filter((route) => describedModels.has(route.targetModel.toLowerCase()));
+  const allowed = new Set(filterModelIdsForProfile(config, routes.map((route) => route.targetModel), profile));
   const routeByTarget = new Map<string, ClaudeAppGatewayModelRoute>();
-  for (const route of buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions)) {
-    if (!isModelAllowedForProfile(config, profile, route.targetModel)) {
-      continue;
-    }
+  for (const route of routes) {
+    if (!allowed.has(route.targetModel)) continue;
     const key = route.targetModel.toLowerCase();
     const current = routeByTarget.get(key);
-    if (!current || (current.oneMillionContext && !route.oneMillionContext)) {
-      routeByTarget.set(key, route);
-    }
+    if (!current || (current.oneMillionContext && !route.oneMillionContext)) routeByTarget.set(key, route);
   }
   const candidates: Array<{ key: string; row: string; selector: string }> = [];
   for (const provider of config.Providers) {
