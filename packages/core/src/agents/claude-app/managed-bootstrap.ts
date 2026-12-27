@@ -1,4 +1,4 @@
-import { effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type ProfileConfig } from "@ccr/core/contracts/app";
+import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type ClaudeDesktopEffortLevel, type ProfileConfig } from "@ccr/core/contracts/app";
 import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
@@ -11,6 +11,7 @@ export const desktopManagedBootstrapHeaders = {
 };
 
 export type DesktopManagedBootstrapResponse = {
+  defaultModelEffort?: ClaudeDesktopEffortLevel;
   inferenceCredentialKind: "static";
   inferenceGatewayApiKey: string;
   inferenceGatewayAuthScheme: "bearer";
@@ -39,7 +40,23 @@ function configuredGatewayUrl(value: string | undefined): string | undefined {
   }
 }
 
-export function buildDesktopManagedInferenceModels(config: AppConfig, profile: ProfileConfig): ClaudeAppGatewayInferenceModel[] {
+export type DesktopManagedPickerOptions = {
+  defaultEffort?: string;
+  featuredModels?: readonly string[];
+};
+
+function desktopPickerOptions(): DesktopManagedPickerOptions {
+  return {
+    defaultEffort: process.env.CCR_DESKTOP_BOOTSTRAP_DEFAULT_EFFORT,
+    featuredModels: process.env.CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS?.split(",")
+  };
+}
+
+export function buildDesktopManagedInferenceModels(
+  config: AppConfig,
+  profile: ProfileConfig,
+  options: DesktopManagedPickerOptions = {}
+): ClaudeAppGatewayInferenceModel[] {
   const routes = buildClaudeAppGatewayModelRoutes(config, {
     ...claudeAppGatewayModelRouteOptions,
     defaultTargetModel: profile.model
@@ -50,8 +67,9 @@ export function buildDesktopManagedInferenceModels(config: AppConfig, profile: P
   // For a model advertised both with and without long context, use one Desktop
   // entry. Its supports1m/prefer1m flags select the long-context route.
   const longContext = new Set(routes.filter((route) => route.oneMillionContext).map((route) => route.targetModel));
-  return routes.flatMap((route) => {
-    if (!allowed.has(route.targetModel) || seen.has(route.targetModel)) return [];
+  const entries = new Map<string, ClaudeAppGatewayInferenceModel>();
+  for (const route of routes) {
+    if (!allowed.has(route.targetModel) || seen.has(route.targetModel)) continue;
     seen.add(route.targetModel);
     const resolved = registry.resolveProviderModel(route.targetModel);
     const metadata = resolved?.provider.modelMetadata?.[resolved.model];
@@ -62,20 +80,31 @@ export function buildDesktopManagedInferenceModels(config: AppConfig, profile: P
       ? undefined
       : Math.floor(configuredWindow * (effectiveContextWindowPercentFor(metadata) ?? 100) / 100);
     const supports1m = longContext.has(route.targetModel) && (effectiveWindow === undefined || effectiveWindow >= 1_000_000);
-    return [{
+    entries.set(route.targetModel.toLowerCase(), {
       labelOverride: route.displayName,
       name: route.id,
       ...(supports1m ? { supports1m: true as const, prefer1m: true as const } : {}),
       ...(behavesAs ? { behavesAs } : {}),
       ...(maxEffort ? { maxEffort } : {})
-    }];
+    });
+  }
+  const featured = options.featuredModels?.map((selector) => selector.trim().toLowerCase()).filter(Boolean);
+  if (!featured?.length) return [...entries.values()];
+  // This is a picker preference, not an inference allowlist. Keep the profile's
+  // default first, even if the featured list doesn't mention it.
+  const first = entries.keys().next().value;
+  const selections = new Set([...(first ? [first] : []), ...featured]);
+  return [...selections].flatMap((selector) => {
+    const entry = entries.get(selector);
+    return entry ? [entry] : [];
   });
 }
 
 export function createDesktopManagedBootstrapResponse(
   config: AppConfig,
   apiKey: ApiKeyConfig | undefined,
-  gatewayUrl = process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL
+  gatewayUrl = process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL,
+  options = desktopPickerOptions()
 ): DesktopManagedBootstrapResult {
   const endpoint = configuredGatewayUrl(gatewayUrl);
   if (!endpoint) return bootstrapError(404, "Desktop managed bootstrap is not configured.");
@@ -84,11 +113,13 @@ export function createDesktopManagedBootstrapResponse(
   if (profile?.agent !== "claude-code" || profile.surface === "cli") {
     return bootstrapError(403, "A CCR API key for a Desktop-capable Claude Code profile is required.");
   }
-  const inferenceModels = buildDesktopManagedInferenceModels(config, profile);
+  const inferenceModels = buildDesktopManagedInferenceModels(config, profile, options);
+  const defaultEffort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === options.defaultEffort?.trim());
   if (!inferenceModels.length) return bootstrapError(503, "No gateway models are available for this profile.");
   return {
     status: 200,
     body: {
+      ...(defaultEffort ? { defaultModelEffort: defaultEffort } : {}),
       inferenceCredentialKind: "static",
       inferenceGatewayApiKey: apiKey.key,
       inferenceGatewayAuthScheme: "bearer",

@@ -86,3 +86,18 @@ test("managed advice does not leak into model discovery or change the custom mod
   assert.equal(cli.auto_compact_windows[custom.name], 922_000);
   assert.equal(cli.inferenceModels, undefined);
 });
+
+test("featured models affect only the managed picker and the default effort is opt-in", () => {
+  const { config, profile, apiKey } = fixture();
+  config.Providers[0].models.push("image-only");
+  profile.availableModels.push("Provider/image-only");
+  const options = { defaultEffort: "medium", featuredModels: ["provider/long", "PROVIDER/LONG", "Provider/hidden"] };
+  const { status, body } = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, options);
+  assert.equal(status, 200);
+  assert.equal(body.defaultModelEffort, "medium");
+  assert.deepEqual(body.inferenceModels.map((m) => m.labelOverride), ["Provider/Custom Model", "Provider/long"]);
+  const discovered = createGatewayModelsResponse(config, { "user-agent": "claude-cli/2.1.0" }, apiKey);
+  assert.equal(discovered.data.length, 3);
+  assert.equal(body.inferenceModels[0].maxEffort, "xhigh");
+  assert.equal(createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { defaultEffort: "ultra" }).body.defaultModelEffort, undefined);
+});
