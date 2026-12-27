@@ -377,9 +377,14 @@ export function renderCodexCompactArchiveResponse(
   mode: ContextArchiveResponseMode
 ): Buffer {
   const rawText = rawBody.toString("utf8");
+  const summary = extractArchiveAssistantText(rawText, protocol, contentType);
+  if (!footer.trim() && (!summary || hasResponsesStreamFailure(rawText))) {
+    // Codex drops assistant and tool history in favor of this item. Without an
+    // archive to fall back on, a missing or cut-off summary would lose that work.
+    throw archiveProtocolError("COMPACT_SUMMARY_UNAVAILABLE", "The upstream response has no complete compaction summary.");
+  }
   const handoff = ensureFooter(
-    extractArchiveAssistantText(rawText, protocol, contentType) ||
-      "Context compacted. Use the archive access block below to recover historical details.",
+    summary || "Context compacted. Use the archive access block below to recover historical details.",
     footer
   );
   const usage = extractOpenAiResponsesUsage(rawText, contentType);
@@ -415,6 +420,14 @@ export function renderCodexCompactArchiveResponse(
     output: [compactionItem],
     ...(usage ? { usage } : {})
   })}\n`, "utf8");
+}
+
+function hasResponsesStreamFailure(rawText: string): boolean {
+  // The core gateway can turn an upstream failure into a completed response that
+  // carries the error as a message; only the message id tells them apart.
+  return rawText.includes('"id":"msg_gateway_error_') || parseSseJsonPayloads(rawText).some((payload) =>
+    payload.type === "response.failed" || payload.type === "error"
+  );
 }
 
 function assertAppendableTurn(body: JsonObject, protocol: GatewayProviderProtocol): void {

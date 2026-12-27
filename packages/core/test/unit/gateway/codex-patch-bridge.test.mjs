@@ -174,6 +174,50 @@ test("Codex compact compat rewrites compaction trigger without context archive",
   assert.doesNotMatch(transformed, /CCR ARCHIVED HISTORY ACCESS/);
 });
 
+test("Codex compact compat does not replace history when the upstream summary failed", async () => {
+  const delta = { type: "response.output_text.delta", delta: "First half of the summ", output_index: 0, content_index: 0, item_id: "msg_1" };
+  const error = { code: "context_length_exceeded", message: "Input exceeds the context window." };
+  const gatewayError = {
+    type: "response.completed",
+    response: {
+      id: "resp_1",
+      output: [{
+        id: "msg_gateway_error_1",
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "Upstream error context_length_exceeded: Input exceeds the context window." }]
+      }],
+      status: "completed"
+    }
+  };
+  const cases = {
+    "empty completion": [{ type: "response.completed", response: { id: "resp_1", output: [], status: "completed" } }],
+    "failed before any text": [{ type: "response.failed", response: { error, id: "resp_1", output: [], status: "failed" } }],
+    "failed after partial text": [delta, { type: "response.failed", response: { error, id: "resp_1", status: "failed" } }],
+    "error event after partial text": [delta, { type: "error", ...error }],
+    "gateway error message": [gatewayError],
+    "gateway error message after partial text": [delta, gatewayError]
+  };
+
+  for (const [name, events] of Object.entries(cases)) {
+    const upstreamSse = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
+    const transformed = await streamText(codexCompactResponseStream(
+      Readable.from([upstreamSse]),
+      "openai_responses",
+      "text/event-stream",
+      "codex_responses_compaction_sse"
+    ));
+    assert.equal(transformed, upstreamSse, name);
+  }
+
+  await assert.rejects(streamText(codexCompactResponseStream(
+    Readable.from([JSON.stringify({ output: [], status: "completed" })]),
+    "openai_responses",
+    "application/json",
+    "codex_responses_compact_json"
+  )), /COMPACT_SUMMARY_UNAVAILABLE/);
+});
+
 test("Codex patch bridge rewrites non-GPT models with legacy global Codex route disabled", () => {
   const result = prepareCodexApplyPatchBridgeRequest({
     body: Buffer.from(JSON.stringify({
