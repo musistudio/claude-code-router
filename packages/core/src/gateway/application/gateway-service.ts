@@ -122,6 +122,11 @@ class GatewayService {
   private config?: AppConfig;
   private coreAuthToken = "";
   private externalGatewayApiKey?: string;
+  // Serialize start/stop/recovery lifecycle transitions so overlapping callers
+  // such as back-to-back config saves or startGateway RPCs cannot tear down or
+  // leak each other's runtime processes (#2061).
+  private lifecyclePending = 0;
+  private lifecycleQueue: Promise<void> = Promise.resolve();
   private plugin?: ClaudeCodeRouterPlugin;
   private readonly rawTraceSynchronizer = new RawTraceSynchronizer({
     allowStandaloneRequestLogs: () => {
@@ -149,10 +154,31 @@ class GatewayService {
     this.browserAutomationMcpIntegration = integration;
   }
 
+  private enqueueLifecycle<T>(task: () => Promise<T>): Promise<T> {
+    const run = (): Promise<T> => {
+      try {
+        return Promise.resolve(task());
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
+    this.lifecyclePending += 1;
+    const next = this.lifecyclePending === 1
+      ? run()
+      : this.lifecycleQueue.then(run, run);
+    const release = () => {
+      this.lifecyclePending -= 1;
+    };
+    this.lifecycleQueue = next.then(release, release);
+    return next;
+  }
+
   async start(config: AppConfig): Promise<GatewayStatus> {
     this.cancelCoreRestart();
-    await this.coreRecovery?.catch(() => undefined);
-    return this.startGateway(config);
+    return this.enqueueLifecycle(async () => {
+      await this.coreRecovery?.catch(() => undefined);
+      return this.startGateway(config);
+    });
   }
 
   private async startGateway(config: AppConfig, recoveryGeneration?: number): Promise<GatewayStatus> {
@@ -362,10 +388,12 @@ class GatewayService {
 
   async stop(options: GatewayStopOptions = {}): Promise<GatewayStatus> {
     this.cancelCoreRestart();
-    // Recovery may have started resources before observing cancellation. Finish
-    // that attempt before cleanup so it cannot recreate resources after stop.
-    await this.coreRecovery?.catch(() => undefined);
-    return this.stopGateway(options);
+    return this.enqueueLifecycle(async () => {
+      // Recovery may have started resources before observing cancellation. Finish
+      // that attempt before cleanup so it cannot recreate resources after stop.
+      await this.coreRecovery?.catch(() => undefined);
+      return this.stopGateway(options);
+    });
   }
 
   private async stopGateway(options: GatewayStopOptions = {}): Promise<GatewayStatus> {
@@ -589,7 +617,14 @@ class GatewayService {
     this.coreRestartTimer = setTimeout(async () => {
       this.coreRestartTimer = undefined;
       if (generation !== this.coreRestartGeneration || !this.config) return;
-      const recovery = this.startGateway(this.config, generation);
+      // Route crash recovery through the lifecycle queue so an automatic restart
+      // cannot overlap a concurrent public start/stop transition (#2061).
+      const recovery = this.enqueueLifecycle(() => {
+        if (generation !== this.coreRestartGeneration || !this.config) {
+          return Promise.resolve(this.getStatus());
+        }
+        return this.startGateway(this.config, generation);
+      });
       this.coreRecovery = recovery;
       try {
         const status = await recovery;
