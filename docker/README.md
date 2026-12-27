@@ -66,6 +66,10 @@ Optionally declare Desktop effort hints in a provider's `modelMetadata` entry (u
 
 These hints affect only the managed list, not request routing or `/v1/models`. `desktopBehavesAs` makes the client inherit the named Claude model's capabilities and limits; use it for an equivalent deployment, and verify both context size and effort forwarding in a new Desktop session. Do not use it to imply 1M context for a smaller deployment. The managed bootstrap schema has no exact numeric context field: `/v1/models` and the existing CLI bootstrap still publish CCR's configured values, but some Desktop builds use their own 200K default for custom gateway IDs. Verify with `/context` in a fresh session. For an unrecognized gateway model ID without `[1m]`, a Desktop **saved local environment** with `CLAUDE_CODE_MAX_CONTEXT_TOKENS` set to the provider's limit is a client-side workaround. Scope that environment to the model you tested: the variable is not a per-model map and can overstate a smaller model's capacity. The per-model list still comes from CCR. See [setting environment variables for Desktop sessions](https://code.claude.com/docs/en/desktop#set-environment-variables-for-local-sessions).
 
+## Behind a reverse proxy with a response deadline
+
+For Anthropic Messages requests, set both `CCR_ANTHROPIC_HEADER_TIMEOUT_MS=50000` and `CCR_ANTHROPIC_HEADER_BUDGET_MS=105000` on CCR when the reverse proxy stops waiting for a response after 125 seconds. This allows roughly 50 seconds per attempt and a 105-second overall window for CCR routing and fallback to receive upstream headers. A stalled attempt can move to a configured model-chain fallback; if the last attempt times out, CCR returns a JSON 504. Once headers arrive, these timers no longer apply to the response stream. Keep reverse-proxy SSE buffering disabled. This does not change request-upload limits or an edge proxy's own idle timeout, and applies to requests handled by CCR's HTTP wrapper.
+
 ## Quick Start With Compose
 
 From the repository root:

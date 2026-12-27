@@ -19,6 +19,9 @@ import { resolveGatewayPublicModelId } from "@ccr/core/gateway/features/model-di
 import { ccrRoutedModelHeader } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
 import { activeProviderCredentials, findProviderByPublicOrInternalName, findProviderCredentialBySlug, normalizedProviderCapabilities, parseProviderCredentialInternalName, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerCredentialPriority, providerCredentialRuntimeId, providerCredentialSlug, providerProtocolForClientProtocol, sanitizeHeaderValue } from "@ccr/core/providers/runtime-topology";
 import { delay } from "@ccr/core/gateway/internal/clock";
+import {
+  fetchBeforeResponseDeadline, remainingHeaderBudgetMs, UpstreamResponseHeadersTimeout, type UpstreamResponseHeaderBudget
+} from "@ccr/core/gateway/upstream/response-header-deadline";
 import { retryDelayAfterNetworkError, retryDelayAfterStatus, shouldFallbackAfterStatus } from "@ccr/core/gateway/upstream/retry-policy";
 import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
 import type { ApiKeyLimitUsage, ProviderCredentialRoutingTarget, UpstreamAttempt, UpstreamFailedAttempt, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
@@ -293,6 +296,7 @@ export async function fetchUpstreamWithFallback(input: {
   config: AppConfig;
   coreAuthToken: string;
   fallback: RouterFallbackConfig;
+  headerBudget?: UpstreamResponseHeaderBudget;
   headers: Record<string, string>;
   method: string;
   path: string;
@@ -359,6 +363,11 @@ export async function fetchUpstreamWithFallback(input: {
       throw new UpstreamRequestError(abortSignalMessage(input.signal), {
         failedAttempts
       });
+    }
+
+    if (input.headerBudget && remainingHeaderBudgetMs(input.headerBudget) <= 0) {
+      const cause = new UpstreamResponseHeadersTimeout("Gateway response-header budget exhausted.");
+      throw new UpstreamRequestError(cause.message, { cause, failedAttempts });
     }
 
     const attemptNumber = index + 1;
@@ -489,15 +498,20 @@ export async function fetchUpstreamWithFallback(input: {
     releaseJsonObject(input.body);
 
     try {
-      const response = await fetchWithSystemProxy(attemptUrl, {
+      const response = await fetchBeforeResponseDeadline((signal) => fetchWithSystemProxy(attemptUrl, {
         body: shouldSendBody(input.method) ? attempt.body?.toString("utf8") : undefined,
         headers: upstreamHeaders,
         method: input.method,
-        signal: input.signal
-      });
+        signal
+      }), input.signal, input.headerBudget);
 
       if (hasNextAttempt && shouldFallbackAfterStatus(response.status, fallbackMode)) {
         const delayMs = retryDelayAfterStatus(response.headers, failedAttempts.length);
+        // If a server's Retry-After would exhaust the budget, return its HTTP
+        // response rather than letting an edge proxy time out during backoff.
+        if (input.headerBudget && delayMs >= remainingHeaderBudgetMs(input.headerBudget)) {
+          return { attempt, failedAttempts, response, timing: { attemptStartedAtMonoMs } };
+        }
         input.trace?.capture({
           attempt: attemptNumber,
           durationMs: Date.now() - attemptStartedAt,
@@ -558,7 +572,8 @@ export async function fetchUpstreamWithFallback(input: {
       };
     } catch (error) {
       const message = formatError(error);
-      const delayMs = hasNextAttempt && !input.signal?.aborted
+      const headerTimeout = error instanceof UpstreamResponseHeadersTimeout;
+      const delayMs = hasNextAttempt && !input.signal?.aborted && !headerTimeout
         ? retryDelayAfterNetworkError(failedAttempts.length)
         : 0;
       input.trace?.capture({
@@ -568,7 +583,7 @@ export async function fetchUpstreamWithFallback(input: {
         name: "upstream.attempt.outcome",
         outcome: {
           error: message,
-          ...(hasNextAttempt ? { fallbackReason: "network-error", retryDelayMs: delayMs } : {})
+          ...(hasNextAttempt ? { fallbackReason: headerTimeout ? "response-headers-timeout" : "network-error", retryDelayMs: delayMs } : {})
         },
         phase: "outcome",
         startedAtMs: attemptStartedAt,
@@ -592,7 +607,7 @@ export async function fetchUpstreamWithFallback(input: {
           failedAttempts
         });
       }
-      if (hasNextAttempt) {
+      if (hasNextAttempt && (!input.headerBudget || delayMs < remainingHeaderBudgetMs(input.headerBudget))) {
         if (delayMs > 0) {
           await delay(delayMs, input.signal);
         }

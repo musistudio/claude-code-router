@@ -671,3 +671,30 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
     globalThis.fetch = originalFetch;
   }
 });
+
+test("response-header deadline cancels a stalled attempt and gives its fallback a fresh attempt", async (t) => {
+  const { monotonicNowMs } = await import("@ccr/core/observability/stream-experience.ts");
+  const signals = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    signals.push(init.signal);
+    if (signals.length === 2) return new Response("fallback result");
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+    });
+  });
+  const guard = setTimeout(() => {}, 1_000);
+  try {
+    const result = await fetchUpstreamWithFallback({
+      body: Buffer.from('{"model":"test-model","stream":true}'), config: retryConfig,
+      coreAuthToken: "core-token", fallback: retryFallback, headers: {}, method: "POST",
+      path: "/v1/messages", routedModel: "test-model", signal: AbortSignal.timeout(700),
+      headerBudget: { attemptTimeoutMs: 35, deadlineMonoMs: monotonicNowMs() + 500 },
+      upstreamUrl: "http://127.0.0.1:3456/v1/messages"
+    });
+    assert.equal(signals.length, 2);
+    assert.equal(signals[0].reason.name, "UpstreamResponseHeadersTimeout");
+    assert.equal(signals[1].aborted, false);
+    assert.match(result.failedAttempts[0].error, /headers timed out/);
+    assert.equal(await result.response.text(), "fallback result");
+  } finally { clearTimeout(guard); }
+});

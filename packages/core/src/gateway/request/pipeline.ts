@@ -44,6 +44,7 @@ import { coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtim
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { clientClosedRequestStatusCode, clientDisconnectMessage, coreGatewayAuthHeader, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
+import { upstreamResponseHeaderBudget, UpstreamResponseHeadersTimeout } from "@ccr/core/gateway/upstream/response-header-deadline";
 import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
 import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
@@ -787,6 +788,8 @@ export class GatewayRequestPipeline {
           body: bodyToForward,
           config: this.config,
           fallback: routeFallback,
+          headerBudget: method === "POST" && requestProtocolForPath(path) === "anthropic_messages"
+            ? upstreamResponseHeaderBudget(requestStartedAtMonoMs) : undefined,
           headers,
           method,
           path: upstreamPath,
@@ -817,6 +820,8 @@ export class GatewayRequestPipeline {
           writeRequestLog(clientClosedRequestStatusCode, new Headers(pluginResponseHeaders), "", false, clientDisconnectMessage);
           return;
         }
+        const headerTimeout = error instanceof UpstreamRequestError && error.cause instanceof UpstreamResponseHeadersTimeout;
+        const statusCode = headerTimeout ? 504 : 502;
         const errorResponseHeaders = new Headers(pluginResponseHeaders);
         if (shouldCaptureUsage) {
           recordUsage({
@@ -830,10 +835,14 @@ export class GatewayRequestPipeline {
             providerProtocol: resolveResponseProviderProtocol(errorResponseHeaders, this.config),
             requestId,
             responseHeaders: errorResponseHeaders,
-            statusCode: 502
+            statusCode
           });
         }
-        writeRequestLog(502, errorResponseHeaders, "", false, message);
+        writeRequestLog(statusCode, errorResponseHeaders, "", false, message);
+        if (headerTimeout) {
+          sendJson(response, statusCode, { type: "error", error: { type: "api_error", message: "Upstream response timed out before it started. Please retry." } });
+          return;
+        }
         throw error;
       }
 
