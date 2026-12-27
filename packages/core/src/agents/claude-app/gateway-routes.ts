@@ -91,7 +91,8 @@ export function buildClaudeAppGatewayModelRoutes(
 export function resolveClaudeAppGatewayRouteModel(
   model: string,
   config: Pick<AppConfig, "Providers" | "profile" | "virtualModelProfiles">,
-  options: ClaudeAppGatewayModelRouteOptions = {}
+  options: ClaudeAppGatewayModelRouteOptions = {},
+  routes?: readonly ClaudeAppGatewayModelRoute[]
 ): string | undefined {
   const normalized = model.trim().toLowerCase();
   const decodedRouteModel = decodeClaudeAppGatewayRouteId(normalized);
@@ -104,7 +105,7 @@ export function resolveClaudeAppGatewayRouteModel(
     }
   }
 
-  return buildClaudeAppGatewayModelRoutes(config, options).find((route) => {
+  return (routes ?? buildClaudeAppGatewayModelRoutes(config, options)).find((route) => {
     const normalizedBase = stripClaudeAppGatewayOneMillionContextSuffix(normalized).toLowerCase();
     return claudeAppGatewayRouteMatchIds(route).some((id) => {
       const routeId = id.toLowerCase();
