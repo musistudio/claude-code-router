@@ -1853,11 +1853,15 @@ export type BotGatewayQrWindowCloseResult = {
   closed: boolean;
 };
 
-export type DesktopBootstrapSettings = {
-  allowExtensions?: boolean;
-  requireSignedExtensions?: boolean;
+export const DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS = [
+  "allowExtensions", "requireSignedExtensions", "showEstimatedCost",
+  "allowSkipApprovals", "scanUserSkills", "allowProjects", "projectCoordinator",
+  "allowBrowser", "allowArtifacts", "allowArtifactDevices", "prefer1m",
+  "allowImport", "automaticThirdPartyImport", "allowExport", "officialPluginMarketplace"
+] as const;
+
+export type DesktopBootstrapSettings = Partial<Record<typeof DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS[number], boolean>> & {
   defaultEffort?: ClaudeDesktopEffortLevel;
-  showEstimatedCost?: boolean;
 };
 
 export type AppConfig = {

@@ -139,3 +139,22 @@ test("saved Desktop settings override environment defaults without changing infe
   assert.equal(result.body.inferenceGatewayApiKey, apiKey.key);
   assert.equal(result.body.inferenceModels.length, 2);
 });
+
+test("managed capabilities are scoped to bootstrap and keep sub-1M routes out of long context", () => {
+  const { config, apiKey } = fixture();
+  config.desktopBootstrap = {
+    allowSkipApprovals: true, scanUserSkills: true, allowProjects: true, projectCoordinator: true,
+    allowBrowser: true, allowArtifacts: true, allowArtifactDevices: true, prefer1m: true,
+    allowImport: true, automaticThirdPartyImport: true, allowExport: true, officialPluginMarketplace: true
+  };
+  const { body, status } = createDesktopManagedBootstrapResponse(config, apiKey, endpoint);
+  assert.equal(status, 200);
+  for (const key of ["skipApprovalsEnabled", "skillScanningEnabled", "projectsEnabled", "projectCoordinatorEnabled", "builtinBrowserEnabled", "artifactsEnabled", "artifactsDeviceAccessEnabled", "modelPrefer1mContext"]) assert.equal(body[key], true, key);
+  assert.equal(body.disableBypassPermissionsMode, false);
+  assert.equal(body.builtinBrowserDefaultDomainPolicy, "allow");
+  assert.equal(body.allowedEgressHosts, undefined);
+  assert.deepEqual(body.allowedPluginMarketplaces, [{ source: "github", repo: "anthropics/claude-plugins-official", expectedName: "claude-plugins-official", credentialKind: "anonymous", installationPreference: "available" }]);
+  assert.deepEqual(body.claudeAiImport, { enabled: true, automatic3pImport: true, exportEnabled: true });
+  assert.equal(body.inferenceModels[0].supports1m, undefined);
+  assert.equal(body.inferenceModels[1].prefer1m, true);
+});

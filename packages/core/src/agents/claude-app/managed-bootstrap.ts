@@ -1,4 +1,4 @@
-import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
+import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
 import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
@@ -33,6 +33,24 @@ export type DesktopManagedBootstrapResponse = {
   inferenceModelPricingEnabled?: boolean;
   isDesktopExtensionEnabled?: boolean;
   isDesktopExtensionSignatureRequired?: boolean;
+  skipApprovalsEnabled?: boolean;
+  disableBypassPermissionsMode?: boolean;
+  skillScanningEnabled?: boolean;
+  projectsEnabled?: boolean;
+  projectCoordinatorEnabled?: boolean;
+  builtinBrowserEnabled?: boolean;
+  builtinBrowserDefaultDomainPolicy?: "allow";
+  artifactsEnabled?: boolean;
+  artifactsDeviceAccessEnabled?: boolean;
+  modelPrefer1mContext?: boolean;
+  claudeAiImport?: { enabled?: boolean; automatic3pImport?: boolean; exportEnabled?: boolean };
+  allowedPluginMarketplaces?: Array<{
+    source: "github";
+    repo: string;
+    expectedName: string;
+    credentialKind: "anonymous";
+    installationPreference: "available";
+  }>;
   inferenceModelPricing?: DesktopManagedModelPrice[];
   inferenceProvider: "gateway";
 };
@@ -136,6 +154,29 @@ function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, op
   });
 }
 
+function desktopCapabilityOptions(settings: DesktopBootstrapSettings | undefined) {
+  const importOptions = {
+    enabled: settings?.allowImport,
+    automatic3pImport: settings?.automaticThirdPartyImport,
+    exportEnabled: settings?.allowExport
+  };
+  return {
+    isDesktopExtensionEnabled: settings?.allowExtensions,
+    isDesktopExtensionSignatureRequired: settings?.requireSignedExtensions,
+    skipApprovalsEnabled: settings?.allowSkipApprovals,
+    disableBypassPermissionsMode: settings?.allowSkipApprovals === undefined ? undefined : !settings.allowSkipApprovals,
+    skillScanningEnabled: settings?.scanUserSkills,
+    projectsEnabled: settings?.allowProjects,
+    projectCoordinatorEnabled: settings?.projectCoordinator,
+    builtinBrowserEnabled: settings?.allowBrowser,
+    builtinBrowserDefaultDomainPolicy: settings?.allowBrowser === true ? "allow" as const : undefined,
+    artifactsEnabled: settings?.allowArtifacts,
+    artifactsDeviceAccessEnabled: settings?.allowArtifactDevices,
+    modelPrefer1mContext: settings?.prefer1m,
+    ...(Object.values(importOptions).some((value) => value !== undefined) ? { claudeAiImport: importOptions } : {})
+  };
+}
+
 export function createDesktopManagedBootstrapResponse(
   config: AppConfig,
   apiKey: ApiKeyConfig | undefined,
@@ -167,8 +208,14 @@ export function createDesktopManagedBootstrapResponse(
       inferenceModels,
       ...(showEstimatedCost === undefined ? {} : { inferenceModelPricingEnabled: showEstimatedCost }),
       ...(showEstimatedCost ? { inferenceModelPricing: prices } : {}),
-      ...(settings?.allowExtensions === undefined ? {} : { isDesktopExtensionEnabled: settings.allowExtensions }),
-      ...(settings?.requireSignedExtensions === undefined ? {} : { isDesktopExtensionSignatureRequired: settings.requireSignedExtensions }),
+      ...desktopCapabilityOptions(settings),
+      ...(settings?.officialPluginMarketplace ? { allowedPluginMarketplaces: [{
+        source: "github" as const,
+        repo: "anthropics/claude-plugins-official",
+        expectedName: "claude-plugins-official",
+        credentialKind: "anonymous" as const,
+        installationPreference: "available" as const
+      }] } : {}),
       inferenceProvider: "gateway"
     }
   };

@@ -474,20 +474,33 @@ function DesktopBootstrapSettingsSection({ config, copy, updateConfig }: {
   ];
   const boolValue = (value: boolean | undefined) => value === undefined ? "default" : value ? "on" : "off";
   const parseBool = (value: string) => value === "default" ? undefined : value === "on";
+  const managedToggles = [
+    ["allowExtensions", "Allow desktop extensions"],
+    ["requireSignedExtensions", "Require signed extensions"],
+    ["showEstimatedCost", "Show estimated cost"],
+    ["prefer1m", "Use 1M wherever available"],
+    ["allowSkipApprovals", "Allow Skip all approvals mode"],
+    ["scanUserSkills", "Scan user-created skills"],
+    ["allowProjects", "Allow projects"],
+    ["projectCoordinator", "Project coordinator"],
+    ["allowBrowser", "Allow the built-in browser (default allow sites)"],
+    ["allowArtifacts", "Allow Artifacts"],
+    ["allowArtifactDevices", "Allow Artifacts to request device access"],
+    ["allowImport", "Enable Claude data import"],
+    ["automaticThirdPartyImport", "Automatically import earlier third-party sessions"],
+    ["allowExport", "Enable export for import on another device"],
+    ["officialPluginMarketplace", "Offer Anthropic’s official plugin marketplace"]
+  ] as const;
   return (
     <section className="grid grid-cols-1 gap-3">
       <h4 className="text-[13px] font-semibold text-foreground">{t("Claude Desktop bootstrap")}</h4>
       <p className="text-xs text-muted-foreground">{t("Applies to profiles using this CCR server's managed bootstrap. Quit and reopen Claude Desktop after saving.")}</p>
       <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
-        <Field label={t("Allow desktop extensions")}>
-          <SelectControl options={boolOptions} value={boolValue(settings.allowExtensions)} onChange={(value) => update({ allowExtensions: parseBool(value) })} />
-        </Field>
-        <Field label={t("Require signed extensions")}>
-          <SelectControl options={boolOptions} value={boolValue(settings.requireSignedExtensions)} onChange={(value) => update({ requireSignedExtensions: parseBool(value) })} />
-        </Field>
-        <Field label={t("Show estimated cost")}>
-          <SelectControl options={boolOptions} value={boolValue(settings.showEstimatedCost)} onChange={(value) => update({ showEstimatedCost: parseBool(value) })} />
-        </Field>
+        {managedToggles.map(([key, label]) => (
+          <Field key={key} label={t(label)}>
+            <SelectControl options={boolOptions} value={boolValue(settings[key])} onChange={(value) => update({ [key]: parseBool(value) })} />
+          </Field>
+        ))}
         <Field label={t("Default model effort")}>
           <SelectControl
             options={[{ label: t("Use default"), value: "default" }, ...["low", "medium", "high", "xhigh", "max"].map((value) => ({ label: t(({ low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Record<string, string>)[value]), value }))]}
@@ -496,7 +509,7 @@ function DesktopBootstrapSettingsSection({ config, copy, updateConfig }: {
           />
         </Field>
       </div>
-      <p className="text-xs text-muted-foreground">{t("Extensions can run locally and access data permitted by Claude Desktop. In third-party mode, enabling this loads already-installed extensions only.")}</p>
+      <p className="text-xs text-muted-foreground">{t("Extensions can run locally and access data permitted by Claude Desktop. In third-party mode, enabling this loads already-installed extensions only. Skip all approvals only makes that mode selectable; it does not turn off network policy. Browser access does not grant use of client certificates.")}</p>
     </section>
   );
 }
