@@ -57,7 +57,7 @@ export function normalizeProviderModelDisplayLabel(value: string, options: { hum
   if (!options.humanize) return label;
   // Recognize a single machine-style slug with an optional existing qualifier.
   // Leave ordinary prose and punctuation in catalog or hand-written labels alone.
-  const slug = /^(~?)[\w.]+(?:[-_][\w.]+)*(?: (\(.+\)))?$/u.exec(label);
+  const slug = /^(~?)[\w.]+(?:-[\w.]+)*(?: (\(.+\)))?$/u.exec(label);
   if (!slug) return label;
   const isAlias = slug[1] === "~";
   const qualifier = slug[2];

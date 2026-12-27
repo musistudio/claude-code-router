@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
+import { ccrRouterHttpRoutePath } from "@ccr/core/gateway/core-runtime/router-plugin-contract.ts";
+import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
 import {
   appendContextArchiveToolOutputsForTest,
   contextArchiveFunctionCallsForTest,
@@ -1151,4 +1156,85 @@ test("context archive MCP server points at the built-in gateway endpoint", () =>
   assert.equal(server.apiKey, "local-test-key");
   assert.equal(server.requestTimeoutMs, config.contextArchive.replayTimeoutMs);
   assert.equal(server.url, `http://127.0.0.1:3456${CONTEXT_ARCHIVE_MCP_PATH}`);
+});
+
+test("the Anthropic header deadline covers archive replay and continuation fetches", async (t) => {
+  const keys = ["CCR_ANTHROPIC_HEADER_TIMEOUT_MS", "CCR_ANTHROPIC_HEADER_BUDGET_MS"];
+  const env = keys.map((key) => [key, process.env[key]]);
+  process.env.CCR_ANTHROPIC_HEADER_TIMEOUT_MS = "250";
+  process.env.CCR_ANTHROPIC_HEADER_BUDGET_MS = "2000";
+  t.after(() => {
+    for (const [key, value] of env) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const config = testConfig();
+  const model = "test-model";
+  const path = "/v1/messages";
+  const prepared = await prepareContextArchiveRequest({
+    body: Buffer.from(JSON.stringify({ messages: [{ role: "user", content: "Remember the decision." }], model })),
+    config, headers: compactHeaders("deadline-test"), method: "POST", path,
+    protocol: "anthropic_messages", requestId: "deadline-test"
+  });
+  assert.ok(prepared);
+  ready(prepared, config, { providerProtocol: "anthropic_messages" });
+  const archiveId = prepared.record.archiveId;
+  const sessionToken = archiveToken(JSON.parse(prepared.body));
+  const handoff = `CCR ARCHIVED HISTORY ACCESS
+Archive id: ${archiveId}
+Archive session token: ${sessionToken}`;
+
+  const plugin = new ClaudeCodeRouterPlugin(config);
+  const pipeline = new GatewayRequestPipeline({
+    getBrowserWebSearchMcpIntegration: () => undefined,
+    getConfig: () => config,
+    getCoreAuthToken: () => "core-token",
+    getPlugin: () => plugin,
+    getStatus: () => ({ coreEndpoint: "http://127.0.0.1:65535", endpoint: "http://127.0.0.1" })
+  });
+  const server = createServer((request, response) => {
+    void pipeline.proxyRequest(request, response, path).catch((error) => response.writeHead(502).end(String(error)));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await once(server, "listening");
+
+  const clientFetch = globalThis.fetch;
+  for (const stalledPhase of ["replay", "continuation"]) {
+    await t.test(stalledPhase, async (subtest) => {
+      const phases = [];
+      let abortReason;
+      subtest.mock.method(globalThis, "fetch", async (url, init) => {
+        if (new URL(url).pathname === ccrRouterHttpRoutePath) return new Response(null, { status: 404 });
+        const headers = new Headers(init.headers);
+        const phase = headers.has("x-ccr-context-archive-replay") ? "replay"
+          : headers.get("x-ccr-context-archive-tool") === "continuation" ? "continuation" : "initial";
+        phases.push(phase);
+        if (phase === stalledPhase) {
+          return new Promise((_resolve, reject) => {
+            const guard = setTimeout(() => reject(new Error("missing header deadline")), 1500);
+            init.signal.addEventListener("abort", () => {
+              clearTimeout(guard);
+              abortReason = init.signal.reason;
+              reject(abortReason);
+            }, { once: true });
+          });
+        }
+        return Response.json({ content: phase === "initial"
+          ? [{ type: "tool_use", name: "ccr_history_ask", id: "call-1", input: { task: "What was decided?" } }]
+          : [{ type: "text", text: "Historical answer" }] });
+      });
+      const response = await clientFetch(`http://127.0.0.1:${server.address().port}${path}`, {
+        body: JSON.stringify({ model, messages: [{ role: "user", content: handoff }] }),
+        headers: { "content-type": "application/json", "user-agent": "claude-code/1.0" },
+        method: "POST",
+        signal: AbortSignal.timeout(3000)
+      });
+      assert.equal(response.status, 504, phases.join(", ") + ": " + await response.clone().text());
+      assert.match((await response.json()).error.message, /timed out before it started/);
+      assert.equal(abortReason?.name, "UpstreamResponseHeadersTimeout");
+      assert.deepEqual(phases, stalledPhase === "replay" ? ["initial", "replay"] : ["initial", "replay", "continuation"]);
+    });
+  }
 });

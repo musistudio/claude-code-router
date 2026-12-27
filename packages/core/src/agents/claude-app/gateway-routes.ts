@@ -203,7 +203,7 @@ function claudeAppGatewayCatalogEntry(
   return findProviderModelCatalogEntry(resolved.provider, resolved.model, [model]);
 }
 
-function claudeAppGatewayProviderSupportsOneMillionContext(
+export function claudeAppGatewayProviderSupportsOneMillionContext(
   model: string,
   config: Pick<AppConfig, "Providers" | "virtualModelProfiles">
 ): boolean | undefined {
@@ -378,6 +378,7 @@ function claudeAppGatewayDisplayNames(
     const key = baseName.toLowerCase();
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
+  const reservedNames = new Set(counts.keys());
   const duplicateIndexes = new Map<string, number>();
   return models.map((_model, index) => {
     const baseName = baseNames[index];
@@ -385,9 +386,14 @@ function claudeAppGatewayDisplayNames(
     if (counts.get(key) === 1) {
       return baseName;
     }
-    const duplicateIndex = (duplicateIndexes.get(key) ?? 0) + 1;
+    let duplicateIndex = duplicateIndexes.get(key) ?? 0;
+    let candidate: string;
+    do {
+      candidate = `${baseName} #${++duplicateIndex}`;
+    } while (reservedNames.has(candidate.toLowerCase()));
     duplicateIndexes.set(key, duplicateIndex);
-    return `${baseName} #${duplicateIndex}`;
+    reservedNames.add(candidate.toLowerCase());
+    return candidate;
   });
 }
 

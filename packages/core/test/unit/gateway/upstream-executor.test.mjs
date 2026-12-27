@@ -698,3 +698,27 @@ test("response-header deadline cancels a stalled attempt and gives its fallback 
     assert.equal(await result.response.text(), "fallback result");
   } finally { clearTimeout(guard); }
 });
+
+test("a retryable response with no time for backoff is recorded as the final attempt", async (t) => {
+  const { monotonicNowMs } = await import("@ccr/core/observability/stream-experience.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    new Response("rate limited", { status: 429, headers: { "retry-after": "60" } }));
+  const trace = new RequestRouteTraceRecorder(Date.now());
+  const result = await fetchUpstreamWithFallback({
+    body: Buffer.from('{"model":"test-model"}'),
+    config: retryConfig, coreAuthToken: "core-token", fallback: retryFallback, headers: {},
+    method: "POST", path: "/v1/messages", routedModel: "test-model", trace,
+    headerBudget: { attemptTimeoutMs: 1_000, deadlineMonoMs: monotonicNowMs() + 5_000 },
+    upstreamUrl: "http://127.0.0.1:3456/v1/messages"
+  });
+
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(result.failedAttempts, []);
+  assert.equal(result.response.status, 429);
+  assert.equal(await result.response.text(), "rate limited");
+  const outcomes = trace.finish().hops.filter(({ name }) => name === "upstream.attempt.outcome");
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0].attempt, 1);
+  assert.deepEqual(outcomes[0].outcome, { statusCode: 429 });
+  assert.ok(outcomes[0].durationMs >= 0);
+});

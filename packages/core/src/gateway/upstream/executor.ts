@@ -505,13 +505,11 @@ export async function fetchUpstreamWithFallback(input: {
         signal
       }), input.signal, input.headerBudget);
 
-      if (hasNextAttempt && shouldFallbackAfterStatus(response.status, fallbackMode)) {
-        const delayMs = retryDelayAfterStatus(response.headers, failedAttempts.length);
-        // If a server's Retry-After would exhaust the budget, return its HTTP
-        // response rather than letting an edge proxy time out during backoff.
-        if (input.headerBudget && delayMs >= remainingHeaderBudgetMs(input.headerBudget)) {
-          return { attempt, failedAttempts, response, timing: { attemptStartedAtMonoMs } };
-        }
+      const delayMs = hasNextAttempt && shouldFallbackAfterStatus(response.status, fallbackMode)
+        ? retryDelayAfterStatus(response.headers, failedAttempts.length)
+        : undefined;
+      // Return and trace the final response if backoff would exhaust the budget.
+      if (delayMs !== undefined && (!input.headerBudget || delayMs < remainingHeaderBudgetMs(input.headerBudget))) {
         input.trace?.capture({
           attempt: attemptNumber,
           durationMs: Date.now() - attemptStartedAt,

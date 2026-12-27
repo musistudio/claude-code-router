@@ -21,5 +21,7 @@ test("raw slugs get readable names while a user-supplied label can be preserved"
   assert.equal(label("gemini-4-helium", { humanize: true }), "Gemini 4 Helium");
   assert.equal(label("~glm-latest", { humanize: true }), "GLM Latest (Alias)");
   assert.equal(label("deepseek-v4-flash (Alias)", { humanize: true }), "DeepSeek V4 Flash (Alias)");
+  assert.equal(label("~glm__latest (Preview)", { humanize: true }), "GLM Latest (Preview)");
+  assert.equal(label("glm__latest!", { humanize: true }), "glm__latest!");
   assert.equal(label("my-internal-label"), "my-internal-label");
 });

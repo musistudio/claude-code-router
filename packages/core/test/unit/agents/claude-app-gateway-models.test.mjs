@@ -839,3 +839,20 @@ test("configured, catalog, raw, and alias labels use the same formatting across 
   assert.deepEqual(routes.map(route => route.displayName), ["ArvanCloud/GPT Sol 6.2", "Wallgold API Console/GPT Sol 6.2", "Eden-AI/GPT Sol 6.2 (Alias)", "A6API/GPT Sol 6.2"]);
   assertPublishedRoutesResolveUniquely(config);
 });
+
+test("discovery reserves configured labels when numbering duplicates", () => {
+  const config = createConfig({
+    providers: [{
+      name: "P",
+      models: ["first", "second", "third"],
+      modelDisplayNames: { first: "a-a", second: "a_a", third: "A A #1" }
+    }]
+  });
+  const labels = Object.fromEntries(buildClaudeAppGatewayModelRoutes(config)
+    .map(({ targetModel, displayName }) => [targetModel, displayName]));
+  assert.deepEqual(labels, {
+    "P/first": "P/A A #2",
+    "P/second": "P/A A #3",
+    "P/third": "P/A A #1"
+  });
+});

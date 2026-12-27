@@ -158,3 +158,23 @@ test("managed capabilities are scoped to bootstrap and keep sub-1M routes out of
   assert.equal(body.inferenceModels[0].supports1m, undefined);
   assert.equal(body.inferenceModels[1].prefer1m, true);
 });
+
+test("managed bootstrap checks the physical context window for Fusion defaults", () => {
+  const { config, profile } = fixture();
+  for (const [model, supports1m] of [["custom", undefined], ["long", true]]) {
+    config.virtualModelProfiles = [{
+      baseModel: { fixedModel: `Provider/${model}`, mode: "fixed" },
+      displayName: "Alias",
+      enabled: true,
+      id: "alias",
+      key: "alias",
+      match: { exactAliases: ["alias"], prefixes: [], suffixes: [] },
+      materialization: { enabled: true, includeInGatewayModels: true },
+      tools: []
+    }];
+    const [entry] = buildDesktopManagedInferenceModels(config, { ...profile, model: "Fusion/alias[1m]" });
+    assert.equal(resolveClaudeAppGatewayRouteModel(entry.name, config), "Fusion/alias");
+    assert.equal(entry.supports1m, supports1m);
+    assert.equal(entry.prefer1m, supports1m);
+  }
+});

@@ -20,6 +20,7 @@ import type { UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { isRecord, numberValue, rawStringValue, stringValue } from "@ccr/core/gateway/internal/value";
 import { parseSseEvents, type ParsedSseEvent } from "@ccr/core/gateway/features/hosted-web-search/sse";
 import { fetchUpstreamWithFallback, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
+import type { UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
 
 type ContextArchiveToolContinuationProtocol = "anthropic_messages" | "openai_responses";
 
@@ -136,6 +137,7 @@ export async function resolveContextArchiveToolContinuation(input: {
   coreAuthToken: string;
   executor: ContextArchiveReplayExecutor;
   fallback: RouterFallbackConfig;
+  headerBudget?: UpstreamResponseHeaderBudget;
   headers: Record<string, string>;
   method: string;
   path: string;
@@ -193,6 +195,7 @@ export async function resolveContextArchiveToolContinuation(input: {
       body: requestBody,
       config: input.context.config,
       fallback: input.fallback,
+      headerBudget: input.headerBudget,
       headers,
       method: input.method,
       path: input.path,

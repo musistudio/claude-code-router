@@ -1,5 +1,5 @@
-import { CLAUDE_DESKTOP_EFFORT_LEVELS, effectiveContextWindowPercentFor, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
-import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
+import { CLAUDE_DESKTOP_EFFORT_LEVELS, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
+import { buildClaudeAppGatewayModelRoutes, claudeAppGatewayProviderSupportsOneMillionContext, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
@@ -128,11 +128,8 @@ function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, op
     const metadata = resolved?.provider.modelMetadata?.[resolved.model];
     const behavesAs = metadata?.desktopBehavesAs?.trim();
     const maxEffort = metadata?.desktopMaxEffort;
-    const configuredWindow = metadata?.contextWindow ?? metadata?.maxContextWindow;
-    const effectiveWindow = configuredWindow === undefined
-      ? undefined
-      : Math.floor(configuredWindow * (effectiveContextWindowPercentFor(metadata) ?? 100) / 100);
-    const supports1m = longContext.has(route.targetModel) && (effectiveWindow === undefined || effectiveWindow >= 1_000_000);
+    const supports1m = longContext.has(route.targetModel) &&
+      claudeAppGatewayProviderSupportsOneMillionContext(route.targetModel, config) !== false;
     const entry: ClaudeAppGatewayInferenceModel = {
       labelOverride: route.displayName,
       name: route.id,
