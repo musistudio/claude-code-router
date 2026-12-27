@@ -1,3 +1,4 @@
+import { claudeProfileTiers, claudeProfileTierSelector, type ClaudeProfileTier } from "@ccr/core/agents/claude-app/profile-tiers";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { CLAUDE_DESKTOP_EFFORT_LEVELS, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
 import { buildClaudeAppGatewayModelRoutes, claudeAppGatewayProviderSupportsOneMillionContext, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
@@ -26,6 +27,7 @@ type DesktopManagedModel = {
 
 export type DesktopManagedBootstrapResponse = {
   defaultModelEffort?: ClaudeDesktopEffortLevel;
+  alwaysStartWithDefaultModel?: boolean;
   inferenceCredentialKind: "static";
   inferenceGatewayApiKey: string;
   inferenceGatewayAuthScheme: "bearer";
@@ -117,6 +119,16 @@ function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, op
   });
   const allowed = new Set(filterModelIdsForProfile(config, routes.map((route) => route.targetModel), profile));
   const registry = modelRegistryForConfig(config);
+  const familyDefaults = new Map<string, ClaudeProfileTier>();
+  const ambiguous = new Set<string>();
+  for (const tier of claudeProfileTiers) {
+    const target = registry.resolve(claudeProfileTierSelector(profile, tier)?.replace(/\[1m\]$/i, ""))?.canonicalSelector.toLowerCase();
+    if (!target || ambiguous.has(target)) continue;
+    // Desktop can assign only one tier per picker row. Do not mislabel a
+    // shared deployment as one of several configured tiers.
+    if (familyDefaults.has(target)) { familyDefaults.delete(target); ambiguous.add(target); }
+    else familyDefaults.set(target, tier);
+  }
   const seen = new Set<string>();
   // For a model advertised both with and without long context, use one Desktop
   // entry. Its supports1m/prefer1m flags select the long-context route.
@@ -131,7 +143,9 @@ function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, op
     const maxEffort = metadata?.desktopMaxEffort;
     const supports1m = longContext.has(route.targetModel) &&
       claudeAppGatewayProviderSupportsOneMillionContext(route.targetModel, config) !== false;
+    const tier = familyDefaults.get(route.targetModel.toLowerCase());
     const entry: ClaudeAppGatewayInferenceModel = {
+      ...(tier ? { anthropicFamilyTier: tier, isFamilyDefault: true as const } : {}),
       labelOverride: route.displayName,
       name: route.id,
       ...(supports1m ? { supports1m: true as const, prefer1m: true as const } : {}),
@@ -201,6 +215,7 @@ export function createDesktopManagedBootstrapResponse(
     status: 200,
     body: {
       ...(defaultEffort ? { defaultModelEffort: defaultEffort } : {}),
+      ...(profile.env?.CCR_DESKTOP_START_WITH_DEFAULT_MODEL === "1" ? { alwaysStartWithDefaultModel: true } : {}),
       ...desktopCapabilityOptions(settings),
       ...(settings?.officialPluginMarketplace ? { allowedPluginMarketplaces: [{
         source: "github" as const,

@@ -199,3 +199,20 @@ test("advanced policy overrides options but cannot change generated routing, and
   assert.doesNotMatch(JSON.stringify(preview), /desktop-profile-key|global-key|upstream-provider-key|user-secret/);
   assert.deepEqual(preview.inferenceModels, body.inferenceModels);
 });
+
+test("Desktop exposes profile-specific Claude tiers and can start at the managed effort default", () => {
+  const { config, profile, apiKey } = fixture();
+  profile.opusModel = "Provider/custom";
+  profile.sonnetModel = "Provider/long[1m]";
+  profile.haikuModel = "Provider/hidden";
+  profile.env = { CCR_DESKTOP_START_WITH_DEFAULT_MODEL: "1" };
+  const { body, status } = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { defaultEffort: "medium" });
+  assert.equal(status, 200);
+  assert.equal(body.defaultModelEffort, "medium");
+  assert.equal(body.alwaysStartWithDefaultModel, true);
+  assert.deepEqual(body.inferenceModels.map(m => [m.anthropicFamilyTier, m.isFamilyDefault]), [["opus", true], ["sonnet", true]]);
+  profile.fableModel = profile.opusModel;
+  const shared = buildDesktopManagedInferenceModels(config, profile);
+  assert.equal(shared[0].anthropicFamilyTier, undefined);
+  assert.equal(shared[1].anthropicFamilyTier, "sonnet");
+});

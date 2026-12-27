@@ -1,3 +1,4 @@
+import type { ClaudeProfileTier } from "@ccr/core/agents/claude-app/profile-tiers";
 import type { AppConfig, ClaudeDesktopEffortLevel } from "@ccr/core/contracts/app";
 import { availableGatewayModelIds, effectiveContextWindowPercentFor, normalizeProfileScopeValue } from "@ccr/core/contracts/app";
 import { findModelCatalogEntry, findProviderModelCatalogEntry, type ModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
@@ -24,6 +25,8 @@ export type ClaudeAppGatewayModelRouteOptions = {
 };
 
 export type ClaudeAppGatewayInferenceModel = {
+  anthropicFamilyTier?: ClaudeProfileTier;
+  isFamilyDefault?: true;
   behavesAs?: string;
   maxEffort?: ClaudeDesktopEffortLevel;
   prefer1m?: true;

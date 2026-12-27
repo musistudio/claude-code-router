@@ -1,3 +1,4 @@
+import { claudeProfileTiers, claudeProfileTierSelector } from "@ccr/core/agents/claude-app/profile-tiers";
 import { createRequire } from "node:module";
 import { EventEmitter } from "node:events";
 import os from "node:os";
@@ -18,7 +19,7 @@ import { normalizeRouteScriptResult } from "@ccr/core/routing/route-script-resul
 import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
 import type { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { filterModelIdsForProfile } from "@ccr/core/profiles/model-allowlist";
+import { filterModelIdsForProfile, isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
 
 export { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
 
@@ -492,12 +493,17 @@ function resolveBuiltInClaudeCodeSubagentRouteDecision(
   if (!builtInAgentRouteMatches(request, config, "claude-code")) {
     return undefined;
   }
-  const target = normalizeRouteSelector(request.builtInSubagentModel);
+  const profile = resolveAuthenticatedProfile(request, config, "claude-code");
+  const tag = normalizeRouteSelector(request.builtInSubagentModel);
+  const requestedTier = request.builtInClaudeCodeSubagent === true ? readString(request.body.model) : undefined;
+  const tierTarget = claudeProfileTierSelector(profile, tag) ?? (!tag ? claudeProfileTierSelector(profile, requestedTier) : undefined);
+  const target = tierTarget ?? tag;
   const discoveredTarget = target
     ? resolveClaudeAppGatewayRouteModel(target, config, claudeAppGatewayModelRouteOptions)
     : undefined;
   const configuredTarget = modelRegistry.resolve(discoveredTarget ?? target);
-  if (!target || isSubagentModelPlaceholder(target) || !configuredTarget) {
+  if (!target || isSubagentModelPlaceholder(target) || !configuredTarget ||
+      !isModelAllowedForProfile(config, profile, configuredTarget.canonicalSelector)) {
     return undefined;
   }
   return {
@@ -595,10 +601,14 @@ function explicitClientModelCanOverrideBuiltInClaudeCodeRoute(
   if (!builtInAgentRouteMatches(request, config, "claude-code")) {
     return true;
   }
-  if (request.builtInClaudeCodeSubagent === true) {
-    return false;
-  }
   const profile = resolveAuthenticatedProfile(request, config, "claude-code");
+  if (request.builtInClaudeCodeSubagent === true) {
+    // The wrapper resolves published route IDs before invoking the router.
+    // For profiles that configure tiers, preserve a concrete, allowed child
+    // selection instead of unconditionally substituting the profile default.
+    return Boolean(explicitModel && claudeProfileTiers.some((tier) => claudeProfileTierSelector(profile, tier)) &&
+      isModelAllowedForProfile(config, profile, explicitModel.canonicalSelector));
+  }
   const configuredSubagentModel = resolveConfiguredClaudeCodeModel(
     profile?.env?.[claudeCodeSubagentModelEnv],
     config,
@@ -973,6 +983,10 @@ function appendDescriptionInstruction(description: string | undefined, instructi
 
 function claudeCodeAgentToolInstructions(config: AppConfig, profile?: ProfileConfig): { prompt: string; tool: string; workflow: string } | undefined {
   const modelRows = configuredSubagentModelDescriptionRows(config, profile);
+  for (const tier of claudeProfileTiers) {
+    const target = claudeProfileTierSelector(profile, tier);
+    if (target && isModelAllowedForProfile(config, profile, target)) modelRows.push(`- ${tier} -> ${target} (profile tier; use ${tier} in the CCR tag)`);
+  }
   if (modelRows.length === 0) {
     return undefined;
   }
