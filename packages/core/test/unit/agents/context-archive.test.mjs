@@ -656,6 +656,44 @@ test("Responses streaming archive tool calls are parsed from SSE deltas", () => 
   }]);
 });
 
+test("streamed archive replies keep whitespace and thinking when rebuilt from deltas", () => {
+  const sse = (events) => Buffer.from(events
+    .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}`)
+    .join("\n\n"));
+  const block = (index, contentBlock, deltas) => [
+    { type: "content_block_start", index, content_block: contentBlock },
+    ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })),
+    { type: "content_block_stop", index }
+  ];
+  const argumentFragments = ['{"task": "Which', " test", " was failing?", '"}'];
+  const anthropic = parseContextArchiveToolResponseBodyForTest(sse([
+    { type: "message_start", message: { content: [], id: "msg_1", role: "assistant", type: "message" } },
+    ...block(0, { type: "thinking", thinking: "", signature: "" }, [
+      { type: "thinking_delta", thinking: "I need" },
+      { type: "thinking_delta", thinking: " the test name." },
+      { type: "signature_delta", signature: "c2lnbmF0dXJl" }
+    ]),
+    ...block(1, { type: "text", text: "" }, [
+      { type: "text_delta", text: "Let me" },
+      { type: "text_delta", text: " check." }
+    ]),
+    ...block(2, { type: "tool_use", id: "toolu_1", input: {}, name: "ccr_history_ask" },
+      argumentFragments.map((partial_json) => ({ type: "input_json_delta", partial_json })))
+  ]), "text/event-stream", "anthropic_messages");
+  assert.deepEqual(anthropic.content, [
+    { type: "thinking", thinking: "I need the test name.", signature: "c2lnbmF0dXJl" },
+    { type: "text", text: "Let me check." },
+    { type: "tool_use", id: "toolu_1", input: { task: "Which test was failing?" }, name: "ccr_history_ask" }
+  ]);
+
+  const responses = parseContextArchiveToolResponseBodyForTest(sse([
+    { type: "response.output_item.added", output_index: 0, item: { id: "fc_1", call_id: "call_1", type: "function_call", name: "ccr_history_ask", arguments: "" } },
+    ...argumentFragments.map((delta) => ({ type: "response.function_call_arguments.delta", output_index: 0, item_id: "fc_1", delta })),
+    { type: "response.completed", response: { id: "resp_1", status: "completed" } }
+  ]), "text/event-stream", "openai_responses");
+  assert.equal(responses.output[0].arguments, argumentFragments.join(""));
+});
+
 test("compact handoff strips protocol-specific tool and schema constraints", async () => {
   const config = testConfig();
   const result = await prepareContextArchiveRequest({
