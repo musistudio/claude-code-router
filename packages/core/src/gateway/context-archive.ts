@@ -589,7 +589,12 @@ export function codexCompactResponseStream(
       const rawBody = Buffer.concat(chunks);
       try {
         this.push(renderCodexCompactArchiveResponse(rawBody, protocol, contentType, "", responseMode));
-      } catch {
+      } catch (error) {
+        if (responseMode === "codex_responses_compact_json") {
+          callback(error instanceof Error ? error : new Error(formatError(error)));
+          return;
+        }
+        // No compaction item reaches Codex, so it reports the failure and keeps its history.
         this.push(rawBody);
       }
       callback();
