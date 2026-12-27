@@ -30,7 +30,9 @@ export type DesktopManagedBootstrapResponse = {
   inferenceGatewayAuthScheme: "bearer";
   inferenceGatewayBaseUrl: string;
   inferenceModels: ClaudeAppGatewayInferenceModel[];
-  inferenceModelPricingEnabled?: true;
+  inferenceModelPricingEnabled?: boolean;
+  isDesktopExtensionEnabled?: boolean;
+  isDesktopExtensionSignatureRequired?: boolean;
   inferenceModelPricing?: DesktopManagedModelPrice[];
   inferenceProvider: "gateway";
 };
@@ -65,7 +67,7 @@ function desktopPickerOptions(): DesktopManagedPickerOptions {
   return {
     defaultEffort: process.env.CCR_DESKTOP_BOOTSTRAP_DEFAULT_EFFORT,
     featuredModels: process.env.CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS?.split(","),
-    showEstimatedCost: process.env.CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST === "1"
+    showEstimatedCost: process.env.CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST === "1" ? true : undefined
   };
 }
 
@@ -147,10 +149,12 @@ export function createDesktopManagedBootstrapResponse(
   if (profile?.agent !== "claude-code" || profile.surface === "cli") {
     return bootstrapError(403, "A CCR API key for a Desktop-capable Claude Code profile is required.");
   }
-  const models = buildDesktopManagedModels(config, profile, options);
+  const settings = config.desktopBootstrap;
+  const showEstimatedCost = settings?.showEstimatedCost ?? options.showEstimatedCost;
+  const models = buildDesktopManagedModels(config, profile, { ...options, showEstimatedCost });
   const inferenceModels = models.map(({ entry }) => entry);
   const prices = models.flatMap(({ price }) => price ? [price] : []);
-  const defaultEffort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === options.defaultEffort?.trim());
+  const defaultEffort = settings?.defaultEffort ?? CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === options.defaultEffort?.trim());
   if (!inferenceModels.length) return bootstrapError(503, "No gateway models are available for this profile.");
   return {
     status: 200,
@@ -161,7 +165,10 @@ export function createDesktopManagedBootstrapResponse(
       inferenceGatewayAuthScheme: "bearer",
       inferenceGatewayBaseUrl: endpoint,
       inferenceModels,
-      ...(options.showEstimatedCost ? { inferenceModelPricingEnabled: true as const, inferenceModelPricing: prices } : {}),
+      ...(showEstimatedCost === undefined ? {} : { inferenceModelPricingEnabled: showEstimatedCost }),
+      ...(showEstimatedCost ? { inferenceModelPricing: prices } : {}),
+      ...(settings?.allowExtensions === undefined ? {} : { isDesktopExtensionEnabled: settings.allowExtensions }),
+      ...(settings?.requireSignedExtensions === undefined ? {} : { isDesktopExtensionSignatureRequired: settings.requireSignedExtensions }),
       inferenceProvider: "gateway"
     }
   };

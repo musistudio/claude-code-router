@@ -125,3 +125,17 @@ test("Desktop estimated prices use scoped route IDs and explicit CCR USD rates o
   assert.equal(noCacheRates.body.inferenceModelPricing[0].cacheReadPerMtok, 2);
   assert.equal(noCacheRates.body.inferenceModelPricing[0].cacheWritePerMtok, 2);
 });
+
+test("saved Desktop settings override environment defaults without changing inference credentials", () => {
+  const { config, apiKey } = fixture();
+  config.desktopBootstrap = { allowExtensions: true, requireSignedExtensions: true, defaultEffort: "low", showEstimatedCost: false };
+  const result = createDesktopManagedBootstrapResponse(config, apiKey, endpoint, { defaultEffort: "medium", showEstimatedCost: true });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.isDesktopExtensionEnabled, true);
+  assert.equal(result.body.isDesktopExtensionSignatureRequired, true);
+  assert.equal(result.body.defaultModelEffort, "low");
+  assert.equal(result.body.inferenceModelPricingEnabled, false);
+  assert.equal(result.body.inferenceModelPricing, undefined);
+  assert.equal(result.body.inferenceGatewayApiKey, apiKey.key);
+  assert.equal(result.body.inferenceModels.length, 2);
+});

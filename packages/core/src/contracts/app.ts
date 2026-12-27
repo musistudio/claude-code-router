@@ -1853,6 +1853,13 @@ export type BotGatewayQrWindowCloseResult = {
   closed: boolean;
 };
 
+export type DesktopBootstrapSettings = {
+  allowExtensions?: boolean;
+  requireSignedExtensions?: boolean;
+  defaultEffort?: ClaudeDesktopEffortLevel;
+  showEstimatedCost?: boolean;
+};
+
 export type AppConfig = {
   /** Revision returned by getConfig; required when replacing existing settings. */
   configRevision?: string;
@@ -1869,6 +1876,7 @@ export type AppConfig = {
   botConfigs: BotGatewaySavedConfig[];
   botGateway: BotGatewayRuntimeConfig;
   contextArchive: ContextArchiveConfig;
+  desktopBootstrap?: DesktopBootstrapSettings;
   gateway: GatewayRuntimeConfig;
   mediaTools: MediaToolsConfig;
   launchAtLogin: boolean;

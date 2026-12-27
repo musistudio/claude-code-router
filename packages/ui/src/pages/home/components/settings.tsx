@@ -393,6 +393,7 @@ function GeneralSettingsPage({
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
       <ServerSettingsSection config={config} copy={copy} updateConfig={updateConfig} />
+      <DesktopBootstrapSettingsSection config={config} copy={copy} updateConfig={updateConfig} />
       {launchAtLoginSupported ? (
         <SettingsSwitchRow
           checked={launchAtLogin}
@@ -453,6 +454,49 @@ function ServerSettingsSection({
           />
         </Field>
       </div>
+    </section>
+  );
+}
+
+function DesktopBootstrapSettingsSection({ config, copy, updateConfig }: {
+  config: AppConfig;
+  copy: AppCopy;
+  updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
+}) {
+  const t = (value: string) => copy.text[value] ?? value;
+  const settings = config.desktopBootstrap ?? {};
+  const update = (patch: Partial<NonNullable<AppConfig["desktopBootstrap"]>>) =>
+    updateConfig((next) => ({ ...next, desktopBootstrap: { ...next.desktopBootstrap, ...patch } }));
+  const boolOptions = [
+    { label: t("Use default"), value: "default" },
+    { label: t("On"), value: "on" },
+    { label: t("Off"), value: "off" }
+  ];
+  const boolValue = (value: boolean | undefined) => value === undefined ? "default" : value ? "on" : "off";
+  const parseBool = (value: string) => value === "default" ? undefined : value === "on";
+  return (
+    <section className="grid grid-cols-1 gap-3">
+      <h4 className="text-[13px] font-semibold text-foreground">{t("Claude Desktop bootstrap")}</h4>
+      <p className="text-xs text-muted-foreground">{t("Applies to profiles using this CCR server's managed bootstrap. Quit and reopen Claude Desktop after saving.")}</p>
+      <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
+        <Field label={t("Allow desktop extensions")}>
+          <SelectControl options={boolOptions} value={boolValue(settings.allowExtensions)} onChange={(value) => update({ allowExtensions: parseBool(value) })} />
+        </Field>
+        <Field label={t("Require signed extensions")}>
+          <SelectControl options={boolOptions} value={boolValue(settings.requireSignedExtensions)} onChange={(value) => update({ requireSignedExtensions: parseBool(value) })} />
+        </Field>
+        <Field label={t("Show estimated cost")}>
+          <SelectControl options={boolOptions} value={boolValue(settings.showEstimatedCost)} onChange={(value) => update({ showEstimatedCost: parseBool(value) })} />
+        </Field>
+        <Field label={t("Default model effort")}>
+          <SelectControl
+            options={[{ label: t("Use default"), value: "default" }, ...["low", "medium", "high", "xhigh", "max"].map((value) => ({ label: t(({ low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Record<string, string>)[value]), value }))]}
+            value={settings.defaultEffort ?? "default"}
+            onChange={(value) => update({ defaultEffort: value === "default" ? undefined : value as NonNullable<AppConfig["desktopBootstrap"]>["defaultEffort"] })}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("Extensions can run locally and access data permitted by Claude Desktop. In third-party mode, enabling this loads already-installed extensions only.")}</p>
     </section>
   );
 }

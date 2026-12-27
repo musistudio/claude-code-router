@@ -887,6 +887,17 @@ function pickConfig(value: Partial<AppConfig>): LoadedAppConfig {
   if (observability) {
     config.observability = observability;
   }
+  const desktopBootstrap = value.desktopBootstrap;
+  if (isObject(desktopBootstrap)) {
+    const { allowExtensions, requireSignedExtensions, defaultEffort, showEstimatedCost } = desktopBootstrap;
+    const effort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === defaultEffort);
+    config.desktopBootstrap = {
+      ...(typeof allowExtensions === "boolean" ? { allowExtensions } : {}),
+      ...(typeof requireSignedExtensions === "boolean" ? { requireSignedExtensions } : {}),
+      ...(typeof showEstimatedCost === "boolean" ? { showEstimatedCost } : {}),
+      ...(effort ? { defaultEffort: effort } : {})
+    };
+  }
   const mediaTools = parseMediaTools((value as Record<string, unknown>).mediaTools ?? (value as Record<string, unknown>).media_tools ?? (value as Record<string, unknown>).grokMedia ?? (value as Record<string, unknown>).grok_media);
   if (mediaTools) {
     config.mediaTools = mediaTools;

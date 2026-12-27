@@ -51,7 +51,7 @@ Optional server settings that affect only the managed Desktop response:
 
 Model labels in Claude discovery and the managed picker are automatically formatted, including provider aliases and custom labels that match a known naming pattern. For example, `gpt-6.2-sol` and `GPT-6.2 Sol` both display as `GPT Sol 6.2`. Provider prefixes, route IDs, and routing remain unchanged.
 
-Bootstrap-delivered settings are read-only in Desktop. To change models or their price overrides, edit the provider or profile in CCR. To change bootstrap-only settings above, update the gateway service environment and recreate the service; Desktop will pick up the new configuration on relaunch.
+Bootstrap-delivered settings are read-only in Desktop. To change models or their price overrides, edit the provider or profile in CCR. Under **Settings → General → Claude Desktop bootstrap**, configure installed extensions, signed-extension requirements, estimated cost, and default effort. These settings take priority over environment defaults. The bootstrap gateway URL and featured-model selector remain server environment settings. Quit and reopen Desktop to pick up changes.
 
 Optionally declare Desktop effort hints in a provider's `modelMetadata` entry (use the actual upstream model ID as the key):
 
