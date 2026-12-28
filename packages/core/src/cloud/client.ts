@@ -7,7 +7,7 @@ import { CONFIGDIR } from "@ccr/core/config/constants";
 import type { AppConfig } from "@ccr/core/contracts/app";
 import type { CloudAccount, CloudDashboard, CloudDevice, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@ccr/core/contracts/cloud";
 import {
-  decide, fingerprint, portable, remoteId, seal, unseal,
+  decide, fingerprint, localBackup, portable, remoteId, restoreBackup, seal, unseal, withLocalRules,
   type Cursor, type Envelope
 } from "./snapshot";
 
@@ -32,10 +32,14 @@ function read<T>(path: string): T | undefined {
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) as T : undefined;
 }
 
-function write(path: string, value: unknown) {
+function stage(path: string, value: unknown) {
   const temp = path + "." + randomUUID();
   writeFileSync(temp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
-  renameSync(temp, path);
+  return temp;
+}
+
+function write(path: string, value: unknown) {
+  renameSync(stage(path, value), path);
 }
 
 // One session, cursor and encrypted backup per origin/account, shared by
@@ -78,7 +82,7 @@ export class CloudClient {
   requireUser(expected?: string) {
     const user = this.user;
     if (!user || (expected !== undefined && user.uid !== expected)) {
-      throw new CloudError("expired", "Run ccr cloud login first.");
+      throw new CloudError("expired", "Run miwu cloud login first.");
     }
     return user;
   }
@@ -96,23 +100,23 @@ export class CloudClient {
         body: body === undefined ? undefined : JSON.stringify(body)
       });
     } catch {
-      throw new CloudError("unavailable", "Cannot reach CCR Cloud. Check CCR_CLOUD_URL.");
+      throw new CloudError("unavailable", "Cannot reach miwu Cloud. Check CCR_CLOUD_URL.");
     }
     if (res.ok) return res;
     await res.body?.cancel();
     if (res.status === 429) throw new CloudError("rateLimit", "Too many requests. Try again later.");
-    if (res.status >= 500) throw new CloudError("unavailable", "CCR Cloud is unavailable.");
-    if (res.status === 401 && !anonymous) throw new CloudError("expired", "Portal session expired. Run ccr cloud login.");
+    if (res.status >= 500) throw new CloudError("unavailable", "miwu Cloud is unavailable.");
+    if (res.status === 401 && !anonymous) throw new CloudError("expired", "Portal session expired. Run miwu cloud login.");
     if (res.status === 404 && (path.startsWith("session/device") || path === "session/cli" || path === "ccr-sync/snapshot/reset")) {
-      throw new CloudError("upgrade", "Update CCR Cloud and apply migrations to enable device sign-in, key binding and sync reset.");
+      throw new CloudError("upgrade", "Update miwu Cloud and apply migrations to enable device sign-in, key binding and sync reset.");
     }
-    if (path === "session" && anonymous) throw new CloudError("invalidLogin", "Administrator login failed. Members use ccr cloud login.");
+    if (path === "session" && anonymous) throw new CloudError("invalidLogin", "Administrator login failed. Members use miwu cloud login.");
     if (path === "session/device" && res.status === 403) throw new CloudError("expired", "Device removed. Sign in again.");
     if (path === "session/cli") throw new CloudError("invalidLogin", "Invalid, expired or already used CLI code. Generate another code in the web console.");
-    if (path === "ccr-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with ccr cloud login and reset within five minutes.");
+    if (path === "ccr-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with miwu cloud login and reset within five minutes.");
     if (res.status === 409 && path.startsWith("ccr-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
     if (path.startsWith("redemption-code/")) throw new CloudError("voucher", "Check the voucher, currency and redemption status.");
-    throw new CloudError("failed", `CCR Cloud HTTP ${res.status} · Request rejected`);
+    throw new CloudError("failed", `miwu Cloud HTTP ${res.status} · Request rejected`);
   }
 
   private async api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -140,7 +144,7 @@ export class CloudClient {
         return false;
       }
     }));
-    if (unavailable === providers.length) throw new CloudError("unavailable", "Cannot reach " + this.host + ". Check ccr cloud server and your network.");
+    if (unavailable === providers.length) throw new CloudError("unavailable", "Cannot reach " + this.host + ". Check miwu cloud server and your network.");
     return providers.filter((_, index) => enabled[index]);
   }
 
@@ -150,7 +154,7 @@ export class CloudClient {
   }
 
   async exchangeCliCode(code: string) {
-    if (!/^ccrl_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the CCR Cloud console.");
+    if (!/^ccrl_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the miwu Cloud console.");
     return this.saveSession(await this.request("session/cli", "POST", {code}, true));
   }
 
@@ -162,7 +166,7 @@ export class CloudClient {
       token = randomBytes(32).toString("hex");
       write(file, token);
     }
-    const name = (process.env.CCR_CLOUD_DEVICE_NAME || hostname()).replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0,80) || "CCR";
+    const name = (process.env.CCR_CLOUD_DEVICE_NAME || hostname()).replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0,80) || "miwu";
     const device = await this.api<{id: string}>("session/device", "POST", {token, name});
     if (!device?.id) throw new CloudError("failed", "Missing device ID. Update the Cloud server.");
     return device.id;
@@ -186,7 +190,7 @@ export class CloudClient {
   }
 
   async removeDevice(id: string) {
-    if (!/^[a-f0-9-]{36}$/.test(id) || id === this.session?.deviceId) throw new Error("Specify another device ID from ccr cloud devices.");
+    if (!/^[a-f0-9-]{36}$/.test(id) || id === this.session?.deviceId) throw new Error("Specify another device ID from miwu cloud devices.");
     await this.request("session/devices/" + id + "/revoke", "POST", {});
   }
 
@@ -353,13 +357,13 @@ export class CloudClient {
     const id = provider?.api_key?.match(/^rk_([1-9]\d*)\./)?.[1];
     if (!provider || provider.enabled === false || !this.session?.deviceId || !id ||
         provider.baseUrl?.replace(/\/$/, "") !== this.host + "/v1" || !provider.models.includes(model)) {
-      throw new Error("Connect this device first with ccr cloud connect <model>.");
+      throw new Error("Connect this device first with miwu cloud connect <model>.");
     }
     const account = await this.personalAccount();
     const key = (await this.keys(account.id, id)).find(k => k.id === id && k.deviceId === this.session?.deviceId);
     const offer = (await this.catalog()).find(m => m.id === model && m.currency === account.currency);
     if (!offer || !key?.models.includes(model) || !key.routes.includes("/v1/chat/completions")) {
-      throw new Error("Model or device key unavailable. Run ccr cloud connect <model>.");
+      throw new Error("Model or device key unavailable. Run miwu cloud connect <model>.");
     }
     const response = await fetch(this.host + "/v1/chat/completions", {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(60000),
@@ -409,7 +413,7 @@ export class CloudClient {
     const reuse = prior && prior.deviceId === deviceId && prior.routes.includes(route) && models.every(model => prior.models.includes(model));
     const path = `billing/accounts/${encodeURIComponent(account.id)}/keys`;
     const issued = reuse ? undefined : await this.api<{ key: CloudKey; rawKey: string }>(path, "POST", {
-      name: source === "cli" ? "CCR CLI" : "CCR Desktop", idempotencyKey: randomUUID(), models, routes: [route]
+      name: source === "cli" ? "miwu CLI" : "miwu Desktop", idempotencyKey: randomUUID(), models, routes: [route]
     });
     const credential = issued ? issued.rawKey : provider?.api_key;
     if (!credential) throw new Error("Portal did not return a new model key.");
@@ -427,7 +431,7 @@ export class CloudClient {
 
   // The snapshot carries a model selection. Only this installation may supply its CCR Cloud key.
   private async importSettings(config: AppConfig, settings: ReturnType<typeof portable>, save: Save) {
-    const next = { ...config, ...settings };
+    const next = { ...config, ...settings, Router: withLocalRules(config.Router, settings.Router) };
     const cloud = next.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
     if (!cloud || cloud.api_key || cloud.credentials?.length || cloud.type !== "openai_chat_completions" || cloud.baseUrl?.replace(/\/$/, "") !== this.host + "/v1") return save(next);
     const existing = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud" &&
@@ -455,14 +459,14 @@ export class CloudClient {
 
   async sync(config: AppConfig, save: Save, action: CloudSyncMode, key: string, replace = false, expectedRevision?: number): Promise<{ outcome: "push" | "pull" | "restore" | "same"; revision: number }> {
     const { uid } = this.requireUser();
-    if (!/^ccre_[\w-]{43}$/.test(key)) throw new CloudError("invalidKey", "Expected a sync key from ccr cloud keygen.");
+    if (!/^ccre_[\w-]{43}$/.test(key)) throw new CloudError("invalidKey", "Expected a sync key from miwu cloud keygen.");
     const cursorPath = this.cursorPath;
     const backupPath = cursorPath + ".backup";
     const backupUid = "local-backup/" + uid;
     if (action === "restore") {
       const backup = read<Envelope>(backupPath);
       if (!backup) throw new CloudError("noBackup", "No local backup.");
-      await save({ ...config, ...unseal(backup, key, backupUid) });
+      await save(restoreBackup(config, unseal(backup, key, backupUid)));
       return { outcome: "restore" as const, revision: backup.revision };
     }
     const local = portable(config);
@@ -489,8 +493,19 @@ export class CloudClient {
       return { outcome: direction, revision: next.revision };
     }
     if (!remote || !envelope) throw new CloudError("missing", "Missing cloud snapshot.");
-    write(backupPath, seal({ ...local, Providers: config.Providers }, key, backupUid, envelope.revision));
-    const saved = await this.importSettings(config, remote, save);
+    // Stage the encrypted backup before the SQLite write. Publish it only
+    // after the import commits, preserving the previous backup on failure.
+    let stagedBackup!: string;
+    const saved = await this.importSettings(config, remote, async next => {
+      stagedBackup = stage(backupPath, seal(localBackup(config, next), key, backupUid, envelope.revision));
+      try {
+        return await save(next);
+      } catch (error) {
+        try { unlinkSync(stagedBackup); } catch { /* Keep the original save error. */ }
+        throw error;
+      }
+    });
+    renameSync(stagedBackup, backupPath);
     write(cursorPath, { revision: envelope.revision, local: fingerprint(portable(saved)), remote: remoteId(envelope) });
     return { outcome: direction, revision: envelope.revision };
   }

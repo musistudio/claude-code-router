@@ -2,26 +2,26 @@
 title: Grok CLI setup and configuration
 pageTitle: Grok CLI
 eyebrow: Detailed configuration
-lead: "Connect Grok CLI to CCR. Grok CLI is CLI-only and always scoped to CCR-launched sessions."
+lead: "Connect Grok CLI to miwu. Grok CLI is CLI-only and always scoped to miwu-launched sessions."
 ---
 
 ## Who this is for
 
-Grok CLI is xAI's coding agent. In CCR it is **CLI only** and always uses **Only opened from CCR**.
+Grok CLI is xAI's coding agent. In miwu it is **CLI only** and always uses **Only opened from miwu**.
 
-Use this page to route Grok CLI to any CCR provider or Fusion model, or to run several separate Grok CLI sessions.
+Use this page to route Grok CLI to any miwu provider or Fusion model, or to run several separate Grok CLI sessions.
 
-> New to CCR? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
+> New to miwu? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
 
 ## Prerequisites
 
-1. CCR Desktop is running with at least one provider + model configured.
+1. miwu Desktop is running with at least one provider + model configured.
 2. Grok CLI is installed (available as `grok` on `PATH`).
-3. You are on **Agent Config** and click **Add profile**.
+3. Open **Workspace → Configuration** and click the add button in the **Agents** column (or click an existing card).
 
 ## Create the profile
 
-1. On **Agent Config**, click **Add profile** and choose **Grok CLI**.
+1. In **Workspace → Configuration**, click the add button in the **Agents** column and choose **Grok CLI**.
 2. Enter a **Config name** (for example `Grok - Work`).
 3. Select a **Model**.
 4. Leave advanced environment settings empty unless you have a specific local setup need.
@@ -29,12 +29,12 @@ Use this page to route Grok CLI to any CCR provider or Fusion model, or to run s
 
 ## Configuration reference
 
-Grok CLI is fixed to **Only opened from CCR** and **CLI only**, so those two fields are not editable. The fields you configure are:
+Grok CLI is fixed to **Only opened from miwu** and **CLI only**, so those two fields are not editable. The fields you configure are:
 
 | Field | How to set it | Effect |
 | --- | --- | --- |
-| Agent | Choose **Grok CLI** | Creates a Grok CLI launch entry in CCR. |
-| Config name | Free text, e.g. `Grok - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `ccr "<name>"`. |
+| Agent | Choose **Grok CLI** | Creates a Grok CLI launch entry in miwu. |
+| Config name | Free text, e.g. `Grok - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Model | A provider model or Fusion model | The model Grok CLI uses at startup. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
@@ -50,10 +50,10 @@ ccr-app "Grok - Work"
 For CLI, run:
 
 ```text
-ccr "Grok - Work"
+miwu "Grok - Work"
 ```
 
-Inside Grok CLI, use `/model` to switch among the provider and Fusion models CCR returns; switched requests still go through CCR.
+Inside Grok CLI, use `/model` to switch among the provider and Fusion models miwu returns; switched requests still go through miwu.
 
 ## Multi-instance
 
@@ -63,11 +63,11 @@ Create separate Grok CLI profiles when you want separate launch entries with dif
 
 1. Run the desktop `ccr-app` command copied from the profile card, or the CLI `ccr` command.
 2. Send one message in Grok CLI and confirm it replies.
-3. Open **Request logs** in CCR and confirm the request passed through the gateway.
-4. Run `/model` and confirm the CCR-exposed models appear.
+3. Open **Workspace → Diagnostics → Requests** in miwu and confirm the request passed through the gateway.
+4. Run `/model` and confirm the miwu-exposed models appear.
 
 ## Common issues
 
-- **Grok uses your xAI account instead of CCR:** confirm you launched Grok from the CCR profile card.
-- **`grok` not found:** make sure Grok CLI is installed and available from the same shell environment used to start CCR Desktop.
-- **`/model` shows no CCR models:** confirm a provider + model is configured in CCR.
+- **Grok uses your xAI account instead of miwu:** confirm you launched Grok from the miwu profile card.
+- **`grok` not found:** make sure Grok CLI is installed and available from the same shell environment used to start miwu Desktop.
+- **`/model` shows no miwu models:** confirm a provider + model is configured in miwu.

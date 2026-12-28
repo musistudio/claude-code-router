@@ -35,6 +35,11 @@ test("#1779 Claude context cache uses provider limits and explicit discovery ove
 
 test("#1779 OpenRouter prefers Chat for Anthropic clients without overriding single-protocol choices", () => {
   assert.equal(providerCapabilityForClientProtocol(provider, "anthropic_messages").type, "openai_chat_completions");
+  const verified = { type: "anthropic_messages", baseUrl: "https://openrouter.ai/api",
+    endpoint: "https://openrouter.ai/api/v1/messages", source: "detected", models: ["minimax/minimax-m3"] };
+  const checked = { ...provider, capabilities: [verified, ...provider.capabilities.slice(1)] };
+  assert.deepEqual(providerCapabilityForClientProtocol(checked, "anthropic_messages", "minimax/minimax-m3"), verified);
+  assert.equal(providerCapabilityForClientProtocol(checked, "anthropic_messages", "openrouter/minimax/minimax-m3").type, "openai_chat_completions");
   assert.equal(providerCapabilityForClientProtocol({ ...provider, capabilities: [provider.capabilities[0]] }, "anthropic_messages").type, "anthropic_messages");
   assert.equal(providerCapabilityForClientProtocol({
     ...provider, api_base_url: "https://example.test/v1",

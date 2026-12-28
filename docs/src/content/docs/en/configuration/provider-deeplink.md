@@ -2,12 +2,12 @@
 title: One-click provider import
 pageTitle: One-click provider import
 eyebrow: Import
-lead: "Import a model provider into CCR with a preset button or a ccr://provider deeplink: CCR previews the config before anything is saved. Providers can also embed a button or publish a manifest so users can import from a webpage."
+lead: "Import model providers via preset buttons, ccr://provider deep links, HTTPS manifests, secret-free ccr://recipe links, or the Chrome extension. miwu always previews changes before saving."
 ---
 
 ## One-click import
 
-Choose a provider below to get started. CCR shows what will be added before saving it; when using a custom entry point, make sure the source is one you trust.
+Choose a provider below to get started. miwu shows what will be added before saving it; when using a custom entry point, make sure the source is one you trust.
 
 <div class="provider-import-grid" aria-label="Preset provider import buttons">
   <a class="provider-import-button provider-openai" href="ccr://provider?name=OpenAI&amp;base_url=https%3A%2F%2Fapi.openai.com%2Fv1&amp;protocol=openai_responses&amp;models=gpt-5.5%2Cgpt-5.5-pro%2Cgpt-5.5-instant%2Cgpt-5.4-mini" aria-label="Import OpenAI provider">
@@ -118,7 +118,7 @@ Choose a provider below to get started. CCR shows what will be added before savi
 
 ## Embeddable button component
 
-CCR also ships a framework-free button script that providers can embed on their own webpages so users can import that provider into CCR with one click. The script registers Web Components automatically.
+miwu also ships a framework-free button script that providers can embed on their own webpages so users can import that provider into miwu with one click. The script registers Web Components automatically.
 
 ### HTML
 
@@ -194,7 +194,7 @@ For larger configs, pass a manifest:
 
 ## URL Format
 
-CCR supports two URL shapes. The host form is recommended:
+miwu supports two URL shapes. The host form is recommended:
 
 ```text
 ccr://provider?name=Example%20AI&base_url=https%3A%2F%2Fapi.example.com%2Fv1&protocol=openai_chat_completions&models=example-chat%2Cexample-coder
@@ -220,7 +220,7 @@ Providers can also pass a manifest URL:
 ccr://provider?manifest=https%3A%2F%2Fexample.com%2Fccr-provider.json
 ```
 
-The manifest must use HTTPS, return JSON, avoid local or private network hosts, and stay under 128 KB. CCR fetches the manifest inside the app, shows a confirmation dialog, and writes config only after user approval.
+The manifest must use HTTPS, return JSON, avoid local or private network hosts, and stay under 128 KB. miwu fetches the manifest inside the app, shows a confirmation dialog, and writes config only after user approval.
 
 The manifest can put provider information in a top-level `provider` object:
 
@@ -321,3 +321,13 @@ Complete manifest example:
 | `subscription_window` | Subscription window, such as `monthly` |
 
 Parameter names and protocol values must use the exact names above. Aliases such as `baseUrl`, `apiKey`, `model`, `type`, or `openai` are not accepted.
+
+## Secret-free recipe links (`ccr://recipe`) and smart paste
+
+In addition to `ccr://provider`, miwu 4.0 lets you copy secret-free `ccr://recipe?payload=<base64url(JSON)>` share links directly from **Provider Inspector** and **Model Inspector**:
+
+- Accepts only public HTTPS endpoints (rejecting loopback/private hosts, credentials, and query strings) along with allowlisted tuning params, safe headers (`http-referer`, `x-title`, `x-team`, `anthropic-version`), and model metadata.
+- Automatically rejects payloads containing secret patterns such as `sk-`, `Bearer `, or `api_key`.
+- Paste directly into the smart omnibox in **Workspace → Configuration → Add provider** or into **Recipes** to preview before applying. See [Recipes](/en/configuration/recipes/).
+
+You can also use the unpacked Chrome extension in `extension/chrome` to inspect New-API dashboards or send selected page snippets to miwu (or paste any cURL/JSON/env snippet directly into the Quick Connect omnibox).

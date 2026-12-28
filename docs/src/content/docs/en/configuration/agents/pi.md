@@ -2,26 +2,26 @@
 title: Pi setup and configuration
 pageTitle: Pi
 eyebrow: Detailed configuration
-lead: "Connect Pi to CCR. Pi is CLI-only and always scoped to CCR-launched sessions."
+lead: "Connect Pi to miwu. Pi is CLI-only and always scoped to miwu-launched sessions."
 ---
 
 ## Who this is for
 
-Pi is a coding agent that selects its provider and model from the command line. In CCR it is **CLI only** and always uses **Only opened from CCR**.
+Pi is a coding agent that selects its provider and model from the command line. In miwu it is **CLI only** and always uses **Only opened from miwu**.
 
-Use this page to route Pi to any CCR provider or Fusion model, or to run separate Pi sessions.
+Use this page to route Pi to any miwu provider or Fusion model, or to run separate Pi sessions.
 
-> New to CCR? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
+> New to miwu? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
 
 ## Prerequisites
 
-1. CCR Desktop is running with at least one provider + model configured.
+1. miwu Desktop is running with at least one provider + model configured.
 2. Pi is installed (available as `pi` on `PATH`).
-3. You are on **Agent Config** and click **Add profile**.
+3. Open **Workspace → Configuration** and click the add button in the **Agents** column (or click an existing card).
 
 ## Create the profile
 
-1. On **Agent Config**, click **Add profile** and choose **Pi**.
+1. In **Workspace → Configuration**, click the add button in the **Agents** column and choose **Pi**.
 2. Enter a **Config name** (for example `Pi - Work`).
 3. Select a **Model**.
 4. Leave advanced environment settings empty unless you have a specific local setup need.
@@ -29,12 +29,12 @@ Use this page to route Pi to any CCR provider or Fusion model, or to run separat
 
 ## Configuration reference
 
-Pi is fixed to **Only opened from CCR** and **CLI only**, so those two fields are not editable. The fields you configure are:
+Pi is fixed to **Only opened from miwu** and **CLI only**, so those two fields are not editable. The fields you configure are:
 
 | Field | How to set it | Effect |
 | --- | --- | --- |
-| Agent | Choose **Pi** | Creates a Pi launch entry in CCR. |
-| Config name | Free text, e.g. `Pi - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `ccr "<name>"`. |
+| Agent | Choose **Pi** | Creates a Pi launch entry in miwu. |
+| Config name | Free text, e.g. `Pi - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Model | A provider model or Fusion model | The model Pi uses for every turn. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
@@ -50,7 +50,7 @@ ccr-app "Pi - Work"
 For CLI, run:
 
 ```text
-ccr "Pi - Work"
+miwu "Pi - Work"
 ```
 
 ## Multi-instance
@@ -61,10 +61,10 @@ Create separate Pi profiles when you want separate launch entries with different
 
 1. Run the desktop `ccr-app` command copied from the profile card, or the CLI `ccr` command.
 2. Send one message in Pi and confirm it replies.
-3. Open **Request logs** in CCR and confirm the request passed through the gateway.
+3. Open **Workspace → Diagnostics → Requests** in miwu and confirm the request passed through the gateway.
 
 ## Common issues
 
 - **Pi uses a different model than expected:** confirm the **Model** field.
-- **`pi` not found:** make sure Pi is installed and available from the same shell environment used to start CCR Desktop.
+- **`pi` not found:** make sure Pi is installed and available from the same shell environment used to start miwu Desktop.
 - **`/model` or model list is empty:** Pi does not use a `/model` list — set the exact **Model** you want on the profile.

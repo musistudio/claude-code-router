@@ -4,6 +4,7 @@ import {
   Database,
   Gauge,
   KeyRound,
+  Wrench,
   Route,
   type LucideIcon
 } from "lucide-react";
@@ -59,9 +60,6 @@ import zaiGlobalCodingProviderIconUrl from "@/assets/provider-icons/zai-global-c
 import zaiGlobalGeneralProviderIconUrl from "@/assets/provider-icons/zai-global-general.svg";
 import zhipuProviderIconUrl from "@/assets/provider-icons/zhipu.svg";
 import openCodeProviderIconUrl from "@/assets/agent-logos/opencode.svg";
-import trayCyanIconUrl from "@/assets/tray-cyan.png";
-import trayOrangeIconUrl from "@/assets/tray-orange.png";
-import trayVioletIconUrl from "@/assets/tray-violet.png";
 
 import type { NavigationId } from "./types";
 type ProviderAccountDraftMode = "standard" | "http-json" | "browser" | "raw";
@@ -104,7 +102,7 @@ export function profileAgentOptionsForRuntime(desktop: boolean): ProfileAgentOpt
 }
 
 export const profileScopeOptions: Array<{ label: string; value: ProfileScope }> = [
-  { label: "Only opened from CCR", value: "ccr" },
+  { label: "Only opened from miwu", value: "ccr" },
   { label: "System default", value: "global" }
 ];
 
@@ -278,8 +276,7 @@ export const fusionToolOptions: Array<{ description: string; label: string; valu
   }
 ];
 
-export const legacyUnimcpPackageName = "@musistudio/unimcp";
-export const legacyUnimcpServerName = "unimcp";
+export { legacyUnimcpPackageName, legacyUnimcpServerName } from "@ccr/core/media/fusion-tools";
 export const customFusionToolName = "custom_mcp_tool";
 export const defaultFusionWebSearchProvider: VirtualModelFusionWebSearchProvider = "brave";
 
@@ -358,12 +355,6 @@ export const providerPresetIconUrls: Record<string, string> = {
   "zhipu-cn-general": zhipuProviderIconUrl
 };
 
-export const trayMascotIconUrls: Record<"cyan" | "orange" | "violet", string> = {
-  cyan: trayCyanIconUrl,
-  orange: trayOrangeIconUrl,
-  violet: trayVioletIconUrl
-};
-
 export const mcpServerStartupTimeoutMs = 600000;
 
 export const navigation: Array<{ icon: LucideIcon; id: NavigationId }> = [
@@ -372,6 +363,7 @@ export const navigation: Array<{ icon: LucideIcon; id: NavigationId }> = [
   { icon: Activity, id: "observability" },
   { icon: Database, id: "logs" },
   { icon: KeyRound, id: "api-keys" },
+  { icon: Wrench, id: "toolhub" },
   { icon: Braces, id: "extensions" }
 ];
 

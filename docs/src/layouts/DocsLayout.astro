@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import logoSrc from "../../../brand/miwu/logo.svg?url";
 import { motionMs, motionVariables } from "../../../packages/ui/src/motion/tokens";
 
 function motionRule(reduced: boolean) {
@@ -125,14 +126,13 @@ const resolvedNavItems = navItems.map((item, index) => {
   };
 });
 const homeHref = withBase(locale === "en" ? "/en/" : "/");
-const faviconHref = withBase("/ccr-icon.png");
-const logoSrc = withBase("/logo.png");
+const faviconHref = withBase("/favicon.svg");
 const pageDescription =
   description ??
   (locale === "zh"
-    ? "Claude Code Router（CCR）文档：安装、配置、供应商接入与故障排查指南。"
-    : "Claude Code Router (CCR) documentation: installation, configuration, provider setup, and troubleshooting guides.");
-const pageTitle = isHome && docTitle ? String(docTitle) : `${title} | Claude Code Router`;
+    ? "miwu 文档：安装、配置、供应商接入与故障排查指南。"
+    : "miwu documentation: installation, configuration, provider setup, and troubleshooting guides.");
+const pageTitle = isHome && docTitle ? String(docTitle) : `${title} | miwu`;
 const canonicalUrl = absoluteHref(currentPath);
 const ogImageUrl = absoluteHref("/logo.png");
 const sitemapUrl = withBase("/sitemap-index.xml");
@@ -180,7 +180,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
         }
       })();
     </script>
-    <link rel="icon" href={faviconHref} type="image/png" />
+    <link rel="icon" href={faviconHref} type="image/svg+xml" />
     {
       resolvedLanguageOptions.map((option) => (
         <link
@@ -196,9 +196,9 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
     <div class="shell">
       <header class="topbar" data-topbar>
         <div class="top-left">
-          <a class="brand" href={homeHref} aria-label="Claude Code Router Docs">
-            <img src={logoSrc} alt="" class="brand-logo" />
-            <span>CCR docs</span>
+          <a class="brand" href={homeHref} aria-label="miwu Docs">
+            <img src={logoSrc} alt="miwu" class="brand-logo" />
+            <span>docs</span>
           </a>
 
           <details class="language-switcher">
@@ -446,7 +446,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
                 </a>
               )
             }
-            <p class="copyright">© {currentYear} Claude Code Router</p>
+            <p class="copyright">© {currentYear} miwu</p>
           </footer>
         </main>
 

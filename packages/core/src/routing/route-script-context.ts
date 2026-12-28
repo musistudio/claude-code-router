@@ -11,7 +11,6 @@ const bodySnapshots = new WeakMap<RouteScriptInput, BodySnapshot>();
 
 export type RouteScriptInput = {
   apiKeyId?: string;
-  builtInSubagentModel?: string;
   body: Record<string, unknown>;
   headers: Record<string, string | string[]>;
   method: string;
@@ -45,7 +44,6 @@ export function buildRouteScriptInput(
   if (oversized) snapshot.json = JSON.stringify({ __ccrBodyTruncated: true, model: request.body.model });
   const input: RouteScriptInput = {
     ...(apiKeyId ? { apiKeyId } : {}),
-    ...(request.builtInSubagentModel ? { builtInSubagentModel: request.builtInSubagentModel } : {}),
     body: {},
     headers: requestHeaders(request.headers),
     method: request.method,

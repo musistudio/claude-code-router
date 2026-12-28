@@ -1,4 +1,4 @@
-import { WebSocket } from "undici";
+import type { WebSocket } from "undici";
 
 type CdpError = {
   code?: number;
@@ -46,6 +46,7 @@ export class CdpClient {
     const label = options.label?.trim() || "App";
     const timeoutMs = options.connectTimeoutMs ?? 5_000;
     return new Promise((resolve, reject) => {
+      const { WebSocket }: typeof import("undici") = require("undici");
       const ws = new WebSocket(url);
       let settled = false;
       const timer = setTimeout(() => {

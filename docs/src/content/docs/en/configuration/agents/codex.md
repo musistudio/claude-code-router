@@ -2,56 +2,54 @@
 title: Codex setup and configuration
 pageTitle: Codex
 eyebrow: Detailed configuration
-lead: "Connect Codex (CLI and the ChatGPT desktop app) to CCR."
+lead: "Connect Codex (CLI and the ChatGPT desktop app) to miwu."
 ---
 
 ## Who this is for
 
-Codex is OpenAI's coding agent. CCR supports both surfaces:
+Codex is OpenAI's coding agent. miwu supports both surfaces:
 
 - **Codex CLI** — the terminal agent.
 - **ChatGPT app** — the desktop app (the renamed Codex desktop app).
 
 Use this page to route Codex to a non-OpenAI provider, pin a model, or run separate Codex/ChatGPT instances.
 
-> New to CCR? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
+> New to miwu? Add a provider and model first. See [Add a provider](/en/guides/provider/) and the [Agent Config overview](/en/configuration/profiles/).
 
 ## Prerequisites
 
-1. CCR Desktop is running with at least one provider + model configured.
+1. miwu Desktop is running with at least one provider + model configured.
 2. Codex CLI is installed (available as `codex` on `PATH`), or the ChatGPT desktop app is installed.
-3. You are on **Agent Config** and click **Add profile**.
+3. Open **Workspace → Configuration** and click the add button in the **Agents** column (or click an existing card).
 
 ## Create the profile
 
-1. On **Agent Config**, click **Add profile** and choose **Codex**.
+1. In **Workspace → Configuration**, click the add button in the **Agents** column and choose **Codex**.
 2. Enter a **Config name** (for example `Codex - Work`).
 3. Choose **Effect scope** and **Entry mode**.
 4. Confirm **Provider ID**, **Provider name**, and **Codex model**.
 5. Adjust advanced settings only if your local setup needs them.
 6. If the entry mode includes App and you use AgentClaw, bind a **Bot**.
-7. **Save**, then open Codex from CCR (terminal button for CLI, play button for ChatGPT).
+7. **Save**, then open Codex from miwu (terminal button for CLI, play button for ChatGPT).
 
 ## Configuration reference
 
 | Field | How to set it | Effect |
 | --- | --- | --- |
-| Agent | Choose **Codex** | Creates Codex launch entries in CCR. |
-| Config name | Free text, e.g. `Codex - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `ccr "<name>"`. |
+| Agent | Choose **Codex** | Creates Codex launch entries in miwu. |
+| Config name | Free text, e.g. `Codex - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
-| Effect scope | `Only opened from CCR` / `System default` | Keeps changes limited to CCR launches, or makes this the system-default Codex profile. Only one enabled system-default Codex profile is allowed. |
+| Effect scope | `Only opened from miwu` / `System default` | Keeps changes limited to miwu launches, or makes this the system-default Codex profile. Only one enabled system-default Codex profile is allowed. |
 | Entry mode | `CLI & APP` / `CLI only` / `App only` | Which launch entries (terminal command and/or ChatGPT app) are exposed. |
 | Provider ID | Alphanumerics, `.`, `_`, `-`; default `claude-code-router` | Provider reference for this Codex profile. Keep it stable. |
-| Provider name | Free text; default `Claude Code Router` | Display name shown in Codex. |
-| Codex model | Provider model or Fusion model | Default Codex model. If left empty, CCR uses the first available default model. |
+| Provider name | Free text; default `miwu` | Display name shown in Codex. |
+| Codex model | Provider model or Fusion model | Default Codex model. If left empty, miwu uses the first available default model. |
 | Show all sessions | Toggle | Writes `show_all_sessions` so Codex lists all sessions. |
 | Config file | Path | Used for the system-default Codex profile. |
 | Codex CLI path | Optional absolute path to the `codex` binary | Fill only when Codex is not on `PATH`. |
-| Codex home | Optional directory | Sets `CODEX_HOME`. Fill only when you need a specific home directory. |
-| Remote frontend mode | `app` / `cli` / `claude-code` | Leave default unless you have a specific reason. |
-| CCR managed compact | Toggle | Lets CCR manage context compaction for this profile. |
+| Configuration directory | Optional directory | A system-default profile uses `config.toml` in this directory first. Leave it blank to specify a separate config file path. |
 | Native image generation | Advanced settings toggle | Enables Codex image generation through an Images API provider. |
-| Remote Codex CLI | Advanced settings toggle, off by default | Preview account limits and private plugins in CCR. Optionally enable reads from the ChatGPT app. |
+| Remote Codex CLI | Advanced settings toggle, off by default | Preview account limits and private plugins in miwu. Optionally enable reads from the ChatGPT app. |
 | Image generation model | Shown when native image generation is enabled | Select a provider and model for image generation and editing. The default follows Codex (`gpt-image-2`). Providers must return base64 images. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
 | Bot | Select a saved Bot (App entry only) | Binds an AgentClaw IM bot to the ChatGPT app entry. |
@@ -64,15 +62,15 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
   ```
   For CLI, run:
   ```text
-  ccr "Codex - Work"
+  miwu "Codex - Work"
   ```
 - **App:** click the play button to open ChatGPT with this profile's model and provider. Reopening the same profile activates the existing window.
 
 ## Provider usage in the desktop app
 
-Desktop apps opened from CCR use the official sidebar usage component to show the current model provider's balance or remaining allowance. Switching models updates the provider. Hover to see the provider name, balances, usage, reset times, and update times. Fusion models use their underlying model provider. The indicator reuses CCR's account connectors and cache, checks for updates every minute, and works with media tools disabled.
+Desktop apps opened from miwu use the official sidebar usage component to show the current model provider's balance or remaining allowance. Switching models updates the provider. Hover to see the provider name, balances, usage, reset times, and update times. Fusion models use their underlying model provider. The indicator reuses miwu's account connectors and cache, checks for updates every minute, and works with media tools disabled.
 
-The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. CCR automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from CCR once.
+The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. miwu automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from miwu once.
 
 ## Check remote Codex limits and private plugins
 
@@ -82,23 +80,23 @@ On the server, start [Codex App Server](https://learn.chatgpt.com/docs/app-serve
 codex app-server --listen ws://127.0.0.1:4500
 ```
 
-Open an SSH tunnel on the machine running the CCR backend. Replace `devbox` with your SSH destination. For the web interface, run this command on the CCR server.
+Open an SSH tunnel on the machine running the miwu backend. Replace `devbox` with your SSH destination. For the web interface, run this command on the miwu server.
 
 ```sh
 ssh -N -L 127.0.0.1:4500:127.0.0.1:4500 devbox
 ```
 
-1. Under **Agent Config → Codex → Advanced settings**, enable **Remote Codex CLI** and enter `ws://127.0.0.1:4500`. Use `wss://` for a direct remote connection. Omit credentials, query parameters and fragments.
-2. If the server requires WebSocket authentication, enter its connection token without the `Bearer` prefix. Never enter ChatGPT login credentials. CCR does not save preview tokens. Closing the panel or changing the endpoint clears the token.
+1. In **Workspace → Configuration → Codex (Agent Inspector)**, enable **Remote Codex CLI** and enter `ws://127.0.0.1:4500`. Use `wss://` for a direct remote connection. Omit credentials, query parameters and fragments.
+2. If the server requires WebSocket authentication, enter its connection token without the `Bearer` prefix. Never enter ChatGPT login credentials. miwu does not save preview tokens. Closing the panel or changing the endpoint clears the token.
 3. Click **Query remote CLI**. You can also query from the saved profile card. The panel shows usage windows, reset times, available credit balances, plugins you created, plugins shared with you, the workspace directory and plugin shares. Results depend on server version and account permissions.
 
-Manual previews wait up to seven seconds and keep successful results if other queries fail. No local files, paths or sessions are sent. The query leaves plugin installation and ChatGPT app sign-in unchanged. Codex still runs locally when the server is offline. CCR continues to route models and displays provider usage separately.
+Manual previews wait up to seven seconds and keep successful results if other queries fail. No local files, paths or sessions are sent. The query leaves plugin installation and ChatGPT app sign-in unchanged. Codex still runs locally when the server is offline. miwu continues to route models and displays provider usage separately.
 
 > App Server also supports commands that can modify the host. Keep unauthenticated servers off public networks. On shared hosts, use `--ws-auth capability-token --ws-token-file /path/to/token` and restrict access to the token file.
 
 ### Use remote reads in the ChatGPT app
 
-Choose an entry mode that includes App, then enable **Use remote limits and private catalogs in ChatGPT** under the remote URL. Save and relaunch that ChatGPT instance from CCR. This switch defaults to off for existing and new profiles. The launcher needs a Node.js runtime with built-in WebSocket support.
+Choose an entry mode that includes App, then enable **Use remote limits and private catalogs in ChatGPT** under the remote URL. Save and relaunch that ChatGPT instance from miwu. This switch defaults to off for existing and new profiles. The launcher needs a Node.js runtime with built-in WebSocket support.
 
 For WebSocket authentication, create a private JSON file readable only by your user on the machine running ChatGPT. Under the profile's **Environment variables**, set `CCR_CODEX_REMOTE_CLI_AUTH_FILE` to its absolute path. Use the exact profile URL and replace the placeholder with the server's WebSocket token.
 
@@ -118,22 +116,22 @@ The middleware connects on demand. Reads fall back after three seconds by defaul
 
 ### View remote data on the Usage and Plugins pages
 
-Keep CCR Desktop running and open ChatGPT from CCR. The following pages work with the sidebar collapsed.
+Keep miwu Desktop running and open ChatGPT from miwu. The following pages work with the sidebar collapsed.
 
 - **Settings → Usage → Overview** uses the remote Codex account's primary and secondary usage windows. The app controls how it displays percentages and reset times. The native Usage menu includes rows labeled **Remote Codex** for limits and credits. Provider balances, model routing and availability decisions stay local.
-- On **Plugins**, browse the native personal and workspace directories. Use the native search box to match names, summaries, developers, categories or versions. CCR filters the loaded listings locally and forwards private search RPCs as described above. The public marketplace and local installed inventory are unchanged.
+- On **Plugins**, browse the native personal and workspace directories. Use the native search box to match names, summaries, developers, categories or versions. miwu filters the loaded listings locally and forwards private search RPCs as described above. The public marketplace and local installed inventory are unchanged.
 - Select a card to open its native detail page and see the description and names of skills, apps and MCP servers. If a detail request fails, the catalog summary remains available. Viewing a remote plugin leaves it uninstalled and its tools disconnected.
 
-The visible window refreshes about once a minute. If the connection drops, CCR removes its additions from the query cache and preserves the latest local results. Partial failures leave successful results visible. After changing the endpoint, credential path or switch, quit the instance and reopen it from CCR.
+The visible window refreshes about once a minute. If the connection drops, miwu removes its additions from the query cache and preserves the latest local results. Partial failures leave successful results visible. After changing the endpoint, credential path or switch, quit the instance and reopen it from miwu.
 
-CCR updates active native queries for the local host. Sign-in, workspace permissions, available tabs, hosted HTTP requests and usage history stay unchanged. Use the CCR profile card to preview listings if the app lacks a directory, the remote CLI omits a valid plugin service ID or an upgrade changes the query format. CCR does not forward installation, activation, publishing, sharing changes, credit resets or tool calls.
+miwu updates active native queries for the local host. Sign-in, workspace permissions, available tabs, hosted HTTP requests and usage history stay unchanged. Use the miwu profile card to preview listings if the app lacks a directory, the remote CLI omits a valid plugin service ID or an upgrade changes the query format. miwu does not forward installation, activation, publishing, sharing changes, credit resets or tool calls.
 
 ## Native image generation and editing
 
 1. Add a provider that supports the Images API and returns base64 images. [Add a provider](/en/guides/provider/)
-2. In **Agent Config**, edit the Codex profile and turn on **Native image generation** under advanced settings.
+2. In **Workspace → Configuration**, click the Codex profile to open **Agent Inspector** and turn on **Native image generation**.
 3. Select the provider and model under **Image generation model**. Choose **Codex default (gpt-image-2)** to use the default model.
-4. Save the profile and reopen Codex from CCR. Request an image or attach an image and ask Codex to edit it.
+4. Save the profile and reopen Codex from miwu. Request an image or attach an image and ask Codex to edit it.
 
 The Grok Imagine integration rejects requests for transparent backgrounds and GIF output. Choose a different image model for those requests.
 
@@ -143,26 +141,26 @@ Create separate Codex profiles when you want different models or providers.
 
 ## AgentClaw (Bot)
 
-With a Bot bound and ChatGPT opened from CCR, ChatGPT can relay conversations through the selected IM channel. See [AgentClaw](/en/agentclaw/).
+With a Bot bound and ChatGPT opened from miwu, ChatGPT can relay conversations through the selected IM channel. See [AgentClaw](/en/agentclaw/).
 
 ## Verify
 
-1. Open Codex from CCR.
+1. Open Codex from miwu.
 2. Send one message and confirm it replies.
-3. Open **Request logs** in CCR and confirm the request passed through the gateway.
+3. Open **Workspace → Diagnostics → Requests** in miwu and confirm the request passed through the gateway.
 4. In the CLI, confirm the configured model is the one in use.
 
 ## Common issues
 
-- **Requests bypass CCR:** confirm the profile is **Enabled** and you opened Codex from CCR; a directly-opened Codex is unaffected unless the scope is **System default**.
-- **ChatGPT keeps asking to sign in:** sign in to ChatGPT normally, then reopen it from CCR.
+- **Requests bypass miwu:** confirm the profile is **Enabled** and you opened Codex from miwu; a directly-opened Codex is unaffected unless the scope is **System default**.
+- **ChatGPT keeps asking to sign in:** sign in to ChatGPT normally, then reopen it from miwu.
 - **Provider ID rejected:** use only letters, numbers, dots, underscores, or hyphens, and keep it stable across saves.
-- **Wrong model in the app:** confirm the **Codex model** field; if left empty, CCR falls back to the first available default model.
-- **The app says application network requirements are missing:** update CCR and reopen the app. CCR explicitly declares that this entry point needs no additional application network domains.
-- **A task stays read-only after you allow a write:** sandbox mode and approval routing are separate settings; typing “allow writing” in chat does not change the sandbox. Select **Workspace write** in the task permissions. CCR preserves the approval reviewer selected in the Codex app; **Approve for me** changes who reviews eligible approval requests but does not widen the sandbox.
+- **Wrong model in the app:** confirm the **Codex model** field; if left empty, miwu falls back to the first available default model.
+- **The app says application network requirements are missing:** update miwu and reopen the app. miwu explicitly declares that this entry point needs no additional application network domains.
+- **A task stays read-only after you allow a write:** sandbox mode and approval routing are separate settings; typing “allow writing” in chat does not change the sandbox. Select **Workspace write** in the task permissions. miwu preserves the approval reviewer selected in the Codex app; **Approve for me** changes who reviews eligible approval requests but does not widen the sandbox.
 
 ## Account ownership and older profiles
 
-Profiles limited to CCR launches use an isolated identity and a local file credential store. A ChatGPT login copied into an older CCR-managed home is retired as `auth.json.ccr-legacy-<id>` beside that profile's `auth.json`; CCR does not reuse its refresh token. A custom home outside CCR's configuration directory is left for its owner to manage: use a separate managed home for isolation or choose the system-default scope to share an account.
+Profiles limited to miwu launches use an isolated identity and a local file credential store. A ChatGPT login copied into an older miwu-managed home is retired as `auth.json.ccr-legacy-<id>` beside that profile's `auth.json`; miwu does not reuse its refresh token. A custom home outside miwu's configuration directory is left for its owner to manage: use a separate managed home for isolation or choose the system-default scope to share an account.
 
-System-default profiles share the native account owner. CCR reads the file-store owner's latest credentials for account RPCs, preserves an account switch already in flight, and includes account routing metadata. Desktop account requests use the native backend rather than CCR's isolated loopback responder. Authentication and refresh remain owned by Codex. If a legacy refresh token has already been invalidated, sign in once through the official client; moving an old file cannot restore an invalid token.
+System-default profiles share the native account owner. miwu reads the file-store owner's latest credentials for account RPCs, preserves an account switch already in flight, and includes account routing metadata. Desktop account requests use the native backend rather than miwu's isolated loopback responder. Authentication and refresh remain owned by Codex. If a legacy refresh token has already been invalidated, sign in once through the official client; moving an old file cannot restore an invalid token.

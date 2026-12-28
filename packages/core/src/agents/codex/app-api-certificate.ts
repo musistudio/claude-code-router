@@ -1,9 +1,8 @@
 import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import forge from "node-forge";
 
-/** A private loopback certificate, trusted only by the CCR-launched desktop. */
+/** A private loopback certificate, trusted only by the miwu-launched desktop. */
 export function codexAppApiCertificate(configDir: string): { cert: string; key: string; spki: string } {
   const dir = path.join(configDir, "codex-desktop-api");
   const certFile = path.join(dir, "localhost.pem");
@@ -16,6 +15,8 @@ export function codexAppApiCertificate(configDir: string): { cert: string; key: 
     const parsed = new X509Certificate(cert);
     if (Date.parse(parsed.validTo) < Date.now() + 86400_000) throw new Error("expired");
   } catch {
+    // The normal path only reads an existing certificate.
+    const forge: typeof import("node-forge") = require("node-forge");
     const keys = forge.pki.rsa.generateKeyPair(2048);
     const certificate = forge.pki.createCertificate();
     certificate.publicKey = keys.publicKey;

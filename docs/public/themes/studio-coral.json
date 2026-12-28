@@ -1,0 +1,17 @@
+{
+  "$schema": "../schemas/miwu-theme.schema.json",
+  "name": "Studio Coral",
+  "version": "1.0.0",
+  "base": "studio.light",
+  "colors": {
+    "ring": "#D83753",
+    "chart-violet": "#EC4E67"
+  },
+  "styles": {
+    "button.primary.hover": { "background": "#34343C" },
+    "sidebar.item.selected": { "radius": 18 },
+    "tray.window": { "radius": 24, "material": "solid" },
+    "tray.account.meter": { "fill": "#EC4E67", "height": 8 },
+    "tray.live-rate.chart": { "series": "#D83753", "strokeWidth": 2 }
+  }
+}

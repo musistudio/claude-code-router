@@ -1,3 +1,5 @@
+import { profileApiKeyId } from "../contracts/profile-key";
+export { profileApiKeyId, profileIdFromApiKeyId, sanitizeProfileKeySegment } from "../contracts/profile-key";
 import { randomBytes } from "node:crypto";
 import type { ApiKeyConfig, ProfileConfig } from "@ccr/core/contracts/app";
 
@@ -13,23 +15,6 @@ export type ProfileApiKeySyncResult = {
   changed: boolean;
   tokens: Map<string, string>;
 };
-
-export function profileApiKeyId(profile: ProfileApiKeySource | string): string {
-  const value = typeof profile === "string" ? profile : profile.id || profile.name || profile.agent;
-  return `profile:${sanitizeProfileKeySegment(value) || "profile"}`;
-}
-
-export function profileIdFromApiKeyId(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed?.startsWith("profile:")) {
-    return undefined;
-  }
-  return trimmed.slice("profile:".length) || undefined;
-}
-
-export function sanitizeProfileKeySegment(value: string): string {
-  return value.trim().replace(/[^a-zA-Z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "");
-}
 
 export function syncProfileApiKeys(
   apiKeys: ApiKeyConfig[],

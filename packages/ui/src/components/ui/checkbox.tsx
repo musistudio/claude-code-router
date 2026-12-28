@@ -12,7 +12,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
       <input
         aria-checked={checked}
         checked={checked}
-        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none rounded-[4px] border border-input bg-background shadow-[inset_0_1px_1px_rgba(15,23,42,0.04)] outline-none transition-[border-color,background-color,box-shadow] duration-(--ui-duration-feedback) checked:border-primary checked:bg-primary hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none rounded border border-input bg-background shadow-recessed outline-none transition-[border-color,background-color,box-shadow] duration-(--ui-duration-feedback) checked:border-primary checked:bg-primary hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
         disabled={disabled}
         onChange={(event) => {
           onChange?.(event);

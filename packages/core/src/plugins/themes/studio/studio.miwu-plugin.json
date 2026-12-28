@@ -1,0 +1,112 @@
+{
+  "kind": "miwu.theme.v1",
+  "id": "studio",
+  "name": "Studio",
+  "version": "1.0.0",
+  "themes": {
+    "light": {
+      "name": "Studio",
+      "base": "miwu.light",
+      "colors": {
+        "background": "#EBEBF0",
+        "card": "#E5E5EB",
+        "foreground": "#131317",
+        "muted-foreground": "#60616D",
+        "chart-danger": "#DA394E",
+        "tray-track": "#D3D3DC",
+        "tray-hairline": "#2222361B",
+        "tray-text-secondary": "#44444E",
+        "tray-amber": "#A75B36",
+        "chart-warning": "#AB5B3E",
+        "chart-cache": "#7B7685",
+        "sidebar-hover": "#13131709",
+        "border-strong": "#18182629",
+        "subtle-foreground": "#676773",
+        "border": "#20203212",
+        "input": "#18182625"
+      },
+      "typography": {
+        "fontFamily": "Inter, \"SF Pro Display\", \"PingFang SC\", system-ui, sans-serif"
+      },
+      "styles": {
+        "sidebar": {
+          "radius": 24,
+          "width": 76
+        },
+        "sidebar.item": {
+          "radius": 16
+        },
+        "sidebar.item.selected": {
+          "radius": 16
+        },
+        "card.header": {
+          "borderWidth": 0
+        },
+        "tray.window": {
+          "material": "solid",
+          "radius": 22
+        },
+        "tray.card": {
+          "radius": 19
+        },
+        "button.destructive": {
+          "radius": 24,
+          "shadow": "dark",
+          "foreground": "#FFFFFF"
+        }
+      }
+    },
+    "dark": {
+      "name": "Studio Night",
+      "base": "miwu.dark",
+      "colors": {
+        "background": "#292A31",
+        "card": "#303139",
+        "foreground": "#F6F6F9",
+        "muted-foreground": "#BEBEC9",
+        "chart-danger": "#FF7A85",
+        "tray-track": "#191A22",
+        "tray-hairline": "#FFFFFF1B",
+        "tray-text-secondary": "#DCDCE3",
+        "tray-amber": "#F7B779",
+        "chart-warning": "#FFBDAB",
+        "chart-cache": "#ABA7BB",
+        "sidebar-hover": "#FFFFFF0E",
+        "border-strong": "#FFFFFF2E",
+        "subtle-foreground": "#AAAAB7",
+        "border": "#FFFFFF16",
+        "input": "#FFFFFF26"
+      },
+      "typography": {
+        "fontFamily": "Inter, \"SF Pro Display\", \"PingFang SC\", system-ui, sans-serif"
+      },
+      "styles": {
+        "sidebar": {
+          "radius": 24,
+          "width": 76
+        },
+        "sidebar.item": {
+          "radius": 16
+        },
+        "sidebar.item.selected": {
+          "radius": 16
+        },
+        "card.header": {
+          "borderWidth": 0
+        },
+        "tray.window": {
+          "material": "solid",
+          "radius": 22
+        },
+        "tray.card": {
+          "radius": 19
+        },
+        "button.destructive": {
+          "radius": 24,
+          "shadow": "dark",
+          "foreground": "#17171D"
+        }
+      }
+    }
+  }
+}

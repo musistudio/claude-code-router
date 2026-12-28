@@ -1,3 +1,4 @@
+import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
 import { attachObservation } from "./restai-observation";
 import { hookContext } from "./restai-lifecycle";
 import { isRecord } from "@ccr/core/gateway/internal/value";
@@ -53,10 +54,23 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
   const model = resolved?.model ?? selector;
   const saved = plugins.resources.get(path.replace(/(?:\/|:)cancel$|\/(?:content|input_items)$/, ""));
   if (saved && saved.owner !== (headers["x-auth-api-key-id"] ?? "")) return failure("Resource not found", 404);
-  const candidates = providers.filter(p => resourceProtocol(p, path) && (!names || names.includes(p.name)) &&
+  const candidates = providers.filter(p => resourceProtocol(p, path) && (!input.lease || p.name === input.lease.name) &&
+    (!names || names.includes(p.name)) &&
     (!saved || saved.name === p.name) && (!model || p.models.includes(model)));
   if (codex && (!resolved || !candidates.length)) return failure(`Codex image model "${codex}" is unavailable. Choose a model from an enabled Images API provider.`);
   if (!candidates.length || (!names && !saved && candidates.length > 1)) return failure("Unknown or ambiguous resource provider");
+  const scheduler = plugins.scheduler;
+  if (scheduler?.enforce && !input.lease) {
+    const provider = resolved?.provider ?? config.Providers.find(p => toCoreGatewayProviders(p).some(c => c.name === candidates[0].name));
+    if (!provider) return failure("Unknown resource provider", 404);
+    const budget = input.budget ?? scheduler.begin(input.signal, Number(config.API_TIMEOUT_MS));
+    budget.oneShot = true;
+    budget.pinned = saved?.name ?? budget.pinned;
+    const usage = estimateLimitUsage(method, attempt.body ?? Buffer.alloc(0));
+    usage.imageCount = Math.max(usage.imageCount, input.upload?.imageCount ?? 0);
+    return scheduler.dispatch({ budget, provider, model, protocol: candidates[0].type, name: candidates[0].name, headers, body, usage },
+      lease => fetchResource({ ...input, lease, signal: budget.signal }));
+  }
   if (model) body.model = model;
   const grok = codex && model.split("/").at(-1)?.toLowerCase().startsWith("grok-imagine-image");
   if (grok) {
@@ -71,6 +85,7 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
     const context = { request: { body: prepared, headers: requestHeaders }, path: input.path, model, targetProviderConfig: core,
       upstreamRequest: { body: prepared, method, url: core.baseurl + "/" + path } };
     const result = await plugins.prepare(context);
+    await input.lease?.authorize?.(result.url, result.headers ??= {}, result.body);
     const fields = new Headers({ authorization: "Bearer " + input.token, "x-ccr-field-content-type": "application/json" });
     for (const [key, value] of Object.entries(result.headers ?? {})) fields.set("x-ccr-field-" + key, value);
     if (input.observation) attachObservation(fields, input.observation, core.publicName ?? core.name, model, "openai");
@@ -80,11 +95,12 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
       if (["alt", "stream", "include", "include_input", "starting_after", "page_token", "page_size", "limit", "after", "before", "order"].includes(name)) url.searchParams.append(name, value);
     }
     for (const [name, value] of plugins.query(core, model, method, input.path)) url.searchParams.set(name, value);
+    input.lease?.markSent();
     const raw = await fetch(url, {
       method, signal: input.signal, headers: fields, redirect: "error",
       body: input.upload ? input.upload.encode(result.body) : method === "POST" && attempt.body?.length ? JSON.stringify(result.body) : undefined
     });
-    const response = await plugins.response(raw, { ...context, upstreamRequest: result });
+    const response = await plugins.response(raw, { ...context, upstreamRequest: input.lease?.authorize ? { ...result, headers: {} } : result });
     if (i + 1 < candidates.length && ([401, 403, 429].includes(response.status) || response.status >= 500)) {
       await response.body?.cancel();
       continue;

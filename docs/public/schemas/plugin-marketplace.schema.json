@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CCR plugin marketplace canonical manifest",
-  "description": "Authoring schema for the canonical fields accepted by CCR 3.1.x. Runtime aliases are intentionally omitted.",
+  "title": "miwu plugin marketplace canonical manifest",
+  "description": "Authoring schema for the canonical fields accepted by miwu 3.1.x. Runtime aliases are intentionally omitted.",
   "type": "object",
   "required": [
     "plugins"
@@ -9,6 +9,11 @@
   "properties": {
     "$schema": {
       "type": "string"
+    },
+    "themes": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]{1,55}$" },
+      "additionalProperties": { "$ref": "./miwu-theme.schema.json" }
     },
     "plugins": {
       "type": "array",

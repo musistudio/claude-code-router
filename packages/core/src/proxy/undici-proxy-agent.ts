@@ -1,1 +1,1 @@
-export { Agent, ProxyAgent, fetch } from "undici";
+export { Agent, ProxyAgent, WebSocket, fetch } from "undici";

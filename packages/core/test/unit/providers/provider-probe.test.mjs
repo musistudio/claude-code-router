@@ -1015,3 +1015,61 @@ test("#1941 a model-only Codex token passes inference probing without connector 
   assert.equal(report.passed.length, 1);
   assert.equal(urls.length, 1);
 });
+
+test("Codex WS and HTTP Responses are verified independently per model", async t => {
+  const { createServer } = await import("node:http");
+  const { WebSocketServer } = await import("ws");
+  const server = createServer((req, res) => {
+    res.writeHead(403).end();
+  });
+  const sockets = new WebSocketServer({ noServer: true });
+  let upgrades = 0;
+  server.on("upgrade", (req, socket, head) => {
+    upgrades++;
+    if (req.headers["x-test"] === "reject") {
+      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    assert.equal(req.url, "/v1/responses");
+    assert.equal(req.headers.authorization, "Bearer test-key");
+    assert.equal(req.headers["x-test"], "custom");
+    assert.match(req.headers["openai-beta"], /responses_websockets/);
+    sockets.handleUpgrade(req, socket, head, ws => {
+      ws.once("message", data => {
+        const frame = JSON.parse(data.toString());
+        assert.equal(frame.type, "response.create");
+        assert.equal(frame.stream, true);
+        assert.equal(frame.input, "ping");
+        ws.send(JSON.stringify({ type: "response.created" }));
+        if (frame.model === "closed") return ws.close();
+        ws.send(JSON.stringify(frame.model === "ws-only"
+          ? { type: "response.completed", response: { id: "resp", output: [] } }
+          : { type: "error", error: { message: "WS rejected" } }));
+      });
+    });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { sockets.close(); server.close(); });
+  mockProbeFetch(t, async (_, init) => JSON.parse(init.body).model === "http-only"
+    ? Response.json({ object: "response", output: [] }) : new Response("", { status: 403 }));
+  const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
+  const request = {
+    candidates: [{ baseUrl, protocols: [responses], source: "custom" }],
+    apiKey: "test-key", extraHeaders: { "X-Test": "custom" }, models: ["http-only", "ws-only", "closed"]
+  };
+  await checkGatewayProviderConnectivity(request);
+  assert.equal(upgrades, 0);
+  const { probe } = await checkGatewayProviderConnectivity({ ...request, checkCodexWs: true });
+  assert.equal(upgrades, 3);
+  assert.deepEqual(probe.protocols.map(row => [row.model, row.supported, row.codexWs.supported]), [
+    ["http-only", true, false], ["ws-only", false, true], ["closed", false, false]
+  ]);
+  assert.equal(probe.protocols[0].codexWs.message, "WS rejected");
+  assert.deepEqual(probe.protocolModels, { [responses]: ["http-only"] });
+  const rejected = await checkGatewayProviderConnectivity({
+    ...request, checkCodexWs: true, models: ["http-only"], extraHeaders: { "X-Test": "reject" }
+  });
+  assert.equal(rejected.probe.protocols[0].supported, true);
+  assert.equal(rejected.probe.protocols[0].codexWs.status, 403);
+  assert.equal(rejected.probe.protocols[0].codexWs.supported, false);
+});

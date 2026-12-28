@@ -119,6 +119,10 @@ module.exports = {
     await pluginService.start(config);
 
     assert.match(warnings.join("\n"), /plugin:broken.*Disabled after startup failure.*broken plugin setup failed/);
+    const [failed, loaded] = pluginService.getStatus();
+    assert.deepEqual(failed, { id: "broken", state: "failed", apps: [], routes: [], transforms: [] });
+    assert.equal(loaded.state, "loaded");
+    assert.equal(loaded.routes[0].id, "good-route");
     assert.deepEqual(pluginService.getApps().map((app) => app.id), ["good-app"]);
     assert.equal(pluginService.matchGatewayRoute("GET", "/broken-context"), undefined);
     assert.equal(pluginService.matchGatewayRoute("GET", "/good")?.id, "good-route");

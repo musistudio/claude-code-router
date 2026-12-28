@@ -5,6 +5,7 @@ import type {
   ProviderModelMetadata
 } from "@ccr/core/contracts/app";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import { resolveProviderEndpoints } from "./endpoints";
 import { primaryProviderPresetEndpoint } from "@ccr/core/providers/presets/utils";
 import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
 
@@ -72,23 +73,9 @@ function matchPresetByApiKey(apiKey: string, presets: ProviderPreset[]): Provide
   return undefined;
 }
 
-function matchPresetByUrl(baseUrl: string, presets: ProviderPreset[]): ProviderPreset | undefined {
-  const normalized = normalizeProviderBaseUrl(baseUrl);
-  if (!normalized) return undefined;
-  try {
-    const targetHost = new URL(providerUrlWithDefaultScheme(normalized)).hostname.toLowerCase();
-    return presets.find((preset) =>
-      preset.endpoints.some((endpoint) => {
-        try {
-          return new URL(endpoint.baseUrl).hostname.toLowerCase() === targetHost;
-        } catch {
-          return false;
-        }
-      })
-    );
-  } catch {
-    return undefined;
-  }
+function resolveImportTarget(presets: ProviderPreset[], baseUrl?: string, apiKey?: string) {
+  if (baseUrl) return resolveProviderEndpoints(presets, { baseUrl });
+  return { preset: apiKey ? matchPresetByApiKey(apiKey, presets) : undefined, inputProtocol: undefined };
 }
 
 function inferProtocolAndBaseUrl(rawUrl: string, envKeys: string[] = []): {
@@ -127,6 +114,8 @@ function inferProtocolAndBaseUrl(rawUrl: string, envKeys: string[] = []): {
     const lower = cleanUrl.toLowerCase();
     if (joinedKeys.includes("ANTHROPIC") || lower.includes("/anthropic")) {
       protocol = "anthropic_messages";
+    } else if (/\/v1beta\/openai\/?$/.test(lower)) {
+      protocol = "openai_chat_completions";
     } else if (joinedKeys.includes("GEMINI") || joinedKeys.includes("GOOGLE") || lower.includes("generativelanguage.googleapis.com") || lower.includes("/v1beta")) {
       protocol = "gemini_generate_content";
     }
@@ -311,8 +300,8 @@ export function parseCurlProviderCommand(
     }
   }
 
-  const matchedPreset = matchPresetByUrl(baseUrl, presets) ?? (apiKey ? matchPresetByApiKey(apiKey, presets) : undefined);
-  const resolvedProtocol = protocol ?? (matchedPreset ? primaryProviderPresetEndpoint(matchedPreset)?.protocols[0] : "openai_chat_completions");
+  const { preset: matchedPreset, inputProtocol } = resolveProviderEndpoints(presets, { baseUrl });
+  const resolvedProtocol = protocol ?? inputProtocol ?? (matchedPreset ? primaryProviderPresetEndpoint(matchedPreset)?.protocols[0] : "openai_chat_completions");
 
   return {
     apiKey,
@@ -492,7 +481,7 @@ export function parseUniversalProviderInput(
   // 1. Shareable CCR recipe link
   const recipe = decodeProviderRecipeLink(text);
   if (recipe) {
-    const matchedPreset = matchPresetByUrl(recipe.baseUrl, presets);
+    const { preset: matchedPreset } = resolveProviderEndpoints(presets, recipe);
     return {
       baseUrl: recipe.baseUrl,
       capabilities: recipe.capabilities,
@@ -533,15 +522,14 @@ export function parseUniversalProviderInput(
         if (rawUrl || apiKey) {
           const urlInfo = rawUrl ? inferProtocolAndBaseUrl(rawUrl) : undefined;
           const baseUrl = urlInfo?.baseUrl;
-          const matchedPreset = (baseUrl ? matchPresetByUrl(baseUrl, presets) : undefined) ??
-            (apiKey ? matchPresetByApiKey(apiKey, presets) : undefined);
+          const { preset: matchedPreset, inputProtocol } = resolveImportTarget(presets, baseUrl, apiKey);
           return {
             apiKey,
             baseUrl: baseUrl ?? (matchedPreset ? primaryProviderPresetEndpoint(matchedPreset)?.baseUrl : undefined),
             matchedPreset,
             models,
             name: name || matchedPreset?.name || (baseUrl ? inferNameFromUrl(baseUrl) : undefined),
-            protocol: urlInfo?.protocol,
+            protocol: urlInfo?.protocol ?? inputProtocol,
             source: "json"
           };
         }
@@ -576,24 +564,23 @@ export function parseUniversalProviderInput(
     if (rawUrl || apiKey) {
       const urlInfo = rawUrl ? inferProtocolAndBaseUrl(rawUrl, keys) : undefined;
       const baseUrl = urlInfo?.baseUrl;
-      const matchedPreset = (baseUrl ? matchPresetByUrl(baseUrl, presets) : undefined) ??
-        (apiKey ? matchPresetByApiKey(apiKey, presets) : undefined);
+      const { preset: matchedPreset, inputProtocol } = resolveImportTarget(presets, baseUrl, apiKey);
       const envBrandHint = keys.find((k) => k.startsWith("DEEPSEEK")) ? presets.find((p) => p.id === "deepseek")
         : keys.find((k) => k.startsWith("OPENROUTER")) ? presets.find((p) => p.id === "openrouter")
         : keys.find((k) => k.startsWith("SILICONFLOW")) ? presets.find((p) => p.id === "siliconflow")
-        : keys.find((k) => k.startsWith("MOONSHOT")) ? presets.find((p) => p.id === "moonshot-cn")
+        : keys.find((k) => k.startsWith("MOONSHOT")) ? presets.find((p) => p.id === "moonshot")
         : keys.find((k) => k.startsWith("ANTHROPIC")) && !baseUrl ? presets.find((p) => p.id === "anthropic")
         : keys.find((k) => k.startsWith("OPENAI")) && !baseUrl ? presets.find((p) => p.id === "openai")
         : keys.find((k) => k.startsWith("GEMINI")) && !baseUrl ? presets.find((p) => p.id === "gemini")
         : undefined;
-      const preset = matchedPreset ?? envBrandHint;
+      const preset = matchedPreset ?? (baseUrl ? undefined : envBrandHint);
       return {
         apiKey,
         baseUrl: baseUrl ?? (preset ? primaryProviderPresetEndpoint(preset)?.baseUrl : undefined),
         matchedPreset: preset,
         ...(model ? { models: [model] } : {}),
         name: preset?.name || (baseUrl ? inferNameFromUrl(baseUrl) : undefined),
-        protocol: urlInfo?.protocol ?? inferProtocolAndBaseUrl("", keys).protocol,
+        protocol: urlInfo?.protocol ?? inputProtocol ?? inferProtocolAndBaseUrl("", keys).protocol,
         source: "env"
       };
     }
@@ -621,15 +608,14 @@ export function parseUniversalProviderInput(
     const urlInfo = urlMatch ? inferProtocolAndBaseUrl(urlMatch[0]) : undefined;
     const baseUrl = urlInfo?.baseUrl;
     const apiKey = keyMatch?.[0];
-    const matchedPreset = (baseUrl ? matchPresetByUrl(baseUrl, presets) : undefined) ??
-      (apiKey ? matchPresetByApiKey(apiKey, presets) : undefined);
+    const { preset: matchedPreset, inputProtocol } = resolveImportTarget(presets, baseUrl, apiKey);
     return {
       apiKey,
       baseUrl: baseUrl ?? (matchedPreset ? primaryProviderPresetEndpoint(matchedPreset)?.baseUrl : undefined),
       matchedPreset,
       ...(urlInfo?.geminiModel ? { models: [urlInfo.geminiModel] } : {}),
       name: matchedPreset?.name || (baseUrl ? inferNameFromUrl(baseUrl) : undefined),
-      protocol: urlInfo?.protocol,
+      protocol: urlInfo?.protocol ?? inputProtocol,
       source: baseUrl && !apiKey ? "url" : "text"
     };
   }

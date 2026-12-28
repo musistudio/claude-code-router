@@ -70,7 +70,7 @@ try {
   const page = await fetch(`${baseUrl}${redirectLocation}`, { redirect: "manual" });
   assert.equal(page.status, 200);
   const pageHtml = await page.text();
-  assert.match(pageHtml, /Claude Code Router/);
+  assert.match(pageHtml, /miwu/);
   assert.match(pageHtml, /web-client-bridge\.js/);
 
   const suppliedToken = `/pages/home/index.html?ccr_web_token=${encodeURIComponent(token)}`;
@@ -183,7 +183,7 @@ try {
   const invalid = await fetch(baseUrl + "/v1/images/edits", {
     method: "POST", headers: { authorization: "Bearer " + gatewayKey }, body: upload
   });
-  assert.equal(invalid.status, 400, "Nginx should relay a large upload to the CCR model check");
+  assert.equal(invalid.status, 400, "Nginx should relay a large upload to the miwu model check");
   assert.match(await invalid.text(), /Missing multipart model/);
 
   const restartedGateway = await rpc(baseUrl, "startGateway", token);

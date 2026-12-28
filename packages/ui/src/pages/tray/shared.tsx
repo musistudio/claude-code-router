@@ -5,19 +5,16 @@ import { createRoot } from "react-dom/client";
 import { LoaderCircle, Power, RefreshCw } from "lucide-react";
 import appLogoUrl from "@/assets/logo.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.svg";
-import trayCyanIconUrl from "@/assets/tray-cyan.png";
-import trayOrangeIconUrl from "@/assets/tray-orange.png";
-import trayVioletIconUrl from "@/assets/tray-violet.png";
 import { DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS } from "@ccr/core/contracts/app";
 import { formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
 import { findProviderPreset, findProviderPresetByBaseUrl, providerPresets } from "@ccr/core/providers/presets";
 import { providerPresetIconUrls } from "../home/shared/options";
+import { formatCompactNumber as formatCompact } from "../home/shared/number-format";
 import type {
   AppConfig,
   GatewayProviderConfig,
   ProviderAccountMeter,
   ProviderAccountSnapshot,
-  TrayBalanceProgressConfig,
   TrayComponentVariants,
   TrayWidgetConfig,
   TrayWidgetType,
@@ -31,13 +28,14 @@ import type {
 } from "@ccr/core/contracts/app";
 
 export { defaultTrayWidgetVariant, trayWidgetsFromModules, trayWidgetVariantOptions };
+export { formatUsdCost } from "../home/shared/number-format";
 
 export  {
   createContext, useCallback, useContext, useEffect, useMemo, useState, createRoot,
-  LoaderCircle, Power, RefreshCw, appLogoUrl, trayCyanIconUrl, trayOrangeIconUrl, trayVioletIconUrl, DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS
+  LoaderCircle, Power, RefreshCw, appLogoUrl, DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS
 };
 export type {
-  ReactNode, AppConfig, ProviderAccountMeter, ProviderAccountSnapshot, TrayBalanceProgressConfig, TrayComponentVariants, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant, TrayWindowModuleId, UsageComparisonRow,
+  ReactNode, AppConfig, ProviderAccountMeter, ProviderAccountSnapshot, TrayComponentVariants, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant, TrayWindowModuleId, UsageComparisonRow,
   UsageStatsFilter, UsageStatsRange, UsageStatsSnapshot, UsageTotals
 };
 
@@ -82,6 +80,9 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "Circular metrics": "环形指标",
     "Client": "客户端",
     "Cost": "成本",
+    "Known cost": "已知费用",
+    "Unknown": "未知",
+    "Attempts": "尝试次数",
     "Cost / 1K": "每千次成本",
     "Credit balance": "信用余额",
     "Current balance": "当前余额",
@@ -118,7 +119,7 @@ export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
     "Other": "其他",
     "Output": "输出",
     "Overview": "概览",
-    "Open CCR": "打开 CCR",
+    "Open miwu": "打开 miwu",
     "Peak": "峰值",
     "Peak daily tokens": "日峰值 Token",
     "Plenty": "节奏充裕",
@@ -191,7 +192,7 @@ export function applyTrayThemePreference(theme: AppConfig["theme"] | undefined):
 }
 
 export function useTrayThemePreference(): void {
-  useEffect(() => window.ccr?.onThemePreferenceChanged?.(applyTrayThemePreference), []);
+  useEffect(() => window.ccr?.getAppearance ? undefined : window.ccr?.onThemePreferenceChanged?.(applyTrayThemePreference), []);
 }
 
 export function useTrayErrorText() {
@@ -200,12 +201,6 @@ export function useTrayErrorText() {
 }
 
 export const ranges: UsageStatsRange[] = ["today", "24h", "7d", "30d"];
-
-export const trayMascotIconUrls: Record<"cyan" | "orange" | "violet", string> = {
-  cyan: trayCyanIconUrl,
-  orange: trayOrangeIconUrl,
-  violet: trayVioletIconUrl
-};
 
 export const emptyTotals: UsageTotals = {
   avgDurationMs: 0,
@@ -260,17 +255,13 @@ export function useResolvedTrayLanguage(): ResolvedLanguage {
 }
 
 export function createSourceTabs(rows: UsageComparisonRow[], configuredProviders: GatewayProviderConfig[]): SourceTab[] {
-  const providers = new Map<string, { iconUrl?: string; index: number; score: number }>();
+  const providers = new Map<string, { config: GatewayProviderConfig; index: number; score: number }>();
   configuredProviders.forEach((provider, index) => {
     const name = provider.name.trim();
     if (!name) {
       return;
     }
-    providers.set(name, {
-      iconUrl: resolveTrayProviderIcon(provider),
-      index,
-      score: 0
-    });
+    providers.set(name, { config: provider, index, score: 0 });
   });
 
   for (const row of rows) {
@@ -278,16 +269,12 @@ export function createSourceTabs(rows: UsageComparisonRow[], configuredProviders
     if (!provider) {
       continue;
     }
-    const current = providers.get(provider) ?? {
-      iconUrl: resolveTrayProviderIcon({ models: [], name: provider }),
-      index: providers.size,
-      score: 0
-    };
-    providers.set(provider, {
-      iconUrl: current.iconUrl,
-      index: current.index,
-      score: current.score + row.totalTokens + row.requestCount
-    });
+    let current = providers.get(provider);
+    if (!current) {
+      current = { config: { models: [], name: provider }, index: providers.size, score: 0 };
+      providers.set(provider, current);
+    }
+    current.score = current.score + row.totalTokens + row.requestCount;
   }
 
   const providerTabs = Array.from(providers.entries())
@@ -295,7 +282,7 @@ export function createSourceTabs(rows: UsageComparisonRow[], configuredProviders
     .slice(0, 7)
     .map(([provider, metadata]) => ({
       id: `provider:${provider}`,
-      iconUrl: metadata.iconUrl,
+      iconUrl: resolveTrayProviderIcon(metadata.config),
       label: formatProviderName(provider),
       provider
     }));
@@ -526,15 +513,6 @@ function uniqueTrayStrings(values: string[]): string[] {
   return result;
 }
 
-export function normalizeTrayIconPreference(value: AppConfig["trayIcon"] | undefined): AppConfig["trayIcon"] {
-  return value === "violet" || value === "orange" || value === "cyan" || value === "progress" || value === "random"
-    ? value
-    : "random";
-}
-
-export function isTrayMascotIconPreference(value: AppConfig["trayIcon"]): value is "cyan" | "orange" | "violet" {
-  return value === "cyan" || value === "orange" || value === "violet";
-}
 
 export function createEmptySnapshot(range: UsageStatsRange): UsageStatsSnapshot {
   return {
@@ -728,26 +706,7 @@ export function rangeLabel(range: UsageStatsRange, translate: (value: string) =>
 }
 
 export function formatCompactNumber(value: number): string {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: value >= 1000 ? 1 : 0,
-    notation: value >= 10000 ? "compact" : "standard"
-  }).format(value);
-}
-
-export function formatUsdCost(value: number | undefined): string {
-  const normalized = Number.isFinite(value) && value && value > 0 ? value : 0;
-  if (normalized === 0) {
-    return "$0.00";
-  }
-  if (normalized < 0.01) {
-    return `$${normalized.toFixed(6)}`;
-  }
-  return new Intl.NumberFormat(undefined, {
-    currency: "USD",
-    maximumFractionDigits: normalized >= 100 ? 0 : 2,
-    minimumFractionDigits: normalized >= 100 ? 0 : 2,
-    style: "currency"
-  }).format(normalized);
+  return formatCompact(value);
 }
 
 export function formatPercent(value: number): string {
@@ -919,8 +878,11 @@ export function formatAccountMeterValue(meter: ProviderAccountMeter, translate: 
   return `${formatCompactNumber(value)} ${translate(unit)}`;
 }
 
+let meterFormatter: Intl.NumberFormat | undefined;
+
 export function formatMeterNumber(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value);
+  meterFormatter ??= new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
+  return meterFormatter.format(value);
 }
 
 export function formatAccountReset(value: string, translate: (value: string) => string = (item) => item): string {
@@ -1062,7 +1024,7 @@ export function accountStatusClass(status: ProviderAccountSnapshot["status"]): s
   if (status === "ok") {
     return "bg-[color-mix(in_srgb,var(--tray-teal)_15%,transparent)] text-[var(--tray-status-ok)]";
   }
-  return "bg-[var(--tray-inset-bg)] text-[var(--tray-text-secondary)]";
+  return "bg-[var(--tray-card-subtle-bg)] text-[var(--tray-text-secondary)]";
 }
 
 export function readLanguagePreference(): AppLanguagePreference {

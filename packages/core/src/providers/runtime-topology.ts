@@ -1,10 +1,12 @@
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
+import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { AppConfig, GatewayProviderCapability, GatewayProviderCapabilityProtocol, GatewayProviderConfig, GatewayProviderProtocol, ProviderCredentialConfig } from "@ccr/core/contracts/app";
 import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue } from "@ccr/core/providers/presets/index";
 import { normalizeProviderBaseUrl as normalizeProviderBaseUrlInput } from "@ccr/core/providers/url";
+import { providerCapabilityPriority } from "./endpoints";
 import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
 import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
 
@@ -13,8 +15,17 @@ export function providerCapabilityForClientProtocol(
   clientProtocol: GatewayProviderProtocol,
   model?: string
 ): (GatewayProviderCapability & { type: GatewayProviderProtocol }) | undefined {
-  const capabilities = normalizedProviderCapabilities(provider, model);
-  if (clientProtocol === "anthropic_messages") {
+  return selectProviderCapability(provider, clientProtocol, normalizedProviderCapabilities(provider, model));
+}
+
+function selectProviderCapability(
+  provider: GatewayProviderConfig,
+  clientProtocol: GatewayProviderProtocol,
+  capabilities: GatewayProviderCapability[]
+): (GatewayProviderCapability & { type: GatewayProviderProtocol }) | undefined {
+  // Keep the legacy OpenRouter Chat preference unless this model actually passed Messages.
+  if (clientProtocol === "anthropic_messages" &&
+      !capabilities.some(item => item.type === clientProtocol && item.source === "detected")) {
     const openRouterChat = capabilities.find((item) => item.type === "openai_chat_completions" &&
       /^https:\/\/openrouter\.ai\/api\/v1(?:\/|$)/i.test(item.baseUrl || readBaseUrl(provider) || ""));
     if (openRouterChat) {
@@ -25,9 +36,7 @@ export function providerCapabilityForClientProtocol(
     const capability = capabilities.find(
       (item): item is GatewayProviderCapability & { type: GatewayProviderProtocol } => item.type === protocol
     );
-    if (capability) {
-      return capability;
-    }
+    if (capability) return capability;
   }
   return undefined;
 }
@@ -38,9 +47,14 @@ export function providerProtocolForClientProtocol(
   model?: string
 ): GatewayProviderProtocol | undefined {
   const capability = providerCapabilityForClientProtocol(provider, clientProtocol, model);
-  if (capability) {
-    return capability.type;
-  }
+  return capability?.type ?? fallbackProviderProtocol(provider, clientProtocol, model);
+}
+
+function fallbackProviderProtocol(
+  provider: GatewayProviderConfig,
+  clientProtocol: GatewayProviderProtocol,
+  model?: string
+): GatewayProviderProtocol | undefined {
   // A failed protocol for this model must not be restored by the provider default.
   if (model && hasModelScopedProtocols(provider)) return undefined;
   const directProtocol =
@@ -52,33 +66,42 @@ export function providerProtocolForClientProtocol(
     : undefined;
 }
 
-function providerProtocolPreferenceForClient(clientProtocol: GatewayProviderProtocol): GatewayProviderProtocol[] {
-  if (clientProtocol === "openai_responses") {
-    return ["openai_responses", "openai_chat_completions", "anthropic_messages", "gemini_interactions", "gemini_generate_content"];
-  }
-  if (clientProtocol === "openai_chat_completions") {
-    return ["openai_chat_completions", "openai_responses", "anthropic_messages", "gemini_generate_content"];
-  }
-  if (clientProtocol === "gemini_generate_content") {
-    return ["gemini_generate_content", "openai_chat_completions", "anthropic_messages", "openai_responses"];
-  }
-  if (clientProtocol === "anthropic_messages") {
-    return uniqueProviderProtocols([clientProtocol, ...gatewayProviderProtocolFallbackOrder]);
-  }
-  return [clientProtocol];
+/** Resolve all protocol and credential combinations for a single synchronous configuration build. */
+export function createProviderProtocolResolver(provider: GatewayProviderConfig) {
+  const byModel = new Map<string, GatewayProviderCapability[]>();
+  const modelSpecific = provider.capabilities?.some(item => item.models);
+  return (client: GatewayProviderProtocol, model: string) => {
+    const key = modelSpecific ? model : "";
+    let capabilities = byModel.get(key);
+    if (!capabilities) {
+      capabilities = normalizedProviderCapabilities(provider, model);
+      byModel.set(key, capabilities);
+    }
+    const capability = selectProviderCapability(provider, client, capabilities);
+    return { capability, target: capability?.type ?? fallbackProviderProtocol(provider, client, model) };
+  };
 }
 
-function uniqueProviderProtocols(protocols: GatewayProviderProtocol[]): GatewayProviderProtocol[] {
-  const seen = new Set<GatewayProviderProtocol>();
-  const output: GatewayProviderProtocol[] = [];
-  for (const protocol of protocols) {
-    if (seen.has(protocol)) {
-      continue;
-    }
-    seen.add(protocol);
-    output.push(protocol);
+const responseProtocols: GatewayProviderProtocol[] = [
+  "openai_responses", "openai_chat_completions", "anthropic_messages", "gemini_interactions", "gemini_generate_content"
+];
+const chatProtocols: GatewayProviderProtocol[] = [
+  "openai_chat_completions", "openai_responses", "anthropic_messages", "gemini_generate_content"
+];
+const geminiProtocols: GatewayProviderProtocol[] = [
+  "gemini_generate_content", "openai_chat_completions", "anthropic_messages", "openai_responses"
+];
+const interactionProtocols: GatewayProviderProtocol[] = ["gemini_interactions"];
+
+function providerProtocolPreferenceForClient(clientProtocol: GatewayProviderProtocol): readonly GatewayProviderProtocol[] {
+  switch (clientProtocol) {
+    case "openai_responses": return responseProtocols;
+    case "openai_chat_completions": return chatProtocols;
+    case "gemini_generate_content": return geminiProtocols;
+    case "anthropic_messages": return gatewayProviderProtocolFallbackOrder;
+    case "gemini_interactions": return interactionProtocols;
+    default: return [clientProtocol];
   }
-  return output;
 }
 
 export function findProviderByPublicOrInternalName(config: AppConfig, name: string): GatewayProviderConfig | undefined {
@@ -119,80 +142,62 @@ export function toCoreGatewayProviders(provider: GatewayProviderConfig): CoreGat
     return [];
   }
   const capabilities = normalizedProviderCapabilities(provider);
-  if (capabilities.length === 0) {
-    return toCoreGatewayProvidersForCapability(provider);
-  }
+  const credentials = activeProviderCredentials(provider).sort(compareProviderCredentials);
+  const providers: CoreGatewayProvider[] = [];
+  for (const capability of capabilities.length ? capabilities : [undefined]) {
+    const type =
+      capability?.type ??
+      normalizeProviderProtocol(provider.type) ??
+      normalizeProviderProtocol(provider.provider) ??
+      inferProtocol(provider);
+    const baseurl = normalizeProviderRuntimeBaseUrl(capability?.baseUrl ?? readBaseUrl(provider), type);
+    // Filter models once per protocol. Scoped lists remain independently mutable per credential.
+    const models = capability?.models ? modelsForProtocol(provider, type) : provider.models;
+    if (!provider.name || !models.length) continue;
 
-  return capabilities
-    .flatMap((capability) => toCoreGatewayProvidersForCapability(provider, capability))
-    .filter((item): item is CoreGatewayProvider => Boolean(item));
+    for (let i = 0; i < Math.max(1, credentials.length); i++) {
+      const credential = credentials[i];
+      const apikey = credential ? providerCredentialApiKey(credential) : provider.apikey || provider.apiKey || provider.api_key;
+      const safetyIssue = providerApiKeySafetyIssue({ apiKey: apikey, baseUrl: baseurl ?? "", name: provider.name });
+      if (safetyIssue) throw new Error(safetyIssue.message);
+
+      providers.push({
+        apikey,
+        baseurl,
+        billing: provider.billing,
+        extraBody: provider.extraBody,
+        extraHeaders: provider.extraHeaders,
+        models: i > 0 && capability?.models ? models.slice() : models,
+        name: credential
+          ? providerCredentialInternalName(provider, type, credential)
+          : capability
+            ? providerCapabilityInternalName(provider, type)
+            : providerRuntimeId(provider),
+        type
+      });
+    }
+  }
+  return providers;
 }
 
-function toCoreGatewayProvidersForCapability(
-  provider: GatewayProviderConfig,
-  capability?: GatewayProviderCapability
-): CoreGatewayProvider[] {
-  const credentials = activeProviderCredentials(provider);
-  if (credentials.length === 0) {
-    const coreProvider = toCoreGatewayProvider(provider, capability);
-    return coreProvider ? [coreProvider] : [];
+function modelsForProtocol(provider: GatewayProviderConfig, type: GatewayProviderCapabilityProtocol): string[] {
+  const supported = new Set<string>();
+  for (const item of provider.capabilities ?? []) {
+    if (item.type !== type) continue;
+    if (!item.models) return provider.models.slice();
+    for (const model of item.models) supported.add(model);
   }
-
-  return sortProviderCredentialsForConfig(credentials)
-    .map((credential) => toCoreGatewayProvider(provider, capability, credential))
-    .filter((item): item is CoreGatewayProvider => Boolean(item));
+  // Multiple endpoints may cover different models. Preserve configured order and duplicates.
+  return provider.models.filter(model => supported.has(model));
 }
 
-function toCoreGatewayProvider(
-  provider: GatewayProviderConfig,
-  capability?: GatewayProviderCapability,
-  credential?: ProviderCredentialConfig
-): CoreGatewayProvider | undefined {
-  const type =
-    capability?.type ??
-    normalizeProviderProtocol(provider.type) ??
-    normalizeProviderProtocol(provider.provider) ??
-    inferProtocol(provider);
-  const baseurl = normalizeProviderRuntimeBaseUrl(capability?.baseUrl ?? readBaseUrl(provider), type);
-  const apikey = credential ? providerCredentialApiKey(credential) : provider.apikey || provider.apiKey || provider.api_key;
-
-  const models = capability?.models
-    ? provider.models.filter(model => provider.capabilities?.some(item =>
-        item.type === type && (!item.models || item.models.includes(model))))
-    : provider.models;
-  if (!provider.name || models.length === 0) {
-    return undefined;
-  }
-  const safetyIssue = providerApiKeySafetyIssue({
-    apiKey: apikey,
-    baseUrl: baseurl ?? "",
-    name: provider.name
-  });
-  if (safetyIssue) {
-    throw new Error(safetyIssue.message);
-  }
-
-  return {
-    apikey,
-    baseurl,
-    billing: provider.billing,
-    extraBody: provider.extraBody,
-    extraHeaders: provider.extraHeaders,
-    models,
-    name: credential
-      ? providerCredentialInternalName(provider, type, credential)
-      : capability
-        ? providerCapabilityInternalName(provider, type)
-        : providerRuntimeId(provider),
-    type
-  };
+function compareProviderCredentials(left: ProviderCredentialConfig, right: ProviderCredentialConfig): number {
+  return providerCredentialPriority(left, 0) - providerCredentialPriority(right, 0) ||
+    providerCredentialSortKey(left).localeCompare(providerCredentialSortKey(right));
 }
 
 export function sortProviderCredentialsForConfig(credentials: ProviderCredentialConfig[]): ProviderCredentialConfig[] {
-  return [...credentials].sort((left, right) =>
-    providerCredentialPriority(left, 0) - providerCredentialPriority(right, 0) ||
-    providerCredentialSortKey(left).localeCompare(providerCredentialSortKey(right))
-  );
+  return [...credentials].sort(compareProviderCredentials);
 }
 
 export function hasModelScopedProtocols(provider: GatewayProviderConfig): boolean {
@@ -201,100 +206,66 @@ export function hasModelScopedProtocols(provider: GatewayProviderConfig): boolea
 
 export function normalizedProviderCapabilities(provider: GatewayProviderConfig, model?: string): GatewayProviderCapability[] {
   const capabilities = Array.isArray(provider.capabilities) ? provider.capabilities : [];
-  const normalized: GatewayProviderCapability[] = [];
-  const byProtocol = new Map<GatewayProviderCapabilityProtocol, GatewayProviderCapability>();
+  const byProtocol = new Map<GatewayProviderCapabilityProtocol, GatewayProviderCapability | undefined>();
   for (const capability of capabilities) {
+    const type = normalizeProviderCapabilityProtocol(capability.type);
+    if (!type) continue;
+    // The first declaration sets protocol order even when it doesn't cover this model.
+    if (!byProtocol.has(type)) byProtocol.set(type, undefined);
     if (model && capability.models && !capability.models.includes(model)) continue;
-    const type = normalizeProviderCapabilityProtocol(capability.type);
-    const baseUrl = capability.baseUrl?.trim();
-    if (!type || !baseUrl) {
-      continue;
-    }
-    const item = {
-      ...capability,
-      baseUrl,
-      type
-    };
+    if (!capability.baseUrl?.trim()) continue;
     const existing = byProtocol.get(type);
-    if (!existing || providerCapabilityPriority(item) < providerCapabilityPriority(existing)) {
-      byProtocol.set(type, item);
+    if (!existing || providerCapabilityPriority(capability, model) < providerCapabilityPriority(existing, model)) {
+      byProtocol.set(type, capability);
     }
   }
-  for (const capability of capabilities) {
-    const type = normalizeProviderCapabilityProtocol(capability.type);
-    const selected = type ? byProtocol.get(type) : undefined;
-    if (selected && !normalized.includes(selected)) {
-      normalized.push(selected);
-    }
+
+  const normalized: GatewayProviderCapability[] = [];
+  for (const [type, capability] of byProtocol) {
+    if (capability) normalized.push({ ...capability, baseUrl: capability.baseUrl.trim(), type });
   }
-  const locked = applyPresetProtocolLock(provider, normalized);
-  return model && hasModelScopedProtocols(provider)
-    ? locked.filter(item => normalized.includes(item))
-    : locked;
+  const locked = lockedProviderPresetProtocols(provider, normalized);
+  if (!locked) return normalized;
+
+  const matches = normalized.filter(item => locked.includes(item.type));
+  // A provider-wide preset cannot restore a protocol that failed for this model.
+  if (matches.length || (model && hasModelScopedProtocols(provider))) return matches;
+
+  const baseUrl = normalizeProviderRuntimeBaseUrl(readBaseUrl(provider), locked[0]);
+  return baseUrl ? [{ baseUrl, source: "preset", type: locked[0] }] : [];
 }
 
-function applyPresetProtocolLock(
-  provider: GatewayProviderConfig,
-  capabilities: GatewayProviderCapability[]
-): GatewayProviderCapability[] {
-  const lockedProtocols = lockedProviderPresetProtocols(provider, capabilities);
-  if (lockedProtocols.length === 0) {
-    return capabilities;
-  }
-
-  const lockedProtocolSet = new Set(lockedProtocols);
-  const lockedCapabilities = capabilities.filter((capability) => {
-    const protocol = normalizeProviderProtocol(capability.type);
-    return Boolean(protocol && lockedProtocolSet.has(protocol));
-  });
-  if (lockedCapabilities.length > 0) {
-    return lockedCapabilities;
-  }
-
-  const lockedProtocol = lockedProtocols[0];
-  const baseUrl = readBaseUrl(provider);
-  const normalizedBaseUrl = normalizeProviderRuntimeBaseUrl(baseUrl, lockedProtocol);
-  return normalizedBaseUrl
-    ? [{ baseUrl: normalizedBaseUrl, source: "preset", type: lockedProtocol }]
-    : [];
-}
+const geminiPresetProtocols: GatewayProviderProtocol[] = ["gemini_generate_content", "gemini_interactions"];
+const nvidiaPresetProtocols: GatewayProviderProtocol[] = ["openai_chat_completions"];
 
 function lockedProviderPresetProtocols(
   provider: GatewayProviderConfig,
   capabilities: GatewayProviderCapability[]
-): GatewayProviderProtocol[] {
-  const baseUrls = [
-    readBaseUrl(provider),
-    ...capabilities.map((capability) => capability.baseUrl)
-  ].filter((value): value is string => Boolean(value?.trim()));
+): readonly GatewayProviderCapabilityProtocol[] | undefined {
+  const baseUrls: string[] = [];
+  const providerUrl = readBaseUrl(provider)?.trim();
+  if (providerUrl) baseUrls.push(providerUrl);
+  for (const { baseUrl } of capabilities) {
+    if (!baseUrls.includes(baseUrl)) baseUrls.push(baseUrl);
+  }
 
   const hasGeminiOpenAiEndpoint = baseUrls.some((url) =>
-    /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/openai(?:\/|$)/i.test(url.trim())
+    /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/openai(?:\/|$)/i.test(url)
   );
   for (const baseUrl of baseUrls) {
     const presetId = findProviderPresetByBaseUrl(baseUrl)?.id;
     if (presetId === "gemini" && !hasGeminiOpenAiEndpoint) {
-      return ["gemini_generate_content", "gemini_interactions"];
+      return geminiPresetProtocols;
     }
     if (presetId === "nvidia") {
       // NVIDIA NIM exposes OpenAI Chat Completions at this official endpoint,
       // but not the Responses API. Ignore stale or auth-only probe results that
       // would otherwise route Codex directly to a non-existent /responses path.
-      return ["openai_chat_completions"];
+      return nvidiaPresetProtocols;
     }
   }
 
-  return [];
-}
-
-function providerCapabilityPriority(capability: GatewayProviderCapability): number {
-  if (capability.source === "preset") {
-    return 2;
-  }
-  if (capability.source === "detected") {
-    return 1;
-  }
-  return 0;
+  return undefined;
 }
 
 export function providerCapabilityInternalName(provider: GatewayProviderConfig, protocol: GatewayProviderCapabilityProtocol): string {
@@ -381,6 +352,7 @@ function providerCredentialSortKey(credential: ProviderCredentialConfig): string
 }
 
 export function providerCredentialApiKey(credential: ProviderCredentialConfig): string {
+  if (credential.authRef) return localAgentProviderApiKey;
   return credential.api_key || credential.apiKey || credential.apikey || "";
 }
 
@@ -457,7 +429,7 @@ export function normalizeProviderCapabilityProtocol(value: unknown): GatewayProv
 
 export function inferProtocol(provider: GatewayProviderConfig): GatewayProviderProtocol {
   const url = readBaseUrl(provider)?.toLowerCase() ?? "";
-  const transformerNames = JSON.stringify(provider.transformer ?? "").toLowerCase();
+  const transformerNames = provider.transformer ? JSON.stringify(provider.transformer).toLowerCase() : "";
   if (/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/openai(?:\/|$)/.test(url)) {
     return "openai_chat_completions";
   }
@@ -523,9 +495,7 @@ function normalizeProviderRuntimeBaseUrl(value: string | undefined, type: Gatewa
   if (!value) {
     return undefined;
   }
-  return normalizeProviderProtocol(type)
-    ? normalizeProviderBaseUrlInput(value, normalizeProviderProtocol(type)) || undefined
-    : normalizeProviderBaseUrlInput(value) || undefined;
+  return normalizeProviderBaseUrlInput(value, normalizeProviderProtocol(type)) || undefined;
 }
 
 function readBaseUrl(provider: GatewayProviderConfig): string | undefined {

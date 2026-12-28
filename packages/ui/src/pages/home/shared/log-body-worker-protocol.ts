@@ -32,6 +32,8 @@ export type LogBodyFilterRequest = {
   kind: "filter";
   mode: LogBodyFormatMode;
   query: string;
+  // Only needed for the first search after retiring an idle worker.
+  text?: string;
 };
 
 export type LogBodyWorkerRequest = LogBodyFilterRequest | LogBodyFormatRequest;
@@ -47,7 +49,8 @@ export type LogBodyFormatResult = FormattedLogBody & {
   preview: boolean;
   query: string;
   sourceSizeBytes: number;
-  visible: string;
+  // An unfiltered view reuses text in the renderer to avoid cloning it twice.
+  visible?: string;
 };
 
 export type LogBodyFilterResult = {
@@ -57,7 +60,8 @@ export type LogBodyFilterResult = {
   mode: LogBodyFormatMode;
   ok: true;
   query: string;
-  visible: string;
+  // Clearing the query restores the previously formatted text.
+  visible?: string;
 };
 
 export type LogBodyWorkerError = {
@@ -129,11 +133,10 @@ export function formatLogBodyForWorker(
   // "Body formatter worker failed." (issue #1694).
   // The judge is the real body.text length, not sizeBytes (sizeBytes may be inflated
   // storage metadata; a preview:true lightweight JSON should still show its JSON tree).
-  const previewText: FormattedLogBody | undefined = preview && (body?.text?.length ?? 0) > previewTextLimit
-    ? { text: createLogBodyPreviewText(body, previewTextLimit) }
-    : undefined;
-  const formattedBodyView = previewText ?? formatLogBodyView(body);
-  const bodyView = preview && formattedBodyView.json === undefined
+  const formattedBodyView = preview && (body?.text?.length ?? 0) > previewTextLimit
+    ? undefined
+    : formatLogBodyView(body);
+  const bodyView = !formattedBodyView || (preview && formattedBodyView.json === undefined)
     ? { text: createLogBodyPreviewText(body, previewTextLimit) }
     : formattedBodyView;
   return {

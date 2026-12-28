@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { autoUpdater, type ProgressInfo, type UpdateDownloadedEvent, type UpdateInfo } from "electron-updater";
+import type { AppUpdater, ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from "electron-updater";
 import { IPC_CHANNELS } from "@ccr/core/config/constants";
 import windowsManager from "./windows";
 import type { AppUpdateStatus } from "@ccr/core/contracts/app";
@@ -16,6 +16,7 @@ class AppUpdateService {
   private activeSilentCheckFailureRestoreStatus?: AppUpdateStatus;
   private configuredUpdateSource = defaultUpdateSource;
   private initialized = false;
+  private updater?: AppUpdater;
   private installingUpdate = false;
   private prepareInstall?: InstallPreparation;
   private startupCheckTimer?: NodeJS.Timeout;
@@ -34,8 +35,7 @@ class AppUpdateService {
     }
 
     this.initialized = true;
-    this.configureUpdater();
-    this.registerUpdaterEvents();
+    this.configuredUpdateSource = readEnvString("CCR_UPDATE_FEED_URL") || defaultUpdateSource;
     this.publishStatus({ feedUrl: this.configuredUpdateSource });
 
     if (this.isUpdaterSupported()) {
@@ -73,7 +73,7 @@ class AppUpdateService {
     });
 
     try {
-      const result = await autoUpdater.checkForUpdates();
+      const result = await this.getUpdater().checkForUpdates();
       const checkedAt = new Date().toISOString();
 
       if (!result) {
@@ -136,7 +136,7 @@ class AppUpdateService {
     });
 
     try {
-      await autoUpdater.downloadUpdate();
+      await this.getUpdater().downloadUpdate();
       return this.status;
     } catch (error) {
       const status = this.publishStatus({
@@ -165,7 +165,7 @@ class AppUpdateService {
 
     try {
       await this.prepareInstall?.();
-      autoUpdater.quitAndInstall(false, true);
+      this.getUpdater().quitAndInstall(false, true);
     } catch (error) {
       this.installingUpdate = false;
       const status = this.publishStatus({
@@ -176,7 +176,18 @@ class AppUpdateService {
     }
   }
 
-  private configureUpdater(): void {
+  // Publishing the initial status needs no updater. Load it once, immediately
+  // before the first scheduled or user-initiated check.
+  private getUpdater(): AppUpdater {
+    if (this.updater) return this.updater;
+    const { autoUpdater }: typeof import("electron-updater") = require("electron-updater");
+    this.configureUpdater(autoUpdater);
+    this.registerUpdaterEvents(autoUpdater);
+    this.updater = autoUpdater;
+    return autoUpdater;
+  }
+
+  private configureUpdater(autoUpdater: AppUpdater): void {
     const feedUrl = readEnvString("CCR_UPDATE_FEED_URL");
     if (feedUrl) {
       this.configuredUpdateSource = feedUrl;
@@ -199,7 +210,7 @@ class AppUpdateService {
     };
   }
 
-  private registerUpdaterEvents(): void {
+  private registerUpdaterEvents(autoUpdater: AppUpdater): void {
     autoUpdater.on("checking-for-update", () => {
       this.publishStatus({
         lastError: undefined,

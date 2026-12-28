@@ -12,10 +12,6 @@ import {
 const config = {
   Providers: [],
   Router: {
-    builtInRules: {
-      "claude-code": { enabled: true },
-      codex: { enabled: true }
-    },
     fallback: { mode: "off", models: [], retryCount: 1 },
     rules: []
   }
@@ -172,33 +168,6 @@ test("Codex compact compat rewrites compaction trigger without context archive",
   assert.match(transformed, /"type":"compaction"/);
   assert.match(transformed, /Trigger summary/);
   assert.doesNotMatch(transformed, /CCR ARCHIVED HISTORY ACCESS/);
-});
-
-test("Codex patch bridge rewrites non-GPT models with legacy global Codex route disabled", () => {
-  const result = prepareCodexApplyPatchBridgeRequest({
-    body: Buffer.from(JSON.stringify({
-      model: "openrouter/google/gemini-2.5-pro",
-      tools: [{ type: "custom", name: "apply_patch" }]
-    })),
-    config: {
-      ...config,
-      Router: {
-        ...config.Router,
-        builtInRules: {
-          ...config.Router.builtInRules,
-          codex: { enabled: false }
-        }
-      }
-    },
-    headers: { "user-agent": "codex-test" },
-    method: "POST",
-    path: "/v1/responses"
-  });
-
-  assert.ok(result);
-  const body = JSON.parse(result.body.toString("utf8"));
-  assert.equal(body.tools[0].type, "function");
-  assert.equal(body.tools[0].name, "virtual_apply_patch");
 });
 
 test("Codex patch bridge leaves GPT-backed Fusion models untouched", () => {

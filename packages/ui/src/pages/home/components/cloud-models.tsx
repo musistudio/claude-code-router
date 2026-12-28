@@ -27,7 +27,7 @@ export function CloudModels({ state, uid, run, config, dirty, busy }: CloudPanel
     : choices && !selected.size ? l("请至少选择一个模型", "Select at least one model") : null;
   const priceUnit = (state.account?.currency ?? models[0]?.currency) + " / 1M tokens";
   return (
-    <section aria-labelledby={prefix} className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section aria-labelledby={prefix} className="overflow-hidden rounded-2xl border bg-card">
       <header className="flex flex-wrap items-center gap-3 px-5 py-4">
         <h2 className="mr-auto flex items-center gap-2 text-[15px] font-semibold" id={prefix}>
           {l("云端模型", "Cloud models")}
@@ -40,11 +40,11 @@ export function CloudModels({ state, uid, run, config, dirty, busy }: CloudPanel
               value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setSearch(""); }} />
             {search && <Button size="iconSm" variant="ghost" className="absolute right-0.5 top-0.5" aria-label={l("清空搜索", "Clear search")} onClick={() => setSearch("")}><X size={13} /></Button>}
           </div>
-          <Button className={cn("rounded-lg", unchanged && "border-emerald-600/15 bg-emerald-500/10 text-emerald-700 shadow-none disabled:opacity-100 dark:text-emerald-400")}
+          <Button className={cn("rounded-lg", unchanged && "border-success/25 bg-success/10 text-success shadow-none disabled:opacity-100")}
             disabled={dirty || busy || !selected.size || unchanged || !config.configRevision || selected.size > selectionLimit}
             onClick={() => void run({ action: "connect", uid, configRevision: config.configRevision!, models: [...selected] })}>
             {unchanged && <Check size={15} />}
-            {unchanged ? l("已接入", "Connected") : provider ? l("更新模型", "Update models") : l("接入 CCR", "Add to CCR")}
+            {unchanged ? l("已接入", "Connected") : provider ? l("更新模型", "Update models") : l("接入 miwu", "Add to miwu")}
             {selected.size > 0 && " · " + selected.size}
           </Button>
         </>}
@@ -90,7 +90,7 @@ export function CloudModels({ state, uid, run, config, dirty, busy }: CloudPanel
             })}
           </tbody>
         </table>
-      </div> : <div className="flex flex-col items-center gap-3 border-t border-border py-10 text-[13px] text-muted-foreground">
+      </div> : <div className="flex flex-col items-center gap-3 border-t py-10 text-[13px] text-muted-foreground">
         {query ? <SearchX size={23} /> : <Layers3 size={23} />}
         {!state.offers ? l("模型目录暂不可用", "Model catalog unavailable") : models.length
           ? l("没有匹配的模型", "No matching models") : l("暂无上架模型", "No models available yet")}

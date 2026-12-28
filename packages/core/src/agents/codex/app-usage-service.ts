@@ -13,7 +13,7 @@ export async function readCodexAppProfileUsage(profile: ProfileConfig, model?: s
   return usage;
 }
 
-/** Serve the official usage endpoint, scoped to the virtual identity's CCR profile. */
+/** Serve the official usage endpoint, scoped to the virtual identity's miwu profile. */
 export async function codexAppAccountUsage(context: { accountId: string; authorization?: string }) {
   const token = context.authorization?.replace(/^Bearer\s+/i, "") || "";
   const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};

@@ -11,10 +11,6 @@ export function appConfigFixture(): AppConfig {
   return {
     Providers: [],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: true },
-        codex: { enabled: true }
-      },
       fallback: {
         mode: "off",
         models: [],

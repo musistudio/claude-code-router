@@ -1,6 +1,7 @@
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
+import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
 import type { IncomingHttpHeaders } from "node:http";
 import { BUILTIN_FUSION_VISION_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { ApiKeyConfig, AppConfig, ProfileConfig, ProviderModelMetadata, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
@@ -134,13 +135,12 @@ function createClaudeCliBootstrapPayload(config: AppConfig, profile?: ProfileCon
 
 export function claudeClientDiscoveryPayloads(
   config: AppConfig,
-  options: { contextArchiveCompact?: boolean; profile?: ProfileConfig } = {}
+  profile: ProfileConfig
 ): Record<string, unknown> {
-  const { contextArchiveCompact, profile } = options;
   return {
     bootstrap: createClaudeCliBootstrapPayload(config, profile),
-    claudeApp: createClaudeAppGatewayModelsResponse(config, { contextArchiveCompact, profile }),
-    claudeCode: createClaudeAppGatewayModelsResponse(config, { claudeCode: true, contextArchiveCompact, profile })
+    claudeApp: createClaudeAppGatewayModelsResponse(config, { profile }),
+    claudeCode: createClaudeAppGatewayModelsResponse(config, { claudeCode: true, profile })
   };
 }
 
@@ -208,7 +208,7 @@ function createClaudeCliAdditionalModelOptions(config: AppConfig, profile?: Prof
 function formatClaudeCliAdditionalModelDescription(maxInputTokens: number): string {
   const tokens = positiveInteger(maxInputTokens);
   if (!tokens) {
-    return "CCR gateway model";
+    return "miwu gateway model";
   }
   return `${formatCompactTokenCount(tokens)} context window`;
 }
@@ -530,6 +530,12 @@ function buildGatewayDiscoverableModelIds(config: AppConfig, profile?: ProfileCo
   }
 
   const ids = baseEntries.map((entry) => `${entry.providerName}/${entry.modelName}`);
+  const scheduler = configuredScheduler(config);
+  if (scheduler?.mode === "enforce") {
+    for (const group of scheduler.groups) {
+      if (group.members.some(m => isModelAllowedForProfile(config, profile, m.model))) ids.push("group/" + group.id);
+    }
+  }
   for (const virtualProfile of config.virtualModelProfiles ?? []) {
     if (!isVisibleVirtualModelProfile(virtualProfile)) {
       continue;

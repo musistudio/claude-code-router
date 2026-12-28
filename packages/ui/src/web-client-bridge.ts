@@ -29,8 +29,8 @@ async function rpc(method: string, args: unknown[] = []): Promise<unknown> {
     const message = payload && !payload.ok
       ? payload.error.message
       : response.status === 404
-        ? "CCR management service is unavailable. Make sure the CCR app or ccr ui command is running, then retry."
-        : `CCR web API failed with HTTP ${response.status}`;
+        ? "miwu management service is unavailable. Make sure the miwu app or miwu ui command is running, then retry."
+        : `miwu web API failed with HTTP ${response.status}`;
     throw new Error(message);
   }
   return payload.value;
@@ -106,7 +106,7 @@ function normalizeExternalHttpUrl(value: string): string {
 
 const webClientBridge: CcrApi = {
   applyClaudeAppGateway: (config) => rpc("applyClaudeAppGateway", [config]) as ReturnType<CcrApi["applyClaudeAppGateway"]>,
-  applyProfile: () => rpc("applyProfile") as ReturnType<CcrApi["applyProfile"]>,
+  applyProfile: (id) => rpc("applyProfile", id ? [id] : []) as ReturnType<CcrApi["applyProfile"]>,
   recoverGlobalProfile: (profileId) => rpc("recoverGlobalProfile", [profileId]) as ReturnType<CcrApi["recoverGlobalProfile"]>,
   cancelBotGatewayQrLogin: (request) => rpc("cancelBotGatewayQrLogin", [request]) as ReturnType<CcrApi["cancelBotGatewayQrLogin"]>,
   checkProviderConnectivity: (request) => rpc("checkProviderConnectivity", [request]) as ReturnType<CcrApi["checkProviderConnectivity"]>,
@@ -139,6 +139,7 @@ const webClientBridge: CcrApi = {
   getRequestLogs: (filter) => rpc("getRequestLogs", [filter]) as ReturnType<CcrApi["getRequestLogs"]>,
   getUpdateStatus: () => rpc("getUpdateStatus") as ReturnType<CcrApi["getUpdateStatus"]>,
   getUsageStats: (range, filter) => rpc("getUsageStats", [range, filter]) as ReturnType<CcrApi["getUsageStats"]>,
+  manageSchedulerAccounts: request => rpc("manageSchedulerAccounts", [request]) as ReturnType<CcrApi["manageSchedulerAccounts"]>,
   importLocalAgentProvider: (request) => rpc("importLocalAgentProvider", [request]) as ReturnType<CcrApi["importLocalAgentProvider"]>,
   listMcpServerTools: (server) => rpc("listMcpServerTools", [server]) as ReturnType<CcrApi["listMcpServerTools"]>,
   onBeforeQuit: noopSubscription,
@@ -159,6 +160,10 @@ const webClientBridge: CcrApi = {
   restartGateway: () => rpc("restartGateway") as ReturnType<CcrApi["restartGateway"]>,
   resetCodexRateLimitCredit: (request) => rpc("resetCodexRateLimitCredit", [request]) as ReturnType<CcrApi["resetCodexRateLimitCredit"]>,
   resetOverviewStatistics: () => rpc("resetOverviewStatistics") as ReturnType<CcrApi["resetOverviewStatistics"]>,
+  getThemeMarketplace: () => rpc("getThemeMarketplace") as Promise<Record<string,import("@ccr/core/theme/contracts").Theme>>,
+  getAppearance: () => rpc("getAppearance") as Promise<import("@ccr/core/theme/contracts").Appearance>,
+  saveAppearance: (value, preference) => rpc("saveAppearance", [value, preference]) as Promise<import("@ccr/core/theme/contracts").Appearance>,
+  setThemePreference: value => rpc("setThemePreference", [value]) as Promise<typeof value>,
   saveApiKeys: (apiKeys) => rpc("saveApiKeys", [apiKeys]) as ReturnType<CcrApi["saveApiKeys"]>,
   saveConfig: (config, options) => rpc("saveConfig", [config, options]) as ReturnType<CcrApi["saveConfig"]>,
   scanBotHandoffBluetoothTargets: () => rpc("scanBotHandoffBluetoothTargets") as ReturnType<CcrApi["scanBotHandoffBluetoothTargets"]>,

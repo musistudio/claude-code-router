@@ -19,6 +19,39 @@ export const CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS = [
   CLAUDE_CODE_LEGACY_SMALL_FAST_MODEL_ENV
 ] as const;
 
+export const claudeCodeGatewayEnvKeys = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_API_BASE_URL",
+  "CLAUDE_AGENT_API_BASE_URL"
+] as const;
+export const claudeCodeGatewayCompatibilityEnvKeys = [
+  "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"
+] as const;
+const claudeCodeRemovedAuthEnvKeys = [
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_API_KEY"
+] as const;
+export const claudeCodeFirstPartyProviderEnvKeys = [
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_USE_GATEWAY",
+  "CLAUDE_CODE_USE_MANTLE",
+  "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+  "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+  ...claudeCodeRemovedAuthEnvKeys
+] as const;
+export const claudeCodeWifEnvKeys = [
+  "ANTHROPIC_FEDERATION_RULE_ID",
+  "ANTHROPIC_ORGANIZATION_ID",
+  "ANTHROPIC_IDENTITY_TOKEN",
+  "ANTHROPIC_IDENTITY_TOKEN_FILE",
+  "ANTHROPIC_SERVICE_ACCOUNT_ID",
+  "ANTHROPIC_WORKSPACE_ID",
+  "ANTHROPIC_SCOPE",
+  "ANTHROPIC_PROFILE"
+] as const;
+
 export type ClaudeCodeModelSelection = {
   fableModel?: string;
   haikuModel?: string;

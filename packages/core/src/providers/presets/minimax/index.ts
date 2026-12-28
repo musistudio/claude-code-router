@@ -66,6 +66,9 @@ export const minimaxGlobalProviderPreset: ProviderPreset = {
       websiteUrl: "https://platform.minimax.io/docs"
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.minimax.io/v1", protocols: ["openai_responses"] }
+  ],
   id: "minimax-global",
   name: "MiniMax (Global)",
   websiteUrl: "https://platform.minimax.io/docs"
@@ -86,6 +89,9 @@ export const minimaxChinaProviderPreset: ProviderPreset = {
       protocols: ["anthropic_messages"],
       websiteUrl: "https://platform.minimaxi.com/docs"
     }
+  ],
+  probeEndpoints: [
+    { baseUrl: "https://api.minimaxi.com/v1", protocols: ["openai_responses"] }
   ],
   id: "minimax-cn",
   name: "MiniMax (China)",

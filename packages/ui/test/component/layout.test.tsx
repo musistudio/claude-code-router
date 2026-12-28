@@ -14,7 +14,7 @@ import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } fr
 
 test("sidebar navigation groups pages", () => {
   const groups = groupSidebarNavigation(sidebarNavigation).map(group => group.items.map(item => item.id));
-  assert.deepEqual(groups, [["overview", "providers", "logs"], ["api-keys", "extensions"]]);
+  assert.deepEqual(groups, [["overview", "providers", "logs"], ["api-keys", "toolhub", "extensions"]]);
   assert.deepEqual(sidebarNavigation.map(item => item.id), groups.flat());
 });
 
@@ -52,17 +52,39 @@ test("sidebar scrolls independently with icon-only search and settings in the wi
   assert.match(controls, /aria-label="Settings"[^>]*><svg/);
   assert.doesNotMatch(controls, /<kbd|<\/svg>[^<]|<\/svg><span/);
   assert.doesNotMatch(html, /aria-controls="primary-sidebar"/);
-  assert.match(html, /id="primary-sidebar" style="width:160px/);
+  assert.match(html, /id="primary-sidebar" style="width:var\(--mw-sidebar-width, 160px\)/);
 });
 
-test("the service icon reflects runtime state and pending actions", () => {
-  const render = (state: "running" | "stopped" | "starting" | "error", busy = false) =>
-    renderToStaticMarkup(<ServiceControlButton busy={busy} state={state} onClick={() => {}} />);
-  assert.match(render("running"), /aria-label="Pause service".*motion-safe:animate-pulse/);
-  assert.match(render("stopped"), /aria-label="Start service".*data-state="stopped"/);
-  assert.match(render("starting"), /aria-busy="true".*motion-safe:animate-spin/);
-  assert.match(render("running", true), /data-state="pending".*disabled=""/);
-  assert.match(render("error"), /aria-label="Start service".*text-destructive/);
+test("the gateway control exposes its action and status without a visible label or looping animation", () => {
+  for (const [state, label, action] of [
+    ["running", "运行中", "暂停服务"],
+    ["stopped", "已停止", "启动服务"],
+    ["starting", "启动中", "暂停服务"],
+    ["error", "错误", "启动服务"]
+  ] as const) {
+    const html = renderToStaticMarkup(
+      <AppI18nContext.Provider value={appCopy.zh}>
+        <ServiceControlButton busy={false} state={state} onClick={() => {}} />
+      </AppI18nContext.Provider>
+    );
+    assert.ok(html.includes(`aria-label="${action}"`));
+    assert.ok(html.includes(`data-state="${state}"`));
+    assert.ok(html.includes(`aria-busy="${state === "starting"}"`));
+    assert.match(html, /<svg/);
+    assert.match(html, new RegExp(`class="sr-only"[^>]*>${label}</span>`));
+    assert.doesNotMatch(html, /animate-pulse|animate-spin/);
+  }
+});
+
+test("pending service actions follow the requested state even if polling updates the runtime", () => {
+  for (const targetActive of [true, false]) {
+    const html = renderToStaticMarkup(
+      <ServiceControlButton busy state="running" targetActive={targetActive} onClick={() => {}} />
+    );
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /disabled=""/);
+    assert.ok(html.includes(targetActive ? 'data-state="starting"' : 'data-state="pausing"'));
+  }
 });
 
 test("GatewayStartupErrorBanner renders startup failure details", () => {

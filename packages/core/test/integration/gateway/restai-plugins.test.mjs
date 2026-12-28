@@ -38,7 +38,7 @@ async function post(url, body, headers = {}) {
 }
 const input = { messages: [{ role: "user", content: "hello" }], max_tokens: 128 };
 
-for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "converted Responses payload runs CCR hooks after RestAI encoding and isolates credentials", async t => {
+for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "converted Responses payload runs miwu hooks after RestAI encoding and isolates credentials", async t => {
   const { calls, baseUrl } = await fixture(t, body => ({ id: "resp_test", object: "response", model: body.model, status: "completed",
     output: [{ id: "msg_test", type: "message", role: "assistant", content: [{ type: "output_text", text: "done" }] }],
     usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 } }));

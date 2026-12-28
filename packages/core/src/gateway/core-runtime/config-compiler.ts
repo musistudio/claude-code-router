@@ -9,8 +9,8 @@ import { grokAccessTokenExpired, grokClientVersion } from "@ccr/core/agents/loca
 import { pluginService } from "@ccr/core/plugins/service";
 import { normalizeRouteSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
 import { isRecord, stringListValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { fusionBuiltinToolArtifacts, fusionToolFallbackMcpServer, normalizeFusionWebSearchProfileToolName, toolHubMcpServer, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases, withFusionVisionToolInstructions, withFusionWebSearchToolInstructions } from "@ccr/core/mcp/fusion-config";
-import { dedupeMcpServers } from "@ccr/core/mcp/toolhub-config";
+import { fusionBuiltinToolArtifacts, fusionToolFallbackMcpServer, normalizeFusionWebSearchProfileToolName, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases, withFusionVisionToolInstructions, withFusionWebSearchToolInstructions } from "@ccr/core/mcp/fusion-config";
+import { dedupeMcpServers, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { mediaToolsMcpServer } from "@ccr/core/mcp/grok-media-config";
 import { resolveGatewayPublicModelId } from "@ccr/core/gateway/features/model-discovery";
 import { activeProviderCredentials, inferProtocol, normalizedProviderCapabilities, normalizeProviderProtocol, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerProtocolForClientProtocol, sortProviderCredentialsForConfig, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
@@ -111,21 +111,16 @@ export async function compileCoreGatewayConfig(
   const pluginMcpServers = Array.isArray(pluginAgentConfig.mcpServers) ? pluginAgentConfig.mcpServers : [];
   const externalMcpServers = dedupeMcpServers([
     ...pluginMcpServers,
-    ...(config.agent?.mcpServers ?? []),
-    ...(config.toolHub?.mcpServers ?? [])
+    ...mergeGlobalMcpServers(config)
   ]);
-  const toolHubServer = toolHubMcpServer(config, externalMcpServers);
+  // Fusion resolves explicit tool names against the actual backends, independently of Agent discovery.
   const mediaMcpServer = mediaToolsMcpServer(config);
   const mcpServers = [
     ...builtinToolArtifacts.mcpServers,
     ...(mediaMcpServer ? [mediaMcpServer] : []),
-    ...(toolHubServer ? [toolHubServer] : externalMcpServers)
-  ];
-  const fallbackMcpServer = fusionToolFallbackMcpServer(virtualModelProfiles, [
-    ...builtinToolArtifacts.mcpServers,
-    ...(mediaMcpServer ? [mediaMcpServer] : []),
     ...externalMcpServers
-  ]);
+  ];
+  const fallbackMcpServer = fusionToolFallbackMcpServer(virtualModelProfiles, mcpServers);
   if (fallbackMcpServer) {
     mcpServers.push(fallbackMcpServer);
   }

@@ -1,15 +1,22 @@
-import { BrowserWindow, Menu, Tray, app, nativeImage, nativeTheme, screen, type BrowserWindowConstructorOptions } from "electron";
+import { directAccountMenu } from "./direct-account-menu";
+import { accounts } from "@ccr/core/accounts/account-home";
+import { directSelection, saveSelection } from "@ccr/core/accounts/state";
+import { chooseDirect } from "@ccr/core/accounts/direct";
+import { BrowserWindow, dialog, Menu, Tray, app, nativeImage, nativeTheme, screen, type BrowserWindowConstructorOptions } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { deflateSync } from "node:zlib";
 import { loadAppConfig } from "@ccr/core/config/config";
 import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
-import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
-import { getTodayUsageTotals, onUsageRecorded } from "@ccr/core/usage/store";
+import { getTodayUsageTokenCount, onUsageRecorded } from "@ccr/core/usage/store";
 import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@ccr/core/observability/stream-experience";
 import { applyTrayLiquidGlass, isNativeLiquidGlassSupported, syncTrayLiquidGlassLayout } from "./tray-glass";
 import windowsManager, { trackWindowVisibility } from "./windows";
-import type { AppConfig, ProviderAccountMeter, TrayBalanceProgressConfig, TrayIconPreference } from "@ccr/core/contracts/app";
+import { formatTrayText, normalizeTrayText, trayBalanceMeter } from "@ccr/core/contracts/tray-text";
+import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
+import type { AppConfig, ProviderAccountMeter } from "@ccr/core/contracts/app";
+
+import { defaultAppearance, type Appearance, type Scheme } from "@ccr/core/theme/contracts";
+import { resolveTheme, themeId } from "@ccr/core/theme/resolver";
 
 const popoverMenuWidth = 368;
 const popoverInitialHeight = 440;
@@ -20,18 +27,6 @@ const trayActivationSuppressMs = 750;
 const trayMenuBarIconSize = 20;
 const trayWindowDarkBackgroundColor = "#161618";
 const trayWindowLightBackgroundColor = "#f5f5f7";
-const trayTokenFallbackTitle = "0 tokens";
-const trayTokenRateFallbackTitle = "0 tok/s";
-const trayIconFallbackPath = path.join(__dirname, "../assets/tray.png");
-const trayMascotIconIds = ["violet", "orange", "cyan"] as const;
-
-type TrayMascotIconId = (typeof trayMascotIconIds)[number];
-
-const trayMascotIconPaths: Record<TrayMascotIconId, string> = {
-  cyan: path.join(__dirname, "../assets/tray-cyan.png"),
-  orange: path.join(__dirname, "../assets/tray-orange.png"),
-  violet: path.join(__dirname, "../assets/tray-violet.png")
-};
 
 class TrayController {
   private ignorePopoverBlurUntil = 0;
@@ -39,8 +34,6 @@ class TrayController {
   private popoverPreferredHeight = popoverInitialHeight;
   private popoverReady = false;
   private pendingPopoverShow = false;
-  private randomTrayIconDateKey?: string;
-  private resolvedRandomTrayIcon?: TrayMascotIconId;
   private refreshTimer?: NodeJS.Timeout;
   private usageTimer?: NodeJS.Timeout;
   private titlePending = false;
@@ -49,21 +42,60 @@ class TrayController {
   private liveRateRefreshTimer?: NodeJS.Timeout;
   private suppressMainWindowActivationUntil = 0;
   private tray?: Tray;
-  private trayBalanceProgress?: TrayBalanceProgressConfig;
-  private trayIconPreference: TrayIconPreference = "random";
   private trayShowTokenRate = false;
-  private trayTitle = trayTokenFallbackTitle;
+  private trayText = normalizeTrayText(undefined);
+  private todayTokens?: number;
+  private balanceMeter?: ProviderAccountMeter;
+  private balanceRequest?: Promise<void>;
+  private trayTitle = "";
   private unsubscribeLiveRateUpdates?: () => void;
   private unsubscribeUsageUpdates?: () => void;
+
+  private appearance = defaultAppearance;
+  private previewScheme?: Scheme;
+  private currentIcon?: string;
+  private titleFont?: "monospaced" | "monospacedDigit";
+
+  setAppearance(appearance: Appearance, scheme?: Scheme) {
+    this.appearance = appearance;
+    this.previewScheme = scheme;
+    this.updateAppearance();
+  }
+
+  private updateAppearance = () => {
+    const popover = this.popover;
+    const system = this.previewScheme ?? (nativeTheme.shouldUseDarkColors ? "dark" : "light");
+    const selected = resolveTheme(this.appearance, themeId(this.appearance, system, true));
+    const source = selected.icons?.["tray.icon"];
+    if (this.tray && this.currentIcon !== source) {
+      const icon = source && nativeImage.createFromDataURL(source);
+      if (icon && !icon.isEmpty()) {
+        const size = trayIconPixelSize();
+        const scaled = icon.resize({width:size,height:size,quality:"best"});
+        if (process.platform === "darwin") scaled.setTemplateImage(true);
+        this.tray.setImage(scaled);
+      } else this.tray.setImage(createTrayIcon());
+      this.currentIcon = source;
+    }
+    const font = selected.styles?.["tray.icon"]?.fontType;
+    this.titleFont = font === "monospaced" || font === "monospacedDigit" ? font : undefined;
+    this.syncNativeTitle();
+    if (!popover || popover.isDestroyed()) return;
+    applyTrayWindowMaterial(popover, this.appearance, system);
+    if (!popover.webContents.isDestroyed()) popover.webContents.send(IPC_CHANNELS.appearanceChanged, this.appearance, this.previewScheme);
+  };
 
   start(): void {
     if (!supportsTrayPlatform() || this.tray) {
       return;
     }
 
-    const icon = createTrayIcon(this.resolveTrayIconId("random"));
+    const icon = createTrayIcon();
     this.tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-    this.applyTrayTitle(trayTokenFallbackTitle);
+    this.updateAppearance();
+    nativeTheme.on("updated", this.updateAppearance);
+    this.trayTitle = "";
+    this.applyTrayTitle("");
     this.tray.on("click", () => {
       this.suppressMainWindowActivation();
       this.togglePopover();
@@ -76,11 +108,11 @@ class TrayController {
       this.suppressMainWindowActivation();
       this.showContextMenu();
     });
-    void this.refreshIconFromConfig();
+    void this.refreshTrayFromConfig();
 
     this.unsubscribeUsageUpdates = onUsageRecorded(() => {
       // Coalesce bursts of completed requests into one daily totals query.
-      if (this.trayShowTokenRate || this.usageTimer) return;
+      if (!this.trayText.showTokens || this.usageTimer) return;
       this.usageTimer = setTimeout(() => {
         this.usageTimer = undefined;
         this.refreshUsageTitle();
@@ -88,14 +120,10 @@ class TrayController {
     });
     this.unsubscribeLiveRateUpdates = onLiveTokenRateChanged((snapshot) => {
       if (this.trayShowTokenRate) {
-        this.applyLiveTokenRateTitle(snapshot);
+        this.renderTrayTitle(snapshot);
       }
       this.publishLiveTokenRateToPopover(snapshot);
     });
-    this.refreshTimer = setInterval(() => {
-      this.refreshUsageTitle();
-    }, 15_000);
-    this.syncLiveRateRefreshTimer();
   }
 
   hidePopover(): void {
@@ -105,15 +133,16 @@ class TrayController {
   }
 
   destroy(): void {
+    nativeTheme.off("updated", this.updateAppearance);
+    this.currentIcon = undefined;
     clearTimeout(this.usageTimer);
     this.usageTimer = undefined;
     this.trayTooltip = undefined;
     this.titleDirty = false;
-    if (this.refreshTimer) {
-      clearInterval(this.refreshTimer);
-      this.refreshTimer = undefined;
-    }
-    this.stopLiveRateRefreshTimer();
+    clearInterval(this.refreshTimer);
+    this.refreshTimer = undefined;
+    clearInterval(this.liveRateRefreshTimer);
+    this.liveRateRefreshTimer = undefined;
     this.unsubscribeLiveRateUpdates?.();
     this.unsubscribeLiveRateUpdates = undefined;
     this.unsubscribeUsageUpdates?.();
@@ -131,7 +160,7 @@ class TrayController {
   }
 
   refreshUsageTitle(): void {
-    this.refreshRandomTrayIconForCurrentDay();
+    if (!this.tray || !this.trayText.showTokens) return;
     if (this.titlePending) {
       this.titleDirty = true;
       return;
@@ -154,26 +183,20 @@ class TrayController {
     return true;
   }
 
-  async refreshIconFromConfig(config?: AppConfig): Promise<void> {
+  async refreshTrayFromConfig(config?: AppConfig): Promise<void> {
     if (!supportsTrayPlatform() || !this.tray) {
       return;
     }
 
     const nextConfig = config ?? await loadAppConfig();
-    const nextPreference = normalizeTrayIconPreference(nextConfig.trayIcon);
-    if (nextPreference === "random" && this.trayIconPreference !== "random") {
-      this.randomTrayIconDateKey = undefined;
-      this.resolvedRandomTrayIcon = undefined;
-    }
-    this.trayIconPreference = nextPreference;
+    if (!this.tray) return;
     this.trayShowTokenRate = nextConfig.trayShowTokenRate === true;
-    this.syncLiveRateRefreshTimer();
-    this.trayBalanceProgress = normalizeTrayBalanceProgressConfig(nextConfig.trayBalanceProgress);
-    if (nextPreference === "progress" && this.trayBalanceProgress) {
-      if (this.trayShowTokenRate) void this.refreshBalanceProgressTrayIcon();
-    } else {
-      this.applyTrayIcon(this.resolveTrayIconId(nextPreference));
-    }
+    this.trayText = normalizeTrayText(nextConfig.trayText, this.trayShowTokenRate);
+    this.balanceMeter = undefined;
+    this.balanceRequest = undefined;
+    this.renderTrayTitle();
+    this.refreshBalance();
+    this.syncRefreshTimer();
     this.refreshUsageTitle();
   }
 
@@ -181,7 +204,7 @@ class TrayController {
     if (!this.popover || this.popover.isDestroyed()) {
       return;
     }
-    applyTrayWindowMaterial(this.popover, theme);
+    this.updateAppearance();
     if (!this.popover.webContents.isDestroyed()) {
       this.popover.webContents.send(IPC_CHANNELS.appThemePreferenceChanged, theme);
     }
@@ -225,27 +248,29 @@ class TrayController {
     this.popover.webContents.send(IPC_CHANNELS.appLiveTokenRateChanged, snapshot);
   }
 
-  private syncLiveRateRefreshTimer(): void {
-    if (!this.trayShowTokenRate || !this.tray) {
-      this.stopLiveRateRefreshTimer();
+  private syncRefreshTimer(): void {
+    if (!this.trayText.showTokens && !this.trayText.balance) {
+      clearInterval(this.refreshTimer);
+      this.refreshTimer = undefined;
       return;
     }
-    if (this.liveRateRefreshTimer) {
-      return;
-    }
-    this.liveRateRefreshTimer = setInterval(() => {
-      if (this.trayShowTokenRate) {
-        this.applyLiveTokenRateTitle(getLiveTokenRateSnapshot());
-      }
-    }, 250);
-    this.liveRateRefreshTimer.unref?.();
+    this.refreshTimer ??= setInterval(() => {
+      this.refreshBalance();
+      this.refreshUsageTitle();
+    }, 15_000);
   }
 
-  private stopLiveRateRefreshTimer(): void {
-    if (this.liveRateRefreshTimer) {
+  private syncLiveRateRefreshTimer(activeRequests: number): void {
+    // Stream start/finish are pushed. Only a running stream needs polling
+    // between events to keep the sliding rate window up to date.
+    if (!this.tray || !this.trayShowTokenRate || !activeRequests) {
       clearInterval(this.liveRateRefreshTimer);
       this.liveRateRefreshTimer = undefined;
+      return;
     }
+    if (this.liveRateRefreshTimer) return;
+    this.liveRateRefreshTimer = setInterval(() => this.renderTrayTitle(), 250);
+    this.liveRateRefreshTimer.unref?.();
   }
 
   private togglePopover(): void {
@@ -262,12 +287,16 @@ class TrayController {
     }
   }
 
+  openThemePreview(): boolean {
+    if (!this.tray) return false;
+    this.showPopover();
+    return true;
+  }
+
   private showPopover(): void {
     const popover = this.ensurePopover();
-    const bounds = resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight);
-
-    popover.setBounds(bounds, false);
     if (!this.popoverReady) {
+      popover.setBounds(resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight), false);
       this.pendingPopoverShow = true;
       return;
     }
@@ -327,7 +356,7 @@ class TrayController {
     this.popover = popover;
 
     trackWindowVisibility(popover);
-    reinforceTrayWindowMaterial(popover);
+    reinforceTrayWindowMaterial(popover, this.updateAppearance);
     prepareTrayWindowForSharpRendering(popover);
     popover.setAlwaysOnTop(true, "pop-up-menu");
     popover.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -350,11 +379,26 @@ class TrayController {
     return popover;
   }
 
+  private directMenu(): Electron.MenuItemConstructorOptions[] {
+    const zh = app.getLocale?.()?.startsWith("zh");
+    return directAccountMenu(zh, accounts(), directSelection(), async (vendor, id, revision) => {
+      try {
+        if (id) await chooseDirect(vendor, id, revision);
+        else saveSelection(vendor, null, revision);
+      } catch {
+        dialog.showErrorBox(zh ? "无法切换直连账号" : "Cannot switch direct account",
+          zh ? "请在直连账号中检查登录和连接设置，然后重试。" : "Check sign-in and connection settings in Direct accounts, then retry.");
+      }
+    });
+  }
+
   private showContextMenu(): void {
+    let direct: Electron.MenuItemConstructorOptions[] = [];
+    try { direct = this.directMenu(); } catch { /* Keep tray controls available if local storage is unavailable. */ }
     const menu = Menu.buildFromTemplate([
       {
         enabled: false,
-        label: this.trayTitle
+        label: this.trayTitle || APP_NAME
       },
       { type: "separator" },
       {
@@ -365,6 +409,10 @@ class TrayController {
         click: () => this.showPopover(),
         label: "Show Usage"
       },
+      ...(direct.length ? [{
+        label: app.getLocale?.()?.startsWith("zh") ? "直连账号 · 新会话" : "Direct accounts · New sessions",
+        submenu: direct
+      }] : []),
       { type: "separator" },
       {
         click: () => app.quit(),
@@ -394,24 +442,43 @@ class TrayController {
   }
 
   private async refreshTrayTitle(): Promise<void> {
-    if (!this.tray) {
-      return;
-    }
-
-    if (this.trayShowTokenRate) {
-      this.applyLiveTokenRateTitle(getLiveTokenRateSnapshot());
-      return;
-    }
-
     try {
-      const totals = await getTodayUsageTotals(undefined, { includeProxy: true });
-      if (this.trayIconPreference === "progress" && this.trayBalanceProgress) {
-        await this.refreshBalanceProgressTrayIcon();
-      }
-      if (!this.trayShowTokenRate) this.applyTrayTitle(formatTokenTitle(totals.totalTokens));
+      this.todayTokens = await getTodayUsageTokenCount();
     } catch {
-      this.applyTrayTitle(trayTokenFallbackTitle);
+      this.todayTokens = undefined;
     }
+    this.renderTrayTitle();
+  }
+
+  private refreshBalance(): void {
+    const target = this.trayText.balance;
+    if (!this.tray || !target || this.balanceRequest) return;
+    this.balanceRequest = getProviderAccountSnapshots(target.provider)
+      .then(accounts => trayBalanceMeter(accounts, target))
+      .catch(() => undefined)
+      .then(meter => {
+        if (this.trayText.balance !== target) return;
+        this.balanceRequest = undefined;
+        this.balanceMeter = meter;
+        this.renderTrayTitle();
+      });
+  }
+
+  private renderTrayTitle(snapshot = this.trayShowTokenRate ? getLiveTokenRateSnapshot() : undefined): void {
+    this.syncLiveRateRefreshTimer(snapshot?.activeRequests ?? 0);
+    const speed = snapshot
+      ? (snapshot.activeRequests > 0 ? snapshot.tokensPerSecond : 0)
+      : undefined;
+    const title = formatTrayText(this.trayText, this.todayTokens, speed, this.balanceMeter);
+    const detail = snapshot ? `\n${snapshot.activeRequests} active streams · estimated` : "";
+    this.applyTrayTitle(title, detail);
+  }
+
+  private syncNativeTitle(): void {
+    if (!this.tray || !supportsTrayTitle()) return;
+    // Electron validates an explicitly present fontType even when undefined.
+    if (this.titleFont) this.tray.setTitle(this.trayTitle, { fontType: this.titleFont });
+    else this.tray.setTitle(this.trayTitle);
   }
 
   private applyTrayTitle(title: string, detail = ""): void {
@@ -420,83 +487,14 @@ class TrayController {
     }
     const titleChanged = this.trayTitle !== title;
     this.trayTitle = title;
-    if (supportsTrayTitle() && titleChanged) {
-      this.tray.setTitle(title);
-    }
-    const tooltip = `${APP_NAME} Usage\n${title}${detail}`;
+    if (titleChanged) this.syncNativeTitle();
+    const tooltip = title ? `${APP_NAME} Usage\n${title}${detail}` : APP_NAME;
     if (this.trayTooltip !== tooltip) {
       this.tray.setToolTip(tooltip);
       this.trayTooltip = tooltip;
     }
   }
 
-  private applyLiveTokenRateTitle(snapshot: { activeRequests: number; tokensPerSecond: number }): void {
-    const title = snapshot.activeRequests > 0
-      ? formatTokenRateTitle(snapshot.tokensPerSecond)
-      : trayTokenRateFallbackTitle;
-    this.applyTrayTitle(title,
-      `\n${snapshot.activeRequests} active stream${snapshot.activeRequests === 1 ? "" : "s"} · estimated`
-    );
-  }
-
-  private applyTrayIcon(iconId: TrayMascotIconId): void {
-    if (!this.tray) {
-      return;
-    }
-    const icon = createTrayIcon(iconId);
-    this.tray.setImage(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-  }
-
-  private applyProgressTrayIcon(progress: number): void {
-    if (!this.tray) {
-      return;
-    }
-    const icon = createTrayProgressIcon(progress);
-    this.tray.setImage(icon.isEmpty() ? nativeImage.createEmpty() : icon);
-  }
-
-  private async refreshBalanceProgressTrayIcon(): Promise<void> {
-    if (!this.trayBalanceProgress) {
-      return;
-    }
-    const target = this.trayBalanceProgress;
-    try {
-      const snapshots = await getProviderAccountSnapshots(target.provider);
-      if (this.trayBalanceProgress !== target) return;
-      const snapshot = snapshots.find((account) => account.provider === this.trayBalanceProgress?.provider) ?? snapshots[0];
-      const meter = snapshot?.meters.find((candidate) => candidate.id === this.trayBalanceProgress?.meterId);
-      this.applyProgressTrayIcon(meter ? calculateTrayBalanceProgress(meter) : 0);
-    } catch {
-      if (this.trayBalanceProgress === target) this.applyProgressTrayIcon(0);
-    }
-  }
-
-  private refreshRandomTrayIconForCurrentDay(): void {
-    if (this.trayIconPreference !== "random") {
-      return;
-    }
-    const previousDateKey = this.randomTrayIconDateKey;
-    const previousIconId = this.resolvedRandomTrayIcon;
-    const iconId = this.resolveTrayIconId("random");
-    if (previousDateKey !== this.randomTrayIconDateKey || previousIconId !== iconId) {
-      this.applyTrayIcon(iconId);
-    }
-  }
-
-  private resolveTrayIconId(preference: TrayIconPreference): TrayMascotIconId {
-    if (preference === "violet" || preference === "orange" || preference === "cyan") {
-      return preference;
-    }
-
-    const dateKey = formatLocalDateKey(new Date());
-    if (this.resolvedRandomTrayIcon && this.randomTrayIconDateKey === dateKey) {
-      return this.resolvedRandomTrayIcon;
-    }
-
-    this.randomTrayIconDateKey = dateKey;
-    this.resolvedRandomTrayIcon = trayMascotIconIds[Math.floor(Math.random() * trayMascotIconIds.length)];
-    return this.resolvedRandomTrayIcon;
-  }
 }
 
 const trayController = new TrayController();
@@ -590,10 +588,7 @@ function createTrayPageUrl(mode: "detail" | "menu", provider?: string): string {
   return url.toString();
 }
 
-function reinforceTrayWindowMaterial(window: BrowserWindow): void {
-  const applyMaterial = () => {
-    applyTrayWindowMaterial(window);
-  };
+function reinforceTrayWindowMaterial(window: BrowserWindow, applyMaterial: () => void): void {
 
   applyMaterial();
   window.webContents.on("did-finish-load", applyMaterial);
@@ -602,32 +597,39 @@ function reinforceTrayWindowMaterial(window: BrowserWindow): void {
       syncTrayLiquidGlassLayout(window);
     }
   });
-  nativeTheme.on("updated", applyMaterial);
-  window.once("closed", () => nativeTheme.off("updated", applyMaterial));
+
 }
 
-function applyTrayWindowMaterial(window: BrowserWindow, theme?: AppConfig["theme"]): void {
+function applyTrayWindowMaterial(window: BrowserWindow, appearance: Appearance, scheme: Scheme): void {
+  const selection = resolveTheme(appearance, themeId(appearance,scheme,true));
+  const settings = selection.styles?.["tray.window"];
+  const resolvedTheme = selection.base.endsWith(".dark") ? "dark" : "light";
+  const isDark = resolvedTheme === "dark";
+  const solid = settings?.material === "solid";
+  const background = String(settings?.background ?? selection.colors?.["tray-shell-bg"] ??
+    (isDark ? trayWindowDarkBackgroundColor : trayWindowLightBackgroundColor)).slice(0,7);
   if (window.isDestroyed()) {
     return;
   }
   if (process.platform === "darwin") {
     window.setBackgroundColor("#00000000");
-    const resolvedTheme = theme === "light" || theme === "dark" || theme === "system"
-      ? theme
-      : nativeTheme.themeSource;
-    const isDark = resolvedTheme === "dark" || (resolvedTheme !== "light" && nativeTheme.shouldUseDarkColors);
+
     // Keep Liquid Glass tint whisper-light (12%-14%) so live blur and optical edge refraction
     // stay vividly visible while gently anchoring dark/light glass against opposite-polarity windows.
-    const tintColor = isDark
+    const tint = solid ? background : settings?.tint;
+    const tintColor = typeof tint === "string" ? {
+      r: parseInt(tint.slice(1,3),16)/255, g: parseInt(tint.slice(3,5),16)/255,
+      b: parseInt(tint.slice(5,7),16)/255, a: tint.length===9 ? parseInt(tint.slice(7),16)/255 : 1
+    } : isDark
       ? { a: 0.14, b: 0.11, g: 0.08, r: 0.08 }
       : { a: 0.12, b: 1.0, g: 1.0, r: 1.0 };
-    if (applyTrayLiquidGlass(window, { cornerRadius: 16, style: "regular", theme: resolvedTheme, tintColor })) {
+    if (applyTrayLiquidGlass(window, { cornerRadius: Number(settings?.radius ?? 16), style: settings?.material === "clear" ? "clear" : "regular", theme: resolvedTheme, tintColor })) {
       return;
     }
-    window.setVibrancy("hud");
+    window.setVibrancy(solid ? null : "hud");
     return;
   }
-  window.setBackgroundColor(trayWindowBackgroundColor());
+  window.setBackgroundColor(background);
 }
 
 function trayWindowBackgroundColor(): string {
@@ -701,215 +703,20 @@ function alignDimensionToDevicePixel(value: number, scaleFactor: number): number
   return Math.max(1, Math.round(value * scaleFactor) / scaleFactor);
 }
 
-function createTrayIcon(iconId: TrayMascotIconId): Electron.NativeImage {
-  const size = trayIconPixelSize();
-  const image = nativeImage.createFromPath(trayMascotIconPaths[iconId]);
-  if (image.isEmpty()) {
-    const fallback = nativeImage.createFromPath(trayIconFallbackPath);
-    if (fallback.isEmpty()) {
-      return nativeImage.createEmpty();
-    }
-    const fallbackIcon = fallback.resize({ height: size, width: size });
-    fallbackIcon.setTemplateImage(process.platform === "darwin");
-    return fallbackIcon;
+function createTrayIcon(): Electron.NativeImage {
+  if (process.platform === "darwin") {
+    // Exported from brand/miwu/mark.svg. Electron loads the @2x representation alongside it.
+    const mark = nativeImage.createFromPath(path.join(__dirname, "../assets/miwuTemplate.png"));
+    mark.setTemplateImage(true);
+    return mark;
   }
-  const resized = image.resize({ height: size, width: size });
-  resized.setTemplateImage(false);
-  return resized;
-}
-
-function createTrayProgressIcon(progress: number): Electron.NativeImage {
   const size = trayIconPixelSize();
-  const clamped = Math.max(0, Math.min(1, progress));
-  const image = nativeImage.createFromBuffer(createBalanceProgressBarPng(clamped));
-  if (image.isEmpty()) {
-    return nativeImage.createEmpty();
-  }
-  const resized = image.resize({ height: size, width: size });
-  resized.setTemplateImage(false);
-  return resized;
+  const image = nativeImage.createFromPath(path.join(__dirname, "../assets/logo.png"));
+  return image.isEmpty() ? image : image.resize({ height: size, width: size, quality: "best" });
 }
 
 function trayIconPixelSize(): number {
   return process.platform === "win32" ? 16 : trayMenuBarIconSize;
-}
-
-function normalizeTrayIconPreference(value: unknown): TrayIconPreference {
-  return value === "violet" || value === "orange" || value === "cyan" || value === "progress" || value === "random"
-    ? value
-    : "random";
-}
-
-function normalizeTrayBalanceProgressConfig(value: unknown): TrayBalanceProgressConfig | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const provider = readRecordString(value, "provider");
-  const meterId = readRecordString(value, "meterId");
-  return provider && meterId ? { meterId, provider } : undefined;
-}
-
-function calculateTrayBalanceProgress(meter: ProviderAccountMeter): number {
-  if (meter.limit && meter.limit > 0) {
-    if (meter.remaining !== undefined) {
-      return Math.max(0, Math.min(1, meter.remaining / meter.limit));
-    }
-    if (meter.used !== undefined) {
-      return Math.max(0, Math.min(1, 1 - meter.used / meter.limit));
-    }
-  }
-  if (meter.unit === "%") {
-    if (meter.remaining !== undefined) {
-      return Math.max(0, Math.min(1, meter.remaining / 100));
-    }
-    if (meter.used !== undefined) {
-      return Math.max(0, Math.min(1, 1 - meter.used / 100));
-    }
-  }
-  const rawValue = meter.remaining ?? meter.limit ?? meter.used ?? 0;
-  return rawValue > 0 ? 1 : 0;
-}
-
-function createBalanceProgressBarPng(progress: number): Buffer {
-  const size = 36;
-  const rgba = Buffer.alloc(size * size * 4);
-  const clamped = Math.max(0, Math.min(1, progress));
-  const track = { a: 0.48, b: 184, g: 163, r: 148 };
-  const fill = clamped <= 0.05
-    ? { a: 1, b: 68, g: 68, r: 248 }
-    : clamped <= 0.2
-      ? { a: 1, b: 36, g: 191, r: 245 }
-      : { a: 1, b: 252, g: 250, r: 248 };
-  const accent = { a: 0.95, b: 191, g: 212, r: 45 };
-  const background = { a: 0.92, b: 42, g: 23, r: 15 };
-
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const px = x + 0.5;
-      const py = y + 0.5;
-      const index = (y * size + x) * 4;
-      blendPngPixel(rgba, index, background, roundedRectAlpha(px, py, 3, 3, 30, 30, 8));
-      blendPngPixel(rgba, index, { a: 0.74, b: 250, g: 250, r: 248 }, roundedRectAlpha(px, py, 7, 9, 12, 2.5, 1.25));
-      blendPngPixel(rgba, index, accent, roundedRectAlpha(px, py, 7, 15, 18, 2.5, 1.25));
-      blendPngPixel(rgba, index, track, roundedRectAlpha(px, py, 7, 22, 22, 5, 2.5));
-      blendPngPixel(rgba, index, fill, roundedRectAlpha(px, py, 7, 22, Math.max(2, 22 * clamped), 5, 2.5));
-    }
-  }
-
-  return encodePngRgba(rgba, size, size);
-}
-
-function roundedRectAlpha(
-  px: number,
-  py: number,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-): number {
-  const halfWidth = Math.max(0, width / 2 - radius);
-  const halfHeight = Math.max(0, height / 2 - radius);
-  const centerX = x + width / 2;
-  const centerY = y + height / 2;
-  const dx = Math.abs(px - centerX) - halfWidth;
-  const dy = Math.abs(py - centerY) - halfHeight;
-  const outside = Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
-  const inside = Math.min(Math.max(dx, dy), 0);
-  return Math.max(0, Math.min(1, 0.5 - (outside + inside - radius)));
-}
-
-function readRecordString(record: Record<string, unknown>, key: string): string | undefined {
-  const value = record[key];
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function blendPngPixel(
-  rgba: Buffer,
-  index: number,
-  color: { a: number; b: number; g: number; r: number },
-  alpha: number
-): void {
-  const sourceAlpha = Math.max(0, Math.min(1, alpha * color.a));
-  if (sourceAlpha <= 0) {
-    return;
-  }
-  const targetAlpha = rgba[index + 3] / 255;
-  const outAlpha = sourceAlpha + targetAlpha * (1 - sourceAlpha);
-  rgba[index] = Math.round((color.r * sourceAlpha + rgba[index] * targetAlpha * (1 - sourceAlpha)) / outAlpha);
-  rgba[index + 1] = Math.round((color.g * sourceAlpha + rgba[index + 1] * targetAlpha * (1 - sourceAlpha)) / outAlpha);
-  rgba[index + 2] = Math.round((color.b * sourceAlpha + rgba[index + 2] * targetAlpha * (1 - sourceAlpha)) / outAlpha);
-  rgba[index + 3] = Math.round(outAlpha * 255);
-}
-
-function encodePngRgba(rgba: Buffer, width: number, height: number): Buffer {
-  const header = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y += 1) {
-    const sourceOffset = y * width * 4;
-    const targetOffset = y * (width * 4 + 1);
-    raw[targetOffset] = 0;
-    rgba.copy(raw, targetOffset + 1, sourceOffset, sourceOffset + width * 4);
-  }
-  return Buffer.concat([
-    header,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", deflateSync(raw, { level: 9 })),
-    pngChunk("IEND", Buffer.alloc(0))
-  ]);
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const typeBuffer = Buffer.from(type, "ascii");
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(pngCrc32(Buffer.concat([typeBuffer, data])), 0);
-  return Buffer.concat([length, typeBuffer, data, crc]);
-}
-
-function pngCrc32(buffer: Buffer): number {
-  const table = pngCrcTable();
-  let crc = 0xffffffff;
-  for (const byte of buffer) {
-    crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-let cachedPngCrcTable: Uint32Array | undefined;
-
-function pngCrcTable(): Uint32Array {
-  if (cachedPngCrcTable) {
-    return cachedPngCrcTable;
-  }
-  const table = new Uint32Array(256);
-  for (let index = 0; index < 256; index += 1) {
-    let value = index;
-    for (let bit = 0; bit < 8; bit += 1) {
-      value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-    }
-    table[index] = value >>> 0;
-  }
-  cachedPngCrcTable = table;
-  return table;
-}
-
-function formatLocalDateKey(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0")
-  ].join("-");
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -917,23 +724,4 @@ function clamp(value: number, min: number, max: number): number {
     return min;
   }
   return Math.min(max, Math.max(min, value));
-}
-
-function formatCompactNumber(value: number): string {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: value >= 1000 ? 1 : 0,
-    notation: value >= 10000 ? "compact" : "standard"
-  }).format(value);
-}
-
-function formatTokenTitle(value: number): string {
-  return `${formatCompactNumber(Math.max(0, value))} tokens`;
-}
-
-function formatTokenRateTitle(value: number): string {
-  const rate = Math.max(0, value);
-  const formatted = new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: rate < 10 ? 1 : 0
-  }).format(rate);
-  return `${formatted} tok/s`;
 }

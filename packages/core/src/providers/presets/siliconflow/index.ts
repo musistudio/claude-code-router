@@ -46,6 +46,9 @@ export const siliconFlowProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.siliconflow.cn", protocols: ["anthropic_messages"] }
+  ],
   id: "siliconflow",
   name: "SiliconFlow",
   websiteUrl: "https://siliconflow.cn/"

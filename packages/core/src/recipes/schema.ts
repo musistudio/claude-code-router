@@ -83,7 +83,7 @@ const definitions = {
   routing: object({ rules: list(ref("rule")), fallback }, ["rules"]),
   profile: object({
     id, name, agent: choice(...Object.keys(PROFILE_AGENT_LABELS)), model: name,
-    availableModels: list(name), routing: object({ enabled: bool, enhancedRoute: bool, rules: list(ref("rule")) }, ["enabled", "enhancedRoute", "rules"]),
+    availableModels: list(name), routing: object({ enabled: bool, rules: list(ref("rule")) }, ["enabled", "rules"]),
     providers: list(ref("provider"), 0, 8), virtualModels: list(ref("virtual-model"), 0, 8)
   }, ["id", "name", "agent", "model"])
 };

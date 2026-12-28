@@ -1,3 +1,4 @@
+import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
 import { findVirtualModelMatch, resolveVirtualTargetSelector } from "@ccr/core/usage/model-attribution";
 import { fetchRestai, type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
 /**
@@ -302,12 +303,32 @@ export async function fetchUpstreamWithFallback(input: {
   headers: Record<string, string>;
   method: string;
   path: string;
+  profile?: import("@ccr/core/contracts/app").ProfileConfig;
+  sessionId?: string;
   preparationChanges?: readonly RequestRouteTraceChange[];
   routedModel?: string;
   signal?: AbortSignal;
   trace?: RouteTraceObserver;
   upstreamUrl: string;
 }): Promise<UpstreamFetchResult> {
+  const scheduler = input.restai?.plugins?.scheduler;
+  const budget = scheduler?.begin(input.signal, Number(input.config.API_TIMEOUT_MS), (reason, detail) => {
+    input.trace?.capture({
+      name: "account-scheduler." + reason, kind: "decision", phase: "attempt",
+      decision: { source: "account-scheduler", reason,
+        diagnostics: [{ code: reason, message: JSON.stringify(detail) }] }
+    });
+  });
+  const client = requestProtocolForPath(input.path);
+  const enforced = scheduler?.enforce && budget;
+  if (budget) {
+    budget.sessionId = input.sessionId;
+    const selector = stringValue(parseJsonObjectSafe(input.body)?.model) ?? input.routedModel;
+    const pin = selector?.split("/")[0];
+    if (pin && parseProviderCredentialInternalName(pin)) budget.pinned = pin;
+    budget.oneShot = !client || !!input.restai?.upload || client === "gemini_interactions";
+    if (enforced) input = { ...input, signal: budget.signal };
+  }
   const fallbackMode = input.fallback.mode;
   const planningHeaders = { ...input.headers };
   const planningRouting = applyProviderCapabilityRouting({
@@ -340,7 +361,7 @@ export async function fetchUpstreamWithFallback(input: {
     !parsedInputBody ||
     !primaryAttempt?.model ||
     stringValue(parsedInputBody.model) !== undefined;
-  if (primaryAttempt && planningBodyCanSeedPrimary) {
+  if (primaryAttempt && planningBodyCanSeedPrimary && !(enforced && primaryAttempt.model?.startsWith("group/"))) {
     attemptRoutingCache.set(primaryAttempt.model, {
       body: planningRouting.body,
       headers: planningHeaders,
@@ -368,7 +389,28 @@ export async function fetchUpstreamWithFallback(input: {
     }
 
     const attemptNumber = index + 1;
-    const plannedAttempt = attempts[index];
+    let plannedAttempt = attempts[index];
+    if (enforced && client && plannedAttempt.model?.startsWith("group/")) {
+      const planBody = parseJsonObjectSafe(input.body) ?? {};
+      if (typeof planBody.previous_response_id === "string") {
+        const saved = input.restai?.plugins?.resources.get("responses/" + planBody.previous_response_id);
+        if (saved && saved.owner === input.headers["x-auth-api-key-id"] &&
+            !input.restai?.plugins?.history.hasLocalResponse(saved.owner, planBody.previous_response_id)) budget.pinned = saved.name;
+      }
+      const members = scheduler.group(input.config, plannedAttempt.model, client, input.profile, {
+        budget, headers: input.headers, body: planBody, usage: estimateLimitUsage(input.method, input.body ?? Buffer.alloc(0))
+      });
+      if (members) {
+        if (!members.length) {
+          return { attempt: plannedAttempt, failedAttempts, timing: { attemptStartedAtMonoMs: monotonicNowMs() },
+            response: Response.json({ error: { code: "group_no_allowed_member", message: "No allowed model in group" } }, { status: 403 }) };
+        }
+        budget.trace?.("group_selected", { group: plannedAttempt.model, model: members[0] });
+        const registry = modelRegistryForConfig(input.config);
+        attempts.splice(index, 1, ...members.map((model, offset) => ({ index: index + offset, model, target: registry.resolve(model) })));
+        plannedAttempt = attempts[index];
+      }
+    }
     const capabilityRoutingStartedAt = Date.now();
     let cachedAttemptRouting = attemptRoutingCache.get(plannedAttempt.model);
     if (!cachedAttemptRouting) {
@@ -433,9 +475,17 @@ export async function fetchUpstreamWithFallback(input: {
       },
       config: input.config,
       headers: attemptHeaders,
+      scheduled: !!enforced && !!client,
       method: input.method,
       path: input.path
     });
+    // A transform can replace the JSON selector independently of routedModel.
+    // Check the actual provider/model after protocol resolution as well.
+    if (enforced && !virtual && destination?.model && input.profile &&
+        !isModelAllowedForProfile(input.config, input.profile, destination.provider.name + "/" + destination.model)) {
+      return { attempt, failedAttempts, timing: { attemptStartedAtMonoMs: monotonicNowMs() },
+        response: Response.json({ error: { code: "profile_model_not_allowed", message: "Model blocked by profile" } }, { status: 403 }) };
+    }
     if (index > 0) {
       const headers = { ...attempt.headers };
       const attemptRoutedModel = routedModelHeaderForAttempt(attempt);
@@ -502,7 +552,7 @@ export async function fetchUpstreamWithFallback(input: {
     try {
       const response = input.restai
         ? await fetchRestai({
-            ...input.restai, attempt, attemptNumber, target: destination, config: input.config, virtual: virtual?.profile,
+            ...input.restai, attempt, budget, attemptNumber, target: destination, config: input.config, virtual: virtual?.profile,
             providerName: destination && targetProviderHeaderValue(destination.provider, destination.protocol),
             token: input.coreAuthToken, method: input.method, path: input.path, signal: input.signal, search: new URL(attemptUrl).search
           })
@@ -513,8 +563,12 @@ export async function fetchUpstreamWithFallback(input: {
             signal: input.signal
           });
 
-      if (hasNextAttempt && shouldFallbackAfterStatus(response.status, fallbackMode)) {
-        const delayMs = retryDelayAfterStatus(response.headers, failedAttempts.length);
+      const retryWait = enforced && fallbackMode === "retry"
+        ? scheduler.retryWait(response, budget, failedAttempts.length) : 0;
+      if (hasNextAttempt && retryWait !== undefined &&
+          (enforced ? scheduler.mayFallback(response, budget) : shouldFallbackAfterStatus(response.status, fallbackMode))) {
+        const delayMs = enforced ? retryWait : retryDelayAfterStatus(response.headers, failedAttempts.length);
+        if (enforced) budget.waited += delayMs;
         input.trace?.capture({
           attempt: attemptNumber,
           durationMs: Date.now() - attemptStartedAt,
@@ -540,7 +594,7 @@ export async function fetchUpstreamWithFallback(input: {
           model: attempt.model,
           statusCode: response.status
         });
-        recordProviderCredentialOutcome(input.config, input.method, attempt, response.status, response.headers);
+        if (!enforced) recordProviderCredentialOutcome(input.config, input.method, attempt, response.status, response.headers);
         // Failed response bodies may never finish. Start cancellation without
         // waiting for upstream cleanup before trying the next provider.
         void cancelResponseBody(response);
@@ -575,7 +629,7 @@ export async function fetchUpstreamWithFallback(input: {
       };
     } catch (error) {
       const message = formatError(error);
-      const delayMs = hasNextAttempt && !input.signal?.aborted
+      const delayMs = !enforced && hasNextAttempt && !input.signal?.aborted
         ? retryDelayAfterNetworkError(failedAttempts.length)
         : 0;
       input.trace?.capture({
@@ -609,7 +663,7 @@ export async function fetchUpstreamWithFallback(input: {
           failedAttempts
         });
       }
-      if (hasNextAttempt) {
+      if (hasNextAttempt && !enforced) {
         if (delayMs > 0) {
           await delay(delayMs, input.signal);
         }
@@ -630,6 +684,7 @@ export async function fetchUpstreamWithFallback(input: {
 
 
 export function prepareUpstreamCredentialAttempt(input: {
+  scheduled?: boolean;
   attempt: UpstreamAttempt;
   config: AppConfig;
   headers: Record<string, string>;
@@ -659,6 +714,12 @@ export function prepareUpstreamCredentialAttempt(input: {
 
   const attemptHeaders = withClaudeCodeOauthBetaHeader(input.headers, input.config, target);
 
+  if (input.scheduled) {
+    return {
+      ...input.attempt, destination: target, body: attemptBody(target.body ?? normalizedBody?.body ?? input.attempt.body),
+      headers: attemptHeaders, credentialProtocol: target.protocol, logicalProvider: providerRuntimeId(target.provider)
+    };
+  }
   const credentials = activeProviderCredentials(target.provider);
   if (credentials.length === 0) {
     const preserveModelSelector = shouldPreserveCapabilityModelSelector(input.attempt.body, target);

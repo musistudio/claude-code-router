@@ -84,6 +84,10 @@ export const moonshotChinaProviderPreset: ProviderPreset = {
       websiteUrl: "https://platform.kimi.com/?aff=ccr"
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.moonshot.cn/anthropic", protocols: ["anthropic_messages"] },
+    { baseUrl: "https://api.moonshot.cn/v1", protocols: ["openai_responses"] }
+  ],
   id: "moonshot",
   name: "Kimi API (China)",
   websiteUrl: "https://platform.kimi.com/?aff=ccr"
@@ -99,6 +103,10 @@ export const moonshotGlobalProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions"],
       websiteUrl: "https://platform.kimi.ai/?aff=ccr"
     }
+  ],
+  probeEndpoints: [
+    { baseUrl: "https://api.moonshot.ai/anthropic", protocols: ["anthropic_messages"] },
+    { baseUrl: "https://api.moonshot.ai/v1", protocols: ["openai_responses"] }
   ],
   id: "moonshot-global",
   name: "Kimi API (Global)",

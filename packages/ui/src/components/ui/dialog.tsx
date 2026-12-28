@@ -1,4 +1,4 @@
-import { backdropMotion, dialogMotion } from "@/motion/presets";
+import { backdropMotion, dialogMotion, rightDrawerMotion } from "@/motion/presets";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -56,6 +56,8 @@ function isEditableFocusTarget(element: HTMLElement): boolean {
 }
 
 function findInitialDialogFocusTarget(root: HTMLElement): HTMLElement | null {
+  const drawer = root.querySelector<HTMLElement>('[role="dialog"][data-placement="right"]');
+  if (drawer) return drawer;
   const targets = dialogFocusTargets(root);
   const autoFocusedEditable = targets.find((el) => el.hasAttribute("autofocus") && isEditableFocusTarget(el));
   if (autoFocusedEditable) {
@@ -235,22 +237,24 @@ export type DialogSize = keyof typeof DIALOG_SIZE_CLASSES;
 
 export interface DialogContentProps extends MotionSafeSectionAttributes {
   size?: DialogSize;
+  placement?: "center" | "right";
 }
 
 const DialogContent = React.forwardRef<HTMLElement, DialogContentProps>(
-  ({ className, size, ...props }, ref) => {
+  ({ className, size, placement, ...props }, ref) => {
     const stackDepth = React.useContext(DialogStackContext);
     const scope = React.useContext(DialogScopeContext);
     const shouldReduceMotion = useReducedMotion() || scope?.instant === true;
 
     return (
       <motion.section
-        {...dialogMotion(shouldReduceMotion, stackDepth)}
+        {...(placement === "right" ? rightDrawerMotion(shouldReduceMotion) : dialogMotion(shouldReduceMotion, stackDepth))}
+        data-placement={placement}
         aria-hidden={stackDepth > 0 ? true : undefined}
         aria-labelledby={props["aria-label"] ? undefined : scope?.titleId}
         aria-modal={stackDepth > 0 ? undefined : true}
         className={cn(
-          "flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[18px] border-0 bg-card text-foreground shadow-modal outline-none",
+          "flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border-0 bg-card text-foreground shadow-modal outline-none",
           size ? DIALOG_SIZE_CLASSES[size] : "max-w-[600px]",
           className
         )}
@@ -271,7 +275,7 @@ export interface DialogHeaderProps extends React.HTMLAttributes<HTMLElement> {
 
 const DialogHeader = React.forwardRef<HTMLElement, DialogHeaderProps>(
   ({ className, divider = false, ...props }, ref) => (
-    <header
+    <header data-ui-dialog-header=""
       className={cn(
         "flex shrink-0 items-center justify-between gap-4 px-5",
         divider ? "border-b border-border/60 py-3.5" : "pt-5 pb-3",

@@ -2,189 +2,94 @@
 title: Agent Config
 pageTitle: Agent Config
 eyebrow: Detailed configuration
-lead: Create reusable launch configs for Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, and WorkBuddy, and open independent agent instances from different configs. Use this page to run multiple agents side by side or pin different models to different purposes.
+lead: Launch agents with isolated profiles or configure local clients automatically. Manage model access and per-profile routing, then verify requests through miwu.
 ---
 
-> For a detailed, field-by-field setup guide to a single agent, open its page under **Agents** in the sidebar — for example, [Claude Code](/en/configuration/agents/claude-code/), [Codex](/en/configuration/agents/codex/), or [Grok CLI](/en/configuration/agents/grok/).
+## Setup workflow
 
-## Configuration flow
+New installations use isolated profiles for **Claude Code** and **Codex**. Adding a provider leaves both clients’ global settings untouched. Existing profiles keep their scope.
 
-1. Add at least one usable provider and model in **Provider Config**, or create the Fusion model you want to use.
-2. Open **Agent Config** and click **Add profile**.
-3. Choose the agent type, name the config, then choose the effect scope and entry mode.
-4. Select a model. The value is usually `Provider name/model name`, and Fusion models can be selected too.
-5. If the entry mode includes App, optionally bind the Bot used by AgentClaw and choose whether to forward agent messages or enable handoff.
-6. Save the config, then open it from the Agent Config card: the terminal button copies the CLI command, and the play button starts the App instance.
+Open **Workspace → Configuration** and manage profiles in the leftmost **Agents** column.
 
-During trial, prefer **Only opened from CCR** and always open the agent from CCR. That keeps the config limited to CCR-launched instances and avoids changing the Claude Code, Codex, Grok CLI, Kimi CLI, ZCode, or WorkBuddy setup you open directly from the system.
+1. Click the add button to choose an agent (if no provider exists yet, you can create one inline during setup), then enter a name, scope, surface, and default model.
+2. Click any agent card to focus its connections on the canvas and open the right-hand **Agent Inspector**.
+3. Click **Launch App** or **Launch CLI** on the agent card or in the inspector. The same control stops the process that miwu started.
 
-## Multi-instance
+## Choose how to connect
 
-Each Agent Config is a separate launch profile. Create multiple profiles when you want different models, scopes, Bots, or App windows for the same agent. Reopening an already-running profile activates its existing window when that agent supports only one active App window.
+Search by name, command, or alias in quick connect. Run `miwu agent types` for the full list of clients and launch options.
 
-## Common options
+- For **CLI or App** profiles, launch the client from miwu. For example, create a Copilot CLI profile with `miwu agent add copilot --name review --model lab/one`, replacing `lab/one` with a selector from `miwu model list`. Then run `miwu review`. Claude Desktop uses its own data directory.
+- **Automatic setup** updates the client's local settings or registers miwu through its local service. One managed profile can be active per client. miwu starts the gateway and opens the client, retrying setup during startup for clients with a local API. Editor extensions open their host IDE. If discovery fails, set the executable path in the profile. AionUi, Cherry Studio, Cindy, Lody and Infinitary require confirmation in the client. For Grok App, click **Use** next to miwu to keep the existing sign-in intact. Run `miwu agent apply --confirm` to reapply enabled profiles.
+- **Cursor Private Inference** requires a build with private inference support. miwu sets up its launch environment. The standard Cursor CLI and Devin model switches do not route requests through miwu and are excluded.
 
-| Option | Applies to | Description |
-| --- | --- | --- |
-| Agent | All | Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, or WorkBuddy. Grok CLI and Kimi CLI support CLI only; ZCode and WorkBuddy support App only. |
-| Config name | All | Identifies the config in CCR. Desktop commands use `ccr-app <config-name>`; CLI commands use `ccr <config-name>`. Names can contain spaces; copied commands are quoted automatically. |
-| Enabled | All | Disabled configs are not exposed as active launch entries and are not applied as effective startup configs. |
-| Effect scope | All | **Only opened from CCR** limits changes to CCR launches; **System default** also affects the agent when opened directly. Only one enabled system-default config is allowed per agent. |
-| Entry mode | Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI | `CLI & APP` exposes both CLI and App entry points; `CLI only` only generates a CLI command; `App only` only exposes the App entry point. Grok CLI and Kimi CLI are fixed to `CLI only`; ZCode and WorkBuddy are fixed to `App only`. |
-| Model | All | Default model for the opened agent, either a provider model or Fusion model. For Claude Code, leaving it empty keeps the Claude Code default. |
-| Available models | Kimi CLI | Models exposed by Kimi's `/model` command. The default model is always included. |
-| Bot | App entry | The IM entry used by AgentClaw. Bot forwarding only works for App mode opened from CCR; CLI does not forward Bot messages yet. See [AgentClaw](/en/agentclaw/) for the full setup. |
-| Environment variables | All | Optional advanced overrides; leave empty for normal use. |
+## Verify the first connection
 
-## Per-agent options
+1. Start the gateway and click its address in the title bar. **Agent connections** shows the configuration result for each profile. Profiles with the same name also show their IDs. If a write fails, check the file and error shown, fix the problem and restart the gateway.
+2. Launch the agent from its profile or select the gateway model in the client. Send a message. This can incur provider charges. Open **Agent Inspector → Gateway connection** to see the latest request time, protocol, status code and available model details.
+3. **Request received by gateway** confirms an inference request authenticated with the profile key. A 4xx or 5xx code means the call failed. If the status stays at **Waiting for a request**, check the selected profile and any direct connection settings. Health checks, model discovery and WebSocket handshakes alone do not count.
 
-### Claude Code
+In the CLI, run `miwu gateway status` and inspect `profileConnections` for the same details. The connection check keeps only the latest request metadata per profile for the current gateway session. It works with request logging off. Tracking is unavailable when another process manages the gateway or the profile identity is ambiguous.
 
-| Option | What it does |
-| --- | --- |
-| Model override | Default model for this profile. Leave it empty to keep Claude Code's own default model. |
-| Small fast model | Optional model for Claude Code lightweight tasks. Leave it empty to keep the Claude Code default. |
-| Settings file | Used for the system-default Claude Code profile. |
-| Environment variables | Optional advanced overrides; leave empty for normal use. |
-| Bot | Applies only to the Claude App entry. Select a saved Bot, then choose AgentClaw message forwarding or handoff. |
+## Agents with dedicated setup guides
 
-After Claude Code CLI is opened from CCR, it uses CCR gateway model discovery. In Claude Code CLI, enter `/model` to view and switch the models exposed by CCR, including normal provider models and visible Fusion models.
-
-If Claude App is already running, restart it or reopen it from CCR when prompted.
-
-Claude App and Claude Code CLI expose models differently:
-
-| Entry | Model list source | Notes |
-| --- | --- | --- |
-| Claude Code CLI | CCR gateway model discovery | Use `/model` in the CLI to view the list; selected requests still go through CCR providers, routing, and Fusion. |
-| Claude App | CCR model list | Open Claude App from CCR to use the model list for this profile. |
-
-### OpenCode
-
-| Option | What it does |
-| --- | --- |
-| Provider ID | Provider reference for this OpenCode profile, defaulting to `claude-code-router`. |
-| Provider name | Display name shown in OpenCode, defaulting to `Claude Code Router`. |
-| OpenCode model | Default model for OpenCode CLI and App. It can be a provider model or Fusion model. |
-| Config file | Used for the system-default OpenCode profile. |
-| Environment variables | Optional advanced overrides; leave empty for normal use. |
-| Bot | Applies to the OpenCode App entry opened from CCR. |
-
-With a Bot bound, OpenCode can relay conversations through the selected IM channel.
-
-### Codex
-
-| Option | What it does |
-| --- | --- |
-| Provider ID | Provider reference for this Codex profile. Keep it stable and use only letters, numbers, dots, underscores, or hyphens. |
-| Provider name | Display name shown in Codex, defaulting to `Claude Code Router`. |
-| Codex model | Default Codex model. It can be a provider model or Fusion model; if left empty, CCR uses the first available default model. |
-| Show all sessions | Lets Codex show all sessions. |
-| Config file | Used for the system-default Codex profile. |
-| Environment variables | Optional advanced overrides; leave empty for normal use. |
-| Bot | Applies only to the ChatGPT app entry. |
-
-After saving, use the terminal button on the desktop config card to copy the Codex CLI command, for example `ccr-app "Codex - Work"`. For CLI, run: `ccr "Codex - Work"`. Use the play button to open ChatGPT.
-
-### Grok CLI
-
-Grok CLI profiles are fixed to **Only opened from CCR** and **CLI only**. After saving, run the profile command: desktop `ccr-app "Grok - Work"`, or CLI `ccr "Grok - Work"`. Inside Grok CLI, use `/model` to switch among the provider and Fusion models returned by CCR.
-
-### Kimi CLI
-
-Kimi CLI profiles are fixed to **Only opened from CCR** and **CLI only**. Select one default model and one or more available models. Kimi's `/model` command can switch among the models you selected.
-
-### ZCode
-
-| Option | What it does |
-| --- | --- |
-| Provider ID | Provider reference for this ZCode profile, defaulting to `claude-code-router`. |
-| Provider name | Display name shown in ZCode, defaulting to `Claude Code Router`. |
-| ZCode model | Default model when ZCode App opens. It can be a provider model or Fusion model. |
-| Config file | Used for the system-default ZCode profile. |
-| Environment variables | Optional advanced overrides; leave empty for normal use. |
-| Bot | Applies only to the ZCode App entry. |
-
-ZCode supports App only, so its entry mode is fixed to `App only`. The `Show all sessions` option is hidden for ZCode.
-
-### WorkBuddy
-
-| Option | What it does |
-| --- | --- |
-| Provider ID | Provider reference for this WorkBuddy profile, defaulting to `claude-code-router`. |
-| Provider name | Display name used by the generated profile, defaulting to `Claude Code Router`. |
-| WorkBuddy model | Default model when WorkBuddy App opens. It can be a provider model or Fusion model. |
-| Allowed model list | Models visible in WorkBuddy; empty means every CCR model. |
-| APP_PATH | Optional WorkBuddy executable path when auto-detection does not find the App. |
-| Config file | Used for the system-default WorkBuddy profile. |
-| Environment variables | Optional advanced overrides; leave empty for normal use. |
-| Bot | Applies only to the WorkBuddy App entry. |
-
-WorkBuddy supports App only, so its entry mode is fixed to `App only`.
-
-## CLI and App modes
-
-| Mode | How to open | Best for | Key differences |
+| Agent | Surfaces | Allowed scopes | Dedicated guide |
 | --- | --- | --- | --- |
-| CLI | Desktop: click the terminal button and run `ccr-app <config-name>`; CLI: run `ccr <config-name>` | Working inside a project directory, shell workflows, scripting | Opens the selected profile in the terminal; Bot forwarding support is pending. |
-| App | Click the play button in the CCR desktop app | Desktop windows, Bot forwarding, handoff | Reopening the same config activates the existing window. Multi-instance behavior depends on the Agent; OpenCode Desktop is single-instance, so CCR stops the managed instance before switching OpenCode profiles. |
-| CLI & APP | One config exposes both CLI and App entry points | Reusing the same model config in both terminal and desktop App workflows | Both entries share the config name, model, effect scope, and environment variables, but launch differently. |
+| **Claude Code** | CLI & App | miwu-scoped / Global | [Claude Code setup](../agents/claude-code/) |
+| **Codex** | CLI & App | miwu-scoped / Global | [Codex setup](../agents/codex/) |
+| **Antigravity** | CLI & App | miwu-scoped only | [Antigravity setup](../agents/antigravity/) |
+| **Grok CLI** | CLI only | miwu-scoped only | [Grok CLI setup](../agents/grok/) |
+| **Kimi CLI** | CLI only | miwu-scoped only | [Kimi CLI setup](../agents/kimi/) |
+| **Kilo CLI** | CLI only | miwu-scoped / Global | [Kilo Code setup](../agents/kilo/) |
+| **OpenCode** | CLI & App | miwu-scoped / Global | [OpenCode setup](../agents/opencode/) |
+| **Pi** | CLI only | miwu-scoped only | [Pi setup](../agents/pi/) |
+| **ZCode** | App only | miwu-scoped / Global | [ZCode setup](../agents/zcode/) |
+| **WorkBuddy** | App only | miwu-scoped / Global | [WorkBuddy setup](../agents/workbuddy/) |
+| **Claude Design** | Desktop App only | miwu-scoped only | [Claude Design setup](../agents/claude-design/) |
 
-## Agent differences
+> **Claude Design** is shown only in miwu Desktop (hidden in Web UI) and requires a build with `product-apps` or the corresponding plugin installed.
 
-### Claude Code
+## Scope: miwu-scoped vs. Global default
 
-Claude Code supports CLI and App. Create separate profiles when you want different models, scopes, or Bots.
+- **miwu-scoped (`ccr`, recommended)**: For launchable agents, writes isolated files under `<CONFIGDIR>/profiles/<slug>/`, taking effect only when launched via miwu without modifying global client configs.
+- **Global (`global`)**: Writes directly to standard client config paths (such as `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.jsonc`, `~/.config/kilo/kilo.jsonc`, `~/.zcode/...`, `~/.workbuddy/config.toml`) so launching the client directly uses miwu.
+  - Only **one** enabled Global profile is permitted per agent.
+  - Before applying a global default, miwu previews the primary client files it will touch; Claude Code and Codex also provide a one-click **Restore original settings** action.
 
-With a Bot bound, Claude App can relay conversations through the selected IM channel.
+## Common and advanced options
 
-### Codex
+Except for **Claude Design**, every **Agent Inspector** supports:
 
-Codex supports CLI and App. Use the terminal button for Codex CLI and the play button for ChatGPT.
+- **Allowed model list**: Restricts which models the profile may request, preventing accidental fallback to unapproved models.
+- **Profile routing**: Profile-scoped condition rules evaluated before global `Router.rules` (script rules are not allowed inside profile routing).
+- **Environment variables**: Extra isolated environment variables injected when launching CLI or App sessions.
+- **Custom app path** overrides automatic detection for Claude App, ChatGPT/Codex App, Antigravity App, OpenCode App, WorkBuddy App, and ZCode App.
+- **Bot binding (optional)**: Appears only in builds compiled with `CCR_FEATURES=agentclaw` (or `npm run build:full`), attaching App-capable profiles to configured IM bots.
 
-With a Bot bound, ChatGPT can relay conversations through the selected IM channel.
+## Agent-specific settings
 
-### OpenCode
+Select a profile and open **Advanced**. The available fields depend on the entry mode and scope. For example, select **System default** to specify a Claude Code settings file or a Codex configuration directory. Variables beginning with `CCR_` control the miwu launcher. Clear a field to remove its profile override.
 
-OpenCode supports CLI and App. OpenCode Desktop is single-instance, so switch profiles from CCR rather than launching a second App.
+| Agent | Available options |
+| --- | --- |
+| [Claude Code](../agents/claude-code/) | Settings, environment variables, CLI subagents, executable path, and gateway authentication |
+| [Codex](https://developers.openai.com/codex/config-reference/) | Provider ID and name, configuration directory or file, and CLI path. App profiles also support a remote CLI auth file and timeout in milliseconds |
+| Antigravity | Path to `agy` and miwu gateway overrides for Pro, Flash, and Flash Lite. Each tier defaults to the main model. Overrides must be on the allowed model list |
+| [Grok](https://docs.grok.com/build/settings/reference) | Source configuration directory, agent name or path, sandbox, memory, subagents, and `.gitignore` handling |
+| [Kimi](https://moonshotai.github.io/kimi-code/en/configuration/env-vars.html) | Source configuration directory, telemetry, and custom headers, one per line |
+| [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/environment-variables.md) | Startup network requests, prompt cache retention, terminal hyperlinks, and image protocol |
+| [OpenCode](https://opencode.ai/docs/cli/) | Provider, configuration file, and database path |
+| [Kilo](https://kilo.ai/docs/code-with-ai/platforms/cli) | Provider, configuration file, telemetry, and terminal mouse controls |
+| WorkBuddy and ZCode | Provider, configuration file, CLI path, and app path. WorkBuddy also accepts a configuration directory for system-default profiles |
+| Claude Design | Choose the model and routing on the General tab. The plugin connects the client |
 
-With a Bot bound, OpenCode can relay conversations through the selected IM channel.
+## CLI vs. App launch differences
 
-### Grok CLI
+- **CLI launch**: Run `ccr-app <name-or-id> [cli] [-- <args>]` (Desktop) or `miwu <name-or-id> [cli] [-- <args>]` (npm CLI). `antigravity`, `grok`, `kimi`, and `pi` automatically spawn a temporary managed gateway in CLI mode if none is running.
+- **App launch**: Click the launch button on the card or pass `app`. miwu isolates `userDataDir` (Claude App) or attaches model catalog and usage bridges (Codex App). Quit any unmanaged **Antigravity** or **OpenCode** desktop instance before launching from miwu; `claude-code` (App), `antigravity` (App), and `zcode` do not accept trailing agent arguments.
 
-Grok CLI supports CLI only. Use `/model` inside Grok CLI to switch among CCR models.
+## Multi-instance and recovery
 
-### Kimi CLI
-
-Kimi CLI supports CLI only. Select one default model and any additional models you want in `/model`.
-
-### ZCode
-
-ZCode supports App only. Open it with the play button.
-
-With a Bot bound, ZCode can relay conversations through the selected IM channel. Closing ZCode App immediately takes the relay offline.
-
-### WorkBuddy
-
-WorkBuddy supports App only. Open it with the play button.
-
-With a Bot bound, WorkBuddy can relay conversations through the selected IM channel. Closing WorkBuddy takes the relay offline.
-
-## Multi-instance suggestions
-
-1. Create one Agent Config for each agent instance that should run independently.
-2. While testing, prefer **Only opened from CCR** to avoid changing the system default agent.
-3. To keep desktop windows side by side, use `App only` or `CLI & APP`, then open the App from CCR.
-4. If the same config is already running, opening it again activates the existing window. Create another Agent Config when you need a second instance.
-
-## Repair unavailable model selections
-
-The model picker lists unavailable saved selections separately with a **Remove** button. Saving a profile removes stale entries from its explicit model allowlist and keeps its valid default model. If an enabled profile's default is no longer configured, select an available model or disable that profile before saving. CCR reports the affected provider and its configured models instead of silently broadening an invalid allowlist to all models.
-
-## Recover from a broken system-default provider
-
-On **Agent profiles**, choose **Restore original settings** on the system-default Claude Code or Codex card, then reopen the agent. This saves the profile as disabled before restoring the original configuration, including when the gateway is stopped or unable to start. Restarting CCR keeps the profile disabled. The recovery operation uses the saved configuration, so unrelated invalid model selections do not block it.
-
-Claude Code recovery removes CCR-owned overrides and preserves unrelated user settings, including edits made after the takeover. If the original backup is missing, CCR reports that the restore failed and keeps the profile disabled. The profile's normal toggle remains available if you later want to enable routing again.
-
-Failed upstream requests include the provider, requested model and upstream configuration error in the client-visible message. Requests continue to use your configured fallback chain; restoring the original provider is the explicit recovery action above.
+- **Multi-instance workflows**: Create multiple **miwu-scoped** profiles for the same agent (for example, `Work` and `Review`) with separate models, allowlists, profile rules, and environment variables.
+- **Fixing broken model references**: Rebind models directly in the provider disable/delete confirmation dialog, or re-wire them on the **Configuration** canvas.
+- **Restoring global settings**: If a global default provider fails, open the global profile's **Agent Inspector**, switch back to **miwu-scoped**, or click **Restore original settings**.

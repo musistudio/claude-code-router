@@ -1,6 +1,6 @@
-import { loadModelCatalogPayload, modelCatalogRevision, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
+import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogDatabase, modelCatalogRevision, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
 import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import { getCatalogProviderId } from "@ccr/core/providers/model-catalog";
 
 const claudeCodeDefaultContextTokens = 200_000;
 let catalogRevision = -1;
@@ -48,9 +48,8 @@ export type ModelCatalogEntry = {
 };
 
 type ModelCatalogIndex = {
-  byKey: Map<string, ModelCatalogEntry>;
-  byModelKey: Map<string, ModelCatalogEntry | undefined>;
-  loadedFrom?: string;
+  byKey: Pick<Map<string, ModelCatalogEntry>, "get">;
+  byModelKey: Pick<Map<string, ModelCatalogEntry>, "get">;
 };
 
 export function findModelCatalogEntry(model: string): ModelCatalogEntry | undefined {
@@ -74,7 +73,7 @@ export function findModelCatalogEntry(model: string): ModelCatalogEntry | undefi
     }
   }
 
-  return fallbackModelCatalogEntry(model);
+  return fallbackModelCatalogEntry(candidates[0] ?? "");
 }
 
 export function findProviderModelCatalogEntry(
@@ -84,14 +83,12 @@ export function findProviderModelCatalogEntry(
 ): ModelCatalogEntry | undefined {
   const modelName = model?.trim();
   if (!modelName) {
-    return fallbackSelectors
-      .map((selector) => findModelCatalogEntry(selector))
-      .find((entry): entry is ModelCatalogEntry => entry !== undefined);
+    return firstModelCatalogEntry(fallbackSelectors);
   }
 
   const providerName = provider?.name?.trim() ?? "";
   const catalogProvider = provider
-    ? getProviderCatalogModels({ baseUrl: providerBaseUrl(provider), name: provider.name }).provider
+    ? getCatalogProviderId({ baseUrl: providerBaseUrl(provider), name: provider.name })
     : undefined;
   const selectors = uniqueStrings([
     catalogProvider ? `${catalogProvider}/${modelName}` : "",
@@ -99,13 +96,19 @@ export function findProviderModelCatalogEntry(
     ...fallbackSelectors,
     modelName
   ]);
-  return selectors
-    .map((selector) => findModelCatalogEntry(selector))
-    .find((entry): entry is ModelCatalogEntry => entry !== undefined);
+  return firstModelCatalogEntry(selectors);
 }
 
-function fallbackModelCatalogEntry(model: string): ModelCatalogEntry | undefined {
-  const modelName = modelCatalogLastSegmentKey(normalizeModelCatalogKey(model));
+function firstModelCatalogEntry(selectors: string[]): ModelCatalogEntry | undefined {
+  for (const selector of selectors) {
+    const entry = findModelCatalogEntry(selector);
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
+function fallbackModelCatalogEntry(normalized: string): ModelCatalogEntry | undefined {
+  const modelName = modelCatalogLastSegmentKey(normalized);
   if (!/^gpt-5\.6(?:-(?:sol|terra|luna)(?:-\d{4}-\d{2}-\d{2})?)?$/.test(modelName)) {
     return undefined;
   }
@@ -225,9 +228,26 @@ function loadModelCatalogIndex(): ModelCatalogIndex {
   }
 
   try {
+    const database = modelCatalogDatabase();
+    if (database) {
+      const lookup = (key: string, short: boolean) => {
+        try {
+          return database.lookup(key, short, parseModelCatalogEntry);
+        } catch {
+          discardModelCatalogIndex();
+          const fallback = loadModelCatalogIndex();
+          return (short ? fallback.byModelKey : fallback.byKey).get(key);
+        }
+      };
+      modelCatalogIndex = {
+        byKey: { get: key => lookup(key, false) },
+        byModelKey: { get: key => lookup(key, true) }
+      };
+      return modelCatalogIndex;
+    }
     const loaded = loadModelCatalogPayload();
     if (loaded) {
-      modelCatalogIndex = buildModelCatalogIndex(loaded.payload, loaded.loadedFrom);
+      modelCatalogIndex = buildModelCatalogIndex(loaded.payload);
       return modelCatalogIndex;
     }
   } catch (error) {
@@ -241,38 +261,51 @@ function loadModelCatalogIndex(): ModelCatalogIndex {
   return modelCatalogIndex;
 }
 
-function buildModelCatalogIndex(payload: unknown, loadedFrom: string): ModelCatalogIndex {
+export function buildModelCatalogIndex(payload: unknown) {
   const byKey = new Map<string, ModelCatalogEntry>();
   const byModelKey = new Map<string, ModelCatalogEntry | undefined>();
   const models = isRecord(payload) && Array.isArray(payload.models) ? payload.models : [];
+  const add = createModelCatalogIndexer(
+    entry => entry,
+    (key, entry) => byKey.set(key, entry),
+    (key, entry) => {
+      if (!byModelKey.has(key)) byModelKey.set(key, entry);
+      else if (byModelKey.get(key) !== entry) byModelKey.set(key, undefined);
+    }
+  );
+  for (const item of models) add(item);
+  return { byKey, byModelKey };
+}
 
-  for (const item of models) {
+// Every selector for one record shares its identity, whether an in-memory entry or a SQLite row ID.
+export function createModelCatalogIndexer<T>(
+  store: (entry: ModelCatalogEntry) => T,
+  setExact: (key: string, value: T) => void,
+  addShort: (key: string, value: T) => void
+): (item: unknown) => void {
+  return (item) => {
     const entry = parseModelCatalogEntry(item);
-    if (!entry) {
-      continue;
-    }
+    if (!entry) return;
+    const value = store(entry);
 
-    for (const key of modelCatalogEntryKeys(entry)) {
-      byKey.set(key, entry);
-    }
-
-    const shortKeys = uniqueStrings([
-      entry.model ? normalizeModelCatalogToken(entry.model) : "",
-      ...entry.aliases.map((alias) => modelCatalogLastSegmentKey(normalizeModelCatalogKey(alias)))
-    ]);
-    for (const key of shortKeys) {
-      if (!key) {
-        continue;
-      }
-      if (byModelKey.has(key) && byModelKey.get(key) !== entry) {
-        byModelKey.set(key, undefined);
-      } else {
-        byModelKey.set(key, entry);
+    // aliases already includes the canonical ID. Normalize each just once
+    // for both exact and unambiguous short-name lookups.
+    if (entry.model) {
+      const short = normalizeModelCatalogToken(entry.model);
+      if (short) addShort(short, value);
+      for (const provider of entry.providers ?? []) {
+        const key = normalizeModelCatalogKey(`${provider}/${entry.model}`);
+        if (key) setExact(key, value);
       }
     }
-  }
-
-  return { byKey, byModelKey, loadedFrom };
+    for (const alias of entry.aliases) {
+      const key = normalizeModelCatalogKey(alias);
+      if (!key) continue;
+      setExact(key, value);
+      const short = modelCatalogLastSegmentKey(key);
+      if (short) addShort(short, value);
+    }
+  };
 }
 
 function parseModelCatalogEntry(value: unknown): ModelCatalogEntry | undefined {
@@ -338,21 +371,15 @@ function parseModelCatalogModalities(value: unknown): ModelCatalogModalities | u
   return (modalities.input?.length || modalities.output?.length) ? modalities : undefined;
 }
 
-function modelCatalogEntryKeys(entry: ModelCatalogEntry): string[] {
-  return uniqueStrings([
-    normalizeModelCatalogKey(entry.id),
-    ...entry.aliases.map(normalizeModelCatalogKey),
-    ...((entry.providers ?? []).map((provider) => entry.model ? normalizeModelCatalogKey(`${provider}/${entry.model}`) : ""))
-  ]);
-}
-
 function modelCatalogLookupKeys(value: string): string[] {
   const raw = String(value || "").trim();
   const normalized = normalizeModelCatalogKey(raw);
   const withoutClaudePrefix = raw.toLowerCase().startsWith("claude-") && raw.includes("/")
     ? normalizeModelCatalogKey(raw.replace(/^claude-/i, ""))
     : "";
-  return uniqueStrings([normalized, withoutClaudePrefix]);
+  return withoutClaudePrefix && withoutClaudePrefix !== normalized
+    ? [normalized, withoutClaudePrefix]
+    : [normalized];
 }
 
 function providerBaseUrl(provider: Pick<GatewayProviderConfig, "api_base_url" | "baseUrl" | "baseurl">): string {
@@ -379,7 +406,7 @@ function normalizeModelCatalogToken(value: string): string {
 }
 
 function modelCatalogLastSegmentKey(value: string): string {
-  return value.split("/").filter(Boolean).at(-1) ?? "";
+  return value.slice(value.lastIndexOf("/") + 1);
 }
 
 function sourceRecordsForProvider(records: ModelCatalogSourceRecord[], providerName: string): ModelCatalogSourceRecord[] {

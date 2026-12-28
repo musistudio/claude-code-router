@@ -1,12 +1,13 @@
 import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
+import { installDesktopModelCatalog } from "./model-catalog";
 import { app, dialog } from "electron";
 import { setupApplicationMenu } from "./app-menu";
 import { AppConfigLoadError, loadAppConfig } from "@ccr/core/config/config";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
 import { gatewayService } from "@ccr/core/gateway/service";
-import "./ipc";
+import { startDesktopCliBridge } from "./ipc";
 import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service";
 import { ensureCcrCliLauncher, persistPreparedCcrCliPath, prepareCcrCliLauncherRuntime, syncRunningCodexAppUsageBridges, type CcrCliLauncherPreparation } from "@ccr/core/profiles/launch-service";
 import { syncLaunchAtLogin } from "./launch-at-login";
@@ -14,6 +15,7 @@ import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
 import { browserAutomationMcpService } from "./browser-automation-mcp";
 import { browserWebSearchMcpService } from "./electron-web-search-mcp";
+import { loadAppearance } from "@ccr/core/theme/repository";
 import { applyNativeThemePreference } from "./native-theme";
 import windowsManager from "./windows";
 import { closeRequestLogRuntime } from "@ccr/core/observability/request-log-store";
@@ -21,6 +23,7 @@ import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshServic
 import type { AppConfig } from "@ccr/core/contracts/app";
 
 const gotTheLock = app.requestSingleInstanceLock();
+let closeCliBridge: (() => void) | undefined;
 let quitPrepared = false;
 let stoppingForQuit = false;
 let startServicesPromise: Promise<void> | undefined;
@@ -45,6 +48,7 @@ function startPrimaryInstance(): void {
 
   void app.whenReady().then(async () => {
     // The bundled/cached catalog is available while the CDN request is pending.
+    installDesktopModelCatalog();
     void refreshModelCatalog();
     const config = await loadAppConfig();
     applyNativeThemePreference(config.theme);
@@ -67,6 +71,12 @@ function startPrimaryInstance(): void {
         }, 0);
       });
     }
+    try {
+      closeCliBridge = await startDesktopCliBridge();
+    } catch (error) {
+      console.error("Failed to start the local CLI bridge:", formatError(error));
+    }
+    trayController.setAppearance(await loadAppearance());
     trayController.start();
     appUpdateService.start();
     appUpdateService.setInstallPreparation(prepareForUpdateInstall);
@@ -85,11 +95,11 @@ function startPrimaryInstance(): void {
       if (error instanceof AppConfigLoadError) {
         const chinese = app.getLocale().startsWith("zh");
         dialog.showErrorBox(
-          chinese ? "CCR 配置读取失败" : "CCR configuration could not be loaded",
+          chinese ? "miwu 配置读取失败" : "miwu configuration could not be loaded",
           error.message
         );
       } else {
-        dialog.showErrorBox("Claude Code Router failed to start", detail);
+        dialog.showErrorBox("miwu failed to start", detail);
       }
     } catch {
       // Keep the console log as the fallback diagnostic channel.
@@ -157,6 +167,7 @@ function handleTerminationSignal(signal: NodeJS.Signals): void {
 
 function stopServicesForQuit(): Promise<void> {
   if (!stopForQuitPromise) {
+    closeCliBridge?.();
     stopProviderModelAutoRefreshService();
     stopForQuitPromise = gatewayService
       .stop()

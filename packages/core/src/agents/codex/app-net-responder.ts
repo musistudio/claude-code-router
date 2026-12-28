@@ -47,7 +47,7 @@ export function codexVirtualAccountRoutes(usageFor?: CodexVirtualRoute["bodyFor"
             can_access_with_session: true,
             enable_account_switching: false,
             is_deactivated: false,
-            name: "CCR"
+            name: "miwu"
           }
         ],
         default_account_id: accountId,
@@ -174,7 +174,7 @@ export type CodexAppNetResponder = {
 
 const responders = new Map<number, Promise<CodexAppNetResponder>>();
 
-/** Share the desktop API listener across profile launches in this CCR process. */
+/** Share the desktop API listener across profile launches in this miwu process. */
 export function ensureCodexAppNetResponder(options: {
   listenPort: number;
   logPath: string;

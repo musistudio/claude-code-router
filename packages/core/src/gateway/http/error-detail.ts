@@ -123,7 +123,7 @@ export function appendAggregateErrorAttemptSummary(text: string, previousAttempt
   const label = (value: string) => value.replace(/[\r\n\t]/g, " ").slice(0, 160);
   const tail = summary
     + (context.requestedModel ? ` Requested model: ${label(context.requestedModel)}.` : "")
-    + (context.recoveryProfile ? ` To disable profile "${label(context.recoveryProfile)}", open CCR Agent profiles and choose Restore original settings.` : "");
+    + (context.recoveryProfile ? ` To disable profile "${label(context.recoveryProfile)}", open miwu Agent profiles and choose Restore original settings.` : "");
   if (error.message.endsWith(tail)) return undefined;
   const enriched: AggregateErrorPayload = { ...payload, error: { ...error, message: `${error.message} ${tail}` } };
   return `${JSON.stringify(enriched)}\n`;

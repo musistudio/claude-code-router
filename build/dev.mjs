@@ -12,11 +12,13 @@ import {
   browserRendererHtmlInput,
   cliSourceRoot,
   coreSourceRoot,
+  themePluginsRoot,
   copyAppAssets,
   copyBrowserRendererHtml,
   copyBundledClaudeRuntimePlugins,
   copyCliRuntimeToElectronDist,
   copyModelCatalog,
+  indexDesktopCatalog,
   copyRendererHtml,
   copyTrayRendererHtml,
   createRequestLogBodyWorkerBuildOptions,
@@ -26,6 +28,8 @@ import {
   createRendererBuildOptions,
   createTrayRendererBuildOptions,
   createWebClientBridgeBuildOptions,
+  electronMainOutDir,
+  electronModelCatalogOutput,
   appAssetsInput,
   bundledClaudeRuntimePluginsInputDir,
   modelCatalogInput,
@@ -67,7 +71,7 @@ const enabled = {
   ui: true
 };
 const coreSharedSourceRoot = path.join(coreSourceRoot, "shared");
-const styleWatchRoots = [rendererRoot, coreSharedSourceRoot].filter((watchRoot) => existsSync(watchRoot));
+const styleWatchRoots = [rendererRoot, coreSharedSourceRoot, themePluginsRoot].filter((watchRoot) => existsSync(watchRoot));
 const activeReadyNames = new Set([
   ...(enabled.ui ? ["browser", "renderer", "tray", "webBridge"] : []),
   ...(enabled.ui ? ["logWorker"] : []),
@@ -277,6 +281,17 @@ function metadataSignature(targetPath) {
   };
 }
 
+let indexedCatalogSignature;
+
+function indexChangedDesktopCatalog() {
+  const worker = path.join(electronMainOutDir, "catalog-index-worker.js");
+  if (!existsSync(worker) || !existsSync(electronModelCatalogOutput)) return;
+  const signature = contentSignature(worker).key + metadataSignature(electronModelCatalogOutput).key;
+  if (signature === indexedCatalogSignature) return;
+  indexDesktopCatalog();
+  indexedCatalogSignature = signature;
+}
+
 function pollSourceWatchTargets() {
   pollWatchedInput("home html", rendererHtmlInput, () => {
     copyRendererHtml();
@@ -296,7 +311,10 @@ function pollSourceWatchTargets() {
     pollWatchedInput("tray native glass addon", trayGlassSource, () => buildTrayGlassAddon({ force: true }));
   }
   if ((enabled.cli || enabled.electron) && existsSync(modelCatalogInput)) {
-    pollWatchedInput("model catalog", modelCatalogInput, copyModelCatalog, { metadataOnly: true });
+    pollWatchedInput("model catalog", modelCatalogInput, () => {
+      copyModelCatalog();
+      if (enabled.electron) indexChangedDesktopCatalog();
+    }, { metadataOnly: true });
   }
 }
 
@@ -446,7 +464,10 @@ if (enabled.electron) {
     await esbuild.context(
       createMainBuildOptions({
         mode: "development",
-        plugins: [watchPlugin("main", (name) => markReady(name))]
+        plugins: [watchPlugin("main", (name) => {
+          indexChangedDesktopCatalog();
+          markReady(name);
+        })]
       })
     )
   );

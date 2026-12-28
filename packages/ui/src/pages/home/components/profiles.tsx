@@ -1,3 +1,6 @@
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
+import type { ProfileOpenRequest, ProfileRuntimeStatus } from "@ccr/core/contracts/app";
+import { AppWindow, Square, Terminal } from "lucide-react";
 import {
   AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, Button,
   Check, Copy,
@@ -7,11 +10,16 @@ import {
   DialogTitle, Field, GatewayProviderConfig, Info, Input, LoaderCircle,
   Pencil, Plus,
   profileAgentLabel, ProfileConfig, profileModelProviderOptions, profileOpenSurfaces,
-  Play, Power, Search, SelectControl, Settings, Toggle, translateOptions, Trash2, useAppText, type KeyValueDraftRow, type ProfileOpenSurface, type ReactNode,
+  Play, Power, Search, Select, SelectControl, Settings, Textarea, stringRecordValue, Toggle, translateOptions, Trash2, useAppText, type KeyValueDraftRow, type ProfileOpenSurface, type ReactNode,
   copyTextToClipboard, formatClaudeSettingsDraft, formatRouterRuleCondition, formatRouterRuleTarget, isClaudeSettingsDraftValid, isPlainRecord, isRoutingRuleDraftSubmittable, normalizeProviderModelSelector, routerRuleTypeLabel, routingRuleFromDraft, type RouterRule, uniqueStrings, useResolvedAppLanguage, validateProfileEnvRows,
   useEffect, useMemo, useRef, useState, X
 } from "../shared/index";
-import claudeCodeConfigOptionsJson from "@/generated/claude-code-config-options.json";
+import {
+  CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS, claudeCodeFirstPartyProviderEnvKeys, claudeCodeGatewayCompatibilityEnvKeys,
+  claudeCodeGatewayEnvKeys, claudeCodeWifEnvKeys
+} from "@ccr/core/agents/claude-code/environment";
+import { claudeCliAgentFields, invalidClaudeAgentField } from "@ccr/core/agents/claude-code/subagents";
+import { memo, useCallback } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ModelSelector } from "./model-selector";
 import { AddRoutingRuleDialog } from "./routing";
@@ -37,46 +45,14 @@ type ClaudeCodeConfigCatalog = {
   settings: ClaudeCodeConfigOption[];
 };
 
-const claudeCodeConfigOptions = claudeCodeConfigOptionsJson as ClaudeCodeConfigCatalog;
+// esbuild bundles this synchronous require, but only materializes the large
+// offline catalog when the editor first opens. No extra request or loading UI.
+function claudeConfigCatalog(): ClaudeCodeConfigCatalog {
+  return require("@/generated/claude-code-config-options.json");
+}
 const CLAUDE_CONFIG_SETTINGS_TAB = "settings";
 const CLAUDE_CONFIG_ENV_TAB = "env";
 
-
-export function ManagedCompactSetting({
-  agent,
-  checked,
-  onChange
-}: {
-  agent: ProfileConfig["agent"];
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const t = useAppText();
-  const title = t("CCR managed compact");
-
-  return (
-    <div className="rounded-md border border-border bg-muted/20 px-3 py-3">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <AgentLogo agent={agent} className="h-6 w-6 rounded-[5px]" />
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold">{title}</div>
-              <div className="mt-0.5 text-[12px] leading-5 text-muted-foreground">
-                {t("Use CCR context archive for this profile's auto compact requests.")}
-              </div>
-            </div>
-          </div>
-        </div>
-        <Toggle
-          checked={checked}
-          title={title}
-          onChange={onChange}
-        />
-      </div>
-    </div>
-  );
-}
 
 export function DeleteProfileDialog({
   onClose,
@@ -107,7 +83,7 @@ export function DeleteProfileDialog({
           <p className="text-[13px] leading-relaxed text-foreground">
             {t("Delete this agent profile from the configuration?")}
           </p>
-          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+          <div className="space-y-1.5 rounded-lg bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
             <div className="flex items-center justify-between gap-3">
               <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
               <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
@@ -134,6 +110,52 @@ export function DeleteProfileDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+export type ProfileLaunchProps = {
+  onProfileAction?: (surface: ProfileOpenSurface, action: "launch" | "stop") => void;
+  profile: ProfileConfig;
+  profileActionBusy?: ProfileOpenRequest;
+  profileRuntimeStatus?: ProfileRuntimeStatus;
+};
+
+export function ProfileLaunchActions({
+  onProfileAction, profile, profileActionBusy, profileRuntimeStatus, placement
+}: ProfileLaunchProps & { placement: "card" | "header" }) {
+  const t = useAppText();
+  if (!onProfileAction) return null;
+  const surfaces = profileOpenSurfaces(profile);
+  const header = placement === "header";
+  return (["app", "cli"] as const).map(surface => {
+    const running = profileRuntimeStatus?.profiles.some(entry =>
+      entry.profileId === profile.id && entry.surface === surface && entry.state === "running");
+    // The card still lets users stop a process after changing the entry mode.
+    if (!surfaces.includes(surface) && (header || !running)) return null;
+    const busy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === surface;
+    const label = surface === "app" ? t(running ? "Stop App" : "Launch App") : t(running ? "Stop CLI" : "Launch CLI");
+    const Icon = surface === "cli" ? Terminal : header ? AppWindow : Play;
+    return (
+      <Button
+        aria-busy={busy}
+        aria-label={label}
+        className={header ? "relative" : undefined}
+        disabled={!!profileActionBusy || (!profile.enabled && !running)}
+        key={surface}
+        onClick={() => onProfileAction(surface, running ? "stop" : "launch")}
+        size="iconSm"
+        title={label}
+        type="button"
+        unstyled={!header}
+        variant="ghost"
+      >
+        {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : running && !header ? (
+          <Square className="size-3.5 fill-current text-destructive" />
+        ) : <Icon className={header ? "size-4" : "size-3.5"} />}
+        {running && !header && <span className="text-[9px]">{surface === "app" ? "App" : "CLI"}</span>}
+        {running && header && !busy && <Square className="absolute bottom-0.5 right-0.5 size-2 fill-current text-destructive" />}
+      </Button>
+    );
+  });
 }
 
 export function ProfileOpenDialog({
@@ -195,8 +217,8 @@ export function ProfileOpenDialog({
         </DialogHeader>
         <DialogBody>
           <div className="space-y-3">
-            <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted/20 px-3 py-2">
-              <AgentLogo agent={profile.agent} className="h-6 w-6 rounded-[5px]" />
+            <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/20 px-3 py-2">
+              <AgentLogo agent={profile.agent} className="h-6 w-6 rounded-sm" />
               <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">{profile.name || profile.id}</div>
               {mode === "choose" && surfaces.includes("app") ? (
                 <Button className="shrink-0" disabled={Boolean(busy)} onClick={appRunning ? onStopApp : onChooseApp} size="sm" type="button" variant="outline">
@@ -209,7 +231,7 @@ export function ProfileOpenDialog({
             </div>
             {profile.agent === "antigravity" && surfaces.includes("app") && !appRunning ? (
               <p className="text-[12px] text-muted-foreground">
-                {t("If Antigravity is already open, quit it before starting it from CCR.")}
+                {t("If Antigravity is already open, quit it before starting it from miwu.")}
               </p>
             ) : null}
             {mode === "choose" ? (
@@ -262,8 +284,8 @@ function ProfileCliCommandBlock({
   return (
     <div className="space-y-2">
       <div className="text-[12px] font-medium text-muted-foreground">{t("CLI command")}</div>
-      <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted/20 p-2">
-        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-[5px] bg-background px-2 py-2 font-mono text-[12px] text-foreground">
+      <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/20 p-2">
+        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-sm bg-background px-2 py-2 font-mono text-[12px] text-foreground">
           {command || t("Loading")}
         </code>
         <Button aria-label={copied ? t("Copied") : t("Copy")} disabled={!command} onClick={onCopy} size="iconSm" title={copied ? t("Copied") : t("Copy")} type="button" variant={copied ? "default" : "outline"}>
@@ -279,17 +301,17 @@ function ProfileCliCommandBlock({
 
 export function GlobalProfileFiles({ draft }: { draft: AddProfileDraft }) {
   const t = useAppText();
-  const { agent, configFile, settingsFile } = draft;
+  const { agent, codexHome, configFile, settingsFile } = draft;
   const [files, setFiles] = useState<string[]>();
   useEffect(() => {
     let active = true;
     setFiles(undefined);
-    window.ccr?.previewGlobalProfileFiles?.({ agent, configFile, settingsFile })
+    window.ccr?.previewGlobalProfileFiles?.({ agent, codexHome, configFile, settingsFile })
       .then(paths => { if (active) setFiles(paths); })
       .catch(() => { if (active) setFiles([]); });
     return () => { active = false; };
-  }, [agent, configFile, settingsFile]);
-  return <div className="space-y-1 rounded-md border border-amber-500/40 p-3 text-xs sm:col-span-2">
+  }, [agent, codexHome, configFile, settingsFile]);
+  return <div className="space-y-1 rounded-md border border-warning/25 p-3 text-xs sm:col-span-2">
     <p>{t("Global profile changes the default client configuration.")}</p>
     {files?.map(file => <div className="break-all font-mono" key={file}>{file}</div>)}
     {files?.length === 0 && <p>{t("File preview unavailable")}</p>}
@@ -351,7 +373,7 @@ export function ProfileRoutingSettings({
   }
 
   return (
-    <div className="sm:col-span-2 rounded-md border border-border bg-muted/20 p-3">
+    <div className="sm:col-span-2 rounded-md border bg-muted/20 p-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[12px] font-semibold">{t("Profile routing")}</div>
@@ -368,7 +390,7 @@ export function ProfileRoutingSettings({
       </div>
       {draft.routingEnabled ? (
         <div className="mt-3 grid grid-cols-1 gap-3 border-t border-border/70 pt-3">
-          <div className="rounded-md border border-border bg-background p-3">
+          <div className="rounded-md border bg-background p-3">
             <div className="flex min-w-0 items-center justify-between gap-3">
               <span className="text-[12px] font-medium">{t("Profile routes")}</span>
               <Button onClick={openAddRuleDialog} size="sm" type="button" variant="outline">
@@ -378,11 +400,11 @@ export function ProfileRoutingSettings({
             </div>
             <div className="mt-3 space-y-2 border-t border-border/70 pt-3">
               {draft.routingRules.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
+                <div className="rounded-md border border-dashed bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
                   {t("No routing rules configured")}
                 </div>
               ) : draft.routingRules.map((rule, index) => (
-                <div className="grid min-w-0 grid-cols-[1fr_auto] gap-2 rounded-md border border-border px-3 py-2" key={`${rule.id}-${index}`}>
+                <div className="grid min-w-0 grid-cols-[1fr_auto] gap-2 rounded-md border px-3 py-2" key={`${rule.id}-${index}`}>
                   <button
                     className="min-w-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
                     onClick={() => openEditRuleDialog(index)}
@@ -428,277 +450,314 @@ export function ProfileRoutingSettings({
 }
 
 
-export function ClaudeConfigEditor({
-  draft,
-  error,
-  onChange
-}: {
+export function ClaudeConfigEditor({ draft, error, onChange }: {
   draft: AddProfileDraft;
   error: string;
   onChange: (patch: Partial<AddProfileDraft>) => void;
 }) {
   const t = useAppText();
   const [open, setOpen] = useState(false);
-
   return (
-    <div className="sm:col-span-2 rounded-md border border-border bg-muted/20 p-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <Settings className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="truncate text-[12px] font-semibold">{t("Claude settings")}</span>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button onClick={() => setOpen(true)} size="sm" type="button" variant="outline">
-            <Settings className="h-3.5 w-3.5" />
-            {t("Edit Claude settings")}
-          </Button>
-        </div>
+    <div className="rounded-lg border bg-muted/15 p-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <span className="text-[12px] font-semibold">{t("Claude settings")}</span>
+        <Button onClick={() => setOpen(true)} size="sm" type="button" variant="outline">
+          <Settings className="size-3.5" />
+          {t("Edit Claude settings")}
+        </Button>
       </div>
-      {error ? <ProfileFieldHint>{error}</ProfileFieldHint> : null}
-      {open ? (
+      {error && <ProfileFieldHint>{error}</ProfileFieldHint>}
+      {open && (
         <Dialog onOpenChange={setOpen} open>
           <DialogContent className="h-[min(780px,calc(100dvh-1.5rem))] max-w-[980px]">
             <DialogHeader divider>
               <DialogTitle>{t("Claude settings")}</DialogTitle>
-              <Button aria-label={t("Close dialog")} onClick={() => setOpen(false)} size="iconSm" title={t("Close")} type="button" variant="ghost">
-                <X className="h-4 w-4" />
+              <Button aria-label={t("Close dialog")} onClick={() => setOpen(false)} size="iconSm" type="button" variant="ghost">
+                <X className="size-4" />
               </Button>
             </DialogHeader>
-            <DialogBody className="overflow-hidden p-0">
-              <ClaudeConfigEditorContent
-                draft={draft}
-                error={error}
-                onChange={onChange}
-              />
-            </DialogBody>
-            <DialogFooter>
-              <Button onClick={() => setOpen(false)} type="button" variant="outline">
-                {t("Done")}
-              </Button>
-            </DialogFooter>
+            <ClaudeConfigEditorContent
+              draft={draft}
+              error={error}
+              onCancel={() => setOpen(false)}
+              onSave={patch => { onChange(patch); setOpen(false); }}
+            />
           </DialogContent>
         </Dialog>
-      ) : null}
+      )}
     </div>
   );
 }
 
-function ClaudeConfigEditorContent({
-  draft,
-  error,
-  onChange
-}: {
+const managedEnvKeys = new Set<string>([
+  ...claudeCodeGatewayEnvKeys, ...claudeCodeFirstPartyProviderEnvKeys, ...claudeCodeWifEnvKeys,
+  ...claudeCodeGatewayCompatibilityEnvKeys, ...CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS, "CLAUDE_CONFIG_DIR"
+]);
+const runtimeEnvKeys = new Set([
+  "CLAUDECODE", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_SOCKET",
+  "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_SESSION_ID",
+  "CLAUDE_EFFORT", "CLAUDE_JOB_DIR", "CLAUDE_PID"
+]);
+
+function claudeReadOnlyReason(option: ClaudeCodeConfigOption, environment: boolean, authMode?: string) {
+  if (environment) {
+    if (runtimeEnvKeys.has(option.key)) return "Set by Claude Code at runtime.";
+    if (managedEnvKeys.has(option.key)) return "Managed by the gateway or profile model settings.";
+  } else {
+    if (isManagedOnlyClaudeSetting(option)) return "Managed settings can only be set by administrators.";
+    if (option.key === "apiKeyHelper" && authMode !== "wif") return "Managed by the gateway or profile model settings.";
+  }
+  return "";
+}
+
+const agentExample = JSON.stringify({
+  reviewer: { description: "Review code changes", prompt: "Check for regressions and missing tests.", tools: ["Read", "Grep"], model: "inherit", effort: "high" }
+}, null, 2);
+
+export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
   draft: AddProfileDraft;
   error: string;
-  onChange: (patch: Partial<AddProfileDraft>) => void;
+  onCancel: () => void;
+  onSave: (patch: Partial<AddProfileDraft>) => void;
 }) {
   const t = useAppText();
   const language = useResolvedAppLanguage();
-  const [tab, setTab] = useState<typeof CLAUDE_CONFIG_SETTINGS_TAB | typeof CLAUDE_CONFIG_ENV_TAB>(CLAUDE_CONFIG_SETTINGS_TAB);
+  const [tab, setTab] = useState<"settings" | "env" | "agents">("settings");
   const [query, setQuery] = useState("");
   const [configuredFilter, setConfiguredFilter] = useState("all");
+  const [editing, setEditing] = useState<string>();
+  const [settings, setSettings] = useState(() => claudeSettingsDraftObject(draft.claudeSettingsText));
+  const [rows, setRows] = useState(draft.envRows);
+  const [agentsText, setAgentsText] = useState(() => JSON.stringify(draft.claudeAgents, null, 2) ?? "");
   const [rawInputs, setRawInputs] = useState<Record<string, string>>({});
   const [inputErrors, setInputErrors] = useState<Record<string, string>>({});
-  const settings = useMemo(() => claudeSettingsDraftObject(draft.claudeSettingsText), [draft.claudeSettingsText]);
-  const env = useMemo(() => envRowsRecord(draft.envRows), [draft.envRows]);
-  const options = tab === CLAUDE_CONFIG_SETTINGS_TAB ? claudeCodeConfigOptions.settings : claudeCodeConfigOptions.env;
-  const filteredOptions = useMemo(() =>
-    options.filter((option) => claudeConfigOptionVisible(option, {
-      configuredFilter,
-      env,
-      language,
-      query,
-      settings,
-      tab
-    })),
-  [configuredFilter, env, language, options, query, settings, tab]);
+  const agents = useMemo(() => {
+    try { return JSON.parse(agentsText.trim() || "{}"); } catch { return null; }
+  }, [agentsText]);
+  const agentError = draft.surface === "app" ? undefined : invalidClaudeAgentField(agents);
+  const environment = tab === "env";
+  const catalog = claudeConfigCatalog();
+  const env = useMemo(() => ({
+    ...(isPlainRecord(settings.env) ? stringRecordValue(settings.env) : {}),
+    ...envRowsRecord(rows)
+  }), [settings.env, rows]);
+  const envOptions = useMemo(() => {
+    if (!environment) return [];
+    const known = new Set(catalog.env.map(option => option.key));
+    const custom = Object.keys(env).filter(key => !known.has(key)).map(key => ({ key, valueKind: "string" }));
+    return [...custom, ...catalog.env] as ClaudeCodeConfigOption[];
+  }, [catalog, env, environment]);
+  const options = environment ? envOptions : catalog.settings;
+  const filteredOptions = useMemo(() => tab === "agents" ? [] : options.filter(option =>
+    editing === option.key || claudeConfigOptionVisible(option, { configuredFilter, env, language, query, settings, tab })
+  ), [configuredFilter, editing, env, language, options, query, settings, tab]);
+  const invalidKeys = Object.keys(inputErrors);
+  const canSave = !error && !invalidKeys.length && !agentError && validateProfileEnvRows(rows);
 
-  function clearInputState(inputId: string) {
-    setRawInputs((current) => {
-      if (!hasOwnValue(current, inputId)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[inputId];
-      return next;
-    });
-    setInputErrors((current) => {
-      if (!hasOwnValue(current, inputId)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[inputId];
-      return next;
-    });
-  }
-
-  function setInputError(inputId: string, value: string, issue: string) {
-    setRawInputs((current) => ({ ...current, [inputId]: value }));
-    setInputErrors((current) => ({ ...current, [inputId]: issue }));
-  }
-
-  function updateSetting(option: ClaudeCodeConfigOption, value: unknown | undefined) {
-    const nextSettings = cloneSettingsObject(settings);
-    const pathParts = claudeConfigOptionPath(option);
-    if (value === undefined) {
-      deleteSettingsPath(nextSettings, pathParts);
-    } else {
-      setSettingsPath(nextSettings, pathParts, value);
-    }
-    onChange({ claudeSettingsText: formatClaudeSettingsDraft(nextSettings) });
-  }
-
-  function updateSettingInput(option: ClaudeCodeConfigOption, value: string) {
-    const inputId = claudeConfigInputId(CLAUDE_CONFIG_SETTINGS_TAB, option.key);
-    const parsed = parseClaudeConfigInputValue(option, value);
-    if (!parsed.ok) {
-      setInputError(inputId, value, parsed.error);
+  const updateInput = useCallback((option: ClaudeCodeConfigOption, value: string) => {
+    if (environment) {
+      const key = option.key;
+      // Avoid a legacy settings.env value resurfacing when a row is cleared.
+      setSettings(current => {
+        if (!isPlainRecord(current.env) || !hasOwnValue(current.env, key)) return current;
+        const next = cloneSettingsObject(current);
+        deleteSettingsPath(next, ["env", key]);
+        return next;
+      });
+      setRows(current => updateEnvRows(current, key, value));
       return;
     }
-    clearInputState(inputId);
-    updateSetting(option, parsed.value);
-  }
-
-  function updateEnv(option: ClaudeCodeConfigOption, value: string) {
-    const inputId = claudeConfigInputId(CLAUDE_CONFIG_ENV_TAB, option.key);
-    clearInputState(inputId);
-    onChange({ envRows: updateEnvRows(draft.envRows, option.key, value) });
-  }
+    const parsed = parseClaudeConfigInputValue(option, value);
+    const key = option.key;
+    if (!parsed.ok) {
+      setRawInputs(current => ({ ...current, [key]: value }));
+      setInputErrors(current => ({ ...current, [key]: parsed.error }));
+      return;
+    }
+    setInputErrors(current => {
+      const next = { ...current };
+      for (const other of Object.keys(next)) {
+        if (other === key || other.startsWith(key + ".") || key.startsWith(other + ".")) delete next[other];
+      }
+      return next;
+    });
+    setRawInputs(current => {
+      const next = { ...current };
+      // Parent and child rows edit the same object. Invalidate overlapping text drafts.
+      for (const other of Object.keys(next)) {
+        if (other === key || other.startsWith(key + ".") || key.startsWith(other + ".")) delete next[other];
+      }
+      if (value && typeof parsed.value === "object") next[key] = value;
+      return next;
+    });
+    setSettings(current => {
+      const next = cloneSettingsObject(current);
+      if (parsed.value === undefined) deleteSettingsPath(next, claudeConfigOptionPath(option));
+      else setSettingsPath(next, claudeConfigOptionPath(option), parsed.value);
+      return next;
+    });
+  }, [environment]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border p-3">
-        <div className="grid h-8 shrink-0 grid-cols-2 rounded-md border border-border bg-background p-0.5">
-          {([
-            { label: "Settings", value: CLAUDE_CONFIG_SETTINGS_TAB },
-            { label: "Environment", value: CLAUDE_CONFIG_ENV_TAB }
-          ] as const).map((item) => (
-            <button
-              className={cn(
-                "h-7 rounded-[5px] px-3 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
-                tab === item.value ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-              )}
-              key={item.value}
-              onClick={() => setTab(item.value)}
-              type="button"
-            >
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="h-8 pl-8"
-            placeholder={t(tab === CLAUDE_CONFIG_SETTINGS_TAB ? "Search Claude settings" : "Search environment variables")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <div className="min-w-[150px] shrink-0">
-          <SelectControl
-            onChange={setConfiguredFilter}
-            options={translateOptions([
-              { label: "All items", value: "all" },
-              { label: "Configured", value: "configured" },
-              { label: "Unset", value: "unset" }
-            ], t)}
-            value={configuredFilter}
-          />
-        </div>
-      </div>
-
-      {error ? (
-        <div className="border-b border-border px-3 py-2">
-          <ProfileFieldHint>{error}</ProfileFieldHint>
-        </div>
-      ) : null}
-
-      <div className="min-h-0 flex-1 overflow-auto bg-background">
-        {filteredOptions.length === 0 ? (
-          <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
-            {t(tab === CLAUDE_CONFIG_SETTINGS_TAB ? "No matching Claude settings" : "No matching environment variables")}
+    <>
+      <DialogBody className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b p-3">
+          <div className="flex shrink-0 rounded-md border bg-background p-0.5">
+            {([
+              { label: "Settings", value: "settings" },
+              { label: "Environment", value: "env" },
+              { label: "Subagents", value: "agents" }
+            ] as const).map(item => item.value === "agents" && draft.surface === "app" ? null : (
+              <button
+                aria-pressed={tab === item.value}
+                className={cn("h-7 rounded-sm px-3 text-[12px] font-medium",
+                  tab === item.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/70")}
+                key={item.value}
+                onClick={() => { setTab(item.value); setQuery(""); }}
+                type="button"
+              >
+                {t(item.label)}
+              </button>
+            ))}
           </div>
-        ) : filteredOptions.map((option) => {
-          const inputId = claudeConfigInputId(tab, option.key);
-          const description = claudeConfigOptionDescription(option, language);
-          const currentValue = tab === CLAUDE_CONFIG_SETTINGS_TAB
-            ? readSettingsPath(settings, claudeConfigOptionPath(option))
-            : env[option.key];
-          const active = currentValue !== undefined;
-          const managedOnly = tab === CLAUDE_CONFIG_SETTINGS_TAB && isManagedOnlyClaudeSetting(option);
-          const rawValue = hasOwnValue(rawInputs, inputId)
-            ? rawInputs[inputId]
-            : formatClaudeConfigInputValue(currentValue);
-          const inputError = inputErrors[inputId];
-
-          return (
-            <div className="grid min-w-0 gap-2 border-b border-border/60 p-3 last:border-b-0" key={`${tab}-${option.key}`}>
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <code className="min-w-0 truncate rounded border border-border bg-muted/30 px-1.5 py-0.5 font-mono text-[11px] font-semibold">
-                  {option.key}
-                </code>
-                {option.valueKind ? <Badge variant="outline">{option.valueKind}</Badge> : null}
-                {active ? <Badge variant="success">{t("Set")}</Badge> : null}
-              </div>
-              {description ? (
-                <div className="text-[11px] leading-4 text-muted-foreground">
-                  {description}
-                </div>
-              ) : null}
-              <div className="flex min-w-0 items-start gap-2">
-                {tab === CLAUDE_CONFIG_SETTINGS_TAB && option.valueKind === "boolean" ? (
-                  <div className="flex min-h-8 flex-1 items-center">
-                    <Toggle
-                      checked={currentValue === true}
-                      disabled={managedOnly}
-                      onChange={(checked) => updateSetting(option, checked)}
-                      title={option.key}
-                    />
-                  </div>
-                ) : (
-                  <Input
-                    className="min-h-8 flex-1 font-mono text-[12px]"
-                    disabled={managedOnly}
-                    placeholder={managedOnly ? t("Managed settings can only be set by administrators.") : claudeConfigPlaceholder(option, tab)}
-                    value={managedOnly ? "" : rawValue}
-                    onChange={(event) =>
-                      tab === CLAUDE_CONFIG_SETTINGS_TAB
-                        ? updateSettingInput(option, event.target.value)
-                        : updateEnv(option, event.target.value)}
-                  />
-                )}
-                {active ? (
-                  <Button
-                    aria-label={`${t("Remove")} ${option.key}`}
-                    disabled={managedOnly}
-                    onClick={() =>
-                      tab === CLAUDE_CONFIG_SETTINGS_TAB
-                        ? updateSetting(option, undefined)
-                        : updateEnv(option, "")}
-                    size="iconSm"
-                    title={t("Remove")}
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                ) : null}
-              </div>
-              {inputError ? <ProfileFieldHint>{t(inputError)}</ProfileFieldHint> : null}
+          {tab !== "agents" && <>
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-8 pl-8"
+                placeholder={t(environment ? "Search environment variables" : "Search Claude settings")}
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+              />
             </div>
-          );
-        })}
-      </div>
-    </div>
+            <Select
+              aria-label={t("Configured")}
+              className="w-[132px]"
+              onValueChange={setConfiguredFilter}
+              options={translateOptions([
+                { label: "All items", value: "all" },
+                { label: "Configured", value: "configured" },
+                { label: "Unset", value: "unset" }
+              ], t)}
+              value={configuredFilter}
+            />
+            <span className="text-[11px] tabular-nums text-muted-foreground">{filteredOptions.length} / {options.length}</span>
+          </>}
+        </div>
+        {tab === "agents" ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
+            <label htmlFor="claude-agents" className="text-[13px] font-semibold">{t("Subagents")} · --agents</label>
+            <p className="text-[12px] text-muted-foreground">
+              {t("Enter a JSON object keyed by agent name. Each definition needs description and prompt. Applies to CLI sessions launched from this profile.")}
+              {" "}{t("Keep secrets out of definitions because they appear in process arguments.")}
+            </p>
+            <code className="text-[11px] text-muted-foreground">{claudeCliAgentFields.join(", ")}</code>
+            <Textarea id="claude-agents" className="min-h-[240px] flex-1 font-mono text-[12px]"
+              value={agentsText} placeholder={agentExample} spellCheck={false}
+              onChange={event => setAgentsText(event.target.value)} />
+            {!agentsText.trim() && <Button className="self-start" onClick={() => setAgentsText(agentExample)} size="sm" type="button" variant="outline">
+              {t("Insert example")}
+            </Button>}
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-auto bg-background" key={tab}>
+            {!filteredOptions.length && <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
+              {t(environment ? "No matching environment variables" : "No matching Claude settings")}
+            </div>}
+            {filteredOptions.map(option => {
+              const key = option.key;
+              const current = environment ? env[key] : readSettingsPath(settings, claudeConfigOptionPath(option));
+              const active = current !== undefined;
+              const readOnly = claudeReadOnlyReason(option, environment, env.CCR_CLAUDE_CODE_AUTH_MODE);
+              const value = environment ? env[key] ?? "" :
+                rawInputs[key] ?? (current === "" ? '""' : formatClaudeConfigInputValue(current));
+              return <ClaudeConfigRow
+                key={key} option={option} active={active} environment={environment} readOnly={readOnly}
+                inputError={inputErrors[key]} value={value} setEditing={setEditing} onUpdate={updateInput}
+              />;
+            })}
+          </div>
+        )}
+      </DialogBody>
+      <DialogFooter>
+        {!canSave && <div className="min-w-0 flex-1 break-words text-[12px] text-destructive" role="alert">
+          {error || (agentError ? t("Invalid subagent field") + " · " + agentError :
+            invalidKeys.length ? t("Check settings") + " · " + invalidKeys.join(", ") : t("Environment variable keys must be valid and unique."))}
+        </div>}
+        <Button onClick={onCancel} type="button" variant="outline">{t("Cancel")}</Button>
+        <Button disabled={!canSave} onClick={() => onSave({
+          claudeSettingsText: formatClaudeSettingsDraft(settings),
+          claudeAgents: draft.surface === "app" ? draft.claudeAgents : Object.keys(agents).length ? agents : undefined,
+          envRows: rows
+        })} type="button">{t("Save")}</Button>
+      </DialogFooter>
+    </>
   );
 }
 
-function claudeConfigInputId(tab: string, key: string): string {
-  return `${tab}:${key}`;
-}
+// Editing a nested key can also change a parent row. Pass the actual display
+// values so both update while unrelated inputs keep their DOM and handlers.
+const ClaudeConfigRow = memo(function ClaudeConfigRow({
+  option, active, environment, inputError, readOnly, value, setEditing, onUpdate
+}: {
+  option: ClaudeCodeConfigOption;
+  active: boolean;
+  environment: boolean;
+  inputError?: string;
+  readOnly: string;
+  value: string;
+  setEditing: (key?: string) => void;
+  onUpdate: (option: ClaudeCodeConfigOption, text: string) => void;
+}) {
+  const t = useAppText();
+  const language = useResolvedAppLanguage();
+  const key = option.key;
+  const update = (text: string) => onUpdate(option, text);
+  const values = option.valueKind === "boolean" ? ["true", "false"] : option.enumValues;
+  const multiline = ["object", "array", "object-or-false"].includes(option.valueKind ?? "") ||
+    ["claudeMd", "ANTHROPIC_CUSTOM_HEADERS", "KIMI_CODE_CUSTOM_HEADERS"].includes(key) || value.includes("\n");
+  const props = { "aria-label": key, value,
+    onFocus: () => setEditing(key), onBlur: () => setEditing(undefined), placeholder: claudeConfigPlaceholder(option, environment ? "env" : "settings"), spellCheck: false };
+  return (
+    <div className="grid min-w-0 gap-2 border-b border-border/60 p-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <code className="break-all text-[12px] font-semibold">{key}</code>
+        <Badge variant="outline">{option.valueKind}</Badge>
+        {active && <Badge variant="success">{t("Set")}</Badge>}
+      </div>
+      <div className="break-words text-[12px] leading-5 text-muted-foreground">
+        {claudeConfigOptionDescription(option, language)}
+      </div>
+      {key === "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY" &&
+        <div className="text-[11px] text-muted-foreground">{t("Gateway model discovery defaults to 1. Enter 0 to disable it.")}</div>}
+      <div className="flex min-w-0 items-start gap-2">
+        {readOnly ? <span className="flex-1 text-[12px] text-muted-foreground">{t(readOnly)}</span>
+        : values?.length && !values.some(item => item.includes("<")) ? (
+          <Select aria-label={key} className="flex-1" onValueChange={update} options={[
+            { label: t("Unset"), value: "" },
+            ...uniqueStrings([...values, value].filter(Boolean)).map(item => ({ label: item, value: item }))
+          ]} value={value} />
+        ) : multiline ? (
+          <Textarea {...props} className="min-h-16 flex-1 font-mono text-[12px]"
+            onChange={event => update(event.target.value)} />
+        ) : (
+          <Input {...props} className="h-8 flex-1 font-mono text-[12px]"
+            type={environment && /(?:TOKEN|PASSWORD|SECRET|API_KEY)$/.test(key) ? "password" : "text"}
+            onChange={event => update(event.target.value)} />
+        )}
+        {["attribution.commit", "attribution.pr"].includes(key) &&
+          <Button size="sm" type="button" variant="outline" onClick={() => update('""')}>{t("Empty string")}</Button>}
+        {(active || (!environment && inputError)) && (
+          <Button aria-label={t("Remove") + " " + key} onClick={() => update("")} size="iconSm"
+            title={t("Remove")} type="button" variant="ghost">
+            <Trash2 className="size-3.5" />
+          </Button>
+        )}
+      </div>
+      {!environment && inputError && <ProfileFieldHint>{t(inputError)}</ProfileFieldHint>}
+    </div>
+  );
+});
 
 function claudeConfigOptionPath(option: ClaudeCodeConfigOption): string[] {
   return option.path?.length ? option.path : option.key.split(".").filter(Boolean);
@@ -718,7 +777,9 @@ function claudeConfigOptionMatches(option: ClaudeCodeConfigOption, query: string
     option.type ?? "",
     option.valueKind ?? "",
     option.default ?? "",
-    claudeConfigOptionDescription(option, language)
+    option.enumValues?.join(" ") ?? "",
+    claudeConfigOptionDescription(option, language),
+    claudeConfigOptionDescription(option, language === "zh" ? "en" : "zh")
   ].some((value) => value.toLowerCase().includes(normalizedQuery));
 }
 
@@ -736,6 +797,7 @@ function claudeConfigOptionVisible(
   if (!claudeConfigOptionMatches(option, filter.query, filter.language)) {
     return false;
   }
+  if (filter.configuredFilter === "all") return true;
   const active = isClaudeConfigOptionActive(option, filter.tab, filter.settings, filter.env);
   if (filter.configuredFilter === "configured") {
     return active;
@@ -777,11 +839,10 @@ function envRowsRecord(rows: KeyValueDraftRow[]): Record<string, string> {
   return result;
 }
 
-function updateEnvRows(rows: KeyValueDraftRow[], key: string, value: string): KeyValueDraftRow[] {
-  const nextRows = rows.filter((row) => row.key.trim() !== key);
-  return value.trim()
-    ? [...nextRows, createKeyValueDraftRow(key, value)]
-    : nextRows;
+export function updateEnvRows(rows: KeyValueDraftRow[], key: string, value: string): KeyValueDraftRow[] {
+  if (!value) return rows.filter(row => row.key.trim() !== key);
+  if (!rows.some(row => row.key.trim() === key)) return [...rows, createKeyValueDraftRow(key, value)];
+  return rows.map(row => row.key.trim() === key ? { ...row, value } : row);
 }
 
 function cloneSettingsObject(value: Record<string, unknown>): Record<string, unknown> {
@@ -809,7 +870,7 @@ function setSettingsPath(target: Record<string, unknown>, pathParts: string[], v
     return;
   }
   const current = target[key];
-  const child = isPlainRecord(current) ? current : {};
+  const child = hasOwnValue(target, key) && isPlainRecord(current) ? current : {};
   target[key] = child;
   setSettingsPath(child, pathParts.slice(1), value);
 }
@@ -842,7 +903,7 @@ type ClaudeConfigInputParseResult =
   | { ok: true; value: unknown | undefined }
   | { error: string; ok: false };
 
-function parseClaudeConfigInputValue(option: ClaudeCodeConfigOption, value: string): ClaudeConfigInputParseResult {
+export function parseClaudeConfigInputValue(option: ClaudeCodeConfigOption, value: string): ClaudeConfigInputParseResult {
   const trimmed = value.trim();
   if (!trimmed) {
     return { ok: true, value: undefined };
@@ -867,16 +928,22 @@ function parseClaudeConfigInputValue(option: ClaudeCodeConfigOption, value: stri
         ? { ok: true, value: parsed }
         : { error: "Enter a number.", ok: false };
     }
+    case "string-or-array":
+      if (!trimmed.startsWith("[")) return { ok: true, value };
+      // Fall through to validate the list form.
     case "array": {
       try {
         const parsed = JSON.parse(trimmed) as unknown;
-        return Array.isArray(parsed)
+        return Array.isArray(parsed) && (option.valueKind !== "string-or-array" || parsed.every(item => typeof item === "string"))
           ? { ok: true, value: parsed }
           : { error: "Enter a JSON array.", ok: false };
       } catch {
         return { error: "Enter a JSON array.", ok: false };
       }
     }
+    case "object-or-false":
+      if (trimmed === "false") return { ok: true, value: false };
+      // Fall through to validate the object form.
     case "object": {
       try {
         const parsed = JSON.parse(trimmed) as unknown;
@@ -888,7 +955,7 @@ function parseClaudeConfigInputValue(option: ClaudeCodeConfigOption, value: stri
       }
     }
     default:
-      return { ok: true, value };
+      return { ok: true, value: trimmed === '""' ? "" : value };
   }
 }
 
@@ -995,7 +1062,7 @@ function imageModelPriority(model: string): number {
 }
 
 function ProfileFieldHint({ children }: { children: ReactNode }) {
-  return <div className="text-[11px] leading-4 text-amber-700 dark:text-amber-300">{children}</div>;
+  return <div className="text-[11px] leading-4 text-warning">{children}</div>;
 }
 
 
@@ -1035,7 +1102,7 @@ export function profileDraftValidation(
     issues.handoff = "Idle seconds must be between 30 and 86400.";
   }
   if (!validateProfileEnvRows(draft.envRows)) {
-    issues.env = "Environment variable rows need valid keys.";
+    issues.env = "Environment variable keys must be valid and unique.";
   }
   if (draft.agent === "claude-code" && !isClaudeSettingsDraftValid(draft.claudeSettingsText)) {
     issues.claudeSettings = "Claude settings JSON must be an object.";
@@ -1049,7 +1116,7 @@ function profileNumberDraftValid(value: string, min: number, max: number): boole
 }
 
 export function profileAppPathLabel(agent: ProfileConfig["agent"]): "APP_PATH" | undefined {
-  if (agent === "antigravity" || agent === "claude-code" || agent === "codex" || agent === "opencode" || agent === "workbuddy") {
+  if (catalogClient(agent)?.surface === "app" || agent === "antigravity" || agent === "claude-code" || agent === "codex" || agent === "opencode" || agent === "workbuddy" || agent === "zcode") {
     return "APP_PATH";
   }
   return undefined;
@@ -1114,10 +1181,10 @@ export function BotGatewaySelectForm({
     });
   }
 
-  const botScopeHint = t("Bot only forwards messages when opening the APP from CCR. CLI does not forward messages yet.");
+  const botScopeHint = t("Bot only forwards messages when opening the APP from miwu. CLI does not forward messages yet.");
 
   return (
-    <div className="rounded-md border border-border bg-muted/20 px-3 py-2">
+    <div className="rounded-md border bg-muted/20 px-3 py-2">
       <div className="flex min-w-0 items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="text-[12px] font-medium">{t("Bot")}</span>
@@ -1128,7 +1195,7 @@ export function BotGatewaySelectForm({
           >
             <button
               aria-label={botScopeHint}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
               type="button"
             >
               <Info
@@ -1147,11 +1214,11 @@ export function BotGatewaySelectForm({
           </Field>
           {selectedBot ? (
             <>
-              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
+              <div className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2">
                 <span className="text-[12px] font-medium">{t("Forward agent messages")}</span>
                 <Toggle checked={draft.botForwardAllAgentMessages} onChange={(botForwardAllAgentMessages) => onChange({ botForwardAllAgentMessages })} />
               </div>
-              <div className="rounded-md border border-border bg-background p-3">
+              <div className="rounded-md border bg-background p-3">
                 <div className="flex min-w-0 items-center justify-between gap-3">
                   <span className="text-[12px] font-medium">{t("Handoff")}</span>
                   <Toggle checked={draft.botHandoffEnabled} onChange={(botHandoffEnabled) => onChange({ botHandoffEnabled })} />

@@ -7,6 +7,10 @@ import {
   BROWSER_AUTOMATION_MCP_PATH,
   BROWSER_AUTOMATION_MCP_SERVER_NAME,
   browserAutomationMcpEnabled,
+  browserAutomationServers
+} from "@ccr/core/mcp/browser-automation-config.ts";
+import {
+  toolHubClaudeCodeMcpConfig,
   bundledToolHubMcpEntryPathCandidates,
   toolHubMcpRuntimeConfig
 } from "@ccr/core/mcp/toolhub-config.ts";
@@ -126,54 +130,44 @@ test("Core Gateway compiles one profile for each configured Fusion media model",
   assert.equal(mediaProfiles[0].execution.maxTurns, Number.MAX_SAFE_INTEGER);
 });
 
-test("ToolHub runtime includes the built-in browser automation backend", () => {
-  const config = createDefaultAppConfig();
-  config.toolHub = {
-    ...config.toolHub,
-    browserAutomation: true,
-    enabled: true
-  };
-
-  const runtime = toolHubMcpRuntimeConfig(config, undefined, {
-    resolver: {
-      apiKey: "ccr-profile-test",
-      baseUrl: "http://127.0.0.1:3456/v1",
-      model: "Provider/model"
-    }
-  });
-  assert.ok(runtime);
-
-  const servers = JSON.parse(runtime.env.TOOLHUB_MCP_SERVERS_JSON);
-  const browserAutomation = servers.find((server) => server.name === BROWSER_AUTOMATION_MCP_SERVER_NAME);
-  assert.ok(browserAutomation);
-  assert.equal(browserAutomation.apiKey, "ccr-profile-test");
-  assert.equal(browserAutomation.requestTimeoutMs, BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS);
-  assert.equal(browserAutomation.transport, "streamable-http");
-  assert.equal(browserAutomation.url, `http://127.0.0.1:${config.gateway.port}${BROWSER_AUTOMATION_MCP_PATH}`);
-  assert.equal(runtime.env.TOOLHUB_REQUEST_TIMEOUT_MS, String(BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS));
-});
-
-test("ToolHub browser automation backend uses a connectable loopback host", () => {
+test("browser automation is a direct, authenticated backend independent of discovery", () => {
   const config = createDefaultAppConfig();
   config.gateway.host = "0.0.0.0";
-  config.toolHub = {
-    ...config.toolHub,
-    browserAutomation: true,
-    enabled: true
-  };
+  config.toolHub.browserAutomation = true;
+  for (const enabled of [false, true]) {
+    config.toolHub.enabled = enabled;
+    assert.equal(browserAutomationMcpEnabled(config), true);
+    assert.equal(toolHubMcpRuntimeConfig(config), undefined);
+    const [browser] = browserAutomationServers(config);
+    assert.equal(browser.requestTimeoutMs, BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS);
+    const { mcpServers } = toolHubClaudeCodeMcpConfig(config, { resolver: { apiKey: "profile-token" } });
+    assert.deepEqual(mcpServers, {
+      [BROWSER_AUTOMATION_MCP_SERVER_NAME]: {
+        type: "http", headers: { Authorization: "Bearer profile-token" },
+        url: "http://127.0.0.1:" + config.gateway.port + BROWSER_AUTOMATION_MCP_PATH
+      }
+    });
+  }
+});
 
-  const runtime = toolHubMcpRuntimeConfig(config, undefined, {
-    resolver: {
-      apiKey: "ccr-profile-test",
-      baseUrl: "http://127.0.0.1:3456/v1",
-      model: "Provider/model"
-    }
-  });
-  assert.ok(runtime);
-
-  const servers = JSON.parse(runtime.env.TOOLHUB_MCP_SERVERS_JSON);
-  const browserAutomation = servers.find((server) => server.name === BROWSER_AUTOMATION_MCP_SERVER_NAME);
-  assert.equal(browserAutomation.url, `http://127.0.0.1:${config.gateway.port}${BROWSER_AUTOMATION_MCP_PATH}`);
+test("managed Agents mix direct and deferred servers while Fusion keeps actual backends", async () => {
+  const config = createDefaultAppConfig();
+  const stdio = { command: "node", args: ["example.js"], env: { A: "b" }, transport: "stdio" };
+  config.agent.mcpServers = [
+    { ...stdio, name: "fast", mode: "direct" },
+    { ...stdio, name: "rare", mode: "deferred" },
+    { ...stdio, name: "private", mode: "fusion" }
+  ];
+  config.toolHub.mcpServers = [{ ...stdio, name: "FAST" }, { ...stdio, name: "legacy" }];
+  assert.deepEqual(Object.keys(toolHubClaudeCodeMcpConfig(config).mcpServers), ["fast"]);
+  config.toolHub.enabled = true;
+  const { mcpServers } = toolHubClaudeCodeMcpConfig(config);
+  assert.deepEqual(Object.keys(mcpServers), ["fast", "ccr-toolhub"]);
+  assert.deepEqual(mcpServers.fast, { command: stdio.command, args: stdio.args, env: stdio.env });
+  const backends = JSON.parse(mcpServers["ccr-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON);
+  assert.deepEqual(backends.map(server => server.name), ["rare", "legacy"]);
+  const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "core");
+  assert.deepEqual(compiled.agent.mcpServers.map(server => server.name), ["fast", "rare", "private", "legacy"]);
 });
 
 test("ToolHub runtime skips built-in browser automation until enabled", () => {

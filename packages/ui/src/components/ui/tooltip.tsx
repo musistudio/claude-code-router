@@ -41,7 +41,7 @@ const TooltipPortal = React.forwardRef<HTMLDivElement, TooltipPortalProps>(
     return createPortal(
       <div
         className={cn(
-          "ui-tooltip-enter pointer-events-none fixed z-[200] max-w-[min(260px,calc(100vw-24px))] rounded-[8px] border-0 bg-popover px-2.5 py-1 text-[11.5px] font-medium leading-4 text-popover-foreground shadow-card-elevated",
+          "ui-tooltip-enter pointer-events-none fixed z-[200] max-w-[min(260px,calc(100vw-24px))] rounded-md border-0 bg-popover px-2.5 py-1 text-[11.5px] font-medium leading-4 text-popover-foreground shadow-card-elevated",
           className
         )}
         ref={ref}
@@ -271,6 +271,7 @@ function Tooltip({
     >
       {children}
       <TooltipPortal
+        data-ui-tooltip=""
         className={cn(interactive && "pointer-events-auto", contentClassName)}
         data-instant={instant ? "" : undefined}
         onBlur={handleContentLeave}

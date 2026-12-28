@@ -2,12 +2,12 @@
 title: Docker deployment
 pageTitle: Docker deployment
 eyebrow: Quick start
-lead: "For persistent server deployments: run CCR Core and the browser management UI in Docker behind a single Nginx entrypoint, and configure ports, authentication, persistence, remote access, backup, and upgrades."
+lead: "For persistent server deployments: run miwu Core and the browser management UI in Docker behind a single Nginx entrypoint, and configure ports, authentication, persistence, remote access, backup, and upgrades."
 ---
 
 ## Scope and limitations
 
-The Docker image is intended for a persistent model gateway and browser administration. It contains CCR Core, the built management UI, PM2, and Nginx. It does not include:
+The Docker image is intended for a persistent model gateway and browser administration. It contains miwu Core, the built management UI, PM2, and Nginx. It does not include:
 
 - The Electron desktop app, system tray, or desktop notifications;
 - The `ccr` command from the npm distribution;
@@ -47,15 +47,15 @@ docker compose logs -f ccr
 
 Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a fresh volume the management UI is available immediately; the model gateway only starts working after a provider and a model have been added.
 
-The npm Compose script and `npm run docker:build` export the commit in `native/RESTAI_REV` from `../../restai` when available. For direct Compose builds, run `npm run docker:prepare-gateway` first to use the local repository. Without a source archive, Docker fetches the pinned commit from GitHub. The image build compiles the native RestAI gateway for the target platform.
+The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `CCR_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
 
 Complete the first-time configuration in this order:
 
-1. Add a provider and at least one model.
-2. Create a CCR client key on the **API Keys** page.
-3. Start the gateway on the **Server** page.
-4. Request `/health` and confirm it returns `200` with status `ok`.
-5. Point the client Base URL at `http://127.0.0.1:3458` and use the CCR client key you just created.
+1. Add a provider and at least one model under **Workspace → Configuration**.
+2. Create a miwu client key under **Advanced → API KEY**.
+3. Click **Start service** in the top title bar to start the gateway.
+4. Request `/health` and confirm it returns `200` with running status.
+5. Point the client Base URL at `http://127.0.0.1:3458` and use the miwu client key you just created.
 
 Stopping or removing the container does not delete the named volume:
 
@@ -64,7 +64,7 @@ docker compose stop
 docker compose down
 ```
 
-Do not add `--volumes` to `docker compose down` unless you explicitly want to delete all CCR data.
+Do not add `--volumes` to `docker compose down` unless you explicitly want to delete all miwu data.
 
 ## Local-only access
 
@@ -101,8 +101,8 @@ The repository also provides `npm run docker:run`. It uses `3458` and `ccr-data`
 | Credential | Purpose | Where configured |
 | --- | --- | --- |
 | `CCR_WEB_AUTH_TOKEN` | Management UI / RPC authentication | Container environment variable |
-| CCR client API key | Model gateway request authentication | **API Keys** page in the UI |
-| Upstream provider credential | CCR calling model providers | **Providers** page in the UI |
+| miwu client API key | Model gateway request authentication | **Advanced → API KEY** in the UI |
+| Upstream provider credential | miwu calling model providers | **Workspace → Configuration** in the UI |
 
 Without `CCR_WEB_AUTH_TOKEN`, the entrypoint generates a new random token on every container start and prints the management URL once to the container log. Nginx never sends the token to a client: opening the root address without a token loads the page, but every management call fails with `401` until the token is supplied in the URL. The page keeps it for the browser tab session. Persistent and remote deployments should pin a sufficiently long, strong token.
 
@@ -129,7 +129,7 @@ services:
       CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
 ```
 
-`CCR_PUBLIC_BASE_URL` is synchronized into CCR's public router endpoint. It does not publish a Docker port by itself, nor does it change the Nginx listen address.
+`CCR_PUBLIC_BASE_URL` is synchronized into miwu's public router endpoint. It does not publish a Docker port by itself, nor does it change the Nginx listen address.
 
 ## Domain, HTTPS, and reverse proxy
 
@@ -145,7 +145,7 @@ services:
       CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
 ```
 
-The reverse proxy should forward all paths to the CCR Nginx and must:
+The reverse proxy should forward all paths to the miwu Nginx and must:
 
 - Support long-running model requests;
 - Not buffer SSE and streaming model responses;
@@ -160,17 +160,16 @@ The entrypoint sets `HOME=/data`; the actual data lives at:
 ```text
 /data/.claude-code-router/
 ├── config.sqlite
-├── gateway.config.json
 ├── app-data/
-│   ├── api-keys.sqlite
 │   ├── request-logs.sqlite
 │   ├── usage.sqlite
+│   ├── context-archive.sqlite
 │   └── certs/
 ├── profiles/
 └── bin/
 ```
 
-Prefer a named volume. A bind-mount directory must be writable by the container, and two running CCR containers must not share the same data.
+Prefer a named volume. A bind-mount directory must be writable by the container, and two running miwu containers must not share the same data.
 
 On a brand-new data directory with neither `config.json` nor `config.sqlite`, the entrypoint writes a minimal legacy-format `config.json` as the first boot. Once the UI saves configuration, SQLite becomes authoritative. On every start, the gateway listener fields and `routerEndpoint` in the JSON / SQLite are also synchronized to the current Docker public address by default.
 
@@ -184,7 +183,7 @@ docker compose cp ccr:/data/. ./ccr-data-backup/
 docker compose start ccr
 ```
 
-The backup contains provider credentials and CCR client keys, and may contain request / response data; store it as sensitive data.
+The backup contains provider credentials and miwu client keys, and may contain request / response data; store it as sensitive data.
 
 For a full restore, copy the backup into a new empty volume or an empty `/data` directory with the container stopped. Do not overlay an old backup onto an active directory that still has newer data, otherwise old SQLite WAL / SHM files may mix with new runtime files. Take another backup before replacing existing data.
 
@@ -209,7 +208,7 @@ A typical deployment only needs `CCR_WEB_AUTH_TOKEN`, `CCR_PUBLIC_BASE_URL`, and
 | Variable | Default | Description |
 | --- | --- | --- |
 | `CCR_WEB_AUTH_TOKEN` | Randomly generated per start | Management UI / RPC token. Persistent or remote deployments should set a fixed strong value. |
-| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Full public address written into CCR configuration; takes precedence over Public Host / Port once set. |
+| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Full public address written into miwu configuration; takes precedence over Public Host / Port once set. |
 | `CCR_PUBLIC_HOST` | `127.0.0.1` | Only used to compose the public address when no full public URL is set; does not change the Docker port binding. |
 | `CCR_PUBLIC_PORT` | `3458` | Only used to compose the public address when no full public URL is set. |
 | `CCR_DATA_DIR` | `/data` | Data root, also used as the process `HOME`. |
@@ -282,7 +281,7 @@ Confirm the host directory exists, is writable by the container, and is not moun
 
 ### The container is healthy, but model requests fail
 
-Container health only means Nginx / UI are reachable. Continue checking **Server** status, provider connectivity, the CCR client key, routing, and request logs, and inspect:
+Container health only means Nginx / UI are reachable. Continue checking the service control in the top title bar, provider connectivity, the miwu client key, routing, and **Diagnostics → Requests**, and inspect:
 
 ```sh
 docker compose logs --tail=200 ccr
@@ -290,7 +289,7 @@ docker compose logs --tail=200 ccr
 
 ## Related pages
 
-- [Install and start CCR](../install/)
+- [Install and start miwu](../install/)
 - [CLI installation and command reference](../cli/)
 - [Server](../../configuration/server/)
 - [API Keys](../../configuration/api-keys/)

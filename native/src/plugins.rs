@@ -1,5 +1,5 @@
 //! Per-attempt host hooks and bounded resource requests for non-chat endpoints.
-use super::{Body, CcrHeaders};
+use super::{Body, CcrHeaders, compatibility};
 use bytes::Bytes;
 use futures_util::{StreamExt, future::BoxFuture};
 use http::{HeaderMap, Request, Response, StatusCode};
@@ -17,8 +17,56 @@ struct Prepared {
     headers: HashMap<String, String>,
 }
 
+fn collect_body(body: &BufferChain) -> Vec<u8> {
+    let mut data = Vec::with_capacity(body.byte_len());
+    for segment in body.segments() {
+        data.extend_from_slice(segment);
+    }
+    data
+}
+
 impl CcrHeaders {
     pub(super) fn prepare<'a>(
+        &'a self,
+        context: &restai_embed::plugin::HttpContext<'_>,
+        input: &'a HeaderMap,
+        body: &'a BufferChain,
+    ) -> Option<BoxFuture<'a, Result<PreparedInference>>> {
+        let prepared = self.prepare_provider(input, body);
+        if context.client_protocol != "anthropic" || context.upstream_protocol != "openai-responses"
+        {
+            return prepared;
+        }
+        let Some(limit) = input.get(compatibility::SEARCH_LIMIT) else {
+            return prepared;
+        };
+        Some(Box::pin(async move {
+            let limit = limit
+                .to_str()
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| Error::Plugin("Invalid search limit".into()))?;
+            // Apply the cap after provider defaults and hooks so neither can widen it.
+            let (mut value, headers) = match prepared {
+                Some(future) => {
+                    let result = future.await?;
+                    (serde_json::from_slice(&result.body)?, result.headers)
+                }
+                None => (
+                    serde_json::from_slice(&collect_body(body))?,
+                    HeaderMap::new(),
+                ),
+            };
+            compatibility::cap_search(&mut value, limit);
+            Ok(PreparedInference {
+                body: serde_json::to_vec(&value)?.into(),
+                headers,
+            })
+        }))
+    }
+
+    fn prepare_provider<'a>(
         &'a self,
         input: &'a HeaderMap,
         body: &'a BufferChain,
@@ -30,11 +78,7 @@ impl CcrHeaders {
             .zip(self.runtime.as_ref());
         if values.is_some() || native.is_some() {
             return Some(Box::pin(async move {
-                let mut data = Vec::with_capacity(body.byte_len());
-                for segment in body.segments() {
-                    data.extend_from_slice(segment);
-                }
-                let mut json: serde_json::Value = serde_json::from_slice(&data)?;
+                let mut json: serde_json::Value = serde_json::from_slice(&collect_body(body))?;
                 if let Some(values) = values {
                     let fields: serde_json::Map<String, serde_json::Value> =
                         serde_json::from_slice(values.as_bytes())?;
@@ -53,16 +97,12 @@ impl CcrHeaders {
         }
         let id = input.get("x-ccr-prepare")?;
         Some(Box::pin(async move {
-            let fail = || Error::Plugin("CCR provider preparation failed".into());
-            let mut data = Vec::with_capacity(body.byte_len());
-            for segment in body.segments() {
-                data.extend_from_slice(segment);
-            }
+            let fail = || Error::Plugin("miwu provider preparation failed".into());
             let mut response = self
                 .client
                 .post(self.callback.as_ref().ok_or_else(fail)?)
                 .header("x-ccr-prepare", id)
-                .body(data)
+                .body(collect_body(body))
                 .send()
                 .await
                 .map_err(|_| fail())?;
@@ -376,9 +416,13 @@ pub(super) fn convert(source: &str, data: &[u8], encode_response: bool) -> Resul
         let result = builtin_adapter(source)?.encode_response(&completion)?;
         return Ok(Bytes::from(result.to_string()));
     }
+    let limit = crate::compatibility::project(source, "openai-responses", &mut input);
     let conversion = Conversion::prepare(source, Some("openai-responses"), &mut input)?;
     let request = builtin_adapter(source)?.decode_request(input)?;
     let result = builtin_adapter("openai-responses")?.encode_request(&request)?;
-    let result = conversion.finish(result)?;
+    let mut result = conversion.finish(result)?;
+    if let Some(limit) = limit {
+        crate::compatibility::cap_search(&mut result, limit);
+    }
     Ok(Bytes::from(result.to_string()))
 }

@@ -1,0 +1,287 @@
+import type { AppConfig } from "@ccr/core/contracts/app";
+import { createDefaultAppConfig } from "@ccr/core/config/default-config";
+import type { ManagementMethod } from "@ccr/core/contracts/management";
+import { agentClawEnabled, browserToolsEnabled, bundledProductApps } from "@ccr/core/runtime/features";
+
+// Keep help self-contained even on a machine that has never loaded a config.
+export const features = { bots: agentClawEnabled, browserTools: browserToolsEnabled, bundledApps: bundledProductApps };
+
+type Task = { title: string; fields: (keyof AppConfig)[]; steps: string[] };
+export const tasks = {
+  overview: {
+    title: "Overview, charts, cost, account balance and widgets",
+    fields: ["overviewCharts", "overviewWidgets", "overviewLayout"],
+    steps: [
+      'ccr rpc call getUsageStats \'["7d",{"provider":"lab","model":"first"}]\'',
+      "ccr help balance", "ccr balance list", "ccr balance refresh lab",
+      "ccr overview list", "ccr overview update account-balance --position 1 --size 2:2 --dry-run", "ccr overview layout", "ccr overview show lab", "ccr overview update account-balance --size 4:2 --variant bars --dry-run",
+      "ccr help overview", "ccr overview types", "ccr overview update route-flow --size 4:3 --metric tokens --variant table --dry-run",
+      "Resetting statistics deletes local history. Export a backup first."
+    ]
+  },
+  providers: {
+    title: "Configuration / providers, credentials, import, discovery and model catalog",
+    fields: ["Providers", "preferredProvider"],
+    steps: [
+      "ccr provider list", "ccr provider presets", "ccr provider local", "ccr scan --credentials --json",
+      "ccr help balance", "ccr balance enable lab --show both --dry-run",
+      "ccr provider add --name lab --url https://api.example.org/v1 --model first --stdin",
+      "ccr provider probe lab --mode protocols", "ccr provider refresh lab --dry-run", "ccr model list lab",
+      "Use provider update lab --data - with credentials, account, capabilities, extraHeaders or extraBody. See help provider update --json.",
+      "Use provider references lab before disabling or removing. The returned targets supply --replace keys and choices supply values.",
+      "Use scan --credentials --id <candidate-id> --import --json to import only the selected account.",
+      "Preview with ccr scan --from cc-switch --json or ccr scan --from magpie --json. Add --file <path> for a backup and --import to save.",
+      "For manifest or deep-link imports review the origin and proposed fields. Use provider manifest <https-url> --dry-run or provider import - with a ProviderDeepLinkPayload. Keep secrets on stdin."
+    ]
+  },
+  agents: {
+    title: "Configuration / agents, profiles, model slots, global takeover, Codex Remote and Claude App",
+    fields: ["profile"],
+    steps: [
+      "ccr agent types", "ccr agent list", "ccr model list",
+      "ccr agent add codex --name Review --model lab/first --scope ccr --dry-run",
+      "ccr agent get Review", "ccr agent files Review", "ccr agent command Review cli --confirm",
+      "ccr agent open Review cli", "ccr agent status", "ccr agent stop Review cli --confirm",
+      "For Claude slots use sonnetModel, opusModel, haikuModel, smallFastModel or fableModel. Use env for process variables.",
+      "For Codex use codexRemoteCliUrl and codexRemoteCliForward. The query token is only for preview.",
+      "Inspect files before --scope global. Apply writes all enabled profiles. Use agent recover <id> --confirm to restore a takeover."
+    ]
+  },
+  routing: {
+    title: "Configuration / global and profile rules, fallbacks, scripts and recipes",
+    fields: ["Router", "CUSTOM_ROUTER_PATH"],
+    steps: [
+      "ccr rule list", "ccr rule list --agent Review",
+      'ccr rule add summarize --data \'{"pattern":"summary-","target":"lab/first"}\' --dry-run',
+      'ccr config set Router.fallback \'{"mode":"model-chain","models":["lab/first"],"retryCount":1}\' --dry-run',
+      "ccr routing explain -  (pipe a request body such as " + '{"model":"summary-test","messages":[]}' + ")",
+      'A JavaScript routing file can contain return { model: "lab/first" }. Validate with validateRouteScript then testRouteScript. Use rule add with type script and the same script object. Simulation skips scripts.',
+      "Re-read rule get and run routing explain to verify the effective target after editing patterns, rewrites or order.",
+      "ccr recipe catalog", "ccr recipe inspect <file>", "ccr recipe preview <file>", "ccr recipe apply <file> --token <preview.token>",
+      "ccr capabilities", "ccr config rollback --token <capabilities.undo>"
+    ]
+  },
+  fusion: {
+    title: "Configuration / Fusion models, tools, multimodal, web search and media",
+    fields: ["virtualModelProfiles", "mediaTools"],
+    steps: [
+      "ccr fusion list", "ccr model list", "ccr help fusion",
+      "Create the Fusion alias, verify it in model list, then bind the selected rule or agent to Fusion/<alias>.",
+      'ccr rule update summarize --data \'{"target":"Fusion/research"}\'',
+      "ccr agent update Review --model Fusion/research",
+      "For a subset of routes create a second alias and change only those targets. Removing a fixed Fusion profile restores base-model references.",
+      "ccr config get mediaTools"
+    ]
+  },
+  diagnostics: {
+    title: "Logs and observability / requests, bodies, sessions and tool traces",
+    fields: ["observability", "contextArchive"],
+    steps: [
+      "ccr config get observability",
+      'ccr config patch \'{"observability":{"requestLogs":true,"requestLogRetentionDays":1}}\' --dry-run',
+      "Body capture affects future requests and can store secrets. Choose requestLogBodyCapture none, errors or all.",
+      'ccr rpc call getRequestLogs \'[{"page":1,"pageSize":10}]\'',
+      "Use items[].id for detail and chunks. Read both sides as needed. Use sessionId and sessionAgent from analysis to drill down.",
+      "ccr config get contextArchive"
+    ]
+  },
+  keys: {
+    title: "API KEY / client keys, quotas and expiration",
+    fields: ["APIKEYS", "APIKEY"],
+    steps: [
+      "ccr key list", "ccr key add --name Build", 'ccr key update Build --data \'{"limits":{"rpm":30},"expiresAt":"2030-01-01T00:00:00Z"}\'',
+      "ccr key get Build", "Use --stdin to rotate a key. Use --show-secrets only for an authorized private destination.",
+      "ccr key remove Build --confirm"
+    ]
+  },
+  extensions: {
+    title: "Extensions / marketplace, local install, permissions, app grants, rollback and provider hooks",
+    fields: ["plugins", "providerPlugins"],
+    steps: [
+      "ccr help plugin develop", "ccr help plugin browser", "ccr plugin list", "ccr plugin marketplace", "ccr plugin install <id-or-directory> --dry-run",
+      "Review dependencies, integrity, permissions and surfaces, then repeat with --confirm. Inspect the installed config with plugin get.",
+      "ccr plugin status", "ccr help plugin debug",
+      "For an application-v1 grant use applicationGrant.keyId from key list and applicationGrant.models from model list.",
+      "For provider hooks use config get providerPlugins then config set providerPlugins.0.enabled false --revision <revision>.",
+      "Removing or disabling grouped hooks requires changing every associated index. Remove indexes from highest to lowest and re-read after each edit."
+    ]
+  },
+  general: {
+    title: "Settings / gateway, startup, language, theme, proxy, data and backup",
+    fields: ["HOST", "PORT", "API_TIMEOUT_MS", "autoStart", "gateway", "launchAtLogin", "proxy", "routerEndpoint", "theme", "configRevision"],
+    steps: [
+      "ccr rpc call getAppInfo", "ccr gateway status", "ccr config get configRevision",
+      'ccr config patch \'{"PORT":3456,"autoStart":true,"launchAtLogin":true}\' --dry-run',
+      "Use HOST and PORT to update the public endpoint together. Keep coreHost and corePort unchanged.",
+      "ccr config get proxy", "ccr config schema ProxyRuntimeConfig", "ccr config set theme '\"dark\"'",
+      'ccr rpc call setLanguagePreference \'["zh"]\'', "ccr rpc call getDesktopState",
+      "ccr rpc call exportData --confirm", "ccr gateway restart", "ccr gateway status"
+    ]
+  },
+  toolhub: {
+    title: "Advanced / MCP tools, on-demand discovery and browser automation",
+    fields: ["toolHub", "agent"],
+    steps: [
+      "ccr mcp list", 'ccr mcp add local --data \'{"command":"my-mcp","args":[]}\' --dry-run',
+      "ccr mcp tools local", 'ccr config patch \'{"toolHub":{"browserAutomation":true}}\' --dry-run',
+      "Enable toolHub.enabled for deferred servers. Set optional toolHub.llm fields through config patch - using stdin for secrets. Verify via config get toolHub."
+    ]
+  },
+  bots: {
+    title: "Settings / bot platforms, authentication, QR login, device handoff and profile binding",
+    fields: ["botConfigs", "botGateway"],
+    steps: [
+      "ccr bot platforms", "ccr bot add telegram --name alerts --fields - --dry-run",
+      "Pipe a JSON object keyed by fields[].key for the selected platform and auth type. Repeat without --dry-run to save.",
+      "ccr bot list", 'ccr agent update Review --data \'{"botConfigId":"<saved-id>"}\'',
+      "ccr bot add weixin-ilink --name mobile", "ccr bot login mobile",
+      "For QR login let the account owner scan. Use bot wait <sessionId> until confirmed. Cancel abandoned sessions. Bots run on the app surface.",
+      "Use scanBotHandoffBluetoothTargets or scanBotHandoffWifiTargets and copy target values into handoff.phoneBluetoothTargets or handoff.phoneWifiTargets.",
+      "ccr bot get mobile"
+    ]
+  },
+  tray: {
+    title: "Settings / tray text, token speed, widgets and popover",
+    fields: ["trayShowTokenRate", "trayProgressTargetTokens", "trayComponentVariants", "trayText", "trayWidgets", "trayWindowModules"],
+    steps: [
+      "ccr tray types", "ccr tray list", "ccr tray preset balanced --dry-run", "ccr tray set --token-rate true",
+      "ccr help balance", "ccr balance refresh lab", "ccr tray show lab", "ccr tray set --tokens true --token-rate true --style compact"
+    ]
+  },
+  browser: {
+    title: "Built-in browser / tabs, login import and handoff",
+    fields: [],
+    steps: [
+      'ccr rpc call openBuiltInBrowser \'["https://example.org/"]\'', "ccr rpc call browserGetState",
+      "Use tab IDs from state. Wait for human login and browser confirmation. Check import job status before proceeding."
+    ]
+  },
+  cloud: {
+    title: "miwu Cloud / identity, models, devices, network, billing and synchronization",
+    fields: [],
+    steps: [
+      "ccr help cloud", "ccr help rpc cloud --json", "ccr rpc call cloud '[{\"action\":\"status\"}]' --confirm",
+      "Use dashboard.user.uid and a fresh config get configRevision. Check ok and error in the returned envelope.",
+      "Desktop networkStart shares models until networkStop. CLI cloud network start shares until Ctrl+C.",
+      "For sync use the same private key across devices. Encrypted pulls and restore can replace settings. Review revision and destination before --replace."
+    ]
+  },
+  window: {
+    title: "Desktop window, pages, screenshots, updates and quit",
+    fields: [],
+    steps: [
+      "ccr rpc call showMainWindow", 'ccr rpc call showDesktopPage \'["settings.general"]\'', "ccr rpc call getDesktopState",
+      "For noninteractive PNG export pass a new absolute .png path as the second argument. For a save dialog omit the path.",
+      "ccr rpc call updateCheck", "ccr rpc call getUpdateStatus", "ccr rpc call updateDownload",
+      "Wait for canInstall, then updateInstall --confirm via rpc call. Installing or quitting closes the application."
+    ]
+  }
+} satisfies Record<string, Task>;
+
+export type Topic = keyof typeof tasks;
+type ActionDoc = [topic: Topic, purpose: string, example?: unknown[]];
+const baseUrl = "https://api.example.org/v1";
+const profile = { profileId: "<id>", surface: "cli" };
+const candidates = [{ baseUrl, protocols: ["openai_chat_completions"], source: "custom" }];
+const script = { language: "javascript", apiVersion: 1, file: "/absolute/route.js", timeoutMs: 2000 };
+const session = { sessionId: "<sessionId>" };
+export const actionDocs: Record<ManagementMethod, ActionDoc> = {
+  getAppInfo: ["general", "Read the version, platform, configuration and data paths and desktop launcher path."],
+  getGatewayStatus: ["general", "Read state, endpoints, external ownership, lastError and profileConnections with write results and the latest authenticated request per profile."],
+  startGateway: ["general", "Start the configured gateway and synchronize enabled profiles."],
+  stopGateway: ["general", "Stop this owner's gateway. Check getGatewayStatus afterward."],
+  restartGateway: ["general", "Restart using saved config. This may rewrite enabled agent files."],
+  getLiveTokenRate: ["overview", "Read activeRequests and tokensPerSecond."],
+  getProviderPresets: ["providers", "List preset IDs, endpoints, protocols and default models."],
+  getProviderCatalogModels: ["providers", "Match a preset, provider name, ID or URL against the model catalog.", [{ baseUrl }]],
+  getOpenRouterProviderCatalog: ["providers", "Look up OpenRouter upstream options for a raw model ID.", [{ model: "openai/example" }]],
+  getProviderAccountSnapshots: ["overview", "Read balances, limits and connector errors. Omit arguments for all providers.", ["lab", { forceRefresh: true }]],
+  testProviderAccountConnector: ["providers", "Test a balance connector before putting it in account.connectors. Pipe keys privately.",
+    [{ baseUrl, connector: { type: "http-json", endpoint: baseUrl + "/balance", mapping: { meters: [{ id: "balance", label: "Balance", remaining: "$.data.balance", unit: "USD" }] } } }]],
+  resetCodexRateLimitCredit: ["overview", "Spend a reset credit. Use provider, credentialId and creditId from account snapshots.", [{ provider: "lab", creditId: "<id>" }]],
+  checkProviderConnectivity: ["providers", "Test candidate protocols with model requests. Upstream charges may apply.", [{ candidates, models: ["first"] }]],
+  probeProviderCandidates: ["providers", "Check candidate URLs for models or protocol support before import.", [{ candidates, mode: "models" }]],
+  probeProvider: ["providers", "Inspect an endpoint without saving. Prefer provider probe for stored credentials.", [{ baseUrl, mode: "models" }]],
+  detectProviderIcon: ["providers", "Look for an icon from the base URL or sourceUrls.", [{ baseUrl }]],
+  fetchProviderManifest: ["providers", "Fetch a trusted manifest and inspect the returned provider before importing.", [{ url: "https://example.org/manifest.json" }]],
+  getPendingProviderDeepLinks: ["providers", "Consume pending provider links once. Inspect each manifest URL or provider payload."],
+  getLocalAgentProviderCandidates: ["providers", "Discover installed agent accounts. Use candidate id with provider import-local."],
+  manageSchedulerAccounts: ["extensions", "Manage native and scheduled logins. Use list, login, cancel, refresh, logout or claude-usage. For direct accounts use check, use, reset or direct (desktop). Use the latest direct.revision for use and reset.", [{ action: "list" }]],
+  importLocalAgentProvider: ["providers", "Build a provider and plugin templates without saving. Use provider import-local to persist.", [{ id: "<candidate-id>" }]],
+  probeLocalAgentProvider: ["providers", "Check a detected local account before importing.", [{ id: "<candidate-id>" }]],
+  scanDiscoveredProviders: ["providers", "Preview local services or desktop credentials. Use scan --credentials --json for a standalone shell.", ["services"]],
+  previewProviderImport: ["providers", "Preview CC Switch or Magpie providers. Pass true to choose a local file on Desktop.", ["cc-switch"]],
+  resolveProviderImport: ["providers", "Read only the selected providers from the last preview without saving. Use scan --from to persist.", [{ ids: ["<candidate-id>"] }]],
+  resolveDiscoveredProvider: ["providers", "Resolve a credentials preview with its original id, baseUrl and keyPreview, in order.", ["<id>", baseUrl, "<keyPreview>"]],
+  connectProviderOAuth: ["providers", "Start OpenRouter browser authorization. Use provider oauth openrouter --confirm to store the result.", [{ provider: "openrouter" }]],
+  getProfileRuntimeStatus: ["agents", "List managed processes and surfaces."],
+  getProfileOpenCommand: ["agents", "Prepare launcher files and return the launch command. Use an ID from agent list.", [profile]],
+  previewGlobalProfileFiles: ["agents", "List paths affected by a global takeover. Use agent files to include current overrides.", [{ agent: "codex" }]],
+  openProfile: ["agents", "Launch an enabled profile using a surface from agent types.", [profile]],
+  stopProfile: ["agents", "Stop a managed profile process. Confirm the surface with agent status.", [profile]],
+  recoverGlobalProfile: ["agents", "Restore the original files and disable the global profile. Check status.ok.", ["<profile-id>"]],
+  applyProfile: ["agents", "Write enabled profiles, restore disabled global settings and return per-client status."],
+  applyClaudeAppGateway: ["agents", "Apply the saved Claude App settings, start the gateway and check requiresRestart."],
+  queryCodexRemoteCli: ["agents", "Preview remote Codex limits and private marketplaces. Pipe optional token via stdin.", [{ url: "https://example.org/" }]],
+  testRouteScript: ["routing", "Execute the selected trusted route script on a sample request and inspect the result.", [{ script, request: { body: { model: "summary-test" } } }]],
+  validateRouteScript: ["routing", "Validate a JavaScript routing file and read diagnostics before testing.", [{ script }]],
+  getPluginMarketplace: ["extensions", "Fetch installable IDs, dependencies, versions, pins and permission requests."],
+  getPluginStatus: ["extensions", "Read loaded, disabled, unavailable and failed plugins with registered app IDs, routes and transforms from the running gateway."],
+  selectPluginDirectory: ["extensions", "Inspect a local plugin manifest and module path without installation.", ["/absolute/plugin-directory"]],
+  listMcpServerTools: ["toolhub", "Connect to a server and list tool names and schemas. A stdio server runs its configured program.", ["local"]],
+  getAgentAnalysis: ["diagnostics", "Get session summaries and traces. Repeat with sessionId and sessionAgent to drill down.", [{ range: "24h" }]],
+  getAgentTracePayload: ["diagnostics", "Fetch tool-input or tool-result by requestLogId and optional callId from agent analysis.", [{ requestLogId: 1, part: "tool-input" }]],
+  getRequestLogs: ["diagnostics", "Page through requests, filtered by model, provider, status, credential or query.", [{ page: 1, pageSize: 10 }]],
+  getRequestLogDetail: ["diagnostics", "Read the request and response metadata for an ID from getRequestLogs.", [{ id: 1 }]],
+  getRequestLogBodyChunk: ["diagnostics", "Read captured request or response content with a zero-based offset. Check encoding and truncation.", [{ id: 1, side: "request", offset: 0, length: 4096 }]],
+  getUsageStats: ["overview", "Read usage, latency, token and cost summaries for today, 24h, 7d or 30d.", ["24h"]],
+  resetOverviewStatistics: ["overview", "Permanently clear overview statistics. Review an export first."],
+  exportData: ["general", "Save sensitive config and SQLite data. Omit path for the default location or use a new absolute .json file.", ["/absolute/backup.json"]],
+  setThemePreference: ["general", "Set system, light or dark. Verify with config get theme.", ["system"]],
+  startBotGatewayQrLogin: ["bots", "Replace config with a complete bot get result. Prefer bot login <name> to use saved values directly.",
+    [{ config: { id: "<bot-id>", name: "mobile", botGateway: { ...createDefaultAppConfig().botGateway, platform: "weixin-ilink", authType: "qr_login", enabled: true } } }]],
+  waitBotGatewayQrLogin: ["bots", "Poll the returned sessionId. Optional verifyCode must come from the account owner.", [{ ...session, timeoutMs: 5000 }]],
+  cancelBotGatewayQrLogin: ["bots", "End a pending login using the original sessionId.", [session]],
+  openBotGatewayQrWindow: ["bots", "Show the login URL returned in qrCodeUrl to the account owner.", [{ ...session, url: "<qrCodeUrl>" }]],
+  closeBotGatewayQrWindow: ["bots", "Close the QR window after confirmation or cancellation.", [session]],
+  scanBotHandoffBluetoothTargets: ["bots", "List nearby Bluetooth targets for handoff.phoneBluetoothTargets."],
+  scanBotHandoffWifiTargets: ["bots", "List Wi-Fi targets for handoff.phoneWifiTargets."],
+  openBuiltInBrowser: ["browser", "Open or focus the miwu browser, optionally at a URL.", ["https://example.org/"]],
+  browserGetState: ["browser", "Read active tab, tab IDs, URLs and any pending human handoff."],
+  browserNewTab: ["browser", "Open a tab and read its ID.", ["https://example.org/"]],
+  browserSelectTab: ["browser", "Activate the tab ID from browserGetState.", ["<tab-id>"]],
+  browserCloseTab: ["browser", "Close the selected tab by ID.", ["<tab-id>"]],
+  browserNavigate: ["browser", "Navigate to a URL. Omit the second argument for the active tab.", ["https://example.org/", "<tab-id>"]],
+  browserReload: ["browser", "Reload a tab by ID or the active tab.", ["<tab-id>"]],
+  browserBack: ["browser", "Go back in the selected or active tab.", ["<tab-id>"]],
+  browserForward: ["browser", "Go forward in the selected or active tab.", ["<tab-id>"]],
+  browserDismissHandoff: ["browser", "Cancel a pending browser handoff. The account owner completes login interactively."],
+  getDesktopState: ["window", "Read main-window visibility, bounds, page and language preference. Wait for page after launch."],
+  showDesktopPage: ["window", "Focus a navigation or settings page. Read getDesktopState to verify the requested view.", ["settings.general"]],
+  setLanguagePreference: ["general", "Persist zh, en or system for the desktop interface.", ["zh"]],
+  openExternal: ["window", "Open an approved link with the operating system.", ["https://example.org/"]],
+  loginPluginBrowser: ["extensions", "Open a granted URL in the loaded plugin's private browser for manual login. Press Ctrl+Enter (Cmd+Enter on macOS) or close to continue, Esc to cancel.", ["demo-browser", "https://example.org/login"]],
+  openPluginApp: ["extensions", "Launch an installed app using plugin ID and optional app ID from plugin get.", ["<plugin-id>", "<app-id>"]],
+  startChromeLoginImport: ["browser", "Ask the user to confirm Chrome login import for the specified domains.", [{ domains: ["example.org"], target: "browser", openConfirmationPage: true }]],
+  getChromeLoginImport: ["browser", "Poll the job ID from startChromeLoginImport until it completes, fails or expires.", ["<job-id>"]],
+  showMainWindow: ["window", "Show the main window and hide the tray popover."],
+  closeTray: ["tray", "Dismiss the tray popover."],
+  setTrayDetailOpen: ["tray", "Toggle the detail view, optionally for a provider name.", [true, "lab"]],
+  resizeTray: ["tray", "Request a popover height in pixels.", [420]],
+  prepareImageExportTarget: ["window", "Open the native save dialog and pass the returned exportId into capture or render.", [{ fileName: "report.png" }]],
+  captureElementPng: ["window", "Capture a rectangle of the main view using content coordinates. Provide a new absolute file to avoid a dialog.",
+    [{ fileName: "overview.png", rect: { x: 0, y: 0, width: 640, height: 480 } }, "/absolute/overview.png"]],
+  renderHtmlPng: ["window", "Render trusted HTML at the requested dimensions. Provide a new absolute file to avoid a dialog.",
+    [{ fileName: "report.png", html: "<h1>miwu</h1>", size: { width: 640, height: 480 } }, "/absolute/report.png"]],
+  getUpdateStatus: ["window", "Read availability, progress, support and install readiness."],
+  updateCheck: ["window", "Check for a new desktop release."],
+  updateDownload: ["window", "Download an available release. Poll getUpdateStatus."],
+  updateInstall: ["window", "Install a downloaded release and relaunch. Save pending changes first."],
+  quitApp: ["window", "Quit miwu Desktop and stop its managed services."],
+  cloud: ["cloud", "Use the signed-in desktop session. See the schema for every action, including OAuth, MFA, models, sharing and sync.", [{ action: "status" }]]
+};
+
+export function taskGuide(topic: Topic) {
+  const methods = (Object.keys(actionDocs) as ManagementMethod[]).filter(name => actionDocs[name][0] === topic);
+  return { ...tasks[topic], methods };
+}

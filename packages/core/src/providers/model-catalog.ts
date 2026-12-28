@@ -5,33 +5,39 @@ import type {
   ProviderModelPricing
 } from "@ccr/core/contracts/app";
 import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
-import { loadModelCatalogPayload, modelCatalogRevision, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
+import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogRevision, modelCatalogDatabase, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
 import { findProviderPreset, findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index";
 
-type CatalogProviderEntry = {
-  apiUrls: string[];
-  modelDisplayNames: Record<string, string>;
-  modelMetadata: Record<string, ProviderModelMetadata>;
-  models: string[];
+export type CatalogProviderSummary = {
+  apiUrlKeys: ProviderUrlKey[];
+  modelCount: number;
   provider: string;
   providerName?: string;
   tokens: string[];
 };
 
-type CatalogIndex = {
-  loadedFrom?: string;
-  providers: CatalogProviderEntry[];
+export type CatalogProviderDetails = {
+  modelDisplayNames: Record<string, string>;
+  modelMetadata: Record<string, ProviderModelMetadata>;
+  models: string[];
 };
 
-type MutableCatalogProviderEntry = Omit<CatalogProviderEntry, "apiUrls" | "models" | "tokens"> & {
+type CatalogIndex = {
+  loadedFrom?: string;
+  providers: CatalogProviderSummary[];
+  details: (provider: string) => CatalogProviderDetails | undefined;
+};
+
+type MutableCatalogProviderEntry = {
+  provider: string;
+  providerName?: string;
   apiUrls: Set<string>;
-  models: string[];
   modelSet: Set<string>;
   tokens: Set<string>;
 };
 
 type CatalogMatch = {
-  entry: CatalogProviderEntry;
+  entry: CatalogProviderSummary;
   matchedBy: NonNullable<ProviderCatalogModelsResult["matchedBy"]>;
   score: number;
 };
@@ -72,37 +78,47 @@ const presetCatalogModelOverrides: Record<string, CatalogProviderModelOverride> 
 
 let catalogRevision = -1;
 let catalogIndex: CatalogIndex | undefined;
-const catalogResultCache = new Map<string, ProviderCatalogModelsResult>();
+type CatalogSelection = { match?: CatalogMatch; override?: CatalogProviderModelOverride };
+const catalogResultCache = new Map<string, CatalogSelection>();
 const CATALOG_RESULT_CACHE_LIMIT = 512;
 
-export function getProviderCatalogModels(request: ProviderCatalogModelsRequest): ProviderCatalogModelsResult {
-  const index = loadCatalogIndex();
+function selectProvider(index: CatalogIndex, request: ProviderCatalogModelsRequest): CatalogSelection {
   const key = JSON.stringify([request.providerPresetId, request.baseUrl, request.name, request.providerIds]);
   const cached = catalogResultCache.get(key);
   if (cached) {
-    return { ...cached };
+    return cached;
   }
-  const result = resolveProviderCatalogModels(index, request);
+  const override = providerCatalogModelOverride(request);
+  const result = override ? { override } : { match: findBestCatalogProviderMatch(index.providers, request) };
+  if (key.length > 2048) return result;
   if (catalogResultCache.size >= CATALOG_RESULT_CACHE_LIMIT) {
     catalogResultCache.delete(catalogResultCache.keys().next().value!);
   }
   catalogResultCache.set(key, result);
-  return { ...result };
+  return result;
 }
 
-function resolveProviderCatalogModels(index: CatalogIndex, request: ProviderCatalogModelsRequest): ProviderCatalogModelsResult {
-  const modelOverride = providerCatalogModelOverride(request);
+// Routing only needs the provider ID. Avoid loading every model, price and
+// capability of a large aggregator just to qualify one selector.
+export function getCatalogProviderId(request: ProviderCatalogModelsRequest): string | undefined {
+  const { override, match } = selectProvider(loadCatalogIndex(), request);
+  return override?.provider ?? match?.entry.provider;
+}
+
+export function getProviderCatalogModels(request: ProviderCatalogModelsRequest): ProviderCatalogModelsResult {
+  const index = loadCatalogIndex();
+  const { override: modelOverride, match } = selectProvider(index, request);
   if (modelOverride) {
     const { metadataModelAliases, ...result } = modelOverride;
     return {
       loadedFrom: index.loadedFrom,
       ...result,
-      modelMetadata: catalogOverrideModelMetadata(index.providers, modelOverride, metadataModelAliases)
+      modelMetadata: catalogOverrideModelMetadata(index, modelOverride, metadataModelAliases)
     };
   }
 
-  const match = findBestCatalogProviderMatch(index.providers, request);
-  if (!match) {
+  const details = match && index.details(match.entry.provider);
+  if (!match || !details) {
     return {
       loadedFrom: index.loadedFrom,
       models: []
@@ -112,9 +128,9 @@ function resolveProviderCatalogModels(index: CatalogIndex, request: ProviderCata
   return {
     loadedFrom: index.loadedFrom,
     matchedBy: match.matchedBy,
-    modelDisplayNames: nonEmptyRecord(match.entry.modelDisplayNames),
-    modelMetadata: nonEmptyRecord(match.entry.modelMetadata),
-    models: match.entry.models,
+    modelDisplayNames: nonEmptyRecord(details.modelDisplayNames),
+    modelMetadata: nonEmptyRecord(details.modelMetadata),
+    models: details.models,
     provider: match.entry.provider,
     providerName: match.entry.providerName
   };
@@ -151,11 +167,11 @@ function providerCatalogModelOverride(request: ProviderCatalogModelsRequest): Ca
 }
 
 function catalogOverrideModelMetadata(
-  providers: CatalogProviderEntry[],
+  index: CatalogIndex,
   override: CatalogProviderModelOverride,
   aliases: Record<string, string> | undefined
 ): Record<string, ProviderModelMetadata> | undefined {
-  const entry = providers.find((candidate) => candidate.provider === override.provider);
+  const entry = override.provider && index.details(override.provider);
   if (!entry) {
     return undefined;
   }
@@ -182,9 +198,25 @@ function loadCatalogIndex(): CatalogIndex {
   }
 
   try {
+    const database = modelCatalogDatabase();
+    if (database) {
+      catalogIndex = {
+        loadedFrom: database.loadedFrom,
+        providers: database.providers,
+        details(provider) {
+          try {
+            return database.providerDetails(provider);
+          } catch {
+            discardModelCatalogIndex();
+            return loadCatalogIndex().details(provider);
+          }
+        }
+      };
+      return catalogIndex;
+    }
     const loaded = loadModelCatalogPayload();
     if (loaded) {
-      catalogIndex = buildCatalogIndex(loaded.payload, loaded.loadedFrom);
+      catalogIndex = buildProviderCatalogIndex(loaded.payload, loaded.loadedFrom);
       return catalogIndex;
     }
   } catch (error) {
@@ -192,24 +224,66 @@ function loadCatalogIndex(): CatalogIndex {
   }
 
   catalogIndex = {
-    providers: []
+    providers: [],
+    details: () => undefined
   };
   return catalogIndex;
 }
 
-function buildCatalogIndex(payload: unknown, loadedFrom: string): CatalogIndex {
-  const providers = new Map<string, MutableCatalogProviderEntry>();
-  const models = isRecord(payload) && Array.isArray(payload.models) ? payload.models : [];
-
-  for (const item of models) {
-    if (!isRecord(item)) {
-      continue;
+export function buildProviderCatalogIndex(payload: unknown, loadedFrom: string): CatalogIndex {
+  const details = new Map<string, CatalogProviderDetails>();
+  const builder = createProviderCatalogBuilder((provider, model, displayName, metadata) => {
+    let entry = details.get(provider);
+    if (!entry) {
+      entry = createProviderCatalogDetails();
+      details.set(provider, entry);
     }
+    addProviderCatalogModel(entry, model, displayName, metadata);
+  });
+  const models = isRecord(payload) && Array.isArray(payload.models) ? payload.models : [];
+  for (const item of models) builder.add(item);
+  for (const entry of details.values()) finishProviderCatalogDetails(entry);
+  return {
+    loadedFrom,
+    details: provider => details.get(provider),
+    providers: builder.summaries()
+  };
+}
+
+export function createProviderCatalogDetails(): CatalogProviderDetails {
+  return { modelDisplayNames: {}, modelMetadata: {}, models: [] };
+}
+
+export function addProviderCatalogModel(
+  details: CatalogProviderDetails,
+  model: string,
+  displayName: string | undefined,
+  metadata: ProviderModelMetadata | undefined
+): void {
+  details.models.push(model);
+  if (displayName && displayName !== model) details.modelDisplayNames[model] = displayName;
+  if (metadata) details.modelMetadata[model] = metadata;
+}
+
+export function finishProviderCatalogDetails(details: CatalogProviderDetails): CatalogProviderDetails {
+  details.models = sortCatalogProviderModels(details.models);
+  return details;
+}
+
+// Emit each provider/model pair once, in first-seen order. The desktop indexer
+// can write it immediately without keeping the catalog's full metadata in memory.
+export function createProviderCatalogBuilder(
+  emit: (provider: string, model: string, displayName: string | undefined, metadata: ProviderModelMetadata | undefined) => void
+) {
+  const providers = new Map<string, MutableCatalogProviderEntry>();
+
+  function add(item: unknown): void {
+    if (!isRecord(item) || !Array.isArray(item.sourceRecords)) return;
 
     // Direct provider records precede aggregators for the same exact model ID.
-    const sourceRecords = Array.isArray(item.sourceRecords) ? [...item.sourceRecords].sort((a, b) =>
+    const sourceRecords = [...item.sourceRecords].sort((a, b) =>
       Number(isRecord(b) && b.source === b.provider) - Number(isRecord(a) && a.source === a.provider)
-    ) : [];
+    );
     for (const sourceRecord of sourceRecords) {
       if (!isRecord(sourceRecord)) {
         continue;
@@ -223,52 +297,52 @@ function buildCatalogIndex(payload: unknown, loadedFrom: string): CatalogIndex {
         continue;
       }
 
-      const entry = providers.get(provider) ?? createMutableCatalogProviderEntry(provider);
+      let entry = providers.get(provider);
+      if (!entry) {
+        entry = createMutableCatalogProviderEntry(provider);
+        providers.set(provider, entry);
+      }
       const providerName = stringValue(sourceRecord.providerName);
       const providerApi = stringValue(sourceRecord.providerApi);
       if (!entry.providerName && providerName) {
         entry.providerName = providerName;
       }
-      addSetValue(entry.tokens, normalizeProviderToken(provider));
       addSetValue(entry.tokens, normalizeProviderToken(providerName));
-      addSetValue(entry.tokens, normalizeProviderToken(providerApiHost(providerApi)));
-      addSetValue(entry.apiUrls, normalizeProviderUrl(providerApi));
-      if (!entry.modelSet.has(model)) {
-        entry.modelSet.add(model);
-        entry.models.push(model);
-        const displayName = stringValue(sourceRecord.displayName) || stringValue(item.displayName);
-        if (displayName && displayName !== model) {
-          entry.modelDisplayNames[model] = displayName;
-        }
-        const metadata = providerModelMetadataFromCatalog(item, sourceRecord, provider, model);
-        if (metadata) {
-          entry.modelMetadata[model] = metadata;
-        }
-      }
-      providers.set(provider, entry);
+      addSetValue(entry.apiUrls, providerApi);
+      if (entry.modelSet.has(model)) continue;
+      entry.modelSet.add(model);
+      const displayName = stringValue(sourceRecord.displayName) || stringValue(item.displayName);
+      const metadata = providerModelMetadataFromCatalog(item, sourceRecord, provider, model);
+      emit(provider, model, displayName && displayName !== model ? displayName : undefined, metadata);
     }
   }
 
-  return {
-    loadedFrom,
-    providers: Array.from(providers.values()).map((entry) => ({
-      apiUrls: Array.from(entry.apiUrls),
-      modelDisplayNames: entry.modelDisplayNames,
-      modelMetadata: entry.modelMetadata,
-      models: sortCatalogProviderModels(entry.models),
-      provider: entry.provider,
-      providerName: entry.providerName,
-      tokens: Array.from(entry.tokens)
-    }))
-  };
+  function summaries(): CatalogProviderSummary[] {
+    return Array.from(providers.values(), (entry) => {
+      // A provider's endpoint is repeated across hundreds of model records.
+      const apiUrlKeys: ProviderUrlKey[] = [];
+      const tokens = new Set(entry.tokens);
+      for (const url of entry.apiUrls) {
+        addSetValue(tokens, normalizeProviderToken(providerApiHost(url)));
+        const key = providerUrlKey(normalizeProviderUrl(url));
+        if (key) apiUrlKeys.push(key);
+      }
+      return {
+        apiUrlKeys,
+        modelCount: entry.modelSet.size,
+        provider: entry.provider,
+        providerName: entry.providerName,
+        tokens: Array.from(tokens)
+      };
+    });
+  }
+
+  return { add, summaries };
 }
 
 function createMutableCatalogProviderEntry(provider: string): MutableCatalogProviderEntry {
   return {
     apiUrls: new Set(),
-    modelDisplayNames: {},
-    modelMetadata: {},
-    models: [],
     modelSet: new Set(),
     provider,
     tokens: new Set([normalizeProviderToken(provider)])
@@ -347,18 +421,18 @@ function providerModelPricingFromCatalog(
   model: string
 ): ProviderModelPricing | undefined {
   const pricing = isRecord(modelEntry.pricing) ? modelEntry.pricing : {};
-  const offers = Array.isArray(pricing.offers) ? pricing.offers.filter(isRecord) : [];
+  if (!Array.isArray(pricing.offers) || !pricing.offers.length) return undefined;
   const normalizedProvider = normalizeProviderToken(provider);
   const normalizedModel = normalizeModelToken(model);
-  const matchingOffers = offers
+  const matchingOffers = pricing.offers
+    .filter((offer): offer is Record<string, unknown> =>
+      isRecord(offer) && normalizeProviderToken(stringValue(offer.provider)) === normalizedProvider)
     .map((candidate, index) => ({
       candidate,
       index,
-      providerMatch: normalizeProviderToken(stringValue(candidate.provider)) === normalizedProvider,
       modelMatch: normalizeModelToken(stringValue(candidate.model)) === normalizedModel,
       sourceRank: catalogPricingSourceRank(stringValue(candidate.source))
     }))
-    .filter((candidate) => candidate.providerMatch)
     .sort((left, right) =>
       Number(right.modelMatch) - Number(left.modelMatch) ||
       left.sourceRank - right.sourceRank ||
@@ -444,11 +518,8 @@ function providerModelName(sourceRecord: Record<string, unknown>, modelEntry: Re
 
 function sortCatalogProviderModels(models: string[]): string[] {
   return models
-    .map((model, index) => ({ index, model }))
-    .sort((left, right) =>
-      catalogProviderModelRank(left.model) - catalogProviderModelRank(right.model) ||
-      left.index - right.index
-    )
+    .map((model, index) => ({ index, model, rank: catalogProviderModelRank(model) }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
     .map((item) => item.model);
 }
 
@@ -480,7 +551,7 @@ function catalogModelCanRouteText(modelEntry: Record<string, unknown>, sourceRec
 }
 
 function findBestCatalogProviderMatch(
-  providers: CatalogProviderEntry[],
+  providers: CatalogProviderSummary[],
   request: ProviderCatalogModelsRequest
 ): CatalogMatch | undefined {
   const urlKeys = providerUrlLookupKeys(request.baseUrl);
@@ -491,7 +562,7 @@ function findBestCatalogProviderMatch(
     .filter((match): match is CatalogMatch => Boolean(match))
     .sort((left, right) =>
       left.score - right.score ||
-      right.entry.models.length - left.entry.models.length ||
+      right.entry.modelCount - left.entry.modelCount ||
       left.entry.provider.localeCompare(right.entry.provider)
     );
 
@@ -499,7 +570,7 @@ function findBestCatalogProviderMatch(
 }
 
 function catalogProviderMatch(
-  entry: CatalogProviderEntry,
+  entry: CatalogProviderSummary,
   urlKeys: ProviderUrlKey[],
   explicitProviderTokens: string[],
   nameTokens: string[]
@@ -562,13 +633,9 @@ function providerNameLookupTokens(request: ProviderCatalogModelsRequest): string
   ].map(normalizeProviderToken));
 }
 
-function catalogProviderUrlScore(entry: CatalogProviderEntry, urlKeys: ProviderUrlKey[]): number | undefined {
+function catalogProviderUrlScore(entry: CatalogProviderSummary, urlKeys: ProviderUrlKey[]): number | undefined {
   let bestScore: number | undefined;
-  for (const apiUrl of entry.apiUrls) {
-    const apiKey = providerUrlKey(apiUrl);
-    if (!apiKey) {
-      continue;
-    }
+  for (const apiKey of entry.apiUrlKeys) {
     for (const key of urlKeys) {
       const score = providerUrlMatchScore(apiKey, key);
       if (score === undefined) {
@@ -580,7 +647,7 @@ function catalogProviderUrlScore(entry: CatalogProviderEntry, urlKeys: ProviderU
   return bestScore;
 }
 
-function catalogProviderTokenScore(entry: CatalogProviderEntry, tokens: string[]): number | undefined {
+function catalogProviderTokenScore(entry: CatalogProviderSummary, tokens: string[]): number | undefined {
   let bestScore: number | undefined;
   for (const token of tokens) {
     if (!token) {

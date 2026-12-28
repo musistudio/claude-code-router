@@ -76,6 +76,39 @@ const anthropicPreset = {
 const presets = [openAiPreset, anthropicPreset];
 const moonshotPresets = [moonshotChinaProviderPreset, moonshotGlobalProviderPreset];
 
+test("preset URL lookup respects live endpoint edits, list priority and URL authority boundaries", () => {
+  const endpoint = { baseUrl: "https://API.Example.com:443/proxy/v1/", protocols: ["openai_responses"] };
+  const first = { ...openAiPreset, endpoints: [endpoint] };
+  const second = { ...anthropicPreset, endpoints: [{ ...endpoint }] };
+  const list = [first, second];
+  const find = value => findProviderPresetByBaseUrlInList(list, value);
+  const candidate = "https://user:pass@api.example.com/proxy/v1/responses?token=test#part";
+  assert.equal(find(candidate), first);
+  endpoint.baseUrl = "https://api.example.com/proxy/v10";
+  assert.equal(find(candidate), second);
+  endpoint.baseUrl = "https://api.example.com/proxy";
+  assert.equal(find(candidate), first);
+  list.reverse();
+  assert.equal(find(candidate), second);
+  for (const input of [
+    "https://api.example.com.evil.test/proxy/v1", "https://api.example.com:8443/proxy",
+    "https://api.example.com@evil.test/proxy", "http://api.example.com/proxy", "https://api.example.com/proxy2"
+  ]) assert.equal(find(input), undefined);
+});
+
+test("filtered capabilities keep the first declaration order without restoring a failed locked protocol", () => {
+  const baseUrl = "https://custom.example.org";
+  const first = { type: "openai_responses", baseUrl, models: ["other"] };
+  const second = { type: "anthropic_messages", baseUrl };
+  const third = { ...first, models: ["ok"], source: "detected" };
+  const provider = { baseUrl, models: ["ok", "other"], capabilities: [first, second, third] };
+  assert.deepEqual(normalizedProviderCapabilities(provider, "ok"), [third, second]);
+  provider.baseUrl = "https://integrate.api.nvidia.com/v1";
+  assert.deepEqual(normalizedProviderCapabilities(provider, "ok"), []);
+  provider.baseUrl = baseUrl;
+  assert.deepEqual(normalizedProviderCapabilities(provider, "other"), [first, second]);
+});
+
 test("provider preset matching accepts endpoint subpaths but rejects different hosts", () => {
   const openRouterPreset = {
     aliases: ["openrouter"],

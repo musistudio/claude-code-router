@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dialogMotion, popoverMotion } from "@ccr/ui/motion/presets.ts";
+import { dialogMotion, drawerSlideMotion, popoverMotion, rightDrawerMotion, tabContentMotion } from "@ccr/ui/motion/presets.ts";
 import { cssEase, motionMs, motionOffset, motionVariables, uiTransition } from "@ccr/ui/motion/tokens.ts";
 
 test("motion durations agree across the stylesheet and Motion for React", () => {
@@ -22,4 +22,25 @@ test("popovers travel from their anchor and reduced motion suppresses panel move
   assert.equal(dialogMotion(true, 2).initial, false);
   assert.equal(dialogMotion(true, 2).animate.scale, 1);
   assert.equal(dialogMotion(true, 2).exit.y, 0);
+});
+
+test("diagnostics drawer and tab presets respect direction and reduced motion", () => {
+  assert.equal(drawerSlideMotion(false, "right").exit.x, motionOffset.drawer);
+  assert.equal(drawerSlideMotion(false, "left").exit.x, -motionOffset.drawer);
+  assert.equal(drawerSlideMotion(true, "right").initial, false);
+  assert.equal(drawerSlideMotion(true, "right").exit.x, 0);
+  assert.equal(tabContentMotion(false).animate.y, 0);
+  assert.equal(tabContentMotion(true).initial, false);
+  assert.equal(tabContentMotion(true).animate.transition.duration, 0);
+});
+
+test("right drawer slides fully offscreen on both sides of its visible state", () => {
+  const drawer = rightDrawerMotion(false);
+  assert.deepEqual(drawer.initial, { x: drawer.exit.x });
+  assert.ok(parseFloat(drawer.exit.x) >= 100);
+  assert.equal(drawer.animate.x, "0%");
+  assert.ok(drawer.animate.transition.duration > 0);
+  assert.ok(drawer.exit.transition.duration > 0);
+  assert.equal(rightDrawerMotion(true).initial, false);
+  assert.equal(rightDrawerMotion(true).exit.transition.duration, 0);
 });

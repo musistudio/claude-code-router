@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ThemeContext } from "@/theme/session";
+import { availableThemes } from "@ccr/core/theme/plugins";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CornerDownLeft,
   Layers3,
   Monitor,
   Moon,
+  Palette,
   PanelLeft,
   Play,
   Plus,
@@ -42,6 +45,7 @@ export function CommandPaletteDialog({
   onChangeTheme,
   onClose,
   onEditProvider,
+  onOpenAppearance,
   onOpenSettings,
   onSelectNavigation,
   onToggleGateway,
@@ -62,6 +66,7 @@ export function CommandPaletteDialog({
   onChangeTheme: (theme: AppConfig["theme"]) => void;
   onClose: () => void;
   onEditProvider: (index: number) => void;
+  onOpenAppearance?: () => void;
   onOpenSettings: () => void;
   onSelectNavigation: (id: NavigationId) => void;
   onToggleGateway: () => void;
@@ -71,6 +76,7 @@ export function CommandPaletteDialog({
   themePreference: AppConfig["theme"];
 }) {
   const t = useAppText();
+  const themes = useContext(ThemeContext);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,14 +84,16 @@ export function CommandPaletteDialog({
   const modSymbol = isMac ? "⌘" : "Ctrl+";
   const running = gatewayState === "running" || gatewayState === "starting";
 
-  useEffect(() => {
-    if (open) {
+  // Reopening the palette must never expose the previous selection for a frame.
+  useLayoutEffect(() => {
+    if (!open) {
       setQuery("");
       setActiveIndex(0);
     }
   }, [open]);
 
   const items = useMemo<CommandItem[]>(() => {
+    if (!open) return [];
     const navItems: CommandItem[] = navigationItems.map((item, idx) => ({
       group: "navigation",
       icon: item.icon,
@@ -198,9 +206,24 @@ export function CommandPaletteDialog({
       }
     ];
 
+    if (onOpenAppearance) actionItems.push({
+      group:"actions", icon:Palette, id:"appearance", label:copy.settings.appearance,
+      keywords:"appearance color theme 颜色主题 外观", onSelect:onOpenAppearance
+    });
+    if (themes?.ready) {
+      for (const [id, theme] of Object.entries(availableThemes(themes.value))) {
+        const mode=theme.base.endsWith(".dark") ? "dark" : "light";
+        themeItems.push({
+          group:"theme", icon:Palette, id:"palette:"+id, label:theme.name,
+          keywords:"theme color 主题 颜色 "+id, meta:themes.value[mode]===id ? t("Active") : t(mode==="light"?"Light":"Dark"),
+          onSelect:()=>void themes.commit({value:{...themes.value,[mode]:id},mode})
+        });
+      }
+    }
     return [...navItems, ...actionItems, ...providerItems, ...themeItems];
   }, [
     activeView,
+    themes, onOpenAppearance, copy.settings.appearance,
     copy.navigation,
     copy.settings.title,
     copy.sidebar.collapse,
@@ -216,6 +239,7 @@ export function CommandPaletteDialog({
     onSelectNavigation,
     onToggleGateway,
     onToggleSidebar,
+    open,
     providers,
     running,
     t,
@@ -235,16 +259,30 @@ export function CommandPaletteDialog({
   }, [items, normalizedQuery]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [normalizedQuery]);
-
-  useEffect(() => {
     if (!open) {
       return;
     }
     const el = listRef.current?.querySelector<HTMLElement>(`[data-command-index="${activeIndex}"]`);
     el?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, open]);
+
+  const previewId = open ? filteredItems[activeIndex]?.id : undefined;
+  const current=themes?.value, preview=themes?.preview, clear=themes?.clear;
+  useEffect(()=>{
+    if(!current || !preview || !previewId) return;
+    if(previewId.startsWith("palette:")){
+      const id=previewId.slice(8);
+      const theme=availableThemes(current)[id];
+      if (!theme) return;
+      const mode=theme.base.endsWith(".dark") ? "dark" : "light";
+      preview({value:{...current,[mode]:id},mode});
+    } else if(previewId.startsWith("theme:")){
+      preview({value:current,mode:previewId.slice(6) as AppConfig["theme"]});
+    } else return;
+    return clear;
+  },[previewId,current,preview,clear]);
+
+  if (!open) return null;
 
   function runItem(item: CommandItem | undefined) {
     if (!item) {
@@ -281,6 +319,7 @@ export function CommandPaletteDialog({
       open={open}
     >
       <DialogContent
+        data-ui-command=""
         aria-label={t("Command palette")}
         className="max-h-[min(520px,74dvh)] max-w-[560px]"
       >
@@ -290,7 +329,7 @@ export function CommandPaletteDialog({
             autoFocus
             aria-label={t("Search commands, pages, or providers")}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/75"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -310,7 +349,7 @@ export function CommandPaletteDialog({
             type="text"
             value={query}
           />
-          <kbd className="rounded border border-border bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+          <kbd className="rounded border bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
             ESC
           </kbd>
         </div>
@@ -335,20 +374,20 @@ export function CommandPaletteDialog({
                       <button
                         aria-selected={active}
                         className={cn(
-                          "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] outline-none transition-colors duration-(--ui-duration-feedback)",
+                          "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none transition-colors duration-(--ui-duration-feedback)",
                           active ? "bg-muted text-foreground" : "text-foreground/85 hover:bg-muted/65"
                         )}
                         data-command-index={index}
                         data-highlighted={active ? "" : undefined}
                         key={item.id}
                         onClick={() => runItem(item)}
-                        onMouseEnter={() => setActiveIndex(index)}
+                        onMouseMove={() => setActiveIndex(index)}
                         role="option"
                         type="button"
                       >
                         <span
                           className={cn(
-                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px]",
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm",
                             active ? "bg-primary/12 text-primary" : "bg-muted/80 text-muted-foreground"
                           )}
                         >
@@ -359,7 +398,7 @@ export function CommandPaletteDialog({
                           <span className="shrink-0 text-[11px] text-muted-foreground">{item.meta}</span>
                         ) : null}
                         {item.shortcut ? (
-                          <kbd className="shrink-0 rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                          <kbd className="shrink-0 rounded border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
                             {item.shortcut}
                           </kbd>
                         ) : active ? (

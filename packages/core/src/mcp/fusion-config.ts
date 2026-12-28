@@ -2,9 +2,8 @@
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import { join as pathJoin } from "node:path";
-import type { AppConfig, GatewayMcpServerConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider } from "@ccr/core/contracts/app";
+import type { GatewayMcpServerConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider } from "@ccr/core/contracts/app";
 import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, GROK_MEDIA_FUSION_TOOL_NAMES, MEDIA_TOOLS_MCP_SERVER_NAME, MEDIA_IMAGE_EDIT_TOOL_PREFIX, MEDIA_IMAGE_GENERATE_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX, MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_VIDEO_START_TOOL_PREFIX, ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
-import { TOOL_HUB_MCP_SERVER_NAME, toolHubBuiltInBackendServers, toolHubMcpRuntimeConfig, toolHubRequestTimeoutMs } from "@ccr/core/mcp/toolhub-config";
 import { isRecord, numberValue, stringListValue, stringValue } from "@ccr/core/gateway/internal/value";
 import { defaultFusionWebSearchProvider, fusionModelProviderName } from "@ccr/core/gateway/internal/shared";
 import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
@@ -192,29 +191,6 @@ function bundledFusionToolFallbackMcpEntryPath(): string {
 }
 
 
-export function toolHubMcpServer(config: AppConfig, backendServers: unknown[]): GatewayMcpServerConfig | undefined {
-  const toolHub = config.toolHub;
-  const runtimeBackendServers = [
-    ...toolHubBuiltInBackendServers(config),
-    ...backendServers
-  ];
-  const runtimeConfig = toolHubMcpRuntimeConfig(config, runtimeBackendServers);
-  if (!toolHub?.enabled || !runtimeConfig) {
-    return undefined;
-  }
-
-  return {
-    ...runtimeConfig,
-    name: uniqueMcpServerName(TOOL_HUB_MCP_SERVER_NAME, runtimeBackendServers),
-    protocolVersion: "2024-11-05",
-    requestTimeoutMs: toolHubRequestTimeoutMs(config, runtimeBackendServers),
-    startupTimeoutMs: 600000,
-    stdioMessageMode: "content-length",
-    transport: "stdio"
-  };
-}
-
-
 export function fusionFallbackToolDefinitions(
   profiles: unknown[],
   backedToolNames: Set<string> = new Set()
@@ -303,9 +279,9 @@ function fusionFallbackToolUnavailableMessage(profile: unknown, toolName: string
 
 export function browserWebSearchUnavailableMessage(toolName: string): string {
   return [
-    `Fusion MCP tool "${toolName}" is unavailable because In-app Browser web search requires CCR Desktop.`,
+    `Fusion MCP tool "${toolName}" is unavailable because In-app Browser web search requires miwu Desktop.`,
     "This runtime did not register the Electron browser web search integration, so the hidden browser search tool cannot run here.",
-    "Run the profile in CCR Desktop or switch the Fusion web search provider to Brave, Bing, Google CSE, Serper, SerpAPI, Serply, Tavily, or Exa."
+    "Run the profile in miwu Desktop or switch the Fusion web search provider to Brave, Bing, Google CSE, Serper, SerpAPI, Serply, Tavily, or Exa."
   ].join(" ");
 }
 
@@ -321,7 +297,7 @@ function browserWebSearchFallbackToolDefinition(
     return undefined;
   }
   return {
-    description: "Fallback registration for CCR In-app Browser web search when the Electron browser integration is unavailable.",
+    description: "Fallback registration for miwu In-app Browser web search when the Electron browser integration is unavailable.",
     inputSchema: {
       additionalProperties: true,
       properties: {

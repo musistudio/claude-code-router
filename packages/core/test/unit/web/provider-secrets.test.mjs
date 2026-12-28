@@ -15,6 +15,17 @@ test("masked provider probes use only unambiguous saved endpoint credentials", (
   assert.equal(restoreWebProbeSecrets({ apiKey: "new-secret", baseUrl: provider.api_base_url }, config).apiKey, "new-secret");
 });
 
+test("masked multi-protocol checks admit the preset siblings of the saved plan only", () => {
+  const baseUrl = "https://open.bigmodel.cn/api/paas/v4";
+  const config = { Providers: [{ name: "GLM", api_base_url: baseUrl, api_key: "fixture", models: [] }] };
+  const apiKey = redactWebConfig(config).Providers[0].api_key;
+  const candidates = [{ baseUrl }, { baseUrl: "https://open.bigmodel.cn/api/anthropic" }];
+  assert.equal(restoreWebProbeSecrets({ apiKey, candidates }, config).apiKey, "fixture");
+  for (const url of ["https://unrelated.example", "https://open.bigmodel.cn/api/coding/paas/v4"]) {
+    assert.throws(() => restoreWebProbeSecrets({ apiKey, candidates: [...candidates, { baseUrl: url }] }, config), /saved provider/);
+  }
+});
+
 test("redacted secrets cannot move to a different provider or credential identity", () => {
   const config = { Providers: [{ id: "provider", name: "Provider", api_key: "provider-secret", credentials: [{ id: "credential", api_key: "credential-secret" }] }] };
   const masked = redactWebConfig(config);

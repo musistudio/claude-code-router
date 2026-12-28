@@ -53,9 +53,8 @@ test("built ToolHub MCP runtime accepts newline JSON stdio used by MCP Inspector
             const toolNames = message.result.tools.map((tool) => tool.name);
             assert.deepEqual(toolNames, ["tool_hub.resolve", "tool_hub.invoke"]);
             const resolveTool = message.result.tools.find((tool) => tool.name === "tool_hub.resolve");
-            assert.match(resolveTool.description, /MUST be called before answering/);
-            assert.match(resolveTool.description, /external services.*business APIs.*orders.*coupons.*stores.*accounts/);
-            assert.match(resolveTool.description, /executionPlanJs/);
+            assert.match(resolveTool.description, /Search deferred MCP tools/);
+            assert.doesNotMatch(resolveTool.description, /MUST|executionPlanJs/);
             child.kill();
             resolve();
             return;
@@ -167,7 +166,7 @@ test("built ToolHub MCP runtime waits for local CCR resolver readiness", async (
       name: "tool_hub.resolve",
       arguments: {
         constraints: { maxTools: 10 },
-        task: "我想查询麦当劳这个月有什么优惠活动"
+        task: "Find promotions"
       }
     }
   });
@@ -178,10 +177,9 @@ test("built ToolHub MCP runtime waits for local CCR resolver readiness", async (
   assert.equal(response.error, undefined);
   assert.deepEqual(response.result.selectedToolNames, ["mcp.mcd_mcp.campaign-calendar"]);
   assert.deepEqual(response.result.structuredContent.selectedToolNames, ["mcp.mcd_mcp.campaign-calendar"]);
-  assert.match(response.result.executionPlanInstructions, /Promise\.all/);
-  assert.match(response.result.executionPlanJs, /await callTool\("mcp\.mcd_mcp\.campaign-calendar"/);
-  assert.equal(response.result.workflowSketch, response.result.executionPlanJs);
-  assert.match(response.result.structuredContent.executionPlanJs, /mcp\.mcd_mcp\.campaign-calendar/);
+  assert.equal(response.result.usedLlm, true);
+  assert.equal(response.result.executionPlanJs, undefined);
+  assert.equal(response.result.workflowSketch, undefined);
   assert.equal(response.result.content[0].type, "text");
   assert.match(response.result.content[0].text, /mcp\.mcd_mcp\.campaign-calendar/);
 });
@@ -197,7 +195,7 @@ test("built ToolHub MCP runtime expands browser automation bundles with handoff 
     serverName: "ccr-browser-automation",
     tools: [
       {
-        description: "Open a URL or attach an existing CCR built-in browser tab and create an automation session.",
+        description: "Open a URL or attach an existing miwu built-in browser tab and create an automation session.",
         inputSchema: { type: "object" },
         name: "browser_session_open"
       },
@@ -314,7 +312,7 @@ test("built ToolHub MCP runtime deterministically resolves Chrome login import t
     serverName: "ccr-browser-automation",
     tools: [
       {
-        description: "Ask the user to confirm importing Chrome cookies and localStorage into CCR's in-app browser.",
+        description: "Ask the user to confirm importing Chrome cookies and localStorage into miwu's in-app browser.",
         inputSchema: { type: "object" },
         name: "browser_chrome_login_import"
       },
@@ -392,7 +390,7 @@ test("built ToolHub MCP runtime deterministically resolves Chrome login import t
       name: "tool_hub.resolve",
       arguments: {
         constraints: { maxTools: 10 },
-        task: "把 Chrome 里 github.com 的登录态导入 CCR in-app browser"
+        task: "把 Chrome 里 github.com 的登录态导入 miwu in-app browser"
       }
     }
   });
@@ -744,6 +742,44 @@ test("built ToolHub MCP runtime keeps resolve cache scoped by task", async (t) =
   assert.deepEqual(second.result.selectedToolNames, ["mcp.multi_mcp.campaign-calendar"]);
 });
 
+test("direct adapter and local discovery support stdio without a resolver model", async (t) => {
+  const scriptDir = mkdtempSync(path.join(tmpdir(), "mcp-direct-"));
+  const scriptPath = path.join(scriptDir, "backend.mjs");
+  writeFileSync(scriptPath, NEWLINE_JSON_STDBACKEND_SCRIPT);
+  const backend = { name: "local", command: process.execPath, args: [scriptPath], transport: "stdio" };
+  for (const direct of [true, false]) {
+    const child = spawn(process.execPath, [toolHubRuntimePath(), ...(direct ? ["--direct"] : [])], {
+      env: {
+        ...process.env, CCR_DIRECT_MCP_SERVER: JSON.stringify(backend), TOOLHUB_OPENAI_MODEL: "",
+        TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([backend]), TOOLHUB_CACHE_FILE: path.join(scriptDir, "cache.json")
+      }
+    });
+    t.after(() => child.kill());
+    const reader = jsonLineReader(child);
+    const rpc = (id, method, params = {}) => {
+      writeJsonLine(child, { jsonrpc: "2.0", id, method, params });
+      return reader.nextMessage(id);
+    };
+    const tool = "campaign-calendar";
+    if (direct) {
+      assert.deepEqual((await rpc(1, "tools/list")).result.tools.map(t => t.name), [tool]);
+      assert.equal((await rpc(2, "tools/call", { name: tool })).result.content[0].text, "called");
+    } else {
+      const invoke = { name: "tool_hub.invoke", arguments: { tool: "mcp.local." + tool } };
+      assert.equal((await rpc(1, "tools/call", invoke)).result.isError, true);
+      const resolve = { name: "tool_hub.resolve", arguments: { task: "营销活动" } };
+      const { result } = await rpc(2, "tools/call", resolve);
+      assert.equal(result.usedLlm, false);
+      assert.deepEqual(result.selectedToolNames, [invoke.arguments.tool]);
+      assert.equal((await rpc(3, "tools/call", resolve)).result.alreadyResolved, true);
+      assert.equal((await rpc(4, "tools/call", invoke)).result.content[0].text, "called");
+      invoke.arguments.__toolHubScopeKey = "another";
+      assert.equal((await rpc(5, "tools/call", invoke)).result.isError, true);
+    }
+    child.stdin.end();
+  }
+});
+
 function toolHubRuntimePath() {
   return path.join(process.cwd(), ".test-dist", "core", "runtime", "toolhub-mcp.js");
 }
@@ -782,6 +818,10 @@ process.stdin.on("data", (chunk) => {
           serverInfo: { name: "stdio-test", version: "1.0.0" }
         }
       }) + "\\n");
+    } else if (message.method === "tools/call") {
+      process.stdout.write(JSON.stringify({ id: message.id, jsonrpc: "2.0", result: {
+        content: [{ type: "text", text: "called" }]
+      } }) + "\\n");
     } else if (message.method === "tools/list") {
       process.stdout.write(JSON.stringify({
         id: message.id,

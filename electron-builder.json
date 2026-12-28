@@ -1,10 +1,12 @@
 {
   "appId": "com.claudecoderouter.desktop",
-  "productName": "Claude Code Router",
+  "productName": "miwu",
   "asar": true,
   "asarUnpack": [
     "**/*.node",
     "dist/main/ccr-restai*",
+    "dist/models.json",
+    "dist/models-v*.sqlite",
     "dist/bundled-plugins/**"
   ],
   "electronLanguages": ["en-US", "zh-CN", "zh-TW", "zh_CN", "zh_TW"],
@@ -25,7 +27,7 @@
   "afterAllArtifactBuild": "build/verify-update-metadata.cjs",
   "protocols": [
     {
-      "name": "Claude Code Router Provider Import",
+      "name": "miwu Provider Import",
       "schemes": ["ccr"]
     }
   ],
@@ -42,7 +44,7 @@
     "entitlementsInherit": "build/entitlements.mac.inherit.plist",
     "notarize": true,
     "target": ["dmg", "zip"],
-    "artifactName": "Claude-Code-Router_${version}.${ext}"
+    "artifactName": "miwu_${version}.${ext}"
   },
   "afterSign": "build/verify-macos-notarization.cjs",
   "win": {
@@ -53,12 +55,13 @@
         "arch": ["x64"]
       }
     ],
-    "artifactName": "Claude-Code-Router_${version}.${ext}"
+    "artifactName": "miwu_${version}.${ext}"
   },
   "linux": {
-    "executableName": "claude-code-router",
+    "executableName": "miwu-desktop",
+    "icon": "build/icon.png",
     "target": ["AppImage"],
-    "artifactName": "Claude-Code-Router_${version}.${ext}"
+    "artifactName": "miwu_${version}.${ext}"
   },
   "nsis": {
     "oneClick": false,
@@ -69,6 +72,6 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "runAfterFinish": true,
-    "shortcutName": "Claude Code Router"
+    "shortcutName": "miwu"
   }
 }

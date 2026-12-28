@@ -1,3 +1,8 @@
+import type { CliHandler } from "@ccr/core/contracts/management";
+import { getLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
+import { getThemeMarketplace } from "../plugins/marketplace";
+import { loadAppearance, saveAppearance } from "../theme/repository";
+import { saveAppThemePreference } from "@ccr/core/config/config";
 import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
 import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets } from "@ccr/core/web/provider-secrets";
@@ -30,6 +35,7 @@ import {
 } from "@ccr/core/config/constants";
 import { detectProviderIcon } from "@ccr/core/providers/icons";
 import { fetchProviderManifest } from "@ccr/core/providers/manifest-service";
+import { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
 import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@ccr/core/agents/local-providers/service";
 import { previewDiscoveredProviders } from "@ccr/core/providers/local-discovery";
 import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
@@ -38,13 +44,14 @@ import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-pro
 import { getProviderPresets } from "@ccr/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
 import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import { applyProfileConfig, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
+import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
 import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
 import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
 import { recipeActivation, recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
 import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
+import { pluginService } from "@ccr/core/plugins/service";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
-import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
+import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { closeRequestLogRuntime, getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
 import { shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
 import { getUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
@@ -145,7 +152,7 @@ export async function startWebManagementServer(options: WebManagementServerOptio
   let security: WebManagementSecurityContext | undefined;
   const server = createServer((request, response) => {
     if (!security) {
-      sendJson(response, 503, { error: { message: "CCR web management server is not ready." }, ok: false });
+      sendJson(response, 503, { error: { message: "miwu web management server is not ready." }, ok: false });
       return;
     }
     void handleRequest(request, response, security).catch((error) => {
@@ -234,11 +241,11 @@ async function handleRpcRequest(request: IncomingMessage, response: ServerRespon
     return;
   }
   if (!hasValidWebAuthToken(request, security)) {
-    sendJson(response, 401, { error: { message: "CCR web authentication token is missing or invalid." }, ok: false });
+    sendJson(response, 401, { error: { message: "miwu web authentication token is missing or invalid." }, ok: false });
     return;
   }
   if (!isAllowedWebBrowserSource(request, security)) {
-    sendJson(response, 403, { error: { message: "CCR web request origin is not allowed." }, ok: false });
+    sendJson(response, 403, { error: { message: "miwu web request origin is not allowed." }, ok: false });
     return;
   }
 
@@ -251,9 +258,9 @@ async function handleRpcRequest(request: IncomingMessage, response: ServerRespon
   }
 
   const method = typeof payload.method === "string" ? payload.method.trim() : "";
-  const handler = rpcHandlers[method];
+  const handler = Object.hasOwn(rpcHandlers, method) ? rpcHandlers[method] : undefined;
   if (!method || !handler) {
-    sendJson(response, 404, { error: { message: `Unknown CCR web RPC method: ${method || "(empty)"}` }, ok: false });
+    sendJson(response, 404, { error: { message: `Unknown miwu web RPC method: ${method || "(empty)"}` }, ok: false });
     return;
   }
 
@@ -288,6 +295,10 @@ const unsupportedUpdateStatus: AppUpdateStatus = {
 };
 
 const rpcHandlers: Record<string, RpcHandler> = {
+  getThemeMarketplace: () => getThemeMarketplace(),
+  getAppearance: () => loadAppearance(),
+  saveAppearance: (value, preference) => saveAppearance(value, preference),
+  setThemePreference: theme => saveAppThemePreference(theme),
   applyClaudeAppGateway: async (config?: unknown) => {
     const previousConfig = await loadAppConfig();
     const baseConfig = config ? await saveAppConfig(config as AppConfig) : previousConfig;
@@ -313,15 +324,16 @@ const rpcHandlers: Record<string, RpcHandler> = {
       invalidateProviderAccountSnapshotCache();
     }
     const gatewayDetail = runtimeStatus.state === "running"
-      ? "CCR gateway is running."
-      : `CCR gateway did not start: ${runtimeStatus.lastError || "unknown error"}`;
-    const apiKeyDetail = synced.result.apiKeyGenerated ? "Generated a Claude App API key." : "Reused an existing CCR API key.";
+      ? "miwu gateway is running."
+      : `miwu gateway did not start: ${runtimeStatus.lastError || "unknown error"}`;
+    const apiKeyDetail = synced.result.apiKeyGenerated ? "Generated a Claude App API key." : "Reused an existing miwu API key.";
     return {
       ...synced.result,
       message: `${synced.result.message}\n${gatewayDetail}\n${apiKeyDetail}`
     };
   },
-  applyProfile: async () => applyProfileConfig(await loadAppConfig()),
+  applyProfile: async (id) => typeof id === "string" ? retryManagedProfile(await loadAppConfig(), id)
+    : applyProfileConfig(await loadAppConfig(), { retryApproval: true }),
   recoverGlobalProfile: (profileId) => recoverGlobalAgentProfile(readRequiredString(profileId, "Profile ID is required.")),
   cancelBotGatewayQrLogin: (request) => cancelBotGatewayQrLogin(request as BotGatewayQrLoginCancelRequest),
   checkProviderConnectivity: async (request) => {
@@ -379,6 +391,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
   getRequestLogs: (filter) => getRequestLogs(filter as RequestLogListFilter | undefined),
   getUpdateStatus: () => unsupportedUpdateStatus,
   getUsageStats: (range, filter) => getUsageStats(range as UsageStatsRange | undefined, filter as UsageStatsFilter | undefined),
+  manageSchedulerAccounts: request => manageSchedulerAccounts(request as import("@ccr/core/contracts/app").SchedulerAccountRequest, loadAppConfig),
   importLocalAgentProvider: (request) => importLocalAgentProvider(request as LocalAgentProviderImportRequest),
   listMcpServerTools: async (serverOrName) => {
     if (serverOrName && typeof serverOrName === "object" && "transport" in serverOrName && typeof (serverOrName as { transport?: unknown }).transport === "string") {
@@ -424,9 +437,8 @@ const rpcHandlers: Record<string, RpcHandler> = {
     const config = syncedClaudeAppConfig.config;
     const status = await gatewayService.ensureStarted(config);
     if (status.state !== "running") {
-      throw new Error(status.lastError || "CCR gateway did not start.");
+      throw new Error(status.lastError || "miwu gateway did not start.");
     }
-    logProfileApplyResult(await applyProfileConfig(config));
     return openProfileFromCcr(config, request as ProfileOpenRequest);
   },
   probeLocalAgentProvider: (request) => probeLocalAgentProvider(request as LocalAgentProviderProbeRequest),
@@ -440,12 +452,12 @@ const rpcHandlers: Record<string, RpcHandler> = {
     const config = syncedClaudeAppConfig.config;
     const status = await gatewayService.restart(config);
     await applyProfileIfServiceRunning(config, status);
-    return status;
+    return gatewayService.getStatus();
   },
   resetCodexRateLimitCredit: (request) => resetCodexRateLimitCredit(request as ProviderAccountResetRequest),
   resetOverviewStatistics: () => resetOverviewStatistics(),
-  saveApiKeys: async (apiKeys) => {
-    const savedConfig = await saveApiKeysConfig(apiKeys as ApiKeyConfig[]);
+  saveApiKeys: async (apiKeys, expected) => {
+    const savedConfig = await saveApiKeysConfig(apiKeys as ApiKeyConfig[], expected as ApiKeyConfig[] | undefined);
     const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
     const nextConfig = syncedClaudeAppConfig.config;
     await gatewayService.updateConfig(nextConfig);
@@ -467,7 +479,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
     const config = syncedClaudeAppConfig.config;
     const status = await gatewayService.ensureStarted(config);
     await applyProfileIfServiceRunning(config, status);
-    return status;
+    return gatewayService.getStatus();
   },
   stopGateway: () => gatewayService.stop(),
   stopProfile: async (request) => stopProfileFromCcr(await loadAppConfig(), request as ProfileOpenRequest),
@@ -480,6 +492,16 @@ const rpcHandlers: Record<string, RpcHandler> = {
     throw new Error("Updates are only available in the desktop app.");
   },
   waitBotGatewayQrLogin: (request) => waitBotGatewayQrLogin(request as BotGatewayQrLoginWaitRequest)
+};
+
+// Called only in-process or through the private CLI socket. Never expose extra
+// local methods or unredacted results through the browser RPC endpoint.
+export const runLocalManagementAction: CliHandler = async (method, args) => {
+  if (method === "getPluginStatus") return pluginService.getStatus();
+  if (method === "exportData") return exportAppData(args[0] as string | undefined);
+  if (method === "getLiveTokenRate") return getLiveTokenRateSnapshot();
+  if (!Object.hasOwn(rpcHandlers, method)) throw new Error("This operation requires miwu Desktop.");
+  return rpcHandlers[method](...args);
 };
 
 async function startConfiguredServices(reason: string): Promise<void> {
@@ -564,7 +586,7 @@ function getCliAppInfo(): AppInfo {
 
 function sendHomeHtml(response: ServerResponse, headOnly: boolean): void {
   if (!existsSync(homeHtmlFile)) {
-    sendText(response, 500, "CCR renderer assets were not found. Run npm run build:assets first.");
+    sendText(response, 500, "miwu renderer assets were not found. Run npm run build:assets first.");
     return;
   }
   let html = readFileSync(homeHtmlFile, "utf8");
@@ -779,7 +801,7 @@ async function listenWithFallback(server: Server, port: number, host: string): P
       candidate += 1;
     }
   }
-  throw new Error(`No available CCR web management port found starting at ${port}.`);
+  throw new Error(`No available miwu web management port found starting at ${port}.`);
 }
 
 function listen(server: Server, port: number, host: string): Promise<void> {
@@ -804,11 +826,14 @@ function closeServer(server: Server): Promise<void> {
   });
 }
 
-async function exportAppData(): Promise<AppDataExportResult> {
+async function exportAppData(destination?: string): Promise<AppDataExportResult> {
   const exportedAt = new Date().toISOString();
+  if (destination && (!path.isAbsolute(destination) || path.extname(destination).toLowerCase() !== ".json")) {
+    throw new Error("Supply an absolute path to a new .json file.");
+  }
   const exportDir = defaultExportDir();
   mkdirSync(exportDir, { recursive: true });
-  const file = path.join(exportDir, `claude-code-router-data-${fileSafeTimestamp(exportedAt)}.json`);
+  const file = destination || path.join(exportDir, `miwu-data-${fileSafeTimestamp(exportedAt)}.json`);
   assertExportTargetIsNotInternalDataFile(file);
   const payload = {
     app: {
@@ -826,7 +851,7 @@ async function exportAppData(): Promise<AppDataExportResult> {
     version: 1
   };
 
-  writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
   return {
     canceled: false,
     exportedAt,
@@ -883,7 +908,7 @@ function assertExportTargetIsNotInternalDataFile(file: string): void {
     ...dataExportCandidateFiles()
   ].map((item) => path.resolve(item)));
   if (reserved.has(target)) {
-    throw new Error("Choose a different export path. Internal CCR data files cannot be overwritten.");
+    throw new Error("Choose a different export path. Internal miwu data files cannot be overwritten.");
   }
 }
 
@@ -1070,7 +1095,7 @@ function parsePluginSurfaces(value: unknown): PluginDirectorySelection["surfaces
   return Object.keys(surfaces).length > 0 ? surfaces : undefined;
 }
 
-function normalizePluginPermission(value: unknown): GatewayPluginPermission | undefined {
+export function normalizePluginPermission(value: unknown): GatewayPluginPermission | undefined {
   if (typeof value !== "string") {
     return undefined;
   }
@@ -1079,7 +1104,7 @@ function normalizePluginPermission(value: unknown): GatewayPluginPermission | un
   return gatewayPluginPermissionIdSet.has(mapped) ? mapped as GatewayPluginPermission : undefined;
 }
 
-function normalizePluginSurface(value: unknown): GatewayPluginSurface | undefined {
+export function normalizePluginSurface(value: unknown): GatewayPluginSurface | undefined {
   if (typeof value !== "string") {
     return undefined;
   }
@@ -1252,7 +1277,7 @@ function normalizePluginAppUrl(value: string | undefined): string {
     throw new Error("Plugin app URL cannot be protocol-relative.");
   }
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    throw new Error("Plugin app URL must be an http(s) URL or a CCR gateway path.");
+    throw new Error("Plugin app URL must be an http(s) URL or a miwu gateway path.");
   }
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
@@ -1459,7 +1484,7 @@ function normalizeExternalTarget(target: unknown): string | undefined {
   if (url.protocol === "ccr:" && url.hostname.toLowerCase() === "plugin") {
     return url.toString();
   }
-  throw new Error("Only http, https, and CCR plugin URLs can be opened.");
+  throw new Error("Only http, https, and miwu plugin URLs can be opened.");
 }
 
 function execDetached(command: string, args: string[]): Promise<void> {

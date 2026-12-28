@@ -1,4 +1,9 @@
-import type { ProfileFilePreviewRequest, ProfileRuntimeEntry } from "@ccr/core/contracts/app";
+import { setPluginBrowserFactory } from "@ccr/core/plugins/browser";
+import { debugBrowser, desktopPluginBrowser } from "./plugin-browser";
+import { startCliBridge } from "@ccr/core/runtime/cli-bridge";
+import type { CliMethod, ProviderImportSelection, ProviderImportSource } from "@ccr/core/contracts/management";
+import { defaultImportFile, planProviderImport } from "@ccr/core/providers/import";
+import type { ProfileFilePreviewRequest, ProfileRuntimeEntry, RequestLogDetailRequest, RequestLogBodyChunkRequest, LocalAgentProviderProbeRequest } from "@ccr/core/contracts/app";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell, WebContentsView, type OpenDialogOptions, type Rectangle, type SaveDialogOptions } from "electron";
 import { desktopCloud } from "./cloud";
 import type { CloudRequest } from "@ccr/core/contracts/cloud";
@@ -35,6 +40,7 @@ import { shouldRestartGatewayForRuntimeConfigChange } from "@ccr/core/gateway/ru
 import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@ccr/core/providers/account-service";
 import { detectProviderIcon } from "@ccr/core/providers/icons";
 import { fetchProviderManifest } from "@ccr/core/providers/manifest-service";
+import { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
 import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@ccr/core/agents/local-providers/service";
 import { previewDiscoveredProviders, resolveDiscoveredProvider, type DiscoverySource } from "@ccr/core/providers/local-discovery";
 import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
@@ -44,19 +50,25 @@ import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-pro
 import { getProviderPresets } from "@ccr/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
 import { syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import { applyProfileConfig, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
+import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
+import { launchProfileTerminal } from "@ccr/core/profiles/terminal";
 import { desktopCliCommandName, getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
 import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
 import { findProfileForOpen, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core";
 import { recipeActivation, recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
 import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
+import { pluginService } from "@ccr/core/plugins/service";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
-import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
+import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
 import { getLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
-import { getUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
+import { getUsageStats, pollUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
+import { getThemeMarketplace } from "@ccr/core/plugins/marketplace";
+import { loadAppearance, saveAppearance } from "@ccr/core/theme/repository";
+import { validateAppearance } from "@ccr/core/theme/resolver";
+import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
 import { applyNativeThemePreference } from "./native-theme";
 import { registerProviderAccountWebContentFetchHandler } from "./provider-account-webcontent";
 import windowsManager from "./windows";
@@ -66,17 +78,128 @@ const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_I
 const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
 
 registerProviderAccountWebContentFetchHandler({ BrowserWindow, WebContentsView, session });
+setPluginBrowserFactory(desktopPluginBrowser);
+
+// Only event-independent operations are shared with the authenticated local CLI.
+// Renderer-specific operations below still validate their real IPC sender.
+const actions = new Map<CliMethod, (...args: unknown[]) => unknown>();
+function registerAction<Args extends unknown[]>(name: CliMethod, channel: string, handler: (...args: Args) => unknown) {
+  ipcMain.handle(channel, (_event, ...args: Args) => handler(...args));
+  actions.set(name, (...args) => handler(...args as Args));
+}
+
+export function startDesktopCliBridge() {
+  actions.set("pluginBrowserDebug", (action, token, input) => debugBrowser(action, token, input));
+  actions.set("loginPluginBrowser", (id, url) => pluginService.loginBrowser(readString(id) ?? "", readString(url) ?? ""));
+  actions.set("getPluginStatus", () => pluginService.getStatus());
+  const mainWindow = () => {
+    const window = windowsManager.getWindow("main");
+    return window && !window.isDestroyed() ? window : null;
+  };
+  actions.set("selectPluginDirectory", directory => {
+    const location = readString(directory);
+    if (!location) throw new Error("Supply an absolute plugin directory.");
+    return inspectPluginDirectory(location);
+  });
+  actions.set("browserGetState", () => builtInBrowserService.getAutomationState());
+  actions.set("browserNewTab", async url => {
+    await builtInBrowserService.open(await loadAppConfig());
+    return builtInBrowserService.createAutomationTab(readString(url));
+  });
+  actions.set("browserSelectTab", id => builtInBrowserService.selectAutomationTab(String(id)));
+  actions.set("browserCloseTab", id => builtInBrowserService.closeAutomationTab(String(id)));
+  actions.set("browserNavigate", (url, id) => builtInBrowserService.navigateAutomationTab(String(url), readString(id)));
+  actions.set("browserReload", id => builtInBrowserService.reloadAutomationTab(readString(id)));
+  actions.set("browserBack", id => builtInBrowserService.goBackAutomationTab(readString(id)));
+  actions.set("browserForward", id => builtInBrowserService.goForwardAutomationTab(readString(id)));
+  actions.set("browserDismissHandoff", () => builtInBrowserService.resolveAutomationHandoff("dismissed"));
+  const views = new WeakMap<Electron.WebContents, { page: string; language: string }>();
+  ipcMain.on(IPC_CHANNELS.appCliViewState, (event, page, language) => {
+    if (windowsManager.isMainRenderer(event.sender, event.senderFrame) && typeof page === "string" && typeof language === "string") {
+      views.set(event.sender, { page, language });
+    }
+  });
+  actions.set("getDesktopState", () => {
+    const window = mainWindow();
+    return window ? { visible: window.isVisible(), bounds: window.getContentBounds(), ...views.get(window.webContents) } : { visible: false };
+  });
+  actions.set("showDesktopPage", page => {
+    const window = windowsManager.showMainWindow();
+    if (!views.has(window.webContents)) throw new Error("Main window is loading. Retry after getDesktopState returns a page.");
+    window.webContents.send(IPC_CHANNELS.appCliNavigate, page);
+    return page;
+  });
+  actions.set("setLanguagePreference", language => {
+    const window = mainWindow();
+    if (!window) throw new Error("Open the main window first.");
+    window.webContents.send(IPC_CHANNELS.appCliLanguageChanged, language);
+    return language;
+  });
+  actions.set("exportData", file => exportAppData(mainWindow(), readString(file) || dataExportSaveDialogOptions(new Date().toISOString()).defaultPath));
+  actions.set("captureElementPng", (request, file) => captureElementPng(mainWindow(), request as AppCaptureElementPngRequest, readString(file)));
+  actions.set("prepareImageExportTarget", request => prepareImageExportTarget(mainWindow(), request as AppImageExportTargetRequest));
+  actions.set("renderHtmlPng", (request, file) => renderHtmlPng(mainWindow(), request as AppRenderHtmlPngRequest, readString(file)));
+  actions.set("cloud", request => desktopCloud(request as CloudRequest,
+    (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }), url => shell.openExternal(url)));
+  return startCliBridge("desktop", async (method, args) => {
+    const action = actions.get(method);
+    if (!action) throw new Error("Unsupported desktop operation. Update miwu Desktop.");
+    const result = await action(...args);
+    if (["saveConfig", "saveApiKeys", "recipe", "recoverGlobalProfile", "applyClaudeAppGateway", "setThemePreference", "cloud"].includes(method)) {
+      mainWindow()?.webContents.send(IPC_CHANNELS.appCliConfigChanged);
+    }
+    return result;
+  });
+}
+
+let pendingAppearance: { appearance: Appearance; scheme: Scheme } | undefined;
+function publishAppearance(appearance: Appearance, scheme?: Scheme) {
+  pendingAppearance = scheme ? { appearance, scheme } : undefined;
+  trayController.setAppearance(appearance, scheme);
+  builtInBrowserService.applyAppearance(appearance, scheme);
+}
+
+// A Tray or browser window may mount after a live preview has already started.
+ipcMain.on(IPC_CHANNELS.appearanceSubscribe, event => {
+  if (pendingAppearance) event.reply(IPC_CHANNELS.appearanceChanged, pendingAppearance.appearance, pendingAppearance.scheme);
+});
+ipcMain.handle(IPC_CHANNELS.appearanceOpenTray, event => {
+  if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return false;
+  return trayController.openThemePreview();
+});
+ipcMain.handle(IPC_CHANNELS.themeMarketplace, () => getThemeMarketplace());
+ipcMain.handle(IPC_CHANNELS.appearanceGet, () => loadAppearance());
+ipcMain.handle(IPC_CHANNELS.appearanceSave, async (event, value: unknown, preference?: AppConfig["theme"]) => {
+  if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) throw new Error("Invalid theme sender");
+  const revision = ++previewRevision;
+  const saved = await saveAppearance(value, preference);
+  if (preference !== undefined) applyAppThemePreference(preference);
+  if (revision === previewRevision) publishAppearance(saved);
+  return saved;
+});
+let previewRevision = 0;
+ipcMain.on(IPC_CHANNELS.appearancePreview, async (event, value: unknown, scheme?: Scheme) => {
+  if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return;
+  const revision = ++previewRevision;
+  try {
+    const next = value === null ? await loadAppearance() : validateAppearance(value);
+    if (revision === previewRevision) publishAppearance(next, scheme === "dark" || scheme === "light" ? scheme : undefined);
+  } catch (error) {
+    console.warn("Invalid theme preview", error);
+  }
+});
 
 function applyAppThemePreference(theme: AppConfig["theme"]): void {
   applyNativeThemePreference(theme);
   trayController.refreshTheme(theme);
 }
 
-ipcMain.handle(IPC_CHANNELS.appGetInfo, () => {
+registerAction("getAppInfo", IPC_CHANNELS.appGetInfo, () => {
   const { antigravityAppPath, chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
   return {
     ...(antigravityAppPath ? { antigravityAppPath } : {}),
     ...(chatgptAppPath ? { chatgptAppPath } : {}),
+    cliPath: path.join(CONFIGDIR, "bin", desktopCliCommandName + (process.platform === "win32" ? ".cmd" : "")),
     configDbFile: APP_CONFIG_DB_FILE,
     configDir: CONFIGDIR,
     dataDir: DATADIR,
@@ -117,54 +240,94 @@ ipcMain.handle(IPC_CHANNELS.appCloud, async (event, request: CloudRequest) => {
   }
   return result;
 });
-ipcMain.handle(IPC_CHANNELS.appGetConfig, () => loadAppConfig());
-ipcMain.handle(IPC_CHANNELS.appGetPendingProviderDeepLinks, () => deepLinkService.consumePendingProviderRequests());
-ipcMain.handle(IPC_CHANNELS.appGetLocalAgentProviderCandidates, () => getLocalAgentProviderCandidates());
-ipcMain.handle(IPC_CHANNELS.appScanDiscoveredProviders, async (_event, source: DiscoverySource) => {
+registerAction("getConfig", IPC_CHANNELS.appGetConfig, () => loadAppConfig());
+registerAction("getPendingProviderDeepLinks", IPC_CHANNELS.appGetPendingProviderDeepLinks, () => deepLinkService.consumePendingProviderRequests());
+registerAction("getLocalAgentProviderCandidates", IPC_CHANNELS.appGetLocalAgentProviderCandidates, () => getLocalAgentProviderCandidates());
+registerAction("scanDiscoveredProviders", IPC_CHANNELS.appScanDiscoveredProviders, async (source: DiscoverySource) => {
   const config = await loadAppConfig();
   return previewDiscoveredProviders(source, config.Providers);
 });
-ipcMain.handle(IPC_CHANNELS.appResolveDiscoveredProvider, (_event, id: string, url: string, preview: string) => resolveDiscoveredProvider(id, url, preview));
-ipcMain.handle(IPC_CHANNELS.appConnectProviderOAuth, async (_event, request: ProviderOAuthConnectRequest) => {
+registerAction("resolveDiscoveredProvider", IPC_CHANNELS.appResolveDiscoveredProvider, (id: string, url: string, preview: string) => resolveDiscoveredProvider(id, url, preview));
+// Only the native picker can supply a custom path. Keep the path and reviewed
+// IDs in the main process, never the parsed credentials between actions.
+let lastImport: { source: ProviderImportSource; file: string; ids: Set<string> } | undefined;
+registerAction("previewProviderImport", IPC_CHANNELS.appPreviewProviderImport, async (source: ProviderImportSource, chooseFile?: boolean) => {
+  if (source !== "cc-switch" && source !== "magpie") throw new Error("Unknown provider import source.");
+  let file = defaultImportFile(source);
+  if (chooseFile) {
+    const options: OpenDialogOptions = {
+      filters: [source === "cc-switch"
+        ? { name: "CC Switch", extensions: ["db", "sqlite", "sqlite3", "sql", "json"] }
+        : { name: "Magpie", extensions: ["json"] }],
+      properties: ["openFile", "showHiddenFiles"]
+    };
+    const window = windowsManager.getWindow("main");
+    const selection = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    if (selection.canceled || !selection.filePaths[0]) return;
+    file = selection.filePaths[0];
+  }
+  const { preview } = await planProviderImport(source, (await loadAppConfig()).Providers, file);
+  lastImport = { source, file, ids: new Set(preview.candidates.map(candidate => candidate.id)) };
+  return preview;
+});
+registerAction("resolveProviderImport", IPC_CHANNELS.appResolveProviderImport, async ({ ids }: ProviderImportSelection) => {
+  const previous = lastImport;
+  if (!previous || !Array.isArray(ids) || ids.some(id => !previous.ids.has(id))) {
+    throw new Error("Provider selection changed. Preview again.");
+  }
+  const plan = await planProviderImport(previous.source, (await loadAppConfig()).Providers, previous.file);
+  return plan.resolve(ids);
+});
+registerAction("connectProviderOAuth", IPC_CHANNELS.appConnectProviderOAuth, async (request: ProviderOAuthConnectRequest) => {
   if (request?.provider === "openrouter") {
     return connectOpenRouterPkceOAuth((url) => shell.openExternal(url));
   }
   throw new Error("Unsupported OAuth provider.");
 });
-ipcMain.handle(IPC_CHANNELS.appGetProfileOpenCommand, async (_event, request: ProfileOpenRequest) => {
+registerAction("getProfileOpenCommand", IPC_CHANNELS.appGetProfileOpenCommand, async (request: ProfileOpenRequest) => {
   return getProfileOpenCommand(await loadAppConfig(), request, {
     commandName: desktopCliCommandName,
     ensureLauncher: true
   });
 });
-ipcMain.handle(IPC_CHANNELS.appQueryCodexRemoteCli, (_event, request: unknown) => queryCodexRemoteCli(request));
-ipcMain.handle(IPC_CHANNELS.appPreviewGlobalProfileFiles, (_event, request: ProfileFilePreviewRequest) => previewGlobalProfileFiles(request));
+registerAction("queryCodexRemoteCli", IPC_CHANNELS.appQueryCodexRemoteCli, (request: unknown) => queryCodexRemoteCli(request));
+registerAction("previewGlobalProfileFiles", IPC_CHANNELS.appPreviewGlobalProfileFiles, (request: ProfileFilePreviewRequest) => previewGlobalProfileFiles(request));
 // Claude Design runs in a shared Electron window, never signal its process.
 let designSession: { window: BrowserWindow; entry: ProfileRuntimeEntry } | undefined;
-ipcMain.handle(IPC_CHANNELS.appGetProfileRuntimeStatus, () => {
+registerAction("getProfileRuntimeStatus", IPC_CHANNELS.appGetProfileRuntimeStatus, () => {
   const status = getProfileRuntimeStatus();
   if (designSession && !designSession.window.isDestroyed()) status.profiles.push(designSession.entry);
   return status;
 });
-ipcMain.handle(IPC_CHANNELS.appGetProviderAccountSnapshots, (_event, provider?: string, options?: ProviderAccountSnapshotRequestOptions) => getProviderAccountSnapshots(provider, options));
-ipcMain.handle(IPC_CHANNELS.appGetProviderCatalogModels, (_event, request: ProviderCatalogModelsRequest) => getProviderCatalogModels(request));
-ipcMain.handle(IPC_CHANNELS.appGetOpenRouterProviderCatalog, (_event, request: OpenRouterProviderCatalogRequest) => getOpenRouterProviderCatalog(request));
-ipcMain.handle(IPC_CHANNELS.appGetProviderPresets, () => getProviderPresets());
-ipcMain.handle(IPC_CHANNELS.appGetAgentAnalysis, (_event, filter?: AgentAnalysisFilter) => getAgentAnalysis(filter));
-ipcMain.handle(IPC_CHANNELS.appGetAgentTracePayload, (_event, request: AgentAnalysisTracePayloadRequest) => getAgentTracePayload(request));
-ipcMain.handle(IPC_CHANNELS.appGetGatewayStatus, () => gatewayService.getStatus());
-ipcMain.handle(IPC_CHANNELS.appRecipe, (_event, request: RecipeRequest) =>
+registerAction("getProviderAccountSnapshots", IPC_CHANNELS.appGetProviderAccountSnapshots, (provider?: string, options?: ProviderAccountSnapshotRequestOptions) => getProviderAccountSnapshots(provider, options));
+registerAction("getProviderCatalogModels", IPC_CHANNELS.appGetProviderCatalogModels, (request: ProviderCatalogModelsRequest) => getProviderCatalogModels(request));
+registerAction("getOpenRouterProviderCatalog", IPC_CHANNELS.appGetOpenRouterProviderCatalog, (request: OpenRouterProviderCatalogRequest) => getOpenRouterProviderCatalog(request));
+registerAction("getProviderPresets", IPC_CHANNELS.appGetProviderPresets, () => getProviderPresets());
+registerAction("getAgentAnalysis", IPC_CHANNELS.appGetAgentAnalysis, (filter?: AgentAnalysisFilter) => getAgentAnalysis(filter));
+registerAction("getAgentTracePayload", IPC_CHANNELS.appGetAgentTracePayload, (request: AgentAnalysisTracePayloadRequest) => getAgentTracePayload(request));
+registerAction("getGatewayStatus", IPC_CHANNELS.appGetGatewayStatus, () => gatewayService.getStatus());
+registerAction("recipe", IPC_CHANNELS.appRecipe, (request: RecipeRequest) =>
   recipeCommand(request, recipeActivation(gatewayService, (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }))));
-ipcMain.handle(IPC_CHANNELS.appGetPluginMarketplace, () => getPluginMarketplace());
-ipcMain.handle(IPC_CHANNELS.appGetRequestLogDetail, (_event, request) => getRequestLogDetail(request));
-ipcMain.handle(IPC_CHANNELS.appGetRequestLogBodyChunk, (_event, request) => getRequestLogBodyChunk(request));
-ipcMain.handle(IPC_CHANNELS.appGetRequestLogs, (_event, filter?: RequestLogListFilter) => getRequestLogs(filter));
-ipcMain.handle(IPC_CHANNELS.appGetUpdateStatus, () => appUpdateService.getStatus());
-ipcMain.handle(IPC_CHANNELS.appGetUsageStats, (_event, range?: UsageStatsRange, filter?: UsageStatsFilter) => getUsageStats(range, filter));
-ipcMain.handle(IPC_CHANNELS.appFetchProviderManifest, (_event, request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
-ipcMain.handle(IPC_CHANNELS.appImportLocalAgentProvider, (_event, request: LocalAgentProviderImportRequest) => importLocalAgentProvider(request));
-ipcMain.handle(IPC_CHANNELS.appProbeLocalAgentProvider, (_event, request) => probeLocalAgentProvider(request));
-ipcMain.handle(IPC_CHANNELS.appListMcpServerTools, async (_event, serverOrName: string | GatewayMcpServerConfig) => {
+registerAction("getPluginMarketplace", IPC_CHANNELS.appGetPluginMarketplace, () => getPluginMarketplace());
+registerAction("getRequestLogDetail", IPC_CHANNELS.appGetRequestLogDetail, (request: RequestLogDetailRequest) => getRequestLogDetail(request));
+registerAction("getRequestLogBodyChunk", IPC_CHANNELS.appGetRequestLogBodyChunk, (request: RequestLogBodyChunkRequest) => getRequestLogBodyChunk(request));
+registerAction("getRequestLogs", IPC_CHANNELS.appGetRequestLogs, (filter?: RequestLogListFilter) => getRequestLogs(filter));
+registerAction("getUpdateStatus", IPC_CHANNELS.appGetUpdateStatus, () => appUpdateService.getStatus());
+registerAction("getUsageStats", IPC_CHANNELS.appGetUsageStats, (range?: UsageStatsRange, filter?: UsageStatsFilter) => getUsageStats(range, filter));
+ipcMain.handle(IPC_CHANNELS.appPollUsageStats, (_event, range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
+  pollUsageStats(range, filter, previousRevision));
+registerAction("fetchProviderManifest", IPC_CHANNELS.appFetchProviderManifest, (request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
+registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => manageSchedulerAccounts(request, loadAppConfig, {
+  command: desktopCliCommandName,
+  launch: args => launchProfileTerminal({
+    command: process.execPath,
+    args: [path.join(__dirname, "cli.js"), ...args],
+    env: { ELECTRON_RUN_AS_NODE: "1" }
+  })
+}));
+registerAction("importLocalAgentProvider", IPC_CHANNELS.appImportLocalAgentProvider, (request: LocalAgentProviderImportRequest) => importLocalAgentProvider(request));
+registerAction("probeLocalAgentProvider", IPC_CHANNELS.appProbeLocalAgentProvider, (request: LocalAgentProviderProbeRequest) => probeLocalAgentProvider(request));
+registerAction("listMcpServerTools", IPC_CHANNELS.appListMcpServerTools, async (serverOrName: string | GatewayMcpServerConfig) => {
   if (serverOrName && typeof serverOrName === "object" && typeof serverOrName.transport === "string") {
     return listMcpServerTools(serverOrName);
   }
@@ -181,27 +344,27 @@ ipcMain.handle(IPC_CHANNELS.appListMcpServerTools, async (_event, serverOrName: 
   }
   return listMcpServerTools(server);
 });
-ipcMain.handle(IPC_CHANNELS.appStartChromeLoginImport, async (_event, request: ChromeLoginImportRequest) => {
+registerAction("startChromeLoginImport", IPC_CHANNELS.appStartChromeLoginImport, async (request: ChromeLoginImportRequest) => {
   return await chromeLoginImportService.createJob(request);
 });
-ipcMain.handle(IPC_CHANNELS.appGetChromeLoginImport, (_event, id: string) => {
+registerAction("getChromeLoginImport", IPC_CHANNELS.appGetChromeLoginImport, (id: string) => {
   return chromeLoginImportService.getJob(typeof id === "string" ? id : "");
 });
-ipcMain.handle(IPC_CHANNELS.appOpenBuiltInBrowser, async (_event, url?: string) => {
+registerAction("openBuiltInBrowser", IPC_CHANNELS.appOpenBuiltInBrowser, async (url?: string) => {
   const config = await loadAppConfig();
   await builtInBrowserService.open(config, url);
 });
-ipcMain.handle(IPC_CHANNELS.appOpenPluginApp, async (_event, pluginId: string, appId?: string) => {
+registerAction("openPluginApp", IPC_CHANNELS.appOpenPluginApp, async (pluginId: string, appId?: string) => {
   const normalizedPluginId = readString(pluginId);
   if (!normalizedPluginId) {
     throw new Error("Plugin id is required.");
   }
   await deepLinkService.openPluginApp(normalizedPluginId, readString(appId));
 });
-ipcMain.handle(IPC_CHANNELS.appCloseTray, () => {
+registerAction("closeTray", IPC_CHANNELS.appCloseTray, () => {
   trayController.hidePopover();
 });
-ipcMain.handle(IPC_CHANNELS.appDetectProviderIcon, (_event, request: ProviderIconDetectionRequest) => {
+registerAction("detectProviderIcon", IPC_CHANNELS.appDetectProviderIcon, (request: ProviderIconDetectionRequest) => {
   return detectProviderIcon(request);
 });
 ipcMain.handle(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
@@ -217,14 +380,14 @@ ipcMain.handle(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
   }
   return inspectPluginDirectory(result.filePaths[0]);
 });
-ipcMain.handle(IPC_CHANNELS.appOpenExternal, async (_event, url: string) => {
+registerAction("openExternal", IPC_CHANNELS.appOpenExternal, async (url: string) => {
   const parsed = new URL(url);
   if (!["http:", "https:"].includes(parsed.protocol)) {
     throw new Error("Only http and https URLs can be opened.");
   }
   await shell.openExternal(parsed.toString());
 });
-ipcMain.handle(IPC_CHANNELS.appOpenProfile, async (_event, request: ProfileOpenRequest) => {
+registerAction("openProfile", IPC_CHANNELS.appOpenProfile, async (request: ProfileOpenRequest) => {
   const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
   const profile = findProfileForOpen(syncedClaudeAppConfig.config, request.profileId);
   const surface = resolveProfileOpenSurface(profile, request.surface);
@@ -234,7 +397,7 @@ ipcMain.handle(IPC_CHANNELS.appOpenProfile, async (_event, request: ProfileOpenR
   if (profile.agent === CLAUDE_DESIGN_PLUGIN_ID) {
     const status = await gatewayService.ensureStarted(config);
     if (status.state !== "running") {
-      throw new Error(status.lastError || "CCR gateway did not start.");
+      throw new Error(status.lastError || "miwu gateway did not start.");
     }
     logProfileApplyResult(await applyProfileConfig(config));
     await deepLinkService.openPluginApp(CLAUDE_DESIGN_PLUGIN_ID);
@@ -255,7 +418,7 @@ ipcMain.handle(IPC_CHANNELS.appOpenProfile, async (_event, request: ProfileOpenR
   }
   return openProfileFromCcr(config, request);
 });
-ipcMain.handle(IPC_CHANNELS.appApplyClaudeAppGateway, async (_event, config?: AppConfig) => {
+registerAction("applyClaudeAppGateway", IPC_CHANNELS.appApplyClaudeAppGateway, async (config?: AppConfig) => {
   const previousConfig = await loadAppConfig();
   const baseConfig = config ? await saveAppConfig(config) : previousConfig;
   applyNativeThemePreference(baseConfig.theme);
@@ -280,77 +443,77 @@ ipcMain.handle(IPC_CHANNELS.appApplyClaudeAppGateway, async (_event, config?: Ap
   }
 
   await builtInBrowserService.syncProxy(savedConfig);
-  await trayController.refreshIconFromConfig(savedConfig);
+  await trayController.refreshTrayFromConfig(savedConfig);
   if (config || synced.configChanged) {
     invalidateProviderAccountSnapshotCache();
   }
 
   const gatewayDetail = runtimeStatus.state === "running"
-    ? "CCR gateway is running."
-    : `CCR gateway did not start: ${runtimeStatus.lastError || "unknown error"}`;
-  const apiKeyDetail = synced.result.apiKeyGenerated ? "Generated a Claude App API key." : "Reused an existing CCR API key.";
+    ? "miwu gateway is running."
+    : `miwu gateway did not start: ${runtimeStatus.lastError || "unknown error"}`;
+  const apiKeyDetail = synced.result.apiKeyGenerated ? "Generated a Claude App API key." : "Reused an existing miwu API key.";
   return {
     ...synced.result,
     message: `${synced.result.message}\n${gatewayDetail}\n${apiKeyDetail}`
   };
 });
-ipcMain.handle(IPC_CHANNELS.appBotGatewayQrLoginStart, (_event, request: BotGatewayQrLoginStartRequest) => {
+registerAction("startBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginStart, (request: BotGatewayQrLoginStartRequest) => {
   return startBotGatewayQrLogin(request);
 });
-ipcMain.handle(IPC_CHANNELS.appBotGatewayQrLoginWait, (_event, request: BotGatewayQrLoginWaitRequest) => {
+registerAction("waitBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginWait, (request: BotGatewayQrLoginWaitRequest) => {
   return waitBotGatewayQrLogin(request);
 });
-ipcMain.handle(IPC_CHANNELS.appBotGatewayQrLoginCancel, (_event, request: BotGatewayQrLoginCancelRequest) => {
+registerAction("cancelBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginCancel, (request: BotGatewayQrLoginCancelRequest) => {
   return cancelBotGatewayQrLogin(request);
 });
-ipcMain.handle(IPC_CHANNELS.appBotGatewayQrWindowOpen, (_event, request: BotGatewayQrWindowOpenRequest) => {
+registerAction("openBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowOpen, (request: BotGatewayQrWindowOpenRequest) => {
   return openBotGatewayQrWindow(request);
 });
-ipcMain.handle(IPC_CHANNELS.appBotGatewayQrWindowClose, (_event, request: BotGatewayQrWindowCloseRequest) => {
+registerAction("closeBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowClose, (request: BotGatewayQrWindowCloseRequest) => {
   return closeBotGatewayQrWindow(request);
 });
-ipcMain.handle(IPC_CHANNELS.appBotHandoffWifiTargetsScan, () => {
+registerAction("scanBotHandoffWifiTargets", IPC_CHANNELS.appBotHandoffWifiTargetsScan, () => {
   return scanBotHandoffWifiTargets();
 });
-ipcMain.handle(IPC_CHANNELS.appBotHandoffBluetoothTargetsScan, () => {
+registerAction("scanBotHandoffBluetoothTargets", IPC_CHANNELS.appBotHandoffBluetoothTargetsScan, () => {
   return scanBotHandoffBluetoothTargets();
 });
-ipcMain.handle(IPC_CHANNELS.appApplyProfile, async () => {
+registerAction("applyProfile", IPC_CHANNELS.appApplyProfile, async (id?: string) => {
   const config = await loadAppConfig();
-  return applyProfileConfig(config);
+  return typeof id === "string" ? retryManagedProfile(config, id) : applyProfileConfig(config, { retryApproval: true });
 });
-ipcMain.handle(IPC_CHANNELS.appRecoverGlobalProfile, (_event, profileId: string) => recoverGlobalAgentProfile(profileId));
-ipcMain.handle(IPC_CHANNELS.appCheckProviderConnectivity, (_event, request: GatewayProviderConnectivityCheckRequest) => {
+registerAction("recoverGlobalProfile", IPC_CHANNELS.appRecoverGlobalProfile, (profileId: string) => recoverGlobalAgentProfile(profileId));
+registerAction("checkProviderConnectivity", IPC_CHANNELS.appCheckProviderConnectivity, (request: GatewayProviderConnectivityCheckRequest) => {
   return checkGatewayProviderConnectivity(request);
 });
-ipcMain.handle(IPC_CHANNELS.appProbeProvider, (_event, request: GatewayProviderProbeRequest) => {
+registerAction("probeProvider", IPC_CHANNELS.appProbeProvider, (request: GatewayProviderProbeRequest) => {
   return probeGatewayProvider(request);
 });
-ipcMain.handle(IPC_CHANNELS.appProbeProviderCandidates, (_event, request: GatewayProviderProbeCandidatesRequest) => {
+registerAction("probeProviderCandidates", IPC_CHANNELS.appProbeProviderCandidates, (request: GatewayProviderProbeCandidatesRequest) => {
   return probeGatewayProviderCandidates(request);
 });
-ipcMain.handle(IPC_CHANNELS.appResetCodexRateLimitCredit, (_event, request: ProviderAccountResetRequest) => {
+registerAction("resetCodexRateLimitCredit", IPC_CHANNELS.appResetCodexRateLimitCredit, (request: ProviderAccountResetRequest) => {
   return resetCodexRateLimitCredit(request);
 });
-ipcMain.handle(IPC_CHANNELS.appResetOverviewStatistics, () => {
+registerAction("resetOverviewStatistics", IPC_CHANNELS.appResetOverviewStatistics, () => {
   return resetOverviewStatistics();
 });
-ipcMain.handle(IPC_CHANNELS.appTestProviderAccountConnector, (_event, request: ProviderAccountTestRequest) => {
+registerAction("testProviderAccountConnector", IPC_CHANNELS.appTestProviderAccountConnector, (request: ProviderAccountTestRequest) => {
   return testProviderAccountConnector(request);
 });
-ipcMain.handle(IPC_CHANNELS.appValidateRouteScript, (_event, request: RouteScriptValidationRequest) => {
+registerAction("validateRouteScript", IPC_CHANNELS.appValidateRouteScript, (request: RouteScriptValidationRequest) => {
   return gatewayService.validateRouteScript(request);
 });
-ipcMain.handle(IPC_CHANNELS.appTestRouteScript, async (_event, request: RouteScriptTestRequest) => {
+registerAction("testRouteScript", IPC_CHANNELS.appTestRouteScript, async (request: RouteScriptTestRequest) => {
   return gatewayService.testRouteScript(await loadAppConfig(), request);
 });
-ipcMain.handle(IPC_CHANNELS.appUpdateCheck, () => appUpdateService.checkForUpdates());
-ipcMain.handle(IPC_CHANNELS.appUpdateDownload, () => appUpdateService.downloadUpdate());
-ipcMain.handle(IPC_CHANNELS.appUpdateInstall, () => appUpdateService.installUpdate());
-ipcMain.handle(IPC_CHANNELS.appQuit, () => {
+registerAction("updateCheck", IPC_CHANNELS.appUpdateCheck, () => appUpdateService.checkForUpdates());
+registerAction("updateDownload", IPC_CHANNELS.appUpdateDownload, () => appUpdateService.downloadUpdate());
+registerAction("updateInstall", IPC_CHANNELS.appUpdateInstall, () => appUpdateService.installUpdate());
+registerAction("quitApp", IPC_CHANNELS.appQuit, () => {
   app.quit();
 });
-ipcMain.handle(IPC_CHANNELS.appSaveConfig, async (_event, config: AppConfig, options?: AppSaveConfigOptions) => {
+registerAction("saveConfig", IPC_CHANNELS.appSaveConfig, async (config: AppConfig, options?: AppSaveConfigOptions) => {
   const previousConfig = await loadAppConfig();
   const launchAtLoginChanged = Boolean(config.launchAtLogin) !== Boolean(previousConfig.launchAtLogin);
   const savedConfig = await saveAppConfig(config);
@@ -392,18 +555,18 @@ async function applySavedConfig(previousConfig: AppConfig, savedConfig: AppConfi
     await applyProfileIfServiceRunning(savedConfig, runtimeStatus);
   }
   await builtInBrowserService.syncProxy(savedConfig);
-  await trayController.refreshIconFromConfig(savedConfig);
+  await trayController.refreshTrayFromConfig(savedConfig);
   invalidateProviderAccountSnapshotCache();
   syncProviderModelAutoRefresh(savedConfig);
   return savedConfig;
 }
-ipcMain.handle(IPC_CHANNELS.appSetThemePreference, async (_event, theme: unknown) => {
+registerAction("setThemePreference", IPC_CHANNELS.appSetThemePreference, async (theme: unknown) => {
   const savedTheme = await saveAppThemePreference(theme);
   applyAppThemePreference(savedTheme);
   return savedTheme;
 });
-ipcMain.handle(IPC_CHANNELS.appSaveApiKeys, async (_event, apiKeys: ApiKeyConfig[]) => {
-  const savedConfig = await saveApiKeysConfig(apiKeys);
+registerAction("saveApiKeys", IPC_CHANNELS.appSaveApiKeys, async (apiKeys: ApiKeyConfig[], expected?: ApiKeyConfig[]) => {
+  const savedConfig = await saveApiKeysConfig(apiKeys, expected);
   const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
   const nextConfig = syncedClaudeAppConfig.config;
   await gatewayService.updateConfig(nextConfig);
@@ -411,28 +574,28 @@ ipcMain.handle(IPC_CHANNELS.appSaveApiKeys, async (_event, apiKeys: ApiKeyConfig
   invalidateProviderAccountSnapshotCache();
   return nextConfig;
 });
-ipcMain.handle(IPC_CHANNELS.appRestartGateway, async () => {
+registerAction("restartGateway", IPC_CHANNELS.appRestartGateway, async () => {
   const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
   const config = syncedClaudeAppConfig.config;
   const status = await gatewayService.restart(config);
   await applyProfileIfServiceRunning(config, status);
   await builtInBrowserService.syncProxy(config);
-  return status;
+  return gatewayService.getStatus();
 });
-ipcMain.handle(IPC_CHANNELS.appStartGateway, async () => {
+registerAction("startGateway", IPC_CHANNELS.appStartGateway, async () => {
   const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
   const config = syncedClaudeAppConfig.config;
   const status = await gatewayService.ensureStarted(config);
   await applyProfileIfServiceRunning(config, status);
   await builtInBrowserService.syncProxy(config);
-  return status;
+  return gatewayService.getStatus();
 });
-ipcMain.handle(IPC_CHANNELS.appStopGateway, async () => {
+registerAction("stopGateway", IPC_CHANNELS.appStopGateway, async () => {
   const status = await gatewayService.stop();
   await builtInBrowserService.clearProxy();
   return status;
 });
-ipcMain.handle(IPC_CHANNELS.appStopProfile, async (_event, request: ProfileOpenRequest) => {
+registerAction("stopProfile", IPC_CHANNELS.appStopProfile, async (request: ProfileOpenRequest) => {
   if (request.surface === "app" && designSession?.entry.profileId === request.profileId) {
     const { window, entry } = designSession;
     if (!window.isDestroyed()) window.close();
@@ -444,16 +607,16 @@ ipcMain.handle(IPC_CHANNELS.appStopProfile, async (_event, request: ProfileOpenR
   }
   return stopProfileFromCcr(await loadAppConfig(), request);
 });
-ipcMain.handle(IPC_CHANNELS.appSetTrayDetailOpen, (_event, open: boolean, provider?: string) => {
+registerAction("setTrayDetailOpen", IPC_CHANNELS.appSetTrayDetailOpen, (open: boolean, provider?: string) => {
   trayController.setDetailOpen(Boolean(open), provider);
 });
-ipcMain.handle(IPC_CHANNELS.appResizeTray, (_event, height: number) => {
+registerAction("resizeTray", IPC_CHANNELS.appResizeTray, (height: number) => {
   trayController.resizePopover(height);
 });
-ipcMain.handle(IPC_CHANNELS.appGetLiveTokenRate, () => {
+registerAction("getLiveTokenRate", IPC_CHANNELS.appGetLiveTokenRate, () => {
   return getLiveTokenRateSnapshot();
 });
-ipcMain.handle(IPC_CHANNELS.appShowMainWindow, () => {
+registerAction("showMainWindow", IPC_CHANNELS.appShowMainWindow, () => {
   trayController.hidePopover();
   windowsManager.showMainWindow();
 });
@@ -486,9 +649,9 @@ function logProfileApplyResult(result: ProfileApplyResult): void {
   }
 }
 
-async function exportAppData(window: BrowserWindow | null): Promise<AppDataExportResult> {
+async function exportAppData(window: BrowserWindow | null, destination?: string): Promise<AppDataExportResult> {
   const exportedAt = new Date().toISOString();
-  const result = window
+  const result = destination ? cliExportTarget(destination, ".json") : window
     ? await dialog.showSaveDialog(window, dataExportSaveDialogOptions(exportedAt))
     : await dialog.showSaveDialog(dataExportSaveDialogOptions(exportedAt));
   if (result.canceled || !result.filePath) {
@@ -514,7 +677,7 @@ async function exportAppData(window: BrowserWindow | null): Promise<AppDataExpor
     version: 1
   };
 
-  writeFileSync(result.filePath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(result.filePath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: destination ? "wx" : "w" });
   return {
     canceled: false,
     exportedAt,
@@ -522,31 +685,38 @@ async function exportAppData(window: BrowserWindow | null): Promise<AppDataExpor
   };
 }
 
-async function captureElementPng(window: BrowserWindow | null, request: AppCaptureElementPngRequest): Promise<AppCaptureElementPngResult> {
+function cliExportTarget(filePath: string, extension: string) {
+  if (!path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== extension) {
+    throw new Error("Supply an absolute path to a new " + extension + " file.");
+  }
+  return { canceled: false, filePath };
+}
+
+async function captureElementPng(window: BrowserWindow | null, request: AppCaptureElementPngRequest, destination?: string): Promise<AppCaptureElementPngResult> {
   if (!window) {
     throw new Error("Window is unavailable.");
   }
 
   const rect = sanitizeCaptureRect(request.rect);
-  const result = await imageExportFile(window, request.fileName, request.exportId);
+  const result = destination ? cliExportTarget(destination, ".png") : await imageExportFile(window, request.fileName, request.exportId);
   if (result.canceled || !result.filePath) {
     return { canceled: true };
   }
 
   const image = await window.webContents.capturePage(rect);
   const png = image.toPNG();
-  writeFileSync(result.filePath, pngWithExportProcessing(png, request, rect.width), { mode: 0o600 });
+  writeFileSync(result.filePath, pngWithExportProcessing(png, request, rect.width), { mode: 0o600, flag: destination ? "wx" : "w" });
   return { canceled: false, file: result.filePath };
 }
 
-async function renderHtmlPng(window: BrowserWindow | null, request: AppRenderHtmlPngRequest): Promise<AppRenderHtmlPngResult> {
+async function renderHtmlPng(window: BrowserWindow | null, request: AppRenderHtmlPngRequest, destination?: string): Promise<AppRenderHtmlPngResult> {
   const html = typeof request.html === "string" ? request.html : "";
   if (!html.trim()) {
     throw new Error("Export HTML is empty.");
   }
 
   const size = sanitizeRenderSize(request.size);
-  const result = await imageExportFile(window, request.fileName, request.exportId);
+  const result = destination ? cliExportTarget(destination, ".png") : await imageExportFile(window, request.fileName, request.exportId);
   if (result.canceled || !result.filePath) {
     return { canceled: true };
   }
@@ -585,7 +755,7 @@ async function renderHtmlPng(window: BrowserWindow | null, request: AppRenderHtm
       y: 0
     });
     const png = image.toPNG();
-    writeFileSync(result.filePath, pngWithExportProcessing(png, request, size.width), { mode: 0o600 });
+    writeFileSync(result.filePath, pngWithExportProcessing(png, request, size.width), { mode: 0o600, flag: destination ? "wx" : "w" });
     return { canceled: false, file: result.filePath };
   } finally {
     if (!renderWindow.isDestroyed()) {
@@ -624,11 +794,11 @@ async function imageExportFile(window: BrowserWindow | null, fileName: string, e
 function dataExportSaveDialogOptions(exportedAt: string): SaveDialogOptions {
   return {
     buttonLabel: "Export",
-    defaultPath: path.join(app.getPath("downloads"), `claude-code-router-data-${fileSafeTimestamp(exportedAt)}.json`),
+    defaultPath: path.join(app.getPath("downloads"), `miwu-data-${fileSafeTimestamp(exportedAt)}.json`),
     filters: [
-      { extensions: ["json"], name: "CCR data export" }
+      { extensions: ["json"], name: "miwu data export" }
     ],
-    title: "Export CCR data"
+    title: "Export miwu data"
   };
 }
 
@@ -1045,7 +1215,7 @@ function assertExportTargetIsNotInternalDataFile(file: string): void {
     ...dataExportCandidateFiles()
   ].map((item) => path.resolve(item)));
   if (reserved.has(target)) {
-    throw new Error("Choose a different export path. Internal CCR data files cannot be overwritten.");
+    throw new Error("Choose a different export path. Internal miwu data files cannot be overwritten.");
   }
 }
 
@@ -1174,7 +1344,7 @@ function normalizePluginAppUrl(value: string | undefined): string {
     throw new Error("Plugin app URL cannot be protocol-relative.");
   }
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    throw new Error("Plugin app URL must be an http(s) URL or a CCR gateway path.");
+    throw new Error("Plugin app URL must be an http(s) URL or a miwu gateway path.");
   }
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }

@@ -115,7 +115,10 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       defaultValue !== undefined ? String(defaultValue) : resolvedOptions[0]?.value ?? ""
     );
     const currentValue = isControlled ? String(value ?? "") : uncontrolledValue;
-    const selectedOption = resolvedOptions.find((option) => option.value === currentValue) ?? resolvedOptions[0];
+    const selectedOption = React.useMemo(() =>
+      resolvedOptions.find((option) => option.value === currentValue) ?? resolvedOptions[0],
+      [currentValue, resolvedOptions]
+    );
 
     const [open, setOpen] = React.useState(false);
     const [highlightedIndex, setHighlightedIndex] = React.useState<number>(-1);
@@ -149,14 +152,16 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       if (!trigger) {
         return;
       }
-      setLayout(
-        computeFloatingLayout(trigger.getBoundingClientRect(), {
-          gap: 6,
-          maxWidth: Math.max(trigger.getBoundingClientRect().width, 320),
-          minWidth: Math.max(Math.round(trigger.getBoundingClientRect().width), 148),
-          preferredHeight: 344
-        })
-      );
+      const rect = trigger.getBoundingClientRect();
+      const next = computeFloatingLayout(rect, {
+        gap: 6,
+        maxWidth: Math.max(rect.width, 320),
+        minWidth: Math.max(Math.round(rect.width), 148),
+        preferredHeight: 344
+      });
+      setLayout(current => current && current.left === next.left && current.width === next.width &&
+        current.maxHeight === next.maxHeight && current.offset === next.offset && current.placement === next.placement
+        ? current : next);
     }, []);
 
     const selectOptionValue = React.useCallback(
@@ -275,7 +280,9 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         }
       };
 
-      const handleViewportChange = () => updateLayout();
+      const handleViewportChange = (event: Event) => {
+        if (event.target !== listRef.current) updateLayout();
+      };
       document.addEventListener("mousedown", handlePointerDown);
       document.addEventListener("keydown", handleKeyDown, true);
       window.addEventListener("resize", handleViewportChange);
@@ -292,7 +299,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       if (!open || highlightedIndex < 0) {
         return;
       }
-      const optionEl = listRef.current?.querySelector<HTMLElement>(`[data-select-index="${highlightedIndex}"]`);
+      const optionEl = listRef.current?.children[highlightedIndex];
       optionEl?.scrollIntoView({ block: "nearest" });
     }, [highlightedIndex, open]);
 
@@ -301,6 +308,76 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         window.clearTimeout(typeaheadRef.current.timer);
       }
     }, []);
+
+    const nativeOptions = React.useMemo(() => options
+      ? options.map((option) => (
+          <option className="theme-aware-select-option" disabled={option.disabled} key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))
+      : children, [options, children]);
+    const handleNativeChange = React.useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
+      if (!isControlled) setUncontrolledValue(event.target.value);
+      onChange?.(event);
+      onValueChange?.(event.target.value);
+    }, [isControlled, onChange, onValueChange]);
+
+    const renderOption = React.useCallback((option: SelectOption, index: number, highlighted: boolean) => {
+      const selected = option.value === currentValue;
+      return (
+        <button
+          aria-selected={selected}
+          className={cn(
+            "flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-md px-2.5 text-left text-[13px] font-normal outline-none transition-colors duration-(--ui-duration-feedback)",
+            option.disabled && "pointer-events-none opacity-45",
+            highlighted ? "bg-accent text-foreground" : "text-foreground/90 hover:bg-secondary",
+            selected && "font-medium text-foreground"
+          )}
+          data-highlighted={highlighted ? "" : undefined}
+          data-select-index={index}
+          data-selected={selected ? "" : undefined}
+          disabled={option.disabled}
+          key={option.value}
+          onMouseDown={(event) => event.preventDefault()}
+          onMouseEnter={() => {
+            if (!option.disabled) {
+              setHighlightedIndex(index);
+            }
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            if (option.disabled) {
+              return;
+            }
+            selectOptionValue(option.value);
+            closeMenu(true);
+          }}
+          role="option"
+          type="button"
+        >
+          <span className="min-w-0 flex-1 truncate">{option.label}</span>
+          <Check
+            aria-hidden="true"
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-primary transition-opacity duration-(--ui-duration-feedback)",
+              selected ? "opacity-100" : "opacity-0"
+            )}
+          />
+        </button>
+      );
+    }, [closeMenu, currentValue, selectOptionValue]);
+
+    // Keep every option in the DOM for accessibility and native scrolling.
+    // Only the old and new highlights need a different React element.
+    const idleOptions = React.useMemo(() => mounted
+      ? resolvedOptions.map((option, index) => renderOption(option, index, false))
+      : [], [mounted, resolvedOptions, renderOption]);
+    const menuOptions = React.useMemo(() => {
+      if (!idleOptions[highlightedIndex]) return idleOptions;
+      const result = idleOptions.slice();
+      result[highlightedIndex] = renderOption(resolvedOptions[highlightedIndex], highlightedIndex, true);
+      return result;
+    }, [highlightedIndex, idleOptions, renderOption, resolvedOptions]);
 
     const { triggerClass, wrapperClass } = React.useMemo(() => splitSelectClasses(className), [className]);
 
@@ -314,26 +391,14 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           disabled={disabled}
           id={id}
           name={name}
-          onChange={(event) => {
-            if (!isControlled) {
-              setUncontrolledValue(event.target.value);
-            }
-            onChange?.(event);
-            onValueChange?.(event.target.value);
-          }}
+          onChange={handleNativeChange}
           ref={assignNativeSelectRef}
           required={required}
           tabIndex={-1}
           value={currentValue}
           {...restProps}
         >
-          {options
-            ? options.map((option) => (
-                <option className="theme-aware-select-option" disabled={option.disabled} key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))
-            : children}
+          {nativeOptions}
         </select>
 
         <button
@@ -343,10 +408,11 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           className={cn(
-            "inline-flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] border-0 bg-card px-2.5 text-left text-[13px] font-medium text-foreground shadow-control outline-none transition-[background-color,box-shadow,color] duration-(--ui-duration-feedback) hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-45",
+            "inline-flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-md border-0 bg-card px-2.5 text-left text-[13px] font-medium text-foreground shadow-control outline-none transition-[background-color,box-shadow,color] duration-(--ui-duration-feedback) hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-45",
             open && "bg-surface-subtle",
             triggerClass
           )}
+          data-ui-select=""
           data-popup-open={open ? "" : undefined}
           disabled={disabled}
           onBlur={onBlur as unknown as React.FocusEventHandler<HTMLButtonElement>}
@@ -423,51 +489,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                 role="listbox"
                 style={{ maxHeight: `${layout.maxHeight}px` }}
               >
-                {resolvedOptions.map((option, index) => {
-                  const selected = option.value === currentValue;
-                  const highlighted = index === highlightedIndex;
-                  return (
-                    <button
-                      aria-selected={selected}
-                      className={cn(
-                        "flex h-8 w-full min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-normal outline-none transition-colors duration-(--ui-duration-feedback)",
-                        option.disabled && "pointer-events-none opacity-45",
-                        highlighted ? "bg-accent text-foreground" : "text-foreground/90 hover:bg-secondary",
-                        selected && "font-medium text-foreground"
-                      )}
-                      data-highlighted={highlighted ? "" : undefined}
-                      data-select-index={index}
-                      data-selected={selected ? "" : undefined}
-                      disabled={option.disabled}
-                      key={option.value}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseEnter={() => {
-                        if (!option.disabled) {
-                          setHighlightedIndex(index);
-                        }
-                      }}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        if (option.disabled) {
-                          return;
-                        }
-                        selectOptionValue(option.value);
-                        closeMenu(true);
-                      }}
-                      role="option"
-                      type="button"
-                    >
-                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                      <Check
-                        aria-hidden="true"
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0 text-primary transition-opacity duration-(--ui-duration-feedback)",
-                          selected ? "opacity-100" : "opacity-0"
-                        )}
-                      />
-                    </button>
-                  );
-                })}
+                {menuOptions}
               </PopoverContent>
             </div>
           ) : null}

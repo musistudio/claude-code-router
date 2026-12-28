@@ -14,11 +14,7 @@ module.exports = async function verifyPackagedApp(context) {
   assertFile(path.join(resourcesDir, "app.asar"), "Packaged app archive");
   const host = path.join(resourcesDir, "app.asar.unpacked", "dist", "main",
     platform === "win32" ? "ccr-restai.exe" : "ccr-restai");
-  assertFile(host, "RestAI native gateway");
-  const hostInfo = inspectNativeModule(host);
-  if (hostInfo.platform !== platform || (arch && !nativeArchMatches(hostInfo, arch))) {
-    throw new Error(`RestAI host targets ${formatNativeInfo(hostInfo)}, expected ${platform}/${arch}.`);
-  }
+  verifyRestaiHost(host, platform, arch);
   if (platform === "darwin") {
     const trayGlass = path.join(resourcesDir, "app.asar.unpacked", "dist", "main", "tray-glass.node");
     if (fs.existsSync(trayGlass)) {
@@ -29,6 +25,16 @@ module.exports = async function verifyPackagedApp(context) {
     }
   }
 };
+
+function verifyRestaiHost(host, platform, arch) {
+  assertFile(host, "RestAI native gateway");
+  const hostInfo = inspectNativeModule(host);
+  if (hostInfo.platform !== platform || (arch && !nativeArchMatches(hostInfo, arch))) {
+    throw new Error(`RestAI host targets ${formatNativeInfo(hostInfo)}, expected ${platform}/${arch}.`);
+  }
+}
+
+module.exports.verifyRestaiHost = verifyRestaiHost;
 
 function findResourcesDir(appOutDir, platform) {
   if (platform !== "darwin") {

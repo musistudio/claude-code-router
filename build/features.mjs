@@ -5,7 +5,7 @@ const supported = ["agentclaw", "browser-tools", "product-apps"];
 export function resolveFeatures(input = "") {
   const selected = new Set(input.split(",").map(value => value.trim()).filter(Boolean));
   for (const feature of selected) {
-    if (feature !== "all" && !supported.includes(feature)) throw new Error("Unknown CCR feature: " + feature);
+    if (feature !== "all" && !supported.includes(feature)) throw new Error("Unknown miwu feature: " + feature);
   }
   const has = name => selected.has("all") || selected.has(name);
   return { agentClaw: has("agentclaw"), browserTools: has("browser-tools"), productApps: has("product-apps") };

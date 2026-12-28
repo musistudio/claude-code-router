@@ -20,21 +20,9 @@ export function targetAdapter(input: RestaiRequest, core: CoreGatewayProvider, m
   );
 }
 
-// Custom target adapters control the JSON and a path below their configured
-// provider. The native host retains control of origin, proxy and transport.
-export async function dispatchTargetAdapter(
-  input: RestaiRequest,
-  adapter: Json,
-  core: CoreGatewayProvider,
-  source: string,
-  headers: Record<string, string>,
-  body: Json,
-  model: string,
-  signal?: AbortSignal,
-) {
-  const plugins = input.plugins!;
+export function nativeCodec(input: RestaiRequest, source: string, signal?: AbortSignal) {
   const auth = { authorization: "Bearer " + input.token, "content-type": "application/json" };
-  async function codec(action: string, value: Json) {
+  return async function codec(action: string, value: Json) {
     if (source === "openai-responses") return value;
     const route = new URL("/ccr-resource/" + action + "/" + source, input.endpoint);
     const response = await fetch(route, {
@@ -49,7 +37,24 @@ export async function dispatchTargetAdapter(
       throw new GatewayHookError("RestAI adapter conversion failed.", action === "convert" ? 400 : 502);
     }
     return (await response.json()) as Json;
-  }
+  };
+}
+
+// Custom target adapters control the JSON and a path below their configured
+// provider. The native host retains control of origin, proxy and transport.
+export async function dispatchTargetAdapter(
+  input: RestaiRequest,
+  adapter: Json,
+  core: CoreGatewayProvider,
+  source: string,
+  headers: Record<string, string>,
+  body: Json,
+  model: string,
+  signal?: AbortSignal,
+) {
+  const plugins = input.plugins!;
+  const auth = { authorization: "Bearer " + input.token, "content-type": "application/json" };
+  const codec = nativeCodec(input, source, signal);
   const standardRequest = await codec(
     "convert",
     source === "gemini" ? { ...body, model, stream: input.path.includes(":streamGenerateContent") } : body,
@@ -93,12 +98,14 @@ export async function dispatchTargetAdapter(
         : {},
     },
   });
+  await input.lease?.authorize?.(prepared.url, prepared.headers ??= {}, prepared.body);
   const route = new URL("/ccr-resource/" + input.providers.indexOf(core) + "/adapter/" + suffix, input.endpoint);
   route.search = url.search;
   for (const [k, v] of plugins.query(core, model, input.method, input.path)) route.searchParams.set(k, v);
   const fields = new Headers(auth);
   for (const [name, value] of Object.entries(prepared.headers ?? {})) fields.set("x-ccr-field-" + name, value);
   fields.set("x-ccr-field-content-type", "application/json");
+  input.lease?.markSent();
   const response = await fetch(route, {
     method: "POST",
     signal,

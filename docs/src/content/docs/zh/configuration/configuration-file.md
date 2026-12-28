@@ -2,21 +2,25 @@
 title: 配置数据库位置
 pageTitle: 配置数据库位置
 eyebrow: 详细配置
-lead: 找到 CCR 桌面 App 默认维护的 SQLite 配置数据库。
+lead: 找到 miwu 桌面 App 默认维护的 SQLite 配置数据库。
 ---
 
 ## 默认位置
 
-- macOS/Linux：`~/.claude-code-router/config.sqlite`
-- Windows：`%APPDATA%\claude-code-router\config.sqlite`
-
-Docker 设置 `HOME=/data`，因此配置数据库位于 `/data/.claude-code-router/config.sqlite`；持久化挂载时请挂载整个 `/data` 目录，以保证配置数据库和相关文件都被保存。
+- **配置数据库（含客户端 API KEY 与配置方案撤销点）**：
+  - macOS / Linux：`~/.claude-code-router/config.sqlite`
+  - Windows：`%APPDATA%\claude-code-router\config.sqlite`
+  - Docker：`/data/.claude-code-router/config.sqlite`（`HOME=/data`，请持久化挂载整个 `/data` 目录）
+- **运行期数据数据库**（位于 `<配置目录>/app-data/`，Windows 位于同目录）：
+  - `usage.sqlite`：用量与计费统计（由原生 RestAI 网关写入）
+  - `request-logs.sqlite` 与 `request-log-bodies/`：请求日志及超过 160 KiB 的侧车正文文件
+  - `context-archive.sqlite`：Agent 会话上下文归档（默认保留 30 天）
 
 ## 生效方式
 
-CCR 的运行配置存储在 SQLite 中。旧版 `config.json` 只会在没有 SQLite 配置时作为迁移来源读取一次，迁移完成后继续编辑 `config.json` 不会影响当前配置。
+miwu 的权威运行配置存储在 SQLite 中。旧版 `config.json` 或 `api-keys.sqlite` 只会在首次迁移时读取一次并归档备份到 `legacy_storage_backups`，迁移完成后继续编辑 `config.json` 不会影响当前配置。
 
-建议通过桌面 UI 修改配置，或在 **Settings** 中导出备份。不要在 CCR 运行时直接编辑 `config.sqlite`；SQLite 还会维护同目录的 `config.sqlite-wal` 和 `config.sqlite-shm` 辅助文件。
+建议通过工作台修改配置，或在 **设置 → 通用 → 导出数据** 导出完整备份。不要在 miwu 运行时直接编辑 `config.sqlite`；SQLite 还会维护同目录的 `config.sqlite-wal` 和 `config.sqlite-shm` 辅助文件。
 
 ### 并发保存
 

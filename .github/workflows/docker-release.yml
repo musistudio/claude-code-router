@@ -6,11 +6,11 @@ on:
       ref:
         description: Git ref to build, usually a release tag.
         required: true
-        default: v3.0.21
+        default: v4.0.0
       version:
         description: Docker version tag without leading v.
         required: true
-        default: 3.0.21
+        default: 4.0.0
 
 permissions:
   contents: read
@@ -54,6 +54,11 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "major_minor=${version%.*}" >> "$GITHUB_OUTPUT"
 
+
+      - uses: ./.github/actions/checkout-restai
+        with:
+          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
+      - run: node build/docker-local-gateway.mjs prepare
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

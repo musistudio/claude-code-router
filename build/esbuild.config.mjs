@@ -1,8 +1,9 @@
+import { cliSchemaPlugin } from "./cli-schema.mjs";
 import { configureFeatures, features } from "./features.mjs";
 import { buildTrayGlassAddon } from "./tray-glass.mjs";
 import esbuild from "esbuild";
-import { spawn } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ export const electronRoot = path.join(packagesRoot, "electron");
 export const uiRoot = path.join(packagesRoot, "ui");
 export const cliSourceRoot = path.join(cliRoot, "src");
 export const coreSourceRoot = path.join(coreRoot, "src");
+export const themePluginsRoot = path.join(coreSourceRoot, "plugins", "themes");
 export const electronSourceRoot = path.join(electronRoot, "src");
 export const uiSourceRoot = path.join(uiRoot, "src");
 export const legacyDistDir = path.join(projectRoot, "dist");
@@ -128,7 +130,15 @@ export function copyModelCatalog() {
   }
 }
 
+export function indexDesktopCatalog() {
+  if (!existsSync(electronModelCatalogOutput)) return;
+  execFileSync(process.execPath, [
+    path.join(electronMainOutDir, "catalog-index-worker.js"), "--build", electronModelCatalogOutput
+  ], { stdio: "inherit" });
+}
+
 export function copyRendererHtml() {
+  cpSync(path.join(rendererRoot, "assets", "logo.png"), path.join(rendererAssetsDir, "miwu.png"));
   copyRendererPageHtml(rendererHtmlInput, rendererHtmlOutput, "main.js", {
     beforeModuleScriptTags: ['    <script src="../../assets/web-client-bridge.js"></script>']
   });
@@ -227,6 +237,23 @@ function cloudDefines(mode) {
   return { __CCR_CLOUD_ORIGIN__: JSON.stringify(endpoint || "http://127.0.0.1:3480") };
 }
 
+// The desktop distribution and its installed CLI runtime already ship this
+// sibling file. Keep undici out of the main and worker bundles until needed.
+function desktopUndiciPlugin() {
+  return {
+    name: "desktop-undici",
+    setup(build) {
+      build.onResolve({ filter: /^undici$/ }, ({ importer, kind }) => {
+        if (kind !== "require-call" || importer === electronUndiciProxyAgentInput) return;
+        if (importer === path.join(coreSourceRoot, "proxy", "system-proxy-fetch.ts") ||
+            importer === path.join(coreSourceRoot, "agents", "cdp-client.ts")) {
+          return { path: "./undici-proxy-agent.js", external: true };
+        }
+      });
+    }
+  };
+}
+
 export function createMainBuildOptions({ mode = "production", plugins = [] } = {}) {
   return {
     absWorkingDir: projectRoot,
@@ -235,6 +262,7 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
     entryNames: "[name]",
     entryPoints: [
       path.join(electronSourceRoot, "main", "main.ts"),
+      path.join(coreSourceRoot, "models", "catalog-index-worker.ts"),
       path.join(electronSourceRoot, "main", "browser-preload.ts"),
       path.join(coreSourceRoot, "mcp", "browser-web-search-proxy-mcp.ts"),
       path.join(coreSourceRoot, "mcp", "fusion-vision-mcp.ts"),
@@ -256,8 +284,9 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
     metafile: true,
     minify: mode === "production",
     outdir: electronMainOutDir,
+    loader: { ".sql": "text" },
     platform: "node",
-    plugins: [packageAliasPlugin(), ...plugins],
+    plugins: [packageAliasPlugin(), desktopUndiciPlugin(), ...plugins],
     sourcemap: mode !== "production",
     target: "node22"
   };
@@ -276,6 +305,7 @@ export function createCliBuildOptions({ mode = "production", plugins = [] } = {}
       path.join(coreSourceRoot, "mcp", "media-tools-proxy-mcp.ts"),
       path.join(coreSourceRoot, "mcp", "toolhub-mcp.ts"),
       path.join(coreSourceRoot, "observability", "request-log-worker.ts"),
+      path.join(coreSourceRoot, "usage", "query-worker.ts"),
       path.join(coreSourceRoot, "routing", "route-script-worker.ts"),
       localAgentAuthProviderHookInput,
       upstreamHeaderSanitizerInput
@@ -286,8 +316,9 @@ export function createCliBuildOptions({ mode = "production", plugins = [] } = {}
     logLevel: "info",
     minify: mode === "production",
     outdir: cliMainOutDir,
+    loader: { ".sql": "text" },
     platform: "node",
-    plugins: [forbidCliElectronPlugin(), packageAliasPlugin(), ...plugins],
+    plugins: [forbidCliElectronPlugin(), packageAliasPlugin(), cliSchemaPlugin(), ...plugins],
     sourcemap: mode !== "production",
     target: "node22"
   };
@@ -315,6 +346,7 @@ export function createCoreServerBuildOptions({ mode = "production", plugins = []
     logLevel: "info",
     minify: mode === "production",
     outdir: coreMainOutDir,
+    loader: { ".sql": "text" },
     platform: "node",
     plugins: [forbidCliElectronPlugin(), packageAliasPlugin(), ...plugins],
     sourcemap: mode !== "production",
@@ -327,6 +359,7 @@ export function createRendererBuildOptions({ mode = "production", plugins = [] }
     absWorkingDir: projectRoot,
     assetNames: "assets/[name]-[hash]",
     bundle: true,
+    charset: "utf8",
     define: {
       "process.env.NODE_ENV": JSON.stringify(mode)
     },
@@ -450,6 +483,7 @@ export async function buildMain(options = {}) {
     buildCli(options)
   ]);
   copyCliRuntimeToElectronDist();
+  indexDesktopCatalog();
   validateLightweightMcpBundles(mainBuildResult.metafile);
 }
 
@@ -512,6 +546,13 @@ export function copyCliRuntimeToElectronDist() {
 
 export async function buildStyles({ minify = false } = {}) {
   ensureDist();
+  const pluginStyles = path.join(rendererAssetsDir, "theme-plugins");
+  mkdirSync(pluginStyles, { recursive: true });
+  for (const entry of readdirSync(themePluginsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const stylesheet = entry.name + ".css";
+    cpSync(path.join(themePluginsRoot, entry.name, stylesheet), path.join(pluginStyles, stylesheet));
+  }
   const args = ["-i", cssInput, "-o", cssOutput];
   if (minify) {
     args.push("--minify");

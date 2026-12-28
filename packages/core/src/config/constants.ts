@@ -1,6 +1,6 @@
 import { distribution } from "@ccr/core/runtime/distribution";
 import path from "node:path";
-import { APP_NAME, APP_STORAGE_NAME, LEGACY_CONFIGDIR, resolveRuntimeAppPath, resolveRuntimeConfigDir, resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
+import { APP_NAME, APP_STORAGE_NAME, LEGACY_APP_NAME, LEGACY_CONFIGDIR, resolveRuntimeAppPath, resolveRuntimeConfigDir, resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
 import { copyMissingDirectoryContents } from "@ccr/core/storage/migration";
 
 export { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
@@ -9,7 +9,7 @@ export const LEGACY_CONFIG_FILE = path.join(LEGACY_CONFIGDIR, "config.json");
 export { APP_NAME, APP_STORAGE_NAME, LEGACY_CONFIGDIR };
 
 export const CONFIGDIR = resolveRuntimeConfigDir();
-export const LEGACY_WINDOWS_CONFIGDIR = distribution ? CONFIGDIR : path.join(resolveRuntimeAppPath("appData"), APP_NAME);
+export const LEGACY_WINDOWS_CONFIGDIR = distribution ? CONFIGDIR : path.join(resolveRuntimeAppPath("appData"), LEGACY_APP_NAME);
 export const LEGACY_WINDOWS_CONFIG_FILE = path.join(LEGACY_WINDOWS_CONFIGDIR, "config.json");
 export const LEGACY_ACTIVE_CONFIG_FILE = path.join(CONFIGDIR, "config.json");
 export const ONBOARDING_FINISHED_FILE = path.join(CONFIGDIR, ".onboard_finished");

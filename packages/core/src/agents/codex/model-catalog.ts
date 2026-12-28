@@ -70,8 +70,15 @@ export function buildCodexModelCatalog(
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): CodexModelCatalog {
+  // The registry is keyed by config identity. Share it across this entire catalog.
+  const attributionConfig = config
+    ? {
+        Providers: config.Providers ?? [],
+        virtualModelProfiles: config.virtualModelProfiles ?? []
+      }
+    : undefined;
   return {
-    models: buildCodexModelCatalogIds(config, selectedModel, options).map((model, index) => codexModelCatalogItem(model, index, config))
+    models: buildCodexModelCatalogIds(config, selectedModel, options).map((model, index) => codexModelCatalogItem(model, index, attributionConfig))
   };
 }
 
@@ -81,7 +88,7 @@ export function buildCodexModelCatalogIds(
   options: CodexModelCatalogOptions = {}
 ): string[] {
   const ids: string[] = [];
-  pushUniqueModel(ids, normalizeModelSelector(selectedModel));
+  ids.push(normalizeModelSelector(selectedModel));
 
   const baseEntries: Array<{ modelName: string; providerName: string }> = [];
   for (const provider of config?.Providers ?? []) {
@@ -95,7 +102,7 @@ export function buildCodexModelCatalogIds(
         continue;
       }
       baseEntries.push({ modelName, providerName });
-      pushUniqueModel(ids, `${providerName}/${modelName}`);
+      ids.push(`${providerName}/${modelName}`);
     }
   }
 
@@ -107,18 +114,18 @@ export function buildCodexModelCatalogIds(
       for (const prefix of profile.match?.prefixes ?? []) {
         const normalizedPrefix = prefix.trim();
         if (normalizedPrefix) {
-          pushUniqueModel(ids, `${entry.providerName}/${normalizedPrefix}${entry.modelName}`);
+          ids.push(`${entry.providerName}/${normalizedPrefix}${entry.modelName}`);
         }
       }
       for (const suffix of profile.match?.suffixes ?? []) {
         const normalizedSuffix = suffix.trim();
         if (normalizedSuffix) {
-          pushUniqueModel(ids, `${entry.providerName}/${entry.modelName}${normalizedSuffix}`);
+          ids.push(`${entry.providerName}/${entry.modelName}${normalizedSuffix}`);
         }
       }
     }
     for (const alias of virtualModelRawCatalogNames(profile)) {
-      pushUniqueModel(ids, fusionModelSelector(alias));
+      ids.push(fusionModelSelector(alias));
     }
   }
 
@@ -137,7 +144,11 @@ export function codexModelCatalogJson(
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): string {
-  return `${JSON.stringify(buildCodexModelCatalog(config, selectedModel, options), null, 2)}\n`;
+  return serializeCodexModelCatalog(buildCodexModelCatalog(config, selectedModel, options));
+}
+
+export function serializeCodexModelCatalog(catalog: CodexModelCatalog): string {
+  return `${JSON.stringify(catalog, null, 2)}\n`;
 }
 
 export function codexModelCatalogBase64(
@@ -152,7 +163,7 @@ export function codexModelCatalogBase64(
 function codexModelCatalogItem(
   model: string,
   priority: number,
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>
+  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles">
 ): CodexModelCatalogItem {
   const profile = codexModelCapabilityProfile(model, config);
   const contextWindow = positiveInteger(profile.contextWindow) ?? positiveInteger(profile.maxContextWindow) ?? codexModelContextWindow(model, profile.catalogEntry);
@@ -171,7 +182,7 @@ function codexModelCatalogItem(
     default_reasoning_level: profile.defaultReasoningLevel,
     default_reasoning_effort: profile.defaultReasoningLevel,
     default_reasoning_summary: profile.defaultReasoningSummary,
-    description: profile.description ?? `CCR gateway model ${model}`,
+    description: profile.description ?? `miwu gateway model ${model}`,
     displayName: model,
     display_name: model,
     effective_context_window_percent: effectiveContextWindowPercent,
@@ -230,16 +241,10 @@ type CodexCapabilityProfile = {
 
 function codexModelCapabilityProfile(
   model: string,
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>
+  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles">
 ): CodexCapabilityProfile {
   const selector = parseModelSelector(model);
-  const attributionConfig = config
-    ? {
-        Providers: config.Providers ?? [],
-        virtualModelProfiles: config.virtualModelProfiles ?? []
-      }
-    : undefined;
-  const attribution = resolveUsageModelAttribution(attributionConfig, model);
+  const attribution = resolveUsageModelAttribution(config, model);
   const provider = attribution.provider
     ? findConfiguredProvider(config, attribution.provider)
     : selector?.provider
@@ -842,14 +847,6 @@ function normalizeModelSelector(value: string | undefined): string {
     return provider && model ? `${provider}/${model}` : "";
   }
   return trimmed;
-}
-
-function pushUniqueModel(models: string[], model: string | undefined): void {
-  const normalized = model?.trim();
-  const dedupeKey = normalized?.toLowerCase();
-  if (normalized && dedupeKey && !models.some((candidate) => candidate.toLowerCase() === dedupeKey)) {
-    models.push(normalized);
-  }
 }
 
 function uniqueStrings(values: string[]): string[] {

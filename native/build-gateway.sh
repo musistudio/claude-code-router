@@ -1,6 +1,5 @@
 #!/bin/sh
-# Standalone build for Unix hosts. Keep the pinned patch order in sync with
-# build/restai.mjs. Never patch the developer's RestAI checkout in place.
+# Standalone builds always export the locked RestAI commit.
 set -eu
 action=${1:-build}
 case "$action" in
@@ -8,32 +7,34 @@ case "$action" in
     *) echo "Usage: $0 [build|test]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-revision=$(cat native/RESTAI_REV)
+revision=$(tr -d '\r\n' < native/RESTAI_REV)
+if ! printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
+    echo "Expected a full commit SHA in native/RESTAI_REV." >&2
+    exit 1
+fi
 source_dir=${CCR_RESTAI_DIR:-../../restai}
-if [ ! -d "$source_dir/src/embed" ]; then
+if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
     if [ -n "${CCR_RESTAI_DIR:-}" ]; then
-        echo "Missing RestAI source directory" >&2
+        echo "CCR_RESTAI_DIR does not contain RestAI revision $revision" >&2
         exit 1
     fi
     source_dir=".tmp/restai-$revision"
     if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
         git init -q "$source_dir"
-        git -C "$source_dir" fetch --depth=1 https://github.com/musistudio/restai.git "$revision"
+        remote=https://github.com/musistudio/restai.git
+        if [ "$(git -C ../../restai remote get-url origin 2>/dev/null || true)" = "git@github.com:musistudio/restai.git" ]; then
+            remote=git@github.com:musistudio/restai.git
+        fi
+        git -C "$source_dir" fetch --depth=1 "$remote" "$revision"
     fi
 fi
 
-set -- native/restai-proxy.patch native/restai-extensions.patch native/restai-websocket.patch \
-    native/restai-reasoning.patch native/restai-compatibility.patch
 # Use a separate cache to make standalone and desktop builds independent.
-key=$({ printf '%s' "$revision"; cat "$@"; } | git hash-object --stdin)
-stage=".tmp/standalone-$key"
+stage=".tmp/standalone-$revision"
 if [ ! -f "$stage/.ready" ]; then
     mkdir -p "$stage"
     git -C "$source_dir" archive "$revision" src/embed src/gateway_runtime src/kernel vendor > "$stage/restai.tar"
     tar -xf "$stage/restai.tar" -C "$stage"
-    for patch in "$@"; do
-        git apply --no-index --directory="$stage" "$patch"
-    done
     printf '%s\n' "$revision" > "$stage/.ready"
 fi
 

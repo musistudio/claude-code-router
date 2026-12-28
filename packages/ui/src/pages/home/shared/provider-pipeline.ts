@@ -1,3 +1,5 @@
+import { resolveProviderModelSelector } from "@ccr/core/routing/provider-references";
+export { resolveProviderModelSelector };
 import {
   effectiveProviderModelForwardThinkingParameters,
   effectiveProviderModelSupportsDeferredTools,
@@ -13,6 +15,8 @@ import {
 } from "@ccr/core/contracts/app";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
 import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
+import { providerProtocolBase } from "@ccr/core/providers/endpoints";
+import { getProviderPresets } from "./external";
 import {
   decodeProviderRecipeLink,
   encodeProviderRecipeLink,
@@ -111,7 +115,8 @@ export function providerModelEffectiveProtocols(
 export function setProviderModelProtocols(
   provider: GatewayProviderConfig,
   model: string,
-  protocols: GatewayProviderProtocol[]
+  protocols: GatewayProviderProtocol[],
+  verified?: GatewayProviderCapability[]
 ): GatewayProviderConfig {
   const normalizedProtocols = uniqueProviderProtocols(protocols);
   if (normalizedProtocols.length === 0) {
@@ -125,6 +130,11 @@ export function setProviderModelProtocols(
   // Preserve non-chat capabilities (media etc.) untouched.
   const nonChatCapabilities = existing.filter((cap) => !allowed.has(cap.type));
   const existingChatCapabilities = existing.filter((cap) => allowed.has(cap.type));
+  if (!existingChatCapabilities.length && otherModels.length) {
+    // Legacy providers can have a default protocol without a capabilities array.
+    const [type] = providerModelEffectiveProtocols(provider, model).protocols;
+    existingChatCapabilities.push({ type, baseUrl: providerProtocolBase(getProviderPresets(), { baseUrl }, type), source: "preset" });
+  }
 
   // If any capability is provider-wide (no models array), expand it to otherModels first
   // so locking this single model's protocols does not alter sibling models.
@@ -132,34 +142,37 @@ export function setProviderModelProtocols(
   for (const cap of existingChatCapabilities) {
     const capModels = Array.isArray(cap.models)
       ? cap.models.filter((item) => item !== model)
-      : otherModels;
+      : otherModels.filter(item => !existingChatCapabilities.some(other =>
+          other.type === cap.type && other.models?.includes(item)));
     if (capModels.length > 0) {
       updatedChat.push({ ...cap, models: capModels });
     }
   }
 
   for (const protocol of normalizedProtocols) {
-    const existingForProtocol = updatedChat.find((cap) => cap.type === protocol);
+    const detected = verified?.find(cap => cap.type === protocol && (!cap.models || cap.models.includes(model)));
+    const previous = existingChatCapabilities.find(cap => cap.type === protocol && cap.models?.includes(model))
+      ?? existingChatCapabilities.find(cap => cap.type === protocol && !cap.models);
+    const selected = detected ?? previous ?? {
+      baseUrl: providerProtocolBase(getProviderPresets(), { baseUrl }, protocol),
+      source: "preset" as const,
+      type: protocol
+    };
+    const existingForProtocol = updatedChat.find(cap => cap.type === protocol &&
+      cap.baseUrl === selected.baseUrl && cap.endpoint === selected.endpoint && cap.source === selected.source);
     if (existingForProtocol && Array.isArray(existingForProtocol.models)) {
       if (!existingForProtocol.models.includes(model)) {
         existingForProtocol.models = [...existingForProtocol.models, model];
       }
       continue;
     }
-    const previousCap = existingChatCapabilities.find((cap) => cap.type === protocol);
-    updatedChat.push({
-      baseUrl: previousCap?.baseUrl || baseUrl,
-      ...(previousCap?.endpoint ? { endpoint: previousCap.endpoint } : {}),
-      models: [model],
-      source: "preset",
-      type: protocol
-    });
+    updatedChat.push({ ...selected, models: [model] });
   }
 
   return {
     ...provider,
     capabilities: [...updatedChat, ...nonChatCapabilities],
-    type: normalizedProtocols[0] ?? provider.type
+    type: otherModels.length && provider.type ? provider.type : normalizedProtocols[0]
   };
 }
 
@@ -168,7 +181,8 @@ export function clearProviderModelProtocolOverride(
   model: string
 ): GatewayProviderConfig {
   const existing = provider.capabilities ?? [];
-  const hasScoped = existing.some((cap) => Array.isArray(cap.models) && cap.models.includes(model));
+  const isChat = (cap: GatewayProviderCapability) => providerProtocolOptions.some(option => option.value === cap.type);
+  const hasScoped = existing.some(cap => isChat(cap) && cap.models?.includes(model));
   if (!hasScoped) {
     return provider;
   }
@@ -176,15 +190,18 @@ export function clearProviderModelProtocolOverride(
   const fallbackType = providerProtocolOptions.some((o) => o.value === provider.type)
     ? (provider.type as GatewayProviderProtocol)
     : "openai_chat_completions";
-  return setProviderModelProtocols(provider, model, [fallbackType]).capabilities?.length
-    ? {
-      ...provider,
-      capabilities: existing
-        .map((cap) => Array.isArray(cap.models) ? { ...cap, models: cap.models.filter((item) => item !== model) } : cap)
-        .filter((cap) => !Array.isArray(cap.models) || cap.models.length > 0)
-        .concat(existing.some((cap) => !Array.isArray(cap.models)) ? [] : [{ baseUrl, source: "preset", type: fallbackType }])
+  const capabilities = existing
+    .map(cap => isChat(cap) && cap.models ? { ...cap, models: cap.models.filter(item => item !== model) } : cap)
+    .filter(cap => !isChat(cap) || !cap.models || cap.models.length > 0);
+  if (!capabilities.some(cap => isChat(cap) && !cap.models)) {
+    const fallback = { type: fallbackType, baseUrl: providerProtocolBase(getProviderPresets(), { baseUrl }, fallbackType), source: "preset" as const };
+    if (capabilities.some(isChat)) {
+      // A provider-wide default would also change models that have independent routes.
+      return setProviderModelProtocols(provider, model, [fallbackType], [fallback]);
     }
-    : provider;
+    capabilities.push(fallback);
+  }
+  return { ...provider, capabilities };
 }
 
 export function hasProviderModelCustomizations(provider: GatewayProviderConfig, model: string): boolean {
@@ -546,47 +563,6 @@ export type PipelineBindingGraph = {
   bindingsByProfileIndex: Map<number, AgentModelBinding[]>;
   globalFallbackBindings: Array<{ model: string; providerIndex: number; providerName: string; rawSelector: string }>;
 };
-
-export function resolveProviderModelSelector(
-  rawSelector: string | undefined,
-  providers: GatewayProviderConfig[]
-): { model: string; providerIndex: number; providerName: string } | undefined {
-  const normalized = normalizeProviderModelSelector(rawSelector ?? "");
-  if (!normalized) {
-    return undefined;
-  }
-
-  // Match longest provider name prefix first so names containing "/" (e.g. "local/qwen-win")
-  // and models containing "/" (e.g. "Qwen/Qwen3.8-Flash-Next") both resolve unambiguously.
-  const indexed = providers
-    .map((provider, index) => ({ index, name: provider.name?.trim() ?? "", provider }))
-    .filter((item) => item.name.length > 0)
-    .sort((a, b) => b.name.length - a.name.length);
-
-  const lower = normalized.toLowerCase();
-  for (const item of indexed) {
-    const prefix = `${item.name.toLowerCase()}/`;
-    if (lower.startsWith(prefix) && normalized.length > prefix.length) {
-      return {
-        model: normalized.slice(prefix.length),
-        providerIndex: item.index,
-        providerName: item.name
-      };
-    }
-  }
-
-  // Fallback: match unique exact model ID across providers when selector has no provider prefix.
-  const exactMatches = indexed.filter((item) => item.provider.models.includes(normalized));
-  if (exactMatches.length === 1) {
-    return {
-      model: normalized,
-      providerIndex: exactMatches[0].index,
-      providerName: exactMatches[0].name
-    };
-  }
-
-  return undefined;
-}
 
 function resolveVirtualModelBaseSelectors(
   rawSelector: string,

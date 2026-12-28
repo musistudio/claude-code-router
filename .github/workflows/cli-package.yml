@@ -1,0 +1,75 @@
+name: CLI package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: RestAI (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: win32-x64, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: ./.github/actions/checkout-restai
+        with:
+          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
+      - run: npm run build:restai
+      - name: Check native startup
+        shell: bash
+        run: packages/cli/dist/main/ccr-restai --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: packages/cli/dist/main/ccr-restai*
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: native
+    runs-on: ubuntu-22.04
+    env:
+      CCR_CLOUD_RELEASE_URL: ${{ vars.CCR_CLOUD_RELEASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify release settings
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/cli/package.json').version")"
+          node -e 'if (new URL(process.env.CCR_CLOUD_RELEASE_URL).protocol !== "https:") throw Error("Set CCR_CLOUD_RELEASE_URL")'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          path: .tmp/cli-native
+      - run: npm run pack:cli
+      - name: Check packaged hosts and CLI
+        run: |
+          tar -xzf musistudio-claude-code-router-*.tgz -C .tmp
+          node --input-type=module -e 'import { cliPackageHosts } from "./build/pack-cli.mjs"; cliPackageHosts(".tmp/package/dist/main/native")'
+          .tmp/package/dist/main/native/linux-x64/ccr-restai --help
+          node .tmp/package/dist/main/cli.js --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-package
+          path: musistudio-claude-code-router-*.tgz
+          if-no-files-found: error

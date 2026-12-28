@@ -1,8 +1,8 @@
 {
   "name": "@claude-code-router/ui",
-  "version": "3.1.6",
+  "version": "4.0.0",
   "private": true,
-  "description": "Claude Code Router web management UI.",
+  "description": "miwu web management UI.",
   "scripts": {
     "test": "node ../../build/test.mjs ui && node ../../build/run-tests.mjs ui",
     "test:unit": "node ../../build/test.mjs ui --scope unit && node ../../build/run-tests.mjs ui",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@musistudio/lucide-morph-react": "^1.0.0",
     "clsx": "^2.1.1",
+    "fflate": "0.8.2",
     "lucide-react": "^1.17.0",
     "motion": "^12.40.0",
     "react": "^18.3.1",

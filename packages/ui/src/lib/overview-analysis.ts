@@ -5,17 +5,18 @@ export type Dimension = "client" | "provider" | "model";
 export const dimensions: Dimension[] = ["client", "provider", "model"];
 
 function empty() {
-  return { requestCount: 0, errorCount: 0, successCount: 0, costUsd: 0, totalTokens: 0, durationMs: 0 };
+  return { requestCount: 0, errorCount: 0, successCount: 0, costUsd: 0, unpricedAttemptCount: 0, totalTokens: 0, durationMs: 0 };
 }
 type Counts = ReturnType<typeof empty>;
 
-function add(target: Counts, point: Counts) {
+function add(target: Counts, point: Pick<UsageRoutePoint, keyof Counts>) {
   target.requestCount += point.requestCount;
   target.successCount += point.successCount;
   target.errorCount += point.errorCount;
   target.totalTokens += point.totalTokens;
   target.durationMs += point.durationMs;
   target.costUsd += point.costUsd;
+  target.unpricedAttemptCount += point.unpricedAttemptCount ?? 0;
 }
 
 export function summarize(points: UsageRoutePoint[]) {

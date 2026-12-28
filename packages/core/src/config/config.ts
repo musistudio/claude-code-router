@@ -1,3 +1,11 @@
+import { appearanceSettingKey, type Appearance } from "@ccr/core/theme/contracts";
+import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
+import { migrateClaudePool } from "@ccr/core/contracts/account-pools";
+import { providerCredentialRuntimeId, providerCredentialSlug } from "@ccr/core/providers/runtime-topology";
+import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
+import { browserGrant } from "@ccr/core/contracts/plugin-browser";
+import { trayWidgetVariantValues } from "@ccr/core/contracts/tray";
+import { normalizeOverviewSettings } from "@ccr/core/contracts/overview";
 import { bundledProductApps } from "@ccr/core/runtime/features";
 import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
 import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
@@ -12,6 +20,7 @@ import {
   loadPersistedAppConfig,
   parseAppConfigJson,
   replacePersistedApiKeys,
+  updatePersistedApiKeys,
   updatePersistedAppConfig,
   replacePersistedConfigSnapshot
 } from "@ccr/core/config/config-repository";
@@ -19,9 +28,10 @@ import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGA
 import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isAntigravityAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
+import { catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, parseProfileAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { maxRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
+import { maxRequestLogBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
 import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
 import type {
@@ -62,7 +72,6 @@ import type {
   ProfileRoutingConfig,
   ProfileRuntimeConfig,
   ProxyRuntimeConfig,
-  RouterBuiltInRulesConfig,
   RouterConfig,
   RouterFallbackConfig,
   RouterFallbackMode,
@@ -73,9 +82,7 @@ import type {
   RouterRuleRewriteOperation,
   RouterRuleScript,
   RouterRuleType,
-  TrayBalanceProgressConfig,
   TrayComponentVariants,
-  TrayIconPreference,
   ToolHubConfig,
   TrayWidgetConfig,
   TrayWidgetType,
@@ -356,7 +363,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
     });
     const shouldPersistApiKeys = loadedApiKeys.length === 0 || hasConfigFileApiKeys(rawValue) || configFileApiKeys.length > 0;
     const shouldRepairProviderCapabilities = hasUnsupportedNvidiaCapabilities(value.Providers);
-    const shouldRepairKnownPlugins = pluginMigration.changed;
+    const shouldRepairKnownPlugins = migrateClaudePool(config) || pluginMigration.changed;
     if (loadedRawConfig.source !== "sqlite" || shouldPersistApiKeys || shouldRepairProviderCapabilities || shouldRepairKnownPlugins) {
       const sanitized = sanitizeConfigForDisk(config);
       await replacePersistedConfigSnapshot(sanitized, apiKeys, appConfigRevision(loadedRawConfig.source === "sqlite" ? rawValue : undefined));
@@ -406,11 +413,15 @@ export async function disableGlobalAgentProfile(profileId: string): Promise<AppC
   });
 }
 
-export async function saveAppThemePreference(theme: unknown): Promise<AppConfig["theme"]> {
+export async function saveAppThemePreference(theme: unknown, appearance?: Appearance): Promise<AppConfig["theme"]> {
   const normalizedTheme = normalizeAppThemePreference(theme);
   return enqueueAppConfigWrite(async () => {
     await loadAppConfig();
-    await updatePersistedAppConfig((current) => ({ ...(isObject(current) ? current : {}), theme: normalizedTheme }));
+    await updatePersistedAppConfig(
+      (current) => ({ ...(isObject(current) ? current : {}), theme: normalizedTheme }),
+      false,
+      appearance && { key: appearanceSettingKey, value: appearance }
+    );
     return normalizedTheme;
   });
 }
@@ -419,9 +430,35 @@ export function saveRecipeConfig(config: AppConfig): Promise<AppConfig> {
   return enqueueAppConfigWrite(() => saveAppConfigNow(config, true));
 }
 
-async function saveAppConfigNow(config: AppConfig, checkpoint = false): Promise<AppConfig> {
+export function validateAppConfig(config: AppConfig): AppConfig {
   const normalizedConfig = reconcileProfileModelSelections(withSingleEnabledGlobalProfiles(config));
+  for (const plugin of normalizedConfig.plugins ?? []) {
+    if (plugin.browserGrant !== undefined) {
+      if (!plugin.permissions?.includes("browser")) throw Error("Declare the browser permission before granting browser access.");
+      browserGrant(plugin.browserGrant);
+    }
+  }
+  const scheduler = configuredScheduler(normalizedConfig);
+  if (scheduler?.mode === "enforce") {
+    normalizedConfig.Providers = normalizedConfig.Providers.map(provider => {
+      if (!provider.credentials?.length) return provider;
+      const known = new Set<string>();
+      const credentials = provider.credentials.map(credential => {
+        const id = providerCredentialRuntimeId(provider, credential);
+        const slug = providerCredentialSlug(id);
+        if (!slug || known.has(slug)) throw Error("Duplicate scheduler credential id in " + provider.name);
+        known.add(slug);
+        return { ...credential, id };
+      });
+      return { ...provider, credentials };
+    });
+  }
   assertProviderApiKeysAreSafe(normalizedConfig);
+  return normalizedConfig;
+}
+
+async function saveAppConfigNow(config: AppConfig, checkpoint = false): Promise<AppConfig> {
+  const normalizedConfig = validateAppConfig(config);
   const pluginMigration = migrateKnownGatewayPluginConfigs(normalizedConfig.plugins);
   // Credentials have their own save operation. A settings snapshot may predate
   // a key revocation or rotation, so it must never replace the credential table.
@@ -494,7 +531,6 @@ function synchronizeLegacyClaudeCodeProfile(
     enabled: true,
     fableModel: profile.fableModel ?? legacy.fableModel,
     haikuModel: profile.haikuModel ?? legacy.haikuModel,
-    managedCompact: profile.managedCompact ?? legacy.managedCompact,
     model: profile.model,
     opusModel: profile.opusModel ?? legacy.opusModel,
     settingsFile: profile.settingsFile ?? legacy.settingsFile,
@@ -526,7 +562,6 @@ function synchronizeLegacyCodexProfile(
     configFormat: profile.configFormat ?? legacy.configFormat,
     configFile: profile.configFile ?? legacy.configFile,
     enabled: true,
-    managedCompact: profile.managedCompact ?? legacy.managedCompact,
     model: profile.model,
     providerId: profile.providerId ?? legacy.providerId,
     providerName: profile.providerName ?? legacy.providerName,
@@ -695,10 +730,19 @@ function providerCredentialApiKey(credential: ProviderCredentialConfig): string 
   return credential.api_key || credential.apiKey || credential.apikey || "";
 }
 
-export async function saveApiKeysConfig(apiKeys: ApiKeyConfig[]): Promise<AppConfig> {
+export async function saveApiKeysConfig(apiKeys: ApiKeyConfig[], expected?: ApiKeyConfig[]): Promise<AppConfig> {
   const normalized = ensureGatewayApiKeys(normalizeApiKeys(apiKeys, undefined).filter((apiKey) => !isDefaultSeedApiKey(apiKey)));
   return enqueueAppConfigWrite(async () => {
-    await replacePersistedApiKeys(normalized);
+    if (expected) {
+      await updatePersistedApiKeys(current => {
+        if (JSON.stringify(uniqueApiKeyConfigs(current)) !== JSON.stringify(uniqueApiKeyConfigs(expected))) {
+          throw new AppConfigConflictError();
+        }
+        return normalized;
+      });
+    } else {
+      await replacePersistedApiKeys(normalized);
+    }
     return loadAppConfig();
   });
 }
@@ -908,20 +952,11 @@ function pickConfig(value: Partial<AppConfig>): LoadedAppConfig {
   if (value.theme === "system" || value.theme === "light" || value.theme === "dark") {
     config.theme = value.theme;
   }
-  const trayIcon = parseTrayIconPreference((value as Record<string, unknown>).trayIcon);
-  if (trayIcon) {
-    config.trayIcon = trayIcon;
-  }
   const trayShowTokenRate = (value as Record<string, unknown>).trayShowTokenRate;
   if (typeof trayShowTokenRate === "boolean") {
     config.trayShowTokenRate = trayShowTokenRate;
   }
-  const trayBalanceProgress = parseTrayBalanceProgress((value as Record<string, unknown>).trayBalanceProgress);
-  if (trayBalanceProgress) {
-    config.trayBalanceProgress = trayBalanceProgress;
-  } else if (config.trayIcon === "progress") {
-    config.trayIcon = "random";
-  }
+  config.trayText = normalizeTrayText(value.trayText, config.trayShowTokenRate);
   const trayProgressTargetTokens = readNumber((value as Record<string, unknown>).trayProgressTargetTokens);
   if (trayProgressTargetTokens && trayProgressTargetTokens > 0) {
     config.trayProgressTargetTokens = clampNumber(trayProgressTargetTokens, 1000, 1_000_000_000);
@@ -941,10 +976,9 @@ function pickConfig(value: Partial<AppConfig>): LoadedAppConfig {
   } else if (trayWindowModules !== undefined) {
     config.trayWidgets = trayWidgetsFromModules(trayWindowModules, resolvedTrayComponentVariants);
   }
-  const overviewWidgets = parseOverviewWidgets((value as Record<string, unknown>).overviewWidgets);
-  if (overviewWidgets !== undefined) {
-    config.overviewWidgets = overviewWidgets;
-  }
+  const overview = value as Record<string, unknown>;
+  Object.assign(config, normalizeOverviewSettings(overview.overviewCharts,
+    parseOverviewWidgets(overview.overviewWidgets) ?? DEFAULT_CONFIG.overviewWidgets, overview.overviewLayout));
 
   return config;
 }
@@ -1019,11 +1053,13 @@ function parseObservability(value: unknown): Partial<ObservabilityConfig> | unde
   }
 
   const observability: Partial<ObservabilityConfig> = {};
-  if (typeof value.requestLogs === "boolean") {
-    observability.requestLogs = value.requestLogs;
+  const enabled = value.requestLogs ?? value.agentAnalysis;
+  if (typeof enabled === "boolean") {
+    observability.requestLogs = enabled;
+    observability.agentAnalysis = enabled;
   }
-  if (typeof value.agentAnalysis === "boolean") {
-    observability.agentAnalysis = value.agentAnalysis;
+  if (value.requestLogRetentionDays !== undefined) {
+    observability.requestLogRetentionDays = resolveRequestLogRetentionDays(value.requestLogRetentionDays);
   }
   if (value.requestLogBodyCapture === "all" || value.requestLogBodyCapture === "errors" || value.requestLogBodyCapture === "none") {
     observability.requestLogBodyCapture = value.requestLogBodyCapture;
@@ -1271,22 +1307,6 @@ function overviewWidgetId(type: OverviewWidgetType, metric?: OverviewMetricKind)
   return type === "metric" ? `metric-${metric ?? "requests"}` : type;
 }
 
-function parseTrayIconPreference(value: unknown): TrayIconPreference | undefined {
-  if (value === "random" || value === "violet" || value === "orange" || value === "cyan" || value === "progress") {
-    return value;
-  }
-  return undefined;
-}
-
-function parseTrayBalanceProgress(value: unknown): TrayBalanceProgressConfig | undefined {
-  if (!isObject(value)) {
-    return undefined;
-  }
-  const provider = readString(value.provider);
-  const meterId = readString(value.meterId);
-  return provider && meterId ? { meterId, provider } : undefined;
-}
-
 function parseTrayWindowModules(value: unknown): TrayWindowModuleId[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
@@ -1356,16 +1376,6 @@ function parseTrayWidgetVariant(type: TrayWidgetType, value: unknown): TrayWidge
   return fallback === undefined
     ? parseEnumValue(value, trayWidgetVariantValues(type), undefined)
     : parseEnumValue(value, trayWidgetVariantValues(type), fallback);
-}
-
-function trayWidgetVariantValues(type: TrayWidgetType): TrayWidgetVariant[] {
-  if (type === "account") return ["bar", "compact", "ring", "arc", "stacked"];
-  if (type === "model-share") return ["bars", "list", "donut", "pie"];
-  if (type === "rings") return ["rings", "arcs", "gauges"];
-  if (type === "stats") return ["cards", "compact", "pills"];
-  if (type === "token-flow") return ["line", "area", "bar", "sparkline"];
-  if (type === "token-mix") return ["bars", "stacked", "donut", "pie"];
-  return [];
 }
 
 function trayWidgetId(type: TrayWidgetType): string {
@@ -1730,9 +1740,9 @@ function parseProviderCredentials(value: unknown): ProviderCredentialConfig[] | 
       }
 
       const apiKey = readString(item.api_key) || readString(item.apiKey) || readString(item.apikey) || readString(item.key) || readString(item.token);
-      if (!apiKey) {
-        return undefined;
-      }
+      const authRef = readString(item.authRef);
+      if (item.authRef !== undefined && (!authRef || apiKey)) throw Error("Use either authRef or an API key");
+      if (!apiKey && !authRef) return undefined;
 
       const legacyLabel = readString(item.label);
       const id = readString(item.id);
@@ -1741,7 +1751,7 @@ function parseProviderCredentials(value: unknown): ProviderCredentialConfig[] | 
       const weight = readNumber(item.weight);
       return {
         account: parseProviderAccount(item.account),
-        api_key: apiKey,
+        ...(authRef ? { authRef } : { api_key: apiKey }),
         enabled: typeof item.enabled === "boolean" ? item.enabled : undefined,
         ...(legacyLabel ? { label: legacyLabel } : {}),
         ...(id ? { id } : {}),
@@ -1868,10 +1878,6 @@ function parseRouter(value: unknown): Partial<RouterConfig> | undefined {
   }
 
   const router: Partial<RouterConfig> = {};
-  const builtInRules = parseRouterBuiltInRules(value.builtInRules ?? value.builtinRules ?? value.agentRules);
-  if (builtInRules) {
-    router.builtInRules = builtInRules;
-  }
   const rules = parseRouterRules(value.rules);
   if (rules) {
     router.rules = rules;
@@ -1883,29 +1889,6 @@ function parseRouter(value: unknown): Partial<RouterConfig> | undefined {
     router.fallback = fallback;
   }
   return router;
-}
-
-function parseRouterBuiltInRules(value: unknown): RouterBuiltInRulesConfig | undefined {
-  if (!isObject(value)) {
-    return undefined;
-  }
-
-  return {
-    "claude-code": parseRouterBuiltInAgentRule(value["claude-code"] ?? value.claudeCode ?? value.claude),
-    codex: parseRouterBuiltInAgentRule(value.codex)
-  };
-}
-
-function parseRouterBuiltInAgentRule(value: unknown): { enabled: boolean } {
-  if (typeof value === "boolean") {
-    return { enabled: value };
-  }
-  if (!isObject(value)) {
-    return { enabled: true };
-  }
-  return {
-    enabled: typeof value.enabled === "boolean" ? value.enabled : true
-  };
 }
 
 function parseRouterFallback(value: unknown): RouterFallbackConfig | undefined {
@@ -2469,6 +2452,7 @@ function parseMcpServers(value: unknown): GatewayMcpServerConfig[] | undefined {
         return undefined;
       }
 
+      const mode = item.mode === "direct" || item.mode === "deferred" || item.mode === "fusion" ? item.mode : undefined;
       const transport = parseMcpServerTransport(item.transport ?? item.type);
       const name = readString(item.name) || (transport !== "stdio" ? readString(item.url) : readString(item.command)) || `mcp-${index + 1}`;
       const protocolVersion = readString(item.protocolVersion) || "2024-11-05";
@@ -2484,6 +2468,7 @@ function parseMcpServers(value: unknown): GatewayMcpServerConfig[] | undefined {
           ...(readString(item.apiKey) ? { apiKey: readString(item.apiKey) } : {}),
           ...(readString(item.apiKeyEnv) ? { apiKeyEnv: readString(item.apiKeyEnv) } : {}),
           headers: parseStringRecord(item.headers) ?? {},
+          ...(mode ? { mode } : {}),
           name,
           protocolVersion,
           requestTimeoutMs,
@@ -2499,9 +2484,10 @@ function parseMcpServers(value: unknown): GatewayMcpServerConfig[] | undefined {
       }
       const stdioMessageMode = readString(item.stdioMessageMode) === "content-length" ? "content-length" : "newline-json";
       return {
-        args: parseStringList(item.args),
+        args: Array.isArray(item.args) ? item.args.filter((arg): arg is string => typeof arg === "string") : parseStringList(item.args),
         command,
         ...(readString(item.cwd) ? { cwd: readString(item.cwd) } : {}),
+        ...(mode ? { mode } : {}),
         env: parseStringRecord(item.env) ?? {},
         name,
         protocolVersion,
@@ -2620,6 +2606,10 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
       const parsedPermissions = parseGatewayPluginPermissions(item.permissions);
       const parsedSurfaces = parseGatewayPluginSurfaces(rawSurfaces);
       const permissions = item.permissions === undefined ? knownGatewayPluginDefaultPermissions(id) : parsedPermissions;
+      let access: GatewayPluginConfig["browserGrant"];
+      if (permissions?.includes("browser") && item.browserGrant) {
+        try { access = browserGrant(item.browserGrant); } catch { /* Invalid saved grants confer no access. */ }
+      }
       const surfaces = rawSurfaces === undefined ? knownGatewayPluginDefaultSurfaces(id) : parsedSurfaces;
 
       return {
@@ -2629,6 +2619,7 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
         enabled: typeof item.enabled === "boolean" ? item.enabled : true,
         id,
         ...(modulePath ? { module: modulePath } : {}),
+        ...(access ? { browserGrant: access } : {}),
         ...(item.runtime === "application-v1" ? { runtime: "application-v1" as const } : {}),
         ...(item.runtime === "application-v1" && isObject(item.applicationGrant) && typeof item.applicationGrant.keyId === "string"
           && Array.isArray(item.applicationGrant.models) ? { applicationGrant: { keyId: item.applicationGrant.keyId,
@@ -2972,7 +2963,7 @@ function withClaudeProductRuntimePluginConfig(config: AppConfig, pluginId: strin
     return config;
   }
   if (!isDesktopAppRuntime()) {
-    throw new Error(`${productName} is only available in CCR Desktop.`);
+    throw new Error(`${productName} is only available in miwu Desktop.`);
   }
   const plugin = claudeProductRuntimePluginConfig(pluginId);
   if (!plugin) {
@@ -3411,10 +3402,6 @@ function parseProfile(value: unknown): LoadedProfileConfig | undefined {
     if (claudeSettings) {
       profile.claudeCode.claudeSettings = claudeSettings;
     }
-    const managedCompact = readManagedCompact(claudeCode);
-    if (managedCompact !== undefined) {
-      profile.claudeCode.managedCompact = managedCompact;
-    }
     const settingsFile = readString(claudeCode.settingsFile) || readString(claudeCode.configFile) || readString(claudeCode.path);
     if (settingsFile) {
       profile.claudeCode.settingsFile = settingsFile;
@@ -3450,10 +3437,6 @@ function parseProfile(value: unknown): LoadedProfileConfig | undefined {
     profile.codex = {};
     if (typeof codex.enabled === "boolean") {
       profile.codex.enabled = codex.enabled;
-    }
-    const managedCompact = readManagedCompact(codex);
-    if (managedCompact !== undefined) {
-      profile.codex.managedCompact = managedCompact;
     }
     if (typeof codex.cliMiddleware === "boolean") {
       profile.codex.cliMiddleware = codex.cliMiddleware;
@@ -3512,15 +3495,18 @@ function parseProfile(value: unknown): LoadedProfileConfig | undefined {
     profile.profiles = profiles;
   } else {
     const legacyProfiles: ProfileConfig[] = [];
+    // Older per-client settings defaulted to enabled and always used global paths.
     if (profile.claudeCode) {
       legacyProfiles.push(profileFromClaudeCodeConfig({
         ...DEFAULT_CONFIG.profile.claudeCode,
+        enabled: true,
         ...profile.claudeCode
       }));
     }
     if (profile.codex) {
       legacyProfiles.push(profileFromCodexConfig({
         ...DEFAULT_CONFIG.profile.codex,
+        enabled: true,
         ...profile.codex
       }));
     }
@@ -3566,24 +3552,24 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         : "";
       const parsedBotGateway = parseBotGateway(item.botGateway ?? item.bot_gateway ?? item.bot);
       const botGateway = surface !== "cli" && parsedBotGateway ? completeBotGatewayConfig(parsedBotGateway) : undefined;
-      const managedCompact = readManagedCompact(item);
-      const routing = parseProfileRouting(item.routing ?? item.route, agent);
+      const routing = parseProfileRouting(item.routing ?? item.route);
 
       if (agent === "claude-code") {
         const appPath = readProfileAppPath(item, agent);
+        const claudeAgents = parseUnknownRecord(item.claudeAgents ?? item.claude_agents);
         const claudeSettings = parseUnknownRecord(item.claudeSettings ?? item.claude_settings);
         return {
           agent,
           ...(appPath ? { appPath } : {}),
           ...(botConfigId ? { botConfigId } : {}),
           ...(botGateway ? { botGateway } : {}),
+          ...(claudeAgents ? { claudeAgents } : {}),
           ...(claudeSettings ? { claudeSettings } : {}),
           enabled,
           env: claudeCodeProfileEnv(env),
           fableModel: readString(item.fableModel) || readString(item.defaultFableModel) || "",
           haikuModel: readString(item.haikuModel) || readString(item.defaultHaikuModel) || readString(item.smallFastModel) || readString(item.smallModel) || "",
           id,
-          ...(managedCompact !== undefined ? { managedCompact } : {}),
           ...(availableModels ? { availableModels } : {}),
           model,
           name,
@@ -3597,8 +3583,8 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         };
       }
 
-      if (agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
-        const appPath = agent === "antigravity" && surface !== "cli" ? readProfileAppPath(item, agent) : undefined;
+      if (isCatalogAgent(agent) || agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
+        const appPath = (agent === "antigravity" && surface !== "cli" || catalogClient(agent)?.surface === "app") ? readProfileAppPath(item, agent) : undefined;
         return {
           agent,
           ...(appPath ? { appPath } : {}),
@@ -3610,7 +3596,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
           name,
           ...(routing ? { routing } : {}),
           scope: "ccr",
-          surface: agent === "antigravity" ? surface : "cli"
+          surface: agent === "antigravity" ? surface : catalogClient(agent)?.surface ?? "cli"
         };
       }
 
@@ -3652,12 +3638,11 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         enabled,
         env: codexCompatibleProfileEnv(env),
         id,
-        ...(managedCompact !== undefined ? { managedCompact } : {}),
         ...(availableModels ? { availableModels } : {}),
         model,
         name,
         providerId: readString(item.providerId) || readString(item.provider) || "claude-code-router",
-        providerName: readString(item.providerName) || "Claude Code Router",
+        providerName: readString(item.providerName) || "miwu",
         remoteFrontendMode: parseCodexRemoteFrontendMode(readString(item.remoteFrontendMode) || readString(item.frontendMode) || readString(item.coreMode)) || "app",
         ...(routing ? { routing } : {}),
         scope: parseProfileScope(readString(item.scope) || readString(item.applyScope) || readString(item.effectScope)) || "global",
@@ -3668,18 +3653,16 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
     .filter((item): item is ProfileConfig => Boolean(item));
 }
 
-function parseProfileRouting(value: unknown, _agent: ProfileConfig["agent"]): ProfileRoutingConfig | undefined {
+function parseProfileRouting(value: unknown): ProfileRoutingConfig | undefined {
   if (value === false) {
     return {
       enabled: false,
-      enhancedRoute: true,
       rules: []
     };
   }
   if (value === true) {
     return {
       enabled: true,
-      enhancedRoute: true,
       rules: []
     };
   }
@@ -3687,17 +3670,8 @@ function parseProfileRouting(value: unknown, _agent: ProfileConfig["agent"]): Pr
     return undefined;
   }
 
-  const enhancedRoute = readBoolean(
-    value.enhancedRoute ??
-    value.useEnhancedRoute ??
-    value.builtInRoute ??
-    value.builtinRoute ??
-    value.useBuiltInRoute ??
-    value.use_builtin_route
-  );
   return {
     enabled: readBoolean(value.enabled) ?? true,
-    enhancedRoute: enhancedRoute ?? true,
     rules: parseRouterRules(value.rules) ?? []
   };
 }
@@ -3722,57 +3696,6 @@ function readProfileAppPath(item: Record<string, unknown>, agent: ProfileConfig[
           : agent === "workbuddy"
             ? readString(item.workbuddyAppPath) || readString(item.workbuddy_app_path) || readString(item.workBuddyAppPath) || readString(item.work_buddy_app_path)
             : readString(item.zcodeAppPath) || readString(item.zcode_app_path));
-}
-
-function parseProfileAgent(value: unknown): ProfileConfig["agent"] | undefined {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "claude" || normalized === "claude-code" || normalized === "claude code") {
-    return "claude-code";
-  }
-  if (normalized === "codex") {
-    return "codex";
-  }
-  if (isAntigravityAgent(normalized)) {
-    return "antigravity";
-  }
-  if (normalized === "grok" || normalized === "grok-cli" || normalized === "grok cli") {
-    return "grok";
-  }
-  if (normalized === "kimi" || normalized === "kimi-cli" || normalized === "kimi cli" || normalized === "kimi-code" || normalized === "kimi code") {
-    return "kimi";
-  }
-  if (normalized === "opencode" || normalized === "open-code" || normalized === "open code") {
-    return "opencode";
-  }
-  if (normalized === "kilo" || normalized === "kilo-cli" || normalized === "kilo cli" || normalized === "kilocode" || normalized === "kilo-code" || normalized === "kilo code") {
-    return "kilo";
-  }
-  if (normalized === "pi" || normalized === "pi-agent" || normalized === "pi agent" || normalized === "pi-coding-agent" || normalized === "pi coding agent") {
-    return "pi";
-  }
-  if (normalized === "workbuddy" || normalized === "work-buddy" || normalized === "work buddy" || normalized === "workbuddy-agent" || normalized === "workbuddy agent") {
-    return "workbuddy";
-  }
-  if (normalized === "zcode" || normalized === "z-code" || normalized === "z code") {
-    return "zcode";
-  }
-  if (normalized === "claude-design" || normalized === "claude design" || normalized === "design") {
-    return CLAUDE_DESIGN_PLUGIN_ID;
-  }
-  return undefined;
-}
-
-function readManagedCompact(value: Record<string, unknown>): boolean | undefined {
-  const candidate = value.managedCompact ??
-    value.managed_compact ??
-    value.ccrManagedCompact ??
-    value.ccr_managed_compact ??
-    value.contextArchiveCompact ??
-    value.context_archive_compact;
-  return typeof candidate === "boolean" ? candidate : undefined;
 }
 
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
@@ -3808,7 +3731,6 @@ function profileFromClaudeCodeConfig(config: ClaudeCodeProfileConfig): ProfileCo
     fableModel: config.fableModel,
     haikuModel: config.haikuModel || config.smallFastModel,
     id: "default-claude-code",
-    managedCompact: config.managedCompact,
     model: config.model,
     name: "Claude Code",
     opusModel: config.opusModel,
@@ -3846,7 +3768,6 @@ function profileFromCodexConfig(config: CodexProfileConfig): ProfileConfig {
     enabled: config.enabled,
     env: {},
     id: "default-codex",
-    managedCompact: config.managedCompact,
     model: config.model,
     name: "Codex",
     providerId: config.providerId,

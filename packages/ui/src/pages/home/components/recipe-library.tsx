@@ -10,7 +10,7 @@ async function command<T>(request: RecipeRequest) {
   return await window.ccr.recipe(request) as T;
 }
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
-const control = "w-full rounded-md border border-border bg-background p-2 text-xs";
+const control = "w-full rounded-md border bg-background p-2 text-xs";
 export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () => Promise<void> }) {
   const zh = useResolvedAppLanguage() === "zh";
   const tr = (en: string, cn: string) => zh ? cn : en;
@@ -57,7 +57,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
     "long-context": ["长上下文", "预估超过 64,000 Token 时切换模型。"],
     backup: ["备用模型", "用一个备用模型替换全局故障切换策略。"],
     review: ["代码审查", "创建 Fusion/review 并预置审查指令，不启用内部工具。"],
-    "codex-local": ["Codex 工作区", "创建 CCR 专用的 Codex 档案，不接管全局配置。"],
+    "codex-local": ["Codex 工作区", "创建 miwu 专用的 Codex 档案，不接管全局配置。"],
     openai: ["OpenAI Responses", "使用自己的 API Key 连接 api.openai.com。"]
   };
   return <fieldset disabled={busy} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-auto pb-6 pr-2 text-[13px]">
@@ -115,7 +115,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
     </div>
     {plan && <section className="space-y-3 rounded-lg border p-4">
       {plan.changes.map((c, i) => <div key={i} className="break-all font-mono text-xs">{c}</div>)}
-      {plan.warnings.map((w, i) => <p key={i} className="text-amber-600">{w}</p>)}
+      {plan.warnings.map((w, i) => <p key={i} className="text-warning">{w}</p>)}
       {!!plan.tools.length && <p>{tr("Applying queries configured MCP servers and grants internal tool access", "应用时将查询已配置的 MCP 服务，并允许调用内部工具")} · {plan.tools.join(", ")}</p>}
       <details><summary className="cursor-pointer">{tr("Resolved configuration", "展开实际配置")}</summary><pre className="overflow-auto text-xs">{pretty(plan.resolved.spec)}</pre></details>
       {document?.kind === "routing" && <RouteSimulation profiles={info?.profiles ?? []}
@@ -138,6 +138,8 @@ type RouteResult = {
   source: string;
   reason: string;
   attempts: string[];
+  history?: { originalModel?: string; reason: string };
+  accountPlan?: { state: "static" | "live"; sampledAt?: string; mode: string; maxAttempts: number; choices: { model: string; strategy: string; credentialId?: string }[] };
   omittedScripts: string[];
   steps: string[];
   diagnostics: unknown[];
@@ -150,6 +152,8 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
   disabled: boolean;
 }) {
   const zh = useResolvedAppLanguage() === "zh";
+  const [historyId, setHistoryId] = useState("");
+  const [live, setLive] = useState(false);
   const [sample, setSample] = useState(recipe ? '{"model":"coding-demo","messages":[]}' : '{"model":"default","messages":[]}');
   const [path, setPath] = useState("/v1/messages");
   const [profile, setProfile] = useState("");
@@ -161,8 +165,10 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
     setResult(undefined);
     setError("");
     try {
-      const body = JSON.parse(sample);
-      setResult(await command<RouteResult>({ action: "explain", ...recipe, draftRule, path, profile: profile || undefined, body }));
+      const input = historyId ? { historyId: Number(historyId) } : { path, body: JSON.parse(sample), live };
+      const result = await command<RouteResult>({ action: "explain", ...recipe, draftRule, profile: profile || undefined, ...input });
+      if (result.history?.reason === "missing_or_incomplete_body") throw Error(zh ? "历史请求正文缺失或不完整，无法试算" : "Missing or incomplete historical request body");
+      setResult(result);
     } catch (e) {
       setError(e instanceof SyntaxError ? (zh ? "请检查请求 JSON" : "Invalid request JSON") : String(e));
     } finally { setBusy(false); }
@@ -185,7 +191,12 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
       <option value="">{zh ? "全局规则" : "Global rules"}</option>
       {profiles.map(id => <option key={id} value={id}>{id}</option>)}
     </select>
-    <textarea className={control} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label="Sample request JSON" />
+    <label className="flex items-center gap-2">{zh ? "历史请求 ID（可选）" : "Log ID (optional)"}
+      <Input className="max-w-32" type="number" min="1" value={historyId} onChange={e => setHistoryId(e.target.value)} />
+    </label>
+    {!historyId && !recipe && <label className="flex items-center gap-2"><input type="checkbox" checked={live}
+      onChange={e => setLive(e.target.checked)} />{zh ? "读取当前网关调度快照" : "Read the running scheduler snapshot"}</label>}
+    <textarea disabled={!!historyId} className={control} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label="Sample request JSON" />
     <Button type="button" onClick={() => void explain()}>{zh ? "模拟路由" : "Simulate"}</Button>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {result && !disabled && <div role="status" className="grid gap-2 break-words text-xs">
@@ -193,11 +204,13 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
       <p>{result.source} · {result.reason}</p>
       {result.deniedModel ? <p className="text-destructive">{zh ? "档案禁止使用此模型" : "Model blocked by profile"}</p> : <>
         <p>{zh ? "尝试顺序" : "Attempt order"} · {result.attempts.join(" → ")}</p>
-        <p>{zh ? "最多尝试" : "Maximum attempts"} {result.attempts.length} · {zh ? "重试等待上限（不含请求耗时）" : "Maximum backoff excluding request time"} {result.maxRetryWaitMs / 1000}s</p>
+        {result.history && <p>{zh ? "原模型，历史额度和轮询位置未知" : "Original model, historical quota and rotation unknown"} · {result.history.originalModel}</p>}
+        {result.accountPlan && <p>{result.accountPlan.state === "live" ? result.accountPlan.sampledAt : zh ? "静态账号预演，实时额度与轮询位置未知" : "Static account preview, live quota and rotation unknown"} · {result.accountPlan.mode} · {result.accountPlan.choices.map(c => [c.model, c.strategy, c.credentialId].filter(Boolean).join(" / ")).join(" → ")}</p>}
+        <p>{zh ? "最多尝试" : "Maximum attempts"} {result.accountPlan?.mode === "enforce" ? result.accountPlan.maxAttempts : result.attempts.length} · {zh ? "重试等待上限（不含请求耗时）" : "Maximum backoff excluding request time"} {result.maxRetryWaitMs / 1000}s</p>
       </>}
       {!!result.excludedFallbacks.length && <p>{zh ? "档案排除的备用模型" : "Blocked fallback models"} · {result.excludedFallbacks.join(", ")}</p>}
       {!!result.omittedPlugins.length && <p>{zh ? "未执行的插件" : "Skipped plugins"} · {result.omittedPlugins.join(", ")}</p>}
-      {result.omittedScripts.length > 0 && <p className="text-amber-600">{zh ? "跳过的脚本" : "Skipped scripts"} · {result.omittedScripts.join(", ")}</p>}
+      {result.omittedScripts.length > 0 && <p className="text-warning">{zh ? "跳过的脚本" : "Skipped scripts"} · {result.omittedScripts.join(", ")}</p>}
       <details><summary>{zh ? "匹配详情" : "Details"}</summary><pre className="overflow-auto">{pretty(result)}</pre></details>
     </div>}
   </fieldset>;

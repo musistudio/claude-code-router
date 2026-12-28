@@ -52,6 +52,10 @@ export class RestaiHistory {
     return result;
   }
 
+  hasLocalResponse(owner: string, id: string) {
+    return !!this.find(owner, entry => entry.local && entry.id === id);
+  }
+
   resolve(owner: string, body: Json): Json {
     const { previous_response_id: previous, conversation, ...request } = body;
     if (previous != null && conversation != null) {

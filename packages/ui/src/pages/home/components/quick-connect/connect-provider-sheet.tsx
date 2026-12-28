@@ -1,5 +1,6 @@
 import type {
   GatewayProviderConfig,
+  GatewayProviderProbeResult,
   GatewayProviderProtocol,
   LocalAgentProviderCandidate,
   ProviderDeepLinkPayload
@@ -7,6 +8,7 @@ import type {
 import type { ReactNode } from "react";
 import type { DiscoveredProviderCandidate } from "@ccr/core/providers/local-discovery";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import { resolveProviderEndpoints } from "@ccr/core/providers/endpoints";
 import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
 import {
   ArrowLeft,
@@ -48,16 +50,20 @@ import {
   isProviderNameDuplicate,
   localAgentProviderIconUrls,
   mergeProviderModelLists,
+  mergeProviderProtocolProbe,
   parseQuickProviderInput,
   primaryProviderPresetEndpoint,
   probeProviderCandidates,
   providerApiKeySafetyIssue,
   providerCapabilitiesForProtocols,
   providerDeepLinkDisplayIcon,
+  providerDetectionTargets,
   providerIdentitySafetyIssue,
   providerNameSlug,
   providerPresetIconUrls,
+  providerProbeCandidates,
   providerProtocolOptions,
+  providerVerifiedCapabilitiesForSave,
   resolveProviderDeepLinkPreset,
   translatedProviderProtocolLabel,
   uniqueProviderName,
@@ -70,10 +76,13 @@ import {
   useState,
   type QuickProviderParsedInput
 } from "../../shared/index";
+import { useUnsavedChanges } from "../unsaved-changes";
 import { localAgentProviderAlreadyImported } from "../providers";
+import { importSources, ProviderImportPanel } from "./provider-import";
 
 export type QuickConnectProviderResult = {
   provider: GatewayProviderConfig;
+  additionalProviders?: GatewayProviderConfig[];
   providerPlugins: unknown[];
 };
 
@@ -111,15 +120,17 @@ export function parseBulkModelIds(raw: string): string[] {
 }
 
 export function inferProtocolFromUrl(baseUrl: string): GatewayProviderProtocol {
+  const resolved = resolveProviderEndpoints(getProviderPresets(), { baseUrl }).inputProtocol;
+  if (resolved) return resolved;
   const lower = baseUrl.trim().toLowerCase();
-  if (lower.includes("anthropic") || lower.includes("/v1/messages") || lower.endsWith("/messages")) {
+  if (/\/v1beta\/openai\/?$/.test(lower)) {
+    return "openai_chat_completions";
+  }
+  if (lower.includes("anthropic")) {
     return "anthropic_messages";
   }
   if (lower.includes("generativelanguage.googleapis.com") || lower.includes("/v1beta/models")) {
     return "gemini_generate_content";
-  }
-  if (lower.includes("/responses")) {
-    return "openai_responses";
   }
   return "openai_chat_completions";
 }
@@ -174,6 +185,7 @@ type ConnectDraftState = {
   name: string;
   presetId: string;
   protocols: GatewayProviderProtocol[];
+  probe?: GatewayProviderProbeResult;
   selectedModels: string[];
   supportsDeferredTools?: boolean;
 };
@@ -224,7 +236,7 @@ function draftFromQuickParsed(
   const protocols = uniqueProviderProtocols([
     ...(parsed.protocol ? [parsed.protocol] : []),
     ...presetProtocols,
-    ...(baseUrl ? [inferProtocolFromUrl(baseUrl)] : [])
+    ...(!parsed.protocol && !presetProtocols.length && baseUrl ? [inferProtocolFromUrl(baseUrl)] : [])
   ]);
   const models = parsed.models?.length ? [...parsed.models] : preset?.defaultModels ? [...preset.defaultModels] : [];
   return {
@@ -250,7 +262,9 @@ function draftFromDeepLink(
   providers: GatewayProviderConfig[],
   t: (key: string) => string
 ): ConnectDraftState {
-  const preset = resolveProviderDeepLinkPreset(payload);
+  const preset = payload.baseUrl
+    ? resolveProviderEndpoints(getProviderPresets(), { baseUrl: payload.baseUrl }).preset
+    : resolveProviderDeepLinkPreset(payload);
   const endpoint = preset ? primaryProviderPresetEndpoint(preset) : undefined;
   const baseUrl = payload.baseUrl?.trim() || endpoint?.baseUrl || "";
   const presetProtocols = preset
@@ -259,7 +273,7 @@ function draftFromDeepLink(
   const protocols = uniqueProviderProtocols([
     ...(payload.protocol ? [payload.protocol] : []),
     ...presetProtocols,
-    inferProtocolFromUrl(baseUrl)
+    ...(!payload.protocol && !presetProtocols.length ? [inferProtocolFromUrl(baseUrl)] : [])
   ]);
   const models = payload.models?.length ? [...payload.models] : preset?.defaultModels ? [...preset.defaultModels] : [];
   return {
@@ -289,7 +303,7 @@ export function buildProviderFromQuickConnect(
   if (!apiKey) return { error: "API key is required." };
   if (models.length === 0) return { error: "Select or add at least one model." };
 
-  const preset = findProviderPreset(draft.presetId);
+  const { preset, endpoints } = resolveProviderEndpoints(getProviderPresets(), draft);
   const keySafety = providerApiKeySafetyIssue({ apiKey, baseUrl, name, presetId: draft.presetId });
   if (keySafety) return { error: keySafety.message };
   const identitySafety = providerIdentitySafetyIssue({ baseUrl, name, presetId: draft.presetId });
@@ -298,12 +312,16 @@ export function buildProviderFromQuickConnect(
   const protocols = uniqueProviderProtocols(
     draft.protocols.length > 0 ? draft.protocols : [inferProtocolFromUrl(baseUrl)]
   );
-  const primaryProtocol = protocols[0] ?? "openai_chat_completions";
-  const presetCapabilities = preset
-    ? preset.endpoints.flatMap((ep) => ep.protocols.map((type) => ({ baseUrl: ep.baseUrl, source: "preset" as const, type })))
-    : undefined;
-  const capabilities = providerCapabilitiesForProtocols(baseUrl, protocols, undefined, presetCapabilities);
-  const account = defaultProviderAccountConfigForPreset(draft.presetId);
+  const verified = draft.probe && providerVerifiedCapabilitiesForSave(models, draft.probe.capabilities ?? [], []);
+  if (verified && !models.every(model => verified.some(cap => cap.models?.includes(model)))) {
+    return { error: "Detect protocols for the selected models before saving." };
+  }
+  const primaryProtocol = verified?.[0]?.type ?? protocols[0] ?? "openai_chat_completions";
+  const capabilities = verified ?? providerCapabilitiesForProtocols(baseUrl, protocols, undefined,
+    endpoints.flatMap(ep => ep.protocols.map(type => ({
+      baseUrl: normalizeProviderBaseUrl(ep.baseUrl, type), source: "preset" as const, type
+    }))));
+  const account = defaultProviderAccountConfigForPreset(preset?.id ?? customProviderPresetId);
   const providerId = providerNameSlug(name);
 
   let provider: GatewayProviderConfig = {
@@ -320,7 +338,7 @@ export function buildProviderFromQuickConnect(
     modelMetadata: draft.modelMetadata,
     models,
     name,
-    protocolDetectionMode: "manual",
+    protocolDetectionMode: verified ? "auto" : "manual",
     supportsDeferredTools: draft.supportsDeferredTools === false ? false : undefined,
     type: primaryProtocol
   };
@@ -335,13 +353,15 @@ type LocalDiscoveryItem =
 
 export function ConnectProviderPanel({
   importProvider,
-  onConnect,
+  onConnect: saveProvider,
+  onDirtyChange,
   pickerHeader,
   providerPlugins = [],
   providers
 }: {
   importProvider?: ProviderDeepLinkPayload;
   pickerHeader?: ReactNode;
+  onDirtyChange?: (dirty: boolean) => void;
   onConnect: (result: QuickConnectProviderResult) => Promise<boolean>;
   providerPlugins?: unknown[];
   providers: GatewayProviderConfig[];
@@ -366,10 +386,20 @@ export function ConnectProviderPanel({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  async function onConnect(result: QuickConnectProviderResult) {
+    try {
+      return await saveProvider(result);
+    } catch (err) {
+      setError(formatError(err));
+      return false;
+    }
+  }
+
   // Background silent local discovery
   const [localItems, setLocalItems] = useState<LocalDiscoveryItem[]>([]);
   const [scanningLocal, setScanningLocal] = useState(false);
   const [importingLocalKey, setImportingLocalKey] = useState("");
+  const [importSource, setImportSource] = useState<keyof typeof importSources>();
   const didAutoFetchRef = useRef(false);
 
   const scanLocalSources = async () => {
@@ -420,6 +450,13 @@ export function ConnectProviderPanel({
     return parseQuickProviderInput(trimmed, presets);
   }, [presets, query]);
 
+  const dirty = Boolean(parsedOmnibox || (draft && (
+    draft.apiKey || customModelInput.trim() ||
+    (draft.presetId === customProviderPresetId && (draft.baseUrl || draft.selectedModels.length ||
+      draft.name !== uniqueProviderName(providers, "Custom")))
+  )));
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+
   const filteredPresets = useMemo(() => {
     const q = query.trim().toLowerCase();
     return presets.filter((preset) => {
@@ -452,14 +489,14 @@ export function ConnectProviderPanel({
     setError("");
     try {
       const res = await probeProviderCandidates(
-        [{ baseUrl: target.baseUrl.trim(), protocols: target.protocols, source: "custom" }],
+        providerProbeCandidates(target),
         target.apiKey.trim(),
         [],
-        { forceRefresh: true, mode: "models" }
+        { extraHeaders: target.extraHeaders, forceRefresh: true, mode: "models" }
       );
       const discovered = mergeProviderModelLists(res?.probe.models ?? []);
       setDraft((current) => {
-        if (!current) return current;
+        if (!current || current.baseUrl !== target.baseUrl || current.apiKey !== target.apiKey) return current;
         const catalogModels = mergeProviderModelLists(current.catalogModels, discovered);
         const selectedModels = current.selectedModels.length > 0
           ? current.selectedModels
@@ -487,7 +524,7 @@ export function ConnectProviderPanel({
       void fetchCatalogForDraft(draft, false);
     }, 550);
     return () => window.clearTimeout(timer);
-  }, [draft?.apiKey, draft?.baseUrl, isCustomDraft]);
+  }, [draft?.apiKey, draft?.baseUrl, draft?.catalogModels.length, isCustomDraft]);
 
   // Detect favicon in background for custom endpoints
   useEffect(() => {
@@ -652,6 +689,37 @@ export function ConnectProviderPanel({
     setCustomModelInput("");
   }
 
+  async function detectProtocols(models: string[]) {
+    if (!draft || testing || !models.length || !window.ccr?.checkProviderConnectivity) return;
+    const baseUrl = normalizeProviderBaseUrl(draft.baseUrl.trim()) || draft.baseUrl.trim();
+    const apiKey = draft.apiKey.trim();
+    const issue = providerApiKeySafetyIssue({ apiKey, baseUrl, name: draft.name, presetId: draft.presetId });
+    if (issue) {
+      setError(t(issue.message));
+      return;
+    }
+    setTesting(true);
+    setError("");
+    setTestStatus(undefined);
+    try {
+      const protocols = providerProtocolOptions.map(option => option.value);
+      const report = await window.ccr.checkProviderConnectivity({
+        apiKey, candidates: providerProbeCandidates(draft),
+        extraBody: draft.extraBody, extraHeaders: draft.extraHeaders,
+        checkCodexWs: true, forceRefresh: true, models, protocols
+      });
+      const incoming = report.probe ?? { normalizedBaseUrl: baseUrl, models: [], protocols: [] };
+      const probe = mergeProviderProtocolProbe(draft.probe, incoming, models);
+      if (!report.probe) setError(report.failed[0]?.message || t("Request failed."));
+      setDraft(current => current && current.baseUrl === draft.baseUrl && current.apiKey === draft.apiKey
+        ? { ...current, probe } : current);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setTesting(false);
+    }
+  }
+
   async function runOptionalTest() {
     if (!draft || testing || !window.ccr?.checkProviderConnectivity) return;
     const targetModel = draft.selectedModels[0] ?? draft.catalogModels[0];
@@ -661,10 +729,12 @@ export function ConnectProviderPanel({
     try {
       const report = await window.ccr.checkProviderConnectivity({
         apiKey: draft.apiKey.trim(),
-        candidates: [{ baseUrl: draft.baseUrl.trim(), protocols: draft.protocols, source: "custom" }],
+        candidates: providerProbeCandidates({ ...draft, model: targetModel, capabilities: draft.probe?.capabilities }),
+        extraHeaders: draft.extraHeaders,
+        extraBody: draft.extraBody,
         forceRefresh: true,
         models: [targetModel],
-        protocols: draft.protocols
+        protocols: draft.probe ? undefined : draft.protocols
       });
       const supported = report.results[0]?.protocols?.find((row) => row.supported);
       if (supported) {
@@ -690,10 +760,10 @@ export function ConnectProviderPanel({
       setFetchingModels(true);
       try {
         const res = await probeProviderCandidates(
-          [{ baseUrl: effectiveDraft.baseUrl.trim(), protocols: effectiveDraft.protocols, source: "custom" }],
+          providerProbeCandidates(effectiveDraft),
           effectiveDraft.apiKey.trim(),
           [],
-          { forceRefresh: true, mode: "models" }
+          { extraHeaders: effectiveDraft.extraHeaders, forceRefresh: true, mode: "models" }
         );
         const discovered = mergeProviderModelLists(res?.probe.models ?? []);
         if (discovered.length > 0) {
@@ -732,6 +802,9 @@ export function ConnectProviderPanel({
   }
 
   // ==================== VIEW 1: DISCOVERY & PRESET GALLERY ====================
+  if (importSource) {
+    return <ProviderImportPanel source={importSource} onBack={() => setImportSource(undefined)} onConnect={saveProvider} />;
+  }
   if (!draft) {
     return (
       <div className="space-y-4">
@@ -799,6 +872,18 @@ export function ConnectProviderPanel({
           ) : null}
         </div>
 
+        {typeof window !== "undefined" && window.ccr?.previewProviderImport && window.ccr.resolveProviderImport && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] text-muted-foreground">{t("Import providers from")}</span>
+            {(Object.keys(importSources) as (keyof typeof importSources)[]).map(source => (
+              <Button disabled={!!importingLocalKey || submitting} key={source} onClick={() => setImportSource(source)}
+                size="sm" type="button" variant="outline">
+                {importSources[source]} <ChevronRight className="h-3 w-3" />
+              </Button>
+            ))}
+          </div>
+        )}
+
         {/* Auto-discovered local services, env credentials, and local agent logins */}
         {(localItems.length > 0 || scanningLocal) ? (
           <div className="space-y-2">
@@ -833,7 +918,7 @@ export function ConnectProviderPanel({
 
                   return (
                     <button
-                      className="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/25 px-3 py-2 text-left transition-colors hover:border-primary/45 hover:bg-muted/50 disabled:opacity-60"
+                      className="flex min-w-0 items-center gap-2.5 rounded-lg border bg-muted/25 px-3 py-2 text-left transition-colors hover:border-primary/45 hover:bg-muted/50 disabled:opacity-60"
                       disabled={Boolean(importingLocalKey)}
                       key={key}
                       onClick={() => void importLocalItem(item)}
@@ -908,7 +993,7 @@ export function ConnectProviderPanel({
             const host = primaryProviderPresetEndpoint(preset)?.baseUrl.replace(/^https?:\/\//i, "").split("/")[0];
             return (
               <button
-                className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-all hover:border-primary/45 hover:bg-muted/35"
+                className="group flex min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-left transition-all hover:border-primary/45 hover:bg-muted/35"
                 key={preset.id}
                 onClick={() => selectPreset(preset)}
                 type="button"
@@ -923,7 +1008,7 @@ export function ConnectProviderPanel({
           })}
           {filteredPresets.length === 0 ? (
             <button
-              className="col-span-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-border py-6 text-[12.5px] text-muted-foreground hover:border-primary/50 hover:text-foreground"
+              className="col-span-full flex items-center justify-center gap-2 rounded-xl border border-dashed py-6 text-[12.5px] text-muted-foreground hover:border-primary/50 hover:text-foreground"
               onClick={selectCustom}
               type="button"
             >
@@ -948,7 +1033,10 @@ export function ConnectProviderPanel({
   const filteredModels = modelFilter.trim()
     ? allCatalogModels.filter((m) => m.toLowerCase().includes(modelFilter.trim().toLowerCase()))
     : allCatalogModels;
+  const probe = draft.probe;
+  const detection = providerDetectionTargets(draft.selectedModels, probe);
   const canConnect = Boolean(
+    !testing && (!draft.probe || !detection.targets.length) &&
     draft.name.trim() &&
     draft.baseUrl.trim() &&
     draft.apiKey.trim() &&
@@ -958,7 +1046,7 @@ export function ConnectProviderPanel({
   return (
     <div className="space-y-4">
       {/* Header identity strip with inline editable name */}
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/20 px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-xl border bg-muted/20 px-3 py-2.5">
         {!importProvider ? (
           <Button
             aria-label={t("Back")}
@@ -1015,6 +1103,7 @@ export function ConnectProviderPanel({
           <div className="space-y-1">
             <label className="text-[12px] font-medium text-foreground">{t("API endpoint")}</label>
             <Input
+              aria-label={t("API endpoint")}
               autoFocus={isCustomDraft && !draft.baseUrl}
               className="font-mono text-[12.5px]"
               onChange={(e) => {
@@ -1022,8 +1111,10 @@ export function ConnectProviderPanel({
                 setDraft((cur) => (cur ? {
                   ...cur,
                   baseUrl: nextUrl,
+                  presetId: customProviderPresetId,
+                  probe: undefined,
                   icon: "",
-                  protocols: isCustomDraft ? [inferProtocolFromUrl(nextUrl)] : cur.protocols
+                  protocols: [inferProtocolFromUrl(nextUrl)]
                 } : cur));
                 setTestStatus(undefined);
               }}
@@ -1043,7 +1134,7 @@ export function ConnectProviderPanel({
                   void window.ccr?.connectProviderOAuth?.({ provider: "openrouter" })
                     .then((res) => {
                       if (res?.apiKey) {
-                        setDraft((cur) => (cur ? { ...cur, apiKey: res.apiKey } : cur));
+                        setDraft((cur) => (cur ? { ...cur, apiKey: res.apiKey, probe: undefined } : cur));
                       }
                     })
                     .catch((err) => setError(formatError(err)));
@@ -1063,7 +1154,7 @@ export function ConnectProviderPanel({
               autoFocus={!isCustomDraft || Boolean(draft.baseUrl)}
               className="pr-9 font-mono text-[12.5px]"
               onChange={(e) => {
-                setDraft((cur) => (cur ? { ...cur, apiKey: e.target.value } : cur));
+                setDraft((cur) => (cur ? { ...cur, apiKey: e.target.value, probe: undefined } : cur));
                 setTestStatus(undefined);
               }}
               onKeyDown={(e) => {
@@ -1088,7 +1179,7 @@ export function ConnectProviderPanel({
         </div>
 
         {/* Protocol quick-pills ONLY for custom endpoints (smart-inferred & non-blocking) */}
-        {isCustomDraft ? (
+        {isCustomDraft && !draft.probe ? (
           <div className="space-y-1">
             <span className="text-[11.5px] font-medium text-muted-foreground">{t("Protocol")}</span>
             <div className="flex flex-wrap gap-1.5">
@@ -1100,7 +1191,7 @@ export function ConnectProviderPanel({
                       "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
                       active
                         ? "border-primary bg-primary/10 text-primary"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                        : "bg-background text-muted-foreground hover:text-foreground"
                     )}
                     key={option.value}
                     onClick={() =>
@@ -1123,7 +1214,7 @@ export function ConnectProviderPanel({
         ) : null}
 
         {/* Collapsible / Inline Model Selector */}
-        <div className="rounded-xl border border-border bg-muted/15">
+        <div className="rounded-xl border bg-muted/15">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <button
               className="flex min-w-0 flex-1 items-center gap-2 text-left text-[12px] font-medium text-foreground"
@@ -1157,7 +1248,7 @@ export function ConnectProviderPanel({
           </div>
 
           {showModels ? (
-            <div className="space-y-2 border-t border-border p-3">
+            <div className="space-y-2 border-t p-3">
               {/* Bulk/custom model add */}
               <div className="flex items-center gap-1.5">
                 <Input
@@ -1232,7 +1323,7 @@ export function ConnectProviderPanel({
                   <span>{t("Fetching models...")}</span>
                 </div>
               ) : filteredModels.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border py-4 text-center text-[11.5px] text-muted-foreground">
+                <div className="rounded-md border border-dashed py-4 text-center text-[11.5px] text-muted-foreground">
                   {t("Enter a model ID above or click Fetch models.")}
                 </div>
               ) : (
@@ -1260,6 +1351,53 @@ export function ConnectProviderPanel({
             </div>
           ) : null}
         </div>
+
+        {draft.selectedModels.length > 0 ? (
+          <div className="space-y-1.5 text-[11.5px]">
+            <p className="text-muted-foreground">
+              {t("Detection sends short requests per model and protocol, testing Responses HTTP and Codex WS separately. Provider charges may apply.")}
+            </p>
+            <div className="flex flex-wrap items-center gap-1">
+              {detection.targets.length ? (
+                <Button disabled={testing || !draft.baseUrl.trim() || !draft.apiKey.trim()} onClick={() => void detectProtocols(detection.targets)} size="sm" type="button" variant="outline">
+                  {t(!draft.probe ? "Detect protocols" : detection.added.length ? "Detect new models" : "Retry unverified models")}
+                </Button>
+              ) : null}
+              {draft.probe ? (
+                <>
+                  <Button disabled={testing} onClick={() => void detectProtocols(draft.selectedModels)} size="sm" type="button" variant="outline">
+                    {t("Detect again")}
+                  </Button>
+                  <Button disabled={testing} onClick={() => setDraft({ ...draft, probe: undefined })} size="sm" type="button" variant="ghost">
+                    {t("Use manual protocol")}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+            {probe ? draft.selectedModels.map(model => {
+              const rows = probe.protocols.filter(row => row.model === model).flatMap(row => {
+                const label = translatedProviderProtocolLabel(row.protocol, t);
+                return row.codexWs
+                  ? [{ ...row, label: label + " (HTTP)" }, { ...row.codexWs, label: "Codex (WS)" }]
+                  : [{ ...row, label }];
+              });
+              const verified = rows.filter(row => row.supported).map(row => row.label);
+              return (
+                <details key={model}>
+                  <summary className="cursor-pointer break-all">
+                    {model} · {verified.join(" · ") || t(rows.length ? "No verified protocol" : "Pending detection")}
+                  </summary>
+                  {rows.map((row, index) => (
+                    <div className="break-all pl-4 text-muted-foreground" key={index}>
+                      {row.label} · {row.message}
+                      {row.supported && row.endpoint ? <div className="font-mono">{row.endpoint}</div> : null}
+                    </div>
+                  ))}
+                </details>
+              );
+            }) : null}
+          </div>
+        ) : null}
       </div>
 
       {testStatus ? (
@@ -1267,8 +1405,8 @@ export function ConnectProviderPanel({
           className={cn(
             "flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px]",
             testStatus.ok
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+              ? "border-success/25 bg-success/10 text-success"
+              : "border-warning/25 bg-warning/10 text-warning"
           )}
         >
           {testStatus.ok ? <Check className="h-3.5 w-3.5 shrink-0" /> : <CircleAlert className="h-3.5 w-3.5 shrink-0" />}
@@ -1319,6 +1457,9 @@ export function ConnectProviderDialog({
 }) {
   const t = useAppText();
 
+  const [dirty, setDirty] = useState(false);
+  const { close, confirmation } = useUnsavedChanges(dirty, onClose);
+
   async function handleConnect(result: QuickConnectProviderResult): Promise<boolean> {
     const ok = await onConnect(result);
     if (ok) onClose();
@@ -1326,7 +1467,7 @@ export function ConnectProviderDialog({
   }
 
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={(open) => !open && close()} open>
       <DialogContent className="max-w-[660px]">
         <DialogHeader>
           <div className="min-w-0">
@@ -1335,7 +1476,7 @@ export function ConnectProviderDialog({
               {t("Paste any key or cURL, import from this computer, or pick a provider.")}
             </p>
           </div>
-          <Button aria-label={t("Close dialog")} onClick={onClose} size="iconSm" title={t("Close")} type="button" variant="ghost">
+          <Button aria-label={t("Close dialog")} onClick={close} size="iconSm" title={t("Close")} type="button" variant="ghost">
             <X className="h-4 w-4" />
           </Button>
         </DialogHeader>
@@ -1343,11 +1484,13 @@ export function ConnectProviderDialog({
           <ConnectProviderPanel
             importProvider={importProvider}
             onConnect={handleConnect}
+            onDirtyChange={setDirty}
             providerPlugins={providerPlugins}
             providers={providers}
           />
         </DialogBody>
       </DialogContent>
+      {confirmation}
     </Dialog>
   );
 }

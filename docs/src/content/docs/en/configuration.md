@@ -1,32 +1,39 @@
 ---
-title: Claude Code Router detailed configuration
+title: miwu detailed configuration
 pageTitle: Detailed configuration
 eyebrow: Detailed configuration
-lead: Detailed configuration is split into standalone pages that follow the app's own order, covering the overview dashboard, providers, Agent Config, API keys, logs and observability, and server, plus the config database and tray pages under settings. AgentClaw, Fusion, ToolHub, routing, import, and extensions are documented as standalone top-level sections.
+lead: "Detailed configuration organized around the current workspace and Settings layout: Overview dashboard, Providers & configuration, all 11 Agents, Recipes, miwu Cloud, API keys, Diagnostics & observability, General & server, config database location, and Tray."
 ---
 
 ## Page structure
 
-Detailed configuration docs are split into standalone pages. Every left-sidebar item opens a page; the right outline is reserved for headings inside the current page. Main pages follow the app's left navigation order. Settings pages are grouped separately and follow the settings dialog order.
+miwu Desktop and the Web management UI share the same sidebar workspace and Settings dialog:
+
+- **Workspace**: **Overview**, **Configuration** (5-column routing map with Route preview, Recipes, Global rules, and slide-over inspectors), and **Diagnostics** (**Requests** and **Sessions** tabs).
+- **Advanced**: **API KEY** and **Extensions**.
+- **Sidebar footer**: **Sign in / miwu Cloud** (Cloud models, E2EE sync, and Personal Device Network).
+- **Top title bar**: **Online updates**, **Quick jump** (`⌘K` / `Ctrl+K`), **Settings** (`⌘,` / `Ctrl+,`), and centered **Start service / Pause service** with the gateway endpoint pill.
 
 ## Main pages
 
-| Page | Covers |
+| Page | Coverage |
 | --- | --- |
-| Overview dashboard | System status, account balance, usage widgets, layout editing, and share cards |
-| Provider config | Upstream services, protocol, Base URL, model list, and credentials |
-| Agent Config | Agent launch method, model, scope, multi-instance launching, and Bot binding |
-| API keys | Client access keys, expiration, and local limits |
-| Logs and observability | Request logs, Agent execution traces, tool calls, and tool results |
-| Server | Host, port, proxy mode, system proxy, network capture, and CA certificate |
+| [Overview dashboard](overview/) | Request heatmap, requests & failures, model mix, model performance, route flow Sankey, and account balance tiles |
+| [Providers & configuration](providers/) | 5-column visual routing canvas, quick connect, Provider & Model inspectors, API key pools, and usage tracking |
+| [Agent Config](profiles/) | Managing all 11 supported agents, miwu-scoped vs. global modes, CLI/App launching, and per-profile routing |
+| [Recipes](recipes/) | Declarative JSON recipes, typed input binding, diff preview, safety boundaries, and rollback |
+| [miwu Cloud](cloud/) | Sign-in & 2FA, voucher redemption, Cloud models, AES-256-GCM E2EE sync, and Personal Device Network |
+| [API keys](api-keys/) | Local gateway client keys, expiration presets, and per-minute/hour/day limits |
+| [Diagnostics and observability](observability/) | Opt-in request logs, body capture levels, streaming metrics, and session call-chain traces |
+| [General and server](server/) | Native RestAI gateway Host/Port, theme/language, upstream proxy modes, launch at login, and JSON data export |
 
 ## Settings pages
 
-| Page | Covers |
+| Page | Coverage |
 | --- | --- |
-| Config database location | SQLite config database location maintained by the desktop app |
-| Tray configuration | Tray icon, balance progress, and tray window widgets |
+| [Config database location](configuration-file/) | `config.sqlite` and runtime SQLite locations plus `configRevision` optimistic concurrency |
+| [Tray configuration](tray/) | macOS live output speed, daily tokens and account balance, 4 layout presets, and 14 configurable modules |
 
 ## Content relationships
 
-The overview dashboard shows system status and usage. Provider config covers how upstream model services enter CCR. Agent Config covers launching, multi-instance use, and model selection for Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, Kilo CLI, Pi, ZCode, and Claude Design. API keys control client access to CCR. Logs and observability cover request logs and agent execution traces. Server controls the local gateway listener and proxy features. Config database location and tray configuration match the corresponding pages in the settings dialog. For featured capabilities, open [AgentClaw](/en/agentclaw/), [Fusion](/en/fusion/), [ToolHub](/en/toolhub/), [Routing](/en/routing/), [Import](/en/provider-import/), or [Extensions](/en/extensions/).
+Day-to-day setup happens in **Configuration** (connecting providers and agents, attaching Fusion tools, running Route preview, or applying Recipes). **Overview** and **Tray** visualize traffic, cost, and account balances; **Diagnostics** handles opt-in request and session debugging. Use the top navigation bar for standalone feature guides: [Fusion](/en/fusion/), [MCP tools](/en/toolhub/), [Routing](/en/routing/), [One-click import](/en/provider-import/), [Extensions](/en/extensions/), and [AgentClaw](/en/agentclaw/).

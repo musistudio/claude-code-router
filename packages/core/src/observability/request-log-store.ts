@@ -1,4 +1,7 @@
-import { agentDisplayName, isAgentKind, requestLogOutcome } from "@ccr/core/contracts/app";
+import { catalogAgentId } from "@ccr/core/contracts/agent-catalog";
+import { readRequestLogRetentionDays } from "@ccr/core/config/config-repository";
+import agentHistorySchema from "../../../../native/src/public/agent-history.sql";
+import { agentDisplayName, isAgentKind, requestLogOutcome, requestLogProtocol } from "@ccr/core/contracts/app";
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, opendirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -18,7 +21,7 @@ import {
   suppressRequestLogRawTraceBodies,
   type RequestLogEnqueueResult
 } from "@ccr/core/observability/request-log-runtime";
-import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes } from "@ccr/core/observability/request-log-limits";
+import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
 import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-body";
 import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model";
 import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
@@ -118,6 +121,7 @@ type RawTraceBodyCaptureResolution = {
 };
 
 export type RequestLogRecordInput = {
+  agentAnalysis?: boolean;
   bodyCapturePolicy?: "all" | "errors" | "none";
   captureBody?: boolean;
   client?: string;
@@ -153,6 +157,7 @@ export type RequestLogRecordInput = {
 };
 
 export type RequestLogRawTraceUpdateInput = {
+  agentAnalysis?: boolean;
   pricing?: ProviderModelPricing;
   allowStandaloneRecord?: boolean;
   attempt?: number;
@@ -419,6 +424,7 @@ const emptyAgentAnalysisTotals: AgentAnalysisTotals = {
   totalTokens: 0
 };
 type AgentAnalysisCacheEntry = {
+  oldestScannedAt: number;
   dataVersion: number;
   filterKey: string;
   revision: number;
@@ -430,7 +436,7 @@ export class RequestLogStore {
   private initPromise?: Promise<SqlDatabase>;
   private insertRequestStatement?: StatementSync;
   private insertRouteTraceStatement?: StatementSync;
-  private lastRetentionCleanupDay?: string;
+  private lastRetentionCleanupMinute?: number;
   private bodySweep?: Generator<string>;
   private bodySweepCompletedAt = 0;
   private revision = 0;
@@ -440,11 +446,13 @@ export class RequestLogStore {
     private readonly dbFile: string,
     private readonly bodyDir = dbFile === REQUEST_LOGS_DB_FILE
       ? REQUEST_LOG_BODIES_DIR
-      : join(dirname(dbFile), "request-log-bodies")
+      : join(dirname(dbFile), "request-log-bodies"),
+    private readonly retentionDays: () => unknown = dbFile === REQUEST_LOGS_DB_FILE
+      ? readRequestLogRetentionDays : () => 1
   ) {}
 
-  async initialize(): Promise<void> {
-    await this.getDatabase();
+  async initialize(options?: { streamFlagsChecked?: boolean }): Promise<void> {
+    await this.getDatabase(options?.streamFlagsChecked);
   }
 
   invalidateAnalysisCache(): void {
@@ -462,6 +470,8 @@ export class RequestLogStore {
     this.initPromise = undefined;
     this.insertRequestStatement = undefined;
     this.insertRouteTraceStatement = undefined;
+    this.lastRetentionCleanupMinute = undefined;
+    this.analysisCache = undefined;
     this.bodySweep?.return(undefined);
     this.bodySweep = undefined;
     database?.close();
@@ -817,7 +827,8 @@ export class RequestLogStore {
             gateway_error = ?,
             gateway_final_attempt = ?,
             gateway_body_capture_policy = ?,
-            gateway_body_capture_max_bytes = ?
+            gateway_body_capture_max_bytes = ?,
+            agent_analysis = ?
           WHERE id = ?
         `).run(
           normalizeCount(input.statusCode),
@@ -826,6 +837,7 @@ export class RequestLogStore {
           finalAttemptFromHeaders(responseHeaders, input.routeTrace?.attemptCount),
           input.bodyCapturePolicy ?? (input.captureBody === false ? "none" : "all"),
           normalizeCount(input.maxBodyBytes),
+          input.agentAnalysis ? 1 : 0,
           Number(result.lastInsertRowid)
         );
         if (input.routeTrace) {
@@ -1278,86 +1290,57 @@ export class RequestLogStore {
     const database = await this.getDatabase();
     this.pruneOldRequestLogs(database);
     const now = new Date();
+    const range = normalizeAgentAnalysisRange(filter.range);
+    const since = getAgentAnalysisSince(range, now);
     const filterKey = agentAnalysisCacheKey(filter);
     // The native gateway writes through its own SQLite connection. Worker
     // revisions only cover changes initiated by this desktop process.
     const dataVersion = Number(queryRows(database, "PRAGMA data_version")[0]?.data_version ?? 0);
     if (this.analysisCache?.dataVersion === dataVersion && this.analysisCache.revision === this.revision &&
-      this.analysisCache.filterKey === filterKey) {
+      this.analysisCache.filterKey === filterKey &&
+      this.analysisCache.oldestScannedAt >= since.getTime() &&
+      floorHour(new Date(this.analysisCache.snapshot.generatedAt)).getTime() === floorHour(now).getTime()) {
       return {
         ...this.analysisCache.snapshot,
         generatedAt: now.toISOString()
       };
     }
-    const range = normalizeAgentAnalysisRange(filter.range);
-    const since = getAgentAnalysisSince(range, now);
+    let oldestScannedAt = Infinity;
     const requestedAgent = normalizeAgentFilter(filter.agent);
     const analyzed: AnalyzedAgentRequest[] = [];
     let requestScanTruncated = false;
     let scannedRequestCount = 0;
+    // Both indexes are ordered by (created_at, id), so SQLite can merge
+    // live and expired logs before applying the shared scan budget.
+    const metadata = `id, created_at, completed_at, request_id, client, method, path,
+      provider, model, is_stream, status_code, ok, duration_ms, input_tokens, output_tokens,
+      reasoning_tokens, cache_read_tokens, cache_write_tokens, total_tokens, cost_usd, request_headers`;
+    const liveOnly = [
+      "url", "response_headers", "error", "request_body_text", "request_body_encoding",
+      "request_body_content_type", "request_body_size_bytes", "request_body_truncated", "request_body_ref",
+      "response_body_text", "response_body_encoding", "response_body_content_type",
+      "response_body_size_bytes", "response_body_truncated", "response_body_ref"
+    ];
     const rows = iterateRows(
       database,
-        `
-          SELECT
-            rowid AS id,
-            created_at,
-            completed_at,
-            request_id,
-            client,
-            method,
-            path,
-            url,
-            provider,
-            credential_id,
-            credential_chain,
-            credential_saturated,
-            model,
-            requested_model,
-            resolved_model,
-            response_model,
-            is_stream,
-            status_code,
-            ok,
-            duration_ms,
-            input_tokens,
-            output_tokens,
-            reasoning_tokens,
-            cache_read_tokens,
-            cache_write_tokens,
-            total_tokens,
-            cost_usd,
-            request_headers,
-            response_headers,
-            request_body_text,
-            request_body_encoding,
-            request_body_content_type,
-            request_body_size_bytes,
-            request_body_truncated,
-            request_body_ref,
-            response_body_text,
-            response_body_encoding,
-            response_body_content_type,
-            response_body_size_bytes,
-            response_body_truncated,
-            response_body_ref,
-            error
-          FROM request_logs
-          WHERE source_usage_id IS NULL
-            AND path NOT LIKE ?
-            AND created_at >= ?
-          ORDER BY created_at DESC, id DESC
-          LIMIT ?
-        `,
-        ["%/count_tokens%", since.toISOString(), maxAgentAnalysisRows + 1]
+      `SELECT ${metadata}, ${liveOnly.join(", ")}, 0 AS archived FROM request_logs
+         WHERE source_usage_id IS NULL AND path NOT LIKE '%/count_tokens%' AND created_at >= ?
+       UNION ALL
+       SELECT ${metadata}, ${liveOnly.map(() => "NULL").join(", ")}, 1 AS archived FROM agent_history
+         WHERE created_at >= ?
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
+      [since.toISOString(), since.toISOString(), maxAgentAnalysisRows + 1]
     );
     // Consume and compact each body before advancing so the query never retains all body text at once.
     for (const row of rows) {
+      oldestScannedAt = Date.parse(String(row.created_at));
       if (scannedRequestCount >= maxAgentAnalysisRows) {
         requestScanTruncated = true;
         continue;
       }
       scannedRequestCount += 1;
       const request = toAnalyzedAgentRequest(toRequestLogEntry(row));
+      if (row.archived) request.archived = true;
       if (requestedAgent === "all" || request.agent === requestedAgent) {
         analyzed.push(request);
       }
@@ -1375,6 +1358,7 @@ export class RequestLogStore {
 
     const snapshot: AgentAnalysisSnapshot = {
       agents: buildAgentRows(analysisRequests),
+      hasArchivedRequests: analysisRequests.some((request) => request.archived),
       clients: buildAgentClientRows(analysisRequests),
       concurrency: buildAgentConcurrencySeries(range, now, analysisRequests),
       endpoints: buildAgentEndpointRows(analysisRequests),
@@ -1394,6 +1378,7 @@ export class RequestLogStore {
     };
     this.analysisCache = {
       dataVersion,
+      oldestScannedAt,
       filterKey,
       revision: this.revision,
       snapshot
@@ -1436,16 +1421,16 @@ export class RequestLogStore {
     };
   }
 
-  private async getDatabase(): Promise<SqlDatabase> {
+  private async getDatabase(streamFlagsChecked = false): Promise<SqlDatabase> {
     if (this.database) {
       return this.database;
     }
 
-    this.initPromise ??= this.open();
+    this.initPromise ??= this.open(streamFlagsChecked);
     return this.initPromise;
   }
 
-  private async open(): Promise<SqlDatabase> {
+  private async open(streamFlagsChecked: boolean): Promise<SqlDatabase> {
     mkdirSync(dirname(this.dbFile), { recursive: true });
     const database = createSqliteDatabase(this.dbFile);
     configureSqliteDatabase(database);
@@ -1454,6 +1439,7 @@ export class RequestLogStore {
       CREATE TABLE IF NOT EXISTS request_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         source_usage_id INTEGER,
+        agent_analysis INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         completed_at TEXT NOT NULL DEFAULT '',
         request_id TEXT NOT NULL DEFAULT '',
@@ -1559,6 +1545,7 @@ export class RequestLogStore {
       ON request_route_traces(request_id);
     `);
     ensureRequestLogSchema(database);
+    database.exec(agentHistorySchema.replaceAll("logs.", "main."));
     ensureRequestRouteTraceSchema(database);
     ensurePendingRawTraceUpdateSchema(database);
     ensureRawTraceEventSchema(database);
@@ -1567,7 +1554,7 @@ export class RequestLogStore {
       ON request_logs(event_id)
       WHERE event_id <> '';
     `);
-    backfillRequestLogStreamFlags(database);
+    if (!streamFlagsChecked) backfillRequestLogStreamFlags(database);
 
     this.database = database;
     this.pruneOldRequestLogs(database);
@@ -1580,13 +1567,22 @@ export class RequestLogStore {
     if (database.isTransaction) return;
     runSqliteTransaction(database, () => this.sweepOrphanBodies(database), "immediate");
     const now = new Date();
-    const dayKey = formatLocalDayKey(now);
-    if (this.lastRetentionCleanupDay === dayKey) {
+    const minute = Math.floor(now.getTime() / 60_000);
+    if (this.lastRetentionCleanupMinute === minute) return;
+    let days: number;
+    try {
+      days = resolveRequestLogRetentionDays(this.retentionDays());
+    } catch {
+      // A locked config database must not shorten a user's retention period.
+      this.lastRetentionCleanupMinute = minute;
       return;
     }
+    this.analysisCache = undefined;
     pruneRawTraceEvents(database, now.getTime());
+    database.prepare("DELETE FROM agent_history WHERE created_at < ?")
+      .run(getAgentAnalysisSince("30d", now).toISOString());
 
-    const cutoff = floorDay(now).toISOString();
+    const cutoff = new Date(minute * 60_000 - days * 86_400_000).toISOString();
     const staleCount = firstNumber(
       queryRows(
         database,
@@ -1597,7 +1593,7 @@ export class RequestLogStore {
     );
 
     if (staleCount === 0) {
-      this.lastRetentionCleanupDay = dayKey;
+      this.lastRetentionCleanupMinute = minute;
       return;
     }
 
@@ -1614,7 +1610,7 @@ export class RequestLogStore {
       flushRequestLogBodyDeletes(database, this.bodyDir);
       if (removed === 0) break;
     }
-    this.lastRetentionCleanupDay = dayKey;
+    this.lastRetentionCleanupMinute = minute;
   }
 
   private sweepOrphanBodies(database: SqlDatabase): void {
@@ -1752,6 +1748,7 @@ function standaloneRecordInputFromRawTrace(
   const client = normalizeFilterValue(input.client) ?? inferGatewayClient(undefined, requestHeaders);
 
   return {
+    agentAnalysis: input.agentAnalysis,
     bodyCapturePolicy,
     captureBody,
     ...(client ? { client } : {}),
@@ -2014,7 +2011,7 @@ function extractAgentLogDetails(entry: StoredRequestLogEntry): AgentLogDetails {
   const responsePayloads = parseLogBodyPayloads(entry.responseBody);
   const routeReason = readHeaderValue(entry.requestHeaders, "x-ccr-route-reason");
   const routedModel = readHeaderValue(entry.requestHeaders, "x-ccr-routed-model");
-  const subagentModel = extractSubagentModel(entry, requestPayloads, routeReason, routedModel);
+  const subagentModel = routeReason?.toLowerCase().includes("subagent") ? routedModel || entry.model : undefined;
   const agent = inferAgentKind(entry, requestPayloads, responsePayloads);
   const toolCalls = extractToolCalls(responsePayloads);
   const toolResults = extractToolResults([...requestPayloads, ...responsePayloads], entry);
@@ -2058,6 +2055,8 @@ function inferAgentKind(
   requestPayloads: unknown[],
   responsePayloads: unknown[]
 ): AgentKind {
+  const catalogAgent = catalogAgentId(entry.client ?? "");
+  if (catalogAgent) return catalogAgent;
   const signals = readAgentHeaderSignals(entry.requestHeaders);
   if (/\bantigravity\b|\bagy\//.test(signals)) {
     return "antigravity";
@@ -2429,78 +2428,6 @@ function hasClaudeCodeSessionMetadata(payload: unknown): boolean {
   }
   const metadata = isRecord(payload.metadata) ? payload.metadata : undefined;
   return Boolean(asString(metadata?.user_id)?.includes("_session_"));
-}
-
-function extractSubagentModel(
-  entry: StoredRequestLogEntry,
-  requestPayloads: unknown[],
-  routeReason: string | undefined,
-  routedModel: string | undefined
-): string | undefined {
-  if (routeReason?.toLowerCase().includes("subagent")) {
-    return routedModel || entry.model;
-  }
-
-  for (const payload of requestPayloads) {
-    const model = extractPayloadSubagentModel(payload);
-    if (model) {
-      return model;
-    }
-  }
-
-  return undefined;
-}
-
-function extractPayloadSubagentModel(payload: unknown): string | undefined {
-  if (!isRecord(payload)) {
-    return undefined;
-  }
-
-  const systemModel = extractSubagentModelFromContent(payload.system);
-  if (systemModel) {
-    return systemModel;
-  }
-
-  if (!Array.isArray(payload.messages)) {
-    return undefined;
-  }
-  for (const message of payload.messages.slice(0, 2)) {
-    if (!isRecord(message) || message.role !== "user") {
-      continue;
-    }
-    const model = extractSubagentModelFromContent(message.content);
-    if (model) {
-      return model;
-    }
-  }
-  return undefined;
-}
-
-function extractSubagentModelFromContent(content: unknown): string | undefined {
-  if (typeof content === "string") {
-    return extractSubagentModelFromText(content);
-  }
-  if (!Array.isArray(content)) {
-    return undefined;
-  }
-  for (const block of content) {
-    const text = typeof block === "string"
-      ? block
-      : isRecord(block) && typeof block.text === "string"
-        ? block.text
-        : undefined;
-    const model = text ? extractSubagentModelFromText(text) : undefined;
-    if (model) {
-      return model;
-    }
-  }
-  return undefined;
-}
-
-function extractSubagentModelFromText(text: string): string | undefined {
-  const match = text.match(/<CCR-SUBAGENT-MODEL>(.*?)<\/CCR-SUBAGENT-MODEL>/s);
-  const model = match?.[1]?.trim();
-  return model && model.toLowerCase() !== "provider/model" ? model : undefined;
 }
 
 function parseLogBodyPayloads(body: RequestLogBody | undefined): unknown[] {
@@ -3612,8 +3539,7 @@ function buildAgentSessionRows(requests: AnalyzedAgentRequest[]): AgentAnalysisS
   const grouped = groupBy(requests, (request) => `${request.agent}:${request.sessionId}`);
   return Array.from(grouped.values())
     .map(buildAgentSessionRow)
-    .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
-    .slice(0, 100);
+    .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
 }
 
 function buildAgentSessionRow(items: AnalyzedAgentRequest[]): AgentAnalysisSessionRow {
@@ -3922,7 +3848,7 @@ function requestTraceRun({
     path: request.path,
     provider: request.provider,
     requestId: request.requestId,
-    requestLogId: request.id,
+    requestLogId: request.archived ? undefined : request.id,
     routeReason: request.routeReason,
     sessionId: request.sessionId,
     startedAt: request.createdAt,
@@ -3968,7 +3894,7 @@ function toolTraceRun({
     path: request.path,
     provider: request.provider,
     requestId: request.requestId,
-    requestLogId: request.id,
+    requestLogId: request.archived ? undefined : request.id,
     routeReason: request.routeReason,
     sessionId: request.sessionId,
     startedAt: isoFromMs(timestampMs),
@@ -4268,30 +4194,14 @@ function floorDay(date: Date): Date {
   return result;
 }
 
-function formatLocalDayKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function isoFromMs(value: number): string {
   return new Date(value).toISOString();
 }
 
 function getAgentAnalysisSince(range: UsageStatsRange, now: Date): Date {
-  const date = new Date(now);
-  if (range === "today") {
-    return floorDay(date);
-  }
-  if (range === "24h") {
-    date.setHours(date.getHours() - 24);
-  } else if (range === "7d") {
-    date.setDate(date.getDate() - 7);
-  } else {
-    date.setDate(date.getDate() - 30);
-  }
-  return date;
+  if (range === "today") return floorDay(now);
+  const days = range === "24h" ? 1 : range === "7d" ? 7 : 30;
+  return new Date(now.getTime() - days * 86_400_000);
 }
 
 function normalizeAgentAnalysisRange(value: UsageStatsRange | undefined): UsageStatsRange {
@@ -4521,6 +4431,7 @@ function ensureRequestLogSchema(database: SqlDatabase): void {
   addColumn("total_tokens", "INTEGER NOT NULL DEFAULT 0");
   addColumn("cost_usd", "REAL");
   addColumn("pricing_json", "TEXT NOT NULL DEFAULT ''");
+  addColumn("agent_analysis", "INTEGER NOT NULL DEFAULT 0");
   addColumn("request_headers", "TEXT NOT NULL DEFAULT '{}'");
   addColumn("response_headers", "TEXT NOT NULL DEFAULT '{}'");
   addColumn("request_body_text", "TEXT NOT NULL DEFAULT ''");
@@ -4876,6 +4787,14 @@ function buildLogWhereClause(filter: RequestLogListFilter): { params: SqlValue[]
   } else if (status === "error") {
     where.push("ok = 0 AND (status_code > 0 OR error <> '')");
   }
+  if (typeof filter.isStream === "boolean") {
+    where.push("is_stream = ?");
+    params.push(filter.isStream ? 1 : 0);
+  }
+  if (filter.protocol === "HTTP" || filter.protocol === "WebSocket") {
+    where.push("request_protocol(method, url, request_headers) = ?");
+    params.push(filter.protocol);
+  }
   if (model) {
     where.push("model = ?");
     params.push(model);
@@ -4914,6 +4833,14 @@ function buildLogWhereClause(filter: RequestLogListFilter): { params: SqlValue[]
 }
 
 function configureSqliteDatabase(database: SqlDatabase): void {
+  database.function("request_protocol", { deterministic: true }, (method, url, headers) => {
+    const raw = String(headers ?? "");
+    return requestLogProtocol({
+      method: String(method ?? ""),
+      url: String(url ?? ""),
+      requestHeaders: /upgrade/i.test(raw) ? parseHeaderJson(raw) : {}
+    });
+  });
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA journal_mode = WAL");
   database.exec("PRAGMA synchronous = NORMAL");

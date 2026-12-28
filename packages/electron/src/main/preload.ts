@@ -1,6 +1,7 @@
 import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
+import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
 import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
 import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
 import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
@@ -84,12 +85,16 @@ import type {
   RouteScriptValidationRequest,
   RouteScriptValidationResult,
   UsageStatsFilter,
+  UsageStatsPollResult,
   UsageStatsRange,
   UsageStatsResetResult,
   UsageStatsSnapshot
 } from "@ccr/core/contracts/app";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
 import type { DiscoveredProviderCandidate, DiscoverySource } from "@ccr/core/providers/local-discovery";
+import type { ProviderImportSource, ProviderImportSelection } from "@ccr/core/contracts/management";
+import type { ProviderImportPreview } from "@ccr/core/providers/import";
+import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
 import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@ccr/core/providers/openrouter-oauth";
 
 function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -120,7 +125,7 @@ contextBridge.exposeInMainWorld("ccr", {
     return () => { visibilityListeners.delete(callback); };
   },
   applyClaudeAppGateway: (config?: AppConfig) => invoke(IPC_CHANNELS.appApplyClaudeAppGateway, config) as Promise<ClaudeAppGatewayApplyResult>,
-  applyProfile: () => invoke(IPC_CHANNELS.appApplyProfile) as Promise<ProfileApplyResult>,
+  applyProfile: (id?: string) => invoke(IPC_CHANNELS.appApplyProfile, id) as Promise<ProfileApplyResult>,
   recoverGlobalProfile: (profileId: string) => invoke(IPC_CHANNELS.appRecoverGlobalProfile, profileId) as Promise<GlobalProfileRecoveryResult>,
   cancelBotGatewayQrLogin: (request: BotGatewayQrLoginCancelRequest) => invoke(IPC_CHANNELS.appBotGatewayQrLoginCancel, request) as Promise<BotGatewayQrLoginCancelResult>,
   captureElementPng: (request: AppCaptureElementPngRequest) => invoke(IPC_CHANNELS.appCaptureElementPng, request) as Promise<AppCaptureElementPngResult>,
@@ -156,9 +161,14 @@ contextBridge.exposeInMainWorld("ccr", {
   getRequestLogs: (filter?: RequestLogListFilter) => invoke(IPC_CHANNELS.appGetRequestLogs, filter) as Promise<RequestLogPage>,
   getUpdateStatus: () => invoke(IPC_CHANNELS.appGetUpdateStatus) as Promise<AppUpdateStatus>,
   getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => invoke(IPC_CHANNELS.appGetUsageStats, range, filter) as Promise<UsageStatsSnapshot>,
+  pollUsageStats: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
+    invoke(IPC_CHANNELS.appPollUsageStats, range, filter, previousRevision) as Promise<UsageStatsPollResult>,
+  manageSchedulerAccounts: (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => invoke(IPC_CHANNELS.appManageSchedulerAccounts, request) as Promise<import("@ccr/core/contracts/app").SchedulerAccountResult>,
   importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => invoke(IPC_CHANNELS.appImportLocalAgentProvider, request) as Promise<LocalAgentProviderImportResult>,
   resolveDiscoveredProvider: (id: string, url: string, preview: string) => invoke(IPC_CHANNELS.appResolveDiscoveredProvider, id, url, preview) as Promise<DiscoveredProviderCandidate>,
   scanDiscoveredProviders: (source: DiscoverySource) => invoke(IPC_CHANNELS.appScanDiscoveredProviders, source) as Promise<DiscoveredProviderCandidate[]>,
+  previewProviderImport: (source: ProviderImportSource, chooseFile?: boolean) => invoke(IPC_CHANNELS.appPreviewProviderImport, source, chooseFile) as Promise<ProviderImportPreview | undefined>,
+  resolveProviderImport: (selection: ProviderImportSelection) => invoke(IPC_CHANNELS.appResolveProviderImport, selection) as Promise<GatewayProviderConfig[]>,
   connectProviderOAuth: (request: ProviderOAuthConnectRequest) => invoke(IPC_CHANNELS.appConnectProviderOAuth, request) as Promise<ProviderOAuthConnectResult>,
   listMcpServerTools: (server: string | GatewayMcpServerConfig) => invoke(IPC_CHANNELS.appListMcpServerTools, server) as Promise<GatewayMcpToolInfo[]>,
   getChromeLoginImport: (id: string) => invoke(IPC_CHANNELS.appGetChromeLoginImport, id) as Promise<ChromeLoginImportJob | undefined>,
@@ -179,6 +189,17 @@ contextBridge.exposeInMainWorld("ccr", {
   saveApiKeys: (apiKeys: ApiKeyConfig[]) => invoke(IPC_CHANNELS.appSaveApiKeys, apiKeys) as Promise<AppConfig>,
   saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => invoke(IPC_CHANNELS.appSaveConfig, config, options) as Promise<AppConfig>,
   selectPluginDirectory: () => invoke(IPC_CHANNELS.appSelectPluginDirectory) as Promise<PluginDirectorySelection | undefined>,
+  getThemeMarketplace: () => invoke(IPC_CHANNELS.themeMarketplace),
+  getAppearance: () => ipcRenderer.invoke(IPC_CHANNELS.appearanceGet) as Promise<Appearance>,
+  onAppearanceChanged: (callback: (value: Appearance, scheme?: Scheme) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: Appearance, scheme?: Scheme) => callback(value, scheme);
+    ipcRenderer.on(IPC_CHANNELS.appearanceChanged, handler);
+    ipcRenderer.send(IPC_CHANNELS.appearanceSubscribe);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.appearanceChanged, handler);
+  },
+  saveAppearance: (value: Appearance, preference?: AppConfig["theme"]) => invoke(IPC_CHANNELS.appearanceSave, value, preference) as Promise<Appearance>,
+  openThemeTray: () => ipcRenderer.invoke(IPC_CHANNELS.appearanceOpenTray) as Promise<boolean>,
+  previewAppearance: (value: Appearance | null, scheme?: Scheme) => ipcRenderer.send(IPC_CHANNELS.appearancePreview, value, scheme),
   setThemePreference: (theme: AppConfig["theme"]) => invoke(IPC_CHANNELS.appSetThemePreference, theme) as Promise<AppConfig["theme"]>,
   setTrayDetailOpen: (open: boolean, provider?: string) => invoke(IPC_CHANNELS.appSetTrayDetailOpen, open, provider) as Promise<void>,
   showMainWindow: () => invoke(IPC_CHANNELS.appShowMainWindow) as Promise<void>,
@@ -196,6 +217,21 @@ contextBridge.exposeInMainWorld("ccr", {
   updateInstall: () => invoke(IPC_CHANNELS.appUpdateInstall) as Promise<void>,
   validateRouteScript: (request: RouteScriptValidationRequest) => invoke(IPC_CHANNELS.appValidateRouteScript, request) as Promise<RouteScriptValidationResult>,
   waitBotGatewayQrLogin: (request: BotGatewayQrLoginWaitRequest) => invoke(IPC_CHANNELS.appBotGatewayQrLoginWait, request) as Promise<BotGatewayQrLoginWaitResult>,
+  onCliNavigate: (callback: (page: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, page: string) => callback(page);
+    ipcRenderer.on(IPC_CHANNELS.appCliNavigate, handler);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.appCliNavigate, handler);
+  },
+  reportCliView: (page: string, language: string) => ipcRenderer.send(IPC_CHANNELS.appCliViewState, page, language),
+  onCliLanguageChanged: (callback: (language: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, language: string) => callback(language);
+    ipcRenderer.on(IPC_CHANNELS.appCliLanguageChanged, handler);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.appCliLanguageChanged, handler);
+  },
+  onCliConfigChanged: (callback: () => void) => {
+    ipcRenderer.on(IPC_CHANNELS.appCliConfigChanged, callback);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.appCliConfigChanged, callback);
+  },
   onBeforeQuit: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on(IPC_CHANNELS.appBeforeQuit, handler);

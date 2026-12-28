@@ -1,3 +1,4 @@
+import { WebSocket } from "ws";
 import { fields, overlay } from "@ccr/core/providers/request-fields";
 import { localCodexOauthConfig } from "@ccr/core/agents/local-providers/codex-scopes";
 import { createHash, randomUUID } from "node:crypto";
@@ -19,7 +20,8 @@ import { opencodeCatalogProtocolModelMap } from "@ccr/core/agents/local-provider
 import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
 import { readClaudeCodeOauth } from "@ccr/core/agents/local-providers/service";
 import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@ccr/core/providers/oauth-plugin";
-import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue } from "@ccr/core/providers/presets/index";
+import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue, providerPresets } from "@ccr/core/providers/presets/index";
+import { inferenceEndpoint, openCodeCatalogBase, providerEndpointCandidates } from "./endpoints";
 import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import {
@@ -116,6 +118,30 @@ type CodexProbeOauthRefreshResult = {
 };
 
 export async function probeGatewayProvider(request: GatewayProviderProbeRequest): Promise<GatewayProviderProbeResult> {
+  const models = uniqueStrings(request.models ?? []);
+  if (request.mode !== "models" && models.length > 1 && request.capabilities?.some(cap => cap.models)) {
+    const probes = await mapProbeModels(models, model => probeGatewayProvider({ ...request, models: [model] }));
+    return mergeProbes(probes)!;
+  }
+  const candidates = providerEndpointCandidates(providerPresets, {
+    baseUrl: request.baseUrl, capabilities: request.capabilities,
+    forCatalog: request.mode === "models", model: request.mode === "models" ? undefined : models[0]
+  });
+  if ((request.mode === "models" && request.skipModelDiscovery) ||
+      (candidates.length === 1 && candidates[0].source === "custom" && !request.capabilities?.length)) {
+    return probeSingleBase(request);
+  }
+  const result = await probeGatewayProviderCandidates({ ...request, candidates });
+  // A protocol filter may exclude every route (e.g. Chat on a shared GLM base).
+  // Never fall back to guessing a new endpoint from the original address.
+  return result?.probe ?? {
+    normalizedBaseUrl: parseProviderUrl(request.baseUrl).normalizedInputBaseUrl, models: [], protocols: [], capabilities: []
+  };
+}
+
+type SingleBaseRequest = GatewayProviderProbeRequest & { checkCodexWs?: boolean; preferredEndpoint?: string };
+
+async function probeSingleBase(request: SingleBaseRequest): Promise<GatewayProviderProbeResult> {
   pruneProbeCache();
   const cacheKey = providerProbeCacheKey(request);
   const cached = probeCache.get(cacheKey);
@@ -156,19 +182,30 @@ export async function probeGatewayProviderCandidates(
 ): Promise<GatewayProviderProbeCandidateResult | undefined> {
   const results: GatewayProviderProbeCandidateResult[] = [];
   const mode = request.mode ?? "protocols";
+  const catalogs = new Set<string>();
 
   for (const candidate of request.candidates) {
-    const protocols = request.protocols
+    let protocols = request.protocols?.length
       ? candidate.protocols.filter((protocol) => request.protocols?.includes(protocol))
       : candidate.protocols;
+    const catalog = mode === "models" ? openCodeCatalogBase(candidate.baseUrl) : undefined;
+    if (mode === "models" && protocols.length) {
+      // Chat and Responses at one base use the same authenticated GET /models.
+      if (catalog) protocols = ["openai_chat_completions"];
+      const key = (type: GatewayProviderCapabilityProtocol) => JSON.stringify([catalog ?? candidate.baseUrl, protocolModelSource(type)]);
+      protocols = protocols.filter(type => !catalogs.has(key(type)));
+      for (const type of protocols) catalogs.add(key(type));
+    }
     if (protocols.length === 0) {
       continue;
     }
 
     try {
-      const probe = await probeGatewayProvider({
+      const probe = await probeSingleBase({
         apiKey: request.apiKey,
-        baseUrl: candidate.baseUrl,
+        checkCodexWs: request.checkCodexWs,
+        baseUrl: catalog ?? candidate.baseUrl,
+        preferredEndpoint: candidate.preferredEndpoint,
         forceRefresh: request.forceRefresh,
         mode,
         models: mode === "models" ? [] : request.models,
@@ -211,6 +248,7 @@ export async function checkGatewayProviderConnectivity(
       const result = await probeGatewayProviderCandidates({
         apiKey: request.apiKey,
         candidates: request.candidates,
+        checkCodexWs: request.checkCodexWs,
         extraBody: request.extraBody,
         extraHeaders: request.extraHeaders,
         forceRefresh: request.forceRefresh,
@@ -352,7 +390,7 @@ function providerProbeCandidateName(candidate: GatewayProviderProbeCandidate | u
   return isRecord(value) ? readString(value.name) : undefined;
 }
 
-async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest): Promise<GatewayProviderProbeResult> {
+async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<GatewayProviderProbeResult> {
   const mode = request.mode ?? "protocols";
   const safetyIssue = providerApiKeySafetyIssue({
     apiKey: request.apiKey,
@@ -367,7 +405,7 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
   const typedModels = uniqueStrings(request.models ?? []);
   const modelProbe = mode !== "models" || request.skipModelDiscovery
     ? { models: [] }
-    : await probeModels(parsed, request.apiKey, protocols, request.providerPlugins ?? []);
+    : await probeModels(parsed, request.apiKey, protocols, request.providerPlugins ?? [], request.extraHeaders);
   const openCodeProtocolModelMap = modelProbe.models.length > 0
     ? opencodeCatalogProtocolModelMap(request.baseUrl, protocols)
     : undefined;
@@ -386,6 +424,9 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
     const results: GatewayProviderProbeProtocolResult[] = [];
     for (const protocol of candidates) {
       const result = await probeProtocolConnectivity(parsed, request, model, protocol);
+      if (request.checkCodexWs && protocol === "openai_responses") {
+        result.codexWs = await probeCodexWs(parsed, request, model);
+      }
       results.push({ ...result, model });
     }
     return results;
@@ -425,12 +466,14 @@ function intersectProtocolModels(
   );
 }
 
-function providerProbeCacheKey(request: GatewayProviderProbeRequest): string {
+function providerProbeCacheKey(request: SingleBaseRequest): string {
   return JSON.stringify({
     apiKeyHash: hashSensitiveValue(request.apiKey ?? ""),
     fieldsHash: hashSensitiveValue(JSON.stringify([request.extraBody, request.extraHeaders])),
     localClaudeTokenHash: hashSensitiveValue(localClaudeProbeToken(request.apiKey, request.providerPlugins ?? []) ?? ""),
     baseUrl: request.baseUrl.trim(),
+    checkCodexWs: request.checkCodexWs === true,
+    preferredEndpoint: request.preferredEndpoint,
     mode: request.mode ?? "protocols",
     models: uniqueStrings(request.models ?? []),
     providerPluginsHash: hashSensitiveValue(JSON.stringify(request.providerPlugins ?? [])),
@@ -549,10 +592,11 @@ async function probeModels(
   parsed: ParsedProviderUrl,
   apiKey: string | undefined,
   allowedProtocols: GatewayProviderCapabilityProtocol[] = [],
-  providerPlugins: unknown[] = []
+  providerPlugins: unknown[] = [],
+  extraHeaders?: unknown
 ): Promise<ModelProbeResult> {
   for (const source of orderedModelSources(parsed, allowedProtocols)) {
-    const result = await fetchModelsForSource(parsed, source, apiKey, providerPlugins);
+    const result = await fetchModelsForSource(parsed, source, apiKey, providerPlugins, extraHeaders);
     if (result.models.length > 0) {
       return {
         baseUrl: result.baseUrl,
@@ -573,16 +617,18 @@ async function fetchModelsForSource(
   parsed: ParsedProviderUrl,
   source: ModelSource,
   apiKey: string | undefined,
-  providerPlugins: unknown[] = []
+  providerPlugins: unknown[] = [],
+  extraHeaders?: unknown
 ): Promise<ModelFetchResult> {
+  const headers = source === "openai" ? openAiHeaders(apiKey) :
+    source === "anthropic" ? anthropicHeaders(apiKey) : geminiHeaders(apiKey);
+  overlay(headers, fields(extraHeaders, ""));
   if (source === "openai") {
     for (const baseUrl of parsed.openaiBaseUrlCandidates) {
       const request = await applyProviderRequestPlugin(
         `${baseUrl}/models`,
         {
-          headers: {
-            ...openAiHeaders(apiKey)
-          },
+          headers,
           method: "GET"
         },
         providerPlugins,
@@ -611,9 +657,7 @@ async function fetchModelsForSource(
       const request = await applyProviderRequestPlugin(
         `${baseUrl}/v1/models`,
         {
-          headers: {
-            ...anthropicHeaders(apiKey)
-          },
+          headers,
           method: "GET"
         },
         providerPlugins,
@@ -640,9 +684,7 @@ async function fetchModelsForSource(
   const request = await applyProviderRequestPlugin(
     withGeminiKey(geminiApiEndpoint(parsed.geminiBaseUrl, "models"), apiKey),
     {
-      headers: {
-        ...geminiHeaders(apiKey)
-      },
+      headers,
       method: "GET"
     },
     providerPlugins,
@@ -657,14 +699,74 @@ async function fetchModelsForSource(
   };
 }
 
+type CodexWsResult = NonNullable<GatewayProviderProbeProtocolResult["codexWs"]>;
+
+async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseRequest, model: string): Promise<CodexWsResult> {
+  const paths = endpointsForProtocol(parsed, "openai_responses", model);
+  const preferred = request.preferredEndpoint ?? parsed.raw;
+  paths.sort((a, b) => Number(b.endpoint === preferred) - Number(a.endpoint === preferred));
+  let result: CodexWsResult = { endpoint: "", supported: false, message: "No endpoint candidates available." };
+  for (const { endpoint } of paths) {
+    const wsEndpoint = endpoint.replace(/^http/, "ws");
+    try {
+      const init = requestForProtocol("openai_responses", model, request, false);
+      const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
+      const headers = new Headers(transformed.init.headers);
+      if (!headers.has("openai-beta")) headers.set("openai-beta", "responses_websockets=2026-02-06");
+      const body = JSON.parse(String(transformed.init.body));
+      const frame = JSON.stringify({ ...body, type: "response.create", stream: true, store: false });
+      const url = new URL(transformed.url);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      result = await new Promise<CodexWsResult>((resolve) => {
+        const socket = new WebSocket(url, { headers: Object.fromEntries(headers), maxPayload: 1024 * 1024 });
+        const timer = setTimeout(() => finish(false, "WebSocket timeout."), probeTimeoutMs);
+        let done = false;
+        function finish(supported: boolean, message: string, status?: number) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve({ endpoint: wsEndpoint, supported, message, status });
+          socket.terminate();
+        }
+        socket.on("error", () => finish(false, "WebSocket connection failed."));
+        socket.once("close", () => finish(false, "WebSocket closed before response.completed."));
+        socket.once("unexpected-response", (_, response) => {
+          response.destroy();
+          finish(false, "WebSocket handshake HTTP " + response.statusCode, response.statusCode);
+        });
+        socket.once("open", () => socket.send(frame));
+        socket.on("message", data => {
+          try {
+            const event = JSON.parse(data.toString());
+            if (event.type === "response.completed" && isRecord(event.response) && !event.response.error) {
+              finish(true, "Connection verified", 101);
+            } else if (["error", "response.failed", "response.incomplete", "response.completed", "response.cancelled"].includes(event.type)) {
+              finish(false, readPayloadMessage(event.response ?? event) || event.type, 101);
+            }
+          } catch {
+            finish(false, "Invalid WebSocket response.", 101);
+          }
+        });
+      });
+    } catch {
+      return { endpoint: wsEndpoint, supported: false, message: "WebSocket request failed." };
+    }
+    if (result.status !== 404 && result.status !== 405) break;
+  }
+  return result;
+}
+
 async function probeProtocolConnectivity(
   parsed: ParsedProviderUrl,
-  request: GatewayProviderProbeRequest,
+  request: SingleBaseRequest,
   model: string,
   protocol: GatewayProviderProtocol
 ): Promise<GatewayProviderProbeProtocolResult> {
   let lastResult: GatewayProviderProbeProtocolResult | undefined;
-  for (const { baseUrl, endpoint } of endpointsForProtocol(parsed, protocol, model)) {
+  const paths = endpointsForProtocol(parsed, protocol, model);
+  const preferred = request.preferredEndpoint ?? parsed.raw;
+  paths.sort((a, b) => Number(b.endpoint === preferred) - Number(a.endpoint === preferred));
+  for (const { baseUrl, endpoint } of paths) {
     const send = async (completionTokens = false) => {
       const init = requestForProtocol(protocol, model, request, completionTokens);
       const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
@@ -1276,6 +1378,7 @@ async function requestJson(url: string, init: RequestInit): Promise<FetchJsonRes
   try {
     const response = await fetchWithSystemProxy(url, {
       ...init,
+      redirect: "error",
       signal: controller.signal
     });
     const text = await response.text();
@@ -1324,53 +1427,15 @@ function endpointsForProtocol(
   protocol: GatewayProviderProtocol,
   model: string
 ): ProtocolEndpoint[] {
-  if (protocol === "openai_responses") {
-    return parsed.openaiBaseUrlCandidates.map((baseUrl) => ({
-      baseUrl,
-      endpoint: `${baseUrl}/responses`
-    }));
-  }
-
-  if (protocol === "openai_chat_completions") {
-    return parsed.openaiBaseUrlCandidates.map((baseUrl) => ({
-      baseUrl,
-      endpoint: `${baseUrl}/chat/completions`
-    }));
-  }
-
-  if (protocol === "anthropic_messages") {
-    return parsed.anthropicBaseUrlCandidates.flatMap((baseUrl) => uniqueProtocolEndpoints([
-      {
-        baseUrl,
-        endpoint: `${baseUrl}/v1/messages`
-      },
-      {
-        baseUrl,
-        endpoint: `${baseUrl}/messages`
-      }
-    ]));
-  }
-
-  if (protocol === "gemini_interactions") {
-    return uniqueProtocolEndpoints([
-      {
-        baseUrl: parsed.geminiBaseUrl,
-        endpoint: geminiApiEndpoint(parsed.geminiBaseUrl, "interactions", "v1beta")
-      },
-      {
-        baseUrl: parsed.geminiBaseUrl,
-        endpoint: geminiApiEndpoint(parsed.geminiBaseUrl, "interactions", "v1")
-      }
-    ]);
-  }
-
-  const encodedModel = encodeURIComponent(stripGeminiModelPrefix(model));
-  return [
-    {
-      baseUrl: parsed.geminiBaseUrl,
-      endpoint: geminiApiEndpoint(parsed.geminiBaseUrl, `models/${encodedModel}:generateContent`)
-    }
-  ];
+  const bases = protocol === "openai_responses" || protocol === "openai_chat_completions"
+    ? parsed.openaiBaseUrlCandidates
+    : protocol === "anthropic_messages" ? parsed.anthropicBaseUrlCandidates : [parsed.geminiBaseUrl];
+  return uniqueProtocolEndpoints(bases.flatMap(baseUrl => {
+    const endpoints = [inferenceEndpoint(protocol, baseUrl, model)];
+    if (protocol === "anthropic_messages") endpoints.push(baseUrl + "/messages");
+    if (protocol === "gemini_interactions") endpoints.push(geminiApiEndpoint(baseUrl, "interactions", "v1"));
+    return endpoints.map(endpoint => ({ baseUrl, endpoint }));
+  }));
 }
 
 function geminiApiEndpoint(baseUrl: string, path: string, defaultVersion: "v1" | "v1beta" = "v1beta"): string {

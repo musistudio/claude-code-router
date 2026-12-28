@@ -4,29 +4,20 @@ ARG RUNTIME_NODE_IMAGE=node:22-bookworm-slim
 FROM rust:1.95.0-bookworm AS rust-base
 FROM rust-base AS restai
 WORKDIR /src/CCR/router/native
-COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/*.patch native/restai-source.tar* ./
+COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/restai-source.tar* ./
 COPY native/src/ src/
-RUN if [ -f restai-source.tar ]; then \
+RUN set -eu; \
+    revision="$(tr -d '\r\n' < RESTAI_REV)"; \
+    printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'; \
+    if [ -f restai-source.tar ]; then \
+      if [ "$(git get-tar-commit-id < restai-source.tar)" != "$revision" ]; then \
+        echo "RestAI archive does not match RESTAI_REV. Run npm run docker:prepare-gateway." >&2; exit 1; \
+      fi; \
       mkdir /src/restai && tar xf restai-source.tar -C /src/restai; \
     else \
       git init /src/restai \
-      && git -C /src/restai fetch --depth=1 https://github.com/musistudio/restai.git "$(cat RESTAI_REV)" \
-      && git -C /src/restai checkout --detach FETCH_HEAD; \
-    fi
-RUN if ! grep -q 'pub struct UpstreamProxy' /src/restai/src/gateway_runtime/src/config/mod.rs; then \
-      git -C /src/restai apply /src/CCR/router/native/restai-proxy.patch; \
-    fi
-RUN if ! grep -q 'adjacent reasoning.text fragments' /src/restai/src/kernel/src/protocol/anthropic/request.rs; then \
-      git -C /src/restai apply /src/CCR/router/native/restai-reasoning.patch; \
-    fi
-RUN if ! grep -q 'pub struct PreparedInference' /src/restai/src/gateway_runtime/src/extensions/plugin.rs; then \
-      git -C /src/restai apply /src/CCR/router/native/restai-extensions.patch; \
-    fi
-RUN if ! grep -q 'fn websocket_headers(' /src/restai/src/gateway_runtime/src/extensions/plugin.rs; then \
-      git -C /src/restai apply /src/CCR/router/native/restai-websocket.patch; \
-    fi
-RUN if ! grep -q 'pub mod compatibility;' /src/restai/src/kernel/src/protocol/mod.rs; then \
-      git -C /src/restai apply /src/CCR/router/native/restai-compatibility.patch; \
+      && git -C /src/restai fetch --depth=1 https://github.com/musistudio/restai.git "$revision" \
+      && git -C /src/restai checkout --detach "$revision"; \
     fi
 RUN cargo build --release --locked
 

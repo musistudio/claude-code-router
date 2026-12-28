@@ -43,6 +43,7 @@ import {
   primaryProviderPresetEndpoint as primaryProviderPresetEndpointFromPreset
 } from "@ccr/core/providers/presets/utils";
 import { newApiUserSelfConnectorConfig } from "@ccr/core/providers/new-api";
+import { providerEndpointCandidates, providerProtocolBase, resolveProviderEndpoints, type EndpointInput } from "@ccr/core/providers/endpoints";
 import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
 import {
   providerPresetIconUrls,
@@ -54,7 +55,7 @@ import type { RouterConditionSource } from "./options";
 import { normalizeApiKeyLimits, positiveInteger } from "./api-keys";
 import { isPlainRecord, normalizeProviderModelSelector, stringValue, uniqueStrings } from "./common";
 import { formatEditableJson } from "./extensions";
-import { findProviderPreset, findProviderPresetByBaseUrl, findProviderPresetByIdentity, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey, providerIdentitySafetyIssue } from "./external";
+import { findProviderPreset, findProviderPresetByBaseUrl, findProviderPresetByIdentity, getProviderPresets, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey, providerIdentitySafetyIssue } from "./external";
 import { fusionModelProviderName } from "./profiles";
 import { normalizeRouterFallbackConfig } from "./routing";
 import { keyValueRowsFromRecord, recordFromKeyValueRows, validateKeyValueRows, virtualModelMatchSummary } from "./virtual-models";
@@ -727,7 +728,7 @@ export function createProviderDraft(providers: GatewayProviderConfig[]): AddProv
 
 export function createProviderDraftFromProvider(provider: GatewayProviderConfig): AddProviderDraft {
   const baseUrl = providerBaseUrl(provider);
-  const preset = findProviderPresetByBaseUrl(baseUrl);
+  const preset = resolveProviderEndpoints(getProviderPresets(), { baseUrl }).preset;
   const accountDraft = createProviderAccountDraftFromConfig(provider.account);
   const protocol = toProviderProtocol(provider.type) ?? toProviderProtocol(provider.provider) ?? "openai_chat_completions";
   const credentials = (provider.credentials ?? []).map(providerCredentialDraftFromConfig);
@@ -884,7 +885,7 @@ export function createProviderCredentialDraft(index = 0): ProviderCredentialDraf
 }
 
 export function providerDraftHasReadyCredentialPool(draft: Pick<AddProviderDraft, "credentials">): boolean {
-  return draft.credentials.some((credential) => credential.enabled && credential.apiKey.trim());
+  return draft.credentials.some((credential) => credential.enabled && (credential.apiKey.trim() || credential.authRef?.trim()));
 }
 
 export function providerConnectivityApiKeyFromDraft(draft: Pick<AddProviderDraft, "apiKey" | "credentialMode" | "credentials">): string {
@@ -896,6 +897,7 @@ export function providerConnectivityApiKeyFromDraft(draft: Pick<AddProviderDraft
 
 export function providerCredentialDraftFromConfig(credential: ProviderCredentialConfig, index: number): ProviderCredentialDraft {
   return {
+    ...(credential.authRef ? { authRef: credential.authRef } : {}),
     apiKey: credential.api_key || credential.apiKey || credential.apikey || "",
     enabled: credential.enabled !== false,
     id: credential.id ?? "",
@@ -911,9 +913,10 @@ export function providerCredentialsFromDraft(draft: AddProviderDraft): ProviderC
 
   for (const [index, row] of draft.credentials.entries()) {
     const apiKey = row.apiKey.trim();
+    const authRef = row.authRef?.trim();
     const name = row.name.trim() || `Key ${index + 1}`;
     const hasAnyValue = Boolean(
-      apiKey ||
+      apiKey || authRef ||
       row.id.trim() ||
       row.name.trim() ||
       row.priority.trim() ||
@@ -923,8 +926,8 @@ export function providerCredentialsFromDraft(draft: AddProviderDraft): ProviderC
     if (!hasAnyValue) {
       continue;
     }
-    if (!apiKey) {
-      return "Provider credential rows require API keys.";
+    if (!!apiKey === !!authRef) {
+      return "Use one API key or one imported OAuth provider ID per credential.";
     }
 
     const priority = row.priority.trim() ? positiveInteger(row.priority) : undefined;
@@ -942,7 +945,7 @@ export function providerCredentialsFromDraft(draft: AddProviderDraft): ProviderC
     }
 
     credentials.push({
-      api_key: apiKey,
+      ...(authRef ? { authRef } : { api_key: apiKey }),
       enabled: row.enabled,
       ...(row.id.trim() ? { id: row.id.trim() } : {}),
       name,
@@ -1013,12 +1016,12 @@ function providerCredentialDraftFromUnknown(value: unknown, index: number): Prov
     stringValue(value.apikey) ||
     stringValue(value.key) ||
     stringValue(value.token);
-  if (!apiKey) {
-    return undefined;
-  }
+  const authRef = stringValue(value.authRef);
+  if (!!apiKey === !!authRef) return undefined;
   const name = stringValue(value.name) || stringValue(value.label) || `Key ${index + 1}`;
   return {
-    apiKey,
+    apiKey: apiKey || "",
+    ...(authRef ? { authRef } : {}),
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
     id: stringValue(value.id) || "",
     limitsText: isPlainRecord(value.limits) ? JSON.stringify(value.limits, null, 2) : "",
@@ -1742,27 +1745,8 @@ export function providerDraftSafetyIssue(draft: AddProviderDraft, baseUrl = draf
   });
 }
 
-export function providerProbeCandidates(draft: AddProviderDraft): ProviderProbeCandidate[] {
-  const preset = findProviderPreset(draft.presetId);
-  const chatProtocols = providerProtocolOptions.map((option) => option.value);
-  if (preset && (!draft.baseUrl.trim() || preset.endpoints.some(endpoint =>
-    normalizeProviderBaseUrl(endpoint.baseUrl) === normalizeProviderBaseUrl(draft.baseUrl)))) {
-    const probeAllProtocols = preset.endpoints.length === 1 && !["nvidia", "gemini"].includes(preset.id);
-    return preset.endpoints.map((endpoint) => ({
-      ...endpoint,
-      declaredProtocols: endpoint.protocols,
-      protocols: probeAllProtocols ? chatProtocols : endpoint.protocols,
-      source: "preset"
-    }));
-  }
-
-  return [
-    {
-      baseUrl: draft.baseUrl.trim(),
-      protocols: chatProtocols,
-      source: "custom"
-    }
-  ];
+export function providerProbeCandidates(input: EndpointInput): ProviderProbeCandidate[] {
+  return providerEndpointCandidates(getProviderPresets(), input);
 }
 
 export function isProviderProbeCandidateReady(candidate: ProviderProbeCandidate): boolean {
@@ -1791,7 +1775,7 @@ export function providerProbeCandidatesApiKeySafetyIssue(
 
 export function providerProbeInputKey(candidates: ProviderProbeCandidate[], apiKey: string, models: string[]): string {
   return JSON.stringify([
-    candidates.map((candidate) => [candidate.baseUrl, candidate.protocols]),
+    candidates.map((candidate) => [candidate.baseUrl, candidate.protocols, candidate.preferredEndpoint]),
     apiKey,
     models
   ]);
@@ -1802,6 +1786,7 @@ export async function probeProviderCandidates(
   apiKey: string,
   models: string[],
   options: {
+    extraHeaders?: unknown;
     forceRefresh?: boolean;
     mode?: "connectivity" | "models" | "protocols";
     providerPlugins?: unknown[];
@@ -1812,6 +1797,7 @@ export async function probeProviderCandidates(
   return await window.ccr?.probeProviderCandidates({
     apiKey: apiKey || undefined,
     candidates,
+    extraHeaders: options.extraHeaders,
     forceRefresh: options.forceRefresh,
     mode,
     models: mode === "models" ? [] : models,
@@ -2190,7 +2176,7 @@ export function providerCapabilityBaseUrlForProtocol(
     return probe.normalizedBaseUrl.trim();
   }
 
-  return normalizeProviderBaseUrl(inputBaseUrl, protocol) || normalizeProviderBaseUrl(inputBaseUrl) || inputBaseUrl.trim();
+  return providerProtocolBase(getProviderPresets(), { baseUrl: inputBaseUrl }, protocol) || inputBaseUrl.trim();
 }
 
 export function providerCapabilitiesForProtocols(

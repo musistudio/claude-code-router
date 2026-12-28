@@ -13,13 +13,14 @@ test("recipe CLI previews, explains, persists and reverses the documented exampl
   }));
   function run(args, input) {
     const result = spawnSync(process.execPath, [".test-dist/cli/runtime/cli.js", ...args], {
-      input, encoding: "utf8",
+      input, encoding: "utf8", timeout: 15000,
       env: { ...process.env, HOME: home, CCR_INTERNAL_HOME_DIR: home,
         CCR_INTERNAL_USER_DATA_DIR: path.join(home, "user"), CCR_INTERNAL_APP_DATA_DIR: path.join(home, "app") }
     });
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   }
+  assert.equal(run(["routing", "explain", "--history-id", "42"]).history.reason, "missing_or_incomplete_body");
   const file = "examples/recipes/coding.json";
   const bind = ["--bind", "primary=Local/one"];
   const plan = run(["config", "diff", file, ...bind]);

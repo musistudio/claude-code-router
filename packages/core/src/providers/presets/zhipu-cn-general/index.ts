@@ -58,6 +58,10 @@ export const zhipuCnGeneralProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://open.bigmodel.cn/api/anthropic", protocols: ["anthropic_messages"] },
+    { baseUrl: "https://open.bigmodel.cn/api/v1", protocols: ["openai_responses"] }
+  ],
   id: "zhipu-cn-general",
   name: "Zhipu AI (China) - General Endpoint",
   websiteUrl: "https://www.bigmodel.cn/"

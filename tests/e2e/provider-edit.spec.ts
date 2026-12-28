@@ -4,15 +4,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { disposeCliWebRuntime, startCliWebServer, type CliWebRuntime } from "./cli-web-runtime";
 
 // The web UI defaults to the system language, and this suite asserts strings
-// that are localized ("Configuration" nav, the "Edit <name>" provider button
-// aria-label). Pin the context to English so the spec is independent of the
-// host's locale instead of hard-coding dual-language selectors.
+// such as the "Configuration" nav. Pin the context to English so these
+// selectors are independent of the host's locale.
 test.use({ locale: "en-US" });
 
 const cliWebAuthToken = "playwright-provider-edit-token";
 
-// A provider shaped like a hand-written config entry: the dialog renders none of
-// extraBody, extraHeaders or transformer, so saving must not drop them.
+// Saving connection settings should preserve fields from hand-written config entries.
 const configOnlyProvider = {
   api_base_url: "http://127.0.0.1:9/v1",
   api_key: "sk-config-only",
@@ -102,6 +100,27 @@ test("agent shortcuts start and stop each surface independently without changing
   await expect(graph).toHaveAttribute("data-route-focus", "quick");
   await button("Agent details").click();
   await expect(page.locator("[data-inspector-open]")).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Test Codex" });
+  await expect(drawer).toHaveAttribute("data-placement", "right");
+  await expect(drawer.getByRole("tablist")).toBeVisible();
+  const headerAction = (name: string) => drawer.locator("header").getByRole("button", { name, exact: true });
+  await expect(drawer.getByRole("button", { name: "Copy CLI" })).toHaveCount(0);
+  await expect(headerAction("Launch App")).toHaveText("");
+  await expect(headerAction("Launch CLI")).toHaveText("");
+  await headerAction("Launch CLI").click();
+  await headerAction("Launch App").click();
+  await headerAction("Stop CLI").click();
+  await headerAction("Stop App").click();
+  await expect(headerAction("Launch App")).toBeEnabled();
+  expect(calls.slice(4)).toEqual(["openProfile/quick/cli", "openProfile/quick/app", "stopProfile/quick/cli", "stopProfile/quick/app"]);
+  await expect.poll(async () => drawer.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return [Math.round(innerWidth - rect.right), Math.round(rect.top), Math.round(innerHeight - rect.bottom)];
+  })).toEqual([12, 12, 12]);
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect(drawer).toHaveCSS("width", "776px");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await expect(graph).toHaveAttribute("data-route-focus", "quick");
 });
 
@@ -166,7 +185,7 @@ test("focuses agent routes and loads the full model library only to change an in
   await expect(primary).toHaveAttribute("aria-pressed", "false");
   await primary.hover();
   await graph.getByRole("button", { name: "Change model · Test Claude · Primary model", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Model library" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Model library" })).toHaveAttribute("data-placement", "right");
   await page.keyboard.press("Escape");
   await graph.locator('[data-agent-id="route-test"]').click();
   await expect(models).toHaveCount(1);
@@ -307,7 +326,7 @@ test("wires an agent and an individual route to an unused provider without chang
 });
 
 test("keeps the model column compact and attaches tools to chosen routes with reversible wires", async ({ page }) => {
-  await prepareProviderRegressionPage(page);
+  await seedProviderConfig(page);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     config.Providers[0].models.push(...Array.from({ length: 22 }, (_, n) => "family/choice-" + n));
@@ -409,7 +428,7 @@ test("keeps the model column compact and attaches tools to chosen routes with re
 });
 
 test("provider icons show only their agent's routes and models on that provider", async ({ page }) => {
-  await prepareProviderRegressionPage(page);
+  await seedProviderConfig(page);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     config.Providers[0].models.push("family/second", "third");
@@ -462,7 +481,7 @@ test("provider icons show only their agent's routes and models on that provider"
 });
 
 test("pinning a route scopes shared tool edits and removal without changing the other agent", async ({ page }) => {
-  await prepareProviderRegressionPage(page);
+  await seedProviderConfig(page);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     const model = "config-only/config-only-model";
@@ -656,12 +675,12 @@ test("keeps tools in reach below a long provider list and can prepare an unbound
 });
 
 test("drawing a wire to another agent's condition reviews and saves an independent rule", async ({ page }) => {
-  await prepareProviderRegressionPage(page, true);
+  await seedProviderConfig(page, true);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     const original = config.profile.profiles[0];
     original.routing = {
-      enabled: true, enhancedRoute: true,
+      enabled: true,
       rules: [{ ...config.Router.rules[0], id: "source-only", name: "Source condition" }]
     };
     config.profile.profiles.push({ agent: "claude-code", id: "destination", name: "Destination",
@@ -691,12 +710,12 @@ test("drawing a wire to another agent's condition reviews and saves an independe
 });
 
 test("edits an agent condition without changing shared fallback or global rules", async ({ page }) => {
-  await prepareProviderRegressionPage(page, true);
+  await seedProviderConfig(page, true);
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     config.Providers[0].models.push("alternate");
     config.profile.profiles[0].routing = {
-      enabled: true, enhancedRoute: false,
+      enabled: true,
       rules: Array.from({ length: 7 }, (_, i) => ({
         ...config.Router.rules[0], name: "Condition " + i, id: "local-" + i
       }))
@@ -728,8 +747,8 @@ test("edits an agent condition without changing shared fallback or global rules"
     const profile = config.profile.profiles[0];
     const rules = profile.routing!.rules;
     return [rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], rules[0].rewrites?.[0].value,
-      profile.model, profile.routing?.enhancedRoute, config.Router.rules[0].rewrites?.[0].value, config.Router.fallback.models[0]];
-  })).toEqual(["config-only/alternate", original, original, original, false, original, original]);
+      profile.model, config.Router.rules[0].rewrites?.[0].value, config.Router.fallback.models[0]];
+  })).toEqual(["config-only/alternate", original, original, original, original, original]);
   await graph.locator("[data-node-actions]").getByRole("button", { name: "Disconnect", exact: true }).click();
   await expect(graph.getByRole("alert")).toContainText("disable this rule");
   await graph.getByRole("button", { name: "Confirm disconnect" }).click();
@@ -738,49 +757,35 @@ test("edits an agent condition without changing shared fallback or global rules"
     const rules = config.profile.profiles[0].routing!.rules;
     return [rules.length, rules[6].enabled, rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], config.Router.rules[0].enabled];
   })).toEqual([7, false, "config-only/alternate", original, true]);
-  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
-  await page.getByRole("button", { name: "Agent management", exact: true }).click();
-  await expect(page.locator('[data-view="profile"]')).toContainText("Rename profile");
-  await page.getByRole("button", { name: "Back to connections", exact: true }).click();
+  const agent = graph.locator('[data-agent-id="rename-profile"]');
+  await agent.hover();
+  await agent.getByRole("button", { name: "Agent details" }).click();
+  const inspector = page.locator('aside[data-inspector-open="true"]');
+  await expect(inspector.getByLabel("Profile name")).toHaveValue("Rename profile");
+  await inspector.getByRole("button", { name: "Close", exact: true }).click();
   await expect(graph).toHaveAttribute("data-route-focus", "rename-profile");
   await graph.getByRole("button", { name: "Add routing rule", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add Routing Rule" })).toBeVisible();
 });
 
-test("keeps config-only provider fields when the provider is saved from the dialog", async ({ page }) => {
-  const current = requireRuntime();
-
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
-  await waitForBridge(page);
-  await page.evaluate(async (provider) => {
-    const config = await window.ccr!.getConfig();
-    config.Providers = [provider];
-    await window.ccr!.saveConfig(config);
-  }, configOnlyProvider);
-
-  await page.reload();
-  await waitForBridge(page);
-
-  await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
-  await page.getByRole("button", { name: "Provider management", exact: true }).click();
-  const editButton = page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first();
-  await editButton.click();
-
-  const saveButton = page.getByRole("button", { name: /^(Save|保存)$/ });
-  await expect(saveButton).toBeEnabled();
-  await saveButton.click();
-  await expect(saveButton).toBeHidden();
-
+test("keeps config-only provider fields when saving connection changes", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  const inspector = await openProviderInspector(page);
+  await inspector.getByRole("tab", { name: "Connection", exact: true }).click();
+  const endpoint = "http://127.0.0.1:8/v1";
+  await inspector.getByLabel("API endpoint").fill(endpoint);
+  await inspector.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     const provider = config.Providers[0];
     return {
+      endpoint: provider?.api_base_url,
       extraBody: provider?.extraBody,
       extraHeaders: provider?.extraHeaders,
       transformer: provider?.transformer
     };
   })).toEqual({
+    endpoint,
     extraBody: configOnlyProvider.extraBody,
     extraHeaders: configOnlyProvider.extraHeaders,
     transformer: configOnlyProvider.transformer
@@ -788,33 +793,14 @@ test("keeps config-only provider fields when the provider is saved from the dial
 });
 
 test("edits extraBody from the advanced settings section", async ({ page }) => {
-  const current = requireRuntime();
-
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
-  await waitForBridge(page);
-  await page.evaluate(async (provider) => {
-    const config = await window.ccr!.getConfig();
-    config.Providers = [provider];
-    await window.ccr!.saveConfig(config);
-  }, configOnlyProvider);
-
-  await page.reload();
-  await waitForBridge(page);
-
-  await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
-  await page.getByRole("button", { name: "Provider management", exact: true }).click();
-  await page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first().click();
-  await page.getByRole("button", { name: /^(Advanced settings|高级设置)$/ }).click();
-
-  // The box opens pre-filled with what the config already carries.
-  const extraBodyBox = page.getByLabel(/Extra request body|附加请求体/);
+  await prepareProviderRegressionPage(page);
+  const inspector = await openProviderInspector(page);
+  await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
+  const extraBodyBox = inspector.getByLabel("Extra request body");
   await expect(extraBodyBox).toHaveValue(JSON.stringify(configOnlyProvider.extraBody, null, 2));
-
   await extraBodyBox.fill('{ "default": { "reasoning_effort": "max" } }');
-  const saveButton = page.getByRole("button", { name: /^(Save|保存)$/ });
-  await saveButton.click();
-  await expect(saveButton).toBeHidden();
+
+  await inspector.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect.poll(async () => page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
@@ -823,32 +809,92 @@ test("edits extraBody from the advanced settings section", async ({ page }) => {
 });
 
 test("refuses to save a malformed advanced JSON box", async ({ page }) => {
-  const current = requireRuntime();
-
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
-  await waitForBridge(page);
-  await page.evaluate(async (provider) => {
-    const config = await window.ccr!.getConfig();
-    config.Providers = [provider];
-    await window.ccr!.saveConfig(config);
-  }, configOnlyProvider);
-
-  await page.reload();
-  await waitForBridge(page);
-
-  await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
-  await page.getByRole("button", { name: "Provider management", exact: true }).click();
-  await page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first().click();
-  await page.getByRole("button", { name: /^(Advanced settings|高级设置)$/ }).click();
-  await page.getByLabel(/Extra request body|附加请求体/).fill("{ not json");
-  await page.getByRole("button", { name: /^(Save|保存)$/ }).click();
+  await prepareProviderRegressionPage(page);
+  const inspector = await openProviderInspector(page);
+  await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await inspector.getByLabel("Extra request body").fill("{ not json");
+  await inspector.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(page.getByText(/Extra request body JSON is invalid|附加请求体不是合法的 JSON/)).toBeVisible();
   await expect.poll(async () => page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
     return config.Providers[0]?.extraBody;
   })).toEqual(configOnlyProvider.extraBody);
+});
+
+test("Zhipu Coding detects and saves three distinct endpoints from the preset gallery", async ({ page }) => {
+  const paths: string[] = [];
+  const upstream = createServer((request, response) => {
+    request.resume();
+    const path = request.url!;
+    paths.push(request.method + " " + path);
+    response.setHeader("content-type", "application/json");
+    if (path === "/api/coding/paas/v4/chat/completions") {
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }));
+    } else if (path === "/api/anthropic/v1/messages") {
+      response.end(JSON.stringify({ type: "message", role: "assistant", content: [{ type: "text", text: "ok" }] }));
+    } else if (path === "/api/v1/responses") {
+      response.end(JSON.stringify({ id: "resp_1", object: "response", status: "completed", output: [] }));
+    } else {
+      response.writeHead(400).end("{}");
+    }
+  });
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  try {
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing local server port");
+    const origin = "http://127.0.0.1:" + address.port;
+    await page.route("**/api/ccr/rpc", async route => {
+      const { method } = route.request().postDataJSON();
+      if (method === "getProviderPresets") {
+        // Keep the actual preset paths. Only the origin and model list are fixtures.
+        const rpc = await (await route.fetch()).json();
+        const preset = rpc.value.find((p: { id: string }) => p.id === "zhipu-cn-coding");
+        for (const ep of [...preset.endpoints, ...preset.probeEndpoints]) {
+          ep.baseUrl = origin + new URL(ep.baseUrl).pathname;
+        }
+        preset.defaultModels = ["glm-demo"];
+        preset.account = { enabled: false, connectors: [] };
+        return route.fulfill({ json: { ok: true, value: [preset] } });
+      }
+      if (method === "scanDiscoveredProviders" || method === "getLocalAgentProviderCandidates") {
+        return route.fulfill({ json: { ok: true, value: [] } });
+      }
+      return route.continue();
+    });
+    await prepareProviderRegressionPage(page);
+    await page.getByRole("button", { name: "Add provider", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Provider", exact: true });
+    await dialog.getByText("Zhipu AI (China) - Coding Plan", { exact: true }).click();
+    await dialog.getByLabel("Name", { exact: true }).fill("GLM fixture");
+    await dialog.getByLabel("API key", { exact: true }).fill("fixture-key");
+    await expect(dialog.getByRole("button", { name: "Connect provider", exact: true })).toBeEnabled();
+    expect(paths).toEqual([]);
+    await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
+    await expect(dialog.locator("summary")).toContainText("OpenAI Responses");
+    await dialog.locator("summary").click();
+    const expected = [
+      ["openai_chat_completions", "/api/coding/paas/v4", "/chat/completions"],
+      ["anthropic_messages", "/api/anthropic", "/v1/messages"],
+      ["openai_responses", "/api/v1", "/responses"]
+    ];
+    expect(paths.sort()).toEqual(expected.map(([, base, suffix]) => "POST " + base + suffix).sort());
+    for (const [, base, suffix] of expected) {
+      await expect(dialog.getByText(origin + base + suffix, { exact: true })).toBeVisible();
+    }
+    await dialog.getByRole("button", { name: "Connect provider", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await waitForBridge(page);
+    const saved = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "GLM fixture"));
+    expect(saved?.api_base_url).toBe(origin + "/api/coding/paas/v4");
+    expect(saved?.capabilities?.map(c => [c.type, c.baseUrl, c.endpoint, c.models]).sort())
+      .toEqual(expected.map(([type, base, suffix]) => [type, origin + base, origin + base + suffix, ["glm-demo"]]).sort());
+  } finally {
+    upstream.closeAllConnections();
+    upstream.close();
+  }
 });
 
 test("only probes selected models after selection and saves each model's verified protocol", async ({ page }) => {
@@ -880,58 +926,66 @@ test("only probes selected models after selection and saves each model's verifie
     const address = upstream.address();
     if (!address || typeof address === "string") throw new Error("Missing local server port");
     await prepareProviderRegressionPage(page);
-    await page.getByRole("button", { name: "Add provider", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Add Provider", exact: true });
-    await dialog.getByRole("button", { name: "Select preset provider", exact: true }).click();
-    await page.getByRole("option", { name: "Other / custom API endpoint", exact: true }).click();
-    await dialog.getByLabel("Name", { exact: true }).fill("Mixed");
-    await dialog.getByLabel(/^API endpoint/).fill(`http://127.0.0.1:${address.port}/v1`);
-    await dialog.getByRole("button", { name: "Next", exact: true }).click();
-    await dialog.getByLabel("API key", { exact: true }).fill("test-key");
-    await dialog.getByRole("button", { name: "Next", exact: true }).click();
-    await dialog.getByRole("button", { name: "beta", exact: true }).click();
+    const dialog = await startCustomProvider(page, "Mixed", `http://127.0.0.1:${address.port}/v1`);
+    const connect = dialog.getByRole("button", { name: "Connect provider", exact: true });
+    await dialog.getByText("alpha", { exact: true }).click();
+    await dialog.getByText("beta", { exact: true }).click();
     expect(calls).toEqual([]);
     await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
     await expect(dialog.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/]);
     expect(calls.sort()).toEqual([...Array(5).fill("alpha"), ...Array(5).fill("beta")]);
-    await dialog.getByRole("button", { name: "Done", exact: true }).click();
-    await expect(dialog).toBeHidden();
-    const saved = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed"));
-    expect(saved?.capabilities?.map(c => [c.type, c.models])).toEqual([
-      ["openai_chat_completions", ["alpha"]], ["openai_responses", ["beta"]]
-    ]);
-    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
-    const edit = page.getByRole("dialog", { name: "Edit Provider", exact: true });
-    await expect(edit.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/]);
-    await edit.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(edit).toBeHidden();
-    expect(calls).toHaveLength(10);
 
     calls.length = 0;
-    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
-    await edit.getByRole("button", { name: "gamma", exact: true }).click();
-    await expect(edit.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-    await expect(edit.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/, /gamma.*Pending detection/]);
+    await dialog.getByText("gamma", { exact: true }).click();
+    await expect(connect).toBeDisabled();
+    await expect(dialog.locator("summary")).toHaveText([/alpha.*OpenAI Chat/, /beta.*OpenAI Responses/, /gamma.*Pending detection/]);
     expect(calls).toEqual([]);
-    await edit.getByRole("button", { name: "Detect new models", exact: true }).click();
-    await expect(edit.locator("summary").last()).toContainText("No verified protocol");
+    await dialog.getByRole("button", { name: "Detect new models", exact: true }).click();
+    await expect(dialog.locator("summary").last()).toContainText("No verified protocol");
+    await expect(connect).toBeDisabled();
     expect(calls).toEqual(Array(5).fill("gamma"));
     gammaReady = true;
-    await edit.getByRole("button", { name: "Retry unverified models", exact: true }).click();
-    await expect(edit.locator("summary").last()).toContainText("OpenAI Chat");
-    await edit.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(edit).toBeHidden();
+    await dialog.getByRole("button", { name: "Retry unverified models", exact: true }).click();
+    await expect(dialog.locator("summary").last()).toContainText("OpenAI Chat");
+    await expect(connect).toBeEnabled();
     expect(calls).toEqual(Array(10).fill("gamma"));
-    const updated = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed"));
-    expect(updated?.capabilities?.map(c => [c.type, c.models])).toEqual([
-      ["openai_chat_completions", ["alpha", "gamma"]], ["openai_responses", ["beta"]]
-    ]);
 
     calls.length = 0;
-    await page.locator('button[aria-label="Edit Mixed"]:visible').first().click();
-    await edit.getByRole("button", { name: "Detect again", exact: true }).click();
-    await expect(edit.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Detect again", exact: true }).click();
+    await expect(connect).toBeEnabled();
     expect(calls.sort()).toEqual([...Array(5).fill("alpha"), ...Array(5).fill("beta"), ...Array(5).fill("gamma")]);
+    await connect.click();
+    await expect(dialog).toBeHidden();
+    const saved = () => page.evaluate(async () => {
+      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
+      return provider?.capabilities?.map(c => [c.type, c.models]);
+    });
+    const expected = [["openai_chat_completions", ["alpha", "gamma"]], ["openai_responses", ["beta"]]];
+    expect(await saved()).toEqual(expected);
+    expect(await page.evaluate(async () => {
+      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
+      return [provider?.protocolDetectionMode, provider?.models];
+    })).toEqual(["auto", ["alpha", "beta", "gamma"]]);
+    calls.length = 0;
+    const inspector = await openProviderInspector(page, "Mixed");
+    await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
+    await inspector.getByLabel("Extra request body").fill('{"default":{"temperature":0.5}}');
+    await inspector.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => page.evaluate(async () => {
+      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
+      return [provider?.protocolDetectionMode, provider?.extraBody];
+    })).toEqual(["auto", { default: { temperature: 0.5 } }]);
+    expect(await saved()).toEqual(expected);
+    await inspector.getByRole("tab", { name: /^Models \(3\)$/ }).click();
+    await inspector.getByText("beta", { exact: true }).click();
+    expect(calls).toEqual([]);
+    const savedModel = page.waitForResponse(response => response.url().endsWith("/api/ccr/rpc") &&
+      response.request().postDataJSON().method === "saveConfig");
+    await inspector.getByRole("button", { name: "Test this model", exact: true }).click();
+    await expect(inspector.getByText("Available", { exact: true })).toHaveCount(1);
+    expect(calls).toEqual(Array(5).fill("beta"));
+    expect((await savedModel).ok()).toBe(true);
+    expect(await saved()).toEqual(expected);
   } finally {
     upstream.closeAllConnections();
     upstream.close();
@@ -943,13 +997,13 @@ test("retries a failed provider creation without adding a duplicate", async ({ p
   const saves = await interceptProviderRpc(page, true);
   const dialog = await fillNewProvider(page, "Retry Provider");
 
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect provider", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("Simulated provider save failure");
-  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Connect provider", exact: true })).toBeEnabled();
   expect(saves.attempts).toBe(1);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
 
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect provider", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => persistedProviderNames(page)).toEqual([configOnlyProvider.name, "Retry Provider"]);
   expect(saves.attempts).toBe(2);
@@ -964,7 +1018,7 @@ test("discarding a failed provider creation never saves the abandoned draft", as
   const saves = await interceptProviderRpc(page, true);
   const dialog = await fillNewProvider(page, "Discarded Provider");
 
-  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect provider", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("Simulated provider save failure");
   await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "Unsaved changes", exact: true });
@@ -975,9 +1029,9 @@ test("discarding a failed provider creation never saves the abandoned draft", as
 
   // Observe past the autosave debounce, including a real navigation, so a
   // rejected form candidate cannot leak into an unrelated settings save.
+  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
   await page.getByRole("button", { name: "Global rules", exact: true }).click();
-  await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.getByRole("button", { name: "Provider management", exact: true }).click();
+  await page.getByRole("button", { name: "Back to connections", exact: true }).click();
   expect(saves.attempts).toBe(1);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
   const extraSave = await page.waitForRequest((request) => {
@@ -993,41 +1047,43 @@ test("discarding a failed provider creation never saves the abandoned draft", as
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
 });
 
-test("provider edits only warn for user changes after automatic model discovery", async ({ page }) => {
+test("provider edits only warn for user changes after model discovery", async ({ page }) => {
   await prepareProviderRegressionPage(page, false, "auto");
-  // Matching an existing model moves it from modelsText to selectedModels.
   await interceptProviderRpc(page, false, [...configOnlyProvider.models, "discovered-model"]);
-  await expect(page.getByRole("button", { name: /^(Pipeline|List) view$/ })).toHaveCount(0);
-  await expect(page.getByPlaceholder("Search agents, models, or providers")).toHaveCount(0);
-  await page.locator('[data-manage-provider="0"]').click();
-  await page.getByRole("button", { name: "Connection & defaults", exact: true }).click();
-  const edit = page.getByRole("button", { name: "Pool / Usage / Full editor" });
-  const dialog = page.getByRole("dialog", { name: "Edit Provider", exact: true });
-  const close = dialog.getByRole("button", { name: "Close dialog", exact: true });
-  const name = dialog.getByLabel("Name", { exact: true });
-  await edit.click();
-  await expect(dialog.getByText("discovered-model", { exact: true })).toBeVisible();
+  const inspector = await openProviderInspector(page);
+  const close = inspector.getByRole("button", { name: "Close", exact: true });
+  await inspector.getByTitle("Refresh provider models").click();
+  await expect(inspector.getByText("discovered-model", { exact: true })).toBeVisible();
   await close.click();
-  await expect(dialog).toBeHidden();
+  await expect(inspector).toBeHidden();
+  expect(await page.evaluate(async () => (await window.ccr!.getConfig()).Providers[0].models)).toEqual(configOnlyProvider.models);
 
-  await edit.click();
-  await name.fill("Changed");
-  await expect(dialog.getByText("discovered-model", { exact: true })).toBeVisible();
-  await close.click();
+  await openProviderInspector(page);
+  await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
+  const body = inspector.getByLabel("Extra request body");
+  const initial = await body.inputValue();
+  await body.fill("{}");
+  await page.mouse.click(20, 200);
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();
-  await name.fill(configOnlyProvider.name);
+  await expect(body).toHaveValue("{}");
+  await body.press("Escape");
+  const confirmation = page.getByRole("dialog", { name: "Unsaved changes" });
+  await expect(confirmation).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(body).toHaveValue("{}");
+  await body.fill(initial);
   await close.click();
-  await expect(dialog).toBeHidden();
+  await expect(inspector).toBeHidden();
 });
 
-test("renaming a provider in the dialog keeps saved routing and model references", async ({ page }) => {
+test("renaming a provider in the inspector keeps saved routing and model references", async ({ page }) => {
   await prepareProviderRegressionPage(page, true);
   await interceptProviderRpc(page, false);
-  await page.locator(`button[aria-label="Edit ${configOnlyProvider.name}"]:visible`).first().click();
-  const dialog = page.getByRole("dialog", { name: "Edit Provider", exact: true });
-  await dialog.getByLabel("Name", { exact: true }).fill("Renamed Provider");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  const inspector = await openProviderInspector(page);
+  const name = inspector.getByLabel("Name", { exact: true });
+  await name.fill("Renamed Provider");
+  await name.press("Enter");
 
   await expect.poll(async () => page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
@@ -1068,6 +1124,8 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   // Keep the completed provider form open while changing an existing routing
   // setting through its real React controls. This puts a global draft edit
   // immediately before the explicit form save cancels its debounce timer.
+  await page.getByRole("button", { name: "Routing menu", exact: true, includeHidden: true })
+    .evaluate((button: HTMLButtonElement) => button.click());
   await page.getByRole("button", { name: "Global rules", exact: true, includeHidden: true })
     .evaluate((button: HTMLButtonElement) => button.click());
   const ruleRow = page.locator('[data-view="routing"] div.grid')
@@ -1079,7 +1137,7 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1000);
   await ruleSwitch.evaluate((input: HTMLInputElement) => input.click());
-  await dialog.getByRole("button", { name: "Done", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  await dialog.getByRole("button", { name: "Connect provider", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
   await expect(dialog.getByRole("alert")).toContainText("Simulated provider save failure");
   await page.clock.resume();
   await expect.poll(async () => page.evaluate(async () => {
@@ -1095,11 +1153,11 @@ test("resumes an unrelated pending autosave after the provider form save fails",
     [configOnlyProvider.name]
   ]);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Connect provider", exact: true })).toBeEnabled();
 });
 
 test("a custom MCP connection is saved with its tool binding and discarded on cancel", async ({ page }) => {
-  await prepareProviderRegressionPage(page, true);
+  await seedProviderConfig(page, true);
   await page.reload();
   await waitForBridge(page);
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
@@ -1169,8 +1227,15 @@ async function prepareProviderRegressionPage(page: Page, withReferences = false,
   await page.reload();
   await waitForBridge(page);
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.getByRole("button", { name: "Routing menu", exact: true }).click();
-  await page.getByRole("button", { name: "Provider management", exact: true }).click();
+}
+
+async function openProviderInspector(page: Page, name: string = configOnlyProvider.name) {
+  const provider = page.locator(`[data-provider-name="${name}"]`);
+  await provider.hover();
+  await provider.getByRole("button", { name: `Provider settings · ${name}`, exact: true }).click();
+  const inspector = page.locator('aside[data-inspector-open="true"]');
+  await expect(inspector.getByLabel("Name", { exact: true })).toHaveValue(name);
+  return inspector;
 }
 
 async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: string[] = []): Promise<{ attempts: number; providerNames: string[][] }> {
@@ -1218,23 +1283,31 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: 
   return saves;
 }
 
-async function fillNewProvider(page: Page, name: string) {
+async function startCustomProvider(page: Page, name: string, endpoint: string) {
+  await page.route("**/api/ccr/rpc", route => {
+    const { method } = route.request().postDataJSON();
+    if (method === "scanDiscoveredProviders" || method === "getLocalAgentProviderCandidates") {
+      return route.fulfill({ json: { ok: true, value: [] } });
+    }
+    return route.fallback();
+  });
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add Provider", exact: true });
-  await dialog.getByRole("button", { name: "Select preset provider", exact: true }).click();
-  await page.getByRole("option", { name: "Other / custom API endpoint", exact: true }).click();
+  await dialog.getByRole("button", { name: "Custom API endpoint", exact: true }).click();
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel(/^API endpoint/).fill("http://127.0.0.1:9/v1");
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByLabel("API endpoint", { exact: true }).fill(endpoint);
   await dialog.getByLabel("API key", { exact: true }).fill("sk-provider-e2e");
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
-  await dialog.getByRole("button", { name: "Custom model", exact: true }).click();
-  await dialog.getByRole("textbox", { name: "Custom model", exact: true }).fill("retry-model");
-  await dialog.getByRole("button", { name: "Add custom model", exact: true }).click();
+  return dialog;
+}
+
+async function fillNewProvider(page: Page, name: string) {
+  const dialog = await startCustomProvider(page, name, "http://127.0.0.1:9/v1");
+  await dialog.getByPlaceholder(/^Add model ID/).fill("retry-model");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog.getByText(/Provider charges may apply/)).toBeVisible();
   await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
   await expect(dialog.locator("summary")).toContainText("OpenAI Chat");
-  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Connect provider", exact: true })).toBeEnabled();
   return dialog;
 }
 

@@ -1,3 +1,4 @@
+import { useWindowAppearance } from "@/theme/session";
 import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { browserMotionCss } from "@/motion/browser";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -7,7 +8,7 @@ import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportReques
 
 declare global {
   interface Window {
-    ccrBrowser?: {
+    ccrBrowser?: Pick<NonNullable<Window["ccr"]>, "getAppearance" | "onAppearanceChanged"> & {
       back: (tabId?: string) => Promise<BuiltInBrowserState>;
       closeTab: (tabId: string) => Promise<BuiltInBrowserState>;
       forward: (tabId?: string) => Promise<BuiltInBrowserState>;
@@ -32,6 +33,7 @@ const emptyState: BuiltInBrowserState = {
 const browserHomeUrl = "about:blank";
 
 function BrowserChrome() {
+  useWindowAppearance(window.ccrBrowser, "browser");
   const [state, setState] = useState<BuiltInBrowserState>(emptyState);
   const [addressDraft, setAddressDraft] = useState("");
   const [chromeImportDialogOpen, setChromeImportDialogOpen] = useState(false);
@@ -418,27 +420,7 @@ function normalizeImportDomain(value: string): string | undefined {
 
 const style = document.createElement("style");
 style.textContent = `
-  :root {
-    color-scheme: light dark;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-
-  * {
-    box-sizing: border-box;
-  }
-
-  html,
-  body,
-  #root {
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
-  }
-
-  body {
-    background: Canvas;
-    color: CanvasText;
-  }
+  body { background: var(--background); }
 
   button,
   input {
@@ -447,12 +429,12 @@ style.textContent = `
   }
 
   button {
-    color: CanvasText;
+    color: var(--foreground);
   }
 
   button:focus-visible,
   input:focus-visible {
-    outline: 2px solid #0066dc;
+    outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
 
@@ -472,10 +454,10 @@ style.textContent = `
   .tabs-row {
     -webkit-app-region: drag;
     align-items: end;
-    background: color-mix(in srgb, CanvasText 5%, Canvas);
+    background: var(--surface-subtle);
     display: flex;
     min-width: 0;
-    padding: 5px 8px 0 0;
+    padding: 5px calc(var(--spacing) * 2) 0 0;
   }
 
   .tabs-row.non-mac {
@@ -492,7 +474,7 @@ style.textContent = `
     align-items: end;
     display: flex;
     flex: 1;
-    gap: 4px;
+    gap: calc(var(--spacing) * 1);
     min-width: 0;
     overflow: hidden;
   }
@@ -502,7 +484,7 @@ style.textContent = `
   .icon-button {
     align-items: center;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     background: transparent;
     cursor: pointer;
     display: inline-flex;
@@ -513,14 +495,14 @@ style.textContent = `
   .tab {
     -webkit-app-region: no-drag;
     align-items: center;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     display: inline-flex;
-    gap: 2px;
+    gap: calc(var(--spacing) * 0.5);
     height: 31px;
     justify-content: flex-start;
     max-width: 210px;
     min-width: 86px;
-    padding: 0 5px 0 2px;
+    padding: 0 5px 0 calc(var(--spacing) * 0.5);
     width: clamp(110px, 18vw, 210px);
   }
 
@@ -528,25 +510,25 @@ style.textContent = `
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     display: inline-flex;
     flex: 1;
     height: 100%;
     min-width: 0;
     outline: none;
-    padding: 0 4px 0 8px;
+    padding: 0 calc(var(--spacing) * 1) 0 calc(var(--spacing) * 2);
   }
 
   .tab.active {
-    background: Canvas;
-    box-shadow: 0 -1px 4px color-mix(in srgb, CanvasText 7%, transparent);
+    background: var(--background);
+    box-shadow: var(--shadow-keycap);
   }
 
   .tab:not(.active):hover,
   .new-tab-button:hover,
   .icon-button:hover:not(:disabled) {
-    background: color-mix(in srgb, CanvasText 8%, transparent);
+    background: var(--accent);
   }
 
   .tab-title {
@@ -575,7 +557,7 @@ style.textContent = `
   }
 
   .tab-close:hover {
-    background: color-mix(in srgb, CanvasText 10%, transparent);
+    background: var(--accent);
   }
 
   .new-tab-button {
@@ -588,11 +570,11 @@ style.textContent = `
   .toolbar {
     -webkit-app-region: drag;
     align-items: center;
-    border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+    border-bottom: 1px solid var(--input);
     display: grid;
-    gap: 4px;
+    gap: calc(var(--spacing) * 1);
     grid-template-columns: 32px 32px 32px minmax(0, 1fr) 32px;
-    padding: 6px 10px;
+    padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
   }
 
   .icon-button {
@@ -606,43 +588,43 @@ style.textContent = `
   }
 
   .icon-button.active-import {
-    background: color-mix(in srgb, #0066dc 16%, transparent);
-    color: color-mix(in srgb, #0066dc 82%, CanvasText);
+    background: color-mix(in srgb, var(--color-info) 16%, transparent);
+    color: var(--color-info);
   }
 
   input {
-    background: color-mix(in srgb, CanvasText 4%, Canvas);
-    border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
-    border-radius: 8px;
-    color: CanvasText;
+    background: var(--surface-subtle);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    color: var(--foreground);
     height: 30px;
     min-width: 0;
     outline: none;
-    padding: 0 10px;
+    padding: 0 calc(var(--spacing) * 2.5);
     width: 100%;
   }
 
   input:focus {
-    border-color: color-mix(in srgb, #2563eb 70%, CanvasText 30%);
+    border-color: var(--ring);
   }
 
   .automation-handoff {
     -webkit-app-region: drag;
     align-items: center;
-    background: color-mix(in srgb, #f59e0b 16%, Canvas);
-    border-bottom: 1px solid color-mix(in srgb, #92400e 24%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 16%, var(--background));
+    border-bottom: 1px solid color-mix(in srgb, var(--color-warning) 24%, transparent);
     display: grid;
-    gap: 10px;
+    gap: calc(var(--spacing) * 2.5);
     grid-template-columns: minmax(0, 1fr) auto;
     min-width: 0;
-    padding: 6px 10px;
+    padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
   }
 
   .handoff-copy {
     align-items: center;
-    color: color-mix(in srgb, #78350f 76%, CanvasText);
+    color: var(--color-warning);
     display: flex;
-    gap: 8px;
+    gap: calc(var(--spacing) * 2);
     min-width: 0;
   }
 
@@ -659,7 +641,7 @@ style.textContent = `
   }
 
   .handoff-reason {
-    color: color-mix(in srgb, CanvasText 58%, transparent);
+    color: var(--muted-foreground);
     font-size: 12px;
   }
 
@@ -668,45 +650,45 @@ style.textContent = `
     align-items: center;
     display: flex;
     flex: 0 0 auto;
-    gap: 6px;
+    gap: calc(var(--spacing) * 1.5);
   }
 
   .handoff-button {
     align-items: center;
-    background: color-mix(in srgb, CanvasText 5%, Canvas);
-    border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
-    border-radius: 7px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
     display: inline-flex;
-    gap: 5px;
+    gap: calc(var(--spacing) * 1.5);
     height: 30px;
     justify-content: center;
     min-width: 0;
-    padding: 0 9px;
+    padding: 0 calc(var(--spacing) * 2.5);
     white-space: nowrap;
   }
 
   .handoff-button:hover {
-    background: color-mix(in srgb, CanvasText 9%, Canvas);
+    background: var(--accent);
   }
 
   .handoff-button.primary {
-    background: #0066dc;
-    border-color: #0066dc;
-    color: white;
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
   }
 
   .handoff-button.primary:hover {
-    background: #0055ba;
+    background: color-mix(in srgb, var(--primary) 90%, var(--background));
   }
 
   .chrome-import-backdrop {
     align-items: start;
-    background: color-mix(in srgb, Canvas 82%, transparent);
+    background: color-mix(in srgb, var(--background) 82%, transparent);
     bottom: 0;
     display: flex;
     justify-content: center;
     left: 0;
-    padding: 28px 16px;
+    padding: calc(var(--spacing) * 7) calc(var(--spacing) * 4);
     position: fixed;
     right: 0;
     top: 82px;
@@ -718,21 +700,21 @@ style.textContent = `
   }
 
   .chrome-import-dialog {
-    background: Canvas;
-    border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
-    border-radius: 8px;
-    box-shadow: 0 18px 45px color-mix(in srgb, CanvasText 12%, transparent);
+    background: var(--background);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-2xl);
+    box-shadow: var(--shadow-modal);
     display: grid;
-    gap: 12px;
+    gap: calc(var(--spacing) * 3);
     max-width: 520px;
-    padding: 14px;
+    padding: calc(var(--spacing) * 3.5);
     width: min(520px, 100%);
   }
 
   .chrome-import-header {
     align-items: center;
     display: flex;
-    gap: 8px;
+    gap: calc(var(--spacing) * 2);
     justify-content: space-between;
     min-width: 0;
   }
@@ -747,58 +729,58 @@ style.textContent = `
 
   .chrome-import-field {
     display: grid;
-    gap: 5px;
+    gap: calc(var(--spacing) * 1.5);
     min-width: 0;
   }
 
   .chrome-import-field span {
-    color: color-mix(in srgb, CanvasText 62%, transparent);
+    color: var(--muted-foreground);
     font-size: 11px;
     font-weight: 650;
   }
 
   .chrome-import-error,
   .chrome-import-message {
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     font-size: 12px;
     line-height: 1.4;
-    padding: 8px 9px;
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
   }
 
   .chrome-import-error {
-    background: color-mix(in srgb, #dc2626 9%, Canvas);
-    color: color-mix(in srgb, #b91c1c 82%, CanvasText);
+    background: color-mix(in srgb, var(--color-danger) 9%, var(--background));
+    color: var(--color-danger);
   }
 
   .chrome-import-message {
-    background: color-mix(in srgb, #0066dc 10%, Canvas);
-    color: color-mix(in srgb, #0066dc 82%, CanvasText);
+    background: color-mix(in srgb, var(--color-info) 10%, var(--background));
+    color: var(--color-info);
   }
 
   .chrome-import-actions {
     align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: calc(var(--spacing) * 2);
     justify-content: end;
   }
 
   .chrome-import-button {
     align-items: center;
-    background: color-mix(in srgb, CanvasText 5%, Canvas);
-    border: 1px solid color-mix(in srgb, CanvasText 13%, transparent);
-    border-radius: 7px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
     display: inline-flex;
     font-size: 12px;
     font-weight: 650;
     height: 30px;
     justify-content: center;
     min-width: 86px;
-    padding: 0 10px;
+    padding: 0 calc(var(--spacing) * 2.5);
   }
 
   .chrome-import-button:hover:not(:disabled) {
-    background: color-mix(in srgb, CanvasText 9%, Canvas);
+    background: var(--accent);
   }
 
   .chrome-import-button:disabled {
@@ -807,20 +789,20 @@ style.textContent = `
   }
 
   .chrome-import-button.primary {
-    background: #0066dc;
-    border-color: #0066dc;
-    color: white;
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
   }
 
   .chrome-import-button.primary:hover:not(:disabled) {
-    background: #0055ba;
+    background: color-mix(in srgb, var(--primary) 90%, var(--background));
   }
 
   ${browserMotionCss}
 
   @media (max-width: 720px) {
     .automation-handoff {
-      gap: 6px;
+      gap: calc(var(--spacing) * 1.5);
       grid-template-columns: minmax(0, 1fr) auto;
     }
 
@@ -833,7 +815,7 @@ style.textContent = `
     }
 
     .handoff-button {
-      padding: 0 8px;
+      padding: 0 calc(var(--spacing) * 2);
       width: 32px;
     }
   }

@@ -256,7 +256,7 @@ function claudeCodeCompactHandoffTask(task: string): string {
     "",
     "Your response must be plain text: an <analysis> block followed by a <summary> block.",
     "Keep <analysis> brief: identify what the continuation summary must preserve, but do not solve the task.",
-    "Put the CCR handoff in <summary> and follow this task exactly:",
+    "Put the miwu handoff in <summary> and follow this task exactly:",
     "",
     task
   ].join("\n");

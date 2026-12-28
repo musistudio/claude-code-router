@@ -1151,7 +1151,7 @@ function readBotGatewayBridgeConfig() {
     platform,
     pollIntervalMs: numberEnv("CCR_BOT_GATEWAY_POLL_INTERVAL_MS", 2000),
     profileId: nonEmptyEnv("CCR_BOT_PROFILE_ID") || agentEnv(codexRuntimeAgent(), "PROFILE") || "default",
-    profileName: nonEmptyEnv("CCR_BOT_PROFILE_NAME") || agentEnv(codexRuntimeAgent(), "WORKSPACE_NAME") || "CCR",
+    profileName: nonEmptyEnv("CCR_BOT_PROFILE_NAME") || agentEnv(codexRuntimeAgent(), "WORKSPACE_NAME") || "miwu",
     requestTimeoutMs: numberEnv("CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS", 600000),
     sessionIdleMinutes: numberEnv("CCR_BOT_GATEWAY_SESSION_IDLE_MINUTES", 0),
     shellEnabled: boolEnv("CCR_BOT_GATEWAY_SHELL_ENABLED"),
@@ -1936,7 +1936,7 @@ function evaluateHandoffPresence(config) {
     }
   }
   if (config.phoneWifiTargets.length || config.phoneBluetoothTargets.length) {
-    evidence.push("phone target checks are configured but not available in CCR middleware");
+    evidence.push("phone target checks are configured but not available in miwu middleware");
   }
   return { away: reasons.length > 0, reasons, evidence };
 }

@@ -1,5 +1,5 @@
 import { fallbackAccountColor, readAccountIconColor } from "./account-color";
-import { useState, type ReactNode, type CSSProperties } from "react";
+import { useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import {
   accountMetersForDisplay, accountSnapshotKey, accountSnapshotLabel, calculateMeterPace, compareAccountSnapshots, formatAccountMeterTitle, formatAccountMeterValue,
   inferQuotaWindowDurationMs, isAccountManualResetMeter, remainingResetCount, LoaderCircle, meterProgress, meterRemainingRatio, meterValidityProgress, ProviderAccountMeter, ProviderAccountSnapshot, RefreshCw, resolveTrayProviderIcon, TrayComponentVariants,
@@ -13,7 +13,7 @@ export function useAccountTiles(snapshots: ProviderAccountSnapshot[], configured
   function onColor(url: string, color: string) {
     setIcons(current => current[url] === color ? current : { ...current, [url]: color });
   }
-  return snapshots.map(snapshot => {
+  const tiles = useMemo(() => snapshots.map(snapshot => {
     const meters = snapshot.meters.filter(meter => {
       if (meter.id === "codex_lifetime_tokens" || meter.id === "codex_peak_daily_tokens") return false;
       // Older cached snapshots can still contain Codex's empty, limit-only slot.
@@ -23,9 +23,11 @@ export function useAccountTiles(snapshots: ProviderAccountSnapshot[], configured
       return true;
     });
     if (meters.length !== snapshot.meters.length) snapshot = { ...snapshot, meters };
-    const iconUrl = resolveSnapshotIconUrl(snapshot, configuredProviders);
+    return { snapshot, iconUrl: resolveSnapshotIconUrl(snapshot, configuredProviders) };
+  }), [snapshots, configuredProviders]);
+  return tiles.map(({ snapshot, iconUrl }) => {
     const accent = (iconUrl && icons[iconUrl]) || fallbackAccountColor(snapshot.provider);
-    return { snapshot, iconUrl, onColor, style: { "--tray-brand": accent } as CSSProperties };
+    return { snapshot, iconUrl, onColor, style: { "--tray-auto-brand": accent, "--tray-brand": accent } as CSSProperties };
   });
 }
 
@@ -45,7 +47,7 @@ export function AccountSummaryPanel({
   variant: TrayComponentVariants["account"];
 }) {
   const t = useTrayText();
-  const selectedSnapshots = accountSnapshotsForDisplay(snapshots, accountProviders);
+  const selectedSnapshots = useMemo(() => accountSnapshotsForDisplay(snapshots, accountProviders), [snapshots, accountProviders]);
 
   const accounts = useAccountTiles(selectedSnapshots, configuredProviders);
   if (selectedSnapshots.length === 0) {
@@ -57,7 +59,7 @@ export function AccountSummaryPanel({
   }
 
   const single = selectedSnapshots.length === 1;
-  const topStatus = highestAccountStatus(selectedSnapshots);
+  const topStatus = selectedSnapshots[0].status ?? "unsupported";
   const inlineName = single && variant !== "stacked";
   const title = inlineName ? accountSnapshotLabel(selectedSnapshots[0]) : t("Account");
   const singleIconUrl = inlineName ? accounts[0].iconUrl : undefined;
@@ -135,7 +137,7 @@ function AccountProviderAvatar({ iconUrl, onColor }: { iconUrl: string; onColor:
   return (
     <img
       alt=""
-      className="h-4 w-4 shrink-0 rounded-[4px] object-contain"
+      className="h-4 w-4 shrink-0 rounded object-contain"
       src={iconUrl}
       onLoad={({ currentTarget }) => {
         const color = readAccountIconColor(currentTarget);
@@ -155,10 +157,6 @@ function accountSnapshotsForDisplay(
     .filter((snapshot) => snapshot.meters.length > 0 || snapshot.status === "error")
     .filter((snapshot) => selected.size === 0 || selected.has(accountSnapshotKey(snapshot)) || selected.has(snapshot.provider))
     .sort(compareAccountSnapshots);
-}
-
-function highestAccountStatus(snapshots: ProviderAccountSnapshot[]): ProviderAccountSnapshot["status"] {
-  return [...snapshots].sort(compareAccountSnapshots)[0]?.status ?? "unsupported";
 }
 
 export function AccountSnapshotBlock({

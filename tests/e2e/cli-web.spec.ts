@@ -25,7 +25,11 @@ test("uses CCR_WEB_AUTH_TOKEN for CLI web authentication", async () => {
 test("serves the management UI in a browser", async ({ page }) => {
   const current = requireRuntime();
   await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
-  await expect(page).toHaveTitle("Claude Code Router");
+  await expect(page).toHaveTitle("miwu");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "../../assets/miwu.png");
+  const logo = page.getByRole("img", { name: "miwu", exact: true });
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator("#root")).toBeAttached();
   const configuration = page.locator('[data-view="providers"]');
   await expect(configuration).toBeVisible();
@@ -45,6 +49,7 @@ test("serves static assets used by the web UI", async ({ request }) => {
   const current = requireRuntime();
   await expectStaticAsset(request, current.baseUrl, "/assets/main.js", "text/javascript");
   await expectStaticAsset(request, current.baseUrl, "/assets/main.css", "text/css");
+  await expectStaticAsset(request, current.baseUrl, "/assets/miwu.png", "image/png");
   await expectStaticAsset(request, current.baseUrl, "/assets/web-client-bridge.js", "text/javascript");
 });
 
@@ -60,7 +65,7 @@ test("handles authenticated web RPC requests", async ({ request }) => {
 
   expect(response.status()).toBe(200);
   expect(payload.ok).toBe(true);
-  expect(payload.value.name).toBe("Claude Code Router");
+  expect(payload.value.name).toBe("miwu");
   expect(payload.value.configDir).toContain(current.testHome);
   expect(payload.value.configDbFile).toContain("config.sqlite");
   expect(payload.value.usageDbFile).toContain("usage.sqlite");

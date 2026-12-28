@@ -1,19 +1,30 @@
 import { animate, useReducedMotion } from "motion/react";
+import { ChartNoAxesColumn } from "lucide-react";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import { durationScale, uiTransition } from "@/motion/tokens";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent } from "react";
-import type { UsageRoutePoint, UsageStatsSnapshot } from "@ccr/core/contracts/app";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent } from "react";
+import type { OverviewChartConfig, UsageRoutePoint, UsageStatsSnapshot } from "@ccr/core/contracts/app";
+import { OVERVIEW_CHART_TYPES } from "@ccr/core/contracts/overview";
 import { buildFlow, buildMatrix, ranked, summarize, type Metric } from "@/lib/overview-analysis";
 import { formatCompactNumber, formatPercentFixed, formatUsdCost } from "../shared/usage";
 import { formatDuration } from "../shared/network";
 import { useAppText } from "../shared/i18n";
 
-const palette = ["#608cff", "#aa81fa", "#32c7a6", "#ffb955", "#ee7ea7", "#8794a8"];
-const heat = ["#38d6c7", "#82df8d", "#ffbf47", "#ff754c"];
+const palette = ["var(--mw-series, #608cff)", "var(--mw-secondary-series, #aa81fa)", "var(--mw-tertiary, #32c7a6)", "var(--mw-warning, #ffb955)", "var(--mw-danger, #ee7ea7)", "var(--mw-cache, #8794a8)"];
+const heat = ["var(--mw-series, #38d6c7)", "var(--mw-tertiary, #82df8d)", "var(--mw-warning, #ffbf47)", "var(--mw-danger, #ff754c)"];
 const metricKeys: Metric[] = ["requestCount", "totalTokens", "costUsd"];
-const metricLabels = ["Requests", "Tokens", "Estimated cost"];
+function labelsForPoints(points: UsageRoutePoint[]) {
+  return ["Attempts", "Tokens", points.some(point => point.unpricedAttemptCount) ? "Known cost" : "Estimated cost"];
+}
 const fmt = (n: number, metric: Metric) => metric === "costUsd" ? formatUsdCost(n) : formatCompactNumber(n);
 const percent = (ratio: number) => formatPercentFixed(ratio, 1);
+
+function ChartEmpty({ children }: { children: ReactNode }) {
+  return <div className="oa-empty">
+    <ChartNoAxesColumn aria-hidden="true" className="hidden" />
+    {children}
+  </div>;
+}
 
 function ChartNumber({ value, metric }: { value: number; metric?: Metric }) {
   const reduced = useReducedMotion();
@@ -75,11 +86,60 @@ function heatColor(cell: Cell) {
   return rate === null ? "var(--muted)" : heat[rate < .01 ? 0 : rate < .02 ? 1 : rate < .05 ? 2 : 3];
 }
 
-function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
+function ChartTable({ headings, rows }: { headings: string[]; rows: (string | number)[][] }) {
+  return <div className="oa-table"><table>
+    <thead><tr>{headings.map((heading, i) => <th key={i} scope="col">{heading}</th>)}</tr></thead>
+    <tbody>{rows.map((row, i) => <tr key={i}>{row.map((value, j) => <td key={j}>{value}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
+
+type TrafficSelection = { bucket: string; row?: string };
+const TrafficContext = createContext<[TrafficSelection, (selection: TrafficSelection) => void]>([{ bucket: "" }, () => {}]);
+
+// Keep heatmaps and request bars linked without re-rendering unrelated charts on hover.
+export function TrafficLink({ children }: { children: ReactNode }) {
+  const [selection, setSelection] = useState<TrafficSelection>({ bucket: "" });
+  const select = useCallback((next: TrafficSelection) => {
+    setSelection(current => current.bucket === next.bucket && current.row === next.row ? current : next);
+  }, []);
+  return <TrafficContext.Provider value={[selection, select]}>{children}</TrafficContext.Provider>;
+}
+
+// Moving between cells changes at most two columns. Keep the remaining
+// buttons, their accessible descriptions and their handlers intact.
+const HeatmapColumn = memo(function HeatmapColumn({
+  col, rows, labels, activeRow, select, describe, flat, peak, tick
+}: {
+  col: { bucket: string; label: string; cells: Cell[] };
+  rows: { name: string }[];
+  labels: string[];
+  activeRow: number;
+  select: (selection: TrafficSelection) => void;
+  describe: (cell: Cell) => string;
+  flat: number;
+  peak: number;
+  tick: boolean;
+}) {
+  return <div className="oa-column" data-active={activeRow >= 0}>
+    {col.cells.map((cell, j) => {
+      const pick = () => select({ bucket: col.bucket, row: rows[j].name });
+      const description = `${labels[j]} · ${col.bucket} · ${describe(cell)}`;
+      return <button key={j} type="button" aria-label={description}
+        aria-pressed={j === activeRow} onMouseEnter={pick} onClick={pick} onFocus={pick}>
+        {flat ? <span aria-hidden="true" style={{ backgroundColor: heatColor(cell) }} /> : cell.requestCount ? <i style={{ height: 5 + cell.requestCount / peak * 80 + "%", backgroundColor: heatColor(cell) }} /> : <em />}
+      </button>;
+    })}
+    <small>{tick ? col.label : ""}</small>
+  </div>;
+});
+
+function Traffic({ stats, chart }: { stats: UsageStatsSnapshot; chart: OverviewChartConfig }) {
   const t = useAppText();
-  const [dimension, setDimension] = useState(0);
-  const [flat, setFlat] = useState(0);
-  const [selection, select] = useState<{ bucket: string; row?: string }>({ bucket: "" });
+  const countLabel = t(stats.totals.attemptCount == null ? "Requests" : "Upstream attempts");
+  const isHeatmap = chart.type === "request-heatmap";
+  const [dimension, setDimension] = useState(chart.dimension === "provider" ? 1 : 0);
+  const [flat, setFlat] = useState(chart.variant === "flat" ? 1 : 0);
+  const [selection, select] = useContext(TrafficContext);
   const aggregate = !stats.routeSeries?.length && stats.totals.requestCount > 0;
   const { columns, rows, peak } = useMemo(() => {
     if (!aggregate) return buildMatrix(stats, dimension ? "provider" : "model");
@@ -91,22 +151,34 @@ function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
       peak: Math.max(1, ...series.map(cell => cell.requestCount))
     };
   }, [stats, dimension, aggregate]);
-  const labels = rows.map(row => aggregate ? t("All models") : row.name || t("Other"));
+  const labels = useMemo(() => rows.map(row => aggregate ? t("All models") : row.name || t("Other")), [aggregate, rows, t]);
+  const describe = useCallback((cell: Cell) => {
+    const rate = failureRate(cell);
+    return `${countLabel} ${cell.requestCount} · ${t("Errors")} ${cell.errorCount} · ${t("Failure rate")} ${rate === null ? "—" : percent(rate)}`;
+  }, [countLabel, t]);
+  if (chart.variant === "table") {
+    return <Panel title="Requests and failures" className="oa-bars">
+      {rows.length ? <ChartTable headings={[t("Time"), countLabel, t("Errors"), t("Failure rate"), ...labels]}
+        rows={columns.map(({ label, total, cells }) => {
+          const rate = failureRate(total);
+          return [label, total.requestCount, total.errorCount, rate === null ? "—" : percent(rate), ...cells.map(cell => cell.requestCount)];
+        })} /> : <ChartEmpty>{t("No requests yet")}</ChartEmpty>}
+    </Panel>;
+  }
   if (!rows.length) {
-    return <>
+    return isHeatmap ?
       <Panel title="Request heatmap" className="oa-heat" controls={
         <Toggle labels={["Model", "Provider"]} index={dimension} onChange={setDimension} />
       }>
-        <div className="oa-empty">{t("No requests yet")}</div>
-      </Panel>
+        <ChartEmpty>{t("No requests yet")}</ChartEmpty>
+      </Panel> :
       <Panel title="Requests and failures" className="oa-bars">
         <div className="oa-detail"><strong>0</strong> {t("Requests")}</div>
         <div className="oa-histogram" aria-hidden="true">
           {columns.map(col => <div key={col.bucket} className="oa-idle-column" />)}
         </div>
         <footer>{columns[0]?.label} – {columns.at(-1)?.label}</footer>
-      </Panel>
-    </>;
+      </Panel>;
   }
   const current = columns.find(col => col.bucket === selection.bucket)
     ?? columns.reduce((a, b) => b.total.errorCount > a.total.errorCount ||
@@ -117,10 +189,6 @@ function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
     (cell.errorCount === current.cells[best].errorCount && cell.requestCount > current.cells[best].requestCount) ? i : best, 0);
   const maxRequests = Math.max(1, ...columns.map(col => col.total.requestCount));
   const maxErrors = Math.max(1, ...columns.map(col => col.total.errorCount));
-  function describe(cell: Cell) {
-    const rate = failureRate(cell);
-    return `${t("Requests")} ${cell.requestCount} · ${t("Errors")} ${cell.errorCount} · ${t("Failure rate")} ${rate === null ? "—" : percent(rate)}`;
-  }
   const stride = Math.max(1, Math.ceil(columns.length / 6));
   const tick = (i: number) => i % stride === 0 || i === columns.length - 1 && i % stride >= stride / 2;
   const currentIndex = columns.findIndex(col => col === current);
@@ -135,7 +203,7 @@ function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
     const col = columns[Math.max(0, Math.min(columns.length - 1, index))];
     if (col && col !== current) select({ bucket: col.bucket, row: rows[rowIndex].name });
   }
-  return <>
+  return isHeatmap ?
     <Panel title="Request heatmap" className="oa-heat" controls={<>
       {!aggregate && <Toggle labels={["Model", "Provider"]} index={dimension} onChange={i => {
         setDimension(i);
@@ -147,24 +215,16 @@ function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
       <div className="oa-matrix">
         <div className="oa-axis">{labels.map((label, i) => <span title={label} key={i}>{label}</span>)}</div>
         <div className="oa-scroll" data-flat={Boolean(flat)}>
-          {columns.map((col, i) => <div key={col.bucket} className="oa-column" data-active={col === current}>
-            {col.cells.map((cell, j) => {
-              const pick = () => select({ bucket: col.bucket, row: rows[j].name });
-              const description = `${labels[j]} · ${col.bucket} · ${describe(cell)}`;
-              return <button key={j} type="button" aria-label={description}
-                aria-pressed={col === current && j === rowIndex} onMouseEnter={pick} onClick={pick} onFocus={pick}>
-                {flat ? <span aria-hidden="true" style={{ backgroundColor: heatColor(cell) }} /> : cell.requestCount ? <i style={{ height: 5 + cell.requestCount / peak * 80 + "%", backgroundColor: heatColor(cell) }} /> : <em />}
-              </button>;
-            })}
-            <small>{tick(i) ? col.label : ""}</small>
-          </div>)}
+          {columns.map((col, i) => <HeatmapColumn key={col.bucket} col={col} rows={rows} labels={labels}
+            activeRow={col === current ? rowIndex : -1} select={select} describe={describe}
+            flat={flat} peak={peak} tick={tick(i)} />)}
         </div>
       </div>
       <footer>{t("Failure rate")} <Legend labels={["<1%", "1–2%", "2–5%", "≥5%"]} colors={heat} />
         <span>{!flat && <>{t("Bar height: requests")} · </>}{t("Max")} {peak}</span></footer>
-    </Panel>
+    </Panel> :
     <Panel title="Requests and failures" className="oa-bars" controls={<small>{t("Independent scales")}</small>}>
-      <div className="oa-detail"><strong>{formatCompactNumber(stats.totals.requestCount)}</strong> {t("Requests")}
+      <div className="oa-detail"><strong>{formatCompactNumber(stats.totals.requestCount)}</strong> {countLabel}
         <b className="oa-fail">{t("Errors")} {stats.totals.errorCount}</b></div>
       <Legend labels={labels} colors={palette} />
       <div className="oa-histogram" onPointerMove={scrub} onPointerDown={scrub}>{columns.map((col, i) => {
@@ -180,14 +240,13 @@ function Traffic({ stats }: { stats: UsageStatsSnapshot }) {
       })}
         <div className="oa-callout" aria-hidden="true" style={{ left: `clamp(65px, ${edge * 100}% + ${offset}px, 100% - 65px)` }}>
           <b>{current.label}</b>
-          <div>{t("Requests")} <strong><ChartNumber value={current.total.requestCount} /></strong></div>
+          <div>{countLabel} <strong><ChartNumber value={current.total.requestCount} /></strong></div>
           <div>{t("Errors")} <b className="oa-fail">{current.total.errorCount}</b></div>
         </div>
       </div>
       <footer><b>{current.label}</b>{current.cells.map((c, i) => <span key={i} title={labels[i]}>{labels[i]} {c.requestCount}</span>)}
         <span className="oa-fail">{t("Errors")} {current.total.errorCount}</span></footer>
-    </Panel>
-  </>;
+    </Panel>;
 }
 
 const dialTicks = 45;
@@ -236,9 +295,18 @@ function ModelDial({ ticks, value, label, metric }: {
   </div>;
 }
 
-function Distribution({ points }: { points: UsageRoutePoint[] }) {
+type ChartProps = { chart: OverviewChartConfig; points: UsageRoutePoint[] };
+
+function initialMetric(chart: OverviewChartConfig, points: UsageRoutePoint[]) {
+  if (chart.metric === "auto") return points.some(point => point.costUsd > 0) ? 2 : 0;
+  return chart.metric === "cost" ? 2 : chart.metric === "tokens" ? 1 : 0;
+}
+
+function Distribution({ chart, points }: ChartProps) {
   const t = useAppText();
-  const [index, setIndex] = useState(() => points.some(p => p.costUsd > 0) ? 2 : 0);
+  const metricLabels = useMemo(() => labelsForPoints(points), [points]);
+  const [selection, setIndex] = useState<number>();
+  const index = useMemo(() => selection ?? initialMetric(chart, points), [chart, points, selection]);
   const [highlight, setHighlight] = useState<string>();
   const metric = metricKeys[index];
   // Use the request ranking for color identity even when the legend is
@@ -253,6 +321,11 @@ function Distribution({ points }: { points: UsageRoutePoint[] }) {
     }));
   }, [points, metric, modelOrder]);
   const total = rows.reduce((sum, row) => sum + row[metric], 0);
+  if (metric === "costUsd" && rows.length && rows.every(row => row.unpricedAttemptCount === row.requestCount)) {
+    return <Panel title="Model mix" className="oa-mix" controls={<Toggle labels={metricLabels} index={index} onChange={setIndex} />}>
+      <ChartEmpty>{t("Estimated cost")} · {t("Unknown")}</ChartEmpty>
+    </Panel>;
+  }
   const active = rows.find(row => row.name === highlight && row[metric] > 0);
   const stops: number[] = [];
   let end = 0;
@@ -262,8 +335,19 @@ function Distribution({ points }: { points: UsageRoutePoint[] }) {
     return { color: owner?.color ?? "var(--muted)", dim: !!active && owner !== active };
   });
   return <Panel title="Model mix" className="oa-mix" controls={<Toggle labels={metricLabels} index={index} onChange={setIndex} />}>
-    <ModelDial key={metric} metric={metric} ticks={ticks} value={active?.[metric] ?? total}
-      label={active ? active.name || t("Other") : t(metricLabels[index])} />
+    {chart.variant === "dial" ? <ModelDial key={metric} metric={metric} ticks={ticks} value={active?.[metric] ?? total}
+      label={active ? active.name || t("Other") : t(metricLabels[index])} /> :
+      <div className={chart.variant === "donut" ? "oa-donut" : "oa-total"}>
+        {chart.variant === "donut" && <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" stroke="var(--muted)" />
+          {total > 0 && rows.map((row, i) => <circle key={row.name} cx="60" cy="60" r="52"
+            pathLength="100" stroke={row.color} opacity={!active || row === active ? 1 : .3}
+            strokeDasharray={row[metric] / total * 100 + " 100"} strokeDashoffset={-(stops[i - 1] ?? 0) / total * 100}
+            onMouseEnter={() => setHighlight(row.name)} onMouseLeave={() => setHighlight(undefined)} />)}
+        </svg>}
+        <strong><ChartNumber value={active?.[metric] ?? total} metric={metric} /></strong>
+        <small>{active ? active.name || t("Other") : t(metricLabels[index])}</small>
+      </div>}
     {rows.map(row => {
       const share = total ? row[metric] / total : 0;
       return <div key={row.name} className="oa-rank" tabIndex={0}
@@ -271,22 +355,35 @@ function Distribution({ points }: { points: UsageRoutePoint[] }) {
         onFocus={() => setHighlight(row.name)} onBlur={() => setHighlight(undefined)}>
         <span title={row.name}><i style={{ background: row.color }} />{row.name || t("Other")}</span>
         <div><div style={{ width: share * 100 + "%", background: row.color }} /></div>
-        <b>{fmt(row[metric], metric)}</b><small>{total ? percent(share) : "—"}</small>
+        {metric === "costUsd" && row.unpricedAttemptCount === row.requestCount
+          ? <><b>{t("Unknown")}</b><small>—</small></>
+          : <><b>{fmt(row[metric], metric)}</b><small>{total ? percent(share) : "—"}</small></>}
       </div>;
     })}
     {!total && <small>{t("No data for this metric")}</small>}
   </Panel>;
 }
 
-function Performance({ points }: { points: UsageRoutePoint[] }) {
+function Performance({ chart, points }: ChartProps) {
   const t = useAppText();
   const [focus, setFocus] = useState<string>();
   const models = useMemo(() => ranked(points, "model", "requestCount", 6).map(row => ({
     ...row, duration: row.durationMs / row.requestCount, cost: row.costUsd * 1000 / row.requestCount
   })), [points]);
   if (!models.length) return <Panel title="Model performance" className="oa-performance">
-    <div className="oa-empty">{t("No requests yet")}</div>
+    <ChartEmpty>{t("No requests yet")}</ChartEmpty>
   </Panel>;
+  // Missing prices have no valid position on the cost axis.
+  if (chart.variant === "table" || models.some(row => row.unpricedAttemptCount)) {
+    return <Panel title="Model performance" className="oa-performance">
+      <ChartTable headings={["Model", "Attempts", "Avg latency", "Cost per 1K attempts", "Success rate"].map(label => t(label))}
+        rows={models.map(row => {
+          const rate = failureRate(row);
+          return [row.name || t("Other"), row.requestCount, formatDuration(row.duration), row.unpricedAttemptCount ? t("Unknown") : formatUsdCost(row.cost),
+            rate === null ? "—" : percent(1 - rate)];
+        })} />
+    </Panel>;
+  }
   const active = models.find(row => row.name === focus) ?? models[0];
   const cost = Math.max(...models.map(row => row.cost));
   const duration = Math.max(...models.map(row => row.duration));
@@ -294,8 +391,8 @@ function Performance({ points }: { points: UsageRoutePoint[] }) {
   const cx = (row: typeof active) => 96 + 270 * row.duration / (duration || 1);
   const cy = (row: typeof active) => 145 - 120 * row.cost / (cost || 1);
   const radius = (row: typeof active) => 16 * Math.sqrt(row.requestCount / models[0].requestCount);
-  return <Panel title="Model performance" className="oa-performance" controls={<small>{t("Bubble area: requests")}</small>}>
-    <small>{t("Cost per 1K requests")}</small>
+  return <Panel title="Model performance" className="oa-performance" controls={<small>{t("Bubble area: attempts")}</small>}>
+    <small>{t("Cost per 1K attempts")}</small>
     <svg viewBox="0 0 400 183">
       {[0, .5, 1].map(f => <g key={f}>
         <path d={`M80 ${145 - 120*f}H390`} stroke="var(--border)" strokeDasharray="3 4" />
@@ -317,19 +414,35 @@ function Performance({ points }: { points: UsageRoutePoint[] }) {
     <div className="oa-choices">{models.map((row, i) => <button type="button" title={row.name} key={row.name}
       aria-pressed={active === row} onMouseEnter={() => setFocus(row.name)} onFocus={() => setFocus(row.name)} onClick={() => setFocus(row.name)}>
       <i style={{ background: palette[i] }} />{row.name || t("Other")}</button>)}</div>
-    <footer><b>{active.name || t("Other")}</b> {active.requestCount} {t("Requests")} · {formatDuration(active.duration)}
+    <footer><b>{active.name || t("Other")}</b> {active.requestCount} {t("Attempts")} · {formatDuration(active.duration)}
       · {formatUsdCost(active.cost)} / 1K · {t("Success rate")} {rate === null ? "—" : percent(1-rate)}</footer>
   </Panel>;
 }
 
-function RouteFlow({ points }: { points: UsageRoutePoint[] }) {
+function RouteFlow({ chart, points }: ChartProps) {
   const t = useAppText();
-  const [index, setIndex] = useState(0);
+  const metricLabels = useMemo(() => labelsForPoints(points), [points]);
+  const [index, setIndex] = useState(() => initialMetric(chart, points));
   type NodeSelection = { column: number; name: string } | null;
   const [selected, setSelected] = useState<NodeSelection>(null);
   const [preview, setPreview] = useState<NodeSelection>(null);
   const metric = metricKeys[index];
   const { axes, paths, total } = useMemo(() => buildFlow(points, metric), [points, metric]);
+  const allUnpriced = useMemo(() => metric === "costUsd" && points.length > 0 &&
+    points.every(point => point.unpricedAttemptCount === point.requestCount), [metric, points]);
+  if (allUnpriced) {
+    return <Panel className="oa-flow" title="Route flow" controls={<Toggle labels={metricLabels} index={index} onChange={setIndex} />}>
+      <ChartEmpty>{t("Estimated cost")} · {t("Unknown")}</ChartEmpty>
+    </Panel>;
+  }
+  if (chart.variant === "table") {
+    return <Panel className="oa-flow" title="Route flow" controls={<Toggle labels={metricLabels} index={index} onChange={setIndex} />}>
+      {total > 0 ? <ChartTable headings={["Client", "Provider", "Model", metricLabels[index]].map(label => t(label))}
+        rows={[...paths].sort((a, b) => b.value - a.value).map(({ indices, value }) => [
+          ...indices.map((node, col) => axes[col].nodes[node].name || t("Other")), fmt(value, metric)
+        ])} /> : <ChartEmpty>{t(points.length ? "No data for this metric" : "No requests yet")}</ChartEmpty>}
+    </Panel>;
+  }
   const activeIndex = selected ? axes[selected.column].index.get(selected.name) : undefined;
   const active = activeIndex !== undefined && selected ? axes[selected.column].nodes[activeIndex] : undefined;
   const previewIndex = preview && !active ? axes[preview.column].index.get(preview.name) : undefined;
@@ -394,25 +507,20 @@ function RouteFlow({ points }: { points: UsageRoutePoint[] }) {
           })}
         </div>)}
       </div>
-    </div> : <div className="oa-empty">{t(points.length ? "No data for this metric" : "No requests yet")}</div>}
+    </div> : <ChartEmpty>{t(points.length ? "No data for this metric" : "No requests yet")}</ChartEmpty>}
     <footer>{t("Ribbon width")} · {t(metricLabels[index])}　{t("Select a node to highlight its routes.")}</footer>
   </Panel>;
 }
 
-export function OverviewAnalysis({ stats }: { stats: UsageStatsSnapshot }) {
+export const AnalysisChart = memo(function AnalysisChart({ chart, stats }: { chart: OverviewChartConfig; stats: UsageStatsSnapshot }) {
   const points = stats.routeSeries ?? [];
   const t = useAppText();
-  const missing = !points.length && stats.totals.requestCount > 0;
-  return <div className="oa-board">
-    <Traffic stats={stats} />
-    {missing ? <>
-      <Panel title="Model mix" className="oa-mix"><div className="oa-empty">{t("Route details unavailable")}</div></Panel>
-      <Panel title="Model performance" className="oa-performance"><div className="oa-empty">{t("Route details unavailable")}</div></Panel>
-      <Panel title="Route flow" className="oa-flow"><div className="oa-empty">{t("Route details unavailable")}</div></Panel>
-    </> : <>
-      <Distribution points={points} />
-      <Performance points={points} />
-      <RouteFlow points={points} />
-    </>}
-  </div>;
-}
+  if (chart.type === "request-heatmap" || chart.type === "requests-failures") return <Traffic chart={chart} stats={stats} />;
+  if (!points.length && stats.totals.requestCount > 0) {
+    const def = OVERVIEW_CHART_TYPES.find(entry => entry.type === chart.type)!;
+    return <Panel title={def.title}><ChartEmpty>{t("Route details unavailable")}</ChartEmpty></Panel>;
+  }
+  if (chart.type === "model-mix") return <Distribution chart={chart} points={points} />;
+  if (chart.type === "model-performance") return <Performance chart={chart} points={points} />;
+  return <RouteFlow chart={chart} points={points} />;
+});

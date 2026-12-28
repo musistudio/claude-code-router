@@ -2,28 +2,49 @@
 title: Enable logging and observability
 pageTitle: Enable logging and observability
 eyebrow: Quick start
-lead: "The first-run verification path after connecting CCR: enable request logs and Agent observability in Settings, send one request, then confirm the trace appears in the request logs and on the Observability page."
+lead: Verify your first miwu setup by enabling request logs and session analysis on demand in Diagnostics, sending a real prompt, and checking resolved routes, streaming metrics, and traces.
 ---
 
-## Enable logging and observability
+## Enable request logs and session analysis
 
-Open **Settings → Logs & Observability**:
+To protect privacy and minimize disk writes, new configurations keep request logs and session analysis **off by default**, with body capture set to **Metadata only (`none`)**.
 
-1. Enable **Request logs**.
-2. Enable **Agent observability**.
+Enable them on demand from either place:
 
-## View the Observability page
+- **Quick enable**: Open **Workspace → Diagnostics** and click the enable button on the **Requests** tab and/or the **Sessions** tab.
+- **Fine-grained controls**: Open **Settings** (`⌘,` / `Ctrl+,`) → **Logs** to toggle **Request logs**, **Agent observability**, and **Body capture** (`Metadata only`, `Errors only`, or `All requests`).
 
-The Observability page is for inspecting an agent's execution trace and performance: when each step happened, which tool it called, what result the tool returned, how long it took, whether it failed, and how the following steps continued.
+> After finishing body-level debugging, switch body capture back to **Metadata only** or turn off request logs. Changing the capture level does not purge previously stored records.
 
-It helps diagnose stuck agents, unexpected tool results, slow steps, or context flow that does not match expectations. Request logs provide request bodies, response bodies, and error details for individual model requests.
+## Inspect request logs
 
-## Request logs
+Open **Diagnostics → Requests**, send a prompt from your agent, and refresh the list to inspect every request passing through the gateway:
 
-Request logs record model request details passing through CCR, including request time, request ID, client, path, requested model, final provider and model, credential, status code, duration, tokens, cost estimate, request body, response body, and errors.
+- **Columns**: Time, Status, Stream indicator, Model (requested vs. resolved provider/model), Credential (shown automatically when a provider uses a credential pool), Tokens, and Duration.
+- **Filtering & pagination**: Full-text search plus Status (`All` / `Success` / `Error`), Provider, Model, and Credential filters, with `10` / `25` / `50` / `100` rows per page.
+- **Expanded details**: Click a row to inspect headers, **streaming experience metrics** (headers ready, first signal, first text, output speed, P95 gap, max stall), **route trace** (matched rules, hops, and rewrites), and—when body capture is enabled—interactive JSON tree and raw text inspectors.
 
-The Logs page supports filtering by status, provider, model, credential, request ID, model name, request body, or response body. A single record shows the main request and response fields, including `request model`, `resolved provider`, `resolved model`, status code, response body, errors, duration, tokens, and cost estimate.
+Regular request logs retain the current local day and clear the previous day on the next read/write after midnight; billing and usage metrics persist separately in `usage.sqlite`.
 
-Regular request logs are kept locally for the current day. When the local date changes, the next request-log read or write cleans up the previous day's regular logs; they are useful for same-day troubleshooting, not long-term audit archiving.
+### Diagnose a request
 
-See the [logs and observability configuration reference](../../configuration/observability/) for the full set of switches and page capabilities.
+Select a request and open **Route trace → Route diagnostics**. Request logging with the default metadata-only policy is sufficient.
+
+- **Agent profile** shows the name and ID associated with the authenticated key. A generic key does not identify a profile, even if the client supplies a profile name.
+- **Matched route** shows the profile rule, global rule or default route selected at the time. Later edits leave recorded decisions intact.
+- **Final target** identifies the last provider and model attempted. Check the status code to see whether the call succeeded.
+- **Attempts** show the targets in order, along with status codes, delays and reasons for switching. A second call to the same model after a 429 indicates a retry after rate limiting. A switch to a different model after a 503 indicates fallback after an outage.
+
+Older entries may lack some fields. Requests excluded by logging or sampling settings cannot be reconstructed later.
+
+## Inspect session analysis
+
+With **Agent observability** enabled, switch to **Diagnostics → Sessions**:
+
+1. Filter sessions by agent (all 11 supported agents plus unknown clients) and range (`24h`, `7d`, `30d`).
+2. Click a session to open the **Trace Detail** modal with three tabs:
+   - **Call chain**: Waterfall view of LLM and tool runs with durations.
+   - **Session Trajectory**: Searchable collapsible tree of conversation turns, tool calls, and subagent runs with a preview/raw detail pane.
+   - **Session Records**: Chronological table of every request belonging to that session, linking directly to the full request detail modal.
+
+See [Diagnostics and observability](../../configuration/observability/) for full retention, sidecar body limit, and archive details.

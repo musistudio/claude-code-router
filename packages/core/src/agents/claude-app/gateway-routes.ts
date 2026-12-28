@@ -361,10 +361,11 @@ function claudeAppGatewayDisplayNames(
 ): string[] {
   const baseNames = models.map((model) => {
     const targetModel = stripClaudeAppGatewayOneMillionContextSuffix(model);
-    const catalogDisplayName = claudeAppGatewayProviderCatalogDisplayName(targetModel, config);
     return claudeAppGatewayDisplayNameWithProvider(
       targetModel,
-      options.displayName?.(targetModel) ?? catalogDisplayName ?? claudeAppGatewayBaseDisplayName(targetModel)
+      options.displayName?.(targetModel) ??
+        claudeAppGatewayProviderCatalogDisplayName(targetModel, config) ??
+        claudeAppGatewayBaseDisplayName(targetModel)
     );
   });
   const counts = new Map<string, number>();

@@ -70,7 +70,7 @@ impl Writer {
                                 if let Err(e) =
                                     backfill(&mut db, &catalog, &pending, logs.is_some())
                                 {
-                                    eprintln!("CCR price update failed: {e}")
+                                    eprintln!("miwu price update failed: {e}")
                                 }
                                 pending.clear();
                             }
@@ -84,7 +84,7 @@ impl Writer {
                     }
                     if let Some(store) = &mut logs {
                         if let Err(e) = store.prune(&mut db) {
-                            eprintln!("CCR log cleanup failed: {e}")
+                            eprintln!("miwu log cleanup failed: {e}")
                         }
                         for e in &mut events {
                             store.prepare(e)
@@ -125,7 +125,7 @@ impl Writer {
                                 std::thread::sleep(Duration::from_millis(100))
                             }
                             Err(e) => {
-                                eprintln!("CCR observability write failed ({}): {e}", events.len());
+                                eprintln!("miwu observability write failed ({}): {e}", events.len());
                                 break;
                             }
                         }

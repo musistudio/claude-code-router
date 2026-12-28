@@ -12,13 +12,13 @@ export function ProviderAvatar({ className, provider }: { className?: string; pr
   useEffect(() => setFailed(false), [iconUrl]);
   if (iconUrl && !failed) {
     return (
-      <span className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background", className)}>
+      <span className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background", className)}>
         <img alt="" className="h-full w-full object-cover" draggable={false} onError={() => setFailed(true)} src={iconUrl} />
       </span>
     );
   }
   return (
-    <span className={cn("flex shrink-0 items-center justify-center rounded-md border border-border bg-muted text-[11px] font-semibold text-muted-foreground", className)}>
+    <span className={cn("flex shrink-0 items-center justify-center rounded-md border bg-muted text-[11px] font-semibold text-muted-foreground", className)}>
       {provider.name?.trim().slice(0, 1).toUpperCase() || <Globe className="h-3.5 w-3.5" />}
     </span>
   );

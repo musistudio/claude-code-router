@@ -20,5 +20,6 @@ playwright-report
 blob-report
 .tmp
 .test-dist
+.pnpm-store/
 /native/target/
 /native/restai-source.tar

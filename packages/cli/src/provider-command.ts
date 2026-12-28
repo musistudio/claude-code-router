@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { PROFILE_AGENT_LABELS, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig } from "@ccr/core/contracts/app";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config";
+import { fixedProfileSurface, parseProfileAgent, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig } from "@ccr/core/contracts/app";
+import { loadSettings, saveSettings } from "./management-client";
+import { redact } from "./inputs";
 import { applyRegistryDefaultsToProvider } from "@ccr/core/providers/capability-registry";
+import { providerProtocolBase, resolveProviderEndpoints } from "@ccr/core/providers/endpoints";
 import {
   discoveredCandidateToProviderConfig,
   discoverProviders
@@ -10,6 +12,7 @@ import { findProviderPreset, providerPresets } from "@ccr/core/providers/presets
 import { primaryProviderPresetEndpoint } from "@ccr/core/providers/presets/utils";
 import { parseUniversalProviderInput } from "@ccr/core/providers/quick-import";
 import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
+import { planProviderImport } from "@ccr/core/providers/import";
 
 function uniqueName(existing: GatewayProviderConfig[], base: string): string {
   const clean = base.trim() || "provider";
@@ -35,15 +38,18 @@ function bindProviderToAgentProfile(
   selector: string
 ): { action: "created" | "updated"; profileName: string } {
   const normalized = agentRef.trim().toLowerCase();
-  const existing = profiles.find(
-    (p) => p.agent.toLowerCase() === normalized || p.name.trim().toLowerCase() === normalized
-  );
+  const agentKind = parseProfileAgent(normalized);
+  const byId = profiles.find(profile => profile.id === agentRef);
+  const named = profiles.filter(profile => profile.name.trim().toLowerCase() === normalized);
+  const matches = named.length ? named : profiles.filter(profile => profile.agent === agentKind);
+  if (!byId && matches.length > 1) throw new Error("Ambiguous profile. Pass a profile ID to --for.");
+  const existing = byId ?? matches[0];
+  if ((existing?.agent ?? agentKind) === "claude-design") throw new Error("Claude Design does not accept a default model.");
   if (existing) {
     existing.model = selector;
     return { action: "updated", profileName: existing.name || existing.agent };
   }
-  if (!Object.hasOwn(PROFILE_AGENT_LABELS, normalized)) throw new Error("Unknown agent or profile.");
-  const agentKind = normalized as ProfileConfig["agent"];
+  if (!agentKind) throw new Error("Unknown agent or profile.");
   const created: ProfileConfig = {
     agent: agentKind,
     enabled: true,
@@ -51,13 +57,13 @@ function bindProviderToAgentProfile(
     model: selector,
     name: agentRef.trim(),
     scope: "ccr",
-    surface: ["zcode", "workbuddy", "claude-design"].includes(agentKind) ? "app" : "cli"
+    surface: fixedProfileSurface(agentKind) ?? "cli"
   };
   profiles.push(created);
   return { action: "created", profileName: created.name };
 }
 
-const protocols: GatewayProviderProtocol[] = [
+export const protocols: GatewayProviderProtocol[] = [
   "openai_chat_completions", "openai_responses", "anthropic_messages", "gemini_generate_content", "gemini_interactions"
 ];
 
@@ -71,6 +77,12 @@ export async function runAddProviderCommand(args: string[], curl = false): Promi
     return;
   }
 
+  const { config, provider, binding } = await prepareProvider(args, curl);
+  await saveSettings(config);
+  process.stdout.write("Added provider " + provider.name + " (" + provider.models.length + " models)" + (binding ? " for " + binding.profileName : "") + ".\n");
+}
+
+export async function prepareProvider(args: string[], curl = false) {
   const values = new Map<string, string>();
   const positional: string[] = [];
   let stdin = false;
@@ -113,18 +125,26 @@ export async function runAddProviderCommand(args: string[], curl = false): Promi
   const url = new URL(rawUrl);
   if (url.username || url.password || url.search || url.hash) throw new Error("Remove credentials, query and fragment from the provider URL.");
   const baseUrl = normalizeProviderBaseUrl(rawUrl) || rawUrl;
-  const protocol = values.get("--protocol") ?? parsed?.protocol ?? endpoint?.protocols[0] ?? "openai_chat_completions";
+  const input = { baseUrl: rawUrl, presetId: presetById?.id };
+  const plan = resolveProviderEndpoints(providerPresets, input);
+  const protocol = values.get("--protocol") ?? (values.has("--url") ? undefined : parsed?.protocol) ??
+    plan.inputProtocol ?? endpoint?.protocols[0] ?? "openai_chat_completions";
   const type = protocols.find(p => p === protocol);
   if (!type) throw new Error("Unsupported protocol. See ccr add --help.");
   const models = [...new Set((values.get("--model")?.split(",") ?? parsed?.models ?? preset?.defaultModels ?? ["default"])
     .map(model => model.trim()).filter(Boolean))];
   if (!models.length) throw new Error("Specify at least one model.");
-  const config = await loadAppConfig();
+  const config = await loadSettings();
   const name = uniqueName(config.Providers, values.get("--name") || parsed?.name || preset?.name || url.hostname.replace(/^api\./i, ""));
   const provider = applyRegistryDefaultsToProvider({
     api_base_url: baseUrl, api_key: keys[0] ?? "", models, name, type, protocolDetectionMode: "manual",
     capabilities: !values.has("--url") && !values.has("--protocol") && parsed?.capabilities?.length
-      ? parsed.capabilities : [{ baseUrl, source: "preset", type }],
+      ? parsed.capabilities
+      : presetById && !values.has("--protocol") && !values.has("--url")
+        ? presetById.endpoints.flatMap(ep => ep.protocols.map(type => ({
+            baseUrl: normalizeProviderBaseUrl(ep.baseUrl, type), source: "preset" as const, type
+          })))
+        : [{ baseUrl: providerProtocolBase(providerPresets, input, type), source: "preset", type }],
     extraBody: parsed?.extraBody, extraHeaders: parsed?.extraHeaders, modelMetadata: parsed?.modelMetadata,
     supportsDeferredTools: parsed?.supportsDeferredTools, forwardThinkingParameters: parsed?.forwardThinkingParameters
   });
@@ -132,8 +152,8 @@ export async function runAddProviderCommand(args: string[], curl = false): Promi
   config.preferredProvider ||= name;
   const agent = values.get("--for");
   const binding = agent && bindProviderToAgentProfile(config.profile.profiles, agent, name + "/" + models[0]);
-  await saveAppConfig(config);
-  process.stdout.write("Added provider " + name + " (" + models.length + " models)" + (binding ? " for " + binding.profileName : "") + ".\n");
+  if (binding && binding.action === "created") config.profile.enabled = true;
+  return { config, provider, binding };
 }
 
 export function runImportCurlCommand(args: string[]) {
@@ -144,28 +164,80 @@ export async function runScanProvidersCommand(args: string[]): Promise<void> {
   if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(
       [
-        "Usage: ccr scan [--credentials] [--import]",
+        "Usage: ccr scan [--credentials | --from <cc-switch|magpie> [--file <path>]] [--id <candidate-id>] [--import] [--json] [--dry-run]",
         "",
         "Scans local model services. Use --credentials to scan shell and external tool settings instead.",
-        "Pass --import to add all newly discovered providers into CCR config.",
+        "Pass --import to add all newly discovered providers into miwu config.",
         ""
       ].join("\n")
     );
     return;
   }
 
-  if (args.some(arg => !["--import", "--credentials"].includes(arg))) throw new Error("Unknown scan option.");
+  function option(flag: string) {
+    const index = args.indexOf(flag);
+    if (index < 0) return;
+    const value = args[index + 1];
+    if (!value?.trim() || value.startsWith("-")) throw new Error("Supply a value for " + flag + ".");
+    args = [...args.slice(0, index), ...args.slice(index + 2)];
+    return value;
+  }
+  const id = option("--id");
+  const from = option("--from");
+  const manager = from === "ccswitch" ? "cc-switch" : from;
+  const file = option("--file");
+  if (args.some(arg => !["--import", "--credentials", "--json", "--dry-run"].includes(arg))) throw new Error("Unknown scan option.");
+  if (from && args.includes("--credentials")) throw new Error("Use either --credentials or --from.");
+  if (file && !manager) throw new Error("Use --file with --from cc-switch or --from magpie.");
   const source = args.includes("--credentials") ? "credentials" : "services";
   const shouldImport = args.includes("--import");
-  const config = await loadAppConfig();
-  const discovered = await discoverProviders(source, config.Providers);
+  const dryRun = args.includes("--dry-run");
+  const json = args.includes("--json") || dryRun;
+  const config = await loadSettings();
+  if (manager) {
+    if (manager !== "cc-switch" && manager !== "magpie") throw new Error("Use --from cc-switch or --from magpie.");
+    const plan = await planProviderImport(manager, config.Providers, file);
+    const { duplicates, skipped } = plan.preview;
+    const candidates = plan.preview.candidates.filter(candidate => !id || id === candidate.id);
+    if (id && !candidates.length) throw new Error("Provider selection changed. Preview again.");
+    const imported: string[] = [];
+    if (shouldImport && !dryRun && candidates.length) {
+      const additions = plan.resolve(candidates.map(candidate => candidate.id));
+      config.Providers.push(...additions);
+      config.preferredProvider ||= additions[0].name;
+      await saveSettings(config);
+      imported.push(...additions.map(provider => provider.name));
+    }
+    if (json) {
+      process.stdout.write(JSON.stringify(redact({ source: manager, candidates, dryRun, duplicates, skipped, imported })) + "\n");
+    } else {
+      for (const item of candidates) {
+        const targets = item.endpoints.map(ep => ep.type + " " + ep.baseUrl).join(", ");
+        process.stdout.write(`- ${item.name} | ${targets} | ${item.models.length} model(s) | ${item.credentialCount} key(s) | ${item.id}\n`);
+      }
+      process.stdout.write(`${candidates.length} new, ${duplicates} duplicate, ${skipped} unsupported or invalid, ${imported.length} imported.\n`);
+      if (candidates.some(item => !item.models.length)) process.stdout.write("Providers without models need a manual model refresh after import.\n");
+      if (candidates.length && !shouldImport) process.stdout.write("Add --import to save these providers. Use --id to select one.\n");
+    }
+    return;
+  }
+  const scanned = await discoverProviders(source, config.Providers);
+  const discovered = id ? scanned.filter(item => item.id === id) : scanned;
+  if (id && discovered.length !== 1) throw new Error("Candidate missing or ambiguous. Scan again before importing.");
+  const candidates = discovered.map(({ id, sourceLabel, name, baseUrl, protocol, models }) =>
+    ({ id, sourceLabel, name, baseUrl, protocol, models }));
+  const print = (imported: string[]) => process.stdout.write(JSON.stringify(redact({ candidates, dryRun, imported })) + "\n");
+  if (json && (dryRun || !shouldImport || discovered.length === 0)) {
+    print([]);
+    return;
+  }
 
   if (discovered.length === 0) {
     process.stdout.write("No new local inference servers or external tool providers found.\n");
     return;
   }
 
-  for (const item of discovered) {
+  if (!json) for (const item of discovered) {
     process.stdout.write(
       `- [${item.sourceLabel}] ${item.name} | ${item.baseUrl} | ${item.models.length} model(s)${item.keyPreview ? ` | key=${item.keyPreview}` : ""}\n`
     );
@@ -176,14 +248,15 @@ export async function runScanProvidersCommand(args: string[]): Promise<void> {
     return;
   }
 
-  let added = 0;
+  const added: string[] = [];
   for (const item of discovered) {
     const name = uniqueName(config.Providers, item.name);
     const provider = discoveredCandidateToProviderConfig(item, name);
     config.Providers.push(provider);
     if (!config.preferredProvider) config.preferredProvider = provider.name;
-    added += 1;
+    added.push(name);
   }
-  await saveAppConfig(config);
-  process.stdout.write(`\nImported ${added} provider(s) into CCR config.\n`);
+  await saveSettings(config);
+  if (json) print(added);
+  else process.stdout.write(`\nImported ${added.length} provider(s) into miwu config.\n`);
 }

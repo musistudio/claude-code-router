@@ -1,3 +1,7 @@
+import { catalogAgentId, catalogClient, catalogLabels } from "./agent-catalog";
+import type { TrayTextConfig } from "./tray-text";
+import { configuredScheduler } from "./account-scheduler";
+
 export type AgentAppPaths = {
   antigravityAppPath?: string;
   chatgptAppPath?: string;
@@ -6,6 +10,7 @@ export type AgentAppPaths = {
 };
 
 export type AppInfo = AgentAppPaths & {
+  cliPath?: string;
   configDbFile: string;
   configDir: string;
   dataDir: string;
@@ -296,6 +301,8 @@ export function effectiveContextWindowPercentFor(metadata: ProviderModelMetadata
 }
 
 export type ProviderCredentialConfig = {
+  /** Imported Kimi provider id or a scheduler-owned Codex login reference. Never a token. */
+  authRef?: string;
   account?: ProviderAccountConfig;
   api_key?: string;
   apiKey?: string;
@@ -455,6 +462,36 @@ export type ProviderAccountSnapshot = {
   source: ProviderAccountConnectorSource;
   status: ProviderAccountStatus;
   updatedAt: string;
+};
+
+export type SchedulerVendor = "codex" | "claude-code";
+export type DirectSelection = { revision: number; defaults: Partial<Record<SchedulerVendor, string>> };
+export type DirectCheck = { vendor: SchedulerVendor; id?: string; conflicts: string[] };
+export type SchedulerAccountRequest =
+  | { action: "use"; vendor: SchedulerVendor; id: string; revision: number }
+  | { action: "reset"; vendor: SchedulerVendor; revision: number }
+  | { action: "check"; vendor: SchedulerVendor; id?: string }
+  | { action: "direct"; vendor: SchedulerVendor; id: string; usage?: boolean }
+  | { action: "list" }
+  | { action: "login"; vendor: SchedulerVendor; label?: string; id?: string; directOnly?: boolean }
+  | { action: "cancel" | "refresh" | "logout" | "claude-usage"; id: string };
+
+export type SchedulerAccount = {
+  id: string;
+  vendor: SchedulerVendor;
+  label: string;
+  state: "ready" | "login" | "reauth" | "limited" | "unavailable";
+  snapshot?: ProviderAccountSnapshot;
+  retryAt?: string;
+};
+export type SchedulerAccountResult = {
+  direct?: DirectSelection;
+  check?: DirectCheck;
+  shellCommand?: string;
+  accounts: SchedulerAccount[];
+  login?: { id: string; vendor: SchedulerVendor; state: "pending" | "done" | "failed"; error?: string };
+  launched?: string;
+  codexModels?: string[];
 };
 
 export type ProviderAccountSnapshotRequestOptions = {
@@ -619,6 +656,7 @@ export type GatewayProviderCapability = {
 export type GatewayProviderDetectedProvider = "new-api";
 
 export type GatewayProviderProbeRequest = {
+  capabilities?: GatewayProviderCapability[];
   extraBody?: unknown;
   extraHeaders?: unknown;
   apiKey?: string;
@@ -633,6 +671,8 @@ export type GatewayProviderProbeRequest = {
 
 export type GatewayProviderProbeCandidate = {
   baseUrl: string;
+  /** Only used to order the protocol's own allowed paths. */
+  preferredEndpoint?: string;
   declaredProtocols?: GatewayProviderCapabilityProtocol[];
   label?: string;
   protocols: GatewayProviderCapabilityProtocol[];
@@ -640,6 +680,7 @@ export type GatewayProviderProbeCandidate = {
 };
 
 export type GatewayProviderProbeCandidatesRequest = {
+  checkCodexWs?: boolean;
   extraBody?: unknown;
   extraHeaders?: unknown;
   apiKey?: string;
@@ -664,6 +705,8 @@ export type ProviderIconDetectionResult = {
 };
 
 export type GatewayProviderProbeProtocolResult = {
+  // Transport diagnostic only. HTTP capabilities must never be inferred from WS.
+  codexWs?: { endpoint: string; message: string; status?: number; supported: boolean };
   model?: string;
   baseUrl?: string;
   detectedProvider?: GatewayProviderDetectedProvider;
@@ -702,6 +745,7 @@ export type GatewayProviderConnectivityCheckModelResult = {
 };
 
 export type GatewayProviderConnectivityCheckRequest = {
+  checkCodexWs?: boolean;
   extraBody?: unknown;
   extraHeaders?: unknown;
   apiKey?: string;
@@ -797,23 +841,13 @@ export type RouterFallbackConfig = {
   retryCount: number;
 };
 
-export type RouterBuiltInAgentRuleId = "claude-code" | "codex";
-
-export type RouterBuiltInAgentRuleConfig = {
-  enabled: boolean;
-};
-
-export type RouterBuiltInRulesConfig = Record<RouterBuiltInAgentRuleId, RouterBuiltInAgentRuleConfig>;
-
 export type RouterConfig = {
-  builtInRules: RouterBuiltInRulesConfig;
   fallback: RouterFallbackConfig;
   rules: RouterRule[];
 };
 
 export type ProfileRoutingConfig = {
   enabled: boolean;
-  enhancedRoute: boolean;
   rules: RouterRule[];
 };
 
@@ -885,14 +919,14 @@ export type GatewayPluginAppConfig = {
 export const CLAUDE_DESIGN_PLUGIN_ID = "claude-design";
 export const CLAUDE_SHIP_PLUGIN_ID = "claude-ship";
 export const DEFAULT_CLAUDE_DESIGN_APP: GatewayPluginAppConfig = {
-  description: "Open Claude Design in a dedicated CCR Electron window.",
+  description: "Open Claude Design in a dedicated miwu Electron window.",
   icon: "palette",
   id: "claude-design",
   name: "Claude Design",
   url: "https://claude-design.ccrdesk.top/design"
 };
 export const DEFAULT_CLAUDE_SHIP_APP: GatewayPluginAppConfig = {
-  description: "Open Claude Ship in a dedicated CCR Electron window.",
+  description: "Open Claude Ship in a dedicated miwu Electron window.",
   icon: "rocket",
   id: "claude-ship",
   name: "Claude Ship",
@@ -915,6 +949,7 @@ export const GATEWAY_PLUGIN_PERMISSION_IDS = [
   "gateway-routes",
   "http-backends",
   "provider-account-connectors",
+  "browser",
   "gateway-request-transforms",
   "core-gateway-config",
   "core-gateway-plugins",
@@ -971,6 +1006,8 @@ export type GatewayMcpServerTransport = "stdio" | "streamable-http" | "sse";
 export type GatewayMcpStdioMessageMode = "content-length" | "newline-json";
 
 export type GatewayMcpServerBaseConfig = {
+  /** Omitted in legacy configurations. Discovery off then means Fusion only. */
+  mode?: "direct" | "deferred" | "fusion";
   name: string;
   protocolVersion: string;
   requestTimeoutMs: number;
@@ -1159,7 +1196,7 @@ export type VirtualModelProfileConfig = {
 };
 
 export const NO_AVAILABLE_GATEWAY_MODELS_MESSAGE =
-  "No available models. Configure at least one provider with a model before starting CCR Gateway or opening an agent through CCR.";
+  "No available models. Configure at least one provider with a model before starting miwu Gateway or opening an agent through miwu.";
 
 export function assertAvailableGatewayModels(config: Pick<AppConfig, "Providers" | "virtualModelProfiles">): void {
   if (!hasAvailableGatewayModels(config)) {
@@ -1171,7 +1208,7 @@ export function hasAvailableGatewayModels(config: Pick<AppConfig, "Providers" | 
   return availableGatewayModelIds(config).length > 0;
 }
 
-export function availableGatewayModelIds(config: Pick<AppConfig, "Providers" | "virtualModelProfiles">): string[] {
+export function availableGatewayModelIds(config: Pick<AppConfig, "Providers" | "virtualModelProfiles"> & Partial<Pick<AppConfig, "plugins">>): string[] {
   const baseEntries = availableGatewayBaseModelEntries(config.Providers);
   const ids = baseEntries.map((entry) => `${entry.providerName}/${entry.modelName}`);
 
@@ -1203,6 +1240,8 @@ export function availableGatewayModelIds(config: Pick<AppConfig, "Providers" | "
     }
   }
 
+  const scheduler = configuredScheduler(config);
+  if (scheduler?.mode === "enforce") ids.push(...scheduler.groups.map(group => "group/" + group.id));
   return uniqueGatewayModelIds(ids);
 }
 
@@ -1255,7 +1294,15 @@ export type GatewayPluginRelease = {
   apps?: GatewayPluginAppConfig[];
 };
 
+export type PluginBrowserGrant = {
+  origins: string[];
+  shared?: boolean;
+  screenshots?: boolean;
+  network?: boolean;
+};
+
 export type GatewayPluginConfig = {
+  browserGrant?: PluginBrowserGrant;
   version?: string;
   previousRelease?: GatewayPluginRelease;
   applicationGrant?: { keyId: string; models: string[] };
@@ -1318,18 +1365,13 @@ export type ProxyRuntimeConfig = {
 };
 
 export type ObservabilityConfig = {
+  /** Compatibility mirror of requestLogs. */
   agentAnalysis: boolean;
+  requestLogRetentionDays?: number;
   requestLogBodyCapture?: "all" | "errors" | "none";
   requestLogMaxBodyBytes?: number;
   requestLogSuccessSampleRate?: number;
   requestLogs: boolean;
-};
-
-export type TrayIconPreference = "random" | "violet" | "orange" | "cyan" | "progress";
-
-export type TrayBalanceProgressConfig = {
-  meterId: string;
-  provider: string;
 };
 
 export type TrayAccountComponentVariant = "bar" | "compact" | "ring" | "arc" | "stacked";
@@ -1395,6 +1437,21 @@ export const OVERVIEW_WIDGET_SIZE_VALUES = [
 ] as const;
 
 export type OverviewWidgetSize = typeof OVERVIEW_WIDGET_SIZE_VALUES[number];
+export type OverviewChartType = "request-heatmap" | "requests-failures" | "model-mix" | "model-performance" | "route-flow";
+export type OverviewChartVariant = "3d" | "flat" | "bars" | "table" | "dial" | "donut" | "bubble" | "sankey";
+export type OverviewChartMetric = "auto" | "requests" | "tokens" | "cost";
+export type OverviewChartDimension = "model" | "provider";
+
+export type OverviewChartConfig = {
+  id: string;
+  type: OverviewChartType;
+  enabled: boolean;
+  size: OverviewWidgetSize;
+  variant: OverviewChartVariant;
+  metric?: OverviewChartMetric;
+  dimension?: OverviewChartDimension;
+};
+
 export type OverviewWidgetVariant =
   | "area"
   | "bar"
@@ -1535,7 +1592,8 @@ export const PROFILE_AGENT_LABELS = {
   pi: "Pi",
   workbuddy: "Workbuddy",
   zcode: "ZCode",
-  "claude-design": "Claude Design"
+  "claude-design": "Claude Design",
+  ...catalogLabels
 } as const;
 
 export type ProfileClientKind = keyof typeof PROFILE_AGENT_LABELS;
@@ -1546,6 +1604,60 @@ export function isProfileClientKind(value: unknown): value is ProfileClientKind 
 
 export function isAntigravityAgent(value: string): boolean {
   return /^(?:agy|antigravity(?:[. -](?:cli|app))?)$/i.test(value.trim());
+}
+
+export function parseProfileAgent(value: unknown): ProfileClientKind | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (isProfileClientKind(normalized)) return normalized;
+  if (normalized === "claude" || normalized === "claude-code" || normalized === "claude code") {
+    return "claude-code";
+  }
+  if (normalized === "codex") {
+    return "codex";
+  }
+  if (isAntigravityAgent(normalized)) {
+    return "antigravity";
+  }
+  if (normalized === "grok" || normalized === "grok-cli" || normalized === "grok cli") {
+    return "grok";
+  }
+  if (normalized === "kimi" || normalized === "kimi-cli" || normalized === "kimi cli" || normalized === "kimi-code" || normalized === "kimi code") {
+    return "kimi";
+  }
+  if (normalized === "opencode" || normalized === "open-code" || normalized === "open code") {
+    return "opencode";
+  }
+  if (normalized === "kilo" || normalized === "kilo-cli" || normalized === "kilo cli" || normalized === "kilocode" || normalized === "kilo-code" || normalized === "kilo code") {
+    return "kilo";
+  }
+  if (normalized === "pi" || normalized === "pi-agent" || normalized === "pi agent" || normalized === "pi-coding-agent" || normalized === "pi coding agent") {
+    return "pi";
+  }
+  if (normalized === "workbuddy" || normalized === "work-buddy" || normalized === "work buddy" || normalized === "workbuddy-agent" || normalized === "workbuddy agent") {
+    return "workbuddy";
+  }
+  if (normalized === "zcode" || normalized === "z-code" || normalized === "z code") {
+    return "zcode";
+  }
+  if (normalized === "claude-design" || normalized === "claude design" || normalized === "design") {
+    return CLAUDE_DESIGN_PLUGIN_ID;
+  }
+  return catalogAgentId(normalized);
+}
+
+export function fixedProfileSurface(agent: ProfileClientKind): ProfileOpenSurface | undefined {
+  if (agent === "workbuddy" || agent === "zcode" || agent === "claude-design") return "app";
+  if (agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo") return "cli";
+  return catalogClient(agent)?.surface;
+}
+
+export function supportedProfileSurfaces(profile: Pick<ProfileConfig, "agent" | "surface">): ProfileOpenSurface[] {
+  const fixed = fixedProfileSurface(profile.agent);
+  if (fixed) return [fixed];
+  return profile.surface === "app" || profile.surface === "cli" ? [profile.surface] : ["cli", "app"];
 }
 
 export type CodexProfileConfigFormat = "legacy" | "separate_profile_files";
@@ -1561,7 +1673,6 @@ export type ClaudeCodeProfileConfig = {
   enabled: boolean;
   fableModel: string;
   haikuModel: string;
-  managedCompact: boolean;
   model: string;
   opusModel: string;
   settingsFile: string;
@@ -1580,7 +1691,6 @@ export type CodexProfileConfig = {
   configFormat: CodexProfileConfigFormat;
   configFile: string;
   enabled: boolean;
-  managedCompact: boolean;
   model: string;
   providerId: string;
   providerName: string;
@@ -1588,7 +1698,7 @@ export type CodexProfileConfig = {
   showAllSessions: boolean;
 };
 
-export type ProfileFilePreviewRequest = Pick<ProfileConfig, "agent" | "settingsFile" | "configFile">;
+export type ProfileFilePreviewRequest = Pick<ProfileConfig, "agent" | "settingsFile" | "configFile" | "codexHome">;
 
 export type ProfileConfig = {
   agent: ProfileClientKind;
@@ -1598,6 +1708,7 @@ export type ProfileConfig = {
   botGateway?: BotGatewayRuntimeConfig;
   configFile?: string;
   cliMiddleware?: boolean;
+  claudeAgents?: Record<string, unknown>;
   claudeSettings?: Record<string, unknown>;
   codexCliPath?: string;
   codexRemoteCliUrl?: string;
@@ -1611,7 +1722,6 @@ export type ProfileConfig = {
   fableModel?: string;
   haikuModel?: string;
   id: string;
-  managedCompact?: boolean;
   model: string;
   name: string;
   opusModel?: string;
@@ -1646,15 +1756,16 @@ export function enforceSingleEnabledGlobalProfilePerAgent(
   profiles: ProfileConfig[],
   preferredIndex?: number
 ): ProfileConfig[] {
+  const exclusive = (p: ProfileConfig) => isEnabledGlobalProfile(p) || (p.enabled && catalogClient(p.agent)?.mode === "managed");
   const activeGlobalProfileByAgent = new Map<ProfileClientKind, number>();
   const preferredProfileIndex = typeof preferredIndex === "number" ? preferredIndex : undefined;
   const preferredProfile = preferredProfileIndex !== undefined ? profiles[preferredProfileIndex] : undefined;
-  if (preferredProfileIndex !== undefined && preferredProfile && isEnabledGlobalProfile(preferredProfile)) {
+  if (preferredProfileIndex !== undefined && preferredProfile && exclusive(preferredProfile)) {
     activeGlobalProfileByAgent.set(preferredProfile.agent, preferredProfileIndex);
   }
 
   return profiles.map((profile, index) => {
-    if (!isEnabledGlobalProfile(profile)) {
+    if (!exclusive(profile)) {
       return profile;
     }
     const activeIndex = activeGlobalProfileByAgent.get(profile.agent);
@@ -1667,8 +1778,12 @@ export function enforceSingleEnabledGlobalProfilePerAgent(
 }
 
 export type ProfileClientApplyStatus = {
+  awaitingApproval?: boolean;
   appliedAt?: string;
   backupFile?: string;
+  changed?: boolean;
+  /** Cleanup of an orphaned global file may have no current profile. */
+  profileId?: string;
   client: ProfileClientKind;
   enabled: boolean;
   message: string;
@@ -1848,6 +1963,7 @@ export type BotGatewayQrLoginWaitRequest = {
 };
 
 export type BotGatewayQrLoginWaitResult = {
+  botConfigId?: string;
   confirmed: boolean;
   integrationId: string;
   message: string;
@@ -1913,14 +2029,15 @@ export type AppConfig = {
   profile: ProfileRuntimeConfig;
   proxy: ProxyRuntimeConfig;
   providerPlugins?: unknown[];
+  overviewCharts: OverviewChartConfig[];
+  overviewLayout: string[];
   overviewWidgets: OverviewWidgetConfig[];
   routerEndpoint: string;
   theme: "system" | "light" | "dark";
-  trayBalanceProgress?: TrayBalanceProgressConfig;
   trayShowTokenRate: boolean;
   trayProgressTargetTokens: number;
   trayComponentVariants: TrayComponentVariants;
-  trayIcon: TrayIconPreference;
+  trayText: TrayTextConfig;
   trayWidgets: TrayWidgetConfig[];
   trayWindowModules: TrayWindowModuleId[];
   toolHub: ToolHubConfig;
@@ -1953,7 +2070,29 @@ export type GatewayNetworkEndpoint = {
   endpoint: string;
 };
 
+export type ProfileGatewayRequest = {
+  receivedAt: string;
+  transport: "http" | "websocket";
+  statusCode?: number;
+  provider?: string;
+  model?: string;
+};
+
+export type ProfileConnectionStatus = {
+  profileId: string;
+  profileName: string;
+  agent: ProfileClientKind;
+  writeState: "pending" | "approval" | "skipped" | "written" | "unchanged" | "failed" | "disabled" | "on-launch" | "managed";
+  appliedAt?: string;
+  path?: string;
+  error?: string;
+  requestState: "waiting" | "received" | "unavailable" | "disabled";
+  lastRequest?: ProfileGatewayRequest;
+};
+
 export type GatewayStatus = {
+  /** Management only. Never include this data in public gateway health responses. */
+  profileConnections?: ProfileConnectionStatus[];
   coreEndpoint: string;
   coreManagedExternally?: boolean;
   endpoint: string;
@@ -2062,7 +2201,16 @@ export type ChromeLoginImportLocalStorage = {
 
 export type RequestLogStatusFilter = "all" | "error" | "success";
 
+export function requestLogProtocol(item: Pick<RequestLogEntry, "requestHeaders" | "url" | "method">) {
+  const upgrade = item.requestHeaders.upgrade ?? item.requestHeaders.Upgrade ??
+    Object.entries(item.requestHeaders).find(([name]) => name.toLowerCase() === "upgrade")?.[1];
+  return /^wss?:/i.test(item.url) || /^(ws|websocket)$/i.test(item.method) ||
+    /(^|,)\s*websocket\s*(,|$)/i.test(String(upgrade)) ? "WebSocket" : "HTTP";
+}
+
 export type RequestLogListFilter = {
+  protocol?: "HTTP" | "WebSocket";
+  isStream?: boolean;
   credential?: string;
   model?: string;
   page?: number;
@@ -2194,7 +2342,13 @@ export type RequestRouteTraceHop = {
   truncated?: boolean;
 };
 
+/** Captured at routing time. Never infer this identity from client headers or current config. */
+export type RequestRouteSelection = Pick<RequestRouteTraceDecision, "source" | "policyId" | "ruleId" | "ruleName"> & {
+  profile?: Pick<ProfileConfig, "id" | "agent" | "name">;
+};
+
 export type RequestRouteTrace = {
+  selection?: RequestRouteSelection;
   attemptCount: number;
   complete: boolean;
   finalSnapshot?: RequestRouteTraceSnapshot;
@@ -2312,6 +2466,16 @@ export type UsageStatsFilter = {
 };
 
 export type UsageTotals = {
+  /** requestCount remains the upstream attempt count for existing consumers. */
+  attemptCount?: number;
+  /** Client outcomes are grouped by request ID within the selected time range and filters. */
+  clientRequestCount?: number;
+  firstAttemptFailureCount?: number;
+  recoveredRequestCount?: number;
+  successCount?: number;
+  /** costUsd is the subtotal of priced attempts, including explicitly free attempts. */
+  costStatus?: "complete" | "partial" | "unknown";
+  unpricedAttemptCount?: number;
   avgDurationMs: number;
   cacheRatio: number;
   cacheTokens: number;
@@ -2352,6 +2516,7 @@ export type UsageRoutePoint = {
   errorCount: number;
   totalTokens: number;
   costUsd: number;
+  unpricedAttemptCount?: number;
   durationMs: number;
 };
 
@@ -2365,6 +2530,14 @@ export type UsageStatsSnapshot = {
   recentRequests: UsageComparisonRow[];
   series: UsageSeriesPoint[];
   totals: UsageTotals;
+};
+
+// Only the desktop polling bridge supports conditional reads. The timestamp
+// advances even when all data belongs to the caller's existing snapshot.
+export type UsageStatsPollResult = {
+  generatedAt: string;
+  revision?: string;
+  snapshot?: UsageStatsSnapshot;
 };
 
 export type UsageStatsResetResult = {
@@ -2418,6 +2591,7 @@ export type AgentAnalysisConcurrencyPoint = {
 };
 
 export type AgentAnalysisRequestRow = {
+  archived?: boolean;
   agent: AgentKind;
   cacheReadTokens: number;
   cacheWriteTokens: number;
@@ -2674,6 +2848,7 @@ export type AgentAnalysisSessionDetail = {
 };
 
 export type AgentAnalysisSnapshot = {
+  hasArchivedRequests?: boolean;
   agents: AgentAnalysisAgentRow[];
   clients: AgentObservabilityClientRow[];
   concurrency: AgentAnalysisConcurrencyPoint[];

@@ -47,6 +47,9 @@ export const openRouterProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions", "openai_responses"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://openrouter.ai/api", protocols: ["anthropic_messages"] }
+  ],
   id: "openrouter",
   name: "OpenRouter",
   officialApiKeyPatterns: [

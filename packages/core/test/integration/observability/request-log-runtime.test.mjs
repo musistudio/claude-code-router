@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -120,6 +120,113 @@ test("#1807 worker crashes have bounded retries and do not block healthy records
   } finally {
     await runtime.close({ timeoutMs: 1000 });
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("read-only log queries release the idle reader and defer the writer until a real write", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-idle-"));
+  const runtime = createRuntime(dir, { queryIdleTimeoutMs: 25 });
+  try {
+    const [page, analysis] = await Promise.all([runtime.list(), runtime.analyze()]);
+    assert.deepEqual(page.items, []);
+    assert.equal(analysis.scannedRequestCount, 0);
+    assert.equal(runtime.writerWorker, undefined);
+    const first = runtime.queryWorker;
+    await waitForCondition(() => !runtime.queryWorker, 5_000);
+    // The first write races the replacement reader's schema initialization.
+    const reopening = runtime.list();
+    assert.equal(runtime.enqueueRecord(createRecord("after-idle")).accepted, true);
+    await reopening;
+    assert.notEqual(runtime.queryWorker, first);
+    assert.equal((await runtime.flush({ timeoutMs: 5_000 })).timedOut, false);
+    assert.equal((await runtime.list()).items[0].requestId, "after-idle");
+    await waitForCondition(() => !runtime.queryWorker, 5_000);
+    assert.ok(runtime.writerWorker);
+    assert.equal(runtime.metrics().writerRestarts, 0);
+    assert.equal((await runtime.list()).items[0].requestId, "after-idle");
+  } finally {
+    await runtime.close({ timeoutMs: 5_000 });
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("an idle reader still repairs legacy stream flags on a replacement database", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-resume-"));
+  const dbFile = path.join(dir, "logs.sqlite");
+  const runtime = createRuntime(dir, { dbFile, queryIdleTimeoutMs: 25 });
+  try {
+    await runtime.list();
+    await waitForCondition(() => !runtime.queryWorker, 5_000);
+    await runtime.flush({ timeoutMs: 5_000 });
+    renameSync(dbFile, path.join(dir, "previous.sqlite"));
+    const replacement = new RequestLogStore(dbFile);
+    await replacement.initialize();
+    await replacement.close();
+    const db = createSqliteDatabase(dbFile);
+    try {
+      db.prepare(`
+        INSERT INTO request_logs(created_at, method, path, request_body_text, is_stream)
+        VALUES (?, 'POST', '/v1/messages', '{"stream":true}', 0)
+      `).run(new Date().toISOString());
+    } finally {
+      db.close();
+    }
+    assert.equal((await runtime.list()).items[0].isStream, true);
+  } finally {
+    await runtime.close({ timeoutMs: 5_000 });
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("slow log reads and a replacement reader are isolated from idle shutdown", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-slow-reader-"));
+  const fixture = path.join(dir, "reader.cjs");
+  writeFileSync(fixture, `
+    const { parentPort, workerData, threadId } = require("node:worker_threads");
+    if (workerData.mode !== "query") throw new Error("unexpected writer");
+    parentPort.on("message", ({ method, requestId, args }) => {
+      const delay = method === "shutdown" ? 80 : args[0]?.delay ?? 0;
+      setTimeout(() => {
+        parentPort.postMessage({ type: "response", requestId, result: threadId });
+        if (method === "shutdown") parentPort.close();
+      }, delay);
+    });
+    parentPort.postMessage({ type: "ready" });
+  `);
+  const runtime = createRequestLogRuntime({
+    dbFile: path.join(dir, "test.sqlite"), workerFile: fixture, queryIdleTimeoutMs: 20
+  });
+  try {
+    const [quick, slow] = await Promise.all([runtime.list(), runtime.list({ delay: 75 })]);
+    assert.equal(quick, slow);
+    await waitForCondition(() => !runtime.queryWorker, 5_000);
+    assert.notEqual(await runtime.list({ delay: 150 }), slow);
+  } finally {
+    await runtime.close({ timeoutMs: 5_000 });
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("queued request slices retain only the captured bytes and survive the worker round trip", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-slice-"));
+  const runtime = createRuntime(dir);
+  try {
+    const record = createRecord("sliced-body");
+    const expected = record.requestBody.toString("utf8");
+    const backing = Buffer.alloc(2 * 1024 * 1024, 0x20);
+    record.requestBody.copy(backing, 384);
+    record.requestBody = backing.subarray(384, 384 + record.requestBody.length);
+    assert.equal(runtime.enqueueRecord(record).accepted, true);
+    const queued = runtime.queue[0].input.requestBody;
+    assert.equal(queued.buffer.byteLength, record.requestBody.byteLength);
+    backing.fill(0);
+    assert.equal((await runtime.flush({ timeoutMs: 5_000 })).timedOut, false);
+    const page = await runtime.list();
+    const detail = await runtime.getDetail({ id: page.items[0].id });
+    assert.equal(detail.requestBody.text, expected);
+  } finally {
+    await runtime.close({ timeoutMs: 5_000 });
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 

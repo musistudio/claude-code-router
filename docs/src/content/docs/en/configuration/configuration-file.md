@@ -2,21 +2,25 @@
 title: Config database location
 pageTitle: Config database location
 eyebrow: Detailed configuration
-lead: Locate the SQLite configuration database maintained by the CCR desktop app.
+lead: Locate the SQLite configuration database maintained by the miwu desktop app.
 ---
 
 ## Default locations
 
-- **macOS/Linux**: `~/.claude-code-router/config.sqlite`
-- **Windows**: `%APPDATA%\claude-code-router\config.sqlite`
-
-Docker sets `HOME=/data`, so its configuration database is `/data/.claude-code-router/config.sqlite`. Persist the complete `/data` directory so the configuration database and companion files are preserved.
+- **Configuration database (settings, client API keys, and recipe undo state)**:
+  - macOS / Linux: `~/.claude-code-router/config.sqlite`
+  - Windows: `%APPDATA%\claude-code-router\config.sqlite`
+  - Docker: `/data/.claude-code-router/config.sqlite` (`HOME=/data`; persist the entire `/data` directory)
+- **Runtime databases** (under `<configDir>/app-data/`, or directly in `<configDir>` on Windows):
+  - `usage.sqlite`: usage and billing records written directly by the native RestAI gateway
+  - `request-logs.sqlite` & `request-log-bodies/`: request logs and sidecar files for payloads over 160 KiB
+  - `context-archive.sqlite`: Agent session context archive (30-day default retention)
 
 ## Applying changes
 
-CCR stores runtime configuration in SQLite. A legacy `config.json` is read only once as a migration source when no SQLite config exists; after migration, editing `config.json` does not affect the current configuration.
+miwu stores authoritative runtime configuration in SQLite. Legacy `config.json` or `api-keys.sqlite` files are imported once, archived in `legacy_storage_backups`, and ignored afterward; editing `config.json` after migration has no effect.
 
-Use the desktop UI to change configuration, or export a backup from **Settings**. Do not edit `config.sqlite` directly while CCR is running; SQLite also maintains companion `config.sqlite-wal` and `config.sqlite-shm` files in the same directory.
+Update settings through the UI or export backups from **Settings → General → Export data**. Never edit `config.sqlite` while miwu is running; SQLite also manages `config.sqlite-wal` and `config.sqlite-shm` alongside it.
 
 ### Concurrent saves
 

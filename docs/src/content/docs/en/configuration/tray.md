@@ -2,40 +2,41 @@
 title: Tray configuration
 pageTitle: Tray configuration
 eyebrow: Detailed configuration
-lead: Configure the CCR system tray icon, balance progress, and tray window widgets.
+lead: Customize macOS menu bar text, 4 layout presets, and 14 live analytics modules under Settings → Tray (macOS and Windows Desktop).
 ---
 
-## Top fields
+## Menu-bar and icon options
 
-| Field | Capability |
-| --- | --- |
-| Tray mascot | Selects the tray icon style. Options include `Random`, `Auralis`, `Solara`, `Vesper`, and `Balance progress`. |
-| Balance progress | Uses provider account usage as tray icon progress. Requires `Fetch usage` on a provider first. |
-| Account | Selects the provider account used for balance progress. |
-| Data | Selects the balance, subscription, or quota meter used as the progress source. |
+Configure the menu bar text and popover under **Settings → Tray** (available on macOS and Windows Desktop):
 
-If no account data is available, the page shows `No account data is available. Enable account monitoring on a provider first.` This usually means no provider has `Fetch usage` enabled, or usage fetching has not succeeded yet.
+- **Live output speed (macOS only)**: Displays combined real-time `tok/s` across active streams directly in the macOS menu bar.
+- The miwu icon stays visible. On macOS, combine live speed, today’s token total and a selected account balance or remaining quota. Drag the handles or focus one and press ↑ or ↓ to reorder the items. Choose standard or compact text, or turn off all three to show only the icon.
+- **Context menu**: Provides `Open miwu`, `Show Usage`, and `Quit`. The popover is `368px` wide, auto-sizes vertically between `180px` and `680px`, and supports native macOS Liquid Glass where available.
 
-## Tray window layout
+## Layout presets and account filter
 
-| Area | Capability |
-| --- | --- |
-| Components | Left-side component palette for adding or enabling tray window widgets. |
-| Preview | Middle preview area showing the current tray window layout. Widgets can be dragged to reorder. |
-| Component properties | Right-side editor for the selected widget's `Style`, or for removing the widget. |
+- **4 layout presets**: **Minimal**, **Balanced**, **Analytics**, and **Full layout**, plus **Reset layout**.
+- **Account filter**: Multi-select which provider accounts appear in the tray's **Account balance** module.
 
-## Component types
+## Configurable tray modules (14 total)
 
-| Component | Capability |
-| --- | --- |
-| Provider component | Shows `Provider tabs` for switching provider data in the tray window. It is a singleton component and can be enabled only once. |
-| Header component | Shows `Title and status`. It is a singleton component and can be enabled only once. |
-| Account component | Shows `Account balance`. Multiple account components can be added with different styles. |
-| Trend component | Shows `Token flow chart`. |
-| Activity component | Shows `Token activity`. |
-| Metric component | Shows `Token stats`. |
-| Breakdown component | Shows `Token mix`, `Circular metrics`, or `Model share`. |
+Each module can be toggled independently and paired with its own visual variant:
 
-## Styles
+| Module ID | Name | Description & variants |
+| --- | --- | --- |
+| `source-tabs` | **Provider tabs** | Quick provider filter tabs at the top of the popover. |
+| `header` | **Overview header** | Title, last-updated timestamp, and `24h` / `7d` / `30d` range switcher. |
+| `live-rate` | **Live stream** | Real-time `tok/s` waveform and active stream count (500ms polling + push events). |
+| `account` | **Account balance** | Provider quotas, balances, and Codex reset credits (`bar`, `compact`, `ring`, `arc`, `stacked`) with manual refresh. |
+| `health-pulse` | **Health pulse** | Uptime pulse strip showing errors and latency by bucket. |
+| `stats` | **Key metrics** | 2×2 summary of tokens, requests, cost, and success rate (`cards`, `compact`, `pills`). |
+| `token-flow` | **Token flow** | Interactive trend chart switchable across Tokens / Requests / Cost (`line`, `area`, `bar`, `sparkline`). |
+| `request-heatmap` | **Request heatmap** | Failure-rate and request-volume matrix over time. |
+| `model-performance` | **Model performance** | Latency vs. cost bubble scatter quadrant. |
+| `route-flow` | **Route flow** | Interactive `Client → Provider → Model` Sankey diagram. |
+| `activity` | **Activity calendar** | 30-week token activity heatmap and usage streaks. |
+| `token-mix` | **Token mix** | Input / output / cache token breakdown (`bars`, `stacked`, `donut`, `pie`). |
+| `rings` | **Circular metrics** | Radial gauges for success rate and cache hit ratio (`rings`, `arcs`, `gauges`). |
+| `model-share` | **Model share** | Top models ranked by token share (`bars`, `list`, `donut`, `pie`). |
 
-Different components support different `Style` options. Common styles include `Cards`, `Compact`, `List`, `Pills`, `Line`, `Area`, `Bar`, `Ring`, `Donut`, `Gauges`, `Sparkline`, and `Stacked`. Style changes only affect the tray display; they do not change routing, providers, or usage stats.
+A compact **Status strip** stays pinned at the top of the popover—click `miwu · <totalTokens> tokens` to focus the main window, or click the power icon to quit.

@@ -229,11 +229,14 @@ test("Fusion vision MCP retries and falls back between configured vision models"
   ]);
 
   await waitFor(() => seen.usageBodies.length === 3);
-  assert.deepEqual(seen.usageBodies.map((body) => body.outcome?.statusCode), [503, 503, 200]);
-  assert.deepEqual(seen.usageBodies.map((body) => body.target?.model), [
-    "glm-5v-turbo",
-    "glm-5v-turbo",
-    "qwen-vl-plus"
+  // Usage reports are published concurrently. The provider calls above
+  // establish retry order, while each report must match its model and outcome.
+  assert.equal(new Set(seen.usageBodies.map(body => body.eventId)).size, 3);
+  const events = seen.usageBodies.map(body => [body.target?.model, body.outcome?.statusCode]);
+  assert.deepEqual(events.sort(([a], [b]) => a.localeCompare(b)), [
+    ["glm-5v-turbo", 503],
+    ["glm-5v-turbo", 503],
+    ["qwen-vl-plus", 200]
   ]);
 });
 

@@ -31,18 +31,18 @@ async function runImport() {
   const importUrl = normalizeImportUrl(importUrlInput.value);
   if (!importUrl) {
     renderDomains([]);
-    setStatus("Paste the import URL copied from CCR.", "error");
+    setStatus("Paste the import URL copied from miwu.", "error");
     return;
   }
 
   importButton.disabled = true;
   try {
     await chrome.storage.local.set({ lastImportUrl: importUrl });
-    setStatus("Reading CCR import job...");
+    setStatus("Reading miwu import job...");
     const job = await fetchImportJob(importUrl);
     const domains = Array.isArray(job.domains) ? job.domains.map(normalizeDomain).filter(Boolean) : [];
     if (domains.length === 0) {
-      throw new Error("CCR import job does not include any domains.");
+      throw new Error("miwu import job does not include any domains.");
     }
     renderDomains(domains);
 
@@ -57,7 +57,7 @@ async function runImport() {
       throw new Error("No cookies or localStorage entries were found for the selected domains.");
     }
 
-    setStatus(`Sending ${cookies.length} cookies and ${localStorageItemCount(localStorageEntries)} localStorage items to CCR...`);
+    setStatus(`Sending ${cookies.length} cookies and ${localStorageItemCount(localStorageEntries)} localStorage items to miwu...`);
     const result = await submitCookies(importUrl, cookies, localStorageEntries, domains);
     setStatus(
       `Imported ${result.cookieImported ?? 0} cookies and ${result.localStorageImported ?? 0} localStorage items. Skipped ${result.skipped ?? 0}.`,
@@ -90,10 +90,10 @@ async function fetchImportJob(importUrl) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body?.error?.message || `CCR import job request failed (${response.status}).`);
+    throw new Error(body?.error?.message || `miwu import job request failed (${response.status}).`);
   }
   if (!body.job || body.job.status !== "pending") {
-    throw new Error(`CCR import job is ${body.job?.status || "unavailable"}.`);
+    throw new Error(`miwu import job is ${body.job?.status || "unavailable"}.`);
   }
   return body.job;
 }
@@ -117,7 +117,7 @@ async function submitCookies(importUrl, cookies, localStorage, domains) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body?.error?.message || `CCR cookie import failed (${response.status}).`);
+    throw new Error(body?.error?.message || `miwu cookie import failed (${response.status}).`);
   }
   return body.result || {};
 }
@@ -275,7 +275,7 @@ async function ensureHostPermissions(domains) {
   }
   throw new Error(
     [
-      `CCR Login Import does not have Chrome site access for ${domains.join(", ")}.`,
+      `miwu Login Import does not have Chrome site access for ${domains.join(", ")}.`,
       "Reload the unpacked extension after updating it, then grant the extension site access for the requested domains in Chrome extensions settings."
     ].join(" ")
   );
@@ -370,8 +370,8 @@ async function inspectActiveTabForProvider() {
     if (detected?.isNewApi) {
       activeSiteSnapshot.tokens = detected.tokens || [];
       siteDetectHint.textContent = detected.tokens.length > 0
-        ? `New-API detected (${detected.tokens.length} token(s) found) — click any token to push to CCR:`
-        : `New-API detected at ${origin}. Click below to send endpoint to CCR.`;
+        ? `New-API detected (${detected.tokens.length} token(s) found) — click any token to push to miwu:`
+        : `New-API detected at ${origin}. Click below to send endpoint to miwu.`;
       tokenList.textContent = "";
       for (const item of detected.tokens) {
         const pill = document.createElement("button");
@@ -408,5 +408,5 @@ function sendProviderToCcr(payload) {
   if (payload.source) params.set("source", payload.source);
   const deepLink = `ccr://provider/import?${params.toString()}`;
   void chrome.tabs.create({ url: deepLink });
-  setStatus(`Sent ${payload.name || payload.baseUrl} to CCR Desktop.`, "ok");
+  setStatus(`Sent ${payload.name || payload.baseUrl} to miwu Desktop.`, "ok");
 }

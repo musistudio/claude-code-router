@@ -1,17 +1,19 @@
 import { readFileSync } from "node:fs";
-import { recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
+import { runRecipe } from "./management-client";
+import type { RecipeRequest } from "@ccr/core/recipes/service";
 import type { RecipeKind } from "@ccr/core/recipes/engine";
 
-const help = `ccr capabilities | schema
+export const recipeHelp = `ccr capabilities | schema
 ccr recipe catalog | inspect <file>
 ccr recipe validate|preview <file> [--bind key=value ...]
 ccr recipe apply <file> --token <preview.token> [--bind key=value ...]
 ccr recipe export provider|routing|virtual-model|profile [name-or-id]
 ccr config diff <file> [--bind key=value ...]
 ccr config rollback --token <capabilities.undo>
-ccr routing simulate|explain <body.json> [--path endpoint] [--profile id] [--recipe file] [--bind key=value ...]
+ccr routing simulate|explain <body.json>|--history-id id [--live] [--path endpoint] [--profile id] [--recipe file] [--bind key=value ...]
 Use - for stdin. Simulation skips local scripts. Apply and rollback persist settings.
-Restart an already running standalone gateway to pick up saved changes.`;
+Changes activate through a running Desktop or CLI service when available.`;
+const help = recipeHelp;
 
 function read(file: string | undefined) {
   if (!file) throw new Error(help);
@@ -32,9 +34,11 @@ export async function runRecipeCommand(args: string[]) {
   while (rest.length) {
     const key = rest.shift()!;
     if (!key.startsWith("--")) { positional.push(key); continue; }
+    if (key === "--live" && group === "routing") { request.live = true; continue; }
     const value = rest.shift();
     if (!value || value.startsWith("--")) throw new Error(help);
     if (key === "--token") request.token = value;
+    else if (key === "--history-id" && group === "routing") request.historyId = Number(value);
     else if (key === "--path" && group === "routing") request.path = value;
     else if (key === "--profile" && group === "routing") request.profile = value;
     else if (key === "--recipe" && group === "routing") request.document = read(value);
@@ -46,11 +50,11 @@ export async function runRecipeCommand(args: string[]) {
   if (command === "export") {
     request.kind = positional.shift() as RecipeKind;
     request.select = positional.shift();
-  } else if (group === "routing") {
+  } else if (group === "routing" && request.historyId === undefined) {
     const raw = read(positional.shift());
     try { request.body = JSON.parse(raw); } catch { throw new Error("Invalid request JSON."); }
   } else if (["inspect", "validate", "preview", "apply", "diff"].includes(command)) request.document = read(positional.shift());
   if (positional.length) throw new Error(help);
-  const result = await recipeCommand(request);
+  const result = await runRecipe(request);
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }

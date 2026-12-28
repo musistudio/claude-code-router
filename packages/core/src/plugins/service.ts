@@ -1,3 +1,5 @@
+import { browserClient, type PluginBrowser } from "@ccr/core/contracts/plugin-browser";
+import { createPluginBrowser } from "./browser";
 import { startApplication } from "./application";
 import { assertPublishedDigest, normalizeSha256Integrity, verifySha256 } from "./marketplace";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -25,6 +27,8 @@ import {
   knownGatewayPluginDefaultSurfaces
 } from "@ccr/core/contracts/app";
 import { backendService, type RegisteredHttpBackend, type SqliteStore, type SqliteStoreOptions } from "@ccr/core/plugins/backend-service";
+import { configuredScheduler, schedulerId } from "@ccr/core/contracts/account-scheduler";
+import { AccountScheduler } from "./built-ins/account-scheduler";
 import { openRouterDiscountProviderRouterTransform } from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
 import { CONFIGDIR, DATADIR } from "@ccr/core/config/constants";
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
@@ -62,6 +66,7 @@ export type GatewayPluginHttpBackendRegistration = {
 };
 
 export type GatewayPluginProviderAccountRequest = {
+  browser?: PluginBrowser;
   config: AppConfig;
   connector: ProviderAccountPluginConnectorConfig;
   fetchProviderAccountJson: (request: GatewayPluginProviderAccountJsonFetchRequest) => Promise<unknown>;
@@ -152,6 +157,7 @@ export type GatewayPluginRegistration = {
 };
 
 export type GatewayPluginContext = {
+  browser: PluginBrowser;
   config: AppConfig;
   logger: PluginLogger;
   paths: {
@@ -232,6 +238,35 @@ type PluginServiceStateSnapshot = {
 const requireFromHere = createRequire(__filename);
 
 class GatewayPluginService {
+  private browsers = new Map<string, PluginBrowser>();
+  private readonly states = new Map<string, "disabled" | "unavailable" | "starting" | "loaded" | "failed">();
+
+  // Expose only registration metadata. App URLs can contain local session tokens.
+  async loginBrowser(id: string, url: string) {
+    const browser = this.browsers.get(id);
+    if (!browser || this.states.get(id) !== "loaded") {
+      throw Error("Start the Desktop gateway and grant browser access to the installed plugin first.");
+    }
+    const page = await browser.open({ url, session: "plugin" });
+    try {
+      await page.login();
+      return { id, handoff: "completed" };
+    } finally {
+      await page.close();
+    }
+  }
+
+  getStatus() {
+    return Array.from(this.states, ([id, state]) => ({
+      id, state,
+      ...(this.browsers.has(id) ? { browser: true } : {}),
+      apps: this.apps.filter(app => app.pluginId === id).map(app => app.id),
+      routes: this.gatewayRoutes.filter(route => route.pluginId === id)
+        .map(({ id, methods, auth, path, pathPrefix }) => ({ id, methods, auth, path, pathPrefix })),
+      transforms: this.gatewayRequestTransforms.filter(item => item.pluginId === id).map(item => item.id)
+    }));
+  }
+
   private config?: AppConfig;
   private coreGatewayConfig: Record<string, unknown> = {};
   private coreGatewayPlugins: unknown[] = [];
@@ -242,32 +277,62 @@ class GatewayPluginService {
   private providerAccountConnectors = new Map<string, GatewayPluginProviderAccountConnector>();
   private resourceOwnerIds = new Set<string>();
   private stopHooks: StopHook[] = [];
+  scheduler?: AccountScheduler;
   private virtualModelProfiles: unknown[] = [];
 
-  async start(config: AppConfig): Promise<void> {
+  private onDebugError?: (error: unknown) => void;
+
+  async start(config: AppConfig, onDebugError?: (error: unknown) => void): Promise<void> {
     await this.stop({ nextConfig: config });
+    this.onDebugError = onDebugError;
     this.config = config;
     this.registerBuiltInGatewayRequestTransforms();
 
+    const scheduler = configuredScheduler(config);
+    if (scheduler?.mode !== "enforce" && config.Providers.some(p => p.enabled !== false &&
+      p.credentials?.some(c => c.enabled !== false && c.authRef))) {
+      throw new Error("Active authRef credentials require account-scheduler in enforce mode.");
+    }
     for (const pluginConfig of config.plugins ?? []) {
+      if (pluginConfig.id === schedulerId) {
+        this.states.set(schedulerId, scheduler ? "starting" : "disabled");
+        continue;
+      }
       if (pluginConfig.enabled === false) {
+        this.states.set(pluginConfig.id, "disabled");
         continue;
       }
       if (!pluginAvailableInCurrentRuntime(pluginConfig)) {
+        this.states.set(pluginConfig.id, "unavailable");
         continue;
       }
+      this.states.set(pluginConfig.id, "starting");
       const snapshot = this.createStateSnapshot();
       this.resourceOwnerIds.add(pluginConfig.id);
       try {
         await this.loadConfiguredPlugin(pluginConfig);
+        this.states.set(pluginConfig.id, pluginRuntimeSurfacesEnabled(pluginConfig) ? "loaded" : "disabled");
       } catch (error) {
+        this.states.set(pluginConfig.id, "failed");
+        this.onDebugError?.(error);
         await this.rollbackConfiguredPluginLoad(pluginConfig.id, snapshot);
         console.warn(`[plugin:${pluginConfig.id}] Disabled after startup failure: ${formatError(error)}`);
       }
     }
+    if (scheduler) {
+      // Invalid admission policy must fail startup instead of falling back to the legacy path.
+      this.scheduler = new AccountScheduler(scheduler);
+      this.scheduler.start(config, async current => {
+        const { getProviderAccountSnapshots } = await import("../providers/account-service.js");
+        return getProviderAccountSnapshots(undefined, {}, current);
+      });
+      this.states.set(schedulerId, "loaded");
+    }
   }
 
   async stop(options: { nextConfig?: AppConfig } = {}): Promise<void> {
+    this.scheduler?.stop();
+    this.scheduler = undefined;
     const stopHooks = [...this.stopHooks].reverse();
     const nextEnabledPluginIds = options.nextConfig ? enabledPluginIds(options.nextConfig) : undefined;
     this.stopHooks = [];
@@ -276,6 +341,7 @@ class GatewayPluginService {
       try {
         await stopHook.stop({ reason: stopReasonForPlugin(stopHook.pluginId, nextEnabledPluginIds) });
       } catch (error) {
+        this.onDebugError?.(error);
         console.warn(`[plugin] Stop hook failed: ${formatError(error)}`);
       }
     }
@@ -287,6 +353,8 @@ class GatewayPluginService {
     }
 
     this.config = undefined;
+    this.states.clear();
+    this.onDebugError = undefined;
     this.apps = [];
     this.coreGatewayConfig = {};
     this.coreGatewayPlugins = [];
@@ -336,6 +404,7 @@ class GatewayPluginService {
           url: input.url
         }, this.createRequestTransformContext(transform.pluginId));
       } catch (error) {
+        this.onDebugError?.(error);
         console.warn(`[plugin:${transform.pluginId}] Request transform ${transform.id} failed: ${formatError(error)}`);
         continue;
       }
@@ -437,6 +506,7 @@ class GatewayPluginService {
     try {
       await route.handler(request, response, this.createRouteContext(route.pluginId));
     } catch (error) {
+      this.onDebugError?.(error);
       console.warn(`[plugin:${route.pluginId}] Gateway route ${route.id} failed: ${formatError(error)}`);
       if (!response.headersSent) {
         sendJson(response, 500, { error: { message: formatError(error) } });
@@ -448,6 +518,14 @@ class GatewayPluginService {
 
   private async loadConfiguredPlugin(pluginConfig: GatewayPluginConfig): Promise<void> {
     const permissions = pluginPermissionAccess(pluginConfig);
+    const host = createPluginBrowser(pluginConfig);
+    if (host) {
+      this.browsers.set(pluginConfig.id, browserClient(host));
+      this.stopHooks.push({ pluginId: pluginConfig.id, stop: () => {
+        this.browsers.delete(pluginConfig.id);
+        host.dispose();
+      } });
+    }
     if (pluginConfig.runtime === "application-v1") {
       if (!pluginConfig.permissions) throw new Error("Applications must explicitly declare permissions.");
       this.requirePluginSurface(pluginConfig, "apps", "launch an application");
@@ -455,11 +533,11 @@ class GatewayPluginService {
         this.requirePluginPermission(permissions, permission, "launch an application");
       }
       if (pluginConfig.coreGateway || pluginConfig.permissions?.some(p =>
-        !["trusted-code", "apps", "http-backends", "sqlite-store"].includes(p)) || !pluginConfig.module) {
+        !["trusted-code", "apps", "http-backends", "sqlite-store", "browser"].includes(p)) || !pluginConfig.module) {
         throw new Error("Invalid application permissions or entry point.");
       }
       const file = verifiedModule(pluginConfig.module, pluginConfig.integrity);
-      const app = await startApplication(pluginConfig, file, this.config!);
+      const app = await startApplication(pluginConfig, file, this.config!, !!this.onDebugError, host);
       this.stopHooks.push({ pluginId: pluginConfig.id, stop: app.stop });
       this.registerApp(pluginConfig.id, { id: pluginConfig.id, name: pluginConfig.apps?.[0]?.name || pluginConfig.id, url: app.url });
       return;
@@ -660,6 +738,7 @@ class GatewayPluginService {
     const pluginPermissions = pluginPermissionList(permissions);
 
     return {
+      browser: this.browsers.get(pluginConfig.id) ?? browserClient(),
       config: this.config ?? ({} as AppConfig),
       logger,
       paths: {
@@ -722,8 +801,10 @@ class GatewayPluginService {
     if (!id || typeof connector.resolve !== "function") {
       throw new Error(`Plugin ${pluginId} registered an invalid provider account connector.`);
     }
+    const browser = this.browsers.get(pluginId) ?? browserClient();
     this.providerAccountConnectors.set(providerAccountConnectorKey(pluginId, id), {
       ...connector,
+      resolve: request => connector.resolve({ ...request, browser }),
       id
     });
   }
@@ -904,7 +985,7 @@ function pluginPermissionList(access: PluginPermissionAccess): GatewayPluginPerm
   return [...access.permissions];
 }
 
-function verifiedModule(modulePath: string, integrity?: string) {
+export function verifiedModule(modulePath: string, integrity?: string) {
   const resolved = resolvePluginModule(modulePath);
   if (integrity !== undefined) {
     const hash = normalizeSha256Integrity(integrity);
@@ -947,7 +1028,7 @@ function resolveLocalModulePath(value: string, label: string): string {
 
   const resolved = path.resolve(CONFIGDIR, expanded);
   if (!isPathInside(resolved, CONFIGDIR)) {
-    throw new Error(`${label} relative paths must stay inside the CCR config directory.`);
+    throw new Error(`${label} relative paths must stay inside the miwu config directory.`);
   }
   return resolved;
 }
@@ -1009,7 +1090,7 @@ function normalizePluginAppUrl(value: string | undefined): string {
     throw new Error("Plugin app URL cannot be protocol-relative.");
   }
   if (isProtocolSpecifier(trimmed)) {
-    throw new Error("Plugin app URL must be an http(s) URL or a CCR gateway path.");
+    throw new Error("Plugin app URL must be an http(s) URL or a miwu gateway path.");
   }
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }

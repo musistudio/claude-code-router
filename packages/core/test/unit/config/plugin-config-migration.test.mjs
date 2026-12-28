@@ -19,14 +19,14 @@ test("legacy combined Claude Design plugin config migrates to split Design and S
     const result = migrateKnownGatewayPluginConfigsForTest([{
       apps: [
         {
-          description: "Open Claude Design in a dedicated CCR Electron window.",
+          description: "Open Claude Design in a dedicated miwu Electron window.",
           icon: "palette",
           id: "claude-design",
           name: "Claude Design",
           url: "https://claude.ai/design"
         },
         {
-          description: "Open Claude Ship in a dedicated CCR Electron window.",
+          description: "Open Claude Ship in a dedicated miwu Electron window.",
           icon: "rocket",
           id: "claude-ship",
           name: "Claude Ship",
@@ -138,7 +138,7 @@ test("Claude Design runtime plugin config is unavailable outside CCR Desktop", (
     assert.equal(claudeDesignRuntimePluginConfig(), undefined);
     assert.throws(
       () => withClaudeDesignRuntimePluginConfig({ plugins: [] }),
-      /Claude Design is only available in CCR Desktop/
+      /Claude Design is only available in miwu Desktop/
     );
   } finally {
     restoreEnv(CCR_DESKTOP_APP_ENV, previousDesktopApp);

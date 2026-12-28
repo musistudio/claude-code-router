@@ -1,5 +1,6 @@
 import { isAgentKind } from "@ccr/core/contracts/app";
 import type {
+  AgentAnalysisConversationMessage,
   AgentAnalysisSnapshot,
   RequestLogListFilter,
   RequestLogPage,
@@ -8,6 +9,31 @@ import type {
   UsageTotals
 } from "@ccr/core/contracts/app";
 import type { AgentFilterValue } from "./options";
+
+// Each request can carry the full conversation so far. The bridge copies
+// repeated message strings, and a selected session outlives the visible tab.
+// Share exact matches only within this snapshot, never across sessions.
+export function shareConversationText(snapshot: AgentAnalysisSnapshot): AgentAnalysisSnapshot {
+  const detail = snapshot.selectedSession;
+  if (!detail?.conversation.length) return snapshot;
+
+  const text = new Map<string, string>();
+  function share<T extends AgentAnalysisConversationMessage>(message: T): T {
+    if (message.content.length < 128) return message;
+    const content = text.get(message.content);
+    if (content !== undefined) return { ...message, content };
+    text.set(message.content, message.content);
+    return message;
+  }
+
+  const conversation = detail.conversation.map((turn) => ({
+    ...turn,
+    ...(turn.messages && { messages: turn.messages.map(share) }),
+    ...(turn.user && { user: share(turn.user) }),
+    ...(turn.assistant && { assistant: share(turn.assistant) })
+  }));
+  return { ...snapshot, selectedSession: { ...detail, conversation } };
+}
 
 function positiveInteger(value: unknown): number | undefined {
   const number = Number(value);
@@ -139,28 +165,7 @@ export function emptyUsageTotals(): UsageTotals {
   };
 }
 
-export function formatCompactNumber(value: number, locale?: Intl.LocalesArgument): string {
-  return new Intl.NumberFormat(locale, {
-    maximumFractionDigits: value >= 1000 ? 1 : 0,
-    notation: value >= 10000 ? "compact" : "standard"
-  }).format(value);
-}
-
-export function formatUsdCost(value: number | undefined): string {
-  const normalized = Number.isFinite(value) && value && value > 0 ? value : 0;
-  if (normalized === 0) {
-    return "$0.00";
-  }
-  if (normalized < 0.01) {
-    return `$${normalized.toFixed(6)}`;
-  }
-  return new Intl.NumberFormat(undefined, {
-    currency: "USD",
-    maximumFractionDigits: normalized >= 100 ? 0 : 2,
-    minimumFractionDigits: normalized >= 100 ? 0 : 2,
-    style: "currency"
-  }).format(normalized);
-}
+export { formatCompactNumber, formatUsdCost } from "./number-format";
 
 export function formatPercent(value: number): string {
   return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;

@@ -1,8 +1,57 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RequestLogBody } from "@ccr/core/contracts/app";
+import type { RequestLogBody, RequestLogEntry } from "@ccr/core/contracts/app";
+import { LogDetailCache } from "@ccr/ui/pages/home/shared/log-detail-cache.ts";
+import { jsonArrayEntryCount } from "@ccr/ui/pages/home/shared/log-json-preview.ts";
+import type { LogBodyWorkerRequest, LogBodyWorkerResponse } from "@ccr/ui/pages/home/shared/log-body-worker-protocol.ts";
 import { formatLogBodyForWorker, prepareLogBodyForWorker, logBodyFullTextLimit, logBodyPreviewTextLimit } from "@ccr/ui/pages/home/shared/log-body-worker-protocol.ts";
 import { formatRouteTracePath } from "@ccr/ui/pages/home/shared/network.ts";
+import { logBodyModel, parseLogStreamPayloads } from "@ccr/ui/pages/home/shared/logs.ts";
+
+test("log detail cache bounds completed entries and keeps pending request identities", () => {
+  const cache = new LogDetailCache();
+  const item = { id: 0 } as RequestLogEntry;
+  const pending = { item, loading: true };
+  cache.set(0, pending);
+  const entry = (id: number, text = "") => ({
+    item: { id } as RequestLogEntry,
+    detail: { id, requestBody: { text }, responseBody: { text } } as RequestLogEntry
+  });
+  for (let id = 1; id <= 100; id++) cache.set(id, entry(id));
+  const first = cache.get(1);
+  cache.set(101, entry(101));
+  assert.equal(cache.get(1), first);
+  assert.equal(cache.get(2), undefined);
+  const large = "x".repeat(128 * 1024);
+  for (let id = 1; id <= 16; id++) cache.set(id, entry(id, large));
+  cache.set(2, entry(2, large));
+  assert.ok(cache.get(1), "replacing an entry releases its previous size");
+  cache.set(17, entry(17, large));
+  assert.equal(cache.get(3), undefined);
+  assert.ok(cache.get(1));
+  assert.equal(cache.get(0), pending);
+  const newer = { item: { ...item, statusCode: 200 }, loading: true };
+  cache.set(0, newer);
+  assert.equal(cache.get(0), newer);
+  cache.delete(0);
+  assert.equal(cache.get(0), undefined);
+});
+
+test("stream model extraction uses the first model without dropping events from the body viewer", () => {
+  const text = [
+    "event: item",
+    "data: invalid",
+    "data: {\"response\":{\"model\":\"first\"}}",
+    "{\"model\":\"second\"}",
+    "data: [DONE]"
+  ].join("\r\n");
+  const model = (value: string) => logBodyModel({ encoding: "utf8", sizeBytes: value.length, text: value, truncated: false });
+  assert.equal(model(text), "first");
+  assert.equal(model('data: {"modelVersion":"v2"}'), "v2");
+  assert.equal(model('{"model":"single"}'), "single");
+  assert.equal(model('{"other":"single"}'), undefined);
+  assert.deepEqual(parseLogStreamPayloads(text), [{ response: { model: "first" } }, { model: "second" }]);
+});
 
 test("route trace paths use request and response dotted notation", () => {
   assert.equal(
@@ -49,6 +98,60 @@ test("request log preview bodies still format parseable JSON as JSON", () => {
     model: "test-model"
   });
   assert.match(view.text, /"model": "test-model"/);
+});
+
+test("body worker sends the formatted text once and can filter and restore it", async () => {
+  const responses: LogBodyWorkerResponse[] = [];
+  const worker = {
+    onmessage: (_: { data: LogBodyWorkerRequest }) => {},
+    postMessage: (message: LogBodyWorkerResponse) => responses.push(structuredClone(message))
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "self");
+  Object.defineProperty(globalThis, "self", { configurable: true, value: worker });
+  try {
+    await import("@ccr/ui/pages/home/shared/log-body.worker.ts");
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "self", previous);
+    else Reflect.deleteProperty(globalThis, "self");
+  }
+
+  const base = { bodyKey: "test", mode: "full" } as const;
+  const text = JSON.stringify({ model: "abc", other: "x".repeat(128 * 1024) });
+  worker.onmessage({ data: {
+    ...base, id: 1, kind: "format", query: "",
+    body: { encoding: "utf8", text, sizeBytes: text.length, truncated: false }
+  } });
+  worker.onmessage({ data: { ...base, id: 2, kind: "filter", query: "model" } });
+  worker.onmessage({ data: { ...base, id: 3, kind: "filter", query: "  " } });
+  worker.onmessage({ data: { ...base, id: 4, kind: "filter", query: "model", bodyKey: "stale" } });
+  const [formatted, matching, cleared, stale] = responses;
+  assert.equal(formatted.kind, "format-result");
+  assert.equal(formatted.visible, undefined);
+  assert.equal(formatted.text, JSON.stringify(JSON.parse(text), null, 2));
+  assert.equal(matching.kind, "filter-result");
+  assert.equal(matching.visible, '  "model": "abc",');
+  assert.equal(cleared.kind, "filter-result");
+  assert.equal(cleared.visible, undefined);
+  assert.equal(stale.kind, "error");
+
+  const huge = JSON.stringify(Array.from({ length: 900 }, (_, index) => ({ index })));
+  worker.onmessage({ data: {
+    ...base, id: 5, kind: "format", query: "",
+    body: { encoding: "utf8", text: huge, sizeBytes: huge.length, truncated: false }
+  } });
+  const large = responses[4];
+  assert.equal(large.kind, "format-result");
+  assert.ok(Array.isArray(large.json));
+  assert.equal(large.json.length, 80);
+  assert.equal(jsonArrayEntryCount(large.json), 900);
+  assert.equal(large.text, JSON.stringify(JSON.parse(huge), null, 2));
+  worker.onmessage({ data: { ...base, bodyKey: "restored", id: 6, kind: "filter", query: "899", text: large.text } });
+  worker.onmessage({ data: { ...base, bodyKey: "restored", id: 7, kind: "filter", query: "898" } });
+  for (const [index, value] of [[5, "899"], [6, "898"]] as const) {
+    const result = responses[index];
+    assert.equal(result.kind, "filter-result");
+    assert.equal(result.visible, `    "index": ${value}`);
+  }
 });
 
 test("preview mode truncates an over-large JSON text body instead of parsing it", () => {

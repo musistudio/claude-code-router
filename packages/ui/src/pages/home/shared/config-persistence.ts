@@ -1,4 +1,5 @@
 import type { AppConfig } from "@ccr/core/contracts/app";
+import { undoSettings, undoValuesEqual } from "@ccr/core/contracts/undo";
 
 /** The commit belongs to the write, so the next request sees its saved state. */
 export function createConfigSaveQueue() {
@@ -17,7 +18,7 @@ export function createConfigSaveQueue() {
 }
 
 export function configsEqual(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
 
 /** Keep edits made since the request began, while accepting persisted changes. */
@@ -77,19 +78,19 @@ export function mergeSavedApiKeys(config: AppConfig, saved: AppConfig): AppConfi
 
 // One in-memory inverse for routing edits. Never serialize provider credentials
 // to history or replace independently managed gateway keys, permissions or theme.
-const routeKeys = ["Providers", "preferredProvider", "Router", "profile", "providerPlugins", "virtualModelProfiles", "toolHub"] as const;
-export type RouteUndo = { revision: string; previous: Partial<Pick<AppConfig, typeof routeKeys[number]>> };
+const routeKeys = ["Providers", "preferredProvider", "Router", "profile", "providerPlugins", "virtualModelProfiles", "agent", "toolHub"] as const;
+export type RouteUndo = { expected: Record<string, unknown>; previous: Partial<Pick<AppConfig, typeof routeKeys[number]>> };
 
 export function routeUndo(before: AppConfig, after: AppConfig): RouteUndo | undefined {
   if (!after.configRevision || before.configRevision === after.configRevision) return;
-  const changes = routeKeys.filter(key => !configsEqual(before[key], after[key]));
+  const changes = routeKeys.filter(key => !undoValuesEqual(before[key], after[key]));
   if (!changes.length) return;
   // A mixed write that changes extension permissions cannot safely be replayed partially.
-  if (!configsEqual(before.plugins, after.plugins)) return;
-  return { revision: after.configRevision, previous: Object.fromEntries(changes.map(key => [key, before[key]])) };
+  if (!undoValuesEqual(before.plugins, after.plugins)) return;
+  return { expected: undoSettings(after), previous: Object.fromEntries(changes.map(key => [key, before[key]])) };
 }
 
 export function restoreRouteEdit(current: AppConfig, undo: RouteUndo): AppConfig | undefined {
-  if (current.configRevision !== undo.revision) return;
+  if (!current.configRevision || !undoValuesEqual(undoSettings(current), undo.expected)) return;
   return { ...current, ...undo.previous };
 }

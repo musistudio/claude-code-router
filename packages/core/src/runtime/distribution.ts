@@ -1,4 +1,4 @@
-/** Optional compile-time settings for applications embedding the CCR runtime. */
+/** Optional compile-time settings for applications embedding the miwu runtime. */
 export type RuntimeDistribution = {
   name: string;
   storageName: string;

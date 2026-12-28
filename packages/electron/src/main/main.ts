@@ -2,7 +2,7 @@ import { app, dialog } from "electron";
 import { mkdirSync } from "node:fs";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { markDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
-import { resolveRuntimeDataDir, setRuntimeAppPaths } from "@ccr/core/runtime/app-paths";
+import { APP_NAME, resolveRuntimeDataDir, setRuntimeAppPaths } from "@ccr/core/runtime/app-paths";
 import { copyMissingDirectoryContents, sameFilesystemPath } from "@ccr/core/storage/migration";
 
 installSocketTypeOfServiceCompat();
@@ -16,6 +16,7 @@ setRuntimeAppPaths({
   userData: readConfiguredRuntimePath("CCR_INTERNAL_USER_DATA_DIR")
 });
 const userDataPath = configureRuntimeUserDataPath(app.getPath("userData"));
+app.setName(APP_NAME);
 setRuntimeAppPaths({
   appData: appDataPath,
   home: homePath,
@@ -46,7 +47,7 @@ function reportFatalStartupError(error: unknown): void {
   console.error(detail);
 
   try {
-    dialog.showErrorBox("Claude Code Router failed to start", detail);
+    dialog.showErrorBox("miwu failed to start", detail);
   } catch {
     // If the platform dialog is unavailable, the console output above still
     // preserves the actionable failure for command-line launches.

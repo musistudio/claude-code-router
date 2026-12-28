@@ -11,7 +11,7 @@ export function requestProtocolForPath(path: string): GatewayProviderProtocol | 
   if (normalized === "/v1/responses" || normalized === "/responses" || normalized.endsWith("/responses")) {
     return "openai_responses";
   }
-  if (/\/v1(?:beta)?\/models\/[^/]+:(?:generatecontent|streamgeneratecontent)$/i.test(normalized)) {
+  if (/\/v1(?:beta)?\/models\/[^?#]+:(?:generatecontent|streamgeneratecontent)$/i.test(normalized)) {
     return "gemini_generate_content";
   }
   if (/\/v1(?:beta)?\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i.test(normalized)) {

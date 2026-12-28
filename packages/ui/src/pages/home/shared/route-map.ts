@@ -1,6 +1,7 @@
 import {
   isGatewayProviderEnabled, type AppConfig, type ProfileConfig, type RouterFallbackConfig, type RouterRule, type VirtualModelProfileConfig
 } from "@ccr/core/contracts/app";
+import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
 import { normalizeProviderModelSelector } from "./common";
 import { profileAgentLabel, profileModelMatchesQuery } from "./profiles";
 import { rewriteModelTargets } from "./provider-references";
@@ -81,6 +82,15 @@ function toolDestination(vm: VirtualModelProfileConfig, virtualModelIndex: numbe
 }
 
 function resolveDestination(config: AppConfig, value: string): RouteDestination | undefined {
+  if (value.startsWith("group/")) {
+    const scheduler = configuredScheduler(config);
+    const group = scheduler?.mode === "enforce" && scheduler.groups.find(g => "group/" + g.id === value);
+    if (group) return { key: value, providerName: "group", model: group.id,
+      available: group.members.some(m => {
+        const match = resolveProviderModelSelector(m.model, config.Providers);
+        return !!match && isGatewayProviderEnabled(config.Providers[match.providerIndex]);
+      }) };
+  }
   const match = resolveProviderModelSelector(value, config.Providers);
   if (match) {
     const provider = config.Providers[match.providerIndex];

@@ -90,5 +90,5 @@ export function SidebarHighlight() {
     };
   }, []);
 
-  return <span aria-hidden="true" className="ui-sliding-pill sidebar-highlight rounded-[8px]" ref={ref} />;
+  return <span aria-hidden="true" className="ui-sliding-pill sidebar-highlight rounded-md" ref={ref} />;
 }

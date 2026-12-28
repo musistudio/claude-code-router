@@ -1,8 +1,11 @@
 //! Exceptional requests needing host plugins keep the original method, body,
 //! client host and WebSocket upgrade. Never use a client-supplied destination.
 use super::*;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hyper::client::conn::http1;
 use tokio::net::TcpStream;
+
+const ROUTE_CAPTURE: &str = "x-ccr-route-capture";
 
 pub async fn forward<B>(
     addr: SocketAddr,
@@ -25,7 +28,9 @@ where
         None
     };
     req.headers_mut().remove("x-ccr-observation");
-    if let Some(ctx) = req.extensions().get::<observe::Context>() {
+    req.headers_mut().remove(ROUTE_CAPTURE);
+    let capture = req.extensions().get::<observe::Context>().cloned();
+    if let Some(ctx) = &capture {
         let path = req.uri().path().trim_end_matches('/');
         if socket
             || req.method() == Method::POST
@@ -40,6 +45,9 @@ where
                     ))
         {
             let handle = ctx.bridge();
+            if ctx.capture_routes() {
+                req.headers_mut().insert(ROUTE_CAPTURE, handle.clone());
+            }
             req.headers_mut().insert("x-ccr-observation", handle);
         } else {
             ctx.skip()
@@ -79,6 +87,14 @@ where
     let Ok(mut resp) = tx.send_request(req).await else {
         return fail();
     };
+    // Always consume private diagnostics before the public response is sent.
+    if let Some(value) = resp.headers_mut().remove(ROUTE_CAPTURE)
+        && let Some(ctx) = capture
+        && value.as_bytes().len() <= 8192
+        && let Ok(data) = URL_SAFE_NO_PAD.decode(value.as_bytes())
+    {
+        ctx.host_route(&data);
+    }
     if resp.status() == 101 {
         let Some(client) = upgrade else { return fail() };
         let host = hyper::upgrade::on(&mut resp);

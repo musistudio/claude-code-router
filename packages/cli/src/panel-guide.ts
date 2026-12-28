@@ -1,0 +1,105 @@
+import { OVERVIEW_CHART_TYPES } from "@ccr/core/contracts/overview";
+import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER } from "@ccr/core/contracts/tray";
+
+const filters = [
+  "Use --providers lab, --providers '[\"lab\",\"other::key-1\"]' or --providers '*' for all. Read exact selectors from balance list or balance refresh.",
+  "show adds a provider to an existing account panel or creates one. An all-account panel already includes new accounts.",
+  "ccr help balance"
+];
+
+export const overviewUsage = [
+  "ccr overview types | list | get <id>",
+  "One four-column grid mixes charts and balance cards. list.layout is the saved order, including disabled items. Positions start at 0.",
+  "Use list.charts and list.widgets for properties by ID. Each balance panel takes one slot. Give a single provider its own card with --providers lab.",
+  "ccr overview layout [<JSON-array>|@file|-] [--dry-run] [--revision <configRevision>]",
+  "Without input, layout reads the current layout. To write, supply every ID exactly once as a string or {\"id\":\"...\",\"size\":\"2:1\"}. Omitted sizes stay unchanged.",
+  "Edit the list.layout array and pipe it to overview layout - for a single write. Do not pass the whole list response.",
+  "ccr overview layout '[\"request-heatmap\",{\"id\":\"account-balance\",\"size\":\"2:2\"},\"model-mix\",\"requests-failures\",\"model-performance\",\"route-flow\"]' --dry-run",
+  "ccr overview move <id> <zero-based-position>",
+  "ccr overview update account-balance --size 2:2 --position 1",
+  "ccr overview add account-balance --id lab-balance --providers lab --size 2:1 --position 0",
+  "ccr overview split <balance-panel-id> [--providers <selection>] --confirm",
+  "split replaces a group with one card per account. Defaults to its selection or all providers with enabled balances. Provider names expand to active credential selectors. At least two accounts are required. The first keeps the group ID. New accounts are not added automatically.",
+  "ccr overview split account-balance --providers '[\"lab\",\"other\"]' --dry-run",
+  "ccr overview add <chart-type> [--id <id>] [--position <index>] [--size <width:height>] [--variant <style>] [--metric <metric>] [--dimension <group>]",
+  "ccr overview update <chart-id> [--position <index>] [--size <width:height>] [--variant <style>] [--metric <metric>] [--dimension <group>]",
+  "Analysis chart types and accepted options (first value is the default)",
+  ...OVERVIEW_CHART_TYPES.map(chart => [
+    "  " + chart.type, "--size " + chart.size, "--variant " + chart.variants.join("|"),
+    chart.metrics && "--metric " + chart.metrics.join("|"), chart.dimensions && "--dimension " + chart.dimensions.join("|")
+  ].filter(Boolean).join(" ")),
+  "auto starts on cost if any spend is recorded, otherwise requests. Chart switches are temporary. Use update to set the saved defaults.",
+  "ccr overview add account-balance [--id <id>] [--position <index>] [--size 4:2] [--variant cards] [--providers <selection>] [--order <selection>]",
+  "ccr overview update <account-panel-id> [--position <index>] [--size <width:height>] [--variant <style>] [--providers <selection>] [--order <selection>]",
+  "ccr overview show <provider-or-account-selector>",
+  "ccr overview enable|disable <id>",
+  "ccr overview remove <id> --confirm",
+  "ccr overview reset-charts --confirm  (restore the five charts only)",
+  "ccr overview reset --confirm  (restore charts AND account panels, keep usage history)",
+  "ccr overview stats [today|24h|7d|30d] [--provider <name>] [--model <id>] [--credential <id>]",
+  "Drag the top handle or lower-right corner in Desktop to move or resize. CLI add appends by default. --position sets the final index on add or update.",
+  "IDs default to the type, then type-2, type-3, etc. IDs must be unique across both arrays.",
+  "Width and height are 1 to 4. The grid has four columns and stacks on small screens. Compact unfiltered account panels need at least 2:2.",
+  "Preview writes with --dry-run. Pass --revision <configRevision from list> to guard against concurrent changes. Use --json for structured results.",
+  "ccr overview add model-mix --id token-share --variant donut --metric tokens --size 2:2",
+  "ccr overview move token-share 0",
+  "ccr overview update request-heatmap --dimension provider --variant flat --size 4:2",
+  "ccr overview remove token-share --confirm",
+  "cards follows the matching tray style. Choose compact, bars, ring, arc, semicircle or nested-rings to override it.",
+  "--order only sorts accounts inside a panel. It accepts a JSON array of snapshot selectors. Unlisted accounts follow. Use '*' to clear ordering.",
+  "ccr overview update account-balance --size 4:2 --variant ring --providers lab --dry-run",
+  ...filters
+];
+
+export const trayUsage = [
+  "ccr tray types | list | get <widget-id>",
+  "ccr tray preset <" + TRAY_LAYOUT_PRESETS.map(p => p.id).join("|") + "> --confirm",
+  "ccr tray add <type> [--id <id>] [--variant <style>] [--providers <selection>]",
+  "ccr tray update <id> [--variant <style>] [--providers <selection>]",
+  "ccr tray show <provider-or-account-selector>",
+  "ccr tray move <id> <zero-based-position>",
+  "ccr tray remove <id> --confirm",
+  "ccr tray reset --confirm  (reset widgets only)",
+  "ccr tray set [--tokens true|false] [--style standard|compact] [--token-rate true|false] [--target-tokens <1000..1000000000>]",
+  "Text-only mode and the menu bar token rate are available on macOS. The live-rate widget is configured separately.",
+  "Widget types include " + TRAY_MODULE_ORDER.join(", ") + ". See tray types for variants. Only account supports --providers.",
+  "Header and source-tabs are pinned singletons. Footer is automatic. Presets reuse the first widget of each included type. Preview with --dry-run.",
+  "ccr tray preset balanced --dry-run",
+  "ccr tray update account --variant arc --providers lab",
+  "ccr balance refresh lab",
+  "ccr tray set --balance <provider[::credentialId]> --meter <id> | --balance off",
+  "ccr tray set --tokens true --token-rate true --style compact",
+  ...filters
+];
+
+export const balanceUsage = [
+  "ccr balance list  (provider names, available presets and credential selectors, no upstream call)",
+  "ccr balance get <provider> [--credential <id>]  (saved account and effective preset mapping)",
+  "ccr balance query|refresh [provider]  (read snapshots or bypass cache, may contact configured endpoints)",
+  "ccr balance enable <provider> [--interval-ms <ms>] [--show overview|tray|both] --confirm",
+  "ccr balance test <provider> [connector-id] [connector options] --confirm",
+  "ccr balance add <provider> <connector options> [--interval-ms <ms>] [--show overview|tray|both] --confirm",
+  "ccr balance update <provider> <connector-id> [connector options] [--interval-ms <ms>] [--show overview|tray|both] --confirm",
+  "ccr balance disable <provider> --confirm",
+  "ccr balance remove <provider> <connector-id> --confirm",
+  "ccr balance inherit <provider> --credential <id> --confirm",
+  "Use the name or ID from provider list. With a preset, enable uses its built-in balance query. Without a preset, add a custom connector.",
+  "For one credential, add --credential <id> to get, test or any edit. Overrides inherit the current provider settings when created. inherit clears the override.",
+  "Connector options for HTTP JSON",
+  "--endpoint <absolute-URL> [--id balance] [--method GET|POST] [--auth provider-api-key|provider-api-key-raw|none]",
+  "--remaining <path> [--limit <path-or-number>] [--used <path>] [--label Balance] [--unit USD]",
+  "Supply at least one of remaining, limit or used to save. Paths support $.data.remaining, $.items[0].amount and subtraction such as '$.total - $.used'.",
+  "Default auth sends a Bearer key. Raw sends the key without the prefix. Cross-origin key use requires explicit auth. Verify the destination and specify auth again when changing an authenticated endpoint.",
+  "Use --data <JSON> instead of the HTTP flags for a full connector or update patch. Supports standard, http-json, webcontent-json, local-estimate and plugin. Use config schema ProviderAccountConnectorConfig.",
+  "HTTP and browser tests return paths and meters without saving. Browser queries require a logged-in miwu Desktop. Use refresh after saving to verify runtime behavior and check status and errors.",
+  "Use '#0' for an unnamed first connector. Adding enables queries. Updating retains the current enabled state. Removing the last connector disables queries. The minimum refresh interval is 30000 ms.",
+  "Use --dry-run in place of --confirm on edits. --show adds to existing panels without hiding other providers. Only enabled providers are queried.",
+  "ccr balance enable DeepSeek --show both --dry-run",
+  "ccr balance test lab --endpoint https://api.example.org/balance --confirm",
+  "ccr balance test lab --endpoint https://api.example.org/balance --remaining '$.data.remaining' --limit '$.data.total' --unit CNY --confirm",
+  "ccr balance add lab --endpoint https://api.example.org/balance --remaining '$.data.remaining' --limit '$.data.total' --unit CNY --show both --dry-run",
+  "Review the preview, repeat with --confirm and verify the actual meter ID.",
+  "ccr balance refresh lab",
+  "ccr overview list",
+  "ccr tray list"
+];

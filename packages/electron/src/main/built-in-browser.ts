@@ -75,6 +75,10 @@ class BuiltInBrowserService {
   private tabs = new Map<string, BrowserTab>();
   private window?: BrowserWindow;
 
+  applyAppearance(appearance: import("@ccr/core/theme/contracts").Appearance, scheme?: "light" | "dark") {
+    if (this.window && !this.window.isDestroyed()) this.window.webContents.send(IPC_CHANNELS.appearanceChanged, appearance, scheme);
+  }
+
   constructor() {
     this.registerIpcHandlers();
   }

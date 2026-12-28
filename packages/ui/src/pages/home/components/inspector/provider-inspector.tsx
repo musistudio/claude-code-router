@@ -1,8 +1,9 @@
-import type {
-  GatewayProviderConfig,
-  GatewayProviderProtocol
-} from "@ccr/core/contracts/app";
+import { drawerHeader, DrawerTabs, InspectorDrawer } from "../right-drawer";
+import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
+import { useResolvedAppLanguage } from "../../shared/i18n";
+import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
 import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
+import { rebaseProviderCapabilities } from "@ccr/core/providers/endpoints";
 import {
   AlertTriangle,
   Check,
@@ -30,6 +31,7 @@ import {
   customProviderPresetId,
   encodeProviderRecipeLink,
   Field,
+  getProviderPresets,
   hasProviderModelCustomizations,
   Input,
   isGatewayProviderEnabled,
@@ -44,6 +46,8 @@ import {
   providerBaseUrl,
   providerCapabilitiesForProtocols,
   providerConnectivityApiKeyFromDraft,
+  providerConnectivityProviderPlugins,
+  providerProbeCandidates,
   providerCredentialsFromDraft,
   providerIdentitySafetyIssue,
   providerModelDisplayName,
@@ -63,6 +67,7 @@ import {
   type AddProviderDraft,
   type ModelDiagnostic
 } from "../../shared/index";
+import { useUnsavedChanges } from "../unsaved-changes";
 import { ProviderAvatar } from "../provider-avatar";
 import { ProviderCredentialSettings, ProviderUsageSettings } from "../providers";
 import { parseBulkModelIds } from "../quick-connect/connect-provider-sheet";
@@ -79,7 +84,8 @@ export function ProviderInspector({
   onSelectModel,
   onSetEnabled,
   onUpdateProvider,
-  provider
+  provider,
+  providerPlugins
 }: {
   allProviders: GatewayProviderConfig[];
   diagnosticsByKey: Map<string, ModelDiagnostic>;
@@ -91,8 +97,11 @@ export function ProviderInspector({
   onSetEnabled?: (enabled: boolean) => void;
   onUpdateProvider: (updater: (provider: GatewayProviderConfig) => GatewayProviderConfig) => void;
   provider: GatewayProviderConfig;
+  providerPlugins?: unknown[];
 }) {
   const t = useAppText();
+  const zh = useResolvedAppLanguage() === "zh";
+  const localClaude = provider.id === claudePoolId;
   const formatError = useAppErrorText();
   const [tab, setTab] = useState<ProviderInspectorTab>("models");
 
@@ -105,17 +114,20 @@ export function ProviderInspector({
   const [refreshError, setRefreshError] = useState("");
 
   // Name & Connection / Usage / Advanced draft state
-  const [draft, setDraft] = useState<AddProviderDraft>(() => createProviderDraftFromProvider(provider));
+  const initialDraft = useMemo(() => createProviderDraftFromProvider(provider), [provider]);
+  const [draft, setDraft] = useState<AddProviderDraft>(initialDraft);
+  const dirty = draft !== initialDraft && JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const { close, confirmation } = useUnsavedChanges(dirty, onClose);
   const [showKey, setShowKey] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ message: string; ok: boolean }>();
 
   useEffect(() => {
-    setDraft(createProviderDraftFromProvider(provider));
+    setDraft(initialDraft);
     setSaveError("");
     setTestResult(undefined);
-  }, [provider]);
+  }, [initialDraft]);
 
   const enabled = isGatewayProviderEnabled(provider);
   const otherProviders = useMemo(
@@ -140,16 +152,17 @@ export function ProviderInspector({
 
   async function refreshCatalog() {
     const baseUrl = providerBaseUrl(provider);
-    const apiKey = providerApiKey(provider);
+    const apiKey = providerConnectivityApiKeyFromDraft(initialDraft);
     if (!baseUrl || !window.ccr?.probeProviderCandidates) return;
     setRefreshing(true);
     setRefreshError("");
     try {
       const result = await probeProviderCandidates(
-        [{ baseUrl, protocols: providerProtocolOptions.map((o) => o.value), source: "custom" }],
+        providerProbeCandidates({ ...initialDraft, forCatalog: true }),
         apiKey,
         [],
-        { forceRefresh: true, mode: "models" }
+        { forceRefresh: true, mode: "models", extraHeaders: provider.extraHeaders,
+          providerPlugins: providerConnectivityProviderPlugins(initialDraft, providerPlugins, provider) }
       );
       if (result?.probe.models.length) {
         setDiscoveredModels(result.probe.models);
@@ -222,8 +235,13 @@ export function ProviderInspector({
     const primaryKey = draft.credentialMode === "pool"
       ? (credentials.find((c) => c.enabled !== false)?.api_key || credentials[0]?.api_key || "")
       : draft.apiKey.trim();
-    if (!primaryKey) {
+    if (!primaryKey && !credentials.some(c => c.enabled !== false && c.authRef)) {
       setSaveError(t("API key is required."));
+      return;
+    }
+    if (localClaude) {
+      onUpdateProvider(current => ({ ...current, credentials }));
+      notify(t("Saved connection settings"));
       return;
     }
     const keySafety = providerApiKeySafetyIssue({ apiKey: primaryKey, baseUrl, name: provider.name, presetId: draft.presetId });
@@ -236,12 +254,16 @@ export function ProviderInspector({
       setSaveError(identitySafety.message);
       return;
     }
-    onUpdateProvider((current) => ({
-      ...current,
-      api_base_url: baseUrl,
-      api_key: primaryKey,
-      credentials: credentials.length > 0 ? credentials : undefined
-    }));
+    onUpdateProvider((current) => {
+      const next = { ...current, api_base_url: baseUrl, api_key: primaryKey,
+        capabilities: rebaseProviderCapabilities(getProviderPresets(), current.capabilities, providerBaseUrl(current), baseUrl),
+        credentials: credentials.length > 0 ? credentials : undefined };
+      delete next.baseUrl;
+      delete next.baseurl;
+      delete next.apiKey;
+      delete next.apikey;
+      return next;
+    });
     notify(t("Saved connection settings"));
   }
 
@@ -286,22 +308,25 @@ export function ProviderInspector({
     const protocols = uniqueProviderProtocols(
       draft.selectedProtocols.length > 0 ? draft.selectedProtocols : [draft.protocol]
     );
-    const baseUrl = providerBaseUrl(provider);
-    const nextCaps = providerCapabilitiesForProtocols(baseUrl, protocols, undefined);
-    // Preserve model-scoped overrides
-    const modelScopedCaps = (provider.capabilities ?? []).filter((cap) => Array.isArray(cap.models));
-    const mergedCaps = [...nextCaps, ...modelScopedCaps];
+    // Editing request JSON must not turn detected model protocols into provider-wide defaults.
+    const defaultsChanged = protocols.length !== initialDraft.selectedProtocols.length ||
+      protocols.some(protocol => !initialDraft.selectedProtocols.includes(protocol));
+    const preserved = (provider.capabilities ?? []).filter(cap =>
+      cap.models || !providerProtocolOptions.some(option => option.value === cap.type));
 
     onUpdateProvider((current) => ({
       ...current,
       autoFetchModels: draft.autoFetchModels || undefined,
-      capabilities: mergedCaps.length > 0 ? mergedCaps : current.capabilities,
       extraBody,
       extraHeaders,
       forwardThinkingParameters: draft.forwardThinkingParameters,
-      protocolDetectionMode: "manual",
       supportsDeferredTools: draft.supportsDeferredTools ? undefined : false,
-      type: (protocols[0] as GatewayProviderProtocol) ?? current.type
+      ...(defaultsChanged ? {
+        capabilities: [...providerCapabilitiesForProtocols(providerBaseUrl(current), protocols, undefined,
+          current.capabilities?.filter(cap => !cap.models)), ...preserved],
+        protocolDetectionMode: "manual" as const,
+        type: protocols[0] ?? current.type
+      } : {})
     }));
     notify(t("Saved advanced settings"));
   }
@@ -320,7 +345,11 @@ export function ProviderInspector({
       );
       const report = await window.ccr.checkProviderConnectivity({
         apiKey,
-        candidates: [{ baseUrl, protocols, source: "custom" }],
+        candidates: providerProbeCandidates({ baseUrl, model,
+          capabilities: rebaseProviderCapabilities(getProviderPresets(), provider.capabilities, providerBaseUrl(provider), baseUrl) }),
+        extraHeaders: provider.extraHeaders,
+        extraBody: provider.extraBody,
+        providerPlugins: providerConnectivityProviderPlugins(draft, providerPlugins, provider),
         forceRefresh: true,
         models: [model],
         protocols
@@ -340,14 +369,15 @@ export function ProviderInspector({
 
   const tabs: Array<{ id: ProviderInspectorTab; label: string }> = [
     { id: "models", label: `${t("Models")} (${provider.models.length})` },
-    { id: "connection", label: t("Connection") },
-    { id: "usage", label: t("Usage") },
-    { id: "advanced", label: t("Advanced") }
+    { id: "connection", label: t("Connection") }
   ];
+  if (!localClaude) tabs.push({ id: "usage", label: t("Usage") }, { id: "advanced", label: t("Advanced") });
+  const activeTab = tabs.some(item => item.id === tab) ? tab : "models";
 
   return (
-    <>
-      <header className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+    <InspectorDrawer label={provider.name} onClose={close}>
+      {confirmation}
+      <header className={cn(drawerHeader, "flex items-center justify-between gap-2")}>
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <ProviderAvatar className="h-7 w-7 shrink-0" provider={provider} />
           <div className="min-w-0 flex-1">
@@ -371,7 +401,7 @@ export function ProviderInspector({
               onChange={onSetEnabled}
             />
           ) : null}
-          <Button
+          {!localClaude && <Button
             aria-label={t("Share recipe")}
             onClick={() => {
               try {
@@ -388,7 +418,7 @@ export function ProviderInspector({
             variant="ghost"
           >
             <Share2 className="h-3.5 w-3.5" />
-          </Button>
+          </Button>}
           <Button
             aria-label={t("Delete")}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
@@ -400,35 +430,24 @@ export function ProviderInspector({
           >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
-          <Button aria-label={t("Close")} onClick={onClose} size="iconSm" type="button" variant="ghost">
-            <X className="h-4 w-4" />
+          <Button aria-label={t("Close")} onClick={close} size="iconSm" type="button" variant="ghost">
+            <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       </header>
 
-      <div className="flex border-b border-border px-3 pt-2">
-        {tabs.map((item) => (
-          <button
-            className={cn(
-              "border-b-2 px-2.5 pb-2 text-[12px] font-medium transition-colors",
-              tab === item.id
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-            key={item.id}
-            onClick={() => {
-              setTab(item.id);
-              setSaveError("");
-            }}
-            type="button"
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <DrawerTabs
+        label={t("Details")}
+        tabs={tabs}
+        value={activeTab}
+        onChange={next => {
+          setTab(next);
+          setSaveError("");
+        }}
+      />
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
-        {tab === "models" ? (
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        {activeTab === "models" ? (
           <>
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1">
@@ -440,7 +459,7 @@ export function ProviderInspector({
                   value={modelSearch}
                 />
               </div>
-              <Button
+              {!localClaude && <Button
                 disabled={refreshing}
                 onClick={() => void refreshCatalog()}
                 size="iconSm"
@@ -449,7 +468,7 @@ export function ProviderInspector({
                 variant="outline"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-              </Button>
+              </Button>}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -500,7 +519,7 @@ export function ProviderInspector({
             ) : null}
 
             {refreshError ? (
-              <div className="text-[11px] text-amber-600 dark:text-amber-400">{refreshError}</div>
+              <div className="text-[11px] text-warning">{refreshError}</div>
             ) : null}
 
             <div className="space-y-1">
@@ -514,7 +533,7 @@ export function ProviderInspector({
                   <div
                     className={cn(
                       "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[12px]",
-                      isModelEnabled ? "border-border bg-background" : "border-border/50 bg-muted/20 opacity-75"
+                      isModelEnabled ? "bg-background" : "border-border/50 bg-muted/20 opacity-75"
                     )}
                     key={model}
                   >
@@ -531,7 +550,7 @@ export function ProviderInspector({
                             {providerModelDisplayName(provider, model)}
                           </span>
                           {customized ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /> : null}
-                          {diag ? <AlertTriangle className="h-3 w-3 shrink-0 text-amber-500" /> : null}
+                          {diag ? <AlertTriangle className="h-3 w-3 shrink-0 text-warning" /> : null}
                         </div>
                         {isModelEnabled ? (
                           <div className="text-[10px] text-muted-foreground">
@@ -546,38 +565,47 @@ export function ProviderInspector({
               })}
             </div>
           </>
-        ) : tab === "connection" ? (
+        ) : activeTab === "connection" ? (
           <div className="space-y-3">
-            <Field label={t("API endpoint")}>
-              <Input
-                className="font-mono text-[12px]"
-                onChange={(e) => setDraft((cur) => ({ ...cur, baseUrl: e.target.value }))}
-                value={draft.baseUrl}
-              />
-            </Field>
+            {localClaude ? (
+              <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-5">
+                <div className="font-medium">Claude Code · miwu</div>
+                <div className="text-muted-foreground">{zh
+                  ? "通过本机 miwu 网关调度。请前往「扩展 → 多账号调度 → 登录与额度」添加账号或查询额度。"
+                  : "Uses the local miwu gateway. Add accounts or check usage in Extensions → Account scheduler → Sign-in and usage."}</div>
+              </div>
+            ) : <>
+              <Field label={t("API endpoint")}>
+                <Input
+                  className="font-mono text-[12px]"
+                  onChange={(e) => setDraft((cur) => ({ ...cur, baseUrl: e.target.value }))}
+                  value={draft.baseUrl}
+                />
+              </Field>
 
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-medium text-foreground">
-                {draft.credentialMode === "pool" ? t("API key pool") : t("API key")}
-              </span>
-              <button
-                className="text-[11px] font-medium text-primary hover:underline"
-                onClick={() =>
-                  setDraft((cur) => ({
-                    ...cur,
-                    credentialMode: cur.credentialMode === "pool" ? "apiKey" : "pool",
-                    credentials: cur.credentialMode !== "pool" && cur.credentials.length === 0
-                      ? [createProviderCredentialDraft(0)]
-                      : cur.credentials
-                  }))
-                }
-                type="button"
-              >
-                {draft.credentialMode === "pool" ? t("Switch to single key") : t("Use multiple keys (Key pool)")}
-              </button>
-            </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-medium text-foreground">
+                  {draft.credentialMode === "pool" ? t("API key pool") : t("API key")}
+                </span>
+                <button
+                  className="text-[11px] font-medium text-primary hover:underline"
+                  onClick={() =>
+                    setDraft((cur) => ({
+                      ...cur,
+                      credentialMode: cur.credentialMode === "pool" ? "apiKey" : "pool",
+                      credentials: cur.credentialMode !== "pool" && cur.credentials.length === 0
+                        ? [createProviderCredentialDraft(0)]
+                        : cur.credentials
+                    }))
+                  }
+                  type="button"
+                >
+                  {draft.credentialMode === "pool" ? t("Switch to single key") : t("Use multiple keys (Key pool)")}
+                </button>
+              </div>
+            </>}
 
-            {draft.credentialMode === "apiKey" ? (
+            {!localClaude && draft.credentialMode === "apiKey" ? (
               <div className="relative">
                 <Input
                   aria-label={t("API key")}
@@ -598,6 +626,7 @@ export function ProviderInspector({
             ) : (
               <ProviderCredentialSettings
                 draft={draft}
+                managed={localClaude}
                 onChange={(patch) => setDraft((cur) => ({ ...cur, ...patch }))}
               />
             )}
@@ -607,8 +636,8 @@ export function ProviderInspector({
                 className={cn(
                   "flex items-center gap-2 rounded-md border px-2.5 py-2 text-[11.5px]",
                   testResult.ok
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                    ? "border-success/25 bg-success/10 text-success"
+                    : "border-warning/25 bg-warning/10 text-warning"
                 )}
               >
                 {testResult.ok ? <Check className="h-3.5 w-3.5 shrink-0" /> : <CircleAlert className="h-3.5 w-3.5 shrink-0" />}
@@ -623,17 +652,17 @@ export function ProviderInspector({
             ) : null}
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              <Button disabled={testing} onClick={() => void runConnectionTest()} size="sm" type="button" variant="outline">
+              {!localClaude && <Button disabled={testing} onClick={() => void runConnectionTest()} size="sm" type="button" variant="outline">
                 {testing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                 {t("Test connection")}
-              </Button>
+              </Button>}
               <Button onClick={saveConnectionSettings} size="sm" type="button">
                 <Check className="h-3.5 w-3.5" />
                 {t("Save")}
               </Button>
             </div>
           </div>
-        ) : tab === "usage" ? (
+        ) : activeTab === "usage" ? (
           <div className="space-y-3">
             <ProviderUsageSettings
               customEndpoint={draft.presetId === customProviderPresetId}
@@ -654,7 +683,7 @@ export function ProviderInspector({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+            <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("Provider-wide defaults (inherited by models)")}
               </div>
@@ -690,7 +719,7 @@ export function ProviderInspector({
               </label>
             </div>
 
-            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
+            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("Default protocols")}
               </div>
@@ -703,7 +732,7 @@ export function ProviderInspector({
                         "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
                         active
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-border bg-background text-muted-foreground hover:text-foreground"
+                          : "bg-background text-muted-foreground hover:text-foreground"
                       )}
                       key={option.value}
                       onClick={() => {
@@ -745,7 +774,7 @@ export function ProviderInspector({
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+            <div className="flex items-center justify-between gap-2 border-t pt-3">
               <Button className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onRemove} size="sm" type="button" variant="ghost">
                 <Trash2 className="h-3.5 w-3.5" />
                 {t("Delete")}
@@ -758,6 +787,6 @@ export function ProviderInspector({
           </div>
         )}
       </div>
-    </>
+    </InspectorDrawer>
   );
 }

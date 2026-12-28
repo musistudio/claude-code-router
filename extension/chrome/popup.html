@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CCR Login Import</title>
+    <title>miwu Login Import</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -190,44 +190,44 @@
   </head>
   <body>
     <main>
-      <h1>CCR Web Connector</h1>
+      <h1><img src="miwu-48.png" width="22" height="22" alt="" style="vertical-align: middle" /> miwu Web Connector</h1>
       <section class="domains" id="quick-grab-panel">
         <strong class="step-title">One-Click Provider Grabber</strong>
-        <p id="site-detect-hint">Detect New-API / One-API tokens or push the active site straight into CCR Desktop.</p>
+        <p id="site-detect-hint">Detect New-API / One-API tokens or push the active site straight into miwu Desktop.</p>
         <div id="token-list" class="domain-list"></div>
-        <button id="grab-site-button" type="button">Detect &amp; Send Current Site to CCR</button>
+        <button id="grab-site-button" type="button">Detect &amp; Send Current Site to miwu</button>
       </section>
       <hr style="border:0;border-top:1px solid color-mix(in srgb, CanvasText 12%, transparent);margin:2px 0;" />
-      <p><strong>Login Cookie Import</strong> — import browser cookies/localStorage into a local CCR job.</p>
+      <p><strong>Login Cookie Import</strong> — import browser cookies/localStorage into a local miwu job.</p>
       <ol class="steps" aria-label="Import steps">
         <li class="step">
           <span class="step-index">1</span>
           <span>
-            <span class="step-title">Paste the CCR import URL</span>
-            <span class="step-copy">Create the job in CCR, then paste the copied URL here.</span>
+            <span class="step-title">Paste the miwu import URL</span>
+            <span class="step-copy">Create the job in miwu, then paste the copied URL here.</span>
           </span>
         </li>
         <li class="step">
           <span class="step-index">2</span>
           <span>
             <span class="step-title">Review requested domains</span>
-            <span class="step-copy">CCR tells the extension exactly which domains it needs.</span>
+            <span class="step-copy">miwu tells the extension exactly which domains it needs.</span>
           </span>
         </li>
         <li class="step">
           <span class="step-index">3</span>
           <span>
             <span class="step-title">Import cookies and localStorage</span>
-            <span class="step-copy">Only the selected domains are read and sent back to the local CCR job.</span>
+            <span class="step-copy">Only the selected domains are read and sent back to the local miwu job.</span>
           </span>
         </li>
       </ol>
       <label>
         Import URL
-        <textarea id="import-url" spellcheck="false" placeholder="Paste the URL copied from CCR"></textarea>
+        <textarea id="import-url" spellcheck="false" placeholder="Paste the URL copied from miwu"></textarea>
       </label>
       <section id="domain-preview" class="domains" hidden>
-        <strong class="step-title">Domains requested by CCR</strong>
+        <strong class="step-title">Domains requested by miwu</strong>
         <div id="domain-list" class="domain-list"></div>
       </section>
       <p class="note">This extension rejects remote import URLs. If Chrome asks for site access, grant only the domains shown above.</p>

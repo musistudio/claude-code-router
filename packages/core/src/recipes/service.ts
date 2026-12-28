@@ -1,3 +1,9 @@
+import { pluginService } from "@ccr/core/plugins/service";
+import { configuredScheduler, schedulerId } from "@ccr/core/contracts/account-scheduler";
+import { AccountScheduler } from "@ccr/core/plugins/built-ins/account-scheduler";
+import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
+import { providerProtocolForClientProtocol } from "@ccr/core/providers/runtime-topology";
+import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
 import { profileAllowedRouteFallback, profileDeniedModel } from "@ccr/core/profiles/model-allowlist";
 import { ROUTER_MAX_RETRY_AFTER_MS } from "@ccr/core/contracts/app";
 import { adaptRouteRequestBody } from "@ccr/core/routing/protocol-adapter";
@@ -5,9 +11,10 @@ import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/rou
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { loadAppConfig, saveRecipeConfig } from "@ccr/core/config/config";
 import { configRepository } from "@ccr/core/config/config-repository";
+import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
 import type { AppConfig, GatewayStatus } from "@ccr/core/contracts/app";
 import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
-import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
+import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
 import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan";
 import { capabilities, exportRecipe, parseRecipe, planRecipe, verifyProviderTargets, type Bindings, type RecipeKind } from "./engine";
@@ -24,6 +31,8 @@ export type RecipeRequest = {
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
   path?: string;
+  live?: boolean;
+  historyId?: number;
   profile?: string;
   draftRule?: AppConfig["Router"]["rules"][number];
 };
@@ -99,15 +108,43 @@ export async function simulate(config: AppConfig, request: RecipeRequest) {
   const configuredFallback = decision.fallback ?? safe.Router.fallback;
   const fallback = profileAllowedRouteFallback(safe, profile, configuredFallback);
   const plan = createRouteExecutionPlan({ bodyModel: model, fallback, hasRequestBody: true });
-  const attempts = deniedModel ? [] : plan.attempts.map(a => a.model);
+  const settings = configuredScheduler(safe);
+  const live = request.live && !request.document && settings && pluginService.scheduler &&
+    JSON.stringify(pluginService.scheduler.settings) === JSON.stringify(settings) ? pluginService.scheduler : undefined;
+  const scheduler = live ?? (settings && new AccountScheduler(settings));
+  const client = requestProtocolForPath(path);
+  const excludedGroups: string[] = [];
+  const context = scheduler ? { headers, body, usage: estimateLimitUsage("POST", Buffer.from(JSON.stringify(body))),
+    budget: { ...scheduler.begin(), sessionId: decision.sessionId } } : undefined;
+  const attempts = deniedModel ? [] : plan.attempts.flatMap(({ model }) => {
+    if (!model || !client || !scheduler?.enforce) return [model];
+    const group = scheduler.group(safe, model, client, profile, live ? context : undefined);
+    if (group && !group.length) excludedGroups.push(model);
+    return group ?? [model];
+  });
+  const accountPlan = scheduler && client ? {
+    mode: settings!.mode, maxAttempts: settings!.maxUpstreamAttempts, excludedGroups,
+    state: live ? "live" : "static", sampledAt: live ? new Date().toISOString() : undefined,
+    unknown: live ? [] : ["usage", "cooldowns", "inFlight", "affinity", "rotation"],
+    choices: attempts.flatMap(selector => {
+      if (!selector) return [];
+      const target = modelRegistryForConfig(safe).resolveProviderModel(selector);
+      const protocol = target && providerProtocolForClientProtocol(target.provider, client, target.model);
+      if (!target || !protocol) return [];
+      const preview = scheduler.preview({ provider: target.provider, model: target.model, protocol, name: target.provider.name,
+        ...context! });
+      return [{ model: selector, ...preview }];
+    })
+  } : undefined;
   return {
     path, protocol: requestProtocolForPath(path), profile: request.profile, requestedModel, model,
-    source: decision.source, reason: decision.reason, attempts, deniedModel, omittedScripts,
+    source: decision.source, reason: decision.reason, attempts, deniedModel: deniedModel ?? excludedGroups[0], omittedScripts,
+    ...(accountPlan ? { accountPlan } : {}),
     ...(request.action === "explain" ? {
       steps, diagnostics: decision.diagnostics, fallback,
       excludedFallbacks: configuredFallback.models.filter(item => !fallback.models.includes(item)),
-      omittedPlugins: safe.plugins.filter(plugin => plugin.enabled !== false).map(plugin => plugin.id),
-      maxRetryWaitMs: Math.max(0, attempts.length - 1) * ROUTER_MAX_RETRY_AFTER_MS
+      omittedPlugins: safe.plugins.filter(plugin => plugin.enabled !== false && plugin.id !== schedulerId).map(plugin => plugin.id),
+      maxRetryWaitMs: scheduler?.enforce ? scheduler.settings.maxWaitMs : Math.max(0, attempts.length - 1) * ROUTER_MAX_RETRY_AFTER_MS
     } : {})
   };
 }
@@ -129,19 +166,45 @@ export async function recipeCommand(request: RecipeRequest, activate?: Activate)
   if (request.action === "inspect") return parseRecipe(request.document);
   const config = await loadAppConfig();
   if (request.action === "capabilities") {
-    const undo = await configRepository.readRuntimeState("recipeUndo") as { revision?: string } | undefined;
-    return { ...capabilities(config), undo: undo?.revision === config.configRevision ? undo?.revision : undefined };
+    const undo = await configRepository.readRuntimeState("recipeUndo") as { revision: string; token?: string } | undefined;
+    return { ...capabilities(config), undo: undo && undo.revision === config.configRevision ? undo.token ?? undo.revision : undefined };
   }
   if (request.action === "export" && request.kind) return exportRecipe(config, request.kind, request.select);
   if (request.action === "rollback") {
-    if (!request.token || request.token !== config.configRevision) throw new Error("Check the current undo revision before rollback.");
+    if (!request.token) throw new Error("Check the current undo revision before rollback.");
     await configRepository.undoRecipe(request.token);
     const restored = await loadAppConfig();
     await activate?.(config, restored);
     return { restored: true, revision: restored.configRevision };
   }
   if (request.action === "simulate" || request.action === "explain") {
-    return simulate(request.document ? planRecipe(config, request.document, request.bindings).next : config, request);
+    const target = request.document ? planRecipe(config, request.document, request.bindings).next : config;
+    if (request.historyId !== undefined) {
+      if (!Number.isSafeInteger(request.historyId) || request.historyId < 1 || request.body) throw Error("Invalid request log ID");
+      const { getRequestLogDetail } = await import("../observability/request-log-store.js");
+      const entry = await getRequestLogDetail({ id: request.historyId });
+      const payload = entry?.requestBody;
+      const unknown = { history: { id: request.historyId, uncertain: true, reason: "missing_or_incomplete_body" } };
+      if (!entry || !payload || payload.preview || payload.truncated || payload.encoding !== "utf8") return unknown;
+      let body;
+      try { body = JSON.parse(payload.text); } catch { return unknown; }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return unknown;
+      // Replay the same case-insensitive header lookup as the router. Never
+      // replay credentials, redaction placeholders or internal auth context.
+      const headers: Record<string, string> = Object.create(null);
+      for (const [key, value] of Object.entries(entry.requestHeaders)) {
+        const name = key.trim().toLowerCase();
+        const first = Array.isArray(value) ? value[0] : value;
+        if (isSensitiveRequestLogHeaderName(name) || name.startsWith("x-ccr-") ||
+            typeof first !== "string" || first === "[redacted]") continue;
+        headers[name] = first;
+      }
+      for (const [key, value] of Object.entries(request.headers ?? {})) headers[key.toLowerCase()] = value;
+      const simulated = await simulate(target, { ...request, path: request.path ?? entry.path, headers, body, live: false });
+      return { ...simulated, history: { id: entry.id, originalModel: entry.resolvedModel ?? entry.model,
+        sampledAt: entry.createdAt, uncertain: true, reason: "historical_scheduler_state_unavailable" } };
+    }
+    return simulate(target, request);
   }
   if (!["preview", "validate", "apply"].includes(request.action)) throw new Error("Invalid recipe command.");
   const { next, preview, providers } = planRecipe(config, request.document, request.bindings);

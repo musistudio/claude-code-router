@@ -70,6 +70,9 @@ export const zaiGlobalCodingProviderPreset: ProviderPreset = {
       protocols: ["anthropic_messages"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.z.ai/api/v1", protocols: ["openai_responses"] }
+  ],
   id: "zai-global-coding",
   name: "Z.ai (Global) - Coding Plan",
   websiteUrl: "https://z.ai/"

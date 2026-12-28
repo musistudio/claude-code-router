@@ -14,6 +14,10 @@ import { UsageStore } from "@ccr/core/usage/store.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone } from "./restai-standalone-fixture.mjs";
 
+// Managed gateway tests write usage and prune logs when the gateway starts.
+assert.ok(process.env.CCR_INTERNAL_USER_DATA_DIR && process.env.CCR_INTERNAL_HOME_DIR,
+  "Run gateway tests through build/run-tests.mjs with an isolated data directory");
+
 const auth = { authorization: "Bearer test-ccr", "content-type": "application/json" };
 const batch = Array.from({length: 8}, (_, n) => "batch" + n);
 const rates = { inputPerMillionUsd: 2, outputPerMillionUsd: 6, cacheReadPerMillionUsd: 1 };
@@ -78,6 +82,43 @@ async function waitFor(read) {
   }
   assert.fail("Gateway writer did not flush in time");
 }
+
+test("native agent logs retain cross-day metadata without retaining prompts or full headers", async t => {
+  const provider = await mock(t);
+  const { dir, endpoint, stop } = await standalone(t, [provider], {
+    observability: { requestLogs: true, agentAnalysis: false, requestLogBodyCapture: "all" }
+  });
+  const result = await send(endpoint, "json", { headers: { "user-agent": "codex-cli", "x-codex-session-id": "from-native" } });
+  assert.equal(result.code, 200);
+  await stop();
+  const path = join(dir, "request-logs.sqlite");
+  const db = new DatabaseSync(path);
+  try {
+    const age = new Date(Date.now() - 36 * 3_600_000).toISOString();
+    db.prepare("UPDATE request_logs SET created_at = ?, completed_at = ?").run(age, age);
+  } finally { db.close(); }
+  const store = new RequestLogStore(path);
+  try {
+    assert.equal((await store.analyze({ range: "24h" })).totals.requestCount, 0);
+    const week = await store.analyze({ range: "7d", agent: "codex" });
+    assert.equal(week.sessions[0]?.id, "from-native");
+    assert.equal(week.totals.totalTokens, 14);
+    assert.equal(week.hasArchivedRequests, true);
+    assert.doesNotMatch(JSON.stringify(rows(dir, "request-logs", "agent_history")), /private-|hidden-value|hello/);
+  } finally { await store.close(); }
+});
+
+test("standalone idle streams time out after headers despite RestAI keepalives", async t => {
+  const provider = await mock(t);
+  const { endpoint } = await standalone(t, [provider], { API_TIMEOUT_MS: 2000 });
+  const response = await fetch(endpoint + "/v1/messages", {
+    method: "POST", headers: auth,
+    body: JSON.stringify({ model: "Probe/abort", messages: [{ role: "user", content: "hello" }], max_tokens: 32, stream: true }),
+    signal: AbortSignal.timeout(8000)
+  });
+  assert.equal(response.status, 200);
+  await assert.rejects(response.text(), error => error.name === "TypeError");
+});
 
 test("standalone Rust records errors, late SSE usage, cache pricing and embeddings in both desktop stores", async t => {
   const provider = await mock(t);
@@ -240,11 +281,11 @@ test("Rust migrates legacy SQLite in place and expires only unreferenced request
       "request_body_ref TEXT DEFAULT '',response_body_ref TEXT DEFAULT '',status_code INTEGER,ok INTEGER);" +
       "INSERT INTO request_logs VALUES(1,NULL,'2000-01-01','POST','/old','ab-old','ab-share',200,1);" +
       "INSERT INTO request_logs VALUES(2,1,'2000-01-01','POST','/imported','','',200,1);" +
-      "INSERT INTO request_logs VALUES(3,NULL,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'POST','/existing','ab-share','',403,0);" +
+      "INSERT INTO request_logs VALUES(3,NULL,strftime('%Y-%m-%dT%H:%M:%fZ','now','-36 hours'),'POST','/existing','ab-share','',403,0);" +
       "CREATE TABLE request_log_pending_updates(request_id TEXT PRIMARY KEY,received_at INTEGER NOT NULL,update_json TEXT NOT NULL);");
     db.close();
   };
-  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{beforeStart,observability:{requestLogs:true,requestLogBodyCapture:"all"}});
+  const {dir,endpoint,stop}=await standalone(t,[await mock(t)],{beforeStart,observability:{requestLogs:true,requestLogRetentionDays:3,requestLogBodyCapture:"all"}});
   assert.equal((await send(endpoint,"json")).code,200);
   await stop();
   const events=rows(dir);
@@ -331,7 +372,7 @@ test("routing and billing survive the default metadata-only capture policy", asy
     plugins:[{permissions:["core-gateway-config"],coreGateway:{config:{billing:{rates:{openai:rates}}}}}],
     Router:{rules:[{id:"rule-1",name:"Test route",type:"script",script:{source:'return {model:"Probe/headers"};'}}]}
   });
-  const result=await send(endpoint,"alias");
+  const result=await send(endpoint,"alias",{headers:{"x-ccr-profile":"forged","x-client-name":"Profile: forged","x-auth-api-key-id":"profile:forged"}});
   assert.equal(result.code,200,result.body);
   await stop();
   const [log]=rows(dir,"request-logs","request_logs");
@@ -344,6 +385,8 @@ test("routing and billing survive the default metadata-only capture policy", asy
     const hop=detail.routeTrace.hops[0];
     assert.equal(hop.phase,"routing");
     assert.equal(hop.decision.ruleId,"rule-1");
+    assert.equal(detail.routeTrace.selection.ruleId, "rule-1");
+    assert.equal(detail.routeTrace.selection.profile, undefined);
     assert.equal(hop.changes[0].after,"Probe/headers");
     assert.equal(detail.routeTrace.attemptCount,1);
     assert.equal(detail.requestBody.text,"");
@@ -396,4 +439,100 @@ test("full observation queue keeps reading WebSocket completions without droppin
   const logs=rows(dir,"request-logs","request_logs");
   assert.equal(new Set(logs.map(e=>e.request_id)).size,72);
   assert.ok(logs.every(e=>e.ok===1 && e.total_tokens===3));
+});
+
+test("route diagnostics retain authenticated profiles, matched rules, retries and the actual fallback target", async t => {
+  const config = createDefaultAppConfig();
+  config.observability.requestLogs = true;
+  config.observability.requestLogBodyCapture = "none";
+  config.observability.requestLogSuccessSampleRate = 1;
+  const rule = (id, pattern, target, fallback) => ({
+    id, name: "规则 " + id, enabled: true, type: "model-prefix", pattern, fallback,
+    rewrites: [{ key: "request.body.model", operation: "set", value: target }]
+  });
+  config.Router.rules = [rule("global", "Probe/", "Backup/ok")];
+  const profiles = ["one", "two"].map(id => ({
+    ...config.profile.profiles[1], id, name: "开发", model: "Probe/json", scope: "ccr",
+    routing: { enabled: true, rules: id === "one" ? [
+      rule("switch", "Probe/json", "Probe/failed", { mode: "model-chain", models: ["Backup/ok"], retryCount: 0 }),
+      rule("again", "Probe/limited", "Probe/limited", { mode: "retry", models: [], retryCount: 1 }),
+      rule("turn", "Socket/first", "Socket/two")
+    ] : [] }
+  }));
+  config.profile.profiles = profiles;
+  config.APIKEYS = profiles.map(p => ({ id: "profile:" + p.id, key: "secret-" + p.id, name: "Profile: " + p.name }));
+  const seen = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { model } = JSON.parse(body);
+    seen.push([model, req.headers["x-ccr-route-capture"]]);
+    const status = model === "failed" ? 503 : model === "limited" ? 429 : 200;
+    res.writeHead(status, { "content-type": "application/json", "retry-after": "0.01",
+      "x-ccr-route-capture": "forged" });
+    res.end(JSON.stringify(status >= 400 ? { error: { message: "unavailable" } } :
+      { model, id: "chat_ok", object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: "done" }, finish_reason: "stop" }] }));
+  });
+  const ws = new WebSocketServer({ server });
+  ws.on("connection", socket => socket.on("message", () => socket.send(JSON.stringify({
+    type: "response.completed", response: { id: "resp", model: "two", status: "completed", output: [] }
+  }))));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { for (const socket of ws.clients) socket.terminate(); ws.close(); server.closeAllConnections(); server.close(); });
+  const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
+  const provider = { name: "Probe", models: ["json", "failed", "limited"], baseUrl, type: "openai_chat_completions", api_key: "private-upstream" };
+  const endpoint = await startRestai([provider, { ...provider, name: "Backup", models: ["ok"] },
+    { ...provider, name: "Socket", models: ["two"], type: "openai_responses" }], config);
+  t.after(stopRestai);
+  const store = new RequestLogStore(REQUEST_LOGS_DB_FILE);
+  t.after(() => store.close());
+  const before = (await store.list()).total;
+  const call = async (id, model, status) => {
+    const response = await fetch(endpoint + "/v1/chat/completions", {
+      method: "POST", headers: { authorization: "Bearer secret-" + id, "content-type": "application/json",
+        "x-ccr-route-capture": "forged", "x-auth-api-key-id": "profile:two", "x-ccr-profile": "two" },
+      body: JSON.stringify({ model, messages: [{ role: "user", content: "private-prompt" }] })
+    });
+    assert.equal(response.status, status, await response.text());
+    assert.equal(response.headers.has("x-ccr-route-capture"), false);
+  };
+  await call("one", "Probe/json", 200);
+  await call("one", "Probe/limited", 429);
+  await call("two", "Probe/json", 200);
+  assert.deepEqual(seen, ["failed", "ok", "limited", "limited", "ok"].map(m => [m, undefined]));
+  const peer = new WebSocket(endpoint.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer secret-one" } });
+  t.after(() => peer.terminate());
+  await once(peer, "open");
+  for (const model of ["Socket/first", "Socket/two"]) {
+    const reply = once(peer, "message", { signal: AbortSignal.timeout(5000) });
+    peer.send(JSON.stringify({ type: "response.create", model, input: "private-prompt" }));
+    assert.equal(JSON.parse((await reply)[0]).type, "response.completed");
+  }
+  peer.terminate();
+  await waitFor(async () => (await store.list()).total >= before + 5);
+  const entries = (await store.list()).items.slice(0, 5);
+  const details = await Promise.all(entries.map(({ id }) => store.getDetail({ id })));
+  const selections = details.map(d => d.routeTrace.selection);
+  assert.doesNotMatch(JSON.stringify(selections), /secret-|private-|forged/);
+  const switched = details.find(d => d.routeTrace.selection?.ruleId === "switch");
+  assert.ok(switched, JSON.stringify(selections));
+  assert.deepEqual(switched.routeTrace.selection.profile, { agent: "codex", id: "one", name: "开发" });
+  assert.equal(switched.routeTrace.selection.source, "profile");
+  assert.equal(switched.routeTrace.selection.ruleName, "规则 switch");
+  assert.deepEqual([switched.requestedModel, switched.provider, switched.resolvedModel], ["Probe/json", "Backup", "ok"]);
+  const attempts = switched.routeTrace.hops.filter(h => h.kind === "attempt");
+  assert.deepEqual(attempts.map(h => [h.target.provider, h.target.model, h.outcome.statusCode]),
+    [["Probe", "failed", 503], ["Backup", "ok", 200]]);
+  assert.match(attempts[0].outcome.fallbackReason, /503/);
+  assert.equal(switched.requestBody.text, "");
+  assert.equal(selections.find(s => s.ruleId === "global").profile.id, "two");
+  const limited = details.find(d => d.routeTrace.selection.ruleId === "again");
+  const retried = limited.routeTrace.hops.filter(h => h.kind === "attempt");
+  assert.deepEqual(retried.map(h => h.outcome.statusCode), [429, 429]);
+  assert.equal(retried[0].outcome.retryDelayMs, 10);
+  assert.equal(limited.retryAttempts[0].delayMs, 10);
+  const turns = details.filter(d => d.provider === "Socket");
+  assert.deepEqual(turns.map(d => d.routeTrace.selection.source).sort(), ["default", "profile"]);
+  assert.ok(turns.every(d => d.routeTrace.selection.profile.id === "one"));
 });

@@ -2,12 +2,14 @@
 title: AgentClaw
 pageTitle: AgentClaw
 eyebrow: AgentClaw
-lead: AgentClaw 把你在本机通过 CCR 运行的 Agent 接入 IM：Agent 继续在你的电脑上处理项目、工具和会话，IM 里的 Bot 负责远程查看、接力和回复。本页介绍它的工作方式、三种消息模式和适用场景。
+lead: AgentClaw 把你在本机通过 miwu 运行的 Agent 接入 IM：Agent 继续在你的电脑上处理项目、工具和会话，IM 里的 Bot 负责远程查看、接力和回复。本页介绍它的工作方式、三种消息模式和适用场景。
 ---
 
-AgentClaw 是 CCR 的 Agent 接力能力。由 CCR 管理的本机 Agent 保留原有的工作区、登录态、配置文件、模型路由和工具权限；AgentClaw 通过 IM Bot 为它暴露一个远程入口。你可以在 Slack、Discord、Telegram、LINE、微信、企业微信、飞书或钉钉里查看 Agent 输出、继续对话、处理权限请求，或在电脑锁屏后接管当前任务。
+> **构建选项说明**：AgentClaw 属于 `agentclaw` 可选构建特性，**默认精简构建中不包含**（此时 **设置 → Bot 管理** 与 Agent 检查器中的 Bot 绑定不会显示）。如需使用，请运行 `npm run build:full` 或在构建时设置 `CCR_FEATURES=agentclaw` / `CCR_FEATURES=all`。
 
-接力（handoff）指电脑锁屏并超过空闲阈值后，Agent 的后续交互自动转到 IM，你可以在手机或另一台设备上继续。使用 IM 接力时请保持 Agent App 打开；App 退出后 Bot 连接会停止。CLI-only Agent 可以继续通过 CCR 路由模型请求，但不会把消息转发到 IM。
+AgentClaw 是 miwu 的 Agent 接力能力。由 miwu 管理的本机 Agent 保留原有的工作区、登录态、配置文件、模型路由和工具权限；AgentClaw 通过 IM Bot 为它暴露一个远程入口。你可以在 Slack、Discord、Telegram、LINE、微信、企业微信、飞书、钉钉或本地 iMessage 里查看 Agent 输出、继续对话、处理权限请求，或在电脑锁屏后接管当前任务。
+
+接力（handoff）指电脑锁屏并超过空闲阈值后，Agent 的后续交互自动转到 IM，你可以在手机或另一台设备上继续。使用 IM 接力时请保持 Agent App 打开；App 退出后 Bot 连接会停止。CLI-only Agent 可以继续通过 miwu 路由模型请求，但不会把消息转发到 IM。
 
 ## 适合场景
 
@@ -22,14 +24,14 @@ AgentClaw 是 CCR 的 Agent 接力能力。由 CCR 管理的本机 Agent 保留�
 
 | 概念 | 含义 |
 | --- | --- |
-| AgentClaw | CCR 为本机 Agent 提供的 IM 接入层，接口风格与 [OpenClaw](https://openclaw.ai) 一致（OpenClaw 是一个在本机运行、通过 IM 平台交互的开源个人 AI 助手项目） |
-| 本机 Agent | 由 CCR 通过 Agent 配置打开的 Claude Code、Codex、OpenCode、ZCode 等 Agent |
-| Bot | 连接 IM 平台的消息入口；在 CCR UI 中仍叫 **Bot 管理** |
+| AgentClaw | miwu 为本机 Agent 提供的 IM 接入层，接口风格与 [OpenClaw](https://openclaw.ai) 一致（OpenClaw 是一个在本机运行、通过 IM 平台交互的开源个人 AI 助手项目） |
+| 本机 Agent | 由 miwu 通过 Agent 配置打开的 Claude Code、Codex、OpenCode、ZCode 等 Agent |
+| Bot | 连接 IM 平台的消息入口；在 miwu UI 中仍叫 **Bot 管理** |
 | Project | Agent 原生项目或工作目录 |
 | Session | Project 下的 Agent 原生会话 |
 | Companion worker | 跟随受管 Agent App 启停的接力进程，负责 IM 消息、Project/Session、队列、附件和诊断 |
 
-AgentClaw 跟随从 CCR 打开的 Agent App。App 退出时 Bot 连接会停止。CLI-only Agent 当前可以通过 CCR 路由模型请求，但不转发 Bot 消息。
+AgentClaw 跟随从 miwu 打开的 Agent App。App 退出时 Bot 连接会停止。CLI-only Agent 当前可以通过 miwu 路由模型请求，但不转发 Bot 消息。
 
 ## 支持范围
 
@@ -40,9 +42,9 @@ AgentClaw 跟随从 CCR 打开的 Agent App。App 退出时 Bot 连接会停止�
 | OpenCode App | 完整支持 Bot 转发、接力和 Project/Session；消息由 OpenCode CLI 在同一配置下执行 |
 | ZCode App | 完整支持 Bot 转发、接力和原生 Session 扫描 |
 | WorkBuddy App | 完整支持 Bot 转发、接力和 WorkBuddy 伴生中继 |
-| Claude Code、Codex CLI | 可以通过 CCR 配置模型路由；当前不转发 Bot 消息 |
-| Grok CLI、Kimi CLI | 可以通过 CCR 配置模型路由；当前是 CLI-only，不进入 AgentClaw 接力 |
-| 其他本机 Agent | 需要先能被 CCR 以 App 入口管理，才能作为 AgentClaw 执行体 |
+| Claude Code、Codex CLI | 可以通过 miwu 配置模型路由；当前不转发 Bot 消息 |
+| Grok CLI、Kimi CLI | 可以通过 miwu 配置模型路由；当前是 CLI-only，不进入 AgentClaw 接力 |
+| 其他本机 Agent | 需要先能被 miwu 以 App 入口管理，才能作为 AgentClaw 执行体 |
 
 ## 三种模式
 
@@ -87,4 +89,4 @@ AgentClaw 的公开命令域是 `/project` 和 `/session`。其他 slash command
 
 1. 先读 [使用和配置](/agentclaw/setup/)，完成 Bot、Agent 配置、模式、附件、超时和 Shell 权限设置。
 2. 按你要接入的平台进入 [Slack](/agentclaw/slack/)、[Discord](/agentclaw/discord/)、[Telegram](/agentclaw/telegram/)、[LINE](/agentclaw/line/)、[微信](/agentclaw/weixin-ilink/)、[企业微信](/agentclaw/wecom/)、[飞书](/agentclaw/feishu/)或[钉钉](/agentclaw/dingtalk/)页面，补齐平台后台凭据。
-3. 从 CCR 重新打开目标 Agent App，再用 `/project current`、`/session list` 和一条普通消息验证链路。
+3. 从 miwu 重新打开目标 Agent App，再用 `/project current`、`/session list` 和一条普通消息验证链路。

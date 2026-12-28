@@ -10,6 +10,9 @@ export const anthropicProviderPreset: ProviderPreset = {
       protocols: ["anthropic_messages"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.anthropic.com/v1", protocols: ["openai_chat_completions"] }
+  ],
   id: "anthropic",
   name: "Anthropic",
   officialApiKeyPatterns: [

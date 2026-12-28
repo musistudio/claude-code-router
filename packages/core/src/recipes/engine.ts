@@ -236,7 +236,7 @@ export function planRecipe(config: AppConfig, input: unknown, bindings: Bindings
     checkRules(p.routing?.rules ?? [], []);
     next.profile.profiles.push({ ...p, scope: "ccr", enabled: true });
     if (!next.profile.enabled) warnings.push("Profiles are disabled locally. Enable profiles separately to use this profile.");
-    changes.push("+ CCR profile " + p.name + " → " + p.model);
+    changes.push("+ miwu profile " + p.name + " → " + p.model);
   }
   if (!changes.length) throw new Error("Empty recipe.");
   const previous = new Set(compileRouterConfig(config).diagnostics.map(d => JSON.stringify(d)));

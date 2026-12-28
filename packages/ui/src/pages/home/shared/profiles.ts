@@ -1,3 +1,7 @@
+import { botGatewayPlatformSpecs, isBotGatewayIntegrationConfigField, createBotGatewayTenantId, createBotGatewayStateDir, type BotGatewayAuthSpec, type BotGatewayAuthFieldSpec } from "@ccr/core/agents/bot-gateway/platforms";
+export type { BotGatewayAuthInputType, BotGatewayAuthSpec, BotGatewayAuthFieldSpec, BotGatewayPlatformSpec } from "@ccr/core/agents/bot-gateway/platforms";
+import { catalogIcons } from "./agent-icons";
+import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
 import antigravityLogoUrl from "@/assets/agent-logos/antigravity.svg";
 import { codexRemoteCliUrl, codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
@@ -13,7 +17,9 @@ import {
   CLAUDE_CODE_DEFAULT_ENV,
   CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV,
   enforceSingleEnabledGlobalProfilePerAgent,
-  isAntigravityAgent,
+  parseProfileAgent,
+  supportedProfileSurfaces,
+  fixedProfileSurface,
   isProfileClientKind,
   PROFILE_AGENT_LABELS,
   normalizeProfileScopeValue
@@ -25,7 +31,6 @@ import type {
   BotGatewaySavedConfig,
   GatewayProviderConfig,
   ProfileConfig,
-  ProfileOpenSurface,
   ProfileRoutingConfig,
   CodexProfileConfigFormat,
   ProfileScope,
@@ -178,170 +183,6 @@ function profileModelDisplayNamesForModels(
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
-export type BotGatewayAuthInputType = "text" | "password";
-
-export type BotGatewayAuthFieldSpec = {
-  key: string;
-  label: string;
-  placeholder?: string;
-  required?: boolean;
-  type?: BotGatewayAuthInputType;
-};
-
-export type BotGatewayAuthSpec = {
-  fields: readonly BotGatewayAuthFieldSpec[];
-  label: string;
-  value: string;
-};
-
-export type BotGatewayPlatformSpec = {
-  auth: readonly BotGatewayAuthSpec[];
-  label: string;
-  value: string;
-};
-
-const botGatewayPlatformSpecs: readonly BotGatewayPlatformSpec[] = [
-  {
-    value: "weixin-ilink",
-    label: "Weixin iLink",
-    auth: [
-      { value: "qr_login", label: "QR Login", fields: [] },
-      {
-        value: "bot_token",
-        label: "Bot Token",
-        fields: [
-          { key: "botToken", label: "Bot Token", required: true, type: "password" },
-          { key: "accountId", label: "Account ID" },
-          { key: "userId", label: "User ID" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "wecom",
-    label: "WeCom",
-    auth: [
-      {
-        value: "app_secret",
-        label: "App Secret",
-        fields: [
-          { key: "corpId", label: "Corp ID", required: true },
-          { key: "agentId", label: "Agent ID", required: true },
-          { key: "secret", label: "Secret", required: true, type: "password" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "slack",
-    label: "Slack",
-    auth: [
-      {
-        value: "bot_token",
-        label: "Bot Token",
-        fields: [
-          { key: "botToken", label: "Bot Token", placeholder: "xoxb-...", required: true, type: "password" },
-          { key: "signingSecret", label: "Signing Secret", type: "password" },
-          { key: "appToken", label: "App Token", placeholder: "xapp-...", type: "password" }
-        ]
-      },
-      {
-        value: "oauth2",
-        label: "OAuth 2.0",
-        fields: [
-          { key: "botToken", label: "OAuth Bot Token", placeholder: "xoxb-...", required: true, type: "password" },
-          { key: "signingSecret", label: "Signing Secret", type: "password" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "discord",
-    label: "Discord",
-    auth: [
-      {
-        value: "bot_token",
-        label: "Bot Token",
-        fields: [
-          { key: "botToken", label: "Bot Token", required: true, type: "password" },
-          { key: "applicationId", label: "Application ID" },
-          { key: "publicKey", label: "Public Key" }
-        ]
-      },
-      {
-        value: "oauth2",
-        label: "OAuth 2.0",
-        fields: [
-          { key: "botToken", label: "OAuth Access Token", required: true, type: "password" },
-          { key: "applicationId", label: "Application ID" },
-          { key: "publicKey", label: "Public Key" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "telegram",
-    label: "Telegram",
-    auth: [
-      {
-        value: "bot_token",
-        label: "Bot Token",
-        fields: [{ key: "botToken", label: "Bot Token", required: true, type: "password" }]
-      }
-    ]
-  },
-  {
-    value: "line",
-    label: "LINE",
-    auth: [
-      {
-        value: "bot_token",
-        label: "Bot Token",
-        fields: [
-          { key: "channelAccessToken", label: "Channel Access Token", required: true, type: "password" },
-          { key: "channelSecret", label: "Channel Secret", type: "password" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "feishu",
-    label: "Feishu",
-    auth: [
-      {
-        value: "app_secret",
-        label: "App Secret",
-        fields: [
-          { key: "appId", label: "App ID", required: true },
-          { key: "appSecret", label: "App Secret", required: true, type: "password" },
-          { key: "verificationToken", label: "Verification Token", type: "password" },
-          { key: "domain", label: "Domain" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "dingtalk",
-    label: "DingTalk",
-    auth: [
-      {
-        value: "app_secret",
-        label: "App Secret",
-        fields: [
-          { key: "appKey", label: "App Key", required: true },
-          { key: "appSecret", label: "App Secret", required: true, type: "password" },
-          { key: "robotCode", label: "Robot Code" }
-        ]
-      }
-    ]
-  },
-  {
-    value: "imessage",
-    label: "iMessage",
-    auth: [{ value: "local", label: "Local App", fields: [] }]
-  }
-];
-
 export const botGatewayPlatformOptions = botGatewayPlatformSpecs.map(({ label, value }) => ({ label, value }));
 
 export function botGatewayPlatformLabel(platform: string): string {
@@ -404,11 +245,10 @@ function createBotGatewayDraft(botGateway?: BotGatewayRuntimeConfig) {
   };
 }
 
-function createProfileRoutingDraft(routing?: ProfileConfig["routing"]): Pick<AddProfileDraft, "routingEnabled" | "routingEnhancedRoute" | "routingRules"> {
+function createProfileRoutingDraft(routing?: ProfileConfig["routing"]): Pick<AddProfileDraft, "routingEnabled" | "routingRules"> {
   const normalized = normalizeProfileRoutingConfig(routing);
   return {
     routingEnabled: Boolean(normalized?.enabled),
-    routingEnhancedRoute: normalized?.enhancedRoute ?? true,
     routingRules: normalized?.rules ?? []
   };
 }
@@ -417,14 +257,12 @@ export function normalizeProfileRoutingConfig(value: unknown): ProfileRoutingCon
   if (value === false) {
     return {
       enabled: false,
-      enhancedRoute: true,
       rules: []
     };
   }
   if (value === true) {
     return {
       enabled: true,
-      enhancedRoute: true,
       rules: []
     };
   }
@@ -433,32 +271,18 @@ export function normalizeProfileRoutingConfig(value: unknown): ProfileRoutingCon
   }
   return {
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
-    enhancedRoute: typeof value.enhancedRoute === "boolean"
-      ? value.enhancedRoute
-      : typeof value.useEnhancedRoute === "boolean"
-        ? value.useEnhancedRoute
-        : typeof value.builtInRoute === "boolean"
-          ? value.builtInRoute
-          : typeof value.builtinRoute === "boolean"
-            ? value.builtinRoute
-            : typeof value.useBuiltInRoute === "boolean"
-              ? value.useBuiltInRoute
-              : true,
     rules: (normalizeRouterRules(value.rules) ?? []).filter((rule) => rule.type !== "script")
   };
 }
 
 function profileRoutingConfigFromDraft(draft: AddProfileDraft): ProfileRoutingConfig | undefined {
   const rules = draft.routingRules.filter((rule) => rule.type !== "script").map((rule) => ({ ...rule }));
-  const supportsEnhancedRoute = draft.agent === "claude-code" || draft.agent === "codex";
-  const hasEnhancedRouteConfig = supportsEnhancedRoute && draft.routingEnhancedRoute === false;
-  const hasRoutingConfig = draft.routingEnabled || rules.length > 0 || hasEnhancedRouteConfig;
+  const hasRoutingConfig = draft.routingEnabled || rules.length > 0;
   if (!hasRoutingConfig) {
     return undefined;
   }
   return {
     enabled: draft.routingEnabled,
-    enhancedRoute: supportsEnhancedRoute ? draft.routingEnhancedRoute : true,
     rules
   };
 }
@@ -560,12 +384,11 @@ export function createProfileDraft(agent: ProfileConfig["agent"] = "claude-code"
     envRows: agent === "claude-code" ? keyValueRowsFromRecord(claudeCodeProfileEnv()) : [],
     fableModel: "",
     haikuModel: "",
-    managedCompact: false,
     model: "",
     name: name ?? profileAgentLabel(agent),
     opusModel: "",
     providerId: "claude-code-router",
-    providerName: "Claude Code Router",
+    providerName: "miwu",
     ...createProfileRoutingDraft(),
     scope: "ccr",
     settingsFile: "~/.claude/settings.json",
@@ -607,11 +430,11 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       botConfigId,
       botEnabled: surface !== "cli" && Boolean(selectedBot || profile.botGateway?.enabled),
       claudeSettingsText: formatClaudeSettingsDraft(profile.claudeSettings),
+      claudeAgents: profile.claudeAgents,
       envRows: keyValueRowsFromRecord(claudeCodeProfileEnv(profile.env ?? {})),
       availableModels: profileDraftAvailableModels(profile),
       fableModel: profile.fableModel ?? "",
       haikuModel: profile.haikuModel ?? profile.smallFastModel ?? "",
-      managedCompact: Boolean(profile.managedCompact),
       model: profile.model,
       opusModel: profile.opusModel ?? "",
       scope: normalizeProfileFormScope(profile.scope),
@@ -621,11 +444,11 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       surface
     };
   }
-  if (profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (isCatalogAgent(profile.agent) || profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
     return {
       ...createProfileDraft(profile.agent, profile.name),
       ...createProfileRoutingDraft(profile.routing),
-      appPath: profile.agent === "antigravity" ? profile.appPath ?? "" : "",
+      appPath: profile.agent === "antigravity" || fixedProfileSurface(profile.agent) === "app" ? profile.appPath ?? "" : "",
       availableModels: profileDraftAvailableModels(profile),
       envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
       model: profile.model,
@@ -656,11 +479,12 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
     ...codexRemoteProfileFields(profile),
     codexNativeImageModel: profile.codexNativeImageModel ?? "",
     configFile: profile.configFile ?? defaultCodexConfigFile(profile.agent),
+    codexCliPath: profile.codexCliPath,
+    codexHome: profile.codexHome,
     envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
-    managedCompact: Boolean(profile.managedCompact),
     model: profile.model,
     providerId: profile.providerId ?? "claude-code-router",
-    providerName: profile.providerName ?? "Claude Code Router",
+    providerName: profile.providerName ?? "miwu",
     scope: normalizeProfileFormScope(profile.scope),
     showAllSessions: profile.agent === "zcode" || profile.agent === "opencode" || profile.agent === "kilo" || profile.agent === "workbuddy" ? false : Boolean(profile.showAllSessions),
     surface
@@ -751,6 +575,9 @@ export function profileConfigFromDraft(
     appPath: draft.appPath,
     availableModels: profileConfigAvailableModelsFromDraft(draft),
     ...botGateway,
+    claudeAgents: draft.agent === "claude-code" ? draft.claudeAgents : undefined,
+    codexCliPath: draft.codexCliPath,
+    codexHome: draft.codexHome,
     claudeSettings: draft.agent === "claude-code" ? parseClaudeSettingsDraft(draft.claudeSettingsText) : undefined,
     codexNativeImageGeneration: draft.codexNativeImageGeneration,
     ...codexRemoteProfileFields(draft),
@@ -765,12 +592,11 @@ export function profileConfigFromDraft(
     fableModel: draft.fableModel,
     haikuModel: draft.haikuModel,
     id,
-    managedCompact: draft.managedCompact,
     model: draft.model,
     name: draft.name,
     opusModel: draft.opusModel,
     providerId: draft.providerId.trim() || "claude-code-router",
-    providerName: draft.providerName.trim() || "Claude Code Router",
+    providerName: draft.providerName.trim() || "miwu",
     ...(routing ? { routing } : {}),
     scope: draft.scope,
     settingsFile: draft.settingsFile,
@@ -938,24 +764,6 @@ function botGatewayAuthPayload(platform: string, authType: string, fields: Recor
   };
 }
 
-function isBotGatewayIntegrationConfigField(platform: string, key: string): boolean {
-  return (
-    [
-      "transport",
-      "dryRun",
-      "applicationId",
-      "publicKey",
-      "appId",
-      "appKey",
-      "corpId",
-      "agentId",
-      "robotCode"
-    ].includes(key) ||
-    (platform === "weixin-ilink" && ["accountId", "userId", "botAgent", "routeTag"].includes(key)) ||
-    (platform === "feishu" && ["domain", "appType", "receiveIdType", "tenantKey", "tenantAccessToken"].includes(key))
-  );
-}
-
 function botGatewayConfigValue(key: string, value: string): unknown {
   if (key === "dryRun") {
     return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
@@ -963,20 +771,11 @@ function botGatewayConfigValue(key: string, value: string): unknown {
   return value;
 }
 
-function createBotGatewayTenantId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "ccr";
-}
-
 function createBotGatewayIntegrationId(profileId: string): string {
   if (isUuidLike(profileId)) {
     return profileId;
   }
   return globalThis.crypto?.randomUUID?.() ?? `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function createBotGatewayStateDir(configId: string): string {
-  const safe = configId.replace(/[^a-zA-Z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "default";
-  return `~/.claude-code-router/bot-gateway/${safe}`;
 }
 
 function uniqueBotGatewayConfigId(configs: BotGatewaySavedConfig[], value: string): string {
@@ -1315,7 +1114,7 @@ export function profileSummaryItems(
     ? [{ label: t("Claude settings"), value: String(claudeSettingsItemCount) }]
     : [];
   const appPath = profile.appPath?.trim() || "";
-  const appPathSummaryItems = appPath && surface !== "cli" && profile.agent !== "zcode"
+  const appPathSummaryItems = appPath && surface !== "cli"
     ? [{ label: t("APP_PATH"), value: appPath }]
     : [];
   const savedBot = profile.botConfigId
@@ -1325,18 +1124,9 @@ export function profileSummaryItems(
   const botSummaryItems = profile.agent !== "antigravity" && surface !== "cli" && resolvedBotGateway?.enabled && resolvedBotGateway.platform !== "none"
     ? [{ label: t("Bot"), value: `${t("Enabled")} (${savedBot ? botGatewaySavedConfigLabel(savedBot, t) : t(botGatewayPlatformLabel(resolvedBotGateway.platform))})` }]
     : [];
-  const managedCompactItems = profile.agent === "zcode"
-    ? []
-    : profile.managedCompact
-      ? [{ label: t("CCR managed compact"), value: t("Enabled") }]
-      : [];
   const routing = normalizeProfileRoutingConfig(profile.routing);
-  const routingParts = [
-    ...(routing?.enabled ? [`${routing.rules.length} ${t(routing.rules.length === 1 ? "route" : "routes")}`] : []),
-    routing?.enhancedRoute === false ? t("Enhanced route off") : ""
-  ].filter(Boolean);
-  const routingSummaryItems = routingParts.length > 0
-    ? [{ label: t("Routing"), value: routingParts.join(" · ") }]
+  const routingSummaryItems = routing?.enabled
+    ? [{ label: t("Routing"), value: `${routing.rules.length} ${t(routing.rules.length === 1 ? "route" : "routes")}` }]
     : [];
   const displayProfileModel = (value: string) => profileModelDisplayValue(
     value,
@@ -1373,7 +1163,6 @@ export function profileSummaryItems(
       { label: t("Model"), value: modelValue },
       ...allowedModelSummaryItems,
       ...aliasItems,
-      ...managedCompactItems,
       ...routingSummaryItems,
       ...botSummaryItems,
       ...appPathSummaryItems,
@@ -1382,7 +1171,7 @@ export function profileSummaryItems(
     ];
   }
 
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (isCatalogAgent(profile.agent) || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
     return [
       { label: t(profile.agent === "kimi" ? "Kimi model" : profile.agent === "pi" ? "Pi model" : "Model"), value: modelValue },
       ...allowedModelSummaryItems,
@@ -1402,7 +1191,6 @@ export function profileSummaryItems(
     { label: t(profile.agent === "kilo" ? "Kilo model" : profile.agent === "workbuddy" ? "Workbuddy model" : "Model"), value: modelValue },
     ...allowedModelSummaryItems,
     ...(profile.agent === "zcode" || profile.agent === "opencode" || profile.agent === "kilo" || profile.agent === "workbuddy" || !profile.showAllSessions ? [] : [{ label: t("Show all sessions"), value: t("Enabled") }]),
-    ...managedCompactItems,
     ...routingSummaryItems,
     ...appPathSummaryItems,
     ...botSummaryItems,
@@ -1427,19 +1215,20 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
   if (agent === "claude-code") {
     const appPath = profile.appPath?.trim() || "";
     const claudeSettings = normalizeClaudeSettingsConfig(profile.claudeSettings);
+    const claudeAgents = normalizeClaudeSettingsConfig(profile.claudeAgents);
     return {
       agent: "claude-code",
       ...(surface !== "cli" && appPath ? { appPath } : {}),
       ...(botConfigId ? { botConfigId } : {}),
       ...(botGateway ? { botGateway } : {}),
       ...(claudeSettings ? { claudeSettings } : {}),
+      ...(claudeAgents ? { claudeAgents } : {}),
       ...(availableModels ? { availableModels } : {}),
       enabled: profile.enabled,
       env: claudeCodeProfileEnv(env),
       fableModel: stringValue(profile.fableModel) || "",
       haikuModel: stringValue(profile.haikuModel) || stringValue(profile.smallFastModel) || "",
       id: profile.id || `profile-${index + 1}`,
-      managedCompact: Boolean(profile.managedCompact),
       model,
       name,
       opusModel: stringValue(profile.opusModel) || "",
@@ -1451,10 +1240,10 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       surface
     };
   }
-  if (agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
+  if (isCatalogAgent(agent) || agent === "antigravity" || agent === "grok" || agent === "kimi" || agent === "pi") {
     return {
       agent,
-      ...(agent === "antigravity" && surface !== "cli" && profile.appPath?.trim() ? { appPath: profile.appPath.trim() } : {}),
+      ...((agent === "antigravity" || fixedProfileSurface(agent) === "app") && surface !== "cli" && profile.appPath?.trim() ? { appPath: profile.appPath.trim() } : {}),
       ...(availableModels ? { availableModels } : {}),
       enabled: profile.enabled,
       env: codexCompatibleProfileEnv(env),
@@ -1481,14 +1270,14 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
   }
   return {
     agent: normalizeCodexCompatibleAgent(agent),
-    ...(surface !== "cli" && agent !== "zcode" && profile.appPath?.trim() ? { appPath: profile.appPath.trim() } : {}),
+    ...(surface !== "cli" && profile.appPath?.trim() ? { appPath: profile.appPath.trim() } : {}),
     ...(botConfigId ? { botConfigId } : {}),
     ...(botGateway ? { botGateway } : {}),
     ...(availableModels ? { availableModels } : {}),
     cliMiddleware: true,
-    codexCliPath: "",
+    codexCliPath: profile.codexCliPath?.trim() || "",
     ...(agent === "codex" ? codexRemoteProfileFields(profile) : {}),
-    codexHome: "",
+    codexHome: profile.codexHome?.trim() || "",
     ...(agent === "codex" && profile.codexNativeImageGeneration ? { codexNativeImageGeneration: true } : {}),
     ...(agent === "codex" ? { codexNativeImageModel: profile.codexNativeImageModel?.trim() || undefined } : {}),
     configFormat: "separate_profile_files",
@@ -1496,11 +1285,10 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
     enabled: profile.enabled,
     env: codexCompatibleProfileEnv(env),
     id: profile.id || `profile-${index + 1}`,
-    managedCompact: Boolean(profile.managedCompact),
     model,
     name,
     providerId: profile.providerId?.trim() || "claude-code-router",
-    providerName: profile.providerName?.trim() || "Claude Code Router",
+    providerName: profile.providerName?.trim() || "miwu",
     ...(routing ? { routing } : {}),
     scope,
     showAllSessions: agent === "zcode" || agent === "opencode" || agent === "kilo" || agent === "workbuddy" ? false : Boolean(profile.showAllSessions),
@@ -1527,7 +1315,6 @@ export function legacyProfileItemsFromProfileConfig(profile: AppConfig["profile"
       fableModel: profile.claudeCode.fableModel,
       haikuModel: profile.claudeCode.haikuModel || profile.claudeCode.smallFastModel,
       id: "default-claude-code",
-      managedCompact: profile.claudeCode.managedCompact,
       model: profile.claudeCode.model,
       name: "Claude Code",
       opusModel: profile.claudeCode.opusModel,
@@ -1550,7 +1337,6 @@ export function legacyProfileItemsFromProfileConfig(profile: AppConfig["profile"
       enabled: profile.codex.enabled,
       env: {},
       id: "default-codex",
-      managedCompact: profile.codex.managedCompact,
       model: profile.codex.model,
       name: "Codex",
       providerId: profile.codex.providerId,
@@ -1563,30 +1349,7 @@ export function legacyProfileItemsFromProfileConfig(profile: AppConfig["profile"
 }
 
 export function normalizeUnknownProfileItem(value: Record<string, unknown>, index: number): ProfileConfig | undefined {
-  const rawAgent = typeof value.agent === "string" ? value.agent.trim().toLowerCase() : "";
-  const agent = rawAgent === "claude" || rawAgent === "claude-code" || rawAgent === "claude code"
-    ? "claude-code"
-    : rawAgent === "codex"
-      ? "codex"
-      : isAntigravityAgent(rawAgent)
-        ? "antigravity"
-      : rawAgent === "grok" || rawAgent === "grok-cli" || rawAgent === "grok cli"
-        ? "grok"
-      : rawAgent === "kimi" || rawAgent === "kimi-cli" || rawAgent === "kimi cli" || rawAgent === "kimi-code" || rawAgent === "kimi code"
-        ? "kimi"
-      : rawAgent === "opencode" || rawAgent === "open-code" || rawAgent === "open code"
-        ? "opencode"
-      : rawAgent === "kilo" || rawAgent === "kilo-cli" || rawAgent === "kilo cli" || rawAgent === "kilocode" || rawAgent === "kilo-code" || rawAgent === "kilo code"
-        ? "kilo"
-      : rawAgent === "pi" || rawAgent === "pi-agent" || rawAgent === "pi agent" || rawAgent === "pi-coding-agent" || rawAgent === "pi coding agent"
-        ? "pi"
-      : rawAgent === "workbuddy" || rawAgent === "work-buddy" || rawAgent === "work buddy" || rawAgent === "workbuddy-agent" || rawAgent === "workbuddy agent"
-        ? "workbuddy"
-        : rawAgent === "zcode" || rawAgent === "z-code" || rawAgent === "z code"
-          ? "zcode"
-        : rawAgent === "claude-design" || rawAgent === "claude design" || rawAgent === "design"
-          ? "claude-design"
-          : undefined;
+  const agent = parseProfileAgent(value.agent);
   if (!agent) {
     return undefined;
   }
@@ -1603,6 +1366,7 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     botConfigId: typeof value.botConfigId === "string" ? value.botConfigId : typeof value.bot_config_id === "string" ? value.bot_config_id : undefined,
     botGateway: normalizeBotGatewayRuntimeConfig(value.botGateway ?? value.bot_gateway ?? value.bot),
     claudeSettings: normalizeClaudeSettingsConfig(value.claudeSettings ?? value.claude_settings),
+    claudeAgents: normalizeClaudeSettingsConfig(value.claudeAgents ?? value.claude_agents),
     cliMiddleware: typeof value.cliMiddleware === "boolean" ? value.cliMiddleware : undefined,
     codexCliPath: typeof value.codexCliPath === "string" ? value.codexCliPath : undefined,
     ...codexRemoteProfileFields(value),
@@ -1628,19 +1392,6 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
             ? value.smallModel
             : undefined,
     id: typeof value.id === "string" && value.id.trim() ? value.id.trim() : `profile-${index + 1}`,
-    managedCompact: typeof value.managedCompact === "boolean"
-      ? value.managedCompact
-      : typeof value.managed_compact === "boolean"
-        ? value.managed_compact
-        : typeof value.ccrManagedCompact === "boolean"
-          ? value.ccrManagedCompact
-          : typeof value.ccr_managed_compact === "boolean"
-            ? value.ccr_managed_compact
-            : typeof value.contextArchiveCompact === "boolean"
-              ? value.contextArchiveCompact
-              : typeof value.context_archive_compact === "boolean"
-                ? value.context_archive_compact
-                : undefined,
     model: typeof value.model === "string" ? value.model : "",
     name: typeof value.name === "string" ? value.name : profileAgentLabel(agent),
     opusModel: typeof value.opusModel === "string"
@@ -1685,6 +1436,9 @@ function readUnknownProfileAppPath(value: Record<string, unknown>, agent: Profil
   if (agent === "opencode") {
     return readUnknownString(value, "openCodeAppPath", "opencodeAppPath", "opencode_app_path");
   }
+  if (agent === "zcode") {
+    return readUnknownString(value, "zcodeAppPath", "zcode_app_path");
+  }
   if (agent === "workbuddy") {
     return readUnknownString(value, "workbuddyAppPath", "workbuddy_app_path", "workBuddyAppPath", "work_buddy_app_path");
   }
@@ -1727,7 +1481,7 @@ export function profileScopeLabel(scope: ProfileScope): string {
   if (scope === "custom") {
     return "Custom config path";
   }
-  return "Only opened from CCR";
+  return "Only opened from miwu";
 }
 
 export function profileSurfaceLabel(surface: ProfileSurface): string {
@@ -1740,38 +1494,12 @@ export function profileSurfaceLabel(surface: ProfileSurface): string {
   return "CLI & APP";
 }
 
-export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[] {
-  if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
-    return ["app"];
-  }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
-    return ["cli"];
-  }
-  const surface = normalizeProfileSurface(profile.surface);
-  if (surface === "cli") {
-    return ["cli"];
-  }
-  if (surface === "app") {
-    return ["app"];
-  }
-  return ["cli", "app"];
-}
-
-export function profileOpenCommandFallback(profile: ProfileConfig, surface: ProfileOpenSurface = profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design" ? "app" : "cli"): string {
-  const profileRef = profile.name.trim() || profile.id;
-  return ["ccr", shellCommandQuote(profileRef), ...(surface === "app" ? ["app"] : [])].join(" ");
-}
-
-function shellCommandQuote(value: string): string {
-  return /^[A-Za-z0-9_./:-]+$/.test(value)
-    ? value
-    : `'${value.replace(/'/g, "'\\''")}'`;
-}
+export const profileOpenSurfaces = supportedProfileSurfaces;
 
 const profileAgentLogos: Record<ProfileConfig["agent"], string> = {
   antigravity: antigravityLogoUrl,
   "claude-code": claudeCodeLogoUrl,
-  "claude-design": claudeCodeLogoUrl,
+  ...catalogIcons,
   codex: codexLogoUrl,
   grok: grokLogoUrl,
   kilo: kiloLogoUrl,
@@ -1791,7 +1519,7 @@ function normalizeCodexCompatibleAgent(agent: ProfileConfig["agent"]): "codex" |
 }
 
 function normalizeProfileSurfaceForAgent(agent: ProfileConfig["agent"], surface: unknown): ProfileSurface {
-  return agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo" ? "cli" : normalizeProfileSurface(surface);
+  return fixedProfileSurface(agent) ?? normalizeProfileSurface(surface);
 }
 
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {

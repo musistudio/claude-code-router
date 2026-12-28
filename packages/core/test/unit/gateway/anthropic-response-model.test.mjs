@@ -199,10 +199,6 @@ function createPipelineConfigForAnthropicModelRewrite() {
       }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: false },
-        codex: { enabled: false }
-      },
       fallback: { mode: "off", models: [], retryCount: 0 },
       rules: []
     },

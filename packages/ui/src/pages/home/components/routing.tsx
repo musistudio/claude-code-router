@@ -50,7 +50,7 @@ export function RoutingView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent shadow-none">
         <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
           <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -68,7 +68,7 @@ export function RoutingView({
           </Button>
         </CardHeader>
         <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-          <div className="mb-3 rounded-[10px] bg-surface-subtle px-3.5 py-2.5">
+          <div className="mb-3 rounded-lg bg-surface-subtle px-3.5 py-2.5">
             <RouterFallbackControl
               fallback={fallback}
               label={t("Default on failure")}
@@ -77,19 +77,19 @@ export function RoutingView({
             />
           </div>
           {rows.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center">
               <Route className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
               <div className="text-[12px] text-muted-foreground">{t("No routing rules configured")}</div>
               <div className="mt-1 text-[11px] text-muted-foreground/60">{t("Click Add to create one")}</div>
             </div>
           ) : null}
           {rows.length > 0 && visibleRules.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching routing rules")}</div>
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching routing rules")}</div>
           ) : null}
           {visibleRules.length > 0 ? (
             <div className="min-w-0">
               <div className="min-w-[940px]">
-                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
+                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 border-b bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("Condition")}</div>
                   <div className="truncate">{t("Request action")}</div>
@@ -103,7 +103,7 @@ export function RoutingView({
                     const toggleDisabledReason = row.toggleDisabledReason ? t(row.toggleDisabledReason) : undefined;
                     return (
                       <AnimatedListItem
-                        className="group/row grid min-h-[56px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
+                        className="group/row grid min-h-[56px] grid-cols-[minmax(160px,0.8fr)_minmax(220px,1fr)_minmax(240px,1.15fr)_84px_148px] items-center gap-3 rounded-md px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                         key={row.key}
                       >
                       <div className="min-w-0">
@@ -299,7 +299,7 @@ export function RouterFallbackControl({
             <div className="text-[12px] text-muted-foreground">{t("No fallback targets configured")}</div>
           ) : (
             fallback.models.map((model, index) => (
-              <div className="flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-2 py-1" key={`${model}-${index}`}>
+              <div className="flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1" key={`${model}-${index}`}>
                 <span className="min-w-0 truncate font-mono text-[11px]" title={model}>{model}</span>
                 <Button aria-label={`${t("Move")} ${model} ${t("up")}`} disabled={index === 0} onClick={() => moveFallbackModel(index, -1)} size="iconSm" title={t("Move up")} type="button" variant="ghost">
                   <ArrowUp className="h-3.5 w-3.5" />
@@ -349,7 +349,7 @@ export function DeleteRoutingRuleDialog({
           <p className="text-[13px] leading-relaxed text-foreground">
             {t("Delete this routing rule from the configuration?")}
           </p>
-          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+          <div className="space-y-1.5 rounded-lg bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
             <div className="flex items-center justify-between gap-3">
               <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
               <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
@@ -460,7 +460,7 @@ export function AddRoutingRuleDialog({
     if (!file) return;
     const filePath = window.ccr?.getFilePath?.(file);
     if (!filePath) {
-      setScriptMessage({ ok: false, text: t("Selecting a local script file requires CCR Desktop. Enter the server-local path manually when using the web UI.") });
+      setScriptMessage({ ok: false, text: t("Selecting a local script file requires miwu Desktop. Enter the server-local path manually when using the web UI.") });
       return;
     }
     onChange({ scriptFile: filePath });
@@ -544,7 +544,7 @@ export function AddRoutingRuleDialog({
               />
             </Field> : null}
             <Field className="sm:col-span-2" label={t(draft.type === "script" ? "Prefilter (optional)" : "Condition")}>
-              <div className="rounded-md border border-border bg-muted/20 p-2">
+              <div className="rounded-md border bg-muted/20 p-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-[160px_minmax(0,1fr)_112px_minmax(0,1fr)]">
                   <SelectControl
                     onChange={(source) => onChange({ conditionSource: source as AddRoutingRuleDraft["conditionSource"] })}
@@ -645,7 +645,7 @@ export function AddRoutingRuleDialog({
                 {scriptMessage ? (
                   <pre className={cn(
                     "sm:col-span-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-md border px-3 py-2 text-xs",
-                    scriptMessage.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" : "border-destructive/30 bg-destructive/10 text-destructive"
+                    scriptMessage.ok ? "border-success/25 bg-success/10 text-success" : "border-danger/25 bg-danger/10 text-danger"
                   )}>
                     {scriptMessage.text}
                   </pre>
@@ -653,7 +653,7 @@ export function AddRoutingRuleDialog({
               </>
             ) : null}
             {draft.type === "condition" ? <Field className="sm:col-span-2" label={t("Rewrite request parameters")}>
-              <div className="space-y-2 rounded-md border border-border bg-muted/20 p-2">
+              <div className="space-y-2 rounded-md border bg-muted/20 p-2">
                 {draft.rewrites.length === 0 ? <p className="text-xs text-muted-foreground">{t("Matching requests pass through unchanged and skip later rules.")}</p> : null}
                 {draft.rewrites.map((rewrite, index) => (
                   <div
@@ -672,7 +672,7 @@ export function AddRoutingRuleDialog({
                       value={rewrite.key}
                     />
                     {rewrite.operation === "delete" ? (
-                      <div className="h-9 rounded-md border border-dashed border-border bg-background/40" />
+                      <div className="h-9 rounded-md border border-dashed bg-background/40" />
                     ) : rewrite.operation === "array-replace" ? (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <Input

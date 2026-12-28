@@ -5,7 +5,8 @@ const mode = process.argv.includes("--dev") ? "development" : "production";
 
 if (!process.argv.includes("--use-local-catalogs")) {
   await import("../scripts/generate-models-json.mjs");
-  await import("../scripts/generate-claude-code-config-options.mjs");
+  const { refreshClaudeCodeConfigOptions } = await import("../scripts/generate-claude-code-config-options.mjs");
+  await refreshClaudeCodeConfigOptions();
 }
 cleanDist();
 installRestai();

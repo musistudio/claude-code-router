@@ -1,6 +1,11 @@
 <div align="center">
 
-# Claude Code Router
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/miwu/logo-white.svg" />
+    <img src="brand/miwu/logo.svg" width="252" alt="miwu" />
+  </picture>
+</h1>
 
 ### Manage every agent and provider from one place.
 
@@ -21,23 +26,23 @@ Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo
 
 <br />
 
-<img src="blog/images/claude-code-router.png" width="820" alt="Claude Code Router Desktop dashboard" />
+<img src="blog/images/claude-code-router.png" width="820" alt="miwu Desktop dashboard" />
 
 </div>
 
-## Why use Claude Code Router?
+## Why use miwu?
 
-Claude Code Router (CCR) is a local model gateway and control plane for coding agents. It gives Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients **one stable local endpoint**, while you manage the providers, models, accounts, routing rules, and tools behind it from one place.
+miwu is a local model gateway and control plane for coding agents. It gives Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients **one stable local endpoint**, while you manage the providers, models, accounts, routing rules, and tools behind it from one place.
 
-Use CCR to:
+Use miwu to:
 
 - **Manage all agents and providers together** instead of maintaining a separate model configuration for every client.
 - **Switch providers or models without changing your workflow** or repeatedly editing agent configuration files.
 - **Keep requests running** with retries, credential pools, key rotation, and ordered fallback models.
-- **Add capabilities to existing models** with Fusion vision, web search, MCP tools, and ToolHub.
+- **Add capabilities to existing models** with Fusion vision, web search, MCP tools, and on-demand discovery.
 - **See what actually happened** through request logs, resolved routes, latency, token usage, cost estimates, and account status.
 
-CCR supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Content / Interactions, OpenRouter, DeepSeek, SiliconFlow, Moonshot, Kimi Code, Mistral, Z.AI, Bailian, and custom compatible providers.
+miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Content / Interactions, OpenRouter, DeepSeek, SiliconFlow, Moonshot, Kimi Code, Mistral, Z.AI, Bailian, and custom compatible providers.
 
 <details open>
 <summary><strong>Supported Agents</strong></summary>
@@ -141,7 +146,7 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 ### Desktop app (recommended)
 
 1. <details open>
-   <summary><strong>Download Claude Code Router for macOS, Windows, or Linux, then launch the app.</strong></summary>
+   <summary><strong>Download miwu for macOS, Windows, or Linux, then launch the app.</strong></summary>
 
    <div align="center">
 
@@ -182,56 +187,60 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
    </details>
 
-2. Follow the first-run guide to connect a provider, bind an agent, and start the gateway. To add another provider, open **Model routing → Add provider**. Choose a preset or paste a configuration and review its endpoint, protocol, and models. Service discovery and credential import require separate actions. Web discovery runs on the gateway host.
-3. In **Model routing → Routing menu → Agent management**, select a model and check the profile scope. Review the main client files before applying a global default.
-4. Click **Start service**. The gateway defaults to `http://127.0.0.1:3456`. Enable logging in **Diagnostics → Requests**, send a request from your agent, then check the resolved provider, model, status, and latency. Request logging and body capture default to off in new configurations. Session analysis has its own switch.
-5. Use **Model routing → Routing menu → Route preview** to check rule matches and fallback order locally. A live inference test may incur charges.
+2. miwu opens directly on **Workspace → Configuration**, with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via preset, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `ccr://recipe`), then review its endpoint, protocol, and models.
+3. Click any agent in the **Agents** column to open **Agent Inspector** (or drag a wire on the 5-column canvas) to bind a model and pick **miwu-scoped** or **Global** scope. Review the primary client files preview before applying a global default.
+4. Click **Start service** in the top title bar. The gateway defaults to `http://127.0.0.1:3456`. Enable request logging under **Workspace → Diagnostics → Requests**, send a prompt from your agent, and inspect the resolved provider, model, status, and latency. Request logs and body capture default to off in new configurations; session analysis has its own switch under **Diagnostics → Sessions**.
+5. Use **Workspace → Configuration → Route preview** (or `miwu routing explain`) to simulate rule matches and fallback order locally, **Recipes** to import/export shareable configs, and **Undo last edit** to roll back recent routing edits. Live connectivity probes may incur charges.
 
 The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `CCR_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
 
-### CCR Cloud CLI
+### Manage miwu with an AI assistant
 
-Check the server with `ccr cloud server`. For a private deployment, run `ccr cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `CCR_CLOUD_URL` overrides it. `ccr cloud server --default` restores the build default.
+In **Settings → General → CLI for AI assistants**, copy the command for an assistant with terminal access. Desktop bundles `ccr-app` and its runtime. Run `ccr-app help --json` to discover commands, `ccr-app provider list` to list providers and `ccr-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
+
+### miwu Cloud CLI
+
+Check the server with `miwu cloud server`. For a private deployment, run `miwu cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `CCR_CLOUD_URL` overrides it. `miwu cloud server --default` restores the build default.
 
 ```sh
-ccr cloud login
-ccr cloud status
-ccr cloud models
+miwu cloud login
+miwu cloud status
+miwu cloud models
 ```
 
-The CLI can sign in independently. Administrators can use `ccr cloud login --admin <email>` and enter their password at the hidden prompt. Choose GitHub or Google with `ccr cloud login github` or `ccr cloud login google`. Use `--no-browser` to open the link manually on the same machine. Over SSH, use `ccr cloud login --device`. Sign into the web console on a trusted browser, generate a single-use code under Devices within five minutes of signing in, then paste it into the hidden prompt within 90 seconds. Keep it private.
+The CLI can sign in independently. Administrators can use `miwu cloud login --admin <email>` and enter their password at the hidden prompt. Choose GitHub or Google with `miwu cloud login github` or `miwu cloud login google`. Use `--no-browser` to open the link manually on the same machine. Over SSH, use `miwu cloud login --device`. Sign into the web console on a trusted browser, generate a single-use code under Devices within five minutes of signing in, then paste it into the hidden prompt within 90 seconds. Keep it private.
 
-If your account uses two-factor authentication, enter a six-digit authenticator code or a one-time recovery code at the hidden prompt. CCR saves the session and links this device only after verification succeeds.
+If your account uses two-factor authentication, enter a six-digit authenticator code or a one-time recovery code at the hidden prompt. miwu saves the session and links this device only after verification succeeds.
 
-Check who pays for inference before redeeming a voucher. Vouchers credit the personal wallet. Run `ccr cloud connect <model>` to configure a model. `ccr cloud test <model> --confirm` sends one paid request with an eight-token output limit and displays the request ID and a price estimate when available. Check Billing for the settled amount.
+Check who pays for inference before redeeming a voucher. Vouchers credit the personal wallet. Run `miwu cloud connect <model>` to configure a model. `miwu cloud test <model> --confirm` sends one paid request with an eight-token output limit and displays the request ID and a price estimate when available. Check Billing for the settled amount.
 
-Use `ccr cloud devices` and `ccr cloud remove-device <id>` to sign out another device and revoke its linked Cloud keys. Revoke older unbound keys separately and rotate third-party credentials with their providers. If you lose the sync key, confirm a trusted local copy exists, sign in again, generate and save a new key with `ccr cloud keygen`, then use `ccr cloud reset-sync --confirm` within five minutes. This permanently replaces the encrypted cloud copy with your local settings.
+Use `miwu cloud devices` and `miwu cloud remove-device <id>` to sign out another device and revoke its linked Cloud keys. Revoke older unbound keys separately and rotate third-party credentials with their providers. If you lose the sync key, confirm a trusted local copy exists, sign in again, generate and save a new key with `miwu cloud keygen`, then use `miwu cloud reset-sync --confirm` within five minutes. This permanently replaces the encrypted cloud copy with your local settings.
 
 #### Personal device network
 
-Sign in, then select local models under CCR Cloud on desktop or use the commands below. Replace `my-provider/my-model` with your configured provider and model ID. The CLI and desktop share one session per device.
+Sign in, then select local models under miwu Cloud on desktop or use the commands below. Replace `my-provider/my-model` with your configured provider and model ID. The CLI and desktop share one session per device.
 
 ```sh
-ccr cloud network key --confirm
-ccr cloud network start my-provider/my-model
+miwu cloud network key --confirm
+miwu cloud network start my-provider/my-model
 ```
 
-Store the new key securely. Issuing a key replaces the previous one. Keep the second command running and press Ctrl+C to stop. Run `ccr cloud network` in another terminal for your personal base URL and the full model ID, including the device ID. Use that URL, network key and model ID in an OpenAI-compatible Chat Completions client. Streaming is supported. An offline device never falls back to a paid model.
+Store the new key securely. Issuing a key replaces the previous one. Keep the second command running and press Ctrl+C to stop. Run `miwu cloud network` in another terminal for your personal base URL and the full model ID, including the device ID. Use that URL, network key and model ID in an OpenAI-compatible Chat Completions client. Streaming is supported. An offline device never falls back to a paid model.
 
-`ccr cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `ccr cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
+`miwu cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `miwu cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
 
 Official builds use `CCR_CLOUD_RELEASE_URL` set to an HTTPS origin at build time.
 
-### CCR Cloud on desktop
+### miwu Cloud on desktop
 
-Click your avatar in the upper-right corner to open **CCR Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `CCR_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
+Click your avatar in the upper-right corner to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `CCR_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
 
 1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
 2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.
-3. Select chat models under **Cloud models**, then click **Add to CCR**. Choose the `ccr-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
-4. Choose **Set up sync** on the first device, generate a separate key and save it in a password manager before uploading. When you sign in during setup on another device, CCR offers to restore existing cloud settings. Enter the original sync key, choose **Download** and confirm. You can also open **Sync** later from your avatar. Use **Sync now** for manual updates. Conflicting changes require a choice. Downloads first create a local encrypted backup. Restore it under **More actions**.
+3. Select chat models under **Cloud models**, then click **Add to miwu**. Choose the `ccr-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
+4. Choose **Set up sync** on the first device, generate a separate key and save it in a password manager before uploading. When you sign in during setup on another device, miwu offers to restore existing cloud settings. Enter the original sync key, choose **Download** and confirm. You can also open **Sync** later from your avatar. Use **Sync now** for manual updates. Conflicting changes require a choice. Downloads first create a local encrypted backup. Restore it under **More actions**.
 
-End-to-end encryption covers providers and credentials, routing, preferred provider, timeout and virtual models. Only sync to trusted devices. The sync key is never uploaded or saved automatically. Resetting your account password cannot recover it. The gateway still processes inference requests. Desktop and `ccr cloud` share a session, sync history and encrypted format when using the same configuration directory.
+End-to-end encryption covers providers and credentials, routing, preferred provider, timeout and virtual models. Only sync to trusted devices. The sync key is never uploaded or saved automatically. Resetting your account password cannot recover it. The gateway still processes inference requests. Desktop and `miwu cloud` share a session, sync history and encrypted format when using the same configuration directory.
 
 ### CLI
 
@@ -239,8 +248,10 @@ The npm CLI requires Node.js 22.16+ (22.x) or 24+. It starts the same gateway an
 
 ```sh
 npm install -g @musistudio/claude-code-router@latest
-ccr ui
+miwu ui
 ```
+
+The npm package provides both `miwu` and `ccr`. Existing scripts, `ccr://` links and local settings still work.
 
 Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://ccrdesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
 
@@ -250,11 +261,11 @@ Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind a
 npm run docker:compose:up
 ```
 
-Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/) before exposing CCR remotely.
+Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/) before exposing miwu remotely.
 
 ## Build desktop apps
 
-Install Node.js 22.16+ on the 22.x line or Node.js 24+, Git and stable Rust, then run `npm ci`. CCR uses the built-in `node:sqlite` module in both Node.js and Electron. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
+Install Node.js 22.16+ on the 22.x line or Node.js 24+, Git and stable Rust, then run `npm ci`. miwu uses the built-in `node:sqlite` module in both Node.js and Electron. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
 
 | Target | Command | Output |
 | --- | --- | --- |
@@ -269,7 +280,7 @@ Run Windows app packaging on Windows x64. The release workflow builds macOS on m
 Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · Compatible API clients
                               │
                               ▼
-                 Claude Code Router :3456
+                         miwu :3456
           Profiles · Routing · Credentials · Tools · Logs
                               │
                               ▼
@@ -283,8 +294,8 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 | **Agents** | Profiles for Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, and WorkBuddy; model overrides; scopes; environment settings; CLI and app launch entries; multi-instance workflows |
 | **Providers** | Presets and custom endpoints; protocol probing; model discovery; connectivity checks; local login import where supported; single keys and credential pools |
 | **Models & routing** | Searchable catalog; model descriptions for task selection; conditions on headers and bodies; prefixes; rewrites; retries; ordered fallbacks |
-| **Tools & extensions** | Fusion models; ToolHub; built-in browser automation; Chrome login-state import; wrapper and core gateway plugins; local routes and virtual models |
-| **Access & quotas** | Separate CCR client keys with expiration and local request, token, and image limits |
+| **Tools & extensions** | Fusion models; on-demand discovery; built-in browser automation; Chrome login-state import; wrapper and core gateway plugins; local routes and virtual models |
+| **Access & quotas** | Separate miwu client keys with expiration and local request, token, and image limits |
 | **Observability** | Request and response details; resolved provider, model, and credential; status; latency; tokens; estimated cost; tool calls; agent traces |
 | **AgentClaw** | Agent relay through Weixin iLink, WeCom, Slack, Discord, Telegram, LINE, Feishu, and DingTalk |
 
@@ -292,9 +303,10 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 
 The complete documentation lives at **[ccrdesk.top](https://ccrdesk.top/)**.
 
-- [Install and launch CCR](https://ccrdesk.top/en/guides/install/)
+- [Install and launch miwu](https://ccrdesk.top/en/guides/install/)
 - [Configure providers](https://ccrdesk.top/en/guides/provider/)
-- [Explore routing and configuration](https://ccrdesk.top/en/configuration/)
+- [Explore routing and configuration](https://ccrdesk.top/en/configuration/overview/)
+- [Recipes](https://ccrdesk.top/en/configuration/recipes/) and [miwu Cloud](https://ccrdesk.top/en/configuration/cloud/)
 - [Use the CLI](https://ccrdesk.top/en/guides/cli/)
 - [Deploy with Docker](https://ccrdesk.top/en/guides/docker/)
 - [Troubleshoot common issues](https://ccrdesk.top/en/troubleshooting/)

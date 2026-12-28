@@ -17,14 +17,14 @@ Custom MCP supports:
 
 ## Image and video generation
 
-Media is exposed as two ordinary built-in Fusion tools: **Image generation** and **Video generation**. They behave like the built-in search tool, do not belong to ToolHub, and do not create a separate section on the Fusion page.
+Media is exposed as two ordinary built-in Fusion tools: **Image generation** and **Video generation**. They behave like the built-in search tool, work independently of MCP discovery, and do not create a separate section on the Fusion page.
 
 Fusion tool loops do not have a turn-count or tool-call-count limit. Request timeout and client cancellation still apply.
 
 Each tool has one primary model selector, with optional retries and fallback model selectors:
 
 - Selecting `Provider/model` sends the request through the native RestAI gateway, which applies the configured endpoint, active credential, extra headers, and extra body. The media tool never asks for a separate xAI API key.
-- An imported Grok Agent automatically contributes `grok-imagine-image-quality` and `grok-imagine-video`. CCR reuses the existing OAuth login to access `api.x.ai` through RestAI without launching Grok CLI.
+- An imported Grok Agent automatically contributes `grok-imagine-image-quality` and `grok-imagine-video`. miwu reuses the existing OAuth login to access `api.x.ai` through RestAI without launching Grok CLI.
 - Image and video models are independent. Their retry counts and fallback models are also independent, and separate Fusion profiles may bind different media models.
 
 To configure media:
@@ -34,11 +34,11 @@ To configure media:
 3. Select a model below each tool and save the Fusion model.
 4. Use that Fusion model as an agent model or routing target.
 
-CCR uses RestAI to call `images/generations` and `images/edits` for images, and `videos/generations` plus `videos/{id}` for videos. The selectors show provider models with a declared or detected matching media capability; Grok API is one supported implementation.
+miwu uses RestAI to call `images/generations` and `images/edits` for images, and `videos/generations` plus `videos/{id}` for videos. The selectors show provider models with a declared or detected matching media capability; Grok API is one supported implementation.
 
 ## Runtime tools
 
-CCR creates profile-specific runtime tool names when the Fusion model is saved. This prevents model bindings from colliding across Fusion profiles.
+miwu creates profile-specific runtime tool names when the Fusion model is saved. This prevents model bindings from colliding across Fusion profiles.
 
 | Fusion tool | Runtime capabilities |
 | --- | --- |
@@ -51,18 +51,18 @@ The API backend supports image generation, image editing, text-to-video, image-t
 
 ## Artifacts and Safety
 
-Artifacts are stored in CCR's private data directory and include a local path, MIME type, size, SHA-256, and expiring URL. Video URLs support HTTP Range. Retention, concurrency, and timeout are internal CCR safety policies and are not requested in the Fusion UI.
+Artifacts are stored in miwu's private data directory and include a local path, MIME type, size, SHA-256, and expiring URL. Video URLs support HTTP Range. Retention, concurrency, and timeout are internal miwu safety policies and are not requested in the Fusion UI.
 
-Local image inputs still undergo canonical-path, file-signature, and size checks. A scoped current working directory, the system temporary directory, and the CCR config directory are allowed by default. Filesystem roots, the user home directory, and directories above the user home are never trusted implicitly; add an explicit `allowedInputRoots` entry when broader access is intentional. The UI does not expose an “Allowed image roots” field.
+Local image inputs still undergo canonical-path, file-signature, and size checks. A scoped current working directory, the system temporary directory, and the miwu config directory are allowed by default. Filesystem roots, the user home directory, and directories above the user home are never trusted implicitly; add an explicit `allowedInputRoots` entry when broader access is intentional. The UI does not expose an “Allowed image roots” field.
 
 To connect an MCP client directly:
 
 ```text
 http://127.0.0.1:3456/__ccr/media/mcp
-Authorization: Bearer <CCR API Key>
+Authorization: Bearer <miwu API Key>
 ```
 
-The endpoint uses a CCR API key, while artifact URLs use separate expiring tokens. Legacy `/__ccr/grok-media/*` routes remain available for migration.
+The endpoint uses a miwu API key, while artifact URLs use separate expiring tokens. Legacy `/__ccr/grok-media/*` routes remain available for migration.
 Internally, Fusion registers these tools through a `stdio` MCP proxy generated with the Core configuration. The proxy returns the profile's deterministic tool catalog directly and forwards actual calls to the private endpoint above, avoiding missing tools caused by HTTP MCP discovery or startup ordering.
 
 Internal policy example (normally no manual changes are needed):

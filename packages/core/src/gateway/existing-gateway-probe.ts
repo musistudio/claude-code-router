@@ -39,7 +39,7 @@ export async function probeExistingCcrGateway(
 
   const candidates = existingGatewayApiKeyCandidates(config);
   if (candidates.length === 0) {
-    return { endpoint, message: "No configured CCR API key is available.", status: 401, state: "unauthorized" };
+    return { endpoint, message: "No configured miwu API key is available.", status: 401, state: "unauthorized" };
   }
 
   let lastUnauthorized: ExistingGatewayHttpProbe | undefined;
@@ -85,11 +85,11 @@ export async function reloadExistingCcrGatewayConfig(
 ): Promise<{ apiKey: string; endpoint: string }> {
   const configRevision = gatewayRuntimeConfigRevision(config);
   if (!configRevision) {
-    throw new Error("Cannot determine the saved CCR configuration revision.");
+    throw new Error("Cannot determine the saved miwu configuration revision.");
   }
   const currentKey = currentApiKey?.trim();
   if (!currentKey) {
-    throw new Error("The API key accepted by the externally managed CCR gateway is unavailable.");
+    throw new Error("The API key accepted by the externally managed miwu gateway is unavailable.");
   }
 
   if (options.forceRestart !== true) {
@@ -114,12 +114,12 @@ export async function reloadExistingCcrGatewayConfig(
     method: "POST"
   });
   if (submission.status === 404) {
-    throw new Error("The running CCR gateway does not support runtime configuration reloads. Restart that gateway process once, then try again.");
+    throw new Error("The running miwu gateway does not support runtime configuration reloads. Restart that gateway process once, then try again.");
   }
   if (submission.status !== 200 && submission.status !== 202) {
     const detail = readGatewayErrorMessage(submission.payload) || submission.reason ||
       `HTTP ${submission.status ?? 0}`;
-    throw new Error(`The running CCR gateway rejected the configuration reload request: ${detail}`);
+    throw new Error(`The running miwu gateway rejected the configuration reload request: ${detail}`);
   }
 
   const expectedEndpoint = publicGatewayEndpoint(config);
@@ -136,7 +136,7 @@ export async function reloadExistingCcrGatewayConfig(
           return { apiKey, endpoint: expectedEndpoint };
         }
         if (typeof status.payload.lastError === "string" && status.payload.lastError.trim()) {
-          throw new Error(`The running CCR gateway could not apply the saved configuration: ${status.payload.lastError}`);
+          throw new Error(`The running miwu gateway could not apply the saved configuration: ${status.payload.lastError}`);
         }
       }
       if (status.status !== 401 && status.status !== 403) {
@@ -145,7 +145,7 @@ export async function reloadExistingCcrGatewayConfig(
     }
     await wait(100);
   }
-  throw new Error(`Timed out waiting for the running CCR gateway to load configuration revision ${configRevision}${lastReason ? ` (${lastReason})` : ""}.`);
+  throw new Error(`Timed out waiting for the running miwu gateway to load configuration revision ${configRevision}${lastReason ? ` (${lastReason})` : ""}.`);
 }
 
 export function isAddressInUseMessage(message: string | undefined): boolean {

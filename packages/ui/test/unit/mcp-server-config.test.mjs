@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createMcpServerDraftFromUnknown,
   mcpServerConfigFromDraft,
+  normalizeMcpServers,
   validateMcpServerDraft
 } from "@ccr/ui/pages/home/shared/virtual-models.ts";
 
@@ -24,4 +25,14 @@ test("MCP server drafts accept streamablehttp type alias", () => {
   assert.equal(config.name, "mcd-mcp");
   assert.equal(config.url, "https://mcp.mcd.cn");
   assert.equal(config.headers.Authorization, "Bearer YOUR_MCP_TOKEN");
+});
+
+test("MCP settings preserve modes and ordered stdio arguments across edits", () => {
+  const args = ["--file", "a,b", "--file", "b", "", "  padded "];
+  for (const mode of ["direct", "deferred", "fusion", undefined]) {
+    const [server] = normalizeMcpServers([{ name: "example", command: "test", transport: "stdio", mode, args }]);
+    assert.equal(server.mode, mode);
+    assert.deepEqual(server.args, args);
+    assert.deepEqual(normalizeMcpServers([server]), [server]);
+  }
 });

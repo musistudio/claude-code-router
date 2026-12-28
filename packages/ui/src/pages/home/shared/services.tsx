@@ -19,6 +19,9 @@ export function gatewayServiceMessage(status: GatewayStatus, stopped: boolean): 
     return "Service paused.";
   }
   if (status.state === "running") {
+    if (status.profileConnections?.some(row => row.writeState === "failed")) {
+      return "Gateway started. Some profile writes failed. Click the gateway address for details.";
+    }
     return "Service started.";
   }
   return status.lastError || "Service did not start.";

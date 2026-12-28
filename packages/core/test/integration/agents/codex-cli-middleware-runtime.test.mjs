@@ -314,7 +314,7 @@ test("Codex app-server keeps a ChatGPT-shaped account for workspace routing with
       CCR_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: "",
-      CODEXL_CODEX_WORKSPACE_NAME: "CCR Workspace",
+      CODEXL_CODEX_WORKSPACE_NAME: "miwu Workspace",
       HOME: isolatedHome
     },
     input: [
@@ -344,7 +344,7 @@ test("Codex app-server keeps a ChatGPT-shaped account for workspace routing with
     requiresOpenaiAuth: true
   });
   assert.deepEqual(responses[3].result, {
-    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "CCR Workspace", planType: "plus" },
+    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "miwu Workspace", planType: "plus" },
     requiresOpenaiAuth: true
   });
   assert.equal(existsSync(path.join(codexHome, "auth.json")), false);
@@ -568,7 +568,7 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
         CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_PROFILE_SCOPE: "ccr", CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
         CCR_CODEX_ISOLATED_IDENTITY: "1", CCR_CODEX_CHATGPT_AUTH_FILE: personalAuth,
         CCR_CODEX_SHARE_CHATGPT_AUTH: "1", CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
-        CCR_CODEX_WORKSPACE_NAME: "CCR Workspace", CCR_CODEX_MODEL_CATALOG: '{"models":[]}' },
+        CCR_CODEX_WORKSPACE_NAME: "miwu Workspace", CCR_CODEX_MODEL_CATALOG: '{"models":[]}' },
       input: [
         { id: 1, method: "getAuthStatus", params: { includeToken: true } },
         { id: 2, method: "account/read" },
@@ -579,7 +579,7 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
     const responses = new Map(result.stdout.trim().split("\n").map(JSON.parse).map((r) => [r.id, r.result]));
     const claims = JSON.parse(Buffer.from(responses.get(1).authToken.split(".")[1], "base64url"));
     assert.equal(claims["https://api.openai.com/auth"].chatgpt_account_id, "ccr-virtual-account");
-    assert.equal(responses.get(2).account.email, "CCR Workspace");
+    assert.equal(responses.get(2).account.email, "miwu Workspace");
     assert.deepEqual(responses.get(2).workspaceRouting, {
       chatgptAccountId: "ccr-virtual-account", backendOrigin: "https://localhost:8000", accountRoutingOverride: "NO_CONSTRAINT"
     });
@@ -627,7 +627,7 @@ test("Codex app-server preserves workspace routing surfaced by newer app-servers
       CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
       CCR_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
-      CODEXL_CODEX_WORKSPACE_NAME: "CCR Workspace",
+      CODEXL_CODEX_WORKSPACE_NAME: "miwu Workspace",
       HOME: isolatedHome
     },
     input: [
@@ -639,7 +639,7 @@ test("Codex app-server preserves workspace routing surfaced by newer app-servers
   assert.equal(result.status, 0, result.stderr);
   const responses = result.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
   assert.deepEqual(responses[0].result, {
-    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "CCR Workspace", planType: "plus" },
+    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "miwu Workspace", planType: "plus" },
     workspaceRouting,
     requiresOpenaiAuth: true
   });
@@ -1216,9 +1216,9 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
     const calls = await waitForJsonLines(callsFile, 5, 2000, () => stderr);
     const replyTexts = replies.map((reply) => reply.intent.text);
     assert.ok(replyTexts.includes("Unknown Bot command. Send /project or /session to see available commands."));
-    assert.ok(replyTexts.some((text) => /^CCR App project commands \(OpenCode\):/.test(text)));
+    assert.ok(replyTexts.some((text) => /^miwu App project commands \(OpenCode\):/.test(text)));
     assert.ok(replyTexts.some((text) => /^OpenCode projects:/.test(text)));
-    assert.ok(replyTexts.some((text) => /^CCR App session commands \(OpenCode\):/.test(text)));
+    assert.ok(replyTexts.some((text) => /^miwu App session commands \(OpenCode\):/.test(text)));
     assert.ok(replyTexts.some((text) => /^OpenCode sessions in /.test(text)));
     assert.ok(replyTexts.some((text) => text.includes(otherProject)));
     assert.ok(!replyTexts.some((text) => text.includes("Other session")));
@@ -1773,5 +1773,28 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
         backendOrigin: "https://chatgpt.com", accountRoutingOverride: "NO_CONSTRAINT" });
       assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), updated);
     } finally { child?.kill(); rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test("Claude wrapper supplies per-profile CLI agents, respects overrides and skips administrative commands", { skip: process.platform === "win32" }, t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-agents-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const runtimeFile = writeRuntimeScript(dir);
+  const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
+  const file = path.join(dir, "profile agents.json");
+  const agents = JSON.stringify({ reviewer: { description: "Check code", prompt: "Review 'this'\n$HOME", tools: ["Read"] } });
+  writeFileSync(file, agents);
+  function run(args) {
+    execFileSync(process.execPath, [runtimeFile, ...args], {
+      env: { ...process.env, CCR_CLAUDE_CODE_AGENTS_FILE: file, CCR_CLAUDE_CODE_WRAPPER: "1",
+        CCR_FAKE_CLAUDE_OUT: outputFile, CCR_REAL_CLAUDE_CODE_BIN: fakeCli, CCR_REMOTE_SYNC_ENABLED: "0" },
+      stdio: "pipe"
+    });
+    return JSON.parse(readFileSync(outputFile, "utf8")).argv;
+  }
+  assert.deepEqual(run(["-p", "hi"]), ["--agents", agents, "-p", "hi"]);
+  assert.deepEqual(run([]), ["--agents", agents]);
+  for (const args of [["--agents", "{}"], ["--agents={}"], ["--help"], ["auth", "status"], ["mcp", "list"]]) {
+    assert.deepEqual(run(args), args);
   }
 });

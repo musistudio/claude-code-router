@@ -1,3 +1,6 @@
+import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
+import { resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
+import { normalizeOverviewSettings } from "@ccr/core/contracts/overview";
 import type {
   AppConfig,
   GatewayMcpServerConfig
@@ -7,30 +10,12 @@ import {
 } from "./fallbacks";
 
 import { normalizeApiKeys } from "./api-keys";
-import { normalizeOverviewWidgets, normalizeThemePreference, normalizeTrayBalanceProgressConfig, normalizeTrayComponentVariants, normalizeTrayIconPreference, normalizeTrayProgressTargetTokens, normalizeTrayWidgets, normalizeTrayWindowModules } from "./common";
+import { normalizeOverviewWidgets, normalizeThemePreference, normalizeTrayComponentVariants, normalizeTrayProgressTargetTokens, normalizeTrayWidgets, normalizeTrayWindowModules } from "./common";
 import { legacyProfileItemsFromProfileConfig, normalizeBotGatewayRuntimeConfig, normalizeBotGatewaySavedConfigs, normalizeCodexConfigFormat, normalizeProfileItems } from "./profiles";
 import { normalizeRouterConfig } from "./routing";
 import { normalizeMcpServers } from "./virtual-models";
 
-export function mergedGlobalMcpServers(
-  config: Pick<AppConfig, "agent" | "toolHub"> | undefined
-): GatewayMcpServerConfig[] {
-  const seen = new Set<string>();
-  const servers: GatewayMcpServerConfig[] = [];
-  const combined = [
-    ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
-    ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : [])
-  ];
-  for (const server of combined) {
-    const key = server.name.trim().toLowerCase();
-    if (!key || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    servers.push(server);
-  }
-  return servers;
-}
+export { mergeGlobalMcpServers as mergedGlobalMcpServers } from "@ccr/core/contracts/mcp";
 
 export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpServerConfig[]): AppConfig {
   const normalized = normalizeMcpServers(servers);
@@ -50,12 +35,11 @@ export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpSe
 export function normalizeConfig(config: AppConfig): AppConfig {
   const router = normalizeRouterConfig(config.Router);
   const apiKeys = normalizeApiKeys(config.APIKEYS, config.APIKEY);
+  const overviewWidgets = normalizeOverviewWidgets(config.overviewWidgets);
   const profileConfig = config.profile || fallbackConfig.profile;
   const profiles = Array.isArray(profileConfig.profiles)
     ? normalizeProfileItems(profileConfig.profiles)
     : legacyProfileItemsFromProfileConfig(profileConfig);
-  const trayBalanceProgress = normalizeTrayBalanceProgressConfig(config.trayBalanceProgress);
-  const trayIcon = normalizeTrayIconPreference(config.trayIcon);
 
   return {
     ...fallbackConfig,
@@ -86,26 +70,23 @@ export function normalizeConfig(config: AppConfig): AppConfig {
       ...profileConfig,
       claudeCode: {
         ...fallbackConfig.profile.claudeCode,
-        ...(profileConfig.claudeCode || {}),
-        managedCompact: Boolean(profileConfig.claudeCode?.managedCompact)
+        ...(profileConfig.claudeCode || {})
       },
       codex: {
         ...fallbackConfig.profile.codex,
         ...(profileConfig.codex || {}),
         cliMiddleware: true,
         configFormat: normalizeCodexConfigFormat(profileConfig.codex?.configFormat),
-        managedCompact: Boolean(profileConfig.codex?.managedCompact),
         showAllSessions: Boolean(profileConfig.codex?.showAllSessions)
       },
       profiles
     },
-    overviewWidgets: normalizeOverviewWidgets(config.overviewWidgets),
+    ...normalizeOverviewSettings(config.overviewCharts, overviewWidgets, config.overviewLayout),
     plugins: Array.isArray(config.plugins) ? config.plugins : [],
     providerPlugins: Array.isArray(config.providerPlugins) ? config.providerPlugins : [],
     theme: normalizeThemePreference(config.theme),
-    trayBalanceProgress,
     trayComponentVariants: normalizeTrayComponentVariants(config.trayComponentVariants),
-    trayIcon: trayIcon === "progress" && !trayBalanceProgress ? "random" : trayIcon,
+    trayText: normalizeTrayText(config.trayText, config.trayShowTokenRate),
     trayProgressTargetTokens: normalizeTrayProgressTargetTokens(config.trayProgressTargetTokens),
     trayWidgets: normalizeTrayWidgets(config.trayWidgets, config.trayWindowModules, config.trayComponentVariants),
     trayWindowModules: normalizeTrayWindowModules(config.trayWindowModules),
@@ -138,11 +119,12 @@ export function normalizeObservabilityConfig(config: Partial<AppConfig["observab
   return {
     ...fallbackConfig.observability,
     ...(config || {}),
-    agentAnalysis: Boolean(config?.agentAnalysis),
+    agentAnalysis: Boolean(config?.requestLogs ?? config?.agentAnalysis),
+    requestLogRetentionDays: resolveRequestLogRetentionDays(config?.requestLogRetentionDays),
     requestLogBodyCapture: config?.requestLogBodyCapture ?? fallbackConfig.observability.requestLogBodyCapture,
     requestLogMaxBodyBytes: config?.requestLogMaxBodyBytes ?? fallbackConfig.observability.requestLogMaxBodyBytes,
     requestLogSuccessSampleRate: config?.requestLogSuccessSampleRate ?? fallbackConfig.observability.requestLogSuccessSampleRate,
-    requestLogs: Boolean(config?.requestLogs)
+    requestLogs: Boolean(config?.requestLogs ?? config?.agentAnalysis)
   };
 }
 

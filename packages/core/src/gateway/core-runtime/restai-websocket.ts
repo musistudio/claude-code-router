@@ -1,11 +1,16 @@
-import { attachObservation, nativeObservations } from "./restai-observation";
+import { attachObservation, nativeObservations, routeCaptures, routeSelection } from "./restai-observation";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
-import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, ProfileGatewayRequest, RequestRouteSelection } from "@ccr/core/contracts/app";
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
+import { profileConnections } from "@ccr/core/profiles/connection-status";
 import { resolveApiKeyFromHeaders, reserveApiKeyUsage } from "../auth/api-key-authorizer";
+import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
+import { streamLimit } from "@ccr/core/plugins/built-ins/account-scheduler/outcome";
+import type { Lease } from "@ccr/core/plugins/built-ins/account-scheduler";
 import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { recordGatewayUsageCapture } from "@ccr/core/usage/store";
 import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
@@ -18,6 +23,7 @@ import { GatewayHookError, hookContext } from "./restai-lifecycle";
 import { socketKey, type RestaiDispatch } from "./restai";
 
 type Json = Record<string, unknown>;
+type TurnObservation = { observed?: ProfileGatewayRequest; selection?: RequestRouteSelection };
 type Runtime = { config: AppConfig; dispatch: RestaiDispatch; token: string; router: ClaudeCodeRouterPlugin };
 const path = "/v1/responses";
 const maxPayload = 8 * 1024 * 1024;
@@ -100,9 +106,25 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
   let active: { socket: WebSocket; provider: string; model: string; selector: string } | undefined;
   let connecting: WebSocket | undefined;
   const controller = new AbortController();
-  const turns: { requestId: string; started: number; frame: Json }[] = [];
+  const agent = profileForApiKey(config, apiKey)?.agent;
+  const clientName = (agent && catalogClient(agent)?.name) ?? inferGatewayClient(apiKey, request.headers);
+  const connectionSession = profileConnections;
+  const turns: (TurnObservation & { requestId: string; started: number; frame: Json; lease?: Lease; detach?: () => void })[] = [];
+  const capture = observation && routeCaptures.has(request);
+  // The public socket is owned by native. This private frame is consumed
+  // there before forwarding the first response event, once per turn.
+  function reportTurn(turn?: TurnObservation) {
+    if (!capture || !turn?.selection) return;
+    send(client, `miwu-route-${observation}:${JSON.stringify({ selection: turn.selection })}`, true);
+    delete turn.selection;
+  }
   const stop = () => {
     controller.abort();
+    for (const turn of turns.splice(0)) {
+      if (turn.observed) turn.observed.statusCode = 499;
+      turn.detach?.();
+      turn.lease?.settle({ status: 499 });
+    }
     connecting?.terminate();
     active?.socket.terminate();
   };
@@ -116,16 +138,27 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     if (!active) return;
     try {
       const event = JSON.parse(data);
+      reportTurn(turns[0]);
       if (["response.completed", "response.failed", "response.incomplete", "response.cancelled", "error"].includes(event.type)) {
         const turn = turns.shift();
         if (turn) {
+          turn.detach?.();
+          const tokens = event.response?.usage?.total_tokens;
+          const limit = streamLimit(event, Date.now());
+          const status = event.type === "response.completed" ? 200 : event.type === "response.cancelled" ? 499 : limit ? 429 : 502;
+          if (turn.observed) turn.observed.statusCode = status;
+          turn.lease?.settle({
+            status,
+            failure: limit,
+            tokens: Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : undefined
+          });
           if (event.type === "response.completed" && isRecord(event.response)) {
             plugins.history.remember(apiKey.id, turn.frame, turn.frame, event.response, false);
           }
           const capture = { requestId: turn.requestId, durationMs: Date.now() - turn.started,
             bodyText: JSON.stringify(event.response ?? event), responseHeaders: new Headers(),
             providerProtocol: "openai_responses" as const, providerName: active.provider, fallbackModel: active.model,
-            client: inferGatewayClient(apiKey, request.headers), method: "POST", path,
+            client: clientName, method: "POST", path,
             statusCode: event.type === "response.completed" ? 200 : 502 };
           plugins.lifecycle.billing(capture);
           if (!observation) void recordGatewayUsageCapture({ ...capture, config, globalBilling: plugins.billing });
@@ -138,7 +171,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     send(client, data, binary);
   }
 
-  async function processFrame(raw: RawData) {
+  async function processFrame(raw: RawData, turn: TurnObservation) {
     let parsed: unknown;
     try { parsed = JSON.parse(raw.toString()); } catch { invalid("Expected JSON"); }
     if (!isRecord(parsed)) invalid("Expected a JSON event");
@@ -169,6 +202,8 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     headers["x-client-request-id"] = requestId;
     const payload = parsed.body ?? parsed.request ?? parsed;
     if (!isRecord(payload)) invalid("Invalid request payload");
+    if (profile) turn.observed = connectionSession?.receive(profile, "websocket");
+    if (capture) turn.selection = routeSelection(profile);
     const initial: Json = { ...payload, model: payload.model ?? active?.selector ?? url.searchParams.get("model") };
     delete initial.type;
     const adapter = sourceAdapter(url, parsed, initial);
@@ -180,16 +215,27 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     if (reserveApiKeyUsage(currentKey, "POST", Buffer.from(JSON.stringify(initial)))) invalid("API key limit exceeded", 429);
     const routed = await router.routeRequest({ body: await plugins.lifecycle.route(hookContext("WS", path, headers, initial)),
       headers, method: "POST", url: path });
-    const selector = String(routed.decision.model ?? routed.body.model ?? "");
+    if (capture) turn.selection = routeSelection(profile, routed.decision);
+    const scheduler = plugins.scheduler;
+    const logical = String(routed.decision.model ?? routed.body.model ?? "");
+    const budget = scheduler?.enforce ? scheduler.begin(controller.signal, Number(config.API_TIMEOUT_MS)) : undefined;
+    const previous = typeof initial.previous_response_id === "string"
+      ? plugins.resources.get("responses/" + initial.previous_response_id) : undefined;
+    if (budget) budget.pinned = active?.provider ?? previous?.name;
+    const group = budget && scheduler ? scheduler.group(config, logical, "openai_responses", profile, {
+      budget, headers, body: routed.body, usage: estimateLimitUsage("POST", Buffer.from(JSON.stringify(routed.body)))
+    }) : undefined;
+    if (group && !group.length) invalid("No permitted group member", 403);
+    const selector = group && active && group.includes(active.selector) ? active.selector : group?.[0] ?? logical;
     if (!isModelAllowedForProfile(config, profile, selector)) invalid("Model not allowed for this profile", 403);
     const attempt = prepareUpstreamCredentialAttempt({ attempt: { index: 0, body: Buffer.from(JSON.stringify({ ...routed.body, model: selector })) },
-      config, method: "POST", path, headers });
+      config, scheduled: !!budget, method: "POST", path, headers });
     const target = attempt.destination;
     if (!target?.model || target.protocol !== "openai_responses") invalid("Expected a configured Responses model");
     const model = target.model;
     const names = attempt.credentialChain ?? toCoreGatewayProviders(target.provider).filter(p => p.type === target.protocol).map(p => p.name);
     if (active && (!names.includes(active.provider) || active.model !== model)) invalid("A WebSocket session cannot change its model or provider");
-    const candidates = active ? [active.provider] : names;
+    let candidates = active ? [active.provider] : names;
     let body: Json = { ...routed.body, model };
     if (adapter) {
       const converted = await fetch(new URL("/ccr-resource/convert/" + adapter, dispatch.endpoint), {
@@ -198,49 +244,77 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
       if (!converted.ok) { await converted.body?.cancel(); invalid("Unsupported WebSocket source request"); }
       body = await converted.json() as Json;
     }
-    for (const name of candidates) {
-      const core = dispatch.providers.find(p => p.type === target.protocol && p.name === name);
-      const route = dispatch.paths.get(socketKey(name, model));
-      if (!core || !route) continue;
-      const before = await plugins.lifecycle.beforeUpstream(hookContext("WS", path, headers, { ...body }, core, model));
-      const prepared = await plugins.prepare({ request: { body, headers }, model, path, sourceAdapterKey: target.protocol,
-        targetProviderConfig: core, upstreamRequest: { method: "GET", url: route.upstream_url, body: before } });
-      const frame: Json = { ...(isRecord(prepared.body) ? prepared.body : before), type: "response.create", model };
-      const base = new URL(route.upstream_url);
-      if (base.hostname === "chatgpt.com" || base.pathname.includes("/backend-api/codex")) {
-        frame.store = false;
-        frame.stream = true;
-        frame.instructions ||= "You are a helpful assistant.";
-      }
-      if (controller.signal.aborted) return;
-      if (!active) {
-        const fields: Record<string, string> = { authorization: "Bearer " + token };
-        for (const [key, value] of Object.entries(prepared.headers ?? {})) fields["x-ccr-field-" + key] = value;
-        if (observation) {
-          const metadata = new Headers();
-          attachObservation(metadata, { id: observation, client: inferGatewayClient(apiKey, request.headers), requested: selector },
-            core.publicName ?? core.name, model, "openai-responses");
-          metadata.forEach((value, key) => { fields[key] = value; });
-        }
-        const internal = new URL(route.path, dispatch.endpoint);
-        internal.protocol = "ws:";
-        const socket = new WebSocket(internal, { headers: fields, maxPayload, perMessageDeflate: false,
-          handshakeTimeout: Math.min(30000, Number(config.API_TIMEOUT_MS) || 30000) });
-        connecting = socket;
-        socket.on("error", () => { if (active?.socket === socket) client.close(1011, "Upstream WebSocket failed"); });
-        try { await once(socket, "open", { signal: controller.signal }); }
-        catch { socket.terminate(); continue; }
-        connecting = undefined;
-        active = { socket, provider: name, model, selector };
-        socket.on("message", downstream);
-        socket.on("close", code => client.close(code === 1000 ? 1000 : 1011));
-        clearTimeout(idle);
-      }
-      turns.push({ requestId, started: Date.now(), frame });
-      send(active.socket, JSON.stringify(frame));
-      return;
+    let lease: Lease | undefined;
+    if (scheduler && budget) {
+      if (typeof initial.previous_response_id === "string" && !previous && !active) invalid("Unknown response owner", 404);
+      if (active && previous && active.provider !== previous.name) invalid("Response owner does not match session", 409);
+      budget.sessionId = routed.decision.sessionId;
+      const selection = await scheduler.acquire({ budget, provider: target.provider, protocol: target.protocol,
+        name: names[0], model, headers, body, usage: estimateLimitUsage("POST", Buffer.from(JSON.stringify(body))) });
+      if (selection instanceof Response) invalid("No eligible account", selection.status);
+      lease = selection;
+      candidates = [lease.name];
     }
-    invalid("Unable to open native Responses session", 502);
+    try {
+      for (const name of candidates) {
+        const core = dispatch.providers.find(p => p.type === target.protocol && p.name === name);
+        const route = dispatch.paths.get(socketKey(name, model));
+        if (!core || !route) continue;
+        const before = await plugins.lifecycle.beforeUpstream(hookContext("WS", path, headers, { ...body }, core, model));
+        const prepared = await plugins.prepare({ request: { body, headers }, model, path, sourceAdapterKey: target.protocol,
+          targetProviderConfig: core, upstreamRequest: { method: "GET", url: route.upstream_url, body: before } });
+        await lease?.authorize?.(prepared.url, prepared.headers ??= {}, prepared.body);
+        const frame: Json = { ...(isRecord(prepared.body) ? prepared.body : before), type: "response.create", model };
+        const base = new URL(route.upstream_url);
+        if (base.hostname === "chatgpt.com" || base.pathname.includes("/backend-api/codex")) {
+          frame.store = false;
+          frame.stream = true;
+          frame.instructions ||= "You are a helpful assistant.";
+        }
+        if (controller.signal.aborted) {
+          if (turn.observed) turn.observed.statusCode = 499;
+          return;
+        }
+        if (!active) {
+          const fields: Record<string, string> = { authorization: "Bearer " + token };
+          for (const [key, value] of Object.entries(prepared.headers ?? {})) fields["x-ccr-field-" + key] = value;
+          if (observation) {
+            const metadata = new Headers();
+            attachObservation(metadata, { id: observation, client: clientName, requested: selector },
+              core.publicName ?? core.name, model, "openai-responses");
+            metadata.forEach((value, key) => { fields[key] = value; });
+          }
+          const internal = new URL(route.path, dispatch.endpoint);
+          internal.protocol = "ws:";
+          const socket = new WebSocket(internal, { headers: fields, maxPayload, perMessageDeflate: false,
+            handshakeTimeout: Math.min(30000, Number(config.API_TIMEOUT_MS) || 30000) });
+          connecting = socket;
+          socket.on("error", () => { if (active?.socket === socket) client.close(1011, "Upstream WebSocket failed"); });
+          try { await once(socket, "open", { signal: controller.signal }); }
+          catch { socket.terminate(); continue; }
+          connecting = undefined;
+          active = { socket, provider: name, model, selector };
+          socket.on("message", downstream);
+          socket.on("close", code => client.close(code === 1000 ? 1000 : 1011));
+          clearTimeout(idle);
+        }
+        lease?.markSent();
+        const expire = () => { if (!controller.signal.aborted) client.close(1011, "Upstream response timed out"); };
+        budget?.signal.addEventListener("abort", expire, { once: true });
+        if (turn.observed) {
+          turn.observed.provider = core.publicName ?? core.name;
+          turn.observed.model = model;
+        }
+        turns.push({ requestId, started: Date.now(), frame, lease, ...turn,
+          detach: () => budget?.signal.removeEventListener("abort", expire) });
+        lease = undefined;
+        send(active.socket, JSON.stringify(frame));
+        return;
+      }
+      invalid("Unable to open native Responses session", 502);
+    } finally {
+      lease?.settle({ status: 499 });
+    }
   }
 
   let pending = Promise.resolve();
@@ -251,9 +325,12 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     const size = Buffer.byteLength(raw as Buffer);
     queuedBytes += size;
     if (++count > 16 || queuedBytes > 2 * maxPayload) return client.close(1013, "WebSocket queue full");
-    pending = pending.then(() => controller.signal.aborted ? undefined : processFrame(raw)).catch(error => {
+    const turn: TurnObservation = {};
+    pending = pending.then(() => controller.signal.aborted ? undefined : processFrame(raw, turn)).catch(error => {
       const status = error instanceof GatewayHookError ? error.status : 502;
+      if (turn.observed) turn.observed.statusCode = status;
       const message = error instanceof GatewayHookError ? error.message : "Unable to process event";
+      reportTurn(turn);
       send(client, JSON.stringify({ type: "error", status, error: { type: "invalid_request_error", message } }));
     }).finally(() => { count--; queuedBytes -= size; });
   });

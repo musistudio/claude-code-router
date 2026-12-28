@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyAgentRequestEnrichers } from "@ccr/core/agents/request-enricher.ts";
 import { shouldApplyGatewayRouting } from "@ccr/core/gateway/service.ts";
 import { compileRouterConfig } from "@ccr/core/routing/config-compiler.ts";
 import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan.ts";
@@ -22,10 +21,6 @@ function routingConfig(overrides = {}) {
       { models: ["shared", "beta"], name: "Secondary" }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: true },
-        codex: { enabled: true }
-      },
       fallback: { mode: "off", models: [], retryCount: 0 },
       rules: []
     },
@@ -302,7 +297,6 @@ test("router config compilation disables Node.js script rules in profile routing
         name: "Profile A",
         routing: {
           enabled: true,
-          enhancedRoute: true,
           rules: [{
             enabled: true,
             id: "profile-script",
@@ -340,7 +334,6 @@ test("router config compilation ignores rules from disabled profile routing", ()
         name: "Profile A",
         routing: {
           enabled: false,
-          enhancedRoute: true,
           rules: [{
             condition: { left: "request.header.x-task", operator: "==", right: "heavy" },
             enabled: true,
@@ -456,23 +449,4 @@ test("body-model protocols do not require route input adaptation", () => {
 
   assert.equal(adaptation.modelLocation, "body");
   assert.equal(adaptation.body, body);
-});
-
-test("agent enrichers run only for matching agent contexts", () => {
-  const request = { agent: "claude-code", enriched: [] };
-  const applied = applyAgentRequestEnrichers(request, [
-    {
-      enrich: (value) => value.enriched.push("claude"),
-      id: "claude-code",
-      matches: (value) => value.agent === "claude-code"
-    },
-    {
-      enrich: (value) => value.enriched.push("codex"),
-      id: "codex",
-      matches: (value) => value.agent === "codex"
-    }
-  ]);
-
-  assert.deepEqual(applied, ["claude-code"]);
-  assert.deepEqual(request.enriched, ["claude"]);
 });

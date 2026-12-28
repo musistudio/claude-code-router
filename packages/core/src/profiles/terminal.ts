@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { windowsSystemCommand } from "@ccr/core/platform/windows-system";
 import type { ProfileLaunchPlan } from "./launch-core";
 
-type TerminalPlan = Pick<ProfileLaunchPlan, "command" | "args" | "env">;
+type TerminalPlan = Pick<ProfileLaunchPlan, "command" | "args" | "env"> & { unset?: string[] };
 
 function quote(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
@@ -20,6 +20,10 @@ export async function launchPosixTerminal(plan: TerminalPlan, open: (file: strin
   const script = path.join(dir, "launch.command");
   const pidFile = path.join(dir, "pid");
   try {
+    const unset = (plan.unset ?? []).map(key => {
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) throw new Error("Invalid environment variable.");
+      return "unset " + key;
+    });
     const exports = Object.entries(plan.env).map(([key, value]) => {
       if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) throw new Error("Invalid profile environment variable.");
       return "export " + key + "=" + quote(value);
@@ -27,7 +31,7 @@ export async function launchPosixTerminal(plan: TerminalPlan, open: (file: strin
     // Parse the whole block before signalling readiness. The file is private
     // and removed immediately after handoff, including on launch failure.
     writeFileSync(script, [
-      "#!/bin/sh", "set -e", "{", ...exports,
+      "#!/bin/sh", "set -e", "{", ...unset, ...exports,
       'echo "$$" > ' + quote(pidFile),
       "exec " + [plan.command, ...plan.args].map(quote).join(" "),
       "}", ""
@@ -51,6 +55,7 @@ export async function launchProfileTerminal(plan: TerminalPlan): Promise<number>
     // Reconnect the detached console's handles instead of inheriting Electron's
     // noninteractive streams. Keep profile values out of the command string.
     const env = { ...process.env, ...plan.env };
+    for (const key of plan.unset ?? []) delete env[key];
     const args = [plan.command, ...plan.args].map((value, index) => {
       if (/["\r\n]/.test(value)) throw new Error("Invalid Windows terminal argument.");
       const key = "CCR_TERMINAL_ARG_" + index;

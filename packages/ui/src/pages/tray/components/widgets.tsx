@@ -241,8 +241,10 @@ export function AnimatedUsageChart({
     };
   }, []);
 
-  const activeMetricDef = FLOW_METRICS.find((item) => item.key === metric) ?? FLOW_METRICS[0];
-  const readPrimary = (point: UsageStatsSnapshot["series"][number]) => Math.max(0, point[metric] ?? 0);
+  const metricDef = FLOW_METRICS.find((item) => item.key === metric) ?? FLOW_METRICS[0];
+  const activeMetricDef = { ...metricDef, color: `var(--mw-series, ${metricDef.color})` };
+  const readPrimary = (point: UsageStatsSnapshot["series"][number]) =>
+    Math.max(0, metric === "requestCount" ? point.clientRequestCount ?? point.requestCount : point[metric]);
   const showCacheSeries = metric === "totalTokens" && variant !== "sparkline";
   const hasErrors = series.some((point) => point.errorCount > 0);
   const showErrorStrip = variant === "bar" && hasErrors;
@@ -291,6 +293,9 @@ export function AnimatedUsageChart({
   const totalPrimary = series.reduce((sum, point) => sum + readPrimary(point), 0);
   const totalErrors = series.reduce((sum, point) => sum + point.errorCount, 0);
   const hoveredPoint = activeIndex !== null ? series[activeIndex] : undefined;
+  const costPoints = metric === "costUsd" ? (hoveredPoint ? [hoveredPoint] : series).filter(point => point.requestCount) : [];
+  const unknownCost = costPoints.length > 0 && costPoints.every(point => point.costStatus === "unknown");
+  const partialCost = !unknownCost && costPoints.some(point => point.unpricedAttemptCount);
   const hoveredBar = activeIndex !== null ? primaryGeometry.bars[activeIndex] : undefined;
   const firstLabel = series[0]?.label ?? "";
   const lastLabel = series[series.length - 1]?.label ?? "";
@@ -315,14 +320,10 @@ export function AnimatedUsageChart({
       <div className="tray-usage-summary mb-2 min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-1.5 truncate">
           <span className="tray-num tray-text text-[15px] font-semibold leading-none tracking-[-0.025em]">
-            {hoveredPoint
-              ? formatFlowMetricValue(readPrimary(hoveredPoint), metric)
-              : formatFlowMetricValue(totalPrimary, metric)}
+            {unknownCost ? t("Unknown") : formatFlowMetricValue(hoveredPoint ? readPrimary(hoveredPoint) : totalPrimary, metric)}
           </span>
           <span className="tray-text-muted truncate text-[10px]">
-            {hoveredPoint
-              ? hoveredPoint.label
-              : t(activeMetricDef.label)}
+            {partialCost ? t("Known cost") : hoveredPoint?.label ?? t(activeMetricDef.label)}
           </span>
           {hoveredPoint && hoveredPoint.errorCount > 0 ? (
             <span className="tray-num text-[10px] font-medium" style={{ color: "var(--tray-rose)" }}>
@@ -512,7 +513,7 @@ export function AnimatedUsageChart({
       <div className="tray-text-muted mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[10px]">
         {hoveredPoint ? (
           <span className="tray-num tray-text-secondary truncate">
-            {hoveredPoint.label} · {formatCompactNumber(hoveredPoint.requestCount)} {t("requests")}
+            {hoveredPoint.label} · {formatCompactNumber(hoveredPoint.clientRequestCount ?? hoveredPoint.requestCount)} {t("requests")}
             {showCacheSeries && hoveredPoint.cacheTokens > 0
               ? ` · ${t("Cache")} ${formatCompactNumber(hoveredPoint.cacheTokens)}`
               : ""}
@@ -524,18 +525,18 @@ export function AnimatedUsageChart({
         )}
         <div className="flex shrink-0 items-center gap-2.5">
           <span className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-[2px]" style={{ backgroundColor: activeMetricDef.color }} />
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-xs" style={{ backgroundColor: activeMetricDef.color }} />
             <span>{t(activeMetricDef.label)}</span>
           </span>
           {showCacheSeries ? (
             <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-[2px] opacity-80" style={{ backgroundColor: "var(--tray-violet)" }} />
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-xs opacity-80" style={{ backgroundColor: "var(--tray-violet)" }} />
               <span>{t("Cache")}</span>
             </span>
           ) : null}
           {showErrorStrip ? (
             <span className="inline-flex items-center gap-1">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-[2px]" style={{ backgroundColor: "var(--tray-rose)" }} />
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-xs" style={{ backgroundColor: "var(--tray-rose)" }} />
               <span>{t("Errors")}</span>
             </span>
           ) : null}
@@ -578,7 +579,7 @@ export function TokenActivityPanel({
         {[0, 1, 2, 3, 4].map((intensity) => (
           <span
             aria-hidden="true"
-            className="h-2 w-2 rounded-[2px]"
+            className="h-2 w-2 rounded-xs"
             key={intensity}
             style={{ backgroundColor: trayActivityColor(intensity as TokenActivityCell["intensity"], true) }}
           />
@@ -662,7 +663,7 @@ function TokenActivityGrid({
           <Tooltip
             aria-label={`${cell.dateLabel}: ${formatActivityTokenCount(cell.totalTokens)} ${t("tokens")}`}
             align={cell.weekIndex <= 1 ? "start" : cell.weekIndex >= activity.weekCount - 2 ? "end" : "center"}
-            className="tray-activity-cell rounded-[2px]"
+            className="tray-activity-cell rounded-xs"
             content={(
               <>
                 <span className="block font-semibold">{cell.dateLabel}</span>
@@ -690,8 +691,11 @@ function TokenActivityGrid({
   );
 }
 
+let activityTokenFormatter: Intl.NumberFormat | undefined;
+
 function formatActivityTokenCount(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.round(Math.max(0, value)));
+  activityTokenFormatter ??= new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+  return activityTokenFormatter.format(Math.round(Math.max(0, value)));
 }
 
 function trayActivityColor(intensity: TokenActivityCell["intensity"], inRange: boolean): string {
@@ -745,7 +749,7 @@ export function TokenMixPanel({
             return (
               <div className="tray-share-row grid min-w-0 items-center text-[10.5px]" key={row.label}>
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: row.color }} />
+                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-xs" style={{ backgroundColor: row.color }} />
                   <span className="tray-text-secondary truncate">{row.label}</span>
                 </span>
                 <div className="tray-tick-track">
@@ -770,7 +774,7 @@ export function RingMetrics({
   variant: TrayComponentVariants["rings"];
 }) {
   const t = useTrayText();
-  const successRequests = Math.round(totals.requestCount * Math.max(0, Math.min(1, totals.successRate)));
+  const successRequests = totals.successCount ?? Math.round((totals.clientRequestCount ?? totals.requestCount) * Math.max(0, Math.min(1, totals.successRate)));
 
   return (
     <div className="tray-panel min-w-0 overflow-hidden">
@@ -878,7 +882,7 @@ export function ModelShareChart({
           {visibleRows.map((row, index) => (
             <div className="tray-model-line flex min-w-0 items-center justify-between gap-2 text-[11px]" key={row.key}>
               <span className="flex min-w-0 items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: chartRows[index].color }} />
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-xs" style={{ backgroundColor: chartRows[index].color }} />
                 <span className="tray-text min-w-0 truncate">{index + 1}. {row.label}</span>
               </span>
               <span className="tray-num tray-text-secondary shrink-0 font-medium">{formatPercent(row.maxShare)}</span>
@@ -893,7 +897,7 @@ export function ModelShareChart({
           {visibleRows.map((row, index) => (
             <div className="tray-share-row grid min-w-0 items-center text-[10.5px]" key={row.key}>
               <span className="flex min-w-0 items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: chartRows[index].color }} />
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-xs" style={{ backgroundColor: chartRows[index].color }} />
                 <span className="tray-text min-w-0 truncate font-medium" title={row.label}>{row.label}</span>
               </span>
               <div className="tray-tick-track">
@@ -1047,7 +1051,7 @@ function ShareLegend({ rows, total, active, onHover, onFocus }: {
             tabIndex={onFocus ? 0 : undefined} data-active={active === undefined ? undefined : active === index}
             onPointerEnter={() => onHover?.(index)} onPointerLeave={() => onHover?.()}
             onFocus={() => onFocus?.(index)} onBlur={() => onFocus?.()}>
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: row.color }} />
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-xs" style={{ backgroundColor: row.color }} />
             <span className="tray-text-secondary min-w-0 flex-1 truncate" title={row.label}>{row.label}</span>
             <span className="tray-num tray-text shrink-0 font-medium">{formatCompactNumber(row.value)}</span>
             {share !== undefined ? (
@@ -1116,7 +1120,7 @@ export function RadialMetric({
 
   return (
     <div className="relative h-full w-full min-w-0">
-      <svg aria-label={label} className="tray-radial h-full w-full overflow-visible" role="img" viewBox="0 0 64 64"
+      <svg aria-label={label} data-radial={variant} className="tray-radial h-full w-full overflow-visible" role="img" viewBox="0 0 64 64"
         onPointerMove={track} onPointerLeave={() => setPointer(undefined)} onPointerCancel={() => setPointer(undefined)}>
         {Array.from({ length: tickCount }, (_, index) => {
           const lit = index < activeTicks;
@@ -1127,7 +1131,7 @@ export function RadialMetric({
           return (
             <g transform={`rotate(${angle} 32 32)`} key={index}>
               <rect
-                fill={lit ? color : "var(--tray-track)"}
+                fill={lit ? `var(--mw-series, ${color})` : "var(--tray-track)"}
                 fillOpacity={lit ? 1 : 0.75}
                 height={major ? 7.5 : 5.5}
                 style={{ animationDelay: `calc(var(--ui-duration-morph) * ${index / tickCount})`,

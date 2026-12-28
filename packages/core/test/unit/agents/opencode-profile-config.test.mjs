@@ -57,7 +57,7 @@ function testProfile(overrides = {}) {
     model: "Provider,model-a",
     name: "OpenCode Main",
     providerId: "claude-code-router",
-    providerName: "Claude Code Router",
+    providerName: "miwu",
     scope: "ccr",
     surface: "auto",
     ...overrides

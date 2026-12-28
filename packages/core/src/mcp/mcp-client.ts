@@ -418,10 +418,15 @@ class StdioMcpClient implements McpClient {
     if (this.child) {
       return this.child;
     }
+    // Discovery credentials and the other servers' configurations belong to
+    // the parent process, never to a child MCP server.
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      !key.startsWith("TOOLHUB_") && key !== "CCR_DIRECT_MCP_SERVER"
+    ));
     const child = spawn(this.server.command, this.server.args ?? [], {
       cwd: this.server.cwd || undefined,
       env: {
-        ...process.env,
+        ...inherited,
         ...(this.server.env ?? {})
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -431,7 +436,7 @@ class StdioMcpClient implements McpClient {
     child.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString("utf8").trim();
       if (text) {
-        console.error(`[ToolHub backend ${this.server.name}] ${text}`);
+        console.error(`[MCP backend ${this.server.name}] ${text}`);
       }
     });
     child.on("error", (error) => this.rejectAll(error));

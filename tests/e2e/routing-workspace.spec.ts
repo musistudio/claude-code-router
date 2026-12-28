@@ -27,24 +27,33 @@ test("provider changes require review and can be undone in the routing workspace
     await page.reload();
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("Configuration").click();
-    await button("Routing menu").click();
-    await button("Provider management").click();
     const calls: string[] = [];
     page.on("request", request => {
       const method = request.postData()?.match(/scanDiscoveredProviders|detectProviderIcon|probeProvider|getLocalAgentProviderCandidates|saveConfig/);
       if (method) calls.push(method[0]);
     });
+    // Keep discovery local to the fixture and make sure the web client never scans credentials.
+    await page.route("**/api/ccr/rpc", route => {
+      const { method, args } = route.request().postDataJSON();
+      if (method === "scanDiscoveredProviders") {
+        expect(args).toEqual(["services"]);
+        return route.fulfill({ json: { ok: true, value: [] } });
+      }
+      if (method === "getLocalAgentProviderCandidates") {
+        return route.fulfill({ json: { ok: true, value: [] } });
+      }
+      return route.continue();
+    });
     await button("Add provider").click();
     const add = page.getByRole("dialog", { name: "Add Provider", exact: true });
-    await expect(add.getByText("Find services on gateway host")).toBeVisible();
+    await expect.poll(() => [...calls].sort()).toEqual(["getLocalAgentProviderCandidates", "scanDiscoveredProviders"]);
+    calls.length = 0;
     await expect(add.getByText("Import credentials from environment and tools")).toHaveCount(0);
-    await add.getByLabel("Paste provider configuration").evaluate(input => {
-      window.dispatchEvent(new Event("focus"));
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", "curl http://127.0.0.1:7/v1/chat/completions -H 'Authorization: Bearer sk-test-1234567890123456'");
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-    });
-    await expect(add.getByText(/Imported into draft/)).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const query = add.getByLabel("Search providers or paste API key, cURL, JSON, URL");
+    await query.fill("curl http://127.0.0.1:7/v1/chat/completions -H 'Authorization: Bearer sk-test-1234567890123456'");
+    await expect(add.getByText(/127\.0\.0\.1:7.*••••3456/)).toBeVisible();
+    await expect(add.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
     // Cover the automatic discovery and icon debounce window.
     await page.waitForTimeout(1200);
     expect(calls).toEqual([]);
@@ -56,6 +65,8 @@ test("provider changes require review and can be undone in the routing workspace
       const config = await window.ccr!.getConfig();
       return [config.Providers.length, config.Providers[0].enabled !== false, config.Router.fallback.models[0]];
     });
+    await page.locator('[data-provider-name="Primary"]').hover();
+    await button("Provider settings · Primary").click();
     await page.getByRole("switch", { name: "Disable provider Primary" }).click();
     const dialog = page.getByRole("dialog", { name: "Disable provider" });
     const confirm = dialog.getByRole("button", { name: "Disable provider" });
@@ -65,6 +76,8 @@ test("provider changes require review and can be undone in the routing workspace
     await confirm.click();
     await expect.poll(state).toEqual([2, false, "Backup/two"]);
     page.once("dialog", event => event.accept());
+    await page.locator('aside[data-inspector-open="true"]').getByRole("button", { name: "Close", exact: true }).click();
+    await button("Routing menu").click();
     await button("Undo last edit").click();
     await expect.poll(state).toEqual([2, true, "Primary/one"]);
     await button("Diagnostics").click();

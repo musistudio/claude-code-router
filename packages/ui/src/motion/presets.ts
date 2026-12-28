@@ -74,3 +74,31 @@ export const expandMotion = (reduced: Reduced, width: number) => ({
   animate: { width },
   transition: uiTransition("panel", reduced)
 });
+
+export function rightDrawerMotion(reduced: Reduced) {
+  const hidden = { x: reduced ? "0%" : "105%" };
+  return {
+    initial: reduced ? false as const : hidden,
+    animate: { x: "0%", transition: uiTransition("sheet", reduced, "drawer") },
+    exit: { ...hidden, transition: uiTransition("panel", reduced, "in-out") }
+  };
+}
+
+export function drawerSlideMotion(reduced: Reduced, side: "left" | "right" = "right") {
+  const offset = reduced ? 0 : (side === "right" ? motionOffset.drawer : -motionOffset.drawer);
+  const hidden = { opacity: 0, x: offset };
+  return {
+    initial: reduced ? false as const : hidden,
+    animate: { opacity: 1, x: 0, transition: uiTransition("panel", reduced, "drawer") },
+    exit: { ...hidden, transition: uiTransition("exit", reduced) }
+  };
+}
+
+export function tabContentMotion(reduced: Reduced) {
+  const hidden = { opacity: 0, y: reduced ? 0 : motionOffset.popover };
+  return {
+    initial: reduced ? false as const : hidden,
+    animate: { opacity: 1, y: 0, transition: uiTransition("feedback", reduced) },
+    exit: { opacity: 0, transition: uiTransition("feedback", reduced) }
+  };
+}

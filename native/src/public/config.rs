@@ -4,7 +4,10 @@ use super::{Binding, Key, Plan};
 use crate::{Route, Startup};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 pub type Failure = Box<dyn std::error::Error>;
 pub fn id() -> String {
@@ -42,6 +45,13 @@ pub async fn load(path: &Path) -> Result<Startup, Failure> {
         media: vec![],
         overrides: HashMap::new(),
     };
+    if array(&c["Providers"]).iter().filter(|p| enabled(p)).any(|p| {
+        array(&p["credentials"])
+            .iter()
+            .any(|item| enabled(item) && item["authRef"].is_string())
+    }) {
+        return Err("authRef requires the managed miwu account-scheduler plugin".into());
+    }
     if c["profile"]["profiles"]
         .as_array()
         .is_some_and(|p| p.iter().any(enabled))
@@ -49,9 +59,12 @@ pub async fn load(path: &Path) -> Result<Startup, Failure> {
         || c["proxy"]["enabled"] == true
         || c["proxy"]["captureNetwork"] == true
     {
-        return Err("this configuration requires the managed CCR plugin host".into());
+        return Err("this configuration requires the managed miwu plugin host".into());
     }
     for plugin in array(&c["plugins"]).iter().filter(|p| enabled(p)) {
+        if plugin["id"] == "account-scheduler" || plugin["key"] == "account-scheduler" {
+            return Err("account-scheduler requires the managed miwu plugin host".into());
+        }
         let billing = &plugin["coreGateway"]["config"]["billing"];
         if billing.is_object() {
             if !array(&plugin["permissions"])
@@ -149,10 +162,18 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                     && !v.as_object().is_some_and(serde_json::Map::is_empty)
             })
         }) {
-            return Err("provider extensions require the managed CCR plugin host".into());
+            return Err("provider extensions require the managed miwu plugin host".into());
         }
         let capabilities = array(&provider["capabilities"]);
-        let mut protocols = std::collections::HashSet::new();
+        let provider_models: Vec<String> = serde_json::from_value(provider["models"].clone())?;
+        // A scoped address replaces only its own protocol on the named models.
+        let mut overrides = HashSet::new();
+        for cap in capabilities.iter().filter(|cap| enabled(cap)) {
+            for model in array(&cap["models"]).iter().filter_map(Value::as_str) {
+                overrides.insert((cap["type"].as_str(), model));
+            }
+        }
+        let mut protocols = HashSet::new();
         for capability in if capabilities.is_empty() {
             std::slice::from_ref(provider)
         } else {
@@ -174,8 +195,24 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                 "openai_video_generations" | "xai_video_generations" => "videos",
                 _ => return Err("unsupported provider type".into()),
             };
-            if !protocols.insert(target) {
-                return Err("duplicate provider capability".into());
+            let mut selected = provider_models.clone();
+            if let Some(scope) = capability
+                .get("models")
+                .filter(|_| !capabilities.is_empty())
+            {
+                let scope: HashSet<String> = serde_json::from_value(scope.clone())?;
+                selected.retain(|model| scope.contains(model));
+            } else if !overrides.is_empty() {
+                let protocol = capability["type"].as_str();
+                selected.retain(|model| !overrides.contains(&(protocol, model.as_str())));
+            }
+            for model in &selected {
+                if !protocols.insert((target, model.clone())) {
+                    return Err("duplicate provider capability for model".into());
+                }
+            }
+            if selected.is_empty() {
+                continue;
             }
             let base = capability["baseUrl"]
                 .as_str()
@@ -190,6 +227,12 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                     _ => "https://api.openai.com/v1",
                 })
                 .trim_end_matches('/');
+            let base = if target == "anthropic" {
+                base.strip_suffix("/v1").unwrap_or(base)
+            } else {
+                base
+            };
+            let verified = capability["endpoint"].as_str();
             let url = reqwest::Url::parse(base)?;
             if !matches!(url.scheme(), "https" | "http")
                 || url.query().is_some()
@@ -239,7 +282,7 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                         },
                     );
                 }
-                let models: Vec<String> = serde_json::from_value(provider["models"].clone())?;
+                let models = selected.clone();
                 if matches!(target, "images" | "videos" | "openai" | "openai-responses") {
                     plan.media.push(super::resources::Media {
                         kind: if matches!(target, "images" | "videos") {
@@ -262,26 +305,56 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                     if model.is_empty() {
                         return Err("empty provider model".into());
                     }
-                    let encoded = percent_encoding::utf8_percent_encode(
-                        &model,
-                        percent_encoding::NON_ALPHANUMERIC,
-                    )
-                    .to_string()
-                    .replace("%2D", "-")
-                    .replace("%2E", ".")
-                    .replace("%5F", "_");
+                    let flag = |name: &str| {
+                        provider["modelMetadata"][model.as_str()][name]
+                            .as_bool()
+                            .or_else(|| provider[name].as_bool())
+                    };
+                    let forward_thinking = flag("forwardThinkingParameters").unwrap_or(false);
+                    let strip_deferred = !flag("supportsDeferredTools").unwrap_or(true);
+                    // Match encodeURIComponent in the managed endpoint builder.
+                    const COMPONENT: &percent_encoding::AsciiSet =
+                        &percent_encoding::NON_ALPHANUMERIC
+                            .remove(b'-')
+                            .remove(b'.')
+                            .remove(b'_')
+                            .remove(b'~')
+                            .remove(b'!')
+                            .remove(b'*')
+                            .remove(b'\'')
+                            .remove(b'(')
+                            .remove(b')');
+                    let encode =
+                        |id: &str| percent_encoding::utf8_percent_encode(id, COMPONENT).to_string();
+                    let encoded = encode(&model);
                     let version = if base.ends_with("/v1beta") || base.ends_with("/v1") {
                         base.into()
                     } else {
                         format!("{base}/v1beta")
                     };
                     let endpoint = match target {
+                        "anthropic" if verified == Some(format!("{base}/messages").as_str()) => {
+                            format!("{base}/messages")
+                        }
                         "anthropic" => format!("{base}/v1/messages"),
                         "openai" => format!("{base}/chat/completions"),
                         "openai-responses" if base.ends_with("/responses") => base.into(),
                         "openai-responses" => format!("{base}/responses"),
+                        "gemini-interactions"
+                            if verified == Some(format!("{base}/v1/interactions").as_str()) =>
+                        {
+                            format!("{base}/v1/interactions")
+                        }
                         "gemini-interactions" => format!("{version}/interactions"),
-                        _ => format!("{version}/models/{encoded}:generateContent"),
+                        _ => {
+                            // A Gemini catalog ID can include its resource prefix.
+                            // Keep the original ID for the public model selector.
+                            let id = model
+                                .split_once('/')
+                                .filter(|(prefix, _)| prefix.eq_ignore_ascii_case("models"))
+                                .map_or_else(|| encoded.clone(), |(_, id)| encode(id));
+                            format!("{version}/models/{id}:generateContent")
+                        }
                     };
                     for client in [
                         "anthropic",
@@ -345,8 +418,8 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                                 route,
                                 streaming,
                                 qualified_only: false,
-                                forward_thinking: provider["forwardThinkingParameters"] == true,
-                                strip_deferred: provider["supportsDeferredTools"] == false,
+                                forward_thinking,
+                                strip_deferred,
                                 resource: Some(resource),
                                 credential: credential["id"].as_str().unwrap_or_default().into(),
                                 secret: Some(key.clone()),

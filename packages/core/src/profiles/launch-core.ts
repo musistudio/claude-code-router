@@ -1,3 +1,6 @@
+import { supportedProfileSurfaces, fixedProfileSurface } from "@ccr/core/contracts/app";
+import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { catalogLaunchPlan, catalogProfileDir } from "@ccr/core/agents/catalog/profile-config";
 import path from "node:path";
 import { antigravityLaunchPlan } from "@ccr/core/agents/antigravity/launch";
 import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
@@ -9,6 +12,7 @@ import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/
 import { resolveZcodeConfigFile } from "@ccr/core/agents/zcode/profile-config";
 
 export type ProfileLaunchPlan = {
+  bridge?: import("../agents/catalog/local-bridge").BridgeConfig;
   args: string[];
   command: string;
   env: Record<string, string>;
@@ -50,22 +54,7 @@ export function findProfileForOpen(config: Pick<AppConfig, "profile">, profileRe
   throw new Error(`Profile "${needle}" was not found or is disabled.`);
 }
 
-export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[] {
-  if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
-    return ["app"];
-  }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
-    return ["cli"];
-  }
-  const surface = normalizeProfileSurface(profile.surface);
-  if (surface === "cli") {
-    return ["cli"];
-  }
-  if (surface === "app") {
-    return ["app"];
-  }
-  return ["cli", "app"];
-}
+export const profileOpenSurfaces = supportedProfileSurfaces;
 
 export function resolveProfileOpenSurface(profile: ProfileConfig, surface?: ProfileOpenSurface): ProfileOpenSurface {
   const surfaces = profileOpenSurfaces(profile);
@@ -80,14 +69,14 @@ export function resolveProfileOpenSurface(profile: ProfileConfig, surface?: Prof
 
 export function defaultProfileOpenSurface(profile: Pick<ProfileConfig, "agent" | "surface">): ProfileOpenSurface {
   if (profile.agent === "antigravity" && profile.surface === "app") return "app";
-  return profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design" ? "app" : "cli";
+  return fixedProfileSurface(profile.agent) ?? "cli";
 }
 
 export function shouldAutoStartProfileGateway(
   profile: Pick<ProfileConfig, "agent">,
   surface: ProfileOpenSurface
 ): boolean {
-  return (profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
+  return (isCatalogAgent(profile.agent) || profile.agent === "antigravity" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
 }
 
 export function profileOpenCommand(
@@ -112,12 +101,15 @@ export function buildProfileLaunchPlan(
   gatewayConfig?: AppConfig
 ): ProfileLaunchPlan {
   const resolvedSurface = resolveProfileOpenSurface(profile, surface);
+  if (isCatalogAgent(profile.agent)) {
+    return catalogLaunchPlan(configDir, profile, extraArgs, gatewayConfig);
+  }
   if (profile.agent === "antigravity") {
-    if (!gatewayConfig) throw new Error("Antigravity requires a running CCR gateway.");
+    if (!gatewayConfig) throw new Error("Antigravity requires a running miwu gateway.");
     return antigravityLaunchPlan(gatewayConfig, profile, resolvedSurface, extraArgs);
   }
   if (profile.agent === "claude-design") {
-    throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
+    throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
   if (profile.agent === "grok") {
     return buildGrokLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
@@ -147,7 +139,7 @@ function buildOpenCodeLaunchPlan(
   extraArgs: string[]
 ): ProfileLaunchPlan {
   if (surface !== "cli") {
-    throw new Error("OpenCode App profiles must be opened through CCR Desktop.");
+    throw new Error("OpenCode App profiles must be opened through miwu Desktop.");
   }
   return {
     args: extraArgs,
@@ -269,6 +261,7 @@ export function ccrManagedProfileDir(configDir: string, profile: ProfileConfig):
 }
 
 export function resolveClaudeCodeSettingsFile(configDir: string, profile: ProfileConfig): string {
+  if (profile.agent === "claude-desktop") return path.join(catalogProfileDir(configDir, profile), "settings.json");
   if (isGeneratedProfileScope(profile.scope)) {
     return path.join(ccrManagedProfileDir(configDir, profile), "claude", "settings.json");
   }
@@ -309,6 +302,9 @@ function buildCodexLaunchPlan(
     args: surface === "app" && extraArgs.length === 0 ? ["app"] : extraArgs,
     command: launcher,
     env: {
+      // A desktop app starts before its CLI middleware. Give it the public profile variables too.
+      ...(surface === "app" ? Object.fromEntries(Object.entries(profile.env ?? {}).filter(([key]) =>
+        /^[a-z_][a-z0-9_]*$/i.test(key) && !/^(CCR|CODEXL|ELECTRON|NODE)_/i.test(key))) : {}),
       CCR_PROFILE_SURFACE: surface
     },
     profile,
@@ -323,7 +319,7 @@ function buildClaudeCodeLaunchPlan(
   extraArgs: string[]
 ): ProfileLaunchPlan {
   if (surface === "app") {
-    throw new Error("Claude App opening is available from the CCR desktop app.");
+    throw new Error("Claude App opening is available from the miwu desktop app.");
   }
   const settingsFile = resolveClaudeCodeSettingsFile(configDir, profile);
   const launcher = path.join(configDir, "bin", claudeCodeWrapperFilename(profile));
@@ -401,10 +397,6 @@ function codexMiddlewareFilename(profile: ProfileConfig, providerId: string): st
   return process.platform === "win32"
     ? `ccr-codex-cli-stdio-${slug}.cmd`
     : `ccr-codex-cli-stdio-${slug}`;
-}
-
-function normalizeProfileSurface(value: ProfileConfig["surface"]): "auto" | "cli" | "app" {
-  return value === "cli" || value === "app" ? value : "auto";
 }
 
 function isGeneratedProfileScope(value: ProfileConfig["scope"]): boolean {

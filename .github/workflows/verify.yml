@@ -1,0 +1,62 @@
+name: Verify miwu
+
+on:
+  pull_request:
+  workflow_call:
+    secrets:
+      RESTAI_READ_TOKEN:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify workspace and tag versions
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from "node:fs";
+          const manifest = dir => JSON.parse(readFileSync(dir + "package.json", "utf8"));
+          const { version } = manifest("");
+          for (const pkg of ["cli", "core", "electron", "ui"]) {
+            if (manifest("packages/" + pkg + "/").version !== version) throw Error("Version mismatch in " + pkg);
+          }
+          if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== "v" + version) {
+            throw Error("Tag must match v" + version);
+          }
+          JS
+      - run: npm ci
+      - run: npm run typecheck
+      # Forks can check the UI and workspace without accessing private source.
+      - name: Check UI and architecture on fork pull requests
+        if: github.event.pull_request.head.repo.fork == true
+        run: npm run test:ui && npm run test:architecture
+      - uses: ./.github/actions/checkout-restai
+        if: github.event.pull_request.head.repo.fork != true
+        with:
+          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
+      - name: Install native and browser test dependencies
+        if: github.event.pull_request.head.repo.fork != true
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          npx playwright install --with-deps chromium
+      - run: npm test
+        if: github.event.pull_request.head.repo.fork != true
+      - name: Test the same pinned native sources built by the core suite
+        if: github.event.pull_request.head.repo.fork != true
+        run: cargo test --release --locked --manifest-path .tmp/ccr-restai/Cargo.toml --target-dir native/target
+      - run: node build/build.mjs --use-local-catalogs
+        if: github.event.pull_request.head.repo.fork != true
+      - name: Run Web end-to-end tests
+        if: github.event.pull_request.head.repo.fork != true
+        run: npx playwright test --grep-invert 'desktop-cloud.spec.ts|electron-cdp.spec.ts'

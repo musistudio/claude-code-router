@@ -65,14 +65,14 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
   const scope = (
     <details className="group rounded-lg bg-muted/50 px-3 py-2.5">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-[13px]">
-        <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400" />
+        <ShieldCheck size={16} className="text-success" />
         {l("端到端加密", "End-to-end encrypted")}
         <span className="ml-auto text-xs text-muted-foreground">{l("同步范围", "What's synced")}</span>
         <ChevronDown className="text-muted-foreground group-open:rotate-180" size={14} />
       </summary>
       <p className="pt-2 text-xs leading-5 text-muted-foreground">
-        {l("在本机用 AES-256-GCM 加密供应商及凭据、路由、首选供应商、超时和虚拟模型。端口、插件、会话和同步密钥留在本机。CCR Cloud 模型密钥按设备单独签发。",
-          "Providers and credentials, routing, preferred provider, timeout and virtual models are encrypted on device with AES-256-GCM. Ports, plugins, sessions and sync keys stay local. CCR Cloud model keys are issued separately per device.")}
+        {l("在本机用 AES-256-GCM 加密供应商及凭据、路由、首选供应商、超时和虚拟模型。端口、插件、会话和同步密钥留在本机。miwu Cloud 模型密钥按设备单独签发。",
+          "Providers and credentials, routing, preferred provider, timeout and virtual models are encrypted on device with AES-256-GCM. Ports, plugins, sessions and sync keys stay local. miwu Cloud model keys are issued separately per device.")}
       </p>
     </details>
   );
@@ -109,7 +109,7 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
     </div>
     {dirty && <p className="text-xs text-muted-foreground">{l("请先保存本地配置", "Save local changes first")}</p>}
     {confirm ? <div className="space-y-3">
-      <p className="rounded-lg bg-amber-500/10 p-3 text-[13px] leading-5">{confirm === "reset" ? l("将用本机设置和新密钥永久替换云端配置。旧版本无法找回，其他设备需要新密钥。请在重新登录后 5 分钟内操作。", "Replace the cloud copy permanently with local settings and a new key. Other devices will need the new key. Sign in again within five minutes before resetting.")
+      <p className="rounded-lg bg-warning/10 p-3 text-[13px] leading-5">{confirm === "reset" ? l("将用本机设置和新密钥永久替换云端配置。旧版本无法找回，其他设备需要新密钥。请在重新登录后 5 分钟内操作。", "Replace the cloud copy permanently with local settings and a new key. Other devices will need the new key. Sign in again within five minutes before resetting.")
         : confirm === "push"
         ? l("用本机配置替换云端版本？云端只保留最新版本。", "Replace cloud settings? Only the latest revision is kept.")
         : confirm === "restore" ? l("用上次下载前的备份覆盖本机配置？", "Replace local settings with the backup from your last download?")

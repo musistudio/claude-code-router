@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -5 396 95" role="img" aria-label="Mewink">
+  <g fill="none" stroke="#141414" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round">
+    <path transform="translate(0)" d="M7 80L12 10Q12 5 15 9L43 52L71 9Q74 5 74 10L79 80"/>
+    <path transform="translate(98)" d="M43 74C38.5 78.5 32.5 81 25.5 81C10.5 81 0 69 0 54.5C0 39.5 10.5 28 24.5 28C38.8 28 48 39 48 52H1"/>
+    <path transform="translate(163)" d="M0 29L14 77Q15.5 82 17.5 77L33.5 34Q35 30 36.5 34L52.5 77Q54.5 82 56 77L70 29"/>
+    <path transform="translate(253)" d="M0 29V80M-5 11L5 4"/>
+    <path transform="translate(276)" d="M0 80V29M0 52C0 38 10 28 23 28C36 28 44 37 44 51V80"/>
+    <path transform="translate(343)" d="M0 6V80M1 63L39 29M16 50L41 80"/>
+  </g>
+</svg>

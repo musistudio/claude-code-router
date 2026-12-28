@@ -6,7 +6,7 @@ if (root && button && statusElement) {
   const importUrl = root.getAttribute("data-import-url") || "";
   button.disabled = false;
   button.textContent = "Confirm and Import";
-  setStatus("CCR Login Import extension is connected. Review the domains, then confirm.");
+  setStatus("miwu Login Import extension is connected. Review the domains, then confirm.");
 
   button.addEventListener("click", () => {
     void confirmImport(importUrl);
@@ -15,7 +15,7 @@ if (root && button && statusElement) {
 
 async function confirmImport(importUrl) {
   button.disabled = true;
-  setStatus("Importing Chrome cookies and localStorage into CCR...");
+  setStatus("Importing Chrome cookies and localStorage into miwu...");
   try {
     const response = await chrome.runtime.sendMessage({
       importUrl,

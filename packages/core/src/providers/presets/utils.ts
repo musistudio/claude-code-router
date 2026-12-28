@@ -4,7 +4,7 @@ import {
   type ProviderPreset,
   type ProviderPresetEndpoint
 } from "@ccr/core/providers/presets/types";
-import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { providerUrlMayMatchOrigin, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
 
 export function findProviderPresetInList(
   presets: ProviderPreset[],
@@ -20,16 +20,32 @@ export function findProviderPresetByBaseUrlInList(
   presets: ProviderPreset[],
   baseUrl: string
 ): ProviderPreset | undefined {
-  return presets.find((preset) =>
-    providerPresetMatchesBaseUrl(preset, baseUrl)
-  );
+  const candidate = parseProviderPresetUrl(baseUrl);
+  if (!candidate) return undefined;
+  const origin = candidate.origin;
+  for (const preset of presets) {
+    if (matchesPreset(preset, candidate, origin)) return preset;
+  }
+  return undefined;
 }
 
 export function findProviderPresetByIdentityInList(
   presets: ProviderPreset[],
   name: string | undefined
 ): ProviderPreset | undefined {
-  return findProviderPresetsByIdentity(presets, name)[0];
+  const normalizedName = normalizeProviderIdentityText(name);
+  if (!normalizedName) return undefined;
+
+  let best: ProviderPreset | undefined;
+  let bestScore = 0;
+  for (const preset of presets) {
+    const score = providerPresetIdentityMatchScore(preset, normalizedName);
+    if (score > bestScore) {
+      bestScore = score;
+      best = preset;
+    }
+  }
+  return best;
 }
 
 export function primaryProviderPresetEndpoint(preset: ProviderPreset): ProviderPresetEndpoint | undefined {
@@ -62,7 +78,8 @@ export function providerApiKeySafetyIssueInList(
 }
 
 export function providerPresetMatchesBaseUrl(preset: ProviderPreset, baseUrl: string): boolean {
-  return preset.endpoints.some((endpoint) => providerEndpointMatchesBaseUrl(endpoint.baseUrl, baseUrl));
+  const candidate = parseProviderPresetUrl(baseUrl);
+  return Boolean(candidate && matchesPreset(preset, candidate, candidate.origin));
 }
 
 export function providerEndpointCanReceiveProviderApiKeyInList(
@@ -78,55 +95,35 @@ export function providerEndpointCanReceiveProviderApiKeyInList(
   return undefined;
 }
 
-function findProviderPresetsByIdentity(presets: ProviderPreset[], name: string | undefined): ProviderPreset[] {
-  const normalizedName = normalizeProviderIdentityText(name);
-  if (!normalizedName) {
-    return [];
-  }
-
-  return presets
-    .map((preset) => ({
-      preset,
-      score: providerPresetIdentityMatchScore(preset, normalizedName)
-    }))
-    .filter((item) => item.score > 0)
-    .sort((left, right) => right.score - left.score)
-    .map((item) => item.preset);
-}
-
 function providerPresetIdentityMatchScore(preset: ProviderPreset, normalizedName: string): number {
-  const identities = [preset.id, preset.name, ...preset.aliases]
-    .map(normalizeProviderIdentityText)
-    .filter(Boolean);
-
-  return Math.max(0, ...identities.map((identity) => {
-    if (normalizedName === identity) {
-      return 10_000 + identity.length;
-    }
-    if (identity.length >= 4 && normalizedName.includes(identity)) {
-      return identity.length;
-    }
-    return 0;
-  }));
+  let best = Math.max(identityScore(preset.id, normalizedName), identityScore(preset.name, normalizedName));
+  for (const alias of preset.aliases) {
+    best = Math.max(best, identityScore(alias, normalizedName));
+  }
+  return best;
 }
 
-function providerEndpointMatchesBaseUrl(endpointBaseUrl: string, baseUrl: string): boolean {
-  const endpoint = parseProviderPresetUrl(endpointBaseUrl);
-  const candidate = parseProviderPresetUrl(baseUrl);
-  if (!endpoint || !candidate) {
-    return false;
-  }
-  if (candidate.protocol !== endpoint.protocol || candidate.host !== endpoint.host) {
-    return false;
-  }
+function identityScore(value: string, normalizedName: string): number {
+  const identity = normalizeProviderIdentityText(value);
+  if (normalizedName === identity) return 10_000 + identity.length;
+  return identity.length >= 4 && normalizedName.includes(identity) ? identity.length : 0;
+}
 
-  const endpointPath = normalizeProviderPresetPath(endpoint.pathname);
-  const candidatePath = normalizeProviderPresetPath(candidate.pathname);
-  return endpointPath === "/" ||
-    candidatePath === "/" ||
-    candidatePath === endpointPath ||
-    candidatePath.startsWith(`${endpointPath}/`) ||
-    endpointPath.startsWith(`${candidatePath}/`);
+function matchesPreset(preset: ProviderPreset, candidate: URL, origin: string): boolean {
+  for (const { baseUrl } of preset.endpoints) {
+    if (!providerUrlMayMatchOrigin(baseUrl, origin)) continue;
+    const endpoint = parseProviderPresetUrl(baseUrl);
+    if (!endpoint || candidate.protocol !== endpoint.protocol || candidate.host !== endpoint.host) continue;
+
+    const endpointPath = normalizeProviderPresetPath(endpoint.pathname);
+    const candidatePath = normalizeProviderPresetPath(candidate.pathname);
+    if (endpointPath === "/" ||
+      candidatePath === "/" ||
+      candidatePath === endpointPath ||
+      candidatePath.startsWith(`${endpointPath}/`) ||
+      endpointPath.startsWith(`${candidatePath}/`)) return true;
+  }
+  return false;
 }
 
 function parseProviderPresetUrl(value: string): URL | undefined {

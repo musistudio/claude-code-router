@@ -1,4 +1,4 @@
-const geminiGenerateContentPathPattern = /(\/v1(?:beta)?\/models\/)([^/:]+)(:(?:generatecontent|streamgeneratecontent))/i;
+const geminiGenerateContentPathPattern = /(\/v1(?:beta)?\/models\/)([^?#]+?)(:(?:generatecontent|streamgeneratecontent))/i;
 
 export type RouteProtocolAdaptation = {
   body: Record<string, unknown>;

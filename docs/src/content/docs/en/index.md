@@ -1,44 +1,44 @@
 ---
-title: Claude Code Router
-pageTitle: Claude Code Router documentation
+title: miwu
+pageTitle: miwu Documentation
 eyebrow: Product Documentation
-lead: "Covers what CCR does, how the docs are organized, and the recommended reading order. Start here if you are new to CCR."
+lead: Covers miwu's core capabilities, runtime and workspace structure, documentation layout, and recommended reading order. Start here if you are new to miwu.
 ---
 
-## What CCR can do
+## What miwu can do
 
-CCR is a model gateway that runs locally (or on your own server): it receives requests from agents like Claude Code and Codex, forwards them to any provider according to your routing config, and logs everything. Core capabilities:
+miwu is a local model gateway and control plane for coding agents built on a **native RestAI gateway engine (`ccr-restai`)** and a **Node.js management plane (using built-in `node:sqlite`)**. It gives Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo CLI, OpenCode, Pi, ZCode, WorkBuddy, Claude Design, and OpenAI / Anthropic / Gemini compatible clients a single stable endpoint to manage connections, routing, tool augmentation, and diagnostics in one place:
 
-- **Connect any provider**: OpenRouter, DeepSeek, Z.AI, or any service compatible with the OpenAI, Anthropic, or Gemini APIs, with multi-key rotation and usage tracking.
-- **Smart routing**: pick models with conditional rules, rewrite requests, retry on failure, and fall back to backup models; Claude Code Subagents and Workflows can pick different models automatically.
-- **Fusion models**: combine a text model with vision, web search, image generation, video generation, or custom MCP tools into a new model.
-- **ToolHub**: collapse many MCP servers into one dynamic tool-resolution entry point.
-- **AgentClaw**: turn an agent on your machine into a bot reachable from Slack, Discord, Weixin, and other IM platforms.
-- **Logs and observability**: request logs record the provider, model, latency, tokens, and cost of every request; the Observability page shows each agent's execution trace.
+- **Visual routing map & provider management**: Connect nodes directly in **Configuration** across a 5-column pipeline (`Agents → Routes → Providers → Models → Tools`), with smart paste (API key / cURL / JSON / `.env` / URL / `ccr://recipe`), local service & credential discovery, 30+ presets, multi-key credential pools, and account usage tracking.
+- **Smart routing & route preview**: Control requests with condition rules, model prefixes, Node.js route scripts, parameter rewrites, retries, and ordered fallbacks; simulate matches locally with **Route preview** and `miwu routing explain`, and roll back changes with **Undo last edit**.
+- **Recipes & sharing**: Reuse and share providers, routing rules, virtual models, and profiles through validated, previewable, undoable JSON recipes or secret-free `ccr://recipe` links.
+- **miwu Cloud**: Connect hosted Cloud models, sync portable settings across trusted devices with AES-256-GCM end-to-end encryption, or share direct local models through the outbound **Personal Device Network**.
+- **Fusion virtual models & MCP tools**: Attach built-in vision, web search, image generation, video generation, or custom MCP tools to any base model. Choose direct or on-demand access for each MCP server.
+- **Overview analytics & diagnostics**: Monitor traffic in **Overview** with request heatmaps, model mix, latency/cost scatter plots, and route flow Sankey diagrams; opt in to **Requests** logs and **Sessions** trace analysis in **Diagnostics**.
+- **Extensions & trusted apps**: Run permission-isolated `application-v1` trusted apps, declarative `providerPlugins`, wrapper/core gateway plugins, and optional **AgentClaw** IM relay builds.
 
 ## Documentation structure
 
-The top-level nav holds Quick start and the featured capabilities (Fusion, ToolHub, Routing, One-click import, Extensions, AgentClaw); detailed configuration and Q&A live in the sidebar. Click the site logo to return to this home page:
+The top navigation bar covers Guides and featured capabilities (Fusion, MCP tools, Routing, One-click import, Extensions, AgentClaw). **Detailed configuration** and **Q&A** live in the left sidebar tree; click the site logo to return home:
 
-| Page | Contents |
+| Section | Coverage |
 | --- | --- |
-| [Documentation](./) | What CCR does, the doc structure, and the reading path |
-| [Quick start](guides/) | Desktop, CLI, and Docker installation, plus provider and Agent Config setup; the sidebar's "Detailed configuration" group covers every settings page |
-| [Fusion](fusion/) | Combine a base model with vision, web search, MCP tools, image generation, or video generation into a new model |
-| [ToolHub](toolhub/) | Collapse many MCP servers into one dynamic tool-resolution entry point |
-| [Routing](routing/) | Control every request with built-in routes, conditional rules, rewrites, retries, and fallback |
-| [One-click import](provider-import/) | Import providers through provider deeplinks, manifests, or embeddable buttons |
-| [Extensions](extensions/) | Build wrapper plugins and core gateway plugins for local routes, providers, and gateway capabilities |
-| [AgentClaw](agentclaw/) | IM access for local agents with an interface styled after [OpenClaw](https://openclaw.ai) (an open-source personal AI assistant that runs on your own machine and interacts through IM platforms); configure the IM bot, handoff modes, Project/Session commands, and platform credentials |
-
-AgentClaw platform guides are child pages under the AgentClaw section — one page per platform, each covering platform dashboard fields, permissions, event subscriptions, long-connection/Socket/QR login, and FAQs.
+| [Documentation](./) | Core capabilities, documentation structure, and reading path |
+| [Quick start](guides/) | Desktop, CLI, and Docker installation, plus first-run setup for providers, agents, and diagnostics |
+| [Detailed configuration](configuration/overview/) | Workspace and Settings reference: Overview dashboard, Providers & configuration, Agent Config (with 11 dedicated agent guides), Recipes, miwu Cloud, API keys, Diagnostics & observability, General & server, config database location, and Tray |
+| [Fusion](fusion/) | Combine a base model with vision, web search, image/video generation, or custom MCP tools |
+| [MCP tools](toolhub/) | Manage direct access, on-demand discovery and browser automation |
+| [Routing](routing/) | Visual wiring, Route preview, condition & script rules, request rewrites, retries, and fallback chains |
+| [One-click import](provider-import/) | Import providers and recipes via `ccr://provider`, HTTPS manifests, `ccr://recipe` links, or the Chrome extension |
+| [Extensions](extensions/) | Install and build `application-v1` trusted apps, wrapper plugins, core gateway plugins, and marketplace manifests |
+| [AgentClaw](agentclaw/) | Optional build feature (`CCR_FEATURES=agentclaw`) relaying local agents over Weixin, WeCom, Feishu, DingTalk, Slack, Discord, Telegram, and LINE |
 
 ## Reading path
 
-New to CCR? Read in this order:
+If you are setting up miwu for the first time, follow this order:
 
-1. [Install and start CCR](guides/install/): choose between the desktop app, npm CLI, and Docker; see the [CLI reference](guides/cli/) for commands and [Docker deployment](guides/docker/) for containers.
-2. [Add a provider](guides/provider/): add at least one provider and verify it with protocol detection and connectivity checks.
-3. [Connect Agent Config](guides/agent-profile/): point agents like Claude Code at CCR.
-4. [Enable logging and observability](guides/observability/): confirm in the request log that traffic actually goes through CCR.
-5. Then go deeper as needed: [Detailed configuration](configuration/overview/) covers every settings page; [Routing](routing/), [Fusion](fusion/), and [AgentClaw](agentclaw/) cover the featured capabilities; [Q&A](troubleshooting/) collects common issues like 401, 404, timeouts, and unexpected routing.
+1. [Install and start miwu](guides/install/): Pick Desktop, npm CLI, or Docker; see [CLI reference](guides/cli/) for terminal commands and [Docker deployment](guides/docker/) for containers.
+2. [Add a provider](guides/provider/): Connect at least one provider via smart paste, local discovery, or a preset, then confirm models and protocols.
+3. [Connect Agent Config](guides/agent-profile/): Bind models to Claude Code, Codex, Antigravity, or other supported agents in **Configuration** and launch them.
+4. [Enable logging and observability](guides/observability/): Turn on request logs and session analysis in **Diagnostics** to verify requests flow through miwu.
+5. Go deeper as needed: [Detailed configuration](configuration/overview/) covers every workspace and Settings screen; [Recipes](configuration/recipes/) and [miwu Cloud](configuration/cloud/) cover reuse and sync; [Routing](routing/), [Fusion](fusion/), [MCP tools](toolhub/), and [Extensions](extensions/) cover advanced capabilities; check [Q&A](troubleshooting/) for common issues.

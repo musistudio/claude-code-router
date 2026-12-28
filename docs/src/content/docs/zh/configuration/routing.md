@@ -2,70 +2,40 @@
 title: 智能路由
 pageTitle: 智能路由
 eyebrow: 智能路由
-lead: 配置请求如何选择模型：内置路由识别 Claude Code 和 Codex 请求，自定义规则按条件改写模型，失败时通过回退自动重试或切换到备用模型。
+lead: 在“配置”工作台控制每次请求的模型选择：五列可视化连线、路由预演与撤销、档案级与全局规则、条件/脚本规则、请求改写以及失败重试与有序回退。
 ---
 
-## 内置路由
+## 配置工作台与路由预演
 
-### Claude Code
+在左侧进入 **工作台 → 配置**，可以通过两种方式管理路由：
 
-Claude Code 内置路由的作用是识别 Claude Code 发来的请求，并在客户端没有选择可识别模型时，把主请求路由到 Claude Code Agent 配置中的模型。
+- **可视化连线（默认画布）**：直接拖拽连接 `Agents → Routes → Providers → Models → Tools`；存在可撤销路由修改时，顶部操作栏显示 **撤销上次编辑**。
+- **全局规则（Global rules）**：点击顶部 **全局规则** 按钮进入规则列表与 **默认失败处理**；点击 **返回连线** 回到画布。
+- **路由预演（Route preview）**：点击顶部 **路由预演** 按钮（或运行 `miwu routing simulate` / `miwu routing explain`），选择协议路径（`/v1/messages`、`/v1/responses`、`/v1/chat/completions`、Gemini 路径等）、已启用的档案与样例请求 JSON，即可在不执行本地脚本、插件或不发起真实上游推理的前提下，静态预览命中模型、来源、原因、预期尝试顺序、跳过项与最大重试等待上限。
 
-Claude Code **主请求** 会优先使用客户端显式选择且 CCR 能识别的模型。Agent 配置中的模型只在客户端模型缺失或无法识别时作为默认模型；如果未设置，该内置路由不会生效。用户配置的路由规则仍可改写模型。CCR 也会自动删除 Claude Code 注入的第一条 `x-anthropic-billing-header` system 消息，避免这类计费辅助消息影响后续路由判断。Claude Code 创建的 Subagent、Task 或 Workflow 内部 Agent 可以继续用下面的标签机制自动选择不同模型。
+### 路由优先级
 
-#### Subagent / Workflow 自动路由
+请求进入 miwu 网关时按以下顺序求值，首条命中生效：
 
-Claude Code 的 Agent / Task / Workflow 可以派生新的模型请求。CCR 使用标签注入来让这些派生请求选择更合适的 CCR 模型：
+1. `CUSTOM_ROUTER_PATH`（若配置的遗留自定义 JS 路由模块）；
+2. 当前鉴权档案的 **档案级路由规则**（在 **Agent 检查器** 配置，不支持脚本规则）；
+3. **全局规则（`Router.rules`）**（按列表顺序求值，含条件、模型前缀与脚本规则）；
+4. Grok CLI 对 `grok-build` 的内部请求。
+5. 客户端指定的模型。若无法解析，则按默认策略透传或回退到首选供应商。
 
-```text
-<CCR-SUBAGENT-MODEL>供应商/模型</CCR-SUBAGENT-MODEL>
-```
+## Codex 工具兼容
 
-完整流程如下：
+miwu 会自动为第三方或非 GPT 模型适配 Codex 的 `apply_patch` 文件编辑工具，让这些模型通过 patch 工具完成文件修改。
 
-1. Claude Code 主请求命中内置路由后，CCR 会检查当前工具列表。
-2. 如果至少有一个模型配置了 **Description**，CCR 会把可用模型及其说明注入到 `Agent` / `Task` 工具说明和 `prompt` 字段说明里。
-3. 如果工具列表里有 `Workflow`，CCR 会给 Workflow 工具说明追加要求：workflow 内部创建 `Agent` / `Task` 时，每个派生 Agent 的 prompt 第一行都要带同样的模型标签。
-4. Claude Code 调用 `Agent` / `Task`，或 Workflow 内部创建 Agent 时，prompt 第一行会携带 `<CCR-SUBAGENT-MODEL>供应商/模型</CCR-SUBAGENT-MODEL>`。
-5. 派生请求进入 CCR 后，CCR 从 system 或前两条 user message 中提取并删除这个标签，然后把该请求路由到标签里的模型。
+技术原理是做一次工具协议桥接：Codex 原生的 `apply_patch` 是 custom/freeform 工具，入参是原始 patch 文本；很多 OpenAI-compatible 三方模型更擅长普通 function tool。miwu 会在上游请求中把 `apply_patch` 转成 `virtual_apply_patch` function tool，并在工具说明里注入完整的 `apply_patch.lark` 语法，要求模型把 patch 写入 `patch` 字段。
 
-因此，Subagent / Workflow 的自动路由由 prompt 标签决定模型。`x-claude-code-agent-id` 等 Header 用于观测，模型选择以标签为准。
-
-##### 与模型页配合
-
-模型页里的 **Description** 是这套机制的开关和选择依据。没有任何模型 Description 时，CCR 不会注入 Agent / Task / Workflow 路由提示词，避免把空模型列表写进工具说明。
-
-推荐配置步骤：
-
-1. 在 **供应商** 中添加可用模型，确认模型 ID 可以真实请求。
-2. 打开 **模型** 页面，为希望 Subagent 自动选择的模型填写 Description。说明要写清模型适合的任务、速度、成本和限制。
-3. 在 **Agent 配置** 中启用 Claude Code 配置，并设置默认模型。Claude Code 未选择可识别模型时会使用它。
-4. 在 **路由** 页面确认 **Claude Code** 内置路由已启用。
-5. 在 Claude Code 中使用 Agent、Task 或 Workflow。需要派生 Agent 时，Claude Code 会根据模型 Description 选择一个 CCR 模型并写入标签。
-
-Description 建议围绕模型适合的任务来写，例如：
-
-| 模型用途 | Description 示例 |
-| --- | --- |
-| 快速便宜模型 | 适合代码搜索、文件梳理、摘要、简单修改和低成本并行 Subagent。 |
-| 强推理模型 | 适合复杂架构分析、大规模重构计划、跨文件推理和高风险代码审查。 |
-| 长上下文模型 | 适合读取大量日志、长文档、仓库级上下文整理和 Workflow 汇总。 |
-
-保存后，CCR 会把这些 Description 组织成 “Configured CCR gateway models” 注入给 Claude Code。Claude Code 选择模型后，CCR 会在派生请求上看到 `builtin:claude-code-subagent`，并把标签里的模型作为最终 `resolved model`。
-
-### Codex
-
-CCR 会自动为第三方或非 GPT 模型适配 Codex 的 `apply_patch` 文件编辑工具，让这些模型通过 patch 工具完成文件修改。
-
-技术原理是做一次工具协议桥接：Codex 原生的 `apply_patch` 是 custom/freeform 工具，入参是原始 patch 文本；很多 OpenAI-compatible 三方模型更擅长普通 function tool。CCR 会在上游请求中把 `apply_patch` 转成 `virtual_apply_patch` function tool，并在工具说明里注入完整的 `apply_patch.lark` 语法，要求模型把 patch 写入 `patch` 字段。
-
-模型返回 `virtual_apply_patch` 后，CCR 会把它转换回 Codex 期望的 `custom_tool_call`：`name = apply_patch`，`input = 原始 patch 文本`。CCR 不直接修改文件，真正执行 patch 的仍然是 Codex 客户端。这个适配会对非 GPT 模型自动启用，不受 **Codex** 内置路由开关影响；GPT 命名模型以及实际基模为 GPT 的 Fusion 模型继续使用 Codex 原生 freeform `apply_patch` 路径。
+模型返回 `virtual_apply_patch` 后，miwu 会把它转换回 Codex 期望的 `custom_tool_call`：`name = apply_patch`，`input = 原始 patch 文本`。miwu 不直接修改文件，真正执行 patch 的仍然是 Codex 客户端。这个适配会对非 GPT 模型自动启用；GPT 命名模型以及实际基模为 GPT 的 Fusion 模型继续使用 Codex 原生 freeform `apply_patch` 路径。
 
 ## 自定义路由
 
-自定义路由在路由页的规则列表中配置。页面顶部的 **搜索路由规则** 可以按名称、条件、请求动作等文本过滤列表；右上角 **添加** 按钮打开 **添加路由规则** 弹窗。规则表格按 **名称**、**条件**、**请求动作**、**状态**、**操作** 展示每条规则。
+自定义路由位于 **工作台 → 配置 → 全局规则**（点击顶部 **全局规则** 按钮进入）。页面顶部支持 **搜索路由规则**，右上角 **添加** 按钮打开 **添加路由规则** 弹窗，表格同时展示用户规则与只读的插件规则。每个 Agent 也可以在 **Agent 检查器** 中单独维护优先级更高的 **档案级路由规则**。
 
-自定义规则按列表顺序匹配，第一条命中的启用规则会改写请求。表格右侧的上移、下移按钮用来调整优先级，编辑按钮打开 **编辑路由规则**，删除按钮会先弹出确认框。**状态** 列的开关关闭后，规则保留在列表里，但不会参与匹配。
+自定义规则按列表顺序匹配，第一条命中的启用规则会改写请求。表格右侧的上移、下移按钮用来调整优先级，编辑按钮打开 **编辑路由规则**，删除按钮会先弹出确认框。**状态** 列的开关关闭后，规则保留在列表里，但不会参与匹配。条件编辑器还内嵌了可折叠的 **路由预演**，可在保存前直接试算命中效果。
 
 ### 添加或编辑规则
 
@@ -94,9 +64,9 @@ CCR 会自动为第三方或非 GPT 模型适配 Codex 的 `apply_patch` 文件�
 1. 新建扩展名为 `.js`、`.mjs` 或 `.cjs` 的本地文件。
 2. 在路由规则编辑器中把 **规则类型** 设为 **Node.js 脚本**。
 3. 选择脚本文件，设置 10–30000 毫秒的超时时间，然后使用 **验证** 或 **测试脚本** 检查结果。
-4. 保存规则。CCR 会在每次执行前重新读取文件，因此后续修改脚本内容不需要重新保存规则。
+4. 保存规则。miwu 会在每次执行前重新读取文件，因此后续修改脚本内容不需要重新保存规则。
 
-桌面版文件选择器保存绝对路径。Web UI 不能获得浏览器所选文件的真实路径，需要手动填写 CCR 服务所在机器上的绝对路径、相对路径或 `~/...` 路径；相对路径以 CCR 进程的工作目录为基准。单个脚本文件最大 5 MiB。
+桌面版文件选择器保存绝对路径。Web UI 不能获得浏览器所选文件的真实路径，需要手动填写 miwu 服务所在机器上的绝对路径、相对路径或 `~/...` 路径；相对路径以 miwu 进程的工作目录为基准。单个脚本文件最大 5 MiB。
 
 脚本文件是一个 **异步函数体**。直接使用已注入的 `input`、`api` 和 `return`；不需要写 `module.exports`、`export default` 或 `import`：
 
@@ -119,14 +89,13 @@ return {
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `input.body` | `Record<string, unknown>` | JSON 请求体，最多 2 MiB。 |
-| `input.headers` | `Record<string, string \| string[]>` | 完整请求 Header；可能包含鉴权、Cookie、API Key 和 CCR 内部 Header。 |
+| `input.headers` | `Record<string, string \| string[]>` | 完整请求 Header；可能包含鉴权、Cookie、API Key 和 miwu 内部 Header。 |
 | `input.method` | `string` | HTTP 方法，例如 `POST`。 |
 | `input.url` | `string` | 网关内的请求 URL，例如 `/v1/messages`。 |
 | `input.model` | `string \| undefined` | `input.body.model` 为字符串时的快捷字段。 |
-| `input.tokenCount` | `number` | CCR 估算的输入 Token 数；无法估算时为 `0`。 |
-| `input.sessionId` | `string \| undefined` | CCR 能解析到的会话 ID。 |
-| `input.apiKeyId` | `string \| undefined` | `x-auth-api-key-id` Header 中的 CCR API Key 标识符，用于区分不同 Key。 |
-| `input.builtInSubagentModel` | `string \| undefined` | CCR 能识别到的内置子代理模型。 |
+| `input.tokenCount` | `number` | miwu 估算的输入 Token 数；无法估算时为 `0`。 |
+| `input.sessionId` | `string \| undefined` | miwu 能解析到的会话 ID。 |
+| `input.apiKeyId` | `string \| undefined` | `x-auth-api-key-id` Header 中的 miwu API Key 标识符，用于区分不同 Key。 |
 | `input.summary.lastUserText` | `string` | 最后一条用户消息的文本，最多 16 KiB 字符。 |
 | `input.summary.systemText` | `string` | System 内容的文本，最多 8 KiB 字符。 |
 | `input.summary.messageCount` | `number` | `body.messages` 的元素数量。 |
@@ -210,7 +179,7 @@ const response = await api.fetch(url, {
 
 #### `api.fs`：文件系统访问
 
-路径可以是绝对路径、相对路径或 `~/...`。访问范围不受白名单限制，但仍受 CCR 进程自身的操作系统权限约束。
+路径可以是绝对路径、相对路径或 `~/...`。访问范围不受白名单限制，但仍受 miwu 进程自身的操作系统权限约束。
 
 | API | 返回值 | 说明 |
 | --- | --- | --- |
@@ -228,7 +197,7 @@ const response = await api.fetch(url, {
 
 | API | 返回值 | 说明 |
 | --- | --- | --- |
-| `api.env(name)` | `string \| undefined` | 读取 CCR 进程中的任意环境变量。 |
+| `api.env(name)` | `string \| undefined` | 读取 miwu 进程中的任意环境变量。 |
 | `api.hash(value)` | `number` | 根据字符串形式返回稳定的 32 位无符号哈希，适合稳定灰度分桶；仅用于分桶，不用于安全场景。 |
 
 #### 返回值
@@ -247,7 +216,7 @@ const response = await api.fetch(url, {
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `match` | `boolean` | 只有 `false` 有特殊含义，表示不命中。 |
-| `model` | `string` | 目标模型选择器，必须是当前 CCR 已配置的模型。 |
+| `model` | `string` | 目标模型选择器，必须是当前 miwu 已配置的模型。 |
 | `rewrites` | `Rewrite[]` | 请求改写，最多 32 条，按数组顺序执行。 |
 | `fallback` | `Fallback` | 覆盖该规则或全局默认失败处理。 |
 
@@ -376,7 +345,7 @@ return {
 };
 ```
 
-示例中的 `policy.model` 和 `policy.fallbackModels` 必须对应 CCR 中已经配置的模型，否则该规则会产生诊断并按“不命中”处理。
+示例中的 `policy.model` 和 `policy.fallbackModels` 必须对应 miwu 中已经配置的模型，否则该规则会产生诊断并按“不命中”处理。
 
 #### 保存配置与运行限制
 
@@ -409,7 +378,7 @@ return {
 
 Worker 对堆内存、栈、等待队列和硬超时设有资源限制。同一规则在 60 秒内失败 3 次后会熔断 30 秒；脚本文件内容变化后会重新编译，并按新的脚本版本进行熔断计数。
 
-Worker 隔离在执行层面隔离脚本；脚本仍继承 CCR 进程可访问的网络、文件和环境变量权限，只应运行可信脚本。
+Worker 隔离在执行层面隔离脚本；脚本仍继承 miwu 进程可访问的网络、文件和环境变量权限，只应运行可信脚本。
 
 旧配置中的内联 `source` 仍可继续运行；为规则选择脚本文件并保存后，会改为上述本地 `file` 结构。旧的 `readPaths`、`permissions` 和脚本规则静态 `rewrites` 不再需要，脚本需要改写请求时直接返回 `model` 或 `rewrites`。
 
@@ -439,7 +408,7 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 
 **改写请求参数** 区域默认给出一行 `request.body.model`。这也是最常用的模型路由写法：选择 **设置**，key 填 `request.body.model`，值填目标 `供应商/模型` 或 Fusion 模型。
 
-点击 **添加参数** 可以追加多行改写；垃圾桶按钮删除当前行，最后一行不能删除。规则命中后，CCR 会按列表顺序应用这些改写。
+点击 **添加参数** 可以追加多行改写；垃圾桶按钮删除当前行，最后一行不能删除。规则命中后，miwu 会按列表顺序应用这些改写。
 
 | 操作 | 需要填写 | 行为 |
 | --- | --- | --- |
@@ -450,7 +419,7 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 | **从数组移除** | key、值 | 从目标数组中移除等于该值的元素。 |
 | **替换数组元素** | key、匹配值、值 | 把数组中匹配 **匹配值** 的元素替换为新值。 |
 
-改写的值也会按字面量解析，所以 `0.2` 会变成数字，`true` 会变成布尔值，`{"type":"web_search"}` 会变成对象。只有 `request.body.model` 的值会额外按 CCR 的模型选择器格式规范化。
+改写的值也会按字面量解析，所以 `0.2` 会变成数字，`true` 会变成布尔值，`{"type":"web_search"}` 会变成对象。只有 `request.body.model` 的值会额外按 miwu 的模型选择器格式规范化。
 
 ### 失败时
 
@@ -494,7 +463,7 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 | 继续重试 | `408`、`409`、`429`、`5xx` |
 | 失败降级目标 | 任意 `4xx` 或 `5xx` |
 
-进入下一次尝试前，CCR 会对每个触发回退的失败进行等待，包括网络错误。上游提供正数 `Retry-After` 时会优先遵守；否则使用从 1 秒开始、单次最多 30 秒的指数退避。
+进入下一次尝试前，miwu 会对每个触发回退的失败进行等待，包括网络错误。上游提供正数 `Retry-After` 时会优先遵守；否则使用从 1 秒开始、单次最多 30 秒的指数退避。
 
 **失败降级目标** 对 `4xx` 也会切换，是因为模型不存在、鉴权或供应商侧拒绝等错误可能只影响当前目标。切换后如果备用模型可用，请求仍然可以成功。
 
@@ -531,7 +500,7 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 
 仓库的 [`examples/routing/jev.js`](https://github.com/musistudio/claude-code-router/blob/main/examples/routing/jev.js) 可直接作为 Node.js 脚本规则加载。它使用 [TypeSafe HTTP API](https://docs.typesafe.ai/api) 的 [Choice](https://docs.typesafe.ai/primitives/choice) 在两个已配置模型之间选择；也可连接实现相同接口的本地服务。
 
-1. 在 CCR 的启动环境中设置 `CCR_JEV_ROUTING_ENABLED=1`、`CCR_JEV_FAST_MODEL=供应商/快速模型`、`CCR_JEV_REASONING_MODEL=供应商/推理模型` 和 `TYPESAFE_API_KEY`。桌面应用需从能继承这些环境变量的启动环境运行。
+1. 在 miwu 的启动环境中设置 `CCR_JEV_ROUTING_ENABLED=1`、`CCR_JEV_FAST_MODEL=供应商/快速模型`、`CCR_JEV_REASONING_MODEL=供应商/推理模型` 和 `TYPESAFE_API_KEY`。桌面应用需从能继承这些环境变量的启动环境运行。
 2. 添加 Node.js 脚本规则并选择该文件。建议先使用 1500 ms 总超时进行测试，把规则放在处理 `auto` 的静态回退规则之前。
 3. 客户端模型设为 `auto` 时才参与分类。明确指定模型、图片请求、未配置服务、低置信度、网络错误或超时都会继续后续规则。
 4. `CCR_JEV_ENDPOINT` 可指定完整接口地址，`CCR_JEV_MODEL` 可指定分类模型。兼容的本地服务不强制要求密钥。
@@ -540,4 +509,15 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 
 ### 脚本预过滤与条件透传
 
-脚本规则可以使用现有 `condition` 字段作为可选预过滤条件。CCR 在序列化请求和调用 worker 之前检查条件，未匹配时直接继续下一条规则。编辑器提供“预过滤条件（可选）”，字段留空时仍会对所有请求执行脚本。条件规则匹配且没有 rewrite 时，请求保持原样，并跳过后续规则；在编辑器中删除全部改写行即可启用此行为。
+脚本规则可以使用现有 `condition` 字段作为可选预过滤条件。miwu 在序列化请求和调用 worker 之前检查条件，未匹配时直接继续下一条规则。编辑器提供“预过滤条件（可选）”，字段留空时仍会对所有请求执行脚本。条件规则匹配且没有 rewrite 时，请求保持原样，并跳过后续规则；在编辑器中删除全部改写行即可启用此行为。
+
+```json
+{
+  "type": "script",
+  "enabled": true,
+  "id": "lane-routing",
+  "name": "Lane routing",
+  "condition": { "left": "request.body.model", "operator": "starts-with", "right": "lane/" },
+  "script": { "apiVersion": 1, "language": "javascript", "file": "/data/route.js", "timeoutMs": 2000 }
+}
+```

@@ -12,10 +12,8 @@ import {
   prepareContextArchiveToolContinuationRequestForTest
 } from "@ccr/core/gateway/service.ts";
 import {
-  CONTEXT_ARCHIVE_MCP_PATH,
   ContextArchiveService,
   contextArchiveHandoffResponseStream,
-  contextArchiveMcpServer,
   contextArchiveService,
   finalizeContextArchiveRequest,
   prepareContextArchiveRequest
@@ -148,10 +146,9 @@ async function streamText(stream) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-test("managed compact profile enables archive only for that profile API key", async () => {
+test("profile API keys stay outside global context archiving", async () => {
   const config = testConfig({ enabled: false });
   config.APIKEYS = [
-    { id: "profile:managed-compact", key: "managed-key", name: "Managed Compact" },
     { id: "profile:plain-profile", key: "plain-key", name: "Plain Profile" }
   ];
   config.profile.profiles = [
@@ -159,21 +156,7 @@ test("managed compact profile enables archive only for that profile API key", as
       agent: "claude-code",
       enabled: true,
       env: {},
-      id: "managed-compact",
-      managedCompact: true,
-      model: "test/model",
-      name: "Managed Compact",
-      scope: "ccr",
-      settingsFile: "~/.claude/settings.json",
-      smallFastModel: "",
-      surface: "auto"
-    },
-    {
-      agent: "claude-code",
-      enabled: true,
-      env: {},
       id: "plain-profile",
-      managedCompact: false,
       model: "test/model",
       name: "Plain Profile",
       scope: "ccr",
@@ -192,21 +175,15 @@ test("managed compact profile enables archive only for that profile API key", as
   const input = {
     body,
     config,
-    headers: compactHeaders("managed-session"),
+    headers: compactHeaders("profile-session"),
     method: "POST",
     path: "/v1/chat/completions",
     protocol: "openai_chat_completions",
-    requestId: "managed-request"
+    requestId: "archive-request"
   };
 
   assert.equal(await prepareContextArchiveRequest(input), undefined);
   assert.equal(await prepareContextArchiveRequest({ ...input, apiKey: { id: "profile:plain-profile" } }), undefined);
-
-  const result = await prepareContextArchiveRequest({ ...input, apiKey: { id: "profile:managed-compact" } });
-  assert.ok(result);
-  assert.equal(result.config.contextArchive.enabled, true);
-  assert.equal(result.config.contextArchive.mcpEnabled, true);
-  assert.match(result.diagnostic, /^compact-handoff:managed-session:1:arc_/);
 
   const globallyEnabled = {
     ...config,
@@ -223,7 +200,7 @@ test("managed compact profile enables archive only for that profile API key", as
   assert.ok(await prepareContextArchiveRequest({
     ...input,
     config: globallyEnabled,
-    requestId: "managed-request-global"
+    requestId: "archive-request-global"
   }));
 });
 
@@ -570,7 +547,7 @@ test("Anthropic compact continuation injects the archive tool for Claude Code", 
   assert.deepEqual(forwarded.tool_choice, { type: "auto" });
   assert.ok(forwarded.tools.some((tool) => tool.name === "Read"));
   assert.ok(forwarded.tools.some((tool) => tool.name === toolName));
-  assert.match(JSON.stringify(forwarded.system), /CCR context archive is available/);
+  assert.match(JSON.stringify(forwarded.system), /miwu context archive is available/);
 });
 
 test("Anthropic archive tool calls are converted into tool results for continuation", () => {
@@ -1140,15 +1117,4 @@ test("compact responses deterministically include archive access for JSON and SS
   ));
   assert.match(transformedSse, /Archive id: arc_footer/);
   assert.equal((transformedSse.match(/CCR ARCHIVED HISTORY ACCESS/g) ?? []).length, 1);
-});
-
-test("context archive MCP server points at the built-in gateway endpoint", () => {
-  const config = testConfig();
-  const server = contextArchiveMcpServer(config, "http://127.0.0.1:3456", "local-test-key");
-  assert.ok(server);
-  assert.equal(server.name, "ccr-context-archive");
-  assert.equal(server.transport, "streamable-http");
-  assert.equal(server.apiKey, "local-test-key");
-  assert.equal(server.requestTimeoutMs, config.contextArchive.replayTimeoutMs);
-  assert.equal(server.url, `http://127.0.0.1:3456${CONTEXT_ARCHIVE_MCP_PATH}`);
 });

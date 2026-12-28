@@ -1,27 +1,32 @@
 import {
   AppConfig, applyTrayThemePreference, createSourceTabs, DEFAULT_TRAY_WIDGETS, defaultTrayWidgetVariant, emptySnapshots, formatCompactNumber, formatProviderName,
   formatPercent, formatUpdated, formatUsdCost, normalizeTrayWidgets, ProviderAccountSnapshot, rangeLabel,
-  SnapshotMap, SourceTab, TrayComponentVariants, TrayWidgetConfig, UsageComparisonRow, UsageStatsFilter, UsageStatsRange, UsageTotals, useCallback, useEffect,
+  SnapshotMap, SourceTab, TrayComponentVariants, TrayWidgetConfig, UsageComparisonRow, UsageStatsRange, UsageTotals, useCallback, useEffect,
   useMemo, useState, useTrayErrorText, useTrayText, useTrayThemePreference
 } from "./shared";
 import {
   AccountSummaryPanel, AnimatedUsageChart, ChartShell, HealthPulsePanel, LiveTokenRatePanel, ModelPerformancePanel, ModelShareChart, RequestHeatmapPanel, RingMetrics,
   RouteFlowPanel, SourceGrid, StatsGrid, TokenActivityPanel, TokenMixPanel, TrayStatusStrip, type TrayLiveTokenRate
 } from "./components/index";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { preserveEqualPollingSnapshot, startVisiblePolling } from "../home/shared/polling";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+import { useWindowAppearance } from "@/theme/session";
+import { readTrayUsage, type TrayUsageRevision } from "./usage-polling";
 
 type TrayHeaderRange = Exclude<UsageStatsRange, "today">;
 
 const trayHeaderRanges: TrayHeaderRange[] = ["24h", "7d", "30d"];
+const StatusStrip = memo(TrayStatusStrip);
+const ProviderTabs = memo(SourceGrid);
 
 export function TrayApp() {
   const t = useTrayText();
   const formatError = useTrayErrorText();
   useTrayThemePreference();
-  const [allSnapshots, setAllSnapshots] = useState<SnapshotMap>(emptySnapshots);
+  useWindowAppearance(window.ccr, "tray");
+  const [monthlyModels, setMonthlyModels] = useState(emptySnapshots["30d"].models);
   const [configuredProviders, setConfiguredProviders] = useState<AppConfig["Providers"]>([]);
   const [usageError, setUsageError] = useState("");
   const [configError, setConfigError] = useState("");
@@ -29,6 +34,9 @@ export function TrayApp() {
   const [loading, setLoading] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<string>();
   const [snapshots, setSnapshots] = useState<SnapshotMap>(emptySnapshots);
+  const [updatedAt, setUpdatedAt] = useState<Partial<Record<TrayHeaderRange, string>>>({});
+  const usageRevisions = useRef<Partial<Record<TrayHeaderRange, TrayUsageRevision>>>({});
+  const monthRevision = useRef<TrayUsageRevision>();
   const [accountSnapshots, setAccountSnapshots] = useState<ProviderAccountSnapshot[]>([]);
   const [accountRefreshing, setAccountRefreshing] = useState(false);
   const [trayWidgets, setTrayWidgets] = useState<TrayWidgetConfig[]>(DEFAULT_TRAY_WIDGETS);
@@ -62,7 +70,7 @@ export function TrayApp() {
         const widgets = normalizeTrayWidgets(config.trayWidgets, config.trayWindowModules, config.trayComponentVariants);
         setConfiguredProviders((current) => preserveEqualPollingSnapshot(current, providers));
         setTrayWidgets((current) => preserveEqualPollingSnapshot(current, widgets));
-        applyTrayThemePreference(config.theme);
+        if (!ccr.getAppearance) applyTrayThemePreference(config.theme);
         setConfigError("");
       } catch (reason) {
         if (!cancelled) setConfigError(formatError(reason));
@@ -78,18 +86,32 @@ export function TrayApp() {
     const ccr = window.ccr;
     if (!ccr) return;
     let cancelled = false;
-    const filter: UsageStatsFilter = selectedProvider ? { provider: selectedProvider } : { includeProxy: true };
+    const allProvidersMonth = !selectedProvider && selectedRange === "30d";
     const poll = startVisiblePolling(async (foreground) => {
       if (foreground) setLoading(true);
       try {
-        const stats = await ccr.getUsageStats(selectedRange, filter);
+        const previous = usageRevisions.current[selectedRange];
+        // A combined read may skip its payload only if both views already have it.
+        const canReuse = !allProvidersMonth || previous?.revision === monthRevision.current?.revision;
+        const result = await readTrayUsage(ccr, selectedRange, selectedProvider, canReuse ? previous : undefined);
         if (cancelled) return;
-        setSnapshots((current) => ({ ...current, [selectedRange]: stats }));
-        if (!selectedProvider && selectedRange === "30d") {
-          setAllSnapshots((current) => ({ ...current, "30d": stats }));
+        usageRevisions.current[selectedRange] = result.cursor;
+        const stats = result.snapshot;
+        if (stats) setSnapshots((current) => ({ ...current, [selectedRange]: stats }));
+        // Unchanged polls advance the header's clock without rebuilding every chart.
+        setUpdatedAt((current) => ({ ...current, [selectedRange]: result.generatedAt }));
+
+        // The switcher always ranks all providers across 30 days, independent
+        // of which provider and range the charts currently display.
+        if (allProvidersMonth) {
+          monthRevision.current = result.cursor;
+          if (stats) setMonthlyModels((current) => preserveEqualPollingSnapshot(current, stats.models));
         } else if (hasProviderSwitcher) {
-          const allMonth = await ccr.getUsageStats("30d", { includeProxy: true });
-          if (!cancelled) setAllSnapshots((current) => ({ ...current, "30d": allMonth }));
+          const month = await readTrayUsage(ccr, "30d", undefined, monthRevision.current);
+          if (cancelled) return;
+          monthRevision.current = month.cursor;
+          const models = month.snapshot?.models;
+          if (models) setMonthlyModels((current) => preserveEqualPollingSnapshot(current, models));
         }
         if (!cancelled) setUsageError("");
       } catch (reason) {
@@ -198,10 +220,12 @@ export function TrayApp() {
     }
 
     let frame = 0;
+    let reportedHeight = 0;
     const measureAndReport = () => {
       frame = 0;
       const desiredHeight = Math.ceil(strip.getBoundingClientRect().height + content.getBoundingClientRect().height + 2);
-      if (desiredHeight > 0) {
+      if (desiredHeight > 0 && desiredHeight !== reportedHeight) {
+        reportedHeight = desiredHeight;
         void window.ccr?.resizeTray?.(desiredHeight);
       }
       syncScrollFade();
@@ -225,7 +249,8 @@ export function TrayApp() {
     };
   }, [syncScrollFade]);
 
-  const tabs = useMemo(() => createSourceTabs(allSnapshots["30d"].models, configuredProviders), [allSnapshots, configuredProviders]);
+  const tabs = useMemo(() => hasProviderSwitcher ? createSourceTabs(monthlyModels, configuredProviders) : [],
+    [hasProviderSwitcher, monthlyModels, configuredProviders]);
   const activeStats = snapshots[selectedRange];
   const activeTotals = activeStats.totals;
   const topModel = activeStats.models[0];
@@ -251,7 +276,7 @@ export function TrayApp() {
     <main className="h-screen w-screen overflow-hidden bg-transparent">
       <aside className="tray-shell flex h-full min-h-0 flex-col overflow-hidden outline-none" ref={shellRef} tabIndex={-1}>
         <div ref={stripRef}>
-          <TrayStatusStrip loading={loading} range={selectedRange} totalTokens={activeTotals.totalTokens} />
+          <StatusStrip loading={loading} range={selectedRange} totalTokens={activeTotals.totalTokens} />
         </div>
 
         <div
@@ -269,6 +294,7 @@ export function TrayApp() {
 
             <section className="flex flex-col gap-2">
               {trayWidgets.map((widget, index) => (
+                <div key={`${widget.id}-${index}`} className="contents" data-widget={widget.type} data-theme-instance={widget.id}>
                 <TrayRuntimeWidget
                   accountSnapshots={accountSnapshots}
                   accountRefreshing={accountRefreshing}
@@ -276,18 +302,19 @@ export function TrayApp() {
                   activeTotals={activeTotals}
                   configuredProviders={configuredProviders}
                   index={index}
-                  key={`${widget.id}-${index}`}
                   liveRate={liveRate}
                   liveRateSamples={liveRateSamples}
                   selectedRange={selectedRange}
                   selectedProvider={selectedProvider}
                   tabs={tabs}
                   topModel={topModel}
+                  updatedAt={updatedAt[selectedRange]}
                   widget={widget}
                   onChangeRange={setSelectedRange}
                   onRefreshAccount={() => loadAccounts(true)}
                   onSelectProvider={setSelectedProvider}
                 />
+                </div>
               ))}
             </section>
 
@@ -303,6 +330,15 @@ export function TrayApp() {
   );
 }
 
+type UsageWidgetProps = {
+  activeStats: SnapshotMap["30d"];
+  activeTotals: UsageTotals;
+  index: number;
+  selectedRange: TrayHeaderRange;
+  topModel?: UsageComparisonRow;
+  widget: TrayWidgetConfig;
+};
+
 export function TrayRuntimeWidget({
   accountSnapshots,
   accountRefreshing,
@@ -316,32 +352,29 @@ export function TrayRuntimeWidget({
   selectedProvider,
   tabs,
   topModel,
+  updatedAt,
   widget,
   onChangeRange,
   onRefreshAccount,
   onSelectProvider
-}: {
+}: UsageWidgetProps & {
   accountSnapshots: ProviderAccountSnapshot[];
   accountRefreshing: boolean;
-  activeStats: SnapshotMap["30d"];
-  activeTotals: UsageTotals;
   configuredProviders: AppConfig["Providers"];
-  index: number;
   liveRate: TrayLiveTokenRate;
   liveRateSamples: number[];
-  selectedRange: TrayHeaderRange;
   selectedProvider?: string;
   tabs: SourceTab[];
-  topModel?: UsageComparisonRow;
-  widget: TrayWidgetConfig;
+  updatedAt?: string;
   onChangeRange: (range: TrayHeaderRange) => void;
   onRefreshAccount: () => void | Promise<void>;
   onSelectProvider: (provider?: string) => void;
 }) {
   const t = useTrayText();
+  const accountProviders = useMemo(() => widget.type === "account" ? trayWidgetAccountProviderValues(widget) : undefined, [widget]);
 
   if (widget.type === "source-tabs") {
-    return <SourceGrid selectedProvider={selectedProvider} tabs={tabs} onSelect={onSelectProvider} />;
+    return <ProviderTabs selectedProvider={selectedProvider} tabs={tabs} onSelect={onSelectProvider} />;
   }
 
   // Frameless native macOS section header — sits directly on the frosted canvas, avoiding nested card clutter.
@@ -353,7 +386,7 @@ export function TrayRuntimeWidget({
             {selectedProvider ? formatProviderName(selectedProvider) : t("Usage Overview")}
           </h1>
           <p className="tray-text-muted mt-0.5 truncate text-[10.5px] font-normal leading-none">
-            {formatUpdated(activeStats.generatedAt, t)}
+            {formatUpdated(updatedAt ?? activeStats.generatedAt, t)}
           </p>
         </div>
         <TrayHeaderRangeSwitch range={selectedRange} onChange={onChangeRange} />
@@ -368,7 +401,7 @@ export function TrayRuntimeWidget({
   if (widget.type === "account") {
     return (
       <AccountSummaryPanel
-        accountProviders={trayWidgetAccountProviderValues(widget)}
+        accountProviders={accountProviders}
         configuredProviders={configuredProviders}
         refreshing={accountRefreshing}
         snapshots={accountSnapshots}
@@ -378,6 +411,18 @@ export function TrayRuntimeWidget({
     );
   }
 
+  return (
+    <UsageWidget activeStats={activeStats} activeTotals={activeTotals} index={index}
+      selectedRange={selectedRange} topModel={topModel} widget={widget} />
+  );
+}
+
+// Keep the live stream, wall-clock labels and account meters ticking independently
+// of the charts. Chart-local hover, range, language and resize updates still render.
+const UsageWidget = memo(function UsageWidget({
+  activeStats, activeTotals, index, selectedRange, topModel, widget
+}: UsageWidgetProps) {
+  const t = useTrayText();
   if (widget.type === "health-pulse") {
     return <HealthPulsePanel series={activeStats.series} totals={activeTotals} />;
   }
@@ -418,8 +463,9 @@ export function TrayRuntimeWidget({
       <StatsGrid
         items={[
           { label: `${rangeLabel(selectedRange, t)} ${t("tokens")}`, value: formatCompactNumber(activeTotals.totalTokens) },
-          { label: `${rangeLabel(selectedRange, t)} ${t("requests")}`, value: formatCompactNumber(activeTotals.requestCount) },
-          { label: `${rangeLabel(selectedRange, t)} ${t("Cost")}`, value: formatUsdCost(activeTotals.costUsd) },
+          { label: `${rangeLabel(selectedRange, t)} ${t("requests")}`, value: formatCompactNumber(activeTotals.clientRequestCount ?? activeTotals.requestCount) },
+          { label: `${rangeLabel(selectedRange, t)} ${t(activeTotals.costStatus === "partial" ? "Known cost" : "Cost")}`,
+            value: activeTotals.costStatus === "unknown" ? t("Unknown") : formatUsdCost(activeTotals.costUsd) },
           { label: t("Success rate"), ratio: activeTotals.successRate, value: formatPercent(activeTotals.successRate) }
         ]}
         variant={(widget.variant ?? defaultTrayWidgetVariant("stats")) as TrayComponentVariants["stats"]}
@@ -436,7 +482,7 @@ export function TrayRuntimeWidget({
   }
 
   return <ModelShareChart rows={activeStats.models} variant={(widget.variant ?? defaultTrayWidgetVariant("model-share")) as TrayComponentVariants["modelShare"]} />;
-}
+});
 
 function trayWidgetAccountProviderValues(widget: TrayWidgetConfig): string[] | undefined {
   const values = [

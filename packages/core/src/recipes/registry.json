@@ -132,7 +132,7 @@
         "type": "model"
       }
     },
-    "description": "Create a CCR-scoped Codex profile without changing global settings.",
+    "description": "Create a miwu-scoped Codex profile without changing global settings.",
     "spec": {
       "id": "codex-local",
       "name": "Codex workspace",

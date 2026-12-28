@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadPersistedAppConfig, replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
+import { loadPersistedAppConfig, replacePersistedAppConfig, replacePersistedAppSetting } from "@ccr/core/config/config-repository.ts";
+import { loadAppearance, saveAppearance } from "@ccr/core/theme/repository.ts";
+import { installThemePlugin, setThemePluginEnabled, themePluginCatalog, uninstallThemePlugin } from "@ccr/core/theme/plugins.ts";
+import { appearanceSettingKey, defaultAppearance } from "@ccr/core/theme/contracts.ts";
 import { loadAppConfig, saveAppConfig, saveAppThemePreference } from "@ccr/core/config/config.ts";
 
 test("theme preference persistence changes only the theme field", async () => {
@@ -29,6 +32,42 @@ test("theme preference persistence changes only the theme field", async () => {
   const savedConfig = await saveAppConfig({ ...await loadAppConfig(), HOST: staleConfig.HOST, theme: "system" });
   assert.equal(savedConfig.theme, "dark");
   assert.equal(savedConfig.HOST, staleConfig.HOST);
+});
+
+test("appearance and mode persist together and preserve the rest of the app config", async () => {
+  await loadAppConfig();
+  const current = await loadPersistedAppConfig();
+  const installed = installThemePlugin(defaultAppearance, themePluginCatalog.studio.manifest);
+  const custom = { ...setThemePluginEnabled(installed, "studio", true), trayMode: "dark", trayDark: "nord.dark" };
+  await saveAppearance(custom, "light");
+  assert.deepEqual(await loadAppearance(), custom);
+  assert.deepEqual(await loadPersistedAppConfig(), { ...current, theme: "light" });
+  await assert.rejects(saveAppearance({ ...custom, light: "invalid" }, "dark"), /Invalid theme field/);
+  await assert.rejects(saveAppearance(defaultAppearance, "sepia"), /Invalid theme preference/);
+  assert.deepEqual(await loadAppearance(), custom);
+  assert.deepEqual(await loadPersistedAppConfig(), { ...current, theme: "light" });
+});
+
+test("migrated Studio presets stay uninstalled across reads and keep dependent themes", async () => {
+  const current = await loadAppearance();
+  const legacy = {
+    light: "paper.light", dark: "miwu.dark", trayDark: "studio.dark",
+    installed: { "user-coral": { base: "studio.light", name: "Coral" } }, overrides: {}
+  };
+  try {
+    await replacePersistedAppSetting(appearanceSettingKey, legacy);
+    const active = await loadAppearance();
+    assert.equal(active.themePlugins.studio.enabled, true);
+    assert.equal(active.trayDark, "studio.dark");
+    await saveAppearance(uninstallThemePlugin(active, "studio"));
+    const saved = await loadAppearance();
+    assert.deepEqual(saved.themePlugins, {});
+    assert.equal(saved.trayDark, undefined);
+    assert.equal(saved.light, legacy.light);
+    assert.deepEqual(saved.installed, legacy.installed);
+  } finally {
+    await saveAppearance(current);
+  }
 });
 
 test("theme preference persistence rejects unsupported values", async () => {

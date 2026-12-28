@@ -1,4 +1,4 @@
-import { ProxyAgent, type Dispatcher } from "undici";
+import type { Dispatcher } from "undici";
 import { loadAppConfig } from "@ccr/core/config/config";
 import {
   customUpstreamProxyFromConfig,
@@ -168,6 +168,8 @@ function proxyDispatcher(proxyUrl: string): Dispatcher {
   if (existing) {
     return existing;
   }
+  // Do not initialize a second HTTP stack for direct connections.
+  const { ProxyAgent }: typeof import("undici") = require("undici");
   const dispatcher = new ProxyAgent(proxyUrl);
   proxyDispatchers.set(proxyUrl, dispatcher);
   return dispatcher;

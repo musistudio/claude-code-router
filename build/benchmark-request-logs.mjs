@@ -28,6 +28,7 @@ try {
     legalComments: "none",
     logLevel: "warning",
     outdir: outputDir,
+    loader: { ".sql": "text" },
     platform: "node",
     plugins: [packageAliasPlugin()],
     target: "node22"

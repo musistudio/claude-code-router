@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { resolve as pathResolve, sep as pathSep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { parentPort, workerData } from "node:worker_threads";
@@ -7,7 +7,6 @@ import {
   RequestLogStore,
   type RequestLogRawTraceFile,
   type RequestLogRawTraceFiles,
-  type RequestLogRecordInput,
   type RequestLogStoreWriteCommand
 } from "@ccr/core/observability/request-log-store";
 import { resolveRawTraceBodyLimit } from "@ccr/core/observability/request-log-limits";
@@ -23,6 +22,7 @@ type WorkerConfiguration = {
   dbFile: string;
   mode: "query" | "writer";
   rawTraceSpoolDir?: string;
+  resumeFile?: string;
 };
 
 type WorkerMessage = {
@@ -43,8 +43,21 @@ let pricingRefreshPromise: Promise<void> | undefined;
 let queryRevision = -1;
 let shuttingDown = false;
 
-void store.initialize().then(() => {
-  parentPort?.postMessage({ type: "ready" });
+function databaseIdentity(): string | undefined {
+  try {
+    const stat = statSync(configuration.dbFile, { bigint: true });
+    return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
+  } catch {
+    return undefined;
+  }
+}
+
+// Waking a reader is a continuation of its previous session. Repeating the
+// legacy stream-flag repair would rescan every stored body on every wake.
+const streamFlagsChecked = configuration.mode === "query" &&
+  configuration.resumeFile !== undefined && configuration.resumeFile === databaseIdentity();
+void store.initialize({ streamFlagsChecked }).then(() => {
+  parentPort?.postMessage({ type: "ready", fileIdentity: configuration.mode === "query" ? databaseIdentity() : undefined });
   parentPort?.on("message", (message: WorkerMessage) => {
     chain = chain.then(() => handleMessage(message)).catch((error) => {
       const detail = formatError(error);
@@ -182,12 +195,14 @@ function reviveCommand(command: RequestLogStoreWriteCommand): RequestLogStoreWri
       sequence: command.sequence
     };
   }
-  const input = command.input as RequestLogRecordInput & { requestBody: Buffer | Uint8Array };
+  // postMessage already made a private copy. Restore its Buffer interface
+  // without making another full copy of every body in the batch.
+  const body: Uint8Array = command.input.requestBody;
   return {
     ...command,
     input: {
-      ...input,
-      requestBody: Buffer.isBuffer(input.requestBody) ? input.requestBody : Buffer.from(input.requestBody)
+      ...command.input,
+      requestBody: Buffer.from(body.buffer, body.byteOffset, body.byteLength)
     }
   };
 }

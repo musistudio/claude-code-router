@@ -7,7 +7,6 @@ import {
 import type {
   AppConfig,
   RouteScriptSampleRequest,
-  RouterBuiltInRulesConfig,
   RouterConfig,
   RouterFallbackConfig,
   RouterFallbackMode,
@@ -47,27 +46,8 @@ export function normalizeRouterConfig(value: Partial<RouterConfig> | undefined):
   const rules = normalizeRouterRules((value as Record<string, unknown> | undefined)?.rules) ?? [];
   return {
     ...routerWithoutLegacyDefault,
-    builtInRules: normalizeRouterBuiltInRules((value as Record<string, unknown> | undefined)?.builtInRules),
     fallback: normalizeRouterFallbackConfig((value as Record<string, unknown> | undefined)?.fallback),
     rules
-  };
-}
-
-export function normalizeRouterBuiltInRules(value: unknown): RouterBuiltInRulesConfig {
-  const record = isPlainRecord(value) ? value : {};
-  return {
-    "claude-code": normalizeRouterBuiltInAgentRule(record["claude-code"] ?? record.claudeCode ?? record.claude),
-    codex: normalizeRouterBuiltInAgentRule(record.codex)
-  };
-}
-
-function normalizeRouterBuiltInAgentRule(value: unknown): { enabled: boolean } {
-  if (typeof value === "boolean") {
-    return { enabled: value };
-  }
-  const record = isPlainRecord(value) ? value : {};
-  return {
-    enabled: typeof record.enabled === "boolean" ? record.enabled : true
   };
 }
 

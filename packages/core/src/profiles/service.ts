@@ -2,6 +2,12 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { catalogProfileDir, catalogSettings } from "@ccr/core/agents/catalog/profile-config";
+import { applyManagedClient, restoreInactiveClients } from "../agents/catalog/managed";
+import { isCatalogAgent, isManagedAgent } from "@ccr/core/contracts/agent-catalog";
+import { fileContent } from "@ccr/core/contracts/agent-setup";
+import { profileConnections } from "./connection-status";
 import { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, agentDisplayName, availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, hasAvailableGatewayModels, isGatewayProviderEnabled, type AppConfig, type ProfileApplyResult, type ProfileClientApplyStatus, type ProfileClientKind, type ProfileConfig } from "@ccr/core/contracts/app";
 import { antigravityGatewayEnv } from "@ccr/core/agents/antigravity/launch";
 import { CLAUDE_CODE_AUTH_MODE_ENV, resolveClaudeCodeGatewayAuthMode, type ClaudeCodeGatewayAuthMode } from "@ccr/core/agents/claude-code/auth-mode";
@@ -10,9 +16,14 @@ import { updatePersistedApiKeys } from "@ccr/core/config/config-repository";
 import { disableGlobalAgentProfile } from "@ccr/core/config/config";
 import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
 import {
+  CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS,
   CLAUDE_CODE_MCP_CONFIG_ENV,
   CODEXL_CLAUDE_CODE_MCP_CONFIG_ENV,
   type ClaudeCodeModelSelection,
+  claudeCodeFirstPartyProviderEnvKeys,
+  claudeCodeGatewayCompatibilityEnvKeys,
+  claudeCodeGatewayEnvKeys,
+  claudeCodeWifEnvKeys,
   claudeCodeModelEnv,
   claudeCodeMcpConfigEnv,
   claudeCodeUtcTimezoneEnvOverride,
@@ -20,9 +31,10 @@ import {
   isClaudeCodeManagedModelEnvKey,
   normalizeClaudeCodeClientModel
 } from "@ccr/core/agents/claude-code/environment";
+import { invalidClaudeAgentField } from "@ccr/core/agents/claude-code/subagents";
 import { writeCodexCompatibleAppModelCatalog } from "@ccr/core/agents/codex/app-launch";
 import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime";
-import { codexModelCatalogJson } from "@ccr/core/agents/codex/model-catalog";
+import { buildCodexModelCatalog, serializeCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog";
 import {
   isManagedKiloConfigContent,
   kiloProviderId,
@@ -46,7 +58,7 @@ import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
 import { refreshClaudeAppModelDiscoveryCache } from "@ccr/core/agents/claude-app/gateway-service";
 import { resolveClaudeAppProfileUserDataDir } from "@ccr/core/agents/claude-app/launch";
 import { resolveZcodeConfigFile, writeZcodeGatewayConfig, zcodeHomeFromConfigFile } from "@ccr/core/agents/zcode/profile-config";
-import { CONTEXT_ARCHIVE_MCP_SERVER_NAME, contextArchiveConfigForProfile, contextArchiveMcpEnabled, contextArchiveMcpServer } from "@ccr/core/gateway/context-archive";
+import { CONTEXT_ARCHIVE_MCP_SERVER_NAME } from "@ccr/core/gateway/context-archive";
 import { claudeClientDiscoveryPayloads, createClaudeCliAutoCompactWindows } from "@ccr/core/gateway/features/model-discovery";
 import { claudeCodeOneMillionContextSuffix } from "@ccr/core/gateway/internal/shared";
 import { normalizeRouteSelector } from "@ccr/core/gateway/claude-code-router-plugin";
@@ -56,12 +68,14 @@ import {
   TOOL_HUB_MCP_RUNTIME_FILE_NAME,
   TOOL_HUB_MCP_SERVER_NAME,
   bundledToolHubMcpEntryPathCandidates,
+  directAgentServer,
+  directMcpServers,
   toolHubClaudeCodeMcpConfig,
   toolHubMcpRuntimeConfig,
   type ClaudeCodeMcpServerConfig,
   type ToolHubMcpRuntimeConfig
 } from "@ccr/core/mcp/toolhub-config";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import { getCatalogProviderId } from "@ccr/core/providers/model-catalog";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
 
 const managedRootStart = "# BEGIN CCR managed profile";
@@ -84,53 +98,14 @@ const publicExecutableMode = 0o755;
 const claudeCodeWifFederationRuleId = "ccr-local";
 const claudeCodeWifOrganizationId = "ccr-local";
 const claudeModelDiscoveryFingerprintStateFile = path.join(CONFIGDIR, "claude-model-discovery-fingerprint.json");
-const claudeCodeGatewayEnvKeys = [
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_API_BASE_URL",
-  "CLAUDE_AGENT_API_BASE_URL"
-] as const;
 const claudeCodeNoProxyEnvKeys = [
   "NO_PROXY",
   "no_proxy"
 ] as const;
-const claudeCodeGatewayCompatibilityEnvKeys = [
-  "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"
-] as const;
 const claudeCodeApiKeyHelperConflictPaths = [
   "autoMode"
 ] as const;
-const claudeCodeRemovedAuthEnvKeys = [
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_API_KEY"
-] as const;
-const claudeCodeFirstPartyProviderEnvKeys = [
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-  "CLAUDE_CODE_USE_GATEWAY",
-  "CLAUDE_CODE_USE_MANTLE",
-  "CLAUDE_CODE_USE_ANTHROPIC_AWS",
-  "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-  ...claudeCodeRemovedAuthEnvKeys
-] as const;
-const claudeCodeWifEnvKeys = [
-  "ANTHROPIC_FEDERATION_RULE_ID",
-  "ANTHROPIC_ORGANIZATION_ID",
-  "ANTHROPIC_IDENTITY_TOKEN",
-  "ANTHROPIC_IDENTITY_TOKEN_FILE",
-  "ANTHROPIC_SERVICE_ACCOUNT_ID",
-  "ANTHROPIC_WORKSPACE_ID",
-  "ANTHROPIC_SCOPE",
-  "ANTHROPIC_PROFILE"
-] as const;
 let ownedGlobalProfileTakeovers: GlobalProfileTakeoverRecord[] | undefined;
-
-type CodexContextArchiveMcpConfig = {
-  headers: Record<string, string>;
-  requestTimeoutMs: number;
-  startupTimeoutMs: number;
-  url: string;
-};
 
 type GlobalProfileTakeoverRecord = {
   agent: ProfileClientKind;
@@ -143,6 +118,7 @@ type GlobalProfileTakeoverRecord = {
 };
 
 type ApplyProfileConfigOptions = {
+  retryApproval?: boolean;
   excludeAgents?: readonly ProfileClientKind[];
 };
 
@@ -181,19 +157,24 @@ function restoreClaudeCodeOwnedSettings(profile: ProfileConfig, current: string,
   if (!settings || !saved) throw new Error("Cannot restore Claude Code settings: the current file or original backup is not valid JSON.");
   const next = cloneJsonObject(settings);
   const state = readClaudeCodeProfileSettingsState(profile);
+  const stillOwned = (parts: string[]) => !state.applied ||
+    state.applied[JSON.stringify(parts)] === claudeSettingFingerprint(readJsonPath(settings, parts));
   const env = isRecord(next.env) ? { ...next.env } : {};
   const savedEnv = isRecord(saved.env) ? saved.env : {};
   for (const key of new Set([...Object.keys(env), ...Object.keys(savedEnv), ...state.envKeys])) {
     const managedTimezone = key === "TZ" && env.TZ === "UTC";
     if (!isManagedClaudeCodeSettingsEnvKey(key) && !state.envKeys.includes(key) && !managedTimezone) continue;
+    if (!stillOwned(["env", key])) continue;
     if (hasOwn(savedEnv, key)) env[key] = savedEnv[key]; else delete env[key];
   }
   if (Object.keys(env).length || hasOwn(saved, "env")) next.env = env; else delete next.env;
-  if (isManagedClaudeCodeApiKeyHelper(next.apiKeyHelper)) {
+  if (stillOwned(["apiKeyHelper"]) && (state.applied || isManagedClaudeCodeApiKeyHelper(next.apiKeyHelper))) {
     if (hasOwn(saved, "apiKeyHelper")) next.apiKeyHelper = saved.apiKeyHelper; else delete next.apiKeyHelper;
   }
-  for (const value of state.paths) {
+  const paths = state.applied ? new Set([...state.paths, ...claudeCodeApiKeyHelperConflictPaths]) : state.paths;
+  for (const value of paths) {
     const parts = parseClaudeCodeSettingsPath(value);
+    if (!stillOwned(parts)) continue;
     const originalValue = readJsonPath(saved, parts);
     deleteJsonPath(next, parts);
     if (originalValue === undefined) continue;
@@ -204,7 +185,32 @@ function restoreClaudeCodeOwnedSettings(profile: ProfileConfig, current: string,
     }
     Object.defineProperty(parent, parts.at(-1)!, { value: originalValue, enumerable: true, writable: true, configurable: true });
   }
-  return jsonValuesEqual(next, saved) ? original : `${JSON.stringify(next, null, 2)}\n`;
+  return isDeepStrictEqual(next, saved) ? original : `${JSON.stringify(next, null, 2)}\n`;
+}
+
+// Resolve the selected key before starting the gateway, then install only
+// this client's settings. A launch must not open unrelated import dialogs.
+export async function prepareManagedProfile(config: AppConfig, id: string) {
+  const profile = profileEntries(config).find(p => p.id === id);
+  if (!profile?.enabled || !isManagedAgent(profile.agent)) throw new Error("Enable the managed profile before launching.");
+  const agent = profile.agent;
+  const token = hasAvailableGatewayModels(config)
+    ? (await ensureProfileApiKeys(config, [profile])).get(profile.id) ?? "" : "";
+  return async (retryApproval = false) => {
+    const appliedAt = new Date().toISOString();
+    const status = token
+      ? await applyManagedClient(CONFIGDIR, config, profile, agent, token, retryApproval)
+      : unavailableModelStatus(profile, profilePath(profile));
+    const entry = { ...status, profileId: profile.id, appliedAt };
+    profileConnections?.applied(entry);
+    return entry;
+  };
+}
+
+export async function retryManagedProfile(config: AppConfig, id: string): Promise<ProfileApplyResult> {
+  const apply = await prepareManagedProfile(config, id);
+  const entry = await apply(true);
+  return { appliedAt: entry.appliedAt, enabled: true, clients: [entry] };
 }
 
 export async function applyProfileConfig(
@@ -215,14 +221,24 @@ export async function applyProfileConfig(
   const appliedAt = new Date().toISOString();
   const excludedAgents = new Set(options.excludeAgents ?? []);
   const allProfiles = profileEntries(config);
-  const profiles = allProfiles.filter((profile) => !excludedAgents.has(profile.agent));
+  const session = profileConnections;
+  const profiles = allProfiles.filter(profile => {
+    if (!excludedAgents.has(profile.agent)) return true;
+    session?.skipped(profile);
+    return false;
+  });
+  function record(profile: ProfileConfig, status: ProfileClientApplyStatus) {
+    const entry = { ...status, profileId: profile.id, appliedAt };
+    session?.applied(entry);
+    return entry;
+  }
   cleanupInactiveOpenCodeWrappers(allProfiles);
   cleanupInactiveKiloWrappers(allProfiles);
   cleanupInactiveClaudeCodeGeneratedFiles(allProfiles);
   await pruneInactiveProfileApiKeys(config, allProfiles);
   const result: ProfileApplyResult = {
     appliedAt,
-    clients: [],
+    clients: restoreInactiveClients(CONFIGDIR, allProfiles),
     enabled: profiles.some((profile) => profile.enabled)
   };
   const takeoverStatuses = synchronizeGlobalProfileTakeovers(
@@ -232,7 +248,7 @@ export async function applyProfileConfig(
   );
 
   if (!result.enabled) {
-    result.clients = profiles.map(disabledProfileStatus);
+    result.clients.push(...profiles.map(profile => record(profile, disabledProfileStatus(profile))));
     result.clients.push(...takeoverStatuses);
     result.clients.push(...restoreInactiveGlobalProfileConfigs(profiles));
     return result;
@@ -240,7 +256,7 @@ export async function applyProfileConfig(
 
   if (!hasAvailableGatewayModels(config)) {
     const managedCleanupResult = cleanupManagedClaudeCodeToolHubArtifacts(profiles, { includeActive: true });
-    result.clients = profiles.map((profile) => {
+    result.clients.push(...profiles.map((profile) => {
       const cleanupResult = profile.agent === "claude-code"
         ? cleanupClaudeCodeUnavailableProfileArtifacts(profile)
         : { ok: true };
@@ -252,13 +268,13 @@ export async function applyProfileConfig(
         .map((item) => item.message)
         .filter(Boolean)
         .join("; ");
-      return cleanupMessage
+      return record(profile, cleanupMessage
         ? {
             ...status,
             message: `${status.message} Failed to clean stale ToolHub config: ${cleanupMessage}`
           }
-        : status;
-    });
+        : status);
+    }));
     result.clients.push(...takeoverStatuses);
     result.clients.push(...restoreInactiveGlobalProfileConfigs(profiles));
     return result;
@@ -268,7 +284,10 @@ export async function applyProfileConfig(
 
   for (const profile of profiles) {
     const token = profileApiKeys.get(profile.id) ?? fallbackClientToken;
-    result.clients.push(applySingleProfile(config, profile, token, appliedAt));
+    const status = profile.enabled && isManagedAgent(profile.agent)
+      ? await applyManagedClient(CONFIGDIR, config, profile, profile.agent, profileApiKeys.get(profile.id) ?? "", options.retryApproval)
+      : applySingleProfile(config, profile, token, appliedAt);
+    result.clients.push(record(profile, status));
   }
   syncClaudeCodeManagedGatewaySettings(config, profiles);
   result.clients.push(...takeoverStatuses);
@@ -415,13 +434,33 @@ export function applyProfileRuntimeConfig(config: AppConfig, profile: ProfileCon
 }
 
 function applySingleProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
+  if (isCatalogAgent(profile.agent)) {
+    if (!profile.enabled) return disabledProfileStatus(profile);
+    const home = catalogProfileDir(CONFIGDIR, profile);
+    const status = { appliedAt, client: profile.agent, enabled: true, path: home };
+    try {
+      const { files } = catalogSettings(CONFIGDIR, config, profile, token);
+      const entries = Object.entries(files ?? {});
+      let changed = false;
+      for (const [filename, value] of entries) {
+        const file = path.join(home, filename);
+        const result = writeGeneratedFileIfChanged(file, fileContent(value), { mode: privateFileMode });
+        changed ||= result.changed;
+      }
+      if (entries.length === 1) status.path = path.join(home, entries[0][0]);
+      const message = entries.length ? "Isolated configuration ready." : "Configured at launch.";
+      return { ...status, ok: true, changed, message };
+    } catch (error) {
+      return { ...status, ok: false, message: formatError(error) };
+    }
+  }
   switch (profile.agent) {
     case "antigravity": {
       if (!profile.enabled) return disabledProfileStatus(profile);
       const status = { appliedAt, client: profile.agent, enabled: true, path: CONFIGDIR };
       try {
         antigravityGatewayEnv(config, profile, token);
-        return { ...status, ok: true, message: "CCR will configure Antigravity when it starts." };
+        return { ...status, ok: true, message: "miwu will configure Antigravity when it starts." };
       } catch (error) {
         return { ...status, ok: false, message: formatError(error) };
       }
@@ -444,7 +483,7 @@ function applyClaudeDesignProfile(profile: ProfileConfig, appliedAt: string): Pr
     appliedAt,
     client: "claude-design",
     enabled: profile.enabled,
-    message: "Claude Design profile is managed by CCR Desktop.",
+    message: "Claude Design profile is managed by miwu Desktop.",
     ok: true,
     path: resolveUserPath(CONFIGDIR)
   };
@@ -458,13 +497,18 @@ function applyClaudeCodeProfile(config: AppConfig, profile: ProfileConfig, token
   }
 
   try {
-    if (claudeProfileModelDiscoveryChanged(config, profile)) {
+    const fingerprint = claudeProfileModelDiscoveryFingerprint(config, profile);
+    if (fingerprint !== claudeProfileModelDiscoveryFingerprintState(profile.id)) {
       invalidateClaudeCodeGatewayModelCache(settingsFile);
       invalidateClaudeAppModelDiscoveryCache(profile);
-      rememberClaudeProfileModelDiscoveryFingerprint(config, profile);
+      rememberClaudeProfileModelDiscoveryFingerprint(profile, fingerprint);
     }
 
     const endpoint = gatewayEndpoint(config);
+    if (profile.surface !== "app" && profile.claudeAgents) {
+      const invalid = invalidClaudeAgentField(profile.claudeAgents);
+      if (invalid) throw new Error("Invalid Claude Code subagent field: " + invalid);
+    }
     const currentSettings = readClaudeCodeSettingsObject(settingsFile);
     const authMode = resolveClaudeCodeGatewayAuthMode(profile);
     const profileSettingsState = readClaudeCodeProfileSettingsState(profile);
@@ -531,7 +575,12 @@ function applyClaudeCodeProfile(config: AppConfig, profile: ProfileConfig, token
       managedEnvKeys.add(key);
     }
     const writeResult = writeClaudeCodeSettingsIfManagedChanged(settingsFile, currentSettings, nextSettings, managedEnvKeys, managedSettingComparePaths);
-    const settingsStateResult = writeClaudeCodeProfileSettingsState(profile, managedSettingPaths, managedProfileEnvKeys);
+    if (isRecord(currentSettings.env)) {
+      for (const key of Object.keys(currentSettings.env)) {
+        if (isManagedClaudeCodeSettingsEnvKey(key)) managedEnvKeys.add(key);
+      }
+    }
+    const settingsStateResult = writeClaudeCodeProfileSettingsState(profile, managedSettingPaths, managedProfileEnvKeys, nextSettings, managedEnvKeys);
     const changed = writeResult.changed ||
       settingsStateResult.changed ||
       Boolean(helperResult?.changed) ||
@@ -543,11 +592,12 @@ function applyClaudeCodeProfile(config: AppConfig, profile: ProfileConfig, token
     return {
       appliedAt,
       backupFile: writeResult.backupFile ?? wrapperResult.backupFile ?? autoCompactResult.backupFile,
+      changed,
       client: "claude-code",
       enabled: true,
       message: changed
-        ? `Claude Code settings are managed by CCR (wrapper ${wrapperResult.file}).`
-        : "Claude Code settings already match CCR.",
+        ? `Claude Code settings are managed by miwu (wrapper ${wrapperResult.file}).`
+        : "Claude Code settings already match miwu.",
       ok: true,
       path: settingsFile
     };
@@ -571,20 +621,8 @@ function invalidateClaudeAppModelDiscoveryCache(profile: ProfileConfig): void {
   refreshClaudeAppModelDiscoveryCache(resolveClaudeAppProfileUserDataDir(CONFIGDIR, profile));
 }
 
-function claudeProfileModelDiscoveryChanged(config: AppConfig, profile: ProfileConfig): boolean {
-  const fingerprint = claudeProfileModelDiscoveryFingerprint(config, profile);
-  if (fingerprint === claudeProfileModelDiscoveryFingerprintState(profile.id)) {
-    return false;
-  }
-  return true;
-}
-
 function claudeProfileModelDiscoveryFingerprint(config: AppConfig, profile: ProfileConfig): string {
-  const contextArchiveConfig = contextArchiveConfigForProfile(config, profile);
-  const payloads = claudeClientDiscoveryPayloads(config, {
-    contextArchiveCompact: Boolean(contextArchiveConfig && contextArchiveMcpEnabled(contextArchiveConfig)),
-    profile
-  });
+  const payloads = claudeClientDiscoveryPayloads(config, profile);
   return createHash("sha256")
     .update(JSON.stringify(payloads))
     .digest("hex");
@@ -595,11 +633,11 @@ function claudeProfileModelDiscoveryFingerprintState(profileId: string): string 
   return isRecord(state) && typeof state[profileId] === "string" ? state[profileId] : undefined;
 }
 
-function rememberClaudeProfileModelDiscoveryFingerprint(config: AppConfig, profile: ProfileConfig): void {
+function rememberClaudeProfileModelDiscoveryFingerprint(profile: ProfileConfig, fingerprint: string): void {
   const state = readClaudeModelDiscoveryFingerprintState();
   const next = {
     ...(isRecord(state) ? state : {}),
-    [profile.id]: claudeProfileModelDiscoveryFingerprint(config, profile)
+    [profile.id]: fingerprint
   };
   writeClaudeModelDiscoveryFingerprintState(next);
 }
@@ -636,27 +674,22 @@ function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: str
   try {
     const endpoint = `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`;
     const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
-    const providerName = profile.providerName?.trim() || "Claude Code Router";
+    const providerName = profile.providerName?.trim() || "miwu";
     const model = normalizeClientModel(profile.model) || defaultClientModel(config);
     const source = existsSync(configFile) ? readFileSync(configFile, "utf8") : "";
     const configFormat = normalizeCodexConfigFormat(profile.configFormat);
     const modelCatalogFile = codexModelCatalogFile(configFile);
     const profileWithResolvedModel = { ...profile, model };
-    const modelCatalogResult = writeFileWithBackup(
-      modelCatalogFile,
-      codexModelCatalogJson(config, model, { allowedModels: profileAllowedModels(profileWithResolvedModel) })
-    );
-    const appModelCatalogResult = writeCodexCompatibleAppModelCatalog(CONFIGDIR, profileWithResolvedModel, config);
+    const catalog = buildCodexModelCatalog(config, model, { allowedModels: profileAllowedModels(profileWithResolvedModel) });
+    const json = serializeCodexModelCatalog(catalog);
+    const modelCatalogResult = writeFileWithBackup(modelCatalogFile, json);
+    const appModelCatalogResult = writeCodexCompatibleAppModelCatalog(CONFIGDIR, profileWithResolvedModel, config, { catalog, json });
     const showAllSessions = profile.agent === "zcode" || profile.agent === "workbuddy" ? false : Boolean(profile.showAllSessions);
     const toolHubMcpResult = writeCodexToolHubMcpRuntimeConfig(config, token);
-    const contextArchiveMcp = profile.agent === "codex"
-      ? codexContextArchiveMcpConfig(config, profile, token)
-      : undefined;
     const nextConfig = buildCodexConfigToml(source, {
       isolatedIdentity: profile.agent === "codex" && profile.scope !== "global",
       baseUrl: endpoint,
       codexNativeImageGeneration: profile.agent === "codex" && profile.codexNativeImageGeneration === true,
-      contextArchiveMcp,
       modelCatalogFile,
       configFormat,
       model,
@@ -664,6 +697,7 @@ function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: str
       providerName,
       showAllSessions,
       token,
+      directMcp: toolHubMcpResult.direct,
       toolHubMcp: toolHubMcpResult.runtime
     });
     const writeResult = writeFileWithBackup(configFile, nextConfig, { mode: privateFileMode });
@@ -694,18 +728,18 @@ function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: str
       appModelCatalogResult.legacyAuthBackup ? `retired legacy login ${appModelCatalogResult.legacyAuthBackup}` : "",
       appModelCatalogResult.workbuddyModelsConfig?.file ? `workbuddy models ${appModelCatalogResult.workbuddyModelsConfig.file}` : "",
       toolHubMcpResult.file ? `toolhub runtime ${toolHubMcpResult.file}` : "",
-      contextArchiveMcp ? "context archive MCP" : "",
       separateProfileResult?.file ? `profile ${separateProfileResult.file}` : "",
       middlewareResult?.file ? `middleware ${middlewareResult.file}` : ""
     ].filter(Boolean);
     return {
       appliedAt,
       backupFile: writeResult.backupFile,
+      changed,
       client: profile.agent,
       enabled: true,
       message: changed
-        ? `${clientName} config is managed by CCR${extras.length ? ` (${extras.join(", ")})` : ""}.`
-        : `${clientName} config already matches CCR.`,
+        ? `${clientName} config is managed by miwu${extras.length ? ` (${extras.join(", ")})` : ""}.`
+        : `${clientName} config already matches miwu.`,
       ok: true,
       path: configFile
     };
@@ -731,11 +765,12 @@ function applyGrokProfile(config: AppConfig, profile: ProfileConfig, token: stri
     const wrapperResult = writeGrokWrapper(config, profile, token, model);
     return {
       appliedAt,
+      changed: wrapperResult.changed,
       client: "grok",
       enabled: true,
       message: wrapperResult.changed
-        ? `Grok CLI is configured to use CCR (wrapper ${wrapperResult.file}).`
-        : "Grok CLI already points to CCR.",
+        ? `Grok CLI is configured to use miwu (wrapper ${wrapperResult.file}).`
+        : "Grok CLI already points to miwu.",
       ok: true,
       path: wrapperResult.file
     };
@@ -762,11 +797,12 @@ function applyKimiProfile(config: AppConfig, profile: ProfileConfig, token: stri
     const wrapperResult = writeKimiWrapper(config, profile, token, model, models);
     return {
       appliedAt,
+      changed: wrapperResult.changed,
       client: "kimi",
       enabled: true,
       message: wrapperResult.changed
-        ? `Kimi CLI is configured to use CCR (wrapper ${wrapperResult.file}).`
-        : "Kimi CLI already points to CCR.",
+        ? `Kimi CLI is configured to use miwu (wrapper ${wrapperResult.file}).`
+        : "Kimi CLI already points to miwu.",
       ok: true,
       path: wrapperResult.file
     };
@@ -792,11 +828,12 @@ function applyPiProfile(config: AppConfig, profile: ProfileConfig, token: string
     const wrapperResult = writePiWrapper(config, profile, token, model);
     return {
       appliedAt,
+      changed: wrapperResult.changed,
       client: "pi",
       enabled: true,
       message: wrapperResult.changed
-        ? `Pi is configured to use CCR (config ${wrapperResult.configFile}, wrapper ${wrapperResult.file}).`
-        : "Pi config already matches CCR.",
+        ? `Pi is configured to use miwu (config ${wrapperResult.configFile}, wrapper ${wrapperResult.file}).`
+        : "Pi config already matches miwu.",
       ok: true,
       path: wrapperResult.configFile
     };
@@ -829,11 +866,12 @@ function applyOpenCodeProfile(config: AppConfig, profile: ProfileConfig, token: 
     return {
       appliedAt,
       backupFile: configResult.backupFile,
+      changed: configResult.changed || wrapperResult.changed,
       client: "opencode",
       enabled: true,
       message: configResult.changed || wrapperResult.changed
-        ? `OpenCode is configured to use CCR (config ${configResult.file}, wrapper ${wrapperResult.file}).`
-        : "OpenCode config already matches CCR.",
+        ? `OpenCode is configured to use miwu (config ${configResult.file}, wrapper ${wrapperResult.file}).`
+        : "OpenCode config already matches miwu.",
       ok: true,
       path: configResult.file
     };
@@ -866,11 +904,12 @@ function applyKiloProfile(config: AppConfig, profile: ProfileConfig, token: stri
     return {
       appliedAt,
       backupFile: configResult.backupFile,
+      changed: configResult.changed || wrapperResult.changed,
       client: "kilo",
       enabled: true,
       message: configResult.changed || wrapperResult.changed
-        ? `Kilo CLI is configured to use CCR (config ${configResult.file}, wrapper ${wrapperResult.file}).`
-        : "Kilo CLI config already matches CCR.",
+        ? `Kilo CLI is configured to use miwu (config ${configResult.file}, wrapper ${wrapperResult.file}).`
+        : "Kilo CLI config already matches miwu.",
       ok: true,
       path: configResult.file
     };
@@ -911,11 +950,12 @@ function applyZcodeProfile(config: AppConfig, profile: ProfileConfig, token: str
     return {
       appliedAt,
       backupFile: configResult.backupFile,
+      changed,
       client: "zcode",
       enabled: true,
       message: changed
-        ? `ZCode config is managed by CCR${extras.length ? ` (${extras.join(", ")})` : ""}.`
-        : "ZCode config already matches CCR.",
+        ? `ZCode config is managed by miwu${extras.length ? ` (${extras.join(", ")})` : ""}.`
+        : "ZCode config already matches miwu.",
       ok: true,
       path: configResult.file
     };
@@ -957,9 +997,9 @@ async function pruneInactiveProfileApiKeys(config: AppConfig, profiles: ProfileC
 }
 
 // Resolve paths through the same functions used by apply. This never reads or writes client files.
-export function previewGlobalProfileFiles(input: Pick<ProfileConfig, "agent" | "settingsFile" | "configFile">): string[] {
+export function previewGlobalProfileFiles(input: Pick<ProfileConfig, "agent" | "settingsFile" | "configFile" | "codexHome">): string[] {
   const profile: ProfileConfig = {
-    agent: input.agent, configFile: input.configFile, settingsFile: input.settingsFile,
+    agent: input.agent, configFile: input.configFile, settingsFile: input.settingsFile, codexHome: input.codexHome,
     id: "preview", name: "preview", enabled: true, model: "", scope: "global"
   };
   if (!["claude-code", "opencode", "kilo", "zcode", "workbuddy", "codex"].includes(profile.agent)) return [];
@@ -968,6 +1008,7 @@ export function previewGlobalProfileFiles(input: Pick<ProfileConfig, "agent" | "
 }
 
 function profilePath(profile: ProfileConfig): string {
+  if (isCatalogAgent(profile.agent)) return catalogProfileDir(CONFIGDIR, profile);
   if (profile.agent === "antigravity") return CONFIGDIR;
   return profile.agent === "claude-code"
     ? resolveClaudeCodeSettingsFile(profile)
@@ -1001,7 +1042,7 @@ function claudeCodeProfileSettingsStateFile(profile: ProfileConfig): string {
   return path.join(ccrManagedProfileDir(profile), "claude", "settings-state.json");
 }
 
-function readClaudeCodeProfileSettingsState(profile: ProfileConfig): { envKeys: string[]; paths: string[] } {
+function readClaudeCodeProfileSettingsState(profile: ProfileConfig) {
   const state = readJsonObject(claudeCodeProfileSettingsStateFile(profile));
   const paths = Array.isArray(state.paths)
     ? state.paths.filter((item): item is string => typeof item === "string")
@@ -1010,6 +1051,7 @@ function readClaudeCodeProfileSettingsState(profile: ProfileConfig): { envKeys: 
     ? state.envKeys.filter((item): item is string => typeof item === "string")
     : [];
   return {
+    applied: state.file === resolveClaudeCodeSettingsFile(profile) && isRecord(state.applied) ? state.applied : undefined,
     envKeys: uniqueStrings(envKeys),
     paths: uniquePathStrings(paths)
   };
@@ -1025,14 +1067,34 @@ function claudeCodeManagedContentPredicate(profile: ProfileConfig): (content: st
   return (content) => isManagedClaudeCodeSettingsContent(content, managedSettingPaths);
 }
 
+function claudeSettingFingerprint(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value) ?? "absent").digest("hex");
+}
+
 function writeClaudeCodeProfileSettingsState(
   profile: ProfileConfig,
   paths: string[],
-  envKeys: string[]
+  envKeys: string[],
+  settings: Record<string, unknown>,
+  managedEnvKeys: Set<string>
 ): { changed: boolean } {
   const file = claudeCodeProfileSettingsStateFile(profile);
+  // The user can edit the global file while the gateway runs. Remember only
+  // fingerprints of managed fields, never a second copy of their credentials.
+  const applied: Record<string, string> = {};
+  if (isGlobalProfile(profile)) {
+    const env = isRecord(settings.env) ? settings.env : {};
+    // Keep fingerprints for absent model keys too. Applying the profile twice
+    // must not lose track of model overrides deleted by the first apply.
+    const keys = new Set([...managedEnvKeys, ...CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS, ...Object.keys(env).filter(isManagedClaudeCodeSettingsEnvKey)]);
+    const ownedPaths = isManagedClaudeCodeApiKeyHelper(settings.apiKeyHelper) ? [...paths, ...claudeCodeApiKeyHelperConflictPaths] : paths;
+    for (const parts of [["apiKeyHelper"], ...ownedPaths.map(parseClaudeCodeSettingsPath), ...Array.from(keys, key => ["env", key])]) {
+      applied[JSON.stringify(parts)] = claudeSettingFingerprint(readJsonPath(settings, parts));
+    }
+  }
   const content = `${JSON.stringify({
     version: 1,
+    ...(isGlobalProfile(profile) && { file: resolveClaudeCodeSettingsFile(profile), applied }),
     envKeys: uniqueStrings(envKeys),
     paths: uniquePathStrings(paths)
   }, null, 2)}\n`;
@@ -1042,7 +1104,7 @@ function writeClaudeCodeProfileSettingsState(
 function writeClaudeCodeToolHubMcpConfig(config: AppConfig, profile: ProfileConfig, token: string): { changed: boolean; file?: string } {
   const file = claudeCodeToolHubMcpConfigFile(profile);
   const entryPath = path.join(CONFIGDIR, "bin", TOOL_HUB_MCP_RUNTIME_FILE_NAME);
-  const toolHubMcpConfig = toolHubClaudeCodeMcpConfig(config, {
+  const mcpConfig = toolHubClaudeCodeMcpConfig(config, {
     entryPath,
     resolver: {
       apiKey: token,
@@ -1050,12 +1112,6 @@ function writeClaudeCodeToolHubMcpConfig(config: AppConfig, profile: ProfileConf
       model: toolHubResolverModel(config)
     }
   });
-  const contextArchiveMcpConfig = claudeCodeContextArchiveMcpConfig(config, profile, token);
-  const mcpServers = {
-    ...(toolHubMcpConfig?.mcpServers ?? {}),
-    ...(contextArchiveMcpConfig ? { [CONTEXT_ARCHIVE_MCP_SERVER_NAME]: contextArchiveMcpConfig } : {})
-  };
-  const mcpConfig = Object.keys(mcpServers).length > 0 ? { mcpServers } : undefined;
   if (!mcpConfig) {
     if (existsSync(file)) {
       rmSync(file, { force: true });
@@ -1064,53 +1120,22 @@ function writeClaudeCodeToolHubMcpConfig(config: AppConfig, profile: ProfileConf
     return { changed: false };
   }
 
-  const runtimeResult = toolHubMcpConfig ? ensureToolHubMcpRuntimeFile(entryPath) : { changed: false };
+  const usesRuntime = Object.values(mcpConfig.mcpServers).some(server => "command" in server && server.args?.[0] === entryPath);
+  const runtimeResult = usesRuntime ? ensureToolHubMcpRuntimeFile(entryPath) : { changed: false };
   const writeResult = writeGeneratedFileIfChanged(file, `${JSON.stringify(mcpConfig, null, 2)}\n`, { mode: privateFileMode });
   return { changed: runtimeResult.changed || writeResult.changed, file };
 }
 
-function claudeCodeContextArchiveMcpConfig(config: AppConfig, profile: ProfileConfig, token: string): ClaudeCodeMcpServerConfig | undefined {
-  const contextArchiveConfig = contextArchiveConfigForProfile(config, profile);
-  if (!contextArchiveConfig) {
-    return undefined;
-  }
-  const server = contextArchiveMcpServer(contextArchiveConfig, gatewayEndpoint(config), token);
-  if (!server || !("url" in server)) {
-    return undefined;
-  }
-  const headers = {
-    ...(server.headers ?? {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
-  return {
-    ...(Object.keys(headers).length > 0 ? { headers } : {}),
-    type: "http",
-    url: server.url
-  };
-}
+type CodexDirectServer = {
+  server: ClaudeCodeMcpServerConfig;
+  name: string;
+  requestTimeoutMs: number;
+  startupTimeoutMs: number;
+};
 
-function codexContextArchiveMcpConfig(config: AppConfig, profile: ProfileConfig, token: string): CodexContextArchiveMcpConfig | undefined {
-  const contextArchiveConfig = contextArchiveConfigForProfile(config, profile);
-  if (!contextArchiveConfig) {
-    return undefined;
-  }
-  const server = contextArchiveMcpServer(contextArchiveConfig, gatewayEndpoint(config), token);
-  if (!server || !("url" in server)) {
-    return undefined;
-  }
-  const headers = {
-    ...(server.headers ?? {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
-  return {
-    headers,
-    requestTimeoutMs: server.requestTimeoutMs,
-    startupTimeoutMs: server.startupTimeoutMs,
-    url: server.url
-  };
-}
-
-function writeCodexToolHubMcpRuntimeConfig(config: AppConfig, token: string): { changed: boolean; file?: string; runtime?: ToolHubMcpRuntimeConfig } {
+function writeCodexToolHubMcpRuntimeConfig(config: AppConfig, token: string): {
+  changed: boolean; file?: string; runtime?: ToolHubMcpRuntimeConfig; direct: CodexDirectServer[];
+} {
   const entryPath = path.join(CONFIGDIR, "bin", TOOL_HUB_MCP_RUNTIME_FILE_NAME);
   const runtime = toolHubMcpRuntimeConfig(config, undefined, {
     entryPath,
@@ -1120,12 +1145,17 @@ function writeCodexToolHubMcpRuntimeConfig(config: AppConfig, token: string): { 
       model: toolHubResolverModel(config)
     }
   });
-  if (!runtime) {
-    return { changed: false };
+  const direct = directMcpServers(config, token).map(server => ({
+    name: server.name, requestTimeoutMs: server.requestTimeoutMs, startupTimeoutMs: server.startupTimeoutMs,
+    server: directAgentServer(server, "codex", entryPath)
+  }));
+  if (!runtime && !direct.some(({ server }) => "command" in server && server.args?.[0] === entryPath)) {
+    return { changed: false, direct };
   }
 
   const runtimeResult = ensureToolHubMcpRuntimeFile(entryPath);
   return {
+    direct,
     changed: runtimeResult.changed,
     file: entryPath,
     runtime
@@ -1135,7 +1165,7 @@ function writeCodexToolHubMcpRuntimeConfig(config: AppConfig, token: string): { 
 function ensureToolHubMcpRuntimeFile(file: string): { changed: boolean } {
   const source = bundledToolHubMcpEntryPathCandidates().find((candidate) => existsSync(candidate));
   if (!source) {
-    throw new Error(`ToolHub MCP runtime was not found. Rebuild or reinstall CCR and try again. Checked: ${bundledToolHubMcpEntryPathCandidates().join(", ")}`);
+    throw new Error(`ToolHub MCP runtime was not found. Rebuild or reinstall miwu and try again. Checked: ${bundledToolHubMcpEntryPathCandidates().join(", ")}`);
   }
   return writeGeneratedFileIfChanged(file, readFileSync(source, "utf8"), { mode: publicExecutableMode });
 }
@@ -1174,7 +1204,6 @@ function buildCodexConfigToml(
     isolatedIdentity?: boolean;
     baseUrl: string;
     codexNativeImageGeneration: boolean;
-    contextArchiveMcp?: CodexContextArchiveMcpConfig;
     modelCatalogFile: string;
     configFormat: "legacy" | "separate_profile_files";
     model: string;
@@ -1182,10 +1211,11 @@ function buildCodexConfigToml(
     providerName: string;
     showAllSessions: boolean;
     token: string;
+    directMcp: CodexDirectServer[];
     toolHubMcp?: ToolHubMcpRuntimeConfig;
   }
 ): string {
-  let content = removeManagedMarkerLines(source, [
+  let content = removeManagedMarkerLines(removeManagedDirectServers(source), [
     managedRootStart,
     managedRootEnd,
     managedProviderStart,
@@ -1197,7 +1227,7 @@ function buildCodexConfigToml(
   ]);
   content = removeCodexProviderTable(content, values.providerId);
   content = removeCodexMcpServerTable(content, TOOL_HUB_MCP_SERVER_NAME, { includeChildTables: !values.toolHubMcp });
-  content = removeCodexMcpServerTable(content, CONTEXT_ARCHIVE_MCP_SERVER_NAME, { includeChildTables: !values.contextArchiveMcp });
+  content = removeCodexMcpServerTable(content, CONTEXT_ARCHIVE_MCP_SERVER_NAME, { includeChildTables: true });
   if (values.configFormat === "separate_profile_files") {
     content = removeCodexProfileTable(content, values.providerId);
   }
@@ -1237,10 +1267,10 @@ function buildCodexConfigToml(
     managedProviderEnd,
     ""
   ].join("\n");
+  const directBlock = buildCodexDirectServers(values.directMcp, restSource);
   const toolHubMcpBlock = buildCodexToolHubMcpBlock(values.toolHubMcp);
-  const contextArchiveMcpBlock = buildCodexContextArchiveMcpBlock(values.contextArchiveMcp);
 
-  return `${rootBlock}${trimLeadingBlankLines(cleanedRoot)}${restSource}${providerBlock}${toolHubMcpBlock}${contextArchiveMcpBlock}`.replace(/\n{4,}/g, "\n\n\n");
+  return `${rootBlock}${trimLeadingBlankLines(cleanedRoot)}${restSource}${providerBlock}${directBlock}${toolHubMcpBlock}`.replace(/\n{4,}/g, "\n\n\n");
 }
 
 function updateCodexImageGenerationHeader(content: string, providerId: string, enabled: boolean): { content: string; inline: boolean } {
@@ -1261,6 +1291,34 @@ function updateCodexImageGenerationHeader(content: string, providerId: string, e
   return { content: lines.join("\n"), inline: false };
 }
 
+// Only replace complete generated tables. Keep user-defined servers, including
+// those with the same name, and any additional per-tool permission tables.
+function removeManagedDirectServers(source: string): string {
+  return source.replace(/^# BEGIN CCR direct MCP\r?\n\[mcp_servers\.[^\n]+\]\r?\n(?:[a-z_]+ = [^\n]*\n)*# END CCR direct MCP\r?\n?/gm, "");
+}
+
+function buildCodexDirectServers(entries: CodexDirectServer[], source: string): string {
+  const tables = new Set(source.split(/\r?\n/).map(line => line.trim().replace(/\s*#.*$/, "")));
+  return entries.map(({ name, server, startupTimeoutMs, requestTimeoutMs }) => {
+    if ([tomlKey(name), tomlQuotedKey(name), "'" + name + "'"].some(key => tables.has("[mcp_servers." + key + "]"))) return "";
+    const lines = "command" in server ? [
+      "command = " + tomlString(server.command),
+      "args = " + tomlStringArray(server.args ?? []),
+      ...(server.cwd ? ["cwd = " + tomlString(server.cwd)] : []),
+      ...(server.env && Object.keys(server.env).length ? ["env = " + tomlInlineStringTable(server.env)] : [])
+    ] : [
+      "url = " + tomlString(server.url),
+      ...(server.headers && Object.keys(server.headers).length ? ["http_headers = " + tomlInlineStringTable(server.headers)] : [])
+    ];
+    return [
+      "", "# BEGIN CCR direct MCP", "[mcp_servers." + tomlKey(name) + "]", ...lines,
+      "startup_timeout_sec = " + Math.max(1, Math.ceil(startupTimeoutMs / 1000)),
+      "tool_timeout_sec = " + Math.max(1, Math.ceil(requestTimeoutMs / 1000)),
+      "# END CCR direct MCP", ""
+    ].join("\n");
+  }).join("");
+}
+
 function buildCodexToolHubMcpBlock(runtime: ToolHubMcpRuntimeConfig | undefined): string {
   if (!runtime) {
     return "";
@@ -1277,25 +1335,6 @@ function buildCodexToolHubMcpBlock(runtime: ToolHubMcpRuntimeConfig | undefined)
     `[${serverTable}.env]`,
     ...Object.entries(runtime.env).map(([key, value]) => `${tomlKey(key)} = ${tomlString(value)}`),
     managedToolHubMcpEnd,
-    ""
-  ].join("\n");
-}
-
-function buildCodexContextArchiveMcpBlock(config: CodexContextArchiveMcpConfig | undefined): string {
-  if (!config) {
-    return "";
-  }
-
-  const serverTable = `mcp_servers.${tomlKey(CONTEXT_ARCHIVE_MCP_SERVER_NAME)}`;
-  return [
-    "",
-    managedContextArchiveMcpStart,
-    `[${serverTable}]`,
-    `url = ${tomlString(config.url)}`,
-    ...(Object.keys(config.headers).length > 0 ? [`http_headers = ${tomlInlineStringTable(config.headers)}`] : []),
-    `startup_timeout_sec = ${Math.max(1, Math.ceil(config.startupTimeoutMs / 1000))}`,
-    `tool_timeout_sec = ${Math.max(1, Math.ceil(config.requestTimeoutMs / 1000))}`,
-    managedContextArchiveMcpEnd,
     ""
   ].join("\n");
 }
@@ -1627,7 +1666,7 @@ function claudeCodeApiKeyHelperCmdScript(token: string): string {
 function cleanupClaudeCodeGeneratedFiles(profile: ProfileConfig): { changed: boolean } {
   const binDir = path.join(CONFIGDIR, "bin");
   let changed = false;
-  for (const fileName of [claudeCodeLegacyApiKeyHelperFilename(profile), claudeCodeWifIdentityTokenFilename(profile), claudeCodeWrapperFilename(profile)]) {
+  for (const fileName of [claudeCodeLegacyApiKeyHelperFilename(profile), claudeCodeWifIdentityTokenFilename(profile), claudeCodeWrapperFilename(profile), claudeCodeAgentsFilename(profile)]) {
     const file = path.join(binDir, fileName);
     if (!existsSync(file)) {
       continue;
@@ -1656,15 +1695,27 @@ function writeClaudeCodeWrapper(
   mkdirSync(binDir, { mode: privateDirMode, recursive: true });
   const runtimeFile = path.join(binDir, codexMiddlewareRuntimeFilename());
   const runtimeResult = writeGeneratedFileIfChanged(runtimeFile, codexCliMiddlewareRuntimeScript(), { mode: publicExecutableMode });
+  const agentsFile = path.join(binDir, claudeCodeAgentsFilename(profile));
+  const agentsChanged = hasClaudeCodeAgents(profile)
+    ? writeGeneratedFileIfChanged(agentsFile, JSON.stringify(profile.claudeAgents), { mode: privateFileMode }).changed
+    : false;
   const file = path.join(binDir, claudeCodeWrapperFilename(profile));
   const content = process.platform === "win32"
     ? claudeCodeWrapperCmdScript(config, profile, runtimeFile, auth, mcpConfigFile)
     : claudeCodeWrapperShellScript(config, profile, runtimeFile, auth, mcpConfigFile);
   const writeResult = writeGeneratedFileIfChanged(file, content, { mode: privateExecutableMode });
   return {
-    changed: writeResult.changed || runtimeResult.changed,
+    changed: writeResult.changed || runtimeResult.changed || agentsChanged,
     file
   };
+}
+
+function hasClaudeCodeAgents(profile: ProfileConfig): boolean {
+  return profile.surface !== "app" && Object.keys(profile.claudeAgents ?? {}).length > 0;
+}
+
+function claudeCodeAgentsFilename(profile: ProfileConfig): string {
+  return claudeCodeWrapperFilename(profile) + ".agents.json";
 }
 
 function claudeCodeWrapperFilename(profile: ProfileConfig): string {
@@ -1701,6 +1752,7 @@ function claudeCodeWrapperShellScript(
     "export CCR_PROFILE_SURFACE",
     ...botEnvExports,
     `export CCR_CLAUDE_CODE_WRAPPER=1`,
+    `export CCR_CLAUDE_CODE_AGENTS_FILE=${shellQuote(hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : "")}`,
     `export CCR_REAL_CLAUDE_CODE_BIN=${shellQuote(realClaude)}`,
     `export CODEXL_CLAUDE_CODE_BIN=${shellQuote(realClaude)}`,
     `if [ -z "\${CCR_REMOTE_SYNC_ENABLED:-}" ]; then CCR_REMOTE_SYNC_ENABLED=1; fi`,
@@ -1740,6 +1792,7 @@ function claudeCodeWrapperCmdScript(
     `if not defined CCR_PROFILE_SURFACE ${cmdSetLine("CCR_PROFILE_SURFACE", surface)}`,
     ...botEnvExports,
     cmdSetLine("CCR_CLAUDE_CODE_WRAPPER", "1"),
+    cmdSetLine("CCR_CLAUDE_CODE_AGENTS_FILE", hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : ""),
     cmdSetLine("CCR_REAL_CLAUDE_CODE_BIN", realClaude),
     cmdSetLine("CODEXL_CLAUDE_CODE_BIN", realClaude),
     `if not defined CCR_REMOTE_SYNC_ENABLED ${cmdSetLine("CCR_REMOTE_SYNC_ENABLED", "1")}`,
@@ -2146,7 +2199,7 @@ function buildKimiProfileConfigToml(
     ];
   });
   return [
-    "# Generated by Claude Code Router for this Kimi CLI profile.",
+    "# Generated by miwu for this Kimi CLI profile.",
     `default_model = ${tomlString(defaultModel)}`,
     trimLeadingBlankLines(rootSource).trimEnd(),
     "",
@@ -2212,7 +2265,7 @@ function kimiProfileModelMetadata(config: AppConfig, selector: string): {
   const configuredContextWindow = kimiPositiveInteger(metadata?.maxContextWindow ?? metadata?.contextWindow);
   const physicalSelector = provider ? `${provider.name}/${model}` : selector;
   const catalogProvider = provider
-    ? getProviderCatalogModels({ baseUrl: providerBaseUrl(provider), name: provider.name }).provider
+    ? getCatalogProviderId({ baseUrl: providerBaseUrl(provider), name: provider.name })
     : undefined;
   const catalogSelectors = uniqueOrderedStrings([
     catalogProvider ? `${catalogProvider}/${model}` : "",
@@ -2731,7 +2784,7 @@ function readClaudeCodeGlobalConfigObject(file: string): Record<string, unknown>
     }
     throw new Error("root value is not an object");
   } catch (error) {
-    throw new Error(`Claude Code global config file is not valid JSON: ${file}. ${formatError(error)}`);
+    throw new Error(`Claude Code global config file is not valid JSON: ${file}. ${safeJsonError(error)}`);
   }
 }
 
@@ -2904,7 +2957,7 @@ function cmdCodexlProfileSurfaceExports(): string[] {
 
 function codexNativeHelperBypassShellLines(): string[] {
   return [
-    "# Browser's native-pipe authorizer requires helper processes to bypass the CCR middleware.",
+    "# Browser's native-pipe authorizer requires helper processes to bypass the miwu middleware.",
     "if [ \"${1:-}\" = 'sandbox' ] || { [ \"${1:-}\" = 'app-server' ] && [ \"${2:-}\" = '--listen' ] && [ \"${3:-}\" = 'stdio://' ]; }; then",
     "  unset CODEX_CLI_PATH",
     "  exec \"$CCR_BUNDLED_CODEX_CLI_PATH\" \"$@\"",
@@ -3206,6 +3259,12 @@ function readJsonObject(file: string): Record<string, unknown> {
   }
 }
 
+// V8's JSON errors can echo a snippet of a private settings file.
+function safeJsonError(error: unknown): string {
+  if (!(error instanceof SyntaxError)) return formatError(error);
+  return error.message.match(/at position \d+(?: \(line \d+ column \d+\))?/)?.[0] ?? "Check the JSON syntax.";
+}
+
 function readClaudeCodeSettingsObject(file: string): Record<string, unknown> {
   if (!existsSync(file)) {
     return {};
@@ -3217,7 +3276,7 @@ function readClaudeCodeSettingsObject(file: string): Record<string, unknown> {
     }
     throw new Error("root value is not an object");
   } catch (error) {
-    throw new Error(`Claude Code settings file is not valid JSON: ${file}. ${formatError(error)}`);
+    throw new Error(`Claude Code settings file is not valid JSON: ${file}. ${safeJsonError(error)}`);
   }
 }
 
@@ -3456,7 +3515,8 @@ function cleanupInactiveClaudeCodeGeneratedFiles(profiles: ProfileConfig[]): num
     .flatMap((profile) => [
       ...(resolveClaudeCodeGatewayAuthMode(profile) === "api-key-helper" ? [claudeCodeLegacyApiKeyHelperFilename(profile)] : []),
       claudeCodeWifIdentityTokenFilename(profile),
-      claudeCodeWrapperFilename(profile)
+      claudeCodeWrapperFilename(profile),
+      ...(hasClaudeCodeAgents(profile) ? [claudeCodeAgentsFilename(profile)] : [])
     ]));
   let entries: string[];
   try {
@@ -3532,11 +3592,27 @@ function restoreDisabledGlobalProfile(
     return disabledStatus(profile.agent, file, disabledMessage);
   }
 
-  const restoreResult = restoreGlobalConfigFile(file, { isManagedContent, mode: privateFileMode });
+  const trackedClaude = profile.agent === "claude-code" && readClaudeCodeProfileSettingsState(profile).applied;
+  const restoreResult = restoreGlobalConfigFile(file, {
+    isManagedContent: trackedClaude ? content => {
+      const settings = parseJsonContent(content);
+      if (!settings) return false;
+      const env = isRecord(settings.env) ? settings.env : {};
+      return isManagedClaudeCodeApiKeyHelper(settings.apiKeyHelper) ||
+        (env.ANTHROPIC_FEDERATION_RULE_ID === claudeCodeWifFederationRuleId && env.ANTHROPIC_ORGANIZATION_ID === claudeCodeWifOrganizationId) ||
+        claudeCodeGatewayEnvKeys.every(key => typeof env[key] === "string" &&
+          trackedClaude[JSON.stringify(["env", key])] === claudeSettingFingerprint(env[key]));
+    } : isManagedContent,
+    mode: privateFileMode,
+    restoreContent: trackedClaude ? (current, original) => restoreClaudeCodeOwnedSettings(profile, current, original) : undefined
+  });
   return disabledRestoreStatus(profile.agent, file, disabledMessage, restoreResult, profile.name || profile.id || profile.agent);
 }
 
 function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus {
+  if (isCatalogAgent(profile.agent)) {
+    return disabledStatus(profile.agent, profilePath(profile), agentDisplayName(profile.agent) + " profile is disabled.");
+  }
   if (profile.agent === "antigravity") {
     return disabledStatus("antigravity", CONFIGDIR, "Antigravity profile is disabled.");
   }
@@ -3847,7 +3923,7 @@ function inactiveGlobalCleanupStatus(
     client,
     enabled: false,
     message: restoreResult.missingBackup
-      ? `No active global ${agentDisplayName(client)} profile is configured, but the global config is managed by CCR and no original backup was found.`
+      ? `No active global ${agentDisplayName(client)} profile is configured, but the global config is managed by miwu and no original backup was found.`
       : `${agentDisplayName(client)} global config was restored because no active global profile is configured.`,
     ok: !restoreResult.missingBackup,
     path: resolveUserPath(file)
@@ -3913,8 +3989,8 @@ function restoreDisabledZcodeProfile(profile: ProfileConfig, configFile: string)
       ? `${disabledMessage} No original ZCode config backup was found for ${profile.name || profile.id || "this profile"}.`
       : restored
         ? changed
-          ? "ZCode config was restored from the CCR backup because the global profile is disabled."
-          : "ZCode config already matches the CCR backup; profile is disabled."
+          ? "ZCode config was restored from the miwu backup because the global profile is disabled."
+          : "ZCode config already matches the miwu backup; profile is disabled."
         : disabledMessage,
     ok: !missingBackup,
     path: resolveUserPath(configFile)
@@ -3936,8 +4012,8 @@ function disabledRestoreStatus(
       ? `${disabledMessage} No original ${agentDisplayName(client)} config backup was found for ${profileName}.`
       : restoreResult.restored
         ? restoreResult.changed
-          ? `${agentDisplayName(client)} config was restored from the CCR backup because the global profile is disabled.`
-          : `${agentDisplayName(client)} config already matches the CCR backup; profile is disabled.`
+          ? `${agentDisplayName(client)} config was restored from the miwu backup because the global profile is disabled.`
+          : `${agentDisplayName(client)} config already matches the miwu backup; profile is disabled.`
         : disabledMessage,
     ok: !restoreResult.missingBackup,
     path: resolveUserPath(file)
@@ -4322,7 +4398,7 @@ function tomlKey(value: string): string {
 }
 
 function tomlQuotedKey(value: string): string {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return tomlString(value);
 }
 
 function tomlString(value: string): string {

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { loadAppConfig, saveAppConfig, saveAppThemePreference } from "@ccr/core/config/config.ts";
+import { loadAppConfig, saveAppConfig, saveAppThemePreference, saveRecipeConfig } from "@ccr/core/config/config.ts";
 import { exportRecipe, planRecipe, parseRecipe } from "@ccr/core/recipes/engine.ts";
 import { recipeActivation, recipeCommand, simulate } from "@ccr/core/recipes/service.ts";
 import { catalog, readCatalog } from "@ccr/core/recipes/catalog.ts";
 import { encodeProviderRecipeLink } from "@ccr/core/providers/quick-import.ts";
+import { requestLogRuntime } from "@ccr/core/observability/request-log-store.ts";
 
 const provider = { name:"Local", baseUrl:"https://example.org/v1", api_key:"private", models:["one","two"], type:"openai_chat_completions" };
 const config = () => ({...createDefaultAppConfig(), Providers:[provider]});
@@ -60,6 +61,21 @@ test("route references are bound by type, exported without local targets and ref
   assert.ok(!JSON.stringify(portable).includes("Local/one"));
   assert.equal(planRecipe(config(),portable,{model1:"Local/two"}).next.Router.rules.at(-1).target,"Local/two");
 });
+test("a first recipe checkpoint survives the layout save that normalizes nested field order", async () => {
+  const before = await loadAppConfig();
+  const applied = await saveRecipeConfig({
+    ...before, Router: { ...before.Router, fallback: { mode: "retry", retryCount: 2, models: [] } }
+  });
+  const compact = await saveAppConfig({ ...applied, trayWidgets: applied.trayWidgets.slice(0, 4) });
+  assert.notEqual(compact.configRevision, applied.configRevision);
+  assert.equal((await recipeCommand({ action: "capabilities" })).undo, applied.configRevision);
+  await recipeCommand({ action: "rollback", token: applied.configRevision });
+  const restored = await loadAppConfig();
+  assert.deepEqual(restored.Router, before.Router);
+  assert.deepEqual(restored.trayWidgets, compact.trayWidgets);
+  await saveAppConfig({ ...restored, trayWidgets: before.trayWidgets });
+});
+
 test("preview, explanation, commit and conditional undo use the live configuration and preserve independent theme changes", async () => {
   const before=await loadAppConfig();
   const saved=await saveAppConfig({...before,Providers:[provider]});
@@ -112,7 +128,7 @@ test("a profile can combine providers, virtual models and scoped routing in depe
   const before = createDefaultAppConfig();
   profile.spec.providers = [get("openai").spec];
   profile.spec.virtualModels = [get("review").spec];
-  profile.spec.routing = { enabled: true, enhancedRoute: false, rules: get("coding").spec.rules };
+  profile.spec.routing = { enabled: true, rules: get("coding").spec.rules };
   const { next, preview } = planRecipe(before, profile, { primary: "OpenAI/gpt-4.1" });
   assert.equal(preview.changes.length, 4);
   assert.deepEqual(next.Router, before.Router);
@@ -151,7 +167,7 @@ test("route previews use profile restrictions, skip scripts and never save draft
   before.Router.rules = [script];
   before.profile.profiles = [{ id: "limited", agent: "codex", name: "Limited", enabled: true,
     model: "Local/one", availableModels: ["Local/one"],
-    routing: { enabled: true, enhancedRoute: false, rules: [script] } }];
+    routing: { enabled: true, rules: [script] } }];
   const original = structuredClone(before);
   const req = { action: "explain", path: "/v1/responses", profile: "limited", body: { model: "Local/one" } };
   const result = await simulate(before, req);
@@ -167,4 +183,60 @@ test("route previews use profile restrictions, skip scripts and never save draft
   await assert.rejects(simulate(before, { ...req, profile: "gone" }), /disabled/);
   await assert.rejects(simulate(before, { ...req, path: "/invalid" }), /path/);
   assert.deepEqual(before, original);
+});
+
+test("history simulation restores routing headers without replaying credentials or internal headers", async t => {
+  const before = await loadAppConfig();
+  const rule = (name, value, target) => ({
+    id: name, name, enabled: true, type: "condition",
+    condition: { left: "request.header." + name, operator: "==", right: value },
+    rewrites: [{ key: "request.body.model", operation: "set", value: target }]
+  });
+  const rules = [
+    rule("authorization", "[redacted]", "Local/one"),
+    rule("x-access-token", "forbidden", "Local/one"),
+    rule("x-ccr-peer", "internal", "Local/one"),
+    rule("x-task", "heavy", "Local/two")
+  ];
+  const saved = await saveAppConfig({ ...before, Providers: [provider], Router: { ...before.Router, rules } });
+  const body = { model: "Local/one", messages: [] };
+  const requestHeaders = { "X-Task": ["heavy", "light"], authorization: "[redacted]", "x-access-token": "forbidden", "x-ccr-peer": "internal" };
+  t.mock.method(requestLogRuntime, "getDetail", async () => ({
+    id: 17, path: "/v1/chat/completions", requestHeaders,
+    requestBody: { text: JSON.stringify(body), encoding: "utf8" }
+  }));
+  try {
+    const req = { action: "explain", historyId: 17 };
+    const result = await recipeCommand(req);
+    assert.equal(result.model, "Local/two");
+    assert.equal(result.reason, "rule:x-task");
+    assert.equal(result.history.uncertain, true);
+    assert.equal((await recipeCommand({ ...req, headers: { "X-TASK": "light" } })).model, "Local/one");
+    assert.deepEqual(requestHeaders["X-Task"], ["heavy", "light"]);
+  } finally {
+    await saveAppConfig({ ...before, configRevision: saved.configRevision });
+  }
+});
+
+test("recipe rollback survives layout changes, keeps the latest layout and rejects stale writes", async t => {
+  const initial = await loadAppConfig();
+  const before = await saveAppConfig({ ...initial, Providers: [provider] });
+  t.after(async () => {
+    await saveAppConfig({ ...initial, configRevision: (await loadAppConfig()).configRevision });
+  });
+  const request = { document: get("review"), bindings };
+  const { token } = await recipeCommand({ ...request, action: "preview" });
+  const { revision } = await recipeCommand({ ...request, action: "apply", token });
+  const applied = await loadAppConfig();
+  const compact = await saveAppConfig({ ...applied, trayWidgets: applied.trayWidgets.slice(0, 4) });
+  const edited = await saveAppConfig({ ...compact, overviewLayout: [...compact.overviewLayout].reverse() });
+  assert.notEqual(revision, edited.configRevision);
+  await assert.rejects(saveAppConfig(applied), { statusCode: 409 });
+  assert.equal((await recipeCommand({ action: "capabilities" })).undo, revision);
+  await recipeCommand({ action: "rollback", token: revision });
+  const restored = await loadAppConfig();
+  assert.deepEqual(restored.virtualModelProfiles, before.virtualModelProfiles);
+  assert.deepEqual(restored.trayWidgets, edited.trayWidgets);
+  assert.deepEqual(restored.overviewLayout, edited.overviewLayout);
+  await assert.rejects(recipeCommand({ action: "rollback", token: revision }));
 });

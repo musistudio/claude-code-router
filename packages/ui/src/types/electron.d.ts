@@ -83,19 +83,23 @@ import type {
   RouteScriptValidationRequest,
   RouteScriptValidationResult,
   UsageStatsFilter,
+  UsageStatsPollResult,
   UsageStatsRange,
   UsageStatsResetResult,
   UsageStatsSnapshot
 } from "@ccr/core/contracts/app";
 import type { ProviderPreset } from "@ccr/core/providers/presets/types";
 import type { DiscoveredProviderCandidate } from "@ccr/core/providers/local-discovery";
+import type { ProviderImportSource, ProviderImportSelection } from "@ccr/core/contracts/management";
+import type { ProviderImportPreview } from "@ccr/core/providers/import";
+import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
 import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@ccr/core/providers/openrouter-oauth";
 
 declare global {
   interface Window {
     ccr?: {
       applyClaudeAppGateway: (config?: AppConfig) => Promise<ClaudeAppGatewayApplyResult>;
-      applyProfile: () => Promise<ProfileApplyResult>;
+      applyProfile: (id?: string) => Promise<ProfileApplyResult>;
       recoverGlobalProfile: (profileId: string) => Promise<GlobalProfileRecoveryResult>;
       cancelBotGatewayQrLogin: (request: BotGatewayQrLoginCancelRequest) => Promise<BotGatewayQrLoginCancelResult>;
       captureElementPng?: (request: AppCaptureElementPngRequest) => Promise<AppCaptureElementPngResult>;
@@ -116,6 +120,8 @@ declare global {
       getLiveTokenRate?: () => Promise<{ activeRequests: number; tokensPerSecond: number }>;
       getLocalAgentProviderCandidates: () => Promise<LocalAgentProviderCandidate[]>;
       scanDiscoveredProviders?: (source: "services" | "credentials") => Promise<DiscoveredProviderCandidate[]>;
+      previewProviderImport?: (source: ProviderImportSource, chooseFile?: boolean) => Promise<ProviderImportPreview | undefined>;
+      resolveProviderImport?: (selection: ProviderImportSelection) => Promise<GatewayProviderConfig[]>;
       resolveDiscoveredProvider?: (id: string, url: string, preview: string) => Promise<DiscoveredProviderCandidate>;
       connectProviderOAuth?: (request: ProviderOAuthConnectRequest) => Promise<ProviderOAuthConnectResult>;
       getPendingProviderDeepLinks: () => Promise<ProviderDeepLinkRequest[]>;
@@ -135,6 +141,8 @@ declare global {
       getRequestLogs: (filter?: RequestLogListFilter) => Promise<RequestLogPage>;
       getUpdateStatus: () => Promise<AppUpdateStatus>;
       getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => Promise<UsageStatsSnapshot>;
+      pollUsageStats?: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) => Promise<UsageStatsPollResult>;
+      manageSchedulerAccounts: (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => Promise<import("@ccr/core/contracts/app").SchedulerAccountResult>;
       importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => Promise<LocalAgentProviderImportResult>;
       listMcpServerTools: (server: string | GatewayMcpServerConfig) => Promise<GatewayMcpToolInfo[]>;
       openBuiltInBrowser: (url?: string) => Promise<void>;
@@ -155,6 +163,12 @@ declare global {
       /** Saves settings while preserving the credentials managed by saveApiKeys. */
       saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => Promise<AppConfig>;
       selectPluginDirectory: () => Promise<PluginDirectorySelection | undefined>;
+      getThemeMarketplace?: () => Promise<Record<string,import("@ccr/core/theme/contracts").Theme>>;
+      getAppearance?: () => Promise<import("@ccr/core/theme/contracts").Appearance>;
+      saveAppearance?: (appearance: import("@ccr/core/theme/contracts").Appearance, preference?: "system" | "dark" | "light") => Promise<import("@ccr/core/theme/contracts").Appearance>;
+      openThemeTray?: () => Promise<boolean>;
+      previewAppearance?: (appearance: import("@ccr/core/theme/contracts").Appearance | null, scheme?: "light" | "dark") => void;
+      onAppearanceChanged?: (callback: (appearance: import("@ccr/core/theme/contracts").Appearance, scheme?: "light" | "dark") => void) => () => void;
       setThemePreference?: (theme: AppConfig["theme"]) => Promise<AppConfig["theme"]>;
       setTrayDetailOpen: (open: boolean, provider?: string) => Promise<void>;
       showMainWindow: () => Promise<void>;
@@ -178,6 +192,10 @@ declare global {
       onProviderDeepLink: (callback: (request: ProviderDeepLinkRequest) => void) => () => void;
       onLiveTokenRateChanged?: (callback: (snapshot: { activeRequests: number; tokensPerSecond: number }) => void) => () => void;
       onThemePreferenceChanged?: (callback: (theme: AppConfig["theme"]) => void) => () => void;
+      onCliLanguageChanged?: (callback: (language: string) => void) => () => void;
+      onCliNavigate?: (callback: (page: import("@ccr/core/contracts/management").DesktopPage) => void) => () => void;
+      reportCliView?: (page: string, language: string) => void;
+      onCliConfigChanged?: (callback: () => void) => () => void;
       onWindowVisibilityChanged?: (callback: (visible: boolean) => void) => () => void;
       onUpdateStatusChanged: (callback: (status: AppUpdateStatus) => void) => () => void;
     };

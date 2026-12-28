@@ -1,153 +1,347 @@
-# Claude Code Router CLI
+# miwu CLI
 
 [English](README.md) · [完整文档](https://ccrdesk.top/) · [GitHub](https://github.com/musistudio/claude-code-router)
 
-`@musistudio/claude-code-router` 是 Claude Code Router 的 Node.js 发行版。它通过 `ccr` 命令提供浏览器管理界面、本地模型网关和 Agent 配置启动能力，不需要安装 Electron。
+`@musistudio/claude-code-router` 是 miwu 的 Node.js 发行版，无需 Electron 即可通过 `miwu` 命令提供浏览器管理界面、原生 RestAI 模型网关、供应商/配置方案/路由/miwu Cloud 管理以及本机 Agent 启动能力。
 
-CLI 适合开发机和无桌面的服务器。如果你需要系统托盘、桌面通知、应用自动更新或桌面端专属的浏览器集成，请安装桌面应用。
+CLI 适合终端与无桌面服务器环境；如需系统托盘、桌面通知、应用自动更新或桌面专属浏览器集成，请使用桌面应用。
 
 ## 环境要求与安装
 
-- Node.js 22.16 及以上的 22.x 版本或 Node.js 24+
-- 一个可用的上游模型供应商，或 CCR 支持导入的本机 Agent 登录态
-- 使用配置启动命令时，本机需要已经安装对应 Agent
+- Node.js 22.16 及以上的 22.x 版本或 Node.js 24+（使用内置 `node:sqlite`）
+- 一个可用的上游模型供应商，或本机已登录且可导入的 Agent 账号
+- 使用 Agent 启动命令时，本机需已安装对应 Agent
 
-全局安装：
-
-```sh
-npm install -g @musistudio/claude-code-router
-ccr --help
-```
-
-升级或卸载：
+全局安装或升级：
 
 ```sh
 npm install -g @musistudio/claude-code-router@latest
+miwu --help
+```
+
+npm 包同时提供 `miwu` 和 `ccr` 两个命令。已有脚本、`ccr://` 链接和本地配置可继续使用。
+
+卸载（不会删除本地配置和数据库）：
+
+```sh
 npm uninstall -g @musistudio/claude-code-router
 ```
 
-卸载 npm 包不会删除 CCR 的本地配置和数据库。
+## 让 AI 使用桌面端自带的 CLI
+
+首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用命令行**，点击 **复制命令**，交给能访问本机终端的 AI。命令包含完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `ccr-app`，无需安装 Node.js 或 npm 包。
+
+macOS 和 Linux 可以直接运行：
+
+```sh
+"$HOME/.claude-code-router/bin/ccr-app" help --json
+```
+
+Windows PowerShell 使用：
+
+```powershell
+& "$env:APPDATA\claude-code-router\bin\ccr-app.cmd" help --json
+```
+
+可以给 AI 这样的指令：
+
+> 先用上面的命令查看可用操作。检查已有供应商、模型和 Agent，创建名为 Review 的 miwu 隔离 Codex 档案。先用 --dry-run 检查，再保存并用 agent get 验证。不要显示密钥或改动全局配置。
+
+`help --json` 的 `executable` 字段给出后续调用路径，`help agent add --json` 的 `data.schema` 描述 `--data` 可用字段。
+
+下文使用 `miwu`。仅安装桌面端时，把它替换为 `ccr-app` 或复制命令中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
+
+## 用命令配置供应商、模型和 Agent
+
+以下示例假定已设置环境变量 `UPSTREAM_KEY`。把示例地址、模型 ID 和供应商名替换成实际值。重名供应商会自动添加数字后缀，请使用返回的名称。
+
+```sh
+miwu provider list
+miwu provider presets
+printf '%s' "$UPSTREAM_KEY" | miwu provider add --url https://api.example.org/v1 --name lab --model first --stdin
+miwu model add lab org/second --data '{"contextWindow":128000}'
+miwu model list lab
+miwu agent types
+miwu agent add codex --name Review --model lab/org/second --dry-run
+miwu agent add codex --name Review --model lab/org/second
+miwu agent get Review
+miwu agent update Review --model lab/first
+miwu gateway status
+```
+
+* `provider local` 列出可导入的本机账号，`provider import-local <id>` 接入账号。`provider probe lab --mode models` 使用已保存的凭据访问上游。连通性测试可能产生费用。
+* `agent` 和 `profile` 是别名。新档案默认使用 `ccr` 隔离范围。用 `agent apply --confirm` 写入已启用档案的实际文件，包括全局配置。启动网关、打开 Agent 或在运行中修改网关密钥也可能同步档案文件。用 `agent open Review cli` 通过运行中的服务启动，或用 `run Review -- <参数>` 直接启动。档案名与命令冲突时也使用 `run`。
+* `key add --name Build` 创建网关客户端密钥。通过 `key list` 查看 ID，`key update <id> --data '{"limits":{"rpm":30}}'` 设置限额。管理命令默认隐藏凭据，只有确实需要明文时才使用 `--show-secrets`。日志、备份和自定义字段可能包含敏感内容。
+
+## 让 AI 按桌面功能查找命令
+
+运行 `miwu help desktop --json` 列出主题。选择主题后，`usage` 给出操作步骤，`fields` 列出涉及的设置，`methods` 列出可调用的方法。接着用 `miwu help rpc <方法名> --json` 查看参数结构和调用示例。把 `method.argv` 作为参数数组交给 `executable`，运行前用实际 ID、地址和路径替换示例值。检查 `requires`、`confirm` 和当前版本的 `features`。涉及登录、授权和扫码时，由账号持有人确认。
+
+| 桌面功能 | 帮助主题 | 可执行的操作 |
+| --- | --- | --- |
+| 概览和诊断 | `overview`、`diagnostics` | 用量与费用、余额、组件、请求正文、会话与工具调用 |
+| 供应商和模型 | `providers` | 导入本机账号或清单、刷新模型、检查引用、禁用前替换目标 |
+| Agent | `agents` | 配置模型和环境变量、查看全局文件、获取启动命令、恢复接管 |
+| 路由和 Fusion | `routing`、`fusion` | 全局或档案规则排序、改写和降级、脚本测试、工具挂载、配置方案 |
+| 密钥和扩展 | `keys`、`extensions` | 轮换密钥、调整限额、检查依赖、安装、配置和回退版本 |
+| 设置 | `general`、`tray`、`toolhub`、`bots` | 网关、代理、主题、语言、备份、托盘、MCP、Bot 绑定和登录 |
+| 浏览器、云端和窗口 | `browser`、`cloud`、`window` | 标签页、账号导入、同步、共享、页面切换、PNG 导出和更新 |
+
+```sh
+miwu help desktop routing --json
+miwu help rule add --json
+miwu rule list --agent Review
+miwu provider references lab
+miwu help desktop diagnostics --json
+miwu help rpc getRequestLogs --json
+miwu help config schema BotGatewayRuntimeConfig --json
+miwu help desktop window --json
+```
+
+## 供应商余额、概览面板和托盘
+
+用 `miwu balance list` 查供应商、内置预设及凭据 ID。已有预设时，先用 `miwu balance enable DeepSeek --show both --dry-run` 预览，核对接口后将 `--dry-run` 改成 `--confirm`。把 `DeepSeek` 换成实际供应商名称。
+
+自定义接口时，把示例地址换成供应商提供的地址。`test` 会发送请求，默认把已保存的密钥作为 Bearer 凭据发给同源地址。公开接口可用 `--auth none`。先确认目标可信，按返回的字段路径测试映射，确认 `meters` 数值正确后再保存。
+
+```sh
+miwu help balance add --json
+miwu balance test lab --endpoint https://api.example.org/balance --confirm
+miwu balance test lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --confirm
+miwu balance add lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --show both --dry-run
+miwu balance add lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --show both --confirm
+miwu balance refresh lab
+```
+
+`--show both` 将账户加入概览和托盘，保留其他账户。单独设置某个凭据时加 `--credential <id>`，恢复继承用 `balance inherit`。查询结果里的 `selector` 用于卡片筛选。
+
+```sh
+miwu overview list
+miwu overview update account-balance --size 2:2 --variant compact --providers lab
+miwu tray types
+miwu tray preset balanced --dry-run
+miwu tray preset balanced --confirm
+miwu tray update account --variant arc
+miwu tray set --tokens true --token-rate true --style compact
+miwu tray list
+```
+
+余额面板使用 `cards` 时跟随托盘样式，指定其他样式可单独显示。`--providers` 会替换筛选条件，`overview show lab` 和 `tray show lab` 只追加账户。
+
+### 自定义概览布局
+
+在 **概览** 中，图表和余额卡片共用四列网格。鼠标悬停后拖动顶部手柄到目标组件，松开即保存顺序。拖动右下角调整宽高，按 Esc 取消。也可以用 Tab 聚焦手柄，再按方向键移动或缩放。窄窗口按同一顺序排成单列。
+
+打开 **自定义布局** 可添加图表或账户余额，调整样式、筛选账户、隐藏或删除组件。多账户面板可用 **拆分余额卡片** 变成独立卡片，之后可逐张插到图表之间。拆分后是固定的账户列表，不会自动加入新账户。弹窗里的修改需要点击 **保存布局**。
+
+仅安装桌面端时，把 `miwu` 换成设置页显示的 `ccr-app` 路径。运行 `miwu overview list` 读取统一顺序 `layout` 和版本号 `configRevision`。位置从 0 开始，包含隐藏项。`charts` 和 `widgets` 提供每个 ID 的具体设置。
+
+```bash
+miwu help overview --json
+miwu overview list
+miwu overview update account-balance --size 2:2 --position 1
+miwu overview add model-mix --id token-share --metric tokens --variant donut --size 2:2 --position 2
+miwu overview move token-share 0
+miwu overview update request-heatmap --dimension provider --variant flat --size 4:2
+miwu overview disable token-share
+miwu overview enable token-share
+miwu overview remove token-share --confirm
+```
+
+**批量调整**时，编辑 `list` 返回的 `layout` 数组并用 `miwu overview layout @layout.json --dry-run` 预览。每个 ID 必须且只能出现一次。数组可以混用 ID 字符串与 `{"id":"account-balance","size":"2:1"}` 对象。宽高各为 1 到 4，未筛选的紧凑余额面板最小为 `2:2`。省略尺寸则保留原值。确认后去掉 `--dry-run`，加上 `--revision <configRevision>` 防止覆盖并发修改。
+
+`overview split account-balance --providers '["lab","other"]' --confirm` 将面板拆成两张卡片，使用 `balance list` 中的实际账户标识替换示例。`--order` 只影响面板内部的账户顺序。`overview reset-charts --confirm` 仅重置图表，`overview reset --confirm` 恢复整个默认布局，两者均保留统计数据。
+
+## 开发、安装和调试插件
+
+仅安装桌面端时，把下面的 `ccr` 换成设置页复制的 `ccr-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
+
+`check` 读取清单并检查入口语法。先审核源码和权限，再执行带 `--confirm` 的命令。调试使用临时数据目录，插件代码仍能以当前用户身份访问系统和网络。
+
+```sh
+miwu help plugin develop --json
+miwu plugin init ./hello --template route
+miwu plugin check ./hello
+miwu plugin debug ./hello --path /plugins/hello/health --config '{"message":"test"}' --confirm
+miwu plugin install ./hello --dry-run
+miwu plugin install ./hello --confirm
+miwu plugin status hello
+```
+
+本地安装直接引用目录。修改源码后可重复 `debug`，修改清单后重新预览并安装。`plugin status` 显示当前网关加载状态，`plugin get` 显示已保存配置。`gateway restart` 会中断整个网关的流量。
+
+另有 `--template app` 和 `--template transform`。用 `miwu plugin docs app`、`miwu plugin docs transform` 和 `miwu plugin docs debug` 查看示例、请求参数及排错方法。
+
+### 用 Electron 读取网页余额
+
+打开 miwu 桌面端。先检查生成的代码，再运行调试命令。测试页只在本机运行，预期返回 `42.50 USD` 和网络请求元数据。截图路径必须是新文件。调试使用临时会话，无法复用真实登录态。
+
+```sh
+miwu help plugin browser --json
+miwu plugin init ./demo-browser --template browser
+miwu plugin check ./demo-browser
+miwu plugin debug ./demo-browser --mode browser --browser fixture --screenshot ./demo.png --confirm
+```
+
+用 `miwu plugin docs browser` 查看 SDK、授权和接入余额卡片的步骤。正式使用前要按目标页面调整选择器。在插件设置中填写站点，或使用 `miwu plugin grant-browser`。运行 `miwu plugin revoke-browser demo-browser --confirm` 可撤销授权。
+
+如果需要登录，在确认已授权站点后运行 `miwu plugin login demo-browser --url https://example.org/login --confirm`。用户核对窗口标题中的站点，在网页上登录后点击「完成登录」，也可按 Ctrl+Enter（macOS 用 ⌘ Enter）或关闭窗口。按 Esc 可取消。命令只确认窗口交接结束，登录是否成功请用 `balance refresh` 验证。
+
+## 查询参数并执行高级操作
+
+```sh
+miwu help agent add --json
+miwu config schema ProfileConfig
+miwu config get Router
+miwu config patch '{"observability":{"requestLogs":true}}' --dry-run
+miwu config set Router.fallback.retryCount 2
+miwu rpc list
+miwu rpc describe getRequestLogs
+miwu rpc call getRequestLogs '[{"page":1,"pageSize":10}]'
+miwu rpc call getUsageStats '["24h"]'
+```
+
+`config schema` 返回设置结构，包含路由、虚拟模型、MCP、按需发现、扩展、Bot 和托盘。用 `config get` 查看当前值，`patch` 递归合并对象并替换数组，`set` 修改单个字段，`append` 追加数组元素，`unset --confirm` 删除可选字段或元素。路径区分大小写，数组从 0 开始。按索引写入前可传 `--revision <configRevision>` 防止并发覆盖。不要把脱敏输出整份写回。
+
+管理命令向标准输出写 JSON。JSON 参数支持内联、`@文件` 或 `-` 标准输入。用 `--json` 可从标准错误最后一行读取 JSON 错误，失败时退出码非零。`rpc call` 接收位置参数数组，`rpc describe` 标明参数和确认要求。`local` 可离线调用，`runtime` 需要桌面端或 CLI 服务，`desktop` 需要打开桌面端。授权登录、系统文件选择等操作仍可能需要人工交互。
 
 ## 快速开始
 
 启动后台服务并打开管理界面：
 
 ```sh
-ccr ui
+miwu ui
 ```
 
-然后按以下顺序配置：
+然后：
 
-1. 添加上游供应商和至少一个模型。
-2. 在 **API 密钥** 页面创建 CCR 客户端密钥。
-3. 如果默认供应商 / 模型不够用，再配置路由规则。
-4. 在 **服务** 页面确认网关已经运行。
-5. 把客户端指向界面显示的网关地址。网关默认是 `http://127.0.0.1:3456`，管理界面默认是 `http://127.0.0.1:3458`。
+1. 在 **工作台 → 配置** 接入供应商与模型（或通过 `miwu add` / `miwu scan`）。
+2. 在 **高级 → API KEY** 创建 miwu 客户端访问密钥。
+3. 按需配置路由规则或应用配置方案，使用 **路由预演** 或 `miwu routing explain` 核对命中结果。
+4. 在顶部标题栏确认网关运行中。默认网关地址 `http://127.0.0.1:3456`，管理界面默认 `http://127.0.0.1:3458`。
 
-管理 Token 和 CCR 客户端 API Key 是两种不同凭据。管理 Token 保护浏览器 UI 和 RPC 接口，CCR 客户端 Key 用于验证发送到模型网关的请求。
-
-## CCR Cloud
-
-用 `ccr cloud server` 核对服务地址。自建部署可用 `ccr cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`ccr cloud server --default` 恢复打包默认值。
-
-```sh
-ccr cloud login
-ccr cloud status
-ccr cloud models
-```
-
-CLI 可以独立登录。管理员可使用 `ccr cloud login --admin <email>`，在隐藏提示中输入密码。可用 `ccr cloud login github` 或 `ccr cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `ccr cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
-
-如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，CCR 才会保存会话并绑定这台设备。
-
-兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `ccr cloud connect <model>` 配置模型。运行 `ccr cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
-
-用 `ccr cloud devices` 和 `ccr cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `ccr cloud keygen` 生成并保存新密钥，5 分钟内运行 `ccr cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
-
-#### 个人设备组网
-
-登录后在桌面端的 CCR Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
-
-```sh
-ccr cloud network key --confirm
-ccr cloud network start my-provider/my-model
-```
-
-首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `ccr cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
-
-`ccr cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `ccr cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
+管理 Token（`ccr_web_token`）保护浏览器 UI 与 RPC；miwu 客户端 API Key 验证发往模型网关的请求。
 
 ## 服务命令
 
 | 命令 | 行为 |
 | --- | --- |
-| `ccr start` | 在后台启动管理服务和网关，并打印带认证信息的管理 URL。 |
-| `ccr ui` | 复用或启动后台服务，然后打开管理界面。 |
-| `ccr stop` | 停止由 `ccr start` 或 `ccr ui` 启动的后台服务。 |
-| `ccr serve` | 在前台运行管理服务和网关；`ccr web` 是别名。 |
-| `ccr <配置>` | 按名称或 ID 打开一个已启用的 Agent 配置。 |
+| `miwu start` | 启动（或复用）后台管理服务与网关，并打印带认证参数的管理 URL。 |
+| `miwu ui` | 复用或启动后台服务并自动打开浏览器管理界面（默认 `--open`）。 |
+| `miwu serve`（别名 `miwu web`） | 前台运行并响应 `SIGINT`/`SIGTERM`（传入 `--daemon` 可转后台）。 |
+| `miwu stop` | 停止由 `miwu start` 或 `miwu ui` 启动的后台服务。 |
 
-### `ccr start`
-
-```text
-ccr start [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
-```
-
-- `--host <host>`：管理服务监听地址，默认 `127.0.0.1`。
-- `--port <port>`：管理服务首选端口，默认 `3458`。
-- `--open` / `--no-open`：是否打开浏览器。
-- `--gateway`：明确要求启动模型网关；这是默认行为。
-- `--no-gateway`：只启动管理服务，不启动模型网关。
-
-### `ccr ui`
+`start`、`ui`、`serve` 通用选项：
 
 ```text
-ccr ui [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
+[--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
 ```
 
-`ui` 默认会打开浏览器。在 SSH 或其他无桌面环境中使用 `--no-open`。
+首选端口被占用时会自动顺延并打印实际 URL；修改后台服务的监听参数前请先运行 `miwu stop`。
 
-### `ccr serve`
+## 供应商命令
 
-```text
-ccr serve [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
+```sh
+# 扫描本机推理服务（Ollama、LM Studio、vLLM、llama.cpp、MLX、SGLang）
+miwu scan [--import]
+
+# 扫描环境变量、Shell 配置、.env、Continue 与 Aider 凭据
+miwu scan --credentials [--import]
+
+# 预览本机供应商，使用 --file 读取其他位置的配置
+miwu scan --from cc-switch --json
+miwu scan --from magpie --file ./providers.json --json
+
+# 用预览返回的 ID 导入一项。省略 --id 会导入全部新供应商
+miwu scan --from cc-switch --id <candidate-id> --import
+miwu scan --from magpie --file ./providers.json --import
+
+# 通过预设、URL、粘贴文本或标准输入添加供应商
+miwu add [preset|url|input] [api-key] \
+  [--url <url>] [--key <key>|--stdin] \
+  [--name <name>] [--model <ids>] \
+  [--protocol <protocol>] [--for <agent>]
+
+# 从 cURL 命令直接导入供应商
+miwu import-curl [curl-command] [--for <agent>] [--url <url>] [--key <key>|--stdin] [--name <name>] [--model <ids>] [--protocol <protocol>]
 ```
 
-`serve` 会留在当前终端并处理 `SIGINT` / `SIGTERM`，适合交给进程管理器托管。`ccr stop` 只管理后台服务；前台服务需要在终端或进程管理器中停止。
+`--protocol` 支持：`openai_chat_completions`、`openai_responses`、`anthropic_messages`、`gemini_generate_content`、`gemini_interactions`。
 
-如果首选管理端口已被占用，CCR 会继续尝试后续端口并打印实际 URL。`start` 或 `ui` 复用已运行服务时，新传入的 Host、Port 和 `--no-gateway` 不会重配该进程；要修改这些选项，请先运行 `ccr stop`。
+## 配置方案、回滚与路由预演命令
+
+以下命令均向标准输出打印格式化 JSON（`-` 表示从标准输入读取）：
+
+```sh
+miwu capabilities
+miwu schema
+miwu recipe catalog
+miwu recipe inspect <file>
+miwu recipe validate <file> [--bind key=value ...]
+miwu recipe preview <file> [--bind key=value ...]
+miwu recipe apply <file> --token <preview.token> [--bind key=value ...]
+miwu recipe export <provider|routing|virtual-model|profile> [name-or-id]
+
+miwu config diff <file> [--bind key=value ...]
+miwu config rollback --token <capabilities.undo>
+
+miwu routing simulate <body.json> [--path <endpoint>] [--profile <id>] [--recipe <file>] [--bind key=value ...]
+miwu routing explain  <body.json> [--path <endpoint>] [--profile <id>] [--recipe <file>] [--bind key=value ...]
+```
+
+## miwu Cloud
+
+使用 `miwu cloud server [origin|--default]` 查看或设置可信 Cloud 地址（`CCR_CLOUD_URL` 优先级更高，与桌面端共用）。
+
+```sh
+# 登录、2FA 与设备管理
+miwu cloud login [github|google] [--no-browser]
+miwu cloud login --admin <email>
+miwu cloud login --device
+miwu cloud logout
+miwu cloud status
+miwu cloud devices
+miwu cloud remove-device <device-id>
+
+# 充值码与托管云端模型
+miwu cloud models
+miwu cloud redeem
+miwu cloud connect [model ...]
+miwu cloud test <model> --confirm
+miwu cloud revoke <key-id>
+
+# AES-256-GCM 端到端加密同步与本地备份恢复
+miwu cloud keygen
+miwu cloud push [--replace]
+miwu cloud pull [--replace]
+miwu cloud sync
+miwu cloud restore
+miwu cloud reset-sync --confirm
+
+# 个人设备组网（共享本机直连 RestAI 模型，仅 /v1/chat/completions）
+miwu cloud network [status]
+miwu cloud network key --confirm
+miwu cloud network start <provider/model ...>
+miwu cloud network usage
+miwu cloud network revoke --confirm
+```
 
 ## Agent 配置启动
 
-先在 **Agent 配置档案** 中创建并启用配置，然后按名称或 ID 启动：
-
-```sh
-ccr "Codex - Work"
-ccr "Codex - Work" app
-ccr "Claude - Review" cli -- --model sonnet
-ccr Antigravity cli -- models
-ccr Antigravity app
-ccr profile-id -- --help
-```
-
-完整语法：
+按名称或 ID 启动已启用的 Agent 档案：
 
 ```text
-ccr <配置名称或 ID> [cli|app] [-- <Agent 参数>]
+miwu <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 ```
 
-- `--cli` 和 `--app` 也可以代替位置形式的入口类型。
-- Agent 自己的参数建议统一放到 `--` 后，避免被识别为 CCR 参数。
-- 省略入口类型时，Claude Code、Codex、Grok CLI、Kimi CLI、Pi 默认使用 CLI，ZCode 默认使用 App。
-- Grok CLI、Kimi CLI 和 Pi 只支持 CLI，ZCode 只支持 App。Claude App 和 ZCode App 不接受额外 Agent 参数。
-- 启动桌面 App 时，本机必须已安装对应应用，并且当前环境必须有图形会话。
-- 大多数配置需要先启动 CCR 服务。Antigravity CLI、Grok CLI、Kimi CLI 和 Pi 配置可以自动启动一个临时共享服务，并在最后一个受管会话退出后停止。
+- `--cli` 与 `--app` 可替代位置参数 `cli` / `app`；Agent 自身参数放在 `--` 之后。
+- **CLI + App**：`claude-code`、`codex`、`antigravity`、`opencode`（注：OpenCode App 需通过 miwu 桌面端打开）。
+- **仅 CLI**：`grok`、`kimi`、`kilo`、`pi`。
+- **仅 App**：`zcode`、`workbuddy`、`claude-design`（注：Claude Design 仅可在 miwu 桌面端打开）。
+- **不支持追加 Agent 参数**：`zcode`、`claude-code`（App 模式）与 `antigravity`（App 模式）。
+- **自动启动临时共享网关**：`antigravity`、`grok`、`kimi` 与 `pi` 在 CLI 模式下可自动拉起临时网关，并在最后一个受管会话退出后关闭。
 
-桌面应用会安装一个相关命令 `ccr-app`。桌面 Agent 配置档案卡片复制出来的命令使用 `ccr-app`；本文介绍的 npm 包安装的是 `ccr`。
-
-### Antigravity
-
-在 Agent 配置中创建名为 `Antigravity` 的档案，选择 CLI 与 App。运行 `ccr Antigravity` 打开 `agy`，或先完全退出已运行的桌面应用，再执行 `ccr Antigravity app`。CCR 只在启动进程时传入网关设置，不改写 `~/.gemini/config/config.json`。可通过档案环境变量 `CCR_AGY_BIN` 指定 CLI 可执行文件，通过 `APP_PATH` 指定桌面应用。
+桌面应用安装对应的 `ccr-app` 命令，与 `ccr` 共用同一配置目录。
 
 ## 配置与运行文件
 
@@ -156,65 +350,22 @@ ccr <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 | macOS / Linux | `~/.claude-code-router` |
 | Windows | `%APPDATA%\claude-code-router` |
 
-重要文件包括：
+主要文件：`config.sqlite`、`app-data/`（`usage.sqlite`、`request-logs.sqlite`、`context-archive.sqlite`、`certs/`）、`service.json`、`profiles/`、`bin/`、`cloud/`。不要在运行期直接复制活跃 SQLite 文件，优先使用 **设置 → 通用 → 导出数据** 或先停止 miwu。
 
-- `config.sqlite`：当前应用配置。
-- `app-data/`：API Key、用量、请求日志、证书等运行数据库和文件。
-- `service.json`：后台 CLI 服务的状态和私有 Token。
-- `gateway.config.json`：生成的网关运行配置。
-- `profiles/` 和 `bin/`：隔离的 Agent 配置和启动包装器。
-
-CCR 写入 SQLite 时不要直接编辑或复制活跃数据库。优先使用 UI 导出；要做文件级备份，请先停止 CCR。
-
-## 环境变量与安全
+## 环境变量
 
 | 变量 | 说明 |
 | --- | --- |
-| `CCR_WEB_HOST` | 省略 `--host` 时使用的管理服务监听地址。 |
-| `CCR_WEB_PORT` | 省略 `--port` 时使用的管理服务端口。 |
-| `CCR_WEB_AUTH_TOKEN` | 固定管理 UI / RPC 的认证 Token；不设置时每个进程会生成随机 Token。 |
-
-认证后的管理 URL 会在查询参数中包含 `ccr_web_token`。请把这个 URL 当作密码，不要复制到日志、工单或公开的 Shell 历史中。除非确实需要远程访问，否则监听地址应保持 `127.0.0.1`。远程访问时，应同时使用防火墙或私网，并在可信反向代理上启用 TLS。
-
-不要在未创建 CCR 客户端 API Key 的情况下暴露网关。上游供应商凭据保存在 CCR 本地数据目录中，因此也要保护该目录及其备份。
-
-## 常见问题
-
-### 找不到 `ccr` 命令
-
-确认使用 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+，并检查 npm 全局可执行目录是否在 `PATH`：
-
-```sh
-node --version
-npm prefix -g
-```
-
-如果 Shell 缓存了命令路径，安装后请打开一个新终端。
-
-### 管理 URL 的端口发生变化
-
-首选端口已被占用。请使用 CCR 打印的实际 URL，或停止占用端口的进程后重启 CCR。
-
-### UI 能打开，但网关不可用
-
-管理服务可以在没有可用网关时单独运行。请添加供应商和模型、创建客户端 API Key，然后从 **服务** 页面启动或重启网关。排查启动错误时，可以使用 `ccr serve` 查看前台输出。
-
-### 找不到 Agent 配置
-
-只有已启用的配置才能启动。名称匹配不区分大小写，也接受清理后的名称；如果多个名称产生歧义，必须使用配置 ID。生成的启动器缺失时，请重新保存配置。
-
-### 后台服务仍使用旧参数
-
-停止并重新创建服务：
-
-```sh
-ccr stop
-ccr start --host 127.0.0.1 --port 3458
-```
+| `CCR_WEB_HOST`、`CCR_WEB_PORT`、`CCR_WEB_AUTH_TOKEN` | 管理服务默认监听地址、端口与固定认证 Token |
+| `CCR_PUBLIC_BASE_URL`、`CCR_WEB_ALLOWED_ORIGINS` | 可信公开来源与额外允许的浏览器 Origin |
+| `CCR_RESTAI_BIN`、`CCR_MODEL_CATALOG_PATH`、`CCR_MODEL_CATALOG_URL`、`CCR_RECIPE_CATALOG_URL`、`CCR_PLUGIN_MARKETPLACE_URL`、`CCR_RAW_TRACE_ENABLED` | 原生 RestAI 路径、目录地址覆盖与原始追踪开关 |
+| `CCR_CLOUD_URL`、`CCR_CLOUD_DEVICE_NAME`、`CCR_CLOUD_ADMIN_PASSWORD`、`CCR_CLOUD_LOGIN_CODE`、`CCR_CLOUD_MFA_CODE`、`CCR_CLOUD_SYNC_KEY`、`CCR_CLOUD_VOUCHER` | miwu Cloud 地址、设备名与非交互登录/同步/兑换输入 |
+| `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | 上游请求代理设置 |
+| `CCR_INTERNAL_HOME_DIR`、`CCR_INTERNAL_APP_DATA_DIR`、`CCR_INTERNAL_USER_DATA_DIR`、`CCR_AGY_BIN`、`CCR_NODE_BIN` | 目录与二进制路径覆盖 |
 
 ## Docker
 
-仓库还提供面向模型网关和浏览器 UI 的 Docker 镜像。运行时镜像不会安装 npm 的 `ccr` 命令。请参阅 [Docker 部署文档](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md)。
+容器部署请参阅 [docker/README.md](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md) 与 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
 
 ## 许可证
 

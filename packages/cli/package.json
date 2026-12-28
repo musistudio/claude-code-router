@@ -1,8 +1,8 @@
 {
   "name": "@musistudio/claude-code-router",
-  "version": "3.1.6",
+  "version": "4.0.0",
   "license": "MIT",
-  "description": "Local Claude Code Router gateway with CLI and web management UI.",
+  "description": "Local miwu gateway with CLI and web management UI.",
   "repository": {
     "type": "git",
     "url": "git+ssh://git@github.com/musistudio/claude-code-router.git"
@@ -20,6 +20,7 @@
   ],
   "main": "dist/main/cli.js",
   "bin": {
+    "miwu": "dist/main/cli.js",
     "ccr": "dist/main/cli.js"
   },
   "files": [
@@ -35,7 +36,7 @@
     "access": "public"
   },
   "scripts": {
-    "prepack": "npm --prefix ../.. run build:assets",
+    "prepack": "node ../../build/pack-cli.mjs",
     "prepublishOnly": "npm --prefix ../.. run typecheck",
     "test": "node ../../build/test.mjs cli && node ../../build/run-tests.mjs cli",
     "test:integration": "node ../../build/test.mjs cli --scope integration && node ../../build/run-tests.mjs cli"

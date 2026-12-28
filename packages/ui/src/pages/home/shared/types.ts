@@ -12,6 +12,7 @@ import type {
   GatewayProviderProbeCandidate,
   GatewayProviderProbeCandidateResult,
   GatewayProviderProtocol,
+  GatewayMcpServerConfig,
   GatewayMcpServerTransport,
   GatewayMcpStdioMessageMode,
   PluginDependency,
@@ -40,12 +41,12 @@ import {
 } from "./usage";
 import type { RouterConditionSource } from "./options";
 
-export type ViewId = "cloud" | "overview" | "observability" | "api-keys" | "logs" | "providers" | "extensions";
+export type ViewId = "cloud" | "overview" | "observability" | "api-keys" | "toolhub" | "logs" | "providers" | "extensions";
 export type NavigationId = ViewId;
 export type AppLanguagePreference = "system" | "en" | "zh";
 export type ResolvedLanguage = "en" | "zh";
 export type ResolvedTheme = "light" | "dark";
-export type SettingsPageId = "general" | "appearance" | "toolhub" | "observability" | "bots" | "tray";
+export type SettingsPageId = "general" | "appearance" | "observability" | "bots" | "tray";
 export type TrayEditableModuleId = Exclude<TrayWindowModuleId, "footer">;
 export type TrayComponentOptionGroup = {
   key: keyof TrayComponentVariants;
@@ -116,6 +117,7 @@ export type AddProviderDraft = {
 };
 
 export type ProviderCredentialDraft = {
+  authRef?: string;
   apiKey: string;
   enabled: boolean;
   id: string;
@@ -164,6 +166,9 @@ export type AddProfileDraft = {
   botHandoffPhoneWifiTargets: string;
   botPlatform: string;
   claudeSettingsText: string;
+  claudeAgents?: ProfileConfig["claudeAgents"];
+  codexCliPath?: string;
+  codexHome?: string;
   codexNativeImageGeneration: boolean;
   codexRemoteCliUrl?: string;
   codexRemoteCliForward?: boolean;
@@ -172,14 +177,12 @@ export type AddProfileDraft = {
   envRows: KeyValueDraftRow[];
   fableModel: string;
   haikuModel: string;
-  managedCompact: boolean;
   model: string;
   name: string;
   opusModel: string;
   providerId: string;
   providerName: string;
   routingEnabled: boolean;
-  routingEnhancedRoute: boolean;
   routingRules: RouterRule[];
   scope: ProfileScope;
   settingsFile: string;
@@ -334,6 +337,7 @@ export type VirtualModelDraft = {
 };
 
 export type McpServerDraft = {
+  mode?: GatewayMcpServerConfig["mode"];
   apiKey: string;
   apiKeyEnv: string;
   argsText: string;
@@ -400,20 +404,13 @@ export type ExtensionListItem = {
   target: string;
 };
 
-export type PluginInstallCandidate = {
-  version?: string;
-  runtime?: "application-v1";
-  integrity?: string;
-  apps?: PluginMarketplaceEntry["apps"];
-  dependencies: PluginDependency[];
-  id: string;
-  modulePath: string;
-  name?: string;
-  permissions?: GatewayPluginPermission[];
-  surfaces?: GatewayPluginSurfacesConfig;
-};
+export type { PluginInstallCandidate } from "@ccr/core/plugins/install";
 
 export type PluginSettingsDraft = {
+  browserOrigins?: string;
+  browserShared?: boolean;
+  browserScreenshots?: boolean;
+  browserNetwork?: boolean;
   application?: boolean;
   pinned?: boolean;
   keyId?: string;

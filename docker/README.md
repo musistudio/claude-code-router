@@ -2,7 +2,7 @@
 
 [中文说明](#中文说明) · [Project documentation](https://ccrdesk.top/en/) · [GitHub](https://github.com/musistudio/claude-code-router)
 
-The Docker image runs the CCR core server under PM2 and serves the built management UI through Nginx. Nginx is the only public container entrypoint: the browser UI, management RPC, gateway API, and health route all share one published port.
+The Docker image runs the miwu core server under PM2 and serves the built management UI through Nginx. Nginx is the only public container entrypoint: the browser UI, management RPC, gateway API, and health route all share one published port.
 
 The image is intended for a persistent gateway and browser-based administration. It does not include Electron, the npm `ccr` command, system tray features, desktop Agent/App launching, automatic desktop updates, or desktop-only browser integrations.
 
@@ -36,9 +36,9 @@ npm run docker:compose:up
 docker compose logs -f ccr
 ```
 
-Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a new volume, the management UI is immediately available. Add a provider and model, create a CCR client key under **API Keys**, and start the gateway from **Server**.
+Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a new volume, the management UI is immediately available. Add a provider and model, create a miwu client key under **API Keys**, and start the gateway from **Server**.
 
-The npm Compose script and `npm run docker:build` export the commit in `native/RESTAI_REV` from `../../restai` when available. For direct Compose builds, run `npm run docker:prepare-gateway` first to use the local repository. Without a source archive, Docker fetches the pinned commit from GitHub. The image build compiles the native RestAI gateway for the target platform.
+The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `CCR_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
 
 The repository Compose file publishes `127.0.0.1:3458:8080`, stores data in the `ccr-data` named volume, and restarts the service unless explicitly stopped. Only local clients can access this default mapping:
 
@@ -54,7 +54,7 @@ docker compose stop
 docker compose down
 ```
 
-Do not add `--volumes` to `docker compose down` unless you intentionally want to delete all persisted CCR data.
+Do not add `--volumes` to `docker compose down` unless you intentionally want to delete all persisted miwu data.
 
 ## `docker run`
 
@@ -84,7 +84,7 @@ npm run docker:run
 There are two independent authentication layers:
 
 1. `CCR_WEB_AUTH_TOKEN` protects management RPC. You open the management page with it in the URL (`/?ccr_web_token=<token>`), and the browser sends it to RPC as `x-ccr-web-auth`. Nginx never sends it to a client.
-2. CCR client API keys created in the **API Keys** page protect model gateway requests. These are separate from upstream provider credentials.
+2. miwu client API keys created in the **API Keys** page protect model gateway requests. These are separate from upstream provider credentials.
 
 If `CCR_WEB_AUTH_TOKEN` is unset, the entrypoint generates a new random token on each container start and prints the management URL once to the container log. Opening `/` without a token loads the page, but every management call fails with `401` until the token is supplied. The page keeps the token for the browser tab session. A stable token is recommended for persistent or remote deployments.
 
@@ -102,8 +102,8 @@ Security guidance:
 - Bind the published port to `127.0.0.1` unless LAN or remote access is intentional.
 - Never expose the management UI over untrusted networks without TLS, a firewall/private network, and a fixed strong management token.
 - Treat tokenized management URLs as secrets; URLs may be recorded in browser history, proxy logs, screenshots, and support tickets.
-- Create scoped CCR client API keys before exposing gateway routes. Do not reuse upstream provider credentials as client keys.
-- Protect `/data` and its backups because they contain configuration, provider credentials, CCR client keys, request data, and generated certificates.
+- Create scoped miwu client API keys before exposing gateway routes. Do not reuse upstream provider credentials as client keys.
+- Protect `/data` and its backups because they contain configuration, provider credentials, miwu client keys, request data, and generated certificates.
 
 ## Changing The Public Address
 
@@ -119,7 +119,7 @@ services:
       CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
 ```
 
-`CCR_PUBLIC_BASE_URL` is written to CCR's public router endpoint. It does not publish a Docker port by itself.
+`CCR_PUBLIC_BASE_URL` is written to miwu's public router endpoint. It does not publish a Docker port by itself.
 
 For a reverse proxy or ingress that terminates HTTPS:
 
@@ -137,7 +137,7 @@ Proxy all paths to Nginx and preserve streaming. The external proxy should allow
 
 ## Persistent Data
 
-The entrypoint sets `HOME=/data`, so CCR stores files under:
+The entrypoint sets `HOME=/data`, so miwu stores files under:
 
 ```text
 /data/.claude-code-router/
@@ -152,7 +152,7 @@ The entrypoint sets `HOME=/data`, so CCR stores files under:
 └── bin/
 ```
 
-Use a named volume unless a bind mount is operationally required. Bind mounts must be writable by the container and should not be shared by two running CCR containers.
+Use a named volume unless a bind mount is operationally required. Bind mounts must be writable by the container and should not be shared by two running miwu containers.
 
 The first-run bootstrap writes a minimal legacy `config.json` only when neither `config.json` nor `config.sqlite` exists. When the UI saves current settings, SQLite becomes authoritative. By default, every container start also synchronizes the stored gateway listener and `routerEndpoint` to the Docker public endpoint.
 
@@ -168,7 +168,7 @@ docker compose start ccr
 
 Keep the backup private. It contains secrets and may include request/response data.
 
-For a full restore, use a new empty volume or empty `/data` directory, copy the backup contents into it while the CCR container is stopped, then start the container. Do not overlay an old backup onto a populated live volume: stale SQLite WAL/SHM files and newer runtime files can produce an inconsistent result. Make a second backup before replacing existing data.
+For a full restore, use a new empty volume or empty `/data` directory, copy the backup contents into it while the miwu container is stopped, then start the container. Do not overlay an old backup onto a populated live volume: stale SQLite WAL/SHM files and newer runtime files can produce an inconsistent result. Make a second backup before replacing existing data.
 
 ## Upgrade And Rollback
 
@@ -191,7 +191,7 @@ Most deployments should set only `CCR_WEB_AUTH_TOKEN`, `CCR_PUBLIC_BASE_URL`, an
 | Variable | Default | Description |
 | --- | --- | --- |
 | `CCR_WEB_AUTH_TOKEN` | Random per container start | Management UI/RPC token. Set a stable strong value for persistent or remote use. |
-| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Exact public gateway/UI base URL written into CCR configuration. Overrides `CCR_PUBLIC_HOST` and `CCR_PUBLIC_PORT`. |
+| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Exact public gateway/UI base URL written into miwu configuration. Overrides `CCR_PUBLIC_HOST` and `CCR_PUBLIC_PORT`. |
 | `CCR_PUBLIC_HOST` | `127.0.0.1` | Used only to derive `CCR_PUBLIC_BASE_URL` when the full URL is unset; it does not change Docker port publishing. |
 | `CCR_PUBLIC_PORT` | `3458` | Used only to derive `CCR_PUBLIC_BASE_URL` when the full URL is unset. |
 | `CCR_DATA_DIR` | `/data` | Container data root and process `HOME`. Mount persistent storage here. |
@@ -262,13 +262,13 @@ Verify that the host directory exists, is writable by the container, and is not 
 
 ### The container is healthy but model requests fail
 
-Container health only verifies Nginx/UI reachability. Check **Server** status, provider connectivity, CCR client-key authentication, routing, and request logs. Then inspect `docker compose logs --tail=200 ccr` for startup or runtime errors.
+Container health only verifies Nginx/UI reachability. Check **Server** status, provider connectivity, miwu client-key authentication, routing, and request logs. Then inspect `docker compose logs --tail=200 ccr` for startup or runtime errors.
 
 ---
 
 ## 中文说明
 
-Docker 镜像通过 PM2 运行 CCR Core，并由 Nginx 同时提供管理 UI、管理 RPC、模型网关和健康检查。对外只应发布 Nginx 的容器端口 `8080`；`3459` 和 `3456` 是容器内部实现端口，不应单独暴露。
+Docker 镜像通过 PM2 运行 miwu Core，并由 Nginx 同时提供管理 UI、管理 RPC、模型网关和健康检查。对外只应发布 Nginx 的容器端口 `8080`；`3459` 和 `3456` 是容器内部实现端口，不应单独暴露。
 
 这个镜像面向常驻网关和浏览器管理，不包含 Electron、npm 的 `ccr` 命令、系统托盘、桌面 Agent/App 启动、桌面自动更新和桌面专属浏览器集成。
 
@@ -279,9 +279,9 @@ npm run docker:compose:up
 docker compose logs -f ccr
 ```
 
-打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?ccr_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `CCR_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。首次启动时管理 UI 可以立即访问；添加供应商和模型、在 **API 密钥** 页面创建 CCR 客户端 Key，然后从 **服务** 页面启动网关。
+打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?ccr_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `CCR_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。首次启动时管理 UI 可以立即访问；添加供应商和模型、在 **API 密钥** 页面创建 miwu 客户端 Key，然后从 **服务** 页面启动网关。
 
-npm Compose 脚本和 `npm run docker:build` 会从本机的 `../../restai` 导出 `native/RESTAI_REV` 锁定的提交。直接用 Compose 构建时，可先执行 `npm run docker:prepare-gateway` 使用本地源码。缺少源码归档时，Docker 会从 GitHub 获取锁定版本，并在镜像内为目标平台编译 RestAI 原生网关。
+npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `CCR_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
 
 仓库默认映射是 `127.0.0.1:3458:8080`，仅允许本机访问：
 
@@ -293,8 +293,8 @@ ports:
 ### 鉴权与远程访问
 
 - `CCR_WEB_AUTH_TOKEN` 用于管理 UI / RPC；不设置时，每次容器启动都会生成新的随机 Token。
-- **API 密钥** 页面创建的 CCR 客户端 Key 用于模型网关请求。
-- 上游供应商凭据是第三类凭据，不应拿来代替 CCR 客户端 Key。
+- **API 密钥** 页面创建的 miwu 客户端 Key 用于模型网关请求。
+- 上游供应商凭据是第三类凭据，不应拿来代替 miwu 客户端 Key。
 
 Nginx 不会向客户端返回 Token：根路径只会跳转到管理页，并保留请求中已有的 `ccr_web_token` 参数。自动生成的 Token 会在容器日志中打印一次，请把含 Token 的 URL 当作密码。远程部署至少应使用固定强 Token、TLS、主机防火墙或私网，并让反向代理把全部路径转发到 Nginx。流式响应和 SSE 不应被代理缓冲。
 
@@ -310,7 +310,7 @@ environment:
 
 ### 数据、备份与升级
 
-数据实际位于 `/data/.claude-code-router/`，其中包括 `config.sqlite`、`app-data/`、Agent 配置和生成文件。优先使用命名卷，不要让两个运行中的 CCR 容器共享同一个数据目录。
+数据实际位于 `/data/.claude-code-router/`，其中包括 `config.sqlite`、`app-data/`、Agent 配置和生成文件。优先使用命名卷，不要让两个运行中的 miwu 容器共享同一个数据目录。
 
 完整文件备份前先停止写入：
 
@@ -336,7 +336,7 @@ docker compose logs --tail=200 ccr
 - `/health` 返回 `502`：它检查的是模型网关；首次启动尚未配置模型时属于预期行为。
 - 修改 Token 后 UI 返回 `401`：用当前 Token 重新打开 `/?ccr_web_token=<token>`，关闭仍使用旧 Token 的标签页。
 - 重建后配置消失：检查是否仍挂载同一个 `/data` 卷；`docker compose down --volumes` 会删除数据卷。
-- 容器健康但模型请求失败：继续检查服务状态、供应商连通性、CCR 客户端 Key、路由和请求日志；容器健康只表示 Nginx / UI 可访问。
+- 容器健康但模型请求失败：继续检查服务状态、供应商连通性、miwu 客户端 Key、路由和请求日志；容器健康只表示 Nginx / UI 可访问。
 
 完整的环境变量、端口拓扑、远程部署、构建参数和烟雾测试说明见本页英文主体，对应变量名和命令在中英文环境中完全相同。
 
@@ -344,6 +344,6 @@ Management RPC validates browser Origin / Referer, and Nginx forwards the origin
 
 The web config API masks provider keys and sensitive authentication headers with references beginning `[CCR REDACTED]`. Keep the full reference to preserve a saved secret, enter a new value to replace it, or clear the field to remove it. Client gateway keys remain available through their dedicated API Keys page.
 
-The default entrypoint initializes configuration and migrates ownership of an existing root-owned `/data` volume, then drops to the dedicated `ccr` account (UID/GID 10001). PM2, CCR, the gateway child, and nginx all run under that account. The bootstrap requires root only before the services start; nginx listens on the unprivileged port 8080.
+The default entrypoint initializes configuration and migrates ownership of an existing root-owned `/data` volume, then drops to the dedicated `ccr` account (UID/GID 10001). PM2, miwu, the gateway child, and nginx all run under that account. The bootstrap requires root only before the services start; nginx listens on the unprivileged port 8080.
 
-默认入口先初始化配置并迁移旧 `/data` 卷的所有权，再切换到专用 `ccr` 用户（UID/GID 10001）。PM2、CCR、网关子进程和 nginx 均以该用户运行；仅服务启动前的初始化阶段使用 root。
+默认入口先初始化配置并迁移旧 `/data` 卷的所有权，再切换到专用 `ccr` 用户（UID/GID 10001）。PM2、miwu、网关子进程和 nginx 均以该用户运行；仅服务启动前的初始化阶段使用 root。

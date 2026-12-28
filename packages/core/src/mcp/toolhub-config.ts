@@ -1,13 +1,11 @@
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
+import { agentMcpMode, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
+import { browserAutomationServers, BROWSER_AUTOMATION_MCP_SERVER_NAME } from "./browser-automation-config";
 import { join as pathJoin } from "node:path";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import type { AppConfig, GatewayMcpServerConfig } from "@ccr/core/contracts/app";
 
 export const TOOL_HUB_MCP_SERVER_NAME = "ccr-toolhub";
 export const TOOL_HUB_MCP_RUNTIME_FILE_NAME = "toolhub-mcp.js";
-export const BROWSER_AUTOMATION_MCP_SERVER_NAME = "ccr-browser-automation";
-export const BROWSER_AUTOMATION_MCP_PATH = "/__ccr/browser-automation/mcp";
-export const BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS = 600000;
 export const TOOL_HUB_DEFAULT_REQUEST_TIMEOUT_MS = 60000;
 
 export type ToolHubMcpRuntimeConfig = {
@@ -16,7 +14,7 @@ export type ToolHubMcpRuntimeConfig = {
   env: Record<string, string>;
 };
 
-export type ClaudeCodeMcpServerConfig = ToolHubMcpRuntimeConfig | {
+export type ClaudeCodeMcpServerConfig = {
   args?: string[];
   command: string;
   cwd?: string;
@@ -31,75 +29,14 @@ export type ToolHubClaudeCodeMcpConfig = {
   mcpServers: Record<string, ClaudeCodeMcpServerConfig>;
 };
 
-export function dedupeMcpServers<T>(servers: T[]): T[] {
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const server of servers) {
-    const rawName = server && typeof server === "object" && "name" in server && typeof (server as { name?: unknown }).name === "string"
-      ? (server as { name: string }).name.trim().toLowerCase()
-      : "";
-    if (rawName) {
-      if (seen.has(rawName)) {
-        continue;
-      }
-      seen.add(rawName);
-    }
-    result.push(server);
-  }
-  return result;
+function managedServers(config: AppConfig | undefined) {
+  return mergeGlobalMcpServers(config).filter(server =>
+    ![TOOL_HUB_MCP_SERVER_NAME, BROWSER_AUTOMATION_MCP_SERVER_NAME, "ccr-context-archive"].includes(server.name.trim().toLowerCase())
+  );
 }
 
-export function mergeGlobalMcpServers(
-  config: Pick<AppConfig, "agent" | "toolHub"> | undefined
-): GatewayMcpServerConfig[] {
-  return dedupeMcpServers([
-    ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
-    ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : [])
-  ]);
-}
-
-export function toolHubBackendServers(
-  config: AppConfig | undefined,
-  extraServers: unknown[] = [],
-  options: {
-    apiKey?: string;
-    includeBuiltIns?: boolean;
-  } = {}
-): unknown[] {
-  return dedupeMcpServers([
-    ...(options.includeBuiltIns === false ? [] : toolHubBuiltInBackendServers(config, options)),
-    ...(Array.isArray(config?.agent?.mcpServers) ? config.agent.mcpServers : []),
-    ...(Array.isArray(config?.toolHub?.mcpServers) ? config.toolHub.mcpServers : []),
-    ...extraServers
-  ].filter(isToolHubBackendServer));
-}
-
-export function toolHubBuiltInBackendServers(
-  config: AppConfig | undefined,
-  options: {
-    apiKey?: string;
-  } = {}
-): GatewayMcpServerConfig[] {
-  if (!config || !browserAutomationMcpEnabled(config) || !hasGatewayEndpoint(config)) {
-    return [];
-  }
-
-  return [
-    {
-      apiKey: options.apiKey || firstConfiguredApiKey(config),
-      headers: {},
-      name: BROWSER_AUTOMATION_MCP_SERVER_NAME,
-      protocolVersion: "2024-11-05",
-      requestTimeoutMs: BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS,
-      startupTimeoutMs: 60000,
-      transport: "streamable-http",
-      url: `${gatewayEndpoint(config)}${BROWSER_AUTOMATION_MCP_PATH}`
-    }
-  ];
-}
-
-export function browserAutomationMcpEnabled(config: AppConfig | undefined): boolean {
-  return browserToolsEnabled && Boolean(config?.toolHub?.enabled && config.toolHub.browserAutomation);
+function toolHubBackendServers(config: AppConfig | undefined) {
+  return managedServers(config).filter(server => agentMcpMode(server, !!config?.toolHub?.enabled) === "deferred");
 }
 
 export function toolHubMcpRuntimeConfig(
@@ -120,14 +57,13 @@ export function toolHubMcpRuntimeConfig(
     return undefined;
   }
 
-  const resolvedBackendServers = backendServers ?? toolHubBackendServers(config, [], {
-    apiKey: options.resolver?.apiKey
-  });
+  const resolvedBackendServers = backendServers ?? toolHubBackendServers(config);
   const normalizedBackendServers = resolvedBackendServers.filter(isToolHubBackendServer);
   if (normalizedBackendServers.length === 0) {
     return undefined;
   }
   const requestTimeoutMs = toolHubRequestTimeoutMs(config, normalizedBackendServers);
+  const model = options.resolver?.model ?? toolHub.llm?.model ?? "";
 
   return {
     args: [options.entryPath ?? bundledToolHubMcpEntryPath()],
@@ -137,9 +73,9 @@ export function toolHubMcpRuntimeConfig(
       TOOLHUB_CACHE_FILE: pathJoin(CONFIGDIR, "toolhub-cache.json"),
       TOOLHUB_MAX_TOOLS: String(toolHub.maxTools ?? 10),
       TOOLHUB_MCP_SERVERS_JSON: JSON.stringify(normalizedBackendServers),
-      TOOLHUB_OPENAI_API_KEY: options.resolver?.apiKey ?? toolHub.llm?.apiKey ?? "",
+      TOOLHUB_OPENAI_API_KEY: model ? options.resolver?.apiKey ?? toolHub.llm?.apiKey ?? "" : "",
       TOOLHUB_OPENAI_BASE_URL: options.resolver?.baseUrl ?? toolHub.llm?.baseUrl ?? "https://api.openai.com/v1",
-      TOOLHUB_OPENAI_MODEL: options.resolver?.model ?? toolHub.llm?.model ?? "",
+      TOOLHUB_OPENAI_MODEL: model,
       TOOLHUB_REQUEST_TIMEOUT_MS: String(requestTimeoutMs)
     }
   };
@@ -152,26 +88,44 @@ export function toolHubRequestTimeoutMs(config: AppConfig | undefined, backendSe
   return Math.max(configuredTimeout, ...backendTimeouts);
 }
 
+export function directMcpServers(config: AppConfig | undefined, apiKey?: string) {
+  return [
+    ...browserAutomationServers(config, { apiKey }),
+    ...managedServers(config).filter(server => agentMcpMode(server, !!config?.toolHub?.enabled) === "direct")
+  ];
+}
+
+// Use native transport when possible. Older framing, environment-based
+// credentials and legacy SSE need a stdio adapter on some clients.
+export function directAgentServer(
+  server: GatewayMcpServerConfig, agent: "claude" | "codex", entryPath: string, command = process.execPath
+): ClaudeCodeMcpServerConfig {
+  if (server.transport === "stdio") {
+    if (server.stdioMessageMode !== "content-length" && (!server.cwd || agent === "codex")) {
+      return { command: server.command, args: server.args, env: server.env, ...(server.cwd ? { cwd: server.cwd } : {}) };
+    }
+  } else if (!(server.apiKeyEnv && !server.apiKey) && (server.transport !== "sse" || agent === "claude")) {
+    const headers = { ...server.headers };
+    if (server.apiKey && !Object.keys(headers).some(k => k.toLowerCase() === "authorization")) {
+      headers.Authorization = `Bearer ${server.apiKey}`;
+    }
+    return { type: server.transport === "sse" ? "sse" : "http", url: server.url, headers };
+  }
+  return {
+    command, args: [entryPath, "--direct"],
+    env: { ELECTRON_RUN_AS_NODE: "1", CCR_DIRECT_MCP_SERVER: JSON.stringify(server) }
+  };
+}
+
 export function toolHubClaudeCodeMcpConfig(
   config: AppConfig | undefined,
   options: Parameters<typeof toolHubMcpRuntimeConfig>[2] = {}
 ): ToolHubClaudeCodeMcpConfig | undefined {
-  const toolHub = config?.toolHub;
-  if (!toolHub?.enabled) {
-    return undefined;
-  }
-
-  const backendServers = toolHubBackendServers(config, [], {
-    apiKey: options.resolver?.apiKey
-  });
-  if (backendServers.length === 0) {
-    return undefined;
-  }
-
-  const runtimeConfig = toolHubMcpRuntimeConfig(config, backendServers, options);
-  return runtimeConfig
-    ? { mcpServers: { [TOOL_HUB_MCP_SERVER_NAME]: runtimeConfig } }
-    : undefined;
+  const runtime = toolHubMcpRuntimeConfig(config, undefined, options);
+  const mcpServers = Object.fromEntries(directMcpServers(config, options.resolver?.apiKey)
+    .map(server => [server.name, directAgentServer(server, "claude", options.entryPath ?? bundledToolHubMcpEntryPath(), options.command)]));
+  if (runtime) mcpServers[TOOL_HUB_MCP_SERVER_NAME] = runtime;
+  return Object.keys(mcpServers).length ? { mcpServers } : undefined;
 }
 
 export function bundledToolHubMcpEntryPath(): string {
@@ -212,37 +166,8 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-function firstConfiguredApiKey(config: AppConfig): string | undefined {
-  return (Array.isArray(config.APIKEYS) ? config.APIKEYS : [])
-    .find((apiKey) => apiKey.key.trim())?.key.trim() || stringValue(config.APIKEY);
-}
-
 function positiveInteger(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.trunc(value) : fallback;
-}
-
-function gatewayEndpoint(config: AppConfig): string {
-  return `http://${formatHost(clientGatewayHost(config.gateway.host))}:${config.gateway.port}`;
-}
-
-function hasGatewayEndpoint(config: AppConfig): boolean {
-  const gateway = (config as Partial<AppConfig>).gateway;
-  return Boolean(gateway && stringValue(gateway.host) && Number.isFinite(gateway.port));
-}
-
-function formatHost(host: string): string {
-  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-}
-
-function clientGatewayHost(host: string): string {
-  const value = stringValue(host) ?? "127.0.0.1";
-  if (value === "0.0.0.0") {
-    return "127.0.0.1";
-  }
-  if (value === "::" || value === "[::]") {
-    return "::1";
-  }
-  return value;
 }
 
 function uniqueStrings(values: string[]): string[] {

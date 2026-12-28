@@ -9,10 +9,6 @@ import {
 const config = {
   Providers: [],
   Router: {
-    builtInRules: {
-      "claude-code": { enabled: true },
-      codex: { enabled: true }
-    },
     fallback: { mode: "off", models: [], retryCount: 1 },
     rules: []
   }

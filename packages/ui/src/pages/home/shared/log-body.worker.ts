@@ -8,14 +8,13 @@ import {
   type LogBodyWorkerRequest,
   type LogBodyWorkerResponse
 } from "./log-body-worker-protocol";
-import { filterLogText, type FormattedLogBody } from "./logs";
+import { filterLogText } from "./logs";
+import { logJsonPreview } from "./log-json-preview";
 
-type CachedFormattedBody = FormattedLogBody & {
+type CachedFormattedBody = {
   bodyKey: string;
-  large: boolean;
   mode: LogBodyFormatRequest["mode"];
-  preview: boolean;
-  sourceSizeBytes: number;
+  text: string;
 };
 
 type LogBodyWorkerGlobal = {
@@ -55,19 +54,16 @@ function formatBody(request: LogBodyFormatRequest): LogBodyFormatResult {
     threshold,
     previewLimit
   );
-  const visible = filterLogText(bodyView.text, request.query);
-
+  // Subsequent searches only need text. Release the parsed tree after posting it.
   cachedBody = {
-    ...bodyView,
     bodyKey: request.bodyKey,
-    large,
     mode: request.mode,
-    preview,
-    sourceSizeBytes
+    text: bodyView.text
   };
 
   return {
     ...bodyView,
+    json: logJsonPreview(bodyView.json),
     bodyKey: request.bodyKey,
     formattedTextLength: bodyView.text.length,
     id: request.id,
@@ -78,11 +74,14 @@ function formatBody(request: LogBodyFormatRequest): LogBodyFormatResult {
     preview,
     query: request.query,
     sourceSizeBytes,
-    visible
+    visible: request.query.trim() ? filterLogText(bodyView.text, request.query) : undefined
   };
 }
 
 function filterBody(request: LogBodyFilterRequest): LogBodyWorkerResponse {
+  if (request.text !== undefined) {
+    cachedBody = { bodyKey: request.bodyKey, mode: request.mode, text: request.text };
+  }
   if (!cachedBody || cachedBody.bodyKey !== request.bodyKey || cachedBody.mode !== request.mode) {
     throw new Error("Formatted body cache is not available.");
   }
@@ -94,6 +93,6 @@ function filterBody(request: LogBodyFilterRequest): LogBodyWorkerResponse {
     mode: request.mode,
     ok: true,
     query: request.query,
-    visible: filterLogText(cachedBody.text, request.query)
+    visible: request.query.trim() ? filterLogText(cachedBody.text, request.query) : undefined
   };
 }

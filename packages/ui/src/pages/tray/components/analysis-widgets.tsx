@@ -16,7 +16,7 @@ export type TrayLiveTokenRate = {
 const HEAT_COLORS = ["#38d6c7", "#82df8d", "#ffbf47", "#ff754c"] as const;
 const FLOW_METRICS: Array<{ key: Metric; label: string }> = [
   { key: "totalTokens", label: "Tokens" },
-  { key: "requestCount", label: "Requests" },
+  { key: "requestCount", label: "Attempts" },
   { key: "costUsd", label: "Cost" }
 ];
 
@@ -54,6 +54,7 @@ export function LiveTokenRatePanel({
   const t = useTrayText();
   const active = liveRate.activeRequests > 0;
   const gradient = useId();
+  const lineColor = "var(--mw-series, var(--tray-teal))";
   const series = samples.length ? samples : [0, liveRate.tokensPerSecond];
   const peak = Math.max(...series, liveRate.tokensPerSecond, 0);
   const scaleMax = Math.max(peak, 10);
@@ -103,12 +104,12 @@ export function LiveTokenRatePanel({
         ) : null}
       </div>
 
-      <div className="px-[3px]">
+      <div className="px-0.75">
         <svg aria-label={t("Live Stream")} className="tray-live-plot block h-[38px] w-full overflow-visible" role="img">
           <defs>
             <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="var(--tray-teal)" stopOpacity={active ? "0.28" : "0.10"} />
-              <stop offset="1" stopColor="var(--tray-teal)" stopOpacity="0" />
+              <stop offset="0" stopColor={lineColor} stopOpacity={active ? "0.28" : "0.10"} />
+              <stop offset="1" stopColor={lineColor} stopOpacity="0" />
             </linearGradient>
           </defs>
           <line stroke="var(--tray-hairline)" strokeWidth="1" x1="0" x2="100%" y1={bottom} y2={bottom} />
@@ -116,11 +117,11 @@ export function LiveTokenRatePanel({
           <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" overflow="visible">
             {points.length > 1 && <path d={areaPath} fill={`url(#${gradient})`} />}
             <path d={linePath} fill="none" vectorEffect="non-scaling-stroke"
-              stroke={active ? "var(--tray-teal)" : "var(--tray-slate)"}
+              stroke={active ? lineColor : "var(--tray-slate)"}
               strokeLinecap="round" strokeLinejoin="round" strokeOpacity={active ? 1 : 0.5} strokeWidth="1.75" />
           </svg>
           {active && lastPoint ? (
-            <circle cx="100%" cy={lastPoint.y} fill="var(--tray-teal)" r="2.75" />
+            <circle cx="100%" cy={lastPoint.y} fill={lineColor} r="2.75" />
           ) : null}
         </svg>
       </div>
@@ -183,13 +184,14 @@ export function HealthPulsePanel({
         onMouseLeave={() => setHoveredIndex(null)}
       >
         {visibleSeries.map((point, index) => {
-          const successCount = Math.max(0, point.requestCount - point.errorCount);
-          const rate = point.requestCount > 0 ? failureRateOf(successCount, point.errorCount) : null;
+          const requests = point.clientRequestCount ?? point.requestCount;
+          const successCount = point.successCount ?? Math.max(0, requests - point.errorCount);
+          const rate = failureRateOf(successCount, point.errorCount);
           const color = heatToneColor(rate);
           const active = hoveredIndex === index;
           return (
             <button
-              aria-label={`${point.label}: ${point.requestCount} ${t("requests")}, ${point.errorCount} ${t("Errors")}`}
+              aria-label={`${point.label}: ${requests} ${t("requests")}, ${point.errorCount} ${t("Errors")}`}
               className="tray-pulse-bar tray-focusable min-w-0 flex-1"
               data-active={active || undefined}
               key={`${point.bucket}-${index}`}
@@ -211,13 +213,13 @@ export function HealthPulsePanel({
           <span className="tray-num tray-text-secondary truncate">
             <strong className="tray-text font-medium">{hovered.label}</strong>
             {" · "}
-            {formatCompactNumber(hovered.requestCount)} {t("requests")}
+            {formatCompactNumber(hovered.clientRequestCount ?? hovered.requestCount)} {t("requests")}
             {hovered.errorCount > 0 ? ` · ${t("Errors")} ${hovered.errorCount}` : ""}
             {hovered.avgDurationMs > 0 ? ` · ${formatDuration(hovered.avgDurationMs)}` : ""}
           </span>
         ) : (
           <span className="tray-num truncate">
-            {formatCompactNumber(totals.requestCount)} {t("requests")}
+            {formatCompactNumber(totals.clientRequestCount ?? totals.requestCount)} {t("requests")}
             {totals.avgDurationMs > 0 ? ` · ${t("Avg latency")} ${formatDuration(totals.avgDurationMs)}` : ""}
           </span>
         )}
@@ -313,7 +315,7 @@ export function RequestHeatmapPanel({
       <div className="tray-num tray-text-secondary mb-2 truncate text-[10px]">
         <strong className="tray-text font-semibold">{labels[rowIndex]}</strong>
         {" · "}{currentCol.label}
-        {" · "}{formatCompactNumber(focusedCell.requestCount)} {t("requests")}
+        {" · "}{formatCompactNumber(focusedCell.requestCount)} {t("Attempts")}
         {focusedCell.errorCount > 0 ? (
           <span style={{ color: "var(--tray-rose)" }}> · {t("Errors")} {focusedCell.errorCount}</span>
         ) : null}
@@ -337,7 +339,7 @@ export function RequestHeatmapPanel({
                   : 14;
                 return (
                   <button
-                    aria-label={`${labels[rIdx]} · ${col.label} · ${cell?.requestCount ?? 0} ${t("requests")}`}
+                    aria-label={`${labels[rIdx]} · ${col.label} · ${cell?.requestCount ?? 0} ${t("Attempts")}`}
                     aria-pressed={active}
                     className="tray-heat-cell tray-focusable flex h-full w-full min-w-0 items-end"
                     data-active={active || undefined}
@@ -389,12 +391,13 @@ function fallbackPerformanceRows(models: UsageComparisonRow[]): UsageRoutePoint[
       bucket: "summary",
       client: row.client ?? "",
       costUsd: row.costUsd ?? 0,
+      unpricedAttemptCount: row.unpricedAttemptCount,
       durationMs: (row.avgDurationMs ?? 0) * row.requestCount,
       errorCount: row.errorCount ?? 0,
       model: row.label,
       provider: row.provider ?? "",
       requestCount: row.requestCount,
-      successCount: Math.max(0, row.requestCount - (row.errorCount ?? 0)),
+      successCount: row.successCount ?? Math.max(0, row.requestCount - (row.errorCount ?? 0)),
       totalTokens: row.totalTokens
     }));
 }
@@ -434,6 +437,15 @@ export function ModelPerformancePanel({
     );
   }
 
+  if (models.some(row => row.unpricedAttemptCount)) {
+    return <div className="tray-panel min-w-0 px-3 py-2.5">
+      <h3 className="tray-text mb-2 text-[11.5px] font-semibold">{t("Model Performance")}</h3>
+      {models.map(row => <div className="tray-num tray-text-secondary flex justify-between gap-2 text-[10px]" key={row.name}>
+        <span className="truncate">{row.name || t("Other")}</span>
+        <span className="shrink-0">{formatDuration(row.duration)} · {row.unpricedAttemptCount ? t("Unknown") : formatUsdCost(row.costPer1k)}/1K</span>
+      </div>)}
+    </div>;
+  }
   const active = models.find((row) => row.name === focus) ?? models[0];
   const maxCost = Math.max(...models.map((row) => row.costPer1k), 0);
   const maxDuration = Math.max(...models.map((row) => row.duration), 0);
@@ -527,7 +539,7 @@ export function ModelPerformancePanel({
 
       <div className="tray-num tray-text-secondary mt-1.5 truncate text-[10px]">
         <strong className="tray-text font-semibold">{active.name || t("Other")}</strong>
-        {" · "}{formatCompactNumber(active.requestCount)} {t("requests")}
+        {" · "}{formatCompactNumber(active.requestCount)} {t("Attempts")}
         {" · "}{formatDuration(active.duration)}
         {" · "}{formatUsdCost(active.costPer1k)}/1K
         {" · "}{activeRate === null ? "—" : formatPercent(1 - activeRate)}
@@ -549,6 +561,7 @@ export function RouteFlowPanel({
 
   const flow = useMemo(() => buildFlow(points, metric), [points, metric]);
   const { axes, paths, total } = flow;
+  const unpriced = points.some(point => point.unpricedAttemptCount);
   const plotRef = useRef<SVGSVGElement>(null);
   const width = usePlotWidth(plotRef, total > 0) || 320;
 
@@ -569,12 +582,15 @@ export function RouteFlowPanel({
                   setSelected(null);
                 }}
               >
-                {t(item.label)}
+                {t(item.key === "costUsd" && unpriced ? "Known cost" : item.label)}
               </button>
             ))}
           </TrayMiniSwitch>
         </div>
-        <div className="tray-panel-subtle py-4 text-center text-[11px] tray-text-muted">{t("No route data yet")}</div>
+        <div className="tray-panel-subtle py-4 text-center text-[11px] tray-text-muted">
+          {metric === "costUsd" && points.length ? (points.every(point => point.unpricedAttemptCount === point.requestCount)
+            ? t("Unknown") : formatUsdCost(0)) : t("No route data yet")}
+        </div>
       </div>
     );
   }
@@ -667,7 +683,7 @@ export function RouteFlowPanel({
                 setSelected(null);
               }}
             >
-              {t(item.label)}
+              {t(item.key === "costUsd" && unpriced ? "Known cost" : item.label)}
             </button>
           ))}
         </TrayMiniSwitch>

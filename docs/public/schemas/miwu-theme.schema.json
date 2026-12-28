@@ -1,0 +1,1619 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "miwu",
+  "type": "object",
+  "required": [
+    "name",
+    "base"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "style1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 9,
+          "maximum": 48
+        },
+        "fontWeight": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "width": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 480
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        }
+      }
+    },
+    "style2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 9,
+          "maximum": 48
+        },
+        "fontWeight": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "width": {
+          "type": "number",
+          "minimum": 64,
+          "maximum": 320
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        }
+      }
+    },
+    "style3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "width": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 480
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        }
+      }
+    },
+    "style4": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 9,
+          "maximum": 48
+        },
+        "fontWeight": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "width": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 480
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        },
+        "series": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "secondarySeries": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "gridColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "track": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
+    "style5": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontType": {
+          "enum": [
+            "system",
+            "monospaced",
+            "monospacedDigit"
+          ]
+        }
+      }
+    },
+    "style6": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 9,
+          "maximum": 48
+        },
+        "fontWeight": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "width": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 480
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        },
+        "brand": {
+          "enum": [
+            "auto",
+            "theme"
+          ]
+        }
+      }
+    },
+    "style7": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "track": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        }
+      }
+    },
+    "style8": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "material": {
+          "enum": [
+            "system",
+            "solid",
+            "glass",
+            "clear"
+          ]
+        },
+        "tint": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        }
+      }
+    },
+    "style9": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "secondarySeries": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "gridColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "track": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderColor": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "soft",
+            "raised",
+            "inset",
+            "floating",
+            "dark",
+            "outline"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 9,
+          "maximum": 48
+        },
+        "fontWeight": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "width": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 480
+        },
+        "height": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 180
+        },
+        "fill": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "stroke": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    }
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 299
+    },
+    "base": {
+      "enum": [
+        "miwu.light",
+        "miwu.dark",
+        "midnight.dark",
+        "nord.dark",
+        "paper.light",
+        "contrast.dark",
+        "studio.light",
+        "studio.dark"
+      ]
+    },
+    "$schema": {
+      "type": "string",
+      "maxLength": 299
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "card": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "card-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "popover": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "popover-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "primary": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "primary-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "secondary": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "secondary-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "muted": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "muted-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "subtle-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "accent-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "destructive": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "destructive-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "border-strong": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "border-subtle": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "input": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "ring": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "sidebar": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "sidebar-foreground": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "sidebar-active": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "sidebar-hover": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "surface-subtle": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "surface-hover": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "surface-active": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "scrollbar-thumb": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "scrollbar-thumb-hover": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "scrollbar-thumb-active": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "success": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "danger": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "warning": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "info": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-primary": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-success": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-warning": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-cache": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-violet": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "chart-danger": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-text": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-text-muted": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-text-secondary": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-shell-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-card-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-card-subtle-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-card-hover-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-hairline": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-track": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-blue": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-violet": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-teal": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-amber": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-rose": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-slate": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-accent-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-segmented-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-segmented-pill-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-control-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-control-hover-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-shell-border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-outer-ring": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-accent-border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-accent-text": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-error-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-error-border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-ring": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-status-ok": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-status-warning": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-status-error": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-tooltip-bg": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        },
+        "tray-tooltip-border": {
+          "type": "string",
+          "pattern": "^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$"
+        }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontSize": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 22
+        },
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "monoFamily": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        }
+      }
+    },
+    "styles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/style1"
+        },
+        "titlebar": {
+          "$ref": "#/$defs/style1"
+        },
+        "workspace": {
+          "$ref": "#/$defs/style1"
+        },
+        "sidebar": {
+          "$ref": "#/$defs/style2"
+        },
+        "sidebar.item": {
+          "$ref": "#/$defs/style1"
+        },
+        "sidebar.label": {
+          "$ref": "#/$defs/style1"
+        },
+        "sidebar.indicator": {
+          "$ref": "#/$defs/style1"
+        },
+        "sidebar.icon": {
+          "$ref": "#/$defs/style1"
+        },
+        "button": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.primary": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.secondary": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.ghost": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.outline": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.destructive": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.subtle": {
+          "$ref": "#/$defs/style1"
+        },
+        "button.icon": {
+          "$ref": "#/$defs/style1"
+        },
+        "input": {
+          "$ref": "#/$defs/style1"
+        },
+        "textarea": {
+          "$ref": "#/$defs/style1"
+        },
+        "select": {
+          "$ref": "#/$defs/style1"
+        },
+        "select.option": {
+          "$ref": "#/$defs/style1"
+        },
+        "checkbox": {
+          "$ref": "#/$defs/style1"
+        },
+        "switch": {
+          "$ref": "#/$defs/style1"
+        },
+        "switch.thumb": {
+          "$ref": "#/$defs/style1"
+        },
+        "label": {
+          "$ref": "#/$defs/style1"
+        },
+        "badge": {
+          "$ref": "#/$defs/style1"
+        },
+        "card": {
+          "$ref": "#/$defs/style1"
+        },
+        "card.header": {
+          "$ref": "#/$defs/style1"
+        },
+        "card.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "card.content": {
+          "$ref": "#/$defs/style1"
+        },
+        "tabs": {
+          "$ref": "#/$defs/style1"
+        },
+        "tab": {
+          "$ref": "#/$defs/style1"
+        },
+        "dialog": {
+          "$ref": "#/$defs/style1"
+        },
+        "dialog.header": {
+          "$ref": "#/$defs/style1"
+        },
+        "drawer": {
+          "$ref": "#/$defs/style1"
+        },
+        "popover": {
+          "$ref": "#/$defs/style1"
+        },
+        "tooltip": {
+          "$ref": "#/$defs/style1"
+        },
+        "command": {
+          "$ref": "#/$defs/style1"
+        },
+        "command.item": {
+          "$ref": "#/$defs/style1"
+        },
+        "icon": {
+          "$ref": "#/$defs/style3"
+        },
+        "table": {
+          "$ref": "#/$defs/style1"
+        },
+        "table.row": {
+          "$ref": "#/$defs/style1"
+        },
+        "table.cell": {
+          "$ref": "#/$defs/style1"
+        },
+        "heading": {
+          "$ref": "#/$defs/style1"
+        },
+        "text": {
+          "$ref": "#/$defs/style1"
+        },
+        "link": {
+          "$ref": "#/$defs/style1"
+        },
+        "chart": {
+          "$ref": "#/$defs/style4"
+        },
+        "chart.legend": {
+          "$ref": "#/$defs/style1"
+        },
+        "chart.axis": {
+          "$ref": "#/$defs/style1"
+        },
+        "chart.value": {
+          "$ref": "#/$defs/style1"
+        },
+        "chart.heatmap": {
+          "$ref": "#/$defs/style4"
+        },
+        "chart.route": {
+          "$ref": "#/$defs/style4"
+        },
+        "provider.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "agent.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "model.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "logs.row": {
+          "$ref": "#/$defs/style1"
+        },
+        "settings": {
+          "$ref": "#/$defs/style1"
+        },
+        "settings.item": {
+          "$ref": "#/$defs/style1"
+        },
+        "settings.content": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.overview": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.providers": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.logs": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.cloud": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.api-keys": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.toolhub": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.extensions": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.observability": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.widget": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.button.primary": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.button.ghost": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.button.icon": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.input": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.icon": {
+          "$ref": "#/$defs/style3"
+        },
+        "home.text": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.chart": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.badge": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.select": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.button.primary": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.button.ghost": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.button.icon": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.input": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.icon": {
+          "$ref": "#/$defs/style5"
+        },
+        "tray.text": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.chart": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.badge": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.select": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.button.primary": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.button.ghost": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.button.icon": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.input": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.card": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.icon": {
+          "$ref": "#/$defs/style3"
+        },
+        "browser.text": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.chart": {
+          "$ref": "#/$defs/style4"
+        },
+        "browser.badge": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.select": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header.search": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header.gateway": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header.service": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.header.endpoint": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.toolbar": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.range": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.range.item": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.summary": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.summary.label": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.summary.value": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.chart": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.usage.gauge": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.usage.switch": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.switch.item": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.usage.empty": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.toolbar": {
+          "$ref": "#/$defs/style1"
+        },
+        "browser.tab": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.card": {
+          "$ref": "#/$defs/style6"
+        },
+        "home.account.card": {
+          "$ref": "#/$defs/style6"
+        },
+        "tray.account.card": {
+          "$ref": "#/$defs/style6"
+        },
+        "account.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.avatar": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.avatar": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.avatar": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.balance": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.balance": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.balance": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.meter": {
+          "$ref": "#/$defs/style7"
+        },
+        "home.account.meter": {
+          "$ref": "#/$defs/style7"
+        },
+        "tray.account.meter": {
+          "$ref": "#/$defs/style7"
+        },
+        "account.ring": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.account.ring": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.account.ring": {
+          "$ref": "#/$defs/style4"
+        },
+        "account.arc": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.account.arc": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.account.arc": {
+          "$ref": "#/$defs/style4"
+        },
+        "account.stacked": {
+          "$ref": "#/$defs/style4"
+        },
+        "home.account.stacked": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.account.stacked": {
+          "$ref": "#/$defs/style4"
+        },
+        "account.refresh-button": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.refresh-button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.refresh-button": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.tooltip": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.tooltip": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.tooltip": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.alert": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.alert": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.alert": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.reset": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.reset": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.reset": {
+          "$ref": "#/$defs/style1"
+        },
+        "account.pace": {
+          "$ref": "#/$defs/style1"
+        },
+        "home.account.pace": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account.pace": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.window": {
+          "$ref": "#/$defs/style8"
+        },
+        "tray.status-bar": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.status-bar.title": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.status-bar.tokens": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.status-bar.quit": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.status-bar.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.tab": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.segment": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.tooltip": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.source-tabs": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.source-tabs.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.source-tabs.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.header": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.header.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.header.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.live-rate": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.live-rate.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.live-rate.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.account": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.account.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.account.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.health-pulse": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.health-pulse.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.health-pulse.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.token-flow": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.token-flow.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.token-flow.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.request-heatmap": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.request-heatmap.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.request-heatmap.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.model-performance": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.model-performance.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.model-performance.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.route-flow": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.route-flow.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.route-flow.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.activity": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.activity.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.activity.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.stats": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.stats.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.stats.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.token-mix": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.token-mix.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.token-mix.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.rings": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.rings.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.rings.button": {
+          "$ref": "#/$defs/style1"
+        },
+        "tray.model-share": {
+          "$ref": "#/$defs/style4"
+        },
+        "tray.model-share.chart": {
+          "$ref": "#/$defs/style9"
+        },
+        "tray.model-share.button": {
+          "$ref": "#/$defs/style1"
+        }
+      },
+      "maxProperties": 512,
+      "patternProperties": {
+        "^(?:window|titlebar|workspace|sidebar\\.item|sidebar\\.label|sidebar\\.indicator|sidebar\\.icon|button|button\\.primary|button\\.secondary|button\\.ghost|button\\.outline|button\\.destructive|button\\.subtle|button\\.icon|input|textarea|select|select\\.option|checkbox|switch|switch\\.thumb|label|badge|card|card\\.header|card\\.title|card\\.content|tabs|tab|dialog|dialog\\.header|drawer|popover|tooltip|command|command\\.item|table|table\\.row|table\\.cell|heading|text|link|chart\\.legend|chart\\.axis|chart\\.value|provider\\.card|agent\\.card|model\\.card|logs\\.row|settings|settings\\.item|settings\\.content|home\\.overview|home\\.providers|home\\.logs|home\\.cloud|home\\.api-keys|home\\.toolhub|home\\.extensions|home\\.observability|home\\.button|home\\.button\\.primary|home\\.button\\.ghost|home\\.button\\.icon|home\\.input|home\\.card|home\\.text|home\\.badge|home\\.select|tray\\.button|tray\\.button\\.primary|tray\\.button\\.ghost|tray\\.button\\.icon|tray\\.input|tray\\.card|tray\\.text|tray\\.badge|tray\\.select|browser\\.button|browser\\.button\\.primary|browser\\.button\\.ghost|browser\\.button\\.icon|browser\\.input|browser\\.card|browser\\.text|browser\\.badge|browser\\.select|home\\.header|home\\.header\\.title|home\\.header\\.search|home\\.header\\.gateway|home\\.header\\.service|home\\.header\\.endpoint|home\\.usage\\.toolbar|home\\.usage\\.range|home\\.usage\\.range\\.item|home\\.usage\\.summary|home\\.usage\\.summary\\.label|home\\.usage\\.summary\\.value|home\\.usage\\.switch|home\\.usage\\.switch\\.item|home\\.usage\\.empty|browser\\.toolbar|browser\\.tab|account\\.title|home\\.account\\.title|tray\\.account\\.title|account\\.avatar|home\\.account\\.avatar|tray\\.account\\.avatar|account\\.balance|home\\.account\\.balance|tray\\.account\\.balance|account\\.refresh-button|home\\.account\\.refresh-button|tray\\.account\\.refresh-button|account\\.tooltip|home\\.account\\.tooltip|tray\\.account\\.tooltip|account\\.alert|home\\.account\\.alert|tray\\.account\\.alert|account\\.reset|home\\.account\\.reset|tray\\.account\\.reset|account\\.pace|home\\.account\\.pace|tray\\.account\\.pace|tray\\.status-bar|tray\\.status-bar\\.title|tray\\.status-bar\\.tokens|tray\\.status-bar\\.quit|tray\\.status-bar\\.button|tray\\.tab|tray\\.segment|tray\\.tooltip|tray\\.source-tabs\\.button|tray\\.header\\.button|tray\\.live-rate\\.button|tray\\.account\\.button|tray\\.health-pulse\\.button|tray\\.token-flow\\.button|tray\\.request-heatmap\\.button|tray\\.model-performance\\.button|tray\\.route-flow\\.button|tray\\.activity\\.button|tray\\.stats\\.button|tray\\.token-mix\\.button|tray\\.rings\\.button|tray\\.model-share\\.button)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style1"
+        },
+        "^(?:sidebar)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style2"
+        },
+        "^(?:icon|home\\.icon|browser\\.icon)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style3"
+        },
+        "^(?:chart|chart\\.heatmap|chart\\.route|home\\.widget|home\\.chart|tray\\.chart|browser\\.chart|home\\.usage\\.chart|home\\.usage\\.gauge|account\\.ring|home\\.account\\.ring|tray\\.account\\.ring|account\\.arc|home\\.account\\.arc|tray\\.account\\.arc|account\\.stacked|home\\.account\\.stacked|tray\\.account\\.stacked|tray\\.source-tabs|tray\\.header|tray\\.live-rate|tray\\.account|tray\\.health-pulse|tray\\.token-flow|tray\\.request-heatmap|tray\\.model-performance|tray\\.route-flow|tray\\.activity|tray\\.stats|tray\\.token-mix|tray\\.rings|tray\\.model-share)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style4"
+        },
+        "^(?:tray\\.icon)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style5"
+        },
+        "^(?:account\\.card|home\\.account\\.card|tray\\.account\\.card)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style6"
+        },
+        "^(?:account\\.meter|home\\.account\\.meter|tray\\.account\\.meter)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style7"
+        },
+        "^(?:tray\\.window)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style8"
+        },
+        "^(?:tray\\.source-tabs\\.chart|tray\\.header\\.chart|tray\\.live-rate\\.chart|tray\\.account\\.chart|tray\\.health-pulse\\.chart|tray\\.token-flow\\.chart|tray\\.request-heatmap\\.chart|tray\\.model-performance\\.chart|tray\\.route-flow\\.chart|tray\\.activity\\.chart|tray\\.stats\\.chart|tray\\.token-mix\\.chart|tray\\.rings\\.chart|tray\\.model-share\\.chart)(?:\\.(?:selected|hover|focus|active|loading|disabled)|(?:@[a-zA-Z0-9_-]{1,96})?(?::(?:selected|hover|focus|active|loading|disabled))?)$": {
+          "$ref": "#/$defs/style9"
+        },
+        "^(?:window|titlebar|workspace|sidebar|sidebar\\.item|sidebar\\.label|sidebar\\.indicator|sidebar\\.icon|button|button\\.primary|button\\.secondary|button\\.ghost|button\\.outline|button\\.destructive|button\\.subtle|button\\.icon|input|textarea|select|select\\.option|checkbox|switch|switch\\.thumb|label|badge|card|card\\.header|card\\.title|card\\.content|tabs|tab|dialog|dialog\\.header|drawer|popover|tooltip|command|command\\.item|icon|table|table\\.row|table\\.cell|heading|text|link|chart|chart\\.legend|chart\\.axis|chart\\.value|chart\\.heatmap|chart\\.route|provider\\.card|agent\\.card|model\\.card|logs\\.row|settings|settings\\.item|settings\\.content|home\\.overview|home\\.providers|home\\.logs|home\\.cloud|home\\.api-keys|home\\.toolhub|home\\.extensions|home\\.observability|home\\.widget|home\\.button|home\\.button\\.primary|home\\.button\\.ghost|home\\.button\\.icon|home\\.input|home\\.card|home\\.icon|home\\.text|home\\.chart|home\\.badge|home\\.select|tray\\.button|tray\\.button\\.primary|tray\\.button\\.ghost|tray\\.button\\.icon|tray\\.input|tray\\.card|tray\\.icon|tray\\.text|tray\\.chart|tray\\.badge|tray\\.select|browser\\.button|browser\\.button\\.primary|browser\\.button\\.ghost|browser\\.button\\.icon|browser\\.input|browser\\.card|browser\\.icon|browser\\.text|browser\\.chart|browser\\.badge|browser\\.select|home\\.header|home\\.header\\.title|home\\.header\\.search|home\\.header\\.gateway|home\\.header\\.service|home\\.header\\.endpoint|home\\.usage\\.toolbar|home\\.usage\\.range|home\\.usage\\.range\\.item|home\\.usage\\.summary|home\\.usage\\.summary\\.label|home\\.usage\\.summary\\.value|home\\.usage\\.chart|home\\.usage\\.gauge|home\\.usage\\.switch|home\\.usage\\.switch\\.item|home\\.usage\\.empty|browser\\.toolbar|browser\\.tab|account\\.card|home\\.account\\.card|tray\\.account\\.card|account\\.title|home\\.account\\.title|tray\\.account\\.title|account\\.avatar|home\\.account\\.avatar|tray\\.account\\.avatar|account\\.balance|home\\.account\\.balance|tray\\.account\\.balance|account\\.meter|home\\.account\\.meter|tray\\.account\\.meter|account\\.ring|home\\.account\\.ring|tray\\.account\\.ring|account\\.arc|home\\.account\\.arc|tray\\.account\\.arc|account\\.stacked|home\\.account\\.stacked|tray\\.account\\.stacked|account\\.refresh-button|home\\.account\\.refresh-button|tray\\.account\\.refresh-button|account\\.tooltip|home\\.account\\.tooltip|tray\\.account\\.tooltip|account\\.alert|home\\.account\\.alert|tray\\.account\\.alert|account\\.reset|home\\.account\\.reset|tray\\.account\\.reset|account\\.pace|home\\.account\\.pace|tray\\.account\\.pace|tray\\.window|tray\\.status-bar|tray\\.status-bar\\.title|tray\\.status-bar\\.tokens|tray\\.status-bar\\.quit|tray\\.status-bar\\.button|tray\\.tab|tray\\.segment|tray\\.tooltip|tray\\.source-tabs|tray\\.source-tabs\\.chart|tray\\.source-tabs\\.button|tray\\.header|tray\\.header\\.chart|tray\\.header\\.button|tray\\.live-rate|tray\\.live-rate\\.chart|tray\\.live-rate\\.button|tray\\.account|tray\\.account\\.chart|tray\\.account\\.button|tray\\.health-pulse|tray\\.health-pulse\\.chart|tray\\.health-pulse\\.button|tray\\.token-flow|tray\\.token-flow\\.chart|tray\\.token-flow\\.button|tray\\.request-heatmap|tray\\.request-heatmap\\.chart|tray\\.request-heatmap\\.button|tray\\.model-performance|tray\\.model-performance\\.chart|tray\\.model-performance\\.button|tray\\.route-flow|tray\\.route-flow\\.chart|tray\\.route-flow\\.button|tray\\.activity|tray\\.activity\\.chart|tray\\.activity\\.button|tray\\.stats|tray\\.stats\\.chart|tray\\.stats\\.button|tray\\.token-mix|tray\\.token-mix\\.chart|tray\\.token-mix\\.button|tray\\.rings|tray\\.rings\\.chart|tray\\.rings\\.button|tray\\.model-share|tray\\.model-share\\.chart|tray\\.model-share\\.button)(?:@[a-zA-Z0-9_-]{1,96})?(?:/[1-9][0-9]{0,3}){1,24}(?::(?:selected|hover|focus|active|loading|disabled))?$": {
+          "$ref": "#/$defs/element"
+        }
+      }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tray.icon": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.overview": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.providers": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.logs": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.api-keys": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.toolhub": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.extensions": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.cloud": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        },
+        "sidebar.observability": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,iVBORw0KGgo",
+          "maxLength": 179999
+        }
+      }
+    },
+    "font": {
+      "type": "string",
+      "pattern": "^data:font/woff2;base64,d09GM[g-v]"
+    }
+  }
+}

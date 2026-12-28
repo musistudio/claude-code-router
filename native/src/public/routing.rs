@@ -84,19 +84,41 @@ fn string(v: &Value) -> String {
         .map(str::to_owned)
         .unwrap_or_else(|| v.to_string())
 }
+// A pattern can select a subset of an object's fields. Nested arrays still
+// have to match in order and length, just as in the host's arrayElementMatches.
+fn element_matches(actual: &Value, pattern: &Value) -> bool {
+    match (actual, pattern) {
+        (Value::Object(obj), Value::Object(fields)) => fields
+            .iter()
+            .all(|(key, expected)| obj.get(key).is_some_and(|v| element_matches(v, expected))),
+        (Value::Array(items), Value::Array(expected)) => {
+            items.len() == expected.len()
+                && items
+                    .iter()
+                    .zip(expected)
+                    .all(|(v, p)| element_matches(v, p))
+        }
+        _ => actual == pattern || comparable(actual, pattern).is_eq(),
+    }
+}
+fn comparable(a: &Value, b: &Value) -> std::cmp::Ordering {
+    let (x, y) = (string(a), string(b));
+    match (x.trim().parse::<f64>(), y.trim().parse::<f64>()) {
+        (Ok(m), Ok(n)) if m.is_finite() && n.is_finite() => m.partial_cmp(&n).unwrap(),
+        _ => x.cmp(&y),
+    }
+}
 fn contains(a: &Value, b: &Value, deep: bool) -> bool {
-    if a == b {
+    if deep && a == b {
         return true;
     }
     match a {
         Value::String(s) => s.contains(&string(b)),
         Value::Array(list) => list
             .iter()
-            .any(|v| v == b || (deep && contains(v, b, true))),
-        Value::Object(obj) => {
-            obj.contains_key(&string(b)) || (deep && obj.values().any(|v| contains(v, b, true)))
-        }
-        _ => false,
+            .any(|v| element_matches(v, b) || (deep && contains(v, b, true))),
+        Value::Object(obj) => deep && obj.values().any(|v| contains(v, b, true)),
+        _ => deep && string(a).contains(&string(b)),
     }
 }
 fn get<'a>(mut a: &'a Value, path: &str) -> Option<&'a Value> {
@@ -135,19 +157,14 @@ fn condition(c: &Value, input: &Value) -> bool {
         return matches!(op, "!=" | "not-contains");
     };
     let b = literal(&c["right"]);
-    let (x, y) = (string(a), string(&b));
-    let ord = match (x.parse::<f64>(), y.parse::<f64>()) {
-        (Ok(m), Ok(n)) => m.partial_cmp(&n).unwrap_or_else(|| x.cmp(&y)),
-        _ => x.cmp(&y),
-    };
     match op {
-        "==" => a == &b || x == y,
-        "!=" => a != &b && x != y,
-        ">" => ord.is_gt(),
-        ">=" => ord.is_ge(),
-        "<" => ord.is_lt(),
-        "<=" => ord.is_le(),
-        "starts-with" => x.starts_with(&y),
+        "==" => a == &b || comparable(a, &b).is_eq(),
+        "!=" => a != &b && !comparable(a, &b).is_eq(),
+        ">" => comparable(a, &b).is_gt(),
+        ">=" => comparable(a, &b).is_ge(),
+        "<" => comparable(a, &b).is_lt(),
+        "<=" => comparable(a, &b).is_le(),
+        "starts-with" => string(a).starts_with(&string(&b)),
         "contains" | "contains-deep" => contains(a, &b, op == "contains-deep"),
         "not-contains" => !contains(a, &b, false),
         _ => false,

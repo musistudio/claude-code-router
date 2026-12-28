@@ -82,7 +82,7 @@ export function UpdateDialog({
           </div>
 
           {status.state === "downloading" ? (
-            <div className="grid gap-2 rounded-md border border-border bg-muted/20 px-3 py-3">
+            <div className="grid gap-2 rounded-md border bg-muted/20 px-3 py-3">
               <div className="flex min-w-0 items-center justify-between gap-3 text-[11px] font-medium text-muted-foreground">
                 <span>{t("Downloading update")}</span>
                 <span>{progressPercent !== undefined ? `${progressPercent.toFixed(0)}%` : ""}</span>
@@ -108,7 +108,7 @@ export function UpdateDialog({
           ) : null}
 
           {!status.supported ? (
-            <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
+            <div className="rounded-md border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
               {t("Updates are only available in packaged builds.")}
             </div>
           ) : null}
@@ -121,7 +121,7 @@ export function UpdateDialog({
           ) : null}
 
           {releaseNotes ? (
-            <div className="grid gap-1 rounded-md border border-border bg-background px-3 py-2">
+            <div className="grid gap-1 rounded-md border bg-background px-3 py-2">
               <div className="text-[11px] font-semibold text-muted-foreground">{t("Release notes")}</div>
               <div className="max-h-44 overflow-auto whitespace-pre-wrap text-[12px] leading-5 text-foreground">{releaseNotes}</div>
             </div>
@@ -215,12 +215,12 @@ function UpdateStateBadge({ label, status }: { label: string; status: AppUpdateS
     <span className={cn(
       "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium",
       status.state === "error"
-        ? "border-destructive/25 bg-destructive/10 text-destructive"
+        ? "border-danger/25 bg-danger/10 text-danger"
         : status.state === "not-available"
-          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+          ? "border-success/25 bg-success/10 text-success"
         : status.state === "available" || status.state === "downloaded" || status.state === "downloading"
-          ? "border-amber-200 bg-amber-50 text-amber-700"
-          : "border-border bg-muted/40 text-muted-foreground"
+          ? "border-warning/25 bg-warning/10 text-warning"
+          : "bg-muted/40 text-muted-foreground"
     )}>
       {label}
     </span>

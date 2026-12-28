@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import path from "node:path";
 
-/** Retire credentials copied by older CCR versions; never alter their original owner. */
+/** Retire credentials copied by older miwu versions; never alter their original owner. */
 export function quarantineLegacyCodexAuth(configDir: string, codexHome: string): string | undefined {
   const file = path.join(codexHome, "auth.json");
   let stat;

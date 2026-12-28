@@ -409,7 +409,7 @@ export class RawTraceSynchronizer {
       const standaloneRequestLog = this.dependencies.allowStandaloneRequestLogs?.() === true;
       const policy = applyRawTraceRequestLogPolicy(config, {
         ...bundle.update,
-        ...(standaloneRequestLog ? { allowStandaloneRecord: true } : {})
+        ...(standaloneRequestLog ? { allowStandaloneRecord: true, agentAnalysis: config.observability.requestLogs } : {})
       });
       const maxBodyBytes = resolveRawTraceBodyLimit(config.observability.requestLogMaxBodyBytes);
       const files = policy.bodyDisposition === "suppress"
@@ -1478,7 +1478,7 @@ export function buildRawTraceConfig(
 
 
 export function shouldRecordRequestLogs(config: AppConfig): boolean {
-  return Boolean(config.observability?.requestLogs || config.observability?.agentAnalysis);
+  return Boolean(config.observability?.requestLogs);
 }
 
 

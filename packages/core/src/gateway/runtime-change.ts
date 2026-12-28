@@ -19,10 +19,10 @@ function runtimeGatewayConfigSignature(config: AppConfig): string {
     gateway: config.gateway,
     mediaTools: config.mediaTools,
     observability: {
-      agentAnalysis: config.observability.agentAnalysis,
+      requestLogRetentionDays: config.observability.requestLogRetentionDays,
       requestLogBodyCapture: config.observability.requestLogBodyCapture,
       requestLogMaxBodyBytes: config.observability.requestLogMaxBodyBytes,
-      requestLogSuccessSampleRate: config.observability.requestLogs || config.observability.agentAnalysis
+      requestLogSuccessSampleRate: config.observability.requestLogs
         ? config.observability.requestLogSuccessSampleRate : undefined,
       requestLogs: config.observability.requestLogs
     },

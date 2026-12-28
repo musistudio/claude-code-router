@@ -1,111 +1,103 @@
-import { browserToolsEnabled, agentClawEnabled } from "@ccr/core/runtime/features";
+import { GripVertical } from "lucide-react";
+import { Reorder, useDragControls } from "motion/react";
+import miwuMark from "../../../../../../brand/miwu/mark.svg";
+import { formatTrayText, remainingBalance, trayBalanceMeter, type TrayTextItem } from "@ccr/core/contracts/tray-text";
+import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, type TrayLayoutPreset } from "@ccr/core/contracts/tray";
+import { agentClawEnabled } from "@ccr/core/runtime/features";
 import {
   Activity, AppConfig, AppCopy, AppInfo, AppLanguagePreference, Boxes, BotGatewayConfigDraft, botGatewayAuthSpecsForPlatform,
   botGatewayDefaultAuthType, botGatewayFieldsForAuth, botGatewayPickAuthFields, botGatewayPlatformLabel, botGatewayPlatformOptions,
   botGatewaySavedConfigFromDraft, BotGatewayQrLoginStartResult, BotGatewayQrLoginWaitResult, BotGatewayQrWindowOpenResult, BotGatewaySavedConfig, Button,
   Checkbox, ChevronDown, cn, compareProviderAccountSnapshots, Database, DEFAULT_TRAY_WIDGETS, Dialog, DialogBody, DialogContent,
-  DialogFooter, DialogHeader, DialogTitle, endpointFromHostPort, Field, formatAppError, formatProviderAccountMeterValue, formatSystemOption, Gauge,
-  Globe,
-  createBotGatewayConfigDraft, createMcpServerDraft, createMcpServerDraftFromConfig, createMcpServerDraftFromUnknown, GatewayMcpServerConfig, GatewayProviderConfig, Input, isBotGatewayConfigDraftSubmittable, KeyRound, KeyValueRowsControl, languageDisplayName, LoaderCircle,
-  mcpServerConfigFromDraft, mcpServerEndpointSummary, mcpServerTransportOptions, mcpStdioMessageModeOptions, McpServerDraft, normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProviderModelSelector, normalizeProxyUpstreamConfig, normalizeToolHubConfig, Palette, Pencil, Plus, Power, ProfileConfig, profileAgentLabel,
-  ProviderAccountMeter, ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
+  DialogFooter, DialogHeader, DialogTitle, endpointFromHostPort, Field, formatAppError, formatSystemOption, Gauge,
+  copyTextToClipboard, createBotGatewayConfigDraft, Input, isBotGatewayConfigDraftSubmittable, languageDisplayName, LoaderCircle,
+  normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProxyUpstreamConfig, Palette, Power, ProfileConfig, profileAgentLabel,
+  ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
   Settings, SettingsPageId, themeDisplayName,
-  translateOptions, TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
-  trayMascotIconUrls, defaultTrayWidgetVariant, normalizeTrayWidget, normalizeTrayWidgets, trayWidgetVariantOptions, Switch, Textarea, Trash2, useAppText, useEffect, useMemo, useRef, useState, validateMcpServerDraft,
+  TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
+  defaultTrayWidgetVariant, normalizeTrayWidgets, trayWidgetVariantOptions, Switch, Trash2, useAppText, useEffect, useMemo, useRef, useState,
   providerAccountSnapshotKey, providerAccountSnapshotLabel, uniqueStrings, X
 } from "../shared/index";
-import { ModelSelector } from "./model-selector";
+import { AppearanceSettings } from "@/theme/AppearanceSettings";
+import { SettingsSwitchRow } from "./settings-switch-row";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 
 const settingsPageContentWidthClassName = "mx-auto w-full max-w-[900px]";
 
 export function AppSettingsDialog({
-  saveFeedback,
   appInfo,
   botAddRequestKey,
   botConfigs,
   config,
   copy,
   initialPage = "general",
+  onPageChange,
   languagePreference,
   launchAtLogin,
-  mcpServers,
   onChangeBotConfigs,
   onChangeLaunchAtLogin,
-  onChangeMcpServers,
   onChangeObservability,
   onChangeProxy,
-  onChangeToolHub,
-  onChangeTrayBalanceProgress,
   onChangeLanguage,
   onChangeTheme,
-  onChangeTrayIcon,
+  onChangeTrayText,
   onChangeTrayShowTokenRate,
   onChangeTrayWidgets,
   onClose,
   observability,
   profiles,
   proxy,
-  providers,
   providerAccountSnapshots,
   systemLanguage,
   systemTheme,
   themePreference,
-  toolHub,
   traySupported,
-  trayBalanceProgress,
-  trayIconPreference,
+  trayText,
   trayShowTokenRate,
   trayWidgets,
   updateConfig
 }: {
-  saveFeedback?: ReactNode;
   appInfo: AppInfo;
   botAddRequestKey?: number;
   botConfigs: BotGatewaySavedConfig[];
   config: AppConfig;
   copy: AppCopy;
   initialPage?: SettingsPageId;
+  onPageChange?: (page: SettingsPageId) => void;
   languagePreference: AppLanguagePreference;
   launchAtLogin: boolean;
-  mcpServers: GatewayMcpServerConfig[];
   onChangeBotConfigs: (configs: BotGatewaySavedConfig[]) => void;
   onChangeLaunchAtLogin: (checked: boolean) => void;
-  onChangeMcpServers: (servers: GatewayMcpServerConfig[]) => void;
   onChangeObservability: (patch: Partial<AppConfig["observability"]>) => void;
   onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
-  onChangeToolHub: (patch: Partial<AppConfig["toolHub"]>) => void;
-  onChangeTrayBalanceProgress: (config: TrayBalanceProgressConfig) => void;
   onChangeLanguage: (value: string) => void;
   onChangeTheme: (value: string) => void;
-  onChangeTrayIcon: (value: string) => void;
+  onChangeTrayText: (value: AppConfig["trayText"]) => void;
   onChangeTrayShowTokenRate: (checked: boolean) => void;
   onChangeTrayWidgets: (widgets: TrayWidgetConfig[]) => void;
   onClose: () => void;
   observability: AppConfig["observability"];
   profiles: ProfileConfig[];
   proxy: AppConfig["proxy"];
-  providers: GatewayProviderConfig[];
   providerAccountSnapshots: ProviderAccountSnapshot[];
   systemLanguage: ResolvedLanguage;
   systemTheme: ResolvedTheme;
   themePreference: AppConfig["theme"];
-  toolHub: AppConfig["toolHub"];
   traySupported: boolean;
-  trayBalanceProgress?: TrayBalanceProgressConfig;
-  trayIconPreference: AppConfig["trayIcon"];
+  trayText: AppConfig["trayText"];
   trayShowTokenRate: boolean;
   trayWidgets: TrayWidgetConfig[];
   updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
 }) {
   return (
     <SettingsLayout
-      saveFeedback={saveFeedback}
       copy={copy}
       initialPage={initialPage}
+      onPageChange={onPageChange}
       onClose={onClose}
       renderPage={(activePage) => {
-        if (activePage === "general" || activePage === "appearance") {
+        if (activePage === "appearance") return <AppearanceSettings />;
+        if (activePage === "general") {
           return (
             <GeneralSettingsPage
               appInfo={appInfo}
@@ -130,16 +122,14 @@ export function AppSettingsDialog({
           return (
             <TraySettingsPage
               copy={copy}
-              onChangeTrayBalanceProgress={onChangeTrayBalanceProgress}
-              onChangeTrayIcon={onChangeTrayIcon}
+              onChangeTrayText={onChangeTrayText}
               onChangeTrayShowTokenRate={onChangeTrayShowTokenRate}
               onChangeTrayWidgets={onChangeTrayWidgets}
               providerAccountSnapshots={providerAccountSnapshots}
-              trayBalanceProgress={trayBalanceProgress}
-              trayIconPreference={trayIconPreference}
+              trayText={trayText}
               trayShowTokenRate={trayShowTokenRate}
               trayWidgets={trayWidgets}
-              tokenRateSupported={appInfo.platform === "darwin"}
+              isMac={appInfo.platform === "darwin"}
             />
           );
         }
@@ -149,18 +139,6 @@ export function AppSettingsDialog({
               copy={copy}
               observability={observability}
               onChange={onChangeObservability}
-            />
-          );
-        }
-        if (activePage === "toolhub") {
-          return (
-            <ToolHubSettingsPage
-              copy={copy}
-              mcpServers={mcpServers}
-              onChange={onChangeToolHub}
-              onChangeMcpServers={onChangeMcpServers}
-              providers={providers}
-              toolHub={toolHub}
             />
           );
         }
@@ -183,32 +161,36 @@ export function AppSettingsDialog({
 }
 
 function SettingsLayout({
-  saveFeedback,
   copy,
   initialPage,
+  onPageChange,
   onClose,
   renderPage,
   traySupported
 }: {
-  saveFeedback?: ReactNode;
   copy: AppCopy;
   initialPage: SettingsPageId;
+  onPageChange?: (page: SettingsPageId) => void;
   onClose: () => void;
   renderPage: (activePage: SettingsPageId) => ReactNode;
   traySupported: boolean;
 }) {
-  const [activePage, setActivePage] = useState<SettingsPageId>(initialPage === "appearance" ? "general" : initialPage);
-  const visiblePage = (activePage === "tray" && !traySupported) || activePage === "appearance" ? "general" : activePage;
+  const [activePage, setLocalPage] = useState<SettingsPageId>(initialPage);
+  function setActivePage(page: SettingsPageId) {
+    setLocalPage(page);
+    onPageChange?.(page);
+  }
+  const visiblePage = activePage === "tray" && !traySupported ? "general" : activePage;
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarIndicator = useSlidingIndicator(sidebarRef, '[data-sliding-item="true"][aria-current="page"]', visiblePage);
 
   useEffect(() => {
-    setActivePage(initialPage === "appearance" ? "general" : initialPage);
+    setLocalPage(initialPage);
   }, [initialPage]);
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px] bg-sidebar">
+      <DialogContent data-ui-settings="" className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px] bg-sidebar">
         <DialogHeader className="h-12 px-4 py-0">
           <DialogTitle className="text-[13px] font-medium text-muted-foreground">{copy.settings.title}</DialogTitle>
           <Button aria-label={copy.settings.close} onClick={onClose} size="iconSm" title={copy.settings.close} type="button" variant="ghost">
@@ -223,8 +205,8 @@ function SettingsLayout({
               onChange={(event) => setActivePage(event.target.value as SettingsPageId)}
               options={[
                 { label: copy.settings.general, value: "general" },
+                { label: copy.settings.appearance, value: "appearance" },
                 { label: copy.settings.observability, value: "observability" },
-                { label: copy.settings.toolHub, value: "toolhub" },
                 ...(agentClawEnabled ? [{ label: copy.settings.bots, value: "bots" }] : []),
                 ...(traySupported ? [{ label: copy.settings.tray, value: "tray" }] : [])
               ]}
@@ -239,7 +221,7 @@ function SettingsLayout({
             {sidebarIndicator.ready && sidebarIndicator.indicatorStyle ? (
               <span
                 aria-hidden="true"
-                className="ui-sliding-pill rounded-[8px] bg-sidebar-active"
+                className="ui-sliding-pill rounded-md bg-sidebar-active"
                 data-animate={sidebarIndicator.animate ? "true" : undefined}
                 style={sidebarIndicator.indicatorStyle}
               />
@@ -251,18 +233,18 @@ function SettingsLayout({
               onClick={() => setActivePage("general")}
             />
             <SettingsPageButton
+              active={visiblePage === "appearance"}
+              className="mt-1"
+              icon={Palette}
+              label={copy.settings.appearance}
+              onClick={() => setActivePage("appearance")}
+            />
+            <SettingsPageButton
               active={visiblePage === "observability"}
               className="mt-1"
               icon={Activity}
               label={copy.settings.observability}
               onClick={() => setActivePage("observability")}
-            />
-            <SettingsPageButton
-              active={visiblePage === "toolhub"}
-              className="mt-1"
-              icon={KeyRound}
-              label={copy.settings.toolHub}
-              onClick={() => setActivePage("toolhub")}
             />
             {agentClawEnabled && <SettingsPageButton
               active={visiblePage === "bots"}
@@ -282,13 +264,12 @@ function SettingsLayout({
             ) : null}
           </aside>
 
-          <section className="mb-2 mr-2 min-h-0 min-w-0 flex-1 overflow-auto rounded-[12px] bg-background p-5 ring-1 ring-border-subtle max-[640px]:ml-2 max-[640px]:p-3">
+          <section className="mb-2 mr-2 min-h-0 min-w-0 flex-1 overflow-auto rounded-xl bg-background p-5 ring-1 ring-border-subtle max-[640px]:ml-2 max-[640px]:p-3">
             <div className="ui-view-enter" key={visiblePage}>
               {renderPage(visiblePage)}
             </div>
           </section>
         </DialogBody>
-        {saveFeedback}
       </DialogContent>
     </Dialog>
   );
@@ -310,7 +291,7 @@ function SettingsPageButton({
   return (
     <Button
       className={cn(
-        "group relative z-[1] flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-(--ui-duration-feedback) focus-visible:ring-2 focus-visible:ring-ring/35",
+        "group relative z-[1] flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium outline-none transition-[background-color,color,transform] duration-(--ui-duration-feedback) focus-visible:ring-2 focus-visible:ring-ring/35",
         active
           ? "bg-sidebar-active text-foreground"
           : "text-muted-foreground hover:bg-sidebar-active/60 hover:text-foreground",
@@ -380,7 +361,7 @@ function GeneralSettingsPage({
   return (
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
-      <div className="grid grid-cols-1 gap-3 rounded-md border border-border bg-background p-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 rounded-md border bg-background p-4 sm:grid-cols-2">
         <Field label={copy.settings.theme}>
           <SelectControl onChange={onChangeTheme} options={themeOptions} value={themePreference} />
         </Field>
@@ -399,8 +380,36 @@ function GeneralSettingsPage({
         />
       ) : null}
       <ProxySettingsSection copy={copy} onChange={onChangeProxy} proxy={proxy} />
+      {appInfo.desktop && appInfo.cliPath && <DesktopCliSettings cliPath={appInfo.cliPath} windows={appInfo.platform === "win32"} />}
       <DataSettingsSection appInfo={appInfo} copy={copy} />
     </div>
+  );
+}
+
+function DesktopCliSettings({ cliPath, windows }: { cliPath: string; windows: boolean }) {
+  const t = useAppText();
+  const [copied, setCopied] = useState(false);
+  const command = windows ? "& '" + cliPath.replaceAll("'", "''") + "'" : "'" + cliPath.replaceAll("'", "'\\''") + "'";
+  const help = command + " help --json";
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <section className="grid min-w-0 gap-2 rounded-md border bg-background p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[13px] font-semibold text-foreground">{t("CLI for AI assistants")}</h4>
+        <Button onClick={() => void copyTextToClipboard(help).then(() => setCopied(true))} size="sm" type="button">
+          {t(copied ? "Copied" : "Copy command")}
+        </Button>
+      </div>
+      <p className="text-[12px] text-muted-foreground">
+        {t("Give this command to an assistant with terminal access to discover and manage miwu. No separate CLI or Node.js installation is needed.")}
+      </p>
+      <code className="select-text break-all rounded bg-muted px-2 py-1.5 text-[11px]">{help}</code>
+      {windows && <span className="text-[11px] text-muted-foreground">PowerShell</span>}
+    </section>
   );
 }
 
@@ -601,6 +610,8 @@ function ObservabilitySettingsPage({
   observability: AppConfig["observability"];
   onChange: (patch: Partial<AppConfig["observability"]>) => void;
 }) {
+  const days = observability.requestLogRetentionDays ?? 1;
+  const durations = [...new Set([1, 3, 7, 14, 30, days])].sort((a, b) => a - b);
   return (
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.observability}</h3>
@@ -612,7 +623,18 @@ function ObservabilitySettingsPage({
           label={copy.settings.requestLogs}
           onChange={(requestLogs) => onChange({ requestLogs })}
         />
-        {(observability.requestLogs || observability.agentAnalysis) && <label className="grid gap-2 rounded-lg border p-3 text-sm">
+        <label className="grid gap-2 rounded-md border bg-muted/20 p-3 text-sm">
+          {copy.settings.requestLogRetention}
+          <Select
+            value={String(days)}
+            options={durations.map(value => ({
+              value: String(value),
+              label: copy.settings.retentionDays(value)
+            }))}
+            onChange={event => onChange({ requestLogRetentionDays: Number(event.target.value) })}
+          />
+        </label>
+        {observability.requestLogs && <label className="grid gap-2 rounded-md border bg-muted/20 p-3 text-sm">
           {copy.text["Request and response bodies"] ?? "Request and response bodies"}
           <Select value={observability.requestLogBodyCapture ?? "none"}
             options={([["none", "Metadata only"], ["errors", "Errors only"], ["all", "All requests"]] as const)
@@ -620,610 +642,7 @@ function ObservabilitySettingsPage({
             onChange={event => onChange({ requestLogBodyCapture: event.target.value as "none" | "errors" | "all" })} />
           <span className="text-xs text-muted-foreground">{copy.text["Bodies may contain private data."] ?? "Bodies may contain private data."}</span>
         </label>}
-        <SettingsSwitchRow
-          checked={observability.agentAnalysis}
-          description={copy.settings.agentAnalysisDescription}
-          icon={Activity}
-          label={copy.settings.agentAnalysis}
-          onChange={(agentAnalysis) => onChange({ agentAnalysis })}
-        />
       </div>
-    </div>
-  );
-}
-
-function ToolHubSettingsPage({
-  copy,
-  mcpServers,
-  onChange,
-  onChangeMcpServers,
-  providers,
-  toolHub
-}: {
-  copy: AppCopy;
-  mcpServers: GatewayMcpServerConfig[];
-  onChange: (patch: Partial<AppConfig["toolHub"]>) => void;
-  onChangeMcpServers: (servers: GatewayMcpServerConfig[]) => void;
-  providers: GatewayProviderConfig[];
-  toolHub: AppConfig["toolHub"];
-}) {
-  const t = useAppText();
-  const selectedProviderModel = useMemo(() => selectedToolHubProviderModelValue(toolHub, providers), [providers, toolHub]);
-  const [mcpDialogDraft, setMcpDialogDraft] = useState<McpServerDraft>(() => createMcpServerDraft(mcpServers));
-  const [mcpDialogError, setMcpDialogError] = useState("");
-  const [mcpDialogIndex, setMcpDialogIndex] = useState<number | undefined>();
-  const [mcpDialogOpen, setMcpDialogOpen] = useState(false);
-  const [mcpJsonDialogOpen, setMcpJsonDialogOpen] = useState(false);
-  const [mcpJsonError, setMcpJsonError] = useState("");
-  const [mcpJsonText, setMcpJsonText] = useState("");
-  const [maxToolsDraft, setMaxToolsDraft] = useState(String(toolHub.maxTools));
-  const [timeoutDraft, setTimeoutDraft] = useState(String(toolHub.requestTimeoutMs));
-
-  useEffect(() => {
-    setMaxToolsDraft(String(toolHub.maxTools));
-  }, [toolHub.maxTools]);
-
-  useEffect(() => {
-    setTimeoutDraft(String(toolHub.requestTimeoutMs));
-  }, [toolHub.requestTimeoutMs]);
-
-  const selectProviderModel = (value: string) => {
-    if (!value) {
-      onChange({
-        llm: {
-          ...toolHub.llm,
-          model: ""
-        }
-      });
-      return;
-    }
-    const parsed = parseProviderModelSelectValue(value);
-    if (!parsed) {
-      return;
-    }
-    const provider = providers.find((item) => item.name === parsed.provider);
-    onChange({
-      llm: {
-        ...toolHub.llm,
-        apiKey: providerApiKey(provider),
-        baseUrl: providerBaseUrl(provider),
-        model: parsed.model
-      }
-    });
-  };
-
-  const commitNumber = (key: "maxTools" | "requestTimeoutMs", raw: string) => {
-    const parsed = Number(raw.trim());
-    if (!raw.trim() || !Number.isFinite(parsed)) {
-      if (key === "maxTools") {
-        setMaxToolsDraft(String(toolHub.maxTools));
-      } else {
-        setTimeoutDraft(String(toolHub.requestTimeoutMs));
-      }
-      return;
-    }
-    const normalized = normalizeToolHubConfig({
-      ...toolHub,
-      [key]: parsed
-    });
-    if (key === "maxTools") {
-      setMaxToolsDraft(String(normalized.maxTools));
-    } else {
-      setTimeoutDraft(String(normalized.requestTimeoutMs));
-    }
-    onChange(normalized);
-  };
-
-  const openAddMcpDialog = () => {
-    setMcpDialogDraft(createMcpServerDraft(mcpServers));
-    setMcpDialogError("");
-    setMcpDialogIndex(undefined);
-    setMcpDialogOpen(true);
-  };
-
-  const openImportMcpJsonDialog = () => {
-    setMcpJsonText("");
-    setMcpJsonError("");
-    setMcpJsonDialogOpen(true);
-  };
-
-  const openEditMcpDialog = (index: number) => {
-    const server = mcpServers[index];
-    if (!server) {
-      return;
-    }
-    setMcpDialogDraft(createMcpServerDraftFromConfig(server));
-    setMcpDialogError("");
-    setMcpDialogIndex(index);
-    setMcpDialogOpen(true);
-  };
-
-  const submitMcpDialog = () => {
-    const validationError = validateMcpServerDraft(mcpDialogDraft);
-    if (validationError) {
-      setMcpDialogError(validationError);
-      return;
-    }
-    const normalizedName = mcpDialogDraft.name.trim().toLowerCase();
-    if (mcpServers.some((server, index) => index !== mcpDialogIndex && server.name.trim().toLowerCase() === normalizedName)) {
-      setMcpDialogError("MCP server name already exists.");
-      return;
-    }
-    const nextServers = [...mcpServers];
-    const server = mcpServerConfigFromDraft(mcpDialogDraft, nextServers, mcpDialogIndex);
-    if (mcpDialogIndex === undefined) {
-      nextServers.push(server);
-    } else {
-      nextServers[mcpDialogIndex] = server;
-    }
-    onChangeMcpServers(nextServers);
-    setMcpDialogOpen(false);
-    setMcpDialogError("");
-  };
-
-  const removeMcpServer = (index: number) => {
-    onChangeMcpServers(mcpServers.filter((_, itemIndex) => itemIndex !== index));
-  };
-
-  const importMcpJson = () => {
-    const result = parseToolHubMcpServersJson(mcpJsonText, mcpServers);
-    if ("error" in result) {
-      setMcpJsonError(result.error);
-      return;
-    }
-    onChangeMcpServers([...mcpServers, ...result.servers]);
-    setMcpJsonDialogOpen(false);
-    setMcpJsonError("");
-    setMcpJsonText("");
-  };
-
-  return (
-    <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
-      <div className="grid gap-1">
-        <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.toolHub}</h3>
-        <p className="text-[12px] leading-5 text-muted-foreground">{copy.settings.toolHubDescription}</p>
-      </div>
-      <div className="grid grid-cols-1 gap-3">
-        <SettingsSwitchRow
-          checked={toolHub.enabled}
-          description={copy.settings.toolHubEnabledDescription}
-          icon={KeyRound}
-          label={copy.settings.toolHubEnabled}
-          onChange={(enabled) => onChange({ enabled })}
-        />
-      </div>
-      {toolHub.enabled ? (
-        <>
-          {browserToolsEnabled && <SettingsSwitchRow
-            checked={toolHub.browserAutomation}
-            description={copy.settings.toolHubBrowserAutomationDescription}
-            icon={Globe}
-            label={copy.settings.toolHubBrowserAutomation}
-            onChange={(browserAutomation) => onChange({ browserAutomation })}
-          />}
-          <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
-            <Field className="md:col-span-2" label={copy.settings.toolHubModel}>
-              <ModelSelector
-                onChange={selectProviderModel}
-                placeholder={copy.settings.toolHubModelPlaceholder}
-                providers={providers}
-                value={selectedProviderModel}
-              />
-            </Field>
-            <Field label={copy.settings.toolHubMaxTools}>
-              <Input
-                min={1}
-                max={20}
-                onBlur={() => commitNumber("maxTools", maxToolsDraft)}
-                onChange={(event) => setMaxToolsDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    commitNumber("maxTools", maxToolsDraft);
-                  }
-                }}
-                type="number"
-                value={maxToolsDraft}
-              />
-            </Field>
-            <Field label={copy.settings.toolHubTimeout}>
-              <Input
-                min={8000}
-                max={300000}
-                onBlur={() => commitNumber("requestTimeoutMs", timeoutDraft)}
-                onChange={(event) => setTimeoutDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    commitNumber("requestTimeoutMs", timeoutDraft);
-                  }
-                }}
-                step={1000}
-                type="number"
-                value={timeoutDraft}
-              />
-            </Field>
-          </div>
-        </>
-      ) : null}
-      <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3">
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-[12px] font-semibold text-foreground">{t("Global MCP servers")}</div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">{t("Shared across ToolHub and Fusion virtual models.")}</div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button onClick={openImportMcpJsonDialog} size="sm" type="button" variant="outline">
-              {t("Import JSON")}
-            </Button>
-            <Button onClick={openAddMcpDialog} size="sm" type="button" variant="outline">
-              <Plus className="h-4 w-4" />
-              {t("Add MCP server")}
-            </Button>
-          </div>
-        </div>
-        {mcpServers.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border/70 px-3 py-3 text-[12px] text-muted-foreground">
-            {t("No MCP servers configured")}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-2">
-            {mcpServers.map((server, index) => (
-              <div key={`${server.name}-${index}`} className="flex min-w-0 items-center gap-2 rounded-md border border-border/70 bg-background/60 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-semibold text-foreground" title={server.name}>{server.name}</div>
-                  <div className="truncate text-[11px] text-muted-foreground" title={mcpServerEndpointSummary(server)}>
-                    {server.transport} · {mcpServerEndpointSummary(server)}
-                  </div>
-                </div>
-                <Button aria-label={t("Edit MCP server")} onClick={() => openEditMcpDialog(index)} size="iconSm" title={t("Edit MCP server")} type="button" variant="ghost">
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button aria-label={t("Remove MCP server")} onClick={() => removeMcpServer(index)} size="iconSm" title={t("Remove MCP server")} type="button" variant="ghost">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <ToolHubMcpServerDialog
-        draft={mcpDialogDraft}
-        error={mcpDialogError}
-        mode={mcpDialogIndex === undefined ? "add" : "edit"}
-        onChange={(patch) => setMcpDialogDraft((current) => ({ ...current, ...patch }))}
-        onClose={() => setMcpDialogOpen(false)}
-        onSubmit={submitMcpDialog}
-        open={mcpDialogOpen}
-      />
-      <ToolHubMcpJsonDialog
-        error={mcpJsonError}
-        onChange={setMcpJsonText}
-        onClose={() => setMcpJsonDialogOpen(false)}
-        onSubmit={importMcpJson}
-        open={mcpJsonDialogOpen}
-        value={mcpJsonText}
-      />
-    </div>
-  );
-}
-
-function ToolHubMcpServerDialog({
-  draft,
-  error,
-  mode,
-  onChange,
-  onClose,
-  onSubmit,
-  open
-}: {
-  draft: McpServerDraft;
-  error: string;
-  mode: "add" | "edit";
-  onChange: (patch: Partial<McpServerDraft>) => void;
-  onClose: () => void;
-  onSubmit: () => void;
-  open: boolean;
-}) {
-  const t = useAppText();
-  const transportOptions = translateOptions(mcpServerTransportOptions, t);
-  const stdioMessageModeOptions = translateOptions(mcpStdioMessageModeOptions, t);
-
-  return (
-    <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
-      <DialogContent className="max-w-[760px]">
-        <DialogHeader>
-          <div className="min-w-0">
-            <DialogTitle>{mode === "add" ? t("Add MCP server") : t("Edit MCP server")}</DialogTitle>
-          </div>
-          <Button aria-label={t("Close dialog")} onClick={onClose} size="iconSm" title={t("Close")} type="button" variant="ghost">
-            <X className="h-4 w-4" />
-          </Button>
-        </DialogHeader>
-        <DialogBody>
-          <div className="grid grid-cols-1 gap-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={t("MCP server")}>
-                <Input onChange={(event) => onChange({ name: event.target.value })} value={draft.name} />
-              </Field>
-              <Field label={t("Transport")}>
-                <SelectControl
-                  onChange={(transport) => onChange({ transport: transport as McpServerDraft["transport"] })}
-                  options={transportOptions}
-                  value={draft.transport}
-                />
-              </Field>
-            </div>
-            {draft.transport === "stdio" ? (
-              <div className="grid grid-cols-1 gap-3">
-                <Field label={t("Command")}>
-                  <Input onChange={(event) => onChange({ command: event.target.value })} value={draft.command} />
-                </Field>
-                <Field label={t("Arguments")}>
-                  <Input onChange={(event) => onChange({ argsText: event.target.value })} value={draft.argsText} />
-                </Field>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label={t("Working directory")}>
-                    <Input onChange={(event) => onChange({ cwd: event.target.value })} value={draft.cwd} />
-                  </Field>
-                  <Field label={t("Stdio message mode")}>
-                    <SelectControl
-                      onChange={(stdioMessageMode) => onChange({ stdioMessageMode: stdioMessageMode as McpServerDraft["stdioMessageMode"] })}
-                      options={stdioMessageModeOptions}
-                      value={draft.stdioMessageMode}
-                    />
-                  </Field>
-                </div>
-                <Field label={t("Environment variables")}>
-                  <KeyValueRowsControl
-                    addLabel={t("Add variable")}
-                    onChange={(envRows) => onChange({ envRows })}
-                    rows={draft.envRows}
-                  />
-                </Field>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3">
-                <Field label={t("URL")}>
-                  <Input onChange={(event) => onChange({ url: event.target.value })} value={draft.url} />
-                </Field>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label={t("API key")}>
-                    <Input autoComplete="off" onChange={(event) => onChange({ apiKey: event.target.value })} type="password" value={draft.apiKey} />
-                  </Field>
-                  <Field label={t("API key env")}>
-                    <Input onChange={(event) => onChange({ apiKeyEnv: event.target.value })} value={draft.apiKeyEnv} />
-                  </Field>
-                </div>
-                <Field label={t("Headers")}>
-                  <KeyValueRowsControl
-                    addLabel={t("Add variable")}
-                    onChange={(headerRows) => onChange({ headerRows })}
-                    rows={draft.headerRows}
-                  />
-                </Field>
-              </div>
-            )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={t("Request timeout")}>
-                <Input onChange={(event) => onChange({ requestTimeoutMs: event.target.value })} type="number" value={draft.requestTimeoutMs} />
-              </Field>
-              <Field label={t("Startup timeout")}>
-                <Input onChange={(event) => onChange({ startupTimeoutMs: event.target.value })} type="number" value={draft.startupTimeoutMs} />
-              </Field>
-            </div>
-            {error ? (
-              <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">{t(error)}</div>
-            ) : null}
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={onClose} type="button" variant="outline">
-            {t("Cancel")}
-          </Button>
-          <Button onClick={onSubmit} type="button">
-            <Plus className="h-4 w-4" />
-            {mode === "add" ? t("Add") : t("Save")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ToolHubMcpJsonDialog({
-  error,
-  onChange,
-  onClose,
-  onSubmit,
-  open,
-  value
-}: {
-  error: string;
-  onChange: (value: string) => void;
-  onClose: () => void;
-  onSubmit: () => void;
-  open: boolean;
-  value: string;
-}) {
-  const t = useAppText();
-
-  return (
-    <Dialog onOpenChange={(nextOpen) => !nextOpen && onClose()} open={open}>
-      <DialogContent className="max-w-[760px]">
-        <DialogHeader>
-          <div className="min-w-0">
-            <DialogTitle>{t("Import MCP JSON")}</DialogTitle>
-          </div>
-          <Button aria-label={t("Close dialog")} onClick={onClose} size="iconSm" title={t("Close")} type="button" variant="ghost">
-            <X className="h-4 w-4" />
-          </Button>
-        </DialogHeader>
-        <DialogBody>
-          <div className="grid grid-cols-1 gap-3">
-            <Field label={t("MCP JSON")}>
-              <Textarea
-                className="min-h-[260px] font-mono text-[12px]"
-                onChange={(event) => onChange(event.target.value)}
-                placeholder={[
-                  '{',
-                  '  "mcpServers": {',
-                  '    "filesystem": {',
-                  '      "command": "npx",',
-                  '      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]',
-                  "    }",
-                  "  }",
-                  "}"
-                ].join("\n")}
-                value={value}
-              />
-            </Field>
-            {error ? (
-              <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">{t(error)}</div>
-            ) : null}
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={onClose} type="button" variant="outline">
-            {t("Cancel")}
-          </Button>
-          <Button onClick={onSubmit} type="button">
-            {t("Import")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-type ParsedMcpServerRecord = {
-  nameHint?: string;
-  value: Record<string, unknown>;
-};
-
-function parseToolHubMcpServersJson(raw: string, existingServers: GatewayMcpServerConfig[]): { error: string } | { servers: GatewayMcpServerConfig[] } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { error: "Invalid JSON." };
-  }
-
-  const records = mcpServerRecordsFromJson(parsed);
-  if (records.length === 0) {
-    return { error: "No MCP servers found in JSON." };
-  }
-
-  const importedNames = new Set(existingServers.map((server) => server.name.trim().toLowerCase()));
-  const servers: GatewayMcpServerConfig[] = [];
-  for (const record of records) {
-    const draft = createMcpServerDraftFromUnknown({
-      ...record.value,
-      name: typeof record.value.name === "string" && record.value.name.trim() ? record.value.name : record.nameHint ?? ""
-    });
-    const validationError = validateMcpServerDraft(draft);
-    if (validationError) {
-      return { error: validationError };
-    }
-    const normalizedName = draft.name.trim().toLowerCase();
-    if (importedNames.has(normalizedName)) {
-      return { error: "MCP server name already exists." };
-    }
-    importedNames.add(normalizedName);
-    servers.push(mcpServerConfigFromDraft(draft, [...existingServers, ...servers], undefined));
-  }
-
-  return { servers };
-}
-
-function mcpServerRecordsFromJson(value: unknown): ParsedMcpServerRecord[] {
-  if (Array.isArray(value)) {
-    return value
-      .filter(isPlainObject)
-      .map((item) => ({ value: item }));
-  }
-  if (!isPlainObject(value)) {
-    return [];
-  }
-  const mcpServers = value.mcpServers ?? value.mcp_servers;
-  if (Array.isArray(mcpServers)) {
-    return mcpServers
-      .filter(isPlainObject)
-      .map((item) => ({ value: item }));
-  }
-  if (isPlainObject(mcpServers)) {
-    return Object.entries(mcpServers)
-      .filter(([, item]) => isPlainObject(item))
-      .map(([nameHint, item]) => ({ nameHint, value: item as Record<string, unknown> }));
-  }
-  return [{ value }];
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function selectedToolHubProviderModelValue(toolHub: AppConfig["toolHub"], providers: GatewayProviderConfig[]): string {
-  const model = toolHub.llm.model.trim();
-  if (!model) {
-    return "";
-  }
-  const baseUrl = toolHub.llm.baseUrl.trim();
-  const matchedProvider = providers.find((provider) =>
-    provider.models?.includes(model) &&
-    (!baseUrl || !providerBaseUrl(provider) || providerBaseUrl(provider) === baseUrl)
-  ) ?? providers.find((provider) => provider.models?.includes(model));
-  return matchedProvider ? `${matchedProvider.name}/${model}` : normalizeProviderModelSelector(model);
-}
-
-function parseProviderModelSelectValue(value: string): { model: string; provider: string } | undefined {
-  const normalized = normalizeProviderModelSelector(value);
-  const slashIndex = normalized.indexOf("/");
-  if (slashIndex <= 0 || slashIndex >= normalized.length - 1) {
-    return undefined;
-  }
-  const provider = normalized.slice(0, slashIndex).trim();
-  const model = normalized.slice(slashIndex + 1).trim();
-  return provider && model ? { model, provider } : undefined;
-}
-
-function providerBaseUrl(provider: GatewayProviderConfig | undefined): string {
-  return provider?.baseUrl || provider?.baseurl || provider?.api_base_url || "";
-}
-
-function providerApiKey(provider: GatewayProviderConfig | undefined): string {
-  const direct = provider?.api_key || provider?.apiKey || provider?.apikey;
-  if (direct) {
-    return direct;
-  }
-  const credential = provider?.credentials?.find((item) => item.enabled !== false && (item.api_key || item.apiKey || item.apikey));
-  return credential?.api_key || credential?.apiKey || credential?.apikey || "";
-}
-
-function SettingsSwitchRow({
-  checked,
-  description,
-  icon: Icon,
-  label,
-  onChange
-}: {
-  checked: boolean;
-  description: string;
-  icon: typeof Activity;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-muted/20 px-3 py-3">
-      <span className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-        checked ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-      )}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-semibold text-foreground">{label}</div>
-        <div className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{description}</div>
-      </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
@@ -1269,13 +688,13 @@ function DataSettingsSection({
         <h4 className="text-[13px] font-semibold text-foreground">{copy.settings.data}</h4>
       </div>
 
-      <div className="grid gap-2 rounded-md border border-border bg-background p-3">
+      <div className="grid gap-2 rounded-md border bg-background p-3">
         <DataPathRow label={t("Config database")} value={appInfo.configDbFile} />
         <DataPathRow label={t("Request log database")} value={appInfo.requestLogsDbFile} />
         <DataPathRow label={t("Usage database")} value={appInfo.usageDbFile} />
       </div>
 
-      <div className="rounded-md border border-border bg-muted/20 px-3 py-3">
+      <div className="rounded-md border bg-muted/20 px-3 py-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
             <Database className="h-4 w-4" />
@@ -1292,7 +711,7 @@ function DataSettingsSection({
           </Button>
         </div>
         {exportedFile ? (
-          <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+          <div className="mt-3 rounded-md border border-success/25 bg-success/10 px-3 py-2 text-[11px] text-success">
             <span className="font-medium">{t("Exported")}:</span> <span className="break-all">{exportedFile}</span>
           </div>
         ) : null}
@@ -1377,14 +796,14 @@ function BotSettingsPage({
 
       <div className="grid gap-2">
         {botConfigs.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border bg-muted/20 px-3 py-8 text-center text-[12px] text-muted-foreground">
+          <div className="rounded-md border border-dashed bg-muted/20 px-3 py-8 text-center text-[12px] text-muted-foreground">
             {t("No bots configured")}
           </div>
         ) : null}
         {botConfigs.map((config) => {
           const usedByProfiles = botConfigUsageProfiles(config, profiles);
           return (
-            <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2.5" key={config.id}>
+            <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border bg-background px-3 py-2.5" key={config.id}>
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-semibold text-foreground">{config.name}</div>
                 <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
@@ -1473,7 +892,7 @@ function DeleteBotDialog({
           <p className={cn("text-[13px] leading-relaxed", isBlocked ? "text-destructive" : "text-foreground")}>
             {isBlocked ? t("This bot is being used by the following agents and cannot be deleted.") : t("Delete this bot?")}
           </p>
-          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+          <div className="space-y-1.5 rounded-lg bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
             <div className="flex items-center justify-between gap-3">
               <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
               <span className="min-w-0 truncate font-medium text-foreground" title={config.name}>{config.name}</span>
@@ -1485,7 +904,7 @@ function DeleteBotDialog({
             {isBlocked ? (
               <div className="space-y-1 pt-1.5">
                 {usedByProfiles.map((profile) => (
-                  <div className="truncate rounded-[7px] bg-background/80 px-2.5 py-1 text-[11px] font-medium text-foreground" key={profile.id} title={botUsageProfileLabel(profile, t)}>
+                  <div className="truncate rounded-md bg-background/80 px-2.5 py-1 text-[11px] font-medium text-foreground" key={profile.id} title={botUsageProfileLabel(profile, t)}>
                     {botUsageProfileLabel(profile, t)}
                   </div>
                 ))}
@@ -1904,16 +1323,16 @@ function BotConfigDialog({
               <Input min="1" max="100" type="number" value={draft.botMaxAttachmentMb} onChange={(event) => update({ botMaxAttachmentMb: event.target.value })} />
             </Field>
             {streamRepliesSupported ? (
-              <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                 <span className="text-[12px] font-medium">{t("Stream replies and progress")}</span>
                 <Switch checked={draft.botStreamReplies} onCheckedChange={(checked) => update({ botStreamReplies: checked })} />
               </div>
             ) : null}
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
               <span className="text-[12px] font-medium">{t("Send and receive attachments")}</span>
               <Switch checked={draft.botMediaEnabled} onCheckedChange={(checked) => update({ botMediaEnabled: checked })} />
             </div>
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
               <div>
                 <div className="text-[12px] font-medium">{t("Allow Agent shell tools")}</div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">{t("Controls Agent tool permission; it does not add a Bot shell command.")}</div>
@@ -1945,7 +1364,7 @@ function BotConfigDialog({
               {qrLogin.display.kind === "image" && qrLogin.display.src ? (
                 <img
                   alt={t("Weixin Login")}
-                  className="mx-auto mt-1 h-44 w-44 rounded-md border border-border bg-white p-1.5 object-contain"
+                  className="mx-auto mt-1 h-44 w-44 rounded-md border bg-white p-1.5 object-contain"
                   src={qrLogin.display.src}
                 />
               ) : null}
@@ -2030,15 +1449,6 @@ function authMethodLabel(platform: string, authType: string): string {
 }
 
 
-type TrayLayoutPreset = {
-  description: string;
-  id: "analytics" | "balanced" | "full" | "minimal";
-  label: string;
-  types: TrayWidgetType[];
-};
-
-const TRAY_MODULE_ORDER = DEFAULT_TRAY_WIDGETS.map(widget => widget.type);
-
 const TRAY_MODULE_META: Record<TrayWidgetType, { description: string; label: string }> = {
   "source-tabs": { description: "Quick provider filter tabs at the top.", label: "Provider tabs" },
   header: { description: "Title, last updated time, and range switcher.", label: "Overview header" },
@@ -2056,87 +1466,55 @@ const TRAY_MODULE_META: Record<TrayWidgetType, { description: string; label: str
   "model-share": { description: "Top models ranked by token share.", label: "Model share" }
 };
 
-const TRAY_LAYOUT_PRESETS: TrayLayoutPreset[] = [
-  {
-    description: "Header and account balance only.",
-    id: "minimal",
-    label: "Minimal",
-    types: ["header", "account"]
-  },
-  {
-    description: "Header, account balance, key stats, and token trend.",
-    id: "balanced",
-    label: "Balanced",
-    types: ["header", "account", "stats", "token-flow"]
-  },
-  {
-    description: "Live stream, health pulse, heatmap, performance, and route flow.",
-    id: "analytics",
-    label: "Analytics",
-    types: ["header", "live-rate", "account", "health-pulse", "token-flow", "request-heatmap", "model-performance", "route-flow"]
-  },
-  {
-    description: "Provider tabs, live telemetry, balance, and all visual analytics.",
-    id: "full",
-    label: "Full layout",
-    types: TRAY_MODULE_ORDER
-  }
-];
-
-function trayWidgetsForTypes(
-  types: readonly TrayWidgetType[],
-  existingWidgets: readonly TrayWidgetConfig[]
-): TrayWidgetConfig[] {
-  const existingByType = new Map<TrayWidgetType, TrayWidgetConfig>();
-  for (const widget of existingWidgets) {
-    if (!existingByType.has(widget.type)) {
-      existingByType.set(widget.type, widget);
-    }
-  }
-  const ordered = TRAY_MODULE_ORDER.filter((type) => types.includes(type));
-  return normalizeTrayWidgets(
-    ordered.map((type) => {
-      const existing = existingByType.get(type);
-      if (existing) {
-        return existing;
-      }
-      const variant = defaultTrayWidgetVariant(type);
-      return normalizeTrayWidget({
-        id: type,
-        type,
-        ...(variant ? { variant } : {})
-      }) ?? { id: type, type };
-    })
+function TrayTextRow({ item, label, hint, children, onMove }: {
+  item: TrayTextItem;
+  label: string;
+  hint: string;
+  children: ReactNode;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item value={item} dragListener={false} dragControls={controls}
+      className="relative flex min-h-11 items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-[13px]"
+      whileDrag={{ zIndex: 1 }} layout="position">
+      <button type="button" aria-label={label + " · " + hint} title={hint}
+        className="touch-none cursor-grab rounded p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+        onPointerDown={event => controls.start(event)}
+        onKeyDown={event => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          onMove(event.key === "ArrowUp" ? -1 : 1);
+        }}>
+        <GripVertical className="size-4" />
+      </button>
+      <span className="flex-1">{label}</span>
+      {children}
+    </Reorder.Item>
   );
 }
 
 function TraySettingsPage({
   copy,
-  onChangeTrayBalanceProgress,
-  onChangeTrayIcon,
+  onChangeTrayText,
   onChangeTrayShowTokenRate,
   onChangeTrayWidgets,
   providerAccountSnapshots,
-  trayBalanceProgress,
-  trayIconPreference,
+  trayText,
   trayShowTokenRate,
   trayWidgets,
-  tokenRateSupported
+  isMac
 }: {
   copy: AppCopy;
-  onChangeTrayBalanceProgress: (config: TrayBalanceProgressConfig) => void;
-  onChangeTrayIcon: (value: string) => void;
+  onChangeTrayText: (value: AppConfig["trayText"]) => void;
   onChangeTrayShowTokenRate: (checked: boolean) => void;
   onChangeTrayWidgets: (widgets: TrayWidgetConfig[]) => void;
   providerAccountSnapshots: ProviderAccountSnapshot[];
-  trayBalanceProgress?: TrayBalanceProgressConfig;
-  trayIconPreference: AppConfig["trayIcon"];
+  trayText: AppConfig["trayText"];
   trayShowTokenRate: boolean;
   trayWidgets: TrayWidgetConfig[];
-  tokenRateSupported: boolean;
+  isMac: boolean;
 }) {
-  const [progressSelectionActive, setProgressSelectionActive] = useState(false);
-  const [progressDraft, setProgressDraft] = useState<Partial<TrayBalanceProgressConfig>>(trayBalanceProgress ?? {});
   const widgets = useMemo(() => normalizeTrayWidgets(trayWidgets), [trayWidgets]);
   const enabledTypes = useMemo(() => new Set(widgets.map((widget) => widget.type)), [widgets]);
   const accountWidget = useMemo(() => widgets.find((widget) => widget.type === "account"), [widgets]);
@@ -2145,57 +1523,32 @@ function TraySettingsPage({
     () => trayAccountDataOptions(providerAccountSnapshots, selectedAccountProviderValues),
     [providerAccountSnapshots, selectedAccountProviderValues]
   );
-  const progressAccounts = useMemo(() => trayBalanceProgressAccounts(providerAccountSnapshots), [providerAccountSnapshots]);
-  const progressProvider = progressDraft.provider ?? "";
-  const progressMeters = useMemo(() => trayBalanceProgressMeters(progressAccounts, progressProvider), [progressAccounts, progressProvider]);
-  const progressProviderValue = progressAccounts.some((snapshot) => snapshot.provider === progressProvider) ? progressProvider : "";
-  const progressMeterValue = progressMeters.some((meter) => meter.id === progressDraft.meterId) ? progressDraft.meterId ?? "" : "";
-  const progressBinding = trayBalanceProgressBindingFromDraft(progressDraft);
-  const progressPreviewBinding = progressBinding ?? trayBalanceProgress;
-  const progressPreviewValue = trayBalanceProgressValue(providerAccountSnapshots, progressPreviewBinding);
-  const effectiveTrayIconPreference: AppConfig["trayIcon"] = progressSelectionActive ? "progress" : trayIconPreference;
-  const progressEditorOpen = effectiveTrayIconPreference === "progress";
-  const trayIconOptions: Array<{ label: string; value: AppConfig["trayIcon"] }> = [
-    { label: copy.settings.trayIconRandom, value: "random" },
-    { label: copy.settings.trayIconViolet, value: "violet" },
-    { label: copy.settings.trayIconOrange, value: "orange" },
-    { label: copy.settings.trayIconCyan, value: "cyan" },
-    { label: copy.settings.trayIconProgress, value: "progress" }
-  ];
   const trayT = (value: string) => copy.text[value] ?? value;
 
-  useEffect(() => {
-    if (!progressSelectionActive) {
-      setProgressDraft(trayBalanceProgress ?? {});
-    }
-  }, [progressSelectionActive, trayBalanceProgress?.meterId, trayBalanceProgress?.provider]);
-
-  function changeTrayIcon(value: string) {
-    if (value === "progress") {
-      setProgressSelectionActive(true);
-      setProgressDraft(trayBalanceProgress ?? {});
-      return;
-    }
-    setProgressSelectionActive(false);
-    onChangeTrayIcon(value);
+  const balanceKey = (target: AppConfig["trayText"]["balance"]) =>
+    target ? JSON.stringify([target.provider, target.credentialId, target.meterId]) : "off";
+  const balances = providerAccountSnapshots.flatMap(account =>
+    account.meters.filter(meter => remainingBalance(meter) !== undefined).map(meter => {
+      const target = { provider: account.provider, credentialId: account.credentialId, meterId: meter.id };
+      return { target, label: providerAccountSnapshotLabel(account) + " · " + trayT(meter.label), value: balanceKey(target) };
+    })
+  );
+  const selectedBalance = balanceKey(trayText.balance);
+  if (trayText.balance && !balances.some(item => item.value === selectedBalance)) {
+    const { provider, credentialId, meterId } = trayText.balance;
+    balances.push({ target: { provider, credentialId, meterId }, label: provider + " · " + meterId + " (—)", value: selectedBalance });
+  }
+  const labels = { rate: copy.settings.trayTokenRate, tokens: copy.settings.trayTokens, balance: copy.settings.trayBalance };
+  function moveItem(index: number, direction: -1 | 1) {
+    const order = [...trayText.order];
+    const next = index + direction;
+    if (next < 0 || next >= order.length) return;
+    [order[index], order[next]] = [order[next], order[index]];
+    onChangeTrayText({ ...trayText, order });
   }
 
-  function changeProgressProvider(provider: string) {
-    setProgressSelectionActive(true);
-    setProgressDraft(provider ? { provider } : {});
-  }
-
-  function changeProgressMeter(meterId: string) {
-    const provider = progressDraft.provider?.trim();
-    if (!provider || !meterId.trim()) {
-      setProgressDraft((current) => ({ ...current, meterId }));
-      return;
-    }
-    const nextProgress = { meterId: meterId.trim(), provider };
-    setProgressDraft(nextProgress);
-    setProgressSelectionActive(false);
-    onChangeTrayBalanceProgress(nextProgress);
-  }
+  const preview = formatTrayText(trayText, 12450, trayShowTokenRate ? 24 : undefined,
+    trayBalanceMeter(providerAccountSnapshots, trayText.balance));
 
   function applyPreset(preset: TrayLayoutPreset) {
     onChangeTrayWidgets(trayWidgetsForTypes(preset.types, widgets));
@@ -2251,57 +1604,56 @@ function TraySettingsPage({
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.tray}</h3>
 
-      {tokenRateSupported ? (
-        <SettingsSwitchRow
-          checked={trayShowTokenRate}
-          description={copy.settings.trayTokenRateDescription}
-          icon={Gauge}
-          label={copy.settings.trayTokenRate}
-          onChange={onChangeTrayShowTokenRate}
-        />
+      {isMac ? (
+        <div className="space-y-4 rounded-md border bg-background p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
+            <span className="text-xs text-muted-foreground">{copy.settings.trayPreview}</span>
+            <span className="flex items-center gap-1.5 text-sm tabular-nums">
+              <img src={miwuMark} alt="miwu" className="size-4 dark:invert" />
+              {preview}
+            </span>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{copy.settings.trayReorder}</p>
+            <Reorder.Group axis="y" values={trayText.order} className="space-y-2"
+              onReorder={order => onChangeTrayText({ ...trayText, order })}>
+              {trayText.order.map((item, index) => (
+                <TrayTextRow key={item} item={item} label={labels[item]} hint={copy.settings.trayReorder}
+                  onMove={direction => moveItem(index, direction)}>
+                  {item === "balance" ? (
+                    <div className="min-w-0 w-1/2">
+                      <Select
+                        aria-label={labels.balance}
+                        value={selectedBalance}
+                        options={[{ label: copy.settings.trayOff, value: "off" }, ...balances]}
+                        onValueChange={value => onChangeTrayText({ ...trayText, balance: balances.find(item => item.value === value)?.target })}
+                      />
+                    </div>
+                  ) : item === "rate" ? (
+                    <Switch aria-label={labels.rate} checked={trayShowTokenRate} onCheckedChange={onChangeTrayShowTokenRate} />
+                  ) : (
+                    <Switch aria-label={labels.tokens} checked={trayText.showTokens}
+                      onCheckedChange={showTokens => onChangeTrayText({ ...trayText, showTokens })} />
+                  )}
+                </TrayTextRow>
+              ))}
+            </Reorder.Group>
+          </div>
+          <Field label={copy.settings.trayStyle}>
+            <Select
+              value={trayText.style}
+              options={[
+                { label: copy.settings.trayStandard, value: "standard" },
+                { label: copy.settings.trayCompact, value: "compact" }
+              ]}
+              onValueChange={style => onChangeTrayText({ ...trayText, style: style === "compact" ? style : "standard" })}
+            />
+          </Field>
+          {!balances.length && <p className="text-xs text-muted-foreground">{copy.settings.trayHint}</p>}
+        </div>
       ) : null}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-background p-3">
-        <Field className="min-w-[220px] flex-1" label={copy.settings.trayIcon}>
-          <TrayIconSelect onChange={changeTrayIcon} options={trayIconOptions} progress={progressPreviewValue} value={effectiveTrayIconPreference} />
-        </Field>
-        {progressEditorOpen ? (
-          progressAccounts.length > 0 ? (
-            <>
-              <Field className="min-w-[180px] flex-1" label={copy.settings.trayBalanceProgressAccount}>
-                <Select
-                  onValueChange={changeProgressProvider}
-                  options={[
-                    { disabled: true, label: trayT("Select account"), value: "" },
-                    ...progressAccounts.map((snapshot) => ({ label: snapshot.provider, value: snapshot.provider }))
-                  ]}
-                  value={progressProviderValue}
-                />
-              </Field>
-              <Field className="min-w-[180px] flex-1" label={copy.settings.trayBalanceProgressData}>
-                <Select
-                  disabled={!progressProvider}
-                  onValueChange={changeProgressMeter}
-                  options={[
-                    { disabled: true, label: trayT("Select data"), value: "" },
-                    ...progressMeters.map((meter) => ({ label: trayBalanceProgressMeterLabel(meter, trayT), value: meter.id }))
-                  ]}
-                  value={progressMeterValue}
-                />
-              </Field>
-              <div className="basis-full text-[11px] font-medium text-muted-foreground">
-                {copy.settings.trayBalanceProgressRequired}
-              </div>
-            </>
-          ) : (
-            <div className="min-w-[240px] flex-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
-              {copy.settings.trayBalanceProgressNoData}
-            </div>
-          )
-        ) : null}
-      </div>
-
-      <div className="space-y-3 rounded-md border border-border bg-background p-4">
+      <div className="space-y-3 rounded-md border bg-background p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="text-[13px] font-semibold text-foreground">{copy.settings.trayWindowModules}</div>
           <Button onClick={resetToDefault} size="sm" type="button" variant="outline">
@@ -2319,7 +1671,7 @@ function TraySettingsPage({
                   "flex flex-col rounded-md border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/25",
                   active
                     ? "border-primary bg-primary/5 text-foreground"
-                    : "border-border bg-card/50 text-foreground hover:bg-muted/40"
+                    : "bg-card/50 text-foreground hover:bg-muted/40"
                 )}
                 key={preset.id}
                 onClick={() => applyPreset(preset)}
@@ -2345,7 +1697,7 @@ function TraySettingsPage({
                 <div
                   className={cn(
                     "flex min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-2 transition-colors",
-                    enabled ? "border-border bg-card/70" : "border-border/60 bg-muted/20"
+                    enabled ? "bg-card/70" : "border-border/60 bg-muted/20"
                   )}
                   key={type}
                 >
@@ -2474,7 +1826,7 @@ function TrayAccountDataSelector({
       <button
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] text-foreground shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
+        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] text-foreground shadow-recessed outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
@@ -2484,7 +1836,7 @@ function TrayAccountDataSelector({
       {open ? (
         <div
           aria-multiselectable="true"
-          className="absolute left-0 top-[calc(100%+4px)] z-50 max-h-56 w-full min-w-[220px] overflow-y-auto rounded-md border border-border bg-popover p-1.5 text-popover-foreground shadow-card-elevated"
+          className="absolute left-0 top-[calc(100%+4px)] z-50 max-h-56 w-full min-w-[220px] overflow-y-auto rounded-md border bg-popover p-1.5 text-popover-foreground shadow-card-elevated"
           role="listbox"
         >
           <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors hover:bg-muted/50">
@@ -2509,144 +1861,4 @@ function TrayAccountDataSelector({
       ) : null}
     </div>
   );
-}
-
-function TrayIconSelect({
-  onChange,
-  options,
-  progress,
-  value
-}: {
-  onChange: (value: string) => void;
-  options: Array<{ label: string; value: AppConfig["trayIcon"] }>;
-  progress?: number;
-  value: AppConfig["trayIcon"];
-}) {
-  return (
-    <div className="relative min-w-0">
-      <TrayIconPreview className="pointer-events-none absolute left-2 top-1/2 z-10 h-5 w-5 -translate-y-1/2 rounded-[5px]" preference={value} progress={progress} />
-      <Select className="pl-10" onValueChange={onChange} options={options} value={value} />
-    </div>
-  );
-}
-
-function TrayIconPreview({
-  className,
-  preference,
-  progress
-}: {
-  className?: string;
-  preference: AppConfig["trayIcon"];
-  progress?: number;
-}) {
-  const randomIcons: Array<"violet" | "orange" | "cyan"> = ["violet", "orange", "cyan"];
-
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]",
-        className
-      )}
-    >
-      {preference === "random" ? (
-        randomIcons.map((iconId, index) => (
-          <img
-            alt=""
-            className={cn(
-              "absolute h-[66%] w-[66%] object-contain drop-shadow-sm",
-              index === 0 && "left-[9%] top-[22%]",
-              index === 1 && "left-[22%] top-[11%]",
-              index === 2 && "left-[34%] top-[27%]"
-            )}
-            key={iconId}
-            src={trayMascotIconUrls[iconId]}
-          />
-        ))
-      ) : null}
-      {isTrayMascotIconPreference(preference) ? (
-        <img alt="" className="h-[88%] w-[88%] object-contain drop-shadow-sm" src={trayMascotIconUrls[preference]} />
-      ) : null}
-      {preference === "progress" ? <TrayProgressPreview progress={progress} /> : null}
-    </span>
-  );
-}
-
-function TrayProgressPreview({ progress = 0 }: { progress?: number }) {
-  const clamped = Math.max(0, Math.min(1, progress));
-
-  return (
-    <svg aria-hidden="true" className="h-[82%] w-[82%]" viewBox="0 0 36 36">
-      <rect fill="rgba(15,23,42,.92)" height="30" rx="8" width="30" x="3" y="3" />
-      <rect fill="rgba(148,163,184,.28)" height="5" rx="2.5" width="22" x="7" y="22" />
-      <rect fill="rgb(248,250,252)" height="5" rx="2.5" width={Math.max(2, 22 * clamped)} x="7" y="22" />
-      <rect fill="rgba(248,250,252,.78)" height="2.5" rx="1.25" width="12" x="7" y="9" />
-      <rect fill="rgba(10,132,255,.92)" height="2.5" rx="1.25" width="18" x="7" y="15" />
-    </svg>
-  );
-}
-
-function trayBalanceProgressAccounts(snapshots: ProviderAccountSnapshot[]): ProviderAccountSnapshot[] {
-  return snapshots
-    .filter((snapshot) => snapshot.meters.length > 0)
-    .sort((a, b) => a.provider.localeCompare(b.provider));
-}
-
-function trayBalanceProgressMeters(accounts: ProviderAccountSnapshot[], provider: string): ProviderAccountMeter[] {
-  const snapshot = accounts.find((account) => account.provider === provider);
-  if (!snapshot) {
-    return [];
-  }
-  return [...snapshot.meters].sort((a, b) => {
-    if (a.kind === "balance" && b.kind !== "balance") return -1;
-    if (a.kind !== "balance" && b.kind === "balance") return 1;
-    return a.label.localeCompare(b.label);
-  });
-}
-
-function trayBalanceProgressBindingFromDraft(value: Partial<TrayBalanceProgressConfig>): TrayBalanceProgressConfig | undefined {
-  const provider = value.provider?.trim();
-  const meterId = value.meterId?.trim();
-  return provider && meterId ? { meterId, provider } : undefined;
-}
-
-function trayBalanceProgressValue(
-  snapshots: ProviderAccountSnapshot[],
-  binding: TrayBalanceProgressConfig | undefined
-): number | undefined {
-  if (!binding) {
-    return undefined;
-  }
-  const snapshot = snapshots.find((account) => account.provider === binding.provider);
-  const meter = snapshot?.meters.find((candidate) => candidate.id === binding.meterId);
-  return meter ? trayBalanceMeterProgress(meter) : undefined;
-}
-
-function trayBalanceMeterProgress(meter: ProviderAccountMeter): number {
-  if (meter.limit && meter.limit > 0) {
-    if (meter.remaining !== undefined) {
-      return Math.max(0, Math.min(1, meter.remaining / meter.limit));
-    }
-    if (meter.used !== undefined) {
-      return Math.max(0, Math.min(1, 1 - meter.used / meter.limit));
-    }
-  }
-  if (meter.unit === "%") {
-    if (meter.remaining !== undefined) {
-      return Math.max(0, Math.min(1, meter.remaining / 100));
-    }
-    if (meter.used !== undefined) {
-      return Math.max(0, Math.min(1, 1 - meter.used / 100));
-    }
-  }
-  const rawValue = meter.remaining ?? meter.limit ?? meter.used ?? 0;
-  return rawValue > 0 ? 1 : 0;
-}
-
-function trayBalanceProgressMeterLabel(meter: ProviderAccountMeter, t: (value: string) => string): string {
-  return `${t(meter.label)} - ${formatProviderAccountMeterValue(meter)}`;
-}
-
-function isTrayMascotIconPreference(value: AppConfig["trayIcon"]): value is "cyan" | "orange" | "violet" {
-  return value === "cyan" || value === "orange" || value === "violet";
 }

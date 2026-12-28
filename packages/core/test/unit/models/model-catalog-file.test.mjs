@@ -61,6 +61,27 @@ test("loadModelCatalogPayload reads the first configured existing catalog", () =
   }
 });
 
+test("index builders share a synchronous catalog read but do not pin the payload or reuse replaced files", async () => {
+  const previous = process.env.CCR_MODEL_CATALOG_PATH;
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-catalog-index-test-"));
+  const file = path.join(dir, "models.json");
+  try {
+    process.env.CCR_MODEL_CATALOG_PATH = file;
+    writeFileSync(file, JSON.stringify({ models: [{ id: "first" }] }));
+    const initial = loadModelCatalogPayload();
+    assert.equal(loadModelCatalogPayload().payload, initial.payload);
+    writeFileSync(file, JSON.stringify({ models: [{ id: "replacement" }] }));
+    const changed = loadModelCatalogPayload();
+    assert.equal(changed.payload.models[0].id, "replacement");
+    await Promise.resolve();
+    assert.notEqual(loadModelCatalogPayload().payload, changed.payload);
+  } finally {
+    if (previous === undefined) delete process.env.CCR_MODEL_CATALOG_PATH;
+    else process.env.CCR_MODEL_CATALOG_PATH = previous;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("a fresh offline install resolves the bundled catalog without a CDN cache", () => {
   const keys = ["CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH", "CCR_INTERNAL_USER_DATA_DIR"];
   const previous = keys.map((key) => process.env[key]);

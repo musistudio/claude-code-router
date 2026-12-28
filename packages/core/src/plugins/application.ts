@@ -1,3 +1,4 @@
+import { browserPageMethods, type BrowserHost, type BrowserRequest, type PluginBrowser } from "@ccr/core/contracts/plugin-browser";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
@@ -7,6 +8,7 @@ import type { AppConfig, GatewayPluginConfig } from "@ccr/core/contracts/app";
 import { backendService } from "./backend-service";
 
 export interface ApplicationContext {
+  browser: PluginBrowser;
   app: { id: string };
   storage: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void> };
   gateway: { chat(model: string, messages: { role: string; content: string }[]): Promise<unknown> };
@@ -29,6 +31,14 @@ const handler = (await import(process.argv[1])).default;
 if (typeof handler !== "function") throw Error("Expected a default request handler");
 const context = {
   app: {id: process.argv[2]},
+  browser: {
+    available: process.argv[4] === "browser",
+    async open(options) {
+      const page = await call("browser", { op: "open", args: [options] });
+      return Object.fromEntries(${JSON.stringify(browserPageMethods)}.map(op =>
+        [op, (...args) => call("browser", { op, page, args })]));
+    }
+  },
   storage: {get: key => call("get", key), set: (key, value) => call("set", key, value)},
   gateway: {chat: (model, messages) => call("chat", model, messages)}
 };
@@ -40,14 +50,17 @@ process.on("message", async msg => {
     return;
   }
   try { process.send({id: msg.id, result: await handler(msg.input, context)}); }
-  catch { process.send({id: msg.id, error: true}); }
+  catch (error) {
+    if (process.argv[3] === "debug") console.error(error);
+    process.send({id: msg.id, error: true});
+  }
 });
 process.send({id: 0, result: {body: "ready"}});
 `;
 
 type Reply = Awaited<ReturnType<ApplicationHandler>>;
 type Message = { id: number; method?: string; args?: unknown[]; result?: Reply; error?: boolean };
-export async function startApplication(plugin: GatewayPluginConfig, file: string, config: AppConfig) {
+export async function startApplication(plugin: GatewayPluginConfig, file: string, config: AppConfig, debug = false, browser?: BrowserHost) {
   const id = plugin.id;
   const folder = path.join(DATADIR, "applications", createHash("sha256").update(id).digest("hex"));
   const store = plugin.permissions?.includes("sqlite-store")
@@ -55,6 +68,7 @@ export async function startApplication(plugin: GatewayPluginConfig, file: string
   store?.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
   const controller = new AbortController();
   async function rpc(method: string, [key, value]: unknown[]) {
+    if (method === "browser" && browser) return browser.call(key as BrowserRequest);
     if (typeof key !== "string" || !key || key.length > 512) throw Error();
     if (method === "chat") {
       const grant = plugin.applicationGrant;
@@ -77,13 +91,16 @@ export async function startApplication(plugin: GatewayPluginConfig, file: string
   }
 
   const child = spawn(process.execPath, ["--permission", "--allow-fs-read=" + file, "--max-old-space-size=96",
-    "--input-type=module", "-e", bootstrap, pathToFileURL(file).href, id], {
-    cwd: path.dirname(file), env: { ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"]
+    "--input-type=module", "-e", bootstrap, pathToFileURL(file).href, id, debug ? "debug" : "live", browser ? "browser" : ""], {
+    cwd: path.dirname(file), env: { ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true,
+    stdio: ["ignore", debug ? "inherit" : "ignore", debug ? "inherit" : "ignore", "ipc"]
   });
   const pending = new Map<number, (reply?: Reply) => void>();
   let seq = 0;
   function close() {
+    if (controller.signal.aborted) return;
     controller.abort();
+    browser?.dispose();
     for (const finish of pending.values()) finish();
     if (child.exitCode === null && !child.killed) child.kill("SIGKILL");
   }

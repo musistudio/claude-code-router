@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,6 +8,38 @@ import {
   syncCcrCliCompanionRuntimes,
   syncCcrCliModelCatalog
 } from "@ccr/core/profiles/launch-service.ts";
+import { resolveRestaiBinary, restaiBinaryName } from "@ccr/core/runtime/restai-binary.ts";
+
+test("CLI and profile launchers select a matching packaged host and honor runtime overrides", t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-native-host-"));
+  const previous = process.env.CCR_RESTAI_BIN;
+  delete process.env.CCR_RESTAI_BIN;
+  t.after(() => {
+    if (previous == null) delete process.env.CCR_RESTAI_BIN;
+    else process.env.CCR_RESTAI_BIN = previous;
+    rmSync(root, { force: true, recursive: true });
+  });
+  const bin = path.join(root, "bin");
+  const flat = path.join(root, restaiBinaryName);
+  const selected = path.join(root, "native", `${process.platform}-${process.arch}`, restaiBinaryName);
+  mkdirSync(bin);
+  writeFileSync(flat, "local");
+  assert.equal(resolveRestaiBinary(root), flat);
+  mkdirSync(path.dirname(selected), { recursive: true });
+  assert.throws(() => resolveRestaiBinary(root), /Missing native RestAI host/);
+  writeFileSync(selected, "packaged");
+  assert.equal(resolveRestaiBinary(root), selected);
+  syncCcrCliCompanionRuntimes(path.join(root, "cli.js"), bin);
+  assert.equal(readFileSync(resolveRestaiBinary(bin), "utf8"), "packaged");
+  const unpacked = path.join(root, "app.asar.unpacked", "dist", "main", restaiBinaryName);
+  mkdirSync(path.dirname(unpacked), { recursive: true });
+  writeFileSync(unpacked, "electron");
+  assert.equal(resolveRestaiBinary(path.join(root, "app.asar", "dist", "main")), unpacked);
+  process.env.CCR_RESTAI_BIN = flat;
+  assert.equal(resolveRestaiBinary(root), flat);
+  process.env.CCR_RESTAI_BIN = path.join(root, "missing");
+  assert.throws(() => resolveRestaiBinary(root), /Missing native RestAI host/);
+});
 
 test("CCR CLI launcher copies every bundled companion runtime next to ccr-cli.js", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "ccr-cli-runtime-"));
@@ -53,5 +85,42 @@ test("CCR CLI launcher copies the model catalog where the installed runtime can 
     assert.equal(readFileSync(destination, "utf8"), '{"models":[{"id":"test-model"}]}\n');
   } finally {
     rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("the packaged CLI copies the unpacked catalog without inheriting read-only permissions", t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-unpacked-"));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const source = path.join(root, "app.asar", "dist");
+  const unpacked = path.join(root, "app.asar.unpacked", "dist");
+  const bin = path.join(root, "profile", "bin");
+  for (const dir of [source, unpacked, bin]) mkdirSync(dir, { recursive: true });
+  const content = "x".repeat(320_000);
+  writeFileSync(path.join(source, "models.json"), "packed");
+  writeFileSync(path.join(unpacked, "models.json"), content, { mode: 0o444 });
+  const target = syncCcrCliModelCatalog(path.join(source, "main", "cli.js"), bin);
+  assert.equal(readFileSync(target, "utf8"), content);
+  assert.ok(statSync(target).mode & 0o200);
+});
+
+test("large CLI runtimes are verified through the last partial chunk, including packed catalogs", t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-large-runtime-"));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const bin = path.join(root, "config", "bin");
+  mkdirSync(bin, { recursive: true });
+  for (const folder of ["app", "app.asar"]) {
+    const source = path.join(root, folder, "main");
+    mkdirSync(source, { recursive: true });
+    const launcher = path.join(source, "cli.js");
+    const catalog = path.join(source, "models.json");
+    const content = JSON.stringify({ models: [{ id: "测试".repeat(100_000) + folder }] });
+    writeFileSync(catalog, content);
+    const target = syncCcrCliModelCatalog(launcher, bin);
+    assert.equal(readFileSync(target, "utf8"), content);
+    writeFileSync(target, content.slice(0, -1) + "!");
+    syncCcrCliModelCatalog(launcher, bin);
+    assert.equal(readFileSync(target, "utf8"), content);
+    syncCcrCliModelCatalog(launcher, bin);
+    assert.equal(readFileSync(target, "utf8"), content);
   }
 });

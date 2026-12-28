@@ -40,6 +40,7 @@ for (const native of [false, true]) for (const extended of [false, true])
                 "x-custom-probe",
                 "x-custom-api-key",
                 "x-ccr-field-authorization",
+                "x-ccr-web-search-limit",
                 "x-forwarded-for",
                 "cookie",
                 "openai-beta",
@@ -296,6 +297,12 @@ for (const native of [false, true]) for (const extended of [false, true])
             assert.deepEqual(JSON.parse(value.choices[0].message.content), { result: "OK" });
           assert.match(text, /OK/);
           if (id === "AR-web_search" || id === "AR-websearch") assert.equal(call.body.tools[0].type, "web_search");
+          if (id === "AR-websearch") {
+            assert.equal(call.body.max_tool_calls, 3);
+            assert.equal(call.body.tools[0].max_uses, undefined);
+            assert.equal(call.header["x-ccr-web-search-limit"], undefined);
+          }
+          if (id === "AR-web_search") assert.equal(call.body.max_tool_calls, undefined);
           if (id === "RA-web_search" || id === "RA-websearch") assert.match(call.body.tools[0].type, /^web_search_/);
           if (id === "AR-web_search" || id === "AR-websearch") assert.doesNotMatch(text, /web_search_call|tool_use/);
           if (id === "AC-search" || id === "AD-search")
@@ -327,6 +334,7 @@ for (const native of [false, true]) for (const extended of [false, true])
           if (id === "RC-customTool") assert.equal(call.body.tools[0].function.name, "apply_patch");
           if (id === "AC-tool_choice") assert.equal(call.body.parallel_tool_calls, false);
           if (id === "RA-baseline") assert.equal(call.body.max_tokens, 1024);
+          if (id === "RA-max_tokens") assert.equal(call.body.max_tokens, 135);
           if (id === "GC-temperature") assert.equal(call.body.temperature, 0.1);
           if (id === "RR-max_tokens") assert.equal(call.body.max_output_tokens, 135);
           if (id[0] === "R" && target !== "R") {
@@ -336,7 +344,7 @@ for (const native of [false, true]) for (const extended of [false, true])
             );
             assert.ok(value.finish_reason);
           }
-          for (const field of ["safeguards", "safetySettings", "cachedContent"]) {
+          for (const field of ["safeguards", "container", "safetySettings", "cachedContent"]) {
             if (!Object.hasOwn(body, field)) continue;
             if (id[0] === target) {
               assert.deepEqual(call.body[field], body[field], id);

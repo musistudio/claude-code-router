@@ -50,9 +50,9 @@ export function parseProfileArgs(args: string[]): ProfileCliOptions {
   return options;
 }
 
-export async function runProfileChild(plan: ProfileLaunchPlan, env: NodeJS.ProcessEnv): Promise<number> {
+export async function runProfileChild(plan: Pick<ProfileLaunchPlan, "args" | "command">, env: NodeJS.ProcessEnv, started?: (pid: number) => void): Promise<number> {
   if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
-    throw new Error(`Profile launcher was not found: ${plan.command}. Open CCR once or re-save the profile.`);
+    throw new Error(`Profile launcher was not found: ${plan.command}. Open miwu once or re-save the profile.`);
   }
   const childEnv = { ...env };
   delete childEnv.ELECTRON_RUN_AS_NODE;
@@ -62,6 +62,7 @@ export async function runProfileChild(plan: ProfileLaunchPlan, env: NodeJS.Proce
     stdio: "inherit",
     windowsVerbatimArguments: !!launch.windowsVerbatimArguments
   });
+  if (child.pid) started?.(child.pid);
   return waitForChild(child);
 }
 

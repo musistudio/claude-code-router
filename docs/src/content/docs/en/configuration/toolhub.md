@@ -1,40 +1,37 @@
 ---
-title: ToolHub
-pageTitle: ToolHub
-eyebrow: ToolHub
-lead: Collapse many MCP servers into one compact entry point so agents lazy-load task-specific tools and save context.
+title: MCP tools
+pageTitle: MCP tools
+eyebrow: MCP tools
+lead: Manage one set of MCP servers for Claude Code, Codex and Fusion. Connect frequent tools directly and search for occasional tools on demand.
 ---
 
-## When to use it
+## Choose how agents connect
 
-As your MCP setup grows, exposing every tool directly to an agent makes the eager tool list large and easier to misuse. ToolHub exposes one `ccr-toolhub` MCP server with two meta tools:
+Open **Advanced → MCP tools** and add a server or import JSON. Every server is available for explicit binding in Fusion. **Agent access** determines what managed Claude Code and Codex instances see.
 
-- `tool_hub.resolve`: searches the available MCP tool catalog for the current task.
-- `tool_hub.invoke`: calls a real MCP tool that was selected for this task.
+| Access | Config value | Agent behavior |
+| --- | --- | --- |
+| Direct | `direct` | Lists the server's tools independently of discovery. |
+| On demand | `deferred` | Uses `ccr-toolhub` when **On-demand discovery** is on. Otherwise only Fusion can use the server. |
+| Fusion only | `fusion` | Leaves this server out of agent MCP configurations. |
 
-Use ToolHub for tools that are useful occasionally but do not need to stay loaded for every task. It lazy-loads them only when a task actually needs them. The main value is saving context: large low-frequency tool catalogs stay out of the agent's eager tool list, which reduces context use and the chance of selecting the wrong tool. Simple local code, file, or conversation tasks usually do not need ToolHub.
+Discovery defaults to off. New servers in MCP tools, JSON imports and `ccr mcp add` default to direct access when discovery is off and on-demand access when it is on. Servers created in Fusion default to Fusion only. Save and reopen your agent from miwu. Only add trusted servers. Direct connections let agents start local commands.
 
-## How it works
+## On-demand discovery
 
-1. Enable ToolHub in **Settings → ToolHub**.
-2. Select a configured model as the **Resolver model**. It reads the MCP tool catalog and chooses the tools needed for the task. Prefer `deepseek-v4-flash`, or another stable lightweight model in a similar flash-price tier.
-3. Add or import backend MCP servers. ToolHub supports `stdio`, `streamable-http`, and `sse`.
-4. Open Claude Code or Codex from CCR. CCR writes the `ccr-toolhub` MCP server into that agent config.
-5. When the agent receives a request about external services, installed MCP capabilities, or business APIs, it calls `tool_hub.resolve` first, then uses `tool_hub.invoke` to run the selected tools.
+When discovery is on and at least one server uses it, the agent can search by task, tool or server with `tool_hub.resolve` and call a selected tool in the same session with `tool_hub.invoke`. The agent chooses the order of calls. The first lookup may connect to backends to populate the local catalog.
 
-ToolHub combines MCP servers configured on the ToolHub page with compatible global Agent MCP servers from older configs, and excludes `ccr-toolhub` itself to avoid recursive calls.
+Leave the optional model empty to search locally. For weak, ambiguous or missing matches, a configured model receives the task, supplied context and candidate tool names and descriptions. Each search returns up to 10 tools by default, configurable from 1 to 20.
+
+## Existing configurations
+
+miwu merges `agent.mcpServers` with legacy `toolHub.mcpServers`, giving the former precedence for case-insensitive name collisions. Editing the list through MCP tools or the CLI consolidates both under `agent.mcpServers`. Servers with no `mode` follow `toolHub.enabled` as before. They use discovery when enabled and remain available only to Fusion otherwise. The `settings.toolhub` shortcut still works.
 
 ## Built-in browser automation
 
-When ToolHub is enabled in CCR Desktop and **Built-in browser automation** is turned on, agents can use the desktop built-in browser for web tasks. You do not need to add a browser backend on the ToolHub page, and you do not need a separate API key; CCR connects to it through the local gateway authentication path.
+> **Build feature flag note**: **Built-in browser automation** and **Chrome login import** are gated behind the optional `browser-tools` build flag and are **omitted in the default compact build**. Use a full build (`npm run build:full`, `CCR_FEATURES=browser-tools`, or `CCR_FEATURES=all`) to enable them.
 
-To enable it:
-
-1. Open **Settings → ToolHub** and turn on **Enable ToolHub**.
-2. Turn on **Built-in browser automation** on the same page. This switch is shown only after ToolHub is enabled.
-3. After saving settings, reopen Claude Code or Codex from CCR so the new agent instance loads the latest configuration.
-
-> Already-running agent instances usually do not pick up this switch immediately. Restart the agent instance, or use the agent's own controls to restart ToolHub.
+Turn on **Built-in browser automation** in **Advanced → MCP tools**, save, and reopen Claude Code or Codex from miwu. Agents connect directly to `ccr-browser-automation` with the profile's gateway credentials. This works without discovery or a resolver model. The switch retains the existing `toolHub.browserAutomation` setting. Turning off discovery leaves browser access unchanged.
 
 Built-in browser automation is useful for tasks that need real browser state, such as opening sites, reading pages, filling forms, clicking buttons, scrolling, or completing web flows like ordering, booking, lookup, and checkout when no domain-specific capability exists. After it is enabled, the agent can:
 
@@ -44,11 +41,11 @@ Built-in browser automation is useful for tasks that need real browser state, su
 - Wait for page loads, navigation, dialogs, or human handoff results before continuing.
 - Request human help for login, verification codes, CAPTCHA, human checks, or manual confirmation.
 
-When a web flow needs login, verification codes, CAPTCHA, a human check, or manual confirmation, CCR shows the built-in browser window and displays the requested action in the top toolbar. After the user clicks **Done** or **Hide**, the agent receives the result and continues. Handoff waits support up to 10 minutes.
+When a web flow needs login, verification codes, CAPTCHA, a human check, or manual confirmation, miwu shows the built-in browser window and displays the requested action in the top toolbar. After the user clicks **Done** or **Hide**, the agent receives the result and continues. Handoff waits support up to 10 minutes.
 
 ### Chrome login import extension
 
-Built-in browser automation can also import login state for selected domains from system Chrome into CCR's in-app browser. This lets the agent reuse sites where you are already signed in to Chrome. It requires the unpacked Chrome extension in this repository: `extension/chrome`.
+Built-in browser automation can also import login state for selected domains from system Chrome into miwu's in-app browser. This lets the agent reuse sites where you are already signed in to Chrome. It requires the unpacked Chrome extension in this repository: `extension/chrome`.
 
 Install it:
 
@@ -59,27 +56,15 @@ Install it:
 
 Import flow:
 
-1. When a task needs existing Chrome login state, the agent can request an import; the user can also click the key button in CCR's in-app browser toolbar.
-2. CCR creates a one-time import job and opens a confirmation page. Open the confirmation URL in Chrome with the extension installed.
-3. If the confirmation page does not open in Chrome, copy the **Extension import URL** from the CCR dialog, open the CCR Login Import extension popup in Chrome, paste that URL, and click **Import Selected Domains**.
+1. When a task needs existing Chrome login state, the agent can request an import; the user can also click the key button in miwu's in-app browser toolbar.
+2. miwu creates a one-time import job and opens a confirmation page. Open the confirmation URL in Chrome with the extension installed.
+3. If the confirmation page does not open in Chrome, copy the **Extension import URL** from the miwu dialog, open the miwu Login Import extension popup in Chrome, paste that URL, and click **Import Selected Domains**.
 4. Review the requested domains on the confirmation page and click **Confirm and Import**, or confirm the import from the extension popup.
-5. The Chrome extension reads cookies and localStorage for those domains and submits them to CCR. After it completes, the agent can continue the task in the built-in browser.
+5. The Chrome extension reads cookies and localStorage for those domains and submits them to miwu. After it completes, the agent can continue the task in the built-in browser.
 
-The extension reads only the domains listed in the CCR import job. It does not enumerate every Chrome cookie. For localStorage, the extension temporarily opens non-active tabs for the selected origins, reads `localStorage`, and closes those tabs. If the confirmation page says the extension does not have site access, allow the extension to access the target domains in Chrome extension settings, reload the unpacked extension, and try again.
+The extension reads only the domains listed in the miwu import job. It does not enumerate every Chrome cookie. For localStorage, the extension temporarily opens non-active tabs for the selected origins, reads `localStorage`, and closes those tabs. If the confirmation page says the extension does not have site access, allow the extension to access the target domains in Chrome extension settings, reload the unpacked extension, and try again.
 
-> Note: Built-in browser automation depends on CCR Desktop's built-in browser and is only available in the desktop app. CLI, server deployments, and pure web environments do not include this built-in capability; use an external browser automation MCP server instead.
-
-## Options
-
-| Option | Description |
-| --- | --- |
-| Enable ToolHub | Exposes `ccr-toolhub` to agents. If no backend MCP server is available, CCR does not generate a ToolHub MCP config. |
-| Built-in browser automation | Shown only after ToolHub is enabled. Lets agents use CCR Desktop's built-in browser for web tasks. |
-| Resolver model | Choose from configured provider models. Prefer `deepseek-v4-flash`, or another stable lightweight model in a similar flash-price tier with enough tool-description understanding. |
-| Max tools | Maximum tools returned by one resolve call. Range `1` to `20`, default `10`. |
-| Timeout ms | Base timeout for ToolHub resolving and invocation. Range `8000` to `300000`, default `60000`. If a backend MCP server needs a longer request timeout, CCR raises the effective invocation timeout to match the backend. |
-| MCP servers | Backend tool sources. Each server needs a unique name plus transport, command or URL, environment variables, headers, and timeouts. |
-| Import JSON | Imports common MCP JSON shapes. Supports a root object, array, `mcpServers`, or `mcp_servers`. |
+> Note: Built-in browser automation depends on miwu Desktop's built-in browser and is only available in the desktop app. CLI, server deployments, and pure web environments do not include this built-in capability; use an external browser automation MCP server instead.
 
 ## Add MCP servers
 
@@ -103,11 +88,13 @@ Remote MCP servers need a URL. Authentication can use:
 
 If a remote server starts slowly or has long-running calls, adjust that server's **Startup timeout** or **Request timeout**.
 
+The discovery timeout ranges from 8000 to 300000 ms and defaults to 60000 ms. Longer backend timeouts raise the effective limit. Import a single object, an array, `mcpServers` or `mcp_servers`.
+
 ### Parallel Search example
 
 [Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp) provides public web search (`web_search`) and page extraction (`web_fetch`) without a Parallel account or API key. Free access is rate limited.
 
-In **Settings → ToolHub**, use **Import JSON** to add this remote server:
+In **Advanced → MCP tools**, use **Import JSON** to add this remote server:
 
 ```json
 {
@@ -121,38 +108,32 @@ In **Settings → ToolHub**, use **Import JSON** to add this remote server:
 }
 ```
 
-Leave **API key**, **API key env**, and **Headers** empty for anonymous access. Keep your existing resolver model configured, enable ToolHub, save settings, and reopen the agent from CCR. The resolver model still uses its own provider credentials; key-free access applies to Parallel's MCP server.
-
-Ask the agent to find a public page and read it. ToolHub discovers the server's tools, resolves the tools needed for the task, and invokes them through `tool_hub.invoke`. This uses ToolHub's remote MCP path and does not require CCR Desktop's built-in browser or change Fusion's built-in search provider.
-
-Once enabled, the agent can call these tools during its work. Queries, requested URLs, and any supplied objectives or context are sent to Parallel. To remove this connection, delete `parallel-search` from ToolHub's MCP servers, save settings, and reopen the agent so it loads the updated configuration.
+Leave **API key**, **API key env** and **Headers** empty for anonymous access. Save and reopen the agent to search and read public pages. Queries, requested URLs and supplied context are sent to Parallel. Delete the server and reopen the agent to disconnect it.
 
 ## JSON example
-
-The desktop app's SQLite config is the effective source, so prefer editing through the UI. The fields below are useful for backups, migration, or troubleshooting:
 
 ```json
 {
   "toolHub": {
     "enabled": true,
-    "browserAutomation": true,
-    "llm": {
-      "apiKey": "sk-...",
-      "baseUrl": "https://api.openai.com/v1",
-      "model": "gpt-5-mini"
-    },
+    "browserAutomation": false,
     "maxTools": 10,
-    "requestTimeoutMs": 60000,
+    "requestTimeoutMs": 60000
+  },
+  "agent": {
     "mcpServers": [
       {
         "name": "filesystem",
+        "mode": "direct",
         "transport": "stdio",
         "command": "npx",
-        "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
-        "env": {},
-        "stdioMessageMode": "newline-json",
-        "requestTimeoutMs": 30000,
-        "startupTimeoutMs": 600000
+        "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+      },
+      {
+        "name": "parallel-search",
+        "mode": "deferred",
+        "transport": "streamable-http",
+        "url": "https://search.parallel.ai/mcp"
       }
     ]
   }
@@ -172,21 +153,9 @@ The import dialog also accepts common MCP JSON:
 }
 ```
 
-## ToolHub vs Fusion MCP
-
-| Capability | ToolHub | Fusion Custom MCP Tool |
-| --- | --- | --- |
-| Entry point | Agent-side `ccr-toolhub` MCP server | Capability inside one Fusion model |
-| Tool selection | Dynamically resolves a tool bundle for each task | Fixed tools selected in the model config |
-| Best for | Many MCP servers, changing tool catalogs, agent-led capability discovery | Adding a known tool set to one model |
-| Visibility | Claude Code or Codex configs opened through CCR | Routes or agents that select that Fusion model |
-
 ## Troubleshooting
 
-- Agent cannot see ToolHub: make sure ToolHub is enabled and at least one backend MCP server is configured or **Built-in browser automation** is turned on, then reopen Claude Code or Codex from CCR.
-- Missing resolver model or API key: select a configured resolver model and confirm the provider credential works.
-- The agent cannot use built-in browser automation: make sure you are using CCR Desktop, turned on **Built-in browser automation** in **Settings → ToolHub**, and reopened Claude Code or Codex from CCR. CLI, server deployments, and pure web environments do not include this built-in capability.
-- Chrome login import confirmation keeps waiting for the extension: make sure the unpacked `extension/chrome` extension is loaded in Chrome and has site access for the target domains. Open the confirmation URL in Chrome manually.
-- No tools are resolved: confirm the MCP server can list tools, improve tool names and descriptions, or increase **Max tools**.
-- Calls time out: check ToolHub **Timeout ms** and the backend server request/startup timeouts.
-- Import fails: validate JSON, avoid duplicate server names, make sure `stdio` entries have a command and remote entries have a URL.
+- If `ccr-toolhub` is missing, check that discovery is enabled and at least one server uses it. Enabling the browser alone does not add this entry.
+- If a tool is missing, check that the server can list tools. Try an exact name or choose a model for cross-language searches.
+- If Chrome login import stalls, load `extension/chrome` and grant access to the target domains.
+- miwu preserves an existing Codex server with the same name. Choose a different name to avoid a conflict.

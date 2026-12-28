@@ -1,8 +1,12 @@
+import { startClientBridge } from "@ccr/core/agents/catalog/local-bridge";
+import { isCatalogAgent, isManagedAgent, type ManagedAgent } from "@ccr/core/contracts/agent-catalog";
+import { cliCommandGroups } from "@ccr/core/contracts/management";
 import { launchProfileTerminal } from "./terminal";
 import { distribution } from "@ccr/core/runtime/distribution";
+import { bundledRestaiPath, restaiBinaryName } from "@ccr/core/runtime/restai-binary";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assertAvailableGatewayModels, type AppConfig, type ProfileConfig, type ProfileOpenCommandResult, type ProfileOpenRequest, type ProfileOpenResult, type ProfileRuntimeEntry, type ProfileRuntimeStatus, type ProfileStopResult } from "@ccr/core/contracts/app";
@@ -24,11 +28,12 @@ import { TOOL_HUB_MCP_RUNTIME_FILE_NAME, bundledToolHubMcpEntryPathCandidates } 
 import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
 import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface, type ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { applyProfileConfig, cleanupGeneratedBinBackups } from "@ccr/core/profiles/service";
+import { applyProfileConfig, cleanupGeneratedBinBackups, prepareManagedProfile } from "@ccr/core/profiles/service";
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
 import { findRunningDesktopAppPid } from "@ccr/core/platform/desktop-app-process";
 import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "@ccr/core/platform/windows-system";
 
+// Keep the original shell block delimiters so updates replace existing entries.
 const pathLabel = distribution ? APP_STORAGE_NAME : "Claude Code Router";
 const ccrPathBlockStart = "# >>> " + pathLabel + " CLI >>>";
 const ccrPathBlockEnd = "# <<< " + pathLabel + " CLI <<<";
@@ -37,11 +42,13 @@ const desktopCliRuntimeFileName = "ccr-cli.js";
 const desktopCliCommandNameEnv = "CCR_CLI_COMMAND_NAME";
 export const CCR_CLI_COMPANION_RUNTIME_FILE_NAMES = [
   "browser-web-search-proxy-mcp.js",
-  process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai",
+  restaiBinaryName,
   "RESTAI-LICENSE",
   "fusion-tool-fallback-mcp.js",
   "fusion-vision-mcp.js",
   "media-tools-proxy-mcp.js",
+  "query-worker.js",
+  "local-agent-auth-provider-hook.js",
   "request-log-worker.js",
   "route-script-worker.js",
   "undici-proxy-agent.js",
@@ -94,6 +101,7 @@ type RunningProfileApp = ProfileRuntimeEntry & {
   command: string;
   launchSignature?: string;
   monitor?: NodeJS.Timeout;
+  closeBridge?: () => void;
   pidIsLauncher?: boolean;
   spawnError?: string;
   stopRequested?: boolean;
@@ -110,11 +118,11 @@ process.once("exit", () => {
 
 export async function getProfileOpenCommand(config: AppConfig, request: ProfileOpenRequest, options: ProfileOpenCommandOptions = {}): Promise<ProfileOpenCommandResult> {
   assertAvailableGatewayModels(config);
-  await applyProfileConfig(config);
   const profile = findProfileForOpen(config, request.profileId);
+  if (!isManagedAgent(profile.agent)) await applyProfileConfig(config);
   const surface = resolveProfileOpenSurface(profile, request.surface);
   if (profile.agent === "claude-design" && !isDesktopAppRuntime()) {
-    throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
+    throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
   if (options.ensureLauncher) {
     ensureCcrCliLauncher(config);
@@ -129,13 +137,18 @@ export async function getProfileOpenCommand(config: AppConfig, request: ProfileO
 
 export async function openProfileFromCcr(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileOpenResult> {
   assertAvailableGatewayModels(config);
-  await applyProfileConfig(config);
   const profile = findProfileForOpen(config, request.profileId);
   const surface = resolveProfileOpenSurface(profile, request.surface);
-  if (profile.agent === "claude-design") {
-    throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
+  if (isManagedAgent(profile.agent)) {
+    return openManagedProfile(config, profile, profile.agent, surface);
   }
-  if (profile.agent === "claude-code" && surface === "app") {
+  const applied = await applyProfileConfig(config);
+  const failure = applied.clients.find(row => row.profileId === profile.id && !row.ok);
+  if (isCatalogAgent(profile.agent) && failure) throw new Error(failure.message);
+  if (profile.agent === "claude-design") {
+    throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
+  }
+  if ((profile.agent === "claude-code" || profile.agent === "claude-desktop") && surface === "app") {
     return openClaudeAppProfile(config, profile);
   }
   if ((profile.agent === "codex" || profile.agent === "workbuddy" || profile.agent === "zcode") && surface === "app") {
@@ -144,13 +157,13 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
   if (profile.agent === "opencode" && surface === "app") {
     return await openOpenCodeAppProfile(config, profile);
   }
-  const launchConfig = profile.agent === "antigravity" ? profileGatewayConfigFor(config, profile) : config;
+  const launchConfig = profile.agent === "antigravity" || isCatalogAgent(profile.agent) ? profileGatewayConfigFor(config, profile) : config;
   const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface, [], launchConfig);
   if (profile.agent === "antigravity" && surface === "app") {
     // Keep all active profile keys on the shared gateway. Only the child
     // process receives the selected profile's key.
     const status = await gatewayService.ensureStarted(config);
-    if (status.state !== "running") throw new Error(status.lastError || "CCR gateway did not start.");
+    if (status.state !== "running") throw new Error(status.lastError || "miwu gateway did not start.");
     return openAntigravityAppProfile(profile, plan);
   }
   if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
@@ -162,17 +175,22 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
     throw new Error(`CLI already running for ${profile.name || profile.id}.`);
   }
   startingCli.add(profile.id);
+  let bridge: Awaited<ReturnType<typeof startClientBridge>> | undefined;
   try {
     const status = await gatewayService.ensureStarted(config);
-    if (status.state !== "running") throw new Error(status.lastError || "CCR gateway did not start.");
+    if (status.state !== "running") throw new Error(status.lastError || "miwu gateway did not start.");
+    if (plan.bridge) bridge = await startClientBridge(plan.bridge);
     const pid = await launchProfileTerminal({
       ...plan,
-      env: { ...plan.env, ...botGatewayProfileEnv(config, profile, surface) }
+      env: { ...plan.env, ...bridge?.env, ...botGatewayProfileEnv(config, profile, surface) }
     });
     await sleep(250);
     if (!isProcessAlive(pid)) throw new Error(`CLI exited while starting ${profile.name || profile.id}.`);
-    registerExistingProfileApp(profile, surface, { command: plan.command, pid, userDataDir: "" });
+    const entry = registerExistingProfileApp(profile, surface, { command: plan.command, pid, userDataDir: "" });
+    entry.closeBridge = bridge?.close;
+    bridge = undefined;
   } finally {
+    bridge?.close();
     startingCli.delete(profile.id);
   }
 
@@ -182,6 +200,86 @@ export async function openProfileFromCcr(config: AppConfig, request: ProfileOpen
     profileName: profile.name,
     surface
   };
+}
+
+// Some clients create their database on first run, or only accept settings
+// over a live local API. Others must read the complete config at startup.
+const configureAfterStart = new Set<ManagedAgent>([
+  "alma", "avibe", "hanako", "kun", "nowledge-mem", "shelley",
+  "copilot-app", "newmax", "wox", "infinitary", "pi-desktop", "pi-roam", "obsidian",
+  "aionui", "cherrystudio", "cindy", "lody"
+]);
+const startingManaged = new Map<ManagedAgent, Promise<ProfileOpenResult>>();
+
+function openManagedProfile(config: AppConfig, profile: ProfileConfig, agent: ManagedAgent, surface: ProfileOpenRequest["surface"]) {
+  const pending = startingManaged.get(agent);
+  if (pending) return pending.then(result => {
+    if (result.profileId !== profile.id) throw new Error("Another profile is starting for this client.");
+    return result;
+  });
+  const task = launchManagedProfile(config, profile, agent, surface).finally(() => startingManaged.delete(agent));
+  startingManaged.set(agent, task);
+  return task;
+}
+
+async function launchManagedProfile(config: AppConfig, profile: ProfileConfig, agent: ManagedAgent, surface: ProfileOpenRequest["surface"]): Promise<ProfileOpenResult> {
+  const install = await prepareManagedProfile(config, profile.id);
+  const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface, [], profileGatewayConfigFor(config, profile));
+  const gateway = await gatewayService.ensureStarted(config);
+  if (gateway.state !== "running") throw new Error(gateway.lastError || "miwu gateway did not start.");
+
+  const name = profile.name || profile.id;
+  const focus = (pid: number | undefined) => {
+    if (surface === "app" && plan.command.includes(".app/Contents/MacOS/")) {
+      activateProfileAppWindow({ pid, userDataDir: "" });
+    }
+  };
+  const result = { profileId: profile.id, profileName: profile.name, surface };
+  const existing = runningProfileApp(profile.id, surface);
+  let configured = await install();
+  if (!configured.ok && !configureAfterStart.has(agent)) throw new Error(configured.message);
+
+  // A protocol import can itself open the app. Do not launch a second
+  // instance or adopt a process started by the user as a stoppable child.
+  const activePid = existing?.pid ?? (surface === "app" ? findRunningDesktopAppPid(plan.command) : undefined);
+  if (activePid) {
+    focus(activePid);
+  } else if (surface === "cli") {
+    const pid = await launchProfileTerminal({ ...plan, env: { ...plan.env, ...botGatewayProfileEnv(config, profile, surface) } });
+    await sleep(250);
+    if (isProcessAlive(pid)) {
+      registerExistingProfileApp(profile, surface, { command: plan.command, pid, userDataDir: "" });
+    } else if (agent !== "avibe") {
+      throw new Error("CLI exited while starting " + name + ".");
+    }
+  } else {
+    const env: NodeJS.ProcessEnv = { ...process.env, ...plan.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(plan.command, plan.args, { detached: true, env, stdio: "ignore" });
+    child.unref();
+    const entry = registerProfileApp(profile, surface, { command: plan.command, child, pid: child.pid, userDataDir: "" });
+    if (await waitForStableProfileAppStart(entry, 4000, 500)) {
+      focus(entry.pid);
+    } else {
+      cleanupProfileAppEntry(profileRuntimeKey(profile.id, surface), entry);
+      // Some single-instance apps hand off to another process and exit.
+      const pid = findRunningDesktopAppPid(plan.command);
+      if (!pid) throw new Error("Failed to start " + name + ". " + (entry.spawnError || "Check the app path."));
+      focus(pid);
+    }
+  }
+
+  if (!configured.ok) {
+    const deadline = Date.now() + 12_000;
+    for (let delay = 200; !configured.ok && Date.now() < deadline; delay = Math.min(1500, delay * 2)) {
+      await sleep(delay);
+      configured = await install();
+    }
+    if (!configured.ok) throw new Error(name + " started, but miwu could not install the gateway settings. Retry automatic setup after initialization.");
+  }
+  const message = configured.awaitingApproval ? "Opened " + name + ". Waiting for approval in the client."
+    : activePid ? name + " is already running." : "Opened " + name + ".";
+  return { ...result, message };
 }
 
 async function openAntigravityAppProfile(profile: ProfileConfig, plan: ProfileLaunchPlan): Promise<ProfileOpenResult> {
@@ -266,7 +364,7 @@ async function openOpenCodeAppProfile(config: AppConfig, profile: ReturnType<typ
   const unmanagedPid = findRunningOpenCodeAppPid(profile.appPath);
   if (unmanagedPid) {
     throw new Error(
-      `OpenCode App is already running outside CCR (PID ${unmanagedPid}). ` +
+      `OpenCode App is already running outside miwu (PID ${unmanagedPid}). ` +
       "Close it before opening an OpenCode App profile."
     );
   }
@@ -288,7 +386,7 @@ async function openOpenCodeAppProfile(config: AppConfig, profile: ReturnType<typ
     throw new Error([
       `${appName} did not stay open for ${profile.name || profile.id}.`,
       ...(entry.spawnError ? [`Error: ${entry.spawnError}`] : []),
-      "Close any OpenCode App instance that was not opened by CCR, then try again.",
+      "Close any OpenCode App instance that was not opened by miwu, then try again.",
       `Command: ${entry.command}`,
       `User data: ${entry.userDataDir}`
     ].join(" "));
@@ -311,7 +409,7 @@ async function openOpenCodeAppProfile(config: AppConfig, profile: ReturnType<typ
 
 // Launch against a caller-provided gateway without starting local services or updating global settings.
 export function openAppWithGateway(config: AppConfig, profile: ProfileConfig) {
-  if (profile.agent === "claude-code") return openClaudeAppProfile(config, profile, true);
+  if (profile.agent === "claude-code" || profile.agent === "claude-desktop") return openClaudeAppProfile(config, profile, true);
   if (profile.agent === "codex") return openCodexAppProfile(config, profile, true);
   throw new Error("This agent does not support an external gateway.");
 }
@@ -402,7 +500,7 @@ async function openClaudeAppProfile(config: AppConfig, profile: ReturnType<typeo
     };
   }
 
-  if (!externalGateway) applyClaudeAppGatewayConfig(profileGatewayConfig, {
+  if (!externalGateway && profile.agent === "claude-code") applyClaudeAppGatewayConfig(profileGatewayConfig, {
     defaultModel: profile.model
   });
   applyClaudeAppGatewayConfig(profileGatewayConfig, {
@@ -468,7 +566,7 @@ async function ensureGatewayConfigRunning(
     if (existingGateway.state === "unavailable") {
       if (!startIfMissing) {
         const reason = existingGateway.reason ? `: ${existingGateway.reason}` : "";
-        throw new ProfileGatewayUnavailableError(`CCR gateway is not running at ${profileGatewayEndpoint(config)}${reason}. Start CCR Desktop or run ccr start before opening ${appName}.`);
+        throw new ProfileGatewayUnavailableError(`miwu gateway is not running at ${profileGatewayEndpoint(config)}${reason}. Start miwu Desktop or run miwu start before opening ${appName}.`);
       }
     } else {
       throw new Error(existingGatewayConflictMessage(existingGateway, appName));
@@ -476,7 +574,7 @@ async function ensureGatewayConfigRunning(
   }
 
   if (!startIfMissing) {
-    throw new ProfileGatewayUnavailableError(`CCR gateway is not running at ${profileGatewayEndpoint(config)}. Start CCR Desktop or run ccr start before opening ${appName}.`);
+    throw new ProfileGatewayUnavailableError(`miwu gateway is not running at ${profileGatewayEndpoint(config)}. Start miwu Desktop or run miwu start before opening ${appName}.`);
   }
 
   const startedStatus = await gatewayService.start(config);
@@ -492,7 +590,7 @@ async function ensureGatewayConfigRunning(
     throw new Error(existingGatewayConflictMessage(existingGateway, appName));
   }
 
-  throw new Error(startedStatus.lastError || `CCR gateway did not start for ${appName}.`);
+  throw new Error(startedStatus.lastError || `miwu gateway did not start for ${appName}.`);
 }
 
 type ExistingProfileGatewayProbe =
@@ -546,7 +644,7 @@ async function probeExistingProfileGateway(
         if (!rootSupportsClaudeCodeWif(rootProbe.payload)) {
           return {
             endpoint,
-            message: "The running CCR gateway does not advertise the Claude Code WIF token endpoint. Restart CCR Desktop or run ccr start to use WIF authentication.",
+            message: "The running miwu gateway does not advertise the Claude Code WIF token endpoint. Restart miwu Desktop or run miwu start to use WIF authentication.",
             state: "incompatible"
           };
         }
@@ -779,21 +877,21 @@ function unquoteShellValue(value: string): string {
 function existingGatewayConflictMessage(probe: ExistingProfileGatewayProbe, appName: string): string {
   if (probe.state === "unauthorized") {
     const details = probe.message ? ` ${probe.message}` : "";
-    return `CCR gateway is already running at ${probe.endpoint}, but it does not accept the API key for ${appName}.${details} Restart CCR Desktop or run ccr start to refresh the gateway before opening this profile.`;
+    return `miwu gateway is already running at ${probe.endpoint}, but it does not accept the API key for ${appName}.${details} Restart miwu Desktop or run miwu start to refresh the gateway before opening this profile.`;
   }
   if (probe.state === "unusable") {
-    return `CCR gateway is already running at ${probe.endpoint}, but it cannot serve ${appName} right now (HTTP ${probe.status}). Restart CCR Desktop or run ccr start to refresh the gateway before opening this profile.`;
+    return `miwu gateway is already running at ${probe.endpoint}, but it cannot serve ${appName} right now (HTTP ${probe.status}). Restart miwu Desktop or run miwu start to refresh the gateway before opening this profile.`;
   }
   if (probe.state === "incompatible") {
-    return `CCR gateway is already running at ${probe.endpoint}, but it is not compatible with ${appName}. ${probe.message}`;
+    return `miwu gateway is already running at ${probe.endpoint}, but it is not compatible with ${appName}. ${probe.message}`;
   }
   if (probe.state === "not-ccr") {
-    return `Port ${probe.endpoint} is already in use by a non-CCR service. Stop that process or change the CCR gateway port.`;
+    return `Port ${probe.endpoint} is already in use by a non-miwu service. Stop that process or change the miwu gateway port.`;
   }
   if (probe.state === "unavailable") {
-    return `CCR gateway is not reachable at ${probe.endpoint}${probe.reason ? `: ${probe.reason}` : ""}.`;
+    return `miwu gateway is not reachable at ${probe.endpoint}${probe.reason ? `: ${probe.reason}` : ""}.`;
   }
-  return `CCR gateway is already running at ${probe.endpoint}.`;
+  return `miwu gateway is already running at ${probe.endpoint}.`;
 }
 
 function isAddressInUseError(message: string | undefined): boolean {
@@ -818,7 +916,7 @@ function probeGatewayHost(host: string): string {
 function profileGatewayConfigFor(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): AppConfig {
   const token = findProfileApiKey(config, profile);
   if (!token) {
-    throw new Error(`No CCR API key was found for profile "${profile.name || profile.id}". Re-save the profile and try again.`);
+    throw new Error(`No miwu API key was found for profile "${profile.name || profile.id}". Re-save the profile and try again.`);
   }
   return profileGatewayConfigWithToken(config, profile, token);
 }
@@ -912,7 +1010,7 @@ export async function stopProfileFromCcr(config: AppConfig, request: ProfileOpen
 
   const stopped = await stopRunningProfileApp(key, entry);
   if (stopped && surface === "app") {
-    if (profile.agent === "claude-code") {
+    if (profile.agent === "claude-code" || profile.agent === "claude-desktop") {
       stopClaudeAppBotWorker(profile.id);
     } else if (profile.agent === "opencode") {
       stopOpenCodeAppBotWorker(profile.id);
@@ -1078,9 +1176,10 @@ function cleanupProfileAppEntry(key: string, entry: RunningProfileApp): void {
     return;
   }
   if (entry.monitor) clearInterval(entry.monitor);
+  entry.closeBridge?.();
   runningProfileApps.delete(key);
   if (entry.surface === "cli") return;
-  if (entry.agent === "claude-code") {
+  if (entry.agent === "claude-code" || entry.agent === "claude-desktop") {
     stopClaudeAppBotWorker(entry.profileId);
   }
   if (entry.agent === "opencode") {
@@ -1538,7 +1637,7 @@ function startCodexAppBotWorker(config: AppConfig, profile: ReturnType<typeof fi
   });
 }
 
-/** Resume the native usage adapter for managed Codex windows surviving a CCR restart. */
+/** Resume the native usage adapter for managed Codex windows surviving a miwu restart. */
 export async function syncRunningCodexAppUsageBridges(config: AppConfig): Promise<void> {
   const enabled = new Set<string>();
   for (const profile of config.profile.profiles) {
@@ -1729,7 +1828,7 @@ function commandProfileRef(config: AppConfig, profile: ReturnType<typeof findPro
     item.id !== profile.id &&
     item.name.trim().toLowerCase() === normalizedName
   );
-  return duplicateName ? profile.id : name;
+  return duplicateName || cliCommandGroups.includes(normalizedName) ? profile.id : name;
 }
 
 export function prepareCcrCliLauncherRuntime(): CcrCliLauncherPreparation {
@@ -1741,7 +1840,7 @@ export function prepareCcrCliLauncherRuntime(): CcrCliLauncherPreparation {
 
   const runtimeFile = path.join(binDir, desktopCliRuntimeFileName);
   const runtimeSource = findBundledCcrCliSource();
-  writeFileIfChanged(runtimeFile, readFileSync(runtimeSource, "utf8"));
+  syncRuntimeFile(runtimeSource, runtimeFile);
   chmodSafe(runtimeFile);
   if (distribution?.bundleCliTools !== false) {
     syncCcrCliCompanionRuntimes(runtimeSource, binDir);
@@ -1757,16 +1856,10 @@ export function syncCcrCliCompanionRuntimes(runtimeSource: string, binDir: strin
   const sourceDir = path.dirname(runtimeSource);
   const synced: string[] = [];
   for (const fileName of CCR_CLI_COMPANION_RUNTIME_FILE_NAMES) {
-    const source = path.join(sourceDir, fileName);
+    const source = fileName === restaiBinaryName ? bundledRestaiPath(sourceDir) : path.join(sourceDir, fileName);
     if (!existsSync(source)) continue;
     const destination = path.join(binDir, fileName);
-    if (fileName.startsWith("ccr-restai")) {
-      if (!existsSync(destination) || !readFileSync(destination).equals(readFileSync(source))) {
-        copyFileSync(source, destination);
-      }
-    } else {
-      writeFileIfChanged(destination, readFileSync(source, "utf8"));
-    }
+    syncRuntimeFile(source, destination);
     chmodSafe(destination);
     synced.push(destination);
   }
@@ -1775,7 +1868,9 @@ export function syncCcrCliCompanionRuntimes(runtimeSource: string, binDir: strin
 
 export function syncCcrCliModelCatalog(runtimeSource: string, binDir: string): string | undefined {
   const sourceDir = path.dirname(runtimeSource);
+  const unpacked = sourceDir.replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
   const source = [
+    path.join(unpacked, "..", "models.json"),
     path.join(sourceDir, "..", "models.json"),
     path.join(sourceDir, "models.json")
   ].find((candidate) => existsSync(candidate));
@@ -1783,7 +1878,7 @@ export function syncCcrCliModelCatalog(runtimeSource: string, binDir: string): s
     return undefined;
   }
   const destination = path.join(binDir, "..", "models.json");
-  writeFileIfChanged(destination, readFileSync(source, "utf8"));
+  syncRuntimeFile(source, destination);
   return destination;
 }
 
@@ -1849,7 +1944,7 @@ function findBundledCcrCliSource(): string {
   ];
   const source = candidates.find((candidate) => existsSync(candidate));
   if (!source) {
-    throw new Error(`CCR CLI runtime was not found. Rebuild or reinstall CCR and try again. Checked: ${candidates.join(", ")}`);
+    throw new Error(`miwu CLI runtime was not found. Rebuild or reinstall miwu and try again. Checked: ${candidates.join(", ")}`);
   }
   return source;
 }
@@ -1859,7 +1954,7 @@ function ensureBundledToolHubMcpRuntime(file: string): void {
   if (!source) {
     return;
   }
-  writeFileIfChanged(file, readFileSync(source, "utf8"));
+  syncRuntimeFile(source, file);
   chmodSafe(file);
 }
 
@@ -1931,13 +2026,13 @@ function windowsProfileCliDispatches(config: AppConfig): Array<{ launcher: strin
   const refs = new Set<string>();
   for (const profile of config.profile.profiles) {
     // Antigravity is spawned directly with a process-local environment, not a batch wrapper.
-    if (profile.agent === "antigravity" || !profile.enabled || !profileOpenSurfaces(profile).includes("cli")) {
+    if (isCatalogAgent(profile.agent) || profile.agent === "antigravity" || !profile.enabled || !profileOpenSurfaces(profile).includes("cli")) {
       continue;
     }
     const launcher = buildProfileLaunchPlan(CONFIGDIR, profile, "cli").command;
     for (const profileRef of uniqueStrings([commandProfileRef(config, profile), profile.id])) {
       const normalized = profileRef.trim().toLowerCase();
-      if (!normalized || refs.has(normalized)) {
+      if (!normalized || cliCommandGroups.includes(normalized) || refs.has(normalized)) {
         continue;
       }
       refs.add(normalized);
@@ -1974,6 +2069,51 @@ function uniqueStrings(values: string[]): string[] {
     result.push(value);
   }
   return result;
+}
+
+// Startup checks the native host and model catalog (tens of MB each).
+// Verify the bytes even for same-size replacements, without decoding text
+// or holding two copies of every runtime in the Electron main process.
+function syncRuntimeFile(source: string, destination: string): void {
+  const existing = statSync(destination, { throwIfNoEntry: false });
+  // Opening a descriptor inside ASAR extracts a temporary file. Electron can
+  // read the packed entry directly, while the installed copy is always loose.
+  const packed = /[\\/]app\.asar[\\/]/.test(source) ? readFileSync(source) : undefined;
+  const size = packed?.length ?? statSync(source).size;
+  if (existing?.size === size && runtimeFilesEqual(packed ?? source, destination, size)) return;
+  if (path.basename(source) === restaiBinaryName) {
+    copyFileSync(source, destination);
+  } else if (!packed && size > 256 * 1024) {
+    // Avoid materializing a full catalog buffer on first launch. A packaged
+    // source may be read-only, whereas the installed copy must be updatable.
+    copyFileSync(source, destination);
+    chmodSync(destination, existing ? existing.mode & 0o777 : 0o666 & ~process.umask());
+  } else {
+    writeFileSync(destination, packed ?? readFileSync(source));
+  }
+}
+
+function runtimeFilesEqual(source: string | Buffer, destination: string, size: number): boolean {
+  const chunk = 256 * 1024;
+  if (size <= chunk) return readFileSync(destination).equals(typeof source === "string" ? readFileSync(source) : source);
+  const expected = typeof source === "string" ? Buffer.allocUnsafe(chunk) : source;
+  const actual = Buffer.allocUnsafe(chunk);
+  const target = openSync(destination, "r");
+  let input: number | undefined;
+  try {
+    if (typeof source === "string") input = openSync(source, "r");
+    for (let offset = 0; offset < size; offset += chunk) {
+      const length = Math.min(size - offset, chunk);
+      if (input !== undefined && readSync(input, expected, 0, length, offset) !== length) return false;
+      if (readSync(target, actual, 0, length, offset) !== length) return false;
+      const start = input === undefined ? offset : 0;
+      if (actual.compare(expected, start, start + length, 0, length) !== 0) return false;
+    }
+    return true;
+  } finally {
+    closeSync(target);
+    if (input !== undefined) closeSync(input);
+  }
 }
 
 function writeFileIfChanged(file: string, content: string): void {
@@ -2222,7 +2362,7 @@ function stringRecord(value: Record<string, string> | undefined): Record<string,
 function findProfileApiKey(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): string {
   const keyId = profileApiKeyId(profile);
   const key = config.APIKEYS.find((apiKey) => apiKey.id === keyId)?.key.trim();
-  if (profile.agent === "antigravity") return key || "";
+  if (profile.agent === "antigravity" || isManagedAgent(profile.agent)) return key || "";
   return key || config.APIKEYS.find((apiKey) => apiKey.key.trim())?.key.trim() || config.APIKEY.trim();
 }
 

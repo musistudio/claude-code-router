@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppConfig, PluginMarketplaceEntry } from "@ccr/core/contracts/app.ts";
-import { pluginConfigPatchFromSettingsDraft, resolvePluginInstallPlan } from "@ccr/ui/pages/home/shared/extensions.ts";
+import { createPluginSettingsDraft, pluginConfigPatchFromSettingsDraft, resolvePluginInstallPlan } from "@ccr/ui/pages/home/shared/extensions.ts";
 import type { PluginInstallCandidate, PluginSettingsDraft } from "@ccr/ui/pages/home/shared/types.ts";
 
 test("extension install dependencies require enabled installed plugins with required surfaces", () => {
@@ -131,4 +131,21 @@ test("plugin settings draft omits empty advanced objects", () => {
     permissions: undefined,
     surfaces: undefined
   });
+});
+
+test("browser grants are editable only for declared browser access and can be revoked", () => {
+  const grant = { origins: ["https://example.org", "http://localhost:9090"], shared: true, screenshots: true, network: false };
+  const draft = createPluginSettingsDraft({ id: "browser", enabled: true, permissions: ["browser"], browserGrant: grant });
+  const save = () => pluginConfigPatchFromSettingsDraft(undefined, draft);
+  const initial = save();
+  assert.deepEqual(initial.ok && initial.value.browserGrant, grant);
+  draft.browserOrigins = "https://example.org/not-an-origin";
+  assert.equal(save().ok, false);
+  draft.browserOrigins = "  ";
+  const revoked = save();
+  assert.equal(revoked.ok && revoked.value.browserGrant, undefined);
+  draft.browserOrigins = "https://example.org";
+  draft.permissionsText = "[]";
+  const removed = save();
+  assert.equal(removed.ok && removed.value.browserGrant, undefined);
 });

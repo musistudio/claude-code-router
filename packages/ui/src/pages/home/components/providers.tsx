@@ -24,6 +24,8 @@ import {
 import { PopoverPortal } from "@/components/ui/popover";
 import type { ChromeLoginImportJob, LocalAgentProviderCandidate, OpenRouterProviderCatalogItem, OpenRouterProviderCatalogRequest, ProviderAccountHttpJsonConnectorConfig, ProviderAccountWebContentJsonConnectorConfig } from "@ccr/core/contracts/app";
 
+import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
+
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export { ProviderPipelineWorkspace as ProvidersView } from "./provider-pipeline";
@@ -41,7 +43,7 @@ export function DeleteProviderDialog({ config, index, disable, onClose, onConfir
   const provider = config.Providers[index];
   const plan = useMemo(() => providerRemovalPlan(config, index, replacements, disable), [config, index, replacements, disable]);
   const name = provider.name || t("Unnamed provider");
-  const baseUrl = providerBaseUrl(provider);
+  const baseUrl = provider.id === claudePoolId ? "Claude Code · miwu" : providerBaseUrl(provider);
 
   return (
     <Dialog onOpenChange={(open) => !open && !busy && onClose()}>
@@ -59,7 +61,7 @@ export function DeleteProviderDialog({ config, index, disable, onClose, onConfir
           <p className="text-[13px] leading-relaxed text-foreground">
             {t(disable ? "Disable this provider and keep its configuration?" : "Delete this provider from the configuration?")}
           </p>
-          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+          <div className="space-y-1.5 rounded-lg bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
             <div className="flex items-center justify-between gap-3">
               <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
               <span className="min-w-0 truncate font-medium text-foreground" title={name}>{name}</span>
@@ -70,7 +72,7 @@ export function DeleteProviderDialog({ config, index, disable, onClose, onConfir
             </div>
           </div>
           {plan.targets.size > 0 && <>
-            <p className="text-xs text-amber-600">{t(plan.choices.length
+            <p className="text-xs text-warning">{t(plan.choices.length
               ? "Choose replacement models to update all references."
               : "Add another provider or remove these model bindings first.")}</p>
             {[...plan.targets].map(([key, count]) =>
@@ -147,7 +149,7 @@ export function ProviderDeepLinkDialog({
           {provider ? (
             <div className="space-y-3">
               {showExternalProviderWarnings ? (
-                <div className="rounded-md border border-border bg-muted/30 px-3 py-2.5">
+                <div className="rounded-md border bg-muted/30 px-3 py-2.5">
                   <div className="flex items-start gap-2 text-[12px] font-medium text-foreground">
                     <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{t("External provider link")}</span>
@@ -157,11 +159,11 @@ export function ProviderDeepLinkDialog({
                   </div>
                 </div>
               ) : null}
-              <div className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5">
+              <div className="flex min-w-0 items-center gap-3 rounded-md border bg-background px-3 py-2.5">
                 <div className="relative shrink-0">
                   <ProviderPresetIcon className="h-10 w-10 rounded-md" iconUrl={providerIconUrl} preset={providerPreset} />
                   {iconLoading ? (
-                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-border bg-background">
+                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border bg-background">
                       <LoaderCircle className="h-2.5 w-2.5 animate-spin text-muted-foreground" />
                     </span>
                   ) : null}
@@ -214,13 +216,13 @@ export function ProviderDeepLinkDialog({
             </div>
           ) : manifest ? (
             <div className="space-y-3">
-              <div className="rounded-md border border-border bg-muted/30 px-3 py-2.5">
+              <div className="rounded-md border bg-muted/30 px-3 py-2.5">
                 <div className="flex items-start gap-2 text-[12px] font-medium text-foreground">
                   <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{t("Remote provider manifest")}</span>
                 </div>
                 <div className="mt-1 text-[12px] leading-5 text-muted-foreground">
-                  {t("CCR will fetch this HTTPS manifest with strict safety checks before showing provider details.")}
+                  {t("miwu will fetch this HTTPS manifest with strict safety checks before showing provider details.")}
                 </div>
               </div>
               <ProviderDeepLinkDetail label={t("Manifest URL")} value={manifest.url} mono />
@@ -272,7 +274,7 @@ function ProviderDeepLinkDetail({
   value: string;
 }) {
   return (
-    <div className={cn("min-w-0 rounded-md border border-border bg-background px-3 py-2", className)}>
+    <div className={cn("min-w-0 rounded-md border bg-background px-3 py-2", className)}>
       <div className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
       <div className={cn("mt-1 min-w-0 truncate text-[12px] text-foreground", mono && "font-mono text-[11px]")} title={value}>
         {value}
@@ -293,7 +295,7 @@ function ProviderPresetIcon({ className, iconUrl: explicitIconUrl, preset }: { c
 
   if (iconUrl) {
     return (
-      <span className={cn("flex shrink-0 items-center justify-center overflow-hidden border border-border bg-background", className)}>
+      <span className={cn("flex shrink-0 items-center justify-center overflow-hidden border bg-background", className)}>
         <img
           alt=""
           className="h-full w-full object-cover"
@@ -306,7 +308,7 @@ function ProviderPresetIcon({ className, iconUrl: explicitIconUrl, preset }: { c
   }
 
   return (
-    <span className={cn("flex shrink-0 items-center justify-center border border-border bg-muted text-[10px] font-semibold text-muted-foreground", className)}>
+    <span className={cn("flex shrink-0 items-center justify-center border bg-muted text-[10px] font-semibold text-muted-foreground", className)}>
       {label || <Globe className="h-3.5 w-3.5" />}
     </span>
   );
@@ -425,9 +427,11 @@ export function uniqueProviderProbeProtocolRows(
 
 export function ProviderCredentialSettings({
   draft,
+  managed = false,
   onChange
 }: {
   draft: AddProviderDraft;
+  managed?: boolean;
   onChange: (patch: Partial<AddProviderDraft>, resetProbe?: boolean) => void;
 }) {
   const t = useAppText();
@@ -483,7 +487,7 @@ export function ProviderCredentialSettings({
 
   return (
     <div className="space-y-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+      {!managed && <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <Label className="text-[12px] font-semibold">{t("Pool keys")}</Label>
           <div className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{t("Use multiple API keys with optional priorities, weights, and limits.")}</div>
@@ -505,10 +509,10 @@ export function ProviderCredentialSettings({
             {t("Add key")}
           </Button>
         </div>
-      </div>
+      </div>}
 
       {draft.credentials.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-4 text-center text-[12px] text-muted-foreground">
+        <div className="rounded-md border border-dashed bg-muted/30 px-3 py-4 text-center text-[12px] text-muted-foreground">
           {t("No provider credentials configured")}
         </div>
       ) : (
@@ -557,7 +561,7 @@ function ProviderCredentialRow({
   );
 
   return (
-    <div className="rounded-md border border-border bg-muted/20 p-3">
+    <div className="rounded-md border bg-muted/20 p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[auto_minmax(140px,0.75fr)_minmax(180px,1fr)_auto]">
         <div className="flex items-end pb-2">
           <Checkbox
@@ -569,12 +573,17 @@ function ProviderCredentialRow({
         <Field label={t("Name")}>
           <Input value={credential.name} onChange={(event) => onChange({ name: event.target.value })} />
         </Field>
-        <Field label={t("API key")}>
-          <ProviderApiKeyInput
-            value={credential.apiKey}
-            onChange={(apiKey) => onChange({ apiKey })}
-          />
-        </Field>
+        {credential.authRef?.match(/^(codex|claude):/) ? <Field label={credential.authRef.startsWith("claude:") ? "Claude OAuth" : "Codex OAuth"}>
+          <span className="text-xs text-muted-foreground">{t("Account scheduler")} · {label}</span>
+        </Field> : <Field label={credential.authRef !== undefined ? t("Imported Kimi OAuth provider ID") : t("API key")}>
+          {credential.authRef !== undefined
+            ? <Input value={credential.authRef} onChange={e => onChange({ authRef: e.target.value })} />
+            : <ProviderApiKeyInput value={credential.apiKey} onChange={(apiKey) => onChange({ apiKey })} />}
+          <button type="button" className="text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => onChange({ apiKey: "", authRef: credential.authRef === undefined ? "" : undefined })}>
+            {credential.authRef === undefined ? t("Use OAuth reference") : t("Use API key")}
+          </button>
+        </Field>}
         <div className="flex items-end justify-end">
           <Button aria-label={`${t("Remove")} ${label}`} onClick={onRemove} size="iconSm" title={t("Remove")} type="button" variant="ghost">
             <Trash2 className="h-3.5 w-3.5" />
@@ -583,7 +592,7 @@ function ProviderCredentialRow({
       </div>
       <Button
         aria-expanded={advancedOpen}
-        className="mt-3 flex h-8 w-full items-center justify-between gap-3 rounded-md border border-border bg-background px-3 text-left text-[12px] font-medium transition-colors hover:bg-muted/40"
+        className="mt-3 flex h-8 w-full items-center justify-between gap-3 rounded-md border bg-background px-3 text-left text-[12px] font-medium transition-colors hover:bg-muted/40"
         onClick={() => setAdvancedOpen((value) => !value)}
         type="button"
         unstyled
@@ -783,7 +792,7 @@ export function ProviderUsageSettings({
   }
 
   return (
-    <div className="sm:col-span-2 space-y-3 rounded-md border border-border bg-background/60 p-3">
+    <div className="sm:col-span-2 space-y-3 rounded-md border bg-background/60 p-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <Label className="flex min-w-0 items-center gap-2 text-[12px] font-semibold">
           <Checkbox
@@ -814,8 +823,8 @@ export function ProviderUsageSettings({
           </Field>
 
           {draft.accountMode === "standard" ? (
-            <div className="sm:col-span-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px] leading-5 text-muted-foreground">
-              {t("Standard usage endpoint will try provider-hosted CCR account endpoints.")}
+            <div className="sm:col-span-2 rounded-md border bg-muted/30 px-3 py-2 text-[12px] leading-5 text-muted-foreground">
+              {t("Standard usage endpoint will try provider-hosted miwu account endpoints.")}
               {customEndpoint ? <span> {t("Switch to HTTP JSON request to configure method, URL, headers, body, and response fields.")}</span> : null}
             </div>
           ) : null}
@@ -838,8 +847,8 @@ export function ProviderUsageSettings({
               </Field>
               {draft.accountMode === "browser" ? (
                 <>
-                  <div className="sm:col-span-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px] leading-5 text-muted-foreground">
-                    {t("Browser request uses CCR Desktop's built-in browser login state. Sign in in the in-app browser before testing.")}
+                  <div className="sm:col-span-2 rounded-md border bg-muted/30 px-3 py-2 text-[12px] leading-5 text-muted-foreground">
+                    {t("Browser request uses miwu Desktop's built-in browser login state. Sign in in the in-app browser before testing.")}
                   </div>
                   <Field className="sm:col-span-2" label={t("Browser login URL")}>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -898,7 +907,7 @@ export function ProviderUsageSettings({
                     </div>
                   </Field>
                   {chromeImportJob || chromeImportMessage ? (
-                    <div className="sm:col-span-2 rounded-md border border-border bg-muted/20 px-3 py-2">
+                    <div className="sm:col-span-2 rounded-md border bg-muted/20 px-3 py-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {chromeImportJob ? <Badge variant={chromeImportJob.status === "completed" ? "success" : "outline"}>{t("Chrome import")} · {chromeImportJob.status}</Badge> : null}
                         {chromeImportJob?.result ? (
@@ -1142,8 +1151,8 @@ function ProviderUsageTestResultPanel({
   const visiblePaths = result.paths.slice(0, 120);
 
   return (
-    <div className="sm:col-span-2 rounded-md border border-border bg-muted/20">
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <div className="sm:col-span-2 rounded-md border bg-muted/20">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0 truncate text-[12px] font-semibold">{t("Response fields")}</div>
         <Badge variant="outline">{result.paths.length}</Badge>
       </div>
@@ -1177,7 +1186,7 @@ function ProviderUsagePathRow({
   const t = useAppText();
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(180px,1fr)_minmax(120px,0.6fr)_auto] items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-[11px]">
+    <div className="grid min-w-0 grid-cols-[minmax(180px,1fr)_minmax(120px,0.6fr)_auto] items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-[11px]">
       <div className="min-w-0">
         <div className="truncate font-mono font-semibold" title={item.path}>{item.path}</div>
         <div className="truncate text-muted-foreground" title={item.preview}>{item.preview}</div>
@@ -1251,8 +1260,8 @@ export function ProviderConnectivityCheckDialog({
         </DialogHeader>
         <DialogBody>
           <div className="space-y-3">
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5">
-              <div className="flex items-start gap-2 text-[12px] font-medium text-amber-900 dark:text-amber-100">
+            <div className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2.5">
+              <div className="flex items-start gap-2 text-[12px] font-medium text-warning">
                 <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{t("This check sends real model requests with your provider API key and may consume account balance.")}</span>
               </div>
@@ -1261,7 +1270,7 @@ export function ProviderConnectivityCheckDialog({
               </div>
             </div>
 
-            <div className="rounded-md border border-border bg-background p-2">
+            <div className="rounded-md border bg-background p-2">
               <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 truncate text-[12px] font-semibold">{t("Models to check")}</div>
                 <div className="flex shrink-0 gap-1">
@@ -1280,7 +1289,7 @@ export function ProviderConnectivityCheckDialog({
                     return (
                       <Label
                         className={cn(
-                          "flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-muted",
+                          "flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-muted",
                           checked && "border-primary bg-accent"
                         )}
                         key={model}
@@ -1317,8 +1326,8 @@ function ProviderConnectivityResultPanel({ result }: { result: ProviderConnectiv
   const t = useAppText();
 
   return (
-    <div className="rounded-md border border-border bg-muted/20">
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <div className="rounded-md border bg-muted/20">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0 truncate text-[12px] font-semibold">{t("Check results")}</div>
         <div className="flex shrink-0 gap-1">
           <Badge variant={result.passed.length > 0 ? "success" : "outline"}>{result.passed.length} {t("Available")}</Badge>
@@ -1365,13 +1374,13 @@ function ProviderConnectivityResultGroup({
         <span className="min-w-0 truncate">{label}</span>
       </div>
       {items.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border bg-background/70 px-2 py-2 text-center text-[11px] text-muted-foreground">{emptyLabel}</div>
+        <div className="rounded-md border border-dashed bg-background/70 px-2 py-2 text-center text-[11px] text-muted-foreground">{emptyLabel}</div>
       ) : (
         <div className="space-y-1.5">
           {items.map((item) => {
             const supportedProtocols = item.protocols.filter((protocol) => protocol.supported);
             return (
-              <div className="min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-[11px]" key={item.model}>
+              <div className="min-w-0 rounded-md border bg-background px-2 py-1.5 text-[11px]" key={item.model}>
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="min-w-0 truncate font-mono font-semibold" title={item.model}>{item.model}</span>
                   <Badge variant={variant}>{item.supported ? t("Available") : t("Unavailable")}</Badge>
@@ -1629,7 +1638,7 @@ export function OpenRouterProviderBlacklistSelect({
                 </Button>
               </div>
               {error ? (
-                <div className="mb-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
+                <div className="mb-1 rounded-md border border-warning/25 bg-warning/5 px-2 py-1.5 text-[11px] leading-4 text-warning">
                   {error}
                 </div>
               ) : null}
@@ -1647,7 +1656,7 @@ export function OpenRouterProviderBlacklistSelect({
                       <button
                         aria-selected={checked}
                         className={cn(
-                          "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-[5px] px-2 py-1.5 text-left text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
+                          "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
                           checked ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
                         )}
                         key={option.slug}

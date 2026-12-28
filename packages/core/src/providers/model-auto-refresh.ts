@@ -135,6 +135,8 @@ export async function refreshAutoFetchProviderModels(
       const probe = await probeProvider({
         apiKey: providerApiKeyForModelRefresh(provider),
         baseUrl,
+        capabilities: provider.capabilities,
+        extraHeaders: provider.extraHeaders,
         forceRefresh: true,
         mode: "models",
         models: provider.models,

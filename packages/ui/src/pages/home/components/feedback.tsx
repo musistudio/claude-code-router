@@ -6,35 +6,25 @@ import {
 } from "../shared/index";
 import { useAppToast } from "../shared/toast-store";
 
-export function PersistenceFeedback({ actionError, contained = false, disconnected, error, inline = false, onDismissAction, onRetry, state }: {
+export function PersistenceFeedback({ actionError, contained = false, disconnected, error, onDismissAction, onRetry, state }: {
   actionError: string;
   contained?: boolean;
   disconnected: boolean;
   error: string;
-  inline?: boolean;
   onDismissAction: () => void;
   onRetry: () => void;
   state: "idle" | "saving" | "saved" | "error";
 }) {
   const t = useAppText();
-  const [showSaved, setShowSaved] = React.useState(false);
-  React.useEffect(() => {
-    setShowSaved(state === "saved");
-    if (state !== "saved") return;
-    const timer = window.setTimeout(() => setShowSaved(false), 3000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
   const failed = state === "error";
   const message = failed ? t("Changes have not been saved.") : disconnected ? t("Connection lost. Status may be out of date.") : actionError;
-  if (!message && state !== "saving" && !showSaved) return null;
+  if (!message && state !== "saving" && state !== "saved") return null;
   return (
     <div className={cn(
-      "border-border bg-popover px-3.5 py-2 text-[12px] font-medium text-popover-foreground",
-      inline
-        ? "shrink-0 border-t"
-        : contained
-          ? "ui-toast-enter pointer-events-auto w-max max-w-full rounded-[9px] border shadow-card-elevated"
-          : "ui-toast-enter pointer-events-auto fixed left-1/2 top-5 z-[10000] w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-[9px] border shadow-card-elevated"
+      "bg-popover px-3.5 py-2 text-[12px] font-medium text-popover-foreground",
+      contained
+        ? "ui-toast-enter pointer-events-auto w-max max-w-full rounded-lg border shadow-card-elevated"
+        : "ui-toast-enter pointer-events-auto fixed left-1/2 top-5 z-[10000] w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-lg border shadow-card-elevated"
     )} role={message ? "alert" : "status"}>
       <div className="flex items-center gap-3">
         {message ? <CircleAlert className="h-4 w-4 shrink-0 text-destructive" /> : state === "saving" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Check className="h-4 w-4 shrink-0 text-primary" />}
@@ -62,13 +52,13 @@ export function LightToast({ contained = false, toast }: { contained?: boolean; 
         <motion.div
           {...toastMotion(shouldReduceMotion)}
           className={cn(
-            "pointer-events-none flex items-center gap-2 rounded-full border border-border bg-popover px-3.5 py-1.5 text-[12px] font-medium text-popover-foreground shadow-card-elevated",
+            "pointer-events-none flex items-center gap-2 rounded-full border bg-popover px-3.5 py-1.5 text-[12px] font-medium text-popover-foreground shadow-card-elevated",
             contained ? "max-w-full" : "fixed left-1/2 top-5 z-[10000] max-w-[calc(100vw-24px)] -translate-x-1/2"
           )}
           key={toast.id}
           role="status"
         >
-          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+          <Check className="h-3.5 w-3.5 shrink-0 text-success" />
           <span className="truncate">{toast.message}</span>
         </motion.div>
       ) : null}

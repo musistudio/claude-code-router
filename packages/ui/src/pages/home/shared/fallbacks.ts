@@ -12,7 +12,7 @@ export const fallbackInfo: AppInfo = {
   dataDir: "Browser preview",
   desktop: false,
   launchAtLoginSupported: /^Mac|^Win/i.test(navigator.platform),
-  name: "Claude Code Router",
+  name: "miwu",
   platform: navigator.platform,
   requestLogsDbFile: "Browser preview",
   usageDbFile: "Browser preview",

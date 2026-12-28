@@ -46,11 +46,14 @@ test("global feedback stack keeps save feedback and toast notifications at the t
   assert.doesNotMatch(html, /bottom-4/);
 });
 
-test("settings save progress is a live status inside the dialog flow", () => {
-  const html = renderToStaticMarkup(<PersistenceFeedback actionError="" disconnected={false} error="" inline onDismissAction={() => {}} onRetry={() => {}} state="saving" />);
+test("save confirmation disappears when the save state returns to idle", () => {
+  const render = (state: "saved" | "idle") => renderToStaticMarkup(
+    <PersistenceFeedback actionError="" contained disconnected={false} error="" onDismissAction={() => {}} onRetry={() => {}} state={state} />
+  );
+  const html = render("saved");
   assert.match(html, /role="status"/);
-  assert.match(html, /Saving changes/);
-  assert.doesNotMatch(html, /class="[^"]*fixed/);
+  assert.match(html, /Changes saved/);
+  assert.equal(render("idle"), "");
 });
 
 test("only the unchanged legacy dashboard receives the new default order", () => {

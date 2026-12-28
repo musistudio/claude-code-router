@@ -1,10 +1,11 @@
+import { normalizeLocalAddress } from "../../agents/catalog/managed/endpoint";
 import { GatewayHookError, type RestaiLifecycle } from "../core-runtime/restai-lifecycle";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
 import { LEGACY_GROK_MEDIA_ARTIFACT_PATH_PREFIX, MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@ccr/core/mcp/grok-media-mcp";
 import { LEGACY_GROK_MEDIA_MCP_PATH, MEDIA_TOOLS_MCP_PATH } from "@ccr/core/mcp/grok-media-config";
-import { BROWSER_AUTOMATION_MCP_PATH, browserAutomationMcpEnabled } from "@ccr/core/mcp/toolhub-config";
+import { BROWSER_AUTOMATION_MCP_PATH, browserAutomationMcpEnabled } from "@ccr/core/mcp/browser-automation-config";
 import { pluginService } from "@ccr/core/plugins/service";
 import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
 import { createClaudeCliBootstrapResponse, shouldServeClaudeCliBootstrapResponse } from "@ccr/core/gateway/features/model-discovery";
@@ -16,7 +17,7 @@ import {
 } from "@ccr/core/gateway/context-archive";
 import { ccrRemoteControlPathPrefix, ccrRemoteControlService } from "@ccr/core/gateway/remote-control-service";
 import { gatewayRuntimeConfigControlPath } from "@ccr/core/gateway/runtime-config-control";
-import { authorize, claudeCodeWifTokenPath, handleClaudeCodeWifTokenRequest, reserveApiKeyLimits } from "@ccr/core/gateway/auth/api-key-authorizer";
+import { configuredApiKeys, authorize, claudeCodeWifTokenPath, handleClaudeCodeWifTokenRequest, reserveApiKeyLimits } from "@ccr/core/gateway/auth/api-key-authorizer";
 import { parseJsonObject, readRequestBody, sendJson } from "@ccr/core/gateway/http/io";
 import { shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
 import { requestLogRequestedModel } from "@ccr/core/observability/request-log-model";
@@ -67,6 +68,10 @@ export class GatewayHttpRequestHandler {
         return;
       }
 
+      if (request.url?.startsWith("/miwu-client/") && !normalizeLocalAddress(request, { ...this.config, APIKEYS: await configuredApiKeys(this.config) })) {
+        sendJson(response, 401, { error: { message: "Invalid client address." } });
+        return;
+      }
       const requestUrl = new URL(request.url ?? "/", this.status.endpoint || "http://127.0.0.1");
       const path = requestUrl.pathname;
       if (path === billingUsageSyncPath) {
@@ -88,7 +93,7 @@ export class GatewayHttpRequestHandler {
           return;
         }
         if (!this.config.APIKEY || authorization.apiKey?.key !== this.config.APIKEY) {
-          sendJson(response, 403, { error: { message: "The primary CCR API key is required for runtime configuration control." } });
+          sendJson(response, 403, { error: { message: "The primary miwu API key is required for runtime configuration control." } });
           return;
         }
         if (request.method === "GET") {
@@ -142,7 +147,7 @@ export class GatewayHttpRequestHandler {
         if (!browserAutomationMcpEnabled(this.config)) {
           sendJson(response, 404, {
             error: {
-              message: "CCR browser automation MCP is disabled."
+              message: "miwu browser automation MCP is disabled."
             }
           });
           return;
@@ -154,7 +159,7 @@ export class GatewayHttpRequestHandler {
         if (!this.browserAutomationMcpIntegration) {
           sendJson(response, 503, {
             error: {
-              message: "CCR browser automation MCP is only available in the Electron desktop app."
+              message: "miwu browser automation MCP is only available in the Electron desktop app."
             }
           });
           return;
@@ -170,7 +175,7 @@ export class GatewayHttpRequestHandler {
         }
         const contextArchiveConfig = contextArchiveConfigForApiKey(this.config, authorization.apiKey);
         if (!contextArchiveConfig) {
-          sendJson(response, 404, { error: { message: "CCR context archive MCP is disabled." } });
+          sendJson(response, 404, { error: { message: "miwu context archive MCP is disabled." } });
           return;
         }
         await handleContextArchiveMcpRequest(
@@ -184,7 +189,7 @@ export class GatewayHttpRequestHandler {
 
       if ([MEDIA_TOOLS_MCP_PATH, LEGACY_GROK_MEDIA_MCP_PATH].some((mcpPath) => path === mcpPath || path === `${mcpPath}/`)) {
         if (!this.config.mediaTools.enabled) {
-          sendJson(response, 404, { error: { message: "CCR Media Tools MCP is disabled." } });
+          sendJson(response, 404, { error: { message: "miwu Media Tools MCP is disabled." } });
           return;
         }
         const authorization = await authorize(request, response, this.config);

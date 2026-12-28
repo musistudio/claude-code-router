@@ -282,7 +282,7 @@ test("webcontent-json connector reports unsupported outside CCR Desktop", async 
       },
       providerName: "Vendor"
     }),
-    /only available in CCR Desktop/
+    /only available in miwu Desktop/
   );
 });
 

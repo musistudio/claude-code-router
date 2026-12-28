@@ -12,3 +12,8 @@ export function resolveRawTraceBodyLimit(value: number | undefined): number {
   if (!Number.isFinite(configured)) return defaultRequestLogBodyBytes;
   return Math.max(0, Math.min(rawTraceHardMaxBodyBytes, Math.floor(configured)));
 }
+
+export function resolveRequestLogRetentionDays(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(1, Math.min(365, Math.floor(value))) : 1;
+}

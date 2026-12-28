@@ -3,7 +3,7 @@
 
   var VERSION = "0.2.0";
   var STYLE_ID = "ccr-provider-buttons-style";
-  var OFFICIAL_CCR_ICON_URL = "https://cdn.ccrdesk.top/ccr-icon.png";
+  var OFFICIAL_CCR_ICON_URL = "https://cdn.ccrdesk.top/ccr-icon.png?v=miwu";
 
   var LINK_PARAMS = [
     "name",
@@ -145,7 +145,7 @@
     if (options.protocol) {
       return options.protocol.replace(/_/g, " ");
     }
-    return "Import provider to CCR";
+    return "Import provider to miwu";
   }
 
   function providerName(options) {
@@ -182,7 +182,7 @@
     button.className = "ccr-provider-button ccr-provider-" + providerId(options);
     button.href = providerUrl(options);
     button.dataset.ccrProviderName = providerName(options);
-    button.setAttribute("aria-label", "Import " + providerName(options) + " provider to CCR");
+    button.setAttribute("aria-label", "Import " + providerName(options) + " provider to miwu");
     applyColors(button, options);
 
     var providerIcon = createProviderIcon(options);
@@ -192,7 +192,7 @@
 
     var ccrIconShell = document.createElement("span");
     ccrIconShell.className = "ccrpb-ccr-icon";
-    ccrIconShell.appendChild(createImage(OFFICIAL_CCR_ICON_URL, "CCR"));
+    ccrIconShell.appendChild(createImage(OFFICIAL_CCR_ICON_URL, "miwu"));
 
     var arrow = document.createElement("span");
     arrow.className = "ccrpb-arrow";

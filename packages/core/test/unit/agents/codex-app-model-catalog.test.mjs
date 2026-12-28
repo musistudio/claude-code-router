@@ -53,10 +53,6 @@ test("ChatGPT model catalog write includes patch bridge capabilities", () => {
         { name: "DeepSeek", type: "openai_chat_completions", models: ["deepseek-v4-flash"] }
       ],
       Router: {
-        builtInRules: {
-          "claude-code": { enabled: true },
-          codex: { enabled: true }
-        },
         fallback: { mode: "off", models: [], retryCount: 1 },
         rules: []
       }

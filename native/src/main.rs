@@ -2,6 +2,8 @@
 //! Public and private listeners have disjoint dispatch tables. Only resolved,
 //! authenticated attempts may enter the internal RestAI table.
 mod cloud_edge;
+mod compatibility;
+mod inference;
 mod plugins;
 mod public;
 use bytes::Bytes;
@@ -41,6 +43,7 @@ struct Startup {
 
 // Never forward the host bearer, cookies or routing metadata.
 struct CcrHeaders {
+    inference_timeout: Duration,
     observers: Option<Arc<public::observe::Registry>>,
     runtime: Option<Arc<public::extensions::Runtime>>,
     callback: Option<String>,
@@ -72,7 +75,7 @@ impl HttpPolicy for CcrHeaders {
 
     fn prepare_inference<'a>(
         &'a self,
-        _: &'a HttpContext<'_>,
+        context: &'a HttpContext<'_>,
         input: &'a HeaderMap,
         body: &'a restai_embed::buffer::BufferChain,
     ) -> Option<
@@ -81,7 +84,7 @@ impl HttpPolicy for CcrHeaders {
             restai_embed::Result<restai_embed::plugin::PreparedInference>,
         >,
     > {
-        self.prepare(input, body)
+        self.prepare(context, input, body)
     }
 
     fn observe_inference(
@@ -161,6 +164,26 @@ async fn dispatch(
         .as_deref()
         .filter(|_| resources.authorized(request.headers()));
     let context = registry.and_then(|r| r.host_attempt(request.headers()));
+    // Local providers finish in the plugin host. Associate the attempt with
+    // the authenticated ingress without forwarding the request or any login.
+    if request.method() == http::Method::POST
+        && let Some(code) = request
+            .uri()
+            .path()
+            .strip_prefix("/ccr-resource/local-attempt/")
+    {
+        let Some(ctx) = context else {
+            return Ok(plugins::failure(http::StatusCode::UNAUTHORIZED));
+        };
+        let Ok(status) = code.parse::<http::StatusCode>() else {
+            return Ok(plugins::failure(http::StatusCode::BAD_REQUEST));
+        };
+        ctx.status(status.as_u16());
+        let body = Full::new(Bytes::new())
+            .map_err(|never| match never {})
+            .boxed_unsync();
+        return Ok(Response::new(body));
+    }
     if request.uri().path().starts_with("/ccr-resource/") {
         if let Some(ctx) = &context {
             request.extensions_mut().insert(ctx.clone());
@@ -202,10 +225,7 @@ async fn dispatch(
         .as_ref()
         .zip(registry)
         .map(|(ctx, r)| ctx.attach(r, request.headers_mut()));
-    let result = gateway
-        .handle(request)
-        .await
-        .map(|body| body.into_bytes_body().boxed_unsync());
+    let result = inference::handle(gateway, request, plugin.inference_timeout).await;
     if let Some(ctx) = context {
         ctx.status(result.status().as_u16());
     }
@@ -230,7 +250,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("--help") => {
             println!(
                 "ccr-restai --config <gateway.json>
-Without arguments the gateway accepts a private CCR startup message on stdin."
+Without arguments the gateway accepts a private miwu startup message on stdin."
             );
             return Ok(());
         }
@@ -242,7 +262,7 @@ Without arguments the gateway accepts a private CCR startup message on stdin."
                 .take(16 * 1024 * 1024)
                 .read_line(&mut line)?;
             (
-                serde_json::from_str(&line).map_err(|_| "invalid CCR startup message")?,
+                serde_json::from_str(&line).map_err(|_| "invalid miwu startup message")?,
                 true,
             )
         }
@@ -281,6 +301,7 @@ Without arguments the gateway accepts a private CCR startup message on stdin."
         .transpose()?;
     let resources = Arc::new(plugins::Resources::new(&startup)?);
     let plugin = Arc::new(CcrHeaders {
+        inference_timeout: Duration::from_secs(startup.timeout_secs.clamp(2, 31_536_000)),
         observers,
         runtime,
         callback: startup.callback,

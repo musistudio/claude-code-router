@@ -2,7 +2,7 @@
 title: AgentClaw WeCom setup
 pageTitle: AgentClaw WeCom
 eyebrow: AgentClaw
-lead: "Connect agent messages to WeCom (Enterprise WeChat) so your team can receive and reply there, with optional handoff after your screen locks. Covers creating a self-built app, the credentials CCR needs, and verifying the connection."
+lead: "Connect agent messages to WeCom (Enterprise WeChat) so your team can receive and reply there, with optional handoff after your screen locks. Covers creating a self-built app, the credentials miwu needs, and verifying the connection."
 ---
 
 ## Who this is for
@@ -13,13 +13,13 @@ WeCom is for bringing the agent into an enterprise messaging environment, so tea
 
 ## The fields you'll use
 
-| Name in the WeCom dashboard | CCR field | Required | Notes |
+| Name in the WeCom dashboard | miwu field | Required | Notes |
 | --- | --- | --- | --- |
 | `企业ID` (CorpID) | Corp ID | Required | Enterprise-level ID, under "My Enterprise" |
 | AgentId | Agent ID | Required | The self-built app's ID |
 | Secret | Secret | Required | App secret — admins usually confirm on their phone to view it |
 
-> CCR exchanges Corp ID and the app Secret for a WeCom access_token for you — you don't fetch it manually.
+> miwu exchanges Corp ID and the app Secret for a WeCom access_token for you — you don't fetch it manually.
 
 ## Step 1: Get the Corp ID
 
@@ -27,14 +27,14 @@ WeCom is for bringing the agent into an enterprise messaging environment, so tea
 2. Log in as an admin.
 3. Open `我的企业` (My Enterprise) at the top.
 4. Go to `企业信息` (Enterprise Info).
-5. Find `企业ID` (CorpID) and copy it for CCR's Corp ID.
+5. Find `企业ID` (CorpID) and copy it for miwu's Corp ID.
 
 ## Step 2: Create a self-built app
 
 1. In the admin console, open `应用管理` (App Management).
 2. Find the `自建` (Self-built) section.
 3. Click `创建应用` (Create App).
-4. Name it, e.g. `CCR`.
+4. Name it, e.g. `miwu`.
 5. Upload a logo.
 6. Pick a visibility scope — for testing, choose just yourself or a small test department.
 7. Click create.
@@ -42,16 +42,16 @@ WeCom is for bringing the agent into an enterprise messaging environment, so tea
 ## Step 3: Copy the Agent ID and Secret
 
 1. Open the self-built app you just created.
-2. Copy `AgentId` for CCR's Agent ID.
+2. Copy `AgentId` for miwu's Agent ID.
 3. Find `Secret` and click to view it.
 4. Confirm on your phone's WeCom as prompted.
 5. Copy the displayed `Secret`.
 
-> If WeCom asks for `企业可信IP` (Trusted Enterprise IPs), add the outbound public IP of the machine running the CCR Bot Gateway (or your relay service's outbound IP).
+> If WeCom asks for `企业可信IP` (Trusted Enterprise IPs), add the outbound public IP of the machine running the miwu Bot Gateway (or your relay service's outbound IP).
 
-## Wire it up in CCR
+## Wire it up in miwu
 
-1. Open CCR's **Bot Management** page and click **Add Bot**.
+1. Open miwu's **Bot Management** page and click **Add Bot**.
 2. Pick **WeCom** as the platform.
 3. Auth is **App Secret**.
 4. Fill in **Corp ID**, **Agent ID**, and **Secret**.
@@ -59,7 +59,7 @@ WeCom is for bringing the agent into an enterprise messaging environment, so tea
 6. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
 7. Turn on **Bot** and select the bot.
 8. Optionally enable **Forward agent messages** or **Handoff** (next section).
-9. Reopen the agent from CCR.
+9. Reopen the agent from miwu.
 
 ## Forward or handoff
 
@@ -70,7 +70,7 @@ WeCom is for bringing the agent into an enterprise messaging environment, so tea
 
 ## Test it
 
-1. Open the agent from CCR and trigger a message.
+1. Open the agent from miwu and trigger a message.
 2. Check WeCom to confirm the app received it and replied.
 3. Lock the screen, wait past your idle threshold, and confirm new agent messages arrive via handoff.
 

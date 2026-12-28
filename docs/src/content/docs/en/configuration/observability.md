@@ -1,37 +1,48 @@
 ---
-title: Logs and observability
-pageTitle: Logs and observability
+title: Diagnostics and observability
+pageTitle: Diagnostics and observability
 eyebrow: Detailed configuration
-lead: "This page is the configuration reference for logging and observability: configure Request logs and Agent observability to inspect request details, execution traces, tool calls, tool results, and performance. For first-run verification of the pipeline, see [Enable logging and observability](../../guides/observability/)."
+lead: Opt in to request logs and Agent session analysis in Diagnostics, configure body capture levels, inspect streaming metrics and route traces, and debug multi-step tool call chains.
 ---
 
-## How to enable
+## Toggles and defaults
 
-Open **Settings → Logs & Observability**:
+New configurations keep request logs and session analysis **disabled by default** to minimize disk writes and avoid storing sensitive payloads unnecessarily:
 
-1. Enable **Request logs** to record same-day CCR request details.
-2. Enable **Agent observability** to populate the Observability page with agent execution traces.
+| Setting | Default | Location | Behavior |
+| --- | --- | --- | --- |
+| **Request logs (`observability.requestLogs`)** | `false` (off) | **Settings → Logs** or **Diagnostics → Requests** | Enables session analysis and records per-request metadata, route trace, streaming metrics, and optional bodies. |
+| **Log retention (`observability.requestLogRetentionDays`)** | 1 day | **Settings → Logs** | Choose 1, 3, 7, 14, or 30 days. |
+| **Body capture (`observability.requestLogBodyCapture`)** | `none` (Metadata only) | **Settings → Logs** | Options: `none` (`Metadata only`), `errors` (`Errors only`), `all` (`All requests`). |
 
-## View the Observability page
+> Changing body capture affects only future requests and never purges historical logs. Overview usage statistics are recorded independently in `usage.sqlite` even when request logs are off.
 
-Enable **Agent observability** when you need to inspect an agent's execution trace and performance. The Observability page shows which step called which tool, what result the tool returned, how long each step took, and where an agent may have stalled or failed.
+## Request logs (Diagnostics → Requests)
 
-It helps diagnose agents getting stuck, unexpected tool results, slow steps, or context flow that does not match expectations. Request logs provide the request body, response body, and error details for individual model requests.
+With request logs enabled, open **Workspace → Diagnostics → Requests**:
 
-## Request logs
+- **Filters**: Full-text query, Status (`All` / `Success` / `Error`), Provider, Model, Credential (shown dynamically when a credential pool exists), Refresh, and page size (`10` / `25` / `50` / `100`).
+- **Columns**: Time, Status, Stream indicator, Model (requested vs. resolved), Credential, Tokens, and Duration.
+- **Expanded details**:
+  - **Streaming experience metrics**: Headers ready, first signal, first text, output speed, P95 inter-chunk gap, and max stall.
+  - **Route trace**: Matched rules, request rewrites, and fallback attempts.
+  - **Headers & bodies**: Off-thread Web Worker filtering with interactive JSON tree and raw text viewers.
 
-Request logs record model request details passing through CCR, including request time, request ID, client, path, requested model, resolved provider and model, credential, status code, success state, duration, tokens, cost estimate, request headers, request body, response headers, response body, and errors.
+### Retention and large-body storage
 
-The Logs page supports filtering by status, provider, model, credential, request ID, model name, request body, or response body. A single record shows the main request and response fields, including `request model`, `resolved provider`, `resolved model`, status code, response body, errors, duration, tokens, and cost estimate.
+- **Per-side body limit**: Default `50 MiB` (`observability.requestLogMaxBodyBytes`). Payloads larger than `160 KiB` spill automatically into sidecar files under `app-data/request-log-bodies/` to keep `request-logs.sqlite` compact.
+- **Log cleanup**: By default, request logs cover the last 24 hours. Reads and writes periodically remove expired logs and associated bodies. Session summaries are retained separately for 30 days.
 
-Regular request logs are kept locally for the current day. When the local date changes, the next request-log read or write cleans up the previous day's regular logs. They are useful for same-day troubleshooting, not long-term audit archiving.
+## Session analysis (Diagnostics → Sessions)
 
-## Body capture and sampling
+With request logs enabled, open **Workspace → Diagnostics → Sessions**:
 
-Request body / response body logging is governed by three low-level config options (the defaults fit most cases):
+- Filter by any of the **11 supported agents** (plus unknown clients) and range (`24h`, `7d`, `30d`).
+- Analysis scans the newest 5,000 requests in the range and displays a warning when truncated. Search and error filters cover all sessions in this sample. The list shows 100 at a time.
+- Daily cleanup retains up to 30 days of metadata for requests recorded while session analysis was enabled. This includes timestamps, session identifiers, client, endpoint, model, status, duration, usage and cost. Earlier days have no bodies, error text or full headers. Requests identified only by a session ID in a truncated body may appear separately after cleanup. Tool and conversation details require same-day captures.
+- Click a session to open **Trace Detail** with three tabs:
+  1. **Call chain**: Waterfall timeline of LLM calls and tool executions.
+  2. **Session Trajectory**: Searchable collapsible turn tree with a right-hand `preview` / `raw` detail inspector.
+  3. **Session Records**: Chronological table of requests in that session with direct links to full request details.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `requestLogBodyCapture` | `all` | Whether to record request and response bodies: `all` records all, `errors` records bodies only for failed requests, `none` records no bodies. |
-| `requestLogMaxBodyBytes` | `52428800` (50 MiB) | In-memory body capture and preview budget for a single request or response body. File-backed raw trace bodies can exceed this limit; the full body is stored in sidecar storage and loaded on demand from the Logs page. |
-| `requestLogSuccessSampleRate` | `1` | Sampling rate for successful requests, between `0` and `1`. `1` records all, `0.1` records roughly one in ten. |
+The context archive database (`app-data/context-archive.sqlite`) defaults to `30` days retention (`contextArchive.retentionDays`). To disable raw trace spooling entirely, set `CCR_RAW_TRACE_ENABLED=0`.

@@ -76,6 +76,29 @@ test("provider URL normalization chooses protocol-specific bases", () => {
   );
 });
 
+test("direct normalization and discovery agree for every protocol without retaining URL credentials", () => {
+  const protocols = [
+    "openai_responses", "openai_chat_completions", "anthropic_messages", "gemini_generate_content", "gemini_interactions"
+  ];
+  for (const input of [
+    "https://user:secret@api.example.org:443/v1/?#",
+    "https://user:secret@api.example.org/v1beta/models/test:generateContent?token=secret#secret",
+    "https://example.org/bypass/vertex/v1beta/interactions/id/cancel",
+    "https://example.org/tenant/v1beta/v1/responses",
+    "https://example.org/tenant/anthropic/V1/messages/",
+    "https://example.org/platform/models/",
+    "[::1]:5000/v1/chat/completions"
+  ]) {
+    const parsed = parseProviderBaseUrl(input);
+    assert.equal(normalizeProviderBaseUrl(input), parsed.normalizedInputBaseUrl);
+    for (const protocol of protocols) {
+      const normalized = normalizeProviderBaseUrl(input, protocol);
+      assert.equal(normalized, providerBaseUrlForProtocol(parsed, protocol));
+      assert.doesNotMatch(normalized, /secret|[?#@]/);
+    }
+  }
+});
+
 test("provider URL parsing keeps custom base paths that end in /models", () => {
   assert.equal(
     parseProviderBaseUrl("https://api.example.com/platform/models").normalizedInputBaseUrl,

@@ -18,6 +18,7 @@ pub fn now() -> String {
 #[derive(Clone)]
 pub struct Policy {
     pub enabled: bool,
+    pub retention_days: i64,
     pub capture: String,
     pub limit: usize,
     pub sample: f64,
@@ -25,7 +26,7 @@ pub struct Policy {
 impl Policy {
     pub fn new(c: &Value) -> Self {
         const MAX: usize = 50 * 1024 * 1024;
-        let enabled = c["requestLogs"] == true || c["agentAnalysis"] == true;
+        let enabled = c["requestLogs"].as_bool().unwrap_or(c["agentAnalysis"] == true);
         let capture = match c["requestLogBodyCapture"].as_str() {
             Some("errors") => "errors",
             Some("all") => "all",
@@ -33,6 +34,7 @@ impl Policy {
         };
         Self {
             enabled,
+            retention_days: c["requestLogRetentionDays"].as_i64().unwrap_or(1).clamp(1, 365),
             capture: capture.into(),
             limit: if enabled && capture != "none" {
                 c["requestLogMaxBodyBytes"]
@@ -275,6 +277,7 @@ pub struct Event {
 #[derive(Default)]
 pub struct Detail {
     pub request_headers: Value,
+    pub selection: Value,
     pub gateway_status: u16,
     pub hops: Vec<Value>,
     pub attempts: usize,
@@ -326,21 +329,9 @@ impl Live {
             log.gateway_status = status;
             log.metrics = w.signals.metrics(ms);
             if !log.retries.is_empty() && w.headers.is_object() {
-                w.headers["x-ccr-fallback-attempts"] = json!((log.retries.len() + 1).to_string());
-                w.headers["x-ccr-fallback-failures"] = json!(
-                    log.retries
-                        .iter()
-                        .map(|(code, _)| code.to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                );
-                w.headers["x-ccr-fallback-delays-ms"] = json!(
-                    log.retries
-                        .iter()
-                        .map(|(_, delay)| delay.to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                );
+                for (name, value) in dispatch::fallback_headers(&log.retries) {
+                    w.headers[name] = json!(value);
+                }
             }
             if let Some(hop) = log.hops.last_mut().filter(|h| h["kind"] == "attempt") {
                 hop["durationMs"] = json!(self.attempt.elapsed().as_millis() as u64);
@@ -360,6 +351,59 @@ impl Live {
 #[derive(Clone)]
 pub struct Context(Arc<Mutex<Live>>);
 impl Context {
+    pub(super) fn capture_routes(&self) -> bool {
+        self.0.lock().unwrap().current.log.is_some()
+    }
+
+    pub(super) fn route_prefix(&self) -> String {
+        format!("miwu-route-{}:", self.0.lock().unwrap().current.id)
+    }
+
+    // The host decides profile rules, while native owns the actual upstream
+    // attempts. Keep the selection independent of body capture and hop limits.
+    pub(super) fn host_route(&self, data: &[u8]) {
+        let Ok(mut report) = serde_json::from_slice::<Value>(data) else {
+            return;
+        };
+        let mut live = self.0.lock().unwrap();
+        let Some(log) = &mut live.current.log else {
+            return;
+        };
+        if report["selection"].is_object() {
+            log.selection = report["selection"].take();
+        }
+        let Some(retries) = report["retries"].as_array() else {
+            return;
+        };
+        // Credential rotations can add native attempts inside one host attempt.
+        // Only the last matching failure before a retry owns its backoff.
+        let mut attempts = log
+            .hops
+            .iter_mut()
+            .rev()
+            .filter(|h| h["kind"] == "attempt")
+            .skip(1);
+        for retry in retries.iter().rev() {
+            let Some(code) = retry[0].as_u64() else {
+                continue;
+            };
+            if let Some(hop) = attempts.find(|h| code == 0 || h["outcome"]["statusCode"] == code) {
+                let delay = retry[1].as_u64().unwrap_or(0);
+                if let Some(number) = hop["attempt"].as_u64()
+                    && let Some(index) = number.checked_sub(1)
+                    && let Some(failure) = log.retries.get_mut(index as usize)
+                {
+                    failure.1 = delay;
+                }
+                let outcome = &mut hop["outcome"];
+                outcome["retryDelayMs"] = json!(delay);
+                if code == 0 {
+                    outcome["fallbackReason"] = json!("network-error");
+                }
+            }
+        }
+    }
+
     pub fn socket_target(&self, session: &Context) {
         let live = session.0.lock().unwrap();
         let target = &live.current;
@@ -449,14 +493,20 @@ impl Context {
         let mut live = self.0.lock().unwrap();
         let offset = live.elapsed();
         let e = &mut live.current;
-        if let Some(log) = &mut e.log
-            && (!decision.is_null() || e.logical != model)
-        {
+        if let Some(log) = &mut e.log {
+            log.selection = if decision.is_null() {
+                json!({"source":"default"})
+            } else {
+                decision.clone()
+            };
+            if decision.is_null() && e.logical == model {
+                return;
+            }
             let mut changes = vec![];
             if e.logical != model {
                 changes.push(json!({"operation":"replace","scope":"routing","path":"/model","before":e.logical,"after":model}));
             }
-            log.hops.push(json!({"phase":"routing","name":"CCR","kind":"decision","seq":1,"durationMs":offset,
+            log.hops.push(json!({"phase":"routing","name":"miwu","kind":"decision","seq":1,"durationMs":offset,
                 "startedOffsetMs":0,"status":"ok","changes":changes,"decision":decision,"target":{"model":model}}));
         }
     }
@@ -606,7 +656,10 @@ impl Capture {
     }
     pub async fn ingress(gw: &Gateway, req: &mut Request<Incoming>) -> Option<Self> {
         let path = req.uri().path();
+        // The app authenticates and strips local endpoint credentials
+        // before recording the normalized inference request.
         if req.method() == Method::OPTIONS
+            || path.starts_with("/miwu-client/")
             || matches!(path, "/health" | "/ready" | "/metrics" | "/v1/models")
         {
             return None;

@@ -38,7 +38,7 @@ export function ApiKeysView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent shadow-none">
         <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
           <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -58,19 +58,19 @@ export function ApiKeysView({
         <CardContent className="min-h-0 flex-1 overflow-auto p-0">
           {error ? <div className="m-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive flex items-start gap-2"><CircleAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" /><span>{error}</span></div> : null}
           {apiKeys.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center">
               <KeyRound className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
               <div className="text-[12px] text-muted-foreground">{t("No API keys configured")}</div>
               <div className="mt-1 text-[11px] text-muted-foreground/60">{t("Click Add to create one")}</div>
             </div>
           ) : null}
           {apiKeys.length > 0 && visibleApiKeys.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching API keys")}</div>
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching API keys")}</div>
           ) : null}
           {visibleApiKeys.length > 0 ? (
             <div className="min-w-0">
               <div className="min-w-[980px]">
-                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
+                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 border-b bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("Key")}</div>
                   <div className="truncate">{t("Expires")}</div>
@@ -80,7 +80,7 @@ export function ApiKeysView({
                 <div className="divide-y divide-border/50">
                   {visibleApiKeys.map((apiKey) => (
                     <AnimatedListItem
-                      className="group/row grid min-h-[56px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
+                      className="group/row grid min-h-[56px] grid-cols-[minmax(140px,0.7fr)_minmax(390px,1.7fr)_132px_minmax(160px,0.7fr)_76px] items-center gap-3 rounded-md px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                       key={`${apiKey.keyValue}-${apiKey.index}`}
                     >
                       <div className="min-w-0">
@@ -225,19 +225,19 @@ export function ApiKeyCreatedDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="flex items-start gap-3 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-3 py-3 text-[12px] text-emerald-700">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+          <div className="flex items-start gap-3 rounded-md border border-success/25 bg-success/10 px-3 py-3 text-[12px] text-success">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success text-background">
               <Check className="h-3.5 w-3.5" />
             </span>
             <div className="min-w-0">
               <div className="font-semibold">{t("API key created")}</div>
-              <div className="mt-0.5 text-emerald-700/80">{t("Copy this key now. It may not be shown again.")}</div>
+              <div className="mt-0.5 text-success/80">{t("Copy this key now. It may not be shown again.")}</div>
             </div>
           </div>
 
           <div className="mt-4 space-y-2">
             <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{apiKeyName || t("API key")}</div>
-            <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted/30 p-2">
+            <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/30 p-2">
               <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-background px-2 py-1.5 font-mono text-[12px] text-foreground">
                 {apiKeyValue}
               </code>
@@ -362,7 +362,7 @@ function ApiKeyAdvancedSettings({
   };
 
   return (
-    <div className="mt-4 overflow-hidden rounded-md border border-border bg-background">
+    <div className="mt-4 overflow-hidden rounded-md border bg-background">
       <Button
         aria-expanded={advancedOpen}
         className="flex h-10 w-full items-center justify-between gap-3 px-3 text-left text-[12px] font-medium transition-colors hover:bg-muted/40"
@@ -376,9 +376,9 @@ function ApiKeyAdvancedSettings({
       <AnimatePresence initial={false}>
         {advancedOpen ? (
           <AnimatedDisclosure key="api-key-advanced">
-            <div className="space-y-2 border-t border-border p-3">
+            <div className="space-y-2 border-t p-3">
               {draft.limitRows.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border bg-muted/20 px-3 py-5 text-center text-[12px] text-muted-foreground">
+                <div className="rounded-md border border-dashed bg-muted/20 px-3 py-5 text-center text-[12px] text-muted-foreground">
                   {t("No limits configured")}
                 </div>
               ) : null}

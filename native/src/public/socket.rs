@@ -121,7 +121,10 @@ fn frame(
     };
     let changes_model = active.is_some()
         && selector != gw.config.bindings[index].model
-        && selector != gw.config.bindings[index].selector();
+        && selector != gw.config.bindings[index].selector()
+        && !gw
+            .resolve("openai-responses-ws", &selector)
+            .is_some_and(|indices| indices.contains(&index));
     let binding = &gw.config.bindings[index];
     if !key.allows(binding) {
         return Err(403);
@@ -381,6 +384,7 @@ pub(super) async fn observe_bridge(
         WebSocketStream::from_raw_socket(TokioIo::new(host), Role::Client, Some(config)).await;
     let mut waiting = None;
     let mut turns = std::collections::VecDeque::<observe::Capture>::new();
+    let route_prefix = session.route_prefix();
     loop {
         tokio::select! {
             next=next_turn(&mut client,&mut waiting,&server.gateway,&headers)=>{
@@ -403,6 +407,15 @@ pub(super) async fn observe_bridge(
             }
             next=upstream.next()=>{
                 let Some(frame)=next.transpose()? else{break};
+                // Private metadata precedes the first response event of each
+                // turn, including turns reusing the same upstream connection.
+                if let Message::Binary(data) = &frame
+                    && let Some(payload) = data.strip_prefix(route_prefix.as_bytes()) {
+                    if let Some(c) = turns.front() {
+                        c.context.host_route(payload);
+                    }
+                    continue;
+                }
                 match &frame{
                     Message::Close(reason)=>{let _=client.close(reason.clone()).await;let _=upstream.flush().await;break}
                     Message::Ping(_)|Message::Pong(_)=>{upstream.flush().await?;continue}

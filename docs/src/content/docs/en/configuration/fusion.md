@@ -7,9 +7,11 @@ lead: Combine a base model with capability models or tools, turning a stable tex
 
 ## How Fusion works
 
-Fusion keeps the base model's reasoning, writing, and coding behavior, then adds the missing capability layer. When needed, CCR calls the vision, search, or MCP tool, organizes the result into context, and lets the base model produce the final answer.
+Fusion keeps the base model's reasoning, writing, and coding behavior while adding missing capabilities. When needed, miwu (executed directly by the native RestAI gateway) invokes vision, web search, image/video generation, or custom MCP tools, brings the results into context, and lets the base model produce the final answer.
 
-After saving, a Fusion model appears in routing and Agent Profiles like a normal model. Treat it as a reusable new model: upgrade a strong text model into a vision model, a stable coding model into a web-search model, or an Agent model into one that can call internal tools.
+In **Workspace → Configuration**, add or wire tools directly from the **Tools** column on the routing canvas, or click **Attach tools** inside any **Model Inspector**. When mounting tools from a route or model, you can bind them to **This route**, **Current agent**, or **All references**, and detach back to the base model at any time.
+
+Saved Fusion models appear like regular models across routing and Agent profiles and can also be exported or shared as [Recipes](/en/configuration/recipes/).
 
 ## Capabilities
 

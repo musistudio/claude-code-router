@@ -1,4 +1,4 @@
-# CCR 4.0 的 RestAI 原生网关
+# miwu 4.0 的 RestAI 原生网关
 
 网关程序 `ccr-restai` 直接链接 RestAI 的 Rust 原生库。支持独立运行和由现有应用托管两种方式。
 
@@ -94,6 +94,8 @@ Rust 网关始终将已转发请求的用量写入 `usage.sqlite`。在网关 JS
 
 托管应用中的扩展模块、本地 OAuth、浏览器工具、Profile 权限等仍保留应用宿主路径。Rust 监听公开端口时，转交宿主路由的推理请求也由 Rust 关联原始报文和用量。网关只给已筛选的密钥和供应商启用直接转发，避免同一请求重复执行规则和工具。启用入站代理、抓包或使用主机名监听时，原宿主仍持有公开端口。独立网关不管理 Agent 或 Profile 配置。
 
+RestAI 自 `0caa942` 起将推理超时交给宿主管理。miwu 按 `API_TIMEOUT_MS` 等待响应，原生端向上取整到秒，至少 2 秒。尚未发送响应头时超时会返回 504，并按回退规则继续尝试。开始发送后，只有上游持续没有数据才会中断传输，RestAI 的心跳不会重置计时。
+
 ## 托管模式构建与验证
 
 在仓库根目录安装 Node.js 22+、Git、Rust stable 和目标平台的原生编译工具。运行以下命令。
@@ -104,28 +106,36 @@ npm run build:assets
 npm run test:core
 ```
 
-- [构建脚本](../build/restai.mjs) 默认从 `../../restai` 导出 [RESTAI_REV](./RESTAI_REV) 锁定的 Git 提交。没有本地仓库时会从 GitHub 拉取该提交，构建机需要仓库读取权限。脚本在 CCR 临时目录中按需应用 [代理](./restai-proxy.patch)、[插件扩展](./restai-extensions.patch)、[推理内容兼容](./restai-reasoning.patch)、[WebSocket 握手与代理](./restai-websocket.patch) 和 [跨协议转换](./restai-compatibility.patch) 五个补丁。更新锁定版本时应检查上游已合入的补丁并移除相应文件及构建步骤。
-- 联调本地 RestAI 时可设置 `CCR_RESTAI_DIR`。若指定的工作树已含全部扩展，构建脚本会直接使用工作树，否则会导出这个仓库的 HEAD 并补齐扩展。联调工作树时使用 `.tmp/ccr-restai-local` 下的临时清单、锁文件和编译目录，可以解析未提交的上游依赖变化。默认发布构建仍对 [Cargo.lock](./Cargo.lock) 执行 `--locked`。`npm run docker:build` 在镜像内编译目标平台的程序，默认使用锁定版本，指定目录后使用其 Git HEAD，均不打包未提交的上游文件。
-- `npm run build:restai` 只重建并安装原生程序。构建或运行时可以用 `CCR_RESTAI_BIN` 指向同平台的 `ccr-restai`。该程序通过标准输入接收 CCR 专用启动消息，普通 RestAI CLI 无法直接代替。分发 CLI 需按操作系统和 CPU 架构构建，当前 npm 包仅携带构建平台的二进制。
+- [构建脚本](../build/restai.mjs) 默认从 `../../restai` 或 `.tmp/restai-<完整 SHA>` 的 Git 仓库导出 [RESTAI_REV](./RESTAI_REV) 锁定的提交，按 [Cargo.lock](./Cargo.lock) 使用 `--locked` 编译。两处都缺少该提交时，脚本从 GitHub 获取，构建机需要仓库读取权限。若提交尚未推送，可将包含该提交的 Git 仓库预置到上述缓存目录。
+- 用 npm 联调本地 RestAI 时，设置 `CCR_RESTAI_DIR` 可直接使用指定工作树及未提交的修改。联调使用 `.tmp/ccr-restai-local` 下的临时清单、锁文件和编译目录。独立构建和 Docker 构建始终使用锁定提交，`CCR_RESTAI_DIR` 只指定包含该提交的 Git 仓库。
+- `npm run build:restai` 只重建并安装原生程序。构建或运行时可以用 `CCR_RESTAI_BIN` 指向同平台的 `ccr-restai`。该程序通过标准输入接收 miwu 专用启动消息，普通 RestAI CLI 无法直接代替。
 - 启动后访问公共端口的 `GET /health`。正常时返回 `engine=restai`、`status=ok` 和本次启动的 `runtimeId`。供应商密钥及内部随机令牌通过标准输入传入。内部推理端点只接受内部令牌。父进程退出后子进程通过标准输入 EOF 退出。
 - [观测回归测试](../packages/core/test/integration/gateway/restai-observability.test.mjs) 通过本机模拟上游验证原始报文、计价、流式状态、WebSocket 并发、旧库升级和桌面查询。
 - [原生集成测试](../packages/core/test/integration/gateway/restai-native.test.mjs) 在回环地址模拟供应商和代理，可验证原生进程、协议转换、失败切换、流中断、代理认证及密钥隔离。
+
+GitHub Actions 在构建前按 `native/RESTAI_REV` 检出 RestAI。若上游仓库需要认证，请在 miwu 的 Actions Secrets 中配置仅对 `musistudio/restai` 有内容读取权限的 `RESTAI_READ_TOKEN`。来自外部 fork 的拉取请求只执行版本、类型、界面和架构检查。
+
+## CLI 跨平台打包
+
+[CLI package 工作流](../.github/workflows/cli-package.yml) 可手动运行，也会在推送 `v*` 标签时运行。它使用同一份源码分别编译 macOS 和 Linux 的 x64、arm64 版本，以及 Windows x64 版本。Linux 使用 Ubuntu 22.04 的 glibc 环境。工作流生成一个 npm 压缩包，保存在 `cli-package` 构件中，不执行发布。标签构建需配置 HTTPS 源站 `CCR_CLOUD_RELEASE_URL`。
+
+本地复现时，在已安装依赖的工作区将各平台的 `npm run build:restai` 产物从 `packages/cli/dist/main` 复制到 `.tmp/cli-native/<平台>-<架构>/`。需准备 `darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64` 下的 `ccr-restai` 和 `win32-x64` 下的 `ccr-restai.exe`。在其中一个支持的平台执行 `npm run pack:cli`。[打包脚本](../build/pack-cli.mjs) 会校验每个文件的格式和架构，使用仓库内已有的模型目录构建 CLI，再将原生程序放入包内的 `dist/main/native/<平台>-<架构>/`。如有缺失或架构不符，打包会失败。开发和桌面端构建仍可只编译本机版本。
 
 ## 3.x 请求兼容性
 
 [对照输入](../packages/core/test/integration/gateway/restai-comparison-cases.mjs) 保留两批共 359 组请求。[集成测试](../packages/core/test/integration/gateway/restai-comparison.test.mjs) 对实际 Rust 进程发送请求，检查上游收到的模型、参数和工具，以及客户端收到的 JSON、事件和错误。测试还会验证拒绝时没有发出供应商请求。托管入口和独立入口分别运行全部 359 组。独立进程的 PATH 不包含 Node.js，测试还会验证 MCP 发现、调用、鉴权和流式续接。测试使用本机模拟供应商，无法验证每个供应商实际开放的模型能力。
 
-- RestAI 的 `HttpPolicy::compatible_conversion` 默认关闭。CCR 仅在跨协议时启用。Messages、Chat、Responses 和 Gemini GenerateContent 优先使用供应商原生协议。跨协议转换会保留能映射的参数，跳过目标无法表达的普通扩展字段，只请求一个候选。需要多候选、供应商专用容器、上下文编辑或特定服务等级时请选择原生协议。
+- miwu 仅对跨协议请求使用 RestAI 兼容转换。[Rust 入口](./src/compatibility.rs) 和 [托管桥接](../packages/core/src/gateway/core-runtime/restai.ts) 按本次尝试的目标协议处理字段。Messages、Chat、Responses 和 Gemini GenerateContent 优先使用供应商原生协议。跨协议转换会保留能映射的参数，跳过目标无法表达的普通扩展字段，只请求一个候选。需要多候选、供应商专用容器、上下文编辑或特定服务等级时请选择原生协议。
 - Responses 转 Messages 时，如果客户端没有指定输出上限，使用 1,024。Messages 转 Responses 会保留系统提示和结构化输出格式。签名、加密思考和供应商执行记录不会当作可见文本发送给其他供应商。转换后的 Responses 继续提供 `output_text` 和 `finish_reason`。
-- 没有延迟加载能力的目标会直接收到完整的函数定义。网页搜索可映射到目标的搜索工具。Gemini 使用 `urlContext` 处理网页获取。Chat 或 Responses 收到的 `web_fetch` 和工具搜索函数由原客户端执行，网关不会主动访问模型返回的 URL。
-- 同协议请求原样透传 Messages 的 `safeguards`、Gemini 的 `safetySettings` 和 `cachedContent`。跨协议时，目标协议不支持的字段会被忽略，请求继续转发。此时相应的审核设置或缓存内容不会生效。需要这些能力时请选择原生协议。Fusion 仍会在发现或执行内部工具前拒绝携带 `safeguards` 的请求。
+- 没有延迟加载能力的目标会直接收到完整的函数定义。Messages 转 Responses 时，单个可选网页搜索工具的正整数 `max_uses` 会映射为 `max_tool_calls`，保留允许访问的域名。遇到无法等价转换的限制时，RestAI 会省略受限的可选工具或拒绝强制调用。Gemini 使用 `urlContext` 处理网页获取。Chat 或 Responses 收到的 `web_fetch` 和工具搜索函数由原客户端执行，网关不会主动访问模型返回的 URL。
+- 同协议请求原样透传 Messages 的 `safeguards` 和 `container`、Gemini 的 `safetySettings` 和 `cachedContent`。跨协议时，目标协议不支持的字段会被忽略，请求继续转发。此时相应的审核设置或缓存内容不会生效。需要这些能力时请选择原生协议。Fusion 仍会在发现或执行内部工具前拒绝携带 `safeguards` 的请求。
 - [Responses 历史插件](../packages/core/src/gateway/core-runtime/restai-history.ts) 按已认证的 API Key 隔离。在同一个运行时内可以使用 `previous_response_id`、`item_reference` 和 `conversation` 续接跨协议请求。未知的响应和条目引用返回 400。转换后的结果可查询、删除及读取 `input_items`。同步目标会在请求中完成 `background:true` 的任务。真正的异步队列、后台取消和远端历史由原生 Responses 供应商提供。
 - `store:false` 不保留本轮历史。其余可用记录在内存中最多保留 15 分钟，共 512 条、32 MiB，单条最大 2 MiB。运行时重载、重启或记录淘汰后，跨协议请求需重新提交历史。原生 Responses 的资源请求仍走所属供应商。
 - `GET /ready` 在运行时可用、配置了启用的供应商且插件没有报告不健康时返回 200，否则返回 503。就绪检查不会向供应商发送付费探测。兼容的 OpenAI 供应商可通过 `POST /v1/embeddings` 接收已配置的模型请求。
 
 ## 代理
 
-使用 CCR 已有的 `proxy.upstream.mode` 配置。选择 `system` 时由 CCR 读取系统或环境代理，`custom` 使用自定义 HTTP 代理的主机、端口和可选账号密码，`none` 强制直连。配置在内核启动时传入，外部系统代理变更后需重启网关。回环目标和 `NO_PROXY` / `no_proxy` 中匹配的地址绕过代理。
+使用 miwu 已有的 `proxy.upstream.mode` 配置。选择 `system` 时由 miwu 读取系统或环境代理，`custom` 使用自定义 HTTP 代理的主机、端口和可选账号密码，`none` 强制直连。配置在内核启动时传入，外部系统代理变更后需重启网关。回环目标和 `NO_PROXY` / `no_proxy` 中匹配的地址绕过代理。
 
 RestAI 的 `GatewayConfig.upstream_proxy` 和 TOML 配置使用相同字段。以下例子适用于独立运行 RestAI。
 
@@ -146,8 +156,8 @@ no_proxy = "localhost,127.0.0.0/8,::1"
 | --- | --- | --- |
 | 代理、协议和流式错误 | RestAI 上游 | 连接池按代理策略选择连接。Messages 处理 OpenRouter 重复推理文本，Responses 在流中断时发送协议对应的失败事件。 |
 | 请求扩展、原始报文观测 | RestAI 上游 | `HttpPolicy::prepare_inference` 接收目标协议编码后的请求。`InferenceObserver` 观察实际发送的请求及响应分片。 |
-| 供应商鉴权和请求参数 | [原生插件](./src/plugins.rs) 与 [CCR 插件桥接](../packages/core/src/gateway/core-runtime/restai-plugins.ts) | 需要动态处理时，原生插件凭一次性随机令牌回调回环地址上的 CCR。支持本地 OAuth、供应商规则、模型级 `extraBody` 与 `extraHeaders`、Responses 会话及工具严格性。插件不能重定向上游地址。 |
-| 路由和凭据 | CCR 宿主 | 保留 API Key、Profile、JS 路由、模型链、重试、凭据优先级及冷却策略。 |
+| 供应商鉴权和请求参数 | [原生插件](./src/plugins.rs) 与 [miwu 插件桥接](../packages/core/src/gateway/core-runtime/restai-plugins.ts) | 需要动态处理时，原生插件凭一次性随机令牌回调回环地址上的 miwu。支持本地 OAuth、供应商规则、模型级 `extraBody` 与 `extraHeaders`、Responses 会话及工具严格性。插件不能重定向上游地址。 |
+| 路由和凭据 | miwu 宿主 | 保留 API Key、Profile、JS 路由、模型链、重试、凭据优先级及冷却策略。 |
 | Fusion、MCP 和 Tool Hub | [虚拟模型](../packages/core/src/gateway/core-runtime/restai-virtual.ts) 与 [共用 MCP 客户端](../packages/core/src/mcp/mcp-client.ts) | 按 Profile 注入指令与工具，解析请求内的媒体引用，内部调用通过 stdio、HTTP 或 SSE 执行，后续轮次仍经 RestAI。 |
 | 图片、视频和资源操作 | [资源路由](../packages/core/src/gateway/core-runtime/restai-resources.ts) 与原生插件 | 图片生成与编辑、视频生成和轮询、Interactions 及 Responses 的查询、取消和删除使用受限的资源路径，复用代理策略。新建资源的凭据与调用者映射保存在进程内。 |
 | 计费与日志 | [Rust 观测插件](./src/public/observe.rs)、[计价](./src/public/pricing.rs)和 [SQLite 写入器](./src/public/usage.rs) | 按用量、缓存读写和阶梯单价计算费用，共用有界队列写入用量及请求日志。 |
@@ -156,13 +166,13 @@ no_proxy = "localhost,127.0.0.0/8,::1"
 
 每个 RestAI 路由表的 HTTP 和 WebSocket 共享 512 MiB 的缓冲预算。单帧上限为 8 MiB，同协议 WebSocket 每个连接占用 48 MiB 预算。这给 8 个并发会话和 128 MiB HTTP 流量留出了空间。实际内存占用还取决于报文大小、日志策略和并发量。
 
-- [Responses 会话](../packages/core/src/gateway/core-runtime/restai-websocket.ts) 使用 `WS /v1/responses`。客户端在握手时发送 `Authorization: Bearer <CCR API Key>`。若提供 `Origin`，其主机和端口须与请求一致。首个请求通过路由、Profile 和限流检查后才连接上游。会话固定到同一个 `openai_responses` 模型和凭据。供应商地址使用 HTTPS，只有回环地址允许 HTTP，地址不能带查询参数或片段。
+- [Responses 会话](../packages/core/src/gateway/core-runtime/restai-websocket.ts) 使用 `WS /v1/responses`。客户端在握手时发送 `Authorization: Bearer <miwu API Key>`。若提供 `Origin`，其主机和端口须与请求一致。首个请求通过路由、Profile 和限流检查后才连接上游。会话固定到同一个 `openai_responses` 模型和凭据。供应商地址使用 HTTPS，只有回环地址允许 HTTP，地址不能带查询参数或片段。
 - 发送 JSON 文本，例如 `{"type":"response.create","model":"供应商/模型","input":"你好"}`。续发可带 `previous_response_id`，也可发送 `response.cancel` 或 `response.append`。单条消息上限为 8 MiB。Chat 的 `messages`、Gemini 的 `contents` 和指定 `source_adapter=anthropic_messages` 的 Messages 请求交给 RestAI 适配器转换，返回 Responses 事件。上游握手由 `HttpPolicy::websocket_headers` 注入供应商凭据，客户端的 Cookie、代理认证和内部控制头不会转发。
 - [媒体上传](../packages/core/src/gateway/core-runtime/restai-upload.ts) 支持 `POST /v1/images/edits`、`/v1/images/generations`、`/v1/videos`、`/v1/videos/generations`。使用 `multipart/form-data` 时必须提供唯一的文本字段 `model`。文件保留原始字节、文件名、类型和同名文件顺序，图片文件计入 API Key 图片配额，只有文本字段参与路由、插件处理和请求日志。每个请求最多 1,024 个字段，单个文本字段上限为 256 KiB。表单在内存中解析和重建，重试时会重新生成边界。
 
 ## 可信 JavaScript 插件
 
-[插件生命周期](../packages/core/src/gateway/core-runtime/restai-lifecycle.ts) 接收 CCR 已授权的 `coreGateway.plugins`。模块可导出 `createGatewayPlugin({ config, plugin, logger })`、默认工厂或默认对象。模块以宿主权限执行。托管应用重新加载时检查入口、`watchFiles` 和 `manifest.files`。启动依次执行 `init` 和 `ready`，`GET /health` 的 `extensions` 返回插件健康状态。启动失败或停止时等待事件投递结束，按初始化的逆序执行 `drain`、`flush` 和 `close`。
+[插件生命周期](../packages/core/src/gateway/core-runtime/restai-lifecycle.ts) 接收 miwu 已授权的 `coreGateway.plugins`。模块可导出 `createGatewayPlugin({ config, plugin, logger })`、默认工厂或默认对象。模块以宿主权限执行。托管应用重新加载时检查入口、`watchFiles` 和 `manifest.files`。启动依次执行 `init` 和 `ready`，`GET /health` 的 `extensions` 返回插件健康状态。启动失败或停止时等待事件投递结束，按初始化的逆序执行 `drain`、`flush` 和 `close`。
 
 - `requestHooks` 支持 `beforeAuth`、`beforeRouting`、`beforePrecheck` 和 `afterPrecheck`。`requestTransforms` 在 `beforeRouting` 或 `beforeUpstream` 修改请求。`routeResolvers` 可指定供应商和模型，需在授权前完成模型选择。HTTP 推理请求按首个解析器返回的 `targetProviders` 顺序执行故障切换，备用模型同样受 Profile 限制。匹配条件支持供应商名称、模型、源适配器和源路由。
 - `providerHooks` 和 `providerPlugins` 可实现 `authenticate`、`transformRequest`、`transformResponse`。非流式 `responseHooks` 处理已转换的客户端载荷，`streamHooks` 可包装 SSE 响应。`httpRoutes` 支持精确路径、命名参数、末尾通配符、常用的请求和回复方法，默认校验网关密钥。桥接层不提供完整 Fastify 实例。插件可用 `providers` 添加仅在当前运行时生效的供应商。

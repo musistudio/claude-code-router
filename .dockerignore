@@ -5,6 +5,7 @@
 node_modules
 packages/*/node_modules
 .test-dist
+.pnpm-store
 dist
 packages/*/dist
 release

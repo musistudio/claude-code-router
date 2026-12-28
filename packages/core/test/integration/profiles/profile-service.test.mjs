@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -425,6 +425,29 @@ test("profile service does not rewrite Claude settings when only user-managed fi
   }
 });
 
+test("Claude subagents, settings and environment round-trip independently per profile", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const config = createDefaultAppConfig();
+  const reviewer = { description: "Review", prompt: "Find regressions", tools: ["Read"], background: false };
+  const profile = {
+    agent: "claude-code", enabled: true, id: "reader", name: "Reader", scope: "ccr", surface: "cli",
+    claudeAgents: { reviewer }, claudeSettings: { permissions: { defaultMode: "plan" }, alwaysThinkingEnabled: false },
+    env: { CLAUDE_CODE_SUBAGENT_EFFORT: "high" }
+  };
+  config.profile.profiles = [profile, { ...profile, id: "second", name: "Other", claudeAgents: undefined, env: {} }];
+  await replacePersistedAppConfig(config);
+  await saveAppConfig(await loadAppConfig());
+  const loaded = await loadAppConfig();
+  const [first, second] = loaded.profile.profiles;
+  assert.deepEqual(first.claudeAgents, profile.claudeAgents);
+  assert.deepEqual(first.claudeSettings, profile.claudeSettings);
+  assert.equal(first.env.CLAUDE_CODE_SUBAGENT_EFFORT, "high");
+  assert.equal(second.claudeAgents, undefined);
+  assert.equal(second.env.CLAUDE_CODE_SUBAGENT_EFFORT, undefined);
+  delete first.claudeAgents;
+  await saveAppConfig(loaded);
+  assert.equal((await loadAppConfig()).profile.profiles[0].claudeAgents, undefined);
+});
+
 test("profile service applies and removes profile Claude settings", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-profile-settings-"));
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
@@ -446,6 +469,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
 
     const profile = {
       agent: "claude-code",
+      claudeAgents: { reviewer: { description: "Check changes", prompt: "Read first", maxTurns: 4 } },
       claudeSettings: {
         includeCoAuthoredBy: false,
         permissions: {
@@ -455,6 +479,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
       enabled: true,
       env: {
         CCR_CLAUDE_CODE_AUTH_MODE: "wif",
+        CLAUDE_CODE_SUBAGENT_EFFORT: "high",
         CLAUDE_CODE_MAX_RETRIES: "3"
       },
       id: profileId,
@@ -484,6 +509,10 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
     const firstResult = await applyProfileFixture(config);
     assert.equal(firstResult.clients.some((client) => client.client === "claude-code" && client.ok), true);
     const firstSettings = JSON.parse(readFileSync(settingsFile, "utf8"));
+    const agentsFile = path.join(CONFIGDIR, "bin", "ccr-claude-code-wrapper-" + profileId + (process.platform === "win32" ? ".cmd" : "") + ".agents.json");
+    assert.deepEqual(JSON.parse(readFileSync(agentsFile, "utf8")), profile.claudeAgents);
+    assert.equal(firstSettings.claudeAgents, undefined);
+    assert.equal(firstSettings.env.CLAUDE_CODE_SUBAGENT_EFFORT, "high");
     assert.equal(firstSettings.includeCoAuthoredBy, false);
     assert.equal(firstSettings.permissions.defaultMode, "acceptEdits");
     assert.deepEqual(firstSettings.permissions.allow, ["Bash(echo:*)"]);
@@ -493,6 +522,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
 
     config.profile.profiles = [{
       ...profile,
+      claudeAgents: undefined,
       claudeSettings: {},
       env: {
         CCR_CLAUDE_CODE_AUTH_MODE: "wif"
@@ -501,6 +531,8 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
     const secondResult = await applyProfileFixture(config);
     assert.equal(secondResult.clients.some((client) => client.client === "claude-code" && client.ok), true);
     const secondSettings = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(existsSync(agentsFile), false);
+    assert.equal(secondSettings.env.CLAUDE_CODE_SUBAGENT_EFFORT, undefined);
     assert.equal(secondSettings.includeCoAuthoredBy, undefined);
     assert.equal(secondSettings.permissions.defaultMode, undefined);
     assert.deepEqual(secondSettings.permissions.allow, ["Bash(echo:*)"]);
@@ -539,7 +571,7 @@ test("profile service can exclude ZCode from automatic synchronization", async (
         model: "Provider/model",
         name: "ZCode",
         providerId: "claude-code-router",
-        providerName: "Claude Code Router",
+        providerName: "miwu",
         scope: "global",
         showAllSessions: false,
         surface: "app"
@@ -973,7 +1005,7 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
       model: "Provider/model",
       name: "Browser Helper Bypass",
       providerId: "claude-code-router",
-      providerName: "Claude Code Router",
+      providerName: "miwu",
       scope: "ccr",
       showAllSessions: false,
       surface: "app"
@@ -1136,6 +1168,11 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
       }
     ]
   };
+  config.toolHub.browserAutomation = true;
+  config.agent.mcpServers = [{
+    name: "project", mode: "direct", transport: "stdio", command: "node", args: ["project.js"],
+    env: { TEST: "ok" }, requestTimeoutMs: 60000, startupTimeoutMs: 30000
+  }];
   config.APIKEY = "ccr-codex-profile-test";
   config.APIKEYS = [
     {
@@ -1159,7 +1196,7 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
       model: "Provider/model",
       name: "Codex ToolHub Test",
       providerId: "claude-code-router",
-      providerName: "Claude Code Router",
+      providerName: "miwu",
       scope: "ccr",
       showAllSessions: false,
       surface: "auto"
@@ -1247,62 +1284,26 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   const explicitlyUpdatedSeparateProfile = readFileSync(separateProfileFile, "utf8");
   assert.match(explicitlyUpdatedSeparateProfile, /model = "Provider\/model-2"/);
   assert.match(explicitlyUpdatedSeparateProfile, /model_reasoning_effort = "ultra"/);
+  assert.equal((explicitlyUpdatedConfig.match(/\[mcp_servers\.project\]/g) ?? []).length, 1);
+  assert.match(explicitlyUpdatedConfig, /\[mcp_servers\.ccr-browser-automation\]/);
+  assert.match(explicitlyUpdatedConfig, /tool_timeout_sec = 600/);
+  assert.match(explicitlyUpdatedConfig, /Authorization = "Bearer ccr-codex-profile-test"/);
+  writeFileSync(configFile, explicitlyUpdatedConfig + '\n[mcp_servers.personal]\ncommand = "keep"\n');
+  config.toolHub.enabled = false;
+  config.agent.mcpServers = [{ ...config.agent.mcpServers[0], name: "personal" }];
+  await applyProfileFixture(config);
+  const directOnly = readFileSync(configFile, "utf8");
+  assert.doesNotMatch(directOnly, /\[mcp_servers\.(project|ccr-toolhub)/);
+  assert.match(directOnly, /\[mcp_servers\.ccr-browser-automation\]/);
+  assert.equal((directOnly.match(/\[mcp_servers\.personal\]/g) ?? []).length, 1);
+  assert.match(directOnly, /command = "keep"/);
+  config.toolHub.browserAutomation = false;
+  await applyProfileFixture(config);
+  assert.doesNotMatch(readFileSync(configFile, "utf8"), /ccr-browser-automation/);
 });
 
-test("profile service injects Context Archive MCP for managed Claude Code profile", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const profileId = "managed-compact-claude";
-  const config = createDefaultAppConfig();
-  config.Providers = [
-    {
-      api_base_url: "https://example.test/v1",
-      api_key: "provider-key",
-      models: ["model"],
-      name: "Provider"
-    }
-  ];
-  config.preferredProvider = "Provider";
-  config.contextArchive = {
-    ...config.contextArchive,
-    enabled: false
-  };
-  config.APIKEY = "ccr-managed-claude-profile-test";
-  config.APIKEYS = [
-    {
-      createdAt: "2026-01-01T00:00:00.000Z",
-      id: `profile:${profileId}`,
-      key: "ccr-managed-claude-profile-test",
-      name: "Profile: Managed Compact Claude"
-    }
-  ];
-  config.profile.profiles = [
-    {
-      agent: "claude-code",
-      enabled: true,
-      env: {},
-      id: profileId,
-      managedCompact: true,
-      model: "Provider/model",
-      name: "Managed Compact Claude",
-      scope: "ccr",
-      settingsFile: "~/.claude/settings.json",
-      smallFastModel: "",
-      surface: "auto"
-    }
-  ];
-
-  const result = await applyProfileFixture(config);
-  assert.equal(result.clients.length, 1);
-  assert.equal(result.clients[0].ok, true);
-  const mcpConfigFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "toolhub-mcp.json");
-  const mcpConfig = JSON.parse(readFileSync(mcpConfigFile, "utf8"));
-  assert.deepEqual(Object.keys(mcpConfig.mcpServers), ["ccr-context-archive"]);
-  assert.equal(mcpConfig.mcpServers["ccr-context-archive"].type, "http");
-  assert.equal(mcpConfig.mcpServers["ccr-context-archive"].url, `http://127.0.0.1:${config.gateway.port}/__ccr/context-archive/mcp`);
-  assert.equal(mcpConfig.mcpServers["ccr-context-archive"].headers.Authorization, "Bearer ccr-managed-claude-profile-test");
-});
-
-test("profile service injects Context Archive MCP for managed Codex profile", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const profileId = "managed-compact-codex";
+test("profile service removes obsolete archive MCP entries from Codex profiles", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const profileId = "legacy-archive-codex";
   const config = createDefaultAppConfig();
   config.Providers = [
     {
@@ -1323,7 +1324,7 @@ test("profile service injects Context Archive MCP for managed Codex profile", { 
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
       key: "ccr-managed-codex-profile-test",
-      name: "Profile: Managed Compact Codex"
+      name: "Profile: Legacy Archive Codex"
     }
   ];
   config.profile.profiles = [
@@ -1337,11 +1338,10 @@ test("profile service injects Context Archive MCP for managed Codex profile", { 
       enabled: true,
       env: {},
       id: profileId,
-      managedCompact: true,
       model: "Provider/model",
-      name: "Managed Compact Codex",
+      name: "Legacy Archive Codex",
       providerId: "claude-code-router",
-      providerName: "Claude Code Router",
+      providerName: "miwu",
       scope: "ccr",
       showAllSessions: false,
       surface: "auto"
@@ -1353,65 +1353,15 @@ test("profile service injects Context Archive MCP for managed Codex profile", { 
   assert.equal(result.clients[0].ok, true);
 
   const configFile = path.join(CONFIGDIR, "profiles", profileId, "codex", "config.toml");
-  const content = readFileSync(configFile, "utf8");
-  assert.doesNotMatch(content, /# BEGIN CCR managed ToolHub MCP/);
-  assert.match(content, /# BEGIN CCR managed Context Archive MCP/);
-  assert.match(content, /\[mcp_servers\.ccr-context-archive\]/);
-  assert.match(content, new RegExp(`url = "http://127\\.0\\.0\\.1:${config.gateway.port}/__ccr/context-archive/mcp"`));
-  assert.match(content, /http_headers = \{ Authorization = "Bearer ccr-managed-codex-profile-test" \}/);
-  assert.match(content, /startup_timeout_sec = 10/);
-  assert.match(content, /tool_timeout_sec = 60/);
-});
-
-test("profile service injects Context Archive MCP for managed Claude Code without ToolHub", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const profileId = "context-archive-mcp-only";
-  const config = createDefaultAppConfig();
-  config.Providers = [
-    {
-      api_base_url: "https://example.test/v1",
-      api_key: "provider-key",
-      models: ["model"],
-      name: "Provider"
-    }
-  ];
-  config.preferredProvider = "Provider";
-  config.contextArchive = {
-    ...config.contextArchive,
-    enabled: true
-  };
-  config.APIKEY = "ccr-context-archive-profile-test";
-  config.APIKEYS = [
-    {
-      createdAt: "2026-01-01T00:00:00.000Z",
-      id: `profile:${profileId}`,
-      key: "ccr-context-archive-profile-test",
-      name: "Profile: Context Archive MCP Test"
-    }
-  ];
-  config.profile.profiles = [
-    {
-      agent: "claude-code",
-      enabled: true,
-      env: {},
-      id: profileId,
-      managedCompact: true,
-      model: "Provider/model",
-      name: "Context Archive MCP Test",
-      scope: "ccr",
-      settingsFile: "~/.claude/settings.json",
-      smallFastModel: "",
-      surface: "auto"
-    }
-  ];
-
-  const result = await applyProfileFixture(config);
-  assert.equal(result.clients.length, 1);
-  assert.equal(result.clients[0].ok, true);
-  const mcpConfigFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "toolhub-mcp.json");
-  const mcpConfig = JSON.parse(readFileSync(mcpConfigFile, "utf8"));
-  assert.deepEqual(Object.keys(mcpConfig.mcpServers), ["ccr-context-archive"]);
-  assert.equal(mcpConfig.mcpServers["ccr-context-archive"].type, "http");
-  assert.equal(mcpConfig.mcpServers["ccr-context-archive"].headers.Authorization, "Bearer ccr-context-archive-profile-test");
+  appendFileSync(configFile, `
+# BEGIN CCR managed Context Archive MCP
+[mcp_servers.ccr-context-archive]
+url = "http://localhost/obsolete"
+# END CCR managed Context Archive MCP
+`);
+  const reapplied = await applyProfileFixture(config);
+  assert.equal(reapplied.clients[0].ok, true);
+  assert.doesNotMatch(readFileSync(configFile, "utf8"), /Context Archive MCP|ccr-context-archive|obsolete/);
 });
 
 test("profile service writes a Grok CLI wrapper that points model discovery and inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
@@ -1772,7 +1722,7 @@ test("profile service writes an OpenCode CLI wrapper and shared CLI/App config",
       model: "Provider/model",
       name: "OpenCode Gateway Test",
       providerId: "claude-code-router",
-      providerName: "Claude Code Router",
+      providerName: "miwu",
       scope: "ccr",
       surface: "auto"
     }
@@ -1835,7 +1785,7 @@ test("profile service removes disabled and deleted OpenCode wrappers and API key
     model: "Provider/model",
     name: "OpenCode Cleanup Test",
     providerId: "claude-code-router",
-    providerName: "Claude Code Router",
+    providerName: "miwu",
     scope: "ccr",
     surface: "auto"
   };
@@ -2280,6 +2230,103 @@ async function applyProfileFixture(config, options) {
   await replacePersistedApiKeys(config.APIKEYS ?? []);
   return applyProfileConfig(config, options);
 }
+
+test("fresh profiles only write isolated files when the first provider is added", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const previous = process.env.HOME;
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-default-scope-"));
+  process.env.HOME = home;
+  try {
+    const config = createDefaultAppConfig();
+    config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
+    const result = await applyProfileFixture(config);
+    assert.ok(result.clients.every(client => client.ok), JSON.stringify(result.clients));
+    assert.equal(existsSync(path.join(home, ".claude", "settings.json")), false);
+    assert.equal(existsSync(path.join(home, ".codex", "config.toml")), false);
+    assert.deepEqual(config.profile.profiles.map(p => p.scope), ["ccr", "ccr"]);
+    assert.equal(result.clients.filter(c => c.enabled).length, 2);
+    for (const client of result.clients.filter(c => c.enabled)) {
+      assert.ok(client.path.startsWith(path.join(CONFIGDIR, "profiles") + path.sep));
+      assert.ok(existsSync(client.path));
+    }
+
+    const claude = path.join(home, ".claude", "settings.json");
+    const codex = path.join(home, ".codex", "config.toml");
+    mkdirSync(path.dirname(claude), { recursive: true });
+    mkdirSync(path.dirname(codex), { recursive: true });
+    const originalClaude = JSON.stringify({ theme: "dark" });
+    const originalCodex = 'model = "personal"\n';
+    writeFileSync(claude, originalClaude);
+    writeFileSync(codex, originalCodex);
+    config.profile.profiles.find(p => p.agent === "claude-code").scope = "global";
+    const selected = await applyProfileFixture(config);
+    assert.ok(selected.clients.every(client => client.ok));
+    assert.equal(JSON.parse(readFileSync(claude, "utf8")).env.ANTHROPIC_BASE_URL, "http://127.0.0.1:3456");
+    assert.equal(readFileSync(codex, "utf8"), originalCodex);
+    assert.equal(restoreGlobalProfileConfigsOnExit(config.profile.profiles)[0].ok, true);
+    assert.equal(readFileSync(claude, "utf8"), originalClaude);
+    assert.equal(readFileSync(codex, "utf8"), originalCodex);
+  } finally {
+    restoreGlobalProfileConfigsOnExit([]);
+    if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("reapplying a global Claude profile still restores the original mixed settings on exit", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-exit-reapply-"));
+  const config = createDefaultAppConfig();
+  config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
+  try {
+    for (const [id, initial] of Object.entries({
+      theme: { theme: "dark" },
+      auth: { theme: "dark", autoMode: true, env: { ANTHROPIC_MODEL: "before" } }
+    })) {
+      const settingsFile = path.join(root, id + ".json");
+      const profile = { ...config.profile.profiles[0], id: "exit-" + id, settingsFile, scope: "global" };
+      config.profile.profiles = [profile];
+      const original = JSON.stringify(initial);
+      writeFileSync(settingsFile, original);
+      for (let i = 0; i < 2; i++) {
+        const result = await applyProfileFixture(config);
+        assert.ok(result.clients.every(c => c.ok));
+        assert.equal(JSON.parse(readFileSync(settingsFile, "utf8")).env.ANTHROPIC_BASE_URL, "http://127.0.0.1:3456");
+      }
+      assert.equal(restoreGlobalProfileConfigsOnExit([])[0].ok, true);
+      assert.equal(readFileSync(settingsFile, "utf8"), original);
+    }
+  } finally {
+    restoreGlobalProfileConfigsOnExit([]);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("exit restores global Claude overrides while preserving unrelated settings and later edits", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-mixed-settings-"));
+  const settingsFile = path.join(root, "settings.json");
+  const config = createDefaultAppConfig();
+  config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
+  const profile = { ...config.profile.profiles[0], id: "mixed-exit", settingsFile, scope: "global" };
+  config.profile.profiles = [profile];
+  try {
+    const initial = { theme: "dark", env: { ANTHROPIC_BASE_URL: "https://previous.example", USER_VALUE: "keep" } };
+    writeFileSync(settingsFile, JSON.stringify(initial));
+    const result = await applyProfileFixture(config);
+    assert.ok(result.clients.every(c => c.ok));
+    const current = JSON.parse(readFileSync(settingsFile, "utf8"));
+    assert.equal(current.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:3456");
+    current.theme = "light";
+    current.env.ANTHROPIC_MODEL = "user-choice";
+    writeFileSync(settingsFile, JSON.stringify(current));
+    const [status] = restoreGlobalProfileConfigsOnExit([profile]);
+    assert.equal(status.ok, true);
+    assert.deepEqual(JSON.parse(readFileSync(settingsFile, "utf8")), {
+      theme: "light", env: { ...initial.env, ANTHROPIC_MODEL: "user-choice" }
+    });
+  } finally {
+    restoreGlobalProfileConfigsOnExit([]);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("profile service keeps a default ~/.claude profile on Claude Code's own global config file", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-default-home-"));

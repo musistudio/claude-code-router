@@ -79,6 +79,8 @@ export function buildTokenActivity(series: UsageSeriesPoint[], options: TokenAct
   const totalTokens = sumObservedTokens(totalsByDay, observedStart, observedEnd);
   const maxTokens = maxObservedTokens(totalsByDay, observedStart, observedEnd);
   const cells: TokenActivityCell[] = [];
+  // Share the formatter across the grid, picking up the current local time zone on each build.
+  const dateFormatter = activityDateFormatter();
 
   for (let weekIndex = 0; weekIndex < weekCount; weekIndex += 1) {
     for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
@@ -88,7 +90,7 @@ export function buildTokenActivity(series: UsageSeriesPoint[], options: TokenAct
       cells.push({
         date,
         dateKey,
-        dateLabel: formatActivityDateLabel(date),
+        dateLabel: dateFormatter.format(date),
         dayIndex,
         inObservedRange: date >= observedStart && date <= observedEnd,
         intensity: tokenActivityIntensity(total, maxTokens),
@@ -170,13 +172,18 @@ export function activityDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function activityDateFormatter(): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+}
+
 export function formatActivityDateLabel(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(date);
+  return activityDateFormatter().format(date);
 }
 
 function activityMonthLabels(cells: TokenActivityCell[]): TokenActivityMonthLabel[] {
   const labels: TokenActivityMonthLabel[] = [];
   const seen = new Set<string>();
+  const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "short" });
   for (const cell of cells) {
     const key = `${cell.date.getFullYear()}-${cell.date.getMonth()}`;
     if (seen.has(key)) {
@@ -184,7 +191,7 @@ function activityMonthLabels(cells: TokenActivityCell[]): TokenActivityMonthLabe
     }
     seen.add(key);
     labels.push({
-      label: new Intl.DateTimeFormat(undefined, { month: "short" }).format(cell.date),
+      label: monthFormatter.format(cell.date),
       weekIndex: cell.weekIndex
     });
   }

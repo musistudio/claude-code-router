@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS logs.request_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_usage_id INTEGER,
+  agent_analysis INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   completed_at TEXT NOT NULL DEFAULT '',
   request_id TEXT NOT NULL DEFAULT '',

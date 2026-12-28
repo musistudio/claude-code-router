@@ -80,8 +80,10 @@ for (const native of [false, true]) test((native ? "standalone " : "managed ") +
   const second = await exchange({ type: "response.create", previous_response_id: first.response.id, input: "next" });
   assert.equal(second.type, "response.completed", JSON.stringify(second));
   assert.equal(frames[1].previous_response_id, "resp_1");
-  const chat = await exchange({ model: "A/one", seed: 7, user: "ws-user", messages: [{ role: "user", content: "converted" }] });
+  // Legacy spelling for the same model must keep the existing socket pinned.
+  const chat = await exchange({ model: native ? "a,ONE" : "A/one", seed: 7, user: "ws-user", messages: [{ role: "user", content: "converted" }] });
   assert.equal(chat.type, "response.completed", JSON.stringify(chat));
+  assert.equal(frames[2].model, "one");
   assert.match(JSON.stringify(frames[2].input), /converted/);
   assert.equal(frames[2].stream, true);
   assert.equal(frames[2].messages, undefined);
@@ -260,7 +262,7 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "l
   assert.equal(entries().filter(e => e === "close").length, 1);
 });
 
-for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "plugin targetProviders uses the ordered CCR fallback chain and stops at the first resolver", async t => {
+for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "plugin targetProviders uses the ordered miwu fallback chain and stops at the first resolver", async t => {
   const { config } = extension(t, `module.exports = {routeResolvers:[
     {key:"primary",resolve(){return {model:"one",targetProviders:[{providerName:"A"},{providerName:"B"}]}}},
     {key:"skipped",resolve(){throw Error("unexpected resolver")}}

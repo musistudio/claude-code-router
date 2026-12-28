@@ -46,6 +46,10 @@ export const deepSeekProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.deepseek.com/anthropic", protocols: ["anthropic_messages"] },
+    { baseUrl: "https://api.deepseek.com", protocols: ["openai_responses"] }
+  ],
   id: "deepseek",
   name: "DeepSeek",
   websiteUrl: "https://www.deepseek.com/"

@@ -1,4 +1,6 @@
 import type { AppConfig } from "@ccr/core/contracts/app";
+import { providerEndpointCandidates } from "@ccr/core/providers/endpoints";
+import { providerPresets } from "@ccr/core/providers/presets/index";
 
 export const webSecretPlaceholder = "[CCR REDACTED]";
 
@@ -100,7 +102,14 @@ export function restoreWebProbeSecrets(input: unknown, current: AppConfig): unkn
     if (typeof input.providerName === "string" && input.providerName && provider.name !== input.providerName) return false;
     const configured = [provider.api_base_url, provider.baseUrl, provider.baseurl, ...(provider.capabilities ?? []).map(capability => capability.baseUrl)]
       .filter((url): url is string => typeof url === "string").map(url => url.replace(/\/+$/, ""));
-    return urls.some(url => configured.includes(url));
+    const allowed = new Set(configured);
+    const primary = provider.api_base_url || provider.baseUrl || provider.baseurl;
+    if (primary && Array.isArray(input.candidates)) {
+      for (const candidate of providerEndpointCandidates(providerPresets, { baseUrl: primary })) {
+        allowed.add(candidate.baseUrl.replace(/\/+$/, ""));
+      }
+    }
+    return urls.length > 0 && urls.every(url => allowed.has(url));
   });
   const result = { ...input };
   if (isMasked(input.apiKey)) {

@@ -3,7 +3,9 @@ import path from "node:path";
 
 import { distribution } from "@ccr/core/runtime/distribution";
 
-export const APP_NAME = distribution?.name ?? "Claude Code Router";
+export const APP_NAME = distribution?.name ?? "miwu";
+// Older desktop builds used their display name for app data and service discovery.
+export const LEGACY_APP_NAME = "Claude Code Router";
 export const APP_STORAGE_NAME = distribution?.storageName ?? "claude-code-router";
 
 const homeDirEnv = "CCR_INTERNAL_HOME_DIR";

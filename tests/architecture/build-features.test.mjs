@@ -11,7 +11,7 @@ test("build features are opt-in, composable and validated", () => {
   assert.deepEqual(resolveFeatures(), { agentClaw: false, browserTools: false, productApps: false });
   assert.deepEqual(resolveFeatures("browser-tools, product-apps"), { agentClaw: false, browserTools: true, productApps: true });
   assert.deepEqual(resolveFeatures("all"), { agentClaw: true, browserTools: true, productApps: true });
-  assert.throws(() => resolveFeatures("agentclw"), /Unknown CCR feature/);
+  assert.throws(() => resolveFeatures("agentclw"), /Unknown miwu feature/);
 });
 
 test("generated middleware runs without a messaging worker or SDK in a compact build", async () => {

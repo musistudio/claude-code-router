@@ -1,73 +1,93 @@
 ---
-title: Claude Code Router Q&A
+title: miwu Q&A
 pageTitle: Q&A
 eyebrow: Q&A
-lead: Start here when an agent bypasses CCR, a provider returns an error, routing hits the wrong model, Fusion does not call tools, or the Bot stops receiving messages. Issues are grouped by symptom; each answer gives the conclusion first, then the checks to run.
+lead: "Symptom-first troubleshooting for miwu: agents bypassing the gateway, empty diagnostics, 401/403 or model-not-found errors, unexpected routing, recipes/undo, miwu Cloud sync and device network, and optional build features."
 ---
 
 ## Q&A
 
-### Agent setup and observability
+### Setup and diagnostics
 
-#### Q: The agent does not go through CCR. Where do I check?
+#### Q: My agent is bypassing miwu. Where should I check first?
 
-A: Four things decide whether requests pass through CCR: service status, how the agent was launched, whether the Agent Config is applied, and its scope. If any of them is wrong, requests bypass CCR. Check in order:
+A: Traffic bypasses miwu if the gateway is stopped, the agent was launched outside miwu, or the profile scope does not match. Check in order:
 
-1. Confirm the CCR service is running.
-2. Confirm the agent was launched from CCR, not opened directly.
-3. On the Agent Config page, confirm the config is applied and its scope covers the current project.
+1. Hover over the icon to the left of the address in the title bar. If the status is **Stopped**, click the play icon to start the gateway and check that the status changes to **Running**.
+2. Confirm you launched the agent from its **Workspace → Configuration** card (or `ccr-app` / `ccr`), unless you explicitly enabled a **Global** profile for that agent.
+3. Click the agent to open **Agent Inspector** and verify the profile is enabled with a valid model bound.
 
-#### Q: The Observability page shows no agent execution trace.
+#### Q: Diagnostics shows no request logs or session traces. Why?
 
-A: The observability switches are off. Open **Settings → Logs & Observability**, enable **Request logs** and **Agent observability**, then start a new agent task. The Observability page only records tasks that run after the switches are on: steps, tool calls, tool results, and duration.
+A: New configurations keep request logs and session analysis **off by default**, with body capture set to **Metadata only**.
+
+1. Click the enable button on **Workspace → Diagnostics → Requests** and/or **Sessions**, or configure them under **Settings → Logs**.
+2. To inspect request/response bodies temporarily, switch **Body capture** to **Errors only** or **All requests**.
+3. Logging applies only to new requests after enabling; regular request logs retain the current local day.
+
+#### Q: I don't see Bots, Built-in browser automation, or Claude Design. Why?
+
+A: The default build ships the compact core without `agentclaw`, `browser-tools`, or `product-apps`. Build with `npm run build:full` or set `CCR_FEATURES=all` when packaging to include them.
 
 ### Connection and authentication errors
 
-#### Q: A provider returns 401 or 403.
+#### Q: A provider returns 401 or 403. How do I fix it?
 
-A: This is a credential problem, not a routing problem. Check in order:
+A: This indicates an upstream credential or protocol issue. Open **Workspace → Configuration → Provider Inspector** and check:
 
-1. The API Key is correct and the credential is enabled.
-2. The Base URL and protocol match what the provider requires.
-3. Any extra request headers the provider needs.
+1. Whether the API key (or pool entry) under **Connection** is valid and enabled;
+2. Whether the endpoint URL and default protocol (or per-model override in **Model Inspector**) match the provider;
+3. Whether custom headers are required under **Advanced**.
 
-Then verify with the model connectivity check on the provider page.
+Verify afterward with the connectivity check in **Connection** or **Model Inspector**.
 
-#### Q: Requests fail with `model not found`.
+#### Q: How do I troubleshoot `model not found`?
 
-A: The model name routing resolved is not in the provider's model list. A model name appears in three places: the provider model list, the model selected in the routing config, and the model in the Agent Config. Compare all three and fix the one that does not match.
+A: The resolved model ID does not exist on the upstream provider. Compare **Provider Inspector → Models**, the model bound in **Agent Inspector**, and target models in **Configuration → Global rules**, or inspect `resolved provider` and `resolved model` in **Diagnostics → Requests**.
 
-#### Q: One key keeps failing.
+#### Q: One key in a credential pool keeps failing. What should I do?
 
-A: Filter the request logs by credential first to confirm the failures concentrate on that key. If they do, the problem is the key itself: check its quota, permissions, and account state in the provider's console instead of changing the CCR config.
+A: miwu automatically cools down credentials returning `401`, `403`, `429`, or `5xx` for 60 seconds and fails over to remaining healthy keys. Filter **Diagnostics → Requests** by credential to identify the failing key and check its quota or permissions in your provider dashboard.
 
-#### Q: Requests time out.
+#### Q: How do I diagnose request timeouts?
 
-A: Start with the duration and error in the request logs to see which stage timed out. Upstream latency, Fusion tool execution time, and timeout settings can all cause timeouts. If the time goes to tool calls, raise the corresponding timeout.
+A: Expand the failed row in **Diagnostics → Requests** to review **streaming experience metrics** and error details—distinguishing upstream latency, proxy issues, and Fusion or MCP timeouts. Check **Settings → General → Proxy** (`none` / `system` / `custom`) for network issues, or raise timeouts under **Settings → MCP tools** for slow MCP servers.
 
-### Routing and cost
+### Routing, Recipes, and rollback
 
-#### Q: A request hits the wrong model.
+#### Q: Requests hit the wrong model. How do I trace why?
 
-A: Compare `request model`, `resolved provider`, and `resolved model` in the request logs to see where routing sent the request. Then check rule order, match conditions, and the fallback rule on the Routing Config page — rules match in order, so a wrong order or condition sends requests to the wrong model.
+A: Click **Workspace → Configuration → Route preview** (or run `miwu routing explain`) with a sample JSON request to inspect static rule matching locally, then cross-check `request model`, `resolved provider`, `resolved model`, and the route trace in **Diagnostics → Requests**. Remember that **Profile routing** runs before **Global rules**, and rules match first-hit top-to-bottom.
 
-#### Q: Costs spiked suddenly.
+#### Q: How do I undo a routing change or an applied Recipe?
 
-A: Locate it in the request logs instead of guessing. Filter by model, provider, or credential, and look at token composition, request-body size, and the final model used to find which requests account for the increase.
+A: Use the matching rollback path:
 
-### Fusion and tool calls
+- For a route or canvas edit, click **Undo last edit** in the same **Workspace → Configuration** window before reloading.
+- For an applied recipe, click **Undo last apply** in **Configuration → Recipes**, or run `miwu config rollback --token <capabilities.undo>`.
 
-#### Q: Fusion does not call any tool.
+Both actions preserve your latest overview and tray layouts, theme and gateway keys. Other configuration changes invalidate the previous undo.
 
-A: Usually one link in the tool chain is not configured. Check in order:
+### miwu Cloud and Device Network
 
-1. Fusion tools are enabled.
-2. The Vision model or search-service key is set.
-3. MCP Discover tools returns tools.
-4. The timeout is not too short.
+#### Q: What if I lost my miwu Cloud sync key?
 
-### Bot and messages
+A: The sync key (`ccre_...`) encrypts data locally with AES-256-GCM, is never uploaded, and cannot be recovered by resetting your account password. Confirm a trusted local configuration exists, sign in again within 5 minutes, generate a new key with `miwu cloud keygen` (or Desktop's reset flow), and run `miwu cloud reset-sync --confirm` to replace the encrypted cloud snapshot.
 
-#### Q: The Bot does not receive messages.
+#### Q: Why does Personal Device Network reject a model or fail requests?
 
-A: Any broken link in the message chain shows up as no messages. Check in order: the Bot switch, message-forwarding settings, platform token, callback configuration, and whether the agent was opened from CCR.
+A: Personal Device Network exposes `/v1/chat/completions` only and requires direct RestAI HTTPS or loopback HTTP providers—it does not support re-sharing `ccr-cloud`, wildcard `*` models, account plugins, custom headers, custom bodies, or request transformers. Offline devices fail cleanly and never fall back to paid Cloud models.
+
+### Fusion and AgentClaw
+
+#### Q: Fusion isn't calling its attached tools. What should I check?
+
+A: Check in order:
+
+1. Whether the Fusion model is actually bound to the active route in the **Configuration** canvas (**Tools** column or **Model Inspector → Attach tools**);
+2. Whether the vision model, search API key, media model, or custom MCP server is configured and discovers tools cleanly;
+3. Whether tool timeouts are too short.
+
+#### Q: An AgentClaw Bot isn't receiving messages. How do I debug it?
+
+A: First verify your build includes the `agentclaw` feature flag. Then check the bot toggle and credentials under **Settings → Bots**, the bot binding and forward/handoff switches in the target **Agent Inspector**, and confirm the corresponding Agent App stays open through miwu.

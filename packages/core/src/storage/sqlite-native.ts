@@ -8,7 +8,7 @@ export function createSqliteDatabase(filename: string, options: { readOnly?: boo
   const sqlite = process.getBuiltinModule?.("node:sqlite");
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (!sqlite || !(major >= 24 || (major === 22 && minor >= 16))) {
-    throw new Error(`CCR requires node:sqlite from Node.js 22.16+ (22.x) or 24+. Current runtime: ${process.version}.`);
+    throw new Error(`miwu requires node:sqlite from Node.js 22.16+ (22.x) or 24+. Current runtime: ${process.version}.`);
   }
   // SQLite's default busy timeout in Node is zero. Keep the existing wait for
   // concurrent writers unless a latency-sensitive store explicitly opts out.

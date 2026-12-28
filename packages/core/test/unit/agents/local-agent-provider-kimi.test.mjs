@@ -263,6 +263,35 @@ oauth = { storage = "file", key = "oauth/kimi-code", oauth_host = "http://127.0.
   });
 });
 
+test("20 simultaneous rejected Kimi requests share one refresh and logout cannot resurrect the login", async t => {
+  await withKimiHome(async home => {
+    const credentials = path.join(home, "credentials");
+    mkdirSync(credentials, { recursive: true });
+    const file = path.join(credentials, "one.json");
+    writeFileSync(file, JSON.stringify({ access_token: "old", refresh_token: "rotate", expires_at: 4102444800 }));
+    writeFileSync(path.join(credentials, "two.json"), JSON.stringify({ access_token: "other", expires_at: 4102444800 }));
+    const ref = { key: "oauth/one", oauthHost: "http://127.0.0.1" };
+    let calls = 0;
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      calls++;
+      await new Promise(resolve => setImmediate(resolve));
+      return Response.json({ access_token: "renewed", refresh_token: "new", expires_in: 7200 });
+    };
+    t.after(() => { globalThis.fetch = previousFetch; });
+    const renewed = await Promise.all(Array.from({ length: 20 }, () => resolveKimiAuth(ref, "old")));
+    assert.equal(calls, 1);
+    assert.ok(renewed.every(auth => auth.accessToken === "renewed"));
+    assert.equal((await resolveKimiAuth({key:"oauth/two"})).accessToken, "other");
+    assert.equal((await resolveKimiAuth(ref, "old")).accessToken, "renewed");
+    assert.equal(calls, 1);
+    const pending = resolveKimiAuth(ref, "renewed");
+    rmSync(file);
+    await assert.rejects(pending, /login changed/);
+    assert.equal(await resolveKimiAuth(ref), undefined);
+  });
+});
+
 async function withKimiHome(run) {
   const kimiHome = mkdtempSync(path.join(os.tmpdir(), "ccr-kimi-provider-"));
   const previous = {

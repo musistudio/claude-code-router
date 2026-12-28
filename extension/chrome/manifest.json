@@ -1,11 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "CCR Web Connector",
-  "description": "One-click push API providers (New-API, curl, keys) and browser login state into Claude Code Router.",
+  "name": "miwu Web Connector",
+  "description": "One-click push API providers (New-API, curl, keys) and browser login state into miwu.",
   "version": "0.2.0",
+  "icons": {
+    "16": "miwu-16.png",
+    "32": "miwu-32.png",
+    "48": "miwu-48.png",
+    "128": "miwu-128.png"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "CCR Web Connector"
+    "default_title": "miwu Web Connector"
   },
   "background": {
     "service_worker": "background.js"

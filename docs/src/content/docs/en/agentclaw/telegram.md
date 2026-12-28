@@ -13,7 +13,7 @@ Telegram is for individuals or small teams who want agent messages fast. It has 
 
 ## The fields you'll use
 
-| Name in Telegram | CCR field | Required | Notes |
+| Name in Telegram | miwu field | Required | Notes |
 | --- | --- | --- | --- |
 | HTTP API token | Bot Token | Required | The token `@BotFather` returns after creating the bot |
 
@@ -22,10 +22,10 @@ Telegram is for individuals or small teams who want agent messages fast. It has 
 1. Open Telegram.
 2. Search `@BotFather` and confirm the username matches exactly (the official bot).
 3. In the chat, send `/newbot`.
-4. Enter a display name when prompted, e.g. `CCR Assistant`.
+4. Enter a display name when prompted, e.g. `miwu Assistant`.
 5. Enter a username — it must end in `bot`, e.g. `ccr_demo_bot`.
 6. On success, `@BotFather` returns an HTTP API token.
-7. Copy it for CCR's Bot Token.
+7. Copy it for miwu's Bot Token.
 
 > **Never share this token.** Anyone who has it has full control of your Telegram bot.
 
@@ -45,9 +45,9 @@ To use it in groups:
 
 > With privacy mode on, the bot usually only sees commands, @-mentions, and some service messages. After disabling it, kick and re-add the bot so the change takes effect immediately.
 
-## Wire it up in CCR
+## Wire it up in miwu
 
-1. Open CCR's **Bot Management** page and click **Add Bot**.
+1. Open miwu's **Bot Management** page and click **Add Bot**.
 2. Pick **Telegram** as the platform.
 3. Auth is **Bot Token**.
 4. Paste the token into **Bot Token**.
@@ -55,7 +55,7 @@ To use it in groups:
 6. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
 7. Turn on **Bot** and select the bot.
 8. Optionally enable **Forward agent messages** or **Handoff** (next section).
-9. Reopen the agent from CCR.
+9. Reopen the agent from miwu.
 
 ## Forward or handoff
 
@@ -66,7 +66,7 @@ To use it in groups:
 
 ## Test it
 
-1. Open the agent from CCR and trigger a message.
+1. Open the agent from miwu and trigger a message.
 2. Check Telegram to confirm the bot received it and replied.
 3. For groups, confirm the bot is in the group and can read/write.
 
@@ -77,5 +77,5 @@ To use it in groups:
 - **Auth fails**: re-copy the Bot Token.
 - **DMs work but groups don't**: check that the bot is in the group and group permissions let it read.
 - **Only `/command` triggers the bot in a group**: check `/setprivacy` in `@BotFather`, or promote the bot to group admin.
-- **You reset the token**: the old token dies instantly — update CCR and restart.
+- **You reset the token**: the old token dies instantly — update miwu and restart.
 - **Too many messages**: use Handoff without Forward agent messages.

@@ -18,6 +18,8 @@ export type ProviderPreset = {
   defaultModelDisplayNames?: Record<string, string>;
   defaultModels?: string[];
   endpoints: ProviderPresetEndpoint[];
+  /** Additional addresses to verify on demand. Never enabled just by selecting a preset. */
+  probeEndpoints?: ProviderPresetEndpoint[];
   id: string;
   name: string;
   officialApiKeyPatterns?: ProviderOfficialKeyPattern[];

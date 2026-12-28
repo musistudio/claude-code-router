@@ -226,7 +226,7 @@ test("detaching a tool restores model selectors in hidden rules, fallback chains
   config.virtualModelProfiles = [vm];
   config.profile.profiles = [{
     id: "test", agent: "claude-code", name: "Test", enabled: true, model: base, availableModels: [base, alias],
-    routing: { enabled: false, enhancedRoute: false, rules: [{
+    routing: { enabled: false, rules: [{
       enabled: false, name: "Later", id: "later", type: "model-prefix", pattern: alias, target: alias,
       rewrite: { key: "request.body.model", value: "Fusion/second-name" },
       rewrites: [{ key: "request.body.model", value: alias }, { key: "request.body.instructions", value: alias }],

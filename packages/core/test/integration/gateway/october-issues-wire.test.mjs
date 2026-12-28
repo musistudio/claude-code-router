@@ -45,7 +45,6 @@ test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and reque
       api_base_url: `${url}/${name.toLowerCase()}/v1`,
       capabilities: ["openai_chat_completions", "openai_responses"].map(type => ({ type, source: "detected", baseUrl: `${url}/${name.toLowerCase()}/v1` })),
     }));
-    config.Router.builtInRules = { "claude-code": { enabled: false }, codex: { enabled: false } };
     config.Router.fallback = { mode: "model-chain", models: ["Backup/backup"], retryCount: 0 };
     config.observability = { ...config.observability, requestLogs: true, requestLogBodyCapture: "all", requestLogSuccessSampleRate: 1 };
     const hostUrl = await startRestai(config.Providers, config);

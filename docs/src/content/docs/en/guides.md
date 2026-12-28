@@ -1,91 +1,57 @@
 ---
-title: Claude Code Router quick start
+title: miwu quick start
 pageTitle: Quick start
-eyebrow: Getting started
-lead: "The first-run path for CCR: install and start the service, connect a provider, point an agent at the CCR gateway, then confirm requests in logs and on the Observability page."
+eyebrow: Quick start
+lead: "The first-run path for miwu: install and launch the service, connect your first provider in Configuration, bind and launch an agent, and verify traffic in Diagnostics."
 ---
 
-## Install and start CCR
+## Install and start miwu
 
-CCR is available as a desktop app, an npm CLI for Node.js 22.16+ (22.x) or 24+, and a single-entrypoint Docker deployment.
+miwu ships in three distributions: the Desktop app, the npm CLI (Node.js 22.16+ on 22.x or 24+), and a single-entry Docker deployment.
 
-| Distribution | Start entry | Default management | Default model gateway |
+| Distribution | Entry point | Default management UI | Default model gateway |
 | --- | --- | --- | --- |
-| Desktop | App UI / `ccr-app` | In-app window | `http://127.0.0.1:3456` |
-| npm CLI | `ccr ui` / `ccr serve` | `http://127.0.0.1:3458` | `http://127.0.0.1:3456` |
-| Docker | `docker compose up -d --build` | Shared `http://127.0.0.1:3458` | Shared Nginx endpoint |
+| Desktop app | App window / `ccr-app` | Embedded window | `http://127.0.0.1:3456` |
+| npm CLI | `miwu ui` / `miwu serve` | `http://127.0.0.1:3458` | `http://127.0.0.1:3456` |
+| Docker | `npm run docker:compose:up` | Shared with gateway at `http://127.0.0.1:3458` | Shared Nginx entry point |
 
-Use the [installation page](install/) to choose a distribution. See the [CLI reference](cli/) for terminal commands and [Docker deployment](docker/) for container ports, authentication, persistence, and upgrades.
+When miwu opens, it lands directly on **Workspace → Configuration** with two default global profiles (`Claude Code` and `Codex`). The top title bar centers the **Start service / Pause service** control and gateway endpoint pill.
+
+See [Install and start miwu](install/) to pick a distribution, [CLI installation and command reference](cli/) for terminal commands, and [Docker deployment](docker/) for containers.
 
 ## Add a provider
 
-A provider is the upstream model service CCR forwards requests to, such as OpenRouter, DeepSeek, Z.AI, or any service compatible with the OpenAI, Anthropic, or Gemini protocols.
+Providers are the upstream model services miwu routes to, including OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Z.AI, Bailian, and any compatible self-hosted or local server (Ollama, LM Studio, vLLM, etc.).
 
-### Add the provider
+1. Open **Workspace → Configuration** (or press `⌘K` / `Ctrl+K`) and open the add-provider sheet.
+2. Connect using any method:
+   - **Smart paste**: Paste an API key, cURL command, JSON snippet, `.env` lines, endpoint URL, or `ccr://recipe` link into the top omnibox to auto-detect endpoint, protocol, and models.
+   - **Automatic local discovery**: One-click import from local logged-in agents (Claude Code, Codex, Grok CLI, Kimi CLI, OpenCode, ZCode) or local servers (Ollama, LM Studio, etc.).
+   - **Preset gallery / Custom endpoint**: Pick from 30+ built-in presets or enter a custom Base URL, API key, protocols, and model IDs.
+3. Review the endpoint, protocol, and enabled models, then save. Trigger connectivity tests manually when needed (live inference probes may incur provider charges).
+4. From the terminal, you can also use `miwu scan`, `miwu scan --credentials`, `miwu add`, or `miwu import-curl`.
 
-1. Open **Providers** and click **Add Provider**.
-2. Choose a built-in preset under **Select preset provider**. Presets fill common API endpoints, protocols, and icons automatically.
-3. If the service is not listed, choose **Other / custom API endpoint** and enter a **Name** and **API endpoint**.
-4. In the **Add credentials** step, enter the **API key**.
-5. Select models from the list or enter model IDs manually. CCR only fetches the model list at this stage.
-6. **Auto detect protocols** is on by default. Click **Detect protocols** to send short inference requests to each selected model using the candidate protocols. This can send several requests per model and may incur charges or count against rate limits.
-
-### Protocols
-
-| Protocol | Best for |
-| --- | --- |
-| OpenAI Chat | Most OpenAI-compatible services |
-| OpenAI Responses | Services that support the Responses API |
-| Anthropic Messages | Anthropic official or Anthropic-compatible services |
-| Gemini Generate | Gemini official or Gemini-compatible services |
-| Gemini Interactions | Services that support Gemini Interactions |
-
-### Review results and save
-
-Expand a model to see its results. In automatic mode, each selected model needs at least one verified protocol before saving. CCR saves the working protocols and endpoints for each model. If a model fails, retry, remove it, or turn off automatic detection in **Advanced settings** and select protocols manually.
-
-In manual mode, **Check Connection** can test a subset of models. These requests may also incur charges.
-
-### Multiple keys and usage
-
-For teams or high-frequency usage, switch to the **Credential pool** tab, add multiple upstream keys, and configure priority, weight, and limits. After saving, filter request logs by credential to verify rotation.
-
-If you want the overview to show balance or remaining quota, turn on **Fetch usage** in the form, choose a usage mode, and test the field mapping.
-
-### Reuse a locally logged-in agent
-
-If Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, or ZCode is already logged in on this machine, import it as a **Local Agent Provider** from **Providers** to reuse the existing authorization without applying for another key.
-
-For the full walkthrough and field reference, see [Add a provider](provider/).
+Full steps, protocols, credential pools, and usage tracking are covered in [Add a provider](provider/).
 
 ## Connect Agent Config
 
-Agent Config lets Claude Code, Codex, OpenCode, Grok CLI, Kimi CLI, ZCode, and other agents use CCR's providers, routing, and model selection.
+In the 5-column routing canvas under **Workspace → Configuration**, add a profile in the **Agents** column (or click the built-in `Claude Code` / `Codex` cards) to manage any of the 11 supported agents: **Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo CLI, OpenCode, Pi, ZCode, WorkBuddy, and Claude Design**.
 
-General guidance:
+General flow:
 
-- During trial, prefer **Only opened from CCR** so only agents launched from CCR are affected.
-- After it is stable, consider **System default** if you want the agent's default config changed.
-- After applying, launch the agent from CCR's **Open Agent** action when possible.
+1. Pick an agent, enter a profile name, and choose **Scope** (start with miwu-scoped isolation before switching to **Global** default) and **Surface** (CLI / App).
+2. Bind a default model by dragging a wire on the canvas or selecting from the right-hand **Model Library** / **Agent Inspector**.
+3. Click **Start service** in the top title bar to start the local gateway (default `http://127.0.0.1:3456`).
+4. Launch the App directly from the card or copy the CLI command (`ccr-app <profile>` on Desktop, `miwu <profile>` on CLI).
 
-### Claude Code
-
-In **Agent Config**, choose Claude Code, set the model, small fast model, and settings file, then click Apply. Open Claude Code from CCR and send one request to verify it in request logs.
-
-### Codex
-
-In **Agent Config**, choose Codex and confirm Provider ID, Provider Name, model, and config file. Only fill Codex CLI path and Codex home when you need a specific CLI or home directory.
-
-### Grok CLI
-
-Choose Grok CLI and select a default model, then run the copied `ccr-app <profile-name>` command. The command starts a shared temporary gateway service when CCR Desktop is not already serving one; concurrent Grok sessions keep it alive until the last session exits. CCR points Grok model discovery and inference at the local gateway; use `/model` inside Grok to switch CCR models.
-
-### ZCode
-
-Choose ZCode and set the **ZCode model**, **Provider ID**, and **Provider Name**. ZCode is a desktop-app agent with entry fixed to **App only**; open it from the play button on the profile card.
+See [Connect Agent Config](agent-profile/) for per-agent instructions.
 
 ## Logs and observability
 
-Open **Settings → Logs & Observability** and enable **Request logs** and **Agent observability**, then send one request to verify: request logs record the request body, response body, resolved model, and errors of each model request, and the Observability page shows the agent's execution trace, tool calls, and timing.
+New configurations keep request logs and session analysis **off by default**, and body capture defaults to **Metadata only**.
 
-See [Enable logging and observability](observability/) for the full first-run verification steps, and the [logs and observability configuration reference](../configuration/observability/) for all switches and page capabilities.
+1. Open **Workspace → Diagnostics** and enable **Requests** and/or **Sessions** on demand, or press `⌘,` / `Ctrl+,` to open **Settings → Logs**.
+2. Send a test prompt from your connected agent.
+3. Check **Diagnostics → Requests** for the requested model, resolved provider/model, status code, latency, tokens, and streaming metrics, and inspect call chains and trajectories under **Diagnostics → Sessions**.
+
+See [Enable logging and observability](observability/) for verification steps and [Diagnostics and observability](../configuration/observability/) for all settings.

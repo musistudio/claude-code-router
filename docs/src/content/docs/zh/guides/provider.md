@@ -2,49 +2,96 @@
 title: 接入供应商
 pageTitle: 接入供应商
 eyebrow: 快速开始
-lead: "在页面顶部连接正在运行的 CCR，或按下方步骤在桌面端添加供应商。填写凭据、选择模型后，CCR 会为每个模型分别验证协议。"
+lead: 在配置工作台通过智能粘贴、本机自动发现、内置预设或自定义端点接入上游模型服务，并按需配置协议、凭据池与用量查询。
 ---
 
 ## 添加供应商
 
-1. 进入 **供应商** 页面，点击 **添加供应商**。
-2. 在 **选择 预设供应商** 中选择内置预设。预设会自动填入常见的 API 地址、协议和图标。
-3. 如果服务不在预设里，选择 **其他 / 自定义 API 地址**，并填写 **名称** 和 **API 地址**。
-4. 在 **添加凭据** 步骤填写 **API 密钥**。
-5. 从列表勾选模型，或手动添加模型 ID。此时 CCR 只获取模型列表。
-6. 默认开启 **自动探测协议**。点击 **检测协议** 后，CCR 会按候选协议向所选模型发送简短的真实推理请求。每个模型可能收到多次请求，供应商可能收费或计入限额。
+在左侧进入 **工作台 → 配置**，点击 Providers 列的新增按钮（或按 `⌘K` / `Ctrl+K` 选择添加供应商）打开快速接入面板，可任选以下方式：
 
-预设供应商默认隐藏 API 地址输入，需要时可在 **高级设置** 中覆盖。
+### 方式一：智能粘贴（推荐）
+
+在顶部统一输入框中直接粘贴以下任意内容，miwu 会自动解析并生成供应商草稿：
+
+- **单个 API Key**：自动匹配已知官方供应商的密钥格式并填充预设端点；
+- **cURL 命令**：解析 URL、`Authorization` / `x-api-key` / `x-goog-api-key` / `?key=` 凭据、自定义请求头、模型 ID 及非标准 body 字段；
+- **JSON 配置或 `.env` 环境变量**：自动识别 `api_base_url` / `baseUrl` / `api_key` / `models` 等常见键；
+- **服务端点 URL**：按路径后缀（`/chat/completions`、`/responses`、`/messages`、`:generateContent`）推断协议；
+- **分享链接**：支持无密钥的 `ccr://recipe?payload=...` 供应商方案链接。
+
+> 粘贴生成草稿后，请先核对目标地址与协议，再手动触发刷新模型或连通性测试。切换预设时请重新检查密钥与自定义请求头。
+
+### 方式二：本机自动发现
+
+快速接入面板会自动扫描本机可复用来源，供一键导入：
+
+- **本机 Agent 登录态**：已登录的 Claude Code、Codex、Grok CLI、Kimi CLI、OpenCode / OpenCode Go、ZCode；
+- **本地推理服务**：Ollama（`127.0.0.1:11434`）、LM Studio（`127.0.0.1:1234`）、vLLM（`8000`）、llama.cpp（`8080`）、MLX（`8081`）、SGLang（`30000`）；
+- **环境变量与外部工具凭据**（桌面端与 CLI 可用）：Shell 配置、`.env`、Continue 与 Aider 中的已知 API Key。
+
+> Web 管理端扫描的是**网关所在主机**上的服务。
+
+### 方式三：预设画廊或自定义端点
+
+1. 在预设画廊按分类（全部 / 国际 / 国内 / 聚合）选择 30+ 内置预设（如 OpenAI、Anthropic、Gemini、OpenRouter、DeepSeek、Moonshot、Kimi Coding、智谱 / Z.AI、MiniMax、Mistral、百炼、SiliconFlow、小米 MiMo 等），或选择自定义端点。
+2. 填写 **名称**、**API 地址** 与 **API Key**（OpenRouter 还支持一键 PKCE OAuth 登录）。
+3. 点击拉取模型列表或批量输入模型 ID，勾选要启用的模型。
+
+## 命令行快速接入
+
+在终端中也可以直接扫描或添加供应商：
+
+```sh
+# 扫描本机推理服务（加上 --import 批量导入）
+miwu scan
+
+# 扫描环境变量与外部工具凭据（仅输出掩码，加上 --import 才写入）
+miwu scan --credentials
+
+# 通过标准输入安全传入 API Key 并绑定到指定 Agent
+printf '%s' "$MODEL_API_KEY" | miwu add \
+  --url https://relay.example.org/v1 \
+  --name Work \
+  --model gpt-5.2 \
+  --protocol openai_responses \
+  --for codex \
+  --stdin
+
+# 从 cURL 命令直接导入
+miwu import-curl 'curl https://api.openai.com/v1/chat/completions -H "Authorization: Bearer sk-..." -d "{\"model\":\"gpt-4o\"}"'
+```
 
 ## 协议
 
-协议决定 CCR 以哪种格式与上游通信，默认由自动探测选择。需要手动指定时参考下表。
+协议决定 miwu 与上游服务通信的接口格式：
 
-| 协议 | 适用场景 |
-| --- | --- |
-| OpenAI Chat | 绝大多数 OpenAI 兼容服务 |
-| OpenAI Responses | 支持 Responses API 的服务 |
-| Anthropic Messages | Anthropic 官方或兼容 Anthropic 协议的服务 |
-| Gemini 生成 | Gemini 官方或兼容 Gemini 协议的服务 |
-| Gemini Interactions | 支持 Gemini Interactions 协议的服务 |
+| 协议 | 配置标识 | 适用场景 |
+| --- | --- | --- |
+| OpenAI Chat | `openai_chat_completions` | 绝大多数 OpenAI 兼容服务与本地服务 |
+| OpenAI Responses | `openai_responses` | 支持 Responses API（含 WebSocket `WS /v1/responses`）的服务 |
+| Anthropic Messages | `anthropic_messages` | Anthropic 官方或兼容 Messages API 的服务 |
+| Gemini 生成 | `gemini_generate_content` | Gemini 官方或兼容 GenerateContent 的服务 |
+| Gemini Interactions | `gemini_interactions` | 支持 Gemini Interactions API 的服务 |
 
-## 检查结果并保存
+可在供应商的 **高级** 标签设置默认协议，或在单个模型的 **模型检查器** 中为特定模型单独覆盖协议与兼容性开关（如 `defer_loading`、思考参数透传）。
 
-展开模型查看各协议的检测结果。自动模式下，每个模型至少要有一个验证通过的协议才能保存。CCR 会为每个模型保存成功的协议和地址。若检测失败，可重试、移除该模型，或在 **高级设置** 中关闭自动探测并手动指定协议。
+## 验证连通性与保存
 
-手动模式下，可用 **检测连通性** 检查所选模型。这也会发送真实请求，可能产生费用。
+1. 保存供应商后，可在右侧 **供应商检查器 → 连接** 点击测试连接，或在具体模型的 **模型检查器** 中点击 **测试此模型**。
+2. 真实连通性测试会向上游发送简短推理请求，可能产生少量费用或计入限额。
+3. 请求运行期间，如果请求日志中检测到模型协议或参数错误，画布上会直接显示诊断徽标，点开 **模型检查器** 即可查看修复建议。
 
-## 多 Key 与用量读取
+## 多 Key 凭据池与用量读取
 
-团队或高频调用场景，可在凭据步骤切换到 **凭据池**，添加多条上游 Key 并设置优先级、权重和限额，CCR 会按规则在 Key 之间轮换。
+- **API Key 池**：在 **供应商检查器 → 连接** 中切换到多 Key 凭据池，添加多条上游 Key，并为每条 Key 设置优先级、权重及速率限额（`rpm` / `tpm` 等）。命中 `401` / `403` / `429` / `5xx` 时 miwu 会自动冷却该凭据 60 秒并切换到池内其他可用 Key。
+- **用量与余额读取**：在 **供应商检查器 → 用量** 开启 **获取用量**，按上游能力选择 **标准用量接口**、**HTTP JSON 请求**（支持测试并点击响应树映射 JSONPath 字段）、**浏览器请求**（复用桌面端内置浏览器登录态）或 **原始连接器 JSON**。配置完成后，余额和配额会同步展示在 **概览** 与 **托盘** 中。
 
-如果希望供应商列表、托盘或概览展示余额或剩余配额，在表单中打开 **获取用量**，选择用量读取方式并测试字段映射。
-
-凭据池的限额规则和用量字段映射的完整说明见 [供应商配置](../../configuration/providers/)。
+更多高级字段、模型元数据与安全停用/替换流程见 [供应商与连线配置](../../configuration/providers/)。
 
 ## 相关页面
 
-- [安装并启动 CCR](../install/)
+- [安装并启动 miwu](../install/)
 - [接入 Agent 配置](../agent-profile/)
-- [供应商配置](../../configuration/providers/)
-- [智能路由](../../configuration/routing/)
+- [供应商与连线配置](../../configuration/providers/)
+- [智能路由](../../routing/)
+- [一键导入供应商](../../provider-import/)

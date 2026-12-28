@@ -1,3 +1,4 @@
+import { cliSchemaPlugin } from "./cli-schema.mjs";
 import { buildRestai } from "./restai.mjs";
 import esbuild from "esbuild";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -20,7 +21,10 @@ const testProjects = {
   },
   cli: {
     runtimeEntryPoints: {
-      "runtime/cli": path.join(packageRoots.cli, "cli.ts")
+      "runtime/cli": path.join(packageRoots.cli, "cli.ts"),
+      "runtime/query-worker": path.join(packageRoots.core, "usage", "query-worker.ts"),
+      "runtime/request-log-worker": path.join(packageRoots.core, "observability", "request-log-worker.ts"),
+      "runtime/route-script-worker": path.join(packageRoots.core, "routing", "route-script-worker.ts")
     },
     testDir: path.join(projectRoot, "packages", "cli", "test")
   },
@@ -47,6 +51,9 @@ const testProjects = {
     ]
   },
   electron: {
+    runtimeEntryPoints: {
+      "runtime/catalog-index-worker": path.join(packageRoots.core, "models", "catalog-index-worker.ts")
+    },
     testDir: path.join(projectRoot, "packages", "electron", "test")
   },
   ui: {
@@ -109,6 +116,7 @@ for (const [name, project] of selectedProjects) {
     jsx: "automatic",
     legalComments: "none",
     loader: {
+      ".sql": "text",
       ".gif": "file",
       ".ico": "file",
       ".jpg": "file",
@@ -120,7 +128,7 @@ for (const [name, project] of selectedProjects) {
     logLevel: "info",
     outdir: projectOutDir,
     platform: "node",
-    plugins: [rendererAliasPlugin(), packageAliasPlugin()],
+    plugins: [rendererAliasPlugin(), packageAliasPlugin(), cliSchemaPlugin()],
     target: "node22"
   });
 }

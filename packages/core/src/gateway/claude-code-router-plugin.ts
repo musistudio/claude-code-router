@@ -2,10 +2,9 @@ import { createRequire } from "node:module";
 import { EventEmitter } from "node:events";
 import os from "node:os";
 import path from "node:path";
-import { isGatewayProviderEnabled, type AppConfig, type ProfileClientKind, type ProfileConfig, type RequestRouteTraceChange, type RouterBuiltInAgentRuleId, type RouterFallbackConfig, type RouterRule, type RouterRuleCondition } from "@ccr/core/contracts/app";
+import { isGatewayProviderEnabled, type AppConfig, type ProfileClientKind, type ProfileConfig, type RequestRouteTraceChange, type RouterFallbackConfig, type RouterRule, type RouterRuleCondition } from "@ccr/core/contracts/app";
 import { CONFIGDIR } from "@ccr/core/config/constants";
-import { applyAgentRequestEnrichers } from "@ccr/core/agents/request-enricher";
-import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayModelRoute, resolveClaudeAppGatewayRouteModel, stripClaudeAppGatewayOneMillionContextSuffix } from "@ccr/core/agents/claude-app/gateway-routes";
+import { resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { compileRouterConfig, type CompiledProfileRoutingConfig, type CompiledRouterConfig, type CompiledRouterRule } from "@ccr/core/routing/config-compiler";
 import type { RouteDecision, RouteDiagnostic, RouteModelRef, RouteRequest, RouteSource } from "@ccr/core/routing/contracts";
@@ -18,7 +17,6 @@ import { normalizeRouteScriptResult } from "@ccr/core/routing/route-script-resul
 import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
 import type { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
 
 export { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
 
@@ -32,6 +30,9 @@ export type ClaudeCodeRouterPluginOptions = {
 };
 
 export type ClaudeCodeRouteDecision = {
+  policyId: string;
+  ruleId?: string;
+  ruleName?: string;
   diagnostics: RouteDiagnostic[];
   fallback: RouterFallbackConfig;
   model?: string;
@@ -81,17 +82,6 @@ export class ClaudeCodeRouterPlugin {
       method: input.method,
       url: input.url
     };
-    applyAgentRequestEnrichers(request, [{
-      enrich: (matchedRequest) => {
-        const profile = resolveBuiltInAgentProfile(matchedRequest, this.config, "claude-code");
-        injectClaudeCodeAgentToolDescription(matchedRequest.body, this.config, profile);
-        injectClaudeCodeToolHubInstructions(matchedRequest.body, this.config);
-        matchedRequest.builtInClaudeCodeSubagent = removeClaudeCodeBillingSystemHeader(matchedRequest.body);
-        matchedRequest.builtInSubagentModel = extractAndRemoveClaudeCodeSubagentModelTag(matchedRequest.body);
-      },
-      id: "claude-code",
-      matches: (candidate) => builtInAgentRouteMatches(candidate, this.config, "claude-code")
-    }]);
     const sessionId = resolveSessionId(body, input.headers);
     let tokenCount: number | undefined;
     request.sessionId = sessionId;
@@ -188,12 +178,10 @@ export class ClaudeCodeRouterPlugin {
     return {
       body,
       decision: {
-        diagnostics: [...this.compiled.diagnostics, ...customDiagnostic, ...runtimeDiagnostics],
+        ...traceDecision,
         fallback: configuredDecision.fallback,
         model: routedModel,
-        reason: configuredDecision.reason,
         sessionId,
-        source: configuredDecision.source,
         tokenCount: this.requiresProviderTokenCount ? request.tokenCount ?? 0 : tokenCount ?? 0
       }
     };
@@ -258,7 +246,7 @@ function resolveLocalModulePath(value: string, label: string): string {
 
   const resolved = path.resolve(CONFIGDIR, expanded);
   if (!isPathInside(resolved, CONFIGDIR)) {
-    throw new Error(`${label} relative paths must stay inside the CCR config directory.`);
+    throw new Error(`${label} relative paths must stay inside the miwu config directory.`);
   }
   return resolved;
 }
@@ -319,31 +307,15 @@ async function resolveConfiguredRouteDecision(
       ? resolveClaudeAppGatewayRouteModel(explicitModel, config, claudeAppGatewayModelRouteOptions)
       : undefined
   );
-  const explicitDecision: ConfiguredRouteDecision | undefined = resolvedExplicitModel
-    ? {
-        fallback: defaultFallback,
-        model: resolvedExplicitModel,
-        reason: "default",
-        rewrites: [],
-        source: "default"
-      }
-    : undefined;
-  const builtInDecision = resolveBuiltInAgentRouteDecision(request, config, compiled.modelRegistry, defaultFallback);
-  const subagentEnvDecision = resolveBuiltInClaudeCodeSubagentEnvRouteDecision(
-    request,
-    config,
-    compiled.modelRegistry,
-    defaultFallback
-  );
-  const clientModelDecision = explicitDecision && explicitClientModelCanOverrideBuiltInClaudeCodeRoute(
-    request,
-    config,
-    compiled.modelRegistry,
-    explicitDecision.model
-  )
-    ? explicitDecision
-    : undefined;
-  const ruleBaseDecision = subagentEnvDecision ?? clientModelDecision ?? builtInDecision;
+  const defaultDecision: ConfiguredRouteDecision = {
+    fallback: defaultFallback,
+    model: resolvedExplicitModel,
+    reason: "default",
+    rewrites: [],
+    source: "default"
+  };
+  const grokDecision = resolveGrokInternalRouteDecision(request, config, compiled.modelRegistry, defaultFallback);
+  const ruleBaseDecision = grokDecision ?? (resolvedExplicitModel ? defaultDecision : undefined);
   const profilePolicies: Array<RoutePolicy<MutableRequestLike, ConfiguredRouteDecision>> = profileRouting
     ? profileRouting.rules.map((rule): RoutePolicy<MutableRequestLike, ConfiguredRouteDecision> => ({
         evaluate: async (context) => {
@@ -377,15 +349,6 @@ async function resolveConfiguredRouteDecision(
         : undefined,
       id: "custom"
     },
-    {
-      evaluate: (context) => resolveBuiltInClaudeCodeSubagentRouteDecision(
-        context,
-        config,
-        compiled.modelRegistry,
-        defaultFallback
-      ),
-      id: "builtin-agent-claude-code-subagent"
-    },
     ...profilePolicies,
     ...compiled.rules.map((rule): RoutePolicy<MutableRequestLike, ConfiguredRouteDecision> => ({
       evaluate: async (context) => {
@@ -405,25 +368,11 @@ async function resolveConfiguredRouteDecision(
       id: `rule:${rule.rule.id}`
     })),
     {
-      evaluate: () => subagentEnvDecision,
-      id: "builtin-agent-claude-code-subagent-env"
+      evaluate: () => grokDecision,
+      id: "builtin-agent-grok-internal"
     },
     {
-      evaluate: () => clientModelDecision,
-      id: "client-model"
-    },
-    {
-      evaluate: () => builtInDecision,
-      id: builtInDecision ? builtInAgentPolicyId(builtInDecision) : "builtin-agent"
-    },
-    {
-      evaluate: () => ({
-        fallback: defaultFallback,
-        model: undefined,
-        reason: "default",
-        rewrites: [],
-        source: "default"
-      }),
+      evaluate: () => defaultDecision,
       id: "default"
     }
   ];
@@ -436,14 +385,7 @@ async function resolveConfiguredRouteDecision(
       ...(compiledRule ? { ruleId: compiledRule.rule.id, ruleName: compiledRule.rule.name } : {})
     };
   }
-  return {
-    fallback: defaultFallback,
-    model: resolvedExplicitModel,
-    policyId: "default",
-    reason: "default",
-    rewrites: [],
-    source: "default"
-  };
+  return { ...defaultDecision, policyId: "default" };
 }
 
 function profileRulePolicyId(
@@ -481,162 +423,6 @@ function mergeConfiguredRouteDecisions(
     source: override.source,
     rewrites
   };
-}
-
-function resolveBuiltInClaudeCodeSubagentRouteDecision(
-  request: MutableRequestLike,
-  config: AppConfig,
-  modelRegistry: ModelRegistry,
-  fallback: RouterFallbackConfig
-): ConfiguredRouteDecision | undefined {
-  if (!builtInAgentRouteMatches(request, config, "claude-code")) {
-    return undefined;
-  }
-  const target = normalizeRouteSelector(request.builtInSubagentModel);
-  const discoveredTarget = target
-    ? resolveClaudeAppGatewayRouteModel(target, config, claudeAppGatewayModelRouteOptions)
-    : undefined;
-  const configuredTarget = modelRegistry.resolve(discoveredTarget ?? target);
-  if (!target || isSubagentModelPlaceholder(target) || !configuredTarget) {
-    return undefined;
-  }
-  return {
-    fallback,
-    model: configuredTarget,
-    reason: "builtin:claude-code-subagent",
-    rewrites: [],
-    source: "subagent",
-  };
-}
-
-function resolveBuiltInClaudeCodeSubagentEnvRouteDecision(
-  request: MutableRequestLike,
-  config: AppConfig,
-  modelRegistry: ModelRegistry,
-  fallback: RouterFallbackConfig
-): ConfiguredRouteDecision | undefined {
-  if (!builtInAgentRouteMatches(request, config, "claude-code")) {
-    return undefined;
-  }
-  if (request.builtInClaudeCodeSubagent !== true) {
-    return undefined;
-  }
-  const profile = resolveAuthenticatedProfile(request, config, "claude-code");
-  const configuredTarget = resolveConfiguredClaudeCodeModel(
-    profile?.env?.[claudeCodeSubagentModelEnv],
-    config,
-    modelRegistry
-  );
-  const requestedTarget = resolveConfiguredClaudeCodeModel(
-    readString(request.body.model),
-    config,
-    modelRegistry
-  );
-  if (
-    !configuredTarget ||
-    !requestedTarget ||
-    configuredTarget.canonicalSelector.toLowerCase() !== requestedTarget.canonicalSelector.toLowerCase()
-  ) {
-    return undefined;
-  }
-  return {
-    fallback,
-    model: configuredTarget,
-    reason: "builtin:claude-code-subagent-env",
-    rewrites: [],
-    source: "subagent"
-  };
-}
-
-function resolveConfiguredClaudeCodeModel(
-  selector: string | undefined,
-  config: AppConfig,
-  modelRegistry: ModelRegistry
-): RouteModelRef | undefined {
-  const target = normalizeRouteSelector(selector);
-  const discoveredTarget = target
-    ? resolveClaudeAppGatewayRouteModel(target, config, claudeAppGatewayModelRouteOptions)
-    : undefined;
-  const strippedTarget = target
-    ? stripClaudeAppGatewayOneMillionContextSuffix(target)
-    : undefined;
-  const targetHasOneMillionContextSuffix = Boolean(target && strippedTarget && target !== strippedTarget);
-  const candidates: Array<{ canonicalize?: boolean; selector?: string }> = [
-    { selector: discoveredTarget },
-    { canonicalize: targetHasOneMillionContextSuffix, selector: strippedTarget },
-    { selector: target }
-  ];
-  const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (!candidate.selector) {
-      continue;
-    }
-    const key = candidate.selector.toLowerCase();
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    const resolved = modelRegistry.resolve(candidate.selector);
-    if (resolved) {
-      return candidate.canonicalize
-        ? { ...resolved, selector: resolved.canonicalSelector }
-        : resolved;
-    }
-  }
-  return undefined;
-}
-
-function explicitClientModelCanOverrideBuiltInClaudeCodeRoute(
-  request: MutableRequestLike,
-  config: AppConfig,
-  modelRegistry: ModelRegistry,
-  explicitModel: RouteModelRef | undefined
-): boolean {
-  if (!builtInAgentRouteMatches(request, config, "claude-code")) {
-    return true;
-  }
-  if (request.builtInClaudeCodeSubagent === true) {
-    return false;
-  }
-  const profile = resolveAuthenticatedProfile(request, config, "claude-code");
-  const configuredSubagentModel = resolveConfiguredClaudeCodeModel(
-    profile?.env?.[claudeCodeSubagentModelEnv],
-    config,
-    modelRegistry
-  );
-  return !configuredSubagentModel || !explicitModel ||
-    configuredSubagentModel.canonicalSelector.toLowerCase() !== explicitModel.canonicalSelector.toLowerCase();
-}
-
-function resolveBuiltInAgentRouteDecision(
-  request: MutableRequestLike,
-  config: AppConfig,
-  modelRegistry: ModelRegistry,
-  fallback: RouterFallbackConfig
-): ConfiguredRouteDecision | undefined {
-  const grokInternalDecision = resolveGrokInternalRouteDecision(request, config, modelRegistry, fallback);
-  if (grokInternalDecision) {
-    return grokInternalDecision;
-  }
-  for (const agent of builtInAgentRuleIds) {
-    if (!builtInAgentRouteMatches(request, config, agent)) {
-      continue;
-    }
-    const target = agent === "claude-code"
-      ? resolveBuiltInClaudeCodeRouteTarget(request, config, modelRegistry)
-      : modelRegistry.resolve(resolveBuiltInAgentRouteTarget(request, config, agent));
-    if (!target) {
-      continue;
-    }
-    return {
-      fallback,
-      model: target,
-      reason: `builtin:${agent}`,
-      rewrites: [],
-      source: "builtin",
-    };
-  }
-  return undefined;
 }
 
 function resolveGrokInternalRouteDecision(
@@ -678,32 +464,6 @@ function resolveGrokProfileRouteTarget(config: AppConfig, profileModel: string |
     : undefined;
 }
 
-const builtInAgentRuleIds: RouterBuiltInAgentRuleId[] = ["claude-code", "codex"];
-
-function builtInAgentRouteMatches(
-  request: MutableRequestLike,
-  config: AppConfig,
-  agent: RouterBuiltInAgentRuleId
-): boolean {
-  const profile = resolveBuiltInAgentProfile(request, config, agent);
-  if (!profile) {
-    return false;
-  }
-  if (profile.routing?.enhancedRoute === false) {
-    return false;
-  }
-  const userAgent = readRequestHeader(request.headers, "user-agent")?.toLowerCase() ?? "";
-  return userAgent.includes(builtInAgentUserAgentNeedle(agent));
-}
-
-function resolveBuiltInAgentProfile(
-  request: MutableRequestLike,
-  config: AppConfig,
-  agent: RouterBuiltInAgentRuleId
-) {
-  return resolveAuthenticatedProfile(request, config, agent);
-}
-
 function resolveAuthenticatedProfile(
   request: MutableRequestLike,
   config: AppConfig,
@@ -739,493 +499,6 @@ function routeAuthContext(
     ...(apiKeyId ? { apiKeyId } : {}),
     ...(profile?.id ? { profileId: profile.id } : {})
   };
-}
-
-function resolveBuiltInAgentRouteTarget(
-  request: MutableRequestLike,
-  config: AppConfig,
-  agent: RouterBuiltInAgentRuleId
-): string | undefined {
-  return normalizeRouteSelector(resolveBuiltInAgentProfile(request, config, agent)?.model);
-}
-
-function resolveBuiltInClaudeCodeRouteTarget(
-  request: MutableRequestLike,
-  config: AppConfig,
-  modelRegistry: ModelRegistry
-): RouteModelRef | undefined {
-  return resolveConfiguredClaudeCodeModel(
-    resolveBuiltInAgentRouteTarget(request, config, "claude-code"),
-    config,
-    modelRegistry
-  );
-}
-
-function builtInAgentUserAgentNeedle(agent: RouterBuiltInAgentRuleId): string {
-  return agent === "claude-code" ? "claude" : "codex";
-}
-
-const ccrSubagentModelOpenTag = "<CCR-SUBAGENT-MODEL>";
-const ccrSubagentModelCloseTag = "</CCR-SUBAGENT-MODEL>";
-const ccrSubagentModelTagExample = `${ccrSubagentModelOpenTag}Provider/model${ccrSubagentModelCloseTag}`;
-const ccrSubagentModelPlaceholder = "provider/model";
-const claudeCodeBillingSystemHeaderPrefix = "x-anthropic-billing-header";
-const claudeCodeSubagentModelEnv = "CLAUDE_CODE_SUBAGENT_MODEL";
-const ccrSubagentToolModelInstruction =
-  `CCR subagent routing is enabled. When calling this tool, the prompt parameter MUST start with ` +
-  `${ccrSubagentModelTagExample} on its own first line, replacing Provider/model with the best client model ID from the list below. ` +
-  `When the tool model field accepts exact strings, set it to the same client model ID so the client initializes the child with the correct model limits. ` +
-  `CCR consumes the tag, removes it from the prompt, and routes the spawned agent request to that model. ` +
-  `If the model field only permits built-in aliases, leave it unset and use the tag as the routing fallback. ` +
-  `Do not omit the tag or put it in description or subagent_type. ` +
-  `中文要求：调用该工具时，prompt 参数第一行必须写入 ${ccrSubagentModelTagExample}，并将 Provider/model 替换成列表中的客户端模型 ID；若 model 字段支持任意字符串，也必须使用同一个 ID。`;
-const ccrWorkflowSubagentModelInstruction =
-  `CCR workflow subagent routing is enabled. When this workflow creates Agent/Task subagents, each spawned agent prompt MUST start with ` +
-  `${ccrSubagentModelTagExample} on its own first line, replacing Provider/model with the best client model ID from the list below. ` +
-  `Set each spawned agent's model option to that same client model ID when the agent API accepts exact strings. ` +
-  `Put the tag inside the Agent/Task prompt created by the workflow, not in the workflow description or subagent_type. ` +
-  `CCR consumes the tag from the spawned agent request, removes it, and routes that request to the selected model. ` +
-  `中文要求：Workflow 中创建 Agent/Task 时，每个被创建 agent 的 prompt 第一行必须写入 ${ccrSubagentModelTagExample}，并替换成列表中的客户端模型 ID；若 agent API 支持任意模型字符串，也必须将 model 设为同一个 ID。`;
-const ccrSubagentPromptFieldInstruction =
-  `CCR subagent routing is enabled. This prompt string MUST start with ${ccrSubagentModelTagExample} on its own first line, ` +
-  `with Provider/model replaced by one client model ID from the list below. When the adjacent model field accepts exact strings, use the same client model ID there. ` +
-  `Put the subagent task after that line; CCR removes the tag before the subagent runs. ` +
-  `中文要求：这个 prompt 字符串第一行必须是替换后的模型标签，后面再写 subagent 任务正文。`;
-type ClaudeCodeSubagentToolKind = "subagent" | "workflow";
-const claudeCodeAgentToolNames = new Set(["agent", "task"]);
-const claudeCodeWorkflowToolNames = new Set(["workflow"]);
-const ccrToolHubSystemInstructionMarker = "CCR ToolHub tool resolution is enabled.";
-
-function claudeCodeToolName(tool: Record<string, unknown>): string | undefined {
-  const functionSpec = isRecord(tool.function) ? tool.function : undefined;
-  return readString(tool.name) ?? readString(functionSpec?.name);
-}
-
-function normalizeClaudeCodeToolName(toolName: string | undefined): string {
-  return toolName?.toLowerCase().replace(/[-._]/g, "") ?? "";
-}
-
-function injectClaudeCodeToolHubInstructions(body: Record<string, unknown>, config: AppConfig): void {
-  if (!config.toolHub?.enabled || !Array.isArray(body.tools)) {
-    return;
-  }
-  const toolNames = claudeCodeToolHubToolNames(body.tools);
-  if (!toolNames.resolve) {
-    return;
-  }
-  const invokeName = toolNames.invoke ?? "tool_hub.invoke";
-  appendSystemInstruction(body, [
-    ccrToolHubSystemInstructionMarker,
-    `The ToolHub search/resolution tool is ${toolNames.resolve}; call this actual tool, do not merely mention its name in text.`,
-    `You MUST call the ToolHub search/resolution tool ${toolNames.resolve} before answering any request that asks about external services, installed MCP capabilities, business APIs, orders, coupons, stores, accounts, available tools, or capabilities that are not already obvious from the eager tools.`,
-    `Do this even if the user did not mention ToolHub or ${toolNames.resolve}. Only skip the ToolHub search/resolution tool when the request is clearly local code/file/shell work or simple conversation that does not need an external or MCP capability.`,
-    `If ${toolNames.resolve} returns selected tools, call the ToolHub invocation tool ${invokeName} to run the selected tool instead of telling the user that no such capability is available.`,
-    "When the ToolHub resolve result includes executionPlanJs or workflowSketch, treat that JavaScript as the invocation dependency plan: await means serial order, and only callTool calls grouped inside the same Promise.all may be issued in parallel.",
-    "Use the user's request as the task and include concise context when resolving. Do not ask the user to name the MCP tool unless the task is genuinely ambiguous after resolution."
-  ].join("\n"));
-}
-
-function claudeCodeToolHubToolNames(tools: unknown[]): { invoke?: string; resolve?: string } {
-  const names: { invoke?: string; resolve?: string } = {};
-  for (const tool of tools) {
-    if (!isRecord(tool)) {
-      continue;
-    }
-    const name = claudeCodeToolName(tool);
-    const normalized = normalizeClaudeCodeToolName(name);
-    if (normalized.endsWith("toolhubresolve") && shouldUseClaudeCodeToolHubName(names.resolve, name)) {
-      names.resolve = name;
-    }
-    if (normalized.endsWith("toolhubinvoke") && shouldUseClaudeCodeToolHubName(names.invoke, name)) {
-      names.invoke = name;
-    }
-  }
-  return names;
-}
-
-function shouldUseClaudeCodeToolHubName(current: string | undefined, candidate: string | undefined): boolean {
-  if (!candidate) {
-    return false;
-  }
-  if (!current) {
-    return true;
-  }
-  return claudeCodeToolHubNameScore(candidate) > claudeCodeToolHubNameScore(current);
-}
-
-function claudeCodeToolHubNameScore(name: string): number {
-  const normalized = name.toLowerCase();
-  if (normalized.startsWith("mcp__ccr-toolhub__") || normalized.startsWith("mcp__ccr_toolhub__")) {
-    return 3;
-  }
-  if (normalized.startsWith("mcp__") && normalized.includes("toolhub")) {
-    return 2;
-  }
-  if (normalized.startsWith("mcp__")) {
-    return 1;
-  }
-  return 0;
-}
-
-function appendSystemInstruction(body: Record<string, unknown>, instruction: string): void {
-  if (systemContainsInstruction(body.system, ccrToolHubSystemInstructionMarker)) {
-    return;
-  }
-  if (typeof body.system === "string") {
-    body.system = body.system.trim() ? `${body.system}\n\n${instruction}` : instruction;
-    return;
-  }
-  if (Array.isArray(body.system)) {
-    body.system.push({ text: instruction, type: "text" });
-    return;
-  }
-  if (body.system === undefined) {
-    body.system = [{ text: instruction, type: "text" }];
-  }
-}
-
-function systemContainsInstruction(system: unknown, marker: string): boolean {
-  if (typeof system === "string") {
-    return system.includes(marker);
-  }
-  if (!Array.isArray(system)) {
-    return false;
-  }
-  return system.some((block) => typeof block === "string"
-    ? block.includes(marker)
-    : isRecord(block) && typeof block.text === "string" && block.text.includes(marker));
-}
-
-function injectClaudeCodeAgentToolDescription(body: Record<string, unknown>, config: AppConfig, profile?: ProfileConfig): void {
-  if (!Array.isArray(body.tools)) {
-    return;
-  }
-
-  const instructions = claudeCodeAgentToolInstructions(config, profile);
-  if (!instructions) {
-    return;
-  }
-  for (const tool of body.tools) {
-    if (!isRecord(tool)) {
-      continue;
-    }
-    const toolKind = claudeCodeSubagentToolKind(tool);
-    if (!toolKind) {
-      continue;
-    }
-    appendToolDescriptionInstruction(tool, toolKind === "workflow" ? instructions.workflow : instructions.tool);
-    if (toolKind === "subagent") {
-      appendPromptSchemaDescriptionInstruction(tool, instructions.prompt);
-    }
-  }
-}
-
-function claudeCodeSubagentToolKind(tool: Record<string, unknown>): ClaudeCodeSubagentToolKind | undefined {
-  const functionSpec = isRecord(tool.function) ? tool.function : undefined;
-  const name = readString(tool.name)?.toLowerCase() ?? readString(functionSpec?.name)?.toLowerCase();
-  if (!name) {
-    return undefined;
-  }
-  if (claudeCodeAgentToolNames.has(name)) {
-    return "subagent";
-  }
-  if (claudeCodeWorkflowToolNames.has(name)) {
-    return "workflow";
-  }
-  return undefined;
-}
-
-function appendToolDescriptionInstruction(tool: Record<string, unknown>, instruction: string): void {
-  if (isRecord(tool.function)) {
-    tool.function.description = appendDescriptionInstruction(readOptionalString(tool.function.description), instruction);
-    return;
-  }
-  tool.description = appendDescriptionInstruction(readOptionalString(tool.description), instruction);
-}
-
-function appendPromptSchemaDescriptionInstruction(tool: Record<string, unknown>, instruction: string): void {
-  const functionSpec = isRecord(tool.function) ? tool.function : undefined;
-  const schema = isRecord(tool.input_schema)
-    ? tool.input_schema
-    : isRecord(tool.inputSchema)
-      ? tool.inputSchema
-      : isRecord(functionSpec?.parameters)
-        ? functionSpec.parameters
-        : undefined;
-  const properties = isRecord(schema?.properties) ? schema.properties : undefined;
-  const prompt = isRecord(properties?.prompt) ? properties.prompt : undefined;
-  if (!prompt) {
-    return;
-  }
-  prompt.description = appendDescriptionInstruction(readOptionalString(prompt.description), instruction);
-}
-
-function appendDescriptionInstruction(description: string | undefined, instruction: string): string {
-  const existing = description?.trim() ?? "";
-  if (existing.includes(ccrSubagentModelOpenTag)) {
-    return existing;
-  }
-  return existing ? `${existing}\n\n${instruction}` : instruction;
-}
-
-function claudeCodeAgentToolInstructions(config: AppConfig, profile?: ProfileConfig): { prompt: string; tool: string; workflow: string } | undefined {
-  const modelRows = configuredSubagentModelDescriptionRows(config, profile);
-  if (modelRows.length === 0) {
-    return undefined;
-  }
-  const modelList = [
-    "Configured CCR gateway models (client model -> CCR target):",
-    ...modelRows
-  ].join("\n");
-  return {
-    prompt: [
-      ccrSubagentPromptFieldInstruction,
-      "",
-      modelList
-    ].join("\n"),
-    tool: [
-      ccrSubagentToolModelInstruction,
-      "",
-      modelList
-    ].join("\n"),
-    workflow: [
-      ccrWorkflowSubagentModelInstruction,
-      "",
-      modelList
-    ].join("\n")
-  };
-}
-
-function configuredSubagentModelDescriptionRows(config: AppConfig, profile?: ProfileConfig): string[] {
-  const routeByTarget = new Map<string, ClaudeAppGatewayModelRoute>();
-  for (const route of buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions)) {
-    if (!isModelAllowedForProfile(config, profile, route.targetModel)) {
-      continue;
-    }
-    const key = route.targetModel.toLowerCase();
-    const current = routeByTarget.get(key);
-    if (!current || (current.oneMillionContext && !route.oneMillionContext)) {
-      routeByTarget.set(key, route);
-    }
-  }
-  const candidates: Array<{ key: string; row: string; selector: string }> = [];
-  for (const provider of config.Providers) {
-    const providerName = provider.name?.trim();
-    if (!isGatewayProviderEnabled(provider) || !providerName || !Array.isArray(provider.models)) {
-      continue;
-    }
-    for (const rawModel of provider.models) {
-      const model = rawModel.trim();
-      const description = provider.modelDescriptions?.[model]?.trim();
-      if (!model || !description) {
-        continue;
-      }
-      const selector = `${providerName}/${model}`;
-      const key = selector.toLowerCase();
-      const clientModel = routeByTarget.get(key)?.id;
-      if (!clientModel) {
-        continue;
-      }
-      const displayName = provider.modelDisplayNames?.[model]?.trim();
-      const label = displayName && displayName !== model ? `${selector} (${displayName})` : selector;
-      candidates.push({
-        key,
-        row: `- ${clientModel} -> ${label}: ${singleLineText(description, 320)}`,
-        selector
-      });
-    }
-  }
-  candidates.sort(compareSubagentModelDescriptionRows);
-
-  const rows: string[] = [];
-  const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (seen.has(candidate.key)) {
-      continue;
-    }
-    seen.add(candidate.key);
-    rows.push(candidate.row);
-  }
-  return rows;
-}
-
-function compareSubagentModelDescriptionRows(
-  left: { key: string; row: string; selector: string },
-  right: { key: string; row: string; selector: string }
-): number {
-  return compareCodeUnitStrings(left.key, right.key) ||
-    compareCodeUnitStrings(left.selector, right.selector) ||
-    compareCodeUnitStrings(left.row, right.row);
-}
-
-function compareCodeUnitStrings(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function removeClaudeCodeBillingSystemHeader(body: Record<string, unknown>): boolean {
-  const system = body.system;
-  if (!Array.isArray(system) || system.length === 0) {
-    return false;
-  }
-  const firstBlock = system[0];
-  const firstText = typeof firstBlock === "string"
-    ? firstBlock
-    : isRecord(firstBlock) && firstBlock.type === "text" && typeof firstBlock.text === "string"
-      ? firstBlock.text
-      : undefined;
-  if (!firstText?.startsWith(claudeCodeBillingSystemHeaderPrefix)) {
-    return false;
-  }
-  const isSubagent = claudeCodeBillingMetadataIsSubagent(firstText);
-  system.shift();
-  if (system.length === 0) {
-    delete body.system;
-  }
-  return isSubagent;
-}
-
-function claudeCodeBillingMetadataIsSubagent(text: string): boolean {
-  const prefix = `${claudeCodeBillingSystemHeaderPrefix}:`;
-  if (!text.startsWith(prefix)) {
-    return false;
-  }
-  const payload = text.slice(prefix.length).trim();
-  if (!payload) {
-    return false;
-  }
-  if (payload.startsWith("{")) {
-    try {
-      const metadata = JSON.parse(payload) as unknown;
-      return isRecord(metadata) && metadata.cc_is_subagent === true;
-    } catch {
-      return false;
-    }
-  }
-  const values = payload
-    .split(";")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .flatMap((part) => {
-      const separator = part.indexOf("=");
-      if (separator < 0 || part.slice(0, separator).trim() !== "cc_is_subagent") {
-        return [];
-      }
-      return [part.slice(separator + 1).trim()];
-    });
-  return values.length === 1 && values[0] === "true";
-}
-
-function extractAndRemoveClaudeCodeSubagentModelTag(body: Record<string, unknown>): string | undefined {
-  const systemModel = extractAndRemoveSystemSubagentModelTag(body);
-  if (systemModel) {
-    return systemModel;
-  }
-  return extractAndRemoveMessageSubagentModelTag(body);
-}
-
-function extractAndRemoveSystemSubagentModelTag(body: Record<string, unknown>): string | undefined {
-  const system = body.system;
-  if (typeof system === "string") {
-    return extractAndRemoveSubagentModelTagFromText(system, (text) => {
-      body.system = text;
-    });
-  }
-  if (!Array.isArray(system)) {
-    return undefined;
-  }
-  for (let index = 0; index < system.length; index += 1) {
-    const block = system[index];
-    const model = extractAndRemoveSubagentModelTagFromContentBlock(block, (text) => {
-      if (typeof block === "string") {
-        system[index] = text;
-      } else if (isRecord(block)) {
-        block.text = text;
-      }
-    });
-    if (model) {
-      return model;
-    }
-  }
-  return undefined;
-}
-
-function extractAndRemoveMessageSubagentModelTag(body: Record<string, unknown>): string | undefined {
-  if (!Array.isArray(body.messages)) {
-    return undefined;
-  }
-  const limit = Math.min(body.messages.length, 2);
-  for (let index = 0; index < limit; index += 1) {
-    const message = body.messages[index];
-    if (!isRecord(message) || message.role !== "user") {
-      continue;
-    }
-    const model = extractAndRemoveSubagentModelTagFromMessage(message);
-    if (model) {
-      return model;
-    }
-  }
-  return undefined;
-}
-
-function extractAndRemoveSubagentModelTagFromMessage(message: Record<string, unknown>): string | undefined {
-  if (typeof message.content === "string") {
-    return extractAndRemoveSubagentModelTagFromText(message.content, (text) => {
-      message.content = text;
-    });
-  }
-  if (!Array.isArray(message.content)) {
-    return undefined;
-  }
-  const content = message.content;
-  for (let index = 0; index < content.length; index += 1) {
-    const block = content[index];
-    const model = extractAndRemoveSubagentModelTagFromContentBlock(block, (text) => {
-      if (typeof block === "string") {
-        content[index] = text;
-      } else if (isRecord(block)) {
-        block.text = text;
-      }
-    });
-    if (model) {
-      return model;
-    }
-  }
-  return undefined;
-}
-
-function extractAndRemoveSubagentModelTagFromContentBlock(
-  block: unknown,
-  replace: (text: string) => void
-): string | undefined {
-  if (typeof block === "string") {
-    return extractAndRemoveSubagentModelTagFromText(block, replace);
-  }
-  if (!isRecord(block) || typeof block.text !== "string") {
-    return undefined;
-  }
-  return extractAndRemoveSubagentModelTagFromText(block.text, replace);
-}
-
-function extractAndRemoveSubagentModelTagFromText(
-  text: string,
-  replace: (text: string) => void
-): string | undefined {
-  const openIndex = text.indexOf(ccrSubagentModelOpenTag);
-  if (openIndex < 0) {
-    return undefined;
-  }
-  const modelStart = openIndex + ccrSubagentModelOpenTag.length;
-  const closeIndex = text.indexOf(ccrSubagentModelCloseTag, modelStart);
-  if (closeIndex < 0) {
-    return undefined;
-  }
-  const model = normalizeRouteSelector(text.slice(modelStart, closeIndex));
-  if (!model) {
-    return undefined;
-  }
-  const nextText = `${text.slice(0, openIndex)}${text.slice(closeIndex + ccrSubagentModelCloseTag.length)}`;
-  replace(nextText);
-  return model;
 }
 
 async function resolveRouterRule(
@@ -1374,20 +647,10 @@ function routeDecisionTraceName(decision: ResolvedConfiguredRouteDecision): stri
   if (decision.source === "profile") {
     return "customer.profile-rule-decision";
   }
-  if (decision.source === "subagent") {
-    return `builtins.${decision.policyId}`;
-  }
   if (decision.source === "builtin") {
     return `builtins.${decision.policyId}`;
   }
   return "builtins.default-route";
-}
-
-function builtInAgentPolicyId(decision: ConfiguredRouteDecision): string {
-  const builtInRoute = decision.reason.startsWith("builtin:")
-    ? decision.reason.slice("builtin:".length)
-    : "agent";
-  return `builtin-agent-${builtInRoute}`;
 }
 
 function routerRuleConditionMatches(
@@ -1620,14 +883,6 @@ function conditionComparableText(value: unknown): string | undefined {
   return String(value);
 }
 
-function singleLineText(value: string, maxLength: number): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}...`;
-}
-
 function routerRuleReason(
   rule: RouterRule,
   source: "profile" | "rule" = "rule",
@@ -1644,10 +899,6 @@ function routerRuleReason(
     return rule.id.replace(/^legacy-/, "");
   }
   return `rule:${rule.id}`;
-}
-
-function isSubagentModelPlaceholder(model: string): boolean {
-  return model.trim().toLowerCase() === ccrSubagentModelPlaceholder;
 }
 
 function resolveSessionId(body: Record<string, unknown>, headers: Record<string, HeaderValue>): string | undefined {
@@ -1695,8 +946,4 @@ function readHeader(value: HeaderValue): string | undefined {
 
 function readString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function readOptionalString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
 }

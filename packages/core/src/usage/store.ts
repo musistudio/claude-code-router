@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { isMainThread } from "node:worker_threads";
 import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
-import { UsageQueryClient } from "./query-client";
-import { randomBytes } from "node:crypto";
+import { UsageQueryClient, usageQueryIdleMs } from "./query-client";
+import { randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { decodeClaudeAppGatewayRouteId } from "@ccr/core/agents/claude-app/gateway-routes";
@@ -19,6 +19,7 @@ import type {
   ProviderModelPricing,
   UsageComparisonRow,
   UsageStatsFilter,
+  UsageStatsPollResult,
   UsageRoutePoint,
   UsageSeriesPoint,
   UsageStatsRange,
@@ -80,6 +81,22 @@ type UsageStatsQueryOptions = {
   includeProxy?: boolean;
 };
 
+type UsageMeter = Pick<UsageTotals, "requestCount" | "totalTokens" | "avgDurationMs">;
+
+const maxCachedRoutePoints = 8_192;
+
+type UsageCache = {
+  revision?: string;
+  lastStatsAt?: number;
+  snapshots: Map<string, { period: string; revision: string; snapshot?: UsageStatsSnapshot }>;
+  totals: Map<string, UsageTotals | UsageMeter>;
+};
+
+function cacheResult<T>(cache: Map<string, T>, key: string, result: T, limit: number) {
+  if (cache.size >= limit && !cache.has(key)) cache.delete(cache.keys().next().value!);
+  cache.set(key, result);
+}
+
 type UsageStoreOptions = {
   cacheStats?: boolean;
   estimateCost?: typeof estimateUsageCostUsd;
@@ -96,7 +113,7 @@ type StoredUsageEvent = {
   cacheWriteTokens: number;
   client: string;
   costSource: string;
-  costUsd: number;
+  costUsd: number | null;
   createdAt: string;
   credentialId: string;
   durationMs: number;
@@ -121,6 +138,13 @@ const usageEvents = new EventEmitter();
 const usageStatsRanges = new Set<UsageStatsRange>(["today", "24h", "7d", "30d"]);
 const usageStatsResetAtKey = "usage_stats_reset_at";
 const emptyTotals: UsageTotals = {
+  attemptCount: 0,
+  clientRequestCount: 0,
+  firstAttemptFailureCount: 0,
+  recoveredRequestCount: 0,
+  successCount: 0,
+  unpricedAttemptCount: 0,
+  costStatus: "complete",
   avgDurationMs: 0,
   cacheRatio: 0,
   cacheTokens: 0,
@@ -135,15 +159,15 @@ const emptyTotals: UsageTotals = {
 
 export class UsageStore {
   private database?: SqlDatabase;
-  private readonly statsCache?: Map<string, UsageStatsSnapshot>;
-  private cacheRevision?: string;
+  private readonly cache?: UsageCache;
+  private logMonitor?: { database: SqlDatabase; identity: string; scan?: { revision: string; since: number } };
   private readonly estimateCost: typeof estimateUsageCostUsd;
   private initPromise?: Promise<SqlDatabase>;
   private readonly requestLogDbFile?: string;
   private requestLogBackfillFailureLogged = false;
 
   constructor(private readonly dbFile: string, options: UsageStoreOptions = {}) {
-    if (options.cacheStats) this.statsCache = new Map();
+    if (options.cacheStats) this.cache = { snapshots: new Map(), totals: new Map() };
     this.estimateCost = options.estimateCost ?? estimateUsageCostUsd;
     this.requestLogDbFile = options.requestLogDbFile;
   }
@@ -299,6 +323,16 @@ export class UsageStore {
   }
 
   async getStats(range: UsageStatsRange | null | undefined = "7d", filter: UsageStatsFilter | null | undefined = {}): Promise<UsageStatsSnapshot> {
+    // Without a previous revision the result always includes the snapshot.
+    return (await this.readStats(range, filter)).snapshot!;
+  }
+
+  async pollStats(range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string): Promise<UsageStatsPollResult> {
+    return this.readStats(range, filter, previousRevision);
+  }
+
+  private async readStats(range: UsageStatsRange | null, filter: UsageStatsFilter | null, previousRevision?: string):
+    Promise<UsageStatsPollResult> {
     const database = await this.getDatabase();
     const now = new Date();
     const normalizedRange = normalizeUsageRange(range);
@@ -306,29 +340,22 @@ export class UsageStore {
     this.backfillFromRequestLogs(database, since);
     const query = buildUsageWhereClause(since, filter);
 
-    // All six reads must describe the same snapshot, even if the gateway
+    // All reads must describe the same snapshot, even if the gateway
     // records another request on a different connection during aggregation.
     return runSqliteTransaction(database, () => {
-      const cache = this.statsCache;
+      const cache = this.cache;
       const generatedAt = now.toISOString();
-      let key = "";
-      if (cache) {
-        // data_version covers other connections, total_changes covers local
-        // backfills and resets. The indexed lower bound changes as events age
-        // out of rolling ranges, even when there are no writes.
-        const revision = database.prepare(`
-          SELECT data_version, total_changes() AS changes,
-            (SELECT MIN(created_at) FROM usage_events WHERE created_at >= ?) AS oldest
-          FROM pragma_data_version
-        `).get(since.toISOString());
-        const nextRevision = JSON.stringify([revision?.data_version, revision?.changes, floorHour(now).getTime(), now.getTimezoneOffset()]);
-        if (this.cacheRevision !== nextRevision) {
-          cache.clear();
-          this.cacheRevision = nextRevision;
-        }
-        key = JSON.stringify([normalizedRange, query.where, query.params.slice(1), revision?.oldest]);
-        const cached = cache.get(key);
-        if (cached) return { ...cached, generatedAt };
+      if (cache) cache.lastStatsAt = now.getTime();
+      const totalsKey = cache ? usageCacheKey(database, cache, query) : "";
+      // Replace expired rolling windows in place. A quiet database can still
+      // lose an old event every poll, and each chart may contain many routes.
+      const key = cache ? JSON.stringify([normalizedRange, query.where, query.params.slice(1)]) : "";
+      const period = cache ? JSON.stringify([floorHour(now).getTime(), now.getTimezoneOffset(), totalsKey]) : "";
+      const cached = cache?.snapshots.get(key);
+      if (cached?.period === period) {
+        const { revision, snapshot } = cached;
+        if (revision === previousRevision) return { revision, generatedAt };
+        if (snapshot) return { revision, generatedAt, snapshot: { ...snapshot, generatedAt } };
       }
       const snapshot = {
         clientModels: readClientModelRows(database, query),
@@ -337,21 +364,63 @@ export class UsageStore {
         providerModels: readProviderModelRows(database, query),
         range: normalizedRange,
         recentRequests: readRecentRequestRows(database, query),
-        ...readUsageSeries(database, normalizedRange, now, query),
-        totals: readUsageTotals(database, query)
+        ...readUsageSeries(database, normalizedRange, now, query)
       };
-      if (cache) {
-        if (cache.size >= 8) cache.delete(cache.keys().next().value!);
-        cache.set(key, snapshot);
+      if (!cache) return { generatedAt, revision: undefined, snapshot };
+      // Identify a specific cache entry, never a DB-local version or a
+      // serialized filter. A restarted worker must always send a fresh copy.
+      const revision = cached?.period === period ? cached.revision : randomUUID();
+      // A single high-cardinality chart can contain tens of thousands of
+      // routes. Keep the active chart hot without retaining eight such copies.
+      cache.snapshots.delete(key);
+      cacheResult(cache.snapshots, key, { period, revision, snapshot }, 8);
+      let routes = 0;
+      for (const entry of [...cache.snapshots.values()].reverse()) {
+        routes += entry.snapshot?.routeSeries?.length ?? 0;
+        // A matching poll needs only the revision, even after eviction.
+        if (routes > maxCachedRoutePoints && entry.snapshot !== snapshot) entry.snapshot = undefined;
       }
-      return snapshot;
+      cacheResult(cache.totals, totalsKey, snapshot.totals, 32);
+      return { generatedAt, revision, snapshot };
     });
   }
 
   async getTotalsSince(since: Date, filter: UsageStatsFilter | null | undefined = {}, options: UsageStatsQueryOptions | null | undefined = {}): Promise<UsageTotals> {
+    return this.readTotalsSince(since, filter, options, (database, query, cached) =>
+      cached && "costUsd" in cached ? cached : readUsageTotals(database, query)
+    );
+  }
+
+  async getMeterSince(since: Date, filter?: UsageStatsFilter | null): Promise<UsageMeter> {
+    const { requestCount, avgDurationMs, totalTokens } = await this.readTotalsSince(since, filter, undefined,
+      (database, query, cached) => cached ?? readUsageMeter(database, query)
+    );
+    return { requestCount, avgDurationMs, totalTokens };
+  }
+
+  private async readTotalsSince<T extends UsageMeter>(
+    since: Date,
+    filter: UsageStatsFilter | null | undefined,
+    options: UsageStatsQueryOptions | null | undefined,
+    read: (database: SqlDatabase, query: UsageWhereClause, cached?: UsageTotals | UsageMeter) => T
+  ): Promise<T> {
     const database = await this.getDatabase();
     this.backfillFromRequestLogs(database, since);
-    return readUsageTotals(database, buildUsageWhereClause(since, filter, options));
+    const query = buildUsageWhereClause(since, filter, options);
+    const cache = this.cache;
+    if (!cache) return read(database, query);
+    // Tray meters may keep the worker running long after the dashboard closes.
+    if (cache.lastStatsAt !== undefined && Date.now() - cache.lastStatsAt >= usageQueryIdleMs) {
+      for (const entry of cache.snapshots.values()) entry.snapshot = undefined;
+      cache.lastStatsAt = undefined;
+    }
+    return runSqliteTransaction(database, () => {
+      const key = usageCacheKey(database, cache, query);
+      const cached = cache.totals.get(key);
+      const totals = read(database, query, cached);
+      if (totals !== cached) cacheResult(cache.totals, key, totals, 32);
+      return { ...totals };
+    });
   }
 
   async resetStatistics(): Promise<UsageStatsResetResult> {
@@ -429,17 +498,46 @@ export class UsageStore {
     return database;
   }
 
+  // data_version is comparable only on a persistent connection. Keep a
+  // read-only monitor in the desktop worker so an unchanged log database
+  // doesn't need to be attached and joined on every poll.
+  private backfillRevision(database: SqlDatabase, file: string): string | undefined {
+    if (!this.cache) return;
+    try {
+      const stat = statSync(file, { bigint: true });
+      const identity = `${stat.dev}:${stat.ino}`;
+      if (this.logMonitor?.identity !== identity) {
+        this.logMonitor?.database.close();
+        this.logMonitor = undefined;
+        this.logMonitor = { database: createSqliteDatabase(file, { readOnly: true }), identity };
+      }
+      const logs = this.logMonitor.database.prepare("PRAGMA data_version").get()!;
+      const usage = database.prepare("SELECT data_version, total_changes() AS changes FROM pragma_data_version").get()!;
+      return JSON.stringify([logs.data_version, usage.data_version, usage.changes]);
+    } catch {
+      // Monitoring is optional. Always try the normal backfill on failure.
+      return;
+    }
+  }
+
   private backfillFromRequestLogs(database: SqlDatabase, since: Date): void {
     const requestLogDbFile = this.requestLogDbFile;
     if (!requestLogDbFile || !existsSync(requestLogDbFile)) {
+      this.logMonitor?.database.close();
+      this.logMonitor = undefined;
       return;
     }
+    // Sample before the scan: any concurrent commit forces another check.
+    const revision = this.backfillRevision(database, requestLogDbFile);
+    const monitor = this.logMonitor;
+    if (revision && monitor?.scan?.revision === revision && monitor.scan.since <= since.getTime()) return;
     const backfillSince = usageBackfillSinceAfterReset(database, since);
 
     let tempRequestLogDbFile: string | undefined;
     try {
       try {
         this.backfillFromAttachedRequestLog(database, requestLogDbFile, backfillSince);
+        if (revision && monitor) monitor.scan = { revision, since: since.getTime() };
       } catch {
         tempRequestLogDbFile = copySqliteDatabaseToTemp(requestLogDbFile);
         this.backfillFromAttachedRequestLog(database, tempRequestLogDbFile, backfillSince);
@@ -588,6 +686,16 @@ export async function getUsageStats(range?: UsageStatsRange | null, filter?: Usa
   }
 }
 
+export async function pollUsageStats(range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string): Promise<UsageStatsPollResult> {
+  try {
+    return await usageQueries.pollStats(range, filter, previousRevision);
+  } catch (error) {
+    console.warn(`[usage] Failed to read usage stats: ${formatError(error)}`);
+    const snapshot = emptySnapshot(normalizeUsageRange(range));
+    return { snapshot, generatedAt: snapshot.generatedAt };
+  }
+}
+
 export async function resetOverviewStatistics(): Promise<UsageStatsResetResult> {
   try {
     const result = await usageQueries.resetStatistics();
@@ -606,6 +714,19 @@ export async function getTodayUsageTotals(filter?: UsageStatsFilter | null, opti
     console.warn(`[usage] Failed to read today's usage totals: ${formatError(error)}`);
     return { ...emptyTotals };
   }
+}
+
+export async function getUsageMeterSince(since: Date, filter?: UsageStatsFilter | null): Promise<UsageMeter> {
+  try {
+    return await usageQueries.getMeterSince(since, filter);
+  } catch (error) {
+    console.warn(`[usage] Failed to read usage meter: ${formatError(error)}`);
+    return { avgDurationMs: 0, requestCount: 0, totalTokens: 0 };
+  }
+}
+
+export async function getTodayUsageTokenCount(): Promise<number> {
+  return (await getUsageMeterSince(floorDay(new Date()), { includeProxy: true })).totalTokens;
 }
 
 export async function getUsageTotalsSince(since: Date, filter?: UsageStatsFilter | null, options?: UsageStatsQueryOptions | null): Promise<UsageTotals> {
@@ -726,6 +847,24 @@ function queryRows(database: SqlDatabase, sql: string, params: SqlValue[] = []):
   return database.prepare(sql).all(...params) as Record<string, SqlValue>[];
 }
 
+// Read inside the same transaction as the results. Other connections advance
+// data_version, local backfills and resets advance total_changes. Two lower
+// bounds that select the same oldest event cover exactly the same rows.
+function usageCacheKey(database: SqlDatabase, cache: UsageCache, query: UsageWhereClause): string {
+  const revision = database.prepare(`
+    SELECT data_version, total_changes() AS changes,
+      (SELECT MIN(created_at) FROM usage_events WHERE created_at >= ?) AS oldest
+    FROM pragma_data_version
+  `).get(query.params[0])!;
+  const version = JSON.stringify([revision.data_version, revision.changes]);
+  if (cache.revision !== version) {
+    cache.snapshots.clear();
+    cache.totals.clear();
+    cache.revision = version;
+  }
+  return JSON.stringify([query.where, query.params.slice(1), revision.oldest]);
+}
+
 function usageBackfillSinceAfterReset(database: SqlDatabase, since: Date): Date {
   const resetAt = readUsageStatsResetAt(database);
   if (!resetAt || resetAt.getTime() < since.getTime()) {
@@ -771,7 +910,7 @@ function toStoredUsageEvent(row: Record<string, SqlValue>): StoredUsageEvent {
     cacheWriteTokens: normalizeCount(row.cache_write_tokens),
     client: normalizeLabel(String(row.client ?? ""), "unknown"),
     costSource: String(row.cost_source ?? ""),
-    costUsd: normalizeCost(row.cost_usd),
+    costUsd: row.cost_usd == null ? null : normalizeCost(row.cost_usd),
     createdAt: String(row.created_at ?? ""),
     credentialId: normalizeLabel(String(row.credential_id ?? ""), ""),
     durationMs: normalizeCount(row.duration_ms),
@@ -789,18 +928,42 @@ function toStoredUsageEvent(row: Record<string, SqlValue>): StoredUsageEvent {
   };
 }
 
+const computedTotalTokens = `COALESCE(SUM(CASE
+  WHEN total_tokens > input_tokens + output_tokens + cache_read_tokens + cache_write_tokens THEN total_tokens
+  ELSE input_tokens + output_tokens + cache_read_tokens + cache_write_tokens
+END), 0) AS computed_total_tokens`;
+
+// Tray and account meters only need attempt counts, duration and tokens.
+// These include all retries, so no per-request ordering or window is needed.
+function readUsageMeter(database: SqlDatabase, query: UsageWhereClause): UsageMeter {
+  const row = database.prepare(`
+    SELECT COUNT(*) AS request_count, SUM(duration_ms) AS duration_ms, ${computedTotalTokens}
+    FROM usage_events WHERE ${query.where}
+  `).get(...query.params)!;
+  const requestCount = normalizeCount(row.request_count);
+  return {
+    requestCount,
+    avgDurationMs: requestCount ? Math.round(normalizeCount(row.duration_ms) / requestCount) : 0,
+    totalTokens: normalizeCount(row.computed_total_tokens)
+  };
+}
+
 function usageTotalsSelect(latestAttemptOnly = false): string {
   const latestAttemptCondition = latestAttemptOnly ? "latest_request_attempt = 1 AND " : "";
+  const firstFailed = "first_status_code > 0 AND (first_status_code < 200 OR first_status_code >= 400)";
+  const outcomes = latestAttemptOnly ? `
+            COUNT(*) FILTER (WHERE latest_request_attempt = 1) AS client_request_count,
+            COUNT(*) FILTER (WHERE latest_request_attempt = 1 AND ${firstFailed}) AS first_failure_count,
+            COUNT(*) FILTER (WHERE latest_request_attempt = 1 AND ${firstFailed}
+              AND status_code >= 200 AND status_code < 400) AS recovered_count,` : "";
   return `
+            ${outcomes}
             COUNT(*) AS request_count,
+            COUNT(*) - COUNT(cost_usd) AS unpriced_attempt_count,
             COALESCE(SUM(input_tokens), 0) AS input_tokens,
             COALESCE(SUM(output_tokens), 0) AS output_tokens,
             COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
-            COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
-            COALESCE(SUM(CASE
-              WHEN total_tokens > input_tokens + output_tokens + cache_read_tokens + cache_write_tokens THEN total_tokens
-              ELSE input_tokens + output_tokens + cache_read_tokens + cache_write_tokens
-            END), 0) AS computed_total_tokens,
+            ${computedTotalTokens},
             COALESCE(SUM(COALESCE(cost_usd, 0)), 0) AS cost_usd,
             COALESCE(SUM(duration_ms), 0) AS duration_ms,
             COALESCE(SUM(CASE WHEN ${latestAttemptCondition}status_code >= 200 AND status_code < 400 THEN 1 ELSE 0 END), 0) AS success_count,
@@ -816,13 +979,16 @@ function latestUsageAttemptQuery(where: string): string {
   // Empty request IDs cannot link retries, so keep each row independent.
   return `
     SELECT
-      usage_events.*,
-      ROW_NUMBER() OVER (
-        PARTITION BY request_id, CASE WHEN request_id = '' THEN id ELSE 0 END
-        ORDER BY created_at DESC, id DESC
-      ) AS latest_request_attempt
+      created_at, client, provider, model, status_code, total_tokens,
+      input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, cost_usd,
+      ROW_NUMBER() OVER attempts AS latest_request_attempt,
+      LAST_VALUE(status_code) OVER (attempts ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS first_status_code
     FROM usage_events
     WHERE ${where}
+    WINDOW attempts AS (
+      PARTITION BY request_id, CASE WHEN request_id = '' THEN id ELSE 0 END
+      ORDER BY created_at DESC, id DESC
+    )
   `;
 }
 
@@ -844,48 +1010,56 @@ function readUsageSeries(
   range: UsageStatsRange,
   now: Date,
   query: UsageWhereClause
-): { series: UsageSeriesPoint[]; routeSeries: UsageRoutePoint[] } {
+): { series: UsageSeriesPoint[]; routeSeries: UsageRoutePoint[]; totals: UsageTotals } {
   const unit = range === "today" || range === "24h" ? "hour" : "day";
-  const rows = queryRows(
-    database,
-    `
-      SELECT usage_bucket(created_at, ?) AS bucket, client, provider, model,
-        ${usageTotalsSelect(true)}
-      FROM (${latestUsageAttemptQuery(query.where)}) AS usage_events
-      GROUP BY bucket, client, provider, model
-    `,
-    [unit, ...query.params]
-  );
+  const rows = database.prepare(`
+    WITH attempts AS MATERIALIZED (${latestUsageAttemptQuery(query.where)})
+    SELECT usage_bucket(created_at, ?) AS bucket, client, provider, model,
+      ${usageTotalsSelect(true)}
+    FROM attempts
+    GROUP BY bucket, client, provider, model
+    UNION ALL
+    SELECT NULL, NULL, NULL, NULL, ${usageTotalsSelect(true)} FROM attempts
+  `).iterate(...query.params, unit) as Iterable<Record<string, SqlValue>>;
 
-  // Roll up the additive columns before calculating ratios and averages. This
-  // shares the expensive retry window with the route breakdown.
+  // Consume each SQLite row once so only the compact route points survive.
+  // The ungrouped aggregate preserves exact costs and out-of-bucket attempts.
+  let totalsRow: Record<string, SqlValue> | undefined;
+  let fields: string[] | undefined;
   const buckets = new Map<string, Record<string, number>>();
-  const routeSeries = rows.map(({ bucket, client, provider, model, ...values }) => {
-    const key = String(bucket);
+  const routeSeries: UsageRoutePoint[] = [];
+  for (const row of rows) {
+    if (row.bucket === null) {
+      totalsRow = row;
+      continue;
+    }
+    const key = String(row.bucket);
     const totals = buckets.get(key) ?? {};
-    for (const [field, value] of Object.entries(values)) {
-      totals[field] = (totals[field] ?? 0) + Number(value);
+    fields ??= Object.keys(row).filter(field => !["bucket", "client", "provider", "model"].includes(field));
+    for (const field of fields) {
+      totals[field] = (totals[field] ?? 0) + Number(row[field]);
     }
     buckets.set(key, totals);
-    return {
+    routeSeries.push({
       bucket: key,
-      client: normalizeLabel(String(client ?? ""), "unknown"),
-      provider: normalizeLabel(String(provider ?? ""), "unknown"),
-      model: normalizeLabel(String(model ?? ""), "unknown"),
-      requestCount: normalizeCount(values.request_count),
-      successCount: normalizeCount(values.success_count),
-      errorCount: normalizeCount(values.error_count),
-      totalTokens: normalizeCount(values.computed_total_tokens),
-      costUsd: normalizeCost(values.cost_usd),
-      durationMs: normalizeCount(values.duration_ms)
-    };
-  });
+      client: normalizeLabel(String(row.client ?? ""), "unknown"),
+      provider: normalizeLabel(String(row.provider ?? ""), "unknown"),
+      model: normalizeLabel(String(row.model ?? ""), "unknown"),
+      requestCount: normalizeCount(row.request_count),
+      successCount: normalizeCount(row.success_count),
+      errorCount: normalizeCount(row.error_count),
+      totalTokens: normalizeCount(row.computed_total_tokens),
+      costUsd: normalizeCost(row.cost_usd),
+      unpricedAttemptCount: normalizeCount(row.unpriced_attempt_count),
+      durationMs: normalizeCount(row.duration_ms)
+    });
+  }
   const series = buildBuckets(range, now).map(({ key, label }) => ({
     ...usageTotalsFromRow(buckets.get(key)),
     bucket: key,
     label
   }));
-  return { series, routeSeries };
+  return { series, routeSeries, totals: usageTotalsFromRow(totalsRow) };
 }
 
 function readModelRows(database: SqlDatabase, query: UsageWhereClause): UsageComparisonRow[] {
@@ -1017,6 +1191,12 @@ function readRecentRequestRows(database: SqlDatabase, query: UsageWhereClause): 
   return buildRecentRequestRows(events);
 }
 
+function pricingCoverage(attemptCount: number, unpricedAttemptCount: number) {
+  const costStatus: UsageTotals["costStatus"] = !unpricedAttemptCount ? "complete"
+    : unpricedAttemptCount === attemptCount ? "unknown" : "partial";
+  return { attemptCount, unpricedAttemptCount, costStatus };
+}
+
 function usageTotalsFromRow(row: Record<string, SqlValue> | undefined): UsageTotals {
   const requestCount = normalizeCount(row?.request_count);
   if (requestCount === 0) {
@@ -1027,6 +1207,13 @@ function usageTotalsFromRow(row: Record<string, SqlValue> | undefined): UsageTot
   const promptTokens = normalizeCount(row?.prompt_tokens);
   const cacheTokens = normalizeCount(row?.cache_read_tokens);
   return {
+    ...pricingCoverage(requestCount, normalizeCount(row?.unpriced_attempt_count)),
+    ...(row?.client_request_count == null ? {} : {
+      clientRequestCount: normalizeCount(row.client_request_count),
+      firstAttemptFailureCount: normalizeCount(row.first_failure_count),
+      recoveredRequestCount: normalizeCount(row.recovered_count)
+    }),
+    successCount: successfulRequests,
     avgDurationMs: Math.round(normalizeCount(row?.duration_ms) / requestCount),
     cacheRatio: ratio(cacheTokens, promptTokens),
     cacheTokens,
@@ -1128,13 +1315,15 @@ function buildTotals(events: StoredUsageEvent[]): UsageTotals {
   const inputTokens = sum(events, (event) => event.inputTokens);
   const outputTokens = sum(events, (event) => event.outputTokens);
   const cacheTokens = sum(events, (event) => event.cacheReadTokens);
-  const costUsd = sum(events, (event) => event.costUsd);
+  const costUsd = sum(events, (event) => event.costUsd ?? 0);
   const totalTokens = sum(events, totalTokenCount);
   const promptTokens = sum(events, promptTokenCount);
   const successfulRequests = events.filter((event) => event.statusCode >= 200 && event.statusCode < 400).length;
   const errorCount = events.filter((event) => event.statusCode > 0 && (event.statusCode < 200 || event.statusCode >= 400)).length;
 
   return {
+    ...pricingCoverage(requestCount, events.filter(event => event.costUsd == null).length),
+    successCount: successfulRequests,
     avgDurationMs: Math.round(sum(events, (event) => event.durationMs) / requestCount),
     cacheRatio: ratio(cacheTokens, promptTokens),
     cacheTokens,

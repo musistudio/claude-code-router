@@ -61,6 +61,10 @@ export const zaiGlobalGeneralProviderPreset: ProviderPreset = {
       protocols: ["openai_chat_completions"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://api.z.ai/api/anthropic", protocols: ["anthropic_messages"] },
+    { baseUrl: "https://api.z.ai/api/v1", protocols: ["openai_responses"] }
+  ],
   id: "zai-global-general",
   name: "Z.ai (Global) - General Endpoint",
   websiteUrl: "https://z.ai/"

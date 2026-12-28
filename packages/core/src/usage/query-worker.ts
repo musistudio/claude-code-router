@@ -10,7 +10,9 @@ const store = new UsageStore(workerData.dbFile, {
 async function query(request: UsageQuery) {
   switch (request.method) {
     case "getStats": return store.getStats(...request.args);
+    case "pollStats": return store.pollStats(...request.args);
     case "getTotalsSince": return store.getTotalsSince(...request.args);
+    case "getMeterSince": return store.getMeterSince(...request.args);
     case "resetStatistics": return store.resetStatistics();
   }
 }

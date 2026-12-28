@@ -1,6 +1,6 @@
 # Claude Design Plugin
 
-This directory is installable through CCR Desktop's local extension picker.
+This directory is installable through miwu Desktop's local extension picker.
 
 1. Open **Extensions**.
 2. Click **Install**.
@@ -10,7 +10,7 @@ This directory is installable through CCR Desktop's local extension picker.
 
 Claude Design and Claude Ship are separate plugins. Install `plugins/claude-ship` when you also need the Ship app.
 
-By default the Claude Design window loads `https://claude-design.ccrdesk.top/design` from the frontend embedded in the plugin code. Static files under `/design/*` are served by the Claude Design frontend host, while CCR still intercepts Design API paths such as `/v1/design`, `/design/v1/design`, Omelette RPC, bootstrap, and privacy consent probes.
+By default the Claude Design window loads `https://claude-design.ccrdesk.top/design` from the frontend embedded in the plugin code. Static files under `/design/*` are served by the Claude Design frontend host, while miwu still intercepts Design API paths such as `/v1/design`, `/design/v1/design`, Omelette RPC, bootstrap, and privacy consent probes.
 
 Browser-saved Claude Design HTML and Claude app `ion-dist` assets are no longer auto-detected. The plugin uses the Cloudflare Pages frontend by default; for local development fixtures, set `frontendUrl`/`frontendAssetsOrigin` and `assetDir` explicitly. `assetDir` can point at any of these extracted roots:
 

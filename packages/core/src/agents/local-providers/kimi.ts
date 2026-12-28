@@ -197,9 +197,9 @@ function readKimiAuthFromFile(sourceFile: string, oauthHost?: string): KimiToken
   };
 }
 
-export async function resolveKimiAuth(reference?: KimiOauthReference): Promise<KimiTokenSet | undefined> {
+export async function resolveKimiAuth(reference?: KimiOauthReference, rejectedToken?: string): Promise<KimiTokenSet | undefined> {
   const auth = readKimiAuth(reference);
-  if (!auth?.refreshToken || (auth.accessToken && !kimiAccessTokenExpired(auth))) {
+  if (!auth?.refreshToken || (auth.accessToken && auth.accessToken !== rejectedToken && !kimiAccessTokenExpired(auth))) {
     return auth;
   }
   const key = auth.sourceFile;
@@ -440,6 +440,11 @@ async function refreshKimiAuth(auth: KimiTokenSet): Promise<KimiTokenSet> {
       scope: readString(payload?.scope) || auth.scope || "",
       tokenType: readString(payload?.token_type) || readString(payload?.tokenType) || "Bearer"
     };
+    // A logout or account switch while the issuer was responding invalidates this write.
+    const current = readKimiAuthFromFile(auth.sourceFile, auth.oauthHost);
+    if (!current || current.refreshToken !== auth.refreshToken || current.accessToken !== auth.accessToken) {
+      throw new Error("Kimi login changed during token refresh.");
+    }
     persistKimiAuth(refreshed);
     return refreshed;
   } catch (error) {

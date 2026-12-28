@@ -1,5 +1,6 @@
 import type {
   RequestRouteTrace,
+  RequestRouteSelection,
   RequestRouteTraceChange,
   RequestRouteTraceDecision,
   RequestRouteTraceHop,
@@ -116,7 +117,7 @@ export class RequestRouteTraceRecorder implements RouteTraceObserver {
     this.pushHop(hop);
   }
 
-  finish(options: { captureBodyValues?: boolean } = {}): RequestRouteTrace {
+  finish(options: { captureBodyValues?: boolean; selection?: RequestRouteSelection } = {}): RequestRouteTrace {
     if (this.finished) {
       return this.finished;
     }
@@ -124,6 +125,7 @@ export class RequestRouteTraceRecorder implements RouteTraceObserver {
       ? this.hops.map(suppressRouteTraceHopBodyValues)
       : this.hops;
     this.finished = {
+      ...(options.selection && { selection: options.selection }),
       attemptCount: this.attempts.size,
       complete: true,
       hopCount: hops.length,

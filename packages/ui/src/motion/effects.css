@@ -104,19 +104,93 @@
     animation: ui-status-pulse var(--ui-duration-working) var(--ui-ease-breathe) infinite;
   }
 
+  .ui-selection-row {
+    position: relative;
+  }
+
+  .ui-selection-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 2.5px;
+    border-radius: 0 2px 2px 0;
+    background: var(--ring);
+    opacity: 0;
+    transform: scaleY(0.35);
+    transform-origin: center;
+    transition:
+      opacity var(--ui-duration-feedback) var(--ui-ease-out),
+      transform var(--ui-duration-slide) var(--ui-ease-out);
+    pointer-events: none;
+  }
+
+  .ui-selection-row[data-selected="true"]::before {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  .ui-waterfall-bar {
+    transform-origin: left center;
+    animation: ui-waterfall-grow var(--ui-duration-panel) var(--ui-ease-out) backwards;
+    transition:
+      filter var(--ui-duration-feedback) var(--ui-ease-out),
+      transform var(--ui-duration-feedback) var(--ui-ease-out);
+  }
+
+  .ui-selection-row:hover .ui-waterfall-bar {
+    filter: brightness(1.08);
+  }
+
+  .ui-hop-card {
+    transition:
+      border-color var(--ui-duration-feedback) var(--ui-ease-out),
+      background-color var(--ui-duration-feedback) var(--ui-ease-out),
+      box-shadow var(--ui-duration-feedback) var(--ui-ease-out),
+      transform var(--ui-duration-press) var(--ui-ease-out);
+  }
+
+  .ui-hop-card:hover {
+    transform: translateY(-1px);
+  }
+
+  .ui-hop-card:active {
+    transform: translateY(0);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ui-tooltip-enter,
     .ui-disclosure-enter,
     .ui-view-enter,
     .ui-toast-enter,
-    .network-dot-active {
+    .network-dot-active,
+    .ui-waterfall-bar {
       animation: none;
     }
 
     .ui-floating-popup,
     .sidebar-highlight[data-moving],
-    .ui-sliding-pill[data-animate="true"] {
+    .ui-sliding-pill[data-animate="true"],
+    .ui-selection-row::before,
+    .ui-waterfall-bar,
+    .ui-hop-card {
       transition: none;
+    }
+
+    .ui-hop-card:hover {
+      transform: none;
+    }
+  }
+
+  @keyframes ui-waterfall-grow {
+    from {
+      opacity: 0.45;
+      transform: translateY(-50%) scaleX(0.08);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(-50%) scaleX(1);
     }
   }
 

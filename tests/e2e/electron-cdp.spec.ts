@@ -1,5 +1,8 @@
+import { installThemePlugin, setThemePluginEnabled, themePluginCatalog } from "../../packages/core/src/theme/plugins";
+import { createServer } from "node:http";
 import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
-import { spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, spawn, spawnSync, type ChildProcessByStdio } from "node:child_process";
 import electronModule from "electron";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -61,7 +64,7 @@ test("exposes the desktop renderer through CDP", async () => {
   const current = requireRuntime();
   expect(current.cdpUrl).toBe(`http://${host}:${new URL(current.cdpUrl).port}`);
   expect(current.mainPage.url()).toContain("/pages/home/index.html");
-  await expect(current.mainPage).toHaveTitle("Claude Code Router");
+  await expect(current.mainPage).toHaveTitle("miwu");
 });
 
 test("loads the Electron preload bridge and IPC contract", async () => {
@@ -74,7 +77,7 @@ test("loads the Electron preload bridge and IPC contract", async () => {
 
   const appInfo = await page.evaluate(async () => window.ccr?.getAppInfo());
   expect(appInfo?.desktop).toBe(true);
-  expect(appInfo?.name).toBe("Claude Code Router");
+  expect(appInfo?.name).toBe("miwu");
   expect(appInfo?.configDir).toContain(current.testHome);
   expect(appInfo?.configDbFile).toContain("config.sqlite");
 
@@ -104,6 +107,352 @@ test("loads the Electron preload bridge and IPC contract", async () => {
     "legacy_storage_backups",
     "runtime_state"
   ]));
+});
+
+test("theme preview reaches a new native tray window and rolls back without touching configuration", async ({},testInfo) => {
+  test.skip(process.platform !== "darwin" && process.platform !== "win32");
+  const { mainPage, browser } = requireRuntime();
+  await mainPage.waitForFunction(() => !!window.ccr?.getAppearance);
+  const original = await mainPage.evaluate(() => window.ccr!.getAppearance!());
+  const studio = setThemePluginEnabled(installThemePlugin(original, themePluginCatalog.studio.manifest), "studio", true);
+  const config = await mainPage.evaluate(() => window.ccr!.getConfig());
+  try {
+    await mainPage.evaluate(value => window.ccr!.previewAppearance!({ ...value, trayMode:"light", trayLight:"studio.light" }, "dark"),studio);
+    expect(await mainPage.evaluate(() => window.ccr!.openThemeTray!())).toBe(true);
+    const findTray = () => browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes("/pages/tray/"));
+    await expect.poll(() => !!findTray()).toBe(true);
+    const tray = findTray()!;
+    await expect(tray.locator("html")).toHaveAttribute("data-color-theme","studio.light");
+    await expect(tray.locator(".tray-shell")).toHaveCSS("background-color","rgb(229, 229, 235)");
+    await expect(tray.locator("html")).toHaveAttribute("data-theme-family", "studio");
+    await expect.poll(() => tray.evaluate(() => !!document.querySelector<HTMLLinkElement>("#miwu-theme-plugin")?.sheet)).toBe(true);
+    await tray.screenshot({ path: testInfo.outputPath("studio-tray.png"), animations: "disabled" });
+    await mainPage.evaluate(value => window.ccr!.previewAppearance!({
+      ...value, trayMode: "dark", trayDark: "studio.dark"
+    }, "light"), studio);
+    await expect(tray.locator(".tray-shell")).toHaveCSS("background-color", "rgb(48, 49, 57)");
+    await tray.screenshot({ path: testInfo.outputPath("studio-night-tray.png"), animations: "disabled" });
+    expect(await mainPage.evaluate(()=>window.ccr!.getAppearance!())).toEqual(original);
+    await mainPage.evaluate(()=>window.ccr!.previewAppearance!(null));
+    await expect(tray.locator("html")).toHaveAttribute("data-color-theme",/^miwu\./);
+    await expect(tray.locator("#miwu-theme-plugin")).toHaveCount(0);
+    await mainPage.evaluate(value=>window.ccr!.saveAppearance!({...value,trayMode:"dark",trayDark:"nord.dark"}),original);
+    await expect(tray.locator("html")).toHaveAttribute("data-color-theme","nord.dark");
+    expect(await mainPage.evaluate(()=>window.ccr!.getConfig())).toEqual(config);
+  } finally {
+    await mainPage.evaluate(value=>window.ccr!.saveAppearance!(value),original);
+    await mainPage.bringToFront();
+  }
+});
+
+test("opens Configuration without providers and Overview on the next launch with a provider", async () => {
+  const { mainPage: page } = requireRuntime();
+  await expect(page.locator('[data-view="providers"]')).toBeVisible();
+  const original = await page.evaluate(() => window.ccr!.getConfig());
+  expect(original.Providers).toHaveLength(0);
+  try {
+    await page.evaluate(async config => {
+      config.Providers = [{
+        api_base_url: "http://127.0.0.1:9/v1",
+        models: ["test-model"],
+        name: "Local",
+        type: "openai_chat_completions"
+      }];
+      await window.ccr!.saveConfig(config, { applyProfile: false });
+    }, original);
+    await page.reload();
+    await expect(page.locator('[data-view="overview"]')).toBeVisible();
+  } finally {
+    await page.evaluate(async config => {
+      config.configRevision = (await window.ccr!.getConfig()).configRevision;
+      await window.ccr!.saveConfig(config, { applyProfile: false });
+    }, original);
+    await page.reload();
+    await expect(page.locator('[data-view="providers"]')).toBeVisible();
+  }
+});
+
+test("bundled ccr-app manages the running desktop without Node on PATH", async () => {
+  test.setTimeout(120_000);
+  const { mainPage: page, testHome } = requireRuntime();
+  const info = await page.evaluate(() => window.ccr!.getAppInfo());
+  const original = await page.evaluate(() => window.ccr!.getConfig());
+  const launcher = info.cliPath!;
+  expect(launcher).toContain(testHome);
+  await expect.poll(() => existsSync(launcher)).toBe(true);
+  const cliOptions = {
+    shell: process.platform === "win32", encoding: "utf8" as const,
+    env: {
+      ...process.env, HOME: testHome, PATH: path.dirname(launcher), CCR_NODE_BIN: "",
+      CCR_INTERNAL_HOME_DIR: testHome, CCR_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
+      CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data")
+    }
+  };
+  // Keep Playwright's CDP event loop free to attach and resume newly created browser windows.
+  async function browserCli(args: string[]) {
+    const { stdout } = await promisify(execFile)(launcher, args, { ...cliOptions, timeout: 20_000 });
+    expect(stdout).not.toContain("test-upstream-secret");
+    return JSON.parse(stdout);
+  }
+  function cli(args: string[], input = "") {
+    const result = spawnSync(launcher, args, { ...cliOptions, timeout: 10_000, input });
+    expect(result.status, result.error?.message ?? result.stderr).toBe(0);
+    expect(result.stdout).not.toContain("test-upstream-secret");
+    return JSON.parse(result.stdout);
+  }
+  try {
+    expect(cli(["help", "--json"])).toMatchObject({ command: "ccr-app", executable: launcher });
+    expect(cli(["rpc", "call", "getAppInfo"]).desktop).toBe(true);
+    cli(["rpc", "call", "setLanguagePreference", "-"], '["en"]');
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.locator(".app-window-controls").getByRole("button", { name: "Settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByText("CLI for AI assistants")).toBeVisible();
+    await expect(settings.locator("code").filter({ hasText: "ccr-app" })).toContainText("help --json");
+    const desktop = cli(["help", "desktop", "window", "--json"]);
+    expect(desktop.methods.showDesktopPage.requires).toBe("desktop");
+    const state = cli(["help", "rpc", "getDesktopState", "--json"]).method.argv;
+    expect(cli(state)).toMatchObject({ page: "settings.general", language: "en" });
+    cli(["rpc", "call", "showDesktopPage", "-"], '["settings.toolhub"]');
+    await expect(settings).toBeHidden();
+    await expect(page.getByRole("heading", { name: "MCP tools", exact: true })).toBeVisible();
+    expect(cli(state).page).toBe("toolhub");
+    cli(["rpc", "call", "showDesktopPage", "-"], '["providers"]');
+    await expect(settings).toBeHidden();
+    const capture = cli(["rpc", "describe", "captureElementPng"]).example;
+    capture[1] = path.join(testHome, "view.png");
+    expect(cli(["rpc", "call", "captureElementPng", "-"], JSON.stringify(capture)).file).toBe(capture[1]);
+    expect(readFileSync(capture[1]).subarray(1, 4).toString()).toBe("PNG");
+    const backup = path.join(testHome, "backup.json");
+    expect(cli(["rpc", "call", "exportData", "-", "--confirm"], JSON.stringify([backup])).file).toBe(backup);
+    expect(JSON.parse(readFileSync(backup, "utf8")).kind).toBe("claude-code-router-data-export");
+    expect(cli(["gateway", "status"]).owner).toBe("desktop");
+    const project = path.join(testHome, "demo-route");
+    expect(cli(["plugin", "docs", "develop", "--json"]).usage).toContain("ccr-app plugin check ./hello");
+    cli(["plugin", "init", project]);
+    expect(cli(["plugin", "check", project]).ok).toBe(true);
+    expect(cli(["plugin", "debug", project, "--path", "/plugins/demo-route/health", "--confirm"]).response.body.ok).toBe(true);
+    const browserProject = path.join(testHome, "demo-browser");
+    const screenshot = path.join(testHome, "browser.png");
+    cli(["plugin", "init", browserProject, "--template", "browser"]);
+    const debug = ["plugin", "debug", browserProject, "--browser", "fixture", "--confirm"];
+    const result = await browserCli([...debug, "--mode", "browser", "--screenshot", screenshot]);
+    expect(result.meters[0].remaining).toBe(42.5);
+    expect(result.browser.network.some((event: {status?: number}) => event.status === 200)).toBe(true);
+    expect(readFileSync(screenshot).subarray(1, 4).toString()).toBe("PNG");
+    const browserEntry = path.join(browserProject, "index.cjs");
+    const originalBrowserEntry = readFileSync(browserEntry);
+    writeFileSync(browserEntry, `
+      module.exports = async ctx => {
+        const url = ctx.pluginConfig.url;
+        const page = await ctx.browser.open({ url });
+        const rejects = async promise => {
+          try { await promise; } catch { return; }
+          throw Error("Expected a denied operation");
+        };
+        try {
+          await rejects(ctx.browser.open({ url, session: "shared" }));
+          await rejects(page.goto("https://outside.invalid"));
+          await rejects(page.screenshot());
+          await page.goto(url + "/account?secret=hidden");
+          if (await page.url() !== url + "/account") throw Error("Unexpected page URL");
+          await page.fill("#query", "Hello");
+          await page.click("#refresh");
+          if (await page.text("#result") !== "Hello") throw Error("Form input failed");
+        } finally { await page.close(); }
+        await rejects(page.text("#balance"));
+      };
+    `);
+    const checked = await browserCli([...debug, "--mode", "setup"]);
+    expect(checked.state).toBe("loaded");
+    expect(JSON.stringify(checked.browser)).not.toContain("secret");
+    writeFileSync(browserEntry, originalBrowserEntry);
+    expect(cli(["plugin", "install", project, "--confirm"]).owner).toBe("desktop");
+    expect(cli(["plugin", "status", "demo-route"]).plugins[0].installed).toBe(true);
+    const app = path.join(testHome, "demo-app");
+    cli(["plugin", "init", app, "--template", "app"]);
+    expect(cli(["plugin", "debug", app, "--confirm"]).response.body.id).toBe("demo-app");
+    const appManifest = path.join(app, "plugin.json");
+    const manifest = JSON.parse(readFileSync(appManifest, "utf8"));
+    manifest.permissions.push("browser");
+    writeFileSync(appManifest, JSON.stringify(manifest));
+    writeFileSync(path.join(app, "index.mjs"), `
+      export default async function handle(request, { browser }) {
+        const page = await browser.open({ url: "fixture" });
+        try {
+          return { type: "json", body: JSON.stringify(await page.read({ amount: "#balance" })) };
+        } finally { await page.close(); }
+      }
+    `);
+    const appDebug = await browserCli(["plugin", "debug", app, "--browser", "fixture", "--confirm"]);
+    expect(appDebug.response.body.amount).toBe("42.50");
+    expect(cli(["provider", "add", "--url", "http://127.0.0.1:9/v1", "--model", "one", "--name", "desktop-cli-lab", "--stdin"], "test-upstream-secret").owner).toBe("desktop");
+    cli(["model", "add", "desktop-cli-lab", "two"]);
+    cli(["agent", "add", "codex", "--name", "cli-review", "--model", "desktop-cli-lab/two"]);
+    const saved = await page.evaluate(() => window.ccr!.getConfig());
+    expect(saved.Providers.at(-1)?.models).toEqual(["one", "two"]);
+    expect(saved.profile.profiles.at(-1)?.model).toBe("desktop-cli-lab/two");
+    await expect(page.getByText("desktop-cli-lab", { exact: true }).first()).toBeVisible();
+    const quota = { type: "local-estimate", windows: [
+      { id: "daily", label: "Daily limit", limit: 100, unit: "requests", window: "daily" }
+    ] };
+    cli(["tray", "preset", "minimal", "--confirm"]);
+    cli(["tray", "update", "account", "--variant", "arc"]);
+    cli(["balance", "add", "desktop-cli-lab", "--data", "-", "--show", "both", "--confirm"], JSON.stringify(quota));
+    expect(cli(["balance", "refresh", "desktop-cli-lab"])[0].meters[0]).toMatchObject({ id: "daily", limit: 100 });
+    cli(["tray", "set", "--tokens", "true", "--token-rate", "true", "--style", "compact", "--balance", "desktop-cli-lab", "--meter", "daily"]);
+    cli(["overview", "update", "account-balance", "--providers", "desktop-cli-lab", "--variant", "compact", "--size", "2:2", "--position", "1"]);
+    expect(await page.evaluate(() => window.ccr!.getConfig())).toMatchObject({
+      trayShowTokenRate: true,
+      trayText: { showTokens: true, style: "compact", balance: { provider: "desktop-cli-lab", meterId: "daily" } },
+      trayWindowModules: ["header", "account", "footer"]
+    });
+    cli(["rpc", "call", "showDesktopPage", "-"], '["overview"]');
+    const panel = page.locator('[data-overview-widget-id="account-balance"]');
+    await expect(panel).toContainText("desktop-cli-lab");
+    await expect(panel.locator('[data-account-variant="compact"]')).toBeVisible();
+    const board = page.locator("[data-overview-chart-id]");
+    await expect(board).toHaveCount(5);
+    const grid = page.locator("[data-overview-widget-grid]");
+    const tiles = grid.locator("[data-overview-item-id]");
+    const balance = grid.locator('[data-overview-item-id="account-balance"]');
+    await expect(tiles.nth(1)).toHaveAttribute("data-overview-item-id", "account-balance");
+    const moveBalance = balance.locator('[data-handle="move"]');
+    await balance.hover();
+    await moveBalance.dragTo(tiles.first(), { targetPosition: { x: 60, y: 70 } });
+    await expect(tiles.first()).toHaveAttribute("data-overview-item-id", "account-balance");
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    expect(cli(["overview", "layout"]).layout[0].id).toBe("account-balance");
+    const corner = (await balance.locator('[data-handle="resize"]').boundingBox())!;
+    const before = (await balance.boundingBox())!;
+    await page.mouse.move(corner.x + 8, corner.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(corner.x - before.width / 2, corner.y);
+    await expect(balance).toHaveAttribute("data-size", "1:2");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(balance).toHaveAttribute("data-size", "2:2");
+    await page.mouse.move(corner.x + 8, corner.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(corner.x - before.width / 2, corner.y - before.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect(balance).toHaveAttribute("data-size", "1:1");
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    expect((await balance.boundingBox())!.height).toBeLessThan(before.height);
+    expect(cli(["overview", "get", "account-balance"]).size).toBe("1:1");
+    const heat = grid.locator('[data-overview-item-id="request-heatmap"]');
+    await heat.locator('[data-handle="move"]').press("ArrowLeft");
+    await expect(tiles.first()).toHaveAttribute("data-overview-item-id", "request-heatmap");
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    expect(cli(["overview", "list"]).layout[1]).toMatchObject({ id: "account-balance", size: "1:1" });
+    cli(["overview", "update", "account-balance", "--position", "5", "--size", "2:2"]);
+    await expect(tiles.last()).toHaveAttribute("data-overview-item-id", "account-balance");
+    cli(["overview", "add", "model-mix", "--id", "token-share", "--metric", "tokens", "--variant", "donut", "--size", "3:2"]);
+    cli(["overview", "move", "token-share", "0"]);
+    await expect(board.first()).toHaveAttribute("data-overview-chart-id", "token-share");
+    await expect(board.first().locator(".oa-donut")).toBeVisible();
+    const editCharts = page.getByRole("button", { name: "Customize layout" });
+    await editCharts.click();
+    const editor = page.getByRole("dialog", { name: "Customize layout" });
+    const row = editor.locator('[data-chart-editor-id="token-share"]');
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: "Move down" }).click();
+    await row.getByRole("button", { name: "Width × height" }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "2 × 3" }).click();
+    await row.getByRole("button", { name: "Style" }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "Bars" }).click();
+    await editor.locator('[data-chart-editor-id="model-mix"]').getByRole("button", { name: "Remove widget" }).click();
+    await editor.locator('[data-chart-editor-id="route-flow"]').getByRole("button", { name: "Hide widget" }).click();
+    await editor.getByRole("button", { name: "Add widget" }).click();
+    await editor.getByRole("button", { name: "Save layout" }).click();
+    await expect(editor).toBeHidden();
+    await expect(board.nth(1)).toHaveAttribute("data-size", "2:3");
+    const layout = cli(["overview", "list"]);
+    expect(layout.charts.map((chart: { id: string }) => chart.id)).toEqual([
+      "request-heatmap", "token-share", "requests-failures", "model-performance", "route-flow", "request-heatmap-2"
+    ]);
+    expect(layout.charts[1]).toMatchObject({ metric: "tokens", variant: "bars", size: "2:3" });
+    expect(layout.charts[4].enabled).toBe(false);
+    expect(layout.widgets[0].variant).toBe("compact");
+    await editCharts.click();
+    await editor.getByRole("button", { name: "Reset layout" }).click();
+    await editor.getByRole("button", { name: "Cancel" }).click();
+    await expect(board.nth(1)).toHaveAttribute("data-overview-chart-id", "token-share");
+    await editCharts.click();
+    await editor.getByRole("button", { name: "Add widget" }).click();
+    cli(["overview", "reset-charts", "--confirm"]);
+    await expect(editor.getByRole("alert")).toContainText("layout changed elsewhere");
+    await expect(editor.getByRole("button", { name: "Save layout" })).toBeDisabled();
+    await editor.getByRole("button", { name: "Cancel" }).click();
+    await expect(board.nth(1)).toHaveAttribute("data-overview-chart-id", "model-mix");
+    cli(["provider", "add", "--url", "http://127.0.0.1:9/v1", "--model", "one", "--name", "desktop-cli-other"]);
+    cli(["overview", "update", "account-balance", "--providers", '["desktop-cli-lab","desktop-cli-other"]', "--position", "1"]);
+    await expect(tiles.nth(1)).toHaveAttribute("data-overview-item-id", "account-balance");
+    await editCharts.click();
+    await editor.getByRole("button", { name: /Split accounts/ }).click();
+    await editor.getByRole("button", { name: "Save layout" }).click();
+    await expect(editor).toBeHidden();
+    await expect(tiles.nth(2)).toHaveAttribute("data-overview-item-id", "account-balance-2");
+    expect(cli(["overview", "get", "account-balance-2"]).accountProvider).toBe("desktop-cli-other");
+    const dashboard = createServer((request, res) => {
+      res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" });
+      if (request.url === "/login") {
+        res.end(`<button onclick="localStorage.setItem('signedIn','yes')">Continue</button>`);
+      } else {
+        res.end(`<strong id="balance">0</strong><span id="unit">USD</span>
+          <script>if (localStorage.getItem('signedIn') === 'yes') document.querySelector('#balance').innerText = '73.25';</script>`);
+      }
+    });
+    await new Promise<void>(resolve => dashboard.listen(0, host, resolve));
+    try {
+      const address = dashboard.address();
+      if (!address || typeof address === "string") throw Error("No test dashboard address");
+      const url = "http://" + host + ":" + address.port;
+      cli(["plugin", "install", browserProject, "--confirm"]);
+      cli(["plugin", "grant-browser", "demo-browser", "--data", "-", "--confirm"], JSON.stringify({ origins: [url] }));
+      cli(["balance", "add", "desktop-cli-other", "--data", "-", "--confirm"], JSON.stringify({
+        type: "plugin", id: "web", pluginId: "demo-browser", connectorId: "balance", options: { url }
+      }));
+      await browserCli(["gateway", "start"]);
+      expect(cli(["plugin", "status", "demo-route"]).plugins[0]).toMatchObject({
+        state: "loaded", routes: [{ id: "health", path: "/plugins/demo-route/health" }]
+      });
+      expect(cli(["plugin", "status", "demo-browser"]).plugins[0]).toMatchObject({ state: "loaded", browser: true });
+      for (const cancel of [true, false]) {
+        const loginPage = page.context().waitForEvent("page", { predicate: async tab => {
+          await tab.waitForLoadState("domcontentloaded");
+          return tab.url() === url + "/login";
+        }, timeout: 6000 });
+        const login = browserCli(["plugin", "login", "demo-browser", "--url", url + "/login", "--confirm"]);
+        await Promise.all([
+          cancel ? expect(login).rejects.toThrow(/login cancelled/) : expect(login).resolves.toMatchObject({ handoff: "completed" }),
+          loginPage.then(async tab => {
+            if (!cancel) await tab.getByRole("button", { name: "Continue" }).click();
+            const controls = () => page.context().pages().find(other =>
+              other.url().startsWith("data:text/html") && other.url().includes("ccr.invalid%2Ffinish"));
+            await expect.poll(() => Boolean(controls())).toBe(true);
+            await controls()!.getByRole("link", { name: cancel ? /Cancel|取消/ : /Finish sign-in|完成登录/ }).click();
+            await expect.poll(() => Boolean(controls())).toBe(false);
+          })
+        ]);
+      }
+      const account = await browserCli(["balance", "refresh", "desktop-cli-other"]);
+      expect(account[0].meters).toContainEqual(expect.objectContaining({ remaining: 73.25, unit: "USD" }));
+      await browserCli(["plugin", "revoke-browser", "demo-browser", "--confirm"]);
+      expect(cli(["plugin", "status", "demo-browser"]).plugins[0]).toMatchObject({ browser: false, browserGrant: null });
+    } finally {
+      await browserCli(["gateway", "stop", "--confirm"]);
+      dashboard.close();
+      dashboard.closeAllConnections();
+    }
+  } finally {
+    cli(["rpc", "call", "setLanguagePreference", "-"], '["system"]');
+    await page.evaluate(async config => {
+      config.configRevision = (await window.ccr!.getConfig()).configRevision;
+      await window.ccr!.saveConfig(config, { applyProfile: false });
+    }, original);
+    await page.reload();
+  }
 });
 
 test("starts the managed gateway from IPC without runtime config JSON", async () => {
@@ -177,11 +526,10 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
         enabled: true,
         env: {},
         id: input.profileId,
-        managedCompact: false,
         model: "Workbuddy E2E Provider/gpt-5-codex",
         name: "Workbuddy E2E",
         providerId: "claude-code-router",
-        providerName: "Claude Code Router",
+        providerName: "miwu",
         showAllSessions: true,
         scope: "ccr",
         surface: "app"
@@ -253,7 +601,7 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   expect(virtualSession.allAccounts).toHaveLength(1);
 });
 
-test("connects Antigravity from the desktop profile page with its icon and both launch actions", async () => {
+test("connects Antigravity in the desktop routing workspace with its icon and both launch actions", async () => {
   const { mainPage: page, testHome, gatewayPort } = requireRuntime();
   await page.evaluate(async () => {
     const config = await window.ccr!.getConfig();
@@ -272,51 +620,70 @@ test("connects Antigravity from the desktop profile page with its icon and both 
   });
   await page.reload();
   await page.getByRole("button", { name: "配置", exact: true }).click();
-  await page.getByRole("button", { name: "Agent 管理", exact: true }).click();
-  const connect = page.getByRole("button", { name: "Antigravity", exact: true });
-  const logo = page.getByAltText("Antigravity icon");
-  await expect(connect.getByAltText("Antigravity icon")).toHaveAttribute("src", /antigravity/i);
+  await page.getByRole("button", { name: "添加 Agent", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "添加 Agent" });
+  const connect = dialog.getByRole("button", { name: "Antigravity", exact: true });
+  const logo = connect.getByAltText("Antigravity icon");
+  await expect(logo).toHaveAttribute("src", /antigravity/i);
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await connect.click();
-  const dialog = page.getByRole("dialog", { name: "添加配置" });
-  const selector = dialog.locator('[aria-controls="profile-agent-select-options"]');
-  await expect(selector).toContainText("Antigravity");
-  await selector.click();
-  await page.getByRole("option", { name: /Codex/ }).click();
-  await selector.click();
-  const option = page.getByRole("option", { name: /Antigravity/ });
-  await expect(option.getByAltText("Antigravity icon")).toBeVisible();
-  await option.click();
-  await expect(dialog.getByRole("combobox", { name: /入口模式/ })).toHaveValue("auto");
-  await dialog.getByRole("button", { name: "添加", exact: true }).click();
-  const launch = page.getByRole("dialog", { name: /打开\s*Agent/ });
-  await expect(dialog).toBeHidden();
-  await expect(launch.locator("code")).toHaveText(/ccr-app.*Antigravity/);
-  await expect(launch.getByRole("button", { name: "App" })).toBeEnabled();
-  await expect(launch.getByAltText("Antigravity icon")).toBeVisible();
-  await launch.getByRole("button", { name: "关闭" }).click();
-  await expect(launch).toBeHidden();
+  const name = dialog.getByLabel("配置档案名称");
+  await expect(name).toHaveValue("Antigravity");
+  const back = dialog.getByRole("button", { name: "返回", exact: true });
+  await back.click();
+  await dialog.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(name).toHaveValue("Codex");
+  await back.click();
   await expect(logo).toBeVisible();
-  const app = page.getByRole("button", { name: "启动 App Antigravity" });
-  const cli = page.getByRole("button", { name: "复制 CLI 命令 Antigravity" });
+  await connect.click();
+  await expect(name).toHaveValue("Antigravity");
+  const add = dialog.getByRole("button", { name: "添加 Agent", exact: true });
+  await expect(add).toBeDisabled();
+  await dialog.getByRole("button", { name: /test-model/ }).click();
+  await add.click();
+  await expect(dialog).toBeHidden();
+
+  const inspector = page.locator('aside[data-inspector-open="true"]');
+  await expect(inspector.getByAltText("Antigravity icon")).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "CLI 和 APP" })).toBeVisible();
+  const header = inspector.locator("header");
+  const app = header.getByRole("button", { name: "启动 App", exact: true });
+  const cli = header.getByRole("button", { name: "启动 CLI", exact: true });
+  await expect(inspector.getByRole("button", { name: "复制 CLI" })).toHaveCount(0);
   await expect(app).toBeEnabled();
   await expect(cli).toBeEnabled();
   const profiles = await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles);
-  expect(profiles).toMatchObject([{ agent: "antigravity", scope: "ccr", surface: "auto" }]);
+  expect(profiles).toMatchObject([{ agent: "antigravity", model: "Local/test-model", scope: "ccr", surface: "auto" }]);
   const appPath = await page.evaluate(async () => (await window.ccr!.getAppInfo()).antigravityAppPath);
   expect(profiles[0].appPath).toBe(appPath);
+  // Validate the desktop launcher command without starting an installed CLI.
+  const command = await page.evaluate(async profileId =>
+    (await window.ccr!.getProfileOpenCommand({ profileId, surface: "cli" })).command, profiles[0].id);
+  expect(command).toMatch(/ccr-app.*Antigravity/);
 
   async function changeEntryMode(surface: "app" | "cli", executable?: string) {
-    await page.getByRole("button", { name: "编辑 Antigravity" }).click();
-    const edit = page.getByRole("dialog", { name: "编辑配置" });
-    await edit.getByRole("combobox", { name: /入口模式/ }).selectOption(surface);
-    await expect(edit.getByLabel(/APP_PATH/)).toHaveCount(surface === "app" ? 1 : 0);
-    await expect(edit.getByText(/CCR_AGY_BIN/)).toHaveCount(surface === "cli" ? 1 : 0);
-    if (executable) await edit.getByLabel(/APP_PATH/).fill(executable);
-    await edit.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(edit).toBeHidden();
+    await inspector.getByRole("button", { name: surface === "app" ? "仅 App" : "仅 CLI", exact: true }).click();
+    const pathInput = inspector.getByLabel("APP_PATH");
+    await expect(pathInput).toHaveCount(surface === "app" ? 1 : 0);
+    if (executable) {
+      await pathInput.fill(executable);
+      await pathInput.blur();
+    }
+    await expect.poll(() => page.evaluate(async () => {
+      const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+      return { surface: profile.surface, appPath: profile.appPath };
+    })).toMatchObject({ surface, ...(executable ? { appPath: executable } : {}) });
     await expect(app).toHaveCount(surface === "app" ? 1 : 0);
     await expect(cli).toHaveCount(surface === "cli" ? 1 : 0);
+    await inspector.getByRole("tab", { name: "高级", exact: true }).click();
+    await expect(inspector.getByText(/CCR_AGY_BIN/)).toHaveCount(surface === "cli" ? 1 : 0);
+    await inspector.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(inspector).toBeHidden();
+    const node = page.locator(`[data-agent-id="${profiles[0].id}"]`);
+    await expect(node.locator(".route-brand-icon img")).toHaveAttribute("src", /antigravity/i);
+    await node.hover();
+    await node.getByRole("button", { name: "Agent 详情" }).click();
+    await expect(inspector).toBeVisible();
   }
 
   // Only launch the temporary POSIX fixture, never an installed copy of Antigravity.
@@ -331,7 +698,8 @@ exec sleep 30
   if (stub) {
     expect(await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles[0].appPath)).toBe(stub);
     await app.click();
-    await page.getByRole("button", { name: "停止 App Antigravity" }).click();
+    await expect.poll(() => existsSync(stub + ".launch")).toBe(true);
+    await header.getByRole("button", { name: "停止 App", exact: true }).click();
     await expect(app).toBeEnabled();
     expect(readFileSync(stub + ".launch", "utf8").trim().split("\n")).toEqual([
       `http://${host}:${gatewayPort}`, "Local/test-model", "app"
@@ -339,6 +707,75 @@ exec sleep 30
     await page.evaluate(() => window.ccr!.stopGateway());
   }
   await changeEntryMode("cli");
+});
+
+test("tray text order persists after dragging the balance handle and using arrow keys", async () => {
+  test.skip(process.platform !== "darwin", "Menu bar text is macOS only");
+  const page = requireRuntime().mainPage;
+  await page.locator(".app-window-controls").getByRole("button", { name: /Settings|设置/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^(Logs|日志)$/ })).toBeVisible();
+  await dialog.getByRole("button", { name: /^(Tray|托盘)$/ }).click();
+  const handles = dialog.getByRole("button", { name: /Drag to reorder|拖动调整顺序/ });
+  await expect(handles).toHaveCount(3);
+  const balance = handles.last();
+  await balance.scrollIntoViewIfNeeded();
+  const from = (await balance.boundingBox())!;
+  const to = (await handles.first().boundingBox())!;
+  await page.mouse.move(from.x + 8, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 8, to.y, { steps: 30 });
+  await page.mouse.up();
+  const order = () => page.evaluate(async () => (await window.ccr!.getConfig()).trayText.order);
+  await expect.poll(order).toEqual(["balance", "rate", "tokens"]);
+  await handles.first().press("ArrowDown");
+  await expect.poll(order).toEqual(["rate", "balance", "tokens"]);
+  await handles.nth(1).press("ArrowDown");
+  await expect.poll(order).toEqual(["rate", "tokens", "balance"]);
+  await page.keyboard.press("Escape");
+});
+
+test("switching to global scope requires confirmation before saving", async () => {
+  const { mainPage: page, testHome } = requireRuntime();
+  const settingsFile = path.join(testHome, "scope-test-settings.json");
+  await page.evaluate(async settingsFile => {
+    const config = await window.ccr!.getConfig();
+    config.Providers = [{ name: "Local", api_base_url: "http://127.0.0.1:9/v1", models: ["test-model"], type: "openai_chat_completions" }];
+    config.profile.profiles = [{
+      id: "scope-test", agent: "claude-code", name: "Scope test", model: "Local/test-model",
+      scope: "ccr", enabled: false, settingsFile
+    }];
+    await window.ccr!.saveConfig(config, { applyProfile: false });
+    localStorage.setItem("ccr.ui.language", "zh");
+  }, settingsFile);
+  await page.reload();
+  await page.getByRole("button", { name: "配置", exact: true }).click();
+  const node = page.locator('[data-agent-id="scope-test"]');
+  await node.hover();
+  await node.getByRole("button", { name: "Agent 详情" }).click();
+  const inspector = page.locator('aside[data-inspector-open="true"]');
+  const globalScope = inspector.getByRole("button", { name: "系统默认", exact: true });
+  const localScope = inspector.getByRole("button", { name: "仅从 miwu 打开", exact: true });
+  const dialog = page.getByRole("dialog", { name: "确认覆盖全局配置？" });
+  const scope = () => page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles[0].scope);
+  await globalScope.click();
+  await expect(dialog).toContainText(settingsFile);
+  await expect(localScope).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await scope()).toBe("ccr");
+  await globalScope.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(localScope).toHaveAttribute("aria-pressed", "true");
+  await globalScope.click();
+  await dialog.getByRole("button", { name: "确认覆盖" }).click();
+  await expect.poll(scope).toBe("global");
+  await globalScope.click();
+  await expect(dialog).toBeHidden();
+  await localScope.click();
+  await expect.poll(scope).toBe("ccr");
 });
 
 async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {

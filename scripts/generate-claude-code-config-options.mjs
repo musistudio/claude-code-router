@@ -10,7 +10,7 @@ const sources = {
   envEn: "https://code.claude.com/docs/en/env-vars.md",
   envZh: "https://code.claude.com/docs/zh-CN/env-vars.md",
   settingsEn: "https://code.claude.com/docs/en/settings-reference.md",
-  settingsZh: "https://code.claude.com/docs/zh-CN/settings.md"
+  settingsZh: "https://code.claude.com/docs/zh-CN/settings-reference.md"
 };
 
 const excludedSettingKeys = new Set([
@@ -19,7 +19,7 @@ const excludedSettingKeys = new Set([
 
 const generatedBy = "scripts/generate-claude-code-config-options.mjs";
 
-async function main() {
+export async function refreshClaudeCodeConfigOptions() {
   let previous;
   try {
     previous = JSON.parse(readFileSync(outputFile, "utf8"));
@@ -29,24 +29,20 @@ async function main() {
 
   try {
     const docs = await fetchDocs(sources);
-    const settingsEn = parseSettingsReference(docs.settingsEn, "en");
-    const settingsZh = parseSettingsReference(docs.settingsZh, "zh");
-    const envEn = parseEnvReference(docs.envEn);
-    const envZh = parseEnvReference(docs.envZh);
-    const generated = {
-      generatedAt: new Date().toISOString(),
-      generatedBy,
-      sourceUrls: sources,
-      settings: mergeLocalizedSettings(settingsEn, settingsZh),
-      env: mergeLocalizedEnv(envEn, envZh)
-    };
-    if (!generated.settings.length || !generated.env.length) {
-      throw new Error("Official documentation produced an empty settings or environment catalog");
+    const generated = buildClaudeCodeConfigOptions(docs);
+    for (const group of ["settings", "env"]) {
+      const options = generated[group];
+      if (!options.length || options.length < (previous?.[group]?.length ?? 0) * 0.8 ||
+          !options.some(option => option.description.zh !== option.description.en)) {
+        throw new Error(`Official documentation produced an incomplete ${group} catalog`);
+      }
     }
-    writeJsonIfChanged(outputFile, generated);
+    if (JSON.stringify({ ...previous, generatedAt: undefined }) !== JSON.stringify(generated)) {
+      writeJsonIfChanged(outputFile, { generatedAt: new Date().toISOString(), ...generated });
+    }
     console.log(`[claude-config] Generated ${generated.settings.length} settings and ${generated.env.length} environment variables from official Claude Code docs.`);
   } catch (error) {
-    if (previous?.settings?.length || previous?.env?.length) {
+    if (previous?.settings?.length && previous?.env?.length) {
       console.warn(`[claude-config] Failed to refresh official Claude Code docs; reusing existing metadata. ${formatError(error)}`);
       return;
     }
@@ -54,9 +50,19 @@ async function main() {
   }
 }
 
+export function buildClaudeCodeConfigOptions(docs) {
+  return {
+    generatedBy,
+    sourceUrls: sources,
+    settings: mergeLocalizedSettings(parseSettingsReference(docs.settingsEn, "en"), parseSettingsReference(docs.settingsZh, "zh")),
+    env: mergeLocalizedEnv(parseEnvReference(docs.envEn), parseEnvReference(docs.envZh))
+  };
+}
+
 async function fetchDocs(urls) {
   const entries = await Promise.all(Object.entries(urls).map(async ([key, url]) => {
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(20000),
       headers: {
         "accept": "text/markdown,text/plain,*/*",
         "user-agent": "claude-code-router-build"
@@ -71,7 +77,7 @@ async function fetchDocs(urls) {
 }
 
 function parseSettingsReference(markdown, locale) {
-  const globalConfigIndex = markdown.indexOf("\n## Global config settings");
+  const globalConfigIndex = markdown.search(/^## (?:Global config settings|全局配置设置)/m);
   const scopedMarkdown = globalConfigIndex > 0 ? markdown.slice(0, globalConfigIndex) : markdown;
   const sections = markdownSections(scopedMarkdown, /^### `([^`]+)`/gm);
   if (sections.length > 0) {
@@ -85,7 +91,7 @@ function parseSettingsReference(markdown, locale) {
 
 function settingFromSection(section, locale) {
   const key = section.title.trim();
-  if (!key || key.includes(" ")) {
+  if (!/^[\w-]+(?:\.[\w-]+)*$/.test(key) || key.split(".").some(part => ["__proto__", "constructor", "prototype"].includes(part))) {
     return undefined;
   }
   const scope = firstMetadataValue(section.body, locale === "zh" ? "作用域" : "Scope");
@@ -100,14 +106,14 @@ function settingFromSection(section, locale) {
     default: defaultValue,
     example,
     valueKind: inferValueKind(type, example),
-    enumValues: enumValuesFromSection(section.body),
+    enumValues: enumValuesFromSection(section.body, type),
     description: cleanDescription(firstDescription(section.body))
   };
 }
 
 function parseEnvReference(markdown) {
-  const variablesIndex = markdown.indexOf("\n## Variables");
-  const scopedMarkdown = variablesIndex > 0 ? markdown.slice(variablesIndex) : markdown;
+  const variables = markdown.split(/^## (?:Variables|变量)[ \t]*\r?$/m)[1];
+  const scopedMarkdown = variables?.split(/^## /m, 1)[0] ?? markdown;
   const sections = markdownSections(scopedMarkdown, /^### `([^`]+)`/gm);
   if (sections.length > 0) {
     return sections
@@ -192,7 +198,7 @@ function envFromTables(markdown) {
 
 function mergeLocalizedSettings(enOptions, zhOptions) {
   const zhByKey = new Map(zhOptions.map((item) => [item.key, item]));
-  return enOptions
+  return uniqueByKey(enOptions)
     .map((option) => {
       const zh = zhByKey.get(option.key);
       return {
@@ -221,23 +227,24 @@ function mergeLocalizedEnv(enOptions, zhOptions) {
       const zh = zhByKey.get(option.key);
       return {
         key: option.key,
-        example: option.example || zh?.example || placeholderForEnvName(option.key),
+        example: option.example,
         valueKind: option.valueKind,
+        enumValues: envEnumValues(option.key, option.description),
         description: {
           en: option.description,
           zh: zh?.description || option.description
         }
       };
     })
-    .filter((option) => isEnvName(option.key) && option.description.en)
+    .filter((option) => isEnvName(option.key) && option.description.en && !/^Removed (?:in|on)\b/i.test(option.description.en))
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function isConfigurableSettingsOption(option) {
-  if (!option.description.en) {
+  if (!option.description.en || /^Removed (?:in|on)\b/i.test(option.description.en)) {
     return false;
   }
-  if (option.scope && /^global config$/i.test(stripMarkdown(option.scope))) {
+  if (option.scope && /^global config\b/i.test(stripMarkdown(option.scope))) {
     return false;
   }
   return true;
@@ -249,7 +256,7 @@ function markdownSections(markdown, headingPattern) {
     const next = matches[index + 1];
     return {
       title: match[1],
-      body: markdown.slice(match.index + match[0].length, next?.index ?? markdown.length)
+      body: markdown.slice(match.index + match[0].length, next?.index ?? markdown.length).split(/^## /m, 1)[0]
     };
   });
 }
@@ -307,19 +314,20 @@ function splitMarkdownTableRow(line) {
 }
 
 function isTableSeparator(line) {
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  return /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(line);
 }
 
 function firstMetadataValue(markdown, label) {
   const escaped = escapeRegExp(label);
-  const pattern = new RegExp(`^\\s*\\*\\s*\\*\\*${escaped}\\*\\*:\\s*(.+)$`, "im");
+  const pattern = new RegExp(`^\\s*\\*\\s*\\*\\*${escaped}\\*\\*[:：]\\s*(.+)$`, "im");
   return cleanInline(markdown.match(pattern)?.[1] || "");
 }
 
 function firstDescription(markdown) {
   const withoutImports = markdown
     .replace(/^\s*import\s+.*$/gm, "")
-    .replace(/^\s*<Warning>[\s\S]*?<\/Warning>\s*/m, "")
+    .replace(/^> \[!\w+\]\s*\n(?:>\s*\n)?/gm, "")
+    .replace(/^> ?/gm, "")
     .trimStart();
   const lines = withoutImports.split(/\r?\n/);
   const paragraph = [];
@@ -387,6 +395,8 @@ function firstBacktickValue(markdown) {
 }
 
 function envExampleFromTableCell(key, markdown, valueKind) {
+  const flag = cleanInline(markdown).match(/^Set (?:this )?to (0|1|true|false)\b/i);
+  if (valueKind === "boolean-string" && flag) return flag[1];
   const assignmentPattern = new RegExp(`${escapeRegExp(key)}\\s*[:=]\\s*["']?([^"'\\s,}]+)`, "i");
   const assignment = markdown.match(assignmentPattern)?.[1]?.trim();
   if (assignment) {
@@ -415,6 +425,8 @@ function envExampleFromTableCell(key, markdown, valueKind) {
     }
   }
 
+  if (valueKind === "boolean-string") return "1";
+  if (valueKind === "number-string") return "";
   return placeholderForEnvName(key);
 }
 
@@ -424,69 +436,51 @@ function backtickValues(markdown) {
     .filter(Boolean);
 }
 
-function enumValuesFromSection(markdown) {
-  const values = [];
-  const seen = new Set();
-  const enumIntro = /one of|valid values|accepts|有效值|可选值|以下值/i;
-  if (!enumIntro.test(markdown)) {
-    return values;
+function enumValuesFromSection(markdown, type = "") {
+  // Only pick alternatives belonging to the setting itself, not its child properties.
+  const literal = type.match(/^the string "([^"]+)"$/i);
+  if (literal) return [literal[1]];
+  if (type && !/^string\b/i.test(type)) return [];
+  if (/^string, (?:one of )?"/i.test(type)) {
+    return [...new Set([...type.matchAll(/"([^"]+)"/g)].map(match => match[1]))];
   }
-  for (const match of markdown.matchAll(/^\s*[*-]\s*`"([^"`]+)"`/gm)) {
-    const value = match[1].trim();
-    if (!seen.has(value)) {
-      seen.add(value);
-      values.push(value);
-    }
-  }
-  return values;
+  if (!/one of:|valid values|accepts|有效值|可选值|以下值/i.test(markdown)) return [];
+  const list = markdown.split(/^\* \*\*(?:Default|默认值)\*\*/m, 1)[0];
+  return [...new Set([...list.matchAll(/^\s*[*-]\s*`"([^"`]+)"`/gm)].map(match => match[1]))];
 }
 
 function inferValueKind(type, example) {
   const normalized = stripMarkdown(type).toLowerCase();
-  if (normalized.includes("boolean")) {
-    return "boolean";
-  }
-  if (normalized.includes("integer")) {
-    return "integer";
-  }
-  if (normalized.includes("number") || normalized.includes("float")) {
-    return "number";
-  }
-  if (normalized.includes("array")) {
-    return "array";
-  }
-  if (normalized.includes("object") || normalized.includes("dictionary") || normalized.includes("map")) {
-    return "object";
-  }
+  if (normalized.startsWith("object") && normalized.includes("or false")) return "object-or-false";
+  if (normalized.startsWith("string") && normalized.includes("or array of strings")) return "string-or-array";
+  if (normalized.startsWith("true to lock")) return "true-or-array";
+  if (/^number.*(?:integer|whole number|tcp port|of tokens)/.test(normalized)) return "integer";
+  const primary = normalized.match(/^(?:the )?(boolean|integer|number|array|object|string)\b/)?.[1];
+  if (primary) return primary;
   const parsed = parseJsonExampleValue(example);
-  if (Array.isArray(parsed)) {
-    return "array";
-  }
-  if (parsed && typeof parsed === "object") {
-    return "object";
-  }
-  if (typeof parsed === "boolean") {
-    return "boolean";
-  }
-  if (typeof parsed === "number") {
-    return Number.isInteger(parsed) ? "integer" : "number";
-  }
+  if (Array.isArray(parsed)) return "array";
+  if (parsed && typeof parsed === "object") return "object";
+  if (typeof parsed === "boolean") return "boolean";
+  if (typeof parsed === "number") return Number.isInteger(parsed) ? "integer" : "number";
   return "string";
 }
 
+function envEnumValues(key, description) {
+  let values;
+  if (key === "CLAUDE_CODE_SUBAGENT_EFFORT" || key === "CLAUDE_CODE_EFFORT_LEVEL") {
+    values = description.match(/\b(?:low|medium|high|xhigh|max|auto|unset)\b/g);
+  } else if (/^CLAUDE_CODE_(?:SUBAGENT_)?PROMPT_CACHE_TTL$/.test(key)) {
+    values = description.match(/\b\d+[mh]\b/g);
+  }
+  return values ? [...new Set(values)] : undefined;
+}
+
 function inferEnvValueKind(key, description, example) {
-  const text = `${key} ${description} ${example}`.toLowerCase();
-  if (
-    /\b(?:1|true)\b.*\b(?:0|false)\b/.test(text) ||
-    /\b(?:0|false)\b.*\b(?:1|true)\b/.test(text) ||
-    /\bset to\s+(?:1|0|true|false)\b/.test(text) ||
-    /设置为\s*(?:1|0|true|false)\b/.test(text)
-  ) {
-    return "boolean-string";
-  }
-  if (text.includes("milliseconds") || text.includes("tokens") || text.includes("timeout") || /^MAX_/.test(key) || key.endsWith("_MS")) {
-    return "number-string";
-  }
+  const text = cleanInline(description);
+  if (/(?:_MS|_SECONDS|_TOKENS|_RETRIES|_CHARS|_BYTES|_PCT_OVERRIDE|_DAYS|_PORT)$/.test(key) ||
+      /^CLAUDE_CODE_MAX_(?:CONCURRENT_SUBAGENTS|SUBAGENT_SPAWN_DEPTH)$/.test(key)) return "number-string";
+  if (/^(?:set (?:this )?to|set) (?:0|1|true|false)\b/i.test(text) ||
+      /^(?:0|1|true|false)$/i.test(example) || /\b1 to (?:enable|disable)\b/i.test(text)) return "boolean-string";
   return "string";
 }
 
@@ -535,16 +529,11 @@ function placeholderForEnvName(key) {
   if (key.endsWith("_MS") || key.includes("TIMEOUT") || key.includes("TOKENS") || key.includes("RETRIES")) {
     return "300000";
   }
-  if (key.includes("DISABLE") || key.includes("ENABLE") || key.includes("SKIP") || key.includes("USE_")) {
-    return "1";
-  }
-  if (key.includes("MODEL")) {
-    return "claude-sonnet-4-6";
-  }
+  if (key.endsWith("_MODEL")) return "sonnet";
   if (key.includes("REGION")) {
     return "us-east-1";
   }
-  return "value";
+  return "";
 }
 
 function cleanDescription(value) {
@@ -561,11 +550,11 @@ function cleanInline(value) {
 
 function stripMarkdown(value) {
   return String(value || "")
-    .replace(/<[^>]+>/g, "")
+    .replace(/<\/?(?:br|code|a|strong|em|span)\b[^>]*>/gi, " ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, "$1$2")
     .replace(/&quot;/g, "\"")
     .replace(/&amp;/g, "&")
     .replace(/&#x27;/g, "'");
@@ -618,4 +607,6 @@ function formatError(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-await main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await refreshClaudeCodeConfigOptions();
+}

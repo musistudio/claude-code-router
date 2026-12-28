@@ -1,10 +1,16 @@
+import { disclosureMotion } from "@/motion/presets";
+import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { ProfileConnectionBadge, ProfileConnectionList } from "./profile-connections";
 import { motionMs } from "@/motion/tokens";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MorphIcon } from "@musistudio/lucide-morph-react";
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Check,
+  ChevronDown,
   Copy,
+  Monitor,
+  Network,
   Plus,
   X
 } from "lucide-react";
@@ -12,10 +18,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PopoverContent } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip } from "@/components/ui/tooltip";
 import { playPauseMorph } from "@/lib/morph-icon";
 import { cn } from "@/lib/utils";
 import type {
@@ -27,10 +33,7 @@ import {
   translateOptions,
   useAppText
 } from "./i18n";
-import {
-  AnimatedIconSwap,
-  AnimatedPopover
-} from "./motion";
+import { AnimatedIconSwap } from "./motion";
 
 import { metricToneBar, normalizeProviderModelSelector } from "./common";
 import { profileAgentLabel, profileAgentLogoUrl } from "./profiles";
@@ -59,8 +62,8 @@ export function Field({
           <span className={cn(
             "shrink-0 rounded border px-1 py-0 text-[11px] font-semibold leading-4 tracking-wide",
             requirement === "required"
-              ? "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-              : "border-border bg-muted/35 text-muted-foreground"
+              ? "border-warning/25 bg-warning/10 text-warning"
+              : "bg-muted/35 text-muted-foreground"
           )}>
             {requirementLabel ?? (requirement === "required" ? "Required" : "Optional")}
           </span>
@@ -85,12 +88,12 @@ export function AgentLogo({ agent, className }: { agent: ProfileConfig["agent"];
 
   return (
     <span
-      className={cn("flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[5px]", className)}
+      className={cn("flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm", isCatalogAgent(agent) && "dark:bg-white/95 dark:p-px", className)}
       title={label}
     >
       <img
         alt={`${label} icon`}
-        className={cn("h-full w-full rounded-[inherit] object-cover", agent === "antigravity" && "scale-[1.2]")}
+        className={cn("h-full w-full rounded-[inherit] object-contain", agent === "antigravity" && "scale-[1.2]")}
         src={profileAgentLogoUrl(agent)}
       />
     </span>
@@ -160,10 +163,14 @@ export function TextAreaControl({
 
 export function KeyValueRowsControl({
   addLabel,
+  maskSecrets,
+  onBlur,
   onChange,
   rows
 }: {
   addLabel: string;
+  maskSecrets?: boolean;
+  onBlur?: () => void;
   onChange: (rows: KeyValueDraftRow[]) => void;
   rows: KeyValueDraftRow[];
 }) {
@@ -185,7 +192,9 @@ export function KeyValueRowsControl({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) onBlur?.();
+    }}>
       {visibleRows.map((row, index) => (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px_28px] gap-2" key={row.id}>
           <Input
@@ -196,6 +205,7 @@ export function KeyValueRowsControl({
           />
           <Input
             aria-label={t("Value")}
+            type={maskSecrets && /(?:TOKEN|PASSWORD|SECRET|API_KEY)$/i.test(row.key.trim()) ? "password" : "text"}
             onChange={(event) => updateRow(index, { value: event.target.value })}
             placeholder={t("Value")}
             value={row.value}
@@ -271,58 +281,42 @@ export function ServiceControlButton({
   targetActive?: boolean;
 }) {
   const t = useAppText();
+  const statusId = useId();
   const reduced = useReducedMotion();
   const runtimeActive = state === "running" || state === "starting";
-  const active = targetActive ?? runtimeActive;
-  const pending = busy || state === "starting";
-  const title = active ? t("Pause service") : t("Start service");
+  const active = busy ? targetActive ?? !runtimeActive : runtimeActive;
+  const status = busy ? (active ? "starting" : "pausing") : state;
+  const pending = status === "starting" || status === "pausing";
+  const label = t(status);
+  const action = runtimeActive ? t("Pause service") : t("Start service");
 
   return (
-    <Button
-      aria-label={title}
-      aria-busy={pending}
-      data-state={pending ? "pending" : state}
-      className="app-no-drag app-service-control group relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-(--ui-duration-press) hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-wait"
-      disabled={busy}
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={onClick}
-      title={title}
-      type="button"
-      unstyled
-    >
-      {pending ? (
-        <span aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 motion-safe:animate-spin" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute size-2 rounded-full bg-current transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none",
-            state === "running" ? "text-emerald-500" : state === "error" ? "text-destructive" : "text-muted-foreground"
-          )}
-        >
-          <span className="absolute -inset-1 rounded-full bg-current/25 motion-safe:animate-pulse" />
-        </span>
-      )}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "relative grid size-5 place-items-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none",
-          pending ? "text-emerald-700 dark:text-emerald-300"
-            : state === "running" ? "bg-linear-to-b from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_1px_#ffffff55] group-hover:brightness-110"
-            : state === "error" ? "bg-destructive/15 text-destructive ring-1 ring-destructive/30"
-            : "bg-background text-muted-foreground shadow-sm ring-1 ring-border group-hover:text-emerald-600"
-        )}
+    <Tooltip content={busy ? label : `${label} · ${action}`} contentClassName="first-letter:uppercase" side="bottom">
+      <Button
+        aria-label={busy ? label : action}
+        aria-describedby={statusId}
+        aria-busy={pending}
+        data-state={status}
+        className="app-service-control grid size-6 cursor-pointer place-items-center rounded-full outline-none transition-[background-color,color,scale] enabled:hover:bg-foreground/10 enabled:active:scale-90 focus-visible:ring-2 focus-visible:ring-ring/55 disabled:cursor-wait"
+        disabled={busy}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={onClick}
+        type="button"
+        unstyled
       >
-        <MorphIcon
-          active={active}
-          asset={playPauseMorph}
-          color="currentColor"
-          duration={reduced ? 0 : motionMs.morph}
-          size={13}
-          strokeWidth={2.5}
-        />
-      </span>
-    </Button>
+        <span aria-hidden="true" className="grid place-items-center">
+          <MorphIcon
+            active={active}
+            asset={playPauseMorph}
+            color="currentColor"
+            duration={reduced ? 0 : motionMs.morph}
+            size={14}
+            strokeWidth={1}
+          />
+        </span>
+        <span aria-live="polite" className="sr-only" id={statusId}>{label}</span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -339,15 +333,18 @@ export function EndpointTitleBar({
 }) {
   const t = useAppText();
   const [open, setOpen] = useState(false);
+  const reduced = useReducedMotion();
   const [copiedKey, setCopiedKey] = useState("");
   const copyResetTimer = useRef<number>();
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const running = gatewayStatus.state === "running";
-  const statusLabel = running ? t("running") : t("not running");
   const value = endpoint.trim() || t("Not configured");
+  const displayValue = value.replace(/^http:\/\/(?=(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$))/i, "");
   const loopbackEndpoint = loopbackEndpointFromStatus(value, config);
   const loopbackBaseUrl = gatewayBaseUrlFromEndpoint(loopbackEndpoint);
   const networkEndpoints = running ? gatewayStatus.networkEndpoints ?? [] : [];
+  const connections = running ? gatewayStatus.profileConnections ?? [] : [];
 
   async function copyEndpoint(valueToCopy: string, key: string) {
     await copyEndpointTextToClipboard(valueToCopy);
@@ -372,6 +369,9 @@ export function EndpointTitleBar({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
+        if (rootRef.current?.contains(document.activeElement)) {
+          triggerRef.current?.focus();
+        }
       }
     }
 
@@ -393,73 +393,73 @@ export function EndpointTitleBar({
 
   return (
     <div
-      className="app-no-drag relative flex h-8 w-fit min-w-0 max-w-[min(400px,100%)] items-center rounded-full bg-secondary p-1"
+      className="app-no-drag gateway-capsule relative isolate flex h-[30px] w-fit min-w-0 max-w-[min(340px,100%)] items-center gap-0.5 px-1.5"
       ref={rootRef}
-      title={`${value} · ${statusLabel}`}
+      data-expanded={open}
     >
       {children}
       <Button
+        ref={triggerRef}
         aria-controls="endpoint-info-panel"
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-label={connections.length ? `${value} · ${t("Agent connections")}` : value}
         className={cn(
-          "flex h-6 min-w-0 cursor-pointer items-center rounded-full pl-1 pr-2.5 text-left outline-none transition-[background-color,color,scale] duration-(--ui-duration-press) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/35",
-          open && "bg-accent"
+          "flex h-6 min-w-0 cursor-pointer items-center gap-2 rounded-full pl-1 pr-1.5 text-left text-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/55",
+          open && "text-foreground"
         )}
-        onPointerDown={(event) => {
-          if (event.button === 0) {
-            event.preventDefault();
-            setOpen((current) => !current);
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            setOpen((current) => !current);
-          }
-        }}
+        onClick={() => setOpen((current) => !current)}
+        title={value}
         type="button"
         unstyled
       >
-        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground/90">{value}</span>
-        <span className="sr-only">{t("Service status")}: {statusLabel}</span>
+        {open && (
+          <span className="gateway-expanded-title hidden" aria-hidden="true">
+            <span className="truncate">{t("Gateway service")}</span>
+            <span className="gateway-state">{t(gatewayStatus.state)}</span>
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium">{displayValue}</span>
+        <ProfileConnectionBadge rows={connections} />
+        <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 opacity-65 transition-transform duration-(--ui-duration-panel)", open && "rotate-180")} />
       </Button>
 
-      <AnimatePresence initial={false}>
-        {open ? (
-          <AnimatedPopover className="absolute left-1/2 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-24px)] -translate-x-1/2">
-            <PopoverContent
+      <div className="gateway-glass" data-open={open}>
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              {...disclosureMotion(reduced)}
               aria-label={t("Endpoint information")}
-              className="p-3"
+              className="overflow-hidden"
               id="endpoint-info-panel"
               role="dialog"
             >
-              <div className="space-y-1.5">
+              <div className="mx-2 mt-1 max-h-[min(320px,calc(100dvh-100px))] space-y-0.5 overflow-y-auto border-t pt-1 pb-2">
                 <EndpointInfoRow
                   copied={copiedKey === `loopback:${loopbackBaseUrl}`}
-                  label="Loopback"
+                  label={t("Loopback")}
                   value={loopbackBaseUrl}
                   onCopy={(valueToCopy) => void copyEndpoint(valueToCopy, `loopback:${loopbackBaseUrl}`)}
                 />
-                {networkEndpoints.map((entry, index) => {
+                {networkEndpoints.map((entry) => {
                   const baseUrl = gatewayBaseUrlFromEndpoint(entry.endpoint);
                   return (
                     <EndpointInfoRow
                       copied={copiedKey === `network:${entry.interfaceName}:${entry.address}`}
                       key={`${entry.interfaceName}-${entry.address}`}
-                      label={index === 0 ? "Network" : ""}
+                      label={t("Network")}
                       meta={entry.interfaceName}
                       value={baseUrl}
                       onCopy={(valueToCopy) => void copyEndpoint(valueToCopy, `network:${entry.interfaceName}:${entry.address}`)}
                     />
                   );
                 })}
+                <ProfileConnectionList rows={connections} />
               </div>
-
-            </PopoverContent>
-          </AnimatedPopover>
-        ) : null}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -478,36 +478,27 @@ export function EndpointInfoRow({
   onCopy: (value: string) => void;
 }) {
   const t = useAppText();
+  const Icon = meta === undefined ? Monitor : Network;
+  const action = copied ? t("Copied") : t("Copy");
 
   return (
-    <div className="grid grid-cols-[76px_minmax(0,1fr)_24px] items-center gap-2 text-[12px]">
-      <span className="text-right text-muted-foreground">{label ? `${label}:` : null}</span>
-      <span className="min-w-0 truncate font-medium text-foreground">
-        {value}
-        {meta ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">({meta})</span> : null}
+    <Button
+      aria-label={`${action} · ${label} ${value}`}
+      data-copied={copied}
+      className="gateway-address flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-foreground/95 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/55"
+      title={`${action} · ${value}`}
+      onClick={() => onCopy(value)}
+      unstyled
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[11px] leading-4 text-muted-foreground">{label}{meta && ` · ${meta}`}</span>
+        <span className="block truncate font-mono text-[12px] leading-[18px]">{value}</span>
       </span>
-      <Button
-        aria-label={copied ? t("Copied") : t("Copy")}
-        className={cn(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
-          copied
-            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600"
-            : "border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
-        )}
-        title={copied ? t("Copied") : t("Copy")}
-        type="button"
-        unstyled
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          onCopy(value);
-        }}
-      >
-        <AnimatedIconSwap iconKey={copied ? "copied" : "copy"}>
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        </AnimatedIconSwap>
-      </Button>
-    </div>
+      <AnimatedIconSwap className="gateway-copy shrink-0" iconKey={copied ? "copied" : "copy"}>
+        {copied ? <Check className="size-4 text-success" /> : <Copy className="size-3.5 text-muted-foreground" />}
+      </AnimatedIconSwap>
+    </Button>
   );
 }
 

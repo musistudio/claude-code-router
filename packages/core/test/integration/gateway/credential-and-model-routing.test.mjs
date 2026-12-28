@@ -79,7 +79,6 @@ async function run(providerFactory, probes, options = {}) {
     const config = createDefaultAppConfig();
     config.Providers = providerFactory(url);
     config.virtualModelProfiles = options.virtualModelProfiles ?? [];
-    config.Router.builtInRules = { "claude-code": { enabled: false }, codex: { enabled: false } };
     config.Router.fallback = { mode: "off", models: [], retryCount: 0 };
     config.observability = { ...config.observability, requestLogs: false, agentAnalysis: false };
     config.profile.enabled = false;

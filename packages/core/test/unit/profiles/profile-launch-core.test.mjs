@@ -241,7 +241,7 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
   assert.throws(() => buildProfileLaunchPlan(configDir, workbuddyProfile, "cli"), /does not support CLI/);
 
   assert.throws(() => buildProfileLaunchPlan(configDir, claudeProfile, "app"), /Claude App opening/);
-  assert.throws(() => buildProfileLaunchPlan(configDir, claudeDesignProfile, "app"), /Claude Design profiles can only be opened from CCR Desktop/);
+  assert.throws(() => buildProfileLaunchPlan(configDir, claudeDesignProfile, "app"), /Claude Design profiles can only be opened from miwu Desktop/);
 });
 
 test("profile config paths honor CCR, custom, and global scopes", () => {
@@ -308,5 +308,15 @@ test("buildProfileLaunchPlan leaves CLAUDE_CONFIG_DIR unset for a profile on the
     } else {
       process.env.HOME = previousHome;
     }
+  }
+});
+
+test("Codex-compatible desktop launches inherit ordinary profile variables without replacing launcher controls", () => {
+  for (const agent of ["codex", "zcode", "workbuddy"]) {
+    const plan = buildProfileLaunchPlan("/tmp/config", { ...codexProfile, agent, env: {
+      LANG: "zh_CN.UTF-8", CCR_CODEX_REMOTE_CLI_URL: "blocked", CCR_PROFILE_SURFACE: "cli",
+      "bad key": "ignored", ELECTRON_RUN_AS_NODE: "1"
+    } }, "app");
+    assert.deepEqual(plan.env, { LANG: "zh_CN.UTF-8", CCR_PROFILE_SURFACE: "app" });
   }
 });

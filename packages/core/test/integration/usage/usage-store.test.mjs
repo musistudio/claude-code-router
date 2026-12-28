@@ -929,6 +929,49 @@ test("#1801 unknown HTTP status is excluded from failure and success rate counts
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("usage separates recovered requests from attempts and unknown prices from zero", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-recovered-"));
+  const store = new UsageStore(path.join(dir, "usage.sqlite"), { estimateCost: async () => undefined });
+  try {
+    const event = {
+      createdAt: new Date().toISOString(), method: "POST", path: "/v1/messages",
+      client: "claude-code", requestId: "retry", provider: "local", model: "fast",
+      durationMs: 5, usage: { inputTokens: 3, outputTokens: 1 }
+    };
+    await store.record({ ...event, statusCode: 503 });
+    await store.record({ ...event, model: "strong", statusCode: 200 });
+    const stats = await store.getStats("today");
+    for (const row of [stats.totals, stats.series.find(point => point.requestCount)]) {
+      assert.equal(row.clientRequestCount, 1);
+      assert.equal(row.attemptCount, 2);
+      assert.equal(row.firstAttemptFailureCount, 1);
+      assert.equal(row.recoveredRequestCount, 1);
+      assert.equal(row.successCount, 1);
+      assert.equal(row.successRate, 1);
+      assert.equal(row.errorCount, 0);
+      assert.equal(row.unpricedAttemptCount, 2);
+      assert.equal(row.costStatus, "unknown");
+    }
+    assert.equal(stats.routeSeries.reduce((n, row) => n + row.unpricedAttemptCount, 0), 2);
+    assert.ok(stats.recentRequests.every(row => row.costStatus === "unknown"));
+    await store.record({ ...event, model: "free", requestId: "", statusCode: 200, costUsd: 0 });
+    await store.record({ ...event, model: "paid", requestId: "", statusCode: 500, costUsd: 0.25 });
+    const mixed = await store.getStats("today");
+    assert.equal(mixed.totals.clientRequestCount, 3);
+    assert.equal(mixed.totals.firstAttemptFailureCount, 2);
+    assert.equal(mixed.totals.recoveredRequestCount, 1);
+    assert.equal(mixed.totals.unpricedAttemptCount, 2);
+    assert.equal(mixed.totals.costStatus, "partial");
+    assert.equal(mixed.totals.costUsd, 0.25);
+    const free = (await store.getStats("today", { model: "free" })).totals;
+    assert.equal(free.costStatus, "complete");
+    assert.equal(free.costUsd, 0);
+    assert.equal(free.unpricedAttemptCount, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#1875 success rate counts the latest attempt for each client request", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-request-outcome-"));
   try {
@@ -957,6 +1000,9 @@ test("#1875 success rate counts the latest attempt for each client request", asy
 
     const stats = await store.getStats("today");
     assert.equal(stats.totals.requestCount, 4, "all upstream attempts remain in usage totals");
+    assert.equal(stats.totals.clientRequestCount, 3);
+    assert.equal(stats.totals.firstAttemptFailureCount, 3);
+    assert.equal(stats.totals.recoveredRequestCount, 1);
     assert.equal(stats.totals.errorCount, 2, "only the final identified attempt and blank-ID row fail");
     assert.equal(stats.totals.successRate, 1 / 3);
 

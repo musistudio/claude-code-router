@@ -57,6 +57,15 @@ test("Select marks the control and native options for theme-aware rendering", ()
   assert.equal((html.match(/theme-aware-select-option/g) ?? []).length, 2);
 });
 
+test("Card uses the shared radius and shadow and accepts flat surface overrides", () => {
+  const card = renderToStaticMarkup(<Card />);
+  assert.match(card, /rounded-xl/);
+  assert.match(card, /shadow-card/);
+  const flat = renderToStaticMarkup(<Card className="rounded-none shadow-none" />);
+  assert.match(flat, /rounded-none shadow-none/);
+  assert.doesNotMatch(flat, /shadow-card|rounded-xl|style="box-shadow/);
+});
+
 test("Badge renders the selected visual variant", () => {
   const html = renderToStaticMarkup(
     <Badge className="status-badge" variant="warning">
@@ -65,8 +74,9 @@ test("Badge renders the selected visual variant", () => {
   );
 
   assert.match(html, /^<span /);
-  assert.match(html, /text-amber-700/);
-  assert.match(html, /bg-amber-50/);
+  assert.match(html, /text-warning/);
+  assert.match(html, /bg-warning\/10/);
+  assert.match(html, /border-warning\/25/);
   assert.match(html, /status-badge/);
   assert.match(html, />Delayed<\/span>$/);
 });
@@ -83,9 +93,9 @@ test("Card primitives compose the expected document structure", () => {
 
   assert.match(html, /^<div /);
   assert.match(html, /settings-card/);
-  assert.match(html, /<h2 class="[^"]*text-\[13px\][^"]*">Provider settings<\/h2>/);
-  assert.match(html, /<div class="p-4">Ready<\/div>/);
-  assert.match(html, /var\(--card-inset-highlight\)/);
+  assert.match(html, /<h2 data-ui-card-title="" class="[^"]*text-\[13px\][^"]*">Provider settings<\/h2>/);
+  assert.match(html, /<div data-ui-card-content="" class="p-4">Ready<\/div>/);
+  assert.match(html, /shadow-card/);
   assert.doesNotMatch(html, /rgba\(255,255,255,0\.5\)/);
 });
 

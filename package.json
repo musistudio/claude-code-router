@@ -1,9 +1,10 @@
 {
   "name": "claude-code-router-monorepo",
-  "version": "3.1.6",
+  "productName": "miwu",
+  "version": "4.0.0",
   "private": true,
   "license": "MIT",
-  "description": "Local Claude Code Router gateway with CLI and web management UI.",
+  "description": "Local miwu gateway with CLI and web management UI.",
   "repository": {
     "type": "git",
     "url": "git+ssh://git@github.com/musistudio/claude-code-router.git"
@@ -36,6 +37,7 @@
     "dev:electron": "node build/dev.mjs electron",
     "build": "node build/build.mjs && electron-builder",
     "build:restai": "node build/restai.mjs",
+    "pack:cli": "npm pack --workspace @musistudio/claude-code-router",
     "build:assets": "node build/build.mjs",
     "build:full": "node build/build.mjs --full",
     "build:docker": "node build/docker-build.mjs",

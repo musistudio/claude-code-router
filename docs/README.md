@@ -1,6 +1,6 @@
-# Claude Code Router Docs
+# miwu Docs
 
-Astro-powered documentation site for Claude Code Router.
+Astro-powered static documentation site for miwu.
 
 ## Commands
 
@@ -11,7 +11,7 @@ npm run build
 npm run preview
 ```
 
-The local development server runs from this `docs` directory.
+Run these commands from the `docs` directory.
 
 ## GitHub Pages
 
@@ -25,9 +25,10 @@ The Astro build reads `ASTRO_SITE` and `ASTRO_BASE`, defaulting to `https://ccrd
 
 ## Content
 
-Docs pages are authored in Markdown:
+Docs pages are authored in symmetric Chinese and English Markdown under `src/content/docs/`:
 
-- Chinese: `src/content/docs/zh/index.md`
-- English: `src/content/docs/en/index.md`
+- Chinese: `src/content/docs/zh/`
+- English: `src/content/docs/en/`
+- Navigation & page map: `src/docs-structure.ts`
 
-Frontmatter provides the page title, eyebrow, and lead text. Markdown headings generate the right-side table of contents, and fenced code blocks are compiled with Shiki highlighting.
+Frontmatter provides `title`, `pageTitle`, `eyebrow`, and `lead`. Markdown headings generate the right-side table of contents and client-side search index (`search-index-{locale}.json`), and fenced code blocks are compiled with Shiki highlighting.

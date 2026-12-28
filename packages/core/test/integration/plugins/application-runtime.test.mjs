@@ -1,3 +1,4 @@
+import { setPluginBrowserFactory } from "@ccr/core/plugins/browser.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -30,6 +31,9 @@ test("application-v1 runs in a child without the host context, with per-app pers
   await pluginService.start(config);
   const url=pluginService.getApps()[0]?.url;
   assert.ok(url);
+  assert.deepEqual(pluginService.getStatus(), [{
+    id: "test-app", state: "loaded", apps: ["test-app"], routes: [], transforms: []
+  }]);
   assert.equal((await fetch(new URL("/",url))).status,403);
   assert.equal((await fetch(url,{headers:{origin:"https://outside.example"}})).status,403);
   const reply=await (await fetch(url+"test")).json();
@@ -105,4 +109,41 @@ test("applications require grants for chat, cannot access other models and stop 
   process.env.CCR_PLUGIN_MARKETPLACE_URL = url;
   await pluginService.start(config);
   assert.deepEqual(pluginService.getApps(), []);
+});
+
+test("application browser RPC is scoped to the grant and disposed on revocation", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-browser-app-"));
+  const file = path.join(dir, "app.mjs");
+  writeFileSync(file, `export default async function handle(req, { browser }) {
+    if (!browser.available) return { type: "json", body: "false" };
+    const page = await browser.open({ url: "https://example.org" });
+    try { return { type: "json", body: JSON.stringify(await page.text("#balance")) }; }
+    finally { await page.close(); }
+  }`);
+  const calls = [];
+  let disposed = false;
+  setPluginBrowserFactory(() => ({
+    dispose() { disposed = true; },
+    async call({ op, page }) {
+      calls.push(op);
+      if (op === "open") return "app-page";
+      assert.equal(page, "app-page");
+      if (op === "text") return "42.50";
+    }
+  }));
+  t.after(async () => { await pluginService.stop(); setPluginBrowserFactory(undefined); });
+  const plugin = { id: "browser-app", runtime: "application-v1", module: file,
+    permissions: ["trusted-code", "apps", "http-backends", "browser"] };
+  const config = createDefaultAppConfig();
+  const run = async item => {
+    config.plugins = [item];
+    await pluginService.start(config);
+    return (await fetch(pluginService.getApps()[0].url)).json();
+  };
+  assert.equal(await run(plugin), false);
+  assert.equal(await run({ ...plugin, browserGrant: { origins: ["https://example.org"] } }), "42.50");
+  assert.deepEqual(calls, ["open", "text", "close"]);
+  assert.equal(pluginService.getStatus()[0].browser, true);
+  assert.equal(await run(plugin), false);
+  assert.equal(disposed, true);
 });

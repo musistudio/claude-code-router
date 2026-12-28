@@ -15,7 +15,7 @@
     --tray-text: light-dark(rgba(0, 0, 0, 0.90), rgba(255, 255, 255, 0.98));
     --tray-text-secondary: light-dark(rgba(0, 0, 0, 0.68), rgba(255, 255, 255, 0.86));
     --tray-text-muted: light-dark(rgba(0, 0, 0, 0.54), rgba(255, 255, 255, 0.72));
-    --tray-text-shadow: light-dark(0 0.5px 1px rgba(255, 255, 255, 0.42), 0 1px 2px rgba(0, 0, 0, 0.38));
+    --tray-text-shadow: 0 1px 2px light-dark(rgba(255, 255, 255, 0.42), rgba(0, 0, 0, 0.38));
 
     /* Whisper-light shell tint so NSGlassEffectView's live frosted blur stays unmistakable. */
     --tray-shell-bg: light-dark(rgba(255, 255, 255, 0.06), rgba(14, 14, 18, 0.08));
@@ -44,9 +44,9 @@
     --tray-accent-bg: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.22));
     --tray-accent-border: light-dark(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.28));
     --tray-accent-text: light-dark(rgba(0, 0, 0, 0.92), rgba(255, 255, 255, 0.98));
-    --tray-status-ok: light-dark(#047857, #4eecc4);
-    --tray-status-warning: light-dark(#b45309, #ffd170);
-    --tray-status-error: light-dark(#dc2626, #ff8fa3);
+    --tray-status-ok: var(--color-success);
+    --tray-status-warning: var(--color-warning);
+    --tray-status-error: var(--color-danger);
     --tray-error-bg: light-dark(rgba(220, 38, 38, 0.14), rgba(255, 143, 163, 0.20));
     --tray-error-border: light-dark(rgba(220, 38, 38, 0.28), rgba(255, 143, 163, 0.36));
 
@@ -60,7 +60,7 @@
   body.tray-window {
     background: transparent;
     color: var(--tray-text);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+    font-family: var(--app-font-sans);
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -125,7 +125,7 @@
   .tray-shell {
     background: var(--tray-shell-bg);
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--radius-2xl);
     box-shadow: none;
     color: var(--tray-text);
     font-variant-numeric: tabular-nums;
@@ -200,7 +200,7 @@
   .tray-panel {
     background: var(--tray-card-bg);
     border: 1px solid var(--tray-border);
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
     box-shadow:
       0 0 0 0.5px var(--tray-outer-ring),
       0 1px 2px var(--tray-card-shadow),
@@ -211,7 +211,7 @@
   .tray-panel-subtle {
     background: var(--tray-card-subtle-bg);
     border: 1px solid var(--tray-hairline);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     color: var(--tray-text-secondary);
   }
 
@@ -219,7 +219,7 @@
   .tray-stat-cell {
     background: var(--tray-card-bg);
     border: 1px solid var(--tray-border);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     box-shadow:
       0 0 0 0.5px var(--tray-outer-ring),
       inset 0 0.5px 0 var(--tray-card-specular);
@@ -328,7 +328,7 @@
 
   /* Interactive model/route chips inside analysis panels. */
   .tray-flow-chip {
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     border: 1px solid transparent;
     background: var(--tray-card-subtle-bg);
     color: var(--tray-text-secondary);
@@ -353,14 +353,14 @@
   .tray-mini-switch {
     display: inline-flex;
     align-items: center;
-    padding: 2px;
+    padding: --spacing(0.5);
     border-radius: 999px;
     background: var(--tray-segmented-bg);
   }
 
   .tray-mini-switch-btn {
     border-radius: 999px;
-    padding: 2px 7px;
+    padding: --spacing(0.5) 7px;
     font-size: 10px;
     font-weight: 500;
     line-height: 1.3;
@@ -389,7 +389,7 @@
   }
 
   .tray-header-action {
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     color: var(--tray-text);
     cursor: pointer;
     transition: background-color var(--ui-duration-feedback) var(--ui-ease-out);
@@ -403,7 +403,7 @@
   .tray-icon-button {
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     color: var(--tray-text-secondary);
     cursor: pointer;
     transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
@@ -422,9 +422,9 @@
 
   .tray-account-tile {
     --tray-brand-secondary: color-mix(in srgb, var(--tray-brand) 62%, light-dark(white, black));
-    padding: 7px 8px;
+    padding: 7px --spacing(2);
     background: color-mix(in srgb, var(--tray-brand) 7%, transparent);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
   }
   .tray-account-tile .tray-progress-fill { background: var(--quota-color, var(--tray-brand)); }
   .tray-account-tile .tray-progress-track { background: color-mix(in srgb, var(--tray-brand) 15%, transparent); }
@@ -436,8 +436,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 3px 6px;
+    gap: --spacing(2);
+    padding: 3px --spacing(1.5);
   }
   .tray-balance-amount {
     margin-top: 3px;
@@ -471,7 +471,7 @@
   .tray-account-refresh {
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     color: var(--tray-text-muted);
     cursor: pointer;
     transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
@@ -495,21 +495,21 @@
   /* Native macOS rounded-rect segmented control. */
   .tray-segmented {
     background: var(--tray-segmented-bg);
-    border-radius: 8px;
-    padding: 2px;
+    border-radius: var(--radius-md);
+    padding: --spacing(0.5);
     position: relative;
   }
 
   .tray-segmented-pill {
     background: var(--tray-segmented-pill-bg);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     box-shadow:
       0 1px 2.5px var(--tray-segmented-pill-shadow),
       inset 0 0.5px 0 var(--tray-card-specular);
   }
 
   .tray-segmented-item {
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     color: var(--tray-text-secondary);
     position: relative;
     z-index: 1;
@@ -535,7 +535,7 @@
   .tray-source-tab {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     color: var(--tray-text-secondary);
     cursor: pointer;
     transition: background-color var(--ui-duration-feedback) var(--ui-ease-out),
@@ -566,7 +566,7 @@
   .tray-error-banner {
     background: var(--tray-error-bg);
     border: 1px solid var(--tray-error-border);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     color: var(--tray-status-error);
   }
 
@@ -590,7 +590,7 @@
     backdrop-filter: blur(18px) saturate(160%);
     background: var(--tray-tooltip-bg);
     border: 1px solid var(--tray-tooltip-border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     box-shadow: 0 8px 22px var(--tray-tooltip-shadow);
     color: var(--tray-text);
   }
@@ -640,10 +640,6 @@
 }
 
 @layer components {
-  .tray-sources { container-type: inline-size; }
-  @container (max-width: 365px) {
-    .tray-sources.grid-cols-4 .tray-source-tab { grid-column: span 2; }
-  }
   .tray-mini-switch { position: relative; }
   .tray-mini-switch .ui-sliding-pill {
     background: var(--tray-segmented-pill-bg);
@@ -714,14 +710,14 @@
 }
 
 @layer components {
-  .tray-account-stack { display: flex; align-items: center; gap: 14px; }
+  .tray-account-stack { display: flex; align-items: center; gap: --spacing(3.5); }
   .tray-account-stack svg { flex: none; }
   .tray-account-stack .tray-focusable {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px;
-    border-radius: 6px;
+    gap: --spacing(1.5);
+    padding: --spacing(1);
+    border-radius: var(--radius-sm);
   }
   .tray-account-stack i { width: 6px; height: 6px; flex: none; border-radius: 50%; }
   .tray-account-stack [data-window="parent"] > span:first-of-type {
@@ -733,9 +729,9 @@
   .tray-account-stack [data-window], .tray-quota-pair [data-window] {
     position: relative;
     min-width: 0;
-    padding: 4px 4px 4px 16px;
+    padding: --spacing(1) --spacing(1) --spacing(1) --spacing(4);
     line-height: 18px;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
   }
   .tray-account-stack [data-window="child"], .tray-quota-pair [data-window="child"] {
     padding-left: 36px;
@@ -787,19 +783,19 @@
   .tray-quota-pair {
     display: flex;
     align-items: center;
-    gap: 10px;
-    border-radius: 9px;
+    gap: --spacing(2.5);
+    border-radius: var(--radius-lg);
     --branch: color-mix(in srgb, var(--tray-brand) 45%, transparent);
   }
   .tray-quota-rows { min-width: 0; flex: 1; }
   .tray-quota-pair:not([data-variant="bar"]) {
-    padding: 3px 6px 6px;
+    padding: 3px --spacing(1.5) --spacing(1.5);
     background: color-mix(in srgb, var(--tray-brand) 6%, transparent);
   }
   .tray-quota-line {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: --spacing(1.5);
     font-size: 10.5px;
     color: var(--tray-text-secondary);
   }
@@ -827,14 +823,14 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 6px;
+    gap: --spacing(1.5);
     font-size: 10.5px;
   }
-  .tray-quota-pair:not([data-variant="bar"]) + .tray-quota-resets { padding-inline: 6px; }
+  .tray-quota-pair:not([data-variant="bar"]) + .tray-quota-resets { padding-inline: --spacing(1.5); }
   .tray-quota-pair:has([data-window="child"]:is(:hover, :focus-visible)) {
     --branch: var(--tray-brand);
     background: color-mix(in srgb, var(--tray-brand) 10%, transparent);
-    border-radius: 7px;
+    border-radius: var(--radius-md);
   }
   .tray-quota-pair [data-window]:is(:hover, :focus-visible) {
     background: color-mix(in srgb, var(--tray-brand) 5%, transparent);
@@ -849,7 +845,7 @@
 
 @layer components {
   .tray-route-legend { container-type: inline-size; }
-  .tray-route-legend .tray-flow-chip { align-items: center; gap: 4px; padding: 2px 6px; }
+  .tray-route-legend .tray-flow-chip { align-items: center; gap: --spacing(1); padding: --spacing(0.5) --spacing(1.5); }
   .tray-route-legend .truncate { min-width: 0; }
   @container (max-width: 359px) {
     .tray-route-legend .tray-flow-chip {
@@ -862,7 +858,7 @@
   .tray-share-bars {
     display: grid;
     grid-template-columns: 54px minmax(0, 1fr) max-content 32px;
-    gap: 8px;
+    gap: --spacing(2);
   }
   .tray-model-bars { grid-template-columns: minmax(0, 1fr) clamp(48px, 50% - 48px, 40%) max-content 32px; }
   .tray-share-bars .tray-share-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
@@ -871,10 +867,10 @@
 @layer components {
   .tray-usage-content, .tray-ring-grid { container-type: inline-size; }
   .tray-usage-summary { display: flex; }
-  .tray-ring-item { gap: 10px; padding-inline: 12px; }
+  .tray-ring-item { gap: --spacing(2.5); padding-inline: --spacing(3); }
   .tray-ring-dial { width: 54px; height: 54px; }
   @container (max-width: 300px) {
-    .tray-ring-item { gap: 6px; padding-inline: 7px; }
+    .tray-ring-item { gap: --spacing(1.5); padding-inline: 7px; }
     .tray-ring-dial { width: 48px; height: 48px; }
     .tray-usage-summary:has(.tray-mini-switch) { display: grid; grid-template-columns: minmax(0, 1fr); }
     .tray-usage-summary .tray-mini-switch { justify-self: start; }

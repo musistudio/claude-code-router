@@ -1,6 +1,11 @@
 <div align="center">
 
-# Claude Code Router
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/miwu/logo-white.svg" />
+    <img src="brand/miwu/logo.svg" width="252" alt="miwu" />
+  </picture>
+</h1>
 
 ### 在一个地方，管理你所有的 Agent 与 Provider
 
@@ -21,25 +26,25 @@
 
 <br />
 
-<img src="blog/images/claude-code-router.png" width="820" alt="Claude Code Router 桌面端控制台" />
+<img src="blog/images/claude-code-router.png" width="820" alt="miwu 桌面端控制台" />
 
 </div>
 
-## 为什么使用 Claude Code Router？
+## 为什么使用 miwu？
 
-Claude Code Router（CCR）是面向编程 Agent 的本地模型网关与控制平面。它为 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy 和兼容 API 客户端提供**一个稳定的本地入口**，让你在一个地方管理入口背后的供应商、模型、账号、路由规则与工具。
+miwu 是面向编程 Agent 的本地模型网关与控制平面。它为 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy 和兼容 API 客户端提供**一个稳定的本地入口**，让你在一个地方管理入口背后的供应商、模型、账号、路由规则与工具。
 
-在「发现」中可以预览、模拟、应用和撤销社区配置。详见[配置方案与可信应用](docs/recipes.md)，包含 CLI 示例、分享规则与应用授权说明。
+在 **工作台 → 配置 → 配置方案（Recipes）** 中可以预览、模拟、应用和撤销配置方案。详见[配置方案与可信应用](docs/recipes.md)，包含 CLI 示例、分享规则与应用授权说明。
 
-你可以使用 CCR：
+你可以使用 miwu：
 
 - **统一管理所有 Agent 与 Provider**，不再为每个客户端维护一套独立模型配置。
 - **切换供应商或模型而不改变工作流**，无需反复修改 Agent 配置文件。
 - **通过重试、凭据池、Key 轮换和 Fallback 保持请求可用**。
-- **通过 Fusion 视觉、联网搜索、MCP 工具和 ToolHub 扩展现有模型**。
+- **通过 Fusion 视觉、联网搜索、MCP 工具和按需发现扩展现有模型**。
 - **通过请求日志、最终路由、耗时、Token、成本估算和账号状态了解真实运行情况**。
 
-CCR 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Content / Interactions、OpenRouter、DeepSeek、SiliconFlow、Moonshot、Kimi Code、Mistral、Z.AI、百炼以及自定义兼容供应商。
+miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Content / Interactions、OpenRouter、DeepSeek、SiliconFlow、Moonshot、Kimi Code、Mistral、Z.AI、百炼以及自定义兼容供应商。
 
 <details open>
 <summary><strong>支持的 Agent</strong></summary>
@@ -143,7 +148,7 @@ CCR 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conten
 ### 桌面端（推荐）
 
 1. <details open>
-   <summary><strong>下载 Claude Code Router，选择 macOS、Windows 或 Linux 版本并启动应用。</strong></summary>
+   <summary><strong>下载 miwu，选择 macOS、Windows 或 Linux 版本并启动应用。</strong></summary>
 
    <div align="center">
 
@@ -184,56 +189,60 @@ CCR 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conten
 
    </details>
 
-2. 首次使用可跟随引导接入供应商、绑定 Agent、验证并启动。以后在 **模型路由 → 添加供应商** 选择预设或粘贴配置，核对地址、协议和模型后保存。查找本地服务与导入凭据需要分别触发。Web 端查找的是网关主机上的服务。
-3. 在 **模型路由 → 路由菜单 → Agent 管理** 中为 Agent 选择模型，确认配置档案的生效范围。将档案设为全局默认前，先核对准备写入的主要客户端文件。
-4. 点击 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对实际命中的供应商、模型、状态和耗时。新配置默认关闭请求日志和正文采集。会话分析单独启用。
-5. 在 **模型路由 → 路由菜单 → 路由预演** 查看命中原因和备用顺序。预演在本机完成，主动发起的真实推理测试可能产生费用。
+2. 启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过智能粘贴（API Key / cURL / JSON / `.env` / URL / `ccr://recipe`）、本机自动发现或 30+ 预设接入供应商，核对地址、协议和模型后保存。Web 端扫描对象为网关所在主机。
+3. 在 **Agents** 列点击档案打开右侧 **Agent 检查器**（或直接在五列关系图拖拽连线）绑定模型并选择 **miwu 隔离** 或 **全局默认** 范围；应用全局默认前请先核对主要客户端文件预览。
+4. 点击顶部标题栏居中的 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **工作台 → 诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对命中的供应商、模型、状态和耗时。新配置默认关闭请求日志与正文采集；会话分析在 **诊断 → 会话** 单独启用。
+5. 使用 **工作台 → 配置 → 路由预演**（或 `miwu routing explain`）本地静态模拟命中与回退顺序，使用 **配置方案（Recipes）** 复用与导出配置，或用 **撤销上次编辑** 回滚最近一次路由修改。主动发起的真实连通性测试可能产生费用。
 
 默认构建精简了 IM 接力、浏览器自动化和部分内置应用。参见[构建选项、接入命令与配置恢复](docs/local-workflow.md)。
 
-### CCR Cloud（CLI）
+### 让 AI 管理 miwu
 
-用 `ccr cloud server` 核对服务地址。自建部署可用 `ccr cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`ccr cloud server --default` 恢复打包默认值。
+打开桌面端的 **设置 → 通用 → 让 AI 使用命令行**，复制完整命令交给能访问本机终端的 AI。桌面版已内置 `ccr-app`，无需另装 Node.js 或 npm 包。用 `ccr-app help --json` 查询命令，`ccr-app provider list` 查看供应商，`ccr-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
+
+### miwu Cloud（CLI）
+
+用 `miwu cloud server` 核对服务地址。自建部署可用 `miwu cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`miwu cloud server --default` 恢复打包默认值。
 
 ```sh
-ccr cloud login
-ccr cloud status
-ccr cloud models
+miwu cloud login
+miwu cloud status
+miwu cloud models
 ```
 
-CLI 可以独立登录。管理员可使用 `ccr cloud login --admin <email>`，在隐藏提示中输入密码。可用 `ccr cloud login github` 或 `ccr cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `ccr cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
+CLI 可以独立登录。管理员可使用 `miwu cloud login --admin <email>`，在隐藏提示中输入密码。可用 `miwu cloud login github` 或 `miwu cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `miwu cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
 
-如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，CCR 才会保存会话并绑定这台设备。
+如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，miwu 才会保存会话并绑定这台设备。
 
-兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `ccr cloud connect <model>` 配置模型。运行 `ccr cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
+兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `miwu cloud connect <model>` 配置模型。运行 `miwu cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
 
-用 `ccr cloud devices` 和 `ccr cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `ccr cloud keygen` 生成并保存新密钥，5 分钟内运行 `ccr cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
+用 `miwu cloud devices` 和 `miwu cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `miwu cloud keygen` 生成并保存新密钥，5 分钟内运行 `miwu cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
 
 #### 个人设备组网
 
-登录后在桌面端的 CCR Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
+登录后在桌面端的 miwu Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
 
 ```sh
-ccr cloud network key --confirm
-ccr cloud network start my-provider/my-model
+miwu cloud network key --confirm
+miwu cloud network start my-provider/my-model
 ```
 
-首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `ccr cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
+首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `miwu cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
 
-`ccr cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `ccr cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
+`miwu cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `miwu cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
 
 正式发布时通过构建变量 `CCR_CLOUD_RELEASE_URL` 指定官方 HTTPS 地址。
 
-### CCR Cloud（桌面端）
+### miwu Cloud（桌面端）
 
-点击右上角头像打开 **CCR Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `CCR_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
+点击右上角头像打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `CCR_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
 
-1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 CCR。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
+1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 miwu。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
 2. 点击「兑换充值码」，输入管理员发放的同币种充值码。首页显示可用余额，点右上角账户可查看总额与冻结金额。
-3. 在「云端模型」勾选模型，点击「接入 CCR」。随后可在 Agent 配置档案中使用 `ccr-cloud` 供应商。扩大授权范围时会生成新密钥，旧密钥可在「账户 → 模型密钥」中撤销。退出登录不会自动撤销网关密钥。
+3. 在「云端模型」勾选模型，点击「接入 miwu」。随后可在 Agent 配置档案中使用 `ccr-cloud` 供应商。扩大授权范围时会生成新密钥，旧密钥可在「账户 → 模型密钥」中撤销。退出登录不会自动撤销网关密钥。
 4. 首台设备点击「设置同步」，生成独立同步密钥并存入密码管理器，确认保存后上传。新设备登录同一账户后，首次设置会提示恢复已有的云端配置。输入原同步密钥，点击「下载配置」并确认。也可稍后通过头像打开「同步」。后续手动点击「立即同步」，双端都有改动时选择保留的版本。下载前会在本机加密备份原配置，可在「更多操作」中恢复。
 
-端到端加密覆盖供应商及凭据、路由、首选供应商、超时和虚拟模型。只向可信设备同步。同步密钥不会上传或自动保存，账户密码无法找回它。网关仍会处理模型请求。桌面端与同一配置目录中的 `ccr cloud` 命令共享会话、同步记录和加密格式。
+端到端加密覆盖供应商及凭据、路由、首选供应商、超时和虚拟模型。只向可信设备同步。同步密钥不会上传或自动保存，账户密码无法找回它。网关仍会处理模型请求。桌面端与同一配置目录中的 `miwu cloud` 命令共享会话、同步记录和加密格式。
 
 ### CLI
 
@@ -241,8 +250,10 @@ npm CLI 要求 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+。无需 El
 
 ```sh
 npm install -g @musistudio/claude-code-router@latest
-ccr ui
+miwu ui
 ```
+
+npm 包同时提供 `miwu` 和 `ccr` 两个命令。已有脚本、`ccr://` 链接和本地配置可继续使用。
 
 打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://ccrdesk.top/guides/cli/)。
 
@@ -252,7 +263,7 @@ ccr ui
 npm run docker:compose:up
 ```
 
-Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 CCR 前，请先阅读 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
+Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 miwu 前，请先阅读 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
 
 ## 构建桌面应用
 
@@ -271,7 +282,7 @@ Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。
 Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · 兼容 API 客户端
                               │
                               ▼
-                 Claude Code Router :3456
+                         miwu :3456
               配置档案 · 路由 · 凭据 · 工具 · 日志
                               │
                               ▼
@@ -285,8 +296,8 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 | **Agent** | Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode 和 WorkBuddy 配置档案；模型覆盖；作用范围；环境变量；CLI / App 启动入口；多开工作流 |
 | **供应商** | 内置预设和自定义端点；协议探测；模型发现；连通性检测；按支持情况导入本机登录态；单 Key 与凭据池 |
 | **模型与路由** | 可搜索模型目录；用于任务选择的模型描述；Header / Body 条件；模型前缀；请求改写；重试；有序 Fallback |
-| **工具与扩展** | Fusion 模型；ToolHub；内置浏览器自动化；Chrome 登录态导入；wrapper / core gateway plugin；本地路由与虚拟模型 |
-| **访问与额度** | 独立的 CCR 客户端 Key，可设置有效期以及本地请求、Token 和图片限额 |
+| **工具与扩展** | Fusion 模型；MCP 按需发现；内置浏览器自动化；Chrome 登录态导入；wrapper / core gateway plugin；本地路由与虚拟模型 |
+| **访问与额度** | 独立的 miwu 客户端 Key，可设置有效期以及本地请求、Token 和图片限额 |
 | **日志与观测** | 请求 / 响应详情；最终供应商、模型与凭据；状态；耗时；Token；成本估算；工具调用；Agent 执行链路 |
 | **AgentClaw** | 通过微信 iLink、企业微信、Slack、Discord、Telegram、LINE、飞书和钉钉接力 Agent |
 
@@ -294,9 +305,10 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 
 完整文档位于 **[ccrdesk.top](https://ccrdesk.top/)**。
 
-- [安装并启动 CCR](https://ccrdesk.top/guides/install/)
+- [安装并启动 miwu](https://ccrdesk.top/guides/install/)
 - [配置供应商](https://ccrdesk.top/guides/provider/)
-- [了解路由与完整配置](https://ccrdesk.top/configuration/)
+- [了解路由与完整配置](https://ccrdesk.top/configuration/overview/)
+- [配置方案](https://ccrdesk.top/configuration/recipes/) 与 [miwu Cloud](https://ccrdesk.top/configuration/cloud/)
 - [使用 CLI](https://ccrdesk.top/guides/cli/)
 - [通过 Docker 部署](https://ccrdesk.top/guides/docker/)
 - [排查常见问题](https://ccrdesk.top/troubleshooting/)

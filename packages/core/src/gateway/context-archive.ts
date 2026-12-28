@@ -7,7 +7,6 @@ import type {
   ApiKeyConfig,
   AppConfig,
   ContextArchiveConfig,
-  GatewayMcpServerConfig,
   GatewayProviderProtocol,
   ProfileConfig
 } from "@ccr/core/contracts/app";
@@ -359,59 +358,14 @@ export function contextArchiveMcpEnabled(config: AppConfig | undefined): boolean
   return Boolean(config?.contextArchive?.enabled && config.contextArchive.mcpEnabled !== false);
 }
 
-export function profileManagedCompactEnabled(profile: Pick<ProfileConfig, "enabled" | "managedCompact"> | undefined): boolean {
-  return Boolean(profile?.enabled && profile.managedCompact === true);
-}
-
-export function contextArchiveConfigForProfile(
-  config: AppConfig,
-  profile: Pick<ProfileConfig, "enabled" | "managedCompact"> | undefined
-): AppConfig | undefined {
-  if (profileManagedCompactEnabled(profile)) {
-    return withManagedContextArchiveEnabled(config);
-  }
-  return undefined;
-}
-
 export function contextArchiveConfigForApiKey(
   config: AppConfig,
   apiKey: Pick<ApiKeyConfig, "id"> | undefined
 ): AppConfig | undefined {
-  if (apiKeyMatchesManagedCompactProfile(config, apiKey)) {
-    return withManagedContextArchiveEnabled(config);
-  }
   if (apiKeyMatchesProfile(config, apiKey)) {
     return undefined;
   }
   return contextArchiveEnabled(config) ? config : undefined;
-}
-
-function withManagedContextArchiveEnabled(config: AppConfig): AppConfig {
-  if (config.contextArchive.enabled && config.contextArchive.mcpEnabled !== false) {
-    return config;
-  }
-  return {
-    ...config,
-    contextArchive: {
-      ...config.contextArchive,
-      enabled: true,
-      mcpEnabled: true
-    }
-  };
-}
-
-function apiKeyMatchesManagedCompactProfile(
-  config: AppConfig,
-  apiKey: Pick<ApiKeyConfig, "id"> | undefined
-): boolean {
-  const id = apiKey?.id?.trim();
-  if (!id || config.profile?.enabled === false) {
-    return false;
-  }
-  const profiles = Array.isArray(config.profile?.profiles) ? config.profile.profiles : [];
-  return profiles.some((profile) =>
-    profileManagedCompactEnabled(profile) && id === profileApiKeyId(profile)
-  );
 }
 
 function apiKeyMatchesProfile(
@@ -432,26 +386,6 @@ function profileApiKeyId(profile: Pick<ProfileConfig, "agent" | "id" | "name">):
 
 function sanitizeProfilePathSegment(value: string): string {
   return value.trim().replace(/[^a-zA-Z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-export function contextArchiveMcpServer(
-  config: AppConfig,
-  gatewayEndpoint: string,
-  apiKey?: string
-): GatewayMcpServerConfig | undefined {
-  if (!contextArchiveMcpEnabled(config)) {
-    return undefined;
-  }
-  return {
-    apiKey,
-    headers: {},
-    name: CONTEXT_ARCHIVE_MCP_SERVER_NAME,
-    protocolVersion,
-    requestTimeoutMs: config.contextArchive.replayTimeoutMs,
-    startupTimeoutMs: 10000,
-    transport: "streamable-http",
-    url: `${gatewayEndpoint.replace(/\/+$/g, "")}${CONTEXT_ARCHIVE_MCP_PATH}`
-  };
 }
 
 export function isContextArchiveMcpPath(path: string): boolean {
@@ -604,7 +538,7 @@ export async function handleContextArchiveMcpRequest(
   executor?: ContextArchiveReplayExecutor
 ): Promise<void> {
   if (!contextArchiveMcpEnabled(config)) {
-    sendJson(response, 404, { error: { message: "CCR context archive MCP is disabled." } });
+    sendJson(response, 404, { error: { message: "miwu context archive MCP is disabled." } });
     return;
   }
   if ((request.method || "GET").toUpperCase() !== "POST") {
@@ -694,8 +628,8 @@ function historyAskTool(config: ContextArchiveConfig): McpTool {
   return {
     description: [
       "Ask the archived pre-compaction agent lineage a natural-language history task.",
-      "CCR starts with the provided archive and automatically searches parent compact generations when the latest snapshot lacks the answer.",
-      "CCR loads immutable original requests and appends only this task before replaying the original model route.",
+      "miwu starts with the provided archive and automatically searches parent compact generations when the latest snapshot lacks the answer.",
+      "miwu loads immutable original requests and appends only this task before replaying the original model route.",
       "Use archive_id and session_token exactly as provided by the latest compact handoff."
     ].join(" "),
     inputSchema: {

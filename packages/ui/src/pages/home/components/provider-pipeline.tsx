@@ -1,3 +1,6 @@
+import { AnimatePresence } from "motion/react";
+import { DirectAccountsButton } from "./scheduler-accounts";
+import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
 import { RecipeLibrary, RouteSimulation } from "./recipe-library";
 import {
   type AppConfig,
@@ -44,7 +47,6 @@ export type ProviderPipelineWorkspaceProps = {
   onAddProfile: () => void;
   onAddProvider: () => void;
   onAddVirtualModel: (prefillBaseModel?: string, tool?: string, routeId?: string) => void;
-  onCopyProfileCli?: (profileIndex: number) => void;
   onCreateBot?: () => void;
   onEditRule: (ruleIndex: number) => void;
   onEditVirtualModel: (virtualModelIndex: number, tool?: string, routeId?: string) => void;
@@ -75,7 +77,6 @@ export function ProviderPipelineWorkspace({
   onAddProfile,
   onAddProvider,
   onAddVirtualModel,
-  onCopyProfileCli,
   onCreateBot,
   onEditRule,
   onEditVirtualModel,
@@ -162,6 +163,7 @@ export function ProviderPipelineWorkspace({
 
   const actions = (
     <>
+      <DirectAccountsButton config={config} />
       {onUndo ? <Button type="button" size="sm" variant="ghost" onClick={onUndo}>{t("Undo last edit")}</Button> : null}
       {!panel && !recentLogs?.length ? (
         <span className="text-xs text-muted-foreground">{t(recentLogs ? "No request logs yet." : "Request logs are off")}</span>
@@ -194,7 +196,7 @@ export function ProviderPipelineWorkspace({
       ) : null}
       <Button
         aria-pressed={panel === "routing"}
-        className={cn("rounded-md px-2.5", panel === "routing" && "bg-card text-foreground shadow-sm")}
+        className={cn("rounded-md px-2.5", panel === "routing" && "bg-card text-foreground shadow-keycap")}
         onClick={() => showPanel(panel === "routing" ? undefined : "routing")}
         size="sm"
         type="button"
@@ -218,7 +220,7 @@ export function ProviderPipelineWorkspace({
         </div>
       ) : null}
 
-      <div className="relative flex min-h-0 flex-1 gap-3 overflow-hidden">
+      <div data-connection-canvas="" className="relative flex min-h-0 flex-1 gap-3 overflow-hidden">
         <div className={cn("min-h-0 min-w-0 flex-1", panel && "hidden")} hidden={Boolean(panel)}>
           <ProviderSankeyCanvas
             accountByProvider={accountByProvider}
@@ -269,24 +271,18 @@ export function ProviderPipelineWorkspace({
           </div>
         ) : null}
 
-        {inspector && graph && (inspectorProfile || inspectorProvider) ? (
-          <aside
-            className="absolute inset-y-0 right-0 z-20 flex min-h-0 w-[430px] max-w-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl"
-            data-inspector-open="true"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setInspector(undefined);
-            }}
-          >
-            {inspector.kind === "agent" && inspectorProfile ? (
+        <AnimatePresence>
+          {inspector && graph && (
+            inspector.kind === "agent" && inspectorProfile ? (
               <AgentInspector
+                config={config}
                 allProfiles={profiles}
                 bindings={(graph.bindingsByProfileIndex.get(inspector.profileIndex) ?? []).filter((item) => item.role !== "allowlist")}
                 botConfigs={config.botConfigs}
                 diagnosticsByKey={diagnosticsByKey}
                 onClose={() => setInspector(undefined)}
-                onCopyCli={onCopyProfileCli ? () => onCopyProfileCli(inspector.profileIndex) : undefined}
                 onCreateBot={onCreateBot}
-                onLaunchApp={onProfileAction ? () => onProfileAction(inspector.profileIndex, "app", "launch") : undefined}
+                onProfileAction={onProfileAction ? (surface, action) => onProfileAction(inspector.profileIndex, surface, action) : undefined}
                 onRecoverGlobal={onRecoverGlobalProfile ? () => onRecoverGlobalProfile(inspector.profileIndex) : undefined}
                 onRemove={onRemoveProfile ? () => {
                   onRemoveProfile(inspector.profileIndex);
@@ -294,14 +290,15 @@ export function ProviderPipelineWorkspace({
                 } : undefined}
                 onSaveProfile={(nextProfile) => onSaveProfile(inspector.profileIndex, nextProfile)}
                 onSelectModel={(providerIndex, model) => setInspector({ kind: "model", model, providerIndex })}
-                onStopApp={onProfileAction ? () => onProfileAction(inspector.profileIndex, "app", "stop") : undefined}
                 profile={inspectorProfile}
+                profileActionBusy={profileActionBusy}
                 profileRuntimeStatus={profileRuntimeStatus}
-                providers={providers}
+                providers={schedulerModelOptions(config)}
                 virtualModelProfiles={config.virtualModelProfiles ?? []}
               />
             ) : inspector.kind === "provider" && inspectorProvider ? (
               <ProviderInspector
+                providerPlugins={config.providerPlugins}
                 allProviders={providers}
                 diagnosticsByKey={diagnosticsByKey}
                 notify={notify}
@@ -318,6 +315,7 @@ export function ProviderPipelineWorkspace({
               />
             ) : inspector.kind === "model" && inspectorProvider ? (
               <ModelInspector
+                providerPlugins={config.providerPlugins}
                 allProviders={providers}
                 diagnostic={diagnosticsByKey.get(`${inspectorProvider.name}/${inspector.model}`)}
                 model={inspector.model}
@@ -330,9 +328,9 @@ export function ProviderPipelineWorkspace({
                 providerIndex={inspector.providerIndex}
                 references={graph.agentsByModelKey.get(`${inspectorProvider.name}/${inspector.model}`) ?? []}
               />
-            ) : null}
-          </aside>
-        ) : null}
+            ) : null
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

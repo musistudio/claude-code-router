@@ -67,6 +67,7 @@ export type RequestLogRuntimeOptions = {
   queueMaxBytes?: number;
   queueMaxItems?: number;
   queryHeapLimitMb?: number;
+  queryIdleTimeoutMs?: number;
   pendingAdmissionTtlMs?: number;
   rawTraceSpoolDir?: string;
   workerFile?: string;
@@ -94,6 +95,7 @@ type InFlightBatch = {
 type WorkerResponse = {
   batchId?: number;
   error?: string;
+  fileIdentity?: string;
   requestId?: number;
   result?: unknown;
   type: "ack" | "batch-error" | "maintenance" | "ready" | "response";
@@ -155,12 +157,15 @@ export class RequestLogRuntime {
   private nextSequence = 0;
   private readonly options: ResolvedRuntimeOptions;
   private outstandingBytes = 0;
-  private readonly queryRequests = new Map<number, PendingRpc>();
+  private queryIdleTimer?: NodeJS.Timeout;
+  private queryResumeFile?: string;
+  private queryRequests = new Map<number, PendingRpc>();
   private queryWorker?: Worker;
   private queryWorkerReady?: Promise<void>;
   private readonly queue: QueuedCommand[] = [];
   private revision = 0;
   private readonly runtimeId = randomUUID();
+  private workersStopping = false;
   private readonly writerRequests = new Map<number, PendingRpc>();
   private writerRestartCount = 0;
   private writerRestartTimer?: NodeJS.Timeout;
@@ -194,6 +199,7 @@ export class RequestLogRuntime {
       queueMaxBytes: positiveInteger(options.queueMaxBytes, defaultQueueMaxBytes),
       queueMaxItems: positiveInteger(options.queueMaxItems, 2_000),
       queryHeapLimitMb: positiveInteger(options.queryHeapLimitMb, 512),
+      queryIdleTimeoutMs: positiveInteger(options.queryIdleTimeoutMs, 90_000),
       rawTraceSpoolDir: options.rawTraceSpoolDir ?? RAW_TRACE_SPOOL_DIR,
       workerFile: options.workerFile ?? path.join(__dirname, "request-log-worker.js"),
       writerHeapLimitMb: positiveInteger(options.writerHeapLimitMb, 512)
@@ -368,10 +374,12 @@ export class RequestLogRuntime {
   async close(options: { timeoutMs: number }): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.queryIdleTimer);
     if (this.writerRestartTimer) clearTimeout(this.writerRestartTimer);
     this.writerRestartTimer = undefined;
     if (this.flushTimer) clearTimeout(this.flushTimer);
     await this.flush(options).catch(() => undefined);
+    this.workersStopping = true;
     await Promise.all([
       this.shutdownWorker("query", this.queryWorker, this.queryRequests, options.timeoutMs),
       this.shutdownWorker("writer", this.writerWorker, this.writerRequests, options.timeoutMs)
@@ -714,7 +722,17 @@ export class RequestLogRuntime {
 
   private ensureWriter(): Promise<void> {
     if (this.writerWorkerReady) return this.writerWorkerReady;
-    this.writerWorkerReady = new Promise<void>((resolve, reject) => {
+    // Both workers initialize the schema. Serialize their first opens, but
+    // don't start a writer for a desktop session that only reads native logs.
+    this.writerWorkerReady = this.queryWorkerReady
+      ? this.queryWorkerReady.catch(() => undefined).then(() => this.startWriter())
+      : this.startWriter();
+    return this.writerWorkerReady;
+  }
+
+  private startWriter(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      if (this.workersStopping) return reject(new Error("Request log runtime is closed."));
       const worker = new Worker(this.options.workerFile, {
         resourceLimits: { maxOldGenerationSizeMb: this.options.writerHeapLimitMb },
         workerData: {
@@ -742,7 +760,6 @@ export class RequestLogRuntime {
         if (!this.closed) this.handleWriterFailure(worker, new Error(`request log writer exited with ${code}`));
       });
     });
-    return this.writerWorkerReady;
   }
 
   private handleWriterMessage(message: WorkerResponse): void {
@@ -862,7 +879,7 @@ export class RequestLogRuntime {
 
   private async ensureQueryWorker(): Promise<void> {
     if (this.queryWorkerReady) return await this.queryWorkerReady;
-    await this.ensureWriter();
+    if (this.writerWorkerReady) await this.writerWorkerReady;
     // Concurrent queries can wait on the same writer startup. Only the first
     // may create a reader; otherwise the earlier reader and its RPCs are lost.
     if (this.closed) throw new Error("Request log runtime is closed.");
@@ -873,34 +890,55 @@ export class RequestLogRuntime {
         workerData: {
           dbFile: this.options.dbFile,
           mode: "query",
+          resumeFile: this.queryResumeFile,
           rawTraceSpoolDir: this.options.rawTraceSpoolDir
         }
       });
+      this.queryResumeFile = undefined;
       this.queryWorker = worker;
+      const requests = this.queryRequests = new Map<number, PendingRpc>();
+      let fileIdentity: string | undefined;
       worker.unref();
       const onStartupError = (error: Error) => reject(error);
       worker.once("error", onStartupError);
       worker.on("message", (message: WorkerResponse) => {
         if (message.type === "ready") {
+          fileIdentity = message.fileIdentity;
           worker.off("error", onStartupError);
           resolve();
           return;
         }
-        settleRpc(this.queryRequests, message);
+        settleRpc(requests, message);
+        if (this.closed || this.queryWorker !== worker || requests.size) return;
+        clearTimeout(this.queryIdleTimer);
+        this.queryIdleTimer = setTimeout(() => {
+          if (this.closed || this.queryWorker !== worker || requests.size) return;
+          // A query can arrive while the old reader is closing. Its RPCs
+          // must be independent of the old reader's shutdown response.
+          this.queryWorker = undefined;
+          this.queryWorkerReady = undefined;
+          this.queryResumeFile = fileIdentity;
+          const shutdown = this.shutdownWorker("query", worker, requests, 5_000)
+            .catch(() => undefined)
+            .finally(() => this.cleanupTasks.delete(shutdown));
+          this.cleanupTasks.add(shutdown);
+        }, this.options.queryIdleTimeoutMs).unref();
       });
       worker.on("error", (error) => {
+        rejectPending(requests, error);
         if (worker !== this.queryWorker) return;
+        clearTimeout(this.queryIdleTimer);
         this.queryWorker = undefined;
         this.queryWorkerReady = undefined;
-        rejectPending(this.queryRequests, error);
       });
       worker.on("exit", (code) => {
         const error = new Error(`request log query worker exited with ${code}`);
         reject(error);
+        rejectPending(requests, error);
         if (worker !== this.queryWorker) return;
+        clearTimeout(this.queryIdleTimer);
         this.queryWorker = undefined;
         this.queryWorkerReady = undefined;
-        rejectPending(this.queryRequests, error);
       });
     });
     return await this.queryWorkerReady;
@@ -908,6 +946,7 @@ export class RequestLogRuntime {
 
   private async query<T>(method: string, args: unknown[]): Promise<T> {
     if (this.closed) throw new Error("Request log runtime is closed.");
+    clearTimeout(this.queryIdleTimer);
     await this.ensureQueryWorker();
     if (!this.queryWorker) throw new Error("Request log query worker is unavailable.");
     return await rpc<T>(this.queryWorker, this.queryRequests, ++this.nextRequestId, method, args, {
@@ -961,7 +1000,7 @@ function prepareRecordForQueue(
     : compactBase64ImagePayloads(input.requestBody);
   const requestBody = removeBodies
     ? Buffer.alloc(0)
-    : boundedBuffer(compactedRequest.buffer, maxBodyBytes);
+    : queuedRequestBuffer(compactedRequest.buffer, maxBodyBytes);
   const compactedResponse = removeBodies
     ? { compacted: false, text: "" }
     : compactBoundedText(input.responseBodyText ?? "", maxBodyBytes);
@@ -1086,13 +1125,20 @@ export function suppressRequestLogRawTraceBodies(
   };
 }
 
-function boundedBuffer(value: Buffer, maxBytes: number): Buffer {
-  return value.byteLength <= maxBytes ? value : Buffer.from(value.subarray(0, maxBytes));
+function queuedRequestBuffer(value: Buffer, maxBytes: number): Buffer {
+  // postMessage clones the entire backing store, including bytes outside a
+  // slice. Keep the queued copy and the worker clone within the body budget.
+  if (value.byteLength <= maxBytes && value.buffer.byteLength === value.byteLength &&
+    value.buffer instanceof ArrayBuffer) return value;
+  const view = value.subarray(0, maxBytes);
+  const body = Buffer.allocUnsafeSlow(view.byteLength);
+  body.set(view);
+  return body;
 }
 
 function compactBoundedText(value: string, maxBytes: number): { compacted: boolean; text: string } {
   const compacted = compactBase64ImagePayloads(Buffer.from(value));
-  const buffer = boundedBuffer(compacted.buffer, maxBytes);
+  const buffer = compacted.buffer.subarray(0, maxBytes);
   return {
     compacted: compacted.compacted,
     text: new StringDecoder("utf8").write(buffer)

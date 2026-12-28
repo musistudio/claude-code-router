@@ -2,11 +2,8 @@ import type {
   RequestLogBody,
   RequestLogEntry
 } from "@ccr/core/contracts/app";
-import {
-  formatCompactNumber
-} from "./usage";
-
-import { isPlainRecord, stringValue } from "./common";
+import { formatCompactNumber } from "./number-format";
+import { isPlainRecord, stringValue } from "./values";
 
 export function formatLogDateTime(value: string): string {
   const date = new Date(value);
@@ -25,6 +22,26 @@ export function formatLogDateTime(value: string): string {
   const minutes = String(date.getMinutes()).padStart(2, "0");
   const seconds = String(date.getSeconds()).padStart(2, "0");
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds} ${offset}`;
+}
+
+export function formatCompactLogTime(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) {
+    return "";
+  }
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) {
+    return `${hours}:${minutes}:${seconds}`;
+  }
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${month}-${day} ${hours}:${minutes}`;
 }
 
 export function formatLogTokenSummary(entry: RequestLogEntry, t: (value: string) => string, locale?: Intl.LocalesArgument): string {
@@ -90,16 +107,22 @@ export function logBodyModel(body: RequestLogBody | undefined): string | undefin
     return undefined;
   }
 
-  const direct = modelFromPayload(parseLogJson(body.text));
-  if (direct) {
+  const parsed = parseLogJson(body.text);
+  const direct = modelFromPayload(parsed);
+  if (direct || (parsed !== undefined && !body.text.includes("\n"))) {
     return direct;
   }
 
-  for (const payload of parseLogStreamPayloads(body.text)) {
-    const model = modelFromPayload(payload);
-    if (model) {
-      return model;
-    }
+  // The model typically arrives in the first event. Avoid parsing and retaining
+  // a whole stream on the renderer thread just to build the row label.
+  let start = 0;
+  while (start < body.text.length) {
+    const newline = body.text.indexOf("\n", start);
+    const end = newline < 0 ? body.text.length : newline;
+    const line = body.text.slice(start, end).trim();
+    const model = modelFromPayload(parseStreamLine(line));
+    if (model) return model;
+    start = end + 1;
   }
 
   return undefined;
@@ -179,21 +202,21 @@ export function parseLogJson(value: string): unknown | undefined {
 export function parseLogStreamPayloads(value: string): unknown[] {
   const payloads: unknown[] = [];
   for (const rawLine of value.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    const payload = line.startsWith("data:")
-      ? line.slice(5).trim()
-      : line.startsWith("{") || line.startsWith("[")
-        ? line
-        : "";
-    if (!payload || payload === "[DONE]") {
-      continue;
-    }
-    const parsed = parseLogJson(payload);
+    const parsed = parseStreamLine(rawLine.trim());
     if (parsed !== undefined) {
       payloads.push(parsed);
     }
   }
   return payloads;
+}
+
+function parseStreamLine(line: string): unknown {
+  const payload = line.startsWith("data:")
+    ? line.slice(5).trim()
+    : line.startsWith("{") || line.startsWith("[")
+      ? line
+      : "";
+  return !payload || payload === "[DONE]" ? undefined : parseLogJson(payload);
 }
 
 export function aggregateLogStreamPayloads(payloads: unknown[]): Record<string, unknown> {
@@ -230,6 +253,7 @@ function aggregateParsedStreamJson(value: unknown): unknown {
 }
 
 function flattenStreamPayloads(payloads: unknown[]): unknown[] {
+  if (!payloads.some(Array.isArray)) return payloads;
   const flattened: unknown[] = [];
   for (const payload of payloads) {
     if (Array.isArray(payload)) {

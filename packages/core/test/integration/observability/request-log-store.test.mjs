@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { getHeapStatistics } from "node:v8";
+import { readRequestLogRetentionDays } from "@ccr/core/config/config-repository.ts";
 import { createSseErrorDetector, RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
 import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model.ts";
 import { resolveStreamRequestLogOutcome } from "@ccr/core/gateway/internal/shared.ts";
@@ -1254,6 +1255,98 @@ test("RequestLogStore applies raw trace updates to existing request logs", async
   }
 });
 
+test("request logs retain a rolling day by default and respect longer retention", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-retention-"));
+  const file = path.join(dir, "request-logs.sqlite");
+  let store = new RequestLogStore(file);
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  for (const hours of [23, 25, 73]) {
+    const startedAt = new Date(Date.now() - hours * 3_600_000).toISOString();
+    await store.record({ startedAt, completedAt: startedAt, requestId: String(hours), requestBody: Buffer.from("{}"),
+      client: "codex", method: "POST", path: "/v1/responses", url: "/v1/responses",
+      requestHeaders: {}, durationMs: 10, statusCode: 200 });
+  }
+  await store.close();
+  const configFile = path.join(dir, "config.sqlite");
+  const config = createSqliteDatabase(configFile);
+  try {
+    config.exec("CREATE TABLE app_config (key TEXT PRIMARY KEY, value_json TEXT)");
+    config.prepare("INSERT INTO app_config VALUES ('default', ?)").run(JSON.stringify({
+      observability: { requestLogRetentionDays: 3 }
+    }));
+  } finally {
+    config.close();
+  }
+  store = new RequestLogStore(file, undefined, () => readRequestLogRetentionDays(configFile));
+  assert.deepEqual((await store.list({})).items.map(row => row.requestId), ["23", "25"]);
+  await store.close();
+  store = new RequestLogStore(file);
+  assert.deepEqual((await store.list({})).items.map(row => row.requestId), ["23"]);
+});
+
+test("session history keeps only opted-in metadata for 30 days and searches beyond 100 sessions", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-session-history-"));
+  const dbFile = path.join(dir, "request-logs.sqlite");
+  let store = new RequestLogStore(dbFile);
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const record = async (id, ageHours, agentAnalysis = true) => {
+    const startedAt = new Date(Date.now() - ageHours * 3_600_000).toISOString();
+    await store.record({
+      agentAnalysis, captureBody: true, client: "codex", completedAt: startedAt,
+      durationMs: 123, method: "POST", model: "demo", path: "/v1/responses",
+      providerName: "test",
+      requestBody: Buffer.from(JSON.stringify({ input: "private-prompt", metadata: { session_id: "body-" + id } })),
+      requestHeaders: { "user-agent": "codex-cli", ...(id === "ten-days" ? {} : { "x-codex-session-id": id }), "x-unrelated": "private-header" },
+      requestId: id, responseBodyText: '{"output":"private-answer","usage":{"input_tokens":7,"output_tokens":4}}',
+      startedAt, statusCode: 200, url: "/v1/responses?token=private-query"
+    });
+  };
+  for (let i = 0; i < 105; i++) await record("current-" + i, 0);
+  await record("yesterday", 36);
+  await record("ten-days", 240);
+  await record("expired", 750);
+  await record("ordinary", 36, false);
+  await store.close();
+  store = new RequestLogStore(dbFile);
+  const day = await store.analyze({ range: "24h" });
+  assert.equal(day.totals.sessionCount, 105);
+  assert.equal(day.sessions.length, 105);
+  const week = await store.analyze({ range: "7d", agent: "codex" });
+  assert.equal(week.totals.requestCount, 106);
+  assert.equal(week.sessions.at(-1).id, "yesterday");
+  const month = await store.analyze({ range: "30d" });
+  assert.equal(month.sessions.length, 107);
+  assert.equal(month.sessions.at(-1).id, "body-ten-days");
+  assert.equal(month.hasArchivedRequests, true);
+  const empty = await store.analyze({ range: "30d", agent: "claude-code" });
+  assert.equal(empty.scannedRequestCount, 107);
+  assert.equal(empty.totals.requestCount, 0);
+  const detail = (await store.analyze({ range: "7d", sessionId: "yesterday", sessionAgent: "codex" })).selectedSession;
+  assert.equal(detail.requests[0].archived, true);
+  assert.equal(detail.requests[0].totalTokens, 11);
+  assert.ok(detail.trace.runs.every(run => run.requestLogId === undefined));
+  const db = createSqliteDatabase(dbFile);
+  try {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM request_logs").get().n, 105);
+    const rows = db.prepare("SELECT * FROM agent_history ORDER BY id").all();
+    assert.deepEqual(rows.map(row => row.request_id), ["yesterday", "ten-days"]);
+    assert.doesNotMatch(JSON.stringify(rows), /private-/);
+    db.exec("UPDATE agent_history SET created_at = '2000-01-01T00:00:00.000Z'");
+    await store.close();
+    store = new RequestLogStore(dbFile);
+    await store.analyze();
+    assert.equal(db.prepare("SELECT count(*) AS n FROM agent_history").get().n, 0);
+  } finally {
+    db.close();
+  }
+});
+
 test("RequestLogStore analyzes agent sessions and exposes trace payloads", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-agent-test-"));
   let store;
@@ -1597,109 +1690,6 @@ test("RequestLogStore extracts assistant text from nested responses completion p
   }
 });
 
-test("RequestLogStore ignores subagent markers in tool definitions and placeholder text", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-subagent-detection-test-"));
-  let store;
-  try {
-    store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
-    const baseTime = Date.now() - 5000;
-
-    async function recordClaudeRequest({ body, offsetMs, sessionId }) {
-      const startedAtMs = baseTime + offsetMs;
-      await store.record({
-        completedAt: new Date(startedAtMs + 100).toISOString(),
-        durationMs: 100,
-        method: "POST",
-        path: "/v1/messages",
-        providerName: "test-provider",
-        requestBody: Buffer.from(JSON.stringify({
-          ...body,
-          model: "claude-test"
-        }), "utf8"),
-        requestHeaders: {
-          "content-type": "application/json",
-          "user-agent": "claude-cli test",
-          "x-ccr-route-reason": "default",
-          "x-ccr-routed-model": "test-provider/claude-test",
-          "x-claude-code-session-id": sessionId
-        },
-        requestId: `${sessionId}-request`,
-        responseBodyText: JSON.stringify({ model: "claude-test" }),
-        responseHeaders: { "content-type": "application/json" },
-        startedAt: new Date(startedAtMs).toISOString(),
-        statusCode: 200,
-        url: "http://127.0.0.1:3456/v1/messages"
-      });
-    }
-
-    await recordClaudeRequest({
-      body: {
-        messages: [{ content: "normal main-agent request", role: "user" }],
-        tools: [{
-          description: "Use <CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL> when spawning an agent.",
-          input_schema: {
-            properties: {
-              prompt: {
-                description: "Start with <CCR-SUBAGENT-MODEL>Provider/model</CCR-SUBAGENT-MODEL>.",
-                type: "string"
-              }
-            },
-            type: "object"
-          },
-          name: "Agent"
-        }]
-      },
-      offsetMs: 0,
-      sessionId: "tool-description-session"
-    });
-    await recordClaudeRequest({
-      body: {
-        messages: [{ content: "normal request", role: "user" }],
-        system: "Example: <CCR-SUBAGENT-MODEL>Provider/model</CCR-SUBAGENT-MODEL>"
-      },
-      offsetMs: 1000,
-      sessionId: "placeholder-session"
-    });
-    await recordClaudeRequest({
-      body: {
-        messages: [{
-          content: "<CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL>\nInspect the repository.",
-          role: "user"
-        }]
-      },
-      offsetMs: 2000,
-      sessionId: "real-subagent-session"
-    });
-
-    const toolDescription = await store.analyze({
-      range: "30d",
-      sessionAgent: "claude-code",
-      sessionId: "tool-description-session"
-    });
-    assert.equal(toolDescription.selectedSession?.trace.subagentRunCount, 0);
-    assert.equal(toolDescription.selectedSession?.subagents.length, 0);
-
-    const placeholder = await store.analyze({
-      range: "30d",
-      sessionAgent: "claude-code",
-      sessionId: "placeholder-session"
-    });
-    assert.equal(placeholder.selectedSession?.trace.subagentRunCount, 0);
-    assert.equal(placeholder.selectedSession?.subagents.length, 0);
-
-    const realSubagent = await store.analyze({
-      range: "30d",
-      sessionAgent: "claude-code",
-      sessionId: "real-subagent-session"
-    });
-    assert.equal(realSubagent.selectedSession?.trace.subagentRunCount, 1);
-    assert.equal(realSubagent.selectedSession?.subagents[0]?.model, "Provider/claude-opus");
-  } finally {
-    await store?.close();
-    rmSync(dir, { force: true, recursive: true });
-  }
-});
-
 test("RequestLogStore distinguishes partial session failures from failed sessions", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-agent-status-test-"));
   let store;
@@ -1977,6 +1967,28 @@ test("RequestLogStore bounded heap regression", {
   assert.match(`${stdout}\n${stderr}`, /streams more body text than the bounded worker heap/);
 });
 
+test("catalog clients in request logs take precedence over the wrapped SDK", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-catalog-log-"));
+  const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+  try {
+    const startedAt = new Date().toISOString();
+    await store.record({
+      client: "Copilot CLI", completedAt: startedAt, durationMs: 20, method: "POST",
+      path: "/v1/chat/completions", providerName: "demo", providerProtocol: "openai_chat_completions",
+      requestBody: Buffer.from(JSON.stringify({ model: "demo/model", messages: [] })),
+      requestHeaders: { "user-agent": "codex-cli/1.0" }, requestId: "catalog-agent",
+      responseBodyText: "{}", responseHeaders: {}, startedAt, statusCode: 200,
+      url: "http://127.0.0.1:3456/v1/chat/completions"
+    });
+    const analysis = await store.analyze({ agent: "copilot", range: "30d" });
+    assert.equal(analysis.agents[0]?.agent, "copilot");
+    assert.equal(analysis.agents[0]?.label, "Copilot CLI");
+  } finally {
+    await store.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("RequestLogStore identifies Grok CLI requests in agent analysis", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-grok-agent-test-"));
   let store;
@@ -2241,4 +2253,30 @@ test("Antigravity analysis recognizes App and agy headers without matching model
   assert.equal(analysis.scannedRequestCount, 3);
   assert.equal(analysis.totals.requestCount, 2);
   assert.equal(analysis.agents[0]?.label, "Antigravity");
+});
+
+test("request logs filter protocol and streaming mode before counting and paging", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-filter-"));
+  const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const startedAt = new Date().toISOString();
+  for (const [requestId, method, url, requestHeaders] of [
+    ["plain", "POST", "/v1/responses", {}],
+    ["sse", "POST", "/v1/responses", { accept: "text/event-stream" }],
+    ["upgrade", "POST", "/v1/responses", { Upgrade: "websocket" }],
+    ["ws", "WS", "/v1/responses", {}],
+    ["secure", "GET", "wss://localhost/v1/responses", { accept: "text/event-stream" }]
+  ]) {
+    await store.record({ startedAt, completedAt: startedAt, requestId, requestBody: Buffer.from("{}"),
+      client: "codex", method, path: "/v1/responses", url, requestHeaders, durationMs: 10, statusCode: 200 });
+  }
+  assert.equal((await store.list({ protocol: "HTTP" })).total, 2);
+  assert.equal((await store.list({ isStream: false })).total, 3);
+  assert.equal((await store.list({ protocol: "HTTP", isStream: true })).items[0].requestId, "sse");
+  const page = await store.list({ protocol: "WebSocket", isStream: false, pageSize: 1, page: 2 });
+  assert.equal(page.total, 2);
+  assert.equal(page.items[0].requestId, "upgrade");
 });

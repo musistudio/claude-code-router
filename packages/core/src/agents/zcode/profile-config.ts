@@ -64,7 +64,7 @@ export function writeZcodeGatewayConfig(
     ])),
     models: modelCatalog.models.map((item) => item.slug),
     providerId,
-    providerName: profile.providerName?.trim() || "Claude Code Router",
+    providerName: profile.providerName?.trim() || "miwu",
     token
   };
   const cliResult = writeJsonFile(file, buildZcodeGatewayConfig(readJsonObject(file), values), options);

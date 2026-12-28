@@ -1,7 +1,19 @@
 #!/usr/bin/env node
+import { startClientBridge } from "@ccr/core/agents/catalog/local-bridge";
 import { runCloudCommand } from "./cloud-command";
 import { runRecipeCommand } from "./recipe-command";
-import { addProviderUsage, runAddProviderCommand, runImportCurlCommand, runScanProvidersCommand } from "./provider-command";
+import { runManagementCommand } from "./management-command";
+import { runPluginDebugChild } from "./plugin-debug";
+import { pluginGuide } from "./plugin-guide";
+import { cliCommandName, printCommandHelp } from "./help";
+import { cliCommandGroups, managementGroups as management } from "@ccr/core/contracts/management";
+import { closeRequestLogRuntime } from "@ccr/core/observability/request-log-store";
+import { startCliBridge } from "@ccr/core/runtime/cli-bridge";
+import { invoke, loadSettings, owner } from "./management-client";
+import { redact } from "./inputs";
+import { runAddProviderCommand, runImportCurlCommand, runScanProvidersCommand } from "./provider-command";
+import { accountCommand } from "./account-command";
+import { runClaudePool } from "./claude-pool";
 import { parseProfileArgs, runProfileChild, type ProfileCliOptions } from "./profile-command";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -11,14 +23,15 @@ import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
 import { applyClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@ccr/core/agents/claude-app/launch";
 import { codexDesktopAppName, launchZcodeAppProfile } from "@ccr/core/agents/codex/app-launch";
-import { loadAppConfig } from "@ccr/core/config/config";
 import { CONFIGDIR } from "@ccr/core/config/constants";
+import { APP_NAME, LEGACY_APP_NAME } from "@ccr/core/runtime/app-paths";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { refreshModelCatalog, resolveModelCatalogPath } from "@ccr/core/models/catalog-file";
-import { applyProfileConfig, applyProfileRuntimeConfig } from "@ccr/core/profiles/service";
+import { isManagedAgent } from "@ccr/core/contracts/agent-catalog";
+import { applyProfileConfig, applyProfileRuntimeConfig, prepareManagedProfile } from "@ccr/core/profiles/service";
 import { ensureProfileGateway, ProfileGatewayUnavailableError } from "@ccr/core/profiles/launch-service";
-import { buildProfileLaunchPlan, defaultProfileOpenSurface, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
-import { openSystemExternal, startWebManagementServer } from "@ccr/core/web/management-server";
+import { buildProfileLaunchPlan, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
+import { openSystemExternal, startWebManagementServer, runLocalManagementAction } from "@ccr/core/web/management-server";
 import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult } from "@ccr/core/contracts/app";
 
 installSocketTypeOfServiceCompat();
@@ -65,32 +78,78 @@ const profileGatewayIdleGraceMs = 2_000;
 const profileGatewayLeasePollMs = 500;
 const webAuthHeader = "x-ccr-web-auth";
 const webAuthQueryParam = "ccr_web_token";
-const defaultCliCommandName = "ccr";
 const prepareProfileOnlyEnv = "CCR_CLI_PREPARE_PROFILE_ONLY";
 
+const argv = process.argv.slice(2);
+if (argv[0] === "--json" && (management.includes(argv[1]) || argv[1] === "help")) {
+  argv.shift();
+  argv.push("--json");
+}
+const [group, action, ...rest] = management.includes(argv[0]) ? argv.filter(arg => arg !== "--json") : argv;
+
 async function main(): Promise<void> {
-  if (["recipe", "schema", "capabilities", "config", "routing"].includes(process.argv[2])) {
-    await runRecipeCommand(process.argv.slice(2));
+  if (process.send && process.env.CCR_INTERNAL_PLUGIN_DEBUG_CHILD === "1") return runPluginDebugChild();
+  const ownArgs = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv;
+  if (group === "plugin" && action === "docs") {
+    const topics = rest.filter(value => value !== "--help" && value !== "-h");
+    if (topics.length > 1 || topics.length && !pluginGuide(topics[0])) throw new Error("Unknown plugin docs topic. See help plugin.");
+    return printCommandHelp(["plugin", topics[0] ?? "develop"], ownArgs.includes("--json"));
+  }
+  const help = ownArgs.some(arg => arg === "--help" || arg === "-h");
+  const service = ["start", "ui", "serve", "web", "stop"].includes(group);
+  if (group === "help" || (help && (!service || ownArgs.includes("--json"))) ||
+      (management.includes(group) && (!action || action === "help"))) {
+    const topics = ownArgs.filter(value => !value.startsWith("-") && value !== "help");
+    printCommandHelp(group !== "help" && !cliCommandGroups.includes(group) ? [] : topics, ownArgs.includes("--json"));
     return;
   }
-  if (process.argv[2] === "cloud") {
-    await runCloudCommand(process.argv.slice(3));
+  if (group === "account") {
+    if (!action || action === "help") return printCommandHelp(["account"], ownArgs.includes("--json"));
+    process.exitCode = await accountCommand(argv.slice(1));
     return;
   }
-  if (process.argv[2] === "add") {
-    await runAddProviderCommand(process.argv.slice(3));
+  if (management.includes(group) && !(group === "config" && ["diff", "rollback"].includes(action))) {
+    try {
+      await runManagementCommand(group, action, rest);
+    } finally {
+      await closeRequestLogRuntime();
+    }
     return;
   }
-  if (process.argv[2] === "import-curl") {
-    await runImportCurlCommand(process.argv.slice(3));
+  if (["recipe", "schema", "capabilities", "config", "routing"].includes(group)) {
+    try {
+      await runRecipeCommand(argv.filter(arg => arg !== "--json"));
+    } finally {
+      if (group === "routing") await closeRequestLogRuntime();
+    }
     return;
   }
-  if (process.argv[2] === "scan") {
-    await runScanProvidersCommand(process.argv.slice(3));
+  if (group === "cloud") {
+    await runCloudCommand(argv.slice(1));
     return;
   }
-  const options = parseArgs(process.argv.slice(2));
-  if (!options.help && options.command !== "stop") await refreshModelCatalog();
+  if (["add", "import-curl"].includes(group) && (argv.includes("--json") || argv.includes("--dry-run") || argv.includes("--revision"))) {
+    await runManagementCommand("provider", group, argv.slice(1));
+    return;
+  }
+  if (group === "add") {
+    await runAddProviderCommand(argv.slice(1));
+    return;
+  }
+  if (group === "import-curl") {
+    await runImportCurlCommand(argv.slice(1));
+    return;
+  }
+  if (group === "scan") {
+    await runScanProvidersCommand(argv.slice(1));
+    return;
+  }
+  if (group === "run" && action === "--claude-pool") {
+    process.exitCode = await runClaudePool(await loadSettings(), rest);
+    return;
+  }
+  const options = group === "run" ? parseProfileArgs(argv.slice(1)) : parseArgs(argv);
+  if (!options.help && options.command !== "stop" && (options.command !== "profile" || options.profileRef)) await refreshModelCatalog();
   if (options.command === "start") {
     if (options.help) {
       printStartHelp(0);
@@ -133,30 +192,40 @@ async function main(): Promise<void> {
 
   const profileOptions = options as ProfileCliOptions;
   if (profileOptions.help || !profileOptions.profileRef) {
-    printHelp(profileOptions.help ? 0 : 2);
+    printCommandHelp([], false, profileOptions.help ? 0 : 2);
     return;
   }
 
   const configDir = CONFIGDIR;
-  const config = await loadAppConfig();
+  const config = await loadSettings();
   assertAvailableGatewayModels(config);
-  await applyProfileConfig(config);
   const profile = findProfileForOpen(config, profileOptions.profileRef);
-  const surface = profileOptions.surface ?? defaultProfileOpenSurface(profile);
-  const resolvedSurface = resolveProfileOpenSurface(profile, surface);
+  const resolvedSurface = resolveProfileOpenSurface(profile, profileOptions.surface);
+  const managed = isManagedAgent(profile.agent);
+  const liveClient = managed && ["shelley", "avibe", "pi-roam"].includes(profile.agent) &&
+    !profileOptions.agentArgs.length && process.env[prepareProfileOnlyEnv] !== "1";
+  if (managed && resolvedSurface === "app" && profileOptions.agentArgs.length) {
+    throw new Error("Managed desktop profiles do not accept command line arguments.");
+  }
+  if ((resolvedSurface === "app" || liveClient) && !profileOptions.agentArgs.length && owner() === "desktop") {
+    const result = await invoke("openProfile", [{ profileId: profile.id, surface: resolvedSurface }]) as ProfileOpenResult;
+    process.stdout.write(result.message + "\n");
+    return;
+  }
+  if (!managed) await applyProfileConfig(config);
   if (profile.agent === "zcode" && profileOptions.agentArgs.length > 0) {
     throw new Error("ZCode profiles can only open the app; agent arguments are not supported.");
   }
   if (profile.agent === "claude-design") {
-    throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
+    throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
-  if (profile.agent === "claude-code" && resolvedSurface === "app" && profileOptions.agentArgs.length > 0) {
+  if ((profile.agent === "claude-code" || profile.agent === "claude-desktop") && resolvedSurface === "app" && profileOptions.agentArgs.length > 0) {
     throw new Error("Claude App profiles do not support agent arguments.");
   }
   if (profile.agent === "antigravity" && resolvedSurface === "app" && profileOptions.agentArgs.length > 0) {
     throw new Error("Antigravity App profiles do not support agent arguments.");
   }
-  if ((profile.agent === "codex" || profile.agent === "antigravity") && resolvedSurface === "app" && profileOptions.agentArgs.length === 0) {
+  if (liveClient || ((managed || profile.agent === "codex" || profile.agent === "antigravity") && resolvedSurface === "app" && profileOptions.agentArgs.length === 0)) {
     const state = await startService({
       command: "start",
       daemon: false,
@@ -167,11 +236,12 @@ async function main(): Promise<void> {
       profileManaged: false,
       startGateway: true
     });
-    const opened = await callServiceRpc<ProfileOpenResult>(state, "openProfile", [{ profileId: profile.id, surface: "app" }], 30_000);
+    const opened = await callServiceRpc<ProfileOpenResult>(state, "openProfile", [{ profileId: profile.id, surface: resolvedSurface }], 30_000);
     process.stdout.write(`${opened.message}\n`);
     return;
   }
 
+  const installManaged = managed ? await prepareManagedProfile(config, profile.id) : undefined;
   const autoStartProfileGateway = shouldAutoStartProfileGateway(profile, resolvedSurface);
   let profileGatewayLease = autoStartProfileGateway ? acquireManagedProfileGatewayLease() : undefined;
   try {
@@ -205,17 +275,18 @@ async function main(): Promise<void> {
     }
 
     if (resolvedSurface === "cli") {
-      const runtimeResult = applyProfileRuntimeConfig(launchConfig, profile, launchConfig.APIKEY);
+      const runtimeResult = installManaged ? await installManaged() : applyProfileRuntimeConfig(launchConfig, profile, launchConfig.APIKEY);
       if (!runtimeResult.ok) {
         throw new Error(runtimeResult.message);
       }
     }
     if (resolvedSurface === "cli" && process.env[prepareProfileOnlyEnv] === "1") {
-    return;
-  }
-  if (profile.agent === "claude-code" && resolvedSurface === "app") {
-      applyClaudeAppGatewayConfig(launchConfig);
+      return;
+    }
+    if ((profile.agent === "claude-code" || profile.agent === "claude-desktop") && resolvedSurface === "app") {
+      if (profile.agent === "claude-code") applyClaudeAppGatewayConfig(launchConfig);
       applyClaudeAppGatewayConfig(launchConfig, {
+        ...(profile.agent === "claude-desktop" && { defaultModel: profile.model }),
         backup: false,
         dataDir: resolveClaudeAppProfileUserDataDir(configDir, profile),
         refreshModelDiscoveryCache: true
@@ -239,11 +310,17 @@ async function main(): Promise<void> {
     }
 
     const plan = buildProfileLaunchPlan(configDir, profile, resolvedSurface, profileOptions.agentArgs, launchConfig);
-    process.exitCode = await runProfileChild(plan, {
-      ...process.env,
-      ...plan.env,
-      ...botGatewayProfileEnv(launchConfig, profile, resolvedSurface)
-    });
+    const bridge = plan.bridge && await startClientBridge(plan.bridge);
+    try {
+      process.exitCode = await runProfileChild(plan, {
+        ...process.env,
+        ...plan.env,
+        ...bridge?.env,
+        ...botGatewayProfileEnv(launchConfig, profile, resolvedSurface)
+      });
+    } finally {
+      bridge?.close();
+    }
   } finally {
     profileGatewayLease?.release();
   }
@@ -267,7 +344,7 @@ function parseArgs(args: string[]): CliOptions {
 }
 
 function profileAppName(profile: Pick<ProfileConfig, "agent">): string {
-  if (profile.agent === "claude-code") {
+  if (profile.agent === "claude-code" || profile.agent === "claude-desktop") {
     return "Claude App";
   }
   if (profile.agent === "zcode") {
@@ -393,15 +470,15 @@ async function startService(options: WebCliOptions): Promise<ServiceState> {
     });
     const spawnError = await waitForImmediateSpawnError(child, 1000);
     if (spawnError) {
-      throw new Error(`Failed to start CCR service: ${spawnError}`);
+      throw new Error(`Failed to start miwu service: ${spawnError}`);
     }
     child.unref();
 
     const state = await waitForServiceState(child.pid, serviceStartTimeoutMs);
     if (!state) {
-      throw new Error(`CCR service did not report ready within ${serviceStartTimeoutMs}ms.`);
+      throw new Error(`miwu service did not report ready within ${serviceStartTimeoutMs}ms.`);
     }
-    if (!options.silentStartup) process.stdout.write(`CCR service started at ${state.url} (pid ${state.pid}).\n`);
+    if (!options.silentStartup) process.stdout.write(`miwu service started at ${state.url} (pid ${state.pid}).\n`);
     if (options.open) {
       await openManagementUrl(state.url);
     }
@@ -416,7 +493,7 @@ async function reuseRunningService(current: ServiceState, options: WebCliOptions
   if (options.startGateway && (!state.startGateway || options.ensureGatewayRunning)) {
     const gatewayStatus = await callServiceRpc<GatewayStatus>(state, "startGateway");
     if (gatewayStatus.state !== "running") {
-      throw new Error(gatewayStatus.lastError || "CCR service did not start the gateway.");
+      throw new Error(gatewayStatus.lastError || "miwu service did not start the gateway.");
     }
     state = { ...state, startGateway: true };
   }
@@ -426,7 +503,7 @@ async function reuseRunningService(current: ServiceState, options: WebCliOptions
   if (state !== current) {
     writeServiceState(state);
   }
-  if (!options.silentStartup) process.stdout.write(`CCR service is already running at ${state.url} (pid ${state.pid}).\n`);
+  if (!options.silentStartup) process.stdout.write(`miwu service is already running at ${state.url} (pid ${state.pid}).\n`);
   if (options.open) {
     await openManagementUrl(state.url);
   }
@@ -443,10 +520,10 @@ async function openManagementUi(options: WebCliOptions): Promise<void> {
 async function openManagementUrl(url: string): Promise<void> {
   try {
     await openSystemExternal(url);
-    process.stdout.write(`Opened CCR management UI at ${url}\n`);
+    process.stdout.write(`Opened miwu management UI at ${url}\n`);
   } catch (error) {
     process.stderr.write(`Failed to open browser: ${formatError(error)}\n`);
-    process.stdout.write(`CCR management UI is available at ${url}\n`);
+    process.stdout.write(`miwu management UI is available at ${url}\n`);
   }
 }
 
@@ -472,6 +549,10 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     port: options.port,
     startGateway: options.startGateway
   });
+  const closeBridge = await startCliBridge("service", runLocalManagementAction).catch(async error => {
+    await runtime.close();
+    throw error;
+  });
   if (options.daemonChild) {
     const serviceToken = process.env[serviceInstanceTokenEnv]?.trim() || undefined;
     writeServiceState({
@@ -484,7 +565,7 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
       url: runtime.url
     });
   }
-  process.stdout.write(`CCR web management is running at ${runtime.url}\n`);
+  process.stdout.write(`miwu web management is running at ${runtime.url}\n`);
 
   let closing = false;
   let profileLeaseMonitor: NodeJS.Timeout | undefined;
@@ -497,6 +578,7 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     if (profileLeaseMonitor) {
       clearInterval(profileLeaseMonitor);
     }
+    closeBridge();
     void runtime.close().finally(() => {
       if (options.daemonChild) {
         clearServiceState(process.pid);
@@ -533,13 +615,13 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
 async function stopService(): Promise<void> {
   const state = readServiceState();
   if (!state) {
-    process.stdout.write("CCR service is not running.\n");
+    process.stdout.write("miwu service is not running.\n");
     return;
   }
   const verification = await verifyServiceState(state);
   if (!verification.ok) {
     clearServiceState(state.pid);
-    process.stdout.write("CCR service is not running.\n");
+    process.stdout.write("miwu service is not running.\n");
     return;
   }
 
@@ -548,46 +630,10 @@ async function stopService(): Promise<void> {
     ? await waitForProcessExit(state.pid, serviceStopTimeoutMs)
     : await waitForServiceUnavailable(state, serviceStopTimeoutMs);
   if (!stopped) {
-    throw new Error(`CCR service did not stop within ${serviceStopTimeoutMs}ms.`);
+    throw new Error(`miwu service did not stop within ${serviceStopTimeoutMs}ms.`);
   }
   clearServiceState(state.pid);
-  process.stdout.write("CCR service stopped.\n");
-}
-
-function printHelp(exitCode: number): void {
-  const command = cliCommandName();
-  const output = [
-    "Usage:",
-    `  ${command} start [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
-    `  ${command} ui [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
-    `  ${command} serve [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
-    `  ${command} stop`,
-    `  ${command} ${addProviderUsage}`,
-    `  ${command} import-curl [curl snippet]`,
-    `  ${command} scan [--credentials] [--import]`,
-    `  ${command} recipe --help  (catalog, schema, capabilities, routing and config)`,
-    `  ${command} cloud --help`,
-    `  ${command} <profile-name-or-id> [cli|app] [-- <agent args>]`,
-    "",
-    "Notes:",
-    `  ${command} web is an alias for ${command} serve.`,
-    "  --cli and --app are alternatives to the positional profile surface.",
-    "  Put agent-specific arguments after --.",
-    "",
-    "Examples:",
-    `  ${command} start`,
-    `  ${command} ui`,
-    `  ${command} serve --no-open`,
-    `  ${command} stop`,
-    `  ${command} Codex`,
-    `  ${command} default-codex -- --model gpt-5-codex`,
-    `  ${command} default-codex app`,
-    `  ${command} Antigravity cli -- models`,
-    `  ${command} Antigravity app`
-  ].join("\n");
-  const stream = exitCode === 0 ? process.stdout : process.stderr;
-  stream.write(`${output}\n`);
-  process.exitCode = exitCode;
+  process.stdout.write("miwu service stopped.\n");
 }
 
 function printStartHelp(exitCode: number): void {
@@ -621,7 +667,7 @@ function printUiHelp(exitCode: number): void {
     "Usage:",
     `  ${command} ui [--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]`,
     "",
-    "Starts the background CCR service if needed and opens the management UI in the default browser.",
+    "Starts the background miwu service if needed and opens the management UI in the default browser.",
     "",
     "Options:",
     "  --daemon         Run the management server in the background (default for ui).",
@@ -648,7 +694,7 @@ function printStopHelp(exitCode: number): void {
     "Usage:",
     `  ${command} stop`,
     "",
-    `Stops the background CCR service started by \`${command} start\`.`
+    `Stops the background miwu service started by \`${command} start\`.`
   ].join("\n");
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);
@@ -680,13 +726,6 @@ function printWebHelp(exitCode: number): void {
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);
   process.exitCode = exitCode;
-}
-
-function cliCommandName(): string {
-  const configured = process.env.CCR_CLI_COMMAND_NAME?.trim();
-  return configured && /^[A-Za-z0-9._-]+$/.test(configured)
-    ? configured
-    : defaultCliCommandName;
 }
 
 function readServiceState(): ServiceState | undefined {
@@ -843,7 +882,7 @@ async function acquireServiceStartLock(): Promise<() => void> {
       await delay(100);
     }
   }
-  throw new Error(`Timed out waiting for the CCR service startup lock after ${serviceStartTimeoutMs + 5_000}ms.`);
+  throw new Error(`Timed out waiting for the miwu service startup lock after ${serviceStartTimeoutMs + 5_000}ms.`);
 }
 
 function readJsonRecord(file: string): Record<string, unknown> | undefined {
@@ -913,6 +952,11 @@ type ServiceIdentity = {
   serviceTokenMatches?: unknown;
 };
 
+async function recognizesService(state: ServiceState): Promise<boolean> {
+  const info = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
+  return info?.name === APP_NAME || info?.name === LEGACY_APP_NAME;
+}
+
 async function verifyServiceState(state: ServiceState): Promise<ServiceStateVerification> {
   if (!isProcessRunning(state.pid)) {
     return { ok: false };
@@ -926,8 +970,7 @@ async function verifyServiceState(state: ServiceState): Promise<ServiceStateVeri
     return { ok: false };
   }
 
-  const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
-  return appInfo?.name === "Claude Code Router"
+  return await recognizesService(state)
     ? { ok: true, trustedPid: false }
     : { ok: false };
 }
@@ -935,21 +978,19 @@ async function verifyServiceState(state: ServiceState): Promise<ServiceStateVeri
 async function waitForServiceUnavailable(state: ServiceState, timeoutMs: number): Promise<boolean> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
-    if (appInfo?.name !== "Claude Code Router") {
+    if (!(await recognizesService(state))) {
       return true;
     }
     await delay(150);
   }
-  const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
-  return appInfo?.name !== "Claude Code Router";
+  return !(await recognizesService(state));
 }
 
 async function callServiceRpc<T>(state: ServiceState, method: string, args: unknown[] = [], timeoutMs = serviceRpcTimeoutMs): Promise<T> {
   const endpoint = serviceRpcEndpoint(state.url);
   const authToken = serviceAuthToken(state.url);
   if (!endpoint || !authToken) {
-    throw new Error("CCR service state does not include a usable management URL.");
+    throw new Error("miwu service state does not include a usable management URL.");
   }
 
   const controller = new AbortController();
@@ -966,7 +1007,7 @@ async function callServiceRpc<T>(state: ServiceState, method: string, args: unkn
     });
     const payload = await response.json().catch(() => undefined) as { ok?: boolean; value?: T } | undefined;
     if (!response.ok || !payload?.ok) {
-      throw new Error(`CCR service RPC ${method} failed with HTTP ${response.status}`);
+      throw new Error(`miwu service RPC ${method} failed with HTTP ${response.status}`);
     }
     return payload.value as T;
   } finally {
@@ -1044,6 +1085,7 @@ function formatError(error: unknown): string {
 }
 
 main().catch((error) => {
-  process.stderr.write(`${formatError(error)}\n`);
+  const message = String(redact(formatError(error)));
+  process.stderr.write((argv.includes("--json") ? JSON.stringify({ error: message }) : message) + "\n");
   process.exitCode = 1;
 });

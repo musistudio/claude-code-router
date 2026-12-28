@@ -35,6 +35,7 @@ import { mediaService } from "@ccr/core/media/service";
 import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
+import { profileConnections, startProfileConnections, stopProfileConnections } from "@ccr/core/profiles/connection-status";
 
 installSocketTypeOfServiceCompat();
 
@@ -151,7 +152,7 @@ class GatewayService {
     const coreHostError = loopbackCoreHostError(config.gateway.coreHost);
     if (coreHostError) {
       this.status = {
-        ...this.getStatus(),
+        ...this.status,
         lastError: coreHostError,
         state: "error"
       };
@@ -176,7 +177,7 @@ class GatewayService {
     try {
       await pluginService.start(config);
       const shouldRunGateway = shouldRunGatewayRuntime(config);
-      const plugins = shouldRunGateway ? new RestaiPlugins(coreAuthToken) : undefined;
+      const plugins = shouldRunGateway ? new RestaiPlugins(coreAuthToken, pluginService.scheduler) : undefined;
       this.plugins = plugins;
       await plugins?.listen();
       const compiled = plugins && await compileCoreGatewayConfig(
@@ -282,7 +283,8 @@ class GatewayService {
         state: "running"
       };
       this.runtimeConfigReloadError = undefined;
-      return this.status;
+      startProfileConnections(config);
+      return this.getStatus();
     } catch (error) {
       if (recoveryGeneration !== undefined && recoveryGeneration !== this.coreRestartGeneration) return this.getStatus();
       await this.stopGateway();
@@ -360,6 +362,7 @@ class GatewayService {
   }
 
   private async stopGateway(options: GatewayStopOptions = {}): Promise<GatewayStatus> {
+    stopProfileConnections();
     this.closeSockets?.();
     this.closeSockets = undefined;
     const child = this.child;
@@ -409,6 +412,7 @@ class GatewayService {
   getStatus(): GatewayStatus {
     return {
       ...this.status,
+      ...(this.status.state === "running" && profileConnections && { profileConnections: profileConnections.snapshot() }),
       networkEndpoints: this.config
         ? gatewayNetworkEndpoints(this.config.gateway.host, this.config.gateway.port)
         : this.status.networkEndpoints
@@ -612,7 +616,7 @@ class GatewayService {
       );
       this.markExternalGatewayRunning(config, externalGateway.endpoint, externalGateway.apiKey);
     } catch (error) {
-      const message = `Failed to update the externally managed CCR gateway: ${formatError(error)}`;
+      const message = `Failed to update the externally managed miwu gateway: ${formatError(error)}`;
       this.status = {
         ...this.status,
         lastError: message,
@@ -642,7 +646,7 @@ class GatewayService {
       if (restartRequired) {
         const status = await this.start(nextConfig);
         if (status.state === "error") {
-          throw new Error(status.lastError || "CCR gateway failed to restart with the updated configuration.");
+          throw new Error(status.lastError || "miwu gateway failed to restart with the updated configuration.");
         }
       } else {
         await this.updateConfig(nextConfig);
@@ -655,6 +659,7 @@ class GatewayService {
   }
 
   private markExternalGatewayRunning(config: AppConfig, externalEndpoint: string, apiKey?: string): void {
+    startProfileConnections(config, true);
     this.config = config;
     this.child = undefined;
     this.server = undefined;

@@ -1,7 +1,7 @@
 import type { GatewayProviderConfig, RouterFallbackConfig } from "@ccr/core/contracts/app";
 import type { CompiledRouteRewrite } from "@ccr/core/routing/rewrite";
 
-export type RouteSource = "builtin" | "custom" | "default" | "profile" | "rule" | "subagent";
+export type RouteSource = "builtin" | "custom" | "default" | "profile" | "rule";
 
 export type ProviderModelRef = {
   canonicalSelector: string;
@@ -52,8 +52,6 @@ export type RouteDecision = {
 };
 
 export type RouteRequest = {
-  builtInClaudeCodeSubagent?: boolean;
-  builtInSubagentModel?: string;
   body: Record<string, unknown>;
   headers: Record<string, string | string[] | undefined>;
   log: Pick<Console, "debug" | "error" | "info" | "warn">;

@@ -1,4 +1,6 @@
-import { nativeObservations } from "../core-runtime/restai-observation";
+import { nativeObservations, reportRoute, routeSelection } from "../core-runtime/restai-observation";
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
+import { profileConnections } from "@ccr/core/profiles/connection-status";
 import { hookContext } from "../core-runtime/restai-lifecycle";
 import { RestaiUpload, UploadError } from "../core-runtime/restai-upload";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
@@ -125,6 +127,12 @@ function stripUntrustedCcrRouteHeaders(headers: Record<string, string>): Request
   return changes;
 }
 
+function methodIsClaudeMessages(request: IncomingMessage, path: string) {
+  return request.method === "POST" && path === "/v1/messages" && !request.headers.origin &&
+    !request.headers.forwarded && !request.headers["x-forwarded-for"] &&
+    /\bclaude(?:-cli|-code| code)\b/i.test(request.headers["user-agent"] ?? "");
+}
+
 export class GatewayRequestPipeline {
   constructor(private readonly dependencies: GatewayRequestPipelineDependencies) {}
 
@@ -141,12 +149,22 @@ export class GatewayRequestPipeline {
       }
       const activeConfig = this.config;
       let restai = this.dependencies.getRestai?.();
+      // The gateway bridge restores the authenticated original peer. A
+      // forwarded header or caller-supplied route flag must not grant access.
+      const authenticatedProfile = profileForApiKey(activeConfig, apiKey);
+      const connectionSession = profileConnections;
+      const peer = request.socket?.remoteAddress;
+      if (restai && apiKey && (!authenticatedProfile || authenticatedProfile.agent === "claude-code") &&
+          (peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1") &&
+          methodIsClaudeMessages(request, path)) restai = { ...restai, localClaude: true };
 
       let method = request.method ?? "GET";
       const requestStartedAtMonoMs = monotonicNowMs();
       const startedAt = Date.now();
       const startedAtIso = new Date(startedAt).toISOString();
       const observationId = restai && nativeObservations.get(request);
+      let selection = routeSelection(authenticatedProfile);
+      if (authenticatedProfile) reportRoute(request, response, selection);
       const requestId = observationId ?? randomUUID();
       try {
         const upload = restai && await RestaiUpload.read(request, path);
@@ -167,6 +185,14 @@ export class GatewayRequestPipeline {
         method = "POST";
       }
       const requestedModel = requestLogRequestedModel(requestBody, path);
+      // Only an authenticated inference call counts. Discovery, token counting
+      // and client-supplied profile headers cannot verify an installation.
+      const observed = authenticatedProfile && shouldApplyGatewayRouting(method, path)
+        ? connectionSession?.receive(authenticatedProfile, "http") : undefined;
+      if (observed) {
+        response.once("finish", () => { observed.statusCode = response.statusCode; });
+        response.once("close", () => { observed.statusCode ??= clientClosedRequestStatusCode; });
+      }
       const requestUrl = new URL(request.url || path, this.status.endpoint || "http://127.0.0.1").toString();
       const routeTrace = !observationId && shouldRecordRequestLogs(this.config)
         ? new RequestRouteTraceRecorder(startedAt)
@@ -208,7 +234,7 @@ export class GatewayRequestPipeline {
         phase: "ingress",
         startedAtMs: headerNormalizationStartedAt
       });
-      const client = inferGatewayClient(apiKey, request.headers);
+      const client = (authenticatedProfile && catalogClient(authenticatedProfile.agent)?.name) ?? inferGatewayClient(apiKey, request.headers);
       if (restai && observationId) restai = { ...restai, observation: { id: observationId, client, requested: requestedModel } };
       const cursorCompatStartedAt = Date.now();
       const cursorCompatPreparation = prepareCursorOpenAICompatChatBody(this.config, client, method, path, requestBody);
@@ -249,7 +275,6 @@ export class GatewayRequestPipeline {
           usedCcrFallback: openRouterDiscountUsedCcrFallback
         });
       };
-      const authenticatedProfile = profileForApiKey(activeConfig, apiKey);
       const claudeModelRewriteStartedAt = Date.now();
       const claudeModelRewrite = prepareClaudeCodeDiscoveredModelRequest(this.config, request.headers, method, path, bodyToForward);
       if (claudeModelRewrite) {
@@ -347,6 +372,7 @@ export class GatewayRequestPipeline {
         const bodyCapture = config.observability.requestLogBodyCapture ?? "none";
         const captureBody = bodyCapture === "all" || (bodyCapture === "errors" && !successful);
         const admission = recordGatewayRequestLog({
+          agentAnalysis: config.observability.requestLogs,
           bodyCapturePolicy: bodyCapture,
           captureBody,
           client,
@@ -371,7 +397,7 @@ export class GatewayRequestPipeline {
           requestHeaders: headers,
           requestId,
           resolvedModel: routedModel,
-          routeTrace: routeTrace?.finish({ captureBodyValues: captureBody }),
+          routeTrace: routeTrace?.finish({ captureBodyValues: captureBody, selection }),
           streamMetrics,
           responseBodyText,
           responseBodySizeBytes,
@@ -434,6 +460,8 @@ export class GatewayRequestPipeline {
           trace: routeTrace,
           url: request.url ?? path
         });
+        selection = routeSelection(authenticatedProfile, routed.decision);
+        reportRoute(request, response, selection);
         const serialized = serializeJsonBody(restoreRouteRequestBody(routed.body, adaptation));
         headers["content-type"] = "application/json";
         headers[ccrRouteReasonHeader] = sanitizeHeaderValue(routed.decision.reason);
@@ -821,6 +849,8 @@ export class GatewayRequestPipeline {
           headers,
           method,
           path: upstreamPath,
+          profile: authenticatedProfile,
+          sessionId: routedSessionId,
           preparationChanges: upstreamPreparationChanges,
           routedModel,
           coreAuthToken: this.coreAuthToken,
@@ -833,6 +863,8 @@ export class GatewayRequestPipeline {
         finalizeOpenRouterDiscountSelection(false);
         failContextArchiveRequest(contextArchiveRecord, contextArchiveRequestConfig);
         const failedAttempts = error instanceof UpstreamRequestError ? error.failedAttempts : [];
+        // A terminal network failure has no following retry.
+        if (failedAttempts.length > 1) reportRoute(request, response, selection, failedAttempts.slice(0, -1));
         const message = formatUpstreamErrorForLog(error, {
           attempts: Math.max(1, failedAttempts.length),
           elapsedMs: Date.now() - startedAt,
@@ -892,6 +924,7 @@ export class GatewayRequestPipeline {
       }
       if (sourceAdapter) upstreamResult.response = await sourceAdapter.encode(upstreamResult.response);
       openRouterDiscountUsedCcrFallback = upstreamResult.failedAttempts.length > 0;
+      if (openRouterDiscountUsedCcrFallback) reportRoute(request, response, selection, upstreamResult.failedAttempts);
       const responseHeaders = rewriteCapabilityResponseHeaders(
         // Copy into a mutable Headers instance: upstream fetch Response.headers
         // can be immutable (TypeError: immutable on .delete/.set), and
@@ -904,6 +937,11 @@ export class GatewayRequestPipeline {
       );
       pluginResponseHeaders.forEach((value, name) => responseHeaders.set(name, value));
       const upstreamResponse = upstreamResult.response;
+      if (observed) {
+        const target = resolveUsageModelAttribution(usageAttributionConfig, routedModel ?? requestedModel);
+        observed.provider = upstreamResult.attempt.logicalProvider ?? target.provider;
+        observed.model = target.model;
+      }
       if (upstreamResponse.ok) {
         finalizeContextArchiveRequest(contextArchiveRecord, {
           credentialChain: upstreamResult.attempt.credentialChain,
@@ -951,7 +989,9 @@ export class GatewayRequestPipeline {
       if (codexApplyPatchBridgeActive || codexMultiAgentBridgeActive || appendContextArchiveFooter || transformCodexCompactResponse || rewriteAnthropicResponseModel) {
         responseHeaders.delete("content-length");
       }
-      recordProviderCredentialOutcome(this.config, method, upstreamResult.attempt, upstreamResponse.status, responseHeaders);
+      if (!restai?.plugins?.scheduler?.enforce) {
+        recordProviderCredentialOutcome(this.config, method, upstreamResult.attempt, upstreamResponse.status, responseHeaders);
+      }
       if (clientDisconnected || response.destroyed) {
         await cancelResponseBody(upstreamResponse);
         finalizeOpenRouterDiscountSelection(false);

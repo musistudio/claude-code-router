@@ -50,7 +50,7 @@ const TabsList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
     return (
       <div
         className={cn(
-          "relative inline-flex min-w-0 items-center gap-0.5 rounded-[8px] bg-muted p-0.5 text-muted-foreground",
+          "relative inline-flex min-w-0 items-center gap-0.5 rounded-md bg-muted p-0.5 text-muted-foreground",
           className
         )}
         data-sliding-ready={ready ? "true" : undefined}
@@ -61,7 +61,7 @@ const TabsList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
         {ready && indicatorStyle ? (
           <span
             aria-hidden="true"
-            className="ui-sliding-pill rounded-[6px] bg-card shadow-[0_1px_2px_var(--shadow-key)] ring-1 ring-inset ring-border/40"
+            className="ui-sliding-pill rounded-sm bg-card shadow-keycap ring-1 ring-inset ring-border/40"
             data-animate={animate ? "true" : undefined}
             style={indicatorStyle}
           />
@@ -87,7 +87,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
       <button
         aria-selected={selected}
         className={cn(
-          "relative z-[1] inline-flex min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[6px] px-2.5 py-1 text-[12px] font-medium outline-none transition-colors duration-(--ui-duration-feedback) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_var(--shadow-key)]",
+          "relative z-[1] inline-flex min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm px-2.5 py-1 text-[12px] font-medium outline-none transition-colors duration-(--ui-duration-feedback) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-keycap",
           className
         )}
         data-state={selected ? "active" : "inactive"}

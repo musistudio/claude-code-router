@@ -1,20 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { restaiRevision, restaiSourceDirectory } from "./restai.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(__dirname, "..");
 const archive = path.join(projectRoot, "native/restai-source.tar");
 
 export function prepareLocalGatewayPackage() {
-  const restaiRoot = path.resolve(process.env.CCR_RESTAI_DIR || path.join(projectRoot, "../../restai"));
   if (existsSync(archive)) unlinkSync(archive);
-  if (existsSync(path.join(restaiRoot, "src/embed/Cargo.toml"))) {
-    const commit = process.env.CCR_RESTAI_DIR ? "HEAD" : readFileSync(path.join(projectRoot, "native/RESTAI_REV"), "utf8").trim();
-    run("git", ["archive", "--format=tar", "-o", archive, commit, "src/embed", "src/gateway_runtime",
-      "src/kernel", "vendor", "LICENSE"], { cwd: restaiRoot });
-  }
+  run("git", ["archive", "--format=tar", "-o", archive, restaiRevision, "src/embed", "src/gateway_runtime",
+    "src/kernel", "vendor", "LICENSE"], { cwd: restaiSourceDirectory() });
 }
 
 export function cleanLocalGatewayPackage() {
@@ -37,7 +34,7 @@ function run(command, args, options = {}) {
   return result.stdout?.trim() ?? "";
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const command = process.argv[2] ?? "prepare";
   if (command === "prepare") {
     prepareLocalGatewayPackage();

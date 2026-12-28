@@ -38,10 +38,6 @@ function createRouterPlugin(options = {}) {
       }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: options.claudeCodeRuleEnabled ?? true },
-        codex: { enabled: options.codexRuleEnabled ?? true }
-      },
       fallback: options.routerFallback ?? { mode: "off", models: [], retryCount: 1 },
       rules: options.routerRules ?? []
     },
@@ -116,21 +112,12 @@ test("Claude Code model discovery exposes compact only when context archive MCP 
           agent: "claude-code",
           enabled: true,
           id: "plain-profile",
-          managedCompact: false,
           name: "Plain Profile"
-        },
-        {
-          agent: "claude-code",
-          enabled: true,
-          id: "managed-profile",
-          managedCompact: true,
-          name: "Managed Profile"
         }
       ]
     }
   };
   assert.equal(claudeCodeCompactSupported(profileConfig, { id: "profile:plain-profile" }), false);
-  assert.equal(claudeCodeCompactSupported(profileConfig, { id: "profile:managed-profile" }), true);
 });
 
 test("fallback retry delay backs off retryable HTTP statuses", () => {
@@ -388,26 +375,7 @@ function createIssue1480RouterConfig() {
   };
 }
 
-test("built-in Claude Code route matches user-agent case-insensitively", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default"
-    },
-    headers: {
-      "user-agent": "claude-code/1.0"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-sonnet");
-  assert.equal(result.decision.model, "Provider/claude-sonnet");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("gateway-owned route bodies avoid cloning and built-in model rewrites stay single-pass", async () => {
+test("gateway-owned route bodies avoid cloning and preserve the requested model", async () => {
   const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
   const body = {
     messages: [],
@@ -427,22 +395,11 @@ test("gateway-owned route bodies avoid cloning and built-in model rewrites stay 
   });
 
   assert.equal(result.body, body);
-  assert.equal(body.model, "Provider/claude-sonnet");
+  assert.equal(body.model, "claude-default");
   const hops = traceRecorder.finish().hops;
   assert.equal(hops.some((hop) => hop.name === "customer.rewrite:set:request.body.model"), false);
   assert.equal(hops.some((hop) => hop.name === "router.model-selection"), false);
-  assert.equal(hops.some((hop) => hop.name === "agent-enricher.claude-code"), false);
-  assert.equal(hops.some((hop) => hop.name === "builtins.claude-code-request-enrichment"), false);
-  assert.equal(hops.some((hop) => hop.name === "enrichment.claude-code-request"), false);
-  const routeDecision = hops.find((hop) => hop.name === "builtins.builtin-agent-claude-code");
-  assert.equal(routeDecision?.decision?.policyId, "builtin-agent-claude-code");
-  assert.deepEqual(routeDecision?.changes, [{
-    after: "Provider/claude-sonnet",
-    before: "claude-default",
-    operation: "replace",
-    path: "/body/model",
-    scope: "body"
-  }]);
+  assert.ok(hops.some((hop) => hop.name === "builtins.default-route"));
 });
 
 test("customer route modules use customer-prefixed trace names", async () => {
@@ -489,7 +446,7 @@ test("borrowed route bodies remain isolated from router mutations", async () => 
   });
 
   assert.notEqual(result.body, body);
-  assert.equal(result.body.model, "Provider/claude-sonnet");
+  assert.equal(result.body.model, "claude-default");
   assert.equal(body.model, "claude-default");
 });
 
@@ -505,7 +462,6 @@ test("profile routing rules match only the authenticated profile API key", async
         name: "Profile A",
         routing: {
           enabled: true,
-          enhancedRoute: true,
           rules: [{
             condition: { left: "request.header.x-task", operator: "==", right: "heavy" },
             enabled: true,
@@ -552,8 +508,8 @@ test("profile routing rules match only the authenticated profile API key", async
   assert.equal(matched.body.model, "Provider/claude-opus");
   assert.equal(matched.decision.reason, "profile:profile-a:rule:heavy");
   assert.equal(matched.decision.source, "profile");
-  assert.equal(unmatched.body.model, "Provider/claude-haiku");
-  assert.equal(unmatched.decision.reason, "builtin:claude-code");
+  assert.equal(unmatched.body.model, "claude-default");
+  assert.equal(unmatched.decision.reason, "default");
 });
 
 test("profile routing keeps identical conditions isolated by independent profile API keys", async () => {
@@ -565,7 +521,6 @@ test("profile routing keeps identical conditions isolated by independent profile
     name: "Profile A",
     routing: {
       enabled: true,
-      enhancedRoute: true,
       rules: [{
         condition: { left: "request.header.x-task", operator: "==", right: "heavy" },
         enabled: true,
@@ -585,7 +540,6 @@ test("profile routing keeps identical conditions isolated by independent profile
     name: "Profile B",
     routing: {
       enabled: true,
-      enhancedRoute: true,
       rules: [{
         condition: { left: "request.header.x-task", operator: "==", right: "heavy" },
         enabled: true,
@@ -626,9 +580,13 @@ test("profile routing keeps identical conditions isolated by independent profile
 
   assert.equal(resultA.body.model, "Provider/claude-opus");
   assert.equal(resultA.decision.reason, "profile:profile-a:rule:heavy-a");
+  assert.equal(resultA.decision.ruleId, "heavy-a");
+  assert.equal(resultA.decision.ruleName, "Heavy A");
   assert.equal(resultA.decision.source, "profile");
   assert.equal(resultB.body.model, "Provider/claude-haiku");
   assert.equal(resultB.decision.reason, "profile:profile-b:rule:heavy-b");
+  assert.equal(resultB.decision.ruleId, "heavy-b");
+  assert.equal(resultB.decision.ruleName, "Heavy B");
   assert.equal(resultB.decision.source, "profile");
   assert.equal(anonymous.body.model, "claude-default");
   assert.equal(anonymous.decision.reason, "default");
@@ -648,7 +606,6 @@ test("profile routing uses the global fallback for authenticated profile traffic
       name: "Profile A",
       routing: {
         enabled: true,
-        enhancedRoute: true,
         rules: []
       },
       scope: "ccr"
@@ -662,66 +619,6 @@ test("profile routing uses the global fallback for authenticated profile traffic
   });
 
   assert.deepEqual(result.decision.fallback, globalFallback);
-});
-
-test("profile enhanced route switch disables the built-in Claude Code route when private rules are disabled", async () => {
-  const plugin = createRouterPlugin({
-    profiles: [{
-      agent: "claude-code",
-      enabled: true,
-      id: "profile-a",
-      model: "Provider/claude-sonnet",
-      name: "Profile A",
-      routing: {
-        enabled: false,
-        enhancedRoute: false,
-        rules: []
-      },
-      scope: "ccr"
-    }]
-  });
-  const result = await plugin.routeRequest({
-    body: { messages: [], model: "claude-default" },
-    headers: {
-      "user-agent": "claude-code/1.0"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "claude-default");
-  assert.equal(result.decision.reason, "default");
-  assert.equal(result.decision.source, "default");
-});
-
-test("profile enhanced route switch disables the built-in Claude Code route when private rules are enabled", async () => {
-  const plugin = createRouterPlugin({
-    profiles: [{
-      agent: "claude-code",
-      enabled: true,
-      id: "profile-a",
-      model: "Provider/claude-sonnet",
-      name: "Profile A",
-      routing: {
-        enabled: true,
-        enhancedRoute: false,
-        rules: []
-      },
-      scope: "ccr"
-    }]
-  });
-  const result = await plugin.routeRequest({
-    body: { messages: [], model: "claude-default" },
-    headers: {
-      "user-agent": "claude-code/1.0"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "claude-default");
-  assert.equal(result.decision.reason, "default");
-  assert.equal(result.decision.source, "default");
 });
 
 test("router rules can match the authenticated profile id through request.auth", async () => {
@@ -837,91 +734,7 @@ test("route scripts receive the configured profile id instead of the API key slu
   assert.equal(input.profileId, "Claude Work/Profile");
 });
 
-test("built-in Codex route uses the authenticated profile instead of the first Codex profile", async () => {
-  const plugin = createRouterPlugin({
-    agent: "codex",
-    authenticatedProfileId: "bs-2",
-    profiles: [
-      {
-        agent: "codex",
-        enabled: true,
-        id: "codex",
-        model: "Codex API/gpt-5.6-sol",
-        name: "Codex",
-        scope: "ccr"
-      },
-      {
-        agent: "codex",
-        enabled: true,
-        id: "bs-2",
-        model: "uuroute/gpt-5.5",
-        name: "bs",
-        scope: "ccr"
-      }
-    ],
-    providers: [
-      {
-        models: ["gpt-5.6-sol"],
-        name: "Codex API",
-        type: "openai_responses"
-      },
-      {
-        models: ["gpt-5.5"],
-        name: "uuroute",
-        type: "openai_responses"
-      }
-    ]
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      model: "gpt-5"
-    },
-    headers: {
-      "user-agent": "Codex Desktop/0.144.0"
-    },
-    method: "POST",
-    url: "/v1/responses"
-  });
-
-  assert.equal(result.body.model, "uuroute/gpt-5.5");
-  assert.equal(result.decision.model, "uuroute/gpt-5.5");
-  assert.equal(result.decision.reason, "builtin:codex");
-});
-
-test("profile enhanced route switch disables the built-in Codex route", async () => {
-  const plugin = createRouterPlugin({
-    agent: "codex",
-    authenticatedProfileId: "codex",
-    profiles: [{
-      agent: "codex",
-      enabled: true,
-      id: "codex",
-      model: "Provider/gpt-5-codex",
-      name: "Codex",
-      routing: {
-        enabled: false,
-        enhancedRoute: false,
-        rules: []
-      },
-      scope: "ccr"
-    }]
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      model: "gpt-5"
-    },
-    headers: {
-      "user-agent": "Codex Desktop/0.144.0"
-    },
-    method: "POST",
-    url: "/v1/responses"
-  });
-
-  assert.equal(result.body.model, "gpt-5");
-  assert.equal(result.decision.reason, "default");
-});
-
-test("built-in Codex route preserves the requested model when the authenticated profile does not match", async () => {
+test("Codex preserves the requested model when the authenticated profile does not match", async () => {
   const plugin = createRouterPlugin({
     agent: "codex",
     authenticatedProfileId: "missing-profile",
@@ -999,10 +812,6 @@ test("Grok explicit model selection routes chat requests through a Responses pro
       type: "openai_responses"
     }],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: true },
-        codex: { enabled: true }
-      },
       fallback: { mode: "off", models: [], retryCount: 1 },
       rules: []
     },
@@ -1035,7 +844,7 @@ test("Grok explicit model selection routes chat requests through a Responses pro
   assert.match(attempt.headers["x-target-provider"], /^provider-grok-cli-api-[a-f0-9]{10}::openai_responses$/);
 });
 
-test("built-in Claude Code route does not inject Claude Code native tool search", async () => {
+test("Claude Code routing does not inject Claude Code native tool search", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     toolHub: {
@@ -1079,7 +888,7 @@ test("built-in Claude Code route does not inject Claude Code native tool search"
   assert.equal(headers["anthropic-beta"], "oauth-2025-04-20");
 });
 
-test("built-in Claude Code route injects ToolHub resolver instructions when ToolHub MCP is available", async () => {
+test("Claude Code routing leaves discovery decisions to Claude Code when ToolHub MCP is available", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     toolHub: {
@@ -1110,17 +919,11 @@ test("built-in Claude Code route injects ToolHub resolver instructions when Tool
     url: "/v1/messages"
   });
 
-  assert.match(result.body.system.at(-1).text, /CCR ToolHub tool resolution is enabled/);
-  assert.match(result.body.system.at(-1).text, /ToolHub search\/resolution tool is mcp__ccr-toolhub__tool_hub_resolve/);
-  assert.match(result.body.system.at(-1).text, /call this actual tool, do not merely mention its name in text/);
-  assert.match(result.body.system.at(-1).text, /MUST call the ToolHub search\/resolution tool mcp__ccr-toolhub__tool_hub_resolve before answering/);
-  assert.match(result.body.system.at(-1).text, /external services.*business APIs.*orders.*coupons.*stores.*accounts/);
-  assert.match(result.body.system.at(-1).text, /Only skip the ToolHub search\/resolution tool when the request is clearly local/);
-  assert.match(result.body.system.at(-1).text, /call the ToolHub invocation tool mcp__ccr-toolhub__tool_hub_invoke/);
-  assert.match(result.body.system.at(-1).text, /executionPlanJs.*Promise\.all/);
+  assert.equal(result.body.system, undefined);
+  assert.equal(result.body.tools.length, 3);
 });
 
-test("built-in Claude Code route does not inject ToolHub instructions without the resolve tool", async () => {
+test("Claude Code routing does not inject ToolHub instructions without the resolve tool", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     toolHub: {
@@ -1153,7 +956,7 @@ test("built-in Claude Code route does not inject ToolHub instructions without th
   assert.equal(result.body.system, undefined);
 });
 
-test("router rules override the built-in Claude Code profile route", async () => {
+test("router rules apply to Claude Code profile requests", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     routerRules: [
@@ -1374,10 +1177,6 @@ test("router rules normalize legacy comma provider selectors before gateway prov
       }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: false },
-        codex: { enabled: false }
-      },
       fallback: { mode: "off", models: [], retryCount: 1 },
       rules: [
         {
@@ -1433,7 +1232,7 @@ test("router rules normalize legacy comma provider selectors before gateway prov
   assert.equal(upstreamAttempt.body.model, "gpt-5-codex");
 });
 
-test("router rules can add headers after the built-in Claude Code profile route", async () => {
+test("router rules can add headers without replacing the client model", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     routerRules: [
@@ -1470,8 +1269,8 @@ test("router rules can add headers after the built-in Claude Code profile route"
   });
 
   assert.equal(headers["x-target-provider"], "Provider");
-  assert.equal(result.body.model, "Provider/claude-sonnet");
-  assert.equal(result.decision.model, "Provider/claude-sonnet");
+  assert.equal(result.body.model, "claude-default");
+  assert.equal(result.decision.model, "claude-default");
   assert.equal(result.decision.reason, "rule:target-provider");
   const hops = traceRecorder.finish().hops;
   const rewriteHop = hops.find((hop) => hop.name === "customer.rewrite:set:request.header.x-target-provider");
@@ -1581,62 +1380,6 @@ test("issue 1480 raw user config no longer reproduces the Claude Code profile ro
 
   assert.equal(headers["x-target-provider"], "OpenCode");
   assert.equal(result.body.model, "deepseek-v4-flash");
-  assert.equal(result.decision.model, "deepseek-v4-flash");
-  assert.equal(result.decision.reason, "rule:rule-default");
-});
-
-test("issue 1480 raw user config reproduces the old failure precondition when Router rules are skipped", async () => {
-  const config = createIssue1480UserConfig();
-  const plugin = new ClaudeCodeRouterPlugin({
-    ...config,
-    Router: {
-      ...config.Router,
-      rules: []
-    }
-  });
-  const headers = {
-    "x-auth-api-key-id": "profile:claude-code-main",
-    "user-agent": "claude-cli/2.1.187 (external, cli)"
-  };
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-sonnet-4-6",
-      tools: []
-    },
-    headers,
-    method: "POST",
-    url: "/v1/messages?beta=true"
-  });
-
-  assert.equal(headers["x-target-provider"], undefined);
-  assert.equal(result.body.model, "kimi-k2.6");
-  assert.equal(result.decision.model, "kimi-k2.6");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("issue 1480 raw user config ignores an unreplaced Provider/model subagent placeholder", async () => {
-  const config = createIssue1480UserConfig();
-  const plugin = new ClaudeCodeRouterPlugin(config);
-  const headers = {
-    "x-auth-api-key-id": "profile:claude-code-main",
-    "user-agent": "claude-cli/2.1.187 (external, cli)"
-  };
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-sonnet-4-6",
-      system: "Use <CCR-SUBAGENT-MODEL>provider/model</CCR-SUBAGENT-MODEL> for this subagent.",
-      tools: []
-    },
-    headers,
-    method: "POST",
-    url: "/v1/messages?beta=true"
-  });
-
-  assert.equal(headers["x-target-provider"], "OpenCode");
-  assert.equal(result.body.model, "deepseek-v4-flash");
-  assert.equal(result.body.system, "Use  for this subagent.");
   assert.equal(result.decision.model, "deepseek-v4-flash");
   assert.equal(result.decision.reason, "rule:rule-default");
 });
@@ -1868,7 +1611,7 @@ test("gateway sanitizes OpenAI chat requests and preserves native Responses para
   }
 });
 
-test("explicit virtual gateway models override the built-in Claude Code profile route", async () => {
+test("explicit virtual gateway models apply to Claude Code profile requests", async () => {
   const plugin = createRouterPlugin({
     profileModel: "Provider/claude-sonnet",
     virtualModelProfiles: [
@@ -1899,7 +1642,7 @@ test("explicit virtual gateway models override the built-in Claude Code profile 
   assert.equal(result.decision.reason, "default");
 });
 
-test("Claude Code encoded model selections override the built-in profile route", async () => {
+test("Claude Code encoded model selections are resolved for profile requests", async () => {
   const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
   const selectedModel = "Provider/claude-opus";
   const encodedModel = `anthropic/claude-ccr-h${Buffer.from(selectedModel, "utf8").toString("hex")}`;
@@ -1959,7 +1702,7 @@ test("non-model router rewrites preserve the explicit Claude Code model selectio
   assert.equal(result.decision.reason, "rule:add-client-header");
 });
 
-test("non-model router rewrites preserve normalized explicit models outside built-in agents", async () => {
+test("non-model router rewrites preserve normalized explicit models for other clients", async () => {
   const plugin = createRouterPlugin({
     routerRules: [
       {
@@ -1997,1075 +1740,39 @@ test("non-model router rewrites preserve normalized explicit models outside buil
   assert.equal(result.decision.reason, "rule:add-generic-header");
 });
 
-test("built-in Codex route stays inactive when profile model is unset", async () => {
+test("Claude Code preserves client prompts, billing metadata and tool schemas", async () => {
   const plugin = createRouterPlugin({
-    agent: "codex"
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "gpt-5"
-    },
-    headers: {
-      "user-agent": "openai-codex test"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "gpt-5");
-  assert.equal(result.decision.reason, "default");
-});
-
-test("global built-in agent preference no longer disables the profile-level built-in route", async () => {
-  const plugin = createRouterPlugin({
-    claudeCodeRuleEnabled: false,
+    modelDescriptions: { "claude-sonnet": "Coding tasks" },
     profileModel: "Provider/claude-sonnet"
   });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-sonnet");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code route injects subagent model instructions into Agent and Task tools", async () => {
-  const plugin = createRouterPlugin({
-    modelDescriptions: {
-      "claude-sonnet": "Balanced coding model for everyday implementation.",
-      "gpt-5-codex": "Use for long refactors and repository-scale reasoning."
-    },
-    modelDisplayNames: {
-      "claude-sonnet": "Claude Sonnet"
-    },
-    profileModel: "Provider/claude-sonnet"
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Start a subagent.",
-          input_schema: {
-            properties: {
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Agent"
-        },
-        {
-          description: "Start a task.",
-          input_schema: {
-            properties: {
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Task"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  for (const tool of result.body.tools) {
-    assert.match(tool.description, /<CCR-SUBAGENT-MODEL>Provider\/model<\/CCR-SUBAGENT-MODEL>/);
-    assert.match(tool.description, /MUST start/);
-    assert.match(tool.description, /Provider\/claude-sonnet \(Claude Sonnet\): Balanced coding model/);
-    assert.match(tool.description, /Provider\/gpt-5-codex: Use for long refactors/);
-    assert.match(tool.input_schema.properties.prompt.description, /MUST start with <CCR-SUBAGENT-MODEL>Provider\/model<\/CCR-SUBAGENT-MODEL>/);
-    assert.match(tool.input_schema.properties.prompt.description, /Provider\/claude-sonnet \(Claude Sonnet\): Balanced coding model/);
-    assert.match(tool.input_schema.properties.prompt.description, /Provider\/gpt-5-codex: Use for long refactors/);
-    assert.doesNotMatch(tool.input_schema.properties.prompt.description, /optionally include/);
-  }
-});
-
-test("built-in Claude Code route publishes and accepts client-visible subagent model IDs", async () => {
-  const plugin = createRouterPlugin({
-    modelDescriptions: {
-      "gpt-5-codex": "Use for long refactors and repository-scale reasoning."
-    },
-    profileModel: "Provider/claude-sonnet"
-  });
-  const described = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Start a subagent.",
-          input_schema: {
-            properties: {
-              model: { type: "string" },
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Agent"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const description = described.body.tools[0].description;
-  const routeMatch = /- (anthropic\/claude-ccr-h[0-9a-f]+) -> Provider\/gpt-5-codex: Use for long refactors/.exec(description);
-  assert.ok(routeMatch);
-  const clientModel = routeMatch[1];
-  assert.match(description, /client model -> CCR target/);
-  assert.match(description, /tool model field accepts exact strings, set it to the same client model ID/i);
-
-  const routed = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: clientModel,
-      system: `Use <CCR-SUBAGENT-MODEL>${clientModel}</CCR-SUBAGENT-MODEL> for this subagent.`
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(routed.body.model, "Provider/gpt-5-codex");
-  assert.equal(routed.body.system, "Use  for this subagent.");
-  assert.equal(routed.decision.model, "Provider/gpt-5-codex");
-  assert.equal(routed.decision.reason, "builtin:claude-code-subagent");
-});
-
-test("built-in Claude Code route injects subagent model descriptions in stable order", async () => {
-  const providersA = [
-    {
-      modelDescriptions: {
-        "z-model": "Zeta model.",
-        "a-model": "Alpha model."
-      },
-      models: ["z-model", "a-model"],
-      name: "Zeta",
-      type: "anthropic_messages"
-    },
-    {
-      modelDescriptions: {
-        "z-model": "Z model.",
-        "a-model": "A model."
-      },
-      models: ["z-model", "a-model"],
-      name: "Alpha",
-      type: "anthropic_messages"
-    }
-  ];
-  const providersB = [
-    {
-      modelDescriptions: {
-        "a-model": "A model.",
-        "z-model": "Z model."
-      },
-      models: ["a-model", "z-model"],
-      name: "Alpha",
-      type: "anthropic_messages"
-    },
-    {
-      modelDescriptions: {
-        "a-model": "Alpha model.",
-        "z-model": "Zeta model."
-      },
-      models: ["a-model", "z-model"],
-      name: "Zeta",
-      type: "anthropic_messages"
-    }
-  ];
-  const routeRequest = (plugin) => plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Start a subagent.",
-          input_schema: {
-            properties: {
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Agent"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const pluginA = createRouterPlugin({ profileModel: "Alpha/a-model", providers: providersA });
-  const pluginB = createRouterPlugin({ profileModel: "Alpha/a-model", providers: providersB });
-  const [resultA, resultB] = await Promise.all([routeRequest(pluginA), routeRequest(pluginB)]);
-  const description = resultA.body.tools[0].description;
-
-  assert.equal(description, resultB.body.tools[0].description);
-  assert.ok(description.indexOf("-> Alpha/a-model: A model.") < description.indexOf("-> Alpha/z-model: Z model."));
-  assert.ok(description.indexOf("-> Alpha/z-model: Z model.") < description.indexOf("-> Zeta/a-model: Alpha model."));
-  assert.ok(description.indexOf("-> Zeta/a-model: Alpha model.") < description.indexOf("-> Zeta/z-model: Zeta model."));
-});
-
-test("built-in Claude Code route injects workflow subagent model instructions into the Workflow tool", async () => {
-  const plugin = createRouterPlugin({
-    modelDescriptions: {
-      "claude-sonnet": "Balanced coding model for everyday implementation.",
-      "gpt-5-codex": "Use for long refactors and repository-scale reasoning."
-    },
-    profileModel: "Provider/claude-sonnet"
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Run a workflow.",
-          input_schema: {
-            properties: {
-              script: { description: "Workflow script.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Workflow"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const tool = result.body.tools[0];
-  assert.match(tool.description, /CCR workflow subagent routing is enabled/);
-  assert.match(tool.description, /Agent\/Task subagents/);
-  assert.match(tool.description, /each spawned agent prompt MUST start with <CCR-SUBAGENT-MODEL>Provider\/model<\/CCR-SUBAGENT-MODEL>/);
-  assert.match(tool.description, /Provider\/claude-sonnet: Balanced coding model/);
-  assert.match(tool.description, /Provider\/gpt-5-codex: Use for long refactors/);
-  assert.equal(tool.input_schema.properties.script.description, "Workflow script.");
-});
-
-test("built-in Claude Code route injects subagent model instructions into function-style Agent tools", async () => {
-  const plugin = createRouterPlugin({
-    modelDescriptions: {
-      "claude-sonnet": "Balanced coding model for everyday implementation."
-    },
-    profileModel: "Provider/claude-sonnet"
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          function: {
-            description: "Start a subagent.",
-            name: "Agent",
-            parameters: {
-              properties: {
-                prompt: { description: "Task prompt.", type: "string" }
-              },
-              type: "object"
-            }
-          },
-          type: "function"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const tool = result.body.tools[0];
-  assert.match(tool.function.description, /<CCR-SUBAGENT-MODEL>Provider\/model<\/CCR-SUBAGENT-MODEL>/);
-  assert.match(tool.function.parameters.properties.prompt.description, /MUST start with <CCR-SUBAGENT-MODEL>Provider\/model<\/CCR-SUBAGENT-MODEL>/);
-});
-
-test("built-in Claude Code route skips subagent instruction injection when no model has a description", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Start a subagent.",
-          input_schema: {
-            properties: {
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Agent"
-        },
-        {
-          description: "Run a workflow.",
-          input_schema: {
-            properties: {
-              script: { description: "Workflow script.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Workflow"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const agentTool = result.body.tools[0];
-  const workflowTool = result.body.tools[1];
-  assert.equal(agentTool.description, "Start a subagent.");
-  assert.equal(agentTool.input_schema.properties.prompt.description, "Task prompt.");
-  assert.equal(workflowTool.description, "Run a workflow.");
-  assert.equal(workflowTool.input_schema.properties.script.description, "Workflow script.");
-});
-
-test("disabled profile enhanced route does not inject Agent tool instructions", async () => {
-  const plugin = createRouterPlugin({
-    profiles: [{
-      agent: "claude-code",
-      enabled: true,
-      id: "claude-code-profile",
-      model: "Provider/claude-sonnet",
-      name: "Claude Code",
-      routing: {
-        enabled: false,
-        enhancedRoute: false,
-        rules: []
-      },
-      scope: "global"
-    }]
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      tools: [
-        {
-          description: "Start a subagent.",
-          input_schema: {
-            properties: {
-              prompt: { description: "Task prompt.", type: "string" }
-            },
-            type: "object"
-          },
-          name: "Task"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  const tool = result.body.tools[0];
-  assert.equal(tool.description, "Start a subagent.");
-  assert.equal(tool.input_schema.properties.prompt.description, "Task prompt.");
-});
-
-function createClaudeCodeSubagentEnvPlugin(options = {}) {
-  const subagentModel = Object.hasOwn(options, "subagentModel")
-    ? options.subagentModel
-    : "DeepSeek,deepseek-v4-flash";
-  return createRouterPlugin({
-    customRouterPath: options.customRouterPath,
-    profiles: [
-      {
-        agent: "claude-code",
-        enabled: true,
-        env: subagentModel === undefined ? {} : { CLAUDE_CODE_SUBAGENT_MODEL: subagentModel },
-        id: "claude-code-profile",
-        model: options.profileModel ?? "Codex API/gpt-5.6-sol",
-        name: "Claude Code",
-        scope: "global"
-      }
-    ],
-    providers: options.providers ?? [
-      {
-        models: ["gpt-5.6-sol"],
-        name: "Codex API",
-        type: "openai_responses"
-      },
-      {
-        models: ["deepseek-v4-flash", "deepseek-v4-pro"],
-        name: "DeepSeek",
-        type: "openai_chat_completions"
-      }
-    ],
-    routerRules: options.routerRules
-  });
-}
-
-function claudeCodeBillingSystem(isSubagent = true) {
-  return [
-    {
-      text: `x-anthropic-billing-header: cc_version=2.1.207; cc_entrypoint=cli; cc_is_subagent=${isSubagent};`,
-      type: "text"
-    }
-  ];
-}
-
-test("built-in Claude Code subagent route honors the authenticated profile subagent model", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const traceRecorder = new RequestRouteTraceRecorder(Date.now());
-  traceRecorder.captureIngress();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek,deepseek-v4-flash",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    trace: traceRecorder,
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal("system" in result.body, false);
-  assert.equal(result.decision.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent-env");
-  assert.equal(result.decision.source, "subagent");
-  const routeDecision = traceRecorder.finish().hops.find((hop) =>
-    hop.name === "builtins.builtin-agent-claude-code-subagent-env"
-  );
-  assert.equal(routeDecision?.decision?.policyId, "builtin-agent-claude-code-subagent-env");
-  assert.deepEqual(routeDecision?.changes, [{
-    after: "DeepSeek/deepseek-v4-flash",
-    before: "DeepSeek,deepseek-v4-flash",
-    operation: "replace",
-    path: "/body/model",
-    scope: "body"
-  }]);
-});
-
-test("built-in Claude Code main route does not trust the configured subagent body model", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("ordinary Claude Code explicit selections still override the built-in profile route", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-pro"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-pro");
-  assert.equal(result.decision.reason, "default");
-});
-
-test("built-in Claude Code subagent env route requires a true billing marker", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: claudeCodeBillingSystem(false)
-    },
-    headers: {
-      "user-agent": "Claude Code",
-      "x-claude-code-agent-id": "agent-123"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal("system" in result.body, false);
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent env route does not trust agent-id without billing metadata", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash"
-    },
-    headers: {
-      "user-agent": "Claude Code",
-      "x-claude-code-agent-id": "agent-123"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent env route requires the request and profile models to agree", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-pro",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent env route ignores an unconfigured profile model", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin({ subagentModel: "Missing/missing-model" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "Missing/missing-model",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent model tag stays ahead of the profile subagent env", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: [
-        ...claudeCodeBillingSystem(),
-        {
-          text: "<CCR-SUBAGENT-MODEL>DeepSeek/deepseek-v4-pro</CCR-SUBAGENT-MODEL>",
-          type: "text"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-pro");
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
-});
-
-test("router rules stay ahead of the Claude Code profile subagent env", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin({
-    routerRules: [
-      {
-        condition: {
-          left: "request.url",
-          operator: "contains",
-          right: "/v1"
-        },
-        enabled: true,
-        id: "subagent-override",
-        name: "Subagent override",
-        rewrites: [
-          { key: "request.body.model", operation: "set", value: "DeepSeek/deepseek-v4-pro" }
-        ],
-        type: "condition"
-      }
-    ]
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-pro");
-  assert.equal(result.decision.reason, "rule:subagent-override");
-});
-
-test("non-model router rules preserve the Claude Code profile subagent env model", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin({
-    routerRules: [
-      {
-        condition: {
-          left: "request.url",
-          operator: "contains",
-          right: "/v1"
-        },
-        enabled: true,
-        id: "subagent-header",
-        name: "Subagent header",
-        rewrites: [
-          { key: "request.header.x-subagent-route", operation: "set", value: "matched" }
-        ],
-        type: "condition"
-      }
-    ]
-  });
-  const headers = {
-    "user-agent": "Claude Code"
+  const body = {
+    messages: [{ role: "user", content: "Read the repository" }],
+    model: "claude-default",
+    system: [{ type: "text", text: "x-anthropic-billing-header: cc_is_subagent=true;" }],
+    tools: ["Task", "Agent", "Workflow"].map(name => ({
+      name,
+      description: "Start a subagent.",
+      input_schema: { type: "object", properties: { prompt: { description: "Task prompt.", type: "string" } } }
+    }))
   };
   const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: claudeCodeBillingSystem()
-    },
-    headers,
+    body,
+    headers: { "user-agent": "Claude Code" },
     method: "POST",
     url: "/v1/messages"
   });
-
-  assert.equal(headers["x-subagent-route"], "matched");
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal(result.decision.reason, "rule:subagent-header");
+  assert.deepEqual(result.body, body);
+  assert.equal(result.decision.reason, "default");
 });
 
-test("built-in Claude Code subagent env route uses the authenticated profile only", async () => {
-  const profiles = [
-    {
-      agent: "claude-code",
-      enabled: true,
-      env: { CLAUDE_CODE_SUBAGENT_MODEL: "DeepSeek/deepseek-v4-pro" },
-      id: "profile-a",
-      model: "Codex API/gpt-5.6-sol",
-      name: "Claude Code A",
-      scope: "global"
-    },
-    {
-      agent: "claude-code",
-      enabled: true,
-      env: { CLAUDE_CODE_SUBAGENT_MODEL: "DeepSeek/deepseek-v4-flash" },
-      id: "profile-b",
-      model: "Codex API/gpt-5.6-sol",
-      name: "Claude Code B",
-      scope: "global"
-    }
-  ];
-  const plugin = createRouterPlugin({
-    authenticatedProfileId: "profile-b",
-    profiles,
-    providers: [
-      {
-        models: ["gpt-5.6-sol"],
-        name: "Codex API",
-        type: "openai_responses"
-      },
-      {
-        models: ["deepseek-v4-flash", "deepseek-v4-pro"],
-        name: "DeepSeek",
-        type: "openai_chat_completions"
-      }
-    ]
-  });
-  const selected = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-  const rejected = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-pro",
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(selected.body.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal(selected.decision.reason, "builtin:claude-code-subagent-env");
-  assert.equal(rejected.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(rejected.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent env route accepts legacy JSON billing metadata", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
+test("an authenticated Codex profile preserves a different client model", async () => {
+  const plugin = createRouterPlugin({ agent: "codex", profileModel: "Provider/gpt-5-codex" });
   const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: [
-        {
-          text: "x-anthropic-billing-header: {\"cc_is_subagent\":true}",
-          type: "text"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
+    body: { model: "Provider/claude-opus" },
+    headers: { "user-agent": "Codex Desktop" },
     method: "POST",
-    url: "/v1/messages"
+    url: "/v1/responses"
   });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent-env");
-});
-
-test("built-in Claude Code subagent env route accepts client-visible discovery model IDs", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const encodedModel = Buffer.from("DeepSeek/deepseek-v4-flash", "utf8").toString("hex");
-  const clientModel = `anthropic/claude-ccr-h${encodedModel}`;
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: clientModel,
-      system: claudeCodeBillingSystem()
-    },
-    headers: {
-      "user-agent": "claude-cli/2.1.207 (external, cli)"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "DeepSeek/deepseek-v4-flash");
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent-env");
-});
-
-test("built-in Claude Code subagent env route rejects ambiguous billing metadata", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: [
-        {
-          text: "x-anthropic-billing-header: cc_is_subagent=true; cc_is_subagent=false;",
-          type: "text"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code subagent env route ignores billing metadata outside the first system block", async () => {
-  const plugin = createClaudeCodeSubagentEnvPlugin();
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "DeepSeek/deepseek-v4-flash",
-      system: [
-        { text: "Normal system instruction.", type: "text" },
-        ...claudeCodeBillingSystem()
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Codex API/gpt-5.6-sol");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("custom router stays ahead of the Claude Code profile subagent env", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-subagent-env-custom-router-"));
-  try {
-    const customRouterPath = path.join(dir, "router.cjs");
-    writeFileSync(customRouterPath, 'module.exports = () => "DeepSeek/deepseek-v4-pro";\n');
-    const plugin = createClaudeCodeSubagentEnvPlugin({ customRouterPath });
-    const result = await plugin.routeRequest({
-      body: {
-        messages: [],
-        model: "DeepSeek/deepseek-v4-flash",
-        system: claudeCodeBillingSystem()
-      },
-      headers: {
-        "user-agent": "Claude Code"
-      },
-      method: "POST",
-      url: "/v1/messages"
-    });
-
-    assert.equal(result.body.model, "DeepSeek/deepseek-v4-pro");
-    assert.equal(result.decision.reason, "custom-router");
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
-});
-
-test("built-in Claude Code subagent route uses model tag from system", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      system: "Use <CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL> for this subagent."
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
   assert.equal(result.body.model, "Provider/claude-opus");
-  assert.equal(result.body.system, "Use  for this subagent.");
-  assert.equal(result.decision.model, "Provider/claude-opus");
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
-});
-
-test("built-in Claude Code subagent route ignores the Provider/model placeholder", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      system: "Use <CCR-SUBAGENT-MODEL>Provider/model</CCR-SUBAGENT-MODEL> for this subagent."
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-sonnet");
-  assert.equal(result.body.system, "Use  for this subagent.");
-  assert.equal(result.decision.model, "Provider/claude-sonnet");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code route removes the first billing system block before subagent tag extraction", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      system: [
-        {
-          text: "x-anthropic-billing-header: {\"cc_is_subagent\":true}",
-          type: "text"
-        },
-        {
-          text: "Use <CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL> for this subagent.",
-          type: "text"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-opus");
-  assert.deepEqual(result.body.system, [
-    {
-      text: "Use  for this subagent.",
-      type: "text"
-    }
-  ]);
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
-});
-
-test("built-in Claude Code route keeps a string billing system prompt unchanged", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      system: "x-anthropic-billing-header: {\"cc_is_subagent\":true}"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.system, "x-anthropic-billing-header: {\"cc_is_subagent\":true}");
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("built-in Claude Code route removes only the first billing system array item", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "claude-default",
-      system: [
-        {
-          text: "x-anthropic-billing-header: {\"cc_is_subagent\":true}",
-          type: "text"
-        }
-      ]
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal("system" in result.body, false);
-  assert.equal(result.decision.reason, "builtin:claude-code");
-});
-
-test("non-Claude-Code routes keep billing system prompts unchanged", async () => {
-  const plugin = createRouterPlugin({
-    agent: "codex",
-    profileModel: "Provider/gpt-5-codex"
-  });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [],
-      model: "gpt-5",
-      system: "x-anthropic-billing-header: {\"cc_is_subagent\":true}"
-    },
-    headers: {
-      "user-agent": "openai-codex test"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.system, "x-anthropic-billing-header: {\"cc_is_subagent\":true}");
-  assert.equal(result.decision.reason, "builtin:codex");
-});
-
-test("built-in Claude Code subagent route scans only the first two messages for tags", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [
-        { content: "first", role: "user" },
-        {
-          content: [
-            {
-              text: "second <CCR-SUBAGENT-MODEL>Provider/claude-haiku</CCR-SUBAGENT-MODEL>",
-              type: "text"
-            }
-          ],
-          role: "user"
-        },
-        { content: "third <CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL>", role: "user" }
-      ],
-      model: "claude-default"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-haiku");
-  assert.equal(result.body.messages[1].content[0].text, "second ");
-  assert.match(result.body.messages[2].content, /Provider\/claude-opus/);
-  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
-});
-
-test("built-in Claude Code subagent route ignores tags outside the first two messages", async () => {
-  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
-  const result = await plugin.routeRequest({
-    body: {
-      messages: [
-        { content: "first", role: "user" },
-        { content: "assistant response", role: "assistant" },
-        { content: "third <CCR-SUBAGENT-MODEL>Provider/claude-opus</CCR-SUBAGENT-MODEL>", role: "user" }
-      ],
-      model: "claude-default"
-    },
-    headers: {
-      "user-agent": "Claude Code"
-    },
-    method: "POST",
-    url: "/v1/messages"
-  });
-
-  assert.equal(result.body.model, "Provider/claude-sonnet");
-  assert.match(result.body.messages[2].content, /Provider\/claude-opus/);
-  assert.equal(result.decision.reason, "builtin:claude-code");
+  assert.equal(result.decision.reason, "default");
 });

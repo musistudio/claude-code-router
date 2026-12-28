@@ -132,6 +132,39 @@ test("model-scoped extraBody and per-model protocol overrides preserve sibling m
   assert.equal(hasProviderModelCustomizations(scoped, "deepseek-r1"), true);
 });
 
+test("single-model checks retain the exact operation URL, siblings and media", () => {
+  const api = "https://open.bigmodel.cn/api";
+  const provider: GatewayProviderConfig = {
+    api_base_url: api + "/paas/v4", name: "GLM", models: ["a", "b"], type: "openai_chat_completions",
+    capabilities: [{ type: "openai_image_generations", baseUrl: api + "/images", models: ["b"] }]
+  };
+  const type = "anthropic_messages";
+  const verified = { type: "anthropic_messages" as const, source: "detected" as const,
+    models: ["b"], baseUrl: api + "/tenant", endpoint: api + "/tenant/messages" };
+  const next = setProviderModelProtocols(provider, "b", [type], [verified]);
+  assert.deepEqual(next.capabilities, [
+    { type: "openai_chat_completions", models: ["a"], baseUrl: provider.api_base_url, source: "preset" },
+    verified, provider.capabilities![0]
+  ]);
+  const manual = setProviderModelProtocols(next, "a", [type]);
+  assert.deepEqual(manual.capabilities, [
+    verified, { type, models: ["a"], baseUrl: api + "/anthropic", source: "preset" }, provider.capabilities![0]
+  ]);
+});
+
+test("manual quick connect keeps new probe-only protocols opt-in", () => {
+  const baseUrl = "https://open.bigmodel.cn/api/paas/v4";
+  const draft = { baseUrl, apiKey: "fixture", presetId: "zhipu-cn-general", name: "GLM", icon: "",
+    catalogModels: ["test"], selectedModels: ["test"] };
+  assert.deepEqual(buildProviderFromQuickConnect({ ...draft, protocols: ["openai_chat_completions"] }, [])
+    .result?.provider.capabilities, [{ type: "openai_chat_completions", baseUrl, source: "preset" }]);
+  const manual = buildProviderFromQuickConnect({ ...draft, protocols: ["anthropic_messages", "openai_responses"] }, []);
+  assert.deepEqual(Object.fromEntries(manual.result!.provider.capabilities!.map(cap => [cap.type, cap.baseUrl])), {
+    anthropic_messages: "https://open.bigmodel.cn/api/anthropic",
+    openai_responses: "https://open.bigmodel.cn/api/v1"
+  });
+});
+
 test("open-source templates and cross-provider profile copying work cleanly", () => {
   const siliconFlow: GatewayProviderConfig = {
     api_base_url: "https://api.siliconflow.cn/v1",
@@ -268,6 +301,23 @@ test("ProviderPipelineWorkspace and ConnectProviderPanel render in Chinese witho
   assert.match(connectHtml, /cURL/);
   assert.match(connectHtml, /自定义 API 端点/);
   assert.doesNotMatch(connectHtml, /type="password"/);
+});
+
+test("manager import is available only with both desktop operations and starts on explicit selection", () => {
+  const panel = () => renderToStaticMarkup(<ConnectProviderPanel onConnect={async () => true} providers={[]} />);
+  const api = window.ccr!;
+  assert.doesNotMatch(panel(), /CC Switch|Magpie/);
+  try {
+    api.previewProviderImport = async () => { throw Error("Unexpected scan"); };
+    assert.doesNotMatch(panel(), /CC Switch|Magpie/);
+    api.resolveProviderImport = async () => [];
+    const html = panel();
+    assert.match(html, /CC Switch/);
+    assert.match(html, /Magpie/);
+  } finally {
+    delete api.previewProviderImport;
+    delete api.resolveProviderImport;
+  }
 });
 
 test("buildPipelineBindingGraph resolves slash-containing providers/models and only displays bound models", () => {
@@ -426,7 +476,7 @@ test("all route and model endpoints share the center of their provider card", ()
   config.Providers = [{ name: "local", models: ["shared", "other"] }];
   config.profile.profiles = [{
     agent: "claude-code", id: "cc", name: "Claude Code", model: "local/shared", enabled: true,
-    routing: { enabled: true, enhancedRoute: true, rules: Array.from({ length: 8 }, (_, i) => ({
+    routing: { enabled: true, rules: Array.from({ length: 8 }, (_, i) => ({
       id: "rule-" + i, enabled: true, type: "model-prefix" as const, name: "Rule " + i, pattern: "prefix-" + i,
       rewrites: [{ key: "request.body.model", value: i === 7 ? "local/other" : "local/shared" }]
     })) }
@@ -459,7 +509,7 @@ test("routing map separates conditions and fallback targets without making unuse
   config.profile.profiles = [{
     agent: "codex", enabled: true, id: "cc", model: "Local/a", name: "CC", scope: "ccr",
     availableModels: ["Local/unused"], codexNativeImageGeneration: false, codexNativeImageModel: "Local/unused",
-    routing: { enabled: true, enhancedRoute: true, rules: [rule, { ...rule, id: "disabled", enabled: false, target: "Local/unused" }] }
+    routing: { enabled: true, rules: [rule, { ...rule, id: "disabled", enabled: false, target: "Local/unused" }] }
   }];
   config.Router.fallback = { mode: "model-chain", models: ["Local/unused"], retryCount: 1 };
   const sources = buildRouteSources(config, key => key);

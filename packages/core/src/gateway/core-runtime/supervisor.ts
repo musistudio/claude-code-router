@@ -6,7 +6,8 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join as pathJoin, resolve as pathResolve } from "node:path";
+import { join as pathJoin } from "node:path";
+import { resolveRestaiBinary } from "@ccr/core/runtime/restai-binary";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import {
   deletePersistedRuntimeState,
@@ -60,11 +61,7 @@ export function gatewayChildPreloadEnvAndArgs(config: Pick<AppConfig, "API_TIMEO
 export function spawnRestaiProcess(
   config: AppConfig, runtime: RestaiRuntime, runtimeId: string, token: string, ingress?: import("./restai-public").PublicGateway
 ): SpawnedGatewayProcess {
-  const executable = process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai";
-  const binary = process.env.CCR_RESTAI_BIN?.trim()
-    ? pathResolve(process.env.CCR_RESTAI_BIN)
-    : pathJoin(__dirname, executable).replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
-  if (!existsSync(binary)) throw new Error(`Missing native RestAI host: ${binary}. Run npm run build:restai or set CCR_RESTAI_BIN.`);
+  const binary = resolveRestaiBinary();
   const message = JSON.stringify({
     listen: endpoint(config.gateway.coreHost, config.gateway.corePort).slice("http://".length),
     runtime_id: runtimeId,

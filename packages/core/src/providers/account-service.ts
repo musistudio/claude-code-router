@@ -18,10 +18,13 @@ import {
 } from "@ccr/core/agents/local-providers/service";
 import { grokAccessTokenExpired } from "@ccr/core/agents/local-providers/grok";
 import { pluginService } from "@ccr/core/plugins/service";
-import { getUsageTotalsSince } from "@ccr/core/usage/store";
+import { getUsageMeterSince } from "@ccr/core/usage/store";
 import { findProviderPresetByBaseUrl, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { claudeStatus } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account";
+import { claudeAccountId, codexAccountId } from "@ccr/core/contracts/account-scheduler";
+import { readCodexQuota } from "@ccr/core/plugins/built-ins/account-scheduler/codex-account";
 import { fetchProviderAccountWebContentJson } from "@ccr/core/providers/account-webcontent";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type {
@@ -120,9 +123,10 @@ let cacheGeneration = 0;
 
 export async function getProviderAccountSnapshots(
   providerName?: string,
-  options: ProviderAccountSnapshotRequestOptions = {}
+  options: ProviderAccountSnapshotRequestOptions = {},
+  activeConfig?: AppConfig
 ): Promise<ProviderAccountSnapshot[]> {
-  const config = await loadAppConfig();
+  const config = activeConfig ?? await loadAppConfig();
   pruneProviderAccountCache();
   const normalizedProviderName = normalizeProviderName(providerName);
   const providers = config.Providers.filter((provider) => {
@@ -137,7 +141,24 @@ export async function getProviderAccountSnapshots(
 
   const snapshots = await Promise.all(
     providers.flatMap((provider) => {
+      const managed = (provider.credentials ?? []).flatMap(credential => {
+        const claude = claudeAccountId(credential.authRef);
+        if (claude && credential.enabled !== false) {
+          const snapshot = claudeStatus(claude).snapshot;
+          return snapshot ? [Promise.resolve({ ...snapshot, provider: provider.name,
+            credentialId: providerCredentialRuntimeId(provider, credential), credentialLabel: credential.label || credential.name })] : [];
+        }
+        const id = codexAccountId(credential.authRef);
+        if (!id || credential.enabled === false) return [];
+        return [readCodexQuota(id, options.forceRefresh).then(value => ({
+          ...value, provider: provider.name, credentialId: providerCredentialRuntimeId(provider, credential),
+          credentialLabel: credential.label || credential.name
+        }))];
+      });
       const targets = providerAccountTargets(provider);
+      if (provider.credentials?.some(c => codexAccountId(c.authRef) || claudeAccountId(c.authRef))) {
+        return [...managed, ...targets.filter(t => t.credential).map(t => resolveProviderAccountSnapshot(config, t, options))];
+      }
       if (targets.length > 0) {
         return targets.map((target) => resolveProviderAccountSnapshot(config, target, options));
       }
@@ -454,6 +475,7 @@ function providerAccountTargets(provider: GatewayProviderConfig): ProviderAccoun
   const providerAccount = effectiveProviderAccount(provider);
   const credentials = activeProviderCredentials(provider);
   if (credentials.length === 0) {
+    if (provider.credentials?.some(c => codexAccountId(c.authRef) || claudeAccountId(c.authRef))) return [];
     return providerAccount ? [{ account: providerAccount, provider }] : [];
   }
 
@@ -562,7 +584,7 @@ function effectiveProviderCredentialAccount(
   return inheritedAccount;
 }
 
-function effectiveProviderAccountConfig(
+export function effectiveProviderAccountConfig(
   provider: GatewayProviderConfig,
   account: ProviderAccountConfig | undefined
 ): ProviderAccountConfig | undefined {
@@ -609,7 +631,7 @@ function normalizeConnectors(account: ProviderAccountConfig): ProviderAccountCon
   return Array.isArray(account.connectors) ? account.connectors : [];
 }
 
-function providerAccountConnectorsAreDefaultStandard(connectors: ProviderAccountConnectorConfig[]): boolean {
+export function providerAccountConnectorsAreDefaultStandard(connectors: ProviderAccountConnectorConfig[]): boolean {
   if (connectors.length !== 1 || connectors[0]?.type !== "standard") {
     return false;
   }
@@ -854,7 +876,7 @@ async function resolveLocalEstimateConnector(
   return {
     errors: [],
     meters: meters.filter((meter): meter is ProviderAccountMeter => Boolean(meter)),
-    message: "Local estimate from CCR usage history.",
+    message: "Local estimate from miwu usage history.",
     source: "local-estimate"
   };
 }
@@ -871,7 +893,7 @@ async function localEstimateMeter(
   }
 
   const since = localEstimateWindowStart(window.window, now);
-  const totals = await getUsageTotalsSince(since, {
+  const totals = await getUsageMeterSince(since, {
     ...(credentialId ? { credential: credentialId } : {}),
     provider: provider.name
   });

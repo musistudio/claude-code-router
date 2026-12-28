@@ -73,9 +73,9 @@ export function antigravityGatewayEnv(config: AppConfig, profile: ProfileConfig,
   const url = endpoint(config.gateway.host, config.gateway.port);
   const host = new URL(url).hostname;
   if (host !== "localhost" && host !== "[::1]" && !/^127(?:\.\d{1,3}){3}$/.test(host)) {
-    throw new Error("Antigravity requires a loopback address for an HTTP gateway. Bind CCR to 127.0.0.1 or all interfaces.");
+    throw new Error("Antigravity requires a loopback address for an HTTP gateway. Bind miwu to 127.0.0.1 or all interfaces.");
   }
-  if (!token.trim()) throw new Error("Antigravity requires a CCR profile API key.");
+  if (!token.trim()) throw new Error("Antigravity requires a miwu profile API key.");
   const allowed = profileAllowedModels(profile) ?? availableGatewayModelIds(config);
   const preferred = allowed.find(model => model.startsWith(`${config.preferredProvider}/`));
   const selected = normalizeRouteSelector(profile.model) || preferred || allowed[0];
@@ -83,6 +83,13 @@ export function antigravityGatewayEnv(config: AppConfig, profile: ProfileConfig,
   const models = [...new Set([selected, ...allowed])];
   if (models.some(model => /[,\r\n]/.test(model))) {
     throw new Error("Antigravity model IDs cannot contain commas or line breaks.");
+  }
+  function tierModel(key: string): string {
+    const override = profile.env?.[key]?.trim();
+    if (!override) return selected;
+    const model = normalizeRouteSelector(override);
+    if (!model || !models.includes(model)) throw new Error(key + " must name a model allowed by this profile.");
+    return model;
   }
   // agy appends /v1/chat/completions. Pin background requests to an allowed
   // model too, so utility tasks never fall back to an unconfigured Google ID.
@@ -92,9 +99,9 @@ export function antigravityGatewayEnv(config: AppConfig, profile: ProfileConfig,
     AGY_LLM_GATEWAY_WIRE_PROTOCOL: "openai",
     AGY_LLM_GATEWAY_HEADERS: JSON.stringify({ "x-ccr-client": "antigravity", "x-ccr-profile": profile.id }),
     AGY_LLM_GATEWAY_MODELS: models.join(","),
-    AGY_LLM_GATEWAY_TIER_PRO: selected,
-    AGY_LLM_GATEWAY_TIER_FLASH: selected,
-    AGY_LLM_GATEWAY_TIER_FLASH_LITE: selected
+    AGY_LLM_GATEWAY_TIER_PRO: tierModel("AGY_LLM_GATEWAY_TIER_PRO"),
+    AGY_LLM_GATEWAY_TIER_FLASH: tierModel("AGY_LLM_GATEWAY_TIER_FLASH"),
+    AGY_LLM_GATEWAY_TIER_FLASH_LITE: tierModel("AGY_LLM_GATEWAY_TIER_FLASH_LITE")
   };
 }
 

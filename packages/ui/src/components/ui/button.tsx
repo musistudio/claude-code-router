@@ -21,11 +21,11 @@ function buttonVariants({
   variant?: ButtonVariant;
 }) {
   return cn(
-    "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,opacity,scale] duration-(--ui-duration-press) active:scale-(--ui-press-scale) focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40",
+    "inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-[13px] font-medium leading-4 outline-none transition-[background-color,border-color,color,opacity,scale] duration-(--ui-duration-press) active:scale-(--ui-press-scale) focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-40",
     variant === "default" && "border-transparent bg-primary text-primary-foreground hover:opacity-90 active:opacity-80",
     variant === "secondary" && "border-transparent bg-secondary text-secondary-foreground hover:bg-accent",
     variant === "ghost" && "border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground active:bg-accent",
-    variant === "outline" && "border-[0.5px] border-input bg-card text-foreground shadow-[0_1px_2px_var(--shadow-card)] hover:bg-surface-subtle",
+    variant === "outline" && "border-[0.5px] border-input bg-card text-foreground shadow-keycap hover:bg-surface-subtle",
     variant === "destructive" && "border-transparent bg-destructive text-destructive-foreground hover:opacity-90 active:opacity-80",
     variant === "subtle" && "border-transparent bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground",
     size === "sm" && "h-7 px-2.5 text-[12px]",
@@ -44,6 +44,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <button
+        data-button={`${!variant || variant === "default" ? "primary" : variant}${size?.startsWith("icon") ? " icon" : ""}`}
         className={buttonVariants({ className, size, variant })}
         ref={ref}
         type={type ?? "button"}

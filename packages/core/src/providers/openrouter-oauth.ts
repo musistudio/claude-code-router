@@ -58,7 +58,7 @@ export async function connectOpenRouterPkceOAuth(
         const errorParam = reqUrl.searchParams.get("error")?.trim();
         if (errorParam || !code) {
           res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-          res.end("<!doctype html><html><body style='font-family:system-ui;padding:32px'><h2>Authorization cancelled</h2><p>You can close this tab and return to Claude Code Router.</p></body></html>");
+          res.end("<!doctype html><html><body style='font-family:system-ui;padding:32px'><h2>Authorization cancelled</h2><p>You can close this tab and return to miwu.</p></body></html>");
           finish(new Error(errorParam || "OpenRouter did not return an authorization code."));
           return;
         }
@@ -82,7 +82,7 @@ export async function connectOpenRouterPkceOAuth(
         }
 
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end("<!doctype html><html><body style='font-family:system-ui;padding:32px;text-align:center'><h2>Connected to Claude Code Router</h2><p>Your OpenRouter API key has been securely configured. You may close this tab.</p></body></html>");
+        res.end("<!doctype html><html><body style='font-family:system-ui;padding:32px;text-align:center'><h2>Connected to miwu</h2><p>Your OpenRouter API key has been securely configured. You may close this tab.</p></body></html>");
         finish(undefined, {
           apiKey: body.key,
           baseUrl: "https://openrouter.ai/api/v1",

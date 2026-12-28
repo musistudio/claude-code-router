@@ -73,7 +73,7 @@ export const docPages: DocPageDef[] = [
   {
     key: "guides/install",
     section: "guides",
-    label: { zh: "安装并启动 CCR", en: "Install and start CCR" },
+    label: { zh: "安装并启动 miwu", en: "Install and start miwu" },
     path: { zh: "/guides/install/", en: "/en/guides/install/" },
     source: { zh: "guides/install.md", en: "guides/install.md" },
   },
@@ -122,7 +122,7 @@ export const docPages: DocPageDef[] = [
   {
     key: "configuration/provider",
     section: "configuration",
-    label: { zh: "供应商配置", en: "Provider config" },
+    label: { zh: "供应商与连线配置", en: "Providers & configuration" },
     path: { zh: "/configuration/providers/", en: "/en/configuration/providers/" },
     source: { zh: "configuration/providers.md", en: "configuration/providers.md" },
   },
@@ -132,6 +132,20 @@ export const docPages: DocPageDef[] = [
     label: { zh: "Agent 配置", en: "Agent Config" },
     path: { zh: "/configuration/profiles/", en: "/en/configuration/profiles/" },
     source: { zh: "configuration/profiles.md", en: "configuration/profiles.md" },
+  },
+  {
+    key: "configuration/recipes",
+    section: "configuration",
+    label: { zh: "配置方案", en: "Recipes" },
+    path: { zh: "/configuration/recipes/", en: "/en/configuration/recipes/" },
+    source: { zh: "configuration/recipes.md", en: "configuration/recipes.md" },
+  },
+  {
+    key: "configuration/cloud",
+    section: "configuration",
+    label: { zh: "miwu Cloud", en: "miwu Cloud" },
+    path: { zh: "/configuration/cloud/", en: "/en/configuration/cloud/" },
+    source: { zh: "configuration/cloud.md", en: "configuration/cloud.md" },
   },
   {
     key: "configuration/agents/claude-code",
@@ -213,21 +227,21 @@ export const docPages: DocPageDef[] = [
   {
     key: "configuration/api-keys",
     section: "configuration",
-    label: { zh: "API 密钥", en: "API keys" },
+    label: { zh: "API KEY", en: "API keys" },
     path: { zh: "/configuration/api-keys/", en: "/en/configuration/api-keys/" },
     source: { zh: "configuration/api-keys.md", en: "configuration/api-keys.md" },
   },
   {
     key: "configuration/observability",
     section: "configuration",
-    label: { zh: "日志与可观测性", en: "Logs and observability" },
+    label: { zh: "诊断与观测", en: "Diagnostics and observability" },
     path: { zh: "/configuration/observability/", en: "/en/configuration/observability/" },
     source: { zh: "configuration/observability.md", en: "configuration/observability.md" },
   },
   {
     key: "configuration/server",
     section: "configuration",
-    label: { zh: "服务配置", en: "Server" },
+    label: { zh: "通用与服务配置", en: "General and server" },
     path: { zh: "/configuration/server/", en: "/en/configuration/server/" },
     source: { zh: "configuration/server.md", en: "configuration/server.md" },
   },
@@ -290,7 +304,7 @@ export const docPages: DocPageDef[] = [
   {
     key: "toolhub",
     section: "toolhub",
-    label: { zh: "ToolHub", en: "ToolHub" },
+    label: { zh: "MCP 工具", en: "MCP tools" },
     path: { zh: "/toolhub/", en: "/en/toolhub/" },
     source: { zh: "configuration/toolhub.md", en: "configuration/toolhub.md" },
   },
@@ -412,7 +426,7 @@ export const docSections: DocSectionDef[] = [
         items: [
           {
             key: "documentation/capabilities",
-            label: { zh: "CCR 能帮你做什么", en: "What CCR can do" },
+            label: { zh: "miwu 能帮你做什么", en: "What miwu can do" },
             anchor: true,
           },
           {
@@ -468,6 +482,8 @@ export const docSections: DocSectionDef[] = [
           pageItem("configuration/overview"),
           pageItem("configuration/provider"),
           pageItem("configuration/profile"),
+          pageItem("configuration/recipes"),
+          pageItem("configuration/cloud"),
           pageItem("configuration/api-keys"),
           pageItem("configuration/observability"),
           pageItem("configuration/server"),
@@ -524,15 +540,15 @@ export const docSections: DocSectionDef[] = [
   },
   {
     key: "toolhub",
-    navLabel: { zh: "ToolHub", en: "ToolHub" },
+    navLabel: { zh: "MCP 工具", en: "MCP tools" },
     navPath: { zh: "/toolhub/", en: "/en/toolhub/" },
-    feature: { key: "toolhub", label: { zh: "ToolHub", en: "ToolHub" }, featured: true },
+    feature: { key: "toolhub", label: { zh: "MCP 工具", en: "MCP tools" }, featured: true },
     standalone: true,
     groups: [
       {
         key: "toolhub",
         icon: "wand",
-        label: { zh: "ToolHub", en: "ToolHub" },
+        label: { zh: "MCP 工具", en: "MCP tools" },
         activeItem: "toolhub",
         items: [pageItem("toolhub")],
       },

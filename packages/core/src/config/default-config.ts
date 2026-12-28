@@ -1,12 +1,13 @@
+import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
 import {
   CLAUDE_CODE_DEFAULT_ENV,
-  DEFAULT_OVERVIEW_WIDGETS,
   DEFAULT_TRAY_COMPONENT_VARIANTS,
   DEFAULT_TRAY_WIDGETS,
   DEFAULT_TRAY_WINDOW_MODULES,
   type AppConfig
 } from "@ccr/core/contracts/app";
 import { defaultRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
+import { defaultOverviewSettings } from "@ccr/core/contracts/overview";
 
 export type DefaultAppConfigOptions = {
   coreHost?: string;
@@ -23,14 +24,6 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     PORT: 3456,
     Providers: [],
     Router: {
-      builtInRules: {
-        "claude-code": {
-          enabled: true
-        },
-        codex: {
-          enabled: true
-        }
-      },
       fallback: {
         mode: "off",
         models: [],
@@ -109,6 +102,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     launchAtLogin: false,
     observability: {
       agentAnalysis: false,
+      requestLogRetentionDays: 1,
       requestLogBodyCapture: "none",
       requestLogMaxBodyBytes: defaultRequestLogBodyBytes,
       requestLogSuccessSampleRate: 1,
@@ -118,10 +112,9 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     plugins: [],
     profile: {
       claudeCode: {
-        enabled: true,
+        enabled: false,
         fableModel: "",
         haikuModel: "",
-        managedCompact: false,
         model: "",
         opusModel: "",
         settingsFile: "~/.claude/settings.json",
@@ -134,11 +127,10 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
         codexHome: "",
         configFormat: "separate_profile_files",
         configFile: "~/.codex/config.toml",
-        enabled: true,
-        managedCompact: false,
+        enabled: false,
         model: "",
         providerId: "claude-code-router",
-        providerName: "Claude Code Router",
+        providerName: "miwu",
         showAllSessions: false
       },
       enabled: true,
@@ -150,11 +142,10 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
           fableModel: "",
           haikuModel: "",
           id: "default-claude-code",
-          managedCompact: false,
           model: "",
           name: "Claude Code",
           opusModel: "",
-          scope: "global",
+          scope: "ccr",
           settingsFile: "~/.claude/settings.json",
           sonnetModel: "",
           smallFastModel: "",
@@ -170,13 +161,12 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
           enabled: true,
           env: {},
           id: "default-codex",
-          managedCompact: false,
           model: "",
           name: "Codex",
           providerId: "claude-code-router",
-          providerName: "Claude Code Router",
+          providerName: "miwu",
           showAllSessions: false,
-          scope: "global",
+          scope: "ccr",
           surface: "auto"
         }
       ]
@@ -193,11 +183,11 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
       }
     },
     providerPlugins: [],
-    overviewWidgets: DEFAULT_OVERVIEW_WIDGETS,
+    ...defaultOverviewSettings(),
     routerEndpoint: "http://127.0.0.1:3456",
     theme: "system",
     trayComponentVariants: DEFAULT_TRAY_COMPONENT_VARIANTS,
-    trayIcon: "random",
+    trayText: normalizeTrayText(undefined),
     trayShowTokenRate: false,
     trayProgressTargetTokens: 100000,
     trayWidgets: DEFAULT_TRAY_WIDGETS,

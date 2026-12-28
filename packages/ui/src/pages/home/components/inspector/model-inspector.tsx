@@ -1,3 +1,4 @@
+import { drawerHeader, InspectorDrawer } from "../right-drawer";
 import type {
   GatewayProviderConfig,
   GatewayProviderProtocol,
@@ -29,6 +30,7 @@ import {
   cn,
   copyProviderModelProfile,
   copyTextToClipboard,
+  createProviderDraftFromProvider,
   encodeProviderRecipeLink,
   Field,
   findProviderPresetByBaseUrl,
@@ -40,6 +42,9 @@ import {
   openSourceModelTemplates,
   providerApiKey,
   providerBaseUrl,
+  providerConnectivityApiKeyFromDraft,
+  providerConnectivityProviderPlugins,
+  providerProbeCandidates,
   providerModelEffectiveProtocols,
   providerProtocolOptions,
   readProviderDefaultExtraBody,
@@ -80,6 +85,7 @@ export function ModelInspector({
   onCreateFusionVision,
   onUpdateProvider,
   provider,
+  providerPlugins,
   providerIndex,
   references
 }: {
@@ -92,6 +98,7 @@ export function ModelInspector({
   onCreateFusionVision: () => void;
   onUpdateProvider: (updater: (provider: GatewayProviderConfig) => GatewayProviderConfig) => void;
   provider: GatewayProviderConfig;
+  providerPlugins?: unknown[];
   providerIndex: number;
   references: AgentModelBinding[];
 }) {
@@ -158,18 +165,18 @@ export function ModelInspector({
       setProbeError(t("Request failed."));
       return;
     }
-    const apiKey = providerApiKey(provider);
+    const draft = createProviderDraftFromProvider(provider);
+    const apiKey = providerConnectivityApiKeyFromDraft(draft);
     if (!baseUrl) return;
     setProbing(true);
     setProbeError("");
     try {
       const report = await window.ccr.checkProviderConnectivity({
         apiKey,
-        candidates: [{
-          baseUrl,
-          protocols: providerProtocolOptions.map((o) => o.value),
-          source: "custom"
-        }],
+        candidates: providerProbeCandidates({ ...draft, model }),
+        extraBody: provider.extraBody,
+        extraHeaders: provider.extraHeaders,
+        providerPlugins: providerConnectivityProviderPlugins(draft, providerPlugins, provider),
         forceRefresh: true,
         models: [model],
         protocols: providerProtocolOptions.map((o) => o.value)
@@ -180,7 +187,11 @@ export function ModelInspector({
         .filter((r) => r.supported)
         .map((r) => r.protocol as GatewayProviderProtocol);
       if (supported.length > 0) {
-        onUpdateProvider((current) => setProviderModelProtocols(current, model, supported));
+        onUpdateProvider((current) => providerBaseUrl(current) === baseUrl &&
+          providerConnectivityApiKeyFromDraft(createProviderDraftFromProvider(current)) === apiKey &&
+          current.models.includes(model)
+          ? setProviderModelProtocols(current, model, supported, report.probe?.capabilities)
+          : current);
         notify(`${t("Verified protocols for")} ${model}`);
       }
     } catch (err) {
@@ -246,8 +257,8 @@ export function ModelInspector({
   );
 
   return (
-    <>
-      <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+    <InspectorDrawer label={model} onClose={onClose}>
+      <header className={cn(drawerHeader, "flex items-center justify-between gap-2")}>
         <div className="flex min-w-0 items-center gap-1.5">
           <Button aria-label={t("Back")} className="h-7 w-7 shrink-0" onClick={onBack} size="iconSm" type="button" variant="ghost">
             <ChevronLeft className="h-4 w-4" />
@@ -290,12 +301,12 @@ export function ModelInspector({
             <Copy className="h-3.5 w-3.5" />
           </Button>
           <Button aria-label={t("Close")} onClick={onClose} size="iconSm" type="button" variant="ghost">
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3.5">
+      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4">
         {references.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {t("Referenced by")}
@@ -308,12 +319,12 @@ export function ModelInspector({
         ) : null}
 
         {diagnostic ? (
-          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px]">
-            <div className="flex items-start gap-2 font-semibold text-amber-900 dark:text-amber-100">
+          <div className="space-y-2 rounded-lg border border-warning/25 bg-warning/10 p-3 text-[12px]">
+            <div className="flex items-start gap-2 font-semibold text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{t(diagnostic.summary)}</span>
             </div>
-            <div className="line-clamp-2 font-mono text-[10.5px] text-amber-800/80 dark:text-amber-200/80" title={diagnostic.detail}>
+            <div className="line-clamp-2 font-mono text-[10.5px] text-warning/80" title={diagnostic.detail}>
               {diagnostic.detail}
             </div>
             <Button
@@ -331,10 +342,10 @@ export function ModelInspector({
         ) : null}
 
         {communityProfile ? (
-          <div className="space-y-2 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-[11.5px]">
+          <div className="space-y-2 rounded-lg border border-info/25 bg-info/5 p-3 text-[11.5px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-semibold text-blue-900 dark:text-blue-200">
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+              <span className="flex items-center gap-1.5 font-semibold text-info">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-info" />
                 {t("Community compatibility profile")}
               </span>
               {communityProfile.metadata.contextWindow ? (
@@ -418,7 +429,7 @@ export function ModelInspector({
         </div>
 
         {/* Protocol & Compatibility */}
-        <section className="space-y-2.5 rounded-lg border border-border bg-muted/15 p-3">
+        <section className="space-y-2.5 rounded-lg border bg-muted/15 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-primary" />
@@ -459,7 +470,7 @@ export function ModelInspector({
                     "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
                     active
                       ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                      : "bg-background text-muted-foreground hover:text-foreground"
                   )}
                   key={option.value}
                   onClick={() => {
@@ -533,7 +544,7 @@ export function ModelInspector({
 
         {/* OpenRouter Discount Routing */}
         {isOpenRouter ? (
-          <section className="space-y-2 rounded-lg border border-border bg-muted/15 p-3">
+          <section className="space-y-2 rounded-lg border bg-muted/15 p-3">
             <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium">
               <Checkbox
                 checked={meta?.openRouterDiscountRouting?.enabled ?? false}
@@ -569,7 +580,7 @@ export function ModelInspector({
         ) : null}
 
         {/* Capabilities & Context */}
-        <section className="space-y-2.5 rounded-lg border border-border bg-muted/15 p-3">
+        <section className="space-y-2.5 rounded-lg border bg-muted/15 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
               <Cpu className="h-3.5 w-3.5 text-primary" />
@@ -713,7 +724,7 @@ export function ModelInspector({
         </section>
 
         {/* Model Request Body */}
-        <section className="space-y-2 rounded-lg border border-border bg-muted/15 p-3">
+        <section className="space-y-2 rounded-lg border bg-muted/15 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
               <Layers className="h-3.5 w-3.5 text-primary" />
@@ -739,7 +750,7 @@ export function ModelInspector({
         </section>
 
         {/* Pricing & Display */}
-        <section className="space-y-2.5 rounded-lg border border-border bg-muted/15 p-3">
+        <section className="space-y-2.5 rounded-lg border bg-muted/15 p-3">
           <div className="text-[11.5px] font-semibold text-foreground">{t("Pricing & display")}</div>
           <div className="grid grid-cols-2 gap-2">
             <Field label={`${t("Input")} ($/1M)`}>
@@ -830,6 +841,6 @@ export function ModelInspector({
           </Field>
         </section>
       </div>
-    </>
+    </InspectorDrawer>
   );
 }

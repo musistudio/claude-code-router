@@ -16,15 +16,15 @@ export function TrayStatusStrip({
   return (
     <div className="tray-status-strip flex shrink-0 min-w-0 items-center justify-between gap-2 px-3 py-2">
       <button
-        aria-label={t("Open CCR")}
+        aria-label={t("Open miwu")}
         className="tray-header-action tray-focusable group -ml-1.5 flex min-w-0 items-center gap-2 px-1.5 py-1 text-left"
-        title={t("Open CCR")}
+        title={t("Open miwu")}
         type="button"
         onClick={() => void window.ccr?.showMainWindow()}
       >
-        <img alt="" className="h-5 w-5 shrink-0 rounded-[5px] object-contain" src={appLogoUrl} />
+        <img alt="" className="h-5 w-5 shrink-0 rounded-sm object-contain" src={appLogoUrl} />
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="tray-text shrink-0 text-[12.5px] font-semibold tracking-[-0.01em]">CCR</span>
+          <span className="tray-text shrink-0 text-[12.5px] font-semibold tracking-[-0.01em]">miwu</span>
           <span aria-hidden="true" className="tray-text-muted text-[11px]">·</span>
           <span className="tray-num tray-text-secondary truncate text-[11px] font-medium">
             {formatCompactNumber(totalTokens)} {t("tokens")}

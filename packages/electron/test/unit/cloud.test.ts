@@ -183,7 +183,7 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
       { id: "mini", currency: "USD", name: "Mini", inputPerMillion: "1", outputPerMillion: "4", upstreamKey: providerKey },
       { id: "other", currency: "CNY" }
     ] });
-    if (name.startsWith("GET /api/billing/accounts/a/keys?")) return Response.json({ keys: [{ id: "2", name: "CCR Desktop", rawKey: providerKey }] });
+    if (name.startsWith("GET /api/billing/accounts/a/keys?")) return Response.json({ keys: [{ id: "2", name: "miwu Desktop", rawKey: providerKey }] });
     if (name === "POST /api/billing/accounts/a/keys") {
       const data = JSON.parse(String(init?.body));
       assert.deepEqual(data.models, ["mini"]);

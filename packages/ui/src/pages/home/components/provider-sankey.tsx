@@ -1,13 +1,15 @@
+import { AnimatePresence } from "motion/react";
+import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
 import { useRouteWire, wireCurve } from "./use-route-wire";
 import type { ProviderAccountSnapshot, RouterRule } from "@ccr/core/contracts/app";
-import { LoaderCircle, Play, Square, Terminal, AlertTriangle, ArrowRightLeft, Bot, Box, CornerDownRight, Layers, Unplug, Route, Sparkles, ChevronLeft, ChevronRight, Eye, Film, GitBranch, Globe, Image, Plug, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Bot, Box, CornerDownRight, Layers, Unplug, Route, Sparkles, ChevronLeft, ChevronRight, Eye, Film, GitBranch, Globe, Image, Plug, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
 import {
   BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME, BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME
 } from "@ccr/core/contracts/app";
 import {
   AgentLogo, Button, ChevronDown, cn, compareProviderAccountSnapshots, formatProviderAccountMeterValue,
-  Pencil, Plus, primaryProviderAccountMeter, profileAgentLabel, profileAgentLogoUrl, profileOpenSurfaces, providerModelDisplayName, Toggle, useAppText, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  Pencil, Plus, primaryProviderAccountMeter, profileAgentLabel, profileAgentLogoUrl, providerModelDisplayName, Toggle, useAppText, useEffect, useLayoutEffect, useMemo, useRef, useState,
   buildRouteSources, canBindRoute, canUseRouteProvider, computePipelineSankeyLayout, modelUsageByTarget, replaceFallbackModel, replaceRuleModel, roleModelPatch, routerRuleRewritesFromRule,
   customFusionToolName, isBuiltInFusionToolName, selectedFusionToolNamesFromProfile, type ProviderCatalog,
   type ModelDiagnostic, type RouteBinding, type RouteDestination, type RouteSource, type RouteUsage
@@ -16,8 +18,9 @@ import type { CSSProperties, ReactNode } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { providerAvatarUrl } from "./provider-avatar";
 import type { PipelineInspectorTarget, ProviderPipelineWorkspaceProps } from "./provider-pipeline";
-import { ProfileRuleDialog } from "./profiles";
+import { ProfileLaunchActions, ProfileRuleDialog } from "./profiles";
 import { RouteModelLibrary } from "./route-model-library";
+import { ProfileConnectionLine } from "../shared/profile-connections";
 
 type Props = Pick<ProviderPipelineWorkspaceProps,
   "config" | "onAddProfile" | "onEditRule" | "onEditVirtualModel" | "onAddProvider" | "onUpdateProfile" | "onUpdateFallback"
@@ -111,7 +114,7 @@ function UsageDetails({ target, path, profiles, users, hovered, modelLabel }: {
   return (
     <div data-model-usage={"model" in target ? target.model : undefined}
       data-provider-usage={"provider" in target ? target.provider : undefined}>
-      <div className="break-words border-b border-border px-3 py-2 text-[11px] text-muted-foreground">{path}</div>
+      <div className="break-words border-b px-3 py-2 text-[11px] text-muted-foreground">{path}</div>
       <div className="p-1.5">
         {entries.map(({ source, routes }) =>
           <div key={source.id} data-usage-source={source.id} data-highlighted={hovered === source.id || undefined}
@@ -568,7 +571,7 @@ export function ProviderSankeyCanvas({
         <path data-wire-preview="" ref={wire.preview} fill="none" stroke="var(--map-blue)" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="6 4" />
       </svg>
       {focused && profile && profileIndex !== undefined &&
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
           <AgentLogo agent={profile.agent} className="h-5 w-5" />
           <span className="mr-auto truncate text-xs font-semibold">{t("Agent routes")} · {layout.routeCount}</span>
           {profile.agent === "codex" && <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -606,7 +609,7 @@ export function ProviderSankeyCanvas({
           )}
         </div>}
       {layout.pages.length > 0 && (
-        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 py-1.5">
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-1.5">
           {layout.pages.map(({ label, rows }) => {
             const sameType = layout.pages.filter(item => item.label === label);
             const index = sameType.findIndex(item => item.rows === rows);
@@ -627,7 +630,7 @@ export function ProviderSankeyCanvas({
           if (selection || toolChoice || modelChoice || catalog || toolsOpen || search) exitSelection();
         }}>
         <div className="flex min-h-full w-full flex-col">
-          <div ref={headingRef} className="sticky top-0 z-10 shrink-0 border-b border-border bg-card/95 backdrop-blur"
+          <div ref={headingRef} className="sticky top-0 z-10 shrink-0 border-b bg-card/95 backdrop-blur"
             style={{ height: headingHeight }}>
             <div className="route-heading-track relative h-full w-full">
               <div style={agents.style} className="route-map-heading">
@@ -656,7 +659,7 @@ export function ProviderSankeyCanvas({
                       aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
                       <ChevronDown className="size-4" />
                     </button>
-                    {menuOpen && <div className="absolute left-0 top-full z-20 mt-1 flex w-max flex-col gap-1 rounded-lg border border-border bg-card p-1 shadow-lg [&_button]:justify-start"
+                    {menuOpen && <div className="absolute left-0 top-full z-20 mt-1 flex w-max flex-col gap-1 rounded-lg border bg-card p-1 shadow-card-elevated [&_button]:justify-start"
                       onClick={() => setMenuOpen(false)}>
                       {routingActions}
                     </div>}
@@ -689,7 +692,7 @@ export function ProviderSankeyCanvas({
                     <Wrench className="size-3.5" /><span className="text-[11px]">{layout.savedModelCount}</span>
                   </button>}
                 </> :
-                <label className="flex min-w-0 flex-1 items-center gap-1 rounded-md border border-border bg-background px-2 py-1.5 focus-within:border-ring">
+                <label className="flex min-w-0 flex-1 items-center gap-1 rounded-md border bg-background px-2 py-1.5 focus-within:border-ring">
                   <Search className="size-3.5 shrink-0 text-muted-foreground" />
                   <input type="search" className="min-w-0 flex-1 bg-transparent text-[11px] font-normal outline-none"
                     placeholder={t("Search models")} aria-label={t("Search models")} value={catalog.query}
@@ -773,30 +776,24 @@ export function ProviderSankeyCanvas({
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold">{source.name}</span>
                       <span className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
-                        {agent && <span className={cn("size-1.5 shrink-0 rounded-full", agent.enabled ? "bg-emerald-500" : "bg-zinc-400")}
+                        {agent && <span className={cn("size-1.5 shrink-0 rounded-full", agent.enabled ? "bg-success" : "bg-muted-foreground/60")}
                           aria-label={t(agent.enabled ? "Enabled" : "Disabled")} title={t(agent.enabled ? "Enabled" : "Disabled")} />}
                         <span className="truncate">
                         {count ? `${count} ${t(count === 1 ? "binding" : "bindings")}` : t(agent?.agent === "claude-design" ? "Follows gateway default" : "No bound models")}</span>
                       </span>
+                      {agent && <ProfileConnectionLine id={agent.id} />}
                     </span>
                     {(canDrag || count > 0) && <span className={cn(dot, "-right-[5px]")} style={{ backgroundColor: source.color }} />}
                   </button>
                   {agent && index !== undefined && !wire.origin && (
                     <div className="route-agent-actions" role="group" aria-label={source.name}>
-                      {onProfileAction && (["app", "cli"] as const).map(surface => {
-                        const running = profileRuntimeStatus?.profiles.some(entry =>
-                          entry.profileId === agent.id && entry.surface === surface && entry.state === "running");
-                        if (!running && !profileOpenSurfaces(agent).includes(surface)) return null;
-                        const busy = profileActionBusy?.profileId === agent.id && profileActionBusy.surface === surface;
-                        const label = surface === "app" ? t(running ? "Stop App" : "Launch App") : t(running ? "Stop CLI" : "Launch CLI");
-                        const Icon = busy ? LoaderCircle : running ? Square : surface === "app" ? Play : Terminal;
-                        return <button key={surface} type="button" title={label} aria-label={label} aria-busy={busy}
-                          disabled={!!profileActionBusy || (!agent.enabled && !running)}
-                          onClick={() => onProfileAction(index, surface, running ? "stop" : "launch")}>
-                          <Icon className={cn("size-3.5", busy && "animate-spin", running && !busy && "fill-current text-destructive")} />
-                          {running && <span className="text-[9px]">{surface === "app" ? "App" : "CLI"}</span>}
-                        </button>;
-                      })}
+                      <ProfileLaunchActions
+                        onProfileAction={onProfileAction ? (surface, action) => onProfileAction(index, surface, action) : undefined}
+                        placement="card"
+                        profile={agent}
+                        profileActionBusy={profileActionBusy}
+                        profileRuntimeStatus={profileRuntimeStatus}
+                      />
                       <button type="button" title={t("Agent details")} aria-label={t("Agent details")}
                         onClick={() => onInspect({ kind: "agent", profileIndex: index })}>
                         <SlidersHorizontal className="size-3.5" />
@@ -858,7 +855,7 @@ export function ProviderSankeyCanvas({
                       <span className={cn("mt-0.5 block truncate text-[11px] text-muted-foreground", !row.value && bindable && "text-[var(--map-blue)]")}>{detail}</span>
                     </span>
                     {(!unavailable && row.target?.virtualModelIndex !== undefined) && <Wrench className="size-3.5 shrink-0 text-muted-foreground" />}
-                    {unavailable && <AlertTriangle className="size-3.5 shrink-0 text-amber-500" aria-label={t("Unavailable")} />}
+                    {unavailable && <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-label={t("Unavailable")} />}
                     {bindable && <span className={cn(dot, "-right-[5px]", !row.target && "bg-card")} />}
                   </button>
                   {bindable && !wire.origin && <button type="button" className="route-shortcut" title={action}
@@ -911,7 +908,7 @@ export function ProviderSankeyCanvas({
                     borderColor: open ? "var(--map-teal)" : undefined }}>
                   <Tooltip className="h-full w-full min-w-0" disabled={!!wire.origin || selectedProvider === group || !users.length}
                     interactive={users.length > 2 || users.some(user => user.routes.length > 3)}
-                    contentClassName="w-[310px] max-w-[calc(100vw-24px)] max-h-[min(340px,45vh)] overflow-y-auto rounded-xl border border-border bg-popover p-0"
+                    contentClassName="w-[310px] max-w-[calc(100vw-24px)] max-h-[min(340px,45vh)] overflow-y-auto rounded-xl border bg-popover p-0"
                     content={<UsageDetails target={{ provider: group.name }} path={hoveredOwner ? group.name : summary} users={users}
                       profiles={profiles} hovered={hoveredOwner} modelLabel={providerModelLabel} />}>
                     <button type="button" disabled={index === undefined} aria-pressed={selectedProvider === group}
@@ -986,7 +983,7 @@ export function ProviderSankeyCanvas({
                   onMouseEnter={() => setHover({ model: target.key })} onMouseLeave={() => setHover(undefined)}>
                   <Tooltip className="h-full w-full min-w-0" disabled={!!wire.origin || selectedModel === node || armedModel === target || !users.length}
                     interactive={users.length > maxOwnerIcons || routeCount > 6}
-                    contentClassName="w-[240px] max-h-[min(320px,45vh)] overflow-y-auto rounded-xl border border-border bg-popover p-0"
+                    contentClassName="w-[240px] max-h-[min(320px,45vh)] overflow-y-auto rounded-xl border bg-popover p-0"
                     content={<UsageDetails target={{ model: target.key }} path={routePath(target)} users={visibleUsers}
                       profiles={profiles} hovered={hover?.model === target.key ? hover.owner : undefined} />}>
                     <button type="button" data-sankey-node="model" aria-pressed={selectedModel === node} data-drop-model={target.key}
@@ -1013,7 +1010,7 @@ export function ProviderSankeyCanvas({
                           <span className={cn("truncate", vm ? "text-[var(--map-violet)]" : "text-muted-foreground")}>{detail}</span>
                         </span>
                       </span>
-                      {warning && <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />}
+                      {warning && <AlertTriangle className="size-3.5 shrink-0 text-warning" />}
                       {target.available && <span className={cn(dot, "-right-[5px]")} />}
                     </button>
                   </Tooltip>
@@ -1068,7 +1065,7 @@ export function ProviderSankeyCanvas({
           : t("Drop on a highlighted port or press Esc to cancel")}
       </span>}
       {showActions && <div ref={actionPanel} data-node-actions="" role="group"
-        className={cn("absolute z-20 flex max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border border-border-strong bg-card p-2 text-xs shadow-lg [&>button]:grow",
+        className={cn("absolute z-20 flex max-w-[calc(100%-16px)] flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border border-border-strong bg-card p-2 text-xs shadow-card-elevated [&>button]:grow",
           choosingTool ? "w-52" : "w-[308px]")}>
         {choosingTool ? <>
           <div role="status" className="flex w-full flex-wrap items-center gap-1.5 text-[var(--map-blue)]">
@@ -1087,7 +1084,7 @@ export function ProviderSankeyCanvas({
             </div>}
           </div>
           {disconnectId === selected.id ? <>
-            <span role="alert" className="text-xs text-amber-700 dark:text-amber-400">
+            <span role="alert" className="text-xs text-warning">
               {willDisable ? t("Disconnecting will disable this rule.") : selected.defaultOption || t("Remove this model assignment?")}
             </span>
             <Button type="button" size="sm" variant="outline" onClick={() => setDisconnectId(undefined)}>{t("Cancel")}</Button>
@@ -1146,14 +1143,16 @@ export function ProviderSankeyCanvas({
             </Button>}
         </> : null}
       </div>}
-      {library && librarySource && <RouteModelLibrary key={library.id} route={library} sourceName={librarySource.name} initialProvider={picker?.provider} changeProvider={picker?.changeProvider} recent={recent}
-        config={config} onClose={() => setPicker(undefined)} onAddProvider={onAddProvider} onChoose={value => change(library, value)} />}
+      <AnimatePresence>
+        {library && librarySource && <RouteModelLibrary key={library.id} route={library} sourceName={librarySource.name} initialProvider={picker?.provider} changeProvider={picker?.changeProvider} recent={recent}
+          config={config} onClose={() => setPicker(undefined)} onAddProvider={onAddProvider} onChoose={value => change(library, value)} />}
+      </AnimatePresence>
       {ruleEditor && editing && editingIndex !== undefined && (
-        <ProfileRuleDialog index={ruleEditor.index} rules={editing.routing?.rules ?? []} providers={config.Providers}
+        <ProfileRuleDialog index={ruleEditor.index} rules={editing.routing?.rules ?? []} providers={schedulerModelOptions(config)}
           template={ruleEditor.template} destination={editingSource?.name}
           onClose={() => setRuleEditor(undefined)}
           onSave={rules => onUpdateProfile(editingIndex, {
-            routing: { enhancedRoute: true, ...editing.routing, enabled: true, rules }
+            routing: { ...editing.routing, enabled: true, rules }
           })} />
       )}
     </section>

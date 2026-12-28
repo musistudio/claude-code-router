@@ -19,8 +19,8 @@ export function CloudNetwork({config, state, uid, run, dirty, busy}: CloudPanelP
     </div>
     <code className="block select-all break-all rounded-lg bg-muted px-3 py-2 text-xs">{network.baseUrl}</code>
     <p className="text-xs leading-5 text-muted-foreground">
-      {l("仅共享选中的模型。请求经 Cloud 转发，供应商密钥留在本机。Cloud 记录用量与预估费用，不扣余额。供应商可能收费。退出 CCR 后停止共享。",
-        "Only selected models are shared. Cloud relays requests and records usage and estimates without debiting your balance. Provider keys stay here. Provider charges may apply. Quitting CCR stops sharing.")}
+      {l("仅共享选中的模型。请求经 Cloud 转发，供应商密钥留在本机。Cloud 记录用量与预估费用，不扣余额。供应商可能收费。退出 miwu 后停止共享。",
+        "Only selected models are shared. Cloud relays requests and records usage and estimates without debiting your balance. Provider keys stay here. Provider charges may apply. Quitting miwu stops sharing.")}
     </p>
     <div className="flex items-center justify-between">
       <h3 className="font-medium">{l("在线设备", "Online devices")} · {network.devices.length}</h3>

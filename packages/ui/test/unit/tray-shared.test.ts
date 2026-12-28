@@ -1,13 +1,57 @@
+import { formatTrayText, normalizeTrayText, remainingBalance, trayBalanceMeter } from "@ccr/core/contracts/tray-text";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_TRAY_COMPONENT_VARIANTS } from "@ccr/core/contracts/app.ts";
+import { readTrayUsage } from "@ccr/ui/pages/tray/usage-polling.ts";
+import { usageStats } from "../fixtures/index.ts";
 import {
   buildSmoothCurve,
   normalizeTrayComponentVariants,
-  normalizeTrayIconPreference,
   normalizeTrayWidgets,
   normalizeTrayWindowModules
 } from "@ccr/ui/pages/tray/shared.tsx";
+
+test("tray usage reads reuse only the matching range and provider and advance the header clock", async () => {
+  const calls: unknown[] = [];
+  const snapshot = usageStats("30d");
+  const ccr = {
+    getUsageStats: async () => assert.fail("unexpected full read"),
+    pollUsageStats: async (range: string, filter: object, revision?: string) => {
+      calls.push([range, filter, revision]);
+      return revision
+        ? { generatedAt: "later", revision }
+        : { generatedAt: snapshot.generatedAt, revision: "r1", snapshot };
+    }
+  };
+  const month = await readTrayUsage(ccr, "30d", undefined);
+  assert.equal(month.snapshot, snapshot);
+  const hit = await readTrayUsage(ccr, "30d", undefined, month.cursor);
+  assert.equal(hit.snapshot, undefined);
+  assert.equal(hit.generatedAt, "later");
+  const provider = await readTrayUsage(ccr, "30d", "lab", hit.cursor);
+  await readTrayUsage(ccr, "24h", "lab", provider.cursor);
+  await readTrayUsage(ccr, "30d", "lab", provider.cursor);
+  assert.deepEqual(calls, [
+    ["30d", { includeProxy: true }, undefined],
+    ["30d", { includeProxy: true }, "r1"],
+    ["30d", { provider: "lab" }, undefined],
+    ["24h", { provider: "lab" }, undefined],
+    ["30d", { provider: "lab" }, "r1"]
+  ]);
+});
+
+test("tray supports older bridges and recovers when an unknown revision has no payload", async () => {
+  const snapshot = usageStats("7d");
+  const bridge = { getUsageStats: async () => snapshot };
+  assert.equal((await readTrayUsage(bridge, "7d", undefined)).snapshot, snapshot);
+  const unknown = await readTrayUsage({
+    ...bridge,
+    pollUsageStats: async () => ({ generatedAt: "later", revision: "unknown" })
+  }, "7d", undefined);
+  assert.equal(unknown.snapshot, snapshot);
+  assert.equal(unknown.generatedAt, snapshot.generatedAt);
+  assert.equal(unknown.cursor.revision, undefined);
+});
 
 test("tray window modules reject unknown values and remove duplicates without reordering", () => {
   assert.deepEqual(
@@ -82,12 +126,31 @@ test("tray widgets support new analysis module types", () => {
   );
 });
 
-test("tray icon preference accepts supported values and safely defaults", () => {
-  for (const value of ["violet", "orange", "cyan", "progress", "random"] as const) {
-    assert.equal(normalizeTrayIconPreference(value), value);
-  }
-  assert.equal(normalizeTrayIconPreference(undefined), "random");
-  assert.equal(normalizeTrayIconPreference("unsupported" as never), "random");
+test("tray text preserves legacy rate-only settings and allows the icon alone", () => {
+  assert.deepEqual(normalizeTrayText(undefined), { order: ["rate", "tokens", "balance"], showTokens: true, style: "standard" });
+  const rateOnly = normalizeTrayText(undefined, true);
+  assert.equal(formatTrayText(rateOnly, 278, 0), "0 tok/s");
+  assert.equal(formatTrayText(rateOnly, 278, undefined), "");
+  assert.deepEqual(normalizeTrayText({ balance: { provider: "lab" }, style: "bad" }), normalizeTrayText(undefined));
+});
+
+test("tray text combines live speed, daily totals and a specific credential balance", () => {
+  const config = normalizeTrayText({ balance: { provider: "lab", credentialId: "second", meterId: "credit" } });
+  const credit = { id: "credit", label: "Credit", kind: "balance", unit: "USD", limit: 20, used: 12 } as const;
+  const account = { provider: "lab", status: "ok", source: "standard", updatedAt: "" } as const;
+  const meter = trayBalanceMeter([
+    { ...account, meters: [{ ...credit, remaining: 0 }] },
+    { ...account, credentialId: "second", meters: [credit] }
+  ], config.balance);
+  assert.equal(formatTrayText(config, 278, 12, meter), "12 tok/s · 278 tokens · $8");
+  assert.equal(formatTrayText({ ...config, style: "compact" }, 12000, 12, meter), "12t/s 12Kt $8");
+  assert.equal(formatTrayText(config, 0, undefined), "0 tokens · —");
+  const reordered = normalizeTrayText({ ...config, order: ["balance", "balance", "unknown", "tokens"] });
+  assert.deepEqual(reordered.order, ["balance", "tokens", "rate"]);
+  assert.equal(formatTrayText(reordered, 278, 12, meter), "$8 · 278 tokens · 12 tok/s");
+  assert.equal(formatTrayText({ ...reordered, showTokens: false, style: "compact" }, 278, 12, meter), "$8 12t/s");
+  assert.equal(remainingBalance({ ...credit, remaining: 0 }), 0);
+  assert.equal(remainingBalance({ ...credit, limit: undefined, unit: "%" }), 88);
 });
 
 test("usage cursor samples the same cubic as the plotted line without overshooting", () => {

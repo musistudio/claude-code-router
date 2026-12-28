@@ -102,9 +102,54 @@ impl Binding {
     }
 }
 
+#[derive(Default)]
+struct Models {
+    exact: HashMap<String, Vec<usize>>,
+    folded: HashMap<String, Vec<usize>>,
+}
+impl Models {
+    fn insert(&mut self, selector: String, index: usize, complete: bool) {
+        // The static bridge only owns a subset of models. Leave non-exact
+        // lookups to the host, which can detect collisions with other providers.
+        if complete {
+            let matches = self.folded.entry(selector.to_lowercase()).or_default();
+            // Provider names and their aliases may differ only in case.
+            if matches.last() != Some(&index) {
+                matches.push(index);
+            }
+        }
+        self.exact.entry(selector).or_default().push(index);
+    }
+
+    fn lookup(&self, selector: &str) -> Option<&[usize]> {
+        let selector = selector.trim();
+        if let Some(indices) = self.exact.get(selector) {
+            return Some(indices);
+        }
+        if self.folded.is_empty() {
+            return None;
+        }
+        let normalized;
+        let key = if let Some((provider, model)) = selector
+            .split_once(',')
+            .or_else(|| selector.split_once('/'))
+        {
+            normalized = format!("{}/{}", provider.trim(), model.trim());
+            &normalized
+        } else {
+            selector
+        };
+        self.exact
+            .get(key)
+            .or_else(|| self.folded.get(&key.to_lowercase()))
+            .map(Vec::as_slice)
+    }
+}
+
 pub struct Gateway {
     config: Plan,
-    table: HashMap<String, HashMap<String, Vec<usize>>>,
+    table: HashMap<String, Models>,
+    pub(super) timeout: Duration,
     routes: Vec<Route>,
     token: String,
     secrets: HashMap<String, String>,
@@ -153,7 +198,7 @@ fn full(bytes: Bytes) -> Body {
         .map_err(|never| match never {})
         .boxed_unsync()
 }
-fn error(code: u16, s: &str) -> Response<Body> {
+pub(super) fn error(code: u16, s: &str) -> Response<Body> {
     reply(code, json!({"error":{"message":s}}))
 }
 fn protocol(path: &str) -> Option<&'static str> {
@@ -175,7 +220,8 @@ impl Gateway {
         if config.bridge.is_some_and(|x| !x.ip().is_loopback()) {
             return Err("invalid host address".into());
         }
-        let mut table: HashMap<String, HashMap<String, Vec<usize>>> = HashMap::new();
+        let mut table: HashMap<String, Models> = HashMap::new();
+        let complete = config.dynamic || config.bridge.is_none();
         let mut aliases: HashMap<&str, BTreeSet<String>> = HashMap::new();
         for p in &config.runtime.providers {
             if let Some(name) = p["name"].as_str() {
@@ -203,23 +249,21 @@ impl Gateway {
                 &route.client_protocol
             };
             let models = table.entry(client.into()).or_default();
-            models.entry(b.selector()).or_default().push(index);
+            models.insert(b.selector(), index, complete);
             if let Some(ids) = aliases.get(b.provider.as_str()) {
                 for id in ids {
-                    models
-                        .entry(format!("{id}/{}", b.model))
-                        .or_default()
-                        .push(index);
+                    models.insert(format!("{id}/{}", b.model), index, complete);
                 }
             }
             if !b.qualified_only {
-                models.entry(b.model.clone()).or_default().push(index);
+                models.insert(b.model.clone(), index, complete);
             }
         }
         Ok(Self {
             policy: observe::Policy::new(&config.observability),
             config,
             table,
+            timeout: Duration::from_secs(startup.timeout_secs.clamp(2, 31_536_000)),
             limits: Default::default(),
             history: Default::default(),
             routes: startup.routes.clone(),
@@ -230,7 +274,7 @@ impl Gateway {
         })
     }
     fn resolve(&self, client: &str, model: &str) -> Option<&[usize]> {
-        let indices = self.table.get(client)?.get(model)?;
+        let indices = self.table.get(client)?.lookup(model)?;
         let first = &self.config.bindings[indices[0]];
         indices
             .iter()
@@ -264,7 +308,7 @@ impl Gateway {
             .transpose()?;
         self.usage = writer.as_ref().map(|w| w.tx.clone());
         if self.config.bridge.is_none() {
-            println!("CCR gateway listening on http://{}", self.config.listen)
+            println!("miwu gateway listening on http://{}", self.config.listen)
         }
         let (shutdown, closing) = tokio::sync::watch::channel(());
         let runtime = self.config.runtime.clone();
@@ -584,15 +628,15 @@ impl Server {
         if let Some(r) = rejected {
             return r;
         }
-        let mut attempts = indices.to_vec();
+        let mut attempts = vec![indices.to_vec()];
         for s in &choice.fallback {
             if let Some(extra) = gw.resolve(source, s)
-                && !attempts.contains(&extra[0])
+                && !attempts.iter().any(|group| group[0] == extra[0])
+                && key.allows(&plan.bindings[extra[0]])
             {
-                attempts.extend_from_slice(extra)
+                attempts.push(extra.to_vec());
             }
         }
-        attempts.retain(|i| key.allows(&plan.bindings[*i]));
         let turn = if let Some((profile, _)) = selected {
             match fusion::Turn::start(profile, &runtime.hub, &mut payload, client).await {
                 Ok(t) => t,

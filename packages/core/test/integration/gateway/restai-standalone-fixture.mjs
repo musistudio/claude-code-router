@@ -31,7 +31,7 @@ export async function standalone(t, Providers, options = {}) {
   });
   const lines = createInterface({input: proc.stdout});
   const line = await Promise.race([once(lines, "line").then(([s]) => s), exit.then(() => "")]);
-  assert.match(line, /^CCR gateway listening on http:\/\/127\.0\.0\.1:\d+$/, log);
+  assert.match(line, /^miwu gateway listening on http:\/\/127\.0\.0\.1:\d+$/, log);
   return { endpoint: line.split(" ").at(-1), dir, stop, proc };
 }
 

@@ -354,7 +354,7 @@ async function writeLocalStorage(partition: string, origin: string, items: Recor
     paintWhenInitiallyHidden: true,
     show: false,
     skipTaskbar: true,
-    title: "CCR Chrome Login Import",
+    title: "miwu Chrome Login Import",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -507,7 +507,7 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CCR Chrome Login Import</title>
+    <title>miwu Chrome Login Import</title>
     <style>
       :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       * { box-sizing: border-box; }
@@ -532,11 +532,11 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
       data-job-id="${escapeHtml(job.id)}"
       data-domains="${escapeHtml(job.domains.join(","))}"
     >
-      <h1>Import Chrome Login State into CCR</h1>
-      <p>CCR is requesting permission to import cookies and localStorage for these domains into the in-app browser.</p>
+      <h1>Import Chrome Login State into miwu</h1>
+      <p>miwu is requesting permission to import cookies and localStorage for these domains into the in-app browser.</p>
       <ul>${domains}</ul>
-      <button id="ccr-confirm-import" disabled type="button">Waiting for CCR Chrome extension</button>
-      <div id="ccr-import-status" class="status" role="status">Install or enable the CCR Login Import extension in Chrome to continue.</div>
+      <button id="ccr-confirm-import" disabled type="button">Waiting for miwu Chrome extension</button>
+      <div id="ccr-import-status" class="status" role="status">Install or enable the miwu Login Import extension in Chrome to continue.</div>
     </main>
   </body>
 </html>`;

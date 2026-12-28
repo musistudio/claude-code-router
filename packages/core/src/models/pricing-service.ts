@@ -1,4 +1,3 @@
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import type { AppConfig, ProviderModelPricing } from "@ccr/core/contracts/app";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 
@@ -574,6 +573,8 @@ function providerModelPrefixes(provider: string): string[] {
 }
 
 async function fetchJson(url: string): Promise<unknown> {
+  // Read-only worker queries and custom prices need no proxy/config runtime.
+  const { fetchWithSystemProxy } = await import("../proxy/system-proxy-fetch.js");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), fetchTimeoutMs);
   try {

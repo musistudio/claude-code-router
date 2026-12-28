@@ -1,6 +1,6 @@
-# CCR CDN
+# miwu CDN
 
-This directory contains the static assets for the embeddable CCR provider import button.
+This directory contains the static assets for the embeddable miwu provider import button.
 
 Default Cloudflare Pages project:
 

@@ -1,220 +1,371 @@
-# Claude Code Router CLI
+# miwu CLI
 
 [中文](README_zh.md) · [Documentation](https://ccrdesk.top/en/) · [GitHub](https://github.com/musistudio/claude-code-router)
 
-`@musistudio/claude-code-router` is the Node.js distribution of Claude Code Router. It provides the `ccr` command, the browser-based management UI, the local model gateway, and profile launch commands without requiring Electron.
+`@musistudio/claude-code-router` is the Node.js distribution of miwu. It provides the `miwu` command, the browser-based management UI, the native RestAI model gateway, provider/recipe/routing/Cloud commands, and profile launch commands without requiring Electron.
 
 Use the CLI on developer machines and headless hosts. If you want the tray, desktop notifications, automatic app updates, or desktop-only browser integrations, install the desktop application instead.
 
-## Requirements And Installation
+## Requirements and installation
 
-- Node.js 22.16+ (22.x) or 24+
-- A supported upstream model provider, or a locally logged-in agent account that CCR can import
+- Node.js 22.16+ (22.x) or 24+ (uses built-in `node:sqlite`)
+- A supported upstream model provider, or a locally logged-in agent account that miwu can import
 - A locally installed agent executable when using profile launch commands
 
-Install globally:
-
-```sh
-npm install -g @musistudio/claude-code-router
-ccr --help
-```
-
-Upgrade or remove it with npm:
+Install or upgrade globally:
 
 ```sh
 npm install -g @musistudio/claude-code-router@latest
+miwu --help
+```
+
+The npm package provides both `miwu` and `ccr`. Existing scripts, `ccr://` links and local settings still work.
+
+Uninstall (preserves local configuration and databases):
+
+```sh
 npm uninstall -g @musistudio/claude-code-router
 ```
 
-Removing the package does not delete CCR's local configuration or databases.
+## Use the desktop CLI with an AI assistant
 
-## Quick Start
+Launch miwu Desktop once. In **Settings → General → CLI for AI assistants**, select **Copy command** and give it to an assistant with local terminal access. The command uses the full launcher path, so it also works in shells that did not inherit the new PATH. The desktop launcher runs on the bundled Electron runtime. No separate Node.js or npm installation is required.
+
+On macOS and Linux, run:
+
+```sh
+"$HOME/.claude-code-router/bin/ccr-app" help --json
+```
+
+In Windows PowerShell, run:
+
+```powershell
+& "$env:APPDATA\claude-code-router\bin\ccr-app.cmd" help --json
+```
+
+Example instruction for an assistant:
+
+> Use the command above to discover the available actions. Inspect providers, models and agents, then create an isolated Codex profile called Review. Preview with --dry-run, save and verify with agent get. Keep credentials hidden and leave global profiles unchanged.
+
+Read `executable` from `help --json` for the command path and `data.schema` from `help agent add --json` for the fields accepted by `--data`.
+
+Replace `miwu` in the examples below with `ccr-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
+
+## Configure providers, models and agents
+
+Set `UPSTREAM_KEY` in the environment first. Substitute your endpoint and model IDs. If a duplicate provider gets a numeric suffix, use the returned name in selectors.
+
+```sh
+miwu provider list
+miwu provider presets
+printf '%s' "$UPSTREAM_KEY" | miwu provider add --url https://api.example.org/v1 --name lab --model first --stdin
+miwu model add lab org/second --data '{"contextWindow":128000}'
+miwu model list lab
+miwu agent types
+miwu agent add codex --name Review --model lab/org/second --dry-run
+miwu agent add codex --name Review --model lab/org/second
+miwu agent get Review
+miwu agent update Review --model lab/first
+miwu gateway status
+```
+
+* `provider local` lists importable local accounts. Use `provider import-local <id>` to connect one. `provider probe lab --mode models` contacts the upstream with saved credentials. Connectivity tests may incur charges.
+* `profile` aliases `agent`. New profiles default to isolated `ccr` scope. `agent apply --confirm` writes files for all enabled profiles, including global settings. Starting the gateway, launching an agent or editing keys in a running instance may also sync profile files. Use `agent open Review cli` for a managed launch or `run Review -- <args>` for a direct launch. Use `run` when a profile name matches a command.
+* `key add --name Build` creates a gateway client key. Find its ID with `key list` and set limits with `key update <id> --data '{"limits":{"rpm":30}}'`. Management output masks credentials by default. Use `--show-secrets` only when needed. Logs, backups and custom fields may contain sensitive data.
+
+## Find a command by desktop feature
+
+Run `miwu help desktop --json` to list topics. In a topic, read `usage` for the workflow, `fields` for related settings and `methods` for available operations. Use `miwu help rpc <method> --json` for the argument schemas and an example. Pass `method.argv` as separate arguments to `executable` after substituting real IDs, URLs and paths. Check `requires`, `confirm` and the current build's `features` before proceeding. Leave account authorization and QR scanning to the account owner.
+
+| Desktop area | Help topics | Available actions |
+| --- | --- | --- |
+| Overview and diagnostics | `overview`, `diagnostics` | Inspect usage, cost, balance, widgets, request bodies, sessions and tool traces |
+| Providers and models | `providers` | Import accounts or manifests, refresh models, find references and replace targets before disabling |
+| Agents | `agents` | Configure model slots and environment, preview global files, get launch commands and restore settings |
+| Routing and Fusion | `routing`, `fusion` | Order global or profile rules, rewrite requests, set fallbacks, test scripts, mount tools and apply recipes |
+| Keys and extensions | `keys`, `extensions` | Rotate keys, set quotas, review dependencies, install, configure and roll back releases |
+| Settings | `general`, `tray`, `toolhub`, `bots` | Set up the gateway, proxy, theme, language, backups, tray, MCP and bot authentication |
+| Browser, Cloud and windows | `browser`, `cloud`, `window` | Manage tabs, import logins, sync, share models, navigate, export PNG files and update |
+
+```sh
+miwu help desktop routing --json
+miwu help rule add --json
+miwu rule list --agent Review
+miwu provider references lab
+miwu help desktop diagnostics --json
+miwu help rpc getRequestLogs --json
+miwu help config schema BotGatewayRuntimeConfig --json
+miwu help desktop window --json
+```
+
+## Provider balances, overview and tray
+
+Use `miwu balance list` to find configured providers, built-in presets and credential IDs. For a provider with a preset, preview `miwu balance enable DeepSeek --show both --dry-run`. Use the actual provider name, check the endpoint and replace `--dry-run` with `--confirm`.
+
+For a custom endpoint, substitute the provider's actual URL. `test` sends a request with the stored Bearer key by default for same-origin requests. Use `--auth none` for a public endpoint. Check the destination first, inspect the field paths and verify the mapped meters before saving.
+
+```sh
+miwu help balance add --json
+miwu balance test lab --endpoint https://api.example.org/balance --confirm
+miwu balance test lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --confirm
+miwu balance add lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --show both --dry-run
+miwu balance add lab --endpoint https://api.example.org/balance --remaining '$.data.left' --limit '$.data.total' --unit CNY --show both --confirm
+miwu balance refresh lab
+```
+
+`--show both` includes the account in both panels and keeps other selections. Use `--credential <id>` for a credential override and `balance inherit` to restore inheritance. Use the snapshot's `selector` for filtering.
+
+```sh
+miwu overview list
+miwu overview update account-balance --size 2:2 --variant compact --providers lab
+miwu tray types
+miwu tray preset balanced --dry-run
+miwu tray preset balanced --confirm
+miwu tray update account --variant arc
+miwu tray set --tokens true --token-rate true --style compact
+miwu tray list
+```
+
+The default `cards` style follows the tray. Other styles apply to the overview independently. `--providers` replaces the selection. Use `overview show lab` or `tray show lab` to include an account.
+
+### Customize the overview layout
+
+Charts and balance cards share a four-column grid in **Overview**. Hover over an item and drag its top handle onto another item to reorder. Drag the lower-right corner to resize. Release to save or press Escape to cancel. You can also focus a handle with Tab and use the arrow keys. Narrow windows stack the same order in one column.
+
+Use **Customize layout** to add a chart or balance card, choose a style or account, hide items or remove them. **Split accounts** turns a group into independent cards that can sit between charts. Split cards use a fixed selection that excludes future accounts. Click **Save layout** to apply dialog changes.
+
+With a desktop-only installation, replace `miwu` with the `ccr-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
+
+```bash
+miwu help overview --json
+miwu overview list
+miwu overview update account-balance --size 2:2 --position 1
+miwu overview add model-mix --id token-share --metric tokens --variant donut --size 2:2 --position 2
+miwu overview move token-share 0
+miwu overview update request-heatmap --dimension provider --variant flat --size 4:2
+miwu overview disable token-share
+miwu overview enable token-share
+miwu overview remove token-share --confirm
+```
+
+For a batch edit, save and edit just the `layout` array from `list`. Preview with `miwu overview layout @layout.json --dry-run`. Include every ID exactly once as a string or an object such as `{"id":"account-balance","size":"2:1"}`. Width and height range from 1 to 4. Unfiltered compact balances need at least `2:2`. Omit a size to keep it. Remove `--dry-run` and pass `--revision <configRevision>` to guard against concurrent edits.
+
+Use `overview split account-balance --providers '["lab","other"]' --confirm` to separate two cards, substituting selectors from `balance list`. The `--order` flag only sorts accounts inside a group. Use `overview reset-charts --confirm` to restore the charts or `overview reset --confirm` to restore the full layout. Both keep usage history.
+
+## Develop, install and debug plugins
+
+For desktop-only installs, replace `miwu` with the full `ccr-app` path from Settings. `plugin docs` includes the offline development guide.
+
+`check` reads metadata and checks entry syntax. Review source and permissions before running commands with `--confirm`. Debug runs use temporary data. Plugin code still has your user's OS and network access.
+
+```sh
+miwu help plugin develop --json
+miwu plugin init ./hello --template route
+miwu plugin check ./hello
+miwu plugin debug ./hello --path /plugins/hello/health --config '{"message":"test"}' --confirm
+miwu plugin install ./hello --dry-run
+miwu plugin install ./hello --confirm
+miwu plugin status hello
+```
+
+The installation references the local directory. Repeat `debug` after source edits. Preview and reinstall after manifest changes. `plugin status` shows live registrations and `plugin get` shows saved settings. `gateway restart` interrupts the entire gateway.
+
+For `--template app` and `--template transform`, see `miwu plugin docs app` and `miwu plugin docs transform`. `miwu plugin docs debug` covers request options and troubleshooting.
+
+### Read balances with Electron
+
+Open miwu Desktop and review the generated code before running debug. The local test page returns `42.50 USD` and request metadata. Choose a new screenshot file. Debug uses a temporary session without your saved login.
+
+```sh
+miwu help plugin browser --json
+miwu plugin init ./demo-browser --template browser
+miwu plugin check ./demo-browser
+miwu plugin debug ./demo-browser --mode browser --browser fixture --screenshot ./demo.png --confirm
+```
+
+Run `miwu plugin docs browser` for SDK calls, site grants and balance card setup. Adapt selectors to your page. Grant sites in Plugin Settings or with `miwu plugin grant-browser`. Revoke with `miwu plugin revoke-browser demo-browser --confirm`.
+
+For manual sign-in on a granted site, run `miwu plugin login demo-browser --url https://example.org/login --confirm`. Verify the site in the window title, sign in and select **Finish sign-in**. You can also press Ctrl+Enter (Cmd+Enter on macOS) or close the window. Press Esc to cancel. Completion means the handoff ended. Verify the session with `balance refresh`.
+
+## Discover inputs and run advanced actions
+
+```sh
+miwu help agent add --json
+miwu config schema ProfileConfig
+miwu config get Router
+miwu config patch '{"observability":{"requestLogs":true}}' --dry-run
+miwu config set Router.fallback.retryCount 2
+miwu rpc list
+miwu rpc describe getRequestLogs
+miwu rpc call getRequestLogs '[{"page":1,"pageSize":10}]'
+miwu rpc call getUsageStats '["24h"]'
+```
+
+`config schema` describes routing, virtual models, MCP, on-demand discovery, extensions, bots and tray settings. Read current values with `config get`. Use `patch` to merge objects recursively and replace arrays, `set` to change a field, `append` to add an array element and `unset --confirm` to remove an optional field or element. Paths are case-sensitive with zero-based indexes. Pass `--revision <configRevision>` to reject stale edits, especially for array indexes. Avoid writing back masked output.
+
+Management commands write JSON to stdout. Pass inline JSON, `@file` or `-` for stdin. With `--json`, read errors from the last line of stderr. Failures exit nonzero. `rpc call` takes a positional array. Check `rpc describe` for schemas and confirmation requirements. `local` works offline, `runtime` requires Desktop or a CLI service, and `desktop` requires an open desktop app. Sign-in and native dialogs can still require human interaction.
+
+## Quick start
 
 Start the background service and open the management UI:
 
 ```sh
-ccr ui
+miwu ui
 ```
 
 Then:
 
-1. Add an upstream provider and at least one model.
-2. Create a CCR client key under **API Keys**.
-3. Configure routing if the default provider/model is not sufficient.
-4. Confirm that the gateway is running under **Server**.
-5. Point your client at the gateway URL shown in the UI. The default gateway is `http://127.0.0.1:3456`; the management UI defaults to `http://127.0.0.1:3458`.
+1. Connect an upstream provider and at least one model under **Workspace → Configuration** (or via `miwu add` / `miwu scan`).
+2. Create a miwu client key under **Advanced → API KEY**.
+3. Configure routing or apply a Recipe if needed, and verify with **Route preview** or `miwu routing explain`.
+4. Confirm the gateway is running in the top title bar. The default gateway is `http://127.0.0.1:3456`; the management UI defaults to `http://127.0.0.1:3458`.
 
-The management token and CCR client API keys are different credentials. The management token protects the browser UI and RPC API. CCR client keys authenticate model requests sent to the gateway.
+The management token (`ccr_web_token`) protects the browser UI and RPC API. miwu client API keys authenticate model requests sent to the gateway.
 
-## CCR Cloud
-
-Check the server with `ccr cloud server`. For a private deployment, run `ccr cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `CCR_CLOUD_URL` overrides it. `ccr cloud server --default` restores the build default.
-
-```sh
-ccr cloud login
-ccr cloud status
-ccr cloud models
-```
-
-The CLI can sign in independently. Administrators can use `ccr cloud login --admin <email>` and enter their password at the hidden prompt. Choose GitHub or Google with `ccr cloud login github` or `ccr cloud login google`. Use `--no-browser` to open the link manually on the same machine. Over SSH, use `ccr cloud login --device`. Sign into the web console on a trusted browser, generate a single-use code under Devices within five minutes of signing in, then paste it into the hidden prompt within 90 seconds. Keep it private.
-
-If your account uses two-factor authentication, enter a six-digit authenticator code or a one-time recovery code at the hidden prompt. CCR saves the session and links this device only after verification succeeds.
-
-Check who pays for inference before redeeming a voucher. Vouchers credit the personal wallet. Run `ccr cloud connect <model>` to configure a model. `ccr cloud test <model> --confirm` sends one paid request with an eight-token output limit and displays the request ID and a price estimate when available. Check Billing for the settled amount.
-
-Use `ccr cloud devices` and `ccr cloud remove-device <id>` to sign out another device and revoke its linked Cloud keys. Revoke older unbound keys separately and rotate third-party credentials with their providers. If you lose the sync key, confirm a trusted local copy exists, sign in again, generate and save a new key with `ccr cloud keygen`, then use `ccr cloud reset-sync --confirm` within five minutes. This permanently replaces the encrypted cloud copy with your local settings.
-
-#### Personal device network
-
-Sign in, then select local models under CCR Cloud on desktop or use the commands below. Replace `my-provider/my-model` with your configured provider and model ID. The CLI and desktop share one session per device.
-
-```sh
-ccr cloud network key --confirm
-ccr cloud network start my-provider/my-model
-```
-
-Store the new key securely. Issuing a key replaces the previous one. Keep the second command running and press Ctrl+C to stop. Run `ccr cloud network` in another terminal for your personal base URL and the full model ID, including the device ID. Use that URL, network key and model ID in an OpenAI-compatible Chat Completions client. Streaming is supported. An offline device never falls back to a paid model.
-
-`ccr cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `ccr cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
-
-## Service Commands
+## Service commands
 
 | Command | Behavior |
 | --- | --- |
-| `ccr start` | Starts a detached background management service and gateway, then prints its authenticated management URL. |
-| `ccr ui` | Reuses or starts the background service and opens the management UI. |
-| `ccr stop` | Stops the detached service started by `ccr start` or `ccr ui`. |
-| `ccr serve` | Runs the management service and gateway in the foreground. `ccr web` is an alias. |
-| `ccr <profile>` | Opens an enabled Agent Profiles profile by name or ID. |
+| `miwu start` | Starts (or reuses) a detached background management service and gateway, then prints its authenticated management URL. |
+| `miwu ui` | Reuses or starts the background service and opens the management UI (`--open` by default). |
+| `miwu serve` (`miwu web`) | Runs in the foreground and handles `SIGINT`/`SIGTERM` (pass `--daemon` to background). |
+| `miwu stop` | Stops the detached service started by `miwu start` or `miwu ui`. |
 
-### `ccr start`
-
-```text
-ccr start [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
-```
-
-- `--host <host>`: management listener, default `127.0.0.1`.
-- `--port <port>`: preferred management port, default `3458`.
-- `--open` / `--no-open`: enable or disable opening a browser.
-- `--gateway`: explicitly request gateway startup; this is the default.
-- `--no-gateway`: start only the management service.
-
-### `ccr ui`
+Common flags for `start`, `ui`, and `serve`:
 
 ```text
-ccr ui [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
+[--daemon] [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
 ```
 
-`ui` opens the browser by default. Use `--no-open` on SSH or other headless sessions.
+If the preferred port is occupied, miwu tries the next available port and prints the actual URL. Run `miwu stop` before changing host, port, or `--no-gateway` on a background service.
 
-### `ccr serve`
-
-```text
-ccr serve [--host <host>] [--port <port>] [--open|--no-open] [--gateway|--no-gateway]
-```
-
-`serve` stays attached to the current terminal and handles `SIGINT`/`SIGTERM`. It is the appropriate mode for a process supervisor. `ccr stop` only manages the detached service; stop a foreground server through its terminal or supervisor.
-
-If the preferred management port is occupied, CCR tries the next available ports and prints the actual URL. When `start` or `ui` reuses an existing service, new host, port, and `--no-gateway` choices do not reconfigure that process. Run `ccr stop` first when those settings must change.
-
-## Agent Profiles
-
-Create and enable profiles in **Agent Profiles**, then launch one by name or ID:
+## Provider commands
 
 ```sh
-ccr "Codex - Work"
-ccr "Codex - Work" app
-ccr "Claude - Review" cli -- --model sonnet
-ccr Antigravity cli -- models
-ccr Antigravity app
-ccr profile-id -- --help
+# Discover local inference servers (Ollama, LM Studio, vLLM, llama.cpp, MLX, SGLang)
+miwu scan [--import]
+
+# Discover env vars, shell RC files, .env, Continue, and Aider credentials
+miwu scan --credentials [--import]
+
+# Preview providers locally or use --file for a copy
+miwu scan --from cc-switch --json
+miwu scan --from magpie --file ./providers.json --json
+
+# Use a preview ID to import one entry. Omit --id to import all new providers
+miwu scan --from cc-switch --id <candidate-id> --import
+miwu scan --from magpie --file ./providers.json --import
+
+# Add a provider from preset, URL, pasted input, or stdin
+miwu add [preset|url|input] [api-key] \
+  [--url <url>] [--key <key>|--stdin] \
+  [--name <name>] [--model <ids>] \
+  [--protocol <protocol>] [--for <agent>]
+
+# Import a provider directly from a cURL command
+miwu import-curl [curl-command] [--for <agent>] [--url <url>] [--key <key>|--stdin] [--name <name>] [--model <ids>] [--protocol <protocol>]
 ```
 
-The syntax is:
+Supported `--protocol` values: `openai_chat_completions`, `openai_responses`, `anthropic_messages`, `gemini_generate_content`, `gemini_interactions`.
+
+## Recipes, rollback, and route simulation
+
+All commands below print formatted JSON (`-` reads from stdin):
+
+```sh
+miwu capabilities
+miwu schema
+miwu recipe catalog
+miwu recipe inspect <file>
+miwu recipe validate <file> [--bind key=value ...]
+miwu recipe preview <file> [--bind key=value ...]
+miwu recipe apply <file> --token <preview.token> [--bind key=value ...]
+miwu recipe export <provider|routing|virtual-model|profile> [name-or-id]
+
+miwu config diff <file> [--bind key=value ...]
+miwu config rollback --token <capabilities.undo>
+
+miwu routing simulate <body.json> [--path <endpoint>] [--profile <id>] [--recipe <file>] [--bind key=value ...]
+miwu routing explain  <body.json> [--path <endpoint>] [--profile <id>] [--recipe <file>] [--bind key=value ...]
+```
+
+## miwu Cloud
+
+Check or change the trusted Cloud server with `miwu cloud server [origin|--default]` (`CCR_CLOUD_URL` takes precedence; shared with miwu Desktop).
+
+```sh
+# Authentication & device management
+miwu cloud login [github|google] [--no-browser]
+miwu cloud login --admin <email>
+miwu cloud login --device
+miwu cloud logout
+miwu cloud status
+miwu cloud devices
+miwu cloud remove-device <device-id>
+
+# Vouchers & hosted Cloud models
+miwu cloud models
+miwu cloud redeem
+miwu cloud connect [model ...]
+miwu cloud test <model> --confirm
+miwu cloud revoke <key-id>
+
+# AES-256-GCM E2EE sync & local backup
+miwu cloud keygen
+miwu cloud push [--replace]
+miwu cloud pull [--replace]
+miwu cloud sync
+miwu cloud restore
+miwu cloud reset-sync --confirm
+
+# Personal Device Network (direct RestAI providers over /v1/chat/completions)
+miwu cloud network [status]
+miwu cloud network key --confirm
+miwu cloud network start <provider/model ...>
+miwu cloud network usage
+miwu cloud network revoke --confirm
+```
+
+## Agent profiles
+
+Launch any enabled profile by name or ID:
 
 ```text
-ccr <profile-name-or-id> [cli|app] [-- <agent arguments>]
+miwu <profile-name-or-id> [cli|app] [-- <agent arguments>]
 ```
 
-- `--cli` and `--app` are accepted alternatives to the positional surface.
-- Put agent-specific arguments after `--` so they cannot be confused with CCR options.
-- If the surface is omitted, CCR uses the first surface allowed by the profile: CLI for Claude Code, Codex, Grok CLI, Kimi CLI, and Pi; App for ZCode.
-- Grok CLI, Kimi CLI, and Pi support CLI only. ZCode supports App only. Claude App and ZCode App do not accept trailing agent arguments.
-- Desktop App launches require that app to be installed and a graphical session to be available.
-- Start the CCR service before opening most profiles. Antigravity CLI, Grok CLI, Kimi CLI, and Pi profiles can start a temporary shared service automatically and stop it after the last managed session exits.
+- `--cli` and `--app` can replace positional `cli` / `app`; pass agent arguments after `--`.
+- **CLI + App**: `claude-code`, `codex`, `antigravity`, `opencode` *(OpenCode App requires miwu Desktop)*.
+- **CLI only**: `grok`, `kimi`, `kilo`, `pi`.
+- **App only**: `zcode`, `workbuddy`, `claude-design` *(Claude Design requires miwu Desktop)*.
+- **Trailing arguments disallowed**: `zcode`, `claude-code` on App, and `antigravity` on App.
+- **Auto-started temporary gateway**: `antigravity`, `grok`, `kimi`, and `pi` on CLI automatically spawn a temporary shared gateway if none is running and shut it down once the last managed session exits.
 
-The desktop application installs a related command named `ccr-app`. Commands copied from desktop Agent Profiles cards use `ccr-app`; the npm package documented here installs `ccr`.
+miwu Desktop installs a sibling command named `ccr-app` that shares the same configuration directory.
 
-### Antigravity
-
-Create a profile named `Antigravity` with both entry modes enabled. Run `ccr Antigravity` to start `agy`. To launch the app, quit any existing instance and run `ccr Antigravity app`. CCR passes gateway settings to the launched process and leaves `~/.gemini/config/config.json` unchanged. Set the profile environment variable `CCR_AGY_BIN` to override the CLI executable, or use the `APP_PATH` field for the desktop app.
-
-## Configuration And Runtime Files
+## Configuration and runtime files
 
 | Platform | Config directory |
 | --- | --- |
 | macOS / Linux | `~/.claude-code-router` |
 | Windows | `%APPDATA%\claude-code-router` |
 
-Important files include:
+Key files: `config.sqlite`, `app-data/` (`usage.sqlite`, `request-logs.sqlite`, `context-archive.sqlite`, `certs/`), `service.json`, `profiles/`, `bin/`, and `cloud/`. Stop miwu or use **Settings → General → Export data** instead of copying live SQLite files.
 
-- `config.sqlite`: current application configuration.
-- `app-data/`: API key, usage, request-log, certificate, and other runtime databases/files.
-- `service.json`: state and private token for a detached CLI service.
-- `gateway.config.json`: generated gateway runtime configuration.
-- `profiles/` and `bin/`: isolated profile configuration and launch wrappers.
+## Environment variables
 
-Do not edit or copy live SQLite files while CCR is writing to them. Use the UI export feature, or stop CCR before taking a filesystem backup.
-
-## Environment And Security
-
-| Variable | Description |
+| Variable | Purpose |
 | --- | --- |
-| `CCR_WEB_HOST` | Default management listener when `--host` is omitted. |
-| `CCR_WEB_PORT` | Default management port when `--port` is omitted. |
-| `CCR_WEB_AUTH_TOKEN` | Fixes the management UI/RPC token instead of generating a random token for the process. |
-
-The authenticated management URL contains `ccr_web_token` in its query string. Treat that URL like a password and avoid copying it into logs, tickets, or shell history. Bind to `127.0.0.1` unless remote access is intentional. For remote access, use a firewall or private network plus TLS at a trusted reverse proxy.
-
-Do not expose the gateway without creating CCR client API keys. Upstream provider credentials are stored in CCR's local data directory, so protect that directory and its backups.
-
-## Troubleshooting
-
-### `ccr` is not found
-
-Confirm you have Node.js 22.16+ (22.x) or 24+ and that npm's global binary directory is on `PATH`:
-
-```sh
-node --version
-npm prefix -g
-```
-
-Open a new shell after installation if your shell caches command paths.
-
-### The management URL changed ports
-
-The requested port was already occupied. Use the URL printed by CCR, or stop the conflicting process and restart CCR.
-
-### The UI opens but the gateway is unavailable
-
-The management service can run without a usable gateway. Add a provider and model, create a client API key, then start or restart the gateway from **Server**. Check the foreground output from `ccr serve` when diagnosing startup errors.
-
-### A profile cannot be found
-
-Only enabled profiles are launchable. Names are matched without case and sanitized names are accepted, but ambiguous names require the profile ID. Re-save the profile if its generated launcher is missing.
-
-### A background service uses old options
-
-Stop and recreate it:
-
-```sh
-ccr stop
-ccr start --host 127.0.0.1 --port 3458
-```
+| `CCR_WEB_HOST`, `CCR_WEB_PORT`, `CCR_WEB_AUTH_TOKEN` | Default management bind host, port, and fixed UI/RPC token |
+| `CCR_PUBLIC_BASE_URL`, `CCR_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed CORS origins |
+| `CCR_RESTAI_BIN`, `CCR_MODEL_CATALOG_PATH`, `CCR_MODEL_CATALOG_URL`, `CCR_RECIPE_CATALOG_URL`, `CCR_PLUGIN_MARKETPLACE_URL`, `CCR_RAW_TRACE_ENABLED` | Native RestAI binary path, catalog overrides, and raw trace toggle |
+| `CCR_CLOUD_URL`, `CCR_CLOUD_DEVICE_NAME`, `CCR_CLOUD_ADMIN_PASSWORD`, `CCR_CLOUD_LOGIN_CODE`, `CCR_CLOUD_MFA_CODE`, `CCR_CLOUD_SYNC_KEY`, `CCR_CLOUD_VOUCHER` | miwu Cloud origin, device name, and non-interactive auth/sync/voucher inputs |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Upstream proxy settings |
+| `CCR_INTERNAL_HOME_DIR`, `CCR_INTERNAL_APP_DATA_DIR`, `CCR_INTERNAL_USER_DATA_DIR`, `CCR_AGY_BIN`, `CCR_NODE_BIN` | Directory and binary overrides |
 
 ## Docker
 
-The repository also includes a Docker image for gateway and browser-UI deployments. It does not install the npm `ccr` command into the runtime image. See the [Docker deployment guide](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md).
+For container deployments, see [docker/README.md](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md) and the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/).
 
 ## License
 

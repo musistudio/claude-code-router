@@ -1,3 +1,5 @@
+import { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, isFusionVisionToolName, isFusionWebSearchToolName } from "@ccr/core/media/fusion-tools";
+export { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isGrokMediaFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, virtualModelProfilesUseMediaTools, isFusionVisionToolName, isFusionWebSearchToolName } from "@ccr/core/media/fusion-tools";
 import {
   BUILTIN_FUSION_GROK_MEDIA_TOOL_NAME,
   BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME,
@@ -5,12 +7,6 @@ import {
   BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME,
   GROK_MEDIA_CAPABILITIES_TOOL_NAME,
-  GROK_MEDIA_FUSION_TOOL_NAMES,
-  GROK_MEDIA_IMAGE_EDIT_TOOL_NAME,
-  GROK_MEDIA_IMAGE_GENERATE_TOOL_NAME,
-  GROK_MEDIA_JOB_CANCEL_TOOL_NAME,
-  GROK_MEDIA_JOB_GET_TOOL_NAME,
-  GROK_MEDIA_VIDEO_START_TOOL_NAME,
   MEDIA_IMAGE_EDIT_TOOL_PREFIX,
   MEDIA_IMAGE_GENERATE_TOOL_PREFIX,
   MEDIA_JOB_CANCEL_TOOL_PREFIX,
@@ -35,8 +31,6 @@ import {
   fusionToolOptions,
   fusionWebSearchEnvKeysByProvider,
   fusionWebSearchProviderOptions,
-  legacyUnimcpPackageName,
-  legacyUnimcpServerName,
   mcpServerStartupTimeoutMs
 } from "./options";
 
@@ -798,67 +792,6 @@ export function virtualModelToolSummary(profile: VirtualModelProfileConfig): str
   })).join(", ");
 }
 
-export function normalizeFusionToolName(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed === legacyUnimcpPackageName || trimmed === legacyUnimcpServerName) {
-    return BUILTIN_FUSION_VISION_TOOL_NAME;
-  }
-  return trimmed;
-}
-
-export function isFusionToolName(name: string): boolean {
-  return Boolean(normalizeFusionToolName(name));
-}
-
-export function isBuiltInFusionToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return isFusionVisionToolName(normalized) || isFusionWebSearchToolName(normalized) || isFusionImageGenerationToolName(normalized) || isFusionVideoGenerationToolName(normalized) || isGrokMediaFusionToolName(normalized);
-}
-
-export function isGrokMediaFusionToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return normalized === BUILTIN_FUSION_GROK_MEDIA_TOOL_NAME || (GROK_MEDIA_FUSION_TOOL_NAMES as readonly string[]).includes(normalized);
-}
-
-export function isFusionImageGenerationToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return normalized === BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME ||
-    normalized === GROK_MEDIA_IMAGE_GENERATE_TOOL_NAME ||
-    normalized === GROK_MEDIA_IMAGE_EDIT_TOOL_NAME ||
-    normalized.startsWith(`${MEDIA_IMAGE_GENERATE_TOOL_PREFIX}_`) ||
-    normalized.startsWith(`${MEDIA_IMAGE_EDIT_TOOL_PREFIX}_`);
-}
-
-export function isFusionVideoGenerationToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return normalized === BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME ||
-    normalized === GROK_MEDIA_VIDEO_START_TOOL_NAME ||
-    normalized === GROK_MEDIA_JOB_GET_TOOL_NAME ||
-    normalized === GROK_MEDIA_JOB_CANCEL_TOOL_NAME ||
-    normalized.startsWith(`${MEDIA_VIDEO_START_TOOL_PREFIX}_`) ||
-    normalized.startsWith(`${MEDIA_JOB_GET_TOOL_PREFIX}_`) ||
-    normalized.startsWith(`${MEDIA_JOB_CANCEL_TOOL_PREFIX}_`);
-}
-
-export function virtualModelProfilesUseMediaTools(profiles: VirtualModelProfileConfig[]): boolean {
-  return profiles.some((profile) => profile.enabled !== false && profile.tools?.some((tool) =>
-    isFusionImageGenerationToolName(tool.name) || isFusionVideoGenerationToolName(tool.name) || isGrokMediaFusionToolName(tool.name)
-  ));
-}
-
-export function isFusionVisionToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return normalized === BUILTIN_FUSION_VISION_TOOL_NAME || normalized.startsWith(`${BUILTIN_FUSION_VISION_TOOL_NAME}_`);
-}
-
-export function isFusionWebSearchToolName(name: string): boolean {
-  const normalized = normalizeFusionToolName(name);
-  return normalized === BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME ||
-    normalized.startsWith(`${BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME}_`) ||
-    normalized.endsWith(`_${BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME}`) ||
-    normalized.includes("search_web");
-}
-
 export function selectedFusionToolName(toolsText: string): string {
   return selectedFusionToolNames(toolsText)[0] ?? BUILTIN_FUSION_VISION_TOOL_NAME;
 }
@@ -984,6 +917,23 @@ export function createMcpToolOptions(mcpServers: GatewayMcpServerConfig[], selec
   return options;
 }
 
+// MCP arguments are ordered and may repeat. JSON preserves values containing
+// commas or whitespace through the single-line editor and config normalization.
+function formatMcpArgs(args: string[]) {
+  return args.some(arg => !arg || /[,\r\n]/.test(arg) || arg !== arg.trim() || arg.startsWith("["))
+    ? JSON.stringify(args) : args.join(", ");
+}
+
+function parseMcpArgs(text: string) {
+  if (text.trim().startsWith("[")) {
+    try {
+      const args: unknown = JSON.parse(text);
+      if (Array.isArray(args) && args.every(item => typeof item === "string")) return args;
+    } catch { /* Accept the legacy comma-separated form below. */ }
+  }
+  return text.split(/\r?\n|,/g).map(arg => arg.trim()).filter(Boolean);
+}
+
 export function createMcpServerDraft(servers: GatewayMcpServerConfig[] = []): McpServerDraft {
   return {
     apiKey: "",
@@ -1006,9 +956,10 @@ export function createMcpServerDraft(servers: GatewayMcpServerConfig[] = []): Mc
 export function createMcpServerDraftFromConfig(server: GatewayMcpServerConfig): McpServerDraft {
   const remote = server.transport !== "stdio";
   return {
+    mode: server.mode,
     apiKey: remote ? server.apiKey ?? "" : "",
     apiKeyEnv: remote ? server.apiKeyEnv ?? "" : "",
-    argsText: server.transport === "stdio" ? server.args.join(", ") : "",
+    argsText: server.transport === "stdio" ? formatMcpArgs(server.args) : "",
     command: server.transport === "stdio" ? server.command : "",
     cwd: server.transport === "stdio" ? server.cwd ?? "" : "",
     envRows: server.transport === "stdio" ? keyValueRowsFromRecord(server.env) : [],
@@ -1054,6 +1005,7 @@ export function mcpServerConfigFromDraft(
   editIndex: number | undefined
 ): GatewayMcpServerConfig {
   const base = {
+    ...(draft.mode ? { mode: draft.mode } : {}),
     name: draft.name.trim() || uniqueMcpServerName(existingServers, editIndex),
     protocolVersion: draft.protocolVersion.trim() || "2024-11-05",
     requestTimeoutMs: clampNumber(numberValue(draft.requestTimeoutMs), 100, 600000),
@@ -1073,7 +1025,7 @@ export function mcpServerConfigFromDraft(
 
   return {
     ...base,
-    args: parseVirtualModelTextList(draft.argsText),
+    args: parseMcpArgs(draft.argsText),
     command: draft.command.trim(),
     ...(draft.cwd.trim() ? { cwd: draft.cwd.trim() } : {}),
     env: recordFromKeyValueRows(draft.envRows),
@@ -1101,9 +1053,10 @@ export function createMcpServerDraftFromUnknown(value: Record<string, unknown>):
   const transport = parseMcpServerTransportValue(value.transport ?? value.type);
   const remote = transport !== "stdio";
   return {
+    mode: value.mode === "direct" || value.mode === "deferred" || value.mode === "fusion" ? value.mode : undefined,
     apiKey: stringValue(value.apiKey) ?? "",
     apiKeyEnv: stringValue(value.apiKeyEnv) ?? "",
-    argsText: Array.isArray(value.args) ? value.args.map((item) => stringValue(item)).filter(Boolean).join(", ") : "",
+    argsText: Array.isArray(value.args) ? formatMcpArgs(value.args.filter((item): item is string => typeof item === "string")) : "",
     command: stringValue(value.command) ?? "",
     cwd: stringValue(value.cwd) ?? "",
     envRows: transport === "stdio" ? keyValueRowsFromRecord(isPlainRecord(value.env) ? stringRecordValue(value.env) : {}) : [],
@@ -1156,9 +1109,13 @@ export function validateKeyValueRows(rows: KeyValueDraftRow[]): boolean {
 }
 
 export function validateProfileEnvRows(rows: KeyValueDraftRow[]): boolean {
-  return rows.every((row) => {
+  const seen = new Set<string>();
+  return rows.every(row => {
     const key = row.key.trim();
-    return (!row.value.trim() || Boolean(key)) && (!key || isProfileEnvName(key));
+    if (!key) return !row.value.trim();
+    if (seen.has(key) || !isProfileEnvName(key) || key === "__proto__") return false;
+    seen.add(key);
+    return true;
   });
 }
 

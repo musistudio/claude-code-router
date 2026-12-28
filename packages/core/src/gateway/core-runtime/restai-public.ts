@@ -1,4 +1,4 @@
-import { nativeObservations } from "./restai-observation";
+import { nativeObservations, routeCaptureHeader, routeCaptures } from "./restai-observation";
 import type { IncomingMessage, Server } from "node:http";
 import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
@@ -6,7 +6,7 @@ import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/share
 import { providerRuntimeId } from "@ccr/core/routing/model-registry";
 import { USAGE_DB_FILE } from "@ccr/core/config/constants";
 import type { AppConfig } from "@ccr/core/contracts/app";
-import { mergeGlobalMcpServers } from "@ccr/core/mcp/toolhub-config";
+import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
 import { pluginService } from "@ccr/core/plugins/service";
 import { profileForApiKey } from "@ccr/core/profiles/model-allowlist";
@@ -27,8 +27,11 @@ export function acceptGatewayBridge(request: IncomingMessage, token?: string) {
   // local-only admin routes and scrub transport credentials before any hooks.
   Object.defineProperty(request.socket, "remoteAddress", { value: peer, configurable: true });
   const observation = request.headers["x-ccr-observation"];
-  if (typeof observation === "string") nativeObservations.set(request, observation);
-  for (const name of ["x-ccr-host-token", "x-ccr-peer", "x-ccr-observation"]) {
+  if (typeof observation === "string") {
+    nativeObservations.set(request, observation);
+    if (request.headers[routeCaptureHeader] === observation) routeCaptures.add(request);
+  }
+  for (const name of ["x-ccr-host-token", "x-ccr-peer", "x-ccr-observation", routeCaptureHeader]) {
     delete request.headers[name];
     for (let i = request.rawHeaders.length - 2; i >= 0; i -= 2) {
       if (request.rawHeaders[i].toLowerCase() === name) request.rawHeaders.splice(i, 2);
@@ -85,7 +88,7 @@ export async function compilePublicGateway(config: AppConfig, runtime: RestaiRun
     }))
   };
   if (config.plugins.some(p => p.enabled !== false) || config.contextArchive.enabled ||
-    config.toolHub.enabled || config.mediaTools.enabled ||
+    config.mediaTools.enabled ||
     pluginService.hasGatewayRequestTransforms({ includeBuiltIns: false })) return plan;
   const configured = new Set([config.APIKEY, ...config.APIKEYS.map(k => k.key)].map(k => k.trim()));
   for (const k of await configuredApiKeys(config, { refresh: true })) {
@@ -94,7 +97,7 @@ export async function compilePublicGateway(config: AppConfig, runtime: RestaiRun
     }
   }
   if (!plan.keys.length) return plan;
-  if (config.observability.requestLogs || config.observability.agentAnalysis ||
+  if (config.observability.requestLogs ||
     config.Providers.some(p => p.modelMetadata || p.billing) || config.Router.rules.some(rule => rule.enabled !== false) || config.Router.fallback.mode !== "off" ||
     config.CUSTOM_ROUTER_PATH || config.providerPlugins?.length || config.virtualModelProfiles?.length) {
     const gateway = dynamicConfig(config);

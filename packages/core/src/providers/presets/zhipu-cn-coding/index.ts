@@ -68,6 +68,9 @@ export const zhipuCnCodingProviderPreset: ProviderPreset = {
       protocols: ["anthropic_messages"]
     }
   ],
+  probeEndpoints: [
+    { baseUrl: "https://open.bigmodel.cn/api/v1", protocols: ["openai_responses"] }
+  ],
   id: "zhipu-cn-coding",
   name: "Zhipu AI (China) - Coding Plan",
   websiteUrl: "https://www.bigmodel.cn/"

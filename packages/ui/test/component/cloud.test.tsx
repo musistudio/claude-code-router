@@ -25,7 +25,7 @@ test("the sidebar shows sign-in, a two-letter avatar and username, or a profile 
       <CloudAvatarButton active={true} onClick={() => {}} user={account} />
     </AppI18nContext.Provider>
   );
-  assert.match(render(), /Sign in to CCR Cloud/);
+  assert.match(render(), /Sign in to miwu Cloud/);
   assert.match(render(), /<svg/);
   assert.doesNotMatch(render(), /ring-|outline-2/);
   assert.match(render(user), />AL<\/span>/);
@@ -35,7 +35,7 @@ test("the sidebar shows sign-in, a two-letter avatar and username, or a profile 
 });
 
 test("Cloud sign-in offers only branded GitHub and Google buttons in both languages", () => {
-  for (const [lang, title] of [["zh", "登录 CCR Cloud"], ["en", "Sign in to CCR Cloud"]] as const) {
+  for (const [lang, title] of [["zh", "登录 miwu Cloud"], ["en", "Sign in to miwu Cloud"]] as const) {
     const html = renderToStaticMarkup(
       <AppI18nContext.Provider value={appCopy[lang]}>
         <CloudSignIn origin="https://cloud.test" onBack={() => {}} run={async () => ({ ok: true })} />
@@ -48,7 +48,7 @@ test("Cloud sign-in offers only branded GitHub and Google buttons in both langua
     assert.match(html, /GitHub/);
     assert.match(html, /Google/);
     assert.match(html, /https:\/\/cloud.test/);
-    assert.doesNotMatch(html, /ccre_|cloud-sync-key|让 CCR 随你切换设备|Take CCR to your next device/);
+    assert.doesNotMatch(html, /ccre_|cloud-sync-key|让 miwu 随你切换设备|Take miwu to your next device/);
   }
 });
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
 import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
-import { buildCodexModelCatalog, type CodexModelCatalog, type CodexModelCatalogItem } from "@ccr/core/agents/codex/model-catalog";
+import { buildCodexModelCatalog, serializeCodexModelCatalog, type CodexModelCatalog, type CodexModelCatalogItem } from "@ccr/core/agents/codex/model-catalog";
 import { CODEX_APP_NET_RESPONDER_PORT, codexAppApiBaseUrl, codexVirtualAccountRoutes, ensureCodexAppNetResponder } from "@ccr/core/agents/codex/app-net-responder";
 import { codexAppAccountUsage } from "@ccr/core/agents/codex/app-usage-service";
 import { codexAppApiCertificate } from "@ccr/core/agents/codex/app-api-certificate";
@@ -295,7 +295,8 @@ export function refreshCodexCompatibleAppProfileFiles(
 export function writeCodexCompatibleAppModelCatalog(
   configDir: string,
   profile: ProfileConfig,
-  config?: AppConfig
+  config?: AppConfig,
+  prepared?: { catalog: CodexModelCatalog; json: string }
 ): CodexCompatibleAppModelCatalogWriteResult {
   const spec = codexCompatibleAppSpecForProfile(profile);
   const configFile = resolveCodexConfigFile(configDir, profile);
@@ -308,7 +309,8 @@ export function writeCodexCompatibleAppModelCatalog(
   const userDataDir = codexElectronUserDataDir(codexHome, profile, spec);
   mkdirSync(userDataDir, { recursive: true });
   const file = codexAppModelCatalogFile(userDataDir, spec);
-  const content = codexCompatibleAppModelCatalogJson(config, profile.model, spec.kind, profileAllowedModels(profile));
+  const catalog = codexCompatibleAppModelCatalog(config, profile.model, spec.kind, profileAllowedModels(profile), prepared?.catalog);
+  const content = prepared && catalog === prepared.catalog ? prepared.json : serializeCodexModelCatalog(catalog);
   const previous = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   if (previous !== content) {
     writeFileSync(file, content, "utf8");
@@ -419,7 +421,7 @@ function workbuddyModelVendor(model: string, providerName?: string): string {
       return provider;
     }
   }
-  return providerName?.trim() || "Claude Code Router";
+  return providerName?.trim() || "miwu";
 }
 
 function workbuddyGatewayBaseUrl(config?: Pick<AppConfig, "gateway">): string {
@@ -443,27 +445,20 @@ function codexCompatibleAppSpecForProfile(profile: Pick<ProfileConfig, "agent">)
   return codexAppSpec;
 }
 
-function codexCompatibleAppModelCatalogJson(
-  config?: CodexCompatibleAppModelCatalogConfig,
-  selectedModel?: string,
-  kind: CodexCompatibleAppKind = "codex",
-  allowedModels?: string[]
-): string {
-  return `${JSON.stringify(codexCompatibleAppModelCatalog(config, selectedModel, kind, allowedModels), null, 2)}\n`;
-}
-
 function codexCompatibleAppModelCatalog(
   config?: CodexCompatibleAppModelCatalogConfig,
   selectedModel?: string,
   kind: CodexCompatibleAppKind = "codex",
-  allowedModels?: string[]
+  allowedModels?: string[],
+  prepared?: CodexModelCatalog
 ): CodexModelCatalog {
   const catalog = kind === "zcode"
     ? buildZcodeModelCatalog(config, selectedModel, { allowedModels })
-    : buildCodexModelCatalog(config, selectedModel, { allowedModels });
-  return {
-    models: catalog.models.map((model) => codexCompatibleAppModelCatalogItem(model, config))
-  };
+    : prepared ?? buildCodexModelCatalog(config, selectedModel, { allowedModels });
+  // Most catalogs need no app-only reasoning fallbacks. Share the CLI's
+  // serialized output in that case, without mutating its original items.
+  const models = catalog.models.map((model) => codexCompatibleAppModelCatalogItem(model, config));
+  return models.every((model, i) => model === catalog.models[i]) ? catalog : { models };
 }
 
 function codexCompatibleAppModelCatalogItem(
@@ -889,7 +884,7 @@ function workbuddyVirtualAuthAccount(profile: Pick<ProfileConfig, "id" | "name">
   return {
     avatarUrl: "",
     lastLogin: true,
-    nickname: profile.name?.trim() || "Claude Code Router",
+    nickname: profile.name?.trim() || "miwu",
     pluginEnabled: true,
     type: "personal",
     uid: workbuddyVirtualAuthUserId

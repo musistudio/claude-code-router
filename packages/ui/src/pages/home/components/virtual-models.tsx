@@ -16,6 +16,8 @@ import {
 import { PopoverPortal } from "@/components/ui/popover";
 import { createGrokMediaModelOptions } from "@ccr/core/media/models";
 import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
+import { ThemePluginInstaller } from "@/theme/ThemePlugins";
+import { useResolvedAppLanguage } from "../shared/i18n";
 import { ModelSelector } from "./model-selector";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -142,7 +144,7 @@ export function MediaModelConfigurationPanel({
           <div className="text-[12px] text-muted-foreground">{t(kind === "image" ? "No image fallback models configured" : "No video fallback models configured")}</div>
         ) : (
           fallbackModels.map((model, index) => (
-            <div className="flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-2 py-1" key={`${model}-${index}`}>
+            <div className="flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1" key={`${model}-${index}`}>
               <span className="min-w-0 truncate font-mono text-[11px]" title={model}>{model}</span>
               <Button aria-label={`${t("Remove")} ${model}`} onClick={() => onChange(patchFallbackModels(fallbackModels.filter((_, modelIndex) => modelIndex !== index)))} size="iconSm" title={t("Remove")} type="button" variant="ghost">
                 <X className="h-3.5 w-3.5" />
@@ -151,7 +153,7 @@ export function MediaModelConfigurationPanel({
           ))
         )}
       </div>
-      <p className="text-[11px] leading-4 text-muted-foreground">{t("CCR uses RestAI to send media requests to the selected provider. Imported Grok Agents reuse their existing login automatically.")}</p>
+      <p className="text-[11px] leading-4 text-muted-foreground">{t("miwu uses RestAI to send media requests to the selected provider. Imported Grok Agents reuse their existing login automatically.")}</p>
     </div>
   );
 }
@@ -410,7 +412,7 @@ export function VirtualModelDialog({
                       { text: "All references", ids: mount.bindings.map(row => row.id) }
                     ].map(({ text, ids }) => {
                       return <button key={text} type="button" disabled={!ids.length || confirmRemove}
-                        className="rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                        className="rounded-md border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                         onClick={() => mount.onSelect(ids)}>{t(text)}</button>;
                     })}
                   </div>}
@@ -469,7 +471,7 @@ export function VirtualModelDialog({
             </div>
 
             {serverSwitchNotice ? (
-              <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200">{serverSwitchNotice}</div>
+              <div className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-[12px] text-warning">{serverSwitchNotice}</div>
             ) : null}
 
             {error ? (
@@ -864,7 +866,7 @@ function VisionToolConfigurationPanel({
           <div className="text-[12px] text-muted-foreground">{t("No vision fallback models configured")}</div>
         ) : (
           draft.visionFallbackModels.map((model, index) => (
-            <div className="flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-2 py-1" key={`${model}-${index}`}>
+            <div className="flex max-w-full items-center gap-1 rounded-md border bg-background px-2 py-1" key={`${model}-${index}`}>
               <span className="min-w-0 truncate font-mono text-[11px]" title={model}>{model}</span>
               <Button aria-label={`${t("Remove")} ${model}`} onClick={() => onChange({ visionFallbackModels: draft.visionFallbackModels.filter((_, modelIndex) => modelIndex !== index) })} size="iconSm" title={t("Remove")} type="button" variant="ghost">
                 <X className="h-3.5 w-3.5" />
@@ -1127,7 +1129,7 @@ function FusionToolSelectControl({
         aria-expanded={open}
         aria-haspopup="listbox"
         className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] font-medium shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25",
+          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] font-medium shadow-recessed outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25",
           open && "border-ring/35 bg-muted/40"
         )}
         onClick={() => setOpen((current) => !current)}
@@ -1170,7 +1172,7 @@ function FusionToolSelectControl({
                     <button
                       aria-selected={selectedOption}
                       className={cn(
-                        "flex min-h-[58px] w-full min-w-0 items-start gap-2 rounded-[5px] px-2 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
+                        "flex min-h-[58px] w-full min-w-0 items-start gap-2 rounded-sm px-2 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
                         selectedOption ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
                       )}
                       key={option.value}
@@ -1198,13 +1200,13 @@ function FusionToolSelectControl({
                   const discoveredTools = state?.tools ?? [];
                   const serverSelected = selectedMcpServerName === server.name;
                   return (
-                    <div className="rounded-[5px] px-1 py-1" key={server.name}>
+                    <div className="rounded-sm px-1 py-1" key={server.name}>
                       <div className="flex min-w-0 items-center gap-1.5 px-1 py-1 text-[11px] font-semibold text-foreground">
                         <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate" title={server.name}>{server.name}</span>
                         <button
                           aria-label={`${t("Discover tools")} ${server.name}`}
-                          className="rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
                           onClick={(event) => {
                             event.stopPropagation();
                             onDiscoverMcpTools(server, true);
@@ -1222,7 +1224,7 @@ function FusionToolSelectControl({
                             <button
                               aria-selected={selectedTool}
                               className={cn(
-                                "flex min-h-[44px] w-full min-w-0 items-start gap-2 rounded-[5px] px-2 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
+                                "flex min-h-[44px] w-full min-w-0 items-start gap-2 rounded-sm px-2 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
                                 selectedTool ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
                               )}
                               key={`${server.name}:${tool.name}`}
@@ -1312,7 +1314,7 @@ function FusionToolSelectControl({
                 })}
                 <div className="my-1 border-t border-border/70" />
                 <button
-                  className="flex min-h-[36px] w-full min-w-0 items-center gap-2 rounded-[5px] px-2 py-2 text-left text-[12px] font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25"
+                  className="flex min-h-[36px] w-full min-w-0 items-center gap-2 rounded-sm px-2 py-2 text-left text-[12px] font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25"
                   onClick={() => {
                     setOpen(false);
                     onAddCustomMcpTool();
@@ -1354,6 +1356,8 @@ export function InstallExtensionDialog({
 }) {
   const t = useAppText();
 
+  const zh = useResolvedAppLanguage() === "zh";
+  const [themes, setThemes] = useState(false);
   const [trust, setTrust] = useState("");
   const [developer, setDeveloper] = useState(false);
   const entries = developer ? marketplace : marketplace.filter(entry =>
@@ -1392,7 +1396,15 @@ export function InstallExtensionDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="space-y-3">
+          <div className="mb-4 flex gap-2">
+            <Button type="button" size="sm" variant={themes ? "ghost" : "secondary"} aria-pressed={!themes} onClick={() => setThemes(false)}>
+              {zh ? "功能插件" : "Plugins"}
+            </Button>
+            <Button type="button" size="sm" variant={themes ? "secondary" : "ghost"} aria-pressed={themes} onClick={() => setThemes(true)}>
+              {zh ? "主题插件" : "Theme plugins"}
+            </Button>
+          </div>
+          {themes ? <ThemePluginInstaller onInstalled={onClose} /> : <div className="space-y-3">
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={developer} onChange={e => {
@@ -1402,13 +1414,13 @@ export function InstallExtensionDialog({
                 {t("Developer options · local folders and legacy plugins")}
               </label>
               {entries.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-8 text-center text-[12px] text-muted-foreground">{t("No marketplace extensions")}</div>
+                <div className="rounded-md border border-dashed bg-muted/30 px-3 py-8 text-center text-[12px] text-muted-foreground">{t("No marketplace extensions")}</div>
               ) : (
                 entries.map((entry) => (
                   <button
                     className={cn(
                       "flex w-full min-w-0 flex-col gap-1 rounded-md border px-3 py-2 text-left text-[12px] transition-colors",
-                      draft.marketplaceId === entry.id ? "border-primary/50 bg-primary/5" : "border-border bg-card hover:bg-muted/40"
+                      draft.marketplaceId === entry.id ? "border-primary/50 bg-primary/5" : "bg-card hover:bg-muted/40"
                     )}
                     key={entry.id}
                     onClick={() => selectMarketplace(entry)}
@@ -1432,10 +1444,10 @@ export function InstallExtensionDialog({
             {error ? (
               <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">{error}</div>
             ) : null}
-          </div>
+          </div>}
         </DialogBody>
 
-        {draft.key && (!requiresDeveloper || developer) && <div className="space-y-1 px-5 pb-2 text-xs">
+        {!themes && draft.key && (!requiresDeveloper || developer) && <div className="space-y-1 px-5 pb-2 text-xs">
           <strong>{t("Review installation")} · {draft.key}</strong>
           <div className="break-all font-mono">{draft.integrity || draft.modulePath}</div>
           {prior && <div>{prior.version ?? prior.integrity?.slice(0,12)} → {draft.version ?? draft.integrity?.slice(0,12)}
@@ -1445,12 +1457,12 @@ export function InstallExtensionDialog({
             {item.id !== draft.key && <div className="break-all font-mono">{item.integrity || item.modulePath}</div>}
           </div>)}</div>
           {executable && <>
-            <p className="text-amber-600">{t("Trusted code runs with local application privileges and may access files, credentials and the network.")}</p>
+            <p className="text-warning">{t("Trusted code runs with local application privileges and may access files, credentials and the network.")}</p>
             <label className="flex items-center gap-2"><input type="checkbox" checked={trust === fingerprint}
               onChange={e => setTrust(e.target.checked ? fingerprint : "")} />{t("I trust this code and its dependencies")}</label>
           </>}
         </div>}
-        <DialogFooter className="justify-between">
+        {!themes && <DialogFooter className="justify-between">
           {developer && <Button onClick={onChooseLocal} type="button" variant="outline">
             <FolderOpen className="h-4 w-4" />
             {t("Choose folder")}
@@ -1464,7 +1476,7 @@ export function InstallExtensionDialog({
               {t("Install")}
             </Button>
           </div>
-        </DialogFooter>
+        </DialogFooter>}
       </DialogContent>
     </Dialog>
   );

@@ -4,9 +4,19 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentAnalysisSessionRow, AgentAnalysisTraceRun, RequestLogEntry, RequestLogPage } from "@ccr/core/contracts/app.ts";
 import { AgentAnalysisView } from "@ccr/ui/pages/home/components/dashboard.tsx";
-import { LogsView } from "@ccr/ui/pages/home/components/network-logs.tsx";
+import {
+  DiagnosticsCopyButton,
+  DiagnosticsJsonTree,
+  DiagnosticsSearchInput,
+  DiagnosticsSegmentedSwitch,
+  DiagnosticsSkeletonRows
+} from "@ccr/ui/pages/home/components/diagnostics-primitives.tsx";
+import { LogExpandedDetails, LogsView } from "@ccr/ui/pages/home/components/network-logs.tsx";
+import { trajectoryNodePreview } from "@ccr/ui/pages/home/components/observability.tsx";
+import { RequestRouteDiagnostics } from "@ccr/ui/pages/home/components/request-route-diagnostics.tsx";
 import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
 import { createEmptyAgentAnalysis } from "@ccr/ui/pages/home/shared/usage.ts";
+import { logJsonPreview } from "@ccr/ui/pages/home/shared/log-json-preview.ts";
 
 const emptyLogPage: RequestLogPage = {
   generatedAt: "2026-07-23T00:00:00.000Z",
@@ -375,7 +385,7 @@ test("AgentAnalysisView keeps session headings horizontal and shows cache rate a
   assert.match(html, /\$0\.75/);
   assert.doesNotMatch(html, /会话详情仅展示最新的/);
   assert.doesNotMatch(html, /1 \/ 2 条请求/);
-  assert.match(html, /border-amber-200/);
+  assert.match(html, /border-warning\/25/);
   assert.match(html, /min-w-\[64px\]/);
   assert.match(html, /whitespace-nowrap/);
 });
@@ -421,4 +431,307 @@ test("#1801 LogsView shows missing HTTP status as neutral", () => {
   );
   assert.match(html, /network-dot-unknown/);
   assert.doesNotMatch(html, /network-dot-error|network-state-pill-error/);
+});
+
+test("LogsView shows only input, output and cache counts in both list layouts", () => {
+  for (const compact of [false, true]) {
+    const entry = { ...sampleRequestLogEntry, inputTokens: 7, outputTokens: 4, cacheReadTokens: 3, totalTokens: 14 };
+    const html = renderToStaticMarkup(
+      <AppI18nContext.Provider value={appCopy.zh}>
+        <LogsView compact={compact} error="" filter={{ page: 1, pageSize: 25, status: "all" }} loading={false}
+          page={{ ...emptyLogPage, items: [entry, { ...entry, id: 2, cacheReadTokens: 0 }], total: 2 }}
+          refreshLogs={() => undefined} updateFilter={() => undefined} />
+      </AppI18nContext.Provider>
+    );
+    assert.match(html, />7 入 · 4 出 · 3 缓存</);
+    assert.match(html, />7 入 · 4 出 · 0 缓存</);
+    assert.doesNotMatch(html, />14(?: · |<)/);
+  }
+});
+
+test("LogsView deduplicates identical route models, shows provider context, and separates protocol, mode, TTFT and cost", () => {
+  const reroutedEntry: RequestLogEntry = {
+    ...sampleRequestLogEntry,
+    id: 2,
+    requestedModel: "claude-opus-4",
+    resolvedModel: "anthropic/claude-sonnet-4",
+    isStream: false,
+    costUsd: 0.024
+  };
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <LogsView
+        error=""
+        filter={{ page: 1, pageSize: 25, status: "all" }}
+        loading={false}
+        page={{ ...emptyLogPage, items: [{ ...sampleRequestLogEntry, requestHeaders: { upgrade: "websocket" }, timeToFirstSignalMs: 42 }, reroutedEntry], total: 2 }}
+        refreshLogs={() => undefined}
+        updateFilter={() => undefined}
+      />
+    </AppI18nContext.Provider>
+  );
+
+  for (const label of ["Protocol", "HTTP", "WebSocket", "Streaming", "Non-streaming", "TTFT", "42 ms", "Cost", "$0.01"]) {
+    assert.ok(html.includes(">" + label + "<"), label);
+  }
+  assert.doesNotMatch(html, /network-column-resize-handle/);
+  // Shows provider & client context in row
+  assert.match(html, /anthropic · claude-code/);
+  // Rerouted entry displays both requested and resolved model
+  assert.match(html, /claude-opus-4/);
+  assert.match(html, /claude-sonnet-4/);
+});
+
+test("route diagnostics show profile, rule, real target and distinguish retries from fallback", () => {
+  const entry: RequestLogEntry = {
+    ...sampleRequestLogEntry, requestedModel: "alias", resolvedModel: "final", provider: "Backup",
+    responseModel: "public-alias", routeAttemptCount: 3,
+    routeTrace: {
+      attemptCount: 3, complete: true, hopCount: 3, truncated: false, version: 2,
+      selection: { source: "profile", ruleName: "对话规则", ruleId: "r-1", profile: { agent: "codex", name: "开发", id: "dev" } },
+      hops: [429, 503, 200].map((statusCode, i) => ({
+        kind: "attempt", phase: "attempt", name: "RestAI", seq: i + 1, attempt: i + 1,
+        changes: [], durationMs: 10, startedOffsetMs: 0, status: statusCode === 200 ? "ok" : "error",
+        target: i === 2 ? { provider: "Backup", model: "final" } : { provider: "Primary", model: "first" },
+        outcome: { statusCode, retryDelayMs: 123 }
+      }))
+    }
+  };
+  const render = (e: RequestLogEntry) => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}><RequestRouteDiagnostics entry={e} /></AppI18nContext.Provider>
+  );
+  const html = render(entry);
+  assert.match(html, /Codex · 开发 · dev/);
+  assert.match(html, /档案规则 · 对话规则 · r-1/);
+  assert.match(html, /Primary\/first.*429.*上游限流.*重试.*等待 123 ms/);
+  assert.match(html, /503.*上游服务不可用.*降级到备用模型.*Backup\/final.*200/);
+  assert.doesNotMatch(html, /public-alias/);
+  assert.match(renderToStaticMarkup(<LogExpandedDetails entry={entry} />), /开发 · 对话规则/);
+  const legacy = render({ ...sampleRequestLogEntry, client: "Profile: untrusted", requestHeaders: { "x-ccr-profile": "forged" } });
+  assert.match(legacy, /未记录/);
+  assert.doesNotMatch(legacy, /forged|untrusted|默认路由/);
+});
+
+test("route diagnostics merge host attempt outcomes and ignore non-matching script evaluations", () => {
+  const base = { changes: [], durationMs: 2, startedOffsetMs: 0, status: "ok" as const };
+  const entry: RequestLogEntry = {
+    ...sampleRequestLogEntry, routeTrace: {
+      attemptCount: 2, complete: true, hopCount: 5, truncated: false, version: 2,
+      hops: [
+        { ...base, seq: 1, name: "router.script", kind: "decision", phase: "routing", decision: { source: "rule", ruleId: "missed" } },
+        { ...base, seq: 2, name: "customer.rule-decision", kind: "decision", phase: "routing", decision: { source: "rule", ruleName: "chosen" } },
+        { ...base, seq: 3, name: "prepare", kind: "attempt", phase: "attempt", attempt: 1, target: { model: "first", credentialId: "cred1" } },
+        { ...base, seq: 4, name: "result", kind: "outcome", phase: "outcome", attempt: 1, outcome: { fallbackReason: "network-error", retryDelayMs: 80 } },
+        { ...base, seq: 5, name: "prepare", kind: "attempt", phase: "attempt", attempt: 2, target: { model: "first", credentialId: "cred2" } }
+      ]
+    }
+  };
+  const html = renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.en}>
+    <RequestRouteDiagnostics entry={entry} /></AppI18nContext.Provider>);
+  assert.match(html, /Global rule · chosen/);
+  assert.match(html, /Network error.*Credential switch.*80 ms/);
+  assert.doesNotMatch(html, /missed|cred1|cred2/);
+});
+
+test("LogExpandedDetails structures inspector with KPI strip, error banner, and tabbed payloads", () => {
+  const failedEntry: RequestLogEntry = {
+    ...sampleRequestLogEntry,
+    error: "Upstream 429 rate limit exceeded",
+    ok: false,
+    statusCode: 429,
+    routeTrace: {
+      attemptCount: 1,
+      complete: true,
+      hopCount: 1,
+      hops: [{
+        changes: [],
+        durationMs: 4,
+        kind: "decision",
+        name: "router.policy",
+        phase: "routing",
+        seq: 1,
+        startedOffsetMs: 0,
+        status: "ok"
+      }],
+      truncated: false,
+      version: 2
+    }
+  };
+
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <LogExpandedDetails entry={failedEntry} onClose={() => undefined} />
+    </AppI18nContext.Provider>
+  );
+
+  assert.match(html, /HTTP 429/);
+  assert.match(html, /Upstream 429 rate limit exceeded/);
+  assert.match(html, /Response/);
+  assert.match(html, /Request/);
+  assert.match(html, /Route trace/);
+  assert.match(html, /Technical details/);
+});
+
+test("AgentAnalysisView renders compact telemetry summary and clean session list without UA column", () => {
+  const session: AgentAnalysisSessionRow = {
+    agent: "claude-code",
+    avgDurationMs: 420,
+    cacheRatio: 0.45,
+    cacheReadTokens: 450,
+    cacheTokens: 450,
+    cacheWriteTokens: 50,
+    client: "claude-code",
+    costUsd: 0.85,
+    durationMs: 1200,
+    errorCount: 1,
+    id: "session-summary-check",
+    inputTokens: 500,
+    lastSeenAt: "2026-07-23T00:05:00.000Z",
+    maxConcurrentRequests: 1,
+    maxDurationMs: 600,
+    models: ["claude-sonnet-4", "claude-haiku-3.5"],
+    outputTokens: 200,
+    p50DurationMs: 420,
+    p95DurationMs: 600,
+    p99DurationMs: 600,
+    providers: ["anthropic"],
+    requestCount: 4,
+    sessionCount: 1,
+    startedAt: "2026-07-23T00:00:00.000Z",
+    subagentCallCount: 2,
+    successRate: 0.75,
+    toolCallCount: 6,
+    topTools: [{ count: 4, name: "Read" }],
+    totalTokens: 1200,
+    userAgent: "claude-cli/1.0.0"
+  };
+  const snapshot = {
+    ...createEmptyAgentAnalysis("7d"),
+    scannedRequestCount: 4,
+    sessions: [session],
+    totals: {
+      ...createEmptyAgentAnalysis("7d").totals,
+      avgDurationMs: 420,
+      cacheRatio: 0.45,
+      costUsd: 0.85,
+      errorCount: 1,
+      p95DurationMs: 600,
+      requestCount: 4,
+      sessionCount: 1,
+      subagentCallCount: 2,
+      toolCallCount: 6,
+      totalTokens: 1200
+    }
+  };
+
+  const render = (value: typeof snapshot) => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <AgentAnalysisView
+        agentFilter="all"
+        error=""
+        loading={false}
+        range="7d"
+        refreshAnalysis={() => undefined}
+        setAgentFilter={() => undefined}
+        setRange={() => undefined}
+        setSelectedSession={() => undefined}
+        snapshot={value}
+      />
+    </AppI18nContext.Provider>
+  );
+
+  const html = render(snapshot);
+  const empty = render({ ...snapshot, sessions: [], scannedRequestCount: 105, totals: createEmptyAgentAnalysis("7d").totals });
+  assert.match(empty, />0 Requests</);
+  assert.doesNotMatch(empty, /105 Requests/);
+  const many = render({
+    ...snapshot,
+    scannedRequestCount: 105,
+    sessions: Array.from({ length: 105 }, (_, n) => ({ ...session, id: "paged-session-" + n })),
+    totals: { ...snapshot.totals, sessionCount: 105, requestCount: 105 }
+  });
+  assert.match(many, />105</);
+  assert.match(many, /Load more sessions/);
+  assert.match(many, /paged-session-99/);
+  assert.doesNotMatch(many, /paged-session-100/);
+
+  // Clean zero-horizontal-scroll table omits UA column
+  assert.doesNotMatch(html, /min-w-\[1420px\]/);
+  assert.doesNotMatch(html, /claude-cli\/1\.0\.0/);
+  // Shows summary metrics, model overflow count, cache rate, cost, and error filter
+  assert.match(html, /45\.00%/);
+  assert.match(html, /\$0\.85/);
+  assert.match(html, /\+1/);
+  assert.match(html, /Errors/);
+  assert.match(html, /Subagents/);
+});
+
+test("trajectory previews preserve whitespace, unicode and truncation at prefix boundaries", () => {
+  for (const value of [
+    "", "  padded \n\t text", " ".repeat(2048), "a".repeat(180) + "\t".repeat(2048),
+    "a".repeat(180) + "\t".repeat(2048) + "b", "\n".repeat(255) + "漢字🙂 ".repeat(350),
+    "one  \t\n two".repeat(12000), "x".repeat(179) + "🙂"
+  ]) {
+    const compact = value.replace(/\s+/g, " ").trim();
+    assert.equal(trajectoryNodePreview(value), compact.length > 180 ? compact.slice(0, 180) + "..." : compact);
+  }
+});
+
+test("worker previews preserve collapsed and expanded JSON tree markup across structured clone", () => {
+  const full = {
+    array: Array.from({ length: 300 }, (_, i) => i),
+    object: { ["__proto__"]: "data", ...Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`key${i}`, i])) }
+  };
+  const preview = structuredClone(logJsonPreview(structuredClone(full)));
+  for (const paths of [[], ["$"], ["$", "$/array", "$/object"]]) {
+    const render = (value: unknown) => renderToStaticMarkup(
+      <DiagnosticsJsonTree value={value} expandedPaths={new Set(paths)} onToggle={() => undefined} />
+    );
+    assert.equal(render(preview), render(full));
+  }
+});
+
+test("Diagnostics primitives render accessible search, sliding switch, shimmer skeleton, and unified JSON tree", () => {
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <div>
+        <DiagnosticsSearchInput aria-label="Filter items" onChange={() => undefined} value="claude" />
+        <DiagnosticsSegmentedSwitch
+          aria-label="Payload view"
+          onChange={() => undefined}
+          options={[
+            { label: "Body", value: "body" },
+            { count: 4, label: "Headers", value: "header" }
+          ]}
+          value="body"
+        />
+        <DiagnosticsCopyButton label="req-123" text="req-123" />
+        <DiagnosticsSkeletonRows label="Loading rows" rows={3} variant="logs" />
+        <DiagnosticsJsonTree value={{ model: "claude-sonnet-4", stream: true }} />
+      </div>
+    </AppI18nContext.Provider>
+  );
+
+  assert.match(html, /aria-label="Filter items"/);
+  assert.match(html, /aria-label="Clear filters"/);
+  assert.match(html, /data-active="true"/);
+  assert.match(html, /data-sliding-item="true"/);
+  assert.match(html, /req-123/);
+  assert.match(html, /provider-skeleton-shimmer/);
+  assert.match(html, /claude-sonnet-4/);
+  assert.match(html, /ui-disclosure-enter/);
+});
+
+test("LogsView treats non-streaming as an active filter and shows the selected protocol", () => {
+  for (const protocol of [undefined, "WebSocket"] as const) {
+    const html = renderToStaticMarkup(
+      <AppI18nContext.Provider value={appCopy.en}>
+        <LogsView error="" filter={{ protocol, isStream: false }} loading={false} page={emptyLogPage}
+          refreshLogs={() => undefined} updateFilter={() => undefined} />
+      </AppI18nContext.Provider>
+    );
+    assert.match(html, protocol ? /WebSocket/ : /All protocols/);
+    assert.match(html, /Non-streaming/);
+    assert.match(html, /Clear filters/);
+  }
 });

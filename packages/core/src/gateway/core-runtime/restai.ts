@@ -1,4 +1,8 @@
-import { attachObservation, type NativeObservation } from "./restai-observation";
+import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
+import { dispatchClaude } from "@ccr/core/plugins/built-ins/account-scheduler/claude-session";
+import type { Lease, RequestBudget } from "@ccr/core/plugins/built-ins/account-scheduler";
+import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
+import { attachObservation, recordLocalAttempt, type NativeObservation } from "./restai-observation";
 import { GatewayHookError, hookContext } from "./restai-lifecycle";
 import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor";
 import { applyResponsesSessionAffinity } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
@@ -10,14 +14,17 @@ import { isRecord } from "@ccr/core/gateway/internal/value";
 import { parseJsonObjectSafe } from "@ccr/core/gateway/http/body";
 import { hoistAnthropicToolResultImages } from "@ccr/core/gateway/features/anthropic-tool-result-images";
 import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
-import { hasModelScopedProtocols, providerCapabilityForClientProtocol, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
+import { createProviderProtocolResolver, hasModelScopedProtocols, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
+import { inferenceEndpoint } from "@ccr/core/providers/endpoints";
+import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
 import { recordProviderCredentialOutcome } from "@ccr/core/providers/credential-pool";
 import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
 import type { RestaiPlugins } from "./restai-plugins";
 import { normalizeAnthropicHistory, adaptRestaiResponse } from "./restai-response";
 import type { RestaiUpload } from "./restai-upload";
 import { fetchResource } from "./restai-resources";
-import { dispatchTargetAdapter, targetAdapter } from "./restai-adapters";
+import { codexJson } from "@ccr/core/plugins/built-ins/account-scheduler/codex-response";
+import { dispatchTargetAdapter, nativeCodec, targetAdapter } from "./restai-adapters";
 import type { VirtualModelProfileConfig } from "@ccr/core/contracts/app";
 import { runVirtualModel } from "./restai-virtual";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
@@ -48,24 +55,11 @@ export type RestaiRuntime = {
   paths: Map<string, Route>;
 };
 
-export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; observation?: NativeObservation; upload?: RestaiUpload };
+export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; localClaude?: boolean; observation?: NativeObservation; upload?: RestaiUpload };
 
 function endpoint(provider: CoreGatewayProvider, model: string, verifiedEndpoint?: string): string {
-  const base = provider.baseurl!;
-  switch (provider.type) {
-    case "openai_chat_completions": return base + "/chat/completions";
-    case "openai_responses": return base.endsWith("/responses") ? base : base + "/responses";
-    case "anthropic_messages": return verifiedEndpoint === base + "/messages" ? verifiedEndpoint : base + "/v1/messages";
-    case "gemini_generate_content":
-    case "gemini_interactions": {
-      if (provider.type === "gemini_interactions" && verifiedEndpoint === base + "/v1/interactions") return verifiedEndpoint;
-      const prefix = /\/v1(beta)?$/i.test(base) ? base : base + "/v1beta";
-      return provider.type === "gemini_interactions"
-        ? prefix + "/interactions"
-        : prefix + "/models/" + encodeURIComponent(model.replace(/^models\//i, "")) + ":generateContent";
-    }
-    default: throw new Error("Unsupported RestAI endpoint");
-  }
+  if (!(provider.type in protocols)) throw new Error("Unsupported RestAI endpoint");
+  return inferenceEndpoint(provider.type as GatewayProviderProtocol, provider.baseurl!, model, verifiedEndpoint);
 }
 
 export function socketKey(provider: string, model: string) {
@@ -99,15 +93,20 @@ function withDefaultEndpoint(core: CoreGatewayProvider): CoreGatewayProvider {
 
 export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string, unknown>, plugins?: RestaiPlugins): RestaiRuntime {
   const enabled = config.Providers.filter(isGatewayProviderEnabled);
-  const providers = ((compiled?.providers as CoreGatewayProvider[] | undefined) ??
-    enabled.flatMap(provider => toCoreGatewayProviders(provider))).map(withDefaultEndpoint);
+  const supplied = compiled?.providers as CoreGatewayProvider[] | undefined;
+  const sources = supplied ? [] : enabled.map(toCoreGatewayProviders);
+  const providers = (supplied ?? sources.flat()).map(withDefaultEndpoint);
   const routes: Route[] = [];
   const secrets: Record<string, string> = {};
   const paths = new Map<string, Route>();
   const configured = new Map(providers.map(p => [JSON.stringify([p.name, p.type]), p]));
-  for (const provider of enabled) {
+  for (const [index, provider] of enabled.entries()) {
     const scoped = hasModelScopedProtocols(provider);
-    for (const source of toCoreGatewayProviders(provider)) {
+    const resolveProtocol = createProviderProtocolResolver(provider);
+    // Routes can share immutable URL strings, but never share mutable route or provider objects.
+    // Limit lookup tables to this provider and this compilation.
+    const upstreamUrls = new Map<string, string>();
+    for (const source of sources[index] ?? toCoreGatewayProviders(provider)) {
       const core = configured.get(JSON.stringify([source.name, source.type]));
       if (!core) throw new Error("RestAI provider missing from compiled configuration: " + source.name);
       core.publicName = provider.name;
@@ -115,25 +114,43 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
       const secret = "PROVIDER_" + routes.length;
       const apiKey = !plugins?.requiresHook(core) && core.apikey !== localAgentProviderApiKey ? core.apikey : undefined;
       if (apiKey) secrets[secret] = apiKey;
+      const distinctModels = new Set(core.models);
+      const bases = scoped ? new Map<string, string>() : undefined;
       for (const client of gatewayProviderProtocolFallbackOrder) {
         // Legacy providers share routes across models. Scoped capabilities may
         // select a different adapter or endpoint for each upstream model.
         const models = scoped || core.type === "gemini_generate_content" || client === "gemini_generate_content"
-          ? new Set(core.models) : [""];
+          ? distinctModels : [""];
         for (const model of models) {
-          const capability = providerCapabilityForClientProtocol(provider, client, model);
-          const target = capability?.type ?? providerProtocolForClientProtocol(provider, client, model);
+          const { capability, target } = resolveProtocol(client, model);
           if (!target || target !== core.type) continue;
-          const upstream = scoped && capability ? { ...core, baseurl: capability.baseUrl } : core;
-          for (const stream of client === "gemini_generate_content" ? [false, true] : [false]) {
+          let base = core.baseurl!;
+          if (bases && capability) {
+            const cached = bases.get(capability.baseUrl);
+            if (cached !== undefined) {
+              base = cached;
+            } else {
+              base = normalizeProviderBaseUrl(capability.baseUrl, target);
+              bases.set(capability.baseUrl, base);
+            }
+          }
+          const endpointUrl = inferenceEndpoint(target, base, model, capability?.endpoint);
+          let upstreamUrl = upstreamUrls.get(endpointUrl);
+          if (upstreamUrl === undefined) {
+            upstreamUrl = endpointUrl;
+            upstreamUrls.set(endpointUrl, endpointUrl);
+          }
+          const encodedModel = client === "gemini_generate_content" ? encodeURIComponent(model) : undefined;
+          for (const stream of encodedModel !== undefined ? [false, true] : [false]) {
             const key = routeKey(core.name, client, model, stream);
             if (paths.has(key)) throw new Error("Duplicate RestAI provider route");
-            const suffix = client === "gemini_generate_content"
-              ? `/models/${encodeURIComponent(model)}:${stream ? "streamGenerateContent" : "generateContent"}` : "";
-            const path = "/ccr/" + routes.length + suffix;
+            // Keep one flat path string per route instead of retaining intermediate prefixes and suffixes.
+            const path = encodedModel !== undefined
+              ? ["/ccr/", routes.length, "/models/", encodedModel, stream ? ":streamGenerateContent" : ":generateContent"].join("")
+              : "/ccr/" + routes.length;
             const route = {
               path, client_protocol: protocols[client], upstream_protocol: protocols[target],
-              upstream_url: endpoint(upstream, model, capability?.endpoint), api_key_env: apiKey ? secret : undefined
+              upstream_url: upstreamUrl, api_key_env: apiKey ? secret : undefined
             };
             routes.push(route);
             paths.set(key, route);
@@ -144,15 +161,22 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
   }
   // A Responses socket is pinned to one credential and one model. Keep its
   // table separate from the HTTP keys so retries cannot switch a live session.
+  const socketUrls = new Map<string, string>();
   for (const core of providers.filter(p => p.type === "openai_responses")) {
     for (const model of new Set(core.models)) {
       const verified = paths.get(routeKey(core.name, "openai_responses", model, false));
-      const url = new URL(verified?.upstream_url ?? endpoint(core, ""));
-      if (url.search || url.hash || (url.protocol !== "https:" &&
-        !(url.protocol === "http:" && /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname)))) continue;
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const httpUrl = verified?.upstream_url ?? endpoint(core, "");
+      let socketUrl = socketUrls.get(httpUrl);
+      if (!socketUrl) {
+        const url = new URL(httpUrl);
+        if (url.search || url.hash || (url.protocol !== "https:" &&
+          !(url.protocol === "http:" && /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname)))) continue;
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        socketUrl = url.href;
+        socketUrls.set(httpUrl, socketUrl);
+      }
       const route = { path: "/ccr/" + routes.length, client_protocol: "openai-responses-ws",
-        upstream_protocol: "openai-responses-ws", upstream_model: model, upstream_url: url.href };
+        upstream_protocol: "openai-responses-ws", upstream_model: model, upstream_url: socketUrl };
       routes.push(route);
       paths.set(socketKey(core.name, model), route);
     }
@@ -161,6 +185,10 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
 }
 
 export type RestaiRequest = {
+  localClaude?: boolean;
+  budget?: RequestBudget;
+  lease?: Lease;
+  shadowed?: boolean;
   observation?: NativeObservation;
   plugins?: RestaiPlugins;
   upload?: RestaiUpload;
@@ -190,6 +218,45 @@ export async function fetchRestai(input: RestaiRequest): Promise<Response> {
   }
 }
 
+// Apply CCR's cross-protocol defaults only to the private RestAI wire. Hooks,
+// adapters and history still see the request in the client's protocol.
+function encodeRestaiRequest(client: GatewayProviderProtocol, upstream: GatewayProviderProtocol, source: unknown) {
+  let body = source;
+  let searchLimit: string | undefined;
+  if (client !== upstream && isRecord(source)) {
+    if (client === "anthropic_messages") {
+      const projected = { ...source };
+      delete projected.safeguards;
+      delete projected.container;
+      const choice = source.tool_choice;
+      const tool = Array.isArray(source.tools) && source.tools.length === 1 ? source.tools[0] : undefined;
+      // Responses has a single cap for all built-in tools. It represents a
+      // per-search cap only when this is the sole, optional tool.
+      if (upstream === "openai_responses" && isRecord(tool) &&
+        typeof tool.type === "string" && tool.type.startsWith("web_search_") &&
+        typeof tool.max_uses === "number" && Number.isSafeInteger(tool.max_uses) && tool.max_uses > 0 &&
+        tool.blocked_domains == null && tool.filters == null && tool.external_web_access == null &&
+        source.max_tool_calls == null && (choice == null || choice === "auto" || (isRecord(choice) && choice.type === "auto"))) {
+        const { max_uses, ...search } = tool;
+        searchLimit = String(max_uses);
+        projected.tools = [search];
+      }
+      body = projected;
+    } else if (client.startsWith("gemini_") && !upstream.startsWith("gemini_")) {
+      const projected = { ...source };
+      delete projected.safetySettings;
+      delete projected.safety_settings;
+      delete projected.cachedContent;
+      delete projected.cached_content;
+      body = projected;
+    } else if (client === "openai_responses" && upstream === "anthropic_messages" &&
+      source.max_output_tokens === undefined && source.max_tokens === undefined) {
+      body = { ...source, max_output_tokens: 1024 };
+    }
+  }
+  return { payload: JSON.stringify(body), searchLimit };
+}
+
 async function dispatchRestai(input: RestaiRequest): Promise<Response> {
   const { attempt, config, path, method } = input;
   const client = requestProtocolForPath(path);
@@ -201,7 +268,7 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     const deadline = AbortSignal.timeout(Number(config.API_TIMEOUT_MS) || 600000);
     const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
     return runVirtualModel(input.plugins, input.virtual, client, parsed, signal, body =>
-      fetchRestai({ ...input, signal, virtual: undefined, attempt: { ...attempt, body: Buffer.from(JSON.stringify(body)) } }));
+      fetchRestai({ ...input, signal, budget: undefined, virtual: undefined, attempt: { ...attempt, body: Buffer.from(JSON.stringify(body)) } }));
   }
   let { target, providerName } = input;
   if (!target && input.internal && typeof parsed?.model === "string") {
@@ -226,6 +293,42 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     if (resource && resource.owner !== owner) {
       return Response.json({ error: { message: "Response not found." } }, { status: 404 });
     }
+  }
+  const scheduler = input.plugins?.scheduler;
+  const claude = target.provider.id === claudePoolId;
+  if (claude && (!input.localClaude || input.internal || client !== "anthropic_messages" ||
+      target.protocol !== client || !scheduler?.enforce || (input.lease && !input.lease.claude))) {
+    return Response.json({ error: { type: "permission_error", message: "Claude-OAuth requires local Claude Code and active scheduling." } }, { status: 403 });
+  }
+  if (scheduler && !input.lease && !input.shadowed) {
+    const budget = input.budget ?? scheduler.begin(input.signal, Number(config.API_TIMEOUT_MS));
+    if (typeof parsed.previous_response_id === "string" && client === "openai_responses") {
+      const resource = input.plugins?.resources.get("responses/" + parsed.previous_response_id);
+      const local = input.plugins?.history.hasLocalResponse(owner, parsed.previous_response_id);
+      if (resource && (!convertedResponse || !local)) {
+        if (budget.pinned && budget.pinned !== resource.name && scheduler.enforce)
+          return Response.json({ error: { message: "Response owner mismatch" } }, { status: 409 });
+        budget.pinned = resource.name;
+      }
+      else if (!convertedResponse && !resource && scheduler.enforce && target.provider.credentials?.length) {
+        return Response.json({ error: { message: "Unknown response owner" } }, { status: 404 });
+      }
+    }
+    const plan = { budget, provider: target.provider, protocol: target.protocol, model, name: providerName,
+      body: parsed, headers, usage: estimateLimitUsage(method, attempt.body ?? Buffer.alloc(0)) };
+    if (scheduler.enforce) {
+      return scheduler.dispatch(plan, lease => {
+        const selected: Record<string, string> = { ...headers, "x-target-provider": lease.name };
+        delete selected["x-target-providers"];
+        delete selected["x-ccr-provider-credential-saturated"];
+        delete selected["x-ccr-provider-credential-chain"];
+        attempt.credentialChain = [lease.name];
+        attempt.credentialIds = lease.id ? [lease.id] : undefined;
+        attempt.headers = selected;
+        return dispatchRestai({ ...input, target, lease, attempt, signal: budget.signal, providerName: lease.name });
+      });
+    }
+    return scheduler.shadow(plan, attempt.credentialIds?.[0], () => dispatchRestai({ ...input, shadowed: true }));
   }
   const names = attempt.credentialChain ?? [providerName];
   const gemini = target.protocol === "gemini_generate_content";
@@ -258,7 +361,7 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     ? applyResponsesSessionAffinity({ request: { headers, body }, targetProviderConfig: { type: client },
         upstreamRequest: { body, headers, url } })
     : undefined;
-  const payload = JSON.stringify(affinity?.body ?? body);
+  let defaultRequest: ReturnType<typeof encodeRestaiRequest> | undefined;
   const requestHeaders = new Headers({ authorization: "Bearer " + input.token, "content-type": "application/json" });
   for (const [name, value] of Object.entries(clientExtensionHeaders(headers))) {
     requestHeaders.set("x-ccr-field-" + name, value);
@@ -269,6 +372,7 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
   }
   if (session) requestHeaders.set("x-opencode-session", session);
   for (const [index, name] of names.entries()) {
+    requestHeaders.delete("x-ccr-web-search-limit");
     const route = input.paths.get(key(name));
     if (!route) throw new Error("RestAI route unavailable for selected provider");
     const timeout = Number(config.API_TIMEOUT_MS);
@@ -276,9 +380,9 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
       ? AbortSignal.any([...(input.signal ? [input.signal] : []), AbortSignal.timeout(timeout)])
       : input.signal;
     let response: Response;
-    if (input.observation) {
+    if (!claude && input.observation) {
       attachObservation(requestHeaders, input.observation, target.provider.name, model, protocols[target.protocol], attempt.credentialIds?.[index]);
-    } else input.plugins?.trace(config, requestHeaders, headers["x-client-request-id"], input.attemptNumber ?? attempt.index + 1, name, model, route.upstream_url);
+    } else if (!claude) input.plugins?.trace(config, requestHeaders, headers["x-client-request-id"], input.attemptNumber ?? attempt.index + 1, name, model, route.upstream_url);
     const core = input.providers.find(p => p.name === name && p.type === target.protocol);
     const adapter = core && targetAdapter(input, core, model);
     const lifecycle = input.plugins?.lifecycle;
@@ -286,22 +390,73 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     const before = core && lifecycle?.routesRequests
       ? await lifecycle.beforeUpstream(hookContext(method, path, attemptHeaders, structuredClone(body), core, model))
       : undefined;
-    const callback = !adapter && core && input.plugins?.requiresHook(core) ? input.plugins.register(encoded =>
-      input.plugins!.prepare({
+    const collect = input.lease?.codex && !adapter && !stream && body.stream !== true && client !== "gemini_interactions";
+    const callback = !claude && !adapter && core && input.plugins?.requiresHook(core) ? input.plugins.register(async encoded => {
+      const prepared = await input.plugins!.prepare({
         request: { headers: attemptHeaders, body: before ?? parsed }, model, path, sourceAdapterKey: client, targetProviderConfig: core,
         upstreamRequest: { body: encoded, url: route.upstream_url, method }
-      })) : undefined;
+      });
+      if (collect && requestHeaders.has("x-ccr-web-search-limit") && isRecord(prepared.body)) {
+        const limit = Number(requestHeaders.get("x-ccr-web-search-limit"));
+        prepared.body.max_tool_calls = Math.min(limit, Number(prepared.body.max_tool_calls) || limit);
+      }
+      if (input.lease?.authorize) {
+        try { await input.lease.authorize(prepared.url, prepared.headers ??= {}, prepared.body); }
+        catch { throw new GatewayHookError("Local OAuth authorization unavailable", 401); }
+      }
+      input.lease?.markSent();
+      return prepared;
+    }) : undefined;
     const query = core && input.plugins?.query(core, model, method, path).toString();
     if (query) requestHeaders.set("x-ccr-query", query);
     else requestHeaders.delete("x-ccr-query");
     if (callback) requestHeaders.set("x-ccr-prepare", callback.id);
     else requestHeaders.delete("x-ccr-prepare");
     try {
-      response = core && adapter
-        ? await dispatchTargetAdapter(input, adapter, core, protocols[client], attemptHeaders, before ?? body, model, signal)
-        : await fetch(new URL(route.path, input.endpoint), {
-        body: before ? JSON.stringify(before) : payload, headers: requestHeaders, method: "POST", redirect: "error", signal
-      });
+      if (claude) {
+        const lease = input.lease;
+        if (!lease?.claude || !input.plugins || !core || !signal)
+          throw new GatewayHookError("Claude OAuth scheduler unavailable", 503);
+        const prepared = await input.plugins.prepare({
+          request: { headers: attemptHeaders, body: before ?? parsed }, model, path, sourceAdapterKey: client,
+          targetProviderConfig: core, upstreamRequest: { body: before ?? body, url: route.upstream_url, method }
+        });
+        if (!isRecord(prepared.body)) throw new GatewayHookError("Invalid Claude Messages request", 400);
+        let status = 401;
+        try {
+          response = await dispatchClaude(lease.claude, { ...prepared.body, model }, signal, lease.markSent);
+          status = response.status;
+        } catch (error) {
+          if (!signal.aborted) lease.authorizationFailed = true;
+          throw error;
+        } finally {
+          if (!signal.aborted) await recordLocalAttempt(input, target.provider.name, model,
+            protocols[target.protocol], lease.id, status);
+        }
+      } else if (core && adapter) {
+        response = await dispatchTargetAdapter(input, adapter, core, protocols[client], attemptHeaders, before ?? body, model, signal);
+      } else {
+        const outgoing = before != null
+          ? encodeRestaiRequest(client, target.protocol, before)
+          : (defaultRequest ??= encodeRestaiRequest(client, target.protocol, affinity?.body ?? body));
+        if (outgoing.searchLimit) requestHeaders.set("x-ccr-web-search-limit", outgoing.searchLimit);
+        if (!callback) input.lease?.markSent();
+        let payload = outgoing.payload;
+        let wire = route;
+        const codec = nativeCodec(input, protocols[client], signal);
+        if (collect) {
+          const responses = input.paths.get(routeKey(name, "openai_responses", scoped ? model : "", false));
+          if (!responses || responses.upstream_url !== route.upstream_url)
+            throw new GatewayHookError("Missing Codex Responses route", 400);
+          wire = responses;
+          const converted = await codec("convert", JSON.parse(payload));
+          payload = JSON.stringify({ ...converted, model, stream: true });
+        }
+        response = await fetch(new URL(wire.path, input.endpoint), {
+          body: payload, headers: requestHeaders, method: "POST", redirect: "error", signal
+        });
+        if (collect) response = await codexJson(response, value => codec("encode-response", value));
+      }
     } catch (error) {
       if (error instanceof GatewayHookError || input.signal?.aborted || index + 1 >= names.length) throw error;
       const failedHeaders = new Headers({ "x-gateway-target-provider-name": name });
@@ -328,10 +483,12 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     }
     const forwarded = new Response(response.body, { status: response.status, headers: resultHeaders });
     const resource = client === "gemini_interactions" ? "interactions" : client === "openai_responses" ? "responses" : undefined;
-    const sent = callback?.prepared()?.body;
+    const prepared = callback?.prepared();
+    const sent = prepared?.body;
     const transformed = core && input.plugins ? await input.plugins.response(forwarded, {
       request: { headers: attemptHeaders, body: before ?? parsed }, model, path, sourceAdapterKey: client, targetProviderConfig: core,
-      upstreamRequest: callback?.prepared() ?? { body, url: route.upstream_url, method }
+      upstreamRequest: prepared && input.lease?.authorize ? { ...prepared, headers: {} } :
+        prepared ?? { body, url: route.upstream_url, method }
     }) : forwarded;
     return adaptRestaiResponse(transformed, {
       anthropic: client === "anthropic_messages",

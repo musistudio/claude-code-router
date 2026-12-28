@@ -1,3 +1,4 @@
+import { browserGrant } from "@ccr/core/contracts/plugin-browser";
 import {
   GATEWAY_PLUGIN_PERMISSION_IDS,
   GATEWAY_PLUGIN_SURFACE_IDS
@@ -9,23 +10,28 @@ import type {
   GatewayPluginConfig,
   GatewayPluginPermission,
   GatewayPluginSurfacesConfig,
-  PluginDependency,
-  PluginMarketplaceEntry
+  PluginDependency
 } from "@ccr/core/contracts/app";
 
 import { isPlainRecord, stringValue } from "./common";
 import { isClaudeDesignPluginConfig, isCursorProxyPluginConfig, readClaudeDesignRoutingConfig } from "./routing";
-import type { ExtensionInstallDraft, ExtensionListItem, ExtensionSource, PluginInstallCandidate, PluginSettingsDraft } from "./types";
+import type { ExtensionInstallDraft, ExtensionListItem, ExtensionSource, PluginSettingsDraft } from "./types";
 
 export type PluginSettingsConfigPatch = Pick<
   GatewayPluginConfig,
-  "apps" | "config" | "coreGateway" | "enabled" | "module" | "permissions" | "surfaces"
+  "apps" | "browserGrant" | "config" | "coreGateway" | "enabled" | "module" | "permissions" | "surfaces"
 >;
 
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 
 export function createPluginSettingsDraft(plugin?: AppConfig["plugins"][number]): PluginSettingsDraft {
   return {
+    ...(plugin?.permissions?.includes("browser") ? {
+      browserOrigins: plugin.browserGrant?.origins.join("\n") ?? "",
+      browserShared: !!plugin.browserGrant?.shared,
+      browserScreenshots: !!plugin.browserGrant?.screenshots,
+      browserNetwork: !!plugin.browserGrant?.network
+    } : {}),
     ...(plugin?.integrity ? { pinned: true } : {}),
     ...(plugin?.runtime === "application-v1" ? { application: true, keyId: plugin.applicationGrant?.keyId ?? "", allowedModels: plugin.applicationGrant?.models ?? [] } : {}),
     appsText: formatEditableJson(plugin?.apps ?? []),
@@ -255,7 +261,7 @@ function normalizePluginAppUrlForSettings(value: string | undefined): { ok: true
     return { ok: false, message: "Plugin app URL cannot be protocol-relative." };
   }
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    return { ok: false, message: "Plugin app URL must be an http(s) URL or a CCR gateway path." };
+    return { ok: false, message: "Plugin app URL must be an http(s) URL or a miwu gateway path." };
   }
   return { ok: true, value: trimmed.startsWith("/") ? trimmed : `/${trimmed}` };
 }
@@ -279,6 +285,16 @@ export function pluginConfigPatchFromSettingsDraft(
     return permissionsResult;
   }
 
+  let access: GatewayPluginConfig["browserGrant"];
+  if (permissionsResult.value?.includes("browser") && draft.browserOrigins?.trim()) {
+    try {
+      access = browserGrant({ origins: draft.browserOrigins.trim().split(/\s+/), shared: draft.browserShared,
+        screenshots: draft.browserScreenshots, network: draft.browserNetwork });
+    } catch {
+      return { ok: false, message: "Enter 1–32 exact HTTPS or HTTP loopback origins without paths or wildcards." };
+    }
+  }
+
   const coreGatewayResult = parsePluginObjectSettingsText(draft.coreGatewayText, "Plugin core gateway must be a JSON object.");
   if (!coreGatewayResult.ok) {
     return coreGatewayResult;
@@ -292,6 +308,7 @@ export function pluginConfigPatchFromSettingsDraft(
   return {
     ok: true,
     value: {
+      ...(draft.browserOrigins !== undefined ? { browserGrant: access } : {}),
       apps: appsResult.value && appsResult.value.length > 0 ? appsResult.value : undefined,
       config: pluginSettingsConfigFromDraft(previousConfig, configResult.value),
       coreGateway: nonEmptyObject(coreGatewayResult.value) as GatewayPluginConfig["coreGateway"],
@@ -401,97 +418,7 @@ function uniqueIndexes(indexes: number[]): number[] {
   return [...new Set(indexes.filter((index) => Number.isInteger(index) && index >= 0))];
 }
 
-export function resolvePluginInstallPlan(
-  root: PluginInstallCandidate,
-  marketplace: PluginMarketplaceEntry[],
-  installedPlugins: AppConfig["plugins"]
-): { items: PluginInstallCandidate[]; missing: string[] } {
-  const installedById = new Map(installedPlugins.map((plugin) => [plugin.id, plugin]));
-  const marketplaceById = new Map(marketplace.map((entry) => [entry.id, entry]));
-  const planned = new Map<string, PluginInstallCandidate>();
-  const missing = new Set<string>();
-  const visiting = new Set<string>();
-
-  function visit(candidate: PluginInstallCandidate) {
-    const installedPlugin = installedById.get(candidate.id);
-    if (installedPlugin) {
-      if ((candidate.integrity && installedPlugin.integrity !== candidate.integrity) || !installedPluginSatisfiesDependency(installedPlugin, candidate)) {
-        missing.add(candidate.id);
-      }
-      return;
-    }
-    const previous = planned.get(candidate.id);
-    if (previous) {
-      if (previous.integrity !== candidate.integrity || previous.modulePath !== candidate.modulePath ||
-          !pluginSurfacesSatisfy(previous.surfaces, candidate.surfaces)) missing.add(candidate.id);
-      return;
-    }
-    if (visiting.has(candidate.id)) {
-      missing.add(candidate.id);
-      return;
-    }
-
-    visiting.add(candidate.id);
-    for (const dependency of candidate.dependencies) {
-      const dependencyCandidate = pluginDependencyCandidate(dependency, marketplaceById);
-      if (dependency.integrity && dependencyCandidate && dependencyCandidate.integrity !== dependency.integrity) {
-        missing.add(dependency.id);
-        continue;
-      }
-      if (!dependencyCandidate) {
-        const installedDependency = installedById.get(dependency.id);
-        if (!installedDependency || (dependency.integrity && installedDependency.integrity !== dependency.integrity) ||
-            !installedPluginSatisfiesDependency(installedDependency, dependency)) {
-          missing.add(dependency.id);
-        }
-        continue;
-      }
-      visit(dependencyCandidate);
-    }
-    visiting.delete(candidate.id);
-    planned.set(candidate.id, candidate);
-  }
-
-  visit(root);
-  return {
-    items: [...planned.values()],
-    missing: [...missing]
-  };
-}
-
-export function pluginDependencyCandidate(
-  dependency: PluginDependency,
-  marketplaceById: Map<string, PluginMarketplaceEntry>
-): PluginInstallCandidate | undefined {
-  if (dependency.modulePath) {
-    return {
-      dependencies: [],
-      id: dependency.id,
-      ...(dependency.integrity ? { integrity: dependency.integrity } : {}),
-      modulePath: dependency.modulePath,
-      name: dependency.name,
-      permissions: dependency.permissions,
-      surfaces: dependency.surfaces
-    };
-  }
-
-  const entry = marketplaceById.get(dependency.id);
-  if (!entry) {
-    return undefined;
-  }
-  return {
-    apps: entry.apps,
-    dependencies: entry.dependencies,
-    id: entry.id,
-    ...(entry.version ? { version: entry.version } : {}),
-    ...(entry.runtime ? { runtime: entry.runtime } : {}),
-    ...(entry.integrity ? { integrity: entry.integrity } : {}),
-    modulePath: entry.modulePath,
-    name: entry.name,
-    permissions: entry.permissions,
-    surfaces: dependency.surfaces ?? entry.surfaces
-  };
-}
+export { resolvePluginInstallPlan, pluginDependencyCandidate, replacePinnedExtension, restorePinnedExtension } from "@ccr/core/plugins/install";
 
 export function formatPluginDependencies(dependencies: PluginDependency[]): string {
   return dependencies.map((dependency) => dependency.name || dependency.id).join(", ");
@@ -673,23 +600,6 @@ function allPluginSurfacesEnabled(surfaces: GatewayPluginSurfacesConfig): boolea
   return GATEWAY_PLUGIN_SURFACE_IDS.every((surface) => surfaces[surface] !== false);
 }
 
-function installedPluginSatisfiesDependency(
-  installedPlugin: AppConfig["plugins"][number],
-  dependency: Pick<PluginInstallCandidate, "surfaces"> | Pick<PluginDependency, "surfaces">
-): boolean {
-  if (installedPlugin.enabled === false) {
-    return false;
-  }
-  return pluginSurfacesSatisfy(installedPlugin.surfaces, dependency.surfaces);
-}
-
-function pluginSurfacesSatisfy(installedSurfaces: GatewayPluginSurfacesConfig | undefined, requiredSurfaces: GatewayPluginSurfacesConfig | undefined): boolean {
-  if (!requiredSurfaces) {
-    return true;
-  }
-  return GATEWAY_PLUGIN_SURFACE_IDS.every((surface) => requiredSurfaces[surface] !== true || installedSurfaces?.[surface] !== false);
-}
-
 export function providerSelectOptions(providers: GatewayProviderConfig[], value: string): Array<{ label: string; value: string }> {
   const options = [{ label: "Select provider", value: "" }, ...providers.map((provider) => ({ label: provider.name, value: provider.name }))];
   if (value && !options.some((option) => option.value === value)) {
@@ -724,41 +634,4 @@ export function slugValue(value: string): string {
 
 export function stringListValue(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => stringValue(item)).filter((item): item is string => Boolean(item)) : [];
-}
-
-export function replacePinnedExtension(item: GatewayPluginConfig, candidate: PluginInstallCandidate): GatewayPluginConfig {
-  const { module, integrity, apps, version, runtime, permissions, surfaces } = item;
-  if (!module || !integrity || !candidate.modulePath || !candidate.integrity || candidate.id !== item.id ||
-      candidate.integrity === integrity || candidate.runtime !== runtime) {
-    throw new Error("Cannot replace this pinned release.");
-  }
-  return {
-    ...item,
-    module: candidate.modulePath,
-    integrity: candidate.integrity,
-    permissions: candidate.permissions,
-    apps: candidate.apps,
-    surfaces: candidate.surfaces,
-    version: candidate.version,
-    applicationGrant: undefined,
-    previousRelease: { module, integrity, apps, version, runtime, permissions, surfaces }
-  };
-}
-
-export function restorePinnedExtension(item: GatewayPluginConfig): GatewayPluginConfig {
-  const previous = item.previousRelease;
-  if (!previous || !previous.integrity || !previous.module || previous.runtime !== item.runtime) {
-    throw new Error("No compatible previous release.");
-  }
-  return {
-    ...item,
-    module: previous.module,
-    integrity: previous.integrity,
-    permissions: previous.permissions,
-    apps: previous.apps,
-    surfaces: previous.surfaces,
-    version: previous.version,
-    previousRelease: undefined,
-    applicationGrant: undefined
-  };
 }

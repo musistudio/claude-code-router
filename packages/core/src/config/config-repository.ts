@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { undoSettings, undoValuesEqual } from "@ccr/core/contracts/undo";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
@@ -28,6 +29,7 @@ type StoredApiKeyRow = {
 };
 
 const appConfigKey = "default";
+type CompanionSetting = { key: string; value: unknown };
 const plainStorage = "plain";
 const privateDirMode = 0o700;
 const privateFileMode = 0o600;
@@ -79,7 +81,8 @@ function recipeInverse(current: Record<string, unknown>, next: unknown) {
   const changes: Record<string, unknown> = Object.create(null);
   for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
     const before = current[key], after = next[key];
-    if (key === "theme" || JSON.stringify(before) === JSON.stringify(after)) continue;
+    // The inverse must restore the exact serialized revision, including key order.
+    if (JSON.stringify(before) === JSON.stringify(after)) continue;
     changes[key] = Array.isArray(before) && Array.isArray(after) && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before)
       ? { length: before.length } : { value: before };
   }
@@ -117,25 +120,39 @@ export class ConfigRepository {
     secureDatabaseFilePermissions(this.dbFile);
   }
 
-  async updateAppConfig(update: (current: unknown | undefined) => unknown, checkpoint = false): Promise<void> {
+  async updateAppConfig(update: (current: unknown | undefined) => unknown, checkpoint = false, setting?: CompanionSetting): Promise<void> {
     const database = await this.getDatabase();
     runTransaction(database, () => {
       const row = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string } | undefined;
       const current = row ? parseAppConfigJson(row.value_json) : undefined;
       const next = update(current);
-      if (checkpoint && current) {
+      const revision = appConfigRevision(next);
+      const previousRevision = appConfigRevision(current);
+      if (checkpoint && current && isObject(next)) {
         replaceJsonRow(database, "runtime_state", "recipeUndo", {
-          revision: appConfigRevision(next), previous: recipeInverse(current, next)
+          revision, token: revision, previous: recipeInverse(undoSettings(current), undoSettings(next))
         });
-      } else if (appConfigRevision(next) !== appConfigRevision(current)) {
-        database.prepare("DELETE FROM runtime_state WHERE key = ?").run("recipeUndo");
+      } else if (revision !== previousRevision) {
+        if (current && isObject(next) && undoValuesEqual(undoSettings(current), undoSettings(next))) {
+          // Keep the original token returned by apply, including for older checkpoints.
+          database.prepare(`UPDATE runtime_state SET value_json = json_set(value_json,
+            '$.revision', ?, '$.token', COALESCE(json_extract(value_json, '$.token'), ?))
+            WHERE key = 'recipeUndo' AND json_extract(value_json, '$.revision') = ?`)
+            .run(revision, previousRevision, previousRevision);
+        } else {
+          database.prepare("DELETE FROM runtime_state WHERE key = ?").run("recipeUndo");
+        }
       }
       replaceAppConfigRow(database, appConfigKey, next);
+      if (setting) {
+        if (setting.key === appConfigKey) throw Error("A companion setting cannot replace the app configuration.");
+        replaceAppConfigRow(database, setting.key, setting.value);
+      }
     });
     secureDatabaseFilePermissions(this.dbFile);
   }
 
-  async undoRecipe(revision: string): Promise<void> {
+  async undoRecipe(token: string): Promise<void> {
     const database = await this.getDatabase();
     runTransaction(database, () => {
       const row = database.prepare("SELECT value_json FROM runtime_state WHERE key = ?").get("recipeUndo") as { value_json: string } | undefined;
@@ -143,7 +160,7 @@ export class ConfigRepository {
       const undo = parseAppConfigJson(row.value_json);
       const stored = database.prepare("SELECT value_json FROM app_config WHERE key = ?").get(appConfigKey) as { value_json: string };
       const current = parseAppConfigJson(stored.value_json);
-      if (undo.revision !== revision || revision !== appConfigRevision(current) || !isObject(undo.previous)) {
+      if ((undo.token ?? undo.revision) !== token || undo.revision !== appConfigRevision(current) || !isObject(undo.previous)) {
         throw new AppConfigConflictError();
       }
       for (const [key, change] of Object.entries(undo.previous)) {
@@ -274,6 +291,18 @@ export class ConfigRepository {
 
 export const configRepository = new ConfigRepository(APP_CONFIG_DB_FILE);
 
+// Log workers must see retention changes without running config migrations.
+export function readRequestLogRetentionDays(dbFile = APP_CONFIG_DB_FILE): unknown {
+  if (!existsSync(dbFile)) return undefined;
+  const db = createSqliteDatabase(dbFile, { readOnly: true, timeout: 100 });
+  try {
+    return db.prepare("SELECT json_extract(value_json, '$.observability.requestLogRetentionDays') AS days FROM app_config WHERE key = ?")
+      .get(appConfigKey)?.days;
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadPersistedAppConfig(): Promise<unknown | undefined> {
   return configRepository.readAppConfig();
 }
@@ -286,8 +315,10 @@ export async function replacePersistedAppConfig(value: unknown): Promise<void> {
   await configRepository.replaceAppConfig(value);
 }
 
-export async function updatePersistedAppConfig(update: (current: unknown | undefined) => unknown, checkpoint = false): Promise<void> {
-  await configRepository.updateAppConfig(update, checkpoint);
+export async function updatePersistedAppConfig(
+  update: (current: unknown | undefined) => unknown, checkpoint = false, setting?: CompanionSetting
+): Promise<void> {
+  await configRepository.updateAppConfig(update, checkpoint, setting);
 }
 
 export async function replacePersistedAppSetting(key: string, value: unknown): Promise<void> {

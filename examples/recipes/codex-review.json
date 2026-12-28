@@ -10,7 +10,7 @@
       "type": "model"
     }
   },
-  "description": "Add a CCR profile, a review virtual model and scoped routing.",
+  "description": "Add a miwu profile, a review virtual model and scoped routing.",
   "spec": {
     "id": "codex-review",
     "name": "Codex review",
@@ -49,7 +49,6 @@
     ],
     "routing": {
       "enabled": true,
-      "enhancedRoute": false,
       "rules": [
         {
           "id": "coding-alias",

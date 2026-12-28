@@ -18,9 +18,9 @@ export async function loginInBrowser(client: CloudClient, provider: CloudProvide
       const fail = (error: CloudError["code"]) => reject(new CloudError(error, ({
         closed: "New account registration is disabled.",
         oauthUnverified: "Account email is not verified. Contact your administrator.",
-        oauthTimeout: "Browser sign-in timed out. Run ccr cloud login again.",
+        oauthTimeout: "Browser sign-in timed out. Run miwu cloud login again.",
         oauthCancelled: "Sign-in cancelled."
-      } as Record<string, string>)[error] ?? "Browser sign-in failed. Try ccr cloud login again."));
+      } as Record<string, string>)[error] ?? "Browser sign-in failed. Try miwu cloud login again."));
       if (signal.aborted) return fail("oauthCancelled");
       signal.addEventListener("abort", () => fail("oauthCancelled"), { once: true });
       server.on("error", () => fail("oauthFailed"));
@@ -38,13 +38,13 @@ export async function loginInBrowser(client: CloudClient, provider: CloudProvide
         const error = url.searchParams.get("error");
         const code = url.searchParams.get("code");
         if (url.searchParams.getAll("state").length !== 1 || url.searchParams.getAll("code").length !== 1 || error || !code || !/^[a-f0-9]{64}$/.test(code)) {
-          response.end("CCR Cloud · 登录未完成，请返回 CCR。\nSign-in incomplete. Return to CCR.");
+          response.end("miwu Cloud · 登录未完成，请返回 miwu。\nSign-in incomplete. Return to miwu.");
           if (error === "registration_closed") fail("closed");
           else if (error === "email_unverified") fail("oauthUnverified");
           else fail(error === "denied" ? "oauthCancelled" : "oauthFailed");
           return;
         }
-        response.end("CCR Cloud · 请返回 CCR 继续。可以关闭此页面。\nReturn to CCR. You can close this tab.");
+        response.end("miwu Cloud · 请返回 miwu 继续。可以关闭此页面。\nReturn to miwu. You can close this tab.");
         resolve(code);
       });
       server.listen(0, "127.0.0.1", () => {

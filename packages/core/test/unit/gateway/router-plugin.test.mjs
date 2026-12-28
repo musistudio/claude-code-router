@@ -272,7 +272,6 @@ test("CCR router core plugin resolves bare Codex companion models through the au
     providerId: "claude-code-router",
     routing: {
       enabled: false,
-      enhancedRoute: false,
       rules: []
     },
     scope: "ccr"
@@ -756,7 +755,7 @@ test("CCR router core plugin protects internal route decisions with the core tok
   });
 
   assert.equal(clientReply.statusCode, 401);
-  assert.match(denied.error.message, /Unauthorized CCR router route/);
+  assert.match(denied.error.message, /Unauthorized miwu router route/);
 
   const allowed = await route.handler({
     request: {

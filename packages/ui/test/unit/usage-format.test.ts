@@ -1,13 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatLogTokenSummary, logRequestModel, logResponseModel } from "@ccr/ui/pages/home/shared/logs.ts";
-import { formatCompactNumber, formatPercentFixed, formatUsdCost as formatHomeUsdCost } from "@ccr/ui/pages/home/shared/usage.ts";
+import { formatCompactNumber, formatPercentFixed, formatUsdCost as formatHomeUsdCost, shareConversationText } from "@ccr/ui/pages/home/shared/usage.ts";
 import { formatUsdCost as formatTrayUsdCost } from "@ccr/ui/pages/tray/shared.tsx";
-import type { RequestLogEntry } from "@ccr/core/contracts/app.ts";
+import type { AgentAnalysisSnapshot, RequestLogEntry } from "@ccr/core/contracts/app.ts";
+
+test("sharing identical conversation text preserves message metadata and legacy turns without mutating bridge data", () => {
+  const content = "同一段历史消息".repeat(40);
+  const message = Object.freeze({ content, role: "system", id: "m1", truncated: false });
+  const duplicate = Object.freeze({ ...message, role: "user", id: "m2", truncated: true });
+  const other = Object.freeze({ ...message, content: content + " ", id: "m3" });
+  const conversation = Object.freeze([
+    Object.freeze({ messages: Object.freeze([message, duplicate, other]), user: duplicate }),
+    Object.freeze({ assistant: message })
+  ]);
+  const snapshot = { selectedSession: { conversation } } as unknown as AgentAnalysisSnapshot;
+  assert.deepEqual(shareConversationText(snapshot), snapshot);
+});
 
 test("formatCompactNumber can be bound to the UI language locale", () => {
   assert.equal(formatCompactNumber(123456, "en-US"), "123.5K");
   assert.equal(formatCompactNumber(123456, "zh-CN"), "12.3万");
+});
+
+test("reused number formats keep locale, precision, and notation independent", () => {
+  for (const locale of [undefined, "en-US", "zh-CN", ["fr-FR", "de-DE"], "en-US"]) {
+    for (const value of [999.9, 1000.1, 9999.9, 10000, 12.9, 12345.6, 1200.5]) {
+      assert.equal(formatCompactNumber(value, locale), new Intl.NumberFormat(locale, {
+        maximumFractionDigits: value >= 1000 ? 1 : 0,
+        notation: value >= 10000 ? "compact" : "standard"
+      }).format(value));
+    }
+  }
+  for (const value of [100, 99.99, 123.4, 0.01]) {
+    const digits = value >= 100 ? 0 : 2;
+    assert.equal(formatHomeUsdCost(value), new Intl.NumberFormat(undefined, {
+      currency: "USD", style: "currency", maximumFractionDigits: digits, minimumFractionDigits: digits
+    }).format(value));
+  }
 });
 
 test("formatUsdCost formats large values without conflicting fraction digits", () => {

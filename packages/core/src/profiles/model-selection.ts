@@ -1,3 +1,4 @@
+import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
 import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@ccr/core/contracts/app";
 import { ModelRegistry, parseProviderModelSelector } from "@ccr/core/routing/model-registry";
 
@@ -6,7 +7,9 @@ export function reconcileProfileModelSelections(config: AppConfig): AppConfig {
   const registry = new ModelRegistry(config);
   // A bare model can be valid in multiple protocols. Saving a profile should
   // validate membership, while request routing resolves that ambiguity later.
-  const isConfigured = (model: string) => Boolean(registry.resolve(model)) || config.Providers.some(provider =>
+  const scheduler = configuredScheduler(config);
+  const groups = new Set(scheduler?.mode === "enforce" ? scheduler.groups.map(g => "group/" + g.id) : []);
+  const isConfigured = (model: string) => groups.has(model) || Boolean(registry.resolve(model)) || config.Providers.some(provider =>
     isGatewayProviderEnabled(provider) && provider.models.some(candidate => candidate.toLowerCase() === model.toLowerCase())
   );
   const describe = (model: string) => {

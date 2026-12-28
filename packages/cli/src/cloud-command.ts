@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config";
+import { loadSettings as loadAppConfig, saveSettings as saveAppConfig } from "./management-client";
 import { loginInBrowser } from "@ccr/core/cloud/login";
 import { openSystemExternal } from "@ccr/core/web/management-server";
 import { shareNetwork } from "@ccr/core/cloud/network";
@@ -8,7 +8,7 @@ import { CloudClient } from "@ccr/core/cloud/client";
 import { CloudError } from "@ccr/core/cloud/error";
 import { newSyncKey } from "@ccr/core/cloud/snapshot";
 
-const help = `CCR Cloud
+export const cloudHelp = `miwu Cloud
   ccr cloud server [origin|--default]  Show or save the trusted server for CLI and desktop
   ccr cloud login [github|google] [--no-browser]   Sign in via OAuth (default GitHub if enabled)
   ccr cloud login --admin <email>   Administrator password sign-in only
@@ -35,9 +35,12 @@ const help = `CCR Cloud
   ccr cloud logout              Revoke this session
 
 Set CCR_CLOUD_URL to override the service origin. Check the URL before signing in.
+For noninteractive use set only the required environment variable for that process.
+Use CCR_CLOUD_LOGIN_CODE for --device, CCR_CLOUD_ADMIN_PASSWORD for --admin and CCR_CLOUD_MFA_CODE for MFA.
+Use CCR_CLOUD_VOUCHER for redeem and CCR_CLOUD_SYNC_KEY for snapshot operations. Keep keygen output private.
 Portable settings include provider credentials, routing rules, virtual models,
 preferred provider and timeout. Use the same sync key on each trusted device.
-CCR Cloud cannot recover it. --replace discards changes on the destination.
+miwu Cloud cannot recover it. --replace discards changes on the destination.
 `;
 
 async function promptSecret(label: string, variable: string) {
@@ -56,11 +59,12 @@ async function promptSecret(label: string, variable: string) {
 
 async function localConfig() {
   const config = await loadAppConfig();
-  if (!config.configRevision) throw new Error("Unable to load the local CCR configuration. Sync cancelled.");
+  if (!config.configRevision) throw new Error("Unable to load the local miwu configuration. Sync cancelled.");
   return config;
 }
 
 export async function runCloudCommand(args: string[]) {
+  const help = cloudHelp;
   const [action, param] = args;
   if (!action || ["--help", "-h", "help"].includes(action)) return process.stdout.write(help);
   if (action === "register") throw new Error("Use ccr cloud login. First OAuth sign-in creates an account if registration is open.");
@@ -103,7 +107,7 @@ export async function runCloudCommand(args: string[]) {
       if (!(error instanceof CloudError) || error.code !== "mfaRequired") throw error;
       await client.verifyMfa(await promptSecret("Authenticator or recovery code", "CCR_CLOUD_MFA_CODE"));
     }
-    if (!client.deviceBound) console.error("Signed in on a legacy server. Upgrade CCR Cloud to enable device management and issue model keys.");
+    if (!client.deviceBound) console.error("Signed in on a legacy server. Upgrade miwu Cloud to enable device management and issue model keys.");
     return console.log("Signed in to", client.host, "as", client.requireUser().email);
   }
   if (action === "test") {
@@ -188,7 +192,7 @@ export async function runCloudCommand(args: string[]) {
       console.log(user.email, client.host, "· revision", sync?.revision ?? "unavailable");
       if (account) console.log("Personal Balance", account.currency, account.balance, "· held", account.held, "· available", account.available);
       else console.log("Personal balance unavailable");
-      if (account && !account.sharedQuota) console.log(client.deviceBound ? "Inference billed to your personal wallet." : "Payer unavailable. Upgrade CCR Cloud.");
+      if (account && !account.sharedQuota) console.log(client.deviceBound ? "Inference billed to your personal wallet." : "Payer unavailable. Upgrade miwu Cloud.");
       if (account?.sharedQuota) console.log("Inference billed to organization", account.sharedQuota.name, account.sharedQuota.availableForRequests ? "(funded)" : "(no available funds or quota)", "· vouchers credit your personal wallet only");
       for (const k of keys ?? []) console.log(k.id, k.name);
       return;
@@ -204,15 +208,15 @@ export async function runCloudCommand(args: string[]) {
       return console.log("Revoked key", param);
     case "connect": {
       const count = await client.connect(await localConfig(), saveAppConfig, args.length > 1 ? args.slice(1) : undefined, "cli");
-      return console.log("Configured ccr-cloud with", count, "models. Restart the CCR gateway to apply.");
+      return console.log("Configured ccr-cloud with", count, "models. Restart the miwu gateway to apply.");
     }
     case "push": case "pull": case "sync": case "restore": {
       const key = (await promptSecret("Private sync key", "CCR_CLOUD_SYNC_KEY")).trim();
       const { outcome, revision } = await client.sync(await localConfig(), saveAppConfig, action, key, param === "--replace");
-      if (outcome === "restore") return console.log("Restored local settings. Restart the CCR gateway to apply.");
+      if (outcome === "restore") return console.log("Restored local settings. Restart the miwu gateway to apply.");
       if (outcome === "same") return console.log("Already in sync.");
       if (outcome === "push") return console.log("Uploaded encrypted revision", revision);
-      return console.log("Imported revision", revision, "· encrypted backup saved. Restart the CCR gateway to apply.");
+      return console.log("Imported revision", revision, "· encrypted backup saved. Restart the miwu gateway to apply.");
     }
     default: throw new Error(help);
   }

@@ -17,15 +17,9 @@ export function parseProviderBaseUrl(value: string): ParsedProviderBaseUrl {
     throw new Error("Base URL is required.");
   }
 
-  const url = new URL(providerUrlWithDefaultScheme(raw));
-  url.username = "";
-  url.password = "";
-  url.hash = "";
-  url.search = "";
-  url.pathname = stripProviderEndpointPath(url.pathname);
-  url.pathname = stripNestedProviderApiVersion(url.pathname);
-
+  const url = parseProviderUrl(raw);
   const normalizedInputBaseUrl = compactProviderUrl(url);
+  const geminiKeepsVersion = isNestedVersionedGeminiPath(url.pathname);
   const rootBaseUrl = stripProviderApiVersion(normalizedInputBaseUrl);
   const anthropicBaseUrl = rootBaseUrl;
   const anthropicBaseUrlCandidates = shouldProbeAnthropicPrefixFallback(anthropicBaseUrl)
@@ -39,7 +33,7 @@ export function parseProviderBaseUrl(value: string): ParsedProviderBaseUrl {
   return {
     anthropicBaseUrl,
     anthropicBaseUrlCandidates,
-    geminiBaseUrl: providerGeminiBaseUrl(normalizedInputBaseUrl, rootBaseUrl),
+    geminiBaseUrl: geminiKeepsVersion ? normalizedInputBaseUrl : rootBaseUrl,
     normalizedInputBaseUrl,
     openaiBaseUrl,
     openaiBaseUrlCandidates,
@@ -55,8 +49,15 @@ export function normalizeProviderBaseUrl(value: string, protocol?: GatewayProvid
   }
 
   try {
-    const parsed = parseProviderBaseUrl(raw);
-    return protocol ? providerBaseUrlForProtocol(parsed, protocol) : parsed.normalizedInputBaseUrl;
+    // Runtime routing only needs one base. Reserve probe URLs and candidate arrays for discovery.
+    const url = parseProviderUrl(raw);
+    const normalized = compactProviderUrl(url);
+    if (!protocol || protocol === "openai_responses" || protocol === "openai_chat_completions") {
+      return normalized;
+    }
+    return protocol !== "anthropic_messages" && isNestedVersionedGeminiPath(url.pathname)
+      ? normalized
+      : stripProviderApiVersion(normalized);
   } catch {
     return normalizeProviderBaseUrlText(raw, protocol);
   }
@@ -91,28 +92,46 @@ export function compactProviderUrl(url: URL): string {
   return value.endsWith("/") ? value.slice(0, -1) : value;
 }
 
+// Most preset URLs use a lowercase HTTPS domain and no explicit port. Skip parsing
+// obvious mismatches, but always let URL validate a possible match or unusual syntax.
+export function providerUrlMayMatchOrigin(value: string, origin: string): boolean {
+  return typeof value !== "string" || value.startsWith(origin) || !/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/.test(value);
+}
+
+function parseProviderUrl(raw: string): URL {
+  const url = new URL(providerUrlWithDefaultScheme(raw));
+  if (url.username) url.username = "";
+  if (url.password) url.password = "";
+  // A bare ? or # is preserved in href even when the corresponding getter returns "".
+  if (url.href.includes("#")) url.hash = "";
+  if (url.href.includes("?")) url.search = "";
+  const path = stripNestedProviderApiVersion(stripProviderEndpointPath(url.pathname));
+  if (path !== url.pathname) url.pathname = path;
+  return url;
+}
+
+const providerEndpointPathRules: Array<[RegExp, string]> = [
+  [/\/v1\/chat\/completions$/i, "/v1"],
+  [/\/chat\/completions$/i, ""],
+  [/\/v1\/responses$/i, "/v1"],
+  [/\/responses$/i, ""],
+  [/\/v1\/messages$/i, "/v1"],
+  [/\/messages$/i, ""],
+  [/\/v1beta\/models\/[^/]+:(generateContent|streamGenerateContent)$/i, "/v1beta"],
+  [/\/v1\/models\/[^/]+:(generateContent|streamGenerateContent)$/i, "/v1"],
+  [/\/v1beta\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, "/v1beta"],
+  [/\/v1\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, "/v1"],
+  [/\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, ""],
+  [/\/v1beta\/models$/i, "/v1beta"],
+  [/\/v1\/models$/i, "/v1"],
+  // Only treat a trailing /models as the model-list endpoint when it sits at the root or
+  // directly under an API version segment; custom base paths like /platform/models are kept.
+  [/^((?:.*\/v[0-9][a-z0-9-]*)?)\/models$/i, "$1"]
+];
+
 function stripProviderEndpointPath(pathname: string): string {
   const pathnameWithoutSlash = pathname.replace(/\/+$/, "") || "/";
-  const rules: Array<[RegExp, string]> = [
-    [/\/v1\/chat\/completions$/i, "/v1"],
-    [/\/chat\/completions$/i, ""],
-    [/\/v1\/responses$/i, "/v1"],
-    [/\/responses$/i, ""],
-    [/\/v1\/messages$/i, "/v1"],
-    [/\/messages$/i, ""],
-    [/\/v1beta\/models\/[^/]+:(generateContent|streamGenerateContent)$/i, "/v1beta"],
-    [/\/v1\/models\/[^/]+:(generateContent|streamGenerateContent)$/i, "/v1"],
-    [/\/v1beta\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, "/v1beta"],
-    [/\/v1\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, "/v1"],
-    [/\/interactions(?:\/[^/]+(?:\/cancel)?)?$/i, ""],
-    [/\/v1beta\/models$/i, "/v1beta"],
-    [/\/v1\/models$/i, "/v1"],
-    // Only treat a trailing /models as the model-list endpoint when it sits at the root or
-    // directly under an API version segment; custom base paths like /platform/models are kept.
-    [/^((?:.*\/v[0-9][a-z0-9-]*)?)\/models$/i, "$1"]
-  ];
-
-  for (const [pattern, replacement] of rules) {
+  for (const [pattern, replacement] of providerEndpointPathRules) {
     if (pattern.test(pathnameWithoutSlash)) {
       const next = pathnameWithoutSlash.replace(pattern, replacement);
       return next || "/";
@@ -128,39 +147,9 @@ function stripProviderApiVersion(value: string): string {
   return compactProviderUrl(url);
 }
 
-function providerGeminiBaseUrl(normalizedInputBaseUrl: string, rootBaseUrl: string): string {
-  return isVersionedVertexBypassBaseUrl(normalizedInputBaseUrl) ||
-    isNestedVersionedGeminiBaseUrl(normalizedInputBaseUrl)
-    ? normalizedInputBaseUrl
-    : rootBaseUrl;
-}
-
-function isVersionedVertexBypassBaseUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    const segments = url.pathname
-      .split("/")
-      .map((segment) => segment.trim().toLowerCase())
-      .filter(Boolean);
-    return segments.includes("bypass") &&
-      segments.includes("vertex") &&
-      /^(v1|v1beta)$/.test(segments[segments.length - 1] ?? "");
-  } catch {
-    return false;
-  }
-}
-
-function isNestedVersionedGeminiBaseUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    const segments = url.pathname
-      .split("/")
-      .map((segment) => segment.trim().toLowerCase())
-      .filter(Boolean);
-    return segments.length > 1 && /^(v1|v1beta)$/.test(segments[segments.length - 1] ?? "");
-  } catch {
-    return false;
-  }
+function isNestedVersionedGeminiPath(pathname: string): boolean {
+  // Includes versioned Vertex bypass paths. A bare /v1 or /v1beta is stripped.
+  return /^\/+[^/].*\/(?:v1|v1beta)\/*$/i.test(pathname);
 }
 
 function stripNestedProviderApiVersion(pathname: string): string {

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { ThemeContext } from "@/theme/session";
+import { Tooltip } from "@/components/ui/tooltip";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronRight, CircleAlert, Cloud, KeyRound, LoaderCircle, LogOut,
   RefreshCw, ShieldCheck, Ticket, UserRound, Wallet, X
@@ -27,14 +29,14 @@ type CloudProps = {
 type CloudDialog = "account" | "redeem" | "sync" | "network";
 const problems: Record<CloudProblem, [string, string]> = {
   mfaRequired: ["请输入动态验证码或恢复码。", "Enter your authenticator or recovery code."],
-  upgrade: ["请升级 CCR Cloud 服务端并执行迁移后重试。", "Upgrade CCR Cloud and apply the database migrations first."],
+  upgrade: ["请升级 miwu Cloud 服务端并执行迁移后重试。", "Upgrade miwu Cloud and apply the database migrations first."],
   reauth: ["请退出并重新登录，5 分钟内再重置云端配置。", "Sign out and sign back in, then reset within five minutes."],
   oauthUnavailable: ["此登录方式尚未启用，请联系管理员。", "This sign-in method is not configured. Contact your administrator."],
   oauthFailed: ["授权失败，请重新登录。", "Authorization failed. Please try again."],
   oauthUnverified: ["已有账户的邮箱尚未验证，请联系管理员。", "Contact your administrator to verify your existing account."],
   oauthCancelled: ["已取消登录。", "Sign-in cancelled."],
   oauthTimeout: ["授权已超时，请重新登录。", "Authorization timed out. Please sign in again."],
-  unavailable: ["无法连接 CCR Cloud，请检查服务地址和网络。", "Cannot reach CCR Cloud. Check the address and network."],
+  unavailable: ["无法连接 miwu Cloud，请检查服务地址和网络。", "Cannot reach miwu Cloud. Check the address and network."],
   expired: ["会话已过期或账户已切换，请重新登录。", "Session expired or account changed. Sign in again."],
   invalidLogin: ["登录失败，请重新授权。", "Sign-in failed. Please authorize again."],
   registration: ["无法创建账户。", "Could not create your account."],
@@ -65,15 +67,16 @@ export function CloudAvatarButton({ user, active, onClick, iconOnly = false }: {
   iconOnly?: boolean;
 }) {
   const l = useCloudLabel();
+  const inRail = !!useContext(ThemeContext)?.iconSidebar && !iconOnly;
   const [failedImage, setFailedImage] = useState<string>();
-  const label = user ? "CCR Cloud · " + user.email : l("登录 CCR Cloud", "Sign in to CCR Cloud");
+  const label = user ? "miwu Cloud · " + user.email : l("登录 miwu Cloud", "Sign in to miwu Cloud");
   const name = user?.name?.trim() || user?.email.split("@")[0] || user?.email;
   const initials = Array.from(name ?? "").slice(0, 2).join("").toUpperCase();
-  return (
+  const button = (
     <Button
       unstyled
       type="button"
-      title={label}
+      title={inRail ? undefined : label}
       aria-label={label}
       aria-pressed={active}
       data-testid="cloud-avatar"
@@ -81,22 +84,27 @@ export function CloudAvatarButton({ user, active, onClick, iconOnly = false }: {
       className={cn(
         "app-no-drag flex min-w-0 cursor-pointer items-center text-muted-foreground outline-none transition-colors hover:bg-sidebar-active hover:text-foreground focus-visible:bg-sidebar-active focus-visible:text-foreground",
         iconOnly ? "absolute right-5 top-2 z-[90] size-8 justify-center rounded-full bg-secondary"
-          : "h-9 w-full gap-2 rounded-[8px] px-2.5 text-left text-[13px]",
+          : "h-9 w-full gap-2 rounded-md px-2.5 text-left text-[13px]",
         active && "bg-sidebar-active text-foreground"
       )}
     >
       <span className={cn(
         "grid shrink-0 place-items-center overflow-hidden rounded-full",
-        iconOnly ? "size-8 text-xs" : "size-5 text-[9px]",
-        user && "bg-[#9b59b6] font-medium text-white"
+        iconOnly || inRail ? "size-8 text-xs" : "size-5 text-[9px]",
+        user && "bg-primary font-medium text-primary-foreground"
       )}>
         {user?.avatar && failedImage !== user.avatar
           ? <img src={user.avatar} alt="" draggable={false} className="size-full object-cover" onError={() => setFailedImage(user.avatar)} />
           : user ? initials : <UserRound className="size-[18px]" aria-hidden />}
       </span>
-      {!iconOnly && <span className="truncate">{name || l("登录", "Sign in")}</span>}
+      {!iconOnly && !inRail && <span className="truncate">{name || l("登录", "Sign in")}</span>}
     </Button>
   );
+  return inRail ? (
+    <Tooltip side="right" gap={16} className="w-full justify-center" content={label} contentClassName="sidebar-icon-tooltip">
+      {button}
+    </Tooltip>
+  ) : button;
 }
 
 function CloudError({ problem }: { problem?: CloudProblem }) {
@@ -221,8 +229,8 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
       </> : <div key={user.uid} className="space-y-5">
         <header className="flex items-center gap-2">
           {back}
-          <span className="grid size-8 place-items-center rounded-[10px] bg-primary text-primary-foreground"><Cloud size={21} /></span>
-          <h1 className="mr-auto whitespace-nowrap text-lg font-semibold tracking-tight">CCR Cloud</h1>
+          <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Cloud size={21} /></span>
+          <h1 className="mr-auto whitespace-nowrap text-lg font-semibold tracking-tight">miwu Cloud</h1>
           {refreshButton}
           <Button variant="ghost" className="h-9 min-w-0 max-w-[40%] shrink gap-2 rounded-lg px-2.5"
             aria-label={headings.account} aria-haspopup="dialog" disabled={busy} onClick={() => show("account")}>
@@ -235,7 +243,7 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
           <Button disabled={busy} onClick={onBack}>{l("完成", "Done")}<ChevronRight size={14} /></Button>
         </div>}
         {!config.configRevision && !dialog && <p role="alert" className="text-[13px] text-destructive">
-          {l("无法读取本地配置。请检查配置存储并重启 CCR。", "Local settings unavailable. Check storage and restart CCR.")}
+          {l("无法读取本地配置。请检查配置存储并重启 miwu。", "Local settings unavailable. Check storage and restart miwu.")}
         </p>}
         <CloudSummary {...details} show={show} />
         {state.network && <Button variant="outline" disabled={busy} className="w-full justify-start rounded-xl" aria-haspopup="dialog" onClick={() => show("network")}>
@@ -245,7 +253,7 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
           </span><ChevronRight size={14} />
         </Button>}
         <CloudModels {...details} key={config.configRevision} />
-        {message && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full bg-foreground px-4 py-2 text-[13px] text-background shadow-lg">
+        {message && <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full bg-foreground px-4 py-2 text-[13px] text-background shadow-card-elevated">
           <Check size={15} />{message}
         </div>}
         {dialog && <Dialog onOpenChange={open => { if (!open && !busy) show(); }}>
@@ -324,11 +332,11 @@ export function CloudSignIn({ run, origin, onBack }: {
   }
 
   return (
-    <main data-testid="cloud-view" className="relative isolate flex h-full w-full flex-col overflow-hidden bg-[#f6faff] text-[#151a26] dark:bg-[#0d1422] dark:text-white">
+    <main data-testid="cloud-view" className="relative isolate flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
       <CloudSky />
       <header className="relative flex h-12 shrink-0 items-center">
         <div className="app-drag absolute inset-y-0 left-0 w-[86px]" />
-        <Button className="app-no-drag ml-[86px] h-8 gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+        <Button className="app-no-drag ml-[86px] h-8 gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground hover:bg-accent"
           variant="ghost" onClick={onBack}>
           <ArrowLeft size={16} />{l("返回", "Back")}
         </Button>
@@ -338,9 +346,9 @@ export function CloudSignIn({ run, origin, onBack }: {
         <div className="mx-auto my-auto w-full max-w-[332px] text-center">
           <img src={appIcon} alt="" draggable={false} className="mx-auto size-20 object-contain" />
           <h1 className="mt-3 text-[28px] font-semibold leading-9 tracking-tight">
-            {l("登录 CCR Cloud", "Sign in to CCR Cloud")}
+            {l("登录 miwu Cloud", "Sign in to miwu Cloud")}
           </h1>
-          <p className="mb-7 mt-2 text-balance text-sm leading-6 text-slate-600 dark:text-slate-300">
+          <p className="mb-7 mt-2 text-balance text-sm leading-6 text-muted-foreground">
             {l("登录后可订阅套餐，在多台设备间同步配置。", "Subscribe to a plan and sync your settings across devices.")}
           </p>
           {problem === "mfaRequired" ? (
@@ -357,7 +365,7 @@ export function CloudSignIn({ run, origin, onBack }: {
               const brand = id === "github" ? "GitHub" : "Google";
               return (
                 <Button key={id} unstyled disabled={!!provider} onClick={() => void signIn(id)}
-                  className={cn("flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border text-[15px] font-medium shadow-sm transition hover:shadow-md active:scale-(--ui-press-scale) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 disabled:cursor-default",
+                  className={cn("flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border text-[15px] font-medium shadow-keycap transition hover:shadow-card-hover active:scale-(--ui-press-scale) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:cursor-default",
                     id === "github" ? "border-white/10 bg-[#191d25] text-white hover:bg-[#2a303c]" : "border-[#d9dfe8] bg-white text-[#20242c] hover:bg-[#fbfcff]",
                     provider && provider !== id && "opacity-50")}>
                   {provider === id ? <LoaderCircle size={20} className="animate-spin" aria-hidden /> :
@@ -405,10 +413,10 @@ function CloudSummary({ state: { account, sync }, config, busy, show }: CloudPan
             disabled={busy} onClick={() => show("redeem")}><Ticket size={15} />{l("兑换充值码", "Redeem code")}</Button>
         </div> : <p className="text-sm text-muted-foreground">{l("余额暂不可用", "Balance unavailable")}</p>}
       </div>
-      <div className="flex min-h-32 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+      <div className="flex min-h-32 flex-col justify-between gap-4 rounded-2xl border bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-[13px] font-medium"><Cloud className="text-primary" size={18} />{l("配置同步", "Settings sync")}</h2>
-          <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+          <span className="flex items-center gap-1 text-xs text-success">
             <ShieldCheck size={14} />{l("端到端加密", "End-to-end encrypted")}
           </span>
         </div>
@@ -435,7 +443,7 @@ function Redeem({ state, uid, run, busy }: CloudPanelProps) {
       event.preventDefault();
       void run({ action: "redeem", uid, code: code.trim() });
     }}>
-      {state.account?.sharedQuota && <p className="text-sm text-amber-600">{l("兑换仅充入个人钱包，不会增加组织的推理额度。当前付款组织", "Vouchers only credit your personal wallet. Inference is billed to")} · {state.account.sharedQuota.name}</p>}
+      {state.account?.sharedQuota && <p className="text-sm text-warning">{l("兑换仅充入个人钱包，不会增加组织的推理额度。当前付款组织", "Vouchers only credit your personal wallet. Inference is billed to")} · {state.account.sharedQuota.name}</p>}
       <Input type="password" aria-label={l("充值码", "Voucher")} autoComplete="off" className="h-10 rounded-lg" value={code}
         disabled={busy} placeholder={l("输入充值码", "Enter code") + " · " + state.account?.currency} maxLength={64} onChange={e => setCode(e.target.value)} />
       <Button className="h-9 w-full rounded-lg" disabled={busy || !code.trim()} type="submit">

@@ -102,10 +102,6 @@ function createRoutingConfig(provider) {
     CUSTOM_ROUTER_PATH: "",
     Providers: [provider],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: false },
-        codex: { enabled: false }
-      },
       fallback: { mode: "off", models: [], retryCount: 0 },
       rules: []
     },

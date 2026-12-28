@@ -18,7 +18,6 @@ import type {
   OverviewWidgetSize,
   OverviewWidgetType,
   OverviewWidgetVariant,
-  TrayBalanceProgressConfig,
   TrayComponentVariants,
   TrayWidgetConfig,
   TrayWidgetType,
@@ -31,6 +30,7 @@ import {
 } from "./i18n";
 
 import { positiveInteger } from "./api-keys";
+import { isPlainRecord, stringValue } from "./values";
 import type { MetricTone } from "./controls";
 import type { AppLanguagePreference, ResolvedLanguage, ResolvedTheme } from "./types";
 
@@ -44,13 +44,7 @@ export function formatJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function stringValue(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
+export { isPlainRecord, stringValue };
 
 function overviewAccountProviderListValue(value: unknown): string[] {
   if (Array.isArray(value)) {
@@ -62,19 +56,7 @@ function overviewAccountProviderListValue(value: unknown): string[] {
   return [];
 }
 
-export function normalizeProviderModelSelector(value: string | undefined): string {
-  const trimmed = value?.trim() ?? "";
-  if (!trimmed) {
-    return "";
-  }
-  const commaIndex = trimmed.indexOf(",");
-  if (commaIndex > 0 && commaIndex < trimmed.length - 1) {
-    const provider = trimmed.slice(0, commaIndex).trim();
-    const model = trimmed.slice(commaIndex + 1).trim();
-    return provider && model ? `${provider}/${model}` : trimmed;
-  }
-  return trimmed;
-}
+export { normalizeProviderModelSelector } from "@ccr/core/routing/provider-references";
 
 export function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();
@@ -137,20 +119,6 @@ export function normalizeThemePreference(value: unknown): AppConfig["theme"] {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
-export function normalizeTrayIconPreference(value: unknown): AppConfig["trayIcon"] {
-  return value === "random" || value === "violet" || value === "orange" || value === "cyan" || value === "progress"
-    ? value
-    : "random";
-}
-
-export function normalizeTrayBalanceProgressConfig(value: unknown): TrayBalanceProgressConfig | undefined {
-  if (!isPlainRecord(value)) {
-    return undefined;
-  }
-  const provider = typeof value.provider === "string" ? value.provider.trim() : "";
-  const meterId = typeof value.meterId === "string" ? value.meterId.trim() : "";
-  return provider && meterId ? { meterId, provider } : undefined;
-}
 
 export function normalizeTrayProgressTargetTokens(value: unknown): number {
   return Math.min(1_000_000_000, Math.max(1000, positiveInteger(value) ?? 100000));

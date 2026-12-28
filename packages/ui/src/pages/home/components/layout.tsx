@@ -23,9 +23,12 @@ import {
   useAppText
 } from "../shared/index";
 import { CloudView } from "./cloud";
+import { ProfileConnectionsContext } from "../shared/profile-connections";
 import { ApiKeysView } from "./api-keys";
-import { AgentAnalysisView, OverviewView } from "./dashboard";
+import { OverviewView } from "./dashboard";
+import { AgentAnalysisView } from "./observability";
 import { ExtensionsView } from "./extensions";
+import { McpToolsView } from "./mcp-tools";
 import { LogsView } from "./network-logs";
 import { ProvidersView } from "./providers";
 
@@ -36,6 +39,7 @@ type MainViewProps = {
   cloud: ComponentProps<typeof CloudView>;
   apiKeys: ComponentProps<typeof ApiKeysView>;
   extensions: ComponentProps<typeof ExtensionsView>;
+  toolhub: ComponentProps<typeof McpToolsView>;
   logs: ComponentProps<typeof LogsView>;
   observability: ComponentProps<typeof AgentAnalysisView>;
   overview: ComponentProps<typeof OverviewView>;
@@ -121,6 +125,7 @@ export const MainLayout = memo(function MainLayout({
           {onOpenCommandPalette ? (
             <Button
               aria-label={quickJump}
+              data-quick-jump=""
               onClick={onOpenCommandPalette}
               size="icon"
               title={`${quickJump} (${isMac ? "⌘K" : "Ctrl+K"})`}
@@ -159,7 +164,9 @@ export const MainLayout = memo(function MainLayout({
         />
       }
     >
-      <MainViewSwitch onSelect={onSelectNavigationItem} activeView={activeView} viewProps={viewProps} />
+      <ProfileConnectionsContext.Provider value={gatewayStatus.state === "running" ? gatewayStatus.profileConnections : undefined}>
+        <MainViewSwitch onSelect={onSelectNavigationItem} activeView={activeView} viewProps={viewProps} />
+      </ProfileConnectionsContext.Provider>
     </WorkspaceLayout>
   );
 });
@@ -208,7 +215,7 @@ export function UpdateEntryButton({
       {status.state === "available" ? (
         <span
           aria-hidden="true"
-          className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500 ring-2 ring-background"
+          className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-warning ring-2 ring-background"
           data-update-available-indicator
         />
       ) : null}
@@ -377,6 +384,7 @@ function MainViewSwitch({ activeView, viewProps, onSelect }: { onSelect: (id: Na
         <div className="ui-view-enter h-full min-h-0" data-view={activeView} key={activeView}>
           {activeView === "cloud" ? <CloudPage {...viewProps.cloud} /> : null}
           {activeView === "api-keys" ? <ApiKeysPage {...viewProps.apiKeys} /> : null}
+          {activeView === "toolhub" ? <McpToolsView {...viewProps.toolhub} /> : null}
           {activeView === "extensions" ? <ExtensionsPage {...viewProps.extensions} /> : null}
         </div>
       ) : null}

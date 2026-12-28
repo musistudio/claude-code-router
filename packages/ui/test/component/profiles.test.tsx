@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ProfileConfig } from "@ccr/core/contracts/app.ts";
+import type { ProfileConfig, ProfileConnectionStatus } from "@ccr/core/contracts/app.ts";
+import { ProfileConnectionBadge, ProfileConnectionLine, ProfileConnectionList, ProfileConnectionsContext } from "@ccr/ui/pages/home/shared/profile-connections.tsx";
+import { gatewayServiceMessage } from "@ccr/ui/pages/home/shared/services.tsx";
 import { DeleteProfileDialog } from "@ccr/ui/pages/home/components/profiles.tsx";
 import { buildQuickAgentProfile, ConnectAgentPicker } from "@ccr/ui/pages/home/components/quick-connect/connect-agent-sheet.tsx";
 import { AgentInspector } from "@ccr/ui/pages/home/components/inspector/agent-inspector.tsx";
@@ -47,6 +49,54 @@ test("DeleteProfileDialog renders the Chinese confirmation copy", () => {
 });
 
 
+
+test("gateway and agent views keep failed writes, pending requests and actual traffic distinct", () => {
+  const failed: ProfileConnectionStatus = {
+    profileId: "other", profileName: profile.name, agent: "claude-code", writeState: "failed",
+    error: "Invalid JSON", path: "/tmp/broken.json", requestState: "waiting"
+  };
+  const working: ProfileConnectionStatus = {
+    profileId: profile.id, profileName: profile.name, agent: profile.agent, writeState: "written",
+    path: "/tmp/ok.json", requestState: "waiting", appliedAt: "2026-01-01T00:00:00.000Z"
+  };
+  const wrap = (rows: ProfileConnectionStatus[], child: React.ReactNode) => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}><ProfileConnectionsContext.Provider value={rows}>
+      {child}
+    </ProfileConnectionsContext.Provider></AppI18nContext.Provider>
+  );
+  const inspector = <AgentInspector allProfiles={[profile]} bindings={[]} botConfigs={[]} diagnosticsByKey={new Map()}
+    onClose={() => {}} onSaveProfile={() => {}} onSelectModel={() => {}} profile={profile} providers={[]} />;
+  const rows = [working, failed];
+  const running = { coreEndpoint: "", endpoint: "", networkEndpoints: [], state: "running" as const };
+  assert.match(gatewayServiceMessage({ ...running, profileConnections: rows }, false), /profile writes failed/);
+  assert.equal(gatewayServiceMessage({ ...running, profileConnections: [working] }, false), "Service started.");
+  const gateway = wrap(rows, <><ProfileConnectionBadge rows={rows} /><ProfileConnectionList rows={rows} /></>);
+  assert.match(gateway, /个档案写入失败/);
+  assert.match(gateway, /other.*claude-code-main/);
+  assert.match(gateway, /配置写入失败/);
+  assert.match(gateway, /Invalid JSON/);
+  assert.match(gateway, /broken\.json/);
+  assert.match(gateway, /配置已写入/);
+  const waiting = wrap(rows, inspector);
+  assert.match(waiting, /ok\.json/);
+  assert.match(waiting, /尚未收到请求/);
+  assert.match(waiting, /直连模式/);
+  assert.doesNotMatch(waiting, /broken\.json|请求已经过网关/);
+  const received: ProfileConnectionStatus = {
+    ...working, requestState: "received", writeState: "unchanged",
+    lastRequest: { receivedAt: "2026-01-01T01:00:00.000Z", provider: "Lab", model: "one", statusCode: 503, transport: "http" }
+  };
+  const verified = wrap([failed, received], inspector);
+  assert.match(verified, /请求已经过网关/);
+  assert.match(verified, /HTTP 503/);
+  assert.match(verified, /Lab\/one/);
+  assert.match(verified, /配置已是最新/);
+  assert.doesNotMatch(verified, /尚未收到请求/);
+  assert.match(wrap([failed, received], <ProfileConnectionLine id="other" />), /配置写入失败/);
+  assert.match(wrap([{ ...working, requestState: "unavailable" }], inspector), /无法确认请求是否经过网关/);
+  assert.match(wrap([{ ...working, writeState: "skipped" }], inspector), /自动启动时已跳过/);
+  assert.doesNotMatch(wrap([], inspector), /请求已经过网关|尚未收到请求/);
+});
 
 test("#1951 global Claude and Codex inspectors expose recovery even when already disabled", () => {
   const config = appConfigFixture();
@@ -123,6 +173,7 @@ test("AgentInspector renders clean tabbed settings and hides single-option scope
         botConfigs={[]}
         diagnosticsByKey={new Map()}
         onClose={() => undefined}
+        onProfileAction={() => undefined}
         onSaveProfile={() => undefined}
         onSelectModel={() => undefined}
         profile={piProfile}
@@ -135,6 +186,8 @@ test("AgentInspector renders clean tabbed settings and hides single-option scope
   assert.match(piHtml, /Advanced/);
   assert.doesNotMatch(piHtml, /Effect scope/);
   assert.doesNotMatch(piHtml, /Entry mode/);
+  assert.match(piHtml, /<header[^>]*>.*aria-label="Launch CLI".*<\/header>/);
+  assert.doesNotMatch(piHtml, /Launch App|Copy CLI/);
 
   const claudeHtml = renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.en}>
@@ -156,6 +209,7 @@ test("AgentInspector renders clean tabbed settings and hides single-option scope
   assert.match(claudeHtml, /Entry mode/);
   assert.match(claudeHtml, /Model slot overrides/);
   assert.match(claudeHtml, /aria-label="Remove profile"/);
+  assert.doesNotMatch(claudeHtml, /Launch App|Launch CLI/);
 });
 
 test("Workbuddy profiles support local App configuration", () => {
@@ -263,7 +317,6 @@ test("profileSummaryItems omits disabled profile properties from cards", () => {
     botGateway: { enabled: false, platform: "slack" } as NonNullable<ProfileConfig["botGateway"]>,
     enabled: true,
     id: "codex-main",
-    managedCompact: false,
     model: "openai/gpt-5.2",
     name: "Codex Main",
     providerId: "claude-code-router",
@@ -279,7 +332,6 @@ test("profileSummaryItems omits disabled profile properties from cards", () => {
     agent: "codex",
     enabled: true,
     id: "codex-main",
-    managedCompact: true,
     model: "openai/gpt-5.2",
     name: "Codex Main",
     providerId: "claude-code-router",
@@ -289,11 +341,10 @@ test("profileSummaryItems omits disabled profile properties from cards", () => {
   }, config, (value) => value);
 
   assert.match(enabledItems.map((item) => item.label).join(" "), /Show all sessions/);
-  assert.match(enabledItems.map((item) => item.label).join(" "), /CCR managed compact/);
   assert.doesNotMatch(enabledItems.map((item) => item.label).join(" "), /Provider ID/);
 });
 
-test("profileSummaryItems shows disabled profile enhanced route without private routing status", () => {
+test("profileSummaryItems omits disabled profile routing", () => {
   const config = appConfigFixture();
   const items = profileSummaryItems({
     agent: "claude-code",
@@ -303,7 +354,6 @@ test("profileSummaryItems shows disabled profile enhanced route without private 
     name: "Claude Main",
     routing: {
       enabled: false,
-      enhancedRoute: false,
       rules: []
     },
     scope: "ccr",
@@ -312,8 +362,7 @@ test("profileSummaryItems shows disabled profile enhanced route without private 
   const text = items.map((item) => `${item.label} ${item.value}`).join(" ");
 
   assert.doesNotMatch(text, /Routing disabled/);
-  assert.match(text, /Enhanced route off/);
-  assert.match(items.map((item) => item.label).join(" "), /Routing/);
+  assert.doesNotMatch(items.map((item) => item.label).join(" "), /Routing/);
 });
 
 test("detected CHATGPT_APP_PATH is used as the Codex profile default", () => {
@@ -372,7 +421,6 @@ test("profile routing survives profile draft round trip", () => {
     name: "Claude Work",
     routing: {
       enabled: true,
-      enhancedRoute: false,
       rules: [{
         condition: { left: "request.auth.profileId", operator: "==", right: "claude-work" },
         enabled: true,
@@ -386,29 +434,24 @@ test("profile routing survives profile draft round trip", () => {
     surface: "cli"
   }, 0);
 
-  assert.equal(profile?.routing?.enhancedRoute, false);
   assert.equal(profile?.routing?.rules[0]?.id, "auth-profile");
 
   const draft = createProfileDraftFromProfile(profile);
   const saved = profileConfigFromDraft(draft, [profile], profile);
 
   assert.equal(saved.routing?.enabled, true);
-  assert.equal(saved.routing?.enhancedRoute, false);
   assert.equal(saved.routing?.rules[0]?.condition?.left, "request.auth.profileId");
 });
 
-test("disabled private profile routing persists the profile enhanced route switch", () => {
+test("disabled routing without rules is omitted", () => {
   const draft = {
     ...createProfileDraft("claude-code"),
     model: "Provider/sonnet",
-    routingEnabled: false,
-    routingEnhancedRoute: false
+    routingEnabled: false
   };
   const saved = profileConfigFromDraft(draft, [], undefined);
 
-  assert.equal(saved.routing?.enabled, false);
-  assert.equal(saved.routing?.enhancedRoute, false);
-  assert.deepEqual(saved.routing?.rules, []);
+  assert.equal(saved.routing, undefined);
 });
 
 test("disabled profile routing preserves existing private rules without enabling them", () => {

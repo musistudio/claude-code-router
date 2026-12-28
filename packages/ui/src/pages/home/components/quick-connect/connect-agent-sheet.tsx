@@ -1,3 +1,6 @@
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
+import { fixedProfileSurface, parseProfileAgent } from "@ccr/core/contracts/app";
+import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
 import type { AgentAppPaths, AppConfig, ProfileConfig, ProfileSurface } from "@ccr/core/contracts/app";
 import { ArrowLeft, Check, LoaderCircle, Plus, Search, X } from "lucide-react";
 import {
@@ -45,15 +48,25 @@ export function detectedInstalledAgents(appInfo?: AgentAppPaths): Set<ProfileCon
 }
 
 export function agentSupportedSurfaceBadges(agent: ProfileConfig["agent"]): string[] {
-  if (agent === "workbuddy" || agent === "zcode" || agent === "claude-design") return ["App"];
-  if (agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo") return ["CLI"];
-  return ["CLI", "App"];
+  const client = catalogClient(agent);
+  if (client?.mode === "managed") return [client.surface === "cli" ? "CLI" : "App", "Automatic setup"];
+  const surface = fixedProfileSurface(agent);
+  return surface === "app" ? ["App"] : surface === "cli" ? ["CLI"] : ["CLI", "App"];
 }
 
 export function optimalSurfaceForAgent(agent: ProfileConfig["agent"]): ProfileSurface {
-  if (agent === "workbuddy" || agent === "zcode" || agent === "claude-design") return "app";
-  if (agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo") return "cli";
-  return "auto";
+  return fixedProfileSurface(agent) ?? "auto";
+}
+
+export function filterAgentOptions(options: ProfileAgentOption[], query: string) {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return options;
+  const exact = parseProfileAgent(normalized);
+  return options.filter(({ label, value }) => {
+    const client = catalogClient(value);
+    return value === exact || [label, value, client?.command, ...(client?.aliases ?? [])]
+      .some(name => name?.toLowerCase().includes(normalized));
+  });
 }
 
 export function uniqueQuickAgentName(
@@ -111,6 +124,7 @@ export function ConnectAgentPicker({
 }) {
   const t = useAppText();
   const [step, setStep] = useState<"agent" | "model" | "new-provider">("agent");
+  const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<ProfileConfig["agent"]>();
   const [agentName, setAgentName] = useState("");
   const [selectedProviderName, setSelectedProviderName] = useState("");
@@ -128,13 +142,13 @@ export function ConnectAgentPicker({
   }, [config.profile.profiles]);
 
   const orderedOptions = useMemo(() => {
-    return [...agentOptions].sort((a, b) => {
+    return [...filterAgentOptions(agentOptions, agentQuery)].sort((a, b) => {
       const aInstalled = installed.has(a.value) ? 1 : 0;
       const bInstalled = installed.has(b.value) ? 1 : 0;
       if (aInstalled !== bInstalled) return bInstalled - aInstalled;
       return 0;
     });
-  }, [agentOptions, installed]);
+  }, [agentOptions, installed, agentQuery]);
 
   const enabledProviders = useMemo(
     () => config.Providers.filter((p) => isGatewayProviderEnabled(p) && p.name?.trim() && p.models.length > 0),
@@ -142,8 +156,8 @@ export function ConnectAgentPicker({
   );
 
   const providerOptions = useMemo(
-    () => profileModelProviderOptions(config.Providers, config.virtualModelProfiles ?? []),
-    [config.Providers, config.virtualModelProfiles]
+    () => profileModelProviderOptions(schedulerModelOptions(config), config.virtualModelProfiles ?? []),
+    [config.Providers, config.plugins, config.virtualModelProfiles]
   );
 
   const providerByName = useMemo(() => {
@@ -216,7 +230,13 @@ export function ConnectAgentPicker({
   if (step === "agent" || !selectedAgent) {
     return (
       <div className="space-y-3.5">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label={t("Search agents")} className="pl-9" placeholder={t("Search agents")}
+            type="search" value={agentQuery} onChange={event => setAgentQuery(event.target.value)} />
+        </div>
+        {!orderedOptions.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("No matching agents")}</p>}
+        <div className="grid max-h-[min(54vh,510px)] grid-cols-1 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
           {orderedOptions.map(({ label, value }) => {
             const isInstalled = installed.has(value);
             const count = existingCounts.get(value) ?? 0;
@@ -225,7 +245,7 @@ export function ConnectAgentPicker({
             return (
               <button
                 aria-label={t(label)}
-                className="group relative flex min-h-[64px] w-full min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left transition-all outline-none hover:border-primary/45 hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-60"
+                className="group relative flex min-h-[64px] w-full min-w-0 items-center gap-3 rounded-xl border bg-card px-3.5 py-3 text-left transition-all outline-none hover:border-primary/45 hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-60"
                 disabled={submitting}
                 key={value}
                 onClick={() => handlePickAgentCard(value)}
@@ -235,7 +255,7 @@ export function ConnectAgentPicker({
                   <AgentLogo agent={value} className="h-9 w-9 rounded-lg" />
                   {isInstalled ? (
                     <span
-                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-emerald-500"
+                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-success"
                       title={t("Installed on this computer")}
                     />
                   ) : null}
@@ -251,11 +271,11 @@ export function ConnectAgentPicker({
                     ) : null}
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span>{surfaces.join(" · ")}</span>
+                    <span>{surfaces.map(label => t(label)).join(" · ")}</span>
                     {count > 0 ? (
                       <>
                         <span>·</span>
-                        <span>{t("Connected")} ×{count}</span>
+                        <span>{t("Profiles")} ×{count}</span>
                       </>
                     ) : null}
                   </div>
@@ -277,7 +297,7 @@ export function ConnectAgentPicker({
   // ==================== STEP 2B: INLINE ADD NEW PROVIDER ====================
   if (step === "new-provider" && onConnectProvider) {
     const pickerHeader = (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/20 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <Button
             aria-label={t("Back")}
@@ -306,18 +326,19 @@ export function ConnectAgentPicker({
         onConnect={handleInlineProviderConnect}
         pickerHeader={pickerHeader}
         providerPlugins={config.providerPlugins ?? []}
-        providers={config.Providers}
+        providers={schedulerModelOptions(config)}
       />
     );
   }
 
   // ==================== STEP 2A: PICK PROVIDER & MODEL ====================
-  const canSubmit = Boolean(agentName.trim() && selectedModel);
+  const selectedClient = catalogClient(selectedAgent);
+  const canSubmit = Boolean(agentName.trim() && selectedModel.trim());
 
   return (
     <div className="space-y-3.5">
       {/* Selected agent header with inline-editable name */}
-      <div className="flex items-center gap-2.5 rounded-xl border border-border bg-muted/20 px-3 py-2">
+      <div className="flex items-center gap-2.5 rounded-xl border bg-muted/20 px-3 py-2">
         <Button
           aria-label={t("Back")}
           disabled={submitting}
@@ -342,6 +363,9 @@ export function ConnectAgentPicker({
         </Badge>
       </div>
 
+      {selectedClient?.mode === "managed" && <p className="text-xs text-muted-foreground">
+        {t("miwu will configure this client automatically. Some clients ask for approval.")}
+      </p>}
       {/* Provider selector strip + inline Add new provider CTA */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -368,7 +392,7 @@ export function ConnectAgentPicker({
                   "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
                   !selectedProviderName
                     ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 onClick={() => setSelectedProviderName("")}
                 type="button"
@@ -386,13 +410,13 @@ export function ConnectAgentPicker({
                     "inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
                     active
                       ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-card text-foreground hover:bg-muted/60"
+                      : "bg-card text-foreground hover:bg-muted/60"
                   )}
                   key={option.name}
                   onClick={() => setSelectedProviderName(active ? "" : option.name)}
                   type="button"
                 >
-                  {rawProvider ? <ProviderAvatar className="h-4 w-4 shrink-0 rounded-[4px]" provider={rawProvider} /> : null}
+                  {rawProvider ? <ProviderAvatar className="h-4 w-4 shrink-0 rounded" provider={rawProvider} /> : null}
                   <span className="truncate">{option.name}</span>
                   <span className="shrink-0 text-[10.5px] text-muted-foreground">{option.models.length}</span>
                 </button>
@@ -400,7 +424,7 @@ export function ConnectAgentPicker({
             })}
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center">
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center">
             <p className="text-[12.5px] text-muted-foreground">{t("No providers configured yet.")}</p>
             {onConnectProvider ? (
               <Button onClick={() => setStep("new-provider")} size="sm" type="button">
@@ -427,7 +451,7 @@ export function ConnectAgentPicker({
             />
           </div>
 
-          <div className="max-h-[240px] space-y-1 overflow-y-auto rounded-xl border border-border bg-muted/15 p-1.5">
+          <div className="max-h-[240px] space-y-1 overflow-y-auto rounded-xl border bg-muted/15 p-1.5">
             {visibleModels.length === 0 ? (
               <div className="py-6 text-center text-[12px] text-muted-foreground">
                 {t("No matching models")}
@@ -455,7 +479,7 @@ export function ConnectAgentPicker({
                     type="button"
                   >
                     {rawProvider ? (
-                      <ProviderAvatar className="h-5 w-5 shrink-0 rounded-[5px]" provider={rawProvider} />
+                      <ProviderAvatar className="h-5 w-5 shrink-0 rounded-sm" provider={rawProvider} />
                     ) : null}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium">{row.name}</span>

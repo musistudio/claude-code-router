@@ -131,7 +131,8 @@ export class RestaiPlugins {
   port = 0;
   get endpoint() { return "http://127.0.0.1:" + this.port; }
 
-  constructor(private readonly token: string) {}
+  constructor(private readonly token: string,
+    readonly scheduler?: import("@ccr/core/plugins/built-ins/account-scheduler").AccountScheduler) {}
 
   async listen() {
     this.server.listen(0, "127.0.0.1");

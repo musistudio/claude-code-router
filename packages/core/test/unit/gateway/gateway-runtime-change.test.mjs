@@ -96,7 +96,7 @@ test("upstream proxy config changes restart the gateway runtime", () => {
 test("raw trace observability config changes restart the gateway runtime", () => {
   const mutations = [
     (config) => { config.observability.requestLogs = !config.observability.requestLogs; },
-    (config) => { config.observability.agentAnalysis = !config.observability.agentAnalysis; },
+    (config) => { config.observability.requestLogRetentionDays = 7; },
     (config) => { config.observability.requestLogBodyCapture = "all"; },
     (config) => { config.observability.requestLogMaxBodyBytes = 4 * 1024 * 1024; }
   ];

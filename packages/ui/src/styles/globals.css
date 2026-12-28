@@ -16,6 +16,7 @@
 }
 @source "../pages/**/*.{html,ts,tsx}";
 @source "../components/**/*.{ts,tsx}";
+@source "../theme/**/*.{ts,tsx}";
 @source "../lib/**/*.{ts,tsx}";
 @source "../types/**/*.{ts,tsx}";
 @source "../../../core/src/contracts/**/*.{ts,tsx}";
@@ -33,6 +34,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -46,16 +48,43 @@
   --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-surface-subtle: var(--surface-subtle);
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+}
+
+/* Shared by utility classes and the dashboard, routing and tray stylesheets. */
+@theme static {
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
-  --font-sans: var(--app-font-sans);
-  --font-mono: var(--app-font-mono);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --color-success: light-dark(#047857, #6ee7b7);
+  --color-warning: light-dark(#92400e, #fcd34d);
+  --color-danger: light-dark(#b91c1c, #fca5a5);
+  --color-info: light-dark(#1d4ed8, #93c5fd);
+  --color-violet: light-dark(#6d28d9, #c4b5fd);
+  --color-indigo: light-dark(#4338ca, #a5b4fc);
+  --color-cyan: light-dark(#0e7490, #67e8f9);
+
+  --shadow-keycap: 0 1px 2px var(--shadow-key);
+  --shadow-recessed: inset 0 1px 1px var(--control-shade);
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 22%);
+  --shadow-control: 0 0 0 0.5px var(--border-strong), 0 1px 2px var(--control-shade);
+  --shadow-card: 0 2px 8px var(--card-shade), inset 0 0.5px 0 var(--card-inset-highlight);
+  --shadow-card-hover: 0 0 0 0.5px var(--border-strong), 0 4px 12px -2px var(--shadow-ambient);
+  --shadow-card-elevated: 0 0 0 0.5px var(--border-strong), 0 10px 28px -5px var(--shadow-ambient),
+    0 4px 10px -4px var(--shadow-key), inset 0 0.5px 0 var(--specular-top);
+  --shadow-modal: 0 0 0 0.5px var(--border-strong), 0 20px 32px -5px var(--shadow-ambient),
+    0 8px 12px -6px var(--shadow-key), inset 0 0.5px 0 var(--specular-top);
 }
 
 @layer base {
   :root {
     color-scheme: light;
+    --mw-highlight: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 7%));
+    --mw-shade: light-dark(rgb(47 47 69 / 20%), rgb(0 0 0 / 42%));
     --background: #ffffff;
     --foreground: #161618;
     --card: #ffffff;
@@ -86,8 +115,8 @@
     --surface-hover: rgba(22, 22, 34, 0.035);
     --surface-active: rgba(22, 22, 42, 0.065);
     --specular-top: rgba(255, 255, 255, 0.92);
-    --shadow-control: rgba(22, 22, 34, 0.055);
-    --shadow-card: rgba(22, 22, 34, 0.028);
+    --control-shade: rgba(22, 22, 34, 0.055);
+    --card-shade: rgba(22, 22, 34, 0.028);
     --shadow-key: rgba(22, 22, 34, 0.05);
     --shadow-ambient: rgba(22, 22, 34, 0.08);
     --chart-primary: #1680f3;
@@ -96,34 +125,7 @@
     --chart-cache: #10a693;
     --chart-violet: #7c5cff;
     --chart-danger: #e5484d;
-    --network-bg: #ffffff;
-    --network-panel: #ffffff;
-    --network-panel-alt: #f8f8fb;
-    --network-panel-muted: #f2f2f5;
-    --network-row: #ffffff;
-    --network-row-alt: #fbfbfd;
-    --network-row-hover: #f5f5f9;
-    --network-row-selected: rgba(22, 22, 42, 0.055);
-    --network-border: rgba(22, 22, 34, 0.075);
-    --network-border-strong: rgba(22, 22, 34, 0.12);
-    --network-text: #161618;
-    --network-text-muted: #5b5b62;
-    --network-text-subtle: rgba(22, 22, 34, 0.42);
-    --network-code: #161618;
-    --network-accent: #1680f3;
-    --network-accent-contrast: #ffffff;
-    --network-control: #ffffff;
-    --network-control-hover: #f5f5f9;
-    --network-control-border: rgba(22, 22, 34, 0.10);
-    --network-client-icon-bg: #f2f2f5;
-    --network-client-icon-text: #161618;
-    --network-active-bg: #da830e;
-    --network-active-text: #ffffff;
-    --network-complete-bg: #10ab61;
-    --network-complete-text: #ffffff;
-    --network-error-bg: #e5484d;
-    --network-error-text: #ffffff;
-    --network-shadow: none;
+    --subtle-foreground: rgba(22, 22, 34, 0.42);
     --radius: 0.5rem;
     --scrollbar-size: 6px;
     --scrollbar-border: 1px;
@@ -166,8 +168,8 @@
     --surface-hover: rgba(255, 255, 255, 0.06);
     --surface-active: rgba(255, 255, 255, 0.10);
     --specular-top: rgba(255, 255, 255, 0.06);
-    --shadow-control: rgba(0, 0, 0, 0.32);
-    --shadow-card: rgba(0, 0, 0, 0.22);
+    --control-shade: rgba(0, 0, 0, 0.32);
+    --card-shade: rgba(0, 0, 0, 0.22);
     --shadow-key: rgba(0, 0, 0, 0.38);
     --shadow-ambient: rgba(0, 0, 0, 0.52);
     --chart-primary: #3b9eff;
@@ -176,34 +178,7 @@
     --chart-cache: #2dd4bf;
     --chart-violet: #a78bfa;
     --chart-danger: #f87171;
-    --network-bg: #141414;
-    --network-panel: #141414;
-    --network-panel-alt: #191919;
-    --network-panel-muted: #1e1e1e;
-    --network-row: #141414;
-    --network-row-alt: #171717;
-    --network-row-hover: #1f1f1f;
-    --network-row-selected: rgba(255, 255, 255, 0.09);
-    --network-border: rgba(255, 255, 255, 0.09);
-    --network-border-strong: rgba(255, 255, 255, 0.15);
-    --network-text: #ededed;
-    --network-text-muted: rgba(255, 255, 255, 0.60);
-    --network-text-subtle: rgba(255, 255, 255, 0.42);
-    --network-code: #e4e4e4;
-    --network-accent: #3b9eff;
-    --network-accent-contrast: #ffffff;
-    --network-control: #1e1e1e;
-    --network-control-hover: #262626;
-    --network-control-border: rgba(255, 255, 255, 0.13);
-    --network-client-icon-bg: #1c1c1c;
-    --network-client-icon-text: #f2f2f2;
-    --network-active-bg: #f59e0b;
-    --network-active-text: #1c1200;
-    --network-complete-bg: #10ab61;
-    --network-complete-text: #ffffff;
-    --network-error-bg: #e5484d;
-    --network-error-text: #ffffff;
-    --network-shadow: none;
+    --subtle-foreground: rgba(255, 255, 255, 0.42);
     --scrollbar-thumb: rgba(255, 255, 255, 0.16);
     --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
     --scrollbar-thumb-active: rgba(255, 255, 255, 0.40);
@@ -242,8 +217,8 @@
       --surface-hover: rgba(255, 255, 255, 0.06);
       --surface-active: rgba(255, 255, 255, 0.10);
       --specular-top: rgba(255, 255, 255, 0.06);
-      --shadow-control: rgba(0, 0, 0, 0.32);
-      --shadow-card: rgba(0, 0, 0, 0.22);
+      --control-shade: rgba(0, 0, 0, 0.32);
+      --card-shade: rgba(0, 0, 0, 0.22);
       --shadow-key: rgba(0, 0, 0, 0.38);
       --shadow-ambient: rgba(0, 0, 0, 0.52);
       --chart-primary: #3b9eff;
@@ -252,34 +227,7 @@
       --chart-cache: #2dd4bf;
       --chart-violet: #a78bfa;
       --chart-danger: #f87171;
-      --network-bg: #141414;
-      --network-panel: #141414;
-      --network-panel-alt: #191919;
-      --network-panel-muted: #1e1e1e;
-      --network-row: #141414;
-      --network-row-alt: #171717;
-      --network-row-hover: #1f1f1f;
-      --network-row-selected: rgba(255, 255, 255, 0.09);
-      --network-border: rgba(255, 255, 255, 0.09);
-      --network-border-strong: rgba(255, 255, 255, 0.15);
-      --network-text: #ededed;
-      --network-text-muted: rgba(255, 255, 255, 0.60);
-      --network-text-subtle: rgba(255, 255, 255, 0.42);
-      --network-code: #e4e4e4;
-      --network-accent: #3b9eff;
-      --network-accent-contrast: #ffffff;
-      --network-control: #1e1e1e;
-      --network-control-hover: #262626;
-      --network-control-border: rgba(255, 255, 255, 0.13);
-      --network-client-icon-bg: #1c1c1c;
-      --network-client-icon-text: #f2f2f2;
-      --network-active-bg: #f59e0b;
-      --network-active-text: #1c1200;
-      --network-complete-bg: #10ab61;
-      --network-complete-text: #ffffff;
-      --network-error-bg: #e5484d;
-      --network-error-text: #ffffff;
-      --network-shadow: none;
+      --subtle-foreground: rgba(255, 255, 255, 0.42);
       --scrollbar-thumb: rgba(255, 255, 255, 0.16);
       --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
       --scrollbar-thumb-active: rgba(255, 255, 255, 0.40);
@@ -318,6 +266,11 @@
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Match Tailwind Preflight so unqualified borders use the theme color. */
+  *, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: var(--border);
   }
 
   * {
@@ -371,6 +324,98 @@
   }
 }
 
+@layer components {
+  .gateway-capsule {
+    --edge-start: light-dark(#707582, #e4e6ed);
+    --edge-end: transparent;
+    --glass-tint: transparent;
+    --edge-opacity: 0;
+  }
+
+  .gateway-capsule:has(.app-service-control[data-state="running"]) {
+    --edge-start: light-dark(#16b996, #32fcc4);
+    --edge-end: light-dark(#48a9ea, #51caff);
+    --glass-tint: light-dark(#39d4ad18, #00493591);
+    --edge-opacity: 1;
+  }
+
+  .gateway-capsule:has(.app-service-control[aria-busy="true"]) {
+    --edge-start: light-dark(#df940e, #ffdb87);
+    --edge-end: light-dark(#ed9038, #ff9b50);
+    --glass-tint: light-dark(#f6aa241c, #682f007d);
+    --edge-opacity: 0.8;
+  }
+
+  .gateway-capsule:has(.app-service-control[data-state="error"]) {
+    --edge-start: light-dark(#eb5260, #ff9696);
+    --edge-end: light-dark(#fc789b, #ff667e);
+    --glass-tint: light-dark(#ff657516, #5e0d1c87);
+    --edge-opacity: 1;
+  }
+
+  .gateway-capsule .app-service-control {
+    color: light-dark(color-mix(in srgb, var(--edge-start) 65%, #101525), var(--edge-start));
+  }
+
+  .app-service-control svg path {
+    fill: currentColor;
+  }
+
+  /* Expand the glass behind the controls so their hit areas stay fixed. */
+  .gateway-glass {
+    --glass-rim: inset 0 1px light-dark(#ffffffdb, #ffffff24), inset 0 0 0 0.5px light-dark(#15172721, #ffffff21);
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: 100%;
+    padding-top: 30px;
+    overflow: hidden;
+    border-radius: 15px;
+    background:
+      linear-gradient(170deg, light-dark(#ffffffb3, #ffffff14), transparent 55%),
+      light-dark(rgb(250 250 253 / 86%), rgb(7 8 12 / 94%));
+    backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: var(--glass-rim), 0 1px 3px light-dark(#15172712, #0002);
+    transition: width var(--ui-duration-panel) var(--ui-ease-drawer),
+      border-radius var(--ui-duration-panel) var(--ui-ease-out),
+      box-shadow var(--ui-duration-panel) var(--ui-ease-out);
+  }
+
+  .gateway-glass[data-open="true"] {
+    width: min(340px, 100vw - 24px);
+    border-radius: 20px;
+    box-shadow: var(--glass-rim), 0 12px 32px light-dark(#1517271c, #0004);
+  }
+
+  .gateway-glass::before,
+  .gateway-glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--edge-opacity);
+    transition: opacity var(--ui-duration-panel) var(--ui-ease-out);
+  }
+
+  .gateway-glass::before {
+    background:
+      radial-gradient(ellipse 60% 28px at 15% -15%, color-mix(in srgb, var(--edge-start) 26%, transparent), transparent),
+      radial-gradient(ellipse 65% 20px at 77% 106%, color-mix(in srgb, var(--edge-end) 31%, transparent), transparent),
+      linear-gradient(110deg, var(--glass-tint), transparent 75%);
+  }
+
+  .gateway-glass::after {
+    padding: 1px;
+    background: linear-gradient(163deg, var(--edge-start) 1%, transparent 40% 60%, var(--edge-end) 95%);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}
+
 @layer utilities {
   .app-drag {
     -webkit-app-region: drag;
@@ -387,40 +432,6 @@
   .app-service-control,
   .app-service-control * {
     -webkit-app-region: no-drag;
-  }
-
-  .shadow-control {
-    box-shadow:
-      0 0 0 0.5px var(--border-strong, rgba(28, 28, 28, 0.15)),
-      0 1px 2px 0 var(--shadow-control, rgba(28, 28, 28, 0.08));
-  }
-
-  .shadow-card {
-    box-shadow:
-      0 0 0 0.5px var(--border, rgba(28, 28, 28, 0.1)),
-      0 2px 8px var(--shadow-card, rgba(28, 28, 28, 0.04));
-  }
-
-  .shadow-card-hover {
-    box-shadow:
-      0 0 0 0.5px var(--border-strong, rgba(28, 28, 28, 0.14)),
-      0 4px 12px -2px var(--shadow-ambient, rgba(28, 28, 28, 0.09));
-  }
-
-  .shadow-card-elevated {
-    box-shadow:
-      0 0 0 0.5px var(--border-strong, rgba(28, 28, 28, 0.16)),
-      0 10px 28px -5px var(--shadow-ambient, rgba(28, 28, 28, 0.14)),
-      0 4px 10px -4px var(--shadow-key, rgba(28, 28, 28, 0.09)),
-      inset 0 0.5px 0 var(--specular-top, rgba(255, 255, 255, 0.7));
-  }
-
-  .shadow-modal {
-    box-shadow:
-      0 0 0 0.5px var(--border-strong, rgba(28, 28, 28, 0.16)),
-      0 20px 32px -5px var(--shadow-ambient, rgba(28, 28, 28, 0.18)),
-      0 8px 12px -6px var(--shadow-key, rgba(28, 28, 28, 0.12)),
-      inset 0 0.5px 0 var(--specular-top, rgba(255, 255, 255, 0.7));
   }
 
   .ui-dialog-backdrop {
@@ -500,8 +511,8 @@
   }
 
   .overview-view {
-    --overview-chart-grid: color-mix(in oklab, var(--border) 75%, transparent);
-    --overview-blue: var(--chart-primary, #4f46e5);
+    --overview-chart-grid: light-dark(color-mix(in oklab, var(--border) 75%, transparent), rgba(148, 163, 184, .12));
+    --overview-blue: var(--chart-primary);
     font-variant-numeric: tabular-nums;
   }
 
@@ -510,28 +521,28 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    padding: 0 0 4px;
+    padding: 0 0 --spacing(1);
   }
 
   .overview-segmented {
     background: var(--muted);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     box-shadow: none;
-    padding: 2px;
+    padding: --spacing(0.5);
     position: relative;
   }
 
   .overview-segmented-pill {
     background: var(--card);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     box-shadow:
-      0 1px 2px var(--shadow-key, rgba(20, 20, 20, .08)),
+      var(--shadow-keycap),
       0 0 0 1px var(--border-subtle);
   }
 
   .overview-segmented-item {
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     position: relative;
     z-index: 1;
     transition: color var(--ui-duration-feedback) var(--ui-ease-out);
@@ -540,7 +551,7 @@
   .overview-segmented:not([data-sliding-ready="true"]) .overview-segmented-item[data-active="true"] {
     background: var(--card);
     box-shadow:
-      0 1px 2px var(--shadow-key, rgba(20, 20, 20, .08)),
+      var(--shadow-keycap),
       0 0 0 1px var(--border-subtle);
   }
 
@@ -550,22 +561,20 @@
 
   .overview-card {
     background: var(--card);
-    border-color: var(--border);
-    border-radius: 12px;
-    box-shadow: none !important;
+    border-radius: var(--radius-xl);
     transition: border-color var(--ui-duration-feedback) var(--ui-ease-out);
   }
 
   .overview-card-header {
     min-height: 42px;
-    padding: 8px 14px;
+    padding: --spacing(2) --spacing(3.5);
   }
 
   .overview-heading-icon {
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     color: var(--muted-foreground);
     display: inline-flex;
     height: 20px;
@@ -573,35 +582,11 @@
     width: 20px;
   }
 
-  .overview-heading-icon[data-tone="green"] {
-    background: transparent;
-    border-color: transparent;
-    color: #10ab61;
-  }
-
-  .overview-heading-icon[data-tone="orange"] {
-    background: transparent;
-    border-color: transparent;
-    color: #da830e;
-  }
-
-  .overview-heading-icon[data-tone="purple"] {
-    background: transparent;
-    border-color: transparent;
-    color: #7c5cff;
-  }
-
-  .overview-heading-icon[data-tone="red"] {
-    background: transparent;
-    border-color: transparent;
-    color: #e5484d;
-  }
-
-  .overview-heading-icon[data-tone="slate"] {
-    background: transparent;
-    border-color: transparent;
-    color: var(--muted-foreground);
-  }
+  .overview-heading-icon[data-tone="green"] { color: var(--chart-success); }
+  .overview-heading-icon[data-tone="orange"] { color: var(--chart-warning); }
+  .overview-heading-icon[data-tone="purple"] { color: var(--chart-violet); }
+  .overview-heading-icon[data-tone="red"] { color: var(--chart-danger); }
+  .overview-heading-icon[data-tone="slate"] { color: var(--muted-foreground); }
 
   .overview-accounts .tray-account-tile {
     display: flex;
@@ -619,8 +604,8 @@
   .overview-empty-state-icon {
     align-items: center;
     background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border-width: 1px;
+    border-radius: var(--radius-md);
     color: var(--muted-foreground);
     display: inline-flex;
     height: 32px;
@@ -628,37 +613,10 @@
     width: 32px;
   }
 
-  .overview-card > [class*="border-b"] {
-    border-color: color-mix(in oklab, var(--border) 75%, transparent);
-  }
-
   .overview-nested-surface {
     background: var(--surface-subtle);
-    border-color: var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     box-shadow: none;
-  }
-
-  :root[data-theme="dark"] .overview-view {
-    --overview-chart-grid: rgba(148, 163, 184, .12);
-  }
-
-  :root[data-theme="dark"] .overview-heading-icon[data-tone="green"] { color: #34d399; }
-  :root[data-theme="dark"] .overview-heading-icon[data-tone="orange"] { color: #fbbf24; }
-  :root[data-theme="dark"] .overview-heading-icon[data-tone="purple"] { color: #a78bfa; }
-  :root[data-theme="dark"] .overview-heading-icon[data-tone="red"] { color: #fb7185; }
-  :root[data-theme="dark"] .overview-heading-icon[data-tone="slate"] { color: #98a2b3; }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .overview-view {
-      --overview-chart-grid: rgba(148, 163, 184, .12);
-    }
-
-    :root:not([data-theme="light"]) .overview-heading-icon[data-tone="green"] { color: #34d399; }
-    :root:not([data-theme="light"]) .overview-heading-icon[data-tone="orange"] { color: #fbbf24; }
-    :root:not([data-theme="light"]) .overview-heading-icon[data-tone="purple"] { color: #a78bfa; }
-    :root:not([data-theme="light"]) .overview-heading-icon[data-tone="red"] { color: #fb7185; }
-    :root:not([data-theme="light"]) .overview-heading-icon[data-tone="slate"] { color: #98a2b3; }
   }
 
   .network-view,
@@ -668,382 +626,135 @@
   }
 
   .network-shell {
-    background: var(--network-bg);
-    border-color: var(--network-border);
-    box-shadow: var(--network-shadow);
-    color: var(--network-text);
+    background: var(--background);
+    box-shadow: none;
+    color: var(--foreground);
   }
 
-  .network-workspace,
-  .network-detail,
-  .network-detail-panes {
+  .network-detail {
     min-height: 0;
   }
 
   .network-toolbar,
-  .network-pagination,
-  .network-detail-bar,
-  .network-pane-header {
-    background: var(--network-panel-alt);
-    border-color: var(--network-border);
-  }
-
-  .network-search-icon,
-  .network-muted {
-    color: var(--network-text-subtle);
-  }
-
-  .network-filter-input {
-    background: var(--network-control);
-    border-color: var(--network-control-border);
-    color: var(--network-text);
-  }
-
-  .network-filter-input::placeholder {
-    color: var(--network-text-subtle);
-  }
-
-  .network-filter-input:focus {
-    border-color: var(--network-accent);
-  }
-
-  .network-control-button {
-    background: var(--network-control);
-    border-color: var(--network-control-border);
-    color: var(--network-text);
-  }
-
-  .network-control-button:hover {
-    background: var(--network-control-hover);
-  }
-
-  .network-json-copy-success,
-  .network-json-copy-success:hover {
-    background: color-mix(in oklab, var(--network-complete-bg) 18%, var(--network-control));
-    border-color: color-mix(in oklab, var(--network-complete-bg) 58%, var(--network-control-border));
-    color: var(--network-complete-bg);
-  }
-
-  .network-resize-handle-y,
-  .network-resize-handle-x {
-    appearance: none;
-    background: var(--network-panel-alt);
-    border-color: var(--network-border);
-    border-style: solid;
-    outline: none;
-    padding: 0;
-    position: relative;
-  }
-
-  .network-resize-handle-y {
-    border-bottom-width: 1px;
-    border-top-width: 1px;
-    cursor: row-resize;
-    height: 8px;
-  }
-
-  .network-resize-handle-x {
-    border-left-width: 1px;
-    border-right-width: 1px;
-    cursor: col-resize;
-    width: 8px;
-  }
-
-  .network-resize-handle-y:hover,
-  .network-resize-handle-y:focus-visible,
-  .network-resize-handle-x:hover,
-  .network-resize-handle-x:focus-visible {
-    background: color-mix(in oklab, var(--network-accent) 14%, var(--network-panel-alt));
-  }
-
-  .network-resize-handle-y::after,
-  .network-resize-handle-x::after {
-    background: var(--network-text-subtle);
-    content: "";
-    left: 50%;
-    opacity: .62;
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-  }
-
-  .network-resize-handle-y::after {
-    border-radius: 999px;
-    height: 2px;
-    width: 42px;
-  }
-
-  .network-resize-handle-x::after {
-    border-radius: 999px;
-    height: 42px;
-    width: 2px;
-  }
-
-  .network-service-running {
-    background: color-mix(in oklab, var(--network-complete-bg) 18%, transparent);
-    color: var(--network-complete-bg);
+  .network-pagination {
+    background: var(--surface-subtle);
   }
 
   .network-service-muted {
-    background: var(--network-panel-muted);
-    color: var(--network-text-muted);
-  }
-
-  .network-service-paused {
-    background: color-mix(in oklab, var(--network-active-bg) 18%, transparent);
-    color: color-mix(in oklab, var(--network-active-bg) 72%, var(--network-text));
+    background: var(--muted);
+    color: var(--muted-foreground);
   }
 
   .network-table-scroll,
   .network-detail,
   .network-json-fullscreen-panel,
-  .network-json-fullscreen-body,
-  .network-pane-body {
-    background: var(--network-panel);
-    border-color: var(--network-border);
+  .network-json-fullscreen-body {
+    background: var(--background);
   }
 
   .network-json-fullscreen {
     align-items: center;
-    background: rgba(0, 0, 0, .82);
-    color: var(--network-text);
+    background: rgba(0, 0, 0, .72);
+    backdrop-filter: blur(4px);
+    color: var(--foreground);
     justify-content: center;
     padding: clamp(14px, 4.4vw, 56px) clamp(14px, 4.4vw, 84px);
   }
 
   .network-json-fullscreen-panel {
-    border-color: var(--network-border);
-    border-radius: 24px;
-    box-shadow: 0 24px 72px rgba(0, 0, 0, .42);
+    border-color: var(--border-strong);
+    border-radius: var(--radius-2xl);
+    box-shadow: var(--shadow-modal);
     height: 100%;
     max-height: 100%;
-    max-width: 1760px;
+    max-width: 1560px;
     min-width: 0;
     width: 100%;
   }
 
   .network-json-fullscreen-header {
-    background: var(--network-panel-alt);
-    border-color: var(--network-border);
+    background: var(--surface-subtle);
     box-shadow: none;
   }
 
-  .network-table-header,
-  .network-kv-header,
-  .network-body-meta {
-    background: var(--network-panel-muted);
-    border-color: var(--network-border);
-    color: var(--network-text);
-  }
-
-  .network-header-cell {
-    border-color: var(--network-border-strong);
-  }
-
-  .network-column-resize-handle {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    bottom: 0;
-    cursor: col-resize;
-    margin: 0;
-    outline: none;
-    padding: 0;
-    position: absolute;
-    right: -4px;
-    top: 0;
-    width: 8px;
-    z-index: 1;
-  }
-
-  .network-column-resize-handle::after {
-    background: var(--network-border-strong);
-    bottom: 6px;
-    content: "";
-    left: 50%;
-    opacity: .62;
-    position: absolute;
-    top: 6px;
-    transform: translateX(-50%);
-    width: 1px;
-  }
-
-  .network-column-resize-handle:hover::after,
-  .network-column-resize-handle:focus-visible::after {
-    background: var(--network-accent);
-    opacity: 1;
-    width: 2px;
+  .network-table-header {
+    background: color-mix(in oklab, var(--surface-subtle) 92%, transparent);
+    backdrop-filter: blur(8px);
+    color: var(--muted-foreground);
   }
 
   .network-empty {
-    background: var(--network-panel);
-    color: var(--network-text-subtle);
-  }
-
-  .network-empty-icon {
-    color: var(--network-text-subtle);
-  }
-
-  .network-empty-subtle {
-    color: var(--network-text-subtle);
+    background: var(--background);
+    color: var(--subtle-foreground);
   }
 
   .network-row {
-    color: var(--network-text);
-  }
-
-  .network-row-even {
-    background: var(--network-row);
-  }
-
-  .network-row-odd {
-    background: var(--network-row-alt);
+    background: transparent;
+    color: var(--foreground);
   }
 
   .network-row:hover {
-    background: var(--network-row-hover);
+    background: var(--surface-hover);
   }
 
   .network-row-selected,
   .network-row-selected:hover {
-    background: var(--network-row-selected);
-  }
-
-  .network-row-id,
-  .network-row-secondary {
-    color: var(--network-text-muted);
-  }
-
-  .network-client-icon {
-    background: var(--network-client-icon-bg);
-    border-color: var(--network-control-border);
-    color: var(--network-client-icon-text);
+    background: var(--surface-active);
   }
 
   .network-dot-active {
-    background: var(--network-active-bg);
+    background: var(--color-warning);
   }
 
   .network-dot-completed {
-    background: var(--network-complete-bg);
+    background: var(--color-success);
   }
 
   .network-dot-error {
-    background: var(--network-error-bg);
+    background: var(--color-danger);
   }
 
   .network-dot-unknown {
-    background: var(--network-text-muted);
+    background: var(--muted-foreground);
   }
 
   .network-state-pill-unknown {
-    background: var(--network-panel-muted);
-    color: var(--network-text-muted);
+    background: var(--muted);
+    color: var(--muted-foreground);
   }
 
-  .network-method-pill {
-    background: var(--network-panel-muted);
-    color: var(--network-text);
-  }
-
+  .network-service-paused,
   .network-state-pill-active {
-    background: var(--network-active-bg);
-    color: var(--network-active-text);
+    background: color-mix(in oklab, var(--color-warning) 10%, transparent);
+    color: var(--color-warning);
   }
 
   .network-state-pill-completed {
-    background: var(--network-complete-bg);
-    color: var(--network-complete-text);
+    background: color-mix(in oklab, var(--color-success) 10%, transparent);
+    color: var(--color-success);
   }
 
   .network-state-pill-error {
-    background: var(--network-error-bg);
-    color: var(--network-error-text);
+    background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+    color: var(--color-danger);
   }
 
-  .network-url-scheme,
-  .network-url-path {
-    color: var(--network-text-muted);
-  }
-
-  .network-url-host,
-  .network-tab-active {
-    color: var(--network-accent);
-  }
-
-  .network-pane-title,
-  .network-kv-header {
-    color: var(--network-text);
-  }
-
-  .network-tab {
-    color: var(--network-text-subtle);
-  }
-
-  .network-tab:hover {
-    color: var(--network-text);
-  }
-
-  .network-payload-tabs {
-    background: var(--network-panel-muted);
-    border-color: var(--network-control-border);
-  }
-
-  .network-payload-tab {
-    color: var(--network-text-subtle);
-  }
-
-  .network-payload-tab:hover {
-    background: var(--network-control-hover);
-    color: var(--network-text);
-  }
-
-  .network-payload-tab-active,
-  .network-payload-tab-active:hover {
-    background: var(--network-control);
-    border-color: var(--network-border-strong);
-    box-shadow: 0 1px 2px color-mix(in oklab, var(--network-border-strong) 32%, transparent);
-    color: var(--network-accent);
-  }
-
-  .network-tab-divider,
-  .network-pane-split,
-  .network-kv-key-head {
-    border-color: var(--network-border-strong);
+  .network-pane-title {
+    color: var(--foreground);
   }
 
   .network-kv-empty {
-    color: var(--network-text-subtle);
+    color: var(--subtle-foreground);
   }
 
-  .network-kv-row {
-    color: var(--network-text);
-  }
-
-  .network-kv-row-even {
-    background: var(--network-panel);
-  }
-
-  .network-kv-row-odd {
-    background: var(--network-row-alt);
-  }
-
-  .network-kv-key,
-  .network-kv-value,
   .network-code {
-    color: var(--network-code);
+    color: var(--foreground);
   }
 
   .network-error-box {
-    background: color-mix(in oklab, var(--network-error-bg) 15%, var(--network-panel));
-    border-color: color-mix(in oklab, var(--network-error-bg) 50%, var(--network-border));
-    color: var(--network-error-bg);
-  }
-
-  .network-body-warning {
-    background: color-mix(in oklab, var(--network-active-bg) 16%, var(--network-panel));
-    border-color: color-mix(in oklab, var(--network-active-bg) 55%, var(--network-border));
-    color: color-mix(in oklab, var(--network-active-bg) 70%, var(--network-text));
+    background: color-mix(in oklab, var(--color-danger) 10%, var(--background));
+    border-color: color-mix(in oklab, var(--color-danger) 25%, transparent);
+    color: var(--color-danger);
   }
 
   @media (max-width: 720px), (max-height: 520px) {

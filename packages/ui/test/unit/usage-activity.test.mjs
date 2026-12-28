@@ -35,6 +35,24 @@ test("activityDateKey formats local calendar dates", () => {
   assert.equal(activityDateKey(new Date(2026, 0, 5, 14, 30)), "2026-01-05");
 });
 
+test("the tray's 30-week activity grid reuses formatters and respects local timezone changes", (t) => {
+  const Formatter = Intl.DateTimeFormat;
+  const formats = t.mock.method(Intl, "DateTimeFormat");
+  for (const zone of ["America/New_York", "Asia/Shanghai"]) {
+    withTimezone(zone, () => {
+      const before = formats.mock.callCount();
+      const grid = buildTokenActivity([], { minWeeks: 30, range: "30d", now: "2026-06-21T21:00:00Z" });
+      assert.equal(grid.cells.length, 210);
+      assert.ok(formats.mock.callCount() - before <= 2);
+      const day = new Formatter(undefined, { day: "numeric", month: "short" });
+      const month = new Formatter(undefined, { month: "short" });
+      for (const cell of grid.cells) assert.equal(cell.dateLabel, day.format(cell.date));
+      const starts = grid.cells.filter((cell, index) => index === 0 || cell.date.getDate() === 1);
+      assert.deepEqual(grid.months, starts.map(({ date, weekIndex }) => ({ label: month.format(date), weekIndex })));
+    });
+  }
+});
+
 test("buildTokenActivity averages sparse data over the selected range window", () => {
   withTimezone("America/New_York", () => {
     const summary = buildTokenActivity(

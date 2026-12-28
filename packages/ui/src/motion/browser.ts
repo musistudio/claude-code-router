@@ -1,6 +1,6 @@
 import { motionMs } from "./tokens";
 
-// The standalone browser renderer does not load the application stylesheet.
+// The browser renderer injects its own spinner keyframes.
 export const browserMotionCss = `
   .spin {
     animation: spin ${motionMs.spin}ms linear infinite;

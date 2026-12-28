@@ -30,8 +30,8 @@ test("normalizeExternalHttpTarget accepts absolute http, https, and CCR plugin U
   assert.equal(normalizeExternalHttpTarget("about:blank"), undefined);
   assert.equal(normalizeExternalHttpTarget(" https://example.com/path?q=1 "), "https://example.com/path?q=1");
   assert.equal(normalizeExternalHttpTarget("http://localhost:3458/"), "http://localhost:3458/");
-  assert.throws(() => normalizeExternalHttpTarget("file:///etc/passwd"), /Only http, https, and CCR plugin URLs/);
-  assert.throws(() => normalizeExternalHttpTarget("javascript:alert(1)"), /Only http, https, and CCR plugin URLs/);
+  assert.throws(() => normalizeExternalHttpTarget("file:///etc/passwd"), /Only http, https, and miwu plugin URLs/);
+  assert.throws(() => normalizeExternalHttpTarget("javascript:alert(1)"), /Only http, https, and miwu plugin URLs/);
   assert.throws(() => normalizeExternalHttpTarget("example.com"), /valid absolute URL/);
 });
 
@@ -60,7 +60,7 @@ test("web RPC accepts loopback tools with a valid auth token", async () => {
 
     assert.equal(response.status, 200);
     assert.equal(payload.ok, true);
-    assert.equal(payload.value.name, "Claude Code Router");
+    assert.equal(payload.value.name, "miwu");
     const rejectedUrl = await rpc(runtime.url, authToken, "queryCodexRemoteCli", [{ url: "ws://remote.example", token: "private" }]);
     assert.deepEqual(rejectedUrl, { ok: true, value: { error: "invalid" } });
   } finally {

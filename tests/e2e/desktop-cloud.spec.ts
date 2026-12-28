@@ -77,26 +77,36 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
     await page.reload();
     const endpoint = page.locator('[aria-controls="endpoint-info-panel"]');
     const capsule = endpoint.locator("..");
-    const service = capsule.locator(".app-service-control");
+    const service = capsule.getByRole("button", { name: "启动服务" });
     const checkEndpoint = async () => {
       await expect(service).toBeVisible();
       await expect(endpoint).not.toContainText("端点");
       expect((await service.boundingBox())!.x).toBeLessThan((await endpoint.boundingBox())!.x);
-      const icon = service.locator(":scope > span:last-child");
       await endpoint.hover();
-      await expect(icon).toHaveCSS("opacity", "0");
+      await expect(service).toHaveAccessibleDescription("已停止");
+      await expect(service.locator("svg")).toBeVisible();
+      await expect(service).toHaveAttribute("data-state", "stopped");
+      expect(await service.evaluate(el => el.getAnimations({ subtree: true })
+        .some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(false);
       await service.hover();
-      await expect(icon).toHaveCSS("opacity", "1");
+      await expect(page.getByRole("tooltip")).toHaveText("已停止 · 启动服务");
       await expect.poll(() => capsule.evaluate(el => {
         const rect = el.getBoundingClientRect();
         return Math.abs(rect.left + rect.width / 2 - innerWidth / 2);
       })).toBeLessThan(1);
       await endpoint.click();
-      await expect(page.locator("#endpoint-info-panel")).toBeVisible();
+      const panel = page.locator("#endpoint-info-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("button", { name: /复制 · 本机/ })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.locator("#endpoint-info-panel")).toBeHidden();
+      await expect(panel).toBeHidden();
+      await expect(endpoint).toBeFocused();
     };
+    const glass = capsule.locator(".gateway-glass");
+    await page.emulateMedia({ colorScheme: "light" });
     await checkEndpoint();
+    await expect(glass).toHaveCSS("color-scheme", "light");
+    const lightSurface = await glass.evaluate(el => getComputedStyle(el).backgroundColor);
     const sidebar = page.locator("#primary-sidebar");
     await expect(sidebar.getByTestId("cloud-avatar")).toBeVisible();
     const bounds = (await sidebar.boundingBox())!;
@@ -107,11 +117,26 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(860);
     await page.getByRole("button", { name: "返回", exact: true }).click();
     await expect(page.locator("#primary-sidebar")).toBeAttached();
+    await page.emulateMedia({ colorScheme: "dark" });
     await checkEndpoint();
+    await expect(glass).toHaveCSS("color-scheme", "dark");
+    await expect(glass).not.toHaveCSS("background-color", lightSurface);
     await checkHitArea();
   } finally {
-    await app.close();
-    rmSync(base, { recursive: true, force: true });
+    // Electron can emit quit while its process or inherited output pipes stay open.
+    // Playwright waits for both. Bound teardown to this isolated test instance.
+    const child = app.process();
+    const timeout = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    }, 6000);
+    try {
+      await app.close();
+    } finally {
+      clearTimeout(timeout);
+      rmSync(base, { recursive: true, force: true });
+    }
   }
 });
 
@@ -156,7 +181,7 @@ async function signIn(app: ElectronApplication, page: Page, brand: "GitHub" | "G
 }
 
 test("desktop signs in via OAuth, redeems, selects models and exchanges encrypted settings with CLI", async () => {
-  test.skip(!origin || !voucher || process.env.CCR_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local CCR Cloud test server");
+  test.skip(!origin || !voucher || process.env.CCR_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local miwu Cloud test server");
   test.setTimeout(95000);
   if (!origin || !voucher || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
   const root = resolve(__dirname, "../..");
@@ -182,7 +207,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
       }
     };
     const avatar = page.getByTestId("cloud-avatar");
-    await expect(avatar).toHaveAccessibleName("登录 CCR Cloud");
+    await expect(avatar).toHaveAccessibleName("登录 miwu Cloud");
     await expect(avatar.locator("svg")).toBeVisible();
     await expect(page.locator('[data-view="providers"]')).toBeVisible();
     await snapshot("first-run");
@@ -200,7 +225,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await button("退出登录").click();
     await expect(avatar).toHaveCount(0);
     await signIn(app, page, "Google");
-    await expect(avatar).toHaveAccessibleName("CCR Cloud · " + email);
+    await expect(avatar).toHaveAccessibleName("miwu Cloud · " + email);
     await expect(cloud.getByLabel("充值码", { exact: true })).toHaveCount(0);
     await button("兑换充值码").click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -221,8 +246,8 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await cloud.getByLabel("搜索模型").press("Escape");
     await expect(cloud.getByRole("checkbox", { name: "cloudtest/mini" })).toBeChecked();
     await snapshot("selected");
-    await expect(button("接入 CCR · 1")).toBeEnabled({ timeout: 3000 });
-    await button("接入 CCR · 1").click();
+    await expect(button("接入 miwu · 1")).toBeEnabled({ timeout: 3000 });
+    await button("接入 miwu · 1").click();
     await expect(button("已接入 · 1")).toBeVisible();
     await expect.poll(() => page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "ccr-cloud")?.models)).toEqual(["cloudtest/mini"]);
     await snapshot("models");
@@ -317,8 +342,8 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await button("返回").click();
     await page.reload();
     await expect(page.locator("#primary-sidebar")).toBeAttached();
-    await expect(page.locator("#primary-sidebar")).not.toContainText("CCR Cloud");
-    await expect(avatar).toHaveAccessibleName("CCR Cloud · " + email);
+    await expect(page.locator("#primary-sidebar")).not.toContainText("miwu Cloud");
+    await expect(avatar).toHaveAccessibleName("miwu Cloud · " + email);
     await snapshot("configuration");
     await avatar.click();
     await expect(cloud.getByText(email)).toBeVisible();
@@ -362,7 +387,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
       await expect.poll(names).toEqual(["ccr-cloud"]);
       await panel.getByRole("button", { name: "完成" }).click();
       await expect(panel).toHaveCount(0);
-      await expect(setup.getByTestId("cloud-avatar")).toHaveAccessibleName("CCR Cloud · " + email);
+      await expect(setup.getByTestId("cloud-avatar")).toHaveAccessibleName("miwu Cloud · " + email);
     } finally {
       await second.close();
     }

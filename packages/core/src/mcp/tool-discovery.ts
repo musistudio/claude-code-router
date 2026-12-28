@@ -27,7 +27,7 @@ type SseEvent = {
 };
 
 const mcpClientInfo = {
-  name: "CCR",
+  name: "miwu",
   version: "3.0.0"
 };
 

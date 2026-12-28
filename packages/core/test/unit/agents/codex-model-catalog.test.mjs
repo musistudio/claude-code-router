@@ -41,6 +41,19 @@ test("codex catalog removes duplicate model IDs case-insensitively without reord
   assert.deepEqual(ids, ["provider/model-a", "Provider/MODEL-B"]);
 });
 
+test("a Codex catalog shares one attribution config and sees changes on the next build", () => {
+  const models = Array.from({ length: 128 }, (_, i) => "custom-" + i);
+  const providers = [{ name: "Provider", type: "openai_responses", models }];
+  let reads = 0;
+  const config = { get Providers() { reads++; return providers; } };
+  const first = buildCodexModelCatalog(config, "provider/CUSTOM-1");
+  assert.equal(first.models.length, models.length);
+  assert.equal(first.models[0].slug, "provider/CUSTOM-1");
+  assert.ok(reads < 10, "must not reconstruct the full config for each model");
+  models.push("added");
+  assert.equal(buildCodexModelCatalog(config).models.at(-1).slug, "Provider/added");
+});
+
 test("codex catalog filters model IDs with a profile allowlist", () => {
   const ids = buildCodexModelCatalogIds({
     Providers: [
@@ -545,10 +558,6 @@ test("codex catalog enables apply_patch bridge for non-GPT models with legacy gl
       { name: "openrouter", type: "openai_chat_completions", models: ["google/gemini-2.5-pro"] }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: true },
-        codex: { enabled: true }
-      },
       fallback: { mode: "off", models: [], retryCount: 1 },
       rules: []
     }
@@ -563,10 +572,6 @@ test("codex catalog keeps apply_patch bridge for non-GPT models with legacy glob
       { name: "openrouter", type: "openai_chat_completions", models: ["google/gemini-2.5-pro"] }
     ],
     Router: {
-      builtInRules: {
-        "claude-code": { enabled: true },
-        codex: { enabled: false }
-      },
       fallback: { mode: "off", models: [], retryCount: 1 },
       rules: []
     }

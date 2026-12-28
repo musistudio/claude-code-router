@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolveRestaiBinary } from "@ccr/core/runtime/restai-binary";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AppConfig } from "@ccr/core/contracts/app";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
@@ -56,7 +55,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
     const url = new URL(route.upstream_url);
     if (url.origin === host || url.username || url.password || url.hash || /^(?:rk_\d+\.|ccrn_|rd_|rds_)/.test(key ?? "") ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)))) {
-      throw new Error("Select a direct HTTPS or loopback provider outside CCR Cloud.");
+      throw new Error("Select a direct HTTPS or loopback provider outside miwu Cloud.");
     }
     return {name, model, provider: provider.name, protocol, local: {name, model, protocol: route.upstream_protocol, url: url.href, key}};
   });
@@ -77,9 +76,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
 export async function shareNetwork(client: CloudClient, config: AppConfig, selection: string[], signal: AbortSignal,
   ready: (value: {baseUrl: string; models: string[]}) => void) {
   client.requireUser();
-  const binary = process.env.CCR_RESTAI_BIN?.trim() ? resolve(process.env.CCR_RESTAI_BIN) :
-    join(__dirname, process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai").replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
-  if (!existsSync(binary)) throw new Error("Install the CCR RestAI native host before sharing.");
+  const binary = resolveRestaiBinary();
   const {models, local} = await prepareNetwork(config, client.host, selection);
   if (signal.aborted) return;
   const grant = await client.joinNetwork(models);
@@ -119,7 +116,7 @@ export async function shareNetwork(client: CloudClient, config: AppConfig, selec
         connected = true;
         ready({baseUrl: grant.baseUrl, models: models.map(m => `${grant.node}/${m.name}`)});
       }
-      if (!connected && Date.now() > deadline) throw new Error("RestAI edge is offline. Check WebSocket forwarding and the CCR server.");
+      if (!connected && Date.now() > deadline) throw new Error("RestAI edge is offline. Check WebSocket forwarding and the miwu server.");
       await delay(connected ? 20000 : 300, undefined, {signal: stopped}).catch(() => {});
     }
     if (!signal.aborted) throw new Error("RestAI could not share these models. Check the native version and provider configuration.");

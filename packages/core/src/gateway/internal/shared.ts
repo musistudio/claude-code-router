@@ -285,7 +285,7 @@ export const localObservabilityHeaderNames = new Set([
 
 export const proxyHeaderDenyList = new Set(["connection", coreGatewayAuthHeader, "host", "upgrade"]);
 
-export const responseHeaderDenyList = new Set(["connection", "content-encoding", "transfer-encoding"]);
+export const responseHeaderDenyList = new Set(["connection", "content-encoding", "transfer-encoding", "x-ccr-route-capture"]);
 
 export const maxUsageCaptureBytes = 8 * 1024 * 1024;
 

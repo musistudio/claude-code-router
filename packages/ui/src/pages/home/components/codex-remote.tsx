@@ -33,7 +33,7 @@ export function CodexRemoteSettings({ value, forward, appEnabled, onChange }: {
   const t = useAppText();
   const url = codexRemoteCliUrl(value);
   return (
-    <div className="min-w-0 space-y-3 rounded-md border border-border bg-muted/20 px-3 py-2 sm:col-span-2">
+    <div className="min-w-0 space-y-3 rounded-md border bg-muted/20 px-3 py-2 sm:col-span-2">
       <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-[12px] font-medium">{t("Remote Codex CLI")}</div>
@@ -51,11 +51,11 @@ export function CodexRemoteSettings({ value, forward, appEnabled, onChange }: {
             {t("Use wss:// or a local ws:// tunnel. Omit credentials, query parameters and fragments.")}
           </p>
           {url && (
-            <div className="flex items-center justify-between gap-3 border-t border-border pt-2">
+            <div className="flex items-center justify-between gap-3 border-t pt-2">
               <div className="min-w-0">
                 <div className="text-[12px] font-medium">{t("Use remote limits and private catalogs in ChatGPT")}</div>
                 <p className="text-[11px] text-muted-foreground">{t(appEnabled
-                  ? "Reopen ChatGPT from CCR to view Usage and Plugins. Private searches send the search term to the remote CLI. Failed reads fall back locally."
+                  ? "Reopen ChatGPT from miwu to view Usage and Plugins. Private searches send the search term to the remote CLI. Failed reads fall back locally."
                   : "Choose an entry mode that includes App to enable forwarding.")}</p>
                 {appEnabled && forward && <p className="break-words text-[11px] text-muted-foreground">{t("For authenticated connections, set CCR_CODEX_REMOTE_CLI_AUTH_FILE. The preview token is separate.")}</p>}
               </div>
@@ -80,7 +80,7 @@ export function CodexRemotePreview({ url, forward }: { url: string; forward?: bo
       </Button>
       {forward && <div className="mt-1 text-[11px] text-muted-foreground">{t("ChatGPT reads remote limits and private catalogs")}</div>}
       {open && (
-        <div className="mt-2 space-y-2 rounded-md border border-border bg-muted/20 p-2">
+        <div className="mt-2 space-y-2 rounded-md border bg-muted/20 p-2">
           <div className="truncate text-[11px] text-muted-foreground" title={url}>{url}</div>
           <QueryPanel key={url} url={url} />
         </div>
@@ -140,10 +140,10 @@ export function CodexRemoteResults({ snapshot }: { snapshot: CodexRemoteSnapshot
     return new Intl.NumberFormat(locale, { style: "unit", unit }).format(duration);
   }
   return (
-    <div className="max-h-80 space-y-2 overflow-auto border-t border-border pt-2">
+    <div className="max-h-80 space-y-2 overflow-auto border-t pt-2">
       <h4 className="font-semibold">{t("Remote account limits")}</h4>
       {"error" in limits ? <p className="text-destructive">{t(errors[limits.error])}</p> : limits.data.map((limit, index) => (
-        <div key={index} className="space-y-1 rounded border border-border bg-background p-2">
+        <div key={index} className="space-y-1 rounded border bg-background p-2">
           <div className="flex flex-wrap justify-between gap-1">
             <span className="break-all font-medium">{limit.name}</span>
             {limit.unlimited ? t("Unlimited") : limit.balance != null && <span>{t("Credit balance")} · {limit.balance}</span>}
@@ -164,7 +164,7 @@ export function CodexRemoteResults({ snapshot }: { snapshot: CodexRemoteSnapshot
       ))}
       <h4 className="font-semibold">{t("Remote private plugins")}</h4>
       {catalogs.map(({ market, plugins }) => (
-        <div key={market} className="border-t border-border pt-1.5">
+        <div key={market} className="border-t pt-1.5">
           {"error" in plugins
             ? <div>{t(titles[market])} · <span className="text-destructive">{t(errors[plugins.error])}</span></div>
             : <details>

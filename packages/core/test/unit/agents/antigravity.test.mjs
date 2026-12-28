@@ -69,3 +69,13 @@ test("Antigravity supports IPv6 and unrestricted model lists and fails closed fo
   assert.throws(() => antigravityGatewayEnv(config, profile, ""), /API key/);
   assert.throws(() => antigravityGatewayEnv({ ...config, gateway: { host: "127.example.org", port: 80 } }, all, "key"), /loopback/);
 });
+
+test("Antigravity model tiers accept only profile models and fall back independently", () => {
+  const env = { ...profile.env, AGY_LLM_GATEWAY_TIER_FLASH: "test,other" };
+  const result = antigravityGatewayEnv(config, { ...profile, env }, "token");
+  assert.equal(result.AGY_LLM_GATEWAY_TIER_FLASH, "test/other");
+  assert.equal(result.AGY_LLM_GATEWAY_TIER_FLASH_LITE, "test/main");
+  assert.throws(() => antigravityGatewayEnv(config, { ...profile, env: {
+    ...env, AGY_LLM_GATEWAY_TIER_PRO: "test/hidden"
+  } }, "token"), /TIER_PRO/);
+});

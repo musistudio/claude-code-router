@@ -15,7 +15,7 @@ import { NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels, type Ap
 import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
 
 const CLAUDE_APP_CONFIG_ID = "8f69f2f1-3275-4ad8-9317-4aa7e972f311";
-const CLAUDE_APP_CONFIG_NAME = "Claude Code Router";
+const CLAUDE_APP_CONFIG_NAME = "miwu";
 const CLAUDE_APP_CONFIG_FILE = "claude_desktop_config.json";
 const CLAUDE_APP_CONFIG_LIBRARY_DIR = "configLibrary";
 const CLAUDE_APP_CONFIG_META_FILE = "_meta.json";
@@ -26,7 +26,7 @@ const claudeAppGatewayModelRouteOptions: ClaudeAppGatewayModelRouteOptions = {
 };
 
 export const NO_CLAUDE_APP_ENTRY_PROFILE_MESSAGE =
-  "No enabled claude-code profile can open the Claude App. Set a profile's Entry mode to App or Auto to configure the Claude App for CCR.";
+  "No enabled claude-code profile can open the Claude App. Set a profile's Entry mode to App or Auto to configure the Claude App for miwu.";
 
 type ClaudeAppGatewayConfig = {
   bootstrapEnabled: false;
@@ -186,7 +186,7 @@ export function applyClaudeAppGatewayConfig(config: AppConfig, options: ClaudeAp
       configLibraryFile: activePaths.configLibraryFile,
       dataDir: activePaths.dataDir,
       endpoint,
-      message: `Claude App is configured for CCR gateway at ${endpoint}. Restart Claude App if it is already open.`,
+      message: `Claude App is configured for miwu gateway at ${endpoint}. Restart Claude App if it is already open.`,
       model,
       requiresRestart: true
     }

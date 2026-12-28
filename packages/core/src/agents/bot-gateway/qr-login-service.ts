@@ -147,6 +147,7 @@ export async function waitBotGatewayQrLogin(
   const status = stringValue(auth.status) || "pending";
   const confirmed = status === "confirmed";
   const result = {
+    botConfigId: session.botConfigId,
     confirmed,
     integrationId: session.integrationId,
     message: stringValue(auth.message),

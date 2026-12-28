@@ -2,7 +2,7 @@
 title: API keys
 pageTitle: API keys
 eyebrow: Detailed configuration
-lead: Manage API keys that clients use to access the CCR gateway, with expiration and local limits.
+lead: Manage API keys under Advanced → API KEY for gateway clients (and model-scoped grants for `application-v1` trusted apps), with expiration presets and local rate/quota limits.
 ---
 
 ## List fields
@@ -13,7 +13,7 @@ lead: Manage API keys that clients use to access the CCR gateway, with expiratio
 | Add API key | Opens the create dialog and generates a new client access key. |
 | Name | Display name for the key. Use it to identify a client, team, purpose, or automation. |
 | Key | Masked access key. Use `Copy API key` to copy the full key. |
-| Expires | Expiration time. After expiration, clients can no longer use the key to access CCR. |
+| Expires | Expiration time. After expiration, clients can no longer use the key to access miwu. |
 | Limits | Local limit summary. Shows `No limits configured` when no limits are set. |
 | Edit API key | Edits expiration and limits. The key value itself is not shown again. |
 | Remove API key | Deletes the client access key. Deleted keys stop working immediately. |
@@ -26,7 +26,7 @@ lead: Manage API keys that clients use to access the CCR gateway, with expiratio
 | Expiration | Selects the validity period: `Never`, `7 days`, `30 days`, `90 days`, or `Custom`. |
 | Expires at | Appears for `Custom` expiration and sets the exact date and time. |
 | API key created | Confirmation dialog after creation. It displays the full key. |
-| Copy this key now. It may not be shown again. | Reminder to copy the key immediately because CCR will not show it again after the dialog closes. |
+| Copy this key now. It may not be shown again. | Reminder to copy the key immediately because miwu will not show it again after the dialog closes. |
 
 ## Advanced settings
 

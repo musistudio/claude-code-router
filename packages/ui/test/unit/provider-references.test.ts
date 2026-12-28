@@ -17,7 +17,7 @@ test("provider rename migrates profile and router model selectors to resolvable 
   config.Router.fallback.models = ["My OpenAI/demo", "Other/demo"];
   config.profile.claudeCode.model = "My OpenAI/demo";
   config.profile.codex.model = "My OpenAI/demo";
-  config.profile.profiles = [{ id: "profile", agent: "claude-code", enabled: true, name: "Agent", model: "My OpenAI/demo", opusModel: "my openai/demo", availableModels: ["My OpenAI/demo"], routing: { enabled: true, enhancedRoute: false, rules: structuredClone(config.Router.rules) } }];
+  config.profile.profiles = [{ id: "profile", agent: "claude-code", enabled: true, name: "Agent", model: "My OpenAI/demo", opusModel: "my openai/demo", availableModels: ["My OpenAI/demo"], routing: { enabled: true, rules: structuredClone(config.Router.rules) } }];
   const renamed = renameProviderReferences(config, "My OpenAI", "Work OpenAI");
   const registry = new ModelRegistry(renamed);
   const selectors = [renamed.Router.rules[0].target, ...renamed.Router.rules[0].fallback!.models, renamed.Router.fallback.models[0], renamed.profile.claudeCode.model, renamed.profile.codex.model, renamed.profile.profiles[0].model, renamed.profile.profiles[0].opusModel, ...renamed.profile.profiles[0].availableModels!, renamed.profile.profiles[0].routing!.rules[0].target];
@@ -73,4 +73,21 @@ test("delete or disable resolves all targets without matching a sibling provider
   assert.equal(restored.theme, "dark");
   assert.deepEqual(restored.Providers, before.Providers);
   assert.equal(restoreRouteEdit(before, undo), undefined);
+});
+
+test("layout saves keep route undo usable without restoring the old layout or bypassing conflicts", () => {
+  const before = { ...createDefaultAppConfig(), configRevision: "start" };
+  const changed = { ...before, configRevision: "route", preferredProvider: "A" };
+  const undo = routeUndo(before, changed)!;
+  const current = { ...changed, configRevision: "layout", trayWidgets: changed.trayWidgets.slice(0, 4),
+    overviewLayout: [...changed.overviewLayout].reverse(),
+    Router: Object.fromEntries(Object.entries(changed.Router).reverse()) as typeof changed.Router };
+  assert.equal(routeUndo(changed, current), undefined);
+  const restored = restoreRouteEdit(current, undo)!;
+  assert.equal(restored.configRevision, current.configRevision);
+  assert.equal(restored.preferredProvider, before.preferredProvider);
+  assert.deepEqual(restored.trayWidgets, current.trayWidgets);
+  assert.deepEqual(restored.overviewLayout, current.overviewLayout);
+  assert.equal(restoreRouteEdit({ ...current, preferredProvider: "B" }, undo), undefined);
+  assert.equal(restoreRouteEdit({ ...current, autoStart: !current.autoStart }, undo), undefined);
 });

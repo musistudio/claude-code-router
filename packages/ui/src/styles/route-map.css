@@ -5,7 +5,7 @@
   --map-violet: light-dark(#7657cf, #bcabff);
   --map-amber: light-dark(#b36a1f, #edb871);
   --map-line: color-mix(in srgb, var(--foreground) 12%, var(--card));
-  --map-shadow: 0 1px 2px var(--shadow-control), 0 3px 9px var(--shadow-card);
+  --map-shadow: var(--shadow-card);
 }
 
 .route-map-grid {
@@ -28,7 +28,7 @@
   inset-block: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: --spacing(1.5);
   font-weight: 600;
   font-size: 12px;
   white-space: nowrap;
@@ -38,8 +38,8 @@
   .route-map-heading { gap: 3px; }
 }
 @container route-heading (max-width: 940px) {
-  .route-map-heading { flex-wrap: wrap; align-content: center; gap: 0 2px; }
-  .route-heading-title { flex: 0 0 100%; gap: 4px; }
+  .route-map-heading { flex-wrap: wrap; align-content: center; gap: 0 --spacing(0.5); }
+  .route-heading-title { flex: 0 0 100%; gap: --spacing(1); }
   .route-map-heading .route-action { height: 23px; }
 }
 .route-map-count {
@@ -52,7 +52,7 @@
   padding: 0 5px;
   font-weight: 500;
   text-align: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .route-node {
@@ -61,7 +61,7 @@
   align-items: center;
   translate: 0 -50%;
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   border: 1px solid var(--map-line);
   background: var(--card);
   box-shadow: var(--map-shadow);
@@ -130,13 +130,13 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: light-dark(#ffffffd9, #ffffff14);
   color: var(--brand-tint);
   font-size: 14px;
   font-weight: 650;
-  box-shadow: 0 0 0 1px light-dark(#fff, #ffffff24), 0 2px 5px #1018281a;
+  box-shadow: 0 0 0 1px light-dark(#fff, #ffffff24), var(--shadow-keycap);
 }
 .route-brand-icon img {
   width: 100%;
@@ -147,7 +147,7 @@
 .route-brand[data-sankey-node="provider"] .route-brand-icon {
   width: 29px;
   height: 29px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
 }
 .route-brand[data-sankey-node="provider"] .route-brand-icon img { padding: 3px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -176,7 +176,7 @@
   width: 26px;
   height: 26px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .route-action {
@@ -186,7 +186,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--muted-foreground);
 }
 .route-action.route-saved-models { display: flex; width: auto; }
@@ -202,20 +202,20 @@
   align-items: center;
   width: max-content;
   gap: 1px;
-  padding: 2px;
+  padding: --spacing(0.5);
   background: color-mix(in srgb, var(--card) 95%, var(--brand-tint));
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 0 0 1px var(--map-line), var(--map-shadow);
 }
 .route-agent-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: --spacing(0.5);
   min-width: 26px;
   height: 23px;
-  padding-inline: 4px;
-  border-radius: 8px;
+  padding-inline: --spacing(1);
+  border-radius: var(--radius-md);
 }
 .route-agent-actions button:enabled:is(:hover, :focus-visible) { background: var(--muted); color: var(--map-blue); }
 .route-agent-actions button:disabled { opacity: .5; }
@@ -237,7 +237,7 @@
   height: 25px;
   color: var(--map-blue);
   border: 1px solid var(--map-line);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--card);
   box-shadow: var(--map-shadow);
 }
@@ -260,8 +260,8 @@
   .route-node:has(.route-shortcut) .route-provider-name { padding-right: 24px; }
 }
 @container (max-width: 990px) {
-  .route-node[data-agent-id] > button { gap: 6px; padding-inline: 9px; }
-  .route-brand .route-brand-icon, .route-brand[data-sankey-node="provider"] .route-brand-icon { width: 25px; height: 25px; border-radius: 8px; }
+  .route-node[data-agent-id] > button { gap: --spacing(1.5); padding-inline: 9px; }
+  .route-brand .route-brand-icon, .route-brand[data-sankey-node="provider"] .route-brand-icon { width: 25px; height: 25px; border-radius: var(--radius-md); }
 }
 .route-shortcut:hover, .route-shortcut[aria-pressed=true] { background: var(--map-blue); color: var(--card); }
 .route-model-owners {
@@ -280,7 +280,7 @@
   border-radius: 50%;
   background: white;
   color: var(--path-color);
-  box-shadow: 0 0 0 1.5px var(--card), 0 1px 4px #1111;
+  box-shadow: 0 0 0 1.5px var(--card), var(--shadow-keycap);
 }
 .route-model-owner {
   width: 20px;
@@ -305,7 +305,7 @@
   background: var(--secondary);
   color: var(--foreground);
   padding: 0 3px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   font-size: 10px;
   font-weight: 600;
 }

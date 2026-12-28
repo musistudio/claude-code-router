@@ -16,7 +16,9 @@ test("saving profiles synchronizes legacy profile enabled flags", async () => {
   const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
 
   const config = createDefaultAppConfig();
-  config.profile.profiles = config.profile.profiles.filter((profile) => profile.agent !== "claude-code");
+  // Only an explicitly global Codex profile should set the legacy flag.
+  config.profile.profiles = config.profile.profiles.filter((profile) => profile.agent !== "claude-code")
+    .map(profile => ({ ...profile, scope: "global" }));
 
   const savedWithoutClaude = await saveAppConfig(config);
   assert.equal(savedWithoutClaude.profile.enabled, true);
@@ -67,19 +69,24 @@ test("saving profiles synchronizes legacy profile enabled flags", async () => {
   assert.deepEqual(loadedStaleLegacyConfig.profile.profiles, []);
 
   const legacyBooleanConfig = createDefaultAppConfig();
-  legacyBooleanConfig.profile.claudeCode.managedCompact = true;
-  legacyBooleanConfig.profile.codex.managedCompact = true;
+  legacyBooleanConfig.profile.profiles.find(profile => profile.agent === "codex").scope = "global";
   legacyBooleanConfig.profile.codex.showAllSessions = true;
   legacyBooleanConfig.profile.profiles = legacyBooleanConfig.profile.profiles.map((profile) => {
     const profileWithoutOptionalBooleans = { ...profile };
-    delete profileWithoutOptionalBooleans.managedCompact;
     delete profileWithoutOptionalBooleans.showAllSessions;
     return profileWithoutOptionalBooleans;
   });
   await replacePersistedAppConfig(legacyBooleanConfig);
 
   const loadedLegacyBooleanConfig = await loadAppConfig();
-  assert.equal(loadedLegacyBooleanConfig.profile.claudeCode.managedCompact, true);
-  assert.equal(loadedLegacyBooleanConfig.profile.codex.managedCompact, true);
   assert.equal(loadedLegacyBooleanConfig.profile.codex.showAllSessions, true);
+
+  // Before the profiles array, omitting enabled meant that a configured client was active.
+  await replacePersistedAppConfig({ profile: {
+    enabled: true, claudeCode: { model: "legacy/model" }, codex: { enabled: false }
+  } });
+  const legacy = await loadAppConfig();
+  assert.deepEqual(legacy.profile.profiles.map(({ agent, enabled, scope }) => [agent, enabled, scope]), [
+    ["claude-code", true, "global"], ["codex", false, "global"]
+  ]);
 });

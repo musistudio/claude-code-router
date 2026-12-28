@@ -48,7 +48,6 @@ function routingConfig(rules = []) {
     CUSTOM_ROUTER_PATH: "",
     Providers: [{ models: ["alpha", "beta", "fallback"], name: "Provider", type: "anthropic_messages" }],
     Router: {
-      builtInRules: { "claude-code": { enabled: false }, codex: { enabled: false } },
       fallback: { mode: "off", models: [], retryCount: 0 },
       rules
     },
@@ -282,7 +281,6 @@ test("route script input derives every documented routing summary field", () => 
   };
   const input = buildRouteScriptInput({
     body,
-    builtInSubagentModel: "Provider/beta",
     headers: { "X-Auth-Api-Key-Id": "key-id", "x-tags": ["one", "two"] },
     log: console,
     method: "POST",
@@ -295,7 +293,6 @@ test("route script input derives every documented routing summary field", () => 
   assert.deepEqual(input, {
     apiKeyId: "key-id",
     body,
-    builtInSubagentModel: "Provider/beta",
     headers: { "X-Auth-Api-Key-Id": "key-id", "x-tags": ["one", "two"] },
     method: "POST",
     model: "Provider/alpha",

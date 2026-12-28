@@ -1,7 +1,7 @@
 {
   "id": "claude-design",
   "name": "Claude Design",
-  "description": "Opens Claude Design in a dedicated Electron window and routes its local traffic through the CCR wrapper backend with configurable model routing.",
+  "description": "Opens Claude Design in a dedicated Electron window and routes its local traffic through the miwu wrapper backend with configurable model routing.",
   "module": "index.cjs",
   "surfaces": {
     "apps": true,
@@ -19,7 +19,7 @@
     {
       "id": "claude-design",
       "name": "Claude Design",
-      "description": "Open Claude Design in a dedicated CCR Electron window.",
+      "description": "Open Claude Design in a dedicated miwu Electron window.",
       "icon": "palette",
       "url": "https://claude-design.ccrdesk.top/design"
     }

@@ -1,3 +1,8 @@
+import { ThemePluginRow, useInstalledThemePlugins } from "@/theme/ThemePlugins";
+import { DirectAccountsButton } from "./scheduler-accounts";
+import { SchedulerExtension, type SaveScheduler } from "./account-scheduler";
+import { schedulerId } from "@ccr/core/contracts/account-scheduler";
+import { parsePluginPermissionsSettingsText } from "../shared/extensions";
 import {
   AnimatedDisclosure, AnimatedListItem, AnimatePresence, AppConfig, Braces, buildExtensionList, Button,
   Card, CardContent, CardHeader, Check, ChevronDown, Dialog,
@@ -9,6 +14,7 @@ import {
 } from "../shared/index";
 import { availableGatewayModelIds } from "@ccr/core/contracts/app";
 
+
 export function ExtensionsView({
   rollbackExtension,
   configureExtension,
@@ -16,8 +22,10 @@ export function ExtensionsView({
   installExtension,
   openExtensionApp,
   removeExtension,
+  saveScheduler,
   setExtensionEnabled
 }: {
+  saveScheduler?: SaveScheduler;
   rollbackExtension?: (index: number) => void;
   configureExtension: (source: ExtensionSource, index: number) => void;
   config: AppConfig;
@@ -29,7 +37,9 @@ export function ExtensionsView({
   const t = useAppText();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
-  const extensions = useMemo(() => buildExtensionList(config), [config.plugins, config.providerPlugins]);
+  const themePlugins = useInstalledThemePlugins(normalizedQuery);
+  const showScheduler = saveScheduler && ("多账号调度 account scheduler account-scheduler 内置 oauth codex claude code 登录 额度".includes(normalizedQuery));
+  const extensions = useMemo(() => buildExtensionList(config).filter(e => e.source !== "plugins" || config.plugins[e.index]?.id !== schedulerId), [config.plugins, config.providerPlugins]);
   const visibleExtensions = useMemo(
     () => extensions.filter((extension) => extensionMatchesQuery(extension, normalizedQuery)),
     [extensions, normalizedQuery]
@@ -37,7 +47,7 @@ export function ExtensionsView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent" style={{ boxShadow: "none" }}>
+      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent shadow-none">
         <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
           <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -49,26 +59,29 @@ export function ExtensionsView({
               value={query}
             />
           </div>
+          <DirectAccountsButton config={config} />
           <Button aria-label={t("Install extension")} onClick={installExtension} title={t("Install extension")} type="button">
             <Plus className="h-4 w-4" />
             {t("Install")}
           </Button>
         </CardHeader>
         <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-          {extensions.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">
+          {showScheduler && <SchedulerExtension config={config} save={saveScheduler} />}
+          {themePlugins.map(({ manifest }) => <ThemePluginRow id={manifest.id} key={manifest.id} />)}
+          {!showScheduler && !themePlugins.length && !normalizedQuery && extensions.length === 0 ? (
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center">
               <Braces className="mx-auto mb-2 h-7 w-7 text-muted-foreground/40" />
               <div className="text-[12px] text-muted-foreground">{t("No extensions installed")}</div>
               <div className="mt-1 text-[11px] text-muted-foreground/60">{t("Click Install to add one")}</div>
             </div>
           ) : null}
-          {extensions.length > 0 && visibleExtensions.length === 0 ? (
-            <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching extensions")}</div>
+          {!showScheduler && !themePlugins.length && normalizedQuery && visibleExtensions.length === 0 ? (
+            <div className="m-4 rounded-lg border border-dashed bg-muted/30 px-3 py-10 text-center text-[12px] text-muted-foreground">{t("No matching extensions")}</div>
           ) : null}
           {visibleExtensions.length > 0 ? (
             <div className="min-w-0">
               <div className="min-w-[720px]">
-                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 border-b border-border bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
+                <div className="sticky top-0 z-10 grid h-9 grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 border-b bg-background/95 px-2 text-[11px] font-medium text-muted-foreground">
                   <div className="truncate">{t("Name")}</div>
                   <div className="truncate">{t("Path")}</div>
                   <div className="truncate">{t("Capability")}</div>
@@ -80,7 +93,7 @@ export function ExtensionsView({
                     const appId = extension.source === "plugins" ? openablePluginAppId(config, extension.index) : undefined;
                     return (
                     <AnimatedListItem
-                      className="group/row grid min-h-[56px] grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 rounded-[8px] px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
+                      className="group/row grid min-h-[56px] grid-cols-[minmax(180px,0.95fr)_minmax(220px,1.15fr)_minmax(240px,1.2fr)_116px_116px] items-center gap-3 rounded-md px-2 py-2.5 transition-colors duration-(--ui-duration-feedback) hover:bg-secondary/70"
                       key={`${extension.source}-${extension.index}`}
                     >
                       <div className="min-w-0">
@@ -186,7 +199,7 @@ export function DeleteExtensionDialog({
           <p className="text-[13px] leading-relaxed text-foreground">
             {t("Delete this extension from the configuration?")}
           </p>
-          <div className="space-y-1.5 rounded-[10px] bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+          <div className="space-y-1.5 rounded-lg bg-muted/55 px-3.5 py-2.5 text-[12px] text-muted-foreground">
             <div className="flex items-center justify-between gap-3">
               <span className="shrink-0 text-muted-foreground">{t("Name")}</span>
               <span className="min-w-0 truncate font-medium text-foreground" title={extension.name}>{extension.name}</span>
@@ -238,6 +251,7 @@ export function PluginSettingsDialog({
 }) {
   const t = useAppText();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const permissions = parsePluginPermissionsSettingsText(draft.permissionsText);
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
@@ -265,6 +279,25 @@ export function PluginSettingsDialog({
               </Field>
             </div>
 
+            {permissions.ok && permissions.value?.includes("browser") && <fieldset className="space-y-2 rounded-lg border p-3">
+              <legend className="px-1 text-sm font-medium">{t("Browser access")}</legend>
+              <Field label={t("Allowed origins")}>
+                <TextAreaControl minHeight={70} value={draft.browserOrigins ?? ""} onChange={(browserOrigins) => onChange({ browserOrigins })} />
+              </Field>
+              <p className="text-xs text-muted-foreground">{t("One HTTPS origin per line, e.g. https://example.org. HTTP is allowed for loopback. Clear all sites to revoke access.")}</p>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!draft.browserShared} onChange={e => onChange({ browserShared: e.target.checked })} />
+                {t("Share built-in browser sessions. This plugin can act as you on allowed sites.")}
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!draft.browserScreenshots} onChange={e => onChange({ browserScreenshots: e.target.checked })} />
+                {t("Allow page screenshots")}
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={!!draft.browserNetwork} onChange={e => onChange({ browserNetwork: e.target.checked })} />
+                {t("Allow network metadata")}
+              </label>
+            </fieldset>}
             {draft.application && config && <div className="space-y-2">
               <Field label={t("Application gateway key")}>
                 <select className="w-full rounded-lg border bg-background p-2" value={draft.keyId}
@@ -282,7 +315,7 @@ export function PluginSettingsDialog({
                 </label>)}
               </div>}
             </div>}
-            <div className="overflow-hidden rounded-md border border-border bg-background">
+            <div className="overflow-hidden rounded-md border bg-background">
               <Button
                 aria-expanded={advancedOpen}
                 className="flex h-10 w-full items-center justify-between gap-3 px-3 text-left text-[12px] font-medium transition-colors hover:bg-muted/40"
@@ -296,7 +329,7 @@ export function PluginSettingsDialog({
               <AnimatePresence initial={false}>
                 {advancedOpen ? (
                   <AnimatedDisclosure key="plugin-settings-advanced">
-                    <div className="space-y-4 border-t border-border p-3">
+                    <div className="space-y-4 border-t p-3">
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <Field label={t("App surface")}>
                           <Toggle checked={draft.appsSurfaceEnabled} onChange={(appsSurfaceEnabled) => onChange({ appsSurfaceEnabled })} />

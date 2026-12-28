@@ -144,7 +144,7 @@ async function runPiCliWrapper(args) {
 async function runClaudeCodeCliWrapper(args) {
   const realCli = expandHome(nonEmptyEnv("CCR_REAL_CLAUDE_CODE_BIN") || nonEmptyEnv("CCR_CLAUDE_CODE_BIN") || nonEmptyEnv("CODEXL_CLAUDE_CODE_BIN") || "claude");
   const realArgs = claudeCodeCliWrapperArgs(args);
-  log("claude_code_wrapper_start", { realCli, args, realArgs });
+  log("claude_code_wrapper_start", { realCli, argCount: realArgs.length });
   const captureStdout = shouldCaptureClaudeCodeCliStdout(args);
   const remoteSync = createRemoteSyncClient({
     args,
@@ -155,7 +155,7 @@ async function runClaudeCodeCliWrapper(args) {
   const injectRemoteStdin = boolEnv("CCR_REMOTE_SYNC_INJECT_STDIN");
   const child = spawnAgentCli(realCli, realArgs, {
     env: {
-      ...withoutKeys(process.env, ["CCR_CLAUDE_CODE_WRAPPER", "CCR_REAL_CLAUDE_CODE_BIN"]),
+      ...withoutKeys(process.env, ["CCR_CLAUDE_CODE_WRAPPER", "CCR_REAL_CLAUDE_CODE_BIN", "CCR_CLAUDE_CODE_AGENTS_FILE"]),
       ...claudeCodeUtcTimezoneEnvOverride()
     },
     stdio: [injectRemoteStdin ? "pipe" : "inherit", captureStdout ? "pipe" : "inherit", "inherit"]
@@ -171,7 +171,7 @@ async function runClaudeCodeCliWrapper(args) {
       return;
     }
     if (boolEnv("CCR_REMOTE_SYNC_NOTIFY_INBOUND") || !process.env.CCR_REMOTE_SYNC_NOTIFY_INBOUND) {
-      process.stdout.write("\n[CCR remote] " + text + "\n");
+      process.stdout.write("\n[miwu remote] " + text + "\n");
     }
   });
   child.on("error", (error) => {
@@ -206,7 +206,12 @@ async function runClaudeCodeCliWrapper(args) {
 function claudeCodeCliWrapperArgs(args) {
   // Keep the profile model as an environment default. Promoting it to an
   // explicit startup argument can prevent /model from controlling the session.
-  return claudeCodeArgsWithMcpConfig(args, process.env);
+  const withMcp = claudeCodeArgsWithMcpConfig(args, process.env);
+  const file = nonEmptyEnv("CCR_CLAUDE_CODE_AGENTS_FILE");
+  if (!file || args.some(arg => arg === "--agents" || arg.startsWith("--agents=")) ||
+      claudeCodeArgsShouldSkipModelInjection(args)) return withMcp;
+  // Interactive Claude Code requires inline JSON. Keep it out of shell interpolation and logs.
+  return ["--agents", fs.readFileSync(file, "utf8"), ...withMcp];
 }
 
 function claudeCodeArgsWithMcpConfig(args, env) {
@@ -232,6 +237,10 @@ function claudeCodeArgsShouldSkipModelInjection(args) {
   }
   const command = firstClaudeCodePositionalArg(args);
   return Boolean(command && new Set([
+    "agents",
+    "auth",
+    "plugin",
+    "plugins",
     "config",
     "doctor",
     "help",
@@ -264,6 +273,8 @@ function firstClaudeCodePositionalArg(args) {
 function claudeCodeOptionTakesValue(arg) {
   return new Set([
     "--add-dir",
+    "--agent",
+    "--agents",
     "--append-system-prompt",
     "--config",
     "--continue",
@@ -1193,7 +1204,7 @@ function customAppServerLineResponse(line) {
       requestId: value.requestId || value.id || uuid(),
       status: 501,
       ok: false,
-      body: JSON.stringify({ error: "Transcribe is not available in CCR middleware." }),
+      body: JSON.stringify({ error: "Transcribe is not available in miwu middleware." }),
       headers: { "content-type": "application/json" }
     };
   }
@@ -3659,7 +3670,7 @@ function codexModelItem(model, selectedModel) {
     providerName: provider,
     modelProvider: provider,
     displayName,
-    description: "CCR model",
+    description: "miwu model",
     hidden: false,
     isDefault: model === selectedModel,
     contextWindow: 0,
@@ -3756,7 +3767,7 @@ function modelCatalogConfigItem(model, priority) {
   return {
     slug: model,
     display_name: model,
-    description: "CCR gateway model " + model,
+    description: "miwu gateway model " + model,
     default_reasoning_level: null,
     supported_reasoning_levels: [],
     shell_type: "shell_command",
@@ -4135,7 +4146,7 @@ function createRemoteSyncClient(options) {
     cwd: options.cwd || process.cwd(),
     endpoint,
     mode: options.mode || "agent",
-    title: options.title || "CCR Remote",
+    title: options.title || "miwu Remote",
     profileId: nonEmptyEnv("CCR_REMOTE_SYNC_PROFILE_ID"),
     profileName: nonEmptyEnv("CCR_REMOTE_SYNC_PROFILE_NAME")
   });
@@ -4258,7 +4269,7 @@ class RemoteSyncClient {
         signal: controller.signal
       });
       if (!response.ok) {
-        throw new Error("HTTP " + response.status + " from CCR remote sync");
+        throw new Error("HTTP " + response.status + " from miwu remote sync");
       }
       return await response.json();
     } finally {
@@ -4476,10 +4487,10 @@ function localizeBotReply(text, language) {
   if (language !== "zh-CN") return text;
   const replacements = [
     ["Unknown Bot command. Send /project or /session to see available commands.", "未知的 Bot 命令。发送 /project 或 /session 查看可用命令。"],
-    ["CCR App project commands", "CCR App 项目命令"],
-    ["CCR App session commands", "CCR App 会话命令"],
-    ["Projects are managed separately with /project. The relay is available only while this App is opened through CCR.", "项目通过 /project 单独管理。只有通过 CCR 打开此 App 时，消息接力才在线。"],
-    ["Sessions are managed separately with /session. The relay is available only while this App is opened through CCR.", "会话通过 /session 单独管理。只有通过 CCR 打开此 App 时，消息接力才在线。"],
+    ["miwu App project commands", "miwu App 项目命令"],
+    ["miwu App session commands", "miwu App 会话命令"],
+    ["Projects are managed separately with /project. The relay is available only while this App is opened through miwu.", "项目通过 /project 单独管理。只有通过 miwu 打开此 App 时，消息接力才在线。"],
+    ["Sessions are managed separately with /session. The relay is available only while this App is opened through miwu.", "会话通过 /session 单独管理。只有通过 miwu 打开此 App 时，消息接力才在线。"],
     [" - list Agent projects", " - 列出 Agent 项目"],
     [" - search Agent projects", " - 搜索 Agent 项目"],
     [" - show the selected project", " - 显示当前项目"],
@@ -4601,20 +4612,20 @@ function parseBotCommand(text) {
 
 function projectCommandHelpText(agentName) {
   return [
-    "CCR App project commands (" + agentName + "):",
+    "miwu App project commands (" + agentName + "):",
     "/project list - list Agent projects",
     "/project find <text> - search Agent projects",
     "/project current - show the selected project",
     "/project use <n> - select a listed project",
     "/project name <label> - set a Bot display label for the current project",
     "",
-    "Sessions are managed separately with /session. The relay is available only while this App is opened through CCR."
+    "Sessions are managed separately with /session. The relay is available only while this App is opened through miwu."
   ].join("\n");
 }
 
 function sessionCommandHelpText(agentName) {
   return [
-    "CCR App session commands (" + agentName + "):",
+    "miwu App session commands (" + agentName + "):",
     "/session list - list sessions in the current project",
     "/session find <text> - search sessions in the current project",
     "/session current - show the selected session",
@@ -4640,7 +4651,7 @@ function sessionCommandHelpText(agentName) {
     "/session doctor - show Bot connection and delivery diagnostics",
     "/session deliveries - show recent outbound delivery results",
     "",
-    "Projects are managed separately with /project. The relay is available only while this App is opened through CCR."
+    "Projects are managed separately with /project. The relay is available only while this App is opened through miwu."
   ].join("\n");
 }
 
