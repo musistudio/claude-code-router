@@ -21,9 +21,9 @@ A: Traffic bypasses miwu if the gateway is stopped, the agent was launched outsi
 
 A: New configurations keep request logs and session analysis **off by default**, with body capture set to **Metadata only**.
 
-1. Click the enable button on **Workspace → Diagnostics → Requests** and/or **Sessions**, or configure them under **Settings → Logs**.
-2. To inspect request/response bodies temporarily, switch **Body capture** to **Errors only** or **All requests**.
-3. Logging applies only to new requests after enabling; regular request logs retain the current local day.
+1. Click the enable button on **Workspace → Diagnostics**, or turn on **Request logs** under **Settings → Logs** (which enables both request logs and session analysis).
+2. To inspect request/response bodies temporarily, switch **Request and response bodies** to **Errors only** or **All requests**.
+3. Logging applies only to new requests after enabling; retention is configurable under **Settings → Logs → Log retention** (default 1 day).
 
 #### Q: I don't see Bots, Built-in browser automation, or Claude Design. Why?
 
@@ -51,7 +51,7 @@ A: miwu automatically cools down credentials returning `401`, `403`, `429`, or `
 
 #### Q: How do I diagnose request timeouts?
 
-A: Expand the failed row in **Diagnostics → Requests** to review **streaming experience metrics** and error details—distinguishing upstream latency, proxy issues, and Fusion or MCP timeouts. Check **Settings → General → Proxy** (`none` / `system` / `custom`) for network issues, or raise timeouts under **Settings → MCP tools** for slow MCP servers.
+A: Expand the failed row in **Diagnostics → Requests** to review **streaming experience metrics** and error details—distinguishing upstream latency, proxy issues, and MCP timeouts. Check **Settings → General → Proxy** (`none` / `system` / `custom`) for network issues, or edit the server under **Advanced → MCP tools** and raise its timeouts in **Advanced settings**.
 
 ### Routing, Recipes, and rollback
 

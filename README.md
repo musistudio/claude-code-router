@@ -189,7 +189,7 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
 2. miwu opens directly on **Workspace → Configuration**, with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via preset, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `miwu://recipe`), then review its endpoint, protocol, and models.
 3. Click any agent in the **Agents** column to open **Agent Inspector** (or drag a wire on the 5-column canvas) to bind a model and pick **miwu-scoped** or **Global** scope. Review the primary client files preview before applying a global default.
-4. Click **Start service** in the top title bar. The gateway defaults to `http://127.0.0.1:3456`. Enable request logging under **Workspace → Diagnostics → Requests**, send a prompt from your agent, and inspect the resolved provider, model, status, and latency. Request logs and body capture default to off in new configurations; session analysis has its own switch under **Diagnostics → Sessions**.
+4. Click **Start service** in the top title bar. The gateway defaults to `http://127.0.0.1:3456`. Enable request logging under **Workspace → Diagnostics → Requests**, send a prompt from your agent, and inspect the resolved provider, model, status, and latency. Request logs and body capture default to off in new configurations; enabling request logs also powers **Diagnostics → Sessions**.
 5. Use **Workspace → Configuration → Route preview** (or `miwu routing explain`) to simulate rule matches and fallback order locally, **Recipes** to import/export shareable configs, and **Undo last edit** to roll back recent routing edits. Live connectivity probes may incur charges.
 
 The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `MIWU_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
@@ -233,7 +233,7 @@ Official builds use `MIWU_CLOUD_RELEASE_URL` set to an HTTPS origin at build tim
 
 ### miwu Cloud on desktop
 
-Click your avatar in the upper-right corner to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
+Click your avatar in the sidebar footer (or upper-right corner when the sidebar is collapsed) to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
 
 1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
 2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.

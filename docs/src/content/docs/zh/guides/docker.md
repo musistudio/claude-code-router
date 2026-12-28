@@ -175,7 +175,7 @@ EntryPoint 会设置 `HOME=/data`，实际数据位于：
 
 ## 备份与恢复
 
-应用级备份优先使用 **Settings → Export data**。做完整文件备份时，先停止写入：
+Docker 部署请通过复制 `/data` 数据目录完成完整备份（桌面端另可在 **设置 → 通用 → 导出数据** 中导出 JSON 备份）。备份前请先停止容器写入：
 
 ```sh
 docker compose stop miwu

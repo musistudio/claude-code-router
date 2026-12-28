@@ -54,13 +54,13 @@ miwu 里 LINE 的认证方式叫 **Bot Token**，这里需要填写下面这两�
 
 ## 在 miwu 中接入
 
-1. 打开 miwu 的 **Bot 管理** 页面，点 **添加 Bot**。
+1. 打开 miwu 的 **设置 → Bot 管理**，点 **添加 Bot**。
 2. 平台选 **LINE**。
 3. 认证方式是 **Bot Token**（这就是 LINE 在 miwu 里的固定认证方式）。
 4. 把 token 填进 **Channel Access Token**。
 5. 把 secret 填进 **Channel Secret**。
 6. 保存这个 Bot。
-7. 打开 **Agent 配置**，编辑你要接 Bot 的 Agent 配置。
+7. 打开 **工作台 → 配置 → Agent 检查器**，编辑你要接 Bot 的 Agent 配置。
 8. 打开 **Bot** 开关，选刚保存的 Bot。
 9. 按需打开 **转发 Agent 消息** 或 **接力**（见下一节）。
 10. 从 miwu 重新打开 Agent。

@@ -60,14 +60,14 @@ DingTalk is for bringing agent messages into an enterprise collaboration environ
 
 ## Wire it up in miwu
 
-1. Open miwu's **Bot Management** page and click **Add Bot**.
+1. Open **Settings → Bots** in miwu and click **Add Bot**.
 2. Pick **DingTalk** as the platform.
 3. Auth is **App Secret**.
 4. Paste the Client ID into **App Key**.
 5. Paste the Client Secret into **App Secret**.
 6. If you copied a RobotCode, paste it into **Robot Code**.
 7. Save the bot.
-8. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
+8. Open **Workspace → Configuration → Agent Inspector** and edit the Agent Profiles you want to attach it to.
 9. Turn on **Bot** and select the bot.
 10. Optionally enable **Forward agent messages** or **Handoff** (next section).
 11. Reopen the agent from miwu.

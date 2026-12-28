@@ -47,12 +47,12 @@ To use it in groups:
 
 ## Wire it up in miwu
 
-1. Open miwu's **Bot Management** page and click **Add Bot**.
+1. Open **Settings → Bots** in miwu and click **Add Bot**.
 2. Pick **Telegram** as the platform.
 3. Auth is **Bot Token**.
 4. Paste the token into **Bot Token**.
 5. Save the bot.
-6. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
+6. Open **Workspace → Configuration → Agent Inspector** and edit the Agent Profiles you want to attach it to.
 7. Turn on **Bot** and select the bot.
 8. Optionally enable **Forward agent messages** or **Handoff** (next section).
 9. Reopen the agent from miwu.

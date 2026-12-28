@@ -58,13 +58,13 @@ Slack 适合团队把 Agent 消息接入已有的频道、私聊或工作区应�
 
 ## 在 miwu 中接入
 
-1. 打开 miwu 的 **Bot 管理** 页面，点 **添加 Bot**。
+1. 打开 miwu 的 **设置 → Bot 管理**，点 **添加 Bot**。
 2. 平台选 **Slack**。
 3. 认证方式默认是 **Bot Token**，保持即可（除非你明确要走 OAuth 流程）。
 4. 把 `xoxb-...` 填进 **Bot Token**。
 5. 把 `xapp-...` 填进 **App Token**。
 6. 保存这个 Bot。
-7. 打开 **Agent 配置**，编辑你要接 Bot 的那个 Agent 配置。
+7. 打开 **工作台 → 配置 → Agent 检查器**，编辑你要接 Bot 的那个 Agent 配置。
 8. 打开 **Bot** 开关，选刚保存的 Bot。
 9. 按需打开 **转发 Agent 消息** 或 **接力**（见下一节）。
 10. 从 miwu 重新打开 Agent。

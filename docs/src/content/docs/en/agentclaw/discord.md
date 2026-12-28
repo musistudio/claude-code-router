@@ -66,13 +66,13 @@ If something asks for Application ID or Public Key:
 
 ## Wire it up in miwu
 
-1. Open miwu's **Bot Management** page and click **Add Bot**.
+1. Open **Settings → Bots** in miwu and click **Add Bot**.
 2. Pick **Discord** as the platform.
 3. Keep the default **Bot Token** auth.
 4. Paste the token into **Bot Token**.
 5. Add **Application ID** and **Public Key** if needed.
 6. Save the bot.
-7. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
+7. Open **Workspace → Configuration → Agent Inspector** and edit the Agent Profiles you want to attach it to.
 8. Turn on **Bot** and select the bot.
 9. Optionally enable **Forward agent messages** or **Handoff** (next section).
 10. Reopen the agent from miwu.

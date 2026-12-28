@@ -60,14 +60,14 @@ lead: 把 Agent 消息接入钉钉的企业协作环境，电脑锁屏后可接�
 
 ## 在 miwu 中接入
 
-1. 打开 miwu 的 **Bot 管理** 页面，点 **添加 Bot**。
+1. 打开 miwu 的 **设置 → Bot 管理**，点 **添加 Bot**。
 2. 平台选 **钉钉（DingTalk）**。
 3. 认证方式是 **App Secret**。
 4. 把 Client ID 填进 **App Key**。
 5. 把 Client Secret 填进 **App Secret**。
 6. 复制到了 RobotCode 就填 **Robot Code**。
 7. 保存这个 Bot。
-8. 打开 **Agent 配置**，编辑你要接 Bot 的 Agent 配置。
+8. 打开 **工作台 → 配置 → Agent 检查器**，编辑你要接 Bot 的 Agent 配置。
 9. 打开 **Bot** 开关，选刚保存的 Bot。
 10. 按需打开 **转发 Agent 消息** 或 **接力**（见下一节）。
 11. 从 miwu 重新打开 Agent。

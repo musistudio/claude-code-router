@@ -11,8 +11,8 @@ To protect privacy and minimize disk writes, new configurations keep request log
 
 Enable them on demand from either place:
 
-- **Quick enable**: Open **Workspace → Diagnostics** and click the enable button on the **Requests** tab and/or the **Sessions** tab.
-- **Fine-grained controls**: Open **Settings** (`⌘,` / `Ctrl+,`) → **Logs** to toggle **Request logs**, **Agent observability**, and **Body capture** (`Metadata only`, `Errors only`, or `All requests`).
+- **Quick enable**: Open **Workspace → Diagnostics** and click the enable button on the **Requests** or **Sessions** tab.
+- **Fine-grained controls**: Open **Settings** (`⌘,` / `Ctrl+,`) → **Logs** to toggle **Request logs** (which powers both Requests and Sessions), adjust **Log retention**, and set **Request and response bodies** (`Metadata only`, `Errors only`, or `All requests`).
 
 > After finishing body-level debugging, switch body capture back to **Metadata only** or turn off request logs. Changing the capture level does not purge previously stored records.
 
@@ -24,7 +24,7 @@ Open **Diagnostics → Requests**, send a prompt from your agent, and refresh th
 - **Filtering & pagination**: Full-text search plus Status (`All` / `Success` / `Error`), Provider, Model, and Credential filters, with `10` / `25` / `50` / `100` rows per page.
 - **Expanded details**: Click a row to inspect headers, **streaming experience metrics** (headers ready, first signal, first text, output speed, P95 gap, max stall), **route trace** (matched rules, hops, and rewrites), and—when body capture is enabled—interactive JSON tree and raw text inspectors.
 
-Regular request logs retain the current local day and clear the previous day on the next read/write after midnight; billing and usage metrics persist separately in `usage.sqlite`.
+Request log retention is configurable under **Settings → Logs → Log retention** (`1`, `3`, `7`, `14`, or `30` days; default `1` day). Billing and usage metrics persist separately in `usage.sqlite`.
 
 ### Diagnose a request
 
@@ -39,7 +39,7 @@ Older entries may lack some fields. Requests excluded by logging or sampling set
 
 ## Inspect session analysis
 
-With **Agent observability** enabled, switch to **Diagnostics → Sessions**:
+With **Request logs** enabled, switch to **Diagnostics → Sessions**:
 
 1. Filter sessions by agent (all 11 supported agents plus unknown clients) and range (`24h`, `7d`, `30d`).
 2. Click a session to open the **Trace Detail** modal with three tabs:

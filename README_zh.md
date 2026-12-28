@@ -191,14 +191,14 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
 2. 启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）、本机自动发现或 30+ 预设接入供应商，核对地址、协议和模型后保存。Web 端扫描对象为网关所在主机。
 3. 在 **Agents** 列点击档案打开右侧 **Agent 检查器**（或直接在五列关系图拖拽连线）绑定模型并选择 **miwu 隔离** 或 **全局默认** 范围；应用全局默认前请先核对主要客户端文件预览。
-4. 点击顶部标题栏居中的 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **工作台 → 诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对命中的供应商、模型、状态和耗时。新配置默认关闭请求日志与正文采集；会话分析在 **诊断 → 会话** 单独启用。
+4. 点击顶部标题栏居中的 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **工作台 → 诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对命中的供应商、模型、状态和耗时。新配置默认关闭请求日志与正文采集；开启请求日志后即可同时在 **诊断 → 会话** 查看会话分析。
 5. 使用 **工作台 → 配置 → 路由预演**（或 `miwu routing explain`）本地静态模拟命中与回退顺序，使用 **配置方案（Recipes）** 复用与导出配置，或用 **撤销上次编辑** 回滚最近一次路由修改。主动发起的真实连通性测试可能产生费用。
 
 默认构建精简了 IM 接力、浏览器自动化和部分内置应用。参见[构建选项、接入命令与配置恢复](docs/local-workflow.md)。
 
 ### 让 AI 管理 miwu
 
-打开桌面端的 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `miwu-app`，无需另装 Node.js 或 npm 包。用 `miwu-app help --json` 查询命令，`miwu-app provider list` 查看供应商，`miwu-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
+打开桌面端的 **设置 → 通用 → 让 AI 使用 miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `miwu-app`，无需另装 Node.js 或 npm 包。用 `miwu-app help --json` 查询命令，`miwu-app provider list` 查看供应商，`miwu-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
 
 ### miwu Cloud（CLI）
 
@@ -235,7 +235,7 @@ miwu cloud network start my-provider/my-model
 
 ### miwu Cloud（桌面端）
 
-点击右上角头像打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
+点击左下角侧边栏头像（侧边栏收起或窄屏时位于右上角）打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
 
 1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 miwu。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
 2. 点击「兑换充值码」，输入管理员发放的同币种充值码。首页显示可用余额，点右上角账户可查看总额与冻结金额。

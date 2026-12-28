@@ -58,13 +58,13 @@ Skip this if you only use DMs.
 
 ## Wire it up in miwu
 
-1. Open miwu's **Bot Management** page and click **Add Bot**.
+1. Open **Settings → Bots** in miwu and click **Add Bot**.
 2. Pick **Slack** as the platform.
 3. Keep the default **Bot Token** auth (unless you specifically need OAuth).
 4. Paste `xoxb-...` into **Bot Token**.
 5. Paste `xapp-...` into **App Token**.
 6. Save the bot.
-7. Open **Agent Profiles** and edit the Agent Profiles you want to attach it to.
+7. Open **Workspace → Configuration → Agent Inspector** and edit the Agent Profiles you want to attach it to.
 8. Turn on **Bot** and select the bot you just saved.
 9. Optionally enable **Forward agent messages** or **Handoff** (next section).
 10. Reopen the agent from miwu.

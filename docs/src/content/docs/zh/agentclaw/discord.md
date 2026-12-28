@@ -66,13 +66,13 @@ Discord 适合把 Agent 消息接入服务器频道、私有协作服务器或�
 
 ## 在 miwu 中接入
 
-1. 打开 miwu 的 **Bot 管理** 页面，点 **添加 Bot**。
+1. 打开 miwu 的 **设置 → Bot 管理**，点 **添加 Bot**。
 2. 平台选 **Discord**。
 3. 认证方式默认是 **Bot Token**，保持即可。
 4. 把 Token 填进 **Bot Token**。
 5. 需要的话补上 **Application ID** 和 **Public Key**。
 6. 保存这个 Bot。
-7. 打开 **Agent 配置**，编辑你要接 Bot 的 Agent 配置。
+7. 打开 **工作台 → 配置 → Agent 检查器**，编辑你要接 Bot 的 Agent 配置。
 8. 打开 **Bot** 开关，选刚保存的 Bot。
 9. 按需打开 **转发 Agent 消息** 或 **接力**（见下一节）。
 10. 从 miwu 重新打开 Agent。

@@ -31,7 +31,7 @@ npm uninstall -g @musistudio/miwu
 
 ## 让 AI 使用桌面端自带的 CLI
 
-首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。提示词会引导 AI 按需查阅帮助，并包含命令的完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `miwu-app`，无需安装 Node.js 或 npm 包。
+首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用 miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。提示词会引导 AI 按需查阅帮助，并包含命令的完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `miwu-app`，无需安装 Node.js 或 npm 包。
 
 macOS 和 Linux 可以直接运行：
 
@@ -85,8 +85,8 @@ miwu gateway status
 | 供应商和模型 | `providers` | 导入本机账号或清单、刷新模型、检查引用、禁用前替换目标 |
 | Agent | `agents` | 配置模型和环境变量、查看全局文件、获取启动命令、恢复接管 |
 | 路由和 Fusion | `routing`、`fusion` | 全局或档案规则排序、改写和降级、脚本测试、工具挂载、配置方案 |
-| 密钥和扩展 | `keys`、`extensions` | 轮换密钥、调整限额、检查依赖、安装、配置和回退版本 |
-| 设置 | `general`、`tray`、`toolhub`、`bots` | 网关、代理、主题、语言、备份、托盘、MCP、Bot 绑定和登录 |
+| 密钥、MCP 工具和扩展 | `keys`、`toolhub`、`extensions` | 轮换密钥、调整限额、管理 MCP 服务与内置工具、安装和回退扩展 |
+| 设置 | `general`、`tray`、`bots` | 网关、代理、主题、语言、备份、托盘、Bot 绑定和登录 |
 | 浏览器、云端和窗口 | `browser`、`cloud`、`window` | 标签页、账号导入、同步、共享、页面切换、PNG 导出和更新 |
 
 ```sh

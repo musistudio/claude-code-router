@@ -2,28 +2,28 @@
 title: MCP 工具
 pageTitle: MCP 工具
 eyebrow: MCP 工具
-lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。常用服务可以直连，低频工具可以按需查找。
+lead: 在同一处管理托管 Agent 使用的内置工具与 MCP 服务，默认按需加载以节省上下文。
 ---
 
-## 选择接入方式
+## 管理 MCP 服务
 
-打开 **高级 → MCP 工具**，添加服务或导入 JSON。每个服务都可用于 Fusion，只有在模型中绑定工具后该模型才会使用它。**Agent 接入** 决定托管的 Claude Code 和 Codex 能直接看到什么。
+打开 **高级 → MCP 工具**，点击 **添加 MCP 服务**（弹窗内支持 **表单配置** 与 **导入 JSON**）。新增或导入的服务默认采用 **按需加载（`deferred`）**，并自动启用按需发现，无需额外开关。需要调整时，可在编辑弹窗的 **高级设置 → Agent 接入** 中切换：
 
 | 接入方式 | 配置值 | Agent 侧行为 |
 | --- | --- | --- |
-| 直连 | `direct` | 直接列出该服务的工具，不受按需发现开关影响。 |
-| 按需发现 | `deferred` | 打开 **按需发现** 后由所选工具搜索模式决定如何加载。关闭后仅供 Fusion 使用。 |
-| 仅 Fusion | `fusion` | 不写入 Agent 的 MCP 配置。 |
+| 按需加载（默认） | `deferred` | 仅在需要时由客户端或网关按需检索并加载，节省上下文。 |
+| 直连 | `direct` | 直接向 Agent 列出该服务的全部工具。 |
+| 已禁用 | `fusion` | 不写入 Agent 的 MCP 配置。 |
 
-按需发现默认关闭。MCP 工具页新增、导入和 `miwu mcp add` 默认使用直连，开启按需发现时默认使用按需模式。从 Fusion 新建的服务默认仅供 Fusion 使用。保存后，从 miwu 重新打开 Agent。仅添加可信服务，直连本地服务时 Agent 可以启动配置中的命令。
+保存后从 miwu 重新打开 Agent 即可生效。仅添加可信服务，直连本地服务时 Agent 可以启动配置中的命令。
 
-## 工具搜索模式
+## 工具搜索模式（高级配置）
 
-在 **高级 → MCP 工具** 开启 **按需发现**，把低频服务设为 **按需发现**，保存后从 miwu 重新打开 Agent。推荐先用 **自动**。第三方模型至少需要支持普通函数调用。
+按需加载默认使用 **自动（`auto`）** 模式，客户端和上游协议支持延迟加载时走原生搜索，跨协议或不兼容模型时由网关自动转换。如需覆盖默认行为，可通过 CLI 或配置 JSON 调整 `toolHub.searchMode`：
 
 | 工具搜索模式 | `toolHub.searchMode` | 行为 |
 | --- | --- | --- |
-| 自动 | `auto` | 客户端和上游协议相同且支持延迟加载时保留原生搜索。跨协议或模型不支持时由网关转换。未指定接入方式的旧服务继续通过 MCP 代理接入。 |
+| 自动（默认） | `auto` | 客户端和上游协议相同且支持延迟加载时保留原生搜索。跨协议或模型不支持时由网关转换。未指定接入方式的旧服务继续通过 MCP 代理接入。 |
 | 客户端原生 | `native` | 按原名注册服务，工具发现交给客户端。 |
 | 网关兼容 | `gateway` | 即使上游声明支持原生搜索，也把搜索转换为普通函数调用。 |
 | MCP 代理 | `mcp` | 通过 `miwu-toolhub` 的 `tool_hub.resolve` 和 `tool_hub.invoke` 搜索和执行工具。适合没有客户端搜索能力的 Agent。 |
@@ -36,19 +36,19 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 
 网关本地检索和 MCP 代理每次最多返回 1 到 20 个工具，默认 10 个。客户端搜索的数量由客户端控制。仅 MCP 代理可选配辅助检索模型，本地匹配较弱、有歧义或没有命中时，会把任务、传入的上下文和候选工具名称及描述发送给所选模型。留空即可仅使用本地检索。
 
-## 服务端工具
+## 内置工具
 
-在 **高级 → MCP 工具 → 服务端工具** 将 **联网搜索补齐** 设为 **自动（原生优先）**，选择搜索服务，保存后重新打开 Agent。此功能默认关闭，可独立于 **按需发现** 使用。第三方模型需要支持普通函数调用。
+在 **高级 → MCP 工具 → 内置工具** 中开启 **联网搜索**，选择搜索类型并保存，然后重新打开 Agent。此功能默认关闭，开启后默认采用原生优先的自动补齐（`mode: "auto"`）并自动启用 Codex 实时搜索。第三方模型需要支持普通函数调用。
 
 支持 Claude Messages 的 `web_search`、Codex Responses 的 `web_search` 和 `web_search_preview`、Chat Completions 的 `web_search_options`，以及 Gemini `generateContent` 的 `googleSearch` 或 `google_search`。客户端本地工具仍按原有权限运行。
 
-- 桌面端可以选 **内置浏览器**，无需额外的搜索 API 密钥。CLI 和 Web 网关可以选 Brave、Bing、Google CSE、Serper、SerpAPI、Serply、Tavily 或 Exa。密钥留空时读取网关环境变量。
-- 使用 Codex 时，如需联网，可打开 **Codex 实时搜索**。它只会给尚未设置 `web_search` 的托管 Codex 档案写入 `"live"`。已有的 `"disabled"` 或 `"cached"` 会保留。只用缓存的请求只查当前网关中同一 API Key 过去 15 分钟内的匹配结果，未命中会报告失败。
-- **Antigravity** 由客户端执行 `search_web`，继续使用原有的权限检查。ToolHub 识别已认证档案发出的搜索子请求，将搜索词和可选的 `site:` 域名交给所选服务，并返回摘要和来源。普通聊天不会触发搜索。OpenAI 模式下，模型可用 `images: 富士山` 请求图片。
-- **图片搜索** 支持 Brave、Tavily 和桌面内置浏览器的 Bing。Codex 使用 `search_content_types` 声明图片能力，Responses 客户端在 `include` 中添加 `web_search_call.results` 可获取结构化结果。Gemini 支持 `searchTypes.imageSearch` 和 Antigravity 的 `enhancedContent.imageSearch`。结果包含原图链接及服务提供的来源页、缩略图和描述。ToolHub 不下载原图。图文混合请求可能触发两次搜索。
+- 桌面端默认可选 **内置浏览器**，无需额外的搜索 API Key。CLI 和 Web 网关可选 Brave、Bing、Google CSE、Serper、SerpAPI、Serply、Tavily 或 Exa。密钥留空时读取网关环境变量。
+- 开启联网搜索时，miwu 会自动为未设置 `web_search` 的托管 Codex 档案启用实时搜索（`codexLive: true`），已有的 `"disabled"` 或 `"cached"` 偏好会保留。只用缓存的请求只查当前网关中同一 API Key 过去 15 分钟内的匹配结果。
+- **Antigravity** 由客户端执行 `search_web`，继续使用原有的权限检查。网关识别已认证档案发出的搜索子请求，将搜索词和可选的 `site:` 域名交给所选服务，并返回摘要和来源。普通聊天不会触发搜索。OpenAI 模式下，模型可用 `images: 富士山` 请求图片。
+- **图片搜索** 支持 Brave、Tavily 和桌面内置浏览器的 Bing。Codex 使用 `search_content_types` 声明图片能力，Responses 客户端在 `include` 中添加 `web_search_call.results` 可获取结构化结果。Gemini 支持 `searchTypes.imageSearch` 和 Antigravity 的 `enhancedContent.imageSearch`。结果包含原图链接及服务提供的来源页、缩略图和描述。网关不下载原图。图文混合请求可能触发两次搜索。
 - 打开 **读取网页正文** 后，Claude 可使用服务端 `web_fetch`，Codex 可使用 `open_page` 和 `find_in_page`。页内查找按字面匹配，忽略大小写，返回最多 10 段上下文。同一请求内复用已读取的正文。仅缓存模式下不开放网页读取。
-- **内置提取** 适用于所有搜索服务。网关直接连接用户消息或本次搜索结果中的公开 HTTP(S) 网址，检查域名、DNS 和重定向，不携带 Cookie、不执行网页脚本。支持 2 MiB 以内的静态 HTML、纯文本和 Markdown，最多保留 256,000 个字符供查找。使用 Tavily 搜索时还可选择 **Tavily Extract**，网址会发送给 Tavily。已有的 Tavily 正文读取配置继续使用 Tavily Extract。
-- **始终使用 ToolHub** 会强制接管支持的声明。自动模式根据路由后的协议、模型的 `capabilities.webSearch` 和官方端点判断是否保留原生搜索。Fusion 的专用搜索配置仍然优先。
+- **内置提取** 适用于所有搜索服务。网关直接连接用户消息或本次搜索结果中的公开 HTTP(S) 网址，检查域名、DNS 和重定向，不携带 Cookie、不执行网页脚本。支持 2 MiB 以内的静态 HTML、纯文本和 Markdown，最多保留 256,000 个字符供查找。如需通过 Tavily Extract 提取，可在配置 JSON 中设置 `pageReader: "tavily"`。
+- 如需强制由网关接管所有搜索声明（忽略官方原生搜索），可在配置 JSON 中将 `toolHub.serverTools.mode` 设为 `"gateway"`。
 
 联网搜索和第三方提取可能产生费用。每轮每种工具最多调用 4 次，合计最多 6 次，并遵守请求中更低的次数上限。每次工具调用后可能增加一次模型请求。Responses 和 Gemini 的工具轮次会在完整接收后再转发，可能增加首字延迟。
 
@@ -70,7 +70,7 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 
 ### 图片生成与编辑
 
-在 **服务端工具 → 图片生成与编辑** 选择已配置的 Images API 模型，保存并重新打开 Agent。此操作会启用媒体服务。图片工具和远程 MCP 均默认关闭，可独立于联网搜索和按需发现使用。
+在 **内置工具 → 图片生成与编辑** 选择已配置的 Images API 模型，保存并重新打开 Agent。此操作会启用媒体服务。图片工具和远程 MCP 均默认关闭，可独立于联网搜索使用。
 
 - **Claude Code、Codex 和 Antigravity** 可以通过本地 `miwu-tools` MCP 服务调用 `generate_image` 和 `edit_image`。工具返回本机文件路径。编辑时只允许读取媒体服务许可目录内的 1 至 3 张图片。客户端负责工具确认，请保留权限提示。
 - **Codex** 发出的原生图片请求优先使用档案中已启用的专用图片模型，其次使用这里的模型。有专用模型的档案不会重复列出 MCP 图片工具。
@@ -78,9 +78,9 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 
 图片服务商会收到提示词及编辑用图，调用可能产生费用。
 
-### 远程 MCP
+### 远程 MCP 服务端调用
 
-先在 **MCP 工具** 添加可信的 Streamable HTTP 或 SSE 服务，再在 **远程 MCP 访问** 中逐项授权。授权允许网关客户端调用该服务并使用已配置的凭证。请求必须匹配登记的名称和 URL。仅选择你愿意向网关调用方开放的服务。此处不支持 stdio、自定义请求头或托管连接器 ID。
+先在 **MCP 服务** 添加可信的 Streamable HTTP 或 SSE 服务，再在对应服务行内开启 **服务端调用**。授权允许网关代为调用该服务并使用已配置的凭据。请求必须匹配登记的名称和 URL。仅选择你愿意向网关调用方开放的服务。此处不支持 stdio、自定义请求头或托管连接器 ID。
 
 - **Claude Messages** 使用 `mcp_servers` 和同名的 `mcp_toolset`，可用 `default_config`、`configs` 控制工具启用和延迟加载。调用及结果以 `mcp_tool_use` 和 `mcp_tool_result` 返回。
 - **Responses** 使用 `type: "mcp"`、`server_label`、`server_url` 和可选的 `allowed_tools`。默认先返回 `mcp_approval_request`，由客户端确认。下一轮重发同一服务声明和凭证，提交包含 `approval_request_id` 与布尔值 `approve` 的 `mcp_approval_response`。审批与密钥、服务及原始参数绑定，10 分钟内有效，使用一次即失效。仅在可信场景下调整 `require_approval`。

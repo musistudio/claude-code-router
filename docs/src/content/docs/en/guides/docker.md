@@ -175,7 +175,7 @@ On a brand-new data directory with neither `config.json` nor `config.sqlite`, th
 
 ## Backup and restore
 
-For application-level backup, prefer **Settings → Export data**. For a complete file-level backup, stop writes first:
+For Docker deployments, back up the `/data` directory directly (JSON export under **Settings → General → Export data** is available in the Electron desktop app only). Stop writes before copying files:
 
 ```sh
 docker compose stop miwu

@@ -22,7 +22,7 @@ Weixin is for individuals who want agent messages in their everyday chat window.
 
 ## Method 1: QR Login (recommended)
 
-1. Open miwu's **Bot Management** page and click **Add Bot**.
+1. Open **Settings → Bots** in miwu and click **Add Bot**.
 2. Pick **Weixin iLink** as the platform.
 3. Choose **QR Login** (the default).
 4. miwu opens a QR code window.
@@ -40,7 +40,7 @@ Use this only if you already have a token from an external WeChat bot service, a
 1. Copy the `Bot Token` from the provider's dashboard or local plugin output.
 2. If the provider also gave an `Account ID`, copy it.
 3. If it gave a `User ID`, copy that too.
-4. Open miwu's **Bot Management** page and click **Add Bot**.
+4. Open **Settings → Bots** in miwu and click **Add Bot**.
 5. Pick **Weixin iLink** and choose **Bot Token** auth.
 6. Fill in **Bot Token**, and **Account ID** / **User ID** if you have them.
 7. Save the bot.

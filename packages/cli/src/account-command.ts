@@ -17,11 +17,11 @@ function vendorFor(name: string): SchedulerVendor {
 
 function userMessage(error: unknown) {
   const messages: Record<string, string> = {
-    reauth: "Login expired or identity changed. Reauthorize the selected account in Accounts.",
+    reauth: "Login expired or identity changed. Reauthorize the selected account in Direct accounts.",
     account_missing: "Account unavailable for this client. Check account list or use account reset.",
     account_busy: "This account is busy. Wait for active calls or sign-in to finish.",
     selection_changed: "The selection changed. Check account list and retry.",
-    use_account_manager: "Use account add or the Accounts panel to manage this isolated login.",
+    use_account_manager: "Use account add or Direct accounts to manage this isolated login.",
     cli_missing: "Install the official client and make it available on PATH."
   };
   if (error instanceof Error && error.message.startsWith("route_conflict"))

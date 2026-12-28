@@ -51,12 +51,12 @@ lead: 把 Agent 消息接入企业微信，让团队成员在企业微信里接�
 
 ## 在 miwu 中接入
 
-1. 打开 miwu 的 **Bot 管理** 页面，点 **添加 Bot**。
+1. 打开 miwu 的 **设置 → Bot 管理**，点 **添加 Bot**。
 2. 平台选 **企业微信（WeCom）**。
 3. 认证方式是 **App Secret**。
 4. 填 **Corp ID**、**Agent ID**、**Secret**。
 5. 保存这个 Bot。
-6. 打开 **Agent 配置**，编辑你要接 Bot 的 Agent 配置。
+6. 打开 **工作台 → 配置 → Agent 检查器**，编辑你要接 Bot 的 Agent 配置。
 7. 打开 **Bot** 开关，选刚保存的 Bot。
 8. 按需打开 **转发 Agent 消息** 或 **接力**（见下一节）。
 9. 从 miwu 重新打开 Agent。

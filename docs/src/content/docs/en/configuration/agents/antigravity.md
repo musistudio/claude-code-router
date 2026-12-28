@@ -25,9 +25,9 @@ miwu Antigravity cli -- --model provider/model -p "Hello"
 
 ## Web and image search
 
-Enable **Web search fallback** in **Advanced → MCP tools → Server tools**, select a provider and reopen the profile. With a function-calling model, `search_web` can return web snippets and sources. Try “Find images of Mount Fuji and cite their sources” with Brave, Tavily or Bing in the desktop browser.
+Enable **Web search** under **Advanced → MCP tools → Built-in tools**, select a search provider, and reopen the profile. With a function-calling model, `search_web` can return web snippets and sources. Try “Find images of Mount Fuji and cite their sources” with Brave, Tavily or Bing in the desktop browser.
 
-Select an image model on the same page and reopen the profile to use `generate_image` and `edit_image` through `miwu-tools`. Enabling page reading adds `read_url_content`. Authorized remote tools appear as `server__tool`. See [ToolHub server tools](../../toolhub/).
+Select an image model on the same page and reopen the profile to use `generate_image` and `edit_image` through `miwu-tools`. Enabling **Read web pages** adds `read_url_content`. Remote servers with **Server tool** enabled under **MCP servers** appear as `server__tool`. See [MCP tools](../../toolhub/).
 
 ## Troubleshooting
 

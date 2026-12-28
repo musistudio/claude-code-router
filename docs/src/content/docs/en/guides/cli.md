@@ -70,8 +70,8 @@ Run `miwu help desktop --json` to list topics. In a topic, read `usage` for the 
 | Providers and models | `providers` | Import accounts or manifests, refresh models, find references and replace targets before disabling |
 | Agents | `agents` | Configure model slots and environment, preview global files, get launch commands and restore settings |
 | Routing and Fusion | `routing`, `fusion` | Order global or profile rules, rewrite requests, set fallbacks, test scripts, mount tools and apply recipes |
-| Keys and extensions | `keys`, `extensions` | Rotate keys, set quotas, review dependencies, install, configure and roll back releases |
-| Settings | `general`, `tray`, `toolhub`, `bots` | Set up the gateway, proxy, theme, language, backups, tray, MCP and bot authentication |
+| Keys, MCP tools and extensions | `keys`, `toolhub`, `extensions` | Rotate keys, set quotas, manage MCP servers and built-in tools, install and roll back extensions |
+| Settings | `general`, `tray`, `bots` | Set up the gateway, proxy, theme, language, backups, tray and bot authentication |
 | Browser, Cloud and windows | `browser`, `cloud`, `window` | Manage tabs, import logins, sync, share models, navigate, export PNG files and update |
 
 ```sh
@@ -141,7 +141,7 @@ Use `overview split account-balance --providers '["lab","other"]' --confirm` to 
 
 ## Develop, install and debug plugins
 
-Run `miwu help plugin --json` to get the argument arrays under `plugin.templates` for all three templates. Pass the selected arrays to `executable`. Review the code and permissions before debugging and the installation preview before installing.
+Run `miwu help plugin --json` to get the argument arrays under `plugin.templates` for all four templates. Pass the selected arrays to `executable`. Review the code and permissions before debugging and the installation preview before installing.
 
 ```sh
 miwu help plugin develop --json
@@ -153,7 +153,7 @@ miwu plugin install ./hello --confirm
 miwu plugin status hello
 ```
 
-Use `miwu plugin docs` for the offline tutorial or see the [extension development guide](/en/configuration/extensions/). The debug worker uses temporary storage and executes code with your OS privileges. Local installations reference the source directory.
+Use `miwu plugin docs` for the offline tutorial or see the [extension development guide](/en/extensions/). The debug worker uses temporary storage and executes code with your OS privileges. Local installations reference the source directory.
 
 ### Read balances with Electron
 

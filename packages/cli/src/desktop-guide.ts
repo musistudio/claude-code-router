@@ -74,7 +74,7 @@ export const tasks = {
     ]
   },
   diagnostics: {
-    title: "Logs and observability / requests, bodies, sessions and tool traces",
+    title: "Diagnostics / requests, bodies, sessions and tool traces",
     fields: ["observability", "contextArchive"],
     steps: [
       "miwu config get observability",

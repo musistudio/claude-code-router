@@ -85,8 +85,8 @@ Run `miwu help desktop --json` to list topics. In a topic, read `usage` for the 
 | Providers and models | `providers` | Import accounts or manifests, refresh models, find references and replace targets before disabling |
 | Agents | `agents` | Configure model slots and environment, preview global files, get launch commands and restore settings |
 | Routing and Fusion | `routing`, `fusion` | Order global or profile rules, rewrite requests, set fallbacks, test scripts, mount tools and apply recipes |
-| Keys and extensions | `keys`, `extensions` | Rotate keys, set quotas, review dependencies, install, configure and roll back releases |
-| Settings | `general`, `tray`, `toolhub`, `bots` | Set up the gateway, proxy, theme, language, backups, tray, MCP and bot authentication |
+| Keys, MCP tools and extensions | `keys`, `toolhub`, `extensions` | Rotate keys, set quotas, manage MCP servers and built-in tools, install and roll back extensions |
+| Settings | `general`, `tray`, `bots` | Set up the gateway, proxy, theme, language, backups, tray and bot authentication |
 | Browser, Cloud and windows | `browser`, `cloud`, `window` | Manage tabs, import logins, sync, share models, navigate, export PNG files and update |
 
 ```sh

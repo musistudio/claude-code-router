@@ -25,9 +25,9 @@ miwu Antigravity cli -- --model provider/model -p "你好"
 
 ## 网页和图片搜索
 
-在 **高级 → MCP 工具 → 服务端工具** 开启 **联网搜索补齐**，选择搜索服务并重新启动档案。即使上游只支持函数调用，`search_web` 也能返回网页摘要和来源。可用“搜索富士山的图片并附上来源”验证图片查询。图片搜索支持 Brave、Tavily 或使用 Bing 的桌面内置浏览器。
+在 **高级 → MCP 工具 → 内置工具** 开启 **联网搜索**，选择搜索类型并重新启动档案。即使上游只支持函数调用，`search_web` 也能返回网页摘要和来源。可用“搜索富士山的图片并附上来源”验证图片查询。图片搜索支持 Brave、Tavily 或使用 Bing 的桌面内置浏览器。
 
-在同一页面选择图片模型后，重新打开档案即可通过 `miwu-tools` 使用 `generate_image` 和 `edit_image`。启用网页正文读取可使用 `read_url_content`。授权的远程工具按 `服务名__工具名` 列出。详情见 [ToolHub 服务端工具](../../toolhub/)。
+在同一页面选择图片模型后，重新打开档案即可通过 `miwu-tools` 使用 `generate_image` 和 `edit_image`。启用 **读取网页正文** 可使用 `read_url_content`。在 **MCP 服务** 中开启 **服务端调用** 的远程工具会按 `服务名__工具名` 列出。详情见 [MCP 工具](../../toolhub/)。
 
 ## 启动与排查
 

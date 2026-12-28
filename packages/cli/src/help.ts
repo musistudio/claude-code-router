@@ -27,7 +27,7 @@ const basics = [
   "Object patches merge recursively, arrays replace. Re-read after saving. Use IDs for ambiguous names.",
   "Writes use the running desktop, then the CLI service, otherwise local storage. Use agent apply --confirm to write agent files.",
   "Starting the gateway, opening an agent or saving keys in a running instance may also synchronize agent files.",
-  "Desktop installs miwu-app on first launch. In Settings > General copy the full command for AI shells without PATH."
+  "Desktop installs miwu-app on first launch. In Settings → General copy the full command for AI shells without PATH."
 ];
 const workflow = [
   "miwu provider list",

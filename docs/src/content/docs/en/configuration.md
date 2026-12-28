@@ -10,7 +10,7 @@ lead: "Detailed configuration organized around the current workspace and Setting
 miwu Desktop and the Web management UI share the same sidebar workspace and Settings dialog:
 
 - **Workspace**: **Overview**, **Configuration** (5-column routing map with Route preview, Recipes, Global rules, and slide-over inspectors), and **Diagnostics** (**Requests** and **Sessions** tabs).
-- **Advanced**: **API KEY** and **Extensions**.
+- **Advanced**: **API KEY**, **MCP tools**, and **Extensions**.
 - **Sidebar footer**: **Sign in / miwu Cloud** (Cloud models, E2EE sync, and Personal Device Network).
 - **Top title bar**: **Online updates**, **Quick jump** (`⌘K` / `Ctrl+K`), **Settings** (`⌘,` / `Ctrl+,`), and centered **Start service / Pause service** with the gateway endpoint pill.
 

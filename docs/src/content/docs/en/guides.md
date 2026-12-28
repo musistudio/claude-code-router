@@ -15,7 +15,7 @@ miwu ships in three distributions: the Desktop app, the npm CLI (Node.js 22.16+ 
 | npm CLI | `miwu ui` / `miwu serve` | `http://127.0.0.1:3458` | `http://127.0.0.1:3456` |
 | Docker | `npm run docker:compose:up` | Shared with gateway at `http://127.0.0.1:3458` | Shared Nginx entry point |
 
-When miwu opens, it lands directly on **Workspace → Configuration** with two default global profiles (`Claude Code` and `Codex`). The top title bar centers the **Start service / Pause service** control and gateway endpoint pill.
+When miwu opens, it lands directly on **Workspace → Configuration** with two default isolated profiles (`Claude Code` and `Codex`). The top title bar centers the **Start service / Pause service** control and gateway endpoint pill.
 
 See [Install and start miwu](install/) to pick a distribution, [CLI installation and command reference](cli/) for terminal commands, and [Docker deployment](docker/) for containers.
 
@@ -50,7 +50,7 @@ See [Connect Agent Config](agent-profile/) for per-agent instructions.
 
 New configurations keep request logs and session analysis **off by default**, and body capture defaults to **Metadata only**.
 
-1. Open **Workspace → Diagnostics** and enable **Requests** and/or **Sessions** on demand, or press `⌘,` / `Ctrl+,` to open **Settings → Logs**.
+1. Open **Workspace → Diagnostics** and enable request logs on demand, or press `⌘,` / `Ctrl+,` to open **Settings → Logs** (which controls both **Requests** and **Sessions**).
 2. Send a test prompt from your connected agent.
 3. Check **Diagnostics → Requests** for the requested model, resolved provider/model, status code, latency, tokens, and streaming metrics, and inspect call chains and trajectories under **Diagnostics → Sessions**.
 
