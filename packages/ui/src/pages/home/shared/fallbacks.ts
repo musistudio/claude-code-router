@@ -3,8 +3,8 @@ import type {
   AppInfo,
   AppUpdateStatus,
   GatewayStatus
-} from "@ccr/core/contracts/app";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
+} from "@miwu/core/contracts/app";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
 
 export const fallbackInfo: AppInfo = {
   configDbFile: "Browser preview",

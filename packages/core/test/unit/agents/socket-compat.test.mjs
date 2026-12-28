@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Socket } from "node:net";
 import test from "node:test";
-import { installSocketTypeOfServiceCompat, isIgnorableSocketTypeOfServiceError } from "@ccr/core/platform/socket-compat.ts";
+import { installSocketTypeOfServiceCompat, isIgnorableSocketTypeOfServiceError } from "@miwu/core/platform/socket-compat.ts";
 
 test("socket type-of-service compat ignores Electron EINVAL failures", () => {
   withSocketSetTypeOfService(() => {
@@ -41,7 +41,7 @@ test("socket type-of-service error matcher is specific to setTypeOfService EINVA
 });
 
 function withSocketSetTypeOfService(fakeSetTypeOfService, run) {
-  const stateSymbol = Symbol.for("ccr.socketTypeOfServiceCompatState");
+  const stateSymbol = Symbol.for("miwu.socketTypeOfServiceCompatState");
   const prototype = Socket.prototype;
   const previousMethodDescriptor = Object.getOwnPropertyDescriptor(prototype, "setTypeOfService");
   const previousStateDescriptor = Object.getOwnPropertyDescriptor(prototype, stateSymbol);

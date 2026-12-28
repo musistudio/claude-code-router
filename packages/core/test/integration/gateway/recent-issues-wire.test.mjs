@@ -8,18 +8,18 @@ import test from "node:test";
 test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usage SQLite", {
   timeout: 60000
 }, async (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-wire-issues-"));
-  const previousEnv = Object.fromEntries(["CCR_INTERNAL_HOME_DIR", "CCR_INTERNAL_APP_DATA_DIR", "CCR_INTERNAL_USER_DATA_DIR"].map(key => [key, process.env[key]]));
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(root, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(root, "data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(root, "user");
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { REQUEST_LOGS_DB_FILE } = await import("@ccr/core/config/constants.ts");
-  const { requestLogRuntime: logs } = await import("@ccr/core/observability/request-log-store.ts");
+  const root = mkdtempSync(path.join(tmpdir(), "miwu-wire-issues-"));
+  const previousEnv = Object.fromEntries(["MIWU_INTERNAL_HOME_DIR", "MIWU_INTERNAL_APP_DATA_DIR", "MIWU_INTERNAL_USER_DATA_DIR"].map(key => [key, process.env[key]]));
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(root, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(root, "data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(root, "user");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { REQUEST_LOGS_DB_FILE } = await import("@miwu/core/config/constants.ts");
+  const { requestLogRuntime: logs } = await import("@miwu/core/observability/request-log-store.ts");
   const { startRestai, stopRestai } = await import("./restai-fixture.mjs");
-  const { gatewayService } = await import("@ccr/core/gateway/application/gateway-service.ts");
-  const { UsageStore } = await import("@ccr/core/usage/store.ts");
-  const { providerRuntimeId } = await import("@ccr/core/routing/model-registry.ts");
+  const { gatewayService } = await import("@miwu/core/gateway/application/gateway-service.ts");
+  const { UsageStore } = await import("@miwu/core/usage/store.ts");
+  const { providerRuntimeId } = await import("@miwu/core/routing/model-registry.ts");
   const config = createDefaultAppConfig();
   const model = "Qwen3.8-27B-Q4_K_M";
   const provider = { id: "llama-cpp", name: "Llama CPP", models: [model], type: "openai_chat_completions", modelMetadata: { [model]: { pricing: { inputUsdPerMillionTokens: 2, outputUsdPerMillionTokens: 6 } } } };
@@ -81,7 +81,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       gateway = { url: await startRestai(config.Providers, config) };
       for (const fusion of [false, true]) for (const stream of [false, true]) {
         const label = `billing=${billing} fusion=${fusion} stream=${stream}`;
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${runtimeName}/${model}${fusion ? ":fusion" : ""}`, max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: `${runtimeName}/${model}${fusion ? ":fusion" : ""}`, max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] }) });
         assert.equal(response.status, 200, label);
         assert.match(await response.text(), /OK/, label);
         expectedRows++;
@@ -108,7 +108,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       // #1808: native tool_use IDs must be valid before they enter the client
       // transcript; replay both the sanitized transcript and older poisoned IDs.
       if (billing) for (const stream of [false, true]) {
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${runtimeName}/${model}`, max_tokens: 4, stream, messages: [{ role: "user", content: "tool" }], tools: [{ name: "Bash", input_schema: { type: "object", properties: { command: { type: "string" } } } }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: `${runtimeName}/${model}`, max_tokens: 4, stream, messages: [{ role: "user", content: "tool" }], tools: [{ name: "Bash", input_schema: { type: "object", properties: { command: { type: "string" } } } }] }) });
         assert.equal(response.status, 200);
         const text = await response.text();
         const content = stream ? text.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6))).map(event => event.content_block).filter(Boolean) : JSON.parse(text).content;
@@ -116,7 +116,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
         assert.ok(call, text);
         assert.match(call.id, /^[a-zA-Z0-9_-]+$/, "#1808 client transcript ID");
         for (const id of [call.id, "functions.Bash:0"]) {
-          const replay = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "native/native", max_tokens: 4, messages: [{ role: "user", content: "tool" }, { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: "pwd" } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "/tmp" }] }] }) });
+          const replay = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: "native/native", max_tokens: 4, messages: [{ role: "user", content: "tool" }, { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: "pwd" } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "/tmp" }] }] }) });
           assert.equal(replay.status, 200, await replay.text());
           const wire = captures.at(-1).body;
           assert.equal(wire.messages[1].content[0].id, wire.messages[2].content[0].tool_use_id);
@@ -125,7 +125,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
       await stopRestai();
       gateway = undefined;
     }
-    const { compileCoreGatewayConfig } = await import("@ccr/core/gateway/core-runtime/config-compiler.ts");
+    const { compileCoreGatewayConfig } = await import("@miwu/core/gateway/core-runtime/config-compiler.ts");
     const routingConfig = createDefaultAppConfig();
     routingConfig.Providers = [
       { id: "anthropic-quota", name: "Anthropic", api_base_url: `${upstreamUrl}/anthropic-quota`, models: ["claude"], type: "anthropic_messages", api_key: "test" },
@@ -142,7 +142,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
     for (const stream of [false, true]) {
       const before = captures.length;
       const response = await fetch(gateway.url + "/v1/chat/completions", {
-        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" },
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" },
         body: JSON.stringify({ model: "Primary/k3", max_tokens: 4, stream, messages: [{ role: "user", content: "hi" }] })
       });
       assert.equal(response.status, 200, await response.text());
@@ -150,7 +150,7 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
     }
     t.diagnostic("#1804/#1819 verified real fallback wire URL and model; detected endpoint beats preset");
     const beforeVerification = captures.length;
-    const verification = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "anthropic/claude-ccr-h467573696f6e2f474c4d20352e3320566973696f6e", max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+    const verification = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: "anthropic/claude-miwu-h467573696f6e2f474c4d20352e3320566973696f6e", max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
     assert.equal(verification.status, 200, await verification.text());
     assert.deepEqual(captures.slice(beforeVerification).map(call => [call.path, call.body.model]), [["/anthropic/v1/messages", "glm-5.3"]], "#1803 the exact encoded probe ID must reach the selected Fusion base, despite exhausted Anthropic quota");
     t.diagnostic("#1803 verified original encoded Fusion probe uses selected provider, not quota-exhausted Anthropic");
@@ -170,30 +170,30 @@ test("recent issues: production HTTP, OAuth rotation, tool replay, logs and usag
     try {
       const credentials = path.join(storage, ".credentials.json");
       writeFileSync(credentials, JSON.stringify({ accessToken: "oauth-before", refreshToken: "test-refresh" }));
-      const { probeGatewayProvider } = await import("@ccr/core/providers/probe.ts");
+      const { probeGatewayProvider } = await import("@miwu/core/providers/probe.ts");
       const oauthConfig = createDefaultAppConfig();
       oauthConfig.Providers = [
-        { id: "claude-code-api", name: "Claude Code API", type: "anthropic_messages", api_base_url: `${upstreamUrl}/anthropic`, api_key: "ccr-local-agent-login", models: ["native"] },
+        { id: "claude-code-api", name: "Claude Code API", type: "anthropic_messages", api_base_url: `${upstreamUrl}/anthropic`, api_key: "miwu-local-agent-login", models: ["native"] },
         { id: "static-api", name: "Static API", type: "anthropic_messages", api_base_url: `${upstreamUrl}/anthropic`, api_key: "static-secret", models: ["native"] }
       ];
-      oauthConfig.providerPlugins = [{ key: "ccr-local-agent-claude-code-api-claude-code-oauth", providerName: "Claude Code API", auth: { headers: { authorization: "Bearer import-time-expired", "anthropic-beta": "oauth-2025-04-20" }, removeHeaders: ["x-api-key"], strict: true } }];
+      oauthConfig.providerPlugins = [{ key: "miwu-local-agent-claude-code-api-claude-code-oauth", providerName: "Claude Code API", auth: { headers: { authorization: "Bearer import-time-expired", "anthropic-beta": "oauth-2025-04-20" }, removeHeaders: ["x-api-key"], strict: true } }];
       const compiled = await compileCoreGatewayConfig(oauthConfig, "trace", "billing", "auth");
       gateway = { url: await startRestai(oauthConfig.Providers, oauthConfig) };
       const pid = gatewayService.getStatus().pid;
       for (const token of ["oauth-before", "oauth-after"]) {
         writeFileSync(credentials, JSON.stringify({ accessToken: token, refreshToken: "test-refresh" }));
-        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${compiled.providers[0].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: `${compiled.providers[0].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
         assert.equal(response.status, 200, await response.text());
         assert.equal(captures.at(-1).headers.authorization, `Bearer ${token}`);
         assert.equal(captures.at(-1).headers["x-api-key"], undefined);
         const beforeProbe = captures.length;
-        await probeGatewayProvider({ apiKey: "ccr-local-agent-login", baseUrl: `${upstreamUrl}/anthropic`, mode: "models", protocols: ["anthropic_messages"], providerPlugins: oauthConfig.providerPlugins });
+        await probeGatewayProvider({ apiKey: "miwu-local-agent-login", baseUrl: `${upstreamUrl}/anthropic`, mode: "models", protocols: ["anthropic_messages"], providerPlugins: oauthConfig.providerPlugins });
         const probeCalls = captures.slice(beforeProbe);
         assert.ok(probeCalls.some(call => call.path.endsWith("/models")), "token rotation invalidates the model probe cache");
         assert.ok(probeCalls.every(call => call.headers.authorization === `Bearer ${token}`), "models and protocol probes must use the same live token");
         assert.equal(gatewayService.getStatus().pid, pid);
       }
-      const staticResponse = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: `${compiled.providers[1].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
+      const staticResponse = await fetch(`${gateway.url}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: `${compiled.providers[1].name}/native`, max_tokens: 4, messages: [{ role: "user", content: "hi" }] }) });
       assert.equal(staticResponse.status, 200, await staticResponse.text());
       assert.equal(captures.at(-1).headers["x-api-key"], "static-secret");
       assert.notEqual(captures.at(-1).headers.authorization, "Bearer oauth-after");

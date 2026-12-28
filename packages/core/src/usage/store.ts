@@ -1,18 +1,18 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { isMainThread } from "node:worker_threads";
-import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
+import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
 import { UsageQueryClient, usageQueryIdleMs } from "./query-client";
 import { randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { decodeClaudeAppGatewayRouteId } from "@ccr/core/agents/claude-app/gateway-routes";
-import { REQUEST_LOGS_DB_FILE, USAGE_DB_FILE } from "@ccr/core/config/constants";
-import { estimateUsageCostUsd, providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
-import { normalizeUsageInputTokens } from "@ccr/core/usage/normalization";
-import { isKnownProviderSelector, resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
+import { decodeClaudeAppGatewayRouteId } from "@miwu/core/agents/claude-app/gateway-routes";
+import { REQUEST_LOGS_DB_FILE, USAGE_DB_FILE } from "@miwu/core/config/constants";
+import { estimateUsageCostUsd, providerModelPricingForUsage } from "@miwu/core/models/pricing-service";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
+import { normalizeUsageInputTokens } from "@miwu/core/usage/normalization";
+import { isKnownProviderSelector, resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
 import type {
   AppConfig,
   GatewayProviderProtocol,
@@ -26,7 +26,7 @@ import type {
   UsageStatsResetResult,
   UsageStatsSnapshot,
   UsageTotals
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;
@@ -887,7 +887,7 @@ function sqlString(value: string): string {
 }
 
 function copySqliteDatabaseToTemp(file: string): string {
-  const target = join(tmpdir(), `ccr-request-logs-${process.pid}-${Date.now()}-${randomBytes(4).toString("hex")}.sqlite`);
+  const target = join(tmpdir(), `miwu-request-logs-${process.pid}-${Date.now()}-${randomBytes(4).toString("hex")}.sqlite`);
   copyFileSync(file, target);
   for (const suffix of ["-wal", "-shm"]) {
     const source = `${file}${suffix}`;
@@ -1531,7 +1531,7 @@ function readHeader(headers: Headers, name: string): string | undefined {
 }
 
 function readCredentialId(headers: Headers): string | undefined {
-  return readHeader(headers, "x-ccr-provider-credential-id") ?? parseCredentialChain(readHeader(headers, "x-ccr-provider-credential-chain"))[0];
+  return readHeader(headers, "x-miwu-provider-credential-id") ?? parseCredentialChain(readHeader(headers, "x-miwu-provider-credential-chain"))[0];
 }
 
 function parseCredentialChain(value: string | undefined): string[] {

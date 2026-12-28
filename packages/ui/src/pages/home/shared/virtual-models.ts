@@ -1,5 +1,5 @@
-import { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, isFusionVisionToolName, isFusionWebSearchToolName } from "@ccr/core/media/fusion-tools";
-export { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isGrokMediaFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, virtualModelProfilesUseMediaTools, isFusionVisionToolName, isFusionWebSearchToolName } from "@ccr/core/media/fusion-tools";
+import { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, isFusionVisionToolName, isFusionWebSearchToolName } from "@miwu/core/media/fusion-tools";
+export { normalizeFusionToolName, isFusionToolName, isBuiltInFusionToolName, isGrokMediaFusionToolName, isFusionImageGenerationToolName, isFusionVideoGenerationToolName, virtualModelProfilesUseMediaTools, isFusionVisionToolName, isFusionWebSearchToolName } from "@miwu/core/media/fusion-tools";
 import {
   BUILTIN_FUSION_GROK_MEDIA_TOOL_NAME,
   BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME,
@@ -13,7 +13,7 @@ import {
   MEDIA_JOB_GET_TOOL_PREFIX,
   MEDIA_VIDEO_START_TOOL_PREFIX,
   ROUTER_FALLBACK_MAX_RETRY_COUNT
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AppConfig,
   GatewayMcpServerConfig,
@@ -24,7 +24,7 @@ import type {
   VirtualModelFusionWebSearchConfig,
   VirtualModelFusionWebSearchProvider,
   VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   customFusionToolName,
   defaultFusionWebSearchProvider,
@@ -38,7 +38,7 @@ import { isPlainRecord, normalizeProviderModelSelector, stringValue, uniqueStrin
 import { mergedGlobalMcpServers } from "./config";
 import { sanitizeConfigId } from "./extensions";
 import { createRouteModelOptions, fusionModelNameFromSelector, numberValue } from "./providers";
-import { createGrokMediaModelOptions, migrateLegacyGrokMediaModelSelector } from "@ccr/core/media/models";
+import { createGrokMediaModelOptions, migrateLegacyGrokMediaModelSelector } from "@miwu/core/media/models";
 import { clampNumber } from "./services";
 import { fusionCustomToolMetadataKey, fusionMediaMetadataKey, fusionVisionMetadataKey, fusionWebSearchMetadataKey } from "./types";
 import type { KeyValueDraftRow, McpServerDraft, VirtualModelDraft, VirtualModelMatchMode, VirtualModelToolDraft } from "./types";

@@ -1,22 +1,22 @@
-import { pluginService } from "@ccr/core/plugins/service";
-import { configuredScheduler, schedulerId } from "@ccr/core/contracts/account-scheduler";
-import { AccountScheduler } from "@ccr/core/plugins/built-ins/account-scheduler";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { providerProtocolForClientProtocol } from "@ccr/core/providers/runtime-topology";
-import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
-import { profileAllowedRouteFallback, profileDeniedModel } from "@ccr/core/profiles/model-allowlist";
-import { ROUTER_MAX_RETRY_AFTER_MS } from "@ccr/core/contracts/app";
-import { adaptRouteRequestBody } from "@ccr/core/routing/protocol-adapter";
-import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { loadAppConfig, saveRecipeConfig } from "@ccr/core/config/config";
-import { configRepository } from "@ccr/core/config/config-repository";
-import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
-import type { AppConfig, GatewayStatus } from "@ccr/core/contracts/app";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
-import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
-import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
-import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan";
+import { pluginService } from "@miwu/core/plugins/service";
+import { configuredScheduler, schedulerId } from "@miwu/core/contracts/account-scheduler";
+import { AccountScheduler } from "@miwu/core/plugins/built-ins/account-scheduler";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { providerProtocolForClientProtocol } from "@miwu/core/providers/runtime-topology";
+import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
+import { profileAllowedRouteFallback, profileDeniedModel } from "@miwu/core/profiles/model-allowlist";
+import { ROUTER_MAX_RETRY_AFTER_MS } from "@miwu/core/contracts/app";
+import { adaptRouteRequestBody } from "@miwu/core/routing/protocol-adapter";
+import { requestProtocolForPath, shouldApplyGatewayRouting } from "@miwu/core/routing/protocol-endpoints";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key";
+import { loadAppConfig, saveRecipeConfig } from "@miwu/core/config/config";
+import { configRepository } from "@miwu/core/config/config-repository";
+import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers";
+import type { AppConfig, GatewayStatus } from "@miwu/core/contracts/app";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin";
+import { mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
+import { listMcpServerTools } from "@miwu/core/mcp/tool-discovery";
+import { createRouteExecutionPlan } from "@miwu/core/routing/execution-plan";
 import { capabilities, exportRecipe, parseRecipe, planRecipe, verifyProviderTargets, type Bindings, type RecipeKind } from "./engine";
 import { recipeSchema } from "./schema";
 import { listRecipes } from "./catalog";
@@ -98,7 +98,7 @@ export async function simulate(config: AppConfig, request: RecipeRequest) {
   }
   const adapted = adaptRouteRequestBody(path, request.body);
   const steps: string[] = adapted.modelLocation === "path" ? ["protocol-adapter.route-input"] : [];
-  const { decision, body } = await new ClaudeCodeRouterPlugin(safe).routeRequest({
+  const { decision, body } = await new MiwuPlugin(safe).routeRequest({
     body: adapted.body, headers, method: "POST", url: path,
     trace: { capture: step => steps.push(step.name) }
   });
@@ -195,7 +195,7 @@ export async function recipeCommand(request: RecipeRequest, activate?: Activate)
       for (const [key, value] of Object.entries(entry.requestHeaders)) {
         const name = key.trim().toLowerCase();
         const first = Array.isArray(value) ? value[0] : value;
-        if (isSensitiveRequestLogHeaderName(name) || name.startsWith("x-ccr-") ||
+        if (isSensitiveRequestLogHeaderName(name) || name.startsWith("x-miwu-") ||
             typeof first !== "string" || first === "[redacted]") continue;
         headers[name] = first;
       }

@@ -5,14 +5,14 @@ This directory contains the static assets for the embeddable miwu provider impor
 Default Cloudflare Pages project:
 
 ```text
-claude-code-router-cdn
+miwu-cdn
 ```
 
 Default CDN URLs:
 
 ```text
-https://cdn.ccrdesk.top/ccr-provider-buttons.js
-https://cdn.ccrdesk.top/ccr-icon.png
+https://cdn.ccrdesk.top/miwu-provider-buttons.js
+https://cdn.ccrdesk.top/miwu-icon.png
 ```
 
 Cloudflare Pages custom domain:
@@ -24,7 +24,7 @@ cdn.ccrdesk.top
 The Pages custom domain must have a CNAME record pointing to the Pages project:
 
 ```text
-cdn.ccrdesk.top CNAME claude-code-router-cdn.pages.dev
+cdn.ccrdesk.top CNAME miwu-cdn.pages.dev
 ```
 
 The documentation site uses `ccrdesk.top` through GitHub Pages. Configure DNS like this:
@@ -38,7 +38,7 @@ ccrdesk.top AAAA 2606:50c0:8000::153
 ccrdesk.top AAAA 2606:50c0:8001::153
 ccrdesk.top AAAA 2606:50c0:8002::153
 ccrdesk.top AAAA 2606:50c0:8003::153
-cdn.ccrdesk.top CNAME claude-code-router-cdn.pages.dev
+cdn.ccrdesk.top CNAME miwu-cdn.pages.dev
 ```
 
 If `ccrdesk.top` is delegated to Cloudflare, use these Cloudflare nameservers at the registrar:
@@ -52,7 +52,7 @@ Deploy manually:
 
 ```sh
 cd cdn
-npx wrangler pages deploy public --project-name=claude-code-router-cdn
+npx wrangler pages deploy public --project-name=miwu-cdn
 ```
 
 The GitHub Actions workflow requires these repository secrets:
@@ -76,7 +76,7 @@ Desktop builds ship
 the full JSON and a read-only SQLite index so a fresh installation can work
 offline. Desktop checks `https://models.ccrdesk.top/catalog-v1/index.json` at
 startup and at most hourly on subsequent use. Local file overrides
-(`CCR_MODEL_CATALOG_PATH` or `CCR_MODELS_JSON_PATH`) disable CDN access.
+(`MIWU_MODEL_CATALOG_PATH` or `MIWU_MODELS_JSON_PATH`) disable CDN access.
 
 The desktop manifest lists provider summaries and the byte ranges and SHA-256
 hashes of independently gzipped JSON shards. Each provider has one shard for
@@ -97,7 +97,7 @@ full-file update path. CLI and older desktop releases continue to use the JSON.
 Create an R2 bucket and connect `models.ccrdesk.top` as its public custom domain
 in the Cloudflare dashboard. This domain is independent of `cdn.ccrdesk.top`, which
 remains connected to Pages. A different public R2 domain is supported by setting
-`CCR_MODEL_CATALOG_URL` to its complete `models.json` URL in the app environment.
+`MIWU_MODEL_CATALOG_URL` to its complete `models.json` URL in the app environment.
 
 From the repository root:
 
@@ -106,7 +106,7 @@ From the repository root:
 npm run models:build
 
 # Configure the target bucket and authenticate Wrangler.
-export CLOUDFLARE_R2_BUCKET=claude-code-router-models
+export CLOUDFLARE_R2_BUCKET=miwu-models
 npx wrangler@4 login
 
 # Generate fresh data and publish the pack, legacy JSON and manifest in order.
@@ -120,10 +120,10 @@ npm run models:update -- --dry-run
 The update command also loads the root `.env`. For CI, configure
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (with R2 write permission), and
 `CLOUDFLARE_R2_BUCKET`. No upload credentials are needed by the app.
-`CCR_MODEL_CATALOG_R2_KEY` changes the compatibility object key (default
+`MIWU_MODEL_CATALOG_R2_KEY` changes the compatibility object key (default
 `models.json`). The publisher creates `catalog-v1/` in the same directory.
 When using a filename other than `models.json`, set
-`CCR_MODEL_CATALOG_INDEX_URL` to the complete manifest URL to enable shards.
+`MIWU_MODEL_CATALOG_INDEX_URL` to the complete manifest URL to enable shards.
 The dry run builds the same assets in a temporary directory and needs no
 Cloudflare credentials.
 

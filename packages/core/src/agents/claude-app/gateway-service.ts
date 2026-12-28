@@ -2,18 +2,18 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import os from "node:os";
 import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { resolveRuntimeAppPath } from "@ccr/core/runtime/app-paths";
+import { resolveRuntimeAppPath } from "@miwu/core/runtime/app-paths";
 import { profileApiKeyId } from "../../contracts/profile-key";
-import { saveAppConfig } from "@ccr/core/config/config";
-import { updatePersistedApiKeys } from "@ccr/core/config/config-repository";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { saveAppConfig } from "@miwu/core/config/config";
+import { updatePersistedApiKeys } from "@miwu/core/config/config-repository";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 import {
   buildClaudeAppGatewayInferenceModels,
   type ClaudeAppGatewayInferenceModel,
   type ClaudeAppGatewayModelRouteOptions
-} from "@ccr/core/agents/claude-app/gateway-routes";
-import { isEnabledGlobalProfile, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels, type ApiKeyConfig, type AppConfig, type ClaudeAppGatewayApplyResult } from "@ccr/core/contracts/app";
-import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
+} from "@miwu/core/agents/claude-app/gateway-routes";
+import { isEnabledGlobalProfile, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels, type ApiKeyConfig, type AppConfig, type ClaudeAppGatewayApplyResult } from "@miwu/core/contracts/app";
+import { findModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
 
 const CLAUDE_APP_CONFIG_ID = "8f69f2f1-3275-4ad8-9317-4aa7e972f311";
 const CLAUDE_APP_CONFIG_NAME = "miwu";
@@ -281,7 +281,7 @@ function ensureClaudeAppGatewayState(config: AppConfig, profileKey?: string): Cl
   const generatedApiKey: ApiKeyConfig = {
     createdAt: new Date().toISOString(),
     id: randomUUID(),
-    key: `ccr-${randomBytes(24).toString("hex")}`,
+    key: `miwu-${randomBytes(24).toString("hex")}`,
     name: "Claude App"
   };
 

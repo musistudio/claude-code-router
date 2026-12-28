@@ -1,4 +1,4 @@
-import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
+import type { GatewayProviderProtocol } from "@miwu/core/contracts/app";
 import { randomUUID } from "node:crypto";
 import { isRecord } from "../internal/value";
 import { anthropicWebSearchProtocolBlocks, anthropicWebSearchSseEventsForBlock } from "./hosted-web-search/evidence";

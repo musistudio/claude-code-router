@@ -1,23 +1,23 @@
-import { registerNativeGateway, nativeGatewayRequest } from "@ccr/core/agents/codex/app-native-gateway";
-import { loadAppConfig } from "@ccr/core/config/config";
-import { quarantineLegacyCodexAuth } from "@ccr/core/agents/codex/legacy-auth";
+import { registerNativeGateway, nativeGatewayRequest } from "@miwu/core/agents/codex/app-native-gateway";
+import { loadAppConfig } from "@miwu/core/config/config";
+import { quarantineLegacyCodexAuth } from "@miwu/core/agents/codex/legacy-auth";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
-import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
-import { buildCodexModelCatalog, serializeCodexModelCatalog, type CodexModelCatalog, type CodexModelCatalogItem } from "@ccr/core/agents/codex/model-catalog";
-import { CODEX_APP_NET_RESPONDER_PORT, codexAppApiBaseUrl, codexVirtualAccountRoutes, ensureCodexAppNetResponder } from "@ccr/core/agents/codex/app-net-responder";
-import { codexAppAccountUsage } from "@ccr/core/agents/codex/app-usage-service";
-import { codexAppApiCertificate } from "@ccr/core/agents/codex/app-api-certificate";
-import { prepareCodexAppCdpUserDataDir } from "@ccr/core/agents/codex/media-preview-bridge";
-import { buildProfileLaunchPlan, resolveCodexConfigFile } from "@ccr/core/profiles/launch-core";
-import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@ccr/core/platform/windows-app-discovery";
-import { buildZcodeModelCatalog } from "@ccr/core/agents/zcode/model-catalog";
-import { writeZcodeGatewayConfig, zcodeHomeFromConfigFile } from "@ccr/core/agents/zcode/profile-config";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { codexRemoteProfileFields } from "@miwu/core/contracts/codex-remote";
+import { botGatewayProfileEnv } from "@miwu/core/agents/bot-gateway/env";
+import { buildCodexModelCatalog, serializeCodexModelCatalog, type CodexModelCatalog, type CodexModelCatalogItem } from "@miwu/core/agents/codex/model-catalog";
+import { CODEX_APP_NET_RESPONDER_PORT, codexAppApiBaseUrl, codexVirtualAccountRoutes, ensureCodexAppNetResponder } from "@miwu/core/agents/codex/app-net-responder";
+import { codexAppAccountUsage } from "@miwu/core/agents/codex/app-usage-service";
+import { codexAppApiCertificate } from "@miwu/core/agents/codex/app-api-certificate";
+import { prepareCodexAppCdpUserDataDir } from "@miwu/core/agents/codex/media-preview-bridge";
+import { buildProfileLaunchPlan, resolveCodexConfigFile } from "@miwu/core/profiles/launch-core";
+import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@miwu/core/platform/windows-app-discovery";
+import { buildZcodeModelCatalog } from "@miwu/core/agents/zcode/model-catalog";
+import { writeZcodeGatewayConfig, zcodeHomeFromConfigFile } from "@miwu/core/agents/zcode/profile-config";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
 
 export type CodexAppLookupResult = {
   checked: string[];
@@ -80,8 +80,8 @@ export const codexDesktopAppName = "ChatGPT";
 export const workbuddyDesktopAppName = "WorkBuddy AI";
 
 const workbuddyVirtualAuthId = "workbuddy-desktop-ai";
-const workbuddyVirtualAuthUserId = "ccr-local-profile";
-const workbuddyVirtualAuthToken = "ccr-local-profile";
+const workbuddyVirtualAuthUserId = "miwu-local-profile";
+const workbuddyVirtualAuthToken = "miwu-local-profile";
 const workbuddyVirtualAuthExpiresAt = 1_999_999_999_999;
 
 const codexAppSpec: CodexCompatibleAppSpec = {
@@ -90,7 +90,7 @@ const codexAppSpec: CodexCompatibleAppSpec = {
   bundledCliNames: ["codex-cli/bin/codex", "codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex", "Codex", "OpenAI Codex"],
   defaultCliCommand: "codex",
   displayName: codexDesktopAppName,
-  envPathKeys: ["CCR_CHATGPT_APP_PATH", "CHATGPT_APP_PATH", "CODEXL_CHATGPT_PATH", "CCR_CODEX_APP_PATH", "CODEX_APP_PATH", "CODEXL_CODEX_PATH"],
+  envPathKeys: ["MIWU_CHATGPT_APP_PATH", "CHATGPT_APP_PATH", "CODEXL_CHATGPT_PATH", "MIWU_CODEX_APP_PATH", "CODEX_APP_PATH", "CODEXL_CODEX_PATH"],
   kind: "codex",
   linuxCandidates: [
     "/opt/ChatGPT/chatgpt",
@@ -107,7 +107,7 @@ const codexAppSpec: CodexCompatibleAppSpec = {
     "/usr/bin/codex-app"
   ],
   macAppNames: ["ChatGPT.app", "OpenAI ChatGPT.app", "Codex.app", "OpenAI Codex.app"],
-  modelCatalogFilename: "ccr-codex-model-catalog.json",
+  modelCatalogFilename: "miwu-codex-model-catalog.json",
   userDataDirName: "codex-app-user-data",
   windowsAppDirs: ["ChatGPT", "OpenAI ChatGPT", "OpenAIChatGPT", "Codex", "OpenAI Codex", "OpenAICodex"],
   windowsExeNames: [
@@ -150,7 +150,7 @@ const zcodeAppSpec: CodexCompatibleAppSpec = {
   bundledCliNames: ["glm/zcode.cjs", "zcode", "ZCode", "Z Code", "z-code", "zai-code", "codex", "Codex"],
   defaultCliCommand: "zcode",
   displayName: "ZCode App",
-  envPathKeys: ["CCR_ZCODE_APP_PATH", "ZCODE_APP_PATH", "CODEXL_ZCODE_PATH"],
+  envPathKeys: ["MIWU_ZCODE_APP_PATH", "ZCODE_APP_PATH", "CODEXL_ZCODE_PATH"],
   kind: "zcode",
   linuxCandidates: [
     "/opt/ZCode/zcode",
@@ -165,7 +165,7 @@ const zcodeAppSpec: CodexCompatibleAppSpec = {
     "/usr/bin/zai-code"
   ],
   macAppNames: ["ZCode.app", "Z Code.app", "Z.AI Code.app", "ZAI Code.app"],
-  modelCatalogFilename: "ccr-zcode-model-catalog.json",
+  modelCatalogFilename: "miwu-zcode-model-catalog.json",
   userDataDirName: "zcode-app-user-data",
   windowsAppDirs: ["ZCode", "Z Code", "ZAI Code", "Z.AI Code", "Zhipu ZCode"],
   windowsExeNames: [
@@ -202,7 +202,7 @@ const workbuddyAppSpec: CodexCompatibleAppSpec = {
   ],
   defaultCliCommand: "codebuddy",
   displayName: workbuddyDesktopAppName,
-  envPathKeys: ["CCR_WORKBUDDY_APP_PATH", "WORKBUDDY_APP_PATH", "CODEXL_WORKBUDDY_PATH"],
+  envPathKeys: ["MIWU_WORKBUDDY_APP_PATH", "WORKBUDDY_APP_PATH", "CODEXL_WORKBUDDY_PATH"],
   kind: "workbuddy",
   linuxCandidates: [
     "/opt/WorkBuddy AI/workbuddy-ai",
@@ -215,7 +215,7 @@ const workbuddyAppSpec: CodexCompatibleAppSpec = {
     "/usr/bin/workbuddy"
   ],
   macAppNames: ["WorkBuddy AI.app", "WorkBuddy.app", "WorkBuddyAI.app", "Workbuddy.app"],
-  modelCatalogFilename: "ccr-workbuddy-model-catalog.json",
+  modelCatalogFilename: "miwu-workbuddy-model-catalog.json",
   userDataDirName: "workbuddy-app-user-data",
   windowsAppDirs: ["WorkBuddy AI", "WorkBuddyAI", "WorkBuddy", "Workbuddy", "CodeBuddy"],
   windowsExeNames: [
@@ -389,7 +389,7 @@ function workbuddyModelConfig(
   const vendor = workbuddyModelVendor(model, profile.providerName);
   const displayName = model.includes("/") ? model : `${vendor} / ${model}`;
   const workbuddyModel: Record<string, unknown> = {
-    apiKey: "${CCR_PROFILE_API_KEY}",
+    apiKey: "${MIWU_PROFILE_API_KEY}",
     disabled: false,
     id: model,
     isDefault: model === defaultModel,
@@ -428,7 +428,7 @@ function workbuddyModelVendor(model: string, providerName?: string): string {
 
 function workbuddyGatewayBaseUrl(config?: Pick<AppConfig, "gateway">): string {
   if (!config?.gateway) {
-    return "${CCR_WORKBUDDY_GATEWAY_BASE_URL}";
+    return "${MIWU_WORKBUDDY_GATEWAY_BASE_URL}";
   }
   const host = config.gateway.host === "0.0.0.0" || config.gateway.host === "::"
     ? "127.0.0.1"
@@ -564,7 +564,7 @@ export function removeLegacyCodexVirtualAuthMarker(codexHome: string): boolean {
       keys[0] !== "OPENAI_API_KEY" ||
       keys[1] !== "auth_mode" ||
       value.auth_mode !== "apikey" ||
-      value.OPENAI_API_KEY !== "ccr-local-profile"
+      value.OPENAI_API_KEY !== "miwu-local-profile"
     ) {
       return false;
     }
@@ -606,7 +606,7 @@ async function launchCodexCompatibleAppProfile(
     ...(config ? botGatewayProfileEnv(config, profile, "app") : {}),
     ...codexProfileEnv(profile, lookup.executable, spec),
     CODEXL_PROFILE_SURFACE: "app",
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_PROFILE_SURFACE: "app",
     ...codexAppAgentEnv(spec, plan.command, codexHome, userDataDir, modelCatalogFile, workbuddyVirtualAuth),
     ...codexCompatibleAppGatewayEnv(spec, config),
     ...codexAppNetResponderEnv(spec.kind, netResponderPort),
@@ -617,15 +617,15 @@ async function launchCodexCompatibleAppProfile(
     ...appEnv
   });
   delete env.ELECTRON_RUN_AS_NODE;
-  delete env.CCR_CODEX_MODEL_CATALOG_B64;
+  delete env.MIWU_CODEX_MODEL_CATALOG_B64;
   delete env.CODEXL_CODEX_MODEL_CATALOG_B64;
-  delete env.CCR_ZCODE_MODEL_CATALOG_B64;
+  delete env.MIWU_ZCODE_MODEL_CATALOG_B64;
   delete env.CODEXL_ZCODE_MODEL_CATALOG_B64;
   sanitizeCodexCompatibleAppEnv(env, spec.kind);
 
   const native = spec.kind === "codex" && localApi ? registerNativeGateway(profile, loadAppConfig) : undefined;
-  if (native) env.CCR_CODEX_NATIVE_BINDING = native.key;
-  else delete env.CCR_CODEX_NATIVE_BINDING;
+  if (native) env.MIWU_CODEX_NATIVE_BINDING = native.key;
+  else delete env.MIWU_CODEX_NATIVE_BINDING;
   const launch = codexAppLaunchCommand(lookup.executable, userDataDir, localApi?.certificateSpki);
   const child = spawn(launch.command, launch.args, {
     detached: true,
@@ -654,8 +654,8 @@ function codexCompatibleAppGatewayEnv(spec: CodexCompatibleAppSpec, config?: App
   const baseUrl = workbuddyGatewayBaseUrl(config);
   const apiKey = config.APIKEY?.trim() || "";
   return {
-    ...(apiKey ? { CCR_PROFILE_API_KEY: apiKey, CODEXL_PROFILE_API_KEY: apiKey } : {}),
-    CCR_WORKBUDDY_GATEWAY_BASE_URL: baseUrl,
+    ...(apiKey ? { MIWU_PROFILE_API_KEY: apiKey, CODEXL_PROFILE_API_KEY: apiKey } : {}),
+    MIWU_WORKBUDDY_GATEWAY_BASE_URL: baseUrl,
     CODEXL_WORKBUDDY_GATEWAY_BASE_URL: baseUrl
   };
 }
@@ -665,17 +665,17 @@ export function codexProfileEnvForTest(profile: ProfileConfig, appExecutable: st
 }
 
 function codexProfileEnv(profile: ProfileConfig, appExecutable: string, spec: CodexCompatibleAppSpec): Record<string, string> {
-  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
   const realCliPath = profile.codexCliPath?.trim() || bundledCodexCliPath(appExecutable, spec) || spec.defaultCliCommand;
   const remoteFrontendMode = normalizeCodexRemoteFrontendMode(profile.remoteFrontendMode);
   const isolatedIdentity = spec.kind === "codex" && profile.scope !== "global";
   if (spec.kind === "zcode") {
     return {
-      ...(profile.model.trim() ? { CCR_ZCODE_MODEL: profile.model.trim() } : {}),
-      CCR_ZCODE_MODEL_PROVIDER: providerId,
-      CCR_ZCODE_PROFILE: providerId,
-      CCR_ZCODE_REMOTE_FRONTEND_MODE: remoteFrontendMode,
-      CCR_REAL_ZCODE_CLI_PATH: realCliPath,
+      ...(profile.model.trim() ? { MIWU_ZCODE_MODEL: profile.model.trim() } : {}),
+      MIWU_ZCODE_MODEL_PROVIDER: providerId,
+      MIWU_ZCODE_PROFILE: providerId,
+      MIWU_ZCODE_REMOTE_FRONTEND_MODE: remoteFrontendMode,
+      MIWU_REAL_ZCODE_CLI_PATH: realCliPath,
       CODEXL_REAL_ZCODE_CLI_PATH: realCliPath,
       CODEXL_ZCODE_CORE_MODE: remoteFrontendMode,
       CODEXL_ZCODE_MODEL_PROVIDER: providerId,
@@ -686,25 +686,25 @@ function codexProfileEnv(profile: ProfileConfig, appExecutable: string, spec: Co
   const remote = codexRemoteProfileFields(profile);
   const codexEnv = {
     // Only an explicitly opted-in App launch can route native reads remotely.
-    CCR_CODEX_REMOTE_CLI_URL: spec.kind === "codex" && remote.codexRemoteCliForward ? remote.codexRemoteCliUrl ?? "" : "",
-    ...(profile.model.trim() ? { CCR_CODEX_MODEL: profile.model.trim() } : {}),
-    ...(process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG?.trim()
-      ? { CCR_CODEX_CLI_MIDDLEWARE_LOG: process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG.trim() }
+    MIWU_CODEX_REMOTE_CLI_URL: spec.kind === "codex" && remote.codexRemoteCliForward ? remote.codexRemoteCliUrl ?? "" : "",
+    ...(profile.model.trim() ? { MIWU_CODEX_MODEL: profile.model.trim() } : {}),
+    ...(process.env.MIWU_CODEX_CLI_MIDDLEWARE_LOG?.trim()
+      ? { MIWU_CODEX_CLI_MIDDLEWARE_LOG: process.env.MIWU_CODEX_CLI_MIDDLEWARE_LOG.trim() }
       : {}),
     ...(isolatedIdentity ? {
-      CCR_CODEX_ISOLATED_IDENTITY: "1",
+      MIWU_CODEX_ISOLATED_IDENTITY: "1",
       CODEXL_CODEX_ISOLATED_IDENTITY: "1",
-      CCR_CODEX_CHATGPT_AUTH_FILE: "",
+      MIWU_CODEX_CHATGPT_AUTH_FILE: "",
       CODEXL_CODEX_CHATGPT_AUTH_FILE: ""
     } : {
-      ...(spec.kind === "codex" ? { CCR_CODEX_ISOLATED_IDENTITY: "0", CODEXL_CODEX_ISOLATED_IDENTITY: "0" } : {}),
+      ...(spec.kind === "codex" ? { MIWU_CODEX_ISOLATED_IDENTITY: "0", CODEXL_CODEX_ISOLATED_IDENTITY: "0" } : {}),
       ...codexSharedChatGptAuthEnv()
     }),
-    CCR_CODEX_MODEL_PROVIDER: providerId,
-    CCR_CODEX_PROFILE: providerId,
-    CCR_CODEX_REMOTE_FRONTEND_MODE: remoteFrontendMode,
-    CCR_BUNDLED_CODEX_CLI_PATH: realCliPath,
-    CCR_REAL_CODEX_CLI_PATH: realCliPath,
+    MIWU_CODEX_MODEL_PROVIDER: providerId,
+    MIWU_CODEX_PROFILE: providerId,
+    MIWU_CODEX_REMOTE_FRONTEND_MODE: remoteFrontendMode,
+    MIWU_BUNDLED_CODEX_CLI_PATH: realCliPath,
+    MIWU_REAL_CODEX_CLI_PATH: realCliPath,
     CODEXL_BUNDLED_CODEX_CLI_PATH: realCliPath,
     CODEXL_CODEX_CORE_MODE: remoteFrontendMode,
     CODEXL_CODEX_MODEL_PROVIDER: providerId,
@@ -717,11 +717,11 @@ function codexProfileEnv(profile: ProfileConfig, appExecutable: string, spec: Co
   }
   return {
     ...codexEnv,
-    ...(profile.model.trim() ? { CCR_WORKBUDDY_MODEL: profile.model.trim() } : {}),
-    CCR_REAL_WORKBUDDY_CLI_PATH: realCliPath,
-    CCR_WORKBUDDY_MODEL_PROVIDER: providerId,
-    CCR_WORKBUDDY_PROFILE: providerId,
-    CCR_WORKBUDDY_REMOTE_FRONTEND_MODE: remoteFrontendMode,
+    ...(profile.model.trim() ? { MIWU_WORKBUDDY_MODEL: profile.model.trim() } : {}),
+    MIWU_REAL_WORKBUDDY_CLI_PATH: realCliPath,
+    MIWU_WORKBUDDY_MODEL_PROVIDER: providerId,
+    MIWU_WORKBUDDY_PROFILE: providerId,
+    MIWU_WORKBUDDY_REMOTE_FRONTEND_MODE: remoteFrontendMode,
     CODEXL_REAL_WORKBUDDY_CLI_PATH: realCliPath,
     CODEXL_WORKBUDDY_CORE_MODE: remoteFrontendMode,
     CODEXL_WORKBUDDY_MODEL_PROVIDER: providerId,
@@ -736,14 +736,14 @@ function codexSharedChatGptAuthEnv(homeDir = os.homedir()): Record<string, strin
     return {};
   }
   return {
-    CCR_CODEX_CHATGPT_AUTH_FILE: authFile,
+    MIWU_CODEX_CHATGPT_AUTH_FILE: authFile,
     CODEXL_CODEX_CHATGPT_AUTH_FILE: authFile
   };
 }
 
 function codexSharedChatGptAuthFile(homeDir: string): string | undefined {
   for (const configured of [
-    process.env.CCR_CODEX_CHATGPT_AUTH_FILE,
+    process.env.MIWU_CODEX_CHATGPT_AUTH_FILE,
     process.env.CODEXL_CODEX_CHATGPT_AUTH_FILE
   ]) {
     const resolved = configured?.trim() ? resolveUserPath(configured) : "";
@@ -811,7 +811,7 @@ function codexAppAgentEnv(
 ): Record<string, string> {
   if (spec.kind === "zcode") {
     return {
-        CCR_ZCODE_MODEL_CATALOG_FILE: modelCatalogFile,
+        MIWU_ZCODE_MODEL_CATALOG_FILE: modelCatalogFile,
         CODEXL_ZCODE_MODEL_CATALOG_FILE: modelCatalogFile,
         ZCODE_CLI_PATH: launcher,
         ZCODE_ELECTRON_USER_DATA_PATH: userDataDir,
@@ -820,7 +820,7 @@ function codexAppAgentEnv(
       };
   }
   const codexEnv = {
-    CCR_CODEX_MODEL_CATALOG_FILE: modelCatalogFile,
+    MIWU_CODEX_MODEL_CATALOG_FILE: modelCatalogFile,
     CODEX_CLI_PATH: launcher,
     CODEX_ELECTRON_USER_DATA_PATH: userDataDir,
     CODEX_HOME: home,
@@ -831,7 +831,7 @@ function codexAppAgentEnv(
   }
   return {
     ...codexEnv,
-    CCR_WORKBUDDY_MODEL_CATALOG_FILE: modelCatalogFile,
+    MIWU_WORKBUDDY_MODEL_CATALOG_FILE: modelCatalogFile,
     ...(workbuddyVirtualAuth ? workbuddyVirtualAuthEnv(workbuddyVirtualAuth) : {}),
     CODEBUDDY_CLI_PATH: launcher,
     CODEBUDDY_CONFIG_DIR: home,
@@ -903,7 +903,7 @@ function workbuddyVirtualAuthAccount(profile: Pick<ProfileConfig, "id" | "name">
 function workbuddyVirtualAuthEnv(result: WorkbuddyVirtualAuthResult): Record<string, string> {
   return {
     APPDATA: path.join(result.homeDir, "AppData", "Roaming"),
-    CCR_WORKBUDDY_VIRTUAL_AUTH_FILE: result.authFile,
+    MIWU_WORKBUDDY_VIRTUAL_AUTH_FILE: result.authFile,
     CODEXL_WORKBUDDY_VIRTUAL_AUTH_FILE: result.authFile,
     HOME: result.homeDir,
     LOCALAPPDATA: path.join(result.homeDir, "AppData", "Local"),
@@ -913,7 +913,7 @@ function workbuddyVirtualAuthEnv(result: WorkbuddyVirtualAuthResult): Record<str
 }
 
 function workbuddyAppVirtualHomeDir(configDir: string): string {
-  return path.join(configDir, ".claude-code-router", "workbuddy-app-home");
+  return path.join(configDir, ".miwu", "workbuddy-app-home");
 }
 
 function workbuddyAppVirtualAuthFile(homeDir: string): string {
@@ -932,10 +932,10 @@ function workbuddySharedAuthDir(homeDir: string): string {
 
 function sanitizeCodexCompatibleAppEnv(env: NodeJS.ProcessEnv, kind: CodexCompatibleAppKind): void {
   const blockedPrefixes = kind === "zcode"
-    ? ["CCR_CODEX_", "CODEXL_CODEX_", "CCR_WORKBUDDY_", "CODEXL_WORKBUDDY_"]
+    ? ["MIWU_CODEX_", "CODEXL_CODEX_", "MIWU_WORKBUDDY_", "CODEXL_WORKBUDDY_"]
     : kind === "workbuddy"
-      ? ["CCR_ZCODE_", "CODEXL_ZCODE_"]
-      : ["CCR_ZCODE_", "CODEXL_ZCODE_", "CCR_WORKBUDDY_", "CODEXL_WORKBUDDY_"];
+      ? ["MIWU_ZCODE_", "CODEXL_ZCODE_"]
+      : ["MIWU_ZCODE_", "CODEXL_ZCODE_", "MIWU_WORKBUDDY_", "CODEXL_WORKBUDDY_"];
   for (const key of Object.keys(env)) {
     if (blockedPrefixes.some((prefix) => key.startsWith(prefix))) {
       delete env[key];
@@ -1025,9 +1025,9 @@ function codexAppLaunchCommand(executable: string, userDataDir: string, certific
 
 function codexAppNetResponderDisabled(): boolean {
   const disabled = (value: string | undefined) => value !== undefined && value !== "" && value !== "0" && value !== "false";
-  return disabled(process.env.CCR_CODEX_APP_NET_RESPONDER_DISABLE) ||
+  return disabled(process.env.MIWU_CODEX_APP_NET_RESPONDER_DISABLE) ||
     disabled(process.env.CODEXL_CODEX_APP_NET_RESPONDER_DISABLE) ||
-    disabled(process.env.CCR_CODEX_APP_INSPECTOR_DISABLE) ||
+    disabled(process.env.MIWU_CODEX_APP_INSPECTOR_DISABLE) ||
     disabled(process.env.CODEXL_CODEX_APP_INSPECTOR_DISABLE);
 }
 
@@ -1055,7 +1055,7 @@ export function codexAppAccountNetworkEnv(configDir: string, profile: ProfileCon
       delete result.CODEX_API_BASE_URL;
     }
   } catch {}
-  delete result.CCR_CODEX_WORKSPACE_BACKEND_ORIGIN;
+  delete result.MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN;
   return result;
 }
 
@@ -1082,7 +1082,7 @@ export function codexAppNetResponderEnv(kind: CodexCompatibleAppKind, port: numb
   if (kind !== "codex" || !port) return {};
   return {
     CODEX_API_BASE_URL: codexAppApiBaseUrl(port),
-    CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: codexAppApiBaseUrl(port)
+    MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: codexAppApiBaseUrl(port)
   };
 }
 
@@ -1099,7 +1099,7 @@ function macAppBundleFromExecutable(executable: string): string | undefined {
 function codexElectronUserDataDir(codexHome: string, profile: ProfileConfig, spec: CodexCompatibleAppSpec): string {
   return path.join(
     codexHome,
-    ".claude-code-router",
+    ".miwu",
     spec.userDataDirName,
     sanitizeProfilePathSegment(profile.id || profile.name || "default") || "default"
   );

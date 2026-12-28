@@ -34,7 +34,7 @@ Kimi CLI supports **Open from miwu** and **Modify global settings**. Global sett
 | Field | How to set it | Effect |
 | --- | --- | --- |
 | Agent | Choose **Kimi CLI** | Creates a Kimi CLI launch entry in miwu. |
-| Config name | Free text, e.g. `Kimi - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
+| Config name | Free text, e.g. `Kimi - Work` | Identifies the profile. Desktop commands use `miwu-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Kimi model | A provider model or Fusion model | The default model. At least one model is required. |
 | Available models | One or more provider/Fusion models | Models available from Kimi's `/model` menu. The default model is always included. |
@@ -45,7 +45,7 @@ Kimi CLI supports **Open from miwu** and **Modify global settings**. Global sett
 Desktop command copied from the profile card:
 
 ```text
-ccr-app "Kimi - Work"
+miwu-app "Kimi - Work"
 ```
 
 For CLI, run:
@@ -62,7 +62,7 @@ Create separate Kimi CLI profiles when you want different default models or mode
 
 ## Verify
 
-1. Run the desktop `ccr-app` command copied from the profile card, or the CLI `ccr` command.
+1. Run the desktop `miwu-app` command copied from the profile card, or the CLI `miwu` command.
 2. Send one message in Kimi CLI and confirm it replies.
 3. Open **Workspace → Diagnostics → Requests** in miwu and confirm the request passed through the gateway.
 4. Run `/model` and confirm the default plus available models appear.

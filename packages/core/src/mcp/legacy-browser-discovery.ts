@@ -1,6 +1,6 @@
 import type { CatalogEntry } from "./toolhub-mcp";
 
-// Compatibility for already generated ccr-toolhub profiles. New profiles
+// Compatibility for already generated miwu-toolhub profiles. New profiles
 // register the browser directly and never send it through discovery.
 export function legacyBrowserBundle(task: string, selected: CatalogEntry[], catalog: CatalogEntry[]) {
   if (!catalog.some(isBrowserAutomationTool)) return selected;
@@ -73,8 +73,8 @@ function expandToolBundleWithCompanionTools(selectedTools: CatalogEntry[], catal
 }
 
 function isBrowserAutomationTool(tool: CatalogEntry): boolean {
-  return tool.serverName === "ccr-browser-automation" ||
-    tool.serverId === "ccr-browser-automation" ||
-    tool.serverNamespace === "ccr_browser_automation" ||
-    tool.toolName.startsWith("mcp.ccr_browser_automation.");
+  return tool.serverName === "miwu-browser-automation" ||
+    tool.serverId === "miwu-browser-automation" ||
+    tool.serverNamespace === "miwu_browser_automation" ||
+    tool.toolName.startsWith("mcp.miwu_browser_automation.");
 }

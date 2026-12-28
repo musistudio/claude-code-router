@@ -1,13 +1,13 @@
 import { BrowserWindow, WebContentsView, app, session, type WebContents } from "electron";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join as pathJoin } from "node:path";
-import { backendService } from "@ccr/core/plugins/backend-service";
-import type { GatewayMcpServerConfig } from "@ccr/core/contracts/app";
+import { backendService } from "@miwu/core/plugins/backend-service";
+import type { GatewayMcpServerConfig } from "@miwu/core/contracts/app";
 import type {
   BrowserWebSearchMcpIntegration,
   BrowserWebSearchMcpRegistration,
   BrowserWebSearchProtocolRecord
-} from "@ccr/core/gateway/service";
+} from "@miwu/core/gateway/service";
 
 type JsonPrimitive = boolean | null | number | string;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
@@ -102,13 +102,13 @@ type BrowserSearchQueueEntry = {
   resolve: () => void;
 };
 
-const ownerId = "ccr-browser-web-search-mcp";
+const ownerId = "miwu-browser-web-search-mcp";
 const protocolVersion = "2024-11-05";
 const maxMcpRequestBytes = 2 * 1024 * 1024;
 const defaultResultCount = 5;
 const defaultTimeoutMs = 30_000;
 const maxSearchResultCount = 20;
-const searchPartition = "persist:ccr-browser-web-search-mcp";
+const searchPartition = "persist:miwu-browser-web-search-mcp";
 const defaultEngine: BrowserSearchEngine = "bing";
 const desktopUserAgent =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -301,7 +301,7 @@ class BrowserWebSearchToolServer {
             },
             protocolVersion,
             serverInfo: {
-              name: "ccr-browser-web-search",
+              name: "miwu-browser-web-search",
               title: "miwu In-app Browser Web Search",
               version: "1.0.0"
             }
@@ -1155,16 +1155,16 @@ function parseSafeSearch(value: string | undefined): "moderate" | "off" | "stric
 }
 
 function browserSearchConcurrency(): number {
-  return clampInteger(readNumber(process.env.CCR_BROWSER_SEARCH_CONCURRENCY) ?? 2, 1, 4);
+  return clampInteger(readNumber(process.env.MIWU_BROWSER_SEARCH_CONCURRENCY) ?? 2, 1, 4);
 }
 
 function browserSearchOpenResultCount(): number {
-  return clampInteger(readNumber(process.env.CCR_BROWSER_SEARCH_OPEN_RESULT_COUNT) ?? 3, 0, 8);
+  return clampInteger(readNumber(process.env.MIWU_BROWSER_SEARCH_OPEN_RESULT_COUNT) ?? 3, 0, 8);
 }
 
 function browserSearchPageTimeoutMs(requestTimeoutMs: number): number {
   return clampInteger(
-    readNumber(process.env.CCR_BROWSER_SEARCH_PAGE_TIMEOUT_MS) ?? Math.min(requestTimeoutMs, 8_000),
+    readNumber(process.env.MIWU_BROWSER_SEARCH_PAGE_TIMEOUT_MS) ?? Math.min(requestTimeoutMs, 8_000),
     500,
     30_000
   );

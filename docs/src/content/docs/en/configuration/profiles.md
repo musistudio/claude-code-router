@@ -52,7 +52,7 @@ In the CLI, run `miwu gateway status` and inspect `profileConnections` for the s
 
 ## Scope: miwu-scoped vs. Global default
 
-- **miwu-scoped (`ccr`, recommended)**: For launchable agents, writes isolated files under `<CONFIGDIR>/profiles/<slug>/`, taking effect only when launched via miwu without modifying global client configs.
+- **miwu-scoped (`miwu`, recommended)**: For launchable agents, writes isolated files under `<CONFIGDIR>/profiles/<slug>/`, taking effect only when launched via miwu without modifying global client configs.
 - **Global (`global`)**: Writes directly to standard client config paths (such as `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.config/opencode/opencode.jsonc`, `~/.config/kilo/kilo.jsonc`, `~/.zcode/...`, `~/.workbuddy/config.toml`) so launching the client directly uses miwu.
   - Only **one** enabled Global profile is permitted per agent.
   - Before applying a global default, miwu previews the primary client files it will touch; Claude Code and Codex also provide a one-click **Restore original settings** action.
@@ -65,11 +65,11 @@ Except for **Claude Design**, every **Agent Inspector** supports:
 - **Profile routing**: Profile-scoped condition rules evaluated before global `Router.rules` (script rules are not allowed inside profile routing).
 - **Environment variables**: Extra isolated environment variables injected when launching CLI or App sessions.
 - **Custom app path** overrides automatic detection for Claude App, ChatGPT/Codex App, Antigravity App, OpenCode App, WorkBuddy App, and ZCode App.
-- **Bot binding (optional)**: Appears only in builds compiled with `CCR_FEATURES=agentclaw` (or `npm run build:full`), attaching App-capable profiles to configured IM bots.
+- **Bot binding (optional)**: Appears only in builds compiled with `MIWU_FEATURES=agentclaw` (or `npm run build:full`), attaching App-capable profiles to configured IM bots.
 
 ## Agent-specific settings
 
-Select a profile and open **Advanced**. The available fields depend on the entry mode and scope. For example, select **System default** to specify a Claude Code settings file or a Codex configuration directory. Variables beginning with `CCR_` control the miwu launcher. Clear a field to remove its profile override.
+Select a profile and open **Advanced**. The available fields depend on the entry mode and scope. For example, select **System default** to specify a Claude Code settings file or a Codex configuration directory. Variables beginning with `MIWU_` control the miwu launcher. Clear a field to remove its profile override.
 
 | Agent | Available options |
 | --- | --- |
@@ -86,7 +86,7 @@ Select a profile and open **Advanced**. The available fields depend on the entry
 
 ## CLI vs. App launch differences
 
-- **CLI launch**: Run `ccr-app <name-or-id> [cli] [-- <args>]` (Desktop) or `miwu <name-or-id> [cli] [-- <args>]` (npm CLI). `antigravity`, `grok`, `kimi`, and `pi` automatically spawn a temporary managed gateway in CLI mode if none is running.
+- **CLI launch**: Run `miwu-app <name-or-id> [cli] [-- <args>]` (Desktop) or `miwu <name-or-id> [cli] [-- <args>]` (npm CLI). `antigravity`, `grok`, `kimi`, and `pi` automatically spawn a temporary managed gateway in CLI mode if none is running.
 - **App launch**: Click the launch button on the card or pass `app`. miwu isolates `userDataDir` (Claude App) or attaches model catalog and usage bridges (Codex App). Quit any unmanaged **Antigravity** or **OpenCode** desktop instance before launching from miwu; `claude-code` (App), `antigravity` (App), and `zcode` do not accept trailing agent arguments.
 
 ## Multi-instance and recovery

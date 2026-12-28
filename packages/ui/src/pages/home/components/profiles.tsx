@@ -1,5 +1,5 @@
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import type { ProfileOpenRequest, ProfileRuntimeStatus } from "@ccr/core/contracts/app";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import type { ProfileOpenRequest, ProfileRuntimeStatus } from "@miwu/core/contracts/app";
 import { AppWindow, Square, Terminal } from "lucide-react";
 import {
   AddProfileDraft, AddRoutingRuleDraft, AgentLogo, AnimatedIconSwap, Badge, BotGatewaySavedConfig, botGatewaySavedConfigLabel, Button,
@@ -17,8 +17,8 @@ import {
 import {
   CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS, claudeCodeFirstPartyProviderEnvKeys, claudeCodeGatewayCompatibilityEnvKeys,
   claudeCodeGatewayEnvKeys, claudeCodeWifEnvKeys
-} from "@ccr/core/agents/claude-code/environment";
-import { claudeCliAgentFields, invalidClaudeAgentField } from "@ccr/core/agents/claude-code/subagents";
+} from "@miwu/core/agents/claude-code/environment";
+import { claudeCliAgentFields, invalidClaudeAgentField } from "@miwu/core/agents/claude-code/subagents";
 import { memo, useCallback } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ModelSelector } from "./model-selector";
@@ -306,7 +306,7 @@ export function GlobalProfileFiles({ draft }: { draft: AddProfileDraft }) {
   useEffect(() => {
     let active = true;
     setFiles(undefined);
-    window.ccr?.previewGlobalProfileFiles?.({ agent, codexHome, configFile, settingsFile })
+    window.miwu?.previewGlobalProfileFiles?.({ agent, codexHome, configFile, settingsFile })
       .then(paths => { if (active) setFiles(paths); })
       .catch(() => { if (active) setFiles([]); });
     return () => { active = false; };
@@ -671,7 +671,7 @@ export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
               const key = option.key;
               const current = environment ? env[key] : readSettingsPath(settings, claudeConfigOptionPath(option));
               const active = current !== undefined;
-              const readOnly = claudeReadOnlyReason(option, environment, env.CCR_CLAUDE_CODE_AUTH_MODE);
+              const readOnly = claudeReadOnlyReason(option, environment, env.MIWU_CLAUDE_CODE_AUTH_MODE);
               const value = environment ? env[key] ?? "" :
                 rawInputs[key] ?? (current === "" ? '""' : formatClaudeConfigInputValue(current));
               return <ClaudeConfigRow

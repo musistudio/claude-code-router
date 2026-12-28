@@ -9,9 +9,9 @@ import type {
   LocalAgentProviderImportResult,
   ProviderAccountConfig,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index";
+} from "@miwu/core/contracts/app";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { findProviderPresetByBaseUrl } from "@miwu/core/providers/presets/index";
 import {
   bearerAuthPlugin,
   cloneProviderAccountConfig,
@@ -24,7 +24,7 @@ import {
   readString,
   uniqueProviderName,
   uniqueStrings
-} from "@ccr/core/agents/local-providers/shared";
+} from "@miwu/core/agents/local-providers/shared";
 
 const kimiDefaultBaseUrl = "https://api.kimi.com/coding/v1";
 const kimiPlatformBaseUrl = "https://api.moonshot.ai/v1";
@@ -480,7 +480,7 @@ function persistKimiAuth(auth: KimiTokenSet): void {
     } catch {
       // Ignore temporary-file cleanup failures.
     }
-    // Best effort. The refreshed access token is still usable for this CCR run.
+    // Best effort. The refreshed access token is still usable for this MIWU run.
   }
 }
 
@@ -666,7 +666,7 @@ function kimiStorageRoot(): string {
   if (explicit) {
     return resolveUserPath(explicit);
   }
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   return internalHome ? path.join(internalHome, ".kimi-code") : path.join(os.homedir(), ".kimi-code");
 }
 
@@ -689,7 +689,7 @@ function kimiCliVersion(): string {
 }
 
 function kimiCliCandidates(): string[] {
-  const explicit = process.env.CCR_KIMI_BIN?.trim() || process.env.KIMI_BIN?.trim();
+  const explicit = process.env.MIWU_KIMI_BIN?.trim() || process.env.KIMI_BIN?.trim();
   return uniqueStrings([
     explicit,
     path.join(kimiStorageRoot(), "bin", process.platform === "win32" ? "kimi.exe" : "kimi"),

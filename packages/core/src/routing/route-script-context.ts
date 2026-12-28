@@ -1,5 +1,5 @@
-import type { RouteRequest } from "@ccr/core/routing/contracts";
-import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
+import type { RouteRequest } from "@miwu/core/routing/contracts";
+import { calculateTokenCount } from "@miwu/core/routing/token-estimator";
 
 export const maxRouteScriptBodyBytes = 2 * 1024 * 1024;
 
@@ -41,7 +41,7 @@ export function buildRouteScriptInput(
   const apiKeyId = readHeader(request.headers, "x-auth-api-key-id");
   const snapshot: BodySnapshot = { json: JSON.stringify(request.body) };
   const oversized = Buffer.byteLength(snapshot.json) > maxRouteScriptBodyBytes;
-  if (oversized) snapshot.json = JSON.stringify({ __ccrBodyTruncated: true, model: request.body.model });
+  if (oversized) snapshot.json = JSON.stringify({ __miwuBodyTruncated: true, model: request.body.model });
   const input: RouteScriptInput = {
     ...(apiKeyId ? { apiKeyId } : {}),
     body: {},
@@ -80,7 +80,7 @@ export function serializeRouteScriptInput(input: RouteScriptInput): string {
     const json = JSON.stringify(input.body);
     if (Buffer.byteLength(json) <= maxRouteScriptBodyBytes) return JSON.stringify(input);
     return JSON.stringify({ ...input,
-      body: { __ccrBodyTruncated: true, model: input.model },
+      body: { __miwuBodyTruncated: true, model: input.model },
       tokenCount: input.tokenCount ?? calculateTokenCount(input.body.messages, input.body.system, input.body.tools)
     });
   }
@@ -91,7 +91,7 @@ export function serializeRouteScriptInput(input: RouteScriptInput): string {
   let bodyJson = snapshot.body ? JSON.stringify(snapshot.body) : snapshot.json;
   if (Buffer.byteLength(bodyJson) > maxRouteScriptBodyBytes) {
     metadata.tokenCount ??= calculateTokenCount(snapshot.body?.messages, snapshot.body?.system, snapshot.body?.tools);
-    bodyJson = JSON.stringify({ __ccrBodyTruncated: true, model: input.model });
+    bodyJson = JSON.stringify({ __miwuBodyTruncated: true, model: input.model });
   }
   return `${JSON.stringify(metadata).slice(0, -1)},"body":${bodyJson}}`;
 }

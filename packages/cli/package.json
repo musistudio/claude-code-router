@@ -1,5 +1,5 @@
 {
-  "name": "@musistudio/claude-code-router",
+  "name": "@musistudio/miwu",
   "version": "4.0.0",
   "license": "MIT",
   "description": "Local miwu gateway with CLI and web management UI.",
@@ -20,8 +20,7 @@
   ],
   "main": "dist/main/cli.js",
   "bin": {
-    "miwu": "dist/main/cli.js",
-    "ccr": "dist/main/cli.js"
+    "miwu": "dist/main/cli.js"
   },
   "files": [
     "dist",

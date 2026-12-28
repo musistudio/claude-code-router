@@ -1,20 +1,20 @@
-import { formatTrayText, normalizeTrayText, remainingBalance, trayBalanceMeter } from "@ccr/core/contracts/tray-text";
+import { formatTrayText, normalizeTrayText, remainingBalance, trayBalanceMeter } from "@miwu/core/contracts/tray-text";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_TRAY_COMPONENT_VARIANTS } from "@ccr/core/contracts/app.ts";
-import { readTrayUsage } from "@ccr/ui/pages/tray/usage-polling.ts";
+import { DEFAULT_TRAY_COMPONENT_VARIANTS } from "@miwu/core/contracts/app.ts";
+import { readTrayUsage } from "@miwu/ui/pages/tray/usage-polling.ts";
 import { usageStats } from "../fixtures/index.ts";
 import {
   buildSmoothCurve,
   normalizeTrayComponentVariants,
   normalizeTrayWidgets,
   normalizeTrayWindowModules
-} from "@ccr/ui/pages/tray/shared.tsx";
+} from "@miwu/ui/pages/tray/shared.tsx";
 
 test("tray usage reads reuse only the matching range and provider and advance the header clock", async () => {
   const calls: unknown[] = [];
   const snapshot = usageStats("30d");
-  const ccr = {
+  const miwu = {
     getUsageStats: async () => assert.fail("unexpected full read"),
     pollUsageStats: async (range: string, filter: object, revision?: string) => {
       calls.push([range, filter, revision]);
@@ -23,14 +23,14 @@ test("tray usage reads reuse only the matching range and provider and advance th
         : { generatedAt: snapshot.generatedAt, revision: "r1", snapshot };
     }
   };
-  const month = await readTrayUsage(ccr, "30d", undefined);
+  const month = await readTrayUsage(miwu, "30d", undefined);
   assert.equal(month.snapshot, snapshot);
-  const hit = await readTrayUsage(ccr, "30d", undefined, month.cursor);
+  const hit = await readTrayUsage(miwu, "30d", undefined, month.cursor);
   assert.equal(hit.snapshot, undefined);
   assert.equal(hit.generatedAt, "later");
-  const provider = await readTrayUsage(ccr, "30d", "lab", hit.cursor);
-  await readTrayUsage(ccr, "24h", "lab", provider.cursor);
-  await readTrayUsage(ccr, "30d", "lab", provider.cursor);
+  const provider = await readTrayUsage(miwu, "30d", "lab", hit.cursor);
+  await readTrayUsage(miwu, "24h", "lab", provider.cursor);
+  await readTrayUsage(miwu, "30d", "lab", provider.cursor);
   assert.deepEqual(calls, [
     ["30d", { includeProxy: true }, undefined],
     ["30d", { includeProxy: true }, "r1"],

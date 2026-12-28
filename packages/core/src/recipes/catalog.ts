@@ -1,4 +1,4 @@
-import { fetchPublicManifest } from "@ccr/core/providers/manifest-service";
+import { fetchPublicManifest } from "@miwu/core/providers/manifest-service";
 import { parseRecipe, type Recipe } from "./engine";
 import bundled from "./registry.json";
 
@@ -17,7 +17,7 @@ export function readCatalog(extra: unknown = []): Recipe[] {
 }
 
 export async function listRecipes() {
-  const url = process.env.CCR_RECIPE_CATALOG_URL?.trim();
+  const url = process.env.MIWU_RECIPE_CATALOG_URL?.trim();
   if (url) {
     try {
       return readCatalog(await fetchPublicManifest(url));

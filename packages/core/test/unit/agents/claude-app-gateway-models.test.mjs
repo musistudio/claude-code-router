@@ -5,16 +5,16 @@ import {
   buildClaudeAppGatewayModelRoutes,
   inferClaudeAppGatewayTargetModel,
   resolveClaudeAppGatewayRouteModel
-} from "@ccr/core/agents/claude-app/gateway-routes.ts";
+} from "@miwu/core/agents/claude-app/gateway-routes.ts";
 import {
   createClaudeCliBootstrapResponse,
   createGatewayModelsResponse,
   prepareClaudeAppDiscoveredModelRequest,
   shouldServeClaudeCliBootstrapResponse,
   shouldServeGatewayModelsResponse
-} from "@ccr/core/gateway/features/model-discovery.ts";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key.ts";
-import { ModelRegistry } from "@ccr/core/routing/model-registry.ts";
+} from "@miwu/core/gateway/features/model-discovery.ts";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key.ts";
+import { ModelRegistry } from "@miwu/core/routing/model-registry.ts";
 
 function createConfig({ profileModel, providers = [], virtualModelProfiles = [] } = {}) {
   return {
@@ -154,7 +154,7 @@ test("Claude App discovery prioritizes the authenticated profile default model",
     id: "claude-code-work",
     model: "claude-sonnet-4-5",
     name: "Work",
-    scope: "ccr"
+    scope: "miwu"
   };
   config.profile.profiles = [profile];
   const apiKey = {

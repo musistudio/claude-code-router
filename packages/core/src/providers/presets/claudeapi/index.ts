@@ -1,4 +1,4 @@
-import { defaultProviderAccountConfig, type ProviderPreset } from "@ccr/core/providers/presets/types";
+import { defaultProviderAccountConfig, type ProviderPreset } from "@miwu/core/providers/presets/types";
 
 export const claudeApiProviderPreset: ProviderPreset = {
   account: defaultProviderAccountConfig,
@@ -11,5 +11,5 @@ export const claudeApiProviderPreset: ProviderPreset = {
   ],
   id: "claudeapi",
   name: "claudeapi",
-  websiteUrl: "https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=claudecoderouter&utm_medium=partner&utm_campaign=claudecoderouter_2026&utm_content=default"
+  websiteUrl: "https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=miwu&utm_medium=partner&utm_campaign=miwu_2026&utm_content=default"
 };

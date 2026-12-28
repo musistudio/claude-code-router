@@ -6,7 +6,7 @@ import type {
   ProviderAccountConfig,
   ProviderDeepLinkPayload,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export type OAuthTokenSet = {
   accountId?: string;
@@ -21,10 +21,10 @@ export type ApiTokenSet = {
   hasSharedLogin?: boolean;
 };
 
-export const providerNamePlaceholder = "__CCR_PROVIDER_NAME__";
-export const providerNameSlugPlaceholder = "__CCR_PROVIDER_NAME_SLUG__";
-export const providerInternalNamePlaceholder = "__CCR_PROVIDER_INTERNAL_NAME__";
-export const localAgentProviderApiKey = "ccr-local-agent-login";
+export const providerNamePlaceholder = "__MIWU_PROVIDER_NAME__";
+export const providerNameSlugPlaceholder = "__MIWU_PROVIDER_NAME_SLUG__";
+export const providerInternalNamePlaceholder = "__MIWU_PROVIDER_INTERNAL_NAME__";
+export const localAgentProviderApiKey = "miwu-local-agent-login";
 
 export function missingCandidate(
   kind: LocalAgentProviderKind,
@@ -105,7 +105,7 @@ export function bearerAuthPlugin(
       removeHeaders: ["x-api-key"],
       strict: true
     },
-    key: `ccr-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
+    key: `miwu-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
     providerName
   };
 }
@@ -123,7 +123,7 @@ export function apiKeyAuthPlugin(
       removeHeaders: ["authorization"],
       strict: true
     },
-    key: `ccr-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
+    key: `miwu-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
     providerName
   };
 }

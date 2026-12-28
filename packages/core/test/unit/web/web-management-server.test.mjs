@@ -7,24 +7,24 @@ import path from "node:path";
 import test, { after } from "node:test";
 
 const previousRuntimeEnv = {
-  appData: process.env.CCR_INTERNAL_APP_DATA_DIR,
-  home: process.env.CCR_INTERNAL_HOME_DIR,
-  userData: process.env.CCR_INTERNAL_USER_DATA_DIR
+  appData: process.env.MIWU_INTERNAL_APP_DATA_DIR,
+  home: process.env.MIWU_INTERNAL_HOME_DIR,
+  userData: process.env.MIWU_INTERNAL_USER_DATA_DIR
 };
-const runtimeRoot = mkdtempSync(path.join(os.tmpdir(), "ccr-web-management-test-"));
-process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(runtimeRoot, "app-data");
-process.env.CCR_INTERNAL_HOME_DIR = path.join(runtimeRoot, "home");
-process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(runtimeRoot, "user-data");
+const runtimeRoot = mkdtempSync(path.join(os.tmpdir(), "miwu-web-management-test-"));
+process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(runtimeRoot, "app-data");
+process.env.MIWU_INTERNAL_HOME_DIR = path.join(runtimeRoot, "home");
+process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(runtimeRoot, "user-data");
 
 after(() => {
-  setOptionalEnv("CCR_INTERNAL_APP_DATA_DIR", previousRuntimeEnv.appData);
-  setOptionalEnv("CCR_INTERNAL_HOME_DIR", previousRuntimeEnv.home);
-  setOptionalEnv("CCR_INTERNAL_USER_DATA_DIR", previousRuntimeEnv.userData);
+  setOptionalEnv("MIWU_INTERNAL_APP_DATA_DIR", previousRuntimeEnv.appData);
+  setOptionalEnv("MIWU_INTERNAL_HOME_DIR", previousRuntimeEnv.home);
+  setOptionalEnv("MIWU_INTERNAL_USER_DATA_DIR", previousRuntimeEnv.userData);
   rmSync(runtimeRoot, { force: true, recursive: true });
 });
 
-test("normalizeExternalHttpTarget accepts absolute http, https, and CCR plugin URLs only", async () => {
-  const { normalizeExternalHttpTarget } = await import("@ccr/core/web/management-server.ts");
+test("normalizeExternalHttpTarget accepts absolute http, https, and MIWU plugin URLs only", async () => {
+  const { normalizeExternalHttpTarget } = await import("@miwu/core/web/management-server.ts");
   assert.equal(normalizeExternalHttpTarget(""), undefined);
   assert.equal(normalizeExternalHttpTarget(undefined), undefined);
   assert.equal(normalizeExternalHttpTarget("about:blank"), undefined);
@@ -36,7 +36,7 @@ test("normalizeExternalHttpTarget accepts absolute http, https, and CCR plugin U
 });
 
 test("web RPC accepts loopback tools with a valid auth token", async () => {
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
   const authToken = "test-web-auth-token";
   const runtime = await startWebManagementServer({
     authToken,
@@ -45,14 +45,14 @@ test("web RPC accepts loopback tools with a valid auth token", async () => {
     startGateway: false
   });
   try {
-    const endpoint = new URL("/api/ccr/rpc", runtime.url);
+    const endpoint = new URL("/api/miwu/rpc", runtime.url);
     const response = await fetch(endpoint, {
       body: JSON.stringify({ args: [], method: "getAppInfo" }),
       headers: {
         "content-type": "application/json",
         "origin": "http://127.0.0.1:8000",
         "referer": "http://127.0.0.1:8000/",
-        "x-ccr-web-auth": authToken
+        "x-miwu-web-auth": authToken
       },
       method: "POST"
     });
@@ -69,13 +69,13 @@ test("web RPC accepts loopback tools with a valid auth token", async () => {
 });
 
 test("#1835 web RPC rejects hostile browser sources even with a valid token", async () => {
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
   const runtime = await startWebManagementServer({ authToken: "source-test", host: "127.0.0.1", port: 0, startGateway: false });
   try {
     for (const headers of [{ origin: "https://evil.example" }, { referer: "https://evil.example/page" }, { origin: "null" }, { origin: "file://localhost" }]) {
-      const response = await fetch(new URL("/api/ccr/rpc", runtime.url), {
+      const response = await fetch(new URL("/api/miwu/rpc", runtime.url), {
         method: "POST", body: JSON.stringify({ method: "getConfig", args: [] }),
-        headers: { "content-type": "application/json", "x-ccr-web-auth": "source-test", ...headers }
+        headers: { "content-type": "application/json", "x-miwu-web-auth": "source-test", ...headers }
       });
       assert.equal(response.status, 403, JSON.stringify(headers));
     }
@@ -83,30 +83,30 @@ test("#1835 web RPC rejects hostile browser sources even with a valid token", as
 });
 
 test("#1835 browser origins support explicit public URLs and allowlists", async (t) => {
-  const previousPublic = process.env.CCR_PUBLIC_BASE_URL;
-  const previousAllowed = process.env.CCR_WEB_ALLOWED_ORIGINS;
-  process.env.CCR_PUBLIC_BASE_URL = "https://ccr.example.com";
-  process.env.CCR_WEB_ALLOWED_ORIGINS = "https://tools.example.com";
-  t.after(() => { setOptionalEnv("CCR_PUBLIC_BASE_URL", previousPublic); setOptionalEnv("CCR_WEB_ALLOWED_ORIGINS", previousAllowed); });
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const previousPublic = process.env.MIWU_PUBLIC_BASE_URL;
+  const previousAllowed = process.env.MIWU_WEB_ALLOWED_ORIGINS;
+  process.env.MIWU_PUBLIC_BASE_URL = "https://miwu.example.com";
+  process.env.MIWU_WEB_ALLOWED_ORIGINS = "https://tools.example.com";
+  t.after(() => { setOptionalEnv("MIWU_PUBLIC_BASE_URL", previousPublic); setOptionalEnv("MIWU_WEB_ALLOWED_ORIGINS", previousAllowed); });
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
   const runtime = await startWebManagementServer({ authToken: "remote-test", host: "127.0.0.1", port: 0, startGateway: false });
   try {
-    for (const origin of ["https://ccr.example.com", "https://tools.example.com"]) {
-      const response = await fetch(new URL("/api/ccr/rpc", runtime.url), { method: "POST", body: JSON.stringify({ method: "getAppInfo" }),
-        headers: { "content-type": "application/json", "x-ccr-web-auth": "remote-test", origin, referer: `${origin}/page` } });
+    for (const origin of ["https://miwu.example.com", "https://tools.example.com"]) {
+      const response = await fetch(new URL("/api/miwu/rpc", runtime.url), { method: "POST", body: JSON.stringify({ method: "getAppInfo" }),
+        headers: { "content-type": "application/json", "x-miwu-web-auth": "remote-test", origin, referer: `${origin}/page` } });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("access-control-allow-origin"), origin);
     }
-    const denied = await fetch(new URL("/api/ccr/rpc", runtime.url), { method: "OPTIONS", headers: { origin: "https://evil.example" } });
+    const denied = await fetch(new URL("/api/miwu/rpc", runtime.url), { method: "OPTIONS", headers: { origin: "https://evil.example" } });
     assert.equal(denied.status, 403);
     assert.equal(denied.headers.get("access-control-allow-origin"), null);
   } finally { await runtime.close(); }
 });
 
 test("#1835 getConfig and saveConfig redact provider credentials without overwriting them", async (t) => {
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
-  const { gatewayService } = await import("@ccr/core/gateway/service.ts");
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
+  const { gatewayService } = await import("@miwu/core/gateway/service.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
   const config = await loadAppConfig();
   config.Providers = [
     { id: "first", name: "First", type: "openai_chat_completions", models: ["alpha"], api_base_url: "http://127.0.0.1:9/v1", api_key: "first-secret", extraHeaders: { Authorization: "Bearer header-secret", "x-visible": "visible" }, credentials: [{ id: "credential", api_key: "credential-secret" }] },
@@ -130,8 +130,8 @@ test("#1835 getConfig and saveConfig redact provider credentials without overwri
     assert.equal(stored.Providers.find(p => p.id === "first").api_key, "first-secret");
     assert.equal(stored.Providers.find(p => p.id === "second").api_key, "second-secret");
     assert.equal(stored.Providers.find(p => p.id === "first").credentials[0].api_key, "credential-secret");
-    const stale = await fetch(new URL("/api/ccr/rpc", runtime.url), { method: "POST", body: JSON.stringify({ method: "saveConfig", args: [current, { applyProfile: false }] }),
-      headers: { "content-type": "application/json", "x-ccr-web-auth": "redaction-test" } });
+    const stale = await fetch(new URL("/api/miwu/rpc", runtime.url), { method: "POST", body: JSON.stringify({ method: "saveConfig", args: [current, { applyProfile: false }] }),
+      headers: { "content-type": "application/json", "x-miwu-web-auth": "redaction-test" } });
     assert.equal(stale.status, 409, "mask restoration must preserve config conflict detection");
     current = saved.value;
     current.Providers[1].api_key = "replacement-secret";
@@ -143,11 +143,11 @@ test("#1835 getConfig and saveConfig redact provider credentials without overwri
   } finally { await runtime.close(); }
 });
 
-test("startGateway reuses an already healthy CCR gateway on the configured port", async () => {
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
-  const { gatewayRuntimeConfigRevision } = await import("@ccr/core/gateway/runtime-config-control.ts");
-  const { gatewayService } = await import("@ccr/core/gateway/service.ts");
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+test("startGateway reuses an already healthy MIWU gateway on the configured port", async () => {
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
+  const { gatewayRuntimeConfigRevision } = await import("@miwu/core/gateway/runtime-config-control.ts");
+  const { gatewayService } = await import("@miwu/core/gateway/service.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
   await gatewayService.stop();
   const gatewayPort = await findAvailablePort();
   const webAuthToken = "test-web-auth-token";
@@ -167,7 +167,7 @@ test("startGateway reuses an already healthy CCR gateway on the configured port"
     reloadRequests: [],
     revision: gatewayRuntimeConfigRevision(savedConfig)
   };
-  const externalGateway = createHealthyCcrGateway(savedConfig.APIKEY, externalGatewayState);
+  const externalGateway = createHealthyMiwuGateway(savedConfig.APIKEY, externalGatewayState);
   await listen(externalGateway, gatewayPort);
   const runtime = await startWebManagementServer({
     authToken: webAuthToken,
@@ -217,11 +217,11 @@ test("startGateway reuses an already healthy CCR gateway on the configured port"
 });
 
 test("#1951 authenticated recovery restores both agent configs while the gateway is down and survives reapply", async () => {
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { applyProfileConfig } = await import("@ccr/core/profiles/service.ts");
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
-  const { replacePersistedAppConfig } = await import("@ccr/core/config/config-repository.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { applyProfileConfig } = await import("@miwu/core/profiles/service.ts");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
+  const { replacePersistedAppConfig } = await import("@miwu/core/config/config-repository.ts");
   const root = mkdtempSync(path.join(runtimeRoot, "recovery-"));
   const claudeFile = path.join(root, "claude", "settings.json");
   const codexFile = path.join(root, "codex", "config.toml");
@@ -250,11 +250,11 @@ test("#1951 authenticated recovery restores both agent configs while the gateway
   await replacePersistedAppConfig(config);
   const stale = await loadAppConfig();
   // Invalid unrelated settings must not prevent a narrowly scoped emergency opt-out.
-  config.profile.profiles.push({ id: "invalid-unrelated", name: "Unrelated", agent: "claude-code", scope: "ccr", enabled: true, model: "Gone/model", availableModels: ["Gone/model"] });
+  config.profile.profiles.push({ id: "invalid-unrelated", name: "Unrelated", agent: "claude-code", scope: "miwu", enabled: true, model: "Gone/model", availableModels: ["Gone/model"] });
   await replacePersistedAppConfig(config);
   const runtime = await startWebManagementServer({ authToken: "recovery-auth", host: "127.0.0.1", port: 0, startGateway: false });
   try {
-    const denied = await fetch(new URL("/api/ccr/rpc", runtime.url), { method: "POST",
+    const denied = await fetch(new URL("/api/miwu/rpc", runtime.url), { method: "POST",
       body: JSON.stringify({ method: "recoverGlobalProfile", args: ["recovery-claude"] }), headers: { "content-type": "application/json" } });
     assert.equal(denied.status, 401);
     assert.equal((await loadAppConfig()).profile.profiles[0].enabled, true);
@@ -271,21 +271,21 @@ test("#1951 authenticated recovery restores both agent configs while the gateway
     await applyProfileConfig(saved);
     assert.deepEqual(JSON.parse(readFileSync(claudeFile, "utf8")), expectedClaude, "restore preserves unrelated user edits and never reinstalls the takeover");
     assert.equal(readFileSync(codexFile, "utf8"), originals.get(codexFile));
-    const rejected = await fetch(new URL("/api/ccr/rpc", runtime.url), { method: "POST",
+    const rejected = await fetch(new URL("/api/miwu/rpc", runtime.url), { method: "POST",
       body: JSON.stringify({ method: "recoverGlobalProfile", args: ["invalid-unrelated"] }),
-      headers: { "content-type": "application/json", "x-ccr-web-auth": "recovery-auth" } });
+      headers: { "content-type": "application/json", "x-miwu-web-auth": "recovery-auth" } });
     assert.equal(rejected.status, 500);
   } finally { await runtime.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
 test("#1951 missing original backup reports failure while persisting the disabled state", async () => {
-  const { recoverGlobalAgentProfile } = await import("@ccr/core/profiles/service.ts");
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { loadAppConfig } = await import("@ccr/core/config/config.ts");
-  const { replacePersistedAppConfig } = await import("@ccr/core/config/config-repository.ts");
+  const { recoverGlobalAgentProfile } = await import("@miwu/core/profiles/service.ts");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { loadAppConfig } = await import("@miwu/core/config/config.ts");
+  const { replacePersistedAppConfig } = await import("@miwu/core/config/config-repository.ts");
   const root = mkdtempSync(path.join(runtimeRoot, "missing-backup-"));
   const file = path.join(root, "config.toml");
-  const managed = '# BEGIN CCR managed profile\nmodel = "broken"\n# END CCR managed profile\n';
+  const managed = '# BEGIN MIWU managed profile\nmodel = "broken"\n# END MIWU managed profile\n';
   writeFileSync(file, managed);
   const config = createDefaultAppConfig();
   config.profile.profiles = [{ id: "missing-backup", name: "Missing backup", agent: "codex", scope: "global", enabled: true, model: "broken", configFile: file }];
@@ -300,9 +300,9 @@ test("#1951 missing original backup reports failure while persisting the disable
 });
 
 test("#1951 recovery preserves edits to a newly created Claude file and reports malformed settings", async () => {
-  const { recoverGlobalAgentProfile } = await import("@ccr/core/profiles/service.ts");
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { replacePersistedAppConfig } = await import("@ccr/core/config/config-repository.ts");
+  const { recoverGlobalAgentProfile } = await import("@miwu/core/profiles/service.ts");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { replacePersistedAppConfig } = await import("@miwu/core/config/config-repository.ts");
   const root = mkdtempSync(path.join(runtimeRoot, "claude-recovery-extra-"));
   try {
     for (const malformed of [false, true]) {
@@ -310,9 +310,9 @@ test("#1951 recovery preserves edits to a newly created Claude file and reports 
       const config = createDefaultAppConfig();
       config.profile.profiles = [{ id: "claude-recovery-extra", name: "Claude recovery", agent: "claude-code", enabled: true, scope: "global", settingsFile: file }];
       await replacePersistedAppConfig(config);
-      const content = malformed ? "{bad JSON" : JSON.stringify({ apiKeyHelper: "ccr-claude-code-api-key-extra",
+      const content = malformed ? "{bad JSON" : JSON.stringify({ apiKeyHelper: "miwu-claude-code-api-key-extra",
         env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:3456", ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456", CLAUDE_AGENT_API_BASE_URL: "http://127.0.0.1:3456", TZ: "UTC", USER_EDIT: "keep" } });
-      writeFileSync(file, content); writeFileSync(file + ".ccr-original-missing", "");
+      writeFileSync(file, content); writeFileSync(file + ".miwu-original-missing", "");
       const result = await recoverGlobalAgentProfile("claude-recovery-extra");
       assert.equal(result.config.profile.profiles[0].enabled, false);
       assert.equal(result.status.ok, !malformed);
@@ -325,11 +325,11 @@ test("#1951 recovery preserves edits to a newly created Claude file and reports 
 });
 
 async function rpc(baseUrl, authToken, method, args = []) {
-  const response = await fetch(new URL("/api/ccr/rpc", baseUrl), {
+  const response = await fetch(new URL("/api/miwu/rpc", baseUrl), {
     body: JSON.stringify({ args, method }),
     headers: {
       "content-type": "application/json",
-      "x-ccr-web-auth": authToken
+      "x-miwu-web-auth": authToken
     },
     method: "POST"
   });
@@ -337,7 +337,7 @@ async function rpc(baseUrl, authToken, method, args = []) {
   return response.json();
 }
 
-function createHealthyCcrGateway(apiKey, state) {
+function createHealthyMiwuGateway(apiKey, state) {
   return createServer((request, response) => {
     const url = new URL(request.url || "/", "http://127.0.0.1");
     if (url.pathname === "/health") {
@@ -352,8 +352,8 @@ function createHealthyCcrGateway(apiKey, state) {
       sendJson(response, 200, {
         core: "restai",
         endpoints: ["GET /v1/models"],
-        name: "claude-code-router",
-        plugin: "claude-code-router"
+        name: "miwu",
+        plugin: "miwu"
       });
       return;
     }
@@ -365,7 +365,7 @@ function createHealthyCcrGateway(apiKey, state) {
       sendJson(response, 200, { data: [{ id: "test-model", object: "model" }], object: "list" });
       return;
     }
-    if (url.pathname === "/__ccr/runtime/config") {
+    if (url.pathname === "/__miwu/runtime/config") {
       if (request.headers.authorization !== `Bearer ${apiKey}`) {
         sendJson(response, 401, { error: { message: "Invalid API key." } });
         return;

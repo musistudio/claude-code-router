@@ -160,7 +160,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
     <link rel="sitemap" href={sitemapUrl} />
     <script is:inline>
       (() => {
-        const storageKey = "ccr-docs-theme";
+        const storageKey = "miwu-docs-theme";
 
         try {
           const storedTheme = localStorage.getItem(storageKey);
@@ -492,7 +492,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
         return count.toLocaleString();
       };
 
-      fetch("https://api.github.com/repos/musistudio/claude-code-router", {
+      fetch("https://api.github.com/repos/musistudio/miwu", {
         headers: { Accept: "application/vnd.github+json" },
       })
         .then((response) => {
@@ -512,7 +512,7 @@ const featuredNavLabel = locale === "zh" ? "主要入口" : "Primary navigation"
     </script>
     <script define:vars={{ searchNoResults, searchIndexUrl, searchLoadingLabel: ui.searchLoading, tocDuration: motionMs.panel }}>
       const themeToggle = document.querySelector("[data-theme-toggle]");
-      const themeStorageKey = "ccr-docs-theme";
+      const themeStorageKey = "miwu-docs-theme";
       const themeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
       const getStoredTheme = () => {

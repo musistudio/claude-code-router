@@ -21,5 +21,5 @@ export * from "./extensions";
 export * from "./providers";
 export * from "./provider-pipeline";
 export * from "./route-map";
-export { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-export type { OverviewAccountCardSize } from "@ccr/core/contracts/app";
+export { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+export type { OverviewAccountCardSize } from "@miwu/core/contracts/app";

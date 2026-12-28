@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { reconcileProfileModelSelections } from "@miwu/core/profiles/model-selection.ts";
 
 function fixture() {
   const config = createDefaultAppConfig();
   config.Providers = [{ id: "local-engine", name: "Local", type: "openai_responses", models: ["local-model", "openai/vendor-model"] }];
-  config.profile.profiles = [{ id: "checked", name: "Checked", agent: "claude-code", scope: "ccr", enabled: true,
+  config.profile.profiles = [{ id: "checked", name: "Checked", agent: "claude-code", scope: "miwu", enabled: true,
     model: "Local/local-model", availableModels: ["Local/local-model", "Local/local-engine", "Gone/model", "Local/openai/vendor-model"] }];
   return config;
 }
@@ -39,19 +39,19 @@ test("#1910 configured bare models remain valid across multiple provider protoco
 });
 
 test("#1910 settings persistence reconciles the saved profile allowlist", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-profile-model-save-"));
-  const previous = process.env.CCR_INTERNAL_HOME_DIR;
-  const previousData = process.env.CCR_INTERNAL_APP_DATA_DIR;
-  process.env.CCR_INTERNAL_HOME_DIR = dir;
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(dir, "app-data");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-profile-model-save-"));
+  const previous = process.env.MIWU_INTERNAL_HOME_DIR;
+  const previousData = process.env.MIWU_INTERNAL_APP_DATA_DIR;
+  process.env.MIWU_INTERNAL_HOME_DIR = dir;
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(dir, "app-data");
   try {
-    const { saveAppConfig, loadAppConfig } = await import("@ccr/core/config/config.ts");
+    const { saveAppConfig, loadAppConfig } = await import("@miwu/core/config/config.ts");
     const saved = await saveAppConfig(fixture());
     assert.deepEqual(saved.profile.profiles[0].availableModels, ["Local/local-model", "Local/openai/vendor-model"]);
     assert.deepEqual((await loadAppConfig()).profile.profiles[0].availableModels, saved.profile.profiles[0].availableModels);
   } finally {
-    if (previous === undefined) delete process.env.CCR_INTERNAL_HOME_DIR; else process.env.CCR_INTERNAL_HOME_DIR = previous;
-    if (previousData === undefined) delete process.env.CCR_INTERNAL_APP_DATA_DIR; else process.env.CCR_INTERNAL_APP_DATA_DIR = previousData;
+    if (previous === undefined) delete process.env.MIWU_INTERNAL_HOME_DIR; else process.env.MIWU_INTERNAL_HOME_DIR = previous;
+    if (previousData === undefined) delete process.env.MIWU_INTERNAL_APP_DATA_DIR; else process.env.MIWU_INTERNAL_APP_DATA_DIR = previousData;
     rmSync(dir, { recursive: true, force: true });
   }
 });

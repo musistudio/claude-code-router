@@ -3,10 +3,10 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
 import { WebSocket } from "ws";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { gatewayService } from "@ccr/core/gateway/service.ts";
-import { compileRestaiRuntime } from "@ccr/core/gateway/core-runtime/restai.ts";
-import { getSystemProxyUrlForProtocol, readEnvProxyUrl } from "@ccr/core/proxy/system-proxy-fetch.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { gatewayService } from "@miwu/core/gateway/service.ts";
+import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai.ts";
+import { getSystemProxyUrlForProtocol, readEnvProxyUrl } from "@miwu/core/proxy/system-proxy-fetch.ts";
 
 test("proxy selection respects the destination protocol and explicit direct mode", async () => {
   const previous = { HTTP_PROXY: process.env.HTTP_PROXY, HTTPS_PROXY: process.env.HTTPS_PROXY };
@@ -41,7 +41,7 @@ async function port() {
   return result;
 }
 
-test("RestAI native host runs the public CCR pipeline and isolates credentials", { timeout: 30000 }, async t => {
+test("RestAI native host runs the public MIWU pipeline and isolates credentials", { timeout: 30000 }, async t => {
   const requests = [];
   const upstream = createServer(async (req, res) => {
     let text = "";
@@ -99,7 +99,7 @@ test("RestAI native host runs the public CCR pipeline and isolates credentials",
   const config = createDefaultAppConfig();
   config.gateway.port = await port();
   config.gateway.corePort = await port();
-  config.APIKEY = "ccr-test-key";
+  config.APIKEY = "miwu-test-key";
   config.proxy.upstream.mode = "none";
   config.Providers = [{
     name: "mock", id: "mock", type: "openai_chat_completions",
@@ -114,10 +114,10 @@ test("RestAI native host runs the public CCR pipeline and isolates credentials",
   assert.equal(health.runtimeId, (await (await fetch(status.coreEndpoint + "/health")).json()).runtimeId);
   const post = (url, body) => fetch(url, {
     method: "POST", body: JSON.stringify(body),
-    headers: { "content-type": "application/json", authorization: "Bearer ccr-test-key", cookie: "secret=value", "anthropic-beta": "test-beta" }
+    headers: { "content-type": "application/json", authorization: "Bearer miwu-test-key", cookie: "secret=value", "anthropic-beta": "test-beta" }
   });
   const input = { model: "mock/vendor/chat", messages: [{ role: "user", content: "hi" }], max_tokens: 32 };
-  assert.equal((await post(status.coreEndpoint + "/ccr/0", input)).status, 401);
+  assert.equal((await post(status.coreEndpoint + "/miwu/0", input)).status, 401);
   assert.equal((await fetch(status.endpoint + "/v1/models")).status, 401);
   assert.equal(requests.length, 0);
   const call = async (path, body) => {
@@ -135,7 +135,7 @@ test("RestAI native host runs the public CCR pipeline and isolates credentials",
     assert.equal(request.body.model, "vendor/chat");
     assert.equal(request.path, "/v1/chat/completions");
     assert.equal(request.headers.cookie, undefined);
-    assert.equal(request.headers["x-ccr-core-auth"], undefined);
+    assert.equal(request.headers["x-miwu-core-auth"], undefined);
   }
   const stream = await call("/v1/messages", { ...input, stream: true });
   const streamBody = requests.at(-1).body;

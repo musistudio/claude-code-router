@@ -2,7 +2,7 @@
 
 [中文](README_zh.md) · [Documentation](https://ccrdesk.top/en/) · [GitHub](https://github.com/musistudio/claude-code-router)
 
-`@musistudio/claude-code-router` is the Node.js distribution of miwu. It provides the `miwu` command, the browser-based management UI, the native RestAI model gateway, provider/recipe/routing/Cloud commands, and profile launch commands without requiring Electron.
+`@musistudio/miwu` is the Node.js distribution of miwu. It provides the `miwu` command, the browser-based management UI, the native RestAI model gateway, provider/recipe/routing/Cloud commands, and profile launch commands without requiring Electron.
 
 Use the CLI on developer machines and headless hosts. If you want the tray, desktop notifications, automatic app updates, or desktop-only browser integrations, install the desktop application instead.
 
@@ -15,16 +15,18 @@ Use the CLI on developer machines and headless hosts. If you want the tray, desk
 Install or upgrade globally:
 
 ```sh
-npm install -g @musistudio/claude-code-router@latest
+npm install -g @musistudio/miwu@latest
 miwu --help
 ```
 
-The npm package provides both `miwu` and `ccr`. Existing scripts, `ccr://` links and local settings still work.
+The npm package installs the `miwu` command. Desktop uses `miwu-app` and handles `miwu://` links.
+
+Back up your configuration before upgrading. The new default directory is `~/.miwu` (`%APPDATA%\miwu` on Windows). The app leaves the previous directory in place. Update launch scripts, environment variables to use the `MIWU_` prefix, and Docker volume mounts.
 
 Uninstall (preserves local configuration and databases):
 
 ```sh
-npm uninstall -g @musistudio/claude-code-router
+npm uninstall -g @musistudio/miwu
 ```
 
 ## Use the desktop CLI with an AI assistant
@@ -34,13 +36,13 @@ Launch miwu Desktop once. In **Settings → General → Let AI use miwu**, selec
 On macOS and Linux, run:
 
 ```sh
-"$HOME/.claude-code-router/bin/ccr-app" help --json
+"$HOME/.miwu/bin/miwu-app" help --json
 ```
 
 In Windows PowerShell, run:
 
 ```powershell
-& "$env:APPDATA\claude-code-router\bin\ccr-app.cmd" help --json
+& "$env:APPDATA\miwu\bin\miwu-app.cmd" help --json
 ```
 
 Example instruction for an assistant:
@@ -49,7 +51,7 @@ Example instruction for an assistant:
 
 Start with `help --json`. Use `executable` for subsequent calls and choose a group from `groups`. For example, `help agent --json` lists profile commands and `help agent add --json` includes accepted fields in `data.schema`. For desktop tasks, start with `help desktop --json`. Use `help rpc list --json` to list methods or `help rpc <method> --json` for one signature. Scripts that need the previous complete catalog can use `help --full --json`.
 
-Replace `miwu` in the examples below with `ccr-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
+Replace `miwu` in the examples below with `miwu-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
 
 ## Configure providers, models and agents
 
@@ -70,7 +72,7 @@ miwu gateway status
 ```
 
 * `provider local` lists importable local accounts. Use `provider import-local <id>` to connect one. `provider probe lab --mode models` contacts the upstream with saved credentials. Connectivity tests may incur charges.
-* `profile` aliases `agent`. New profiles default to isolated `ccr` scope. `agent apply --confirm` writes files for all enabled profiles, including global settings. Starting the gateway, launching an agent or editing keys in a running instance may also sync profile files. Use `agent open Review cli` for a managed launch or `run Review -- <args>` for a direct launch. Use `run` when a profile name matches a command.
+* `profile` aliases `agent`. New profiles default to isolated `miwu` scope. `agent apply --confirm` writes files for all enabled profiles, including global settings. Starting the gateway, launching an agent or editing keys in a running instance may also sync profile files. Use `agent open Review cli` for a managed launch or `run Review -- <args>` for a direct launch. Use `run` when a profile name matches a command.
 * `key add --name Build` creates a gateway client key. Find its ID with `key list` and set limits with `key update <id> --data '{"limits":{"rpm":30}}'`. Management output masks credentials by default. Use `--show-secrets` only when needed. Logs, backups and custom fields may contain sensitive data.
 
 ## Find a command by desktop feature
@@ -134,7 +136,7 @@ Charts and balance cards share a four-column grid in **Overview**. Hover over an
 
 Use **Customize layout** to add a chart or balance card, choose a style or account, hide items or remove them. **Split accounts** turns a group into independent cards that can sit between charts. Split cards use a fixed selection that excludes future accounts. Click **Save layout** to apply dialog changes.
 
-With a desktop-only installation, replace `miwu` with the `ccr-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
+With a desktop-only installation, replace `miwu` with the `miwu-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
 
 ```bash
 miwu help overview --json
@@ -154,7 +156,7 @@ Use `overview split account-balance --providers '["lab","other"]' --confirm` to 
 
 ## Develop, install and debug plugins
 
-For desktop-only installs, replace `miwu` with the full `ccr-app` path from Settings. `plugin docs` includes the offline development guide.
+For desktop-only installs, replace `miwu` with the full `miwu-app` path from Settings. `plugin docs` includes the offline development guide.
 
 `check` reads metadata and checks entry syntax. Review source and permissions before running commands with `--confirm`. Debug runs use temporary data. Plugin code still has your user's OS and network access.
 
@@ -220,7 +222,7 @@ Then:
 3. Configure routing or apply a Recipe if needed, and verify with **Route preview** or `miwu routing explain`.
 4. Confirm the gateway is running in the top title bar. The default gateway is `http://127.0.0.1:3456`; the management UI defaults to `http://127.0.0.1:3458`.
 
-The management token (`ccr_web_token`) protects the browser UI and RPC API. miwu client API keys authenticate model requests sent to the gateway.
+The management token (`miwu_web_token`) protects the browser UI and RPC API. miwu client API keys authenticate model requests sent to the gateway.
 
 ## Service commands
 
@@ -291,7 +293,7 @@ miwu routing explain  <body.json> [--path <endpoint>] [--profile <id>] [--recipe
 
 ## miwu Cloud
 
-Check or change the trusted Cloud server with `miwu cloud server [origin|--default]` (`CCR_CLOUD_URL` takes precedence; shared with miwu Desktop).
+Check or change the trusted Cloud server with `miwu cloud server [origin|--default]` (`MIWU_CLOUD_URL` takes precedence; shared with miwu Desktop).
 
 ```sh
 # Authentication & device management
@@ -341,14 +343,14 @@ miwu <profile-name-or-id> [cli|app] [-- <agent arguments>]
 - **Trailing arguments disallowed**: `zcode`, `claude-code` on App, and `antigravity` on App.
 - **Auto-started temporary gateway**: `antigravity`, `grok`, `kimi`, and `pi` on CLI automatically spawn a temporary shared gateway if none is running and shut it down once the last managed session exits.
 
-miwu Desktop installs a sibling command named `ccr-app` that shares the same configuration directory.
+miwu Desktop installs a sibling command named `miwu-app` that shares the same configuration directory.
 
 ## Configuration and runtime files
 
 | Platform | Config directory |
 | --- | --- |
-| macOS / Linux | `~/.claude-code-router` |
-| Windows | `%APPDATA%\claude-code-router` |
+| macOS / Linux | `~/.miwu` |
+| Windows | `%APPDATA%\miwu` |
 
 Key files: `config.sqlite`, `app-data/` (`usage.sqlite`, `request-logs.sqlite`, `context-archive.sqlite`, `certs/`), `service.json`, `profiles/`, `bin/`, and `cloud/`. Stop miwu or use **Settings → General → Export data** instead of copying live SQLite files.
 
@@ -356,12 +358,12 @@ Key files: `config.sqlite`, `app-data/` (`usage.sqlite`, `request-logs.sqlite`, 
 
 | Variable | Purpose |
 | --- | --- |
-| `CCR_WEB_HOST`, `CCR_WEB_PORT`, `CCR_WEB_AUTH_TOKEN` | Default management bind host, port, and fixed UI/RPC token |
-| `CCR_PUBLIC_BASE_URL`, `CCR_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed CORS origins |
-| `CCR_RESTAI_BIN`, `CCR_MODEL_CATALOG_PATH`, `CCR_MODEL_CATALOG_URL`, `CCR_RECIPE_CATALOG_URL`, `CCR_PLUGIN_MARKETPLACE_URL`, `CCR_RAW_TRACE_ENABLED` | Native RestAI binary path, catalog overrides, and raw trace toggle |
-| `CCR_CLOUD_URL`, `CCR_CLOUD_DEVICE_NAME`, `CCR_CLOUD_ADMIN_PASSWORD`, `CCR_CLOUD_LOGIN_CODE`, `CCR_CLOUD_MFA_CODE`, `CCR_CLOUD_SYNC_KEY`, `CCR_CLOUD_VOUCHER` | miwu Cloud origin, device name, and non-interactive auth/sync/voucher inputs |
+| `MIWU_WEB_HOST`, `MIWU_WEB_PORT`, `MIWU_WEB_AUTH_TOKEN` | Default management bind host, port, and fixed UI/RPC token |
+| `MIWU_PUBLIC_BASE_URL`, `MIWU_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed CORS origins |
+| `MIWU_RESTAI_BIN`, `MIWU_MODEL_CATALOG_PATH`, `MIWU_MODEL_CATALOG_URL`, `MIWU_RECIPE_CATALOG_URL`, `MIWU_PLUGIN_MARKETPLACE_URL`, `MIWU_RAW_TRACE_ENABLED` | Native RestAI binary path, catalog overrides, and raw trace toggle |
+| `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY`, `MIWU_CLOUD_VOUCHER` | miwu Cloud origin, device name, and non-interactive auth/sync/voucher inputs |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Upstream proxy settings |
-| `CCR_INTERNAL_HOME_DIR`, `CCR_INTERNAL_APP_DATA_DIR`, `CCR_INTERNAL_USER_DATA_DIR`, `CCR_AGY_BIN`, `CCR_NODE_BIN` | Directory and binary overrides |
+| `MIWU_INTERNAL_HOME_DIR`, `MIWU_INTERNAL_APP_DATA_DIR`, `MIWU_INTERNAL_USER_DATA_DIR`, `MIWU_AGY_BIN`, `MIWU_NODE_BIN` | Directory and binary overrides |
 
 ## Docker
 

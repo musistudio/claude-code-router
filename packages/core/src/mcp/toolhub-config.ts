@@ -1,11 +1,11 @@
 import { agentToolsName, agentToolsServer } from "./agent-tools-config";
-import { agentMcpMode, clientOwnsDiscovery, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
+import { agentMcpMode, clientOwnsDiscovery, mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
 import { browserAutomationServers, BROWSER_AUTOMATION_MCP_SERVER_NAME } from "./browser-automation-config";
 import { join as pathJoin } from "node:path";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import type { AppConfig, GatewayMcpServerConfig } from "@ccr/core/contracts/app";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import type { AppConfig, GatewayMcpServerConfig } from "@miwu/core/contracts/app";
 
-export const TOOL_HUB_MCP_SERVER_NAME = "ccr-toolhub";
+export const TOOL_HUB_MCP_SERVER_NAME = "miwu-toolhub";
 export const TOOL_HUB_MCP_RUNTIME_FILE_NAME = "toolhub-mcp.js";
 export const TOOL_HUB_DEFAULT_REQUEST_TIMEOUT_MS = 60000;
 
@@ -32,7 +32,7 @@ export type ToolHubClaudeCodeMcpConfig = {
 
 function managedServers(config: AppConfig | undefined) {
   return mergeGlobalMcpServers(config).filter(server =>
-    ![TOOL_HUB_MCP_SERVER_NAME, BROWSER_AUTOMATION_MCP_SERVER_NAME, "ccr-context-archive"].includes(server.name.trim().toLowerCase())
+    ![TOOL_HUB_MCP_SERVER_NAME, BROWSER_AUTOMATION_MCP_SERVER_NAME, "miwu-context-archive"].includes(server.name.trim().toLowerCase())
   );
 }
 
@@ -120,7 +120,7 @@ export function directAgentServer(
   }
   return {
     command, args: [entryPath, "--direct"],
-    env: { ELECTRON_RUN_AS_NODE: "1", CCR_DIRECT_MCP_SERVER: JSON.stringify(server) }
+    env: { ELECTRON_RUN_AS_NODE: "1", MIWU_DIRECT_MCP_SERVER: JSON.stringify(server) }
   };
 }
 

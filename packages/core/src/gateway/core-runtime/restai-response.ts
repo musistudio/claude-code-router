@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { parseSseEventBlock } from "@ccr/core/gateway/features/hosted-web-search/sse";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { parseSseEventBlock } from "@miwu/core/gateway/features/hosted-web-search/sse";
 
 type Json = Record<string, unknown>;
 
 // Some Chat providers use IDs like "functions.Bash:0". Use the same
 // deterministic value for the call and result, including transcript replay.
 function toolId(id: string): string {
-  return /^[A-Za-z0-9_-]+$/.test(id) ? id : "toolu_ccr_" + createHash("sha256").update(id).digest("base64url");
+  return /^[A-Za-z0-9_-]+$/.test(id) ? id : "toolu_miwu_" + createHash("sha256").update(id).digest("base64url");
 }
 
 function normalizeBlock(block: unknown): boolean {

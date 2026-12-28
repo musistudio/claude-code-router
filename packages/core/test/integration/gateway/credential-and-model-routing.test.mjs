@@ -2,8 +2,8 @@ import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { coreGatewayAuthHeader } from "@miwu/core/gateway/internal/shared.ts";
 
 async function listen(server) {
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
@@ -20,7 +20,7 @@ function successResponse(body) {
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
 }
 
-// Exercise both the public CCR proxy and its core plugin, not just gateway headers.
+// Exercise both the public MIWU proxy and its core plugin, not just gateway headers.
 async function run(providerFactory, probes, options = {}) {
   const calls = [];
   let failure;
@@ -89,7 +89,7 @@ async function run(providerFactory, probes, options = {}) {
       failure = probe.failure;
       const start = calls.length;
       const response = await fetch(publicUrl + probe.path, { method: "POST",
-        headers: { authorization: "Bearer test-ccr", "content-type": "application/json", "user-agent": "routing-regression", ...(probe.coreOnly ? { [coreGatewayAuthHeader]: "auth" } : {}), ...probe.headers }, body: JSON.stringify(probe.body) });
+        headers: { authorization: "Bearer test-miwu", "content-type": "application/json", "user-agent": "routing-regression", ...(probe.coreOnly ? { [coreGatewayAuthHeader]: "auth" } : {}), ...probe.headers }, body: JSON.stringify(probe.body) });
       let responseText;
       try { responseText = await response.text(); } catch (error) { if (failure !== "partial") throw error; responseText = String(error); }
       const attempts = calls.slice(start);

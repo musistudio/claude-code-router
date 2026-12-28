@@ -1,6 +1,6 @@
 import { ThemeContext } from "@/theme/session";
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import { availableThemes } from "@ccr/core/theme/plugins";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import { availableThemes } from "@miwu/core/theme/plugins";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CornerDownLeft,

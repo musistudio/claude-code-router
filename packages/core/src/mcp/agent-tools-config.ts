@@ -1,9 +1,9 @@
-import type { AppConfig, GatewayMcpRemoteServerConfig } from "@ccr/core/contracts/app";
-import { gatewayServerTools, hostedMcpServers, serverImageModel } from "@ccr/core/contracts/mcp";
+import type { AppConfig, GatewayMcpRemoteServerConfig } from "@miwu/core/contracts/app";
+import { gatewayServerTools, hostedMcpServers, serverImageModel } from "@miwu/core/contracts/mcp";
 import { mediaToolsGatewayEndpoint } from "./grok-media-config";
 
 export const agentToolsName = "miwu-tools";
-export const agentToolsPath = "/__ccr/toolhub/mcp";
+export const agentToolsPath = "/__miwu/toolhub/mcp";
 
 export function agentToolsServer(config?: AppConfig, apiKey?: string, agy = false): GatewayMcpRemoteServerConfig | undefined {
   if (!config || !apiKey || !config.gateway?.port) return;

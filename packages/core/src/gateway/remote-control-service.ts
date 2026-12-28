@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-export const ccrRemoteControlPathPrefix = "/__ccr/remote";
+export const miwuRemoteControlPathPrefix = "/__miwu/remote";
 
 type RemoteDirection = "inbound" | "local" | "remote" | "system";
 
-export type CcrRemoteControlRequestContext = {
+export type MiwuRemoteControlRequestContext = {
   endpoint: string;
   path: string;
   readBody: (request: IncomingMessage) => Promise<Buffer>;
@@ -62,14 +62,14 @@ const maxEventsPerSession = 2_000;
 const maxInboundEventsPerSession = 500;
 const sseHeartbeatMs = 15_000;
 
-class CcrRemoteControlService {
+class MiwuRemoteControlService {
   private readonly sessions = new Map<string, RemoteSession>();
 
-  async handleRequest(context: CcrRemoteControlRequestContext): Promise<void> {
+  async handleRequest(context: MiwuRemoteControlRequestContext): Promise<void> {
     const segments = remotePathSegments(context.path);
     const [root, sessionId, resource] = segments;
 
-    if (segments.length === 0 || context.path === ccrRemoteControlPathPrefix) {
+    if (segments.length === 0 || context.path === miwuRemoteControlPathPrefix) {
       this.sendCapabilities(context);
       return;
     }
@@ -112,15 +112,15 @@ class CcrRemoteControlService {
     context.sendJson(context.response, 404, { error: { message: "Remote control session endpoint not found." } });
   }
 
-  private sendCapabilities(context: CcrRemoteControlRequestContext): void {
+  private sendCapabilities(context: MiwuRemoteControlRequestContext): void {
     context.sendJson(context.response, 200, {
       endpoints: {
-        createSession: `${context.endpoint}${ccrRemoteControlPathPrefix}/sessions`,
-        inbound: `${context.endpoint}${ccrRemoteControlPathPrefix}/sessions/{sessionId}/inbound`,
-        sessionEvents: `${context.endpoint}${ccrRemoteControlPathPrefix}/sessions/{sessionId}/events`
+        createSession: `${context.endpoint}${miwuRemoteControlPathPrefix}/sessions`,
+        inbound: `${context.endpoint}${miwuRemoteControlPathPrefix}/sessions/{sessionId}/inbound`,
+        sessionEvents: `${context.endpoint}${miwuRemoteControlPathPrefix}/sessions/{sessionId}/events`
       },
-      name: "ccr-remote-control",
-      protocol: "ccr.remote.v1",
+      name: "miwu-remote-control",
+      protocol: "miwu.remote.v1",
       transport: ["json", "sse"],
       capabilities: {
         catchupReplay: true,
@@ -131,7 +131,7 @@ class CcrRemoteControlService {
     });
   }
 
-  private async handleSessionsRequest(context: CcrRemoteControlRequestContext): Promise<void> {
+  private async handleSessionsRequest(context: MiwuRemoteControlRequestContext): Promise<void> {
     if (context.request.method === "GET") {
       context.sendJson(context.response, 200, {
         sessions: [...this.sessions.values()].map((session) => this.sessionSummary(session, context.endpoint))
@@ -155,7 +155,7 @@ class CcrRemoteControlService {
     this.appendEvent(session, {
       direction: "system",
       payload: { title },
-      source: "ccr-gateway",
+      source: "miwu-gateway",
       type: "session.created"
     });
 
@@ -164,7 +164,7 @@ class CcrRemoteControlService {
     });
   }
 
-  private async handleSessionRequest(context: CcrRemoteControlRequestContext, sessionId: string): Promise<void> {
+  private async handleSessionRequest(context: MiwuRemoteControlRequestContext, sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {
       context.sendJson(context.response, 404, { error: { message: "Remote session not found." } });
@@ -193,7 +193,7 @@ class CcrRemoteControlService {
       this.appendEvent(session, {
         direction: "system",
         payload: { metadata: metadata ?? {}, title: title ?? session.title },
-        source: "ccr-gateway",
+        source: "miwu-gateway",
         type: "session.updated"
       });
       context.sendJson(context.response, 200, { session: this.sessionSnapshot(session, context.endpoint) });
@@ -206,7 +206,7 @@ class CcrRemoteControlService {
       this.appendEvent(session, {
         direction: "system",
         payload: { archivedAt: session.archivedAt },
-        source: "ccr-gateway",
+        source: "miwu-gateway",
         type: "session.archived"
       });
       context.sendJson(context.response, 200, { archived: true, session: this.sessionSummary(session, context.endpoint) });
@@ -216,7 +216,7 @@ class CcrRemoteControlService {
     context.sendJson(context.response, 405, { error: { message: "Method not allowed." } });
   }
 
-  private async handleEventsRequest(context: CcrRemoteControlRequestContext, sessionId: string): Promise<void> {
+  private async handleEventsRequest(context: MiwuRemoteControlRequestContext, sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {
       context.sendJson(context.response, 404, { error: { message: "Remote session not found." } });
@@ -259,7 +259,7 @@ class CcrRemoteControlService {
     });
   }
 
-  private async handleInboundRequest(context: CcrRemoteControlRequestContext, sessionId: string): Promise<void> {
+  private async handleInboundRequest(context: MiwuRemoteControlRequestContext, sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {
       context.sendJson(context.response, 404, { error: { message: "Remote session not found." } });
@@ -302,7 +302,7 @@ class CcrRemoteControlService {
     });
   }
 
-  private async handlePresenceRequest(context: CcrRemoteControlRequestContext, sessionId: string): Promise<void> {
+  private async handlePresenceRequest(context: MiwuRemoteControlRequestContext, sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session) {
       context.sendJson(context.response, 404, { error: { message: "Remote session not found." } });
@@ -334,7 +334,7 @@ class CcrRemoteControlService {
     const event = this.appendEvent(session, {
       direction: "system",
       payload: { clientId, presence },
-      source: "ccr-gateway",
+      source: "miwu-gateway",
       type: "presence.updated"
     });
     context.sendJson(context.response, 202, { event, presence: session.presence });
@@ -417,7 +417,7 @@ class CcrRemoteControlService {
   }
 
   private openSse(
-    context: CcrRemoteControlRequestContext,
+    context: MiwuRemoteControlRequestContext,
     session: RemoteSession,
     kind: RemoteSubscriber["kind"],
     after: number
@@ -481,9 +481,9 @@ class CcrRemoteControlService {
       ...(session.archivedAt ? { archivedAt: session.archivedAt } : {}),
       createdAt: session.createdAt,
       endpoints: {
-        events: `${endpoint}${ccrRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/events`,
-        inbound: `${endpoint}${ccrRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/inbound`,
-        presence: `${endpoint}${ccrRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/presence`
+        events: `${endpoint}${miwuRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/events`,
+        inbound: `${endpoint}${miwuRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/inbound`,
+        presence: `${endpoint}${miwuRemoteControlPathPrefix}/sessions/${encodeURIComponent(session.id)}/presence`
       },
       eventCount: session.events.length,
       id: session.id,
@@ -510,7 +510,7 @@ class CcrRemoteControlService {
     }
   }
 
-  private async readJsonBody(context: CcrRemoteControlRequestContext): Promise<Record<string, unknown> | undefined> {
+  private async readJsonBody(context: MiwuRemoteControlRequestContext): Promise<Record<string, unknown> | undefined> {
     const body = await context.readBody(context.request);
     if (body.length === 0) {
       return {};
@@ -540,7 +540,7 @@ type RemoteEventInput = {
   type?: string;
 };
 
-export const ccrRemoteControlService = new CcrRemoteControlService();
+export const miwuRemoteControlService = new MiwuRemoteControlService();
 
 function normalizeEventInputs(body: Record<string, unknown>): RemoteEventInput[] {
   const rawEvents = Array.isArray(body.events) ? body.events : [body];
@@ -585,7 +585,7 @@ function remoteAfterSeq(request: IncomingMessage): number {
 }
 
 function remotePathSegments(path: string): string[] {
-  const suffix = path.slice(ccrRemoteControlPathPrefix.length).replace(/^\/+|\/+$/g, "");
+  const suffix = path.slice(miwuRemoteControlPathPrefix.length).replace(/^\/+|\/+$/g, "");
   if (!suffix) {
     return [];
   }

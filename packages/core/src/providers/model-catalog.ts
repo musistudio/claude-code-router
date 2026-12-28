@@ -3,10 +3,10 @@ import type {
   ProviderCatalogModelsResult,
   ProviderModelMetadata,
   ProviderModelPricing
-} from "@ccr/core/contracts/app";
-import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
-import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogRevision, modelCatalogDatabase, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
-import { findProviderPreset, findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index";
+} from "@miwu/core/contracts/app";
+import { providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
+import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogRevision, modelCatalogDatabase, scheduleModelCatalogRefresh } from "@miwu/core/models/catalog-file";
+import { findProviderPreset, findProviderPresetByBaseUrl } from "@miwu/core/providers/presets/index";
 
 export type CatalogProviderSummary = {
   apiUrlKeys: ProviderUrlKey[];

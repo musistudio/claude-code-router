@@ -1,12 +1,12 @@
 import { WebSocket, WebSocketServer } from "ws";
-import { pluginService } from "@ccr/core/plugins/service.ts";
-import { simulate } from "@ccr/core/recipes/service.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
+import { simulate } from "@miwu/core/recipes/service.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 
 test("managed Codex pool never falls back to the default login when both managed logins are absent", async t => {
   const config = createDefaultAppConfig();
@@ -14,11 +14,11 @@ test("managed Codex pool never falls back to the default login when both managed
   config.profile.enabled = false;
   config.profile.profiles = [];
   t.after(async()=>stopRestai());
-  const endpoint = await startRestai([{id:"ccr-codex-accounts",name:"Codex-OAuth",models:["gpt-5-codex"],
+  const endpoint = await startRestai([{id:"miwu-codex-accounts",name:"Codex-OAuth",models:["gpt-5-codex"],
     type:"openai_responses",api_base_url:"https://chatgpt.com/backend-api/codex",
     credentials:[1,2].map(i=>({id:"login-"+i,authRef:"codex:88888888-0000-0000-0000-00000000000"+i}))}],config);
   const response = await fetch(endpoint+"/v1/responses",{method:"POST",headers:{"content-type":"application/json",
-    authorization:"Bearer test-ccr"},body:JSON.stringify({model:"Codex-OAuth/gpt-5-codex",input:"test"})});
+    authorization:"Bearer test-miwu"},body:JSON.stringify({model:"Codex-OAuth/gpt-5-codex",input:"test"})});
   const body = await response.text();
   assert.equal(response.status,503,body);
   assert.match(body,/authorization_unavailable/);
@@ -60,7 +60,7 @@ test("Codex stream-only transport returns ordinary Responses and Chat JSON via t
   for(const [path,body] of [["responses",{input:[{role:"user",content:"Hi"}]}],
     ["chat/completions",{messages:[{role:"user",content:"Hi"}]}],
     ["messages",{messages:[{role:"user",content:"Hi"}],max_tokens:50}]]) {
-    const response=await fetch(endpoint+"/v1/"+path,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer test-ccr"},
+    const response=await fetch(endpoint+"/v1/"+path,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer test-miwu"},
       body:JSON.stringify({model:"mock/test",stream:false,...body})});
     const value=await response.text();
     assert.equal(response.status,200,path+" "+value);
@@ -115,7 +115,7 @@ async function fixture(t, providers, settings = {}, fallback = []) {
   })),config);
   async function request(model) {
     const response = await fetch(endpoint+"/v1/chat/completions", { method:"POST",
-      headers:{authorization:"Bearer test-ccr","content-type":"application/json","user-agent":"routing-probe"},
+      headers:{authorization:"Bearer test-miwu","content-type":"application/json","user-agent":"routing-probe"},
       body:JSON.stringify({model,messages:[{role:"user",content:"hi"}],max_tokens:32,stream:false}) });
     const body = await response.text();
     return {status: response.status, retry: response.headers.get("retry-after"), body};
@@ -162,7 +162,7 @@ test("ordinary 400 and 403 are final, budgets are shared across fallback models"
 test("group and provider weights advance independently, group is discoverable", async t => {
   const {calls,request,endpoint,config} = await fixture(t, { primary:keys(2,{weight:1}), secondary:null },
     {groups:[{id:"coding",strategy:"weighted",members:[{model:"primary/one",weight:3},{model:"secondary/two"}]}]});
-  const models = await (await fetch(endpoint+"/v1/models",{headers:{authorization:"Bearer test-ccr"}})).json();
+  const models = await (await fetch(endpoint+"/v1/models",{headers:{authorization:"Bearer test-miwu"}})).json();
   assert.ok(models.data.some(item=>item.id==="group/coding"));
   for (let i=0;i<8;i++) {
     const preview = await simulate(config, { action: "explain", live: true, path:"/v1/chat/completions", body:{model:"group/coding", messages:[]} });
@@ -190,7 +190,7 @@ test("standalone Rust fails closed for managed scheduling", async t => {
   const config = join(dir,"config.json");
   writeFileSync(config,JSON.stringify({gateway:{port:0},APIKEY:"test",Providers:[],
     plugins:[{id:"account-scheduler",config:{mode:"shadow"}}]}));
-  const result = spawnSync(process.env.CCR_RESTAI_BIN,["--config",config],{cwd:dir,timeout:5000,encoding:"utf8"});
+  const result = spawnSync(process.env.MIWU_RESTAI_BIN,["--config",config],{cwd:dir,timeout:5000,encoding:"utf8"});
   assert.notEqual(result.status,0);
   assert.match(result.stderr,/account-scheduler requires the managed miwu plugin host/);
 });
@@ -227,7 +227,7 @@ test("scheduled native Responses and WebSocket continuations keep the original c
   config.plugins.push({id:"account-scheduler",config:{mode:"enforce",defaultPolicy:{strategy:"weighted",maxInFlightPerAccount:1}}});
   const endpoint = await startRestai([{name:"lab",id:"lab",type:"openai_responses",models:["one"],credentials:keys(2,{weight:1}),
     baseUrl:"http://127.0.0.1:"+server.address().port+"/v1/responses"}],config);
-  const headers = {authorization:"Bearer test-ccr","content-type":"application/json"};
+  const headers = {authorization:"Bearer test-miwu","content-type":"application/json"};
   const request = previous_response_id=>fetch(endpoint+"/v1/responses",{method:"POST",headers,
     body:JSON.stringify({model:"lab/one",input:"hi",previous_response_id})});
   const first = await (await request()).json();

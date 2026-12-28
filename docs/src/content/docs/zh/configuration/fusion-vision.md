@@ -21,7 +21,7 @@ GLM-5.2 + GLM-5V-Turbo = GLM-5.2V
 
 ## 选择能力
 
-选择 `ccr-fusion-builtins / vision_understand`，并为 Vision model 选择真正支持图像理解的模型。
+选择 `miwu-fusion-builtins / vision_understand`，并为 Vision model 选择真正支持图像理解的模型。
 
 也可以配置视觉模型自己的重试次数和备用视觉模型。这一层只作用于内置图像工具调用：如果 Vision model 在整理图片上下文时失败，miwu 会先重试这个 Vision model，再尝试配置的备用 Vision model。基础文本模型保持不变。
 

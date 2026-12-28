@@ -4,11 +4,11 @@ import { appendFileSync, chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSyn
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { loadPersistedAppConfig, replacePersistedApiKeys, replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
-import { CONFIGDIR } from "@ccr/core/config/constants.ts";
-import { applyProfileConfig, cleanupGeneratedBinBackups, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service.ts";
+import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { loadPersistedAppConfig, replacePersistedApiKeys, replacePersistedAppConfig } from "@miwu/core/config/config-repository.ts";
+import { CONFIGDIR } from "@miwu/core/config/constants.ts";
+import { applyProfileConfig, cleanupGeneratedBinBackups, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@miwu/core/profiles/service.ts";
 
 test("Grok profile source home follows profile and process environment overrides", () => {
   const previous = {
@@ -40,7 +40,7 @@ test("Kimi profile source home follows profile and process environment overrides
     process.env.KIMI_CODE_HOME = "/tmp/process-kimi-home";
     assert.equal(resolveKimiSourceHome({ env: {} }), path.resolve("/tmp/process-kimi-home"));
     assert.equal(resolveKimiSourceHome({ env: { KIMI_CODE_HOME: "/tmp/profile-kimi-home" } }), path.resolve("/tmp/profile-kimi-home"));
-    assert.equal(resolveKimiSourceHome({ env: { CCR_KIMI_SOURCE_HOME: "/tmp/profile-kimi-source" } }), path.resolve("/tmp/profile-kimi-source"));
+    assert.equal(resolveKimiSourceHome({ env: { MIWU_KIMI_SOURCE_HOME: "/tmp/profile-kimi-source" } }), path.resolve("/tmp/profile-kimi-source"));
   } finally {
     if (previous === undefined) {
       delete process.env.KIMI_CODE_HOME;
@@ -51,21 +51,21 @@ test("Kimi profile source home follows profile and process environment overrides
 });
 
 test("profile service cleans stale generated bin backups only", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-generated-bin-cleanup-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-generated-bin-cleanup-"));
   try {
     const binDir = path.join(configDir, "bin");
     mkdirSync(binDir, { recursive: true });
     const deletedFiles = [
-      "ccr-claude-code-api-key-default.ccr-backup-2026-01-01T00-00-00-000Z",
-      "ccr-claude-code-wif-token-default.ccr-backup-2026-01-01T00-00-00-000Z",
-      "ccr-claude-code-wrapper-default.ccr-original",
-      "ccr-codex-cli-stdio-default.ccr-original-missing",
-      "ccr-codex-cli-middleware.js.ccr-backup-2026-01-01T00-00-00-000Z",
-      "ccr-pi-wrapper-default.ccr-original",
-      "toolhub-mcp.js.ccr-backup-2026-01-01T00-00-00-000Z"
+      "miwu-claude-code-api-key-default.miwu-backup-2026-01-01T00-00-00-000Z",
+      "miwu-claude-code-wif-token-default.miwu-backup-2026-01-01T00-00-00-000Z",
+      "miwu-claude-code-wrapper-default.miwu-original",
+      "miwu-codex-cli-stdio-default.miwu-original-missing",
+      "miwu-codex-cli-middleware.js.miwu-backup-2026-01-01T00-00-00-000Z",
+      "miwu-pi-wrapper-default.miwu-original",
+      "toolhub-mcp.js.miwu-backup-2026-01-01T00-00-00-000Z"
     ];
     const keptFiles = [
-      "custom-tool.ccr-backup-2026-01-01T00-00-00-000Z",
+      "custom-tool.miwu-backup-2026-01-01T00-00-00-000Z",
       "notes.txt"
     ];
     for (const file of [...deletedFiles, ...keptFiles]) {
@@ -84,21 +84,21 @@ test("profile service cleans stale generated bin backups only", () => {
   }
 });
 
-test("profile service preserves user statusLine when the active global Claude takeover marker is unchanged", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-statusline-"));
+test("profile service preserves user statusLine when the active global Claude takeover marker is unchanged", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-statusline-"));
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   try {
     rmSync(takeoverFile, { force: true });
     const settingsFile = path.join(root, ".claude", "settings.json");
     mkdirSync(path.dirname(settingsFile), { recursive: true });
-    writeFileSync(`${settingsFile}.ccr-original`, `${JSON.stringify({
+    writeFileSync(`${settingsFile}.miwu-original`, `${JSON.stringify({
       env: {
         USER_VALUE: "kept"
       },
       theme: "dark"
     }, null, 2)}\n`);
     writeFileSync(settingsFile, `${JSON.stringify({
-      apiKeyHelper: "/tmp/ccr-claude-code-api-key-statusline-test",
+      apiKeyHelper: "/tmp/miwu-claude-code-api-key-statusline-test",
       currentOnly: "kept",
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
@@ -116,7 +116,7 @@ test("profile service preserves user statusLine when the active global Claude ta
       agent: "claude-code",
       enabled: true,
       env: {
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif"
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif"
       },
       id: "default-claude-code",
       model: "Provider/model",
@@ -138,11 +138,11 @@ test("profile service preserves user statusLine when the active global Claude ta
     }, null, 2)}\n`);
 
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-statusline-test";
+    config.APIKEY = "miwu-profile-statusline-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profile.id}`,
-      key: "ccr-profile-statusline-test",
+      key: "miwu-profile-statusline-test",
       name: "Profile: Claude Code"
     }];
     config.Providers = [{
@@ -172,8 +172,8 @@ test("profile service preserves user statusLine when the active global Claude ta
   }
 });
 
-test("profile service does not overwrite invalid global Claude settings JSON", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-invalid-settings-"));
+test("profile service does not overwrite invalid global Claude settings JSON", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-invalid-settings-"));
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   try {
     rmSync(takeoverFile, { force: true });
@@ -195,11 +195,11 @@ test("profile service does not overwrite invalid global Claude settings JSON", {
       surface: "auto"
     };
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-invalid-settings-test";
+    config.APIKEY = "miwu-profile-invalid-settings-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profile.id}`,
-      key: "ccr-profile-invalid-settings-test",
+      key: "miwu-profile-invalid-settings-test",
       name: "Profile: Invalid Claude Settings"
     }];
     config.Providers = [{
@@ -222,8 +222,8 @@ test("profile service does not overwrite invalid global Claude settings JSON", {
   }
 });
 
-test("profile service honors the top-level profile disabled flag", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-profile-disabled-"));
+test("profile service honors the top-level profile disabled flag", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-profile-disabled-"));
   try {
     const settingsFile = path.join(root, ".claude", "settings.json");
     mkdirSync(path.dirname(settingsFile), { recursive: true });
@@ -249,11 +249,11 @@ test("profile service honors the top-level profile disabled flag", { skip: !proc
       surface: "auto"
     };
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-disabled-test";
+    config.APIKEY = "miwu-profile-disabled-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profile.id}`,
-      key: "ccr-profile-disabled-test",
+      key: "miwu-profile-disabled-test",
       name: "Profile: Top Level Disabled Claude Settings"
     }];
     config.Providers = [{
@@ -284,8 +284,8 @@ test("profile service honors the top-level profile disabled flag", { skip: !proc
   }
 });
 
-test("profile service does not rewrite user Claude settings for stale legacy profile flags without profiles", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-stale-legacy-profile-home-"));
+test("profile service does not rewrite user Claude settings for stale legacy profile flags without profiles", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-stale-legacy-profile-home-"));
   const previousHome = process.env.HOME;
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   try {
@@ -306,7 +306,7 @@ test("profile service does not rewrite user Claude settings for stale legacy pro
       outputStyle: "backup"
     }, null, 2)}\n`;
     const userSettings = `${JSON.stringify({
-      apiKeyHelper: "/home/user/.claude-code-router/bin/ccr-claude-code-api-key-claude-code",
+      apiKeyHelper: "/home/user/.miwu/bin/miwu-claude-code-api-key-claude-code",
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
         ANTHROPIC_BASE_URL: "http://127.0.0.1:3456",
@@ -319,8 +319,8 @@ test("profile service does not rewrite user Claude settings for stale legacy pro
         allow: ["Bash(echo:*)"]
       }
     }, null, 2)}\n`;
-    writeFileSync(`${settingsFile}.ccr-original`, originalSettings);
-    writeFileSync(`${settingsFile}.ccr-backup-2026-07-28T16-26-39-119Z`, backupSettings);
+    writeFileSync(`${settingsFile}.miwu-original`, originalSettings);
+    writeFileSync(`${settingsFile}.miwu-backup-2026-07-28T16-26-39-119Z`, backupSettings);
     writeFileSync(settingsFile, userSettings);
     mkdirSync(path.dirname(takeoverFile), { recursive: true });
     writeFileSync(takeoverFile, `${JSON.stringify({
@@ -332,7 +332,7 @@ test("profile service does not rewrite user Claude settings for stale legacy pro
       }],
       version: 1
     }, null, 2)}\n`);
-    const backupNames = readdirSync(path.dirname(settingsFile)).filter((name) => name.startsWith("settings.json.ccr-backup-")).sort();
+    const backupNames = readdirSync(path.dirname(settingsFile)).filter((name) => name.startsWith("settings.json.miwu-backup-")).sort();
 
     const staleLegacyConfig = createDefaultAppConfig();
     staleLegacyConfig.profile.enabled = true;
@@ -352,7 +352,7 @@ test("profile service does not rewrite user Claude settings for stale legacy pro
     assert.equal(result.enabled, false);
     assert.equal(readFileSync(settingsFile, "utf8"), userSettings);
     assert.deepEqual(
-      readdirSync(path.dirname(settingsFile)).filter((name) => name.startsWith("settings.json.ccr-backup-")).sort(),
+      readdirSync(path.dirname(settingsFile)).filter((name) => name.startsWith("settings.json.miwu-backup-")).sort(),
       backupNames
     );
   } finally {
@@ -367,8 +367,8 @@ test("profile service does not rewrite user Claude settings for stale legacy pro
   }
 });
 
-test("profile service does not rewrite Claude settings when only user-managed fields change", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-user-fields-"));
+test("profile service does not rewrite Claude settings when only user-managed fields change", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-user-fields-"));
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   try {
     rmSync(takeoverFile, { force: true });
@@ -377,7 +377,7 @@ test("profile service does not rewrite Claude settings when only user-managed fi
       agent: "claude-code",
       enabled: true,
       env: {
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif"
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif"
       },
       id: "user-fields-claude-settings",
       model: "Provider/model",
@@ -388,11 +388,11 @@ test("profile service does not rewrite Claude settings when only user-managed fi
       surface: "auto"
     };
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-user-fields-test";
+    config.APIKEY = "miwu-profile-user-fields-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profile.id}`,
-      key: "ccr-profile-user-fields-test",
+      key: "miwu-profile-user-fields-test",
       name: "Profile: User Fields Claude Settings"
     }];
     config.Providers = [{
@@ -425,11 +425,11 @@ test("profile service does not rewrite Claude settings when only user-managed fi
   }
 });
 
-test("Claude subagents, settings and environment round-trip independently per profile", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("Claude subagents, settings and environment round-trip independently per profile", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const config = createDefaultAppConfig();
   const reviewer = { description: "Review", prompt: "Find regressions", tools: ["Read"], background: false };
   const profile = {
-    agent: "claude-code", enabled: true, id: "reader", name: "Reader", scope: "ccr", surface: "cli",
+    agent: "claude-code", enabled: true, id: "reader", name: "Reader", scope: "miwu", surface: "cli",
     claudeAgents: { reviewer }, claudeSettings: { permissions: { defaultMode: "plan" }, alwaysThinkingEnabled: false },
     env: { CLAUDE_CODE_SUBAGENT_EFFORT: "high" }
   };
@@ -448,8 +448,8 @@ test("Claude subagents, settings and environment round-trip independently per pr
   assert.equal((await loadAppConfig()).profile.profiles[0].claudeAgents, undefined);
 });
 
-test("profile service applies and removes profile Claude settings", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-profile-settings-"));
+test("profile service applies and removes profile Claude settings", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-profile-settings-"));
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   const profileId = "custom-claude-settings";
   try {
@@ -478,7 +478,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
       },
       enabled: true,
       env: {
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif",
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif",
         CLAUDE_CODE_SUBAGENT_EFFORT: "high",
         CLAUDE_CODE_MAX_RETRIES: "3"
       },
@@ -491,11 +491,11 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
       surface: "auto"
     };
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-claude-settings-test";
+    config.APIKEY = "miwu-profile-claude-settings-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profile.id}`,
-      key: "ccr-profile-claude-settings-test",
+      key: "miwu-profile-claude-settings-test",
       name: "Profile: Custom Claude Settings"
     }];
     config.Providers = [{
@@ -509,7 +509,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
     const firstResult = await applyProfileFixture(config);
     assert.equal(firstResult.clients.some((client) => client.client === "claude-code" && client.ok), true);
     const firstSettings = JSON.parse(readFileSync(settingsFile, "utf8"));
-    const agentsFile = path.join(CONFIGDIR, "bin", "ccr-claude-code-wrapper-" + profileId + (process.platform === "win32" ? ".cmd" : "") + ".agents.json");
+    const agentsFile = path.join(CONFIGDIR, "bin", "miwu-claude-code-wrapper-" + profileId + (process.platform === "win32" ? ".cmd" : "") + ".agents.json");
     assert.deepEqual(JSON.parse(readFileSync(agentsFile, "utf8")), profile.claudeAgents);
     assert.equal(firstSettings.claudeAgents, undefined);
     assert.equal(firstSettings.env.CLAUDE_CODE_SUBAGENT_EFFORT, "high");
@@ -525,7 +525,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
       claudeAgents: undefined,
       claudeSettings: {},
       env: {
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif"
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif"
       }
     }];
     const secondResult = await applyProfileFixture(config);
@@ -546,7 +546,7 @@ test("profile service applies and removes profile Claude settings", { skip: !pro
 });
 
 test("profile service can exclude ZCode from automatic synchronization", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-zcode-auto-sync-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-zcode-auto-sync-"));
   try {
     const configFile = path.join(root, ".zcode", "cli", "config.json");
     const original = `${JSON.stringify({
@@ -570,7 +570,7 @@ test("profile service can exclude ZCode from automatic synchronization", async (
         id: "zcode",
         model: "Provider/model",
         name: "ZCode",
-        providerId: "claude-code-router",
+        providerId: "miwu",
         providerName: "miwu",
         scope: "global",
         showAllSessions: false,
@@ -589,30 +589,30 @@ test("profile service can exclude ZCode from automatic synchronization", async (
   }
 });
 
-test("profile service overwrites generated bin files without creating backups", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service overwrites generated bin files without creating backups", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "generated-bin-test";
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
   const wifTokenExtension = process.platform === "win32" ? ".txt" : "";
   const binDir = path.join(CONFIGDIR, "bin");
   mkdirSync(binDir, { recursive: true });
-  const legacyApiKeyHelperFile = path.join(binDir, `ccr-claude-code-api-key-${profileId}${commandExtension}`);
+  const legacyApiKeyHelperFile = path.join(binDir, `miwu-claude-code-api-key-${profileId}${commandExtension}`);
   const generatedFiles = [
-    path.join(binDir, `ccr-claude-code-wif-token-${profileId}${wifTokenExtension}`),
-    path.join(binDir, `ccr-claude-code-wrapper-${profileId}${commandExtension}`),
-    path.join(binDir, "ccr-codex-cli-middleware.js"),
+    path.join(binDir, `miwu-claude-code-wif-token-${profileId}${wifTokenExtension}`),
+    path.join(binDir, `miwu-claude-code-wrapper-${profileId}${commandExtension}`),
+    path.join(binDir, "miwu-codex-cli-middleware.js"),
     path.join(binDir, "toolhub-mcp.js")
   ];
   const staleClaudeCodeGeneratedFiles = [
-    path.join(binDir, `ccr-claude-code-wif-token-stale-claude-code${wifTokenExtension}`),
-    path.join(binDir, `ccr-claude-code-wrapper-stale-claude-code${commandExtension}`)
+    path.join(binDir, `miwu-claude-code-wif-token-stale-claude-code${wifTokenExtension}`),
+    path.join(binDir, `miwu-claude-code-wrapper-stale-claude-code${commandExtension}`)
   ];
   writeFileSync(legacyApiKeyHelperFile, "old generated content\n");
-  writeFileSync(`${legacyApiKeyHelperFile}.ccr-backup-2026-01-01T00-00-00-000Z`, "old backup\n");
-  writeFileSync(`${legacyApiKeyHelperFile}.ccr-original`, "old original\n");
+  writeFileSync(`${legacyApiKeyHelperFile}.miwu-backup-2026-01-01T00-00-00-000Z`, "old backup\n");
+  writeFileSync(`${legacyApiKeyHelperFile}.miwu-original`, "old original\n");
   for (const file of generatedFiles) {
     writeFileSync(file, "old generated content\n");
-    writeFileSync(`${file}.ccr-backup-2026-01-01T00-00-00-000Z`, "old backup\n");
-    writeFileSync(`${file}.ccr-original`, "old original\n");
+    writeFileSync(`${file}.miwu-backup-2026-01-01T00-00-00-000Z`, "old backup\n");
+    writeFileSync(`${file}.miwu-original`, "old original\n");
   }
   for (const file of staleClaudeCodeGeneratedFiles) {
     writeFileSync(file, "stale generated content\n");
@@ -657,12 +657,12 @@ test("profile service overwrites generated bin files without creating backups", 
     ...config.contextArchive,
     enabled: true
   };
-  config.APIKEY = "ccr-profile-test";
+  config.APIKEY = "miwu-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-profile-test",
+      key: "miwu-profile-test",
       name: "Profile: Generated Bin Test"
     }
   ];
@@ -673,7 +673,7 @@ test("profile service overwrites generated bin files without creating backups", 
       env: {
         ANTHROPIC_API_KEY: "profile-api-key",
         ANTHROPIC_AUTH_TOKEN: "profile-auth-token",
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif",
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif",
         CLAUDE_CODE_USE_GATEWAY: "1"
       },
       fableModel: "Provider/fable",
@@ -682,7 +682,7 @@ test("profile service overwrites generated bin files without creating backups", 
       model: "Provider/long",
       name: "Generated Bin Test",
       opusModel: "Provider/opus",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile: "~/.claude/settings.json",
       sonnetModel: "Provider/sonnet",
       smallFastModel: "",
@@ -703,13 +703,13 @@ test("profile service overwrites generated bin files without creating backups", 
   for (const file of staleClaudeCodeGeneratedFiles) {
     assert.equal(existsSync(file), false);
   }
-  const wifTokenFile = path.join(binDir, `ccr-claude-code-wif-token-${profileId}${wifTokenExtension}`);
-  assert.equal(readFileSync(wifTokenFile, "utf8"), "ccr-profile-test\n");
-  const wrapperContent = readFileSync(path.join(binDir, `ccr-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
+  const wifTokenFile = path.join(binDir, `miwu-claude-code-wif-token-${profileId}${wifTokenExtension}`);
+  assert.equal(readFileSync(wifTokenFile, "utf8"), "miwu-profile-test\n");
+  const wrapperContent = readFileSync(path.join(binDir, `miwu-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
   assert.equal(wrapperContent.includes("profile-api-key"), false);
   assert.equal(wrapperContent.includes("profile-auth-token"), false);
-  assert.equal(wrapperContent.includes("CCR_REMOTE_SYNC_API_KEY_HELPER"), false);
-  assert.equal(wrapperContent.includes("CCR_REMOTE_SYNC_API_KEY_FILE"), true);
+  assert.equal(wrapperContent.includes("MIWU_REMOTE_SYNC_API_KEY_HELPER"), false);
+  assert.equal(wrapperContent.includes("MIWU_REMOTE_SYNC_API_KEY_FILE"), true);
   assert.equal(wrapperContent.includes("ANTHROPIC_FEDERATION_RULE_ID"), true);
   assert.equal(wrapperContent.includes("ANTHROPIC_IDENTITY_TOKEN_FILE"), true);
   assert.equal(wrapperContent.includes("CLAUDE_CODE_USE_GATEWAY=1"), false);
@@ -720,23 +720,23 @@ test("profile service overwrites generated bin files without creating backups", 
   }
   const toolHubMcpConfigFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "toolhub-mcp.json");
   const toolHubMcpConfig = JSON.parse(readFileSync(toolHubMcpConfigFile, "utf8"));
-  const toolHubMcpServerEnv = toolHubMcpConfig.mcpServers["ccr-toolhub"].env;
-  const contextArchiveMcpServer = toolHubMcpConfig.mcpServers["ccr-context-archive"];
-  assert.equal(toolHubMcpServerEnv.TOOLHUB_OPENAI_API_KEY, "ccr-profile-test");
+  const toolHubMcpServerEnv = toolHubMcpConfig.mcpServers["miwu-toolhub"].env;
+  const contextArchiveMcpServer = toolHubMcpConfig.mcpServers["miwu-context-archive"];
+  assert.equal(toolHubMcpServerEnv.TOOLHUB_OPENAI_API_KEY, "miwu-profile-test");
   assert.equal(toolHubMcpServerEnv.TOOLHUB_OPENAI_BASE_URL, `http://127.0.0.1:${config.gateway.port}/v1`);
   assert.equal(toolHubMcpServerEnv.TOOLHUB_OPENAI_MODEL, "Provider/model");
   assert.equal(contextArchiveMcpServer, undefined);
   const settingsFile = path.join(claudeProfileDir, "settings.json");
   const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
   assert.equal(settings.apiKeyHelper, undefined);
-  assert.equal(settings.env.ANTHROPIC_FEDERATION_RULE_ID, "ccr-local");
-  assert.equal(settings.env.ANTHROPIC_ORGANIZATION_ID, "ccr-local");
+  assert.equal(settings.env.ANTHROPIC_FEDERATION_RULE_ID, "miwu-local");
+  assert.equal(settings.env.ANTHROPIC_ORGANIZATION_ID, "miwu-local");
   assert.equal(settings.env.ANTHROPIC_IDENTITY_TOKEN_FILE, wifTokenFile);
   assert.equal(settings.env.NO_PROXY, "127.0.0.1,localhost,::1");
   assert.equal(settings.env.no_proxy, "127.0.0.1,localhost,::1");
   assert.equal(settings.env.CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT, "1");
   assert.equal(settings.env.ANTHROPIC_MODEL, "Provider/long[1m]");
-  assert.equal(settings.env.CCR_CLAUDE_CODE_MODEL, "Provider/long[1m]");
+  assert.equal(settings.env.MIWU_CLAUDE_CODE_MODEL, "Provider/long[1m]");
   assert.equal(settings.env.CODEXL_CLAUDE_CODE_MODEL, "Provider/long[1m]");
   assert.equal(settings.env.ANTHROPIC_DEFAULT_FABLE_MODEL, "Provider/fable");
   assert.equal(settings.env.ANTHROPIC_DEFAULT_OPUS_MODEL, "Provider/opus");
@@ -758,18 +758,18 @@ test("profile service overwrites generated bin files without creating backups", 
   assert.equal(claudeGlobalConfig.modelOverrides, undefined);
   const backupEntries = readdirSync(binDir).filter((entry) =>
     (
-      entry.startsWith(`ccr-claude-code-api-key-${profileId}`) ||
-      entry.startsWith(`ccr-claude-code-wif-token-${profileId}`) ||
-      entry.startsWith(`ccr-claude-code-wrapper-${profileId}`) ||
-      entry.startsWith("ccr-codex-cli-middleware.js") ||
+      entry.startsWith(`miwu-claude-code-api-key-${profileId}`) ||
+      entry.startsWith(`miwu-claude-code-wif-token-${profileId}`) ||
+      entry.startsWith(`miwu-claude-code-wrapper-${profileId}`) ||
+      entry.startsWith("miwu-codex-cli-middleware.js") ||
       entry.startsWith("toolhub-mcp.js")
-    ) && entry.includes(".ccr-")
+    ) && entry.includes(".miwu-")
   );
   assert.deepEqual(backupEntries, []);
 });
 
-test("isolated Claude profiles leave the shared gateway environment unchanged", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-generated-claude-global-env-"));
+test("isolated Claude profiles leave the shared gateway environment unchanged", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-generated-claude-global-env-"));
   const previousHome = process.env.HOME;
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   try {
@@ -782,8 +782,8 @@ test("isolated Claude profiles leave the shared gateway environment unchanged", 
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
         ANTHROPIC_BASE_URL: "http://127.0.0.1:3456",
-        ANTHROPIC_FEDERATION_RULE_ID: "ccr-local",
-        ANTHROPIC_ORGANIZATION_ID: "ccr-local",
+        ANTHROPIC_FEDERATION_RULE_ID: "miwu-local",
+        ANTHROPIC_ORGANIZATION_ID: "miwu-local",
         CLAUDE_AGENT_API_BASE_URL: "http://127.0.0.1:3456",
         USER_VALUE: "kept"
       }
@@ -791,11 +791,11 @@ test("isolated Claude profiles leave the shared gateway environment unchanged", 
 
     const original = readFileSync(settingsFile, "utf8");
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-generated-global-env-test";
+    config.APIKEY = "miwu-generated-global-env-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: "profile:generated-global-env-test",
-      key: "ccr-generated-global-env-test",
+      key: "miwu-generated-global-env-test",
       name: "Profile: Generated Global Env Test"
     }];
     config.Providers = [{
@@ -808,12 +808,12 @@ test("isolated Claude profiles leave the shared gateway environment unchanged", 
       agent: "claude-code",
       enabled: true,
       env: {
-        CCR_CLAUDE_CODE_AUTH_MODE: "wif"
+        MIWU_CLAUDE_CODE_AUTH_MODE: "wif"
       },
       id: "generated-global-env-test",
       model: "Provider/model",
       name: "Generated Global Env Test",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile: "~/.claude/settings.json",
       smallFastModel: "",
       surface: "auto"
@@ -834,8 +834,8 @@ test("isolated Claude profiles leave the shared gateway environment unchanged", 
   }
 });
 
-test("#1779 profile service defaults to apiKeyHelper even on Claude Code 2.1.235", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-auth-mode-"));
+test("#1779 profile service defaults to apiKeyHelper even on Claude Code 2.1.235", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-auth-mode-"));
   const profileId = "old-claude-code";
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
   const wifTokenExtension = process.platform === "win32" ? ".txt" : "";
@@ -849,11 +849,11 @@ test("#1779 profile service defaults to apiKeyHelper even on Claude Code 2.1.235
     chmodSync(fakeClaude, 0o700);
 
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-old-auto-token";
+    config.APIKEY = "miwu-old-auto-token";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-old-auto-token",
+      key: "miwu-old-auto-token",
       name: "Profile: Old Claude Code"
     }];
     config.Providers = [{
@@ -866,12 +866,12 @@ test("#1779 profile service defaults to apiKeyHelper even on Claude Code 2.1.235
       agent: "claude-code",
       enabled: true,
       env: {
-        CCR_CLAUDE_CODE_BIN: fakeClaude
+        MIWU_CLAUDE_CODE_BIN: fakeClaude
       },
       id: profileId,
       model: "Provider/model",
       name: "Old Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile: "~/.claude/settings.json",
       smallFastModel: "",
       surface: "auto"
@@ -881,38 +881,38 @@ test("#1779 profile service defaults to apiKeyHelper even on Claude Code 2.1.235
     assert.equal(result.clients.length, 1);
     assert.equal(result.clients[0].ok, true);
 
-    const helperFile = path.join(binDir, `ccr-claude-code-api-key-${profileId}${commandExtension}`);
-    const tokenFile = path.join(binDir, `ccr-claude-code-wif-token-${profileId}${wifTokenExtension}`);
+    const helperFile = path.join(binDir, `miwu-claude-code-api-key-${profileId}${commandExtension}`);
+    const tokenFile = path.join(binDir, `miwu-claude-code-wif-token-${profileId}${wifTokenExtension}`);
     const settingsFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "settings.json");
     const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
     assert.equal(settings.apiKeyHelper, process.platform === "win32" ? `"${helperFile}"` : helperFile);
     assert.equal(settings.env.ANTHROPIC_IDENTITY_TOKEN_FILE, undefined);
     assert.equal(settings.env.ANTHROPIC_FEDERATION_RULE_ID, undefined);
-    assert.equal(settings.env.CCR_CLAUDE_CODE_AUTH_MODE, undefined);
-    assert.equal(readFileSync(tokenFile, "utf8"), "ccr-old-auto-token\n");
-    assert.match(readFileSync(helperFile, "utf8"), /ccr-old-auto-token/);
+    assert.equal(settings.env.MIWU_CLAUDE_CODE_AUTH_MODE, undefined);
+    assert.equal(readFileSync(tokenFile, "utf8"), "miwu-old-auto-token\n");
+    assert.match(readFileSync(helperFile, "utf8"), /miwu-old-auto-token/);
     if (process.platform !== "win32") {
       const helper = spawnSync(helperFile, [], { encoding: "utf8" });
       assert.equal(helper.status, 0);
-      assert.equal(helper.stdout.trim(), "ccr-old-auto-token");
+      assert.equal(helper.stdout.trim(), "miwu-old-auto-token");
     }
 
-    const wrapperContent = readFileSync(path.join(binDir, `ccr-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
+    const wrapperContent = readFileSync(path.join(binDir, `miwu-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
     assert.equal(wrapperContent.includes("ANTHROPIC_IDENTITY_TOKEN_FILE"), false);
-    assert.equal(wrapperContent.includes("CCR_REMOTE_SYNC_API_KEY_FILE"), true);
+    assert.equal(wrapperContent.includes("MIWU_REMOTE_SYNC_API_KEY_FILE"), true);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
 });
 
-test("#1798 profile service removes boolean autoMode when apiKeyHelper manages authentication", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("#1798 profile service removes boolean autoMode when apiKeyHelper manages authentication", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "claude-auto-mode-api-key-helper";
   const config = createDefaultAppConfig();
-  config.APIKEY = "ccr-auto-mode-api-key-helper-test";
+  config.APIKEY = "miwu-auto-mode-api-key-helper-test";
   config.APIKEYS = [{
     createdAt: "2026-01-01T00:00:00.000Z",
     id: `profile:${profileId}`,
-    key: "ccr-auto-mode-api-key-helper-test",
+    key: "miwu-auto-mode-api-key-helper-test",
     name: "Profile: Claude Auto Mode API Key Helper Test"
   }];
   config.Providers = [{
@@ -933,7 +933,7 @@ test("#1798 profile service removes boolean autoMode when apiKeyHelper manages a
     id: profileId,
     model: "Provider/model",
     name: "Claude Auto Mode API Key Helper",
-    scope: "ccr",
+    scope: "miwu",
     settingsFile: "~/.claude/settings.json",
     smallFastModel: "",
     surface: "auto"
@@ -945,13 +945,13 @@ test("#1798 profile service removes boolean autoMode when apiKeyHelper manages a
   assert.equal(firstSettings.autoMode, undefined, "persisted boolean autoMode must not override helper auth");
   assert.equal(firstSettings.autoMemoryEnabled, true);
   assert.equal(firstSettings.autoCompactEnabled, true);
-  assert.match(firstSettings.apiKeyHelper, /ccr-claude-code-api-key-/);
+  assert.match(firstSettings.apiKeyHelper, /miwu-claude-code-api-key-/);
 
   writeFileSync(settingsFile, `${JSON.stringify({ ...firstSettings, autoMode: true }, null, 2)}\n`);
   await applyProfileFixture(config);
   const secondSettings = JSON.parse(readFileSync(settingsFile, "utf8"));
   assert.equal(secondSettings.autoMode, undefined, "a session-written boolean autoMode must be removed on the next apply");
-  assert.match(secondSettings.apiKeyHelper, /ccr-claude-code-api-key-/);
+  assert.match(secondSettings.apiKeyHelper, /miwu-claude-code-api-key-/);
 
   config.profile.profiles[0].claudeSettings.autoMode = { classifyAllShell: true };
   await applyProfileFixture(config);
@@ -959,8 +959,8 @@ test("#1798 profile service removes boolean autoMode when apiKeyHelper manages a
   assert.deepEqual(structuredSettings.autoMode, { classifyAllShell: true });
 });
 
-test("Codex profile launcher bypasses middleware for Browser and Computer Use helpers", { skip: process.platform === "win32" || !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-browser-helper-bypass-"));
+test("Codex profile launcher bypasses middleware for Browser and Computer Use helpers", { skip: process.platform === "win32" || !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-browser-helper-bypass-"));
   const profileId = "browser-helper-bypass-test";
   try {
     const fakeCodex = path.join(root, "real-codex");
@@ -972,7 +972,7 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
     chmodSync(fakeCodex, 0o700);
 
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-browser-helper-test";
+    config.APIKEY = "miwu-browser-helper-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
@@ -997,26 +997,26 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
       id: profileId,
       model: "Provider/model",
       name: "Browser Helper Bypass",
-      providerId: "claude-code-router",
+      providerId: "miwu",
       providerName: "miwu",
-      scope: "ccr",
+      scope: "miwu",
       showAllSessions: false,
       surface: "app"
     }];
 
     const applied = await applyProfileFixture(config);
     assert.equal(applied.clients[0].ok, true);
-    const launcher = path.join(CONFIGDIR, "bin", `ccr-codex-cli-stdio-${profileId}`);
+    const launcher = path.join(CONFIGDIR, "bin", `miwu-codex-cli-stdio-${profileId}`);
     const content = readFileSync(launcher, "utf8");
-    assert.ok(content.includes("CCR_BUNDLED_CODEX_CLI_PATH"));
+    assert.ok(content.includes("MIWU_BUNDLED_CODEX_CLI_PATH"));
     assert.ok(content.includes("app-server' ] && [ \"${2:-}\" = '--listen'"));
 
     const result = spawnSync(launcher, ["app-server", "--listen", "stdio://"], {
       encoding: "utf8",
       env: {
         ...process.env,
-        CCR_BUNDLED_CODEX_CLI_PATH: "",
-        CCR_REAL_CODEX_CLI_PATH: "",
+        MIWU_BUNDLED_CODEX_CLI_PATH: "",
+        MIWU_REAL_CODEX_CLI_PATH: "",
         CODEXL_BUNDLED_CODEX_CLI_PATH: "",
         CODEXL_REAL_CODEX_CLI_PATH: "",
         CODEX_CLI_PATH: launcher
@@ -1029,8 +1029,8 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
       encoding: "utf8",
       env: {
         ...process.env,
-        CCR_BUNDLED_CODEX_CLI_PATH: "",
-        CCR_REAL_CODEX_CLI_PATH: "",
+        MIWU_BUNDLED_CODEX_CLI_PATH: "",
+        MIWU_REAL_CODEX_CLI_PATH: "",
         CODEXL_BUNDLED_CODEX_CLI_PATH: "",
         CODEXL_REAL_CODEX_CLI_PATH: "",
         CODEX_CLI_PATH: launcher
@@ -1043,17 +1043,17 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
   }
 });
 
-test("offline remote Codex queries never change the local launcher or model route", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("offline remote Codex queries never change the local launcher or model route", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "codex-remote-reader";
   const config = createDefaultAppConfig();
   config.Providers = [{ api_base_url: "https://example.test/v1", models: ["local-model"], name: "test" }];
   config.APIKEYS = [{
-    createdAt: "2026-01-01T00:00:00.000Z", id: `profile:${profileId}`, key: "ccr-local-test", name: "Profile: Remote reader"
+    createdAt: "2026-01-01T00:00:00.000Z", id: `profile:${profileId}`, key: "miwu-local-test", name: "Profile: Remote reader"
   }];
   config.profile.profiles = [{
-    agent: "codex", enabled: true, id: profileId, name: "Remote reader", scope: "ccr",
+    agent: "codex", enabled: true, id: profileId, name: "Remote reader", scope: "miwu",
     model: "test/local-model", providerId: "local-router", codexRemoteCliUrl: "ws://127.0.0.1:1/offline",
-    surface: "app", codexRemoteCliForward: true, env: { CCR_CODEX_REMOTE_CLI_URL: "wss://stale.example" }
+    surface: "app", codexRemoteCliForward: true, env: { MIWU_CODEX_REMOTE_CLI_URL: "wss://stale.example" }
   }];
   await replacePersistedAppConfig(config);
   const loaded = await saveAppConfig(await loadAppConfig());
@@ -1062,7 +1062,7 @@ test("offline remote Codex queries never change the local launcher or model rout
   const applied = await applyProfileFixture({ ...loaded, APIKEYS: config.APIKEYS });
   assert.equal(applied.clients[0].ok, true);
   const contents = readFileSync(path.join(CONFIGDIR, "profiles", profileId, "codex", "config.toml"), "utf8");
-  const launcher = path.join(CONFIGDIR, "bin", `ccr-codex-cli-stdio-${profileId}${process.platform === "win32" ? ".cmd" : ""}`);
+  const launcher = path.join(CONFIGDIR, "bin", `miwu-codex-cli-stdio-${profileId}${process.platform === "win32" ? ".cmd" : ""}`);
   assert.doesNotMatch(contents + readFileSync(launcher, "utf8"), /127\.0\.0\.1:1\/offline|stale\.example/);
   assert.match(contents, /model_provider = "local-router"/);
   assert.match(contents, /model = "test\/local-model"/);
@@ -1077,14 +1077,14 @@ test("offline remote Codex queries never change the local launcher or model rout
   assert.doesNotMatch(JSON.stringify(await loadPersistedAppConfig()), /token=secret/);
 });
 
-test("Codex native image generation preserves the gateway URL, provider ID and model", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("Codex native image generation preserves the gateway URL, provider ID and model", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "codex-native-image-test";
   const config = createDefaultAppConfig();
   config.Providers = [{ api_base_url: "https://example.test/v1", models: ["gpt-6.2-sol"], name: "uuroute" }];
   config.APIKEYS = [{
     createdAt: "2026-01-01T00:00:00.000Z",
     id: `profile:${profileId}`,
-    key: "ccr-native-image-test",
+    key: "miwu-native-image-test",
     name: "Profile: Codex Native Image Test"
   }];
   config.profile.profiles = [{
@@ -1097,7 +1097,7 @@ test("Codex native image generation preserves the gateway URL, provider ID and m
     name: "Codex Native Image Test",
     providerId: "test-router",
     providerName: "Custom Router Name",
-    scope: "ccr"
+    scope: "miwu"
   }];
   await replacePersistedAppConfig(config);
   const loaded = await loadAppConfig();
@@ -1112,15 +1112,15 @@ test("Codex native image generation preserves the gateway URL, provider ID and m
   assert.match(contents, /model = "uuroute\/gpt-6\.2-sol"/);
   assert.match(contents, /\[model_providers\.test-router\]\nname = "Custom Router Name"/);
   assert.ok(contents.includes(`base_url = "http://127.0.0.1:${loaded.gateway.port}/v1"`));
-  assert.match(contents, /experimental_bearer_token = "ccr-native-image-test"/);
-  assert.match(contents, /http_headers = \{ x-openai-actor-authorization = "ccr-native-image-generation" \}/);
-  const launcher = path.join(CONFIGDIR, "bin", `ccr-codex-cli-stdio-${profileId}${process.platform === "win32" ? ".cmd" : ""}`);
-  assert.match(readFileSync(launcher, "utf8"), /CCR_CODEX_NATIVE_IMAGE_GENERATION='?1/);
+  assert.match(contents, /experimental_bearer_token = "miwu-native-image-test"/);
+  assert.match(contents, /http_headers = \{ x-openai-actor-authorization = "miwu-native-image-generation" \}/);
+  const launcher = path.join(CONFIGDIR, "bin", `miwu-codex-cli-stdio-${profileId}${process.platform === "win32" ? ".cmd" : ""}`);
+  assert.match(readFileSync(launcher, "utf8"), /MIWU_CODEX_NATIVE_IMAGE_GENERATION='?1/);
 
   writeFileSync(configFile, contents.replace(/http_headers = .*\n/, "") + '\n[model_providers."test-router".http_headers]\nx-test = "keep"\n');
   await applyProfileFixture({ ...loaded, APIKEYS: config.APIKEYS });
   const withCustomHeaders = readFileSync(configFile, "utf8");
-  assert.match(withCustomHeaders, /http_headers\]\nx-openai-actor-authorization = "ccr-native-image-generation"\nx-test = "keep"/);
+  assert.match(withCustomHeaders, /http_headers\]\nx-openai-actor-authorization = "miwu-native-image-generation"\nx-test = "keep"/);
   assert.doesNotMatch(withCustomHeaders, /http_headers = \{/);
 
   loaded.profile.profiles[0].codexNativeImageGeneration = false;
@@ -1128,11 +1128,11 @@ test("Codex native image generation preserves the gateway URL, provider ID and m
   assert.equal(disabled.clients[0].ok, true);
   const disabledContents = readFileSync(configFile, "utf8");
   assert.match(disabledContents, /http_headers\]\nx-test = "keep"/);
-  assert.doesNotMatch(disabledContents, /ccr-native-image-generation/);
-  assert.match(readFileSync(launcher, "utf8"), /CCR_CODEX_NATIVE_IMAGE_GENERATION='?0/);
+  assert.doesNotMatch(disabledContents, /miwu-native-image-generation/);
+  assert.match(readFileSync(launcher, "utf8"), /MIWU_CODEX_NATIVE_IMAGE_GENERATION='?0/);
 });
 
-test("profile service injects ToolHub MCP into Codex config", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service injects ToolHub MCP into Codex config", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "codex-toolhub-test";
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -1168,12 +1168,12 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   }];
   config.toolHub.serverTools = { mode: "auto", codexLive: true,
     webSearch: { provider: "brave", env: { BRAVE_SEARCH_API_KEY: "private-search-key" } } };
-  config.APIKEY = "ccr-codex-profile-test";
+  config.APIKEY = "miwu-codex-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-codex-profile-test",
+      key: "miwu-codex-profile-test",
       name: "Profile: Codex ToolHub Test"
     }
   ];
@@ -1190,9 +1190,9 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
       id: profileId,
       model: "Provider/model",
       name: "Codex ToolHub Test",
-      providerId: "claude-code-router",
+      providerId: "miwu",
       providerName: "miwu",
-      scope: "ccr",
+      scope: "miwu",
       showAllSessions: false,
       surface: "auto"
     }
@@ -1206,17 +1206,17 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   const content = readFileSync(configFile, "utf8");
   assert.match(content, /web_search = "live" # managed by ToolHub/);
   assert.doesNotMatch(content, /private-search-key/);
-  assert.match(content, /# BEGIN CCR managed ToolHub MCP/);
-  assert.match(content, /# CCR configured model = "Provider\/model"/);
-  assert.match(content, /\[mcp_servers\.ccr-toolhub\]/);
+  assert.match(content, /# BEGIN MIWU managed ToolHub MCP/);
+  assert.match(content, /# MIWU configured model = "Provider\/model"/);
+  assert.match(content, /\[mcp_servers\.miwu-toolhub\]/);
   assert.equal(content.includes(`command = ${JSON.stringify(process.execPath)}`), true);
   assert.equal(content.includes(`args = [${JSON.stringify(path.join(CONFIGDIR, "bin", "toolhub-mcp.js"))}]`), true);
-  assert.match(content, /\[mcp_servers\.ccr-toolhub\.env\]/);
-  assert.match(content, /TOOLHUB_OPENAI_API_KEY = "ccr-codex-profile-test"/);
+  assert.match(content, /\[mcp_servers\.miwu-toolhub\.env\]/);
+  assert.match(content, /TOOLHUB_OPENAI_API_KEY = "miwu-codex-profile-test"/);
   assert.match(content, new RegExp(`TOOLHUB_OPENAI_BASE_URL = "http://127\\.0\\.0\\.1:${config.gateway.port}/v1"`));
   assert.match(content, /TOOLHUB_OPENAI_MODEL = "Provider\/model"/);
 
-  const separateProfileFile = path.join(path.dirname(configFile), "claude-code-router.config.toml");
+  const separateProfileFile = path.join(path.dirname(configFile), "miwu.config.toml");
   const initialSeparateProfile = readFileSync(separateProfileFile, "utf8");
   assert.equal(initialSeparateProfile.includes("model_reasoning_effort"), false);
 
@@ -1227,7 +1227,7 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
       'model = "User/selected-in-codex"\nmodel_reasoning_effort = "max"'
     )
     .replace(
-      "# END CCR managed ToolHub MCP",
+      "# END MIWU managed ToolHub MCP",
       [
         "[desktop]",
         'followUpQueueMode = "steer"',
@@ -1237,7 +1237,7 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
         "",
         "[features]",
         "js_repl = true",
-        "# END CCR managed ToolHub MCP"
+        "# END MIWU managed ToolHub MCP"
       ].join("\n")
     );
   writeFileSync(configFile, codexEditedConfig);
@@ -1249,7 +1249,7 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
         "",
         'model_reasoning_effort = "ultra"',
         "",
-        '[mcp_servers.ccr-toolhub.tools."tool_hub.resolve"]',
+        '[mcp_servers.miwu-toolhub.tools."tool_hub.resolve"]',
         'approval_mode = "approve"',
         ""
       ].join("\n"))
@@ -1265,13 +1265,13 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   assert.match(preservedConfig, /\[desktop\]\nfollowUpQueueMode = "steer"/);
   assert.match(preservedConfig, /\[plugins\."browser@openai-bundled"\]\nenabled = false/);
   assert.match(preservedConfig, /\[features\]\njs_repl = true/);
-  assert.equal((preservedConfig.match(/\[mcp_servers\.ccr-toolhub\]/g) ?? []).length, 1);
-  assert.equal((preservedConfig.match(/# BEGIN CCR managed ToolHub MCP/g) ?? []).length, 1);
+  assert.equal((preservedConfig.match(/\[mcp_servers\.miwu-toolhub\]/g) ?? []).length, 1);
+  assert.equal((preservedConfig.match(/# BEGIN MIWU managed ToolHub MCP/g) ?? []).length, 1);
 
   const preservedSeparateProfile = readFileSync(separateProfileFile, "utf8");
   assert.match(preservedSeparateProfile, /model = "User\/selected-in-cli"/);
   assert.match(preservedSeparateProfile, /model_reasoning_effort = "ultra"/);
-  assert.equal(preservedSeparateProfile.includes("[mcp_servers.ccr-toolhub"), false);
+  assert.equal(preservedSeparateProfile.includes("[mcp_servers.miwu-toolhub"), false);
 
   config.Providers[0].models.push("model-2");
   config.profile.profiles[0].model = "Provider/model-2";
@@ -1285,24 +1285,24 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   assert.match(explicitlyUpdatedSeparateProfile, /model = "Provider\/model-2"/);
   assert.match(explicitlyUpdatedSeparateProfile, /model_reasoning_effort = "ultra"/);
   assert.equal((explicitlyUpdatedConfig.match(/\[mcp_servers\.project\]/g) ?? []).length, 1);
-  assert.match(explicitlyUpdatedConfig, /\[mcp_servers\.ccr-browser-automation\]/);
+  assert.match(explicitlyUpdatedConfig, /\[mcp_servers\.miwu-browser-automation\]/);
   assert.match(explicitlyUpdatedConfig, /tool_timeout_sec = 600/);
-  assert.match(explicitlyUpdatedConfig, /Authorization = "Bearer ccr-codex-profile-test"/);
+  assert.match(explicitlyUpdatedConfig, /Authorization = "Bearer miwu-codex-profile-test"/);
   writeFileSync(configFile, explicitlyUpdatedConfig + '\n[mcp_servers.personal]\ncommand = "keep"\n');
   config.toolHub.enabled = false;
   config.agent.mcpServers = [{ ...config.agent.mcpServers[0], name: "personal" }];
   await applyProfileFixture(config);
   const directOnly = readFileSync(configFile, "utf8");
-  assert.doesNotMatch(directOnly, /\[mcp_servers\.(project|ccr-toolhub)/);
-  assert.match(directOnly, /\[mcp_servers\.ccr-browser-automation\]/);
+  assert.doesNotMatch(directOnly, /\[mcp_servers\.(project|miwu-toolhub)/);
+  assert.match(directOnly, /\[mcp_servers\.miwu-browser-automation\]/);
   assert.equal((directOnly.match(/\[mcp_servers\.personal\]/g) ?? []).length, 1);
   assert.match(directOnly, /command = "keep"/);
   config.toolHub.browserAutomation = false;
   await applyProfileFixture(config);
-  assert.doesNotMatch(readFileSync(configFile, "utf8"), /ccr-browser-automation/);
+  assert.doesNotMatch(readFileSync(configFile, "utf8"), /miwu-browser-automation/);
 });
 
-test("profile service removes obsolete archive MCP entries from Codex profiles", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service removes obsolete archive MCP entries from Codex profiles", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "legacy-archive-codex";
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -1318,12 +1318,12 @@ test("profile service removes obsolete archive MCP entries from Codex profiles",
     ...config.contextArchive,
     enabled: false
   };
-  config.APIKEY = "ccr-managed-codex-profile-test";
+  config.APIKEY = "miwu-managed-codex-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-managed-codex-profile-test",
+      key: "miwu-managed-codex-profile-test",
       name: "Profile: Legacy Archive Codex"
     }
   ];
@@ -1340,9 +1340,9 @@ test("profile service removes obsolete archive MCP entries from Codex profiles",
       id: profileId,
       model: "Provider/model",
       name: "Legacy Archive Codex",
-      providerId: "claude-code-router",
+      providerId: "miwu",
       providerName: "miwu",
-      scope: "ccr",
+      scope: "miwu",
       showAllSessions: false,
       surface: "auto"
     }
@@ -1354,19 +1354,19 @@ test("profile service removes obsolete archive MCP entries from Codex profiles",
 
   const configFile = path.join(CONFIGDIR, "profiles", profileId, "codex", "config.toml");
   appendFileSync(configFile, `
-# BEGIN CCR managed Context Archive MCP
-[mcp_servers.ccr-context-archive]
+# BEGIN MIWU managed Context Archive MCP
+[mcp_servers.miwu-context-archive]
 url = "http://localhost/obsolete"
-# END CCR managed Context Archive MCP
+# END MIWU managed Context Archive MCP
 `);
   const reapplied = await applyProfileFixture(config);
   assert.equal(reapplied.clients[0].ok, true);
-  assert.doesNotMatch(readFileSync(configFile, "utf8"), /Context Archive MCP|ccr-context-archive|obsolete/);
+  assert.doesNotMatch(readFileSync(configFile, "utf8"), /Context Archive MCP|miwu-context-archive|obsolete/);
 });
 
-test("profile service writes a Grok CLI wrapper that points model discovery and inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service writes a Grok CLI wrapper that points model discovery and inference to MIWU", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "grok-gateway-test";
-  const sourceGrokHome = path.join(process.env.CCR_INTERNAL_HOME_DIR, ".grok");
+  const sourceGrokHome = path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".grok");
   mkdirSync(path.join(sourceGrokHome, "sessions"), { recursive: true });
   mkdirSync(path.join(sourceGrokHome, "skills"), { recursive: true });
   writeFileSync(path.join(sourceGrokHome, "auth.json"), "oauth credentials must not be shared");
@@ -1387,12 +1387,12 @@ test("profile service writes a Grok CLI wrapper that points model discovery and 
     }
   ];
   config.preferredProvider = "Provider";
-  config.APIKEY = "ccr-grok-profile-test";
+  config.APIKEY = "miwu-grok-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-grok-profile-test",
+      key: "miwu-grok-profile-test",
       name: "Profile: Grok Gateway Test"
     }
   ];
@@ -1401,7 +1401,7 @@ test("profile service writes a Grok CLI wrapper that points model discovery and 
       agent: "grok",
       enabled: true,
       env: {
-        CCR_GROK_BIN: "/custom/bin/grok",
+        MIWU_GROK_BIN: "/custom/bin/grok",
         GROK_HOME: sourceGrokHome,
         GROK_MODELS_BASE_URL: "https://ignored.example/v1",
         USER_VALUE: "kept"
@@ -1409,7 +1409,7 @@ test("profile service writes a Grok CLI wrapper that points model discovery and 
       id: profileId,
       model: "Provider/model",
       name: "Grok Gateway Test",
-      scope: "ccr",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -1420,11 +1420,11 @@ test("profile service writes a Grok CLI wrapper that points model discovery and 
   assert.equal(result.clients[0].ok, true);
 
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
-  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-grok-cli-wrapper-${profileId}${commandExtension}`);
+  const wrapperFile = path.join(CONFIGDIR, "bin", `miwu-grok-cli-wrapper-${profileId}${commandExtension}`);
   const content = readFileSync(wrapperFile, "utf8");
   assert.match(content, new RegExp(`GROK_MODELS_BASE_URL.*http://127\\.0\\.0\\.1:${config.gateway.port}/v1`));
   assert.match(content, new RegExp(`GROK_MODELS_LIST_URL.*http://127\\.0\\.0\\.1:${config.gateway.port}/v1/models`));
-  assert.match(content, /XAI_API_KEY.*ccr-grok-profile-test/);
+  assert.match(content, /XAI_API_KEY.*miwu-grok-profile-test/);
   assert.match(content, /GROK_DEFAULT_MODEL.*Provider\/model/);
   assert.match(content, new RegExp(`GROK_HOME.*profiles.*${profileId}.*grok`));
   assert.match(content, /USER_VALUE.*kept/);
@@ -1441,9 +1441,9 @@ test("profile service writes a Grok CLI wrapper that points model discovery and 
   assert.equal(existsSync(path.join(profileGrokHome, "auth.json")), false);
 });
 
-test("profile service writes a multi-model Kimi CLI home that points inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service writes a multi-model Kimi CLI home that points inference to MIWU", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "kimi-gateway-test";
-  const sourceKimiHome = path.join(process.env.CCR_INTERNAL_HOME_DIR, ".kimi-code");
+  const sourceKimiHome = path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".kimi-code");
   const sourceKimiConfig = path.join(sourceKimiHome, "config.toml");
   mkdirSync(path.join(sourceKimiHome, "sessions"), { recursive: true });
   mkdirSync(path.join(sourceKimiHome, "skills"), { recursive: true });
@@ -1516,12 +1516,12 @@ test("profile service writes a multi-model Kimi CLI home that points inference t
     match: { exactAliases: ["catalog-context"], prefixes: [], suffixes: [] },
     materialization: { enabled: true, includeInGatewayModels: true }
   }];
-  config.APIKEY = "ccr-kimi-profile-test";
+  config.APIKEY = "miwu-kimi-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-kimi-profile-test",
+      key: "miwu-kimi-profile-test",
       name: "Profile: Kimi Gateway Test"
     }
   ];
@@ -1531,14 +1531,14 @@ test("profile service writes a multi-model Kimi CLI home that points inference t
       availableModels: ["Provider/model", "Provider/fast"],
       enabled: true,
       env: {
-        CCR_KIMI_BIN: "/custom/bin/kimi",
+        MIWU_KIMI_BIN: "/custom/bin/kimi",
         KIMI_MODEL_BASE_URL: "https://ignored.example/v1",
         USER_VALUE: "kept"
       },
       id: profileId,
       model: "Provider/model",
       name: "Kimi Gateway Test",
-      scope: "ccr",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -1549,7 +1549,7 @@ test("profile service writes a multi-model Kimi CLI home that points inference t
   assert.equal(result.clients[0].ok, true);
 
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
-  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-kimi-cli-wrapper-${profileId}${commandExtension}`);
+  const wrapperFile = path.join(CONFIGDIR, "bin", `miwu-kimi-cli-wrapper-${profileId}${commandExtension}`);
   const content = readFileSync(wrapperFile, "utf8");
   const profileKimiHome = path.join(CONFIGDIR, "profiles", profileId, "kimi");
   const profileConfigContent = readFileSync(path.join(profileKimiHome, "config.toml"), "utf8");
@@ -1560,9 +1560,9 @@ test("profile service writes a multi-model Kimi CLI home that points inference t
   assert.match(content, /\/custom\/bin\/kimi/);
   assert.equal(content.includes("https://ignored.example/v1"), false);
   assert.match(profileConfigContent, /default_model = "Provider\/model"/);
-  assert.match(profileConfigContent, /\[providers\."claude-code-router"\]/);
+  assert.match(profileConfigContent, /\[providers\."miwu"\]/);
   assert.match(profileConfigContent, new RegExp(`base_url = "http://127\\.0\\.0\\.1:${config.gateway.port}/v1"`));
-  assert.match(profileConfigContent, /api_key = "ccr-kimi-profile-test"/);
+  assert.match(profileConfigContent, /api_key = "miwu-kimi-profile-test"/);
   assert.match(profileConfigContent, /\[models\."Provider\/model"\]/);
   assert.match(profileConfigContent, /\[models\."Provider\/fast"\]/);
   assert.equal(profileConfigContent.includes('[models."Provider/legacy-extra"]'), false);
@@ -1585,16 +1585,16 @@ test("profile service writes a multi-model Kimi CLI home that points inference t
   assert.match(legacyProfileConfigContent, /default_model = "Provider\/model"/);
   assert.match(legacyProfileConfigContent, /\[models\."Provider\/model"\]/);
   assert.match(legacyProfileConfigContent, /\[models\."Provider\/fast"\]/);
-  assert.match(legacyProfileConfigContent, /\[models\."Provider\/gpt-5\.6-sol"\]\nprovider = "claude-code-router"\nmodel = "Provider\/gpt-5\.6-sol"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
+  assert.match(legacyProfileConfigContent, /\[models\."Provider\/gpt-5\.6-sol"\]\nprovider = "miwu"\nmodel = "Provider\/gpt-5\.6-sol"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
   assert.match(legacyProfileConfigContent, /\[models\."Provider\/gpt-5\.5-pro"\][\s\S]*?capabilities = \["tool_use", "image_in", "thinking"\]/);
   assert.match(legacyProfileConfigContent, /\[models\."Provider\/legacy-extra"\]/);
-  assert.match(legacyProfileConfigContent, /\[models\."Custom Gemini\/gemini-2\.5-pro"\]\nprovider = "claude-code-router"\nmodel = "Custom Gemini\/gemini-2\.5-pro"\nmax_context_size = 1065535/);
-  assert.match(legacyProfileConfigContent, /\[models\."DeepSeek\/deepseek-v4-flash"\]\nprovider = "claude-code-router"\nmodel = "DeepSeek\/deepseek-v4-flash"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "thinking"\]/);
-  assert.match(legacyProfileConfigContent, /\[models\."Zhipu Coding\/glm-5\.2"\]\nprovider = "claude-code-router"\nmodel = "Zhipu Coding\/glm-5\.2"\nmax_context_size = 1049000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
-  assert.match(legacyProfileConfigContent, /\[models\."Fusion\/catalog-context"\]\nprovider = "claude-code-router"\nmodel = "Fusion\/catalog-context"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
+  assert.match(legacyProfileConfigContent, /\[models\."Custom Gemini\/gemini-2\.5-pro"\]\nprovider = "miwu"\nmodel = "Custom Gemini\/gemini-2\.5-pro"\nmax_context_size = 1065535/);
+  assert.match(legacyProfileConfigContent, /\[models\."DeepSeek\/deepseek-v4-flash"\]\nprovider = "miwu"\nmodel = "DeepSeek\/deepseek-v4-flash"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "thinking"\]/);
+  assert.match(legacyProfileConfigContent, /\[models\."Zhipu Coding\/glm-5\.2"\]\nprovider = "miwu"\nmodel = "Zhipu Coding\/glm-5\.2"\nmax_context_size = 1049000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
+  assert.match(legacyProfileConfigContent, /\[models\."Fusion\/catalog-context"\]\nprovider = "miwu"\nmodel = "Fusion\/catalog-context"\nmax_context_size = 1050000\ncapabilities = \["tool_use", "image_in", "thinking"\]/);
 });
 
-test("profile service writes a Pi config and wrapper that points inference to CCR", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service writes a Pi config and wrapper that points inference to MIWU", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "pi-gateway-test";
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -1607,12 +1607,12 @@ test("profile service writes a Pi config and wrapper that points inference to CC
     }
   ];
   config.preferredProvider = "Provider";
-  config.APIKEY = "ccr-pi-profile-test";
+  config.APIKEY = "miwu-pi-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-pi-profile-test",
+      key: "miwu-pi-profile-test",
       name: "Profile: Pi Gateway Test"
     }
   ];
@@ -1621,7 +1621,7 @@ test("profile service writes a Pi config and wrapper that points inference to CC
       agent: "pi",
       enabled: true,
       env: {
-        CCR_PI_BIN: "/custom/bin/pi",
+        MIWU_PI_BIN: "/custom/bin/pi",
         PI_CODING_AGENT_DIR: "/ignored/pi",
         PI_CODING_AGENT_SESSION_DIR: "/ignored/pi/sessions",
         PI_SKIP_VERSION_CHECK: "0",
@@ -1630,8 +1630,8 @@ test("profile service writes a Pi config and wrapper that points inference to CC
       id: profileId,
       model: "Provider/model",
       name: "Pi Gateway Test",
-      providerId: "ccr-pi",
-      scope: "ccr",
+      providerId: "miwu-pi",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -1642,12 +1642,12 @@ test("profile service writes a Pi config and wrapper that points inference to CC
   assert.equal(result.clients[0].ok, true);
 
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
-  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-pi-wrapper-${profileId}${commandExtension}`);
+  const wrapperFile = path.join(CONFIGDIR, "bin", `miwu-pi-wrapper-${profileId}${commandExtension}`);
   const content = readFileSync(wrapperFile, "utf8");
   const profilePiHome = path.join(CONFIGDIR, "profiles", profileId, "pi");
   const profileConfigFile = path.join(profilePiHome, "models.json");
   const piConfig = JSON.parse(readFileSync(profileConfigFile, "utf8"));
-  const provider = piConfig.providers["ccr-pi"];
+  const provider = piConfig.providers["miwu-pi"];
 
   assert.match(content, new RegExp(`PI_CODING_AGENT_DIR.*profiles.*${profileId}.*pi`));
   assert.match(content, new RegExp(`PI_CODING_AGENT_SESSION_DIR.*profiles.*${profileId}.*pi.*sessions`));
@@ -1655,40 +1655,40 @@ test("profile service writes a Pi config and wrapper that points inference to CC
   assert.match(content, /USER_VALUE.*kept/);
   assert.match(content, /NO_PROXY.*127\.0\.0\.1,localhost,::1/);
   assert.match(content, /\/custom\/bin\/pi/);
-  assert.match(content, /--provider .*ccr-pi/);
+  assert.match(content, /--provider .*miwu-pi/);
   assert.match(content, /--model .*Provider\/model/);
   assert.equal(content.includes("/ignored/pi"), false);
   assert.equal(provider.api, "openai-responses");
   assert.equal(provider.baseUrl, `http://127.0.0.1:${config.gateway.port}/v1`);
-  assert.equal(provider.apiKey, "ccr-pi-profile-test");
+  assert.equal(provider.apiKey, "miwu-pi-profile-test");
   assert.equal(provider.authHeader, true);
   assert.deepEqual(provider.headers, {
-    "x-ccr-client": "pi",
-    "x-ccr-profile": profileId
+    "x-miwu-client": "pi",
+    "x-miwu-profile": profileId
   });
   assert.ok(provider.models.some((model) => model.id === "Provider/model"));
   assert.ok(provider.models.some((model) => model.id === "Provider/fast"));
   assert.equal(existsSync(path.join(profilePiHome, "sessions")), true);
 });
 
-test("#1851 Windows Pi wrapper uses the argument-aware CLI runtime", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("#1851 Windows Pi wrapper uses the argument-aware CLI runtime", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   const config = createDefaultAppConfig();
   config.Providers = [{ name: "Provider", models: ["model"], type: "openai_chat_completions", api_base_url: "https://example.test/v1" }];
   config.APIKEYS = [{ id: "profile:pi-dispatch", key: "test", name: "Pi" }];
-  config.profile.profiles = [{ agent: "pi", enabled: true, env: {}, id: "pi-dispatch", model: "Provider/model", name: "Pi", scope: "ccr", surface: "cli" }];
+  config.profile.profiles = [{ agent: "pi", enabled: true, env: {}, id: "pi-dispatch", model: "Provider/model", name: "Pi", scope: "miwu", surface: "cli" }];
   try {
     Object.defineProperty(process, "platform", { value: "win32", configurable: true });
     const result = await applyProfileFixture(config);
     assert.equal(result.clients[0].ok, true);
-    const content = readFileSync(path.join(CONFIGDIR, "bin", "ccr-pi-wrapper-pi-dispatch.cmd"), "utf8");
-    assert.match(content, /CCR_PI_WRAPPER=1/);
-    assert.match(content, /ccr-codex-cli-middleware\.js/);
+    const content = readFileSync(path.join(CONFIGDIR, "bin", "miwu-pi-wrapper-pi-dispatch.cmd"), "utf8");
+    assert.match(content, /MIWU_PI_WRAPPER=1/);
+    assert.match(content, /miwu-codex-cli-middleware\.js/);
     assert.doesNotMatch(content, /"pi" --provider .*%\*/);
   } finally { Object.defineProperty(process, "platform", originalPlatform); }
 });
 
-test("profile service writes an OpenCode CLI wrapper and shared CLI/App config", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service writes an OpenCode CLI wrapper and shared CLI/App config", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "opencode-gateway-test";
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -1700,12 +1700,12 @@ test("profile service writes an OpenCode CLI wrapper and shared CLI/App config",
     }
   ];
   config.preferredProvider = "Provider";
-  config.APIKEY = "ccr-opencode-profile-test";
+  config.APIKEY = "miwu-opencode-profile-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-opencode-profile-test",
+      key: "miwu-opencode-profile-test",
       name: "Profile: OpenCode Gateway Test"
     }
   ];
@@ -1714,16 +1714,16 @@ test("profile service writes an OpenCode CLI wrapper and shared CLI/App config",
       agent: "opencode",
       enabled: true,
       env: {
-        CCR_OPENCODE_BIN: "/custom/bin/opencode",
+        MIWU_OPENCODE_BIN: "/custom/bin/opencode",
         OPENCODE_CONFIG: "/ignored/opencode.json",
         USER_VALUE: "kept"
       },
       id: profileId,
       model: "Provider/model",
       name: "OpenCode Gateway Test",
-      providerId: "claude-code-router",
+      providerId: "miwu",
       providerName: "miwu",
-      scope: "ccr",
+      scope: "miwu",
       surface: "auto"
     }
   ];
@@ -1735,13 +1735,13 @@ test("profile service writes an OpenCode CLI wrapper and shared CLI/App config",
 
   const configFile = path.join(CONFIGDIR, "profiles", profileId, "opencode", "opencode.jsonc");
   const openCodeConfig = JSON.parse(readFileSync(configFile, "utf8"));
-  assert.equal(openCodeConfig.model, "claude-code-router/Provider/model");
+  assert.equal(openCodeConfig.model, "miwu/Provider/model");
   assert.equal(openCodeConfig.small_model, openCodeConfig.model);
-  assert.equal(openCodeConfig.provider["claude-code-router"].options.apiKey, "ccr-opencode-profile-test");
-  assert.equal(openCodeConfig.provider["claude-code-router"].options.baseURL, `http://127.0.0.1:${config.gateway.port}/v1`);
+  assert.equal(openCodeConfig.provider["miwu"].options.apiKey, "miwu-opencode-profile-test");
+  assert.equal(openCodeConfig.provider["miwu"].options.baseURL, `http://127.0.0.1:${config.gateway.port}/v1`);
 
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
-  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-opencode-wrapper-${profileId}${commandExtension}`);
+  const wrapperFile = path.join(CONFIGDIR, "bin", `miwu-opencode-wrapper-${profileId}${commandExtension}`);
   const wrapper = readFileSync(wrapperFile, "utf8");
   assert.match(wrapper, /OPENCODE_CONFIG/);
   assert.match(wrapper, /OPENCODE_CONFIG_CONTENT/);
@@ -1750,7 +1750,7 @@ test("profile service writes an OpenCode CLI wrapper and shared CLI/App config",
   assert.equal(wrapper.includes("/ignored/opencode.json"), false);
 });
 
-test("profile service removes disabled and deleted OpenCode wrappers and API keys", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service removes disabled and deleted OpenCode wrappers and API keys", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "opencode-cleanup-test";
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -1784,14 +1784,14 @@ test("profile service removes disabled and deleted OpenCode wrappers and API key
     id: profileId,
     model: "Provider/model",
     name: "OpenCode Cleanup Test",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     providerName: "miwu",
-    scope: "ccr",
+    scope: "miwu",
     surface: "auto"
   };
   config.profile.profiles = [profile];
   const commandExtension = process.platform === "win32" ? ".cmd" : "";
-  const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-opencode-wrapper-${profileId}${commandExtension}`);
+  const wrapperFile = path.join(CONFIGDIR, "bin", `miwu-opencode-wrapper-${profileId}${commandExtension}`);
 
   await applyProfileFixture(config);
   assert.equal(existsSync(wrapperFile), true);
@@ -1812,7 +1812,7 @@ test("profile service removes disabled and deleted OpenCode wrappers and API key
   assert.deepEqual(config.APIKEYS.map((apiKey) => apiKey.id), ["general-key"]);
 });
 
-test("profile service clears stale Claude Code ToolHub artifacts when no gateway models are available", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service clears stale Claude Code ToolHub artifacts when no gateway models are available", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "stale-toolhub-no-models";
   const settingsFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "settings.json");
   const toolHubMcpConfigFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "toolhub-mcp.json");
@@ -1823,7 +1823,7 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
   mkdirSync(path.dirname(staleSettingsFile), { recursive: true });
   writeFileSync(settingsFile, `${JSON.stringify({
     env: {
-      CCR_CLAUDE_CODE_MCP_CONFIG: toolHubMcpConfigFile,
+      MIWU_CLAUDE_CODE_MCP_CONFIG: toolHubMcpConfigFile,
       CODEXL_CLAUDE_CODE_MCP_CONFIG: toolHubMcpConfigFile,
       ENABLE_TOOL_SEARCH: "true",
       USER_VALUE: "kept"
@@ -1832,7 +1832,7 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
   }, null, 2)}\n`);
   writeFileSync(toolHubMcpConfigFile, `${JSON.stringify({
     mcpServers: {
-      "ccr-toolhub": {
+      "miwu-toolhub": {
         args: [path.join(CONFIGDIR, "bin", "toolhub-mcp.js")],
         command: "node",
         env: {
@@ -1844,7 +1844,7 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
   }, null, 2)}\n`);
   writeFileSync(staleSettingsFile, `${JSON.stringify({
     env: {
-      CCR_CLAUDE_CODE_MCP_CONFIG: staleToolHubMcpConfigFile,
+      MIWU_CLAUDE_CODE_MCP_CONFIG: staleToolHubMcpConfigFile,
       ENABLE_TOOL_SEARCH: "true",
       USER_VALUE: "old-kept"
     }
@@ -1862,7 +1862,7 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
       id: profileId,
       model: "",
       name: "Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile,
       smallFastModel: "",
       surface: "auto"
@@ -1886,9 +1886,9 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
   });
 });
 
-test("profile service restores managed global Claude settings when only CCR-scoped Claude profiles are active", () => {
+test("profile service restores managed global Claude settings when only MIWU-scoped Claude profiles are active", () => {
   const previousHome = process.env.HOME;
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-profile-home-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-profile-home-"));
   process.env.HOME = home;
   try {
     const settingsFile = path.join(home, ".claude", "settings.json");
@@ -1899,9 +1899,9 @@ test("profile service restores managed global Claude settings when only CCR-scop
       },
       theme: "dark"
     };
-    writeFileSync(`${settingsFile}.ccr-backup-2026-01-01T00-00-00-000Z`, `${JSON.stringify(originalSettings, null, 2)}\n`);
+    writeFileSync(`${settingsFile}.miwu-backup-2026-01-01T00-00-00-000Z`, `${JSON.stringify(originalSettings, null, 2)}\n`);
     writeFileSync(settingsFile, `${JSON.stringify({
-      apiKeyHelper: "/tmp/ccr-claude-code-api-key-claude-code",
+      apiKeyHelper: "/tmp/miwu-claude-code-api-key-claude-code",
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
         ANTHROPIC_BASE_URL: "http://127.0.0.1:3456",
@@ -1918,7 +1918,7 @@ test("profile service restores managed global Claude settings when only CCR-scop
         id: "claude-code-2",
         model: "Fusion/kimisearch",
         name: "Claude Code",
-        scope: "ccr",
+        scope: "miwu",
         settingsFile: "~/.claude/settings.json",
         smallFastModel: "",
         surface: "auto"
@@ -1931,7 +1931,7 @@ test("profile service restores managed global Claude settings when only CCR-scop
     assert.equal(statuses[0].ok, true);
     assert.equal(restored.env.USER_VALUE, "kept");
     assert.equal(restored.env.ANTHROPIC_MODEL, undefined);
-    assert.equal(restored.env.CCR_CLAUDE_CODE_MODEL, undefined);
+    assert.equal(restored.env.MIWU_CLAUDE_CODE_MODEL, undefined);
     assert.equal(restored.env.CODEXL_CLAUDE_CODE_MODEL, undefined);
   } finally {
     if (previousHome === undefined) {
@@ -1945,13 +1945,13 @@ test("profile service restores managed global Claude settings when only CCR-scop
 
 test("profile service keeps managed global Claude settings when a global Claude profile is active", () => {
   const previousHome = process.env.HOME;
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-profile-home-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-profile-home-"));
   process.env.HOME = home;
   try {
     const settingsFile = path.join(home, ".claude", "settings.json");
     mkdirSync(path.dirname(settingsFile), { recursive: true });
     writeFileSync(settingsFile, `${JSON.stringify({
-      apiKeyHelper: "/tmp/ccr-claude-code-api-key-claude-code",
+      apiKeyHelper: "/tmp/miwu-claude-code-api-key-claude-code",
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
         ANTHROPIC_BASE_URL: "http://127.0.0.1:3456",
@@ -1989,7 +1989,7 @@ test("profile service keeps managed global Claude settings when a global Claude 
 });
 
 test("profile service restores global agent configs on exit", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-global-profile-exit-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-global-profile-exit-"));
   try {
     const claudeFile = path.join(root, "claude", "settings.json");
     const codexFile = path.join(root, "codex", "config.toml");
@@ -2005,33 +2005,33 @@ test("profile service restores global agent configs on exit", () => {
     for (const [file, original] of originals) {
       mkdirSync(path.dirname(file), { recursive: true });
       if (file === zcodeCacheFile) {
-        writeFileSync(`${file}.ccr-original-missing`, "");
+        writeFileSync(`${file}.miwu-original-missing`, "");
       } else {
-        writeFileSync(`${file}.ccr-original`, original);
+        writeFileSync(`${file}.miwu-original`, original);
       }
-      writeFileSync(`${file}.ccr-backup-2026-07-11T00-00-00-000Z`, latestSnapshots.get(file));
+      writeFileSync(`${file}.miwu-backup-2026-07-11T00-00-00-000Z`, latestSnapshots.get(file));
     }
     writeFileSync(claudeFile, `${JSON.stringify({
-      apiKeyHelper: "ccr-claude-code-api-key-test",
+      apiKeyHelper: "miwu-claude-code-api-key-test",
       env: {
         ANTHROPIC_API_BASE_URL: "http://127.0.0.1:3456",
         ANTHROPIC_BASE_URL: "http://127.0.0.1:3456",
         CLAUDE_AGENT_API_BASE_URL: "http://127.0.0.1:3456"
       }
     })}\n`);
-    writeFileSync(codexFile, "# BEGIN CCR managed profile\nmodel = \"test\"\n# END CCR managed profile\n");
+    writeFileSync(codexFile, "# BEGIN MIWU managed profile\nmodel = \"test\"\n# END MIWU managed profile\n");
     writeFileSync(openCodeFile, `${JSON.stringify({
-      model: "claude-code-router/test",
+      model: "miwu/test",
       provider: {
-        "claude-code-router": {
-          options: { headers: { "x-ccr-client": "opencode" } }
+        "miwu": {
+          options: { headers: { "x-miwu-client": "opencode" } }
         }
       }
     })}\n`);
     for (const file of [zcodeFile, zcodeV2File]) {
-      writeFileSync(file, `${JSON.stringify({ provider: { "claude-code-router": {} } })}\n`);
+      writeFileSync(file, `${JSON.stringify({ provider: { "miwu": {} } })}\n`);
     }
-    writeFileSync(zcodeCacheFile, `${JSON.stringify({ providers: [{ id: "claude-code-router" }] })}\n`);
+    writeFileSync(zcodeCacheFile, `${JSON.stringify({ providers: [{ id: "miwu" }] })}\n`);
 
     const statuses = restoreGlobalProfileConfigsOnExit([
       {
@@ -2040,15 +2040,15 @@ test("profile service restores global agent configs on exit", () => {
       },
       {
         agent: "codex", configFile: codexFile, enabled: true, env: {}, id: "codex", model: "test", name: "Codex",
-        providerId: "claude-code-router", scope: "global", surface: "cli"
+        providerId: "miwu", scope: "global", surface: "cli"
       },
       {
         agent: "opencode", configFile: openCodeFile, enabled: true, env: {}, id: "opencode", model: "test", name: "OpenCode",
-        providerId: "claude-code-router", scope: "global", surface: "auto"
+        providerId: "miwu", scope: "global", surface: "auto"
       },
       {
         agent: "zcode", configFile: zcodeFile, enabled: true, env: {}, id: "zcode", model: "test", name: "ZCode",
-        providerId: "claude-code-router", scope: "global", surface: "app"
+        providerId: "miwu", scope: "global", surface: "app"
       }
     ], { manageMarker: false });
 
@@ -2058,26 +2058,26 @@ test("profile service restores global agent configs on exit", () => {
       assert.equal(readFileSync(file, "utf8"), latest);
     }
 
-    writeFileSync(codexFile, "# BEGIN CCR managed profile\nmodel = \"test\"\n# END CCR managed profile\n");
+    writeFileSync(codexFile, "# BEGIN MIWU managed profile\nmodel = \"test\"\n# END MIWU managed profile\n");
     writeFileSync(openCodeFile, `${JSON.stringify({
-      provider: { "claude-code-router": { options: { headers: { "x-ccr-client": "opencode" } } } }
+      provider: { "miwu": { options: { headers: { "x-miwu-client": "opencode" } } } }
     })}\n`);
     for (const file of [zcodeFile, zcodeV2File]) {
-      writeFileSync(file, `${JSON.stringify({ provider: { "claude-code-router": {} } })}\n`);
+      writeFileSync(file, `${JSON.stringify({ provider: { "miwu": {} } })}\n`);
     }
-    writeFileSync(zcodeCacheFile, `${JSON.stringify({ providers: [{ id: "claude-code-router" }] })}\n`);
+    writeFileSync(zcodeCacheFile, `${JSON.stringify({ providers: [{ id: "miwu" }] })}\n`);
     const inactiveStatuses = restoreInactiveGlobalProfileConfigs([
       {
         agent: "codex", configFile: codexFile, enabled: false, env: {}, id: "codex", model: "test", name: "Codex",
-        providerId: "claude-code-router", scope: "ccr", surface: "cli"
+        providerId: "miwu", scope: "miwu", surface: "cli"
       },
       {
         agent: "opencode", configFile: openCodeFile, enabled: false, env: {}, id: "opencode", model: "test", name: "OpenCode",
-        providerId: "claude-code-router", scope: "global", surface: "auto"
+        providerId: "miwu", scope: "global", surface: "auto"
       },
       {
         agent: "zcode", configFile: zcodeFile, enabled: false, env: {}, id: "zcode", model: "test", name: "ZCode",
-        providerId: "claude-code-router", scope: "ccr", surface: "app"
+        providerId: "miwu", scope: "miwu", surface: "app"
       }
     ]);
     assert.equal(inactiveStatuses.filter((status) => status.client === "codex").length, 1);
@@ -2093,7 +2093,7 @@ test("profile service restores global agent configs on exit", () => {
   }
 });
 
-test("profile service invalidates Claude gateway model discovery cache only when the discovery payload changes", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service invalidates Claude gateway model discovery cache only when the discovery payload changes", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "claude-model-discovery-cache";
   const settingsFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "settings.json");
   const gatewayCacheFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "cache", "gateway-models.json");
@@ -2110,12 +2110,12 @@ test("profile service invalidates Claude gateway model discovery cache only when
     }
   ];
   config.preferredProvider = "Provider";
-  config.APIKEY = "ccr-claude-model-discovery-cache-test";
+  config.APIKEY = "miwu-claude-model-discovery-cache-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-claude-model-discovery-cache-test",
+      key: "miwu-claude-model-discovery-cache-test",
       name: "Profile: Claude Model Discovery Cache Test"
     }
   ];
@@ -2128,7 +2128,7 @@ test("profile service invalidates Claude gateway model discovery cache only when
       id: profileId,
       model: "Provider/alpha",
       name: "Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile,
       smallFastModel: "",
       surface: "cli"
@@ -2157,7 +2157,7 @@ test("profile service invalidates Claude gateway model discovery cache only when
   rmSync(fingerprintFile, { force: true });
 });
 
-test("profile service reports a failed model discovery cache invalidation without aborting the remaining profiles", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("profile service reports a failed model discovery cache invalidation without aborting the remaining profiles", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "claude-model-discovery-cache-failure";
   const followingProfileId = "codex-after-claude-failure";
   const settingsFile = path.join(CONFIGDIR, "profiles", profileId, "claude", "settings.json");
@@ -2176,12 +2176,12 @@ test("profile service reports a failed model discovery cache invalidation withou
     }
   ];
   config.preferredProvider = "Provider";
-  config.APIKEY = "ccr-claude-model-discovery-cache-failure-test";
+  config.APIKEY = "miwu-claude-model-discovery-cache-failure-test";
   config.APIKEYS = [
     {
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-claude-model-discovery-cache-failure-test",
+      key: "miwu-claude-model-discovery-cache-failure-test",
       name: "Profile: Claude Model Discovery Cache Failure Test"
     }
   ];
@@ -2194,7 +2194,7 @@ test("profile service reports a failed model discovery cache invalidation withou
       id: profileId,
       model: "Provider/alpha",
       name: "Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       settingsFile,
       smallFastModel: "",
       surface: "cli"
@@ -2208,7 +2208,7 @@ test("profile service reports a failed model discovery cache invalidation withou
       id: followingProfileId,
       model: "Provider/alpha",
       name: "Codex",
-      scope: "ccr",
+      scope: "miwu",
       smallFastModel: "",
       surface: "cli"
     }
@@ -2231,7 +2231,7 @@ async function applyProfileFixture(config, options) {
   return applyProfileConfig(config, options);
 }
 
-test("fresh profiles only write isolated files when the first provider is added", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("fresh profiles only write isolated files when the first provider is added", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const previous = process.env.HOME;
   const home = mkdtempSync(path.join(os.tmpdir(), "miwu-default-scope-"));
   process.env.HOME = home;
@@ -2242,7 +2242,7 @@ test("fresh profiles only write isolated files when the first provider is added"
     assert.ok(result.clients.every(client => client.ok), JSON.stringify(result.clients));
     assert.equal(existsSync(path.join(home, ".claude", "settings.json")), false);
     assert.equal(existsSync(path.join(home, ".codex", "config.toml")), false);
-    assert.deepEqual(config.profile.profiles.map(p => p.scope), ["ccr", "ccr"]);
+    assert.deepEqual(config.profile.profiles.map(p => p.scope), ["miwu", "miwu"]);
     assert.equal(result.clients.filter(c => c.enabled).length, 2);
     for (const client of result.clients.filter(c => c.enabled)) {
       assert.ok(client.path.startsWith(path.join(CONFIGDIR, "profiles") + path.sep));
@@ -2272,7 +2272,7 @@ test("fresh profiles only write isolated files when the first provider is added"
   }
 });
 
-test("reapplying a global Claude profile still restores the original mixed settings on exit", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("reapplying a global Claude profile still restores the original mixed settings on exit", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "miwu-exit-reapply-"));
   const config = createDefaultAppConfig();
   config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
@@ -2300,7 +2300,7 @@ test("reapplying a global Claude profile still restores the original mixed setti
   }
 });
 
-test("exit restores global Claude overrides while preserving unrelated settings and later edits", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("exit restores global Claude overrides while preserving unrelated settings and later edits", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "miwu-mixed-settings-"));
   const settingsFile = path.join(root, "settings.json");
   const config = createDefaultAppConfig();
@@ -2328,8 +2328,8 @@ test("exit restores global Claude overrides while preserving unrelated settings 
   }
 });
 
-test("profile service keeps a default ~/.claude profile on Claude Code's own global config file", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-default-home-"));
+test("profile service keeps a default ~/.claude profile on Claude Code's own global config file", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-default-home-"));
   const previousHome = process.env.HOME;
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
   const profileId = "default-home-claude-code";
@@ -2344,11 +2344,11 @@ test("profile service keeps a default ~/.claude profile on Claude Code's own glo
     writeFileSync(path.join(home, ".claude.json"), `${JSON.stringify({ hasCompletedOnboarding: true }, null, 2)}\n`);
 
     const config = createDefaultAppConfig();
-    config.APIKEY = "ccr-profile-default-home-test";
+    config.APIKEY = "miwu-profile-default-home-test";
     config.APIKEYS = [{
       createdAt: "2026-01-01T00:00:00.000Z",
       id: `profile:${profileId}`,
-      key: "ccr-profile-default-home-test",
+      key: "miwu-profile-default-home-test",
       name: "Profile: Claude Code"
     }];
     config.Providers = [{
@@ -2373,7 +2373,7 @@ test("profile service keeps a default ~/.claude profile on Claude Code's own glo
     const result = await applyProfileFixture(config);
     assert.equal(result.clients.some((client) => client.client === "claude-code" && client.ok), true);
 
-    const wrapperContent = readFileSync(path.join(CONFIGDIR, "bin", `ccr-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
+    const wrapperContent = readFileSync(path.join(CONFIGDIR, "bin", `miwu-claude-code-wrapper-${profileId}${commandExtension}`), "utf8");
     if (process.platform === "win32") {
       assert.match(wrapperContent, /^set CLAUDE_CONFIG_DIR=\r?$/m);
     } else {
@@ -2397,16 +2397,16 @@ test("profile service keeps a default ~/.claude profile on Claude Code's own glo
   }
 });
 
-test("Antigravity configuration uses a profile key and leaves the shared Gemini config untouched", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("Antigravity configuration uses a profile key and leaves the shared Gemini config untouched", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{ name: "test", models: ["main", "other"], api_base_url: "https://example.test/v1", api_key: "test-key" }];
   config.profile.profiles = [{
     id: "agy-work", agent: "Antigravity.app", enabled: true, model: "test/main", available_models: ["test/other"],
-    surface: "auto", antigravityAppPath: "/Applications/Antigravity.app", env: { CCR_AGY_BIN: "/custom/agy" }
+    surface: "auto", antigravityAppPath: "/Applications/Antigravity.app", env: { MIWU_AGY_BIN: "/custom/agy" }
   }];
   config.mediaTools.enabled = true;
   config.toolHub.serverTools = { imageModel: "test/main", remoteMcpServers: ["example"] };
-  const file = path.join(process.env.CCR_INTERNAL_HOME_DIR, ".gemini", "config", "config.json");
+  const file = path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".gemini", "config", "config.json");
   mkdirSync(path.dirname(file), { recursive: true });
   const source = '{"userSettings":{"example":true}}';
   writeFileSync(file, source);
@@ -2415,10 +2415,10 @@ test("Antigravity configuration uses a profile key and leaves the shared Gemini 
   const profile = loaded.profile.profiles[0];
   assert.equal(profile.agent, "antigravity");
   assert.equal(profile.name, "Antigravity");
-  assert.equal(profile.scope, "ccr");
+  assert.equal(profile.scope, "miwu");
   assert.equal(profile.surface, "auto");
   assert.equal(profile.appPath, "/Applications/Antigravity.app");
-  assert.equal(profile.env.CCR_AGY_BIN, "/custom/agy");
+  assert.equal(profile.env.MIWU_AGY_BIN, "/custom/agy");
   assert.deepEqual(profile.availableModels, ["test/main", "test/other"]);
   const applied = await applyProfileFixture(loaded);
   assert.equal(applied.clients[0].client, "antigravity");
@@ -2449,7 +2449,7 @@ test("Antigravity configuration uses a profile key and leaves the shared Gemini 
 });
 
 test("opening an isolated profile leaves an enabled global profile for the same app untouched", async t => {
-  const { prepareProfileLaunch } = await import("@ccr/core/profiles/service.ts");
+  const { prepareProfileLaunch } = await import("@miwu/core/profiles/service.ts");
   const shared = mkdtempSync(path.join(os.tmpdir(), "miwu-shared-"));
   const previous = process.env.QWEN_HOME;
   process.env.QWEN_HOME = shared;
@@ -2462,7 +2462,7 @@ test("opening an isolated profile leaves an enabled global profile for the same 
   writeFileSync(file, '{"theme":"personal"}');
   const config = createDefaultAppConfig();
   config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
-  config.profile.profiles = ["global", "ccr"].map(scope => ({
+  config.profile.profiles = ["global", "miwu"].map(scope => ({
     id: "qwen-" + scope, agent: "qwen", name: scope, model: "Provider/one", enabled: true, surface: "cli", scope
   }));
   await prepareProfileLaunch(config, config.profile.profiles[1]);

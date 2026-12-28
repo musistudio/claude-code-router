@@ -1,5 +1,5 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import type { CloudDashboard, CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import type { CloudDashboard, CloudRequest, CloudResult } from "@miwu/core/contracts/cloud";
 import { useResolvedAppLanguage } from "./i18n";
 
 export type CloudRun = (request: CloudRequest) => Promise<CloudResult>;
@@ -18,7 +18,7 @@ export function useCloudLabel() {
 }
 
 export function cloudProvider(config: AppConfig) {
-  const provider = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
+  const provider = config.Providers.find(p => p.name.toLowerCase() === "miwu-cloud");
   return { provider, keyId: provider?.api_key?.match(/^rk_(\d+)\./)?.[1] };
 }
 

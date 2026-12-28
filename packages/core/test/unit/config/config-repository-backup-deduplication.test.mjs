@@ -6,23 +6,23 @@ import test from "node:test";
 
 test("repeated legacy JSON cleanup failures keep one content-addressed backup", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `config-repository-backup-deduplication-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
   const {
     APP_CONFIG_DB_FILE,
     LEGACY_ACTIVE_CONFIG_FILE
-  } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/config/constants.ts");
   const {
     ConfigRepository
-  } = await import("@ccr/core/config/config-repository.ts");
+  } = await import("@miwu/core/config/config-repository.ts");
   const {
     createSqliteDatabase
-  } = await import("@ccr/core/storage/sqlite-native.ts");
+  } = await import("@miwu/core/storage/sqlite-native.ts");
 
   mkdirSync(path.dirname(LEGACY_ACTIVE_CONFIG_FILE), { recursive: true });
   const legacyContent = `${JSON.stringify({ PORT: 3456, Providers: [] }, null, 2)}\n`;

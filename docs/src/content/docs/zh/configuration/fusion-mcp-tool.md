@@ -58,11 +58,11 @@ API 后端支持生图、图片编辑、文生视频、图生视频和参考图�
 需要绕过 Fusion 直接接入 MCP 客户端时，可以连接：
 
 ```text
-http://127.0.0.1:3456/__ccr/media/mcp
+http://127.0.0.1:3456/__miwu/media/mcp
 Authorization: Bearer <miwu API Key>
 ```
 
-该端点使用 miwu API Key；产物 URL 使用独立限时 token。旧 `/__ccr/grok-media/*` 路径仍作为迁移兼容入口。
+该端点使用 miwu API Key；产物 URL 使用独立限时 token。旧 `/__miwu/grok-media/*` 路径仍作为迁移兼容入口。
 Fusion 内部通过随 Core 配置生成的 `stdio` MCP 代理注册这些工具；代理直接返回当前 Profile 的确定工具清单，再将实际调用转发到上述私有端点，避免 HTTP MCP 发现失败或启动时序导致工具缺失。
 
 内部策略配置示例（通常不需要手动修改）：

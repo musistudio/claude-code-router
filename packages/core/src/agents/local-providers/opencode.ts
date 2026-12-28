@@ -9,7 +9,7 @@ import type {
   LocalAgentProviderImportResult,
   ProviderAccountConfig,
   ProviderAccountConnectorConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   apiKeyAuthPlugin,
   bearerAuthPlugin,
@@ -26,9 +26,9 @@ import {
   readString,
   uniqueProviderName,
   uniqueStrings
-} from "@ccr/core/agents/local-providers/shared";
-import { findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index";
-import { openCodePublicFreeTierPlugin } from "@ccr/core/agents/local-providers/opencode-freetier";
+} from "@miwu/core/agents/local-providers/shared";
+import { findProviderPresetByBaseUrl } from "@miwu/core/providers/presets/index";
+import { openCodePublicFreeTierPlugin } from "@miwu/core/agents/local-providers/opencode-freetier";
 
 type OpenCodeCredential = {
   apiKey?: string;
@@ -331,7 +331,7 @@ function openCodeAuthPlugin(
         removeHeaders: ["authorization", "x-api-key"],
         strict: true
       },
-      key: `ccr-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
+      key: `miwu-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
       providerName
     };
   }
@@ -671,7 +671,7 @@ function openCodeModelsCacheFile(): string {
 }
 
 function openCodeXdgRoot(environmentName: "XDG_CACHE_HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME", fallback: string): string {
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   if (internalHome) {
     return path.join(internalHome, fallback);
   }

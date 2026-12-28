@@ -1,9 +1,9 @@
-import { distribution } from "@ccr/core/runtime/distribution";
+import { distribution } from "@miwu/core/runtime/distribution";
 import path from "node:path";
-import { APP_NAME, APP_STORAGE_NAME, LEGACY_APP_NAME, LEGACY_CONFIGDIR, resolveRuntimeAppPath, resolveRuntimeConfigDir, resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
-import { copyMissingDirectoryContents } from "@ccr/core/storage/migration";
+import { APP_NAME, APP_STORAGE_NAME, LEGACY_APP_NAME, LEGACY_CONFIGDIR, resolveRuntimeAppPath, resolveRuntimeConfigDir, resolveRuntimeDataDir } from "@miwu/core/runtime/app-paths";
+import { copyMissingDirectoryContents } from "@miwu/core/storage/migration";
 
-export { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
+export { IPC_CHANNELS } from "@miwu/core/contracts/ipc-channels";
 export const LEGACY_CONFIG_FILE = path.join(LEGACY_CONFIGDIR, "config.json");
 
 export { APP_NAME, APP_STORAGE_NAME, LEGACY_CONFIGDIR };

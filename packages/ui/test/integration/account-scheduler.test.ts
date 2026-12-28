@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { applyScheduler, poolSelection } from "@ccr/ui/pages/home/components/scheduler-pool.ts";
-import { AccountMeters } from "@ccr/ui/pages/home/components/scheduler-accounts.tsx";
-import { codexPoolId, configuredScheduler, parseSchedulerConfig, schedulerModelOptions } from "@ccr/core/contracts/account-scheduler.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { ExtensionsView } from "@ccr/ui/pages/home/components/extensions.tsx";
-import { createProviderDraftFromProvider, providerCredentialsFromDraft } from "@ccr/ui/pages/home/shared/providers.ts";
+import { applyScheduler, poolSelection } from "@miwu/ui/pages/home/components/scheduler-pool.ts";
+import { AccountMeters } from "@miwu/ui/pages/home/components/scheduler-accounts.tsx";
+import { codexPoolId, configuredScheduler, parseSchedulerConfig, schedulerModelOptions } from "@miwu/core/contracts/account-scheduler.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { ExtensionsView } from "@miwu/ui/pages/home/components/extensions.tsx";
+import { createProviderDraftFromProvider, providerCredentialsFromDraft } from "@miwu/ui/pages/home/shared/providers.ts";
 
 const noop = () => {};
 test("built-in scheduler is visible exactly once and adds only enforced groups to model pickers", () => {

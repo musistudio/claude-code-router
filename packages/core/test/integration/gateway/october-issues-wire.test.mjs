@@ -5,15 +5,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { closeRequestLogRuntime, flushRequestLogRuntime, requestLogRuntime } from "@ccr/core/observability/request-log-store.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { closeRequestLogRuntime, flushRequestLogRuntime, requestLogRuntime } from "@miwu/core/observability/request-log-store.ts";
 
-import { gatewayService } from "@ccr/core/gateway/application/gateway-service.ts";
-import { pluginService } from "@ccr/core/plugins/service.ts";
+import { gatewayService } from "@miwu/core/gateway/application/gateway-service.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
 
 
 test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and request logs", { timeout: 30000 }, async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-october-fallback-"));
+  const root = mkdtempSync(path.join(tmpdir(), "miwu-october-fallback-"));
   requestLogRuntime.options.workerFile = path.resolve(process.cwd(), ".test-dist/core/runtime/request-log-worker.js");
   const calls = [];
   const tokenCounts = [];
@@ -53,7 +53,7 @@ test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and reque
     transform: input => { tokenCounts.push(input.tokenCount); return undefined; } }];
     for (const route of ["/v1/chat/completions", "/v1/responses"]) for (const stream of [false, true]) {
       const before = calls.length;
-      const response = await fetch(hostUrl + route, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "Primary/primary", stream, messages: [{ role: "user", content: "hi" }], input: "hi" }) });
+      const response = await fetch(hostUrl + route, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: "Primary/primary", stream, messages: [{ role: "user", content: "hi" }], input: "hi" }) });
       const text = await response.text();
       assert.equal(response.status, 200, text);
       assert.match(text, /"model":"backup"/);
@@ -77,7 +77,7 @@ test("#1850/#1861 fallback attribution reaches OpenAI JSON/SSE clients and reque
 });
 
 test("#1852 built gateway preserves native virtual-model content and usage with billing on/off", { timeout: 30000 }, async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-october-native-stream-"));
+  const root = mkdtempSync(path.join(tmpdir(), "miwu-october-native-stream-"));
   const upstream = createServer(async (req, res) => {
     const body = await readJson(req);
     assert.equal(body.model, "native");
@@ -111,7 +111,7 @@ test("#1852 built gateway preserves native virtual-model content and usage with 
       config.virtualModelProfiles = settings.virtualModelProfiles;
       gateway = { url: await startRestai(settings.providers.map(p => ({ ...p, api_key: p.apiKey, billing: settings.billing })), config) };
       for (const stream of [false, true]) {
-        const response = await fetch(gateway.url + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-ccr" }, body: JSON.stringify({ model: "alias", max_tokens: 32, stream, messages: [{ role: "user", content: "hi" }] }) });
+        const response = await fetch(gateway.url + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test-miwu" }, body: JSON.stringify({ model: "alias", max_tokens: 32, stream, messages: [{ role: "user", content: "hi" }] }) });
         const text = await response.text();
         assert.equal(response.status, 200, text);
         assert.match(text, /native answer 你好 🌏/);
@@ -166,7 +166,7 @@ test("#1867 a killed managed core restarts and restores the real service health"
 });
 
 test("Codex native image requests use the selected provider and model through RestAI", { timeout: 30000 }, async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-codex-image-model-"));
+  const root = mkdtempSync(path.join(tmpdir(), "miwu-codex-image-model-"));
   const calls = [];
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLmoAAAAASUVORK5CYII=";
   const upstream = createServer(async (req, res) => {
@@ -196,7 +196,7 @@ test("Codex native image requests use the selected provider and model through Re
     config.APIKEYS = [profileKey, staleKey];
     config.profile.enabled = true;
     const profile = {
-      agent: "codex", id: "bs", name: "BS", scope: "ccr", enabled: true, model: "uuroute/gpt-6.2-sol",
+      agent: "codex", id: "bs", name: "BS", scope: "miwu", enabled: true, model: "uuroute/gpt-6.2-sol",
       codexNativeImageGeneration: true, codexNativeImageModel: `Image provider/${model}`
     };
     config.profile.profiles = [profile, { ...profile, id: "stale", name: "Stale", codexNativeImageModel: "Image provider/removed" }];
@@ -234,7 +234,7 @@ test("Codex native image requests use the selected provider and model through Re
         assert.deepEqual(calls.at(-1), { path: "/default/v1/images/generations", body: base });
 
         const forged = await post("/v1/images/generations", base, {
-          authorization: "Bearer test-ccr", "x-codex-image-turn-id": "turn-1", "x-auth-api-key-id": profileKey.id
+          authorization: "Bearer test-miwu", "x-codex-image-turn-id": "turn-1", "x-auth-api-key-id": profileKey.id
         });
         assert.equal(forged.status, 200, await forged.clone().text());
         assert.deepEqual(calls.at(-1), { path: "/default/v1/images/generations", body: base });

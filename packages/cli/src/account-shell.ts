@@ -2,13 +2,13 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, 
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 
-const start = "# >>> CCR native accounts >>>";
-const end = "# <<< CCR native accounts <<<";
+const start = "# >>> MIWU native accounts >>>";
+const end = "# <<< MIWU native accounts <<<";
 
 function runtime(fish: boolean) {
-  const desktop = process.env.CCR_CLI_COMMAND_NAME;
+  const desktop = process.env.MIWU_CLI_COMMAND_NAME;
   const installed = desktop && /^[\w.-]+$/.test(desktop) && path.join(CONFIGDIR, "bin", desktop);
   const args = installed && existsSync(installed) ? [installed] : [process.execPath, "--disable-warning=ExperimentalWarning", path.resolve(process.argv[1])];
   return args.map(value => {
@@ -24,7 +24,7 @@ export function accountShell(argv: string[]) {
   if (args.length > 1 || !["bash", "zsh", "fish"].includes(shell) || !["status", "init", "install", "remove"].includes(action))
     throw Error("Usage: account shell [status|init|install|remove] [zsh|bash|fish] [--confirm]");
   const fish = shell === "fish";
-  const rc = fish ? path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), "fish", "conf.d", "ccr-native-accounts.fish") :
+  const rc = fish ? path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), "fish", "conf.d", "miwu-native-accounts.fish") :
     shell === "zsh" ? path.join(process.env.ZDOTDIR || homedir(), ".zshrc") : path.join(homedir(), ".bashrc");
   const command = runtime(fish);
   const lines = ["claude", "codex"].flatMap(name => {
@@ -52,7 +52,7 @@ export function accountShell(argv: string[]) {
   const i = before.indexOf(start);
   const j = before.indexOf(end);
   if ((i < 0) !== (j < 0) || j < i || i !== before.lastIndexOf(start) || j !== before.lastIndexOf(end))
-    throw Error("Ambiguous CCR block. Inspect " + rc);
+    throw Error("Ambiguous MIWU block. Inspect " + rc);
   const without = i < 0 ? before : before.slice(0, i) + before.slice(j + end.length).replace(/^\n/, "");
   const conflicts = without.split("\n").some(line =>
     /^\s*(?:alias\s+|function\s+|abbr\s+)?(?:claude|codex)\s*(?:=|\(|\{|$)/.test(line));
@@ -63,7 +63,7 @@ export function accountShell(argv: string[]) {
     before + (before && !before.endsWith("\n") ? "\n" : "") + block + "\n";
   if (next === before) { console.log("No changes · " + rc); return; }
   if (!argv.includes("--confirm")) {
-    console.log(rc, action === "install" ? "\n" + block : "\nRemove the CCR native accounts block.");
+    console.log(rc, action === "install" ? "\n" + block : "\nRemove the MIWU native accounts block.");
     console.log("Review the change above, then repeat with --confirm.");
     return;
   }

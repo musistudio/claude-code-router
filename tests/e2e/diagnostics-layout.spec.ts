@@ -6,12 +6,12 @@ test.use({ locale: "en-US" });
 test("request filters stay in one row and pagination stays below the scroll area", async ({ page }) => {
   const runtime = await startCliWebServer("diagnostics-layout-test");
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     await page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       config.gateway.enabled = false;
       config.observability.requestLogs = true;
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     });
     await page.reload();
     await page.getByRole("button", { name: "Diagnostics", exact: true }).click();

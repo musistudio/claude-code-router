@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/router-plugin.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/router-plugin.ts";
 
 const body = { safeguards: { strict: true }, messages: [{ role: "user", content: "hi" }], tools: [
   { name: "t", defer_loading: true, input_schema: { type: "object", properties: { defer_loading: { type: "boolean" } } } },
@@ -13,7 +13,7 @@ test("#1912 deferred-tool compatibility edits only the selected attempt and pres
   config.Providers = [{ id: "old", name: "Old", type: "anthropic_messages", models: ["m"], supportsDeferredTools: false },
     { id: "new", name: "New", type: "anthropic_messages", models: ["m"] }];
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const hook = plugin.providerHooks.find(hook => hook.key === "ccr-deferred-tool-compatibility");
+  const hook = plugin.providerHooks.find(hook => hook.key === "miwu-deferred-tool-compatibility");
   const upstreamRequest = { method: "POST", url: "https://test.invalid/messages", body: JSON.stringify(body) };
   const result = hook.transformRequest({ upstreamRequest, targetProviderConfig: { name: "old::anthropic_messages::cred:key" } });
   assert.equal(result.ok, true);

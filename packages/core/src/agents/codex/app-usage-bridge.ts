@@ -1,18 +1,18 @@
-import { dotStreamScript, readDotSubscription } from "@ccr/core/agents/codex/app-dot-stream";
-import { createCodexGatewayReader } from "@ccr/core/agents/codex/app-gateway-status";
-import { CdpClient } from "@ccr/core/agents/cdp-client";
-import { waitForCodexDevToolsPort, waitForCodexPageTarget } from "@ccr/core/agents/codex/media-preview-bridge";
-import { codexAppUsageInjectionScript, codexNativeUsageData, type CodexAppUsage } from "@ccr/core/agents/codex/app-usage";
-import { readCodexAppProfileUsage } from "@ccr/core/agents/codex/app-usage-service";
-import { createCodexAppRemoteSource } from "@ccr/core/agents/codex/app-remote-source";
-import { codexAppRemoteCacheScript } from "@ccr/core/agents/codex/app-remote-cache";
-import { loadAppConfig } from "@ccr/core/config/config";
-import type { ProfileConfig } from "@ccr/core/contracts/app";
+import { dotStreamScript, readDotSubscription } from "@miwu/core/agents/codex/app-dot-stream";
+import { createCodexGatewayReader } from "@miwu/core/agents/codex/app-gateway-status";
+import { CdpClient } from "@miwu/core/agents/cdp-client";
+import { waitForCodexDevToolsPort, waitForCodexPageTarget } from "@miwu/core/agents/codex/media-preview-bridge";
+import { codexAppUsageInjectionScript, codexNativeUsageData, type CodexAppUsage } from "@miwu/core/agents/codex/app-usage";
+import { readCodexAppProfileUsage } from "@miwu/core/agents/codex/app-usage-service";
+import { createCodexAppRemoteSource } from "@miwu/core/agents/codex/app-remote-source";
+import { codexAppRemoteCacheScript } from "@miwu/core/agents/codex/app-remote-cache";
+import { loadAppConfig } from "@miwu/core/config/config";
+import type { ProfileConfig } from "@miwu/core/contracts/app";
 import { appendFile } from "node:fs/promises";
 import path from "node:path";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 
-const bindingName = "__ccrProviderUsageRequest";
+const bindingName = "__miwuProviderUsageRequest";
 const managedAppPage = 'window.top === window.self && location.protocol === "app:" && ["-", "codex", "chatgpt"].includes(location.hostname)';
 
 type UsagePageTarget = { type?: string; url?: string; webSocketDebuggerUrl?: string };
@@ -67,7 +67,7 @@ export class CodexAppUsageBridge {
       const timeout = setTimeout(() => client.close(), 1_000);
       timeout.unref();
       try {
-        await client.send("Runtime.evaluate", { expression: "globalThis.__ccrDotStream?.dispose();globalThis.__ccrProviderUsage?.dispose()" });
+        await client.send("Runtime.evaluate", { expression: "globalThis.__miwuDotStream?.dispose();globalThis.__miwuProviderUsage?.dispose()" });
         if (this.scriptId) await client.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: this.scriptId });
         await client.send("Runtime.removeBinding", { name: bindingName });
       } catch {
@@ -111,15 +111,15 @@ export class CodexAppUsageBridge {
         const remoteScript = this.readRemote && initial.enabled !== false ? `
           if (${managedAppPage}) {
             const mountRemoteDirectory = () => {
-              if (!globalThis.__ccrProviderUsage) return;
+              if (!globalThis.__miwuProviderUsage) return;
               try { ${codexAppRemoteCacheScript()} } catch { /* preserve provider usage */ }
             };
             if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountRemoteDirectory, { once: true });
             else mountRemoteDirectory();
           }
         ` : "";
-        const dotScript = this.readGateway && this.options.profile.env?.CCR_CODEX_GATEWAY_NATIVE === "1" &&
-          this.options.profile.env.CCR_CODEX_GATEWAY_MESSAGES === "1" && initial.enabled !== false
+        const dotScript = this.readGateway && this.options.profile.env?.MIWU_CODEX_GATEWAY_NATIVE === "1" &&
+          this.options.profile.env.MIWU_CODEX_GATEWAY_MESSAGES === "1" && initial.enabled !== false
           ? `if (${managedAppPage}) { ${dotStreamScript()} }` : "";
         const script = dotScript + codexAppUsageInjectionScript(initial) + remoteScript;
         client.on("Runtime.bindingCalled", params => { void this.handleBinding(client!, params).catch(() => undefined); });
@@ -171,7 +171,7 @@ export class CodexAppUsageBridge {
       const result = await readDotSubscription(this.options.profile.id, request.ticket);
       if (this.stopped || this.client !== client) return;
       await client.send("Runtime.evaluate", {
-        expression: `if (${managedAppPage}) globalThis.__ccrDotStream?.receive(${request.id}, ${JSON.stringify(result)})`
+        expression: `if (${managedAppPage}) globalThis.__miwuDotStream?.receive(${request.id}, ${JSON.stringify(result)})`
       });
       return;
     }
@@ -183,7 +183,7 @@ export class CodexAppUsageBridge {
       // Only return private data to the managed top-level page, never the
       // execution context of a calling frame or to the shared HTTP responder.
       await client.send("Runtime.evaluate", {
-        expression: `if (${managedAppPage}) globalThis.__ccrRemoteDirectory?.${detail ? "receiveDetail" : "receive"}(${request.id}, ${JSON.stringify(result)})`
+        expression: `if (${managedAppPage}) globalThis.__miwuRemoteDirectory?.${detail ? "receiveDetail" : "receive"}(${request.id}, ${JSON.stringify(result)})`
       });
       return;
     }
@@ -193,7 +193,7 @@ export class CodexAppUsageBridge {
       void this.readGateway().then(status => {
         if (this.stopped || this.client !== client) return;
         return client.send("Runtime.evaluate", {
-          expression: `if (${managedAppPage}) globalThis.__ccrProviderUsage?.gatewayStatus(${request.id}, ${JSON.stringify(status)})`
+          expression: `if (${managedAppPage}) globalThis.__miwuProviderUsage?.gatewayStatus(${request.id}, ${JSON.stringify(status)})`
         });
       }).catch(() => undefined);
     }
@@ -207,7 +207,7 @@ export class CodexAppUsageBridge {
     this.log("data-ready", { enabled: usage.enabled !== false, providerResolved: Boolean(usage.provider), meters: usage.snapshots.reduce((sum, snapshot) => sum + snapshot.meters.length, 0) });
     const result = await client.send("Runtime.evaluate", {
       ...(params.executionContextId !== undefined ? { contextId: params.executionContextId } : {}),
-      expression: `globalThis.__ccrProviderUsage?.receive(${request.id}, ${JSON.stringify(usage)}, ${JSON.stringify(codexNativeUsageData(usage))})`
+      expression: `globalThis.__miwuProviderUsage?.receive(${request.id}, ${JSON.stringify(usage)}, ${JSON.stringify(codexNativeUsageData(usage))})`
     }) as { exceptionDetails?: unknown };
     if (result.exceptionDetails) this.log("data-apply-failed");
   }

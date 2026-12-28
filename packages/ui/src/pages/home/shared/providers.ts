@@ -7,7 +7,7 @@ import moonshotProviderIconUrl from "@/assets/provider-icons/kimi.svg";
 import {
   ROUTER_SCRIPT_API_VERSION,
   ROUTER_SCRIPT_MAX_TIMEOUT_MS
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AppConfig,
   ApiKeyLimitConfig,
@@ -31,20 +31,20 @@ import type {
   RouterRuleRewrite,
   RouterRuleType,
   VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   customProviderPresetId,
   defaultProviderAccountConfig,
   standardProviderAccountConfig,
   type ProviderIdentitySafetyIssue,
   type ProviderPreset
-} from "@ccr/core/providers/presets/types";
+} from "@miwu/core/providers/presets/types";
 import {
   primaryProviderPresetEndpoint as primaryProviderPresetEndpointFromPreset
-} from "@ccr/core/providers/presets/utils";
-import { newApiUserSelfConnectorConfig } from "@ccr/core/providers/new-api";
-import { providerEndpointCandidates, providerProtocolBase, resolveProviderEndpoints, type EndpointInput } from "@ccr/core/providers/endpoints";
-import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+} from "@miwu/core/providers/presets/utils";
+import { newApiUserSelfConnectorConfig } from "@miwu/core/providers/new-api";
+import { providerEndpointCandidates, providerProtocolBase, resolveProviderEndpoints, type EndpointInput } from "@miwu/core/providers/endpoints";
+import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 import {
   providerPresetIconUrls,
   providerProtocolOptions,
@@ -59,7 +59,7 @@ import { findProviderPreset, findProviderPresetByBaseUrl, findProviderPresetById
 import { fusionModelProviderName } from "./profiles";
 import { normalizeRouterFallbackConfig } from "./routing";
 import { keyValueRowsFromRecord, recordFromKeyValueRows, validateKeyValueRows, virtualModelMatchSummary } from "./virtual-models";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type { AddProviderDraft, AddRoutingRuleDraft, ProviderCredentialDraft, ProviderProbeCandidate, ProviderProbeCandidateResult, ProviderUsageFieldTarget, RoutingRewriteDraftRow, RoutingRuleRow, ViewId } from "./types";
 
 export const localAgentProviderIconUrls: Record<LocalAgentProviderKind, string> = {
@@ -71,7 +71,7 @@ export const localAgentProviderIconUrls: Record<LocalAgentProviderKind, string> 
   zcode: zcodeLogoUrl
 };
 
-const localAgentProviderApiKeyValue = "ccr-local-agent-login";
+const localAgentProviderApiKeyValue = "miwu-local-agent-login";
 
 export function virtualModelIsCatalogVisible(profile: VirtualModelProfileConfig): boolean {
   return profile.enabled !== false &&
@@ -444,13 +444,13 @@ export function uniqueRoutingRuleId(rules: RouterRule[]): string {
 }
 
 export async function probeProviderDeepLinkPayload(payload: ProviderDeepLinkPayload): Promise<GatewayProviderProbeResult | undefined> {
-  if (!window.ccr || !payload.apiKey?.trim() || !shouldAutoProbeProviderBaseUrl(payload.baseUrl)) {
+  if (!window.miwu || !payload.apiKey?.trim() || !shouldAutoProbeProviderBaseUrl(payload.baseUrl)) {
     return undefined;
   }
 
   const apiKey = payload.apiKey?.trim();
   try {
-    return await window.ccr.probeProvider({
+    return await window.miwu.probeProvider({
       apiKey: apiKey || undefined,
       baseUrl: payload.baseUrl,
       mode: "models",
@@ -522,8 +522,8 @@ export type ProviderDeepLinkCatalogModelsResolution = {
 };
 
 export async function resolveProviderDeepLinkCatalogModels(payload: ProviderDeepLinkPayload): Promise<ProviderDeepLinkCatalogModelsResolution> {
-  const ccr = window.ccr;
-  if (!ccr?.getProviderCatalogModels) {
+  const miwu = window.miwu;
+  if (!miwu?.getProviderCatalogModels) {
     return {
       models: []
     };
@@ -531,7 +531,7 @@ export async function resolveProviderDeepLinkCatalogModels(payload: ProviderDeep
 
   const preset = resolveProviderDeepLinkPreset(payload);
   try {
-    const result = await ccr.getProviderCatalogModels({
+    const result = await miwu.getProviderCatalogModels({
       baseUrl: payload.baseUrl,
       name: payload.name,
       providerPresetId: preset?.id
@@ -567,13 +567,13 @@ export async function resolveProviderDeepLinkIcon(payload: ProviderDeepLinkPaylo
     };
   }
 
-  const ccr = window.ccr;
-  if (!ccr?.detectProviderIcon) {
+  const miwu = window.miwu;
+  if (!miwu?.detectProviderIcon) {
     return {};
   }
 
   try {
-    const result = await ccr.detectProviderIcon({ baseUrl: payload.baseUrl });
+    const result = await miwu.detectProviderIcon({ baseUrl: payload.baseUrl });
     const detectedIcon = result.icon?.trim();
     return {
       displayIcon: detectedIcon || undefined,
@@ -843,7 +843,7 @@ function localAgentProviderPluginMatchesNames(plugin: unknown, names: Set<string
     return false;
   }
   const key = typeof plugin.key === "string" ? plugin.key.trim().toLowerCase() : "";
-  if (!key.startsWith("ccr-local-agent-")) {
+  if (!key.startsWith("miwu-local-agent-")) {
     return false;
   }
   const pluginProviderName = typeof plugin.providerName === "string"
@@ -1570,7 +1570,7 @@ export function createProviderInstallLinkFromDraft(draft: AddProviderDraft, prob
     name: providerName,
     protocol
   };
-  return `ccr://provider?payload=${base64UrlEncodeText(JSON.stringify(payload))}`;
+  return `miwu://provider?payload=${base64UrlEncodeText(JSON.stringify(payload))}`;
 }
 
 export function base64UrlEncodeText(value: string): string {
@@ -1794,7 +1794,7 @@ export async function probeProviderCandidates(
   } = {}
 ): Promise<ProviderProbeCandidateResult | undefined> {
   const mode = options.mode ?? "protocols";
-  return await window.ccr?.probeProviderCandidates({
+  return await window.miwu?.probeProviderCandidates({
     apiKey: apiKey || undefined,
     candidates,
     extraHeaders: options.extraHeaders,

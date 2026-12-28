@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { prepareServerTools } from "@ccr/core/gateway/features/server-tools.ts";
-import { ServerToolWeb, webPolicy } from "@ccr/core/gateway/features/server-tool-web.ts";
-import { buildCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { prepareServerTools } from "@miwu/core/gateway/features/server-tools.ts";
+import { ServerToolWeb, webPolicy } from "@miwu/core/gateway/features/server-tool-web.ts";
+import { buildCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog.ts";
 
 const provider = { name: "mock", baseUrl: "https://mock.example/v1", models: ["third"], type: "openai_responses" };
 const target = { protocol: provider.type, model: "third", provider };

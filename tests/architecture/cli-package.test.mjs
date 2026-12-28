@@ -9,9 +9,9 @@ test("CLI prepack requires every native target and rejects a mislabeled executab
   const { cliPackageHosts, installCliHosts } = await import(pathToFileURL(path.resolve("build/pack-cli.mjs")).href);
   const manifest = JSON.parse(readFileSync("packages/cli/package.json", "utf8"));
   assert.equal(manifest.bin.miwu, manifest.main);
-  assert.equal(manifest.bin.ccr, manifest.main);
+  assert.equal(manifest.bin.miwu, manifest.main);
   assert.match(manifest.scripts.prepack, /pack-cli\.mjs/);
-  const root = mkdtempSync(path.join(tmpdir(), "ccr-pack-cli-"));
+  const root = mkdtempSync(path.join(tmpdir(), "miwu-pack-cli-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const main = path.join(root, "main");
   mkdirSync(main);
@@ -24,7 +24,7 @@ test("CLI prepack requires every native target and rejects a mislabeled executab
     "win32-x64": "4d5a".padEnd(120, "0") + "40000000504500006486"
   };
   for (const [target, header] of Object.entries(headers)) {
-    const name = target.startsWith("win32-") ? "ccr-restai.exe" : "ccr-restai";
+    const name = target.startsWith("win32-") ? "miwu-restai.exe" : "miwu-restai";
     mkdirSync(path.join(root, target));
     writeFileSync(path.join(root, target, name), Buffer.from(header.padEnd(256, "0"), "hex"));
     if (target === `${process.platform}-${process.arch}`) {
@@ -40,6 +40,6 @@ test("CLI prepack requires every native target and rejects a mislabeled executab
     if (process.platform !== "win32") assert.ok(statSync(destination).mode & 0o111);
     assert.equal(existsSync(path.join(main, name)), false);
   }
-  copyFileSync(path.join(root, "linux-x64/ccr-restai"), path.join(root, "linux-arm64/ccr-restai"));
+  copyFileSync(path.join(root, "linux-x64/miwu-restai"), path.join(root, "linux-arm64/miwu-restai"));
   assert.throws(() => cliPackageHosts(root), /expected linux\/arm64/);
 });

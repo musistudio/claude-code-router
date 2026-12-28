@@ -1,13 +1,13 @@
 import type { ApiKeyLimitConfig, AppConfig, GatewayProviderConfig, GatewayProviderProtocol, GatewayProviderCapabilityProtocol, ProviderAccountSnapshot,
-  ProviderCredentialConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import type { SchedulerConfig } from "@ccr/core/contracts/account-scheduler";
-import type { ApiKeyLimitUsage } from "@ccr/core/gateway/internal/shared";
-import { limitRules } from "@ccr/core/gateway/limits/window-limiter";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
+  ProviderCredentialConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import type { SchedulerConfig } from "@miwu/core/contracts/account-scheduler";
+import type { ApiKeyLimitUsage } from "@miwu/core/gateway/internal/shared";
+import { limitRules } from "@miwu/core/gateway/limits/window-limiter";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
 import { toCoreGatewayProviders, activeProviderCredentials, providerCredentialInternalName, providerCredentialRuntimeId,
-  providerCredentialSlug, providerCredentialApiKey, providerProtocolForClientProtocol } from "@ccr/core/providers/runtime-topology";
-import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
-import { gatewayBusy, reserveLogin } from "@ccr/core/accounts/state";
+  providerCredentialSlug, providerCredentialApiKey, providerProtocolForClientProtocol } from "@miwu/core/providers/runtime-topology";
+import { isModelAllowedForProfile } from "@miwu/core/profiles/model-allowlist";
+import { gatewayBusy, reserveLogin } from "@miwu/core/accounts/state";
 import { claudeStatus } from "./claude-account";
 import { codexFailure, codexStatus } from "./codex-account";
 import { Logins } from "./auth";
@@ -450,7 +450,7 @@ export class AccountScheduler {
       const response = await send();
       // Only attribute an observed outcome when both paths picked the same identity.
       if (lease) {
-        const match = lease.id === (response.headers.get("x-ccr-provider-credential-id") ?? "");
+        const match = lease.id === (response.headers.get("x-miwu-provider-credential-id") ?? "");
         const failure = match && !response.ok ? classify(response.status, response.headers, "", this.now()) : undefined;
         lease.settle({ status: match ? response.status : 499, failure });
       }

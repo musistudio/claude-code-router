@@ -1,6 +1,6 @@
 import type {
   GatewayProviderCapability, GatewayProviderProbeCandidate, GatewayProviderProtocol
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type { ProviderPreset, ProviderPresetEndpoint } from "./presets/types";
 import { normalizeProviderBaseUrl, providerUrlMayMatchOrigin } from "./url";
 

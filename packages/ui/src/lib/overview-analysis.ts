@@ -1,4 +1,4 @@
-import type { UsageRoutePoint, UsageStatsSnapshot } from "@ccr/core/contracts/app";
+import type { UsageRoutePoint, UsageStatsSnapshot } from "@miwu/core/contracts/app";
 
 export type Metric = "requestCount" | "totalTokens" | "costUsd";
 export type Dimension = "client" | "provider" | "model";

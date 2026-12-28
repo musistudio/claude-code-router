@@ -1,13 +1,13 @@
-import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
+import { normalizeTrayText } from "@miwu/core/contracts/tray-text";
 import {
   CLAUDE_CODE_DEFAULT_ENV,
   DEFAULT_TRAY_COMPONENT_VARIANTS,
   DEFAULT_TRAY_WIDGETS,
   DEFAULT_TRAY_WINDOW_MODULES,
   type AppConfig
-} from "@ccr/core/contracts/app";
-import { defaultRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
-import { defaultOverviewSettings } from "@ccr/core/contracts/overview";
+} from "@miwu/core/contracts/app";
+import { defaultRequestLogBodyBytes } from "@miwu/core/observability/request-log-limits";
+import { defaultOverviewSettings } from "@miwu/core/contracts/overview";
 
 export type DefaultAppConfigOptions = {
   coreHost?: string;
@@ -71,7 +71,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
       startupTimeoutMs: 10000,
       stateDir: "",
       streamReplies: false,
-      tenantId: "ccr"
+      tenantId: "miwu"
     },
     contextArchive: {
       enabled: false,
@@ -82,7 +82,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
       replayTimeoutMs: 60000,
       retentionDays: 30,
       storagePath: "",
-      toolName: "ccr_history_ask"
+      toolName: "miwu_history_ask"
     },
     gateway: {
       coreHost,
@@ -129,7 +129,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
         configFile: "~/.codex/config.toml",
         enabled: false,
         model: "",
-        providerId: "claude-code-router",
+        providerId: "miwu",
         providerName: "miwu",
         showAllSessions: false
       },
@@ -145,7 +145,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
           model: "",
           name: "Claude Code",
           opusModel: "",
-          scope: "ccr",
+          scope: "miwu",
           settingsFile: "~/.claude/settings.json",
           sonnetModel: "",
           smallFastModel: "",
@@ -163,10 +163,10 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
           id: "default-codex",
           model: "",
           name: "Codex",
-          providerId: "claude-code-router",
+          providerId: "miwu",
           providerName: "miwu",
           showAllSessions: false,
-          scope: "ccr",
+          scope: "miwu",
           surface: "auto"
         }
       ]

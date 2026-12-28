@@ -6,7 +6,7 @@ test.use({ locale: "en-US" });
 test("management pages open from the sidebar and settings uses the workspace background", async ({ page }) => {
   const runtime = await startCliWebServer("settings-navigation-test");
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     const sidebar = page.locator("#primary-sidebar");
     for (const [name, view] of [["API KEY", "api-keys"], ["MCP tools", "toolhub"], ["Extensions", "extensions"]]) {
       const button = sidebar.getByRole("button", { name, exact: true });
@@ -30,12 +30,12 @@ test("management pages open from the sidebar and settings uses the workspace bac
 test("MCP tools auto-enable discovery and save built-in and server tools", async ({ page }) => {
   const runtime = await startCliWebServer("mcp-settings-test");
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     await page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       config.Providers.push({ name: "paint", models: ["gpt-image-1"], api_key: "fake",
         capabilities: [{ type: "openai_image_generations", source: "preset", baseUrl: "https://example.test/v1" }] });
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     });
     await page.reload();
     const tools = page.locator('[data-view="toolhub"]');
@@ -45,7 +45,7 @@ test("MCP tools auto-enable discovery and save built-in and server tools", async
     await tools.getByRole("button", { name: "Image generation and editing" }).click();
     await page.getByRole("listbox").getByRole("option", { name: "paint/gpt-image-1" }).click();
     await expect.poll(() => page.evaluate(async () => {
-      const c = await window.ccr!.getConfig();
+      const c = await window.miwu!.getConfig();
       return [c.mediaTools.enabled, c.toolHub.serverTools?.imageModel];
     })).toEqual([true, "paint/gpt-image-1"]);
     const webSearch = tools.getByRole("switch", { name: "Web search" });
@@ -70,7 +70,7 @@ test("MCP tools auto-enable discovery and save built-in and server tools", async
     await expect(tools.getByText("On demand", { exact: true })).toHaveCount(0);
     await tools.getByRole("switch", { name: "rare Server tool", exact: true }).check();
     await expect.poll(() => page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       return [
         config.toolHub.enabled,
         config.toolHub.searchMode,

@@ -1,4 +1,4 @@
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 
 export function fields(value: unknown, model: string): Record<string, unknown> {
   if (Array.isArray(value)) {

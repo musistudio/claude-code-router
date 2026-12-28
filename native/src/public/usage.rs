@@ -22,7 +22,7 @@ impl Writer {
         db.busy_timeout(Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
-        // Older CCR releases did not have the columns used by the newer indexes.
+        // Older MIWU releases did not have the columns used by the newer indexes.
         // Serialize migrations before creating indexes and retain all previous rows.
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         migration.execute_batch(include_str!("usage.sql"))?;
@@ -58,7 +58,7 @@ impl Writer {
         let (tx, mut rx) = mpsc::channel::<Item>(if policy.enabled { 64 } else { 4096 });
         let weak = tx.downgrade();
         let join = std::thread::Builder::new()
-            .name("ccr-observability".into())
+            .name("miwu-observability".into())
             .spawn(move || {
                 let mut events = Vec::with_capacity(256);
                 let mut pending = vec![];

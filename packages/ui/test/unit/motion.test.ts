@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dialogMotion, drawerSlideMotion, popoverMotion, rightDrawerMotion, tabContentMotion } from "@ccr/ui/motion/presets.ts";
-import { cssEase, motionMs, motionOffset, motionVariables, uiTransition } from "@ccr/ui/motion/tokens.ts";
+import { dialogMotion, drawerSlideMotion, popoverMotion, rightDrawerMotion, tabContentMotion } from "@miwu/ui/motion/presets.ts";
+import { cssEase, motionMs, motionOffset, motionVariables, uiTransition } from "@miwu/ui/motion/tokens.ts";
 
 test("motion durations agree across the stylesheet and Motion for React", () => {
   const css = motionVariables();

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { parseSseEvents } from "@ccr/core/gateway/features/hosted-web-search/sse.ts";
+import { parseSseEvents } from "@miwu/core/gateway/features/hosted-web-search/sse.ts";
 import { webFixture, page, antigravityProfile } from "./server-tools-fixture.mjs";
 
 const codex = { type: "web_search", filters: { allowed_domains: ["example.org"] } };
 const query = "project release";
 const image = "https://img.example.org/1.png";
 const headers = { "content-type": "application/json", authorization: "Bearer test-agy",
-  "x-ccr-profile": "agy", "x-ccr-client": "antigravity" };
+  "x-miwu-profile": "agy", "x-miwu-client": "antigravity" };
 const text = "You are a search engine bot. You will be given a query from a user. You MUST perform a web search.";
 const user = { role: "user", content: query + " site:example.org" };
 
@@ -18,7 +18,7 @@ test("search_web only handles authenticated Antigravity follow-ups and never inv
   const ask = (messages, key = "test-agy") => fetch(url + "/v1/chat/completions", { method: "POST",
     headers: { ...headers, authorization: "Bearer " + key }, body: JSON.stringify({ model: "mock/third", messages }) });
   const system = { role: "system", content: [{ text, type: "text" }] };
-  assert.match(await (await ask([system, user], "test-ccr")).text(), /done/);
+  assert.match(await (await ask([system, user], "test-miwu")).text(), /done/);
   assert.match(await (await ask([user])).text(), /done/);
   assert.equal(searches.length, 0);
   const result = await (await ask([system, user])).json();
@@ -56,7 +56,7 @@ test("Antigravity GenAI returns both image and text grounding with a domain filt
 test("Gemini searchTypes returns actual image chunks without claiming a text search", async t => {
   const { url, calls } = await webFixture(t, (_, n) => n === 1 ? ["miwu_image_search", { query }] : []);
   const response = await fetch(url + "/v1beta/models/third:generateContent", { method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer test-ccr" },
+    headers: { "content-type": "application/json", authorization: "Bearer test-miwu" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: query }] }],
       tools: [{ googleSearch: { searchTypes: { imageSearch: {} } } }] }) });
   const data = await response.json();

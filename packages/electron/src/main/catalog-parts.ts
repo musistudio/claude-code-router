@@ -2,13 +2,13 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
-import { CatalogDatabase, createCatalogTables, type CatalogUpdates } from "@ccr/core/models/catalog-database";
-import { catalogPartsChanged } from "@ccr/core/models/catalog-file";
+import { CatalogDatabase, createCatalogTables, type CatalogUpdates } from "@miwu/core/models/catalog-database";
+import { catalogPartsChanged } from "@miwu/core/models/catalog-file";
 import {
   bucketCount, maxDecodedBytes, maxManifestBytes, maxPartBytes, modelBucket, sha256,
   type CatalogManifest, type ModelPart, type Part, type ProviderPart
-} from "@ccr/core/models/catalog-shards";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
+} from "@miwu/core/models/catalog-shards";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
 
 const decompress = promisify(gunzip);
 const digest = /^[a-f0-9]{64}$/;

@@ -15,7 +15,7 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 | 按需发现 | `deferred` | 打开 **按需发现** 后由所选工具搜索模式决定如何加载。关闭后仅供 Fusion 使用。 |
 | 仅 Fusion | `fusion` | 不写入 Agent 的 MCP 配置。 |
 
-按需发现默认关闭。MCP 工具页新增、导入和 `ccr mcp add` 默认使用直连，开启按需发现时默认使用按需模式。从 Fusion 新建的服务默认仅供 Fusion 使用。保存后，从 miwu 重新打开 Agent。仅添加可信服务，直连本地服务时 Agent 可以启动配置中的命令。
+按需发现默认关闭。MCP 工具页新增、导入和 `miwu mcp add` 默认使用直连，开启按需发现时默认使用按需模式。从 Fusion 新建的服务默认仅供 Fusion 使用。保存后，从 miwu 重新打开 Agent。仅添加可信服务，直连本地服务时 Agent 可以启动配置中的命令。
 
 ## 工具搜索模式
 
@@ -26,7 +26,7 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 | 自动 | `auto` | 客户端和上游协议相同且支持延迟加载时保留原生搜索。跨协议或模型不支持时由网关转换。未指定接入方式的旧服务继续通过 MCP 代理接入。 |
 | 客户端原生 | `native` | 按原名注册服务，工具发现交给客户端。 |
 | 网关兼容 | `gateway` | 即使上游声明支持原生搜索，也把搜索转换为普通函数调用。 |
-| MCP 代理 | `mcp` | 通过 `ccr-toolhub` 的 `tool_hub.resolve` 和 `tool_hub.invoke` 搜索和执行工具。适合没有客户端搜索能力的 Agent。 |
+| MCP 代理 | `mcp` | 通过 `miwu-toolhub` 的 `tool_hub.resolve` 和 `tool_hub.invoke` 搜索和执行工具。适合没有客户端搜索能力的 Agent。 |
 
 如果供应商提供兼容接口却拒绝 `defer_loading` 或 `tool_search`，可将该供应商或模型的 `supportsDeferredTools` 设为 `false`，也可选 **网关兼容**。自动模式根据协议和配置判断，不会发送额外探测请求。
 
@@ -106,9 +106,9 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 
 ## 内置浏览器自动化
 
-> **构建选项说明**：**内置浏览器自动化** 与 **Chrome 登录态导入** 属于 `browser-tools` 可选构建特性，**默认精简构建中不包含**。如需使用，请使用完整构建（`npm run build:full` 或 `CCR_FEATURES=browser-tools` / `CCR_FEATURES=all`）。
+> **构建选项说明**：**内置浏览器自动化** 与 **Chrome 登录态导入** 属于 `browser-tools` 可选构建特性，**默认精简构建中不包含**。如需使用，请使用完整构建（`npm run build:full` 或 `MIWU_FEATURES=browser-tools` / `MIWU_FEATURES=all`）。
 
-在 **高级 → MCP 工具** 打开 **内置浏览器自动化**，保存后从 miwu 重新打开 Claude Code 或 Codex。浏览器以独立的 `ccr-browser-automation` 服务直连，使用当前配置方案的网关凭据。无需开启按需发现或配置检索模型。为兼容旧配置，开关仍保存在 `toolHub.browserAutomation`。关闭按需发现不会关闭浏览器。
+在 **高级 → MCP 工具** 打开 **内置浏览器自动化**，保存后从 miwu 重新打开 Claude Code 或 Codex。浏览器以独立的 `miwu-browser-automation` 服务直连，使用当前配置方案的网关凭据。无需开启按需发现或配置检索模型。为兼容旧配置，开关仍保存在 `toolHub.browserAutomation`。关闭按需发现不会关闭浏览器。
 
 内置浏览器自动化适合让 Agent 处理需要真实浏览器状态的任务，例如打开网站、读取页面、填写表单、点击按钮、在页面中滚动，或在没有专用业务能力时完成下单、预约、查询、结账等网页流程。开启后 Agent 可以：
 
@@ -233,7 +233,7 @@ lead: 在同一处管理 Claude Code、Codex 和 Fusion 共用的 MCP 服务。�
 
 ## 排查
 
-- 只有通过 MCP 代理接入的服务需要 `ccr-toolhub`。其他模式请在客户端检查原始服务名。
+- 只有通过 MCP 代理接入的服务需要 `miwu-toolhub`。其他模式请在客户端检查原始服务名。
 - 找不到工具时，确认服务可以列出工具，尝试使用准确的工具名，或为跨语言检索选择模型。
 - Chrome 登录态导入一直等待时，确认已加载 `extension/chrome` 扩展并允许访问目标域名。
 - 若 Codex 已有同名自定义服务，miwu 会保留原配置。请改用不同的服务名。

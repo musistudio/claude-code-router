@@ -118,7 +118,7 @@ pub(super) async fn serve(
     let mut headers = HeaderMap::new();
     output::forward(req.headers(), &mut headers);
     for (name, v) in &headers {
-        if name.as_str().starts_with("x-ccr-field-") {
+        if name.as_str().starts_with("x-miwu-field-") {
             request = request.header(name, v)
         }
     }
@@ -164,7 +164,7 @@ pub(super) async fn serve(
             ctx.target(&b.provider, &b.model, &b.credential, client);
         }
         data["model"] = json!(b.model);
-        request = request.header("x-ccr-field-content-type", "application/json");
+        request = request.header("x-miwu-field-content-type", "application/json");
         (
             b.resource.unwrap(),
             b.secret.as_ref().unwrap(),
@@ -276,15 +276,15 @@ pub(super) async fn serve(
             );
             reqwest::Body::wrap_stream(form.into_stream())
         } else {
-            request = request.header("x-ccr-field-content-type", "application/json");
+            request = request.header("x-miwu-field-content-type", "application/json");
             reqwest::Body::from(data.to_string())
         };
         (p.resource, &p.key, body)
     };
     let Ok(request) = request
-        .uri(format!("/ccr-resource/{index}/{path}"))
+        .uri(format!("/miwu-resource/{index}/{path}"))
         .header(
-            "x-ccr-field-authorization",
+            "x-miwu-field-authorization",
             format!("Bearer {}", gw.secrets[secret]),
         )
         .body(body)

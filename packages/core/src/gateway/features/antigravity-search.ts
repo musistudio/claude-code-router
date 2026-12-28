@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { AppConfig, GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { gatewayImageSearch, gatewayServerTools, supportsImageSearch } from "@ccr/core/contracts/mcp";
+import type { AppConfig, GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { gatewayImageSearch, gatewayServerTools, supportsImageSearch } from "@miwu/core/contracts/mcp";
 import type { ProviderCredentialRoutingTarget } from "../internal/shared";
 import { isRecord, stringValue } from "../internal/value";
 import { GatewayHookError } from "../core-runtime/restai-lifecycle";
@@ -83,7 +83,7 @@ export async function antigravitySearchResponse(config: AppConfig, client: Gatew
     ...(count && supportsImageSearch(settings.webSearch) ?
       [web.execute("image_search", { query }, settings, policy, owner, urls, abort, count)] : [])
   ]);
-  const headers = { "x-gateway-target-provider-name": provider, "x-ccr-provider-protocol": target.protocol };
+  const headers = { "x-gateway-target-provider-name": provider, "x-miwu-provider-protocol": target.protocol };
   const results = outcomes.flatMap(outcome => outcome.results);
   if (!results.length && outcomes[0].error) {
     return Response.json({ error: { message: "ToolHub search_web failed: " + outcomes[0].error } },

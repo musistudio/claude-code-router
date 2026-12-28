@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { prepareClaudeAppDiscoveredModelRequest } from "@ccr/core/gateway/features/model-discovery.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
+import { prepareClaudeAppDiscoveredModelRequest } from "@miwu/core/gateway/features/model-discovery.ts";
 
 function createIssue1693Config() {
   return {
@@ -36,7 +36,7 @@ function createIssue1693Config() {
 }
 
 function routeIssue1693Request(config, body) {
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   return plugin.routeRequest({
     body,
     headers: {

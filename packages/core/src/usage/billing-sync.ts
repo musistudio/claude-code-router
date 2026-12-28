@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { readHeader, readRequestBody, sendJson } from "@ccr/core/gateway/http/io";
-import { billingUsageSyncHeader } from "@ccr/core/gateway/internal/shared";
-import { isRecord, numberValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { findProviderByPublicOrInternalName, resolveResponseProviderProtocol } from "@ccr/core/providers/runtime-topology";
-import { normalizeUsageInputTokens } from "@ccr/core/usage/normalization";
-import { UsageStore, usageStore, type UsageEventInput } from "@ccr/core/usage/store";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { readHeader, readRequestBody, sendJson } from "@miwu/core/gateway/http/io";
+import { billingUsageSyncHeader } from "@miwu/core/gateway/internal/shared";
+import { isRecord, numberValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { findProviderByPublicOrInternalName, resolveResponseProviderProtocol } from "@miwu/core/providers/runtime-topology";
+import { normalizeUsageInputTokens } from "@miwu/core/usage/normalization";
+import { UsageStore, usageStore, type UsageEventInput } from "@miwu/core/usage/store";
 
 type GatewayBillingSynchronizerOptions = {
   getConfig?: () => AppConfig | undefined;
@@ -15,7 +15,7 @@ type GatewayBillingSynchronizerOptions = {
 };
 
 const maxSeenEventIds = 1_000;
-const fusionUsageEventSchema = "ccr.fusion-usage.v1";
+const fusionUsageEventSchema = "miwu.fusion-usage.v1";
 const modelGenerationAdapters = new Set([
   "agent_model_client",
   "agent_model_client_streaming",

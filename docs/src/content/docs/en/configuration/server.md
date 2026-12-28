@@ -31,7 +31,7 @@ CLI `--host` / `--port` flags configure the management server, not the model gat
 
 Use the centered **Start service / Pause service** button in the top title bar to control the gateway, and click the endpoint pill to copy loopback or LAN URLs. If startup fails, an error banner appears below the title bar with a direct shortcut to **Server** settings.
 
-miwu 4.0 runs the native Rust **`ccr-restai`** binary on the gateway listener hot path (standard IP bindings include the `x-ccr-engine: restai` response header):
+miwu 4.0 runs the native Rust **`miwu-restai`** binary on the gateway listener hot path (standard IP bindings include the `x-miwu-engine: restai` response header):
 
 - **Handled natively in Rust**: Direct inference across all 5 wire protocols and media protocols, WebSocket `WS /v1/responses`, declarative `providerPlugins`, Fusion/MCP execution, and `usage.sqlite` / `request-logs.sqlite` writes.
 - **Bridged to Node.js host**: JS extensions, local OAuth flows, built-in browser tools, and profile-level permissions seamlessly bridge through the Node.js host plane.

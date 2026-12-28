@@ -2,21 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentAnalysisSessionRow, AgentAnalysisTraceRun, RequestLogEntry, RequestLogPage } from "@ccr/core/contracts/app.ts";
-import { AgentAnalysisView } from "@ccr/ui/pages/home/components/dashboard.tsx";
+import type { AgentAnalysisSessionRow, AgentAnalysisTraceRun, RequestLogEntry, RequestLogPage } from "@miwu/core/contracts/app.ts";
+import { AgentAnalysisView } from "@miwu/ui/pages/home/components/dashboard.tsx";
 import {
   DiagnosticsCopyButton,
   DiagnosticsJsonTree,
   DiagnosticsSearchInput,
   DiagnosticsSegmentedSwitch,
   DiagnosticsSkeletonRows
-} from "@ccr/ui/pages/home/components/diagnostics-primitives.tsx";
-import { LogExpandedDetails, LogsView } from "@ccr/ui/pages/home/components/network-logs.tsx";
-import { trajectoryNodePreview } from "@ccr/ui/pages/home/components/observability.tsx";
-import { RequestRouteDiagnostics } from "@ccr/ui/pages/home/components/request-route-diagnostics.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { createEmptyAgentAnalysis } from "@ccr/ui/pages/home/shared/usage.ts";
-import { logJsonPreview } from "@ccr/ui/pages/home/shared/log-json-preview.ts";
+} from "@miwu/ui/pages/home/components/diagnostics-primitives.tsx";
+import { LogExpandedDetails, LogsView } from "@miwu/ui/pages/home/components/network-logs.tsx";
+import { trajectoryNodePreview } from "@miwu/ui/pages/home/components/observability.tsx";
+import { RequestRouteDiagnostics } from "@miwu/ui/pages/home/components/request-route-diagnostics.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
+import { createEmptyAgentAnalysis } from "@miwu/ui/pages/home/shared/usage.ts";
+import { logJsonPreview } from "@miwu/ui/pages/home/shared/log-json-preview.ts";
 
 const emptyLogPage: RequestLogPage = {
   generatedAt: "2026-07-23T00:00:00.000Z",
@@ -522,7 +522,7 @@ test("route diagnostics show profile, rule, real target and distinguish retries 
   assert.match(html, /503.*上游服务不可用.*降级到备用模型.*Backup\/final.*200/);
   assert.doesNotMatch(html, /public-alias/);
   assert.match(renderToStaticMarkup(<LogExpandedDetails entry={entry} />), /开发 · 对话规则/);
-  const legacy = render({ ...sampleRequestLogEntry, client: "Profile: untrusted", requestHeaders: { "x-ccr-profile": "forged" } });
+  const legacy = render({ ...sampleRequestLogEntry, client: "Profile: untrusted", requestHeaders: { "x-miwu-profile": "forged" } });
   assert.match(legacy, /未记录/);
   assert.doesNotMatch(legacy, /forged|untrusted|默认路由/);
 });

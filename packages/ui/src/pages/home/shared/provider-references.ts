@@ -1,1 +1,1 @@
-export { providerRemovalPlan, renameProviderReferences, rewriteModelTargets } from "@ccr/core/routing/provider-references";
+export { providerRemovalPlan, renameProviderReferences, rewriteModelTargets } from "@miwu/core/routing/provider-references";

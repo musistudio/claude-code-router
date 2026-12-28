@@ -5,19 +5,19 @@ import { createServer, request } from "node:http";
 import { promisify } from "node:util";
 import path from "node:path";
 import test from "node:test";
-import { describeMethod } from "@ccr/cli/help";
-import { describeInput, validateInput } from "@ccr/cli/inputs";
-import { actionDocs, tasks, taskGuide } from "@ccr/cli/desktop-guide";
-import { managementActions } from "@ccr/core/contracts/management";
+import { describeMethod } from "@miwu/cli/help";
+import { describeInput, validateInput } from "@miwu/cli/inputs";
+import { actionDocs, tasks, taskGuide } from "@miwu/cli/desktop-guide";
+import { managementActions } from "@miwu/core/contracts/management";
 
 const runtime = ".test-dist/cli/runtime/cli.js";
 
 function fixture() {
-  const home = mkdtempSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, "management-"));
+  const home = mkdtempSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, "management-"));
   const env = {
-    ...process.env, HOME: home, CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: path.join(home, "app"),
-    CCR_INTERNAL_USER_DATA_DIR: path.join(home, "user"), CCR_CLI_COMMAND_NAME: "ccr-app",
-    CCR_MODEL_CATALOG_PATH: path.join(home, "models.json"), NODE_NO_WARNINGS: "1"
+    ...process.env, HOME: home, MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: path.join(home, "app"),
+    MIWU_INTERNAL_USER_DATA_DIR: path.join(home, "user"), MIWU_CLI_COMMAND_NAME: "miwu-app",
+    MIWU_MODEL_CATALOG_PATH: path.join(home, "models.json"), NODE_NO_WARNINGS: "1"
   };
   const run = (args, input = "") => spawnSync(process.execPath, [runtime, ...args], { env, input, timeout: 12_000, encoding: "utf8" });
   function ok(args, input) {
@@ -48,17 +48,17 @@ test("progressive help exposes groups, actions and schemas without loading confi
   assert.equal(ok(["help", "rpc", "--json"]).methods, undefined);
   assert.deepEqual(ok(["help", "rpc", "list", "--json"]).methods, managementActions);
   const add = ok(["help", "agent", "add", "--json"]);
-  assert.ok(add.usage.some(line => line.startsWith("ccr-app agent add ")));
-  assert.ok(!add.usage.some(line => line.startsWith("ccr-app agent update ")));
-  assert.equal(catalog.command, "ccr-app");
+  assert.ok(add.usage.some(line => line.startsWith("miwu-app agent add ")));
+  assert.ok(!add.usage.some(line => line.startsWith("miwu-app agent update ")));
+  assert.equal(catalog.command, "miwu-app");
   assert.deepEqual(catalog.methods, managementActions);
-  assert.match(run(["model", "add", "--help"]).stdout, /ccr-app model add/);
-  assert.match(run(["help", "agent", "update"]).stdout, /ccr-app agent update/);
+  assert.match(run(["model", "add", "--help"]).stdout, /miwu-app model add/);
+  assert.match(run(["help", "agent", "update"]).stdout, /miwu-app agent update/);
   assert.equal(add.data.schema.properties.model.type, "string");
   assert.equal(ok(["rpc", "describe", "getRequestLogs"]).schemas[0].properties.page.type, "number");
   assert.equal(ok(["help", "rpc", "getUsageStats", "--json"]).method.requires, "local");
   assert.equal(ok(["config", "schema", "ProfileConfig"]).properties.model.type, "string");
-  assert.equal(existsSync(path.join(home, ".claude-code-router/config.sqlite")), false);
+  assert.equal(existsSync(path.join(home, ".miwu/config.sqlite")), false);
   assert.equal(ok(["help", "desktop", "diagnostics", "--json"]).methods.getRequestLogs.requires, "local");
   assert.equal(ok(["help", "config", "schema", "RouterRule", "--json"]).schema.properties.name.type, "string");
   assert.equal(ok(["help", "rpc", "showDesktopPage", "--json"]).method.schemas[0].enum.includes("settings.general"), true);
@@ -132,11 +132,11 @@ test("agent commands distinguish launchable profiles, managed clients and unsupp
   ok(["provider", "add", "--url", "https://lab.example/v1", "--name", "lab", "--model", "one", "--stdin"], "upstream");
   const profile = ok(["agent", "add", "qwen-code", "--name", "Qwen", "--model", "lab/one"]).result;
   assert.equal(profile.agent, "qwen");
-  assert.equal(profile.scope, "ccr");
+  assert.equal(profile.scope, "miwu");
   assert.equal(ok(["agent", "update", profile.id, "--scope", "global"]).result.scope, "global");
   assert.equal(ok(["agent", "get", profile.id]).scope, "global");
-  assert.equal(ok(["agent", "add", "zed", "--name", "zed", "--model", "lab/one", "--scope", "ccr"]).result.scope, "ccr");
-  fail(["agent", "add", "raycast", "--name", "raycast", "--model", "lab/one", "--scope", "ccr"], /cannot isolate/);
+  assert.equal(ok(["agent", "add", "zed", "--name", "zed", "--model", "lab/one", "--scope", "miwu"]).result.scope, "miwu");
+  fail(["agent", "add", "raycast", "--name", "raycast", "--model", "lab/one", "--scope", "miwu"], /cannot isolate/);
   assert.equal(ok(["agent", "add", "fx", "--name", "fx", "--model", "lab/one", "--scope", "global"]).result.scope, "global");
   for (const agent of ["claude-science", "antigravity"]) {
     assert.equal(ok(["agent", "add", agent, "--name", agent, "--model", "lab/one", "--scope", "global"]).result.scope, "global");
@@ -166,7 +166,7 @@ test("providers, models and agent profiles share selectors and preserve secrets 
   const added = ok(["agent", "add", "codex", "--name", "Review", "--model", second.selector,
     "--data", "-"], '{"env":{"CUSTOM":"private-value"}}').result;
   assert.equal(added.env.CUSTOM, "[REDACTED]");
-  assert.equal(added.scope, "ccr");
+  assert.equal(added.scope, "miwu");
   assert.equal(ok(["profile", "get", added.id]).model, second.selector);
   fail(["model", "remove", "lab", "org/two", "--confirm"], /still used/);
   fail(["agent", "update", added.id, "--model", "lab/missing"], /model/);
@@ -411,7 +411,7 @@ test("desktop help leads to valid bot fields, plugin plans and exclusive backup 
   const file = path.join(home, "snapshot.json");
   const backup = ["rpc", "call", "exportData", JSON.stringify([file]), "--confirm"];
   assert.equal(ok(backup).file, file);
-  assert.equal(JSON.parse(readFileSync(file)).kind, "claude-code-router-data-export");
+  assert.equal(JSON.parse(readFileSync(file)).kind, "miwu-data-export");
   fail(backup, /exist/i);
 });
 test("offline plugin docs lead to a working project and a reversible local installation", () => {
@@ -420,22 +420,22 @@ test("offline plugin docs lead to a working project and a reversible local insta
   const ref = path.relative(process.cwd(), dir);
   const docs = ok(["plugin", "docs", "--json"]);
   assert.deepEqual(docs, ok(["help", "plugin", "develop", "--json"]));
-  assert.ok(docs.usage.includes("ccr-app plugin init ./hello --template route"));
+  assert.ok(docs.usage.includes("miwu-app plugin init ./hello --template route"));
   fail(["plugin", "docs", "missing"], /Unknown plugin docs topic/);
   for (const topic of ["manifest", "permissions", "wrapper", "app", "transform", "install", "debug"]) {
     const { usage } = ok(["help", "plugin", topic, "--json"]);
     assert.ok(usage.length > 0);
-    assert.ok(!usage.some(line => line.startsWith("ccr plugin docs [")));
+    assert.ok(!usage.some(line => line.startsWith("miwu plugin docs [")));
   }
   assert.match(run(["plugin", "debug", "--help"]).stdout, /--timeout/);
   assert.equal(ok(["plugin", "init", ref, "--dry-run"]).dryRun, true);
   assert.equal(existsSync(dir), false);
   const project = ok(["plugin", "init", ref]);
   assert.equal(project.manifest.id, "hello");
-  assert.match(readFileSync(path.join(dir, "README.md"), "utf8"), /ccr-app plugin check/);
+  assert.match(readFileSync(path.join(dir, "README.md"), "utf8"), /miwu-app plugin check/);
   fail(["plugin", "init", dir], /empty directory/);
   assert.equal(ok(["plugin", "check", ref]).ok, true);
-  assert.equal(existsSync(path.join(home, ".claude-code-router/config.sqlite")), false);
+  assert.equal(existsSync(path.join(home, ".miwu/config.sqlite")), false);
   fail(["plugin", "debug", dir], /--confirm/);
   const result = ok(["plugin", "debug", ref, "--path", "/plugins/hello/health", "--config", "-", "--confirm"], '{"message":"test"}');
   assert.deepEqual(result.response.body, { ok: true, plugin: "hello", message: "test" });
@@ -712,7 +712,7 @@ test("overview chart commands use the help catalog and preserve separate account
     assert.ok(help.includes(def.variants.join("|")));
     assert.equal(initial.charts.find(item => item.type === def.type).variant, def.variants[0]);
   }
-  assert.match(help, /ccr-app overview reset-charts --confirm/);
+  assert.match(help, /miwu-app overview reset-charts --confirm/);
   assert.doesNotMatch(help, /board is fixed/);
   fail(["overview", "add", "route-flow", "--id", "account-balance"], /already exists/);
   fail(["overview", "add", "account-balance", "--id", "model-mix"], /already exists/);
@@ -751,7 +751,7 @@ test("overview uses one ordered grid for chart and balance operations and atomic
   const { catalog } = ok(["help", "overview", "--json"]);
   const order = result => result.layout.map(item => item.id);
   assert.deepEqual(order(initial), catalog.defaultOrder);
-  assert.match(run(["overview", "--help"]).stdout, /ccr-app overview layout/);
+  assert.match(run(["overview", "--help"]).stdout, /miwu-app overview layout/);
   const updated = ok(["overview", "update", "account-balance", "--position", "1", "--size", "2:1"]).result;
   assert.deepEqual(updated.layout[1], { id: "account-balance", size: "2:1" });
   ok(["overview", "disable", "request-heatmap"]);

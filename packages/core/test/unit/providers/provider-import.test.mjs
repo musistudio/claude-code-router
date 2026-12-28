@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { planProviderImport } from "@ccr/core/providers/import/index.ts";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
+import { detectProviderImportSources, planProviderImport } from "@miwu/core/providers/import/index.ts";
+import { toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology.ts";
 
 function fixture(t, name, data) {
   const dir = mkdtempSync(path.join(tmpdir(), "miwu-provider-import-"));
@@ -14,6 +14,18 @@ function fixture(t, name, data) {
   if (data !== undefined) writeFileSync(file, typeof data === "string" ? data : JSON.stringify(data));
   return file;
 }
+
+test("import sources require a nonempty local file for each manager", async t => {
+  const cc = fixture(t, "cc-switch.db");
+  const magpie = fixture(t, "providers.json", "");
+  const detect = () => detectProviderImportSources(source => source === "cc-switch" ? cc : magpie);
+  assert.deepEqual(await detect(), []);
+  writeFileSync(magpie, "{}");
+  assert.deepEqual(await detect(), ["magpie"]);
+  writeFileSync(cc, "database");
+  assert.deepEqual(await detect(), ["cc-switch", "magpie"]);
+  assert.deepEqual(await detectProviderImportSources(source => source === "cc-switch" ? cc : path.dirname(magpie)), ["cc-switch"]);
+});
 
 test("CC Switch SQLite reads only provider settings and the selected Codex table", async t => {
   const file = fixture(t, "cc-switch.db");

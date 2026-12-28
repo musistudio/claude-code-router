@@ -8,7 +8,7 @@ const cliRuntime = path.join(process.cwd(), ".test-dist", "cli", "runtime", "cli
 test("miwu is the default CLI name when a desktop launcher has not supplied one", () => {
   const result = spawnSync(process.execPath, [cliRuntime, "help", "--json"], {
     encoding: "utf8",
-    env: { ...process.env, CCR_CLI_COMMAND_NAME: "" }
+    env: { ...process.env, MIWU_CLI_COMMAND_NAME: "" }
   });
   assert.equal(result.status, 0, result.stderr);
   const help = JSON.parse(result.stdout);
@@ -21,8 +21,8 @@ test("built CLI exposes package-owned help", () => {
 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Usage:/);
-  assert.match(result.stdout, /ccr serve/);
-  assert.match(result.stdout, /ccr <profile-name-or-id>/);
+  assert.match(result.stdout, /miwu serve/);
+  assert.match(result.stdout, /miwu <profile-name-or-id>/);
 });
 
 test("built CLI directs old session gateway invocations to profiles", () => {
@@ -43,10 +43,10 @@ test("built CLI rejects invalid ports before starting services", () => {
 
 test("every service command exposes its package-owned command help", () => {
   for (const [command, usage] of [
-    ["start", /ccr start/],
-    ["ui", /ccr ui/],
-    ["serve", /ccr serve/],
-    ["stop", /ccr stop/]
+    ["start", /miwu start/],
+    ["ui", /miwu ui/],
+    ["serve", /miwu serve/],
+    ["stop", /miwu stop/]
   ]) {
     const result = runCli([command, "--help"]);
     assert.equal(result.status, 0, `${command}: ${result.stderr}`);
@@ -87,7 +87,7 @@ test("built CLI requires a profile reference when no command is supplied", () =>
   const result = runCli([]);
 
   assert.equal(result.status, 2, result.stderr);
-  assert.match(`${result.stdout}${result.stderr}`, /ccr <profile-name-or-id>/);
+  assert.match(`${result.stdout}${result.stderr}`, /miwu <profile-name-or-id>/);
 });
 
 function runCli(args) {
@@ -95,7 +95,7 @@ function runCli(args) {
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CLI_COMMAND_NAME: "ccr"
+      MIWU_CLI_COMMAND_NAME: "miwu"
     }
   });
 }

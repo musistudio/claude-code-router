@@ -1,7 +1,7 @@
-import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
+import type { ProfileFilePreviewRequest } from "@miwu/core/contracts/app";
 export {};
-import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
-import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
+import type { CloudRequest, CloudResult } from "@miwu/core/contracts/cloud";
+import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@miwu/core/contracts/codex-remote";
 
 import type {
   AgentAnalysisFilter,
@@ -87,17 +87,17 @@ import type {
   UsageStatsRange,
   UsageStatsResetResult,
   UsageStatsSnapshot
-} from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
-import type { DiscoveredProviderCandidate } from "@ccr/core/providers/local-discovery";
-import type { ProviderImportSource, ProviderImportSelection } from "@ccr/core/contracts/management";
-import type { ProviderImportPreview } from "@ccr/core/providers/import";
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
-import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@ccr/core/providers/openrouter-oauth";
+} from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
+import type { DiscoveredProviderCandidate } from "@miwu/core/providers/local-discovery";
+import type { ProviderImportSource, ProviderImportSelection } from "@miwu/core/contracts/management";
+import type { ProviderImportPreview } from "@miwu/core/providers/import";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
+import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@miwu/core/providers/openrouter-oauth";
 
 declare global {
   interface Window {
-    ccr?: {
+    miwu?: {
       applyClaudeAppGateway: (config?: AppConfig) => Promise<ClaudeAppGatewayApplyResult>;
       applyProfile: (id?: string) => Promise<ProfileApplyResult>;
       recoverGlobalProfile: (profileId: string) => Promise<GlobalProfileRecoveryResult>;
@@ -120,6 +120,7 @@ declare global {
       getLiveTokenRate?: () => Promise<{ activeRequests: number; tokensPerSecond: number }>;
       getLocalAgentProviderCandidates: () => Promise<LocalAgentProviderCandidate[]>;
       scanDiscoveredProviders?: (source: "services" | "credentials") => Promise<DiscoveredProviderCandidate[]>;
+      detectProviderImportSources?: () => Promise<ProviderImportSource[]>;
       previewProviderImport?: (source: ProviderImportSource, chooseFile?: boolean) => Promise<ProviderImportPreview | undefined>;
       resolveProviderImport?: (selection: ProviderImportSelection) => Promise<GatewayProviderConfig[]>;
       resolveDiscoveredProvider?: (id: string, url: string, preview: string) => Promise<DiscoveredProviderCandidate>;
@@ -134,7 +135,7 @@ declare global {
       getProviderCatalogModels: (request: ProviderCatalogModelsRequest) => Promise<ProviderCatalogModelsResult>;
       getOpenRouterProviderCatalog: (request: OpenRouterProviderCatalogRequest) => Promise<OpenRouterProviderCatalogResult>;
       getProviderPresets: () => Promise<ProviderPreset[]>;
-      recipe: (request: import("@ccr/core/recipes/service").RecipeRequest) => Promise<unknown>;
+      recipe: (request: import("@miwu/core/recipes/service").RecipeRequest) => Promise<unknown>;
       getPluginMarketplace: () => Promise<PluginMarketplaceEntry[]>;
       getRequestLogDetail: (request: RequestLogDetailRequest) => Promise<RequestLogEntry | undefined>;
       getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => Promise<RequestLogBodyChunk | undefined>;
@@ -142,7 +143,7 @@ declare global {
       getUpdateStatus: () => Promise<AppUpdateStatus>;
       getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => Promise<UsageStatsSnapshot>;
       pollUsageStats?: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) => Promise<UsageStatsPollResult>;
-      manageSchedulerAccounts: (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => Promise<import("@ccr/core/contracts/app").SchedulerAccountResult>;
+      manageSchedulerAccounts: (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => Promise<import("@miwu/core/contracts/app").SchedulerAccountResult>;
       importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => Promise<LocalAgentProviderImportResult>;
       listMcpServerTools: (server: string | GatewayMcpServerConfig) => Promise<GatewayMcpToolInfo[]>;
       openBuiltInBrowser: (url?: string) => Promise<void>;
@@ -163,12 +164,12 @@ declare global {
       /** Saves settings while preserving the credentials managed by saveApiKeys. */
       saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => Promise<AppConfig>;
       selectPluginDirectory: () => Promise<PluginDirectorySelection | undefined>;
-      getThemeMarketplace?: () => Promise<Record<string,import("@ccr/core/theme/contracts").Theme>>;
-      getAppearance?: () => Promise<import("@ccr/core/theme/contracts").Appearance>;
-      saveAppearance?: (appearance: import("@ccr/core/theme/contracts").Appearance, preference?: "system" | "dark" | "light") => Promise<import("@ccr/core/theme/contracts").Appearance>;
+      getThemeMarketplace?: () => Promise<Record<string,import("@miwu/core/theme/contracts").Theme>>;
+      getAppearance?: () => Promise<import("@miwu/core/theme/contracts").Appearance>;
+      saveAppearance?: (appearance: import("@miwu/core/theme/contracts").Appearance, preference?: "system" | "dark" | "light") => Promise<import("@miwu/core/theme/contracts").Appearance>;
       openThemeTray?: () => Promise<boolean>;
-      previewAppearance?: (appearance: import("@ccr/core/theme/contracts").Appearance | null, scheme?: "light" | "dark") => void;
-      onAppearanceChanged?: (callback: (appearance: import("@ccr/core/theme/contracts").Appearance, scheme?: "light" | "dark") => void) => () => void;
+      previewAppearance?: (appearance: import("@miwu/core/theme/contracts").Appearance | null, scheme?: "light" | "dark") => void;
+      onAppearanceChanged?: (callback: (appearance: import("@miwu/core/theme/contracts").Appearance, scheme?: "light" | "dark") => void) => () => void;
       setThemePreference?: (theme: AppConfig["theme"]) => Promise<AppConfig["theme"]>;
       setTrayDetailOpen: (open: boolean, provider?: string) => Promise<void>;
       showMainWindow: () => Promise<void>;
@@ -193,7 +194,7 @@ declare global {
       onLiveTokenRateChanged?: (callback: (snapshot: { activeRequests: number; tokensPerSecond: number }) => void) => () => void;
       onThemePreferenceChanged?: (callback: (theme: AppConfig["theme"]) => void) => () => void;
       onCliLanguageChanged?: (callback: (language: string) => void) => () => void;
-      onCliNavigate?: (callback: (page: import("@ccr/core/contracts/management").DesktopPage) => void) => () => void;
+      onCliNavigate?: (callback: (page: import("@miwu/core/contracts/management").DesktopPage) => void) => () => void;
       reportCliView?: (page: string, language: string) => void;
       onCliConfigChanged?: (callback: () => void) => () => void;
       onWindowVisibilityChanged?: (callback: (visible: boolean) => void) => () => void;

@@ -3,8 +3,8 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { localBackup, newSyncKey, portable, restoreBackup, seal, unseal, withLocalRules } from "@ccr/core/cloud/snapshot";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { localBackup, newSyncKey, portable, restoreBackup, seal, unseal, withLocalRules } from "@miwu/core/cloud/snapshot";
 
 function script(id, file) {
   return { id, name: id, type: "script", enabled: true,
@@ -47,10 +47,10 @@ test("Cloud restore leaves subsequent profile edits in place and limits backup d
 });
 
 test("Cloud rollback restores the last successful pre-pull allowlist even after a failed import", async t => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-sync-test-"));
+  const root = mkdtempSync(join(tmpdir(), "miwu-sync-test-"));
   const previous = { ...process.env };
-  const paths = { CCR_INTERNAL_HOME_DIR: root, CCR_INTERNAL_APP_DATA_DIR: join(root, "data"),
-    CCR_INTERNAL_USER_DATA_DIR: join(root, "user"), CCR_CLOUD_URL: "https://example.test" };
+  const paths = { MIWU_INTERNAL_HOME_DIR: root, MIWU_INTERNAL_APP_DATA_DIR: join(root, "data"),
+    MIWU_INTERNAL_USER_DATA_DIR: join(root, "user"), MIWU_CLOUD_URL: "https://example.test" };
   Object.assign(process.env, paths);
   t.after(() => {
     for (const name of Object.keys(paths)) {
@@ -59,8 +59,8 @@ test("Cloud rollback restores the last successful pre-pull allowlist even after 
     }
     rmSync(root, { recursive: true, force: true });
   });
-  const { CloudClient } = await import("@ccr/core/cloud/client");
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config");
+  const { CloudClient } = await import("@miwu/core/cloud/client");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config");
   const uid = "test-user";
   const key = newSyncKey();
   const remote = createDefaultAppConfig();
@@ -84,9 +84,9 @@ test("Cloud rollback restores the last successful pre-pull allowlist even after 
   config.Providers = [{ ...provider, models: ["one", "two", "three"] }];
   config.preferredProvider = "A";
   config.Router.rules = [script("script", "/local/route.js")];
-  config.profile.profiles = [{ agent: "codex", scope: "ccr", id: "p", name: "Original", enabled: true,
+  config.profile.profiles = [{ agent: "codex", scope: "miwu", id: "p", name: "Original", enabled: true,
     model: "A/one", availableModels: ["A/one", "A/two"] },
-    { agent: "codex", scope: "ccr", id: "disabled", name: "Disabled", enabled: false,
+    { agent: "codex", scope: "miwu", id: "disabled", name: "Disabled", enabled: false,
       model: "A/two", availableModels: ["A/two", "A/one", "A/three"] }];
   const original = await saveAppConfig(config);
   await client.sync(original, saveAppConfig, "pull", key);

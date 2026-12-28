@@ -1,7 +1,7 @@
-import { catalogScope, profileScopeSupport, catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
-import { managedClientFiles } from "@ccr/core/agents/catalog/managed/index";
-import { catalogProfileDir } from "@ccr/core/agents/catalog/profile-config";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { catalogScope, profileScopeSupport, catalogClient, isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
+import { managedClientFiles } from "@miwu/core/agents/catalog/managed/index";
+import { catalogProfileDir } from "@miwu/core/agents/catalog/profile-config";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -13,16 +13,16 @@ import {
   availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, parseProfileAgent, PROFILE_AGENT_LABELS,
   type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type LocalAgentProviderImportResult, type ProfileConfig,
   type ProviderDeepLinkPayload, type ProviderManifestFetchResult
-} from "@ccr/core/contracts/app";
-import { isManagementMethod, managementActions } from "@ccr/core/contracts/management";
-import { profileOpenSurfaces, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core";
-import { ModelRegistry } from "@ccr/core/routing/model-registry";
-import { providerRemovalPlan, renameProviderReferences, resolveProviderModelSelector, rewriteModelTargets } from "@ccr/core/routing/provider-references";
-import { applyRegistryDefaultsToProvider } from "@ccr/core/providers/capability-registry";
-import { providerProtocolBase, rebaseProviderCapabilities } from "@ccr/core/providers/endpoints";
-import { providerPresets } from "@ccr/core/providers/presets/index";
-import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@ccr/core/providers/plugin-templates";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
+} from "@miwu/core/contracts/app";
+import { isManagementMethod, managementActions } from "@miwu/core/contracts/management";
+import { profileOpenSurfaces, resolveProfileOpenSurface } from "@miwu/core/profiles/launch-core";
+import { ModelRegistry } from "@miwu/core/routing/model-registry";
+import { providerRemovalPlan, renameProviderReferences, resolveProviderModelSelector, rewriteModelTargets } from "@miwu/core/routing/provider-references";
+import { applyRegistryDefaultsToProvider } from "@miwu/core/providers/capability-registry";
+import { providerProtocolBase, rebaseProviderCapabilities } from "@miwu/core/providers/endpoints";
+import { providerPresets } from "@miwu/core/providers/presets/index";
+import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@miwu/core/providers/plugin-templates";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { prepareProvider, protocols } from "./provider-command";
 import { describeMethod } from "./help";
 import { describeInput, isObject, mergePatch, readJson, readObject, redact, safeKey, validateInput } from "./inputs";
@@ -69,7 +69,7 @@ async function providerCommand(action: string, args: string[]) {
     const { values: [name], options } = parse(args, 1, 1, ["--confirm", "--name", "--model"]);
     if (name !== "openrouter") throw new Error("OAuth is available for openrouter.");
     confirmed(options);
-    const login = await invoke("connectProviderOAuth", [{ provider: name }]) as import("@ccr/core/providers/openrouter-oauth").ProviderOAuthConnectResult;
+    const login = await invoke("connectProviderOAuth", [{ provider: name }]) as import("@miwu/core/providers/openrouter-oauth").ProviderOAuthConnectResult;
     const { config } = await prepareProvider([login.presetId, "--key", login.apiKey, "--url", login.baseUrl,
       "--name", options.get("--name") ?? login.name, ...(options.has("--model") ? ["--model", options.get("--model")!] : [])]);
     return persist(config, options, saved => saved.Providers.at(-1));
@@ -141,7 +141,7 @@ async function providerCommand(action: string, args: string[]) {
   const p = lookup(config.Providers, ref, "provider");
   if (action === "get") return p;
   const isLoginPlugin = (plugin: unknown) => p.api_key === localAgentProviderApiKey && isObject(plugin) &&
-    typeof plugin.key === "string" && plugin.key.startsWith("ccr-local-agent-") &&
+    typeof plugin.key === "string" && plugin.key.startsWith("miwu-local-agent-") &&
     [p.name, p.id, p.id + "::" + p.type, p.name + "::" + p.type].includes(String(plugin.providerName ?? plugin.provider));
   if (action === "probe" || action === "refresh") {
     checkRevision(config, options);
@@ -152,7 +152,7 @@ async function providerCommand(action: string, args: string[]) {
       apiKey: p.api_key || p.apiKey || p.apikey || credential?.api_key || credential?.apiKey || credential?.apikey,
       models: p.models, extraBody: p.extraBody, extraHeaders: p.extraHeaders, providerPlugins: config.providerPlugins?.filter(isLoginPlugin),
       mode: options.get("--mode") ?? "models"
-    }]) as import("@ccr/core/contracts/app").GatewayProviderProbeResult;
+    }]) as import("@miwu/core/contracts/app").GatewayProviderProbeResult;
     if (action === "probe") return probe;
     const added = probe.models.filter(id => !p.models.includes(id));
     p.models = [...new Set([...p.models, ...added])];
@@ -346,9 +346,9 @@ async function agentCommand(action: string, args: string[]) {
   }
   if (profile.agent === "claude-design" && profile.model) throw new Error("Claude Design does not accept a default model.");
   const support = profileScopeSupport(profile.agent);
-  if (!support.ccr && profile.scope !== "global") throw new Error("This client cannot isolate settings. Use --scope global.");
-  if (!support.global && profile.scope !== "ccr") {
-    throw new Error("This agent requires scope ccr.");
+  if (!support.miwu && profile.scope !== "global") throw new Error("This client cannot isolate settings. Use --scope global.");
+  if (!support.global && profile.scope !== "miwu") {
+    throw new Error("This agent requires scope miwu.");
   }
   const client = catalogClient(profile.agent);
   const surfaces = client ? [client.surface] : profileOpenSurfaces({ ...profile, surface: "auto" });
@@ -372,7 +372,7 @@ async function keyCommand(action: string, args: string[]) {
   const keys = structuredClone(config.APIKEYS);
   if (action === "list") return keys;
   const key: AppConfig["APIKEYS"][number] = action === "add" ? {
-    id: randomUUID(), createdAt: new Date().toISOString(), name: options.get("--name"), key: "sk-ccr-" + randomBytes(32).toString("base64url")
+    id: randomUUID(), createdAt: new Date().toISOString(), name: options.get("--name"), key: "sk-miwu-" + randomBytes(32).toString("base64url")
   } : lookup(keys, ref, "key");
   if (action === "get") return key;
   if (action === "remove") {

@@ -6,13 +6,13 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 test("configuration load failures do not replace stored data", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-config-load-"));
-  process.env.CCR_INTERNAL_HOME_DIR = root;
-  process.env.CCR_INTERNAL_APP_DATA_DIR = join(root, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = join(root, "user-data");
-  const { AppConfigLoadError, loadAppConfig } = await import("@ccr/core/config/config.ts");
-  const { APP_CONFIG_DB_FILE } = await import("@ccr/core/config/constants.ts");
-  const { loadPersistedApiKeys } = await import("@ccr/core/config/config-repository.ts");
+  const root = mkdtempSync(join(tmpdir(), "miwu-config-load-"));
+  process.env.MIWU_INTERNAL_HOME_DIR = root;
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = join(root, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = join(root, "user-data");
+  const { AppConfigLoadError, loadAppConfig } = await import("@miwu/core/config/config.ts");
+  const { APP_CONFIG_DB_FILE } = await import("@miwu/core/config/constants.ts");
+  const { loadPersistedApiKeys } = await import("@miwu/core/config/config-repository.ts");
   assert.ok(APP_CONFIG_DB_FILE.startsWith(root));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 

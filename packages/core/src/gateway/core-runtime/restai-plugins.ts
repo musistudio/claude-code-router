@@ -1,24 +1,24 @@
-import { fields, overlay } from "@ccr/core/providers/request-fields";
-import { enqueueGatewayRequestLogFromRawTrace } from "@ccr/core/observability/request-log-store";
-import { applyRawTraceRequestLogPolicy, shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
-import { resolveRawTraceBodyLimit } from "@ccr/core/observability/request-log-limits";
-import type { AppConfig, GatewayProviderConfig } from "@ccr/core/contracts/app";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
+import { fields, overlay } from "@miwu/core/providers/request-fields";
+import { enqueueGatewayRequestLogFromRawTrace } from "@miwu/core/observability/request-log-store";
+import { applyRawTraceRequestLogPolicy, shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
+import { resolveRawTraceBodyLimit } from "@miwu/core/observability/request-log-limits";
+import type { AppConfig, GatewayProviderConfig } from "@miwu/core/contracts/app";
+import { toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
 import { adaptRestaiResponse } from "./restai-response";
 import { RemoteMcpRuntime } from "../features/server-tool-mcp";
-import { createMcpClient } from "@ccr/core/mcp/mcp-client";
+import { createMcpClient } from "@miwu/core/mcp/mcp-client";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { RestaiLifecycle, applyPluginHeaders, hookContext, hookMatches, GatewayHookError } from "./restai-lifecycle";
-import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
-import { applyProviderRequestPlugin, renderProviderProbeTemplate, providerProbeTransformedJsonBody } from "@ccr/core/providers/probe";
-import { isOpenCodePublicFreeTierPlugin } from "@ccr/core/agents/local-providers/opencode-freetier";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { coreGatewayAuthHeader, type CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
+import { applyProviderRequestPlugin, renderProviderProbeTemplate, providerProbeTransformedJsonBody } from "@miwu/core/providers/probe";
+import { isOpenCodePublicFreeTierPlugin } from "@miwu/core/agents/local-providers/opencode-freetier";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { coreGatewayAuthHeader, type CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import { localAgentOauthProviderHooks } from "./local-agent-auth-provider-hook";
 import { applyMetaTokenFloor } from "./meta-token-floor";
 import { applyResponsesSessionAffinity } from "./responses-session-affinity";
@@ -136,7 +136,7 @@ export class RestaiPlugins {
   get endpoint() { return "http://127.0.0.1:" + this.port; }
 
   constructor(private readonly token: string,
-    readonly scheduler?: import("@ccr/core/plugins/built-ins/account-scheduler").AccountScheduler) {}
+    readonly scheduler?: import("@miwu/core/plugins/built-ins/account-scheduler").AccountScheduler) {}
 
   async listen() {
     this.server.listen(0, "127.0.0.1");
@@ -169,9 +169,9 @@ export class RestaiPlugins {
           if (rule.enabled !== false) this.rules.push({ ...(isRecord(plugin.match) ? plugin.match : {}), ...rule });
         }
       }
-      if (plugin.key === "ccr-local-agent-auth-provider-hooks") {
+      if (plugin.key === "miwu-local-agent-auth-provider-hooks") {
         this.hooks.push(...localAgentOauthProviderHooks(isRecord(plugin.config) ? plugin.config : undefined));
-      } else if (plugin.key !== "ccr-upstream-header-sanitizer" && typeof plugin.modulePath === "string") {
+      } else if (plugin.key !== "miwu-upstream-header-sanitizer" && typeof plugin.modulePath === "string") {
         const instance = await this.lifecycle.load(plugin, compiled);
         if (Array.isArray(instance.providers)) {
           for (const provider of instance.providers) {
@@ -229,15 +229,15 @@ export class RestaiPlugins {
   }
 
   trace(config: AppConfig, headers: Headers, requestId: string | undefined, attempt: number, provider: string, model: string, url: string) {
-    headers.delete("x-ccr-trace");
-    headers.delete("x-ccr-trace-limit");
+    headers.delete("x-miwu-trace");
+    headers.delete("x-miwu-trace-limit");
     // Only the winning credential and final model turn may refine the row.
     if (requestId) this.finishTrace(requestId, false);
     const limit = resolveRawTraceBodyLimit(config.observability.requestLogMaxBodyBytes);
     if (!this.tracing || !shouldRecordRequestLogs(config) || !requestId || !limit || this.admissions.size >= 2048) return;
     const id = randomUUID();
-    headers.set("x-ccr-trace", id);
-    headers.set("x-ccr-trace-limit", String(limit));
+    headers.set("x-miwu-trace", id);
+    headers.set("x-miwu-trace-limit", String(limit));
     // The observer may deliver the body before the public response finishes.
     // Wait for the log queue's sampling/admission decision in either order.
     let admitted = false;
@@ -254,14 +254,14 @@ export class RestaiPlugins {
     this.admissions.set(requestId, finish);
     this.traces.set(id, (req, data) => {
       if (this.admissions.get(requestId) !== finish) return;
-      const requestSize = Number(req.headers["x-ccr-request-bytes"]);
-      const responseSize = Number(req.headers["x-ccr-response-bytes"]);
+      const requestSize = Number(req.headers["x-miwu-request-bytes"]);
+      const responseSize = Number(req.headers["x-miwu-response-bytes"]);
       const boundary = Math.min(limit, requestSize);
       const contentType = req.headers["content-type"] ?? "application/json";
       const endpoint = new URL(url);
       const { update } = applyRawTraceRequestLogPolicy(config, {
         requestId, attempt, provider, model, bundleId: id, method: "POST", path: endpoint.pathname,
-        url: endpoint.origin + endpoint.pathname, statusCode: Number(req.headers["x-ccr-status"]),
+        url: endpoint.origin + endpoint.pathname, statusCode: Number(req.headers["x-miwu-status"]),
         requestBodyText: data.toString("utf8", 0, boundary), requestBodySizeBytes: requestSize,
         requestBodyContentType: "application/json", requestBodyTruncated: requestSize > boundary,
         responseBodyText: data.toString("utf8", boundary), responseBodySizeBytes: responseSize,
@@ -333,9 +333,9 @@ export class RestaiPlugins {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse) {
-    const traceId = String(req.headers["x-ccr-trace"] ?? "");
+    const traceId = String(req.headers["x-miwu-trace"] ?? "");
     const trace = req.url === "/trace" && req.method === "POST" ? this.traces.get(traceId) : undefined;
-    const id = String(req.headers["x-ccr-prepare"] ?? "");
+    const id = String(req.headers["x-miwu-prepare"] ?? "");
     const prepare = req.url === "/prepare" && req.method === "POST" ? this.pending.get(id) : undefined;
     if (trace) {
       this.traces.delete(traceId);

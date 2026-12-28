@@ -1,13 +1,13 @@
-import { codexImageModel } from "@ccr/core/contracts/mcp";
-import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
+import { codexImageModel } from "@miwu/core/contracts/mcp";
+import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
 import { attachObservation } from "./restai-observation";
 import { hookContext } from "./restai-lifecycle";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
 import type { RestaiRequest } from "./restai";
-import type { CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
+import type { CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 
 function failure(message: string, status = 400) {
   return Response.json({ error: { message } }, { status });
@@ -87,11 +87,11 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
       upstreamRequest: { body: prepared, method, url: core.baseurl + "/" + path } };
     const result = await plugins.prepare(context);
     await input.lease?.authorize?.(result.url, result.headers ??= {}, result.body);
-    const fields = new Headers({ authorization: "Bearer " + input.token, "x-ccr-field-content-type": "application/json" });
-    for (const [key, value] of Object.entries(result.headers ?? {})) fields.set("x-ccr-field-" + key, value);
+    const fields = new Headers({ authorization: "Bearer " + input.token, "x-miwu-field-content-type": "application/json" });
+    for (const [key, value] of Object.entries(result.headers ?? {})) fields.set("x-miwu-field-" + key, value);
     if (input.observation) attachObservation(fields, input.observation, core.publicName ?? core.name, model, "openai");
-    if (input.upload) fields.delete("x-ccr-field-content-type");
-    const url = new URL("/ccr-resource/" + providers.indexOf(core) + "/" + path, input.endpoint);
+    if (input.upload) fields.delete("x-miwu-field-content-type");
+    const url = new URL("/miwu-resource/" + providers.indexOf(core) + "/" + path, input.endpoint);
     for (const [name, value] of new URLSearchParams(input.search)) {
       if (["alt", "stream", "include", "include_input", "starting_after", "page_token", "page_size", "limit", "after", "before", "order"].includes(name)) url.searchParams.append(name, value);
     }

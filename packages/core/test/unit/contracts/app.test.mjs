@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CLAUDE_DESIGN_PLUGIN_ID, knownGatewayPluginDefaultApps } from "@ccr/core/contracts/app.ts";
+import { CLAUDE_DESIGN_PLUGIN_ID, knownGatewayPluginDefaultApps } from "@miwu/core/contracts/app.ts";
 
 test("known gateway plugin defaults open Claude Design at the current shell", () => {
   assert.equal(

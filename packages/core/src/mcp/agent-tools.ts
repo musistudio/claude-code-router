@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { gatewayServerTools, hostedMcpServers, serverImageModel } from "@ccr/core/contracts/mcp";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { gatewayServerTools, hostedMcpServers, serverImageModel } from "@miwu/core/contracts/mcp";
 import { readRequestBody, sendJson } from "../gateway/http/io";
 import { isRecord, stringValue } from "../gateway/internal/value";
 import { remoteDeclaration } from "../gateway/features/server-tool-mcp";

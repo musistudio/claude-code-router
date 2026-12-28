@@ -1,4 +1,4 @@
-// Credentials for the CCR preview stay separate from native App forwarding.
+// Credentials for the MIWU preview stay separate from native App forwarding.
 export type CodexRemoteQuery = { url: string; token?: string };
 
 export function codexRemoteProfileFields(profile: { codexRemoteCliUrl?: unknown; codexRemoteCliForward?: unknown; surface?: unknown }) {

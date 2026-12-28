@@ -10,18 +10,18 @@ import { prepareLocalGatewayPackage } from "../../build/docker-local-gateway.mjs
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..", "..");
-const imageName = process.env.CCR_DOCKER_TEST_IMAGE || "claude-code-router:local";
-const token = process.env.CCR_DOCKER_TEST_WEB_AUTH_TOKEN || "token+/&=#?";
+const imageName = process.env.MIWU_DOCKER_TEST_IMAGE || "miwu:local";
+const token = process.env.MIWU_DOCKER_TEST_WEB_AUTH_TOKEN || "token+/&=#?";
 const testId = randomUUID().slice(0, 8);
-const containerName = `ccr-docker-smoke-${testId}`;
-const volumeName = `ccr-docker-smoke-${testId}`;
+const containerName = `miwu-docker-smoke-${testId}`;
+const volumeName = `miwu-docker-smoke-${testId}`;
 const startupTimeoutMs = 45_000;
 
 let containerStarted = false;
 let volumeCreated = false;
 
 try {
-  if (process.env.CCR_DOCKER_TEST_SKIP_BUILD !== "1") {
+  if (process.env.MIWU_DOCKER_TEST_SKIP_BUILD !== "1") {
     prepareLocalGatewayPackage();
     run("docker", ["build", "-t", imageName, "."], { cwd: projectRoot });
   }
@@ -39,13 +39,13 @@ try {
     "-p",
     `127.0.0.1:${hostPort}:8080`,
     "-e",
-    `CCR_WEB_AUTH_TOKEN=${token}`,
+    `MIWU_WEB_AUTH_TOKEN=${token}`,
     "-e",
-    "CCR_PUBLIC_HOST=127.0.0.1",
+    "MIWU_PUBLIC_HOST=127.0.0.1",
     "-e",
-    `CCR_PUBLIC_PORT=${hostPort}`,
+    `MIWU_PUBLIC_PORT=${hostPort}`,
     "-e",
-    "CCR_WEB_ALLOWED_ORIGINS=https://trusted.example",
+    "MIWU_WEB_ALLOWED_ORIGINS=https://trusted.example",
     "-v",
     `${volumeName}:/data`,
     imageName
@@ -73,8 +73,8 @@ try {
   assert.match(pageHtml, /miwu/);
   assert.match(pageHtml, /web-client-bridge\.js/);
 
-  const suppliedToken = `/pages/home/index.html?ccr_web_token=${encodeURIComponent(token)}`;
-  const tokenRedirect = await fetch(`${baseUrl}/?ccr_web_token=${encodeURIComponent(token)}`, { redirect: "manual" });
+  const suppliedToken = `/pages/home/index.html?miwu_web_token=${encodeURIComponent(token)}`;
+  const tokenRedirect = await fetch(`${baseUrl}/?miwu_web_token=${encodeURIComponent(token)}`, { redirect: "manual" });
   assert.equal(tokenRedirect.status, 302);
   assert.equal(tokenRedirect.headers.get("location"), suppliedToken, "A token supplied by the user must survive the root redirect");
   assert.equal((await fetch(`${baseUrl}${suppliedToken}`, { redirect: "manual" })).status, 200);
@@ -104,7 +104,7 @@ try {
   assert.equal(appInfo.status, 200);
   const appInfoPayload = await appInfo.json();
   assert.equal(appInfoPayload.ok, true);
-  assert.equal(appInfoPayload.value.configDir, "/data/.claude-code-router");
+  assert.equal(appInfoPayload.value.configDir, "/data/.miwu");
 
   const presets = await rpc(baseUrl, "getProviderPresets", token);
   assert.equal(presets.status, 200);
@@ -160,7 +160,7 @@ try {
   const roundTrip = await rpc(baseUrl, "saveConfig", token, [redactedConfig.value, { applyProfile: false }]);
   assert.equal(roundTrip.status, 200);
   assert.equal((await roundTrip.json()).ok, true);
-  const storedKey = run("docker", ["exec", containerId, "node", "-e", "const Database=require('node:sqlite').DatabaseSync;const db=new Database('/data/.claude-code-router/config.sqlite');const config=JSON.parse(db.prepare(\"select value_json from app_config where key = 'default'\").get().value_json);process.stdout.write(config.Providers[0].apiKey || config.Providers[0].api_key || '');db.close();"]);
+  const storedKey = run("docker", ["exec", containerId, "node", "-e", "const Database=require('node:sqlite').DatabaseSync;const db=new Database('/data/.miwu/config.sqlite');const config=JSON.parse(db.prepare(\"select value_json from app_config where key = 'default'\").get().value_json);process.stdout.write(config.Providers[0].apiKey || config.Providers[0].api_key || '');db.close();"]);
   assert.equal(storedKey, "test-openrouter-key", "a masked config round trip must preserve the upstream key");
 
   const gatewayKey = randomUUID();
@@ -217,12 +217,12 @@ try {
     const fs=require('node:fs');
     const rows=fs.readdirSync('/proc').filter(p=>/^\\d+$/.test(p)).flatMap(p=>{
       try { const cmd=fs.readFileSync('/proc/'+p+'/cmdline','utf8');
-        if (!/(server\\.js|ccr-restai|nginx|[Pp][Mm]2)/.test(cmd) || cmd.includes('const fs=')) return [];
+        if (!/(server\\.js|miwu-restai|nginx|[Pp][Mm]2)/.test(cmd) || cmd.includes('const fs=')) return [];
         return [{cmd,uid:fs.readFileSync('/proc/'+p+'/status','utf8').match(/^Uid:\\s+(.+)$/m)[1].trim().split(/\\s+/).map(Number)}];
       } catch { return []; }
     }); process.stdout.write(JSON.stringify(rows));
   `]));
-  for (const role of [/pm2/i, /server\.js/, /nginx/, /ccr-restai/]) {
+  for (const role of [/pm2/i, /server\.js/, /nginx/, /miwu-restai/]) {
     assert.ok(processUids.some(process => role.test(process.cmd)), `missing service process: ${role}`);
   }
   for (const process of processUids) assert.ok(process.uid.every(uid => uid === 10001), JSON.stringify(process));
@@ -251,7 +251,7 @@ function seedLegacyDockerConfig(volume) {
   const script = `
 const fs = require("node:fs");
 const path = require("node:path");
-const configDir = "/data/.claude-code-router";
+const configDir = "/data/.miwu";
 const config = {
   HOST: "0.0.0.0",
   PORT: 3456,
@@ -273,12 +273,12 @@ fs.writeFileSync(path.join(configDir, "config.json"), JSON.stringify(config, nul
 }
 
 async function rpc(baseUrl, method, authToken, args = [], sourceHeaders = {}) {
-  return fetch(`${baseUrl}/api/ccr/rpc`, {
+  return fetch(`${baseUrl}/api/miwu/rpc`, {
     body: JSON.stringify({ args, method }),
     headers: {
       "content-type": "application/json",
       ...sourceHeaders,
-      ...(authToken ? { "x-ccr-web-auth": authToken } : {})
+      ...(authToken ? { "x-miwu-web-auth": authToken } : {})
     },
     method: "POST"
   });
@@ -293,7 +293,7 @@ function dockerConfigStorage(containerId) {
   const script = `
 const fs = require("node:fs");
 const path = require("node:path");
-const configDir = "/data/.claude-code-router";
+const configDir = "/data/.miwu";
 const appConfigDbFile = path.join(configDir, "config.sqlite");
 let persistedGateway = null;
 if (fs.existsSync(appConfigDbFile)) {

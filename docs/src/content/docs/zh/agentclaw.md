@@ -5,7 +5,7 @@ eyebrow: AgentClaw
 lead: AgentClaw 把你在本机通过 miwu 运行的 Agent 接入 IM：Agent 继续在你的电脑上处理项目、工具和会话，IM 里的 Bot 负责远程查看、接力和回复。本页介绍它的工作方式、三种消息模式和适用场景。
 ---
 
-> **构建选项说明**：AgentClaw 属于 `agentclaw` 可选构建特性，**默认精简构建中不包含**（此时 **设置 → Bot 管理** 与 Agent 检查器中的 Bot 绑定不会显示）。如需使用，请运行 `npm run build:full` 或在构建时设置 `CCR_FEATURES=agentclaw` / `CCR_FEATURES=all`。
+> **构建选项说明**：AgentClaw 属于 `agentclaw` 可选构建特性，**默认精简构建中不包含**（此时 **设置 → Bot 管理** 与 Agent 检查器中的 Bot 绑定不会显示）。如需使用，请运行 `npm run build:full` 或在构建时设置 `MIWU_FEATURES=agentclaw` / `MIWU_FEATURES=all`。
 
 AgentClaw 是 miwu 的 Agent 接力能力。由 miwu 管理的本机 Agent 保留原有的工作区、登录态、配置文件、模型路由和工具权限；AgentClaw 通过 IM Bot 为它暴露一个远程入口。你可以在 Slack、Discord、Telegram、LINE、微信、企业微信、飞书、钉钉或本地 iMessage 里查看 Agent 输出、继续对话、处理权限请求，或在电脑锁屏后接管当前任务。
 

@@ -1,4 +1,4 @@
-import type { AppConfig, GatewayProviderConfig, RouterRule } from "@ccr/core/contracts/app";
+import type { AppConfig, GatewayProviderConfig, RouterRule } from "@miwu/core/contracts/app";
 
 /** Rename stored selectors without touching credentials, URLs, prompts or scripts. */
 export function renameProviderReferences(config: AppConfig, previousName: string, nextName: string): AppConfig {

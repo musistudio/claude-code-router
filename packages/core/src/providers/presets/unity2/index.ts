@@ -1,4 +1,4 @@
-import { defaultProviderAccountConfig, type ProviderPreset } from "@ccr/core/providers/presets/types";
+import { defaultProviderAccountConfig, type ProviderPreset } from "@miwu/core/providers/presets/types";
 
 export const unity2ProviderPreset: ProviderPreset = {
   account: defaultProviderAccountConfig,
@@ -11,5 +11,5 @@ export const unity2ProviderPreset: ProviderPreset = {
   ],
   id: "unity2",
   name: "Unity2.Ai",
-  websiteUrl: "https://unity2.ai/register?source=claudecoderouter"
+  websiteUrl: "https://unity2.ai/register?source=miwu"
 };

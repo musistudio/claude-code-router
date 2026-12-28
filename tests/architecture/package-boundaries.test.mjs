@@ -42,7 +42,7 @@ test("npm and Docker builds carry the native RestAI host", () => {
   const build = readFileSync(path.join(projectRoot, "build/build.mjs"), "utf8");
   const docker = readFileSync(path.join(projectRoot, "Dockerfile"), "utf8");
   assert.match(build, /installRestai\(\)/);
-  assert.match(docker, /COPY --from=restai .*ccr-restai/);
+  assert.match(docker, /COPY --from=restai .*miwu-restai/);
   assert.equal(manifest.scripts["build:restai"], "node build/restai.mjs");
   assert.equal(manifest.scripts["docker:prepare-gateway"], "node build/docker-local-gateway.mjs prepare");
   assert.equal(manifest.scripts["docker:build"], "node build/docker-image.mjs");

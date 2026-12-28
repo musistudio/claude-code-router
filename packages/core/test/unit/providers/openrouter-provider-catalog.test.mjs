@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-provider-catalog.ts";
+import { getOpenRouterProviderCatalog } from "@miwu/core/providers/openrouter-provider-catalog.ts";
 
 test("OpenRouter provider catalog loads provider names and slugs", async () => {
   const originalFetch = globalThis.fetch;
@@ -111,8 +111,8 @@ test("OpenRouter provider catalog issues the providers request with an abort sig
 
 test("OpenRouter provider catalog aborts instead of hanging on a stalled endpoint", async () => {
   const originalFetch = globalThis.fetch;
-  const originalTimeout = process.env.CCR_OPENROUTER_CATALOG_TIMEOUT_MS;
-  process.env.CCR_OPENROUTER_CATALOG_TIMEOUT_MS = "50";
+  const originalTimeout = process.env.MIWU_OPENROUTER_CATALOG_TIMEOUT_MS;
+  process.env.MIWU_OPENROUTER_CATALOG_TIMEOUT_MS = "50";
   try {
     globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
       const signal = init?.signal;
@@ -142,9 +142,9 @@ test("OpenRouter provider catalog aborts instead of hanging on a stalled endpoin
   } finally {
     globalThis.fetch = originalFetch;
     if (originalTimeout === undefined) {
-      delete process.env.CCR_OPENROUTER_CATALOG_TIMEOUT_MS;
+      delete process.env.MIWU_OPENROUTER_CATALOG_TIMEOUT_MS;
     } else {
-      process.env.CCR_OPENROUTER_CATALOG_TIMEOUT_MS = originalTimeout;
+      process.env.MIWU_OPENROUTER_CATALOG_TIMEOUT_MS = originalTimeout;
     }
   }
 });

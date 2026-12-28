@@ -55,7 +55,7 @@ fn headers(h: &HeaderMap) -> Value {
     let mut out = json!({});
     for (k, v) in h {
         let name = k.as_str();
-        if name.starts_with("x-ccr-")
+        if name.starts_with("x-miwu-")
             || [
                 "authorization",
                 "cookie",
@@ -197,9 +197,9 @@ struct Observer {
 impl Registry {
     pub(crate) fn host_attempt(&self, h: &HeaderMap) -> Option<Context> {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-        let id = h.get("x-ccr-observation")?.to_str().ok()?;
+        let id = h.get("x-miwu-observation")?.to_str().ok()?;
         let bytes = URL_SAFE_NO_PAD
-            .decode(h.get("x-ccr-observation-target")?.as_bytes())
+            .decode(h.get("x-miwu-observation-target")?.as_bytes())
             .ok()?;
         let [provider, model, protocol, credential, client, requested] =
             serde_json::from_slice::<[String; 6]>(&bytes).ok()?;
@@ -221,7 +221,7 @@ impl Registry {
         h: &HeaderMap,
         body: &BufferChain,
     ) -> Option<Box<dyn InferenceObserver>> {
-        let id = h.get("x-ccr-observe")?.to_str().ok()?;
+        let id = h.get("x-miwu-observe")?.to_str().ok()?;
         let observer = self.pending.lock().unwrap().remove(id)?;
         {
             let mut w = observer.wire.lock().unwrap();
@@ -451,7 +451,7 @@ impl Context {
     }
     pub(super) fn client(&self, key: &Key, h: &HeaderMap) {
         let tag = h
-            .get("x-ccr-client")
+            .get("x-miwu-client")
             .or_else(|| h.get("x-client-name"))
             .and_then(|s| s.to_str().ok())
             .or(key.name.as_deref())
@@ -461,8 +461,8 @@ impl Context {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let source = if h.get("x-ccr-proxy-mode").is_some_and(|v| v == "gateway")
-            && !h.contains_key("x-ccr-client")
+        let source = if h.get("x-miwu-proxy-mode").is_some_and(|v| v == "gateway")
+            && !h.contains_key("x-miwu-client")
             && !h.contains_key("x-client-name")
         {
             if user_agent.contains("codex") {
@@ -592,7 +592,7 @@ impl Context {
                 start: live.start,
             },
         );
-        h.insert("x-ccr-observe", HeaderValue::try_from(&id).unwrap());
+        h.insert("x-miwu-observe", HeaderValue::try_from(&id).unwrap());
         Ticket(registry, id)
     }
     pub fn retry(&self, code: u16, delay: Duration) {

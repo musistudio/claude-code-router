@@ -4,12 +4,12 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { prepareNetwork } from "@ccr/core/cloud/network";
-import { CloudClient } from "@ccr/core/cloud/client";
-import { CloudError } from "@ccr/core/cloud/error";
-import { newSyncKey, type Envelope } from "@ccr/core/cloud/snapshot";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { cloudAvatar } from "@ccr/electron/main/cloud-login.ts";
+import { prepareNetwork } from "@miwu/core/cloud/network";
+import { CloudClient } from "@miwu/core/cloud/client";
+import { CloudError } from "@miwu/core/cloud/error";
+import { newSyncKey, type Envelope } from "@miwu/core/cloud/snapshot";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { cloudAvatar } from "@miwu/electron/main/cloud-login.ts";
 
 test("Network exports contain selected models and price snapshots only", async () => {
   const provider = {
@@ -68,7 +68,7 @@ test("Cloud avatars accept only bounded images from the provider's HTTPS host", 
 });
 
 test("Legacy servers can sign in but cannot issue unbound device keys", async t => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-cloud-legacy-"));
+  const root = mkdtempSync(join(tmpdir(), "miwu-cloud-legacy-"));
   const original = globalThis.fetch;
   const cookie = "restai_portal_session=" + randomBytes(32).toString("hex");
   let status = 404;
@@ -100,7 +100,7 @@ test("Legacy servers can sign in but cannot issue unbound device keys", async t 
 });
 
 test("Cloud MFA keeps the pending cookie in memory until Portal rotates it and binds the device", async t => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-mfa-"));
+  const root = mkdtempSync(join(tmpdir(), "miwu-mfa-"));
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; rmSync(root, { recursive: true, force: true }); });
   const pending = "restai_portal_session=" + randomBytes(32).toString("hex");
@@ -135,8 +135,8 @@ test("Cloud MFA keeps the pending cookie in memory until Portal rotates it and b
 });
 
 test("Cloud session and E2EE boundaries are shared across desktop and CLI", async t => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-cloud-boundaries-"));
-  const oldOrigin = process.env.CCR_CLOUD_URL;
+  const root = mkdtempSync(join(tmpdir(), "miwu-cloud-boundaries-"));
+  const oldOrigin = process.env.MIWU_CLOUD_URL;
   const host = "https://cloud.example.test";
   const cookie = "restai_portal_session=" + randomBytes(32).toString("hex");
   const password = randomBytes(32).toString("hex");
@@ -148,8 +148,8 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
   const original = globalThis.fetch;
   t.after(() => {
     globalThis.fetch = original;
-    if (oldOrigin === undefined) delete process.env.CCR_CLOUD_URL;
-    else process.env.CCR_CLOUD_URL = oldOrigin;
+    if (oldOrigin === undefined) delete process.env.MIWU_CLOUD_URL;
+    else process.env.MIWU_CLOUD_URL = oldOrigin;
     rmSync(root, { recursive: true, force: true });
   });
   globalThis.fetch = async (url, init) => {
@@ -194,16 +194,16 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
     throw new Error("Unexpected route");
   };
   for (const url of ["http://cloud.example.test", "https://user@cloud.example.test", host + "/api"]) {
-    process.env.CCR_CLOUD_URL = url;
+    process.env.MIWU_CLOUD_URL = url;
     assert.throws(() => new CloudClient(root));
   }
-  delete process.env.CCR_CLOUD_URL;
+  delete process.env.MIWU_CLOUD_URL;
   assert.throws(() => CloudClient.setServer("http://cloud.example.test", root));
   CloudClient.setServer(host, root);
   assert.equal(new CloudClient(root).host, host);
-  process.env.CCR_CLOUD_URL = "https://override.example.test";
-  assert.equal(new CloudClient(root).host, process.env.CCR_CLOUD_URL);
-  process.env.CCR_CLOUD_URL = host;
+  process.env.MIWU_CLOUD_URL = "https://override.example.test";
+  assert.equal(new CloudClient(root).host, process.env.MIWU_CLOUD_URL);
+  process.env.MIWU_CLOUD_URL = host;
   const desktop = new CloudClient(root);
   assert.equal(await desktop.identity(), undefined);
   await assert.rejects(desktop.exchangeCliCode(secret), CloudError);

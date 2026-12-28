@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { parseProvidersForTest } from "@ccr/core/config/config.ts";
-import { checkGatewayProviderConnectivity } from "@ccr/core/providers/probe.ts";
-import { providerProtocolForClientProtocol, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { parseProvidersForTest } from "@miwu/core/config/config.ts";
+import { checkGatewayProviderConnectivity } from "@miwu/core/providers/probe.ts";
+import { providerProtocolForClientProtocol, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
 test("inference results survive config loading and select the verified path per model", async t => {
@@ -54,7 +54,7 @@ test("inference results survive config loading and select the verified path per 
   for (const model of models) {
     const r = await fetch(gateway + "/v1/messages", {
       method: "POST",
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       body: JSON.stringify({ model: "Mixed/" + model, max_tokens: 16, messages: [{ role: "user", content: "hi" }] })
     });
     assert.equal(r.status, 200, await r.text());

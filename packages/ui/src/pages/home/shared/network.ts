@@ -1,4 +1,4 @@
-import type { RequestRouteTraceChange } from "@ccr/core/contracts/app";
+import type { RequestRouteTraceChange } from "@miwu/core/contracts/app";
 
 export function formatRouteTracePath(change: Pick<RequestRouteTraceChange, "path" | "scope">): string {
   const segments = change.path

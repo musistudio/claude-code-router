@@ -5,28 +5,28 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, opendir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, join, resolve as pathResolve, sep as pathSep } from "node:path";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { RAW_TRACE_SPOOL_DIR } from "@ccr/core/config/constants";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { RAW_TRACE_SPOOL_DIR } from "@miwu/core/config/constants";
 import {
   enqueueGatewayRequestLogFromRawTrace,
   type RequestLogRawTraceFile,
   type RequestLogRawTraceFiles,
   type RequestLogRawTraceUpdateInput
-} from "@ccr/core/observability/request-log-store";
+} from "@miwu/core/observability/request-log-store";
 import {
   suppressRequestLogRawTraceBodies,
   type RequestLogEnqueueResult
-} from "@ccr/core/observability/request-log-runtime";
-import { rawTraceMaxPartBytes, resolveRawTraceBodyLimit } from "@ccr/core/observability/request-log-limits";
-import { isRecord, numberValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { formatError, inferGatewayClient, parseJsonObject, readHeader, readRequestBody, sendJson, shouldCaptureGatewayUsage } from "@ccr/core/gateway/http/io";
-import { endpoint } from "@ccr/core/gateway/core-runtime/supervisor";
-import { maxUsageCaptureBytes, rawTraceSyncHeader, rawTraceSyncPath } from "@ccr/core/gateway/internal/shared";
-import type { RawTracePartText } from "@ccr/core/gateway/internal/shared";
-import { resolveResponseProviderProtocol } from "@ccr/core/providers/runtime-topology";
-import { recordGatewayUsageCaptureIfMissing } from "@ccr/core/usage/store";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
+} from "@miwu/core/observability/request-log-runtime";
+import { rawTraceMaxPartBytes, resolveRawTraceBodyLimit } from "@miwu/core/observability/request-log-limits";
+import { isRecord, numberValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { formatError, inferGatewayClient, parseJsonObject, readHeader, readRequestBody, sendJson, shouldCaptureGatewayUsage } from "@miwu/core/gateway/http/io";
+import { endpoint } from "@miwu/core/gateway/core-runtime/supervisor";
+import { maxUsageCaptureBytes, rawTraceSyncHeader, rawTraceSyncPath } from "@miwu/core/gateway/internal/shared";
+import type { RawTracePartText } from "@miwu/core/gateway/internal/shared";
+import { resolveResponseProviderProtocol } from "@miwu/core/providers/runtime-topology";
+import { recordGatewayUsageCaptureIfMissing } from "@miwu/core/usage/store";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { providerModelPricingForUsage } from "@miwu/core/models/pricing-service";
 
 type RawTraceSynchronizerDependencies = {
   enqueueUpdate?: (
@@ -114,11 +114,11 @@ type RawTraceStorageLimits = {
   inboxMaxBytes: number;
 };
 
-const rawTraceInboxDirectoryName = ".ccr-inbox";
-const rawTraceDeadLetterDirectoryName = ".ccr-dead-letter";
-const rawTraceStagingDirectoryName = ".ccr-staging";
-const rawTraceDeliveryFileName = ".ccr-delivery.json";
-const rawTraceReadyFileName = ".ccr-ready.json";
+const rawTraceInboxDirectoryName = ".miwu-inbox";
+const rawTraceDeadLetterDirectoryName = ".miwu-dead-letter";
+const rawTraceStagingDirectoryName = ".miwu-staging";
+const rawTraceDeliveryFileName = ".miwu-delivery.json";
+const rawTraceReadyFileName = ".miwu-ready.json";
 const defaultRawTraceReplayIntervalMs = 1_000;
 const defaultRawTraceRetryCooldownMs = 5_000;
 const defaultRawTracePendingRetryMaxMs = 5 * 60 * 1_000;
@@ -1618,7 +1618,7 @@ export function requestLogSampled(requestId: string, rate: number): boolean {
 
 
 function rawTraceDisabledFromEnv(): boolean {
-  const value = (process.env.CCR_RAW_TRACE_ENABLED ?? process.env.CCR_RAW_TRACE ?? "").trim().toLowerCase();
+  const value = (process.env.MIWU_RAW_TRACE_ENABLED ?? process.env.MIWU_RAW_TRACE ?? "").trim().toLowerCase();
   return value === "0" || value === "false" || value === "no" || value === "off";
 }
 
@@ -1660,7 +1660,7 @@ export async function readRawTraceRequestLogBundle(
   const client = inferGatewayClient(undefined, clientRequestHeaders ?? {});
   const attempt = positiveAttemptNumber(readUnknownHeader(
     clientRequestHeaders,
-    "x-ccr-route-attempt"
+    "x-miwu-route-attempt"
   ));
 
   return {

@@ -3,10 +3,10 @@ import {
   GROK_API_DEFAULT_VIDEO_MODEL,
   GROK_CLI_MEDIA_MODEL_SELECTOR,
   isGatewayProviderEnabled
-} from "@ccr/core/contracts/app";
-import type { GatewayMediaProtocol, GatewayProviderConfig } from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
+import type { GatewayMediaProtocol, GatewayProviderConfig } from "@miwu/core/contracts/app";
 
-const localAgentProviderApiKey = "ccr-local-agent-login";
+const localAgentProviderApiKey = "miwu-local-agent-login";
 
 export type GrokMediaKind = "image" | "video";
 

@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
-import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
-import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
-import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportRequest } from "@ccr/core/contracts/app";
+import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
+import { IPC_CHANNELS } from "@miwu/core/contracts/ipc-channels";
+import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@miwu/core/contracts/i18n";
+import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportRequest } from "@miwu/core/contracts/app";
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   try {
@@ -12,7 +12,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   }
 }
 
-contextBridge.exposeInMainWorld("ccrBrowser", {
+contextBridge.exposeInMainWorld("miwuBrowser", {
   getAppearance: () => invoke<Appearance>(IPC_CHANNELS.appearanceGet),
   onAppearanceChanged: (callback: (value: Appearance, scheme?: Scheme) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: Appearance, scheme?: Scheme) => callback(value, scheme);

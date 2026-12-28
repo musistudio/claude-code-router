@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { WebSocket, WebSocketServer } from "ws";
-import { ProfileConnectionSession } from "@ccr/core/profiles/connection-status.ts";
+import { ProfileConnectionSession } from "@miwu/core/profiles/connection-status.ts";
 
 async function listen(server, port = 0) {
   server.listen(port, "127.0.0.1");
@@ -34,20 +34,20 @@ async function gatewayPort() {
 }
 
 test("gateway reports independent writes and authenticates real per-profile traffic without request logs", { timeout: 30000 }, async t => {
-  const root = mkdtempSync(join(tmpdir(), "miwu-profile-check-"));
+  const root = mkdtempSync(join(tmpdir(), "miwu-connection-check-"));
   const paths = {
     HOME: root,
-    CCR_INTERNAL_HOME_DIR: root,
-    CCR_INTERNAL_APP_DATA_DIR: join(root, "app-data"),
-    CCR_INTERNAL_USER_DATA_DIR: join(root, "user-data"),
-    CCR_MODEL_CATALOG_PATH: join(root, "models.json")
+    MIWU_INTERNAL_HOME_DIR: root,
+    MIWU_INTERNAL_APP_DATA_DIR: join(root, "app-data"),
+    MIWU_INTERNAL_USER_DATA_DIR: join(root, "user-data"),
+    MIWU_MODEL_CATALOG_PATH: join(root, "models.json")
   };
   const previous = new Map(Object.keys(paths).map(key => [key, process.env[key]]));
   Object.assign(process.env, paths);
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
-  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
-  const { restoreGlobalProfileConfigsOnExit } = await import("@ccr/core/profiles/service.ts");
-  writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, "{}");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
+  const { startWebManagementServer } = await import("@miwu/core/web/management-server.ts");
+  const { restoreGlobalProfileConfigsOnExit } = await import("@miwu/core/profiles/service.ts");
+  writeFileSync(process.env.MIWU_MODEL_CATALOG_PATH, "{}");
   const settingsFile = join(root, "settings.json");
   writeFileSync(settingsFile, "secret-invalid-json");
   let failUpstream = false;
@@ -100,20 +100,20 @@ test("gateway reports independent writes and authenticates real per-profile traf
   const [claude, codex] = config.profile.profiles;
   config.profile.profiles = [
     { ...claude, id: "broken", scope: "global", settingsFile },
-    { ...claude, id: "working", scope: "ccr", model: "Lab/one", env: { CCR_CLAUDE_CODE_AUTH_MODE: "wif" } },
-    { ...codex, id: "ws", scope: "ccr", model: "Socket/two" },
+    { ...claude, id: "working", scope: "miwu", model: "Lab/one", env: { MIWU_CLAUDE_CODE_AUTH_MODE: "wif" } },
+    { ...codex, id: "ws", scope: "miwu", model: "Socket/two" },
     { ...codex, id: "disabled", enabled: false }
   ];
   const saved = await saveAppConfig(config);
   runtime = await startWebManagementServer({ authToken: "management", port: managementPort, startGateway: false });
   async function rpc(method = "getGatewayStatus") {
-    const response = await fetch(new URL("/api/ccr/rpc", runtime.url), {
-      method: "POST", headers: { "content-type": "application/json", "x-ccr-web-auth": "management" },
+    const response = await fetch(new URL("/api/miwu/rpc", runtime.url), {
+      method: "POST", headers: { "content-type": "application/json", "x-miwu-web-auth": "management" },
       body: JSON.stringify({ method, args: [] })
     });
     const payload = await response.json();
     assert.equal(payload.ok, true, JSON.stringify(payload.error));
-    assert.doesNotMatch(JSON.stringify(payload.value), /secret-|ccr-profile-/);
+    assert.doesNotMatch(JSON.stringify(payload.value), /secret-|miwu-profile-/);
     return payload.value;
   }
   const start = await rpc("startGateway");
@@ -138,7 +138,7 @@ test("gateway reports independent writes and authenticates real per-profile traf
     const response = await fetch(start.endpoint + path, {
       method: body ? "POST" : "GET",
       headers: { authorization: "Bearer " + token, "content-type": "application/json",
-        "x-ccr-profile": "broken", "x-auth-api-key-id": "profile:broken", "x-client-name": "Profile: Claude Code" },
+        "x-miwu-profile": "broken", "x-auth-api-key-id": "profile:broken", "x-client-name": "Profile: Claude Code" },
       body: body && JSON.stringify(body)
     });
     const text = await response.text();
@@ -201,8 +201,8 @@ test("gateway reports independent writes and authenticates real per-profile traf
   // Automatic startup intentionally skips ZCode without blocking other profiles.
   const automatic = await loadAppConfig();
   automatic.profile.profiles = [
-    { ...codex, id: "startup", scope: "ccr", model: "Socket/two" },
-    { ...codex, agent: "zcode", id: "skipped", name: "ZCode", scope: "ccr", surface: "app" }
+    { ...codex, id: "startup", scope: "miwu", model: "Socket/two" },
+    { ...codex, agent: "zcode", id: "skipped", name: "ZCode", scope: "miwu", surface: "app" }
   ];
   await saveAppConfig(automatic);
   runtime = await startWebManagementServer({ authToken: "management", port: 0 });

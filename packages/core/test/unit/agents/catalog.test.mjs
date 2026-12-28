@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { agentCatalog, catalogAgentId, catalogBinaryKey } from "@ccr/core/contracts/agent-catalog.ts";
-import { clientImportUrl, setupFiles } from "@ccr/core/contracts/agent-setup.ts";
-import { catalogProfileDir, catalogSettings } from "@ccr/core/agents/catalog/profile-config.ts";
-import { buildProfileLaunchPlan, profileOpenSurfaces, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core.ts";
-import { parseProfileAgent } from "@ccr/core/contracts/app.ts";
+import { agentCatalog, catalogAgentId, catalogBinaryKey } from "@miwu/core/contracts/agent-catalog.ts";
+import { clientImportUrl, setupFiles } from "@miwu/core/contracts/agent-setup.ts";
+import { catalogProfileDir, catalogSettings } from "@miwu/core/agents/catalog/profile-config.ts";
+import { buildProfileLaunchPlan, profileOpenSurfaces, resolveProfileOpenSurface } from "@miwu/core/profiles/launch-core.ts";
+import { parseProfileAgent } from "@miwu/core/contracts/app.ts";
 
 const root = "http://127.0.0.1:4011";
-const config = { APIKEY: "ccr-test", gateway: { host: "0.0.0.0", port: 4011 }, Providers: [] };
-const base = { id: "test", name: "test", scope: "ccr", surface: "auto", enabled: true, model: "demo/m1", availableModels: ["demo/m2"] };
+const config = { APIKEY: "miwu-test", gateway: { host: "0.0.0.0", port: 4011 }, Providers: [] };
+const base = { id: "test", name: "test", scope: "miwu", surface: "auto", enabled: true, model: "demo/m1", availableModels: ["demo/m2"] };
 
 test("catalog adapters own their launch surfaces, binary overrides and isolated settings", () => {
   for (const [agent, client] of Object.entries(agentCatalog)) {

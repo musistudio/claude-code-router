@@ -3,7 +3,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   buildProfileLaunchPlan,
-  ccrManagedProfileDir,
+  miwuManagedProfileDir,
   defaultProfileOpenSurface,
   findProfileForOpen,
   profileOpenCommand,
@@ -14,7 +14,7 @@ import {
   resolveOpenCodeConfigFile,
   resolveProfileOpenSurface,
   shouldAutoStartProfileGateway
-} from "@ccr/core/profiles/launch-core.ts";
+} from "@miwu/core/profiles/launch-core.ts";
 
 const claudeProfile = {
   agent: "claude-code",
@@ -25,7 +25,7 @@ const claudeProfile = {
   model: "provider,model",
   name: "Claude Main",
   opusModel: "provider,opus",
-  scope: "ccr",
+  scope: "miwu",
   sonnetModel: "provider,sonnet",
   smallFastModel: "provider,small",
   surface: "auto"
@@ -38,7 +38,7 @@ const codexProfile = {
   model: "provider,model",
   name: "Codex Main",
   providerId: "openai-codex",
-  scope: "ccr",
+  scope: "miwu",
   surface: "auto"
 };
 
@@ -48,7 +48,7 @@ const grokProfile = {
   id: "grok-main",
   model: "provider,model",
   name: "Grok Main",
-  scope: "ccr",
+  scope: "miwu",
   surface: "cli"
 };
 
@@ -58,7 +58,7 @@ const kimiProfile = {
   id: "kimi-main",
   model: "provider,model",
   name: "Kimi Main",
-  scope: "ccr",
+  scope: "miwu",
   surface: "cli"
 };
 
@@ -68,7 +68,7 @@ const piProfile = {
   id: "pi-main",
   model: "provider,model",
   name: "Pi Main",
-  scope: "ccr",
+  scope: "miwu",
   surface: "cli"
 };
 
@@ -78,8 +78,8 @@ const openCodeProfile = {
   id: "opencode-main",
   model: "provider,model",
   name: "OpenCode Main",
-  providerId: "claude-code-router",
-  scope: "ccr",
+  providerId: "miwu",
+  scope: "miwu",
   surface: "auto"
 };
 
@@ -89,8 +89,8 @@ const kiloProfile = {
   id: "kilo-main",
   model: "provider,model",
   name: "Kilo Main",
-  providerId: "claude-code-router",
-  scope: "ccr",
+  providerId: "miwu",
+  scope: "miwu",
   surface: "cli"
 };
 
@@ -100,8 +100,8 @@ const workbuddyProfile = {
   id: "workbuddy-main",
   model: "provider,model",
   name: "Workbuddy Main",
-  providerId: "claude-code-router",
-  scope: "ccr",
+  providerId: "miwu",
+  scope: "miwu",
   surface: "app"
 };
 
@@ -111,7 +111,7 @@ const claudeDesignProfile = {
   id: "claude-design-main",
   model: "",
   name: "Claude Design",
-  scope: "ccr",
+  scope: "miwu",
   surface: "app"
 };
 
@@ -163,7 +163,7 @@ test("default profile command surface is CLI unless the agent is app-only", () =
   assert.equal(defaultProfileOpenSurface(claudeDesignProfile), "app");
 });
 
-test("Grok and Kimi CLI start a temporary CCR gateway when none is already running", () => {
+test("Grok and Kimi CLI start a temporary MIWU gateway when none is already running", () => {
   assert.equal(shouldAutoStartProfileGateway(grokProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(kimiProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(piProfile, "cli"), true);
@@ -174,8 +174,8 @@ test("Grok and Kimi CLI start a temporary CCR gateway when none is already runni
   assert.equal(shouldAutoStartProfileGateway(claudeDesignProfile, "app"), false);
 });
 
-test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
-  const configDir = path.join(path.sep, "tmp", "ccr-config");
+test("buildProfileLaunchPlan creates MIWU-managed launcher paths", () => {
+  const configDir = path.join(path.sep, "tmp", "miwu-config");
   const codexPlan = buildProfileLaunchPlan(configDir, codexProfile, "app");
   const claudePlan = buildProfileLaunchPlan(configDir, claudeProfile, "cli", ["--debug"]);
   const grokPlan = buildProfileLaunchPlan(configDir, grokProfile, "cli", ["--debug"]);
@@ -187,16 +187,16 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
 
   assert.equal(codexPlan.surface, "app");
   assert.deepEqual(codexPlan.args, ["app"]);
-  assert.equal(path.basename(codexPlan.command), process.platform === "win32" ? "ccr-codex-cli-stdio-codex-main.cmd" : "ccr-codex-cli-stdio-codex-main");
-  assert.equal(codexPlan.env.CCR_PROFILE_SURFACE, "app");
+  assert.equal(path.basename(codexPlan.command), process.platform === "win32" ? "miwu-codex-cli-stdio-codex-main.cmd" : "miwu-codex-cli-stdio-codex-main");
+  assert.equal(codexPlan.env.MIWU_PROFILE_SURFACE, "app");
 
   assert.equal(claudePlan.surface, "cli");
   assert.deepEqual(claudePlan.args, ["--debug"]);
-  assert.equal(path.basename(claudePlan.command), process.platform === "win32" ? "ccr-claude-code-wrapper-claude-main.cmd" : "ccr-claude-code-wrapper-claude-main");
-  assert.equal(claudePlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(path.basename(claudePlan.command), process.platform === "win32" ? "miwu-claude-code-wrapper-claude-main.cmd" : "miwu-claude-code-wrapper-claude-main");
+  assert.equal(claudePlan.env.MIWU_PROFILE_SURFACE, "cli");
   assert.match(claudePlan.env.CLAUDE_CONFIG_DIR, /claude$/);
   assert.equal(claudePlan.env.ANTHROPIC_MODEL, "provider/model");
-  assert.equal(claudePlan.env.CCR_CLAUDE_CODE_MODEL, "provider/model");
+  assert.equal(claudePlan.env.MIWU_CLAUDE_CODE_MODEL, "provider/model");
   assert.equal(claudePlan.env.CODEXL_CLAUDE_CODE_MODEL, "provider/model");
   assert.equal(claudePlan.env.ANTHROPIC_DEFAULT_FABLE_MODEL, "provider/fable");
   assert.equal(claudePlan.env.ANTHROPIC_DEFAULT_OPUS_MODEL, "provider/opus");
@@ -206,51 +206,51 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
 
   assert.equal(grokPlan.surface, "cli");
   assert.deepEqual(grokPlan.args, ["--debug"]);
-  assert.equal(path.basename(grokPlan.command), process.platform === "win32" ? "ccr-grok-cli-wrapper-grok-main.cmd" : "ccr-grok-cli-wrapper-grok-main");
-  assert.equal(grokPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(path.basename(grokPlan.command), process.platform === "win32" ? "miwu-grok-cli-wrapper-grok-main.cmd" : "miwu-grok-cli-wrapper-grok-main");
+  assert.equal(grokPlan.env.MIWU_PROFILE_SURFACE, "cli");
 
   assert.equal(kimiPlan.surface, "cli");
   assert.deepEqual(kimiPlan.args, ["--debug"]);
-  assert.equal(path.basename(kimiPlan.command), process.platform === "win32" ? "ccr-kimi-cli-wrapper-kimi-main.cmd" : "ccr-kimi-cli-wrapper-kimi-main");
-  assert.equal(kimiPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(path.basename(kimiPlan.command), process.platform === "win32" ? "miwu-kimi-cli-wrapper-kimi-main.cmd" : "miwu-kimi-cli-wrapper-kimi-main");
+  assert.equal(kimiPlan.env.MIWU_PROFILE_SURFACE, "cli");
 
   assert.equal(piPlan.surface, "cli");
   assert.deepEqual(piPlan.args, ["--debug"]);
-  assert.equal(path.basename(piPlan.command), process.platform === "win32" ? "ccr-pi-wrapper-pi-main.cmd" : "ccr-pi-wrapper-pi-main");
-  assert.equal(piPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(path.basename(piPlan.command), process.platform === "win32" ? "miwu-pi-wrapper-pi-main.cmd" : "miwu-pi-wrapper-pi-main");
+  assert.equal(piPlan.env.MIWU_PROFILE_SURFACE, "cli");
   assert.match(piPlan.env.PI_CODING_AGENT_DIR, /pi-main[\\/]pi$/);
   assert.match(piPlan.env.PI_CODING_AGENT_SESSION_DIR, /pi-main[\\/]pi[\\/]sessions$/);
 
   assert.equal(openCodePlan.surface, "cli");
   assert.deepEqual(openCodePlan.args, ["--debug"]);
-  assert.equal(path.basename(openCodePlan.command), process.platform === "win32" ? "ccr-opencode-wrapper-opencode-main.cmd" : "ccr-opencode-wrapper-opencode-main");
+  assert.equal(path.basename(openCodePlan.command), process.platform === "win32" ? "miwu-opencode-wrapper-opencode-main.cmd" : "miwu-opencode-wrapper-opencode-main");
   assert.match(openCodePlan.env.OPENCODE_CONFIG, /opencode[\\/]opencode\.jsonc$/);
   assert.throws(() => buildProfileLaunchPlan(configDir, openCodeProfile, "app"), /OpenCode App profiles/);
 
   assert.equal(kiloPlan.surface, "cli");
   assert.deepEqual(kiloPlan.args, ["--debug"]);
-  assert.equal(path.basename(kiloPlan.command), process.platform === "win32" ? "ccr-kilo-wrapper-kilo-main.cmd" : "ccr-kilo-wrapper-kilo-main");
-  assert.equal(kiloPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(path.basename(kiloPlan.command), process.platform === "win32" ? "miwu-kilo-wrapper-kilo-main.cmd" : "miwu-kilo-wrapper-kilo-main");
+  assert.equal(kiloPlan.env.MIWU_PROFILE_SURFACE, "cli");
   assert.match(kiloPlan.env.KILO_CONFIG, /kilo[\\/]kilo\.jsonc$/);
   assert.throws(() => buildProfileLaunchPlan(configDir, kiloProfile, "app"), /does not support APP/);
 
   assert.equal(workbuddyPlan.surface, "app");
   assert.deepEqual(workbuddyPlan.args, ["app"]);
-  assert.equal(path.basename(workbuddyPlan.command), process.platform === "win32" ? "ccr-codex-cli-stdio-workbuddy-main.cmd" : "ccr-codex-cli-stdio-workbuddy-main");
-  assert.equal(workbuddyPlan.env.CCR_PROFILE_SURFACE, "app");
+  assert.equal(path.basename(workbuddyPlan.command), process.platform === "win32" ? "miwu-codex-cli-stdio-workbuddy-main.cmd" : "miwu-codex-cli-stdio-workbuddy-main");
+  assert.equal(workbuddyPlan.env.MIWU_PROFILE_SURFACE, "app");
   assert.throws(() => buildProfileLaunchPlan(configDir, workbuddyProfile, "cli"), /does not support CLI/);
 
   assert.throws(() => buildProfileLaunchPlan(configDir, claudeProfile, "app"), /Claude App opening/);
   assert.throws(() => buildProfileLaunchPlan(configDir, claudeDesignProfile, "app"), /Claude Design profiles can only be opened from miwu Desktop/);
 });
 
-test("profile config paths honor CCR, custom, and global scopes", () => {
-  const configDir = path.join(path.sep, "tmp", "ccr-config");
+test("profile config paths honor MIWU, custom, and global scopes", () => {
+  const configDir = path.join(path.sep, "tmp", "miwu-config");
   const customProfile = { ...codexProfile, id: "Custom Profile", scope: "custom" };
   const globalCodex = { ...codexProfile, codexHome: "~/codex-home", scope: "global" };
 
   assert.equal(
-    ccrManagedProfileDir(configDir, customProfile),
+    miwuManagedProfileDir(configDir, customProfile),
     path.join(configDir, "profiles", "custom-profile", "custom")
   );
   assert.equal(
@@ -277,9 +277,9 @@ test("profile config paths honor CCR, custom, and global scopes", () => {
 });
 
 test("profileOpenCommand quotes profile references for shell usage", () => {
-  const cliCommand = profileOpenCommand(claudeProfile, "cli", "ccr", "Claude Main");
-  const appCommand = profileOpenCommand(codexProfile, "app", "ccr", "Codex Main");
-  const workbuddyCommand = profileOpenCommand(workbuddyProfile, undefined, "ccr", "Workbuddy Main");
+  const cliCommand = profileOpenCommand(claudeProfile, "cli", "miwu", "Claude Main");
+  const appCommand = profileOpenCommand(codexProfile, "app", "miwu", "Codex Main");
+  const workbuddyCommand = profileOpenCommand(workbuddyProfile, undefined, "miwu", "Workbuddy Main");
 
   assert.match(cliCommand, /Claude/);
   assert.match(cliCommand, /Main/);
@@ -290,10 +290,10 @@ test("profileOpenCommand quotes profile references for shell usage", () => {
 
 test("buildProfileLaunchPlan leaves CLAUDE_CONFIG_DIR unset for a profile on the default ~/.claude", () => {
   const previousHome = process.env.HOME;
-  const home = path.join(path.sep, "tmp", "ccr-launch-core-home");
+  const home = path.join(path.sep, "tmp", "miwu-launch-core-home");
   process.env.HOME = home;
   try {
-    const configDir = path.join(path.sep, "tmp", "ccr-config");
+    const configDir = path.join(path.sep, "tmp", "miwu-config");
     const globalProfile = { ...claudeProfile, id: "claude-global", scope: "global", settingsFile: undefined };
     assert.equal(resolveClaudeCodeSettingsFile(configDir, globalProfile), path.join(home, ".claude", "settings.json"));
     const defaultPlan = buildProfileLaunchPlan(configDir, globalProfile, "cli");
@@ -314,9 +314,9 @@ test("buildProfileLaunchPlan leaves CLAUDE_CONFIG_DIR unset for a profile on the
 test("Codex-compatible desktop launches inherit ordinary profile variables without replacing launcher controls", () => {
   for (const agent of ["codex", "zcode", "workbuddy"]) {
     const plan = buildProfileLaunchPlan("/tmp/config", { ...codexProfile, agent, env: {
-      LANG: "zh_CN.UTF-8", CCR_CODEX_REMOTE_CLI_URL: "blocked", CCR_PROFILE_SURFACE: "cli",
+      LANG: "zh_CN.UTF-8", MIWU_CODEX_REMOTE_CLI_URL: "blocked", MIWU_PROFILE_SURFACE: "cli",
       "bad key": "ignored", ELECTRON_RUN_AS_NODE: "1"
     } }, "app");
-    assert.deepEqual(plan.env, { LANG: "zh_CN.UTF-8", CCR_PROFILE_SURFACE: "app" });
+    assert.deepEqual(plan.env, { LANG: "zh_CN.UTF-8", MIWU_PROFILE_SURFACE: "app" });
   }
 });

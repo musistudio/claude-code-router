@@ -2,14 +2,14 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "n
 import { homedir } from "node:os";
 import path from "node:path";
 import { parse } from "smol-toml";
-import type { DirectCheck, SchedulerVendor } from "@ccr/core/contracts/app";
+import type { DirectCheck, SchedulerVendor } from "@miwu/core/contracts/app";
 import { home } from "./account-home";
 import { enrolled, vendorOf } from "./state";
 
 type Fields = Record<string, unknown>;
 const fields = (x: unknown): Fields => x && typeof x === "object" && !Array.isArray(x) ? x as Fields : {};
 const claudeKeys = /^(?:ANTHROPIC_(?:BASE_URL|API_BASE_URL|AUTH_TOKEN|API_KEY|PROFILE|FEDERATION_RULE_ID|ORGANIZATION_ID|IDENTITY_TOKEN(?:_FILE)?|SERVICE_ACCOUNT_ID|WORKSPACE_ID|SCOPE|AWS_BASE_URL)|CLAUDE_AGENT_API_BASE_URL|CLAUDE_CODE_(?:OAUTH_TOKEN(?:_FILE_DESCRIPTOR)?|USE_(?:BEDROCK|VERTEX|FOUNDRY|GATEWAY|MANTLE|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD)|API_KEY_HELPER(?:_TTL_MS)?))$/i;
-const codexKeys = /^(?:(?:CODEX|OPENAI)_(?:API_KEY|BASE_URL|API_BASE|ACCESS_TOKEN|AUTH_TOKEN|CHATGPT_BASE_URL|AUTH_FILE)|CHATGPT_BASE_URL|CCR_CODEX_REMOTE_CLI_URL)$/i;
+const codexKeys = /^(?:(?:CODEX|OPENAI)_(?:API_KEY|BASE_URL|API_BASE|ACCESS_TOKEN|AUTH_TOKEN|CHATGPT_BASE_URL|AUTH_FILE)|CHATGPT_BASE_URL|MIWU_CODEX_REMOTE_CLI_URL)$/i;
 const configKeys = ["gateway", "openai_base_url", "chatgpt_base_url", "model_provider", "forced_login_method",
   "cli_auth_credentials_store", "config_file", "profile", "auth_mode"];
 

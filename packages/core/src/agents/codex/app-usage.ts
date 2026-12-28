@@ -1,9 +1,9 @@
-import type { CodexGatewayStatus } from "@ccr/core/agents/codex/app-gateway-status";
-import type { AppConfig, ProfileConfig, ProviderAccountMeter, ProviderAccountSnapshot } from "@ccr/core/contracts/app";
-import type { CodexRemoteLimit } from "@ccr/core/contracts/codex-remote";
-import { buildCodexModelCatalogIds } from "@ccr/core/agents/codex/model-catalog";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
+import type { CodexGatewayStatus } from "@miwu/core/agents/codex/app-gateway-status";
+import type { AppConfig, ProfileConfig, ProviderAccountMeter, ProviderAccountSnapshot } from "@miwu/core/contracts/app";
+import type { CodexRemoteLimit } from "@miwu/core/contracts/codex-remote";
+import { buildCodexModelCatalogIds } from "@miwu/core/agents/codex/model-catalog";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
 
 export type CodexAppUsage = {
   enabled?: boolean;
@@ -156,7 +156,7 @@ export function codexNativeUsageData(usage: CodexAppUsage): CodexNativeUsageData
         menu: { rows, actions: [] }
       }
     },
-    // This readout does not impose OpenAI subscription limits on CCR's routed model.
+    // This readout does not impose OpenAI subscription limits on MIWU's routed model.
     rate_limit: { allowed: true, limit_reached: false, primary_window: windowFor(primary), secondary_window: windowFor(secondary) },
     credits: left === undefined ? null : { has_credits: left > 0, unlimited: false, balance: String(left) }
   };
@@ -183,18 +183,18 @@ type NativeUsageDisplayClient = {
 function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" | "provider" | "enabled">): void {
   if (window.top !== window.self) return;
   const scope = globalThis as typeof globalThis & {
-    __ccrProviderUsageRequest?: (payload: string) => void;
+    __miwuProviderUsageRequest?: (payload: string) => void;
     __STATSIG__?: { firstInstance?: NativeUsageDisplayClient; instances?: Record<string, NativeUsageDisplayClient> };
-    __ccrProviderUsage?: {
+    __miwuProviderUsage?: {
       dispose(): void;
       receive(id: number, usage: CodexAppUsage, native: CodexNativeUsageData): void;
       gatewayStatus(id: number, status: CodexGatewayStatus | null): void;
       remoteLimits(limits: CodexRemoteLimit[]): void;
       rescan(): void;
     };
-    __ccrRemoteDirectory?: { dispose(): void; scan(client?: NativeQueryClient): void };
+    __miwuRemoteDirectory?: { dispose(): void; scan(client?: NativeQueryClient): void };
   };
-  scope.__ccrProviderUsage?.dispose();
+  scope.__miwuProviderUsage?.dispose();
   let model = initial.model;
   let models = initial.models;
   let enabled = initial.enabled !== false;
@@ -314,8 +314,8 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     if (!ours) originals.set(query, original);
     write(query, {
       ...original,
-      user_id: original?.user_id ?? query.queryKey[1] ?? "ccr-virtual-user",
-      account_id: original?.account_id ?? query.queryKey[2] ?? "ccr-virtual-account",
+      user_id: original?.user_id ?? query.queryKey[1] ?? "miwu-virtual-user",
+      account_id: original?.account_id ?? query.queryKey[2] ?? "miwu-virtual-account",
       plan_type: original?.plan_type ?? "plus",
       ...source
     });
@@ -521,10 +521,10 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     const signature = JSON.stringify(state);
     if (disposed || signature === reportedState) return;
     reportedState = signature;
-    scope.__ccrProviderUsageRequest?.(JSON.stringify({ kind: "diagnostic", diagnostics: state }));
+    scope.__miwuProviderUsageRequest?.(JSON.stringify({ kind: "diagnostic", diagnostics: state }));
   }
   function request(): void {
-    if (!disposed) scope.__ccrProviderUsageRequest?.(JSON.stringify({ id: ++sequence, model }));
+    if (!disposed) scope.__miwuProviderUsageRequest?.(JSON.stringify({ id: ++sequence, model }));
   }
   function scan(): void {
     scanTimer = undefined;
@@ -565,7 +565,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     for (const [button, enter] of hovers) if (!button.isConnected) { button.removeEventListener("mouseenter", enter); hovers.delete(button); }
     for (const button of indicators.keys()) if (!button.isConnected) restoreIndicator(button);
     report();
-    scope.__ccrRemoteDirectory?.scan(client);
+    scope.__miwuRemoteDirectory?.scan(client);
   }
   function scheduleScan(): void {
     if (!scanTimer) scanTimer = setTimeout(scan, 100);
@@ -580,12 +580,12 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     });
     scan(); request();
   }
-  scope.__ccrProviderUsage = {
+  scope.__miwuProviderUsage = {
     receive(id, usage, native) {
       if (disposed || id !== sequence || usage.model !== model) return;
       if (usage.models.length) models = usage.models;
       enabled = usage.enabled !== false;
-      if (!enabled) scope.__ccrRemoteDirectory?.dispose();
+      if (!enabled) scope.__miwuRemoteDirectory?.dispose();
       notifyDisplay();
       providerData = native;
       apply();
@@ -605,7 +605,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     },
     dispose() {
       disposed = true;
-      scope.__ccrRemoteDirectory?.dispose();
+      scope.__miwuRemoteDirectory?.dispose();
       observer.disconnect();
       clearInterval(interval);
       if (scanTimer) clearTimeout(scanTimer);
@@ -617,7 +617,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
         displayClient.getFeatureGate = originalGate;
         notifyDisplay();
       }
-      delete scope.__ccrProviderUsage;
+      delete scope.__miwuProviderUsage;
       for (const [button, enter] of hovers) button.removeEventListener("mouseenter", enter);
       hovers.clear();
     }

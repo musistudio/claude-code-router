@@ -5,7 +5,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hyper::client::conn::http1;
 use tokio::net::TcpStream;
 
-const ROUTE_CAPTURE: &str = "x-ccr-route-capture";
+const ROUTE_CAPTURE: &str = "x-miwu-route-capture";
 
 pub async fn forward<B>(
     addr: SocketAddr,
@@ -27,7 +27,7 @@ where
     } else {
         None
     };
-    req.headers_mut().remove("x-ccr-observation");
+    req.headers_mut().remove("x-miwu-observation");
     req.headers_mut().remove(ROUTE_CAPTURE);
     let capture = req.extensions().get::<observe::Context>().cloned();
     if let Some(ctx) = &capture {
@@ -48,7 +48,7 @@ where
             if ctx.capture_routes() {
                 req.headers_mut().insert(ROUTE_CAPTURE, handle.clone());
             }
-            req.headers_mut().insert("x-ccr-observation", handle);
+            req.headers_mut().insert("x-miwu-observation", handle);
         } else {
             ctx.skip()
         }
@@ -72,8 +72,8 @@ where
         headers.remove("upgrade");
         headers.insert("connection", HeaderValue::from_static("close"));
     }
-    headers.insert("x-ccr-host-token", secret.parse().expect("generated token"));
-    headers.insert("x-ccr-peer", peer.ip().to_string().parse().unwrap());
+    headers.insert("x-miwu-host-token", secret.parse().expect("generated token"));
+    headers.insert("x-miwu-peer", peer.ip().to_string().parse().unwrap());
     let Ok(socket) = TcpStream::connect(addr).await else {
         return fail();
     };

@@ -1,5 +1,5 @@
-import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
 
 const openCodeGoUsageEndpoint = "https://opencode.ai/zen/go/v1/usage";
 

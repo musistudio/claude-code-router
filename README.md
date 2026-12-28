@@ -26,7 +26,7 @@ Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo
 
 <br />
 
-<img src="blog/images/claude-code-router.png" width="820" alt="miwu Desktop dashboard" />
+<img src="blog/images/miwu.png" width="820" alt="miwu Desktop dashboard" />
 
 </div>
 
@@ -153,28 +153,28 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
    <table width="100%">
      <tr>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6.exe">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/windows.png" width="44" height="44" alt="Windows logo" />
            <br />
            <strong>Windows</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6.AppImage">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/linux.png" width="44" height="44" alt="Linux logo" />
            <br />
            <strong>Linux</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6-mac-Apple-Silicon-arm64.dmg">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS logo" />
            <br />
            <strong>macOS (Apple Silicon)</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6-mac-Intel-x64.dmg">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS logo" />
            <br />
            <strong>macOS (Intel)</strong>
@@ -187,20 +187,20 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
    </details>
 
-2. miwu opens directly on **Workspace → Configuration**, with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via preset, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `ccr://recipe`), then review its endpoint, protocol, and models.
+2. miwu opens directly on **Workspace → Configuration**, with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via preset, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `miwu://recipe`), then review its endpoint, protocol, and models.
 3. Click any agent in the **Agents** column to open **Agent Inspector** (or drag a wire on the 5-column canvas) to bind a model and pick **miwu-scoped** or **Global** scope. Review the primary client files preview before applying a global default.
 4. Click **Start service** in the top title bar. The gateway defaults to `http://127.0.0.1:3456`. Enable request logging under **Workspace → Diagnostics → Requests**, send a prompt from your agent, and inspect the resolved provider, model, status, and latency. Request logs and body capture default to off in new configurations; session analysis has its own switch under **Diagnostics → Sessions**.
 5. Use **Workspace → Configuration → Route preview** (or `miwu routing explain`) to simulate rule matches and fallback order locally, **Recipes** to import/export shareable configs, and **Undo last edit** to roll back recent routing edits. Live connectivity probes may incur charges.
 
-The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `CCR_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
+The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `MIWU_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
 
 ### Manage miwu with an AI assistant
 
-In **Settings → General → Let AI use miwu**, copy the prompt for an assistant with terminal access. Desktop bundles `ccr-app` and its runtime. Run `ccr-app help --json` to discover commands, `ccr-app provider list` to list providers and `ccr-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
+In **Settings → General → Let AI use miwu**, copy the prompt for an assistant with terminal access. Desktop bundles `miwu-app` and its runtime. Run `miwu-app help --json` to discover commands, `miwu-app provider list` to list providers and `miwu-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
 
 ### miwu Cloud CLI
 
-Check the server with `miwu cloud server`. For a private deployment, run `miwu cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `CCR_CLOUD_URL` overrides it. `miwu cloud server --default` restores the build default.
+Check the server with `miwu cloud server`. For a private deployment, run `miwu cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `MIWU_CLOUD_URL` overrides it. `miwu cloud server --default` restores the build default.
 
 ```sh
 miwu cloud login
@@ -229,15 +229,15 @@ Store the new key securely. Issuing a key replaces the previous one. Keep the se
 
 `miwu cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `miwu cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
 
-Official builds use `CCR_CLOUD_RELEASE_URL` set to an HTTPS origin at build time.
+Official builds use `MIWU_CLOUD_RELEASE_URL` set to an HTTPS origin at build time.
 
 ### miwu Cloud on desktop
 
-Click your avatar in the upper-right corner to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `CCR_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
+Click your avatar in the upper-right corner to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
 
 1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
 2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.
-3. Select chat models under **Cloud models**, then click **Add to miwu**. Choose the `ccr-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
+3. Select chat models under **Cloud models**, then click **Add to miwu**. Choose the `miwu-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
 4. Choose **Set up sync** on the first device, generate a separate key and save it in a password manager before uploading. When you sign in during setup on another device, miwu offers to restore existing cloud settings. Enter the original sync key, choose **Download** and confirm. You can also open **Sync** later from your avatar. Use **Sync now** for manual updates. Conflicting changes require a choice. Downloads first create a local encrypted backup. Restore it under **More actions**.
 
 End-to-end encryption covers providers and credentials, routing, preferred provider, timeout and virtual models. Only sync to trusted devices. The sync key is never uploaded or saved automatically. Resetting your account password cannot recover it. The gateway still processes inference requests. Desktop and `miwu cloud` share a session, sync history and encrypted format when using the same configuration directory.
@@ -247,11 +247,13 @@ End-to-end encryption covers providers and credentials, routing, preferred provi
 The npm CLI requires Node.js 22.16+ (22.x) or 24+. It starts the same gateway and a browser-based management UI without Electron:
 
 ```sh
-npm install -g @musistudio/claude-code-router@latest
+npm install -g @musistudio/miwu@latest
 miwu ui
 ```
 
-The npm package provides both `miwu` and `ccr`. Existing scripts, `ccr://` links and local settings still work.
+The npm package installs the `miwu` command. Desktop uses `miwu-app` and handles `miwu://` links.
+
+Back up your configuration before upgrading. The new default directory is `~/.miwu` (`%APPDATA%\miwu` on Windows). The app leaves the previous directory in place. Update launch scripts, environment variables to use the `MIWU_` prefix, and Docker volume mounts.
 
 Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://ccrdesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
 
@@ -406,14 +408,14 @@ The complete documentation lives at **[ccrdesk.top](https://ccrdesk.top/)**.
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://code0.ai/agent/register/9n9jOsSnYQoemIVL?utm_source=claudecoderouter&amp;utm_medium=partner&amp;utm_campaign=claudecoderouter_2026&amp;utm_content=default">
+      <a href="https://code0.ai/agent/register/9n9jOsSnYQoemIVL?utm_source=miwu&amp;utm_medium=partner&amp;utm_campaign=miwu_2026&amp;utm_content=default">
         <img src="/docs/public/provider-icons/code0.png" width="42" height="42" alt="code0.ai icon" />
         <br />
         <strong>code0.ai</strong>
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=claudecoderouter&amp;utm_medium=partner&amp;utm_campaign=claudecoderouter_2026&amp;utm_content=default">
+      <a href="https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=miwu&amp;utm_medium=partner&amp;utm_campaign=miwu_2026&amp;utm_content=default">
         <img src="/docs/public/provider-icons/claudeapi.png" width="42" height="42" alt="claudeapi icon" />
         <br />
         <strong>claudeapi</strong>
@@ -436,7 +438,7 @@ The complete documentation lives at **[ccrdesk.top](https://ccrdesk.top/)**.
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://unity2.ai/register?source=claudecoderouter">
+      <a href="https://unity2.ai/register?source=miwu">
         <img src="/docs/public/provider-icons/unity2.jpg" width="42" height="42" alt="Unity2.Ai icon" />
         <br />
         <strong>Unity2.Ai</strong>

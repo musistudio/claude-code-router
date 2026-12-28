@@ -7,13 +7,13 @@ import {
   newApiKeyUsageFallbackMessageForTest,
   newApiKeyUsageMetersForTest,
   newApiUserSelfMetersForTest
-} from "@ccr/core/providers/account-service.ts";
-import { detectedProviderFromHeaders, newApiKeyUsageAccountConfig, newApiUserSelfConnectorConfig } from "@ccr/core/providers/new-api.ts";
+} from "@miwu/core/providers/account-service.ts";
+import { detectedProviderFromHeaders, newApiKeyUsageAccountConfig, newApiUserSelfConnectorConfig } from "@miwu/core/providers/new-api.ts";
 import {
   checkGatewayProviderConnectivity,
   probeGatewayProvider,
   probeGatewayProviderCandidates
-} from "@ccr/core/providers/probe.ts";
+} from "@miwu/core/providers/probe.ts";
 
 test("#1778 Gemini probe does not present an AI Studio API key as an OAuth bearer token", async (t) => {
   const previousFetch = globalThis.fetch;
@@ -58,6 +58,23 @@ test("catalog discovery only sends GETs, even when refreshing configured models"
   assert.deepEqual(empty.protocols, []);
   assert.equal(empty.detectedProtocol, undefined);
   assert.deepEqual(requests, [["GET", "/v1/models"], ["GET", "/v1/models"]]);
+});
+
+test("Responses discovery reads Codex model slugs and reports the preferred endpoint rejection", async t => {
+  let denied = true;
+  mockProbeFetch(t, async url => {
+    if (!denied) return Response.json({ models: [{ slug: "codex-test", display_name: "Test" }] });
+    if (new URL(url).pathname !== "/v1/models") return new Response("", { status: 404 });
+    return Response.json({ error: { message: "Missing originator: private-key" } }, { status: 403 });
+  });
+  const request = { candidates: [{ baseUrl: probeBase, protocols: [responses], source: "custom" }],
+    apiKey: "private-key", mode: "models", forceRefresh: true };
+  const failure = await probeGatewayProviderCandidates(request);
+  assert.equal(failure.probe.modelDiscoveryError, "GET /v1/models · HTTP 403 · Missing originator: [redacted]");
+  denied = false;
+  const success = await probeGatewayProviderCandidates(request);
+  assert.deepEqual(success.probe.models, ["codex-test"]);
+  assert.equal(success.probe.modelDiscoveryError, undefined);
 });
 
 test("cached probe results defer capabilities until serialization and keep the public shape", async t => {
@@ -318,7 +335,7 @@ test("connectivity probe applies provider plugin auth for local agent imports", 
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "http://127.0.0.1:49123/v1",
       name: "Local Agent",
@@ -456,7 +473,7 @@ test("connectivity probe refreshes Codex OAuth plugin auth", async (t) => {
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "http://127.0.0.1:49122/codex",
       name: "Codex API",
@@ -470,7 +487,7 @@ test("connectivity probe refreshes Codex OAuth plugin auth", async (t) => {
         refreshToken: "refresh-current",
         tokenEndpoint: "http://127.0.0.1:49122/oauth/token"
       },
-      key: "ccr-local-agent-codex-api-codex-oauth",
+      key: "miwu-local-agent-codex-api-codex-oauth",
       providerName: "Codex API"
     }],
     protocols: ["openai_responses"]
@@ -526,7 +543,7 @@ test("connectivity probe applies Codex request defaults for OAuth plugins", asyn
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "https://chatgpt.com/backend-api/codex",
       name: "Codex API",
@@ -539,7 +556,7 @@ test("connectivity probe applies Codex request defaults for OAuth plugins", asyn
       codexOauth: {
         accessToken
       },
-      key: "ccr-local-agent-codex-api-codex-oauth",
+      key: "miwu-local-agent-codex-api-codex-oauth",
       providerName: "Codex API"
     }],
     protocols: ["openai_responses"]
@@ -552,7 +569,7 @@ test("connectivity probe applies Codex request defaults for OAuth plugins", asyn
 });
 
 test("connectivity probe prefers live Codex auth over saved OAuth plugin tokens", async (t) => {
-  useTemporaryCodexHome(t, "ccr-codex-probe-live-over-plugin-");
+  useTemporaryCodexHome(t, "miwu-codex-probe-live-over-plugin-");
   const previousFetch = globalThis.fetch;
   const savedToken = jwt({
     "https://api.openai.com/auth": {
@@ -570,8 +587,8 @@ test("connectivity probe prefers live Codex auth over saved OAuth plugin tokens"
   });
   const calls = [];
 
-  fs.mkdirSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, ".codex"), { recursive: true });
-  fs.writeFileSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, ".codex", "auth.json"), JSON.stringify({
+  fs.mkdirSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".codex"), { recursive: true });
+  fs.writeFileSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".codex", "auth.json"), JSON.stringify({
     tokens: {
       access_token: liveToken,
       account_id: "acct-live-file",
@@ -610,7 +627,7 @@ test("connectivity probe prefers live Codex auth over saved OAuth plugin tokens"
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "https://chatgpt.com/backend-api/codex",
       name: "Codex API",
@@ -624,7 +641,7 @@ test("connectivity probe prefers live Codex auth over saved OAuth plugin tokens"
         accessToken: savedToken,
         accountId: "acct-saved-plugin"
       },
-      key: "ccr-local-agent-codex-api-codex-oauth",
+      key: "miwu-local-agent-codex-api-codex-oauth",
       providerName: "Codex API"
     }],
     protocols: ["openai_responses"]
@@ -687,7 +704,7 @@ test("connectivity probe shares concurrent Codex OAuth refreshes", async (t) => 
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "http://127.0.0.1:49125/codex",
       name: "Codex API",
@@ -701,7 +718,7 @@ test("connectivity probe shares concurrent Codex OAuth refreshes", async (t) => 
         refreshToken: "refresh-shared-current",
         tokenEndpoint: "http://127.0.0.1:49125/oauth/token"
       },
-      key: "ccr-local-agent-codex-api-codex-oauth",
+      key: "miwu-local-agent-codex-api-codex-oauth",
       providerName: "Codex API"
     }],
     protocols: ["openai_responses"]
@@ -714,7 +731,7 @@ test("connectivity probe shares concurrent Codex OAuth refreshes", async (t) => 
 });
 
 test("connectivity probe recovers Codex OAuth auth when saved plugin is missing", async (t) => {
-  useTemporaryCodexHome(t, "ccr-codex-probe-live-auth-");
+  useTemporaryCodexHome(t, "miwu-codex-probe-live-auth-");
   const previousFetch = globalThis.fetch;
   const accessToken = jwt({
     "https://api.openai.com/auth": {
@@ -725,8 +742,8 @@ test("connectivity probe recovers Codex OAuth auth when saved plugin is missing"
   });
   const calls = [];
 
-  fs.mkdirSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, ".codex"), { recursive: true });
-  fs.writeFileSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, ".codex", "auth.json"), JSON.stringify({
+  fs.mkdirSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".codex"), { recursive: true });
+  fs.writeFileSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, ".codex", "auth.json"), JSON.stringify({
     tokens: {
       refresh_token: "refresh-live"
     }
@@ -772,7 +789,7 @@ test("connectivity probe recovers Codex OAuth auth when saved plugin is missing"
   });
 
   const report = await checkGatewayProviderConnectivity({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     candidates: [{
       baseUrl: "https://chatgpt.com/backend-api/codex",
       name: "Codex API",
@@ -856,10 +873,10 @@ test("New API user self parser returns user balance", () => {
 });
 
 test("OpenCode Go model discovery only returns models for the requested protocol", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-probe-opencode-"));
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-probe-opencode-"));
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousFetch = globalThis.fetch;
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   fs.mkdirSync(path.join(home, ".cache", "opencode"), { recursive: true });
   fs.writeFileSync(path.join(home, ".cache", "opencode", "models.json"), JSON.stringify({
     "opencode-go": {
@@ -880,9 +897,9 @@ test("OpenCode Go model discovery only returns models for the requested protocol
   t.after(() => {
     globalThis.fetch = previousFetch;
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
     fs.rmSync(home, { force: true, recursive: true });
   });
@@ -909,10 +926,10 @@ test("OpenCode Go model discovery only returns models for the requested protocol
 });
 
 test("OpenCode Go model discovery keeps live models when the local catalog has no protocol models", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-probe-opencode-empty-"));
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-probe-opencode-empty-"));
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousFetch = globalThis.fetch;
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   fs.mkdirSync(path.join(home, ".cache", "opencode"), { recursive: true });
   fs.writeFileSync(path.join(home, ".cache", "opencode", "models.json"), JSON.stringify({
     "opencode-go": {
@@ -926,9 +943,9 @@ test("OpenCode Go model discovery keeps live models when the local catalog has n
   t.after(() => {
     globalThis.fetch = previousFetch;
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
     fs.rmSync(home, { force: true, recursive: true });
   });
@@ -944,10 +961,10 @@ test("OpenCode Go model discovery keeps live models when the local catalog has n
 });
 
 test("OpenCode Zen model discovery keeps paid models when the probe supplies an API key", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-probe-opencode-paid-"));
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-probe-opencode-paid-"));
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousFetch = globalThis.fetch;
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   fs.mkdirSync(path.join(home, ".cache", "opencode"), { recursive: true });
   fs.writeFileSync(path.join(home, ".cache", "opencode", "models.json"), JSON.stringify({
     opencode: {
@@ -966,9 +983,9 @@ test("OpenCode Zen model discovery keeps paid models when the probe supplies an 
   t.after(() => {
     globalThis.fetch = previousFetch;
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
     fs.rmSync(home, { force: true, recursive: true });
   });
@@ -1000,13 +1017,13 @@ function base64url(value) {
 
 function useTemporaryCodexHome(t, prefix) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   t.after(() => {
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
   });
   return home;
@@ -1024,10 +1041,10 @@ test("#1941 a model-only Codex token passes inference probing without connector 
     return new Response(JSON.stringify({ id: "model-only-ok", output: [] }), { status: 200 });
   };
   t.after(() => { globalThis.fetch = previousFetch; });
-  const report = await checkGatewayProviderConnectivity({ apiKey: "ccr-local-agent-login", forceRefresh: true,
+  const report = await checkGatewayProviderConnectivity({ apiKey: "miwu-local-agent-login", forceRefresh: true,
     candidates: [{ baseUrl: "http://127.0.0.1:49131/codex", name: "Model Only Codex", protocols: ["openai_responses"], source: "custom" }],
     models: ["gpt-5-codex"], protocols: ["openai_responses"],
-    providerPlugins: [{ key: "ccr-local-agent-model-only-codex-oauth", providerName: "Model Only Codex",
+    providerPlugins: [{ key: "miwu-local-agent-model-only-codex-oauth", providerName: "Model Only Codex",
       codexOauth: { accessToken, refreshToken: "unused", tokenEndpoint: "http://127.0.0.1:49131/oauth/token", required: true } }] });
   assert.equal(report.failed.length, 0);
   assert.equal(report.passed.length, 1);
@@ -1051,6 +1068,8 @@ test("Codex WS and HTTP Responses are verified independently per model", async t
     assert.equal(req.url, "/v1/responses");
     assert.equal(req.headers.authorization, "Bearer test-key");
     assert.equal(req.headers["x-test"], "custom");
+    assert.equal(req.headers["user-agent"], "codex_cli_rs/1.2.3");
+    assert.equal(req.headers.originator, "codex_cli_rs");
     assert.match(req.headers["openai-beta"], /responses_websockets/);
     sockets.handleUpgrade(req, socket, head, ws => {
       ws.once("message", data => {
@@ -1073,7 +1092,7 @@ test("Codex WS and HTTP Responses are verified independently per model", async t
   const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
   const request = {
     candidates: [{ baseUrl, protocols: [responses], source: "custom" }],
-    apiKey: "test-key", extraHeaders: { "X-Test": "custom" }, models: ["http-only", "ws-only", "closed"]
+    apiKey: "test-key", extraHeaders: { "X-Test": "custom", "User-Agent": "codex_cli_rs/1.2.3", originator: "codex_cli_rs" }, models: ["http-only", "ws-only", "closed"]
   };
   await checkGatewayProviderConnectivity(request);
   assert.equal(upgrades, 0);

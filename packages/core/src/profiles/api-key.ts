@@ -1,7 +1,7 @@
 import { profileApiKeyId } from "../contracts/profile-key";
 export { profileApiKeyId, profileIdFromApiKeyId, sanitizeProfileKeySegment } from "../contracts/profile-key";
 import { randomBytes } from "node:crypto";
-import type { ApiKeyConfig, ProfileConfig } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, ProfileConfig } from "@miwu/core/contracts/app";
 
 type ProfileApiKeySource = Pick<ProfileConfig, "agent" | "id" | "name">;
 
@@ -84,7 +84,7 @@ export function profileApiKeyName(profile: ProfileApiKeySource): string {
 }
 
 export function generateProfileApiKey(): string {
-  return `ccr-profile-${randomBase64Url(24)}`;
+  return `miwu-profile-${randomBase64Url(24)}`;
 }
 
 function randomBase64Url(byteLength: number): string {

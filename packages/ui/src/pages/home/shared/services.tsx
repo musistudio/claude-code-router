@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import type {
   AppConfig,
   GatewayStatus
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   useAppText
 } from "./i18n";

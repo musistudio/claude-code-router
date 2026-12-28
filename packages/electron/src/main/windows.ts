@@ -1,10 +1,11 @@
-import { distribution } from "@ccr/core/runtime/distribution";
+import { distribution } from "@miwu/core/runtime/distribution";
 import { app, BrowserWindow, nativeTheme, screen, shell } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { APP_NAME, DATADIR, IPC_CHANNELS } from "@ccr/core/config/constants";
+import { APP_NAME, DATADIR, IPC_CHANNELS } from "@miwu/core/config/constants";
 import { configureClaudeDesignWindowCdp, type ClaudeDesignWindowCdpOptions } from "./claude-design-window";
+import { desktopLanguage, tr } from "./locale";
 
 type WindowName = "main" | string;
 type WindowBounds = { height: number; width: number; x?: number; y?: number };
@@ -441,7 +442,7 @@ function pluginAppSessionPartition(id: string): string {
     .replace(/[^a-z0-9._-]+/gi, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 120) || "default";
-  return `persist:ccr-plugin-app-${safeId}`;
+  return `persist:miwu-plugin-app-${safeId}`;
 }
 
 function applyPluginAppMacWindowControls(window: BrowserWindow): void {
@@ -498,7 +499,7 @@ function handlePluginChildWindowControl(window: BrowserWindow, targetUrl: string
   } catch {
     return false;
   }
-  if (url.protocol !== "ccr-plugin-window:") {
+  if (url.protocol !== "miwu-plugin-window:") {
     return false;
   }
 
@@ -620,11 +621,11 @@ function configurePluginAppDiagnostics(window: BrowserWindow, options: PluginApp
 }
 
 function schedulePluginAppScreenshot(window: BrowserWindow, prefix: string): void {
-  const targetPath = process.env.CCR_PLUGIN_APP_SCREENSHOT_PATH;
+  const targetPath = process.env.MIWU_PLUGIN_APP_SCREENSHOT_PATH;
   if (!targetPath || process.env.NODE_ENV !== "development") {
     return;
   }
-  const targetId = process.env.CCR_PLUGIN_APP_SCREENSHOT_ID;
+  const targetId = process.env.MIWU_PLUGIN_APP_SCREENSHOT_ID;
   if (targetId && !prefix.includes(targetId)) {
     return;
   }
@@ -633,7 +634,7 @@ function schedulePluginAppScreenshot(window: BrowserWindow, prefix: string): voi
   }
   pluginAppScreenshotCaptures.add(window.webContents);
 
-  const delayMs = clampNumber(Number(process.env.CCR_PLUGIN_APP_SCREENSHOT_DELAY_MS) || 3_000, 250, 30_000);
+  const delayMs = clampNumber(Number(process.env.MIWU_PLUGIN_APP_SCREENSHOT_DELAY_MS) || 3_000, 250, 30_000);
   setTimeout(() => {
     if (window.isDestroyed() || window.webContents.isDestroyed()) {
       return;
@@ -648,20 +649,20 @@ function schedulePluginAppScreenshot(window: BrowserWindow, prefix: string): voi
 }
 
 function schedulePluginAppScript(window: BrowserWindow, prefix: string): void {
-  const scriptPath = process.env.CCR_PLUGIN_APP_SCRIPT_PATH;
+  const scriptPath = process.env.MIWU_PLUGIN_APP_SCRIPT_PATH;
   if (!scriptPath || process.env.NODE_ENV !== "development") {
     return;
   }
-  const targetId = process.env.CCR_PLUGIN_APP_SCRIPT_ID;
+  const targetId = process.env.MIWU_PLUGIN_APP_SCRIPT_ID;
   if (targetId && !prefix.includes(targetId)) {
     return;
   }
-  if (process.env.CCR_PLUGIN_APP_SCRIPT_ON_EACH_LOAD !== "1" && pluginAppScriptRuns.has(window.webContents)) {
+  if (process.env.MIWU_PLUGIN_APP_SCRIPT_ON_EACH_LOAD !== "1" && pluginAppScriptRuns.has(window.webContents)) {
     return;
   }
   pluginAppScriptRuns.add(window.webContents);
 
-  const delayMs = clampNumber(Number(process.env.CCR_PLUGIN_APP_SCRIPT_DELAY_MS) || 1_000, 250, 30_000);
+  const delayMs = clampNumber(Number(process.env.MIWU_PLUGIN_APP_SCRIPT_DELAY_MS) || 1_000, 250, 30_000);
   setTimeout(() => {
     if (window.isDestroyed() || window.webContents.isDestroyed()) {
       return;
@@ -738,11 +739,11 @@ function pluginAppLoadFailurePageUrl(options: {
   url: string;
 }): string {
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage() === "zh" ? "zh-CN" : "en"}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(options.title)} failed to load</title>
+  <title>${escapeHtml(options.title)} ${tr("failed to load", "加载失败")}</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -795,10 +796,10 @@ function pluginAppLoadFailurePageUrl(options: {
 </head>
 <body>
   <main>
-    <h1>${escapeHtml(options.title)} could not load</h1>
-    <p>miwu could not reach the plugin page. Check that miwu is running and the plugin is enabled, then retry.</p>
-    <code>${escapeHtml(options.errorDescription || `Load failed with code ${options.errorCode}`)}<br>${escapeHtml(options.url)}</code>
-    <a href="${escapeHtml(options.url)}">Retry</a>
+    <h1>${tr(`${escapeHtml(options.title)} could not load`, `无法加载 ${escapeHtml(options.title)}`)}</h1>
+    <p>${tr(`${APP_NAME} could not reach the plugin page. Check that ${APP_NAME} is running and the plugin is enabled, then retry.`, `${APP_NAME} 无法访问插件页面。请确认 ${APP_NAME} 正在运行且该插件已启用，然后重试。`)}</p>
+    <code>${escapeHtml(options.errorDescription || tr(`Load failed with code ${options.errorCode}`, `加载失败（错误码 ${options.errorCode}）`))}<br>${escapeHtml(options.url)}</code>
+    <a href="${escapeHtml(options.url)}">${tr("Retry", "重试")}</a>
   </main>
 </body>
 </html>`;

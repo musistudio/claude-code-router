@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { MAX_THEME_BYTES, type Theme } from "@ccr/core/theme/contracts";
-import { validateTheme } from "@ccr/core/theme/resolver";
+import { MAX_THEME_BYTES, type Theme } from "@miwu/core/theme/contracts";
+import { validateTheme } from "@miwu/core/theme/resolver";
 
 export function readAsset(bytes: Uint8Array, type: "font" | "icon") {
   if (type === "icon") {

@@ -1,10 +1,10 @@
-import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
-import { resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
-import { normalizeOverviewSettings } from "@ccr/core/contracts/overview";
+import { normalizeTrayText } from "@miwu/core/contracts/tray-text";
+import { resolveRequestLogRetentionDays } from "@miwu/core/observability/request-log-limits";
+import { normalizeOverviewSettings } from "@miwu/core/contracts/overview";
 import type {
   AppConfig,
   GatewayMcpServerConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   fallbackConfig
 } from "./fallbacks";
@@ -15,8 +15,8 @@ import { legacyProfileItemsFromProfileConfig, normalizeBotGatewayRuntimeConfig, 
 import { normalizeRouterConfig } from "./routing";
 import { normalizeMcpServers } from "./virtual-models";
 
-import { retainHostedMcpAccess } from "@ccr/core/contracts/mcp";
-export { mergeGlobalMcpServers as mergedGlobalMcpServers } from "@ccr/core/contracts/mcp";
+import { retainHostedMcpAccess } from "@miwu/core/contracts/mcp";
+export { mergeGlobalMcpServers as mergedGlobalMcpServers } from "@miwu/core/contracts/mcp";
 
 export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpServerConfig[]): AppConfig {
   const normalized = normalizeMcpServers(servers);

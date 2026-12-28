@@ -3,10 +3,10 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
-import type { ApiKeyConfig, AppConfig, GatewayMcpServerConfig, GatewayProviderCapabilityProtocol, GatewayProviderConfig, GatewayProviderProtocol, VirtualModelFusionWebSearchProvider } from "@ccr/core/contracts/app";
-import type { ClaudeAppGatewayModelRouteOptions } from "@ccr/core/agents/claude-app/gateway-routes";
-import type { RouteModelRef } from "@ccr/core/routing/contracts";
-import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
+import type { ApiKeyConfig, AppConfig, GatewayMcpServerConfig, GatewayProviderCapabilityProtocol, GatewayProviderConfig, GatewayProviderProtocol, VirtualModelFusionWebSearchProvider } from "@miwu/core/contracts/app";
+import type { ClaudeAppGatewayModelRouteOptions } from "@miwu/core/agents/claude-app/gateway-routes";
+import type { RouteModelRef } from "@miwu/core/routing/contracts";
+import { findModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
 
 
 export type CoreGatewayProvider = {
@@ -244,9 +244,9 @@ export const claudeCodeOauthBetaHeader = "anthropic-beta";
 
 export const claudeCodeOauthRequiredBeta = "oauth-2025-04-20";
 
-export const coreGatewayAuthHeader = "x-ccr-core-auth";
+export const coreGatewayAuthHeader = "x-miwu-core-auth";
 
-export const coreGatewayAuthTokenEnv = "CCR_CORE_GATEWAY_AUTH_TOKEN";
+export const coreGatewayAuthTokenEnv = "MIWU_CORE_GATEWAY_AUTH_TOKEN";
 
 export const clientClosedRequestStatusCode = 499;
 
@@ -275,20 +275,20 @@ export function resolveStreamRequestLogOutcome(input: {
 }
 
 export const localObservabilityHeaderNames = new Set([
-  "x-ccr-claude-app-model-rewrite",
-  "x-ccr-codex-patch-bridge",
-  "x-ccr-claude-model-discovery",
-  "x-ccr-openrouter-discount-model",
-  "x-ccr-openrouter-discount-provider-id",
-  "x-ccr-cursor-openai-compat",
-  "x-ccr-logical-provider",
-  "x-ccr-provider-credential-chain",
-  "x-ccr-provider-credential-saturated"
+  "x-miwu-claude-app-model-rewrite",
+  "x-miwu-codex-patch-bridge",
+  "x-miwu-claude-model-discovery",
+  "x-miwu-openrouter-discount-model",
+  "x-miwu-openrouter-discount-provider-id",
+  "x-miwu-cursor-openai-compat",
+  "x-miwu-logical-provider",
+  "x-miwu-provider-credential-chain",
+  "x-miwu-provider-credential-saturated"
 ]);
 
 export const proxyHeaderDenyList = new Set(["connection", coreGatewayAuthHeader, "host", "upgrade"]);
 
-export const responseHeaderDenyList = new Set(["connection", "content-encoding", "transfer-encoding", "x-ccr-route-capture"]);
+export const responseHeaderDenyList = new Set(["connection", "content-encoding", "transfer-encoding", "x-miwu-route-capture"]);
 
 export const maxUsageCaptureBytes = 8 * 1024 * 1024;
 
@@ -296,16 +296,16 @@ export const apiKeyLimitCounterRetentionWindows = 2;
 
 export const gatewayRuntimeMarkerFile = "gateway-runtime.json";
 
-export const rawTraceSyncHeader = "x-ccr-raw-trace-token";
+export const rawTraceSyncHeader = "x-miwu-raw-trace-token";
 
-export const billingUsageSyncHeader = "x-ccr-billing-usage-token";
+export const billingUsageSyncHeader = "x-miwu-billing-usage-token";
 
 export const virtualApplyPatchToolName = "virtual_apply_patch";
 
 
-export const rawTraceSyncPath = "/__ccr/raw-trace-sync";
+export const rawTraceSyncPath = "/__miwu/raw-trace-sync";
 
-export const billingUsageSyncPath = "/__ccr/billing-usage-sync";
+export const billingUsageSyncPath = "/__miwu/billing-usage-sync";
 
 
 

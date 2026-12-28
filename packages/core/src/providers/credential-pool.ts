@@ -1,17 +1,17 @@
-import type { AppConfig, GatewayProviderConfig, ProviderCredentialConfig } from "@ccr/core/contracts/app";
-import { estimateLimitUsage, limitRules, readWindowCounter } from "@ccr/core/gateway/limits/window-limiter";
+import type { AppConfig, GatewayProviderConfig, ProviderCredentialConfig } from "@miwu/core/contracts/app";
+import { estimateLimitUsage, limitRules, readWindowCounter } from "@miwu/core/gateway/limits/window-limiter";
 import {
   type ApiKeyLimitRule,
   type ApiKeyLimitUsage,
   type UpstreamAttempt
-} from "@ccr/core/gateway/internal/shared";
+} from "@miwu/core/gateway/internal/shared";
 import {
   findProviderByPublicOrInternalName,
   findProviderCredentialByRuntimeId,
   findProviderCredentialBySlug,
   parseProviderCredentialInternalName,
   providerCredentialRuntimeId
-} from "@ccr/core/providers/runtime-topology";
+} from "@miwu/core/providers/runtime-topology";
 
 const providerCredentialCooldownMs = 60_000;
 const providerCredentialCooldowns = new Map<string, { reason: string; until: number }>();
@@ -47,7 +47,7 @@ export function recordProviderCredentialOutcome(
   const provider = findProviderByPublicOrInternalName(config, attempt.logicalProvider);
   if (!provider) return;
 
-  const responseCredentialId = responseHeaders.get("x-ccr-provider-credential-id")?.trim();
+  const responseCredentialId = responseHeaders.get("x-miwu-provider-credential-id")?.trim();
   const responseCredential = responseCredentialId
     ? findProviderCredentialByRuntimeId(provider, responseCredentialId)
     : undefined;

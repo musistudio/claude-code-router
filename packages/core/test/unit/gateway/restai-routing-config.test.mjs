@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileRestaiRuntime } from "@ccr/core/gateway/core-runtime/restai.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai.ts";
 
 test("RestAI compiles scoped endpoints and sockets independently for each credential and configuration", () => {
   const type = "openai_responses";
@@ -38,7 +38,7 @@ test("RestAI compiles scoped endpoints and sockets independently for each creden
   assert.equal(sockets[2].upstream_url, expected[0][1]);
 });
 
-test("RestAI accepts configuration when Media Tools need CCR HTTP routes", () => {
+test("RestAI accepts configuration when Media Tools need MIWU HTTP routes", () => {
   const config = createDefaultAppConfig();
   config.mediaTools.enabled = true;
 

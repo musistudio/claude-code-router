@@ -1,7 +1,7 @@
 import { usePlotWidth } from "./use-plot-width";
 import { TrayMiniSwitch } from "./mini-switch";
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { UsageComparisonRow, UsageRoutePoint, UsageSeriesPoint, UsageStatsSnapshot, UsageTotals } from "@ccr/core/contracts/app";
+import type { UsageComparisonRow, UsageRoutePoint, UsageSeriesPoint, UsageStatsSnapshot, UsageTotals } from "@miwu/core/contracts/app";
 import { buildFlow, buildMatrix, ranked, type Metric } from "@/lib/overview-analysis";
 import {
   buildSmoothLinePath, formatCompactNumber, formatDuration, formatPercent, formatUsdCost,

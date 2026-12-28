@@ -1,10 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@ccr/core/contracts/app";
-import { normalizeRouteSelector } from "@ccr/core/gateway/claude-code-router-plugin";
-import { buildZcodeModelCatalog } from "@ccr/core/agents/zcode/model-catalog";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
+import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@miwu/core/contracts/app";
+import { normalizeRouteSelector } from "@miwu/core/gateway/miwu-plugin";
+import { buildZcodeModelCatalog } from "@miwu/core/agents/zcode/model-catalog";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
 
 export type ZcodeProfileConfigWriteResult = {
   backupFile?: string;
@@ -24,8 +24,8 @@ type ZcodeGatewayConfigValues = {
 };
 
 const legacyZcodeTomlConfigFile = "~/.zcode/config.toml";
-const originalBackupSuffix = ".ccr-original";
-const originalMissingSuffix = ".ccr-original-missing";
+const originalBackupSuffix = ".miwu-original";
+const originalMissingSuffix = ".miwu-original-missing";
 const defaultZcodeContextWindow = 128_000;
 const defaultZcodeMaxOutputTokens = 8_192;
 
@@ -53,7 +53,7 @@ export function writeZcodeGatewayConfig(
 ): ZcodeProfileConfigWriteResult {
   const file = options.configFile ?? resolveZcodeConfigFile(profile);
   const model = normalizeClientModel(profile.model) || defaultClientModel(config);
-  const providerId = sanitizeZcodeProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeZcodeProviderId(profile.providerId || "") || "miwu";
   const modelCatalog = buildZcodeModelCatalog(config, model, { allowedModels: profileAllowedModels({ ...profile, model }) });
   const values: ZcodeGatewayConfigValues = {
     baseUrl: gatewayEndpoint(config),
@@ -268,7 +268,7 @@ function readJsonObject(file: string): Record<string, unknown> {
 
 function backupFilePath(file: string): string {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `${file}.ccr-backup-${timestamp}`;
+  return `${file}.miwu-backup-${timestamp}`;
 }
 
 function ensureOriginalSnapshot(file: string, previous: string | undefined): void {

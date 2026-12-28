@@ -1,10 +1,10 @@
-import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
+import type { ProfileFilePreviewRequest } from "@miwu/core/contracts/app";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
-import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
-import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
-import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
-import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
+import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@miwu/core/contracts/i18n";
+import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
+import { IPC_CHANNELS } from "@miwu/core/contracts/ipc-channels";
+import type { CloudRequest, CloudResult } from "@miwu/core/contracts/cloud";
+import type { CodexRemoteQuery, CodexRemoteResult, CodexRemoteSnapshot } from "@miwu/core/contracts/codex-remote";
 import type {
   AgentAnalysisFilter,
   AgentAnalysisSnapshot,
@@ -89,13 +89,13 @@ import type {
   UsageStatsRange,
   UsageStatsResetResult,
   UsageStatsSnapshot
-} from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
-import type { DiscoveredProviderCandidate, DiscoverySource } from "@ccr/core/providers/local-discovery";
-import type { ProviderImportSource, ProviderImportSelection } from "@ccr/core/contracts/management";
-import type { ProviderImportPreview } from "@ccr/core/providers/import";
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
-import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@ccr/core/providers/openrouter-oauth";
+} from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
+import type { DiscoveredProviderCandidate, DiscoverySource } from "@miwu/core/providers/local-discovery";
+import type { ProviderImportSource, ProviderImportSelection } from "@miwu/core/contracts/management";
+import type { ProviderImportPreview } from "@miwu/core/providers/import";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
+import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@miwu/core/providers/openrouter-oauth";
 
 function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   return ipcRenderer.invoke(channel, ...args).catch((error) => {
@@ -118,7 +118,7 @@ ipcRenderer.on(IPC_CHANNELS.appWindowVisibilityChanged, (_event, visible: boolea
   for (const listener of visibilityListeners) listener(visible);
 });
 
-contextBridge.exposeInMainWorld("ccr", {
+contextBridge.exposeInMainWorld("miwu", {
   onWindowVisibilityChanged: (callback: (visible: boolean) => void) => {
     visibilityListeners.add(callback);
     callback(windowVisible);
@@ -154,7 +154,7 @@ contextBridge.exposeInMainWorld("ccr", {
   getProviderCatalogModels: (request: ProviderCatalogModelsRequest) => invoke(IPC_CHANNELS.appGetProviderCatalogModels, request) as Promise<ProviderCatalogModelsResult>,
   getOpenRouterProviderCatalog: (request: OpenRouterProviderCatalogRequest) => invoke(IPC_CHANNELS.appGetOpenRouterProviderCatalog, request) as Promise<OpenRouterProviderCatalogResult>,
   getProviderPresets: () => invoke(IPC_CHANNELS.appGetProviderPresets) as Promise<ProviderPreset[]>,
-  recipe: (request: import("@ccr/core/recipes/service").RecipeRequest) => invoke(IPC_CHANNELS.appRecipe, request),
+  recipe: (request: import("@miwu/core/recipes/service").RecipeRequest) => invoke(IPC_CHANNELS.appRecipe, request),
   getPluginMarketplace: () => invoke(IPC_CHANNELS.appGetPluginMarketplace) as Promise<PluginMarketplaceEntry[]>,
   getRequestLogDetail: (request: RequestLogDetailRequest) => invoke(IPC_CHANNELS.appGetRequestLogDetail, request) as Promise<RequestLogEntry | undefined>,
   getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => invoke(IPC_CHANNELS.appGetRequestLogBodyChunk, request) as Promise<RequestLogBodyChunk | undefined>,
@@ -163,10 +163,11 @@ contextBridge.exposeInMainWorld("ccr", {
   getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => invoke(IPC_CHANNELS.appGetUsageStats, range, filter) as Promise<UsageStatsSnapshot>,
   pollUsageStats: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
     invoke(IPC_CHANNELS.appPollUsageStats, range, filter, previousRevision) as Promise<UsageStatsPollResult>,
-  manageSchedulerAccounts: (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => invoke(IPC_CHANNELS.appManageSchedulerAccounts, request) as Promise<import("@ccr/core/contracts/app").SchedulerAccountResult>,
+  manageSchedulerAccounts: (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => invoke(IPC_CHANNELS.appManageSchedulerAccounts, request) as Promise<import("@miwu/core/contracts/app").SchedulerAccountResult>,
   importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => invoke(IPC_CHANNELS.appImportLocalAgentProvider, request) as Promise<LocalAgentProviderImportResult>,
   resolveDiscoveredProvider: (id: string, url: string, preview: string) => invoke(IPC_CHANNELS.appResolveDiscoveredProvider, id, url, preview) as Promise<DiscoveredProviderCandidate>,
   scanDiscoveredProviders: (source: DiscoverySource) => invoke(IPC_CHANNELS.appScanDiscoveredProviders, source) as Promise<DiscoveredProviderCandidate[]>,
+  detectProviderImportSources: () => invoke(IPC_CHANNELS.appDetectProviderImportSources) as Promise<ProviderImportSource[]>,
   previewProviderImport: (source: ProviderImportSource, chooseFile?: boolean) => invoke(IPC_CHANNELS.appPreviewProviderImport, source, chooseFile) as Promise<ProviderImportPreview | undefined>,
   resolveProviderImport: (selection: ProviderImportSelection) => invoke(IPC_CHANNELS.appResolveProviderImport, selection) as Promise<GatewayProviderConfig[]>,
   connectProviderOAuth: (request: ProviderOAuthConnectRequest) => invoke(IPC_CHANNELS.appConnectProviderOAuth, request) as Promise<ProviderOAuthConnectResult>,

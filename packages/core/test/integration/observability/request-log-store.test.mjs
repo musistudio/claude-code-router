@@ -6,15 +6,15 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { getHeapStatistics } from "node:v8";
-import { readRequestLogRetentionDays } from "@ccr/core/config/config-repository.ts";
-import { createSseErrorDetector, RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model.ts";
-import { resolveStreamRequestLogOutcome } from "@ccr/core/gateway/internal/shared.ts";
-import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
-import { createSqliteDatabase, runSqliteTransaction } from "@ccr/core/storage/sqlite-native.ts";
+import { readRequestLogRetentionDays } from "@miwu/core/config/config-repository.ts";
+import { createSseErrorDetector, RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { requestLogRequestedModel, requestLogResponseModel } from "@miwu/core/observability/request-log-model.ts";
+import { resolveStreamRequestLogOutcome } from "@miwu/core/gateway/internal/shared.ts";
+import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace.ts";
+import { createSqliteDatabase, runSqliteTransaction } from "@miwu/core/storage/sqlite-native.ts";
 
 const execFileAsync = promisify(execFile);
-const isBoundedHeapWorker = process.env.CCR_REQUEST_LOG_BOUNDED_HEAP_WORKER === "1";
+const isBoundedHeapWorker = process.env.MIWU_REQUEST_LOG_BOUNDED_HEAP_WORKER === "1";
 
 test("request log model summaries support routed paths and streamed responses", () => {
   assert.equal(
@@ -38,7 +38,7 @@ test("request log model summaries support routed paths and streamed responses", 
 });
 
 test("RequestLogStore backfills model summaries when upgrading an existing database", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-model-migration-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-model-migration-test-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store;
   try {
@@ -80,7 +80,7 @@ test("RequestLogStore backfills model summaries when upgrading an existing datab
 });
 
 test("RequestLogStore resumes interrupted gateway migrations across bounded batches", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-paged-migration-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-paged-migration-test-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store;
   try {
@@ -117,7 +117,7 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
           insert.run(
             createdAt,
             `legacy-event-${index}`,
-            JSON.stringify({ "x-ccr-fallback-attempts": String((index % 4) + 1) })
+            JSON.stringify({ "x-miwu-fallback-attempts": String((index % 4) + 1) })
           );
         }
       });
@@ -266,7 +266,7 @@ async function recordLargeAgentRequests(store, dbFile, { paddingBytes, requestCo
 }
 
 test("RequestLogStore keeps list rows lightweight and detail rows complete", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -323,7 +323,7 @@ test("RequestLogStore keeps list rows lightweight and detail rows complete", asy
 });
 
 test("RequestLogStore persists stream experience metrics and derives authoritative TPS", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-speed-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-speed-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -379,7 +379,7 @@ test("RequestLogStore persists stream experience metrics and derives authoritati
 });
 
 test("RequestLogStore keeps large request bodies in sidecar storage and reads them by chunk", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-sidecar-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-sidecar-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -477,13 +477,13 @@ test("RequestLogStore keeps large request bodies in sidecar storage and reads th
 });
 
 test("RequestLogStore stores decoded Claude App route models for observability", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-claude-app-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-claude-app-model-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
     const sessionId = "claude-app-hex-session";
     const routedModel = "Provider/real-model";
-    const encodedModel = `anthropic/claude-ccr-h${Buffer.from(routedModel, "utf8").toString("hex")}`;
+    const encodedModel = `anthropic/claude-miwu-h${Buffer.from(routedModel, "utf8").toString("hex")}`;
     const startedAt = new Date().toISOString();
     const responseBodyText = [
       "event: message_start",
@@ -558,7 +558,7 @@ test("RequestLogStore stores decoded Claude App route models for observability",
 });
 
 test("RequestLogStore persists actively reported route hops without synthesizing Core diffs", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-route-trace-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-route-trace-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -637,8 +637,8 @@ test("RequestLogStore persists actively reported route hops without synthesizing
   }
 });
 
-test("RequestLogStore redacts secrets and records CCR metadata", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-metadata-test-"));
+test("RequestLogStore redacts secrets and records MIWU metadata", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-metadata-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -661,8 +661,8 @@ test("RequestLogStore redacts secrets and records CCR metadata", async () => {
         "ocp-apim-subscription-key": "bing-request-secret",
         "x-amz-security-token": "aws-request-secret",
         "x-auth-token": "custom-request-secret",
-        "x-ccr-provider-credential-chain": "cred-a, cred-b",
-        "x-ccr-provider-credential-id": "cred-a",
+        "x-miwu-provider-credential-chain": "cred-a, cred-b",
+        "x-miwu-provider-credential-id": "cred-a",
         "x-goog-api-key": "google-request-secret"
       },
       requestId: "request-log-metadata-test",
@@ -671,7 +671,7 @@ test("RequestLogStore redacts secrets and records CCR metadata", async () => {
         "content-type": "text/event-stream",
         "x-api-key": "response-secret",
         "x-company-client-secret": "custom-response-secret",
-        "x-ccr-provider-credential-saturated": "true",
+        "x-miwu-provider-credential-saturated": "true",
         "x-gateway-billing-cache-read-tokens": "10",
         "x-gateway-billing-input-tokens": "100",
         "x-gateway-billing-output-tokens": "20",
@@ -710,7 +710,7 @@ test("RequestLogStore redacts secrets and records CCR metadata", async () => {
 });
 
 test("#1791 RequestLogStore records DeepSeek-native prompt cache hits", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-deepseek-cache-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-deepseek-cache-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -755,7 +755,7 @@ test("#1791 RequestLogStore records DeepSeek-native prompt cache hits", async ()
 });
 
 test("RequestLogStore marks interrupted successful-status streams as errors", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-interrupted-stream-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-interrupted-stream-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -796,7 +796,7 @@ test("RequestLogStore marks interrupted successful-status streams as errors", as
 });
 
 test("RequestLogStore keeps an authoritative gateway failure when a later raw trace reports HTTP 200", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-raw-authority-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-raw-authority-test-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   const startedAt = new Date().toISOString();
   try {
@@ -840,7 +840,7 @@ test("RequestLogStore keeps an authoritative gateway failure when a later raw tr
 });
 
 test("RequestLogStore keeps an errorless gateway HTTP 500 authoritative over raw HTTP 200", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-status-authority-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-status-authority-test-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   const startedAt = new Date().toISOString();
   try {
@@ -877,7 +877,7 @@ test("RequestLogStore keeps an errorless gateway HTTP 500 authoritative over raw
 });
 
 test("RequestLogStore consumes fallback bundles by unique bundle id and only final attempt mutates outcome", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-fallback-bundles-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-fallback-bundles-test-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   const store = new RequestLogStore(dbFile);
   const startedAt = new Date().toISOString();
@@ -895,7 +895,7 @@ test("RequestLogStore consumes fallback bundles by unique bundle id and only fin
         responseBodyText: "gateway-body",
         responseHeaders: {
           "content-type": "application/json",
-          "x-ccr-fallback-attempts": "2"
+          "x-miwu-fallback-attempts": "2"
         },
         startedAt,
         statusCode: 200,
@@ -988,13 +988,13 @@ test("RequestLogStore consumes fallback bundles by unique bundle id and only fin
   }
 });
 
-test("RequestLogStore preserves gateway x-ccr-fallback-attempts across raw-trace updates", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-preserve-fallback-attempts-test-"));
+test("RequestLogStore preserves gateway x-miwu-fallback-attempts across raw-trace updates", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-preserve-fallback-attempts-test-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   const startedAt = new Date().toISOString();
   try {
     // The gateway inserts the authoritative merged response headers, including
-    // x-ccr-fallback-attempts which powers the R{n} retry badge on the log page.
+    // x-miwu-fallback-attempts which powers the R{n} retry badge on the log page.
     await store.record({
       completedAt: startedAt,
       durationMs: 25,
@@ -1007,7 +1007,7 @@ test("RequestLogStore preserves gateway x-ccr-fallback-attempts across raw-trace
       responseBodyText: "gateway-body",
       responseHeaders: {
         "content-type": "application/json",
-        "x-ccr-fallback-attempts": "2"
+        "x-miwu-fallback-attempts": "2"
       },
       startedAt,
       statusCode: 200,
@@ -1040,7 +1040,7 @@ test("RequestLogStore preserves gateway x-ccr-fallback-attempts across raw-trace
       id: page.items.find((item) => item.requestId === "preserve-fallback-attempts").id
     });
     // The gateway fallback marker survives both raw-trace updates.
-    assert.equal(detail.responseHeaders["x-ccr-fallback-attempts"], "2");
+    assert.equal(detail.responseHeaders["x-miwu-fallback-attempts"], "2");
     // The raw-trace updates still applied (body refined), so this is not a no-op.
     assert.equal(detail.responseBody.text, "final-success-body-2");
   } finally {
@@ -1050,7 +1050,7 @@ test("RequestLogStore preserves gateway x-ccr-fallback-attempts across raw-trace
 });
 
 test("RequestLogStore detects raw errors before applying errors-only body suppression", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-raw-error-policy-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-raw-error-policy-test-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   const startedAt = new Date().toISOString();
   try {
@@ -1198,7 +1198,7 @@ test("stream request log outcomes preserve completed client closures and mark re
 });
 
 test("RequestLogStore applies raw trace updates to existing request logs", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-raw-trace-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-raw-trace-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1232,7 +1232,7 @@ test("RequestLogStore applies raw trace updates to existing request logs", async
       requestHeaders: {
         "api-key": "raw-azure-secret",
         "ocp-apim-subscription-key": "raw-bing-secret",
-        "x-ccr-provider-credential-id": "raw-credential-id",
+        "x-miwu-provider-credential-id": "raw-credential-id",
         "x-client-name": "codex-cli",
         "x-goog-api-key": "raw-google-secret"
       },
@@ -1258,7 +1258,7 @@ test("RequestLogStore applies raw trace updates to existing request logs", async
     assert.match(detail.responseBody?.text ?? "", /quota exceeded/);
     assert.equal(detail.requestHeaders["api-key"], "[redacted]");
     assert.equal(detail.requestHeaders["ocp-apim-subscription-key"], "[redacted]");
-    assert.equal(detail.requestHeaders["x-ccr-provider-credential-id"], "[redacted]");
+    assert.equal(detail.requestHeaders["x-miwu-provider-credential-id"], "[redacted]");
     assert.equal(detail.requestHeaders["x-client-name"], "codex-cli");
     assert.equal(detail.requestHeaders["x-goog-api-key"], "[redacted]");
   } finally {
@@ -1268,7 +1268,7 @@ test("RequestLogStore applies raw trace updates to existing request logs", async
 });
 
 test("request logs retain a rolling day by default and respect longer retention", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-retention-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-log-retention-"));
   const file = path.join(dir, "request-logs.sqlite");
   let store = new RequestLogStore(file);
   t.after(async () => {
@@ -1300,7 +1300,7 @@ test("request logs retain a rolling day by default and respect longer retention"
 });
 
 test("session history keeps only opted-in metadata for 30 days and searches beyond 100 sessions", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-session-history-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-session-history-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store = new RequestLogStore(dbFile);
   t.after(async () => {
@@ -1360,7 +1360,7 @@ test("session history keeps only opted-in metadata for 30 days and searches beyo
 });
 
 test("RequestLogStore analyzes agent sessions and exposes trace payloads", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-agent-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-agent-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1418,7 +1418,7 @@ test("RequestLogStore analyzes agent sessions and exposes trace payloads", async
       requestHeaders: {
         "content-type": "application/json",
         "user-agent": "openai-codex test",
-        "x-ccr-route-reason": "default",
+        "x-miwu-route-reason": "default",
         "x-codex-session-id": "session-1"
       },
       requestId: "agent-request-1",
@@ -1487,7 +1487,7 @@ test("RequestLogStore analyzes agent sessions and exposes trace payloads", async
 });
 
 test("RequestLogStore pairs tool results without stable call ids", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-tool-result-fallback-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-tool-result-fallback-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1567,7 +1567,7 @@ test("RequestLogStore pairs tool results without stable call ids", async () => {
 });
 
 test("RequestLogStore reads sidecar bodies when pairing session tool results", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-tool-result-sidecar-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-tool-result-sidecar-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1654,7 +1654,7 @@ test("RequestLogStore reads sidecar bodies when pairing session tool results", a
 });
 
 test("RequestLogStore extracts assistant text from nested responses completion payloads", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-agent-response-text-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-agent-response-text-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1703,7 +1703,7 @@ test("RequestLogStore extracts assistant text from nested responses completion p
 });
 
 test("RequestLogStore distinguishes partial session failures from failed sessions", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-agent-status-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-agent-status-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1787,7 +1787,7 @@ test("RequestLogStore distinguishes partial session failures from failed session
 });
 
 test("RequestLogStore agent analysis cache ratio denominator includes cache tokens when total tokens omit cache", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-cache-ratio-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-cache-ratio-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -1809,7 +1809,7 @@ test("RequestLogStore agent analysis cache ratio denominator includes cache toke
       requestHeaders: {
         "content-type": "application/json",
         "user-agent": "openai-codex test",
-        "x-ccr-route-reason": "default",
+        "x-miwu-route-reason": "default",
         "x-codex-session-id": "cache-session"
       },
       requestId: "request-log-cache-ratio",
@@ -1844,7 +1844,7 @@ test("RequestLogStore analyzes large bodies without dropping agent metadata", {
   skip: isBoundedHeapWorker,
   timeout: 30000
 }, async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-large-analysis-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-large-analysis-test-"));
   let store;
   try {
     const dbFile = path.join(dir, "request-logs.sqlite");
@@ -1872,7 +1872,7 @@ test("RequestLogStore streams more body text than the bounded worker heap", {
   skip: !isBoundedHeapWorker,
   timeout: 30000
 }, async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-bounded-heap-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-bounded-heap-test-"));
   let store;
   try {
     const dbFile = path.join(dir, "request-logs.sqlite");
@@ -1900,7 +1900,7 @@ test("RequestLogStore reports when analysis is bounded by the maximum row count"
   skip: isBoundedHeapWorker,
   timeout: 30000
 }, async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-analysis-limit-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-analysis-limit-test-"));
   let store;
   try {
     const dbFile = path.join(dir, "request-logs.sqlite");
@@ -1961,7 +1961,7 @@ test("RequestLogStore bounded heap regression", {
 }, async () => {
   const workerEnv = {
     ...process.env,
-    CCR_REQUEST_LOG_BOUNDED_HEAP_WORKER: "1",
+    MIWU_REQUEST_LOG_BOUNDED_HEAP_WORKER: "1",
     ELECTRON_RUN_AS_NODE: "1"
   };
   delete workerEnv.NODE_TEST_CONTEXT;
@@ -2002,7 +2002,7 @@ test("catalog clients in request logs take precedence over the wrapped SDK", asy
 });
 
 test("RequestLogStore identifies Grok CLI requests in agent analysis", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-grok-agent-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-grok-agent-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2038,7 +2038,7 @@ test("RequestLogStore identifies Grok CLI requests in agent analysis", async () 
 });
 
 test("RequestLogStore does not identify an unknown client as Grok CLI from its model name", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-grok-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-grok-model-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2073,7 +2073,7 @@ test("RequestLogStore does not identify an unknown client as Grok CLI from its m
 });
 
 test("RequestLogStore identifies Kimi CLI without inferring it from a Kimi model name", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-kimi-agent-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-kimi-agent-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2116,7 +2116,7 @@ test("RequestLogStore identifies Kimi CLI without inferring it from a Kimi model
 });
 
 test("RequestLogStore identifies OpenCode from its explicit client header", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-opencode-agent-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-opencode-agent-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2132,7 +2132,7 @@ test("RequestLogStore identifies OpenCode from its explicit client header", asyn
       requestHeaders: {
         "content-type": "application/json",
         "user-agent": "generic-openai-client/1.0",
-        "x-ccr-client": "opencode"
+        "x-miwu-client": "opencode"
       },
       requestId: "opencode-agent-request",
       responseBodyText: JSON.stringify({ choices: [], model: "Provider/model" }),
@@ -2153,7 +2153,7 @@ test("RequestLogStore identifies OpenCode from its explicit client header", asyn
 });
 
 test("RequestLogStore identifies Kilo CLI from its explicit client header", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-kilo-agent-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-kilo-agent-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2169,7 +2169,7 @@ test("RequestLogStore identifies Kilo CLI from its explicit client header", asyn
       requestHeaders: {
         "content-type": "application/json",
         "user-agent": "generic-openai-client/1.0",
-        "x-ccr-client": "kilo"
+        "x-miwu-client": "kilo"
       },
       requestId: "kilo-agent-request",
       responseBodyText: JSON.stringify({ choices: [], model: "Provider/model" }),
@@ -2190,7 +2190,7 @@ test("RequestLogStore identifies Kilo CLI from its explicit client header", asyn
 });
 
 test("RequestLogStore does not identify an unknown client as OpenCode from its model name", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-opencode-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-opencode-model-test-"));
   let store;
   try {
     store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
@@ -2225,7 +2225,7 @@ test("RequestLogStore does not identify an unknown client as OpenCode from its m
 });
 
 test("#1801 unknown raw trace status is neutral while transport and HTTP errors remain failures", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-outcome-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-log-outcome-"));
   const store = new RequestLogStore(path.join(dir, "logs.sqlite"));
   try {
     for (const [requestId, statusCode, error] of [["unknown", 0, undefined], ["success", 200, undefined], ["http-error", 500, undefined], ["transport-error", 0, "connection reset"]]) {
@@ -2241,14 +2241,14 @@ test("#1801 unknown raw trace status is neutral while transport and HTTP errors 
 });
 
 test("Antigravity analysis recognizes App and agy headers without matching model names", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-antigravity-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-log-antigravity-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   t.after(async () => {
     await store.close();
     rmSync(dir, { force: true, recursive: true });
   });
   for (const [index, requestHeaders] of [
-    { "x-ccr-client": "antigravity" },
+    { "x-miwu-client": "antigravity" },
     { "user-agent": "antigravity/cli/1.6.1 (aidev_client; auth_method=gateway)" },
     { "user-agent": "generic-client" }
   ].entries()) {
@@ -2268,7 +2268,7 @@ test("Antigravity analysis recognizes App and agy headers without matching model
 });
 
 test("request logs filter protocol and streaming mode before counting and paging", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-log-filter-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-log-filter-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   t.after(async () => {
     await store.close();

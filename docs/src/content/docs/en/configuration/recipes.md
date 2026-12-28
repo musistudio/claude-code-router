@@ -2,7 +2,7 @@
 title: Recipes
 pageTitle: Recipes
 eyebrow: Detailed configuration
-lead: Reuse and share providers, routing rules, Fusion virtual models, and Agent profiles via declarative JSON recipes or secret-free `ccr://recipe` links, with typed input binding, diff preview, simulation, and one-click rollback.
+lead: Reuse and share providers, routing rules, Fusion virtual models, and Agent profiles via declarative JSON recipes or secret-free `miwu://recipe` links, with typed input binding, diff preview, simulation, and one-click rollback.
 ---
 
 ## Using Recipes in the UI
@@ -10,7 +10,7 @@ lead: Reuse and share providers, routing rules, Fusion virtual models, and Agent
 Open **Workspace → Configuration** and click **Recipes** in the top action bar:
 
 - **Browse by kind**: Filter bundled recipes across **Providers**, **Routing**, **Virtual models**, and **Profiles** (built-in catalog includes `coding`, `long-context`, `backup`, `review`, `codex-local`, and `openai`).
-- **Import & export**: Open a local JSON file (up to `512 KiB`), paste JSON or a `ccr://recipe` link, or export any existing provider, routing rule, virtual model, or profile as a secret-free JSON recipe.
+- **Import & export**: Open a local JSON file (up to `512 KiB`), paste JSON or a `miwu://recipe` link, or export any existing provider, routing rule, virtual model, or profile as a secret-free JSON recipe.
 - **Bind inputs & preview**: Bind declared `inputs` (`model` or `tool`) to your local models or MCP tools, then click **Preview changes** to inspect exact diff lines, warnings, global fallback updates, and the resolved spec (routing recipes also include an embedded **Route preview** simulator).
 - **Apply & undo**: Confirm with the preview token to persist changes, or click **Undo last apply** to roll back to the pre-apply checkpoint.
 
@@ -67,5 +67,5 @@ miwu config rollback --token UNDO_REVISION
 
 ## Sharing and custom catalogs
 
-- **Secret-free share links**: Use the share button in **Provider Inspector** or **Model Inspector** to copy a `ccr://recipe?payload=...` link. miwu rejects payloads containing secret patterns (`sk-`, `Bearer `, `api_key`, etc.); still review descriptions, model names, instructions, and URL paths before sharing.
-- **Custom remote catalog**: Set `CCR_RECIPE_CATALOG_URL` before launching miwu to a public HTTPS JSON array (max `128` items, `128 KiB`). Duplicate IDs, invalid entries, or download failures safely fall back to the bundled catalog, and remote items are never auto-applied.
+- **Secret-free share links**: Use the share button in **Provider Inspector** or **Model Inspector** to copy a `miwu://recipe?payload=...` link. miwu rejects payloads containing secret patterns (`sk-`, `Bearer `, `api_key`, etc.); still review descriptions, model names, instructions, and URL paths before sharing.
+- **Custom remote catalog**: Set `MIWU_RECIPE_CATALOG_URL` before launching miwu to a public HTTPS JSON array (max `128` items, `128 KiB`). Duplicate IDs, invalid entries, or download failures safely fall back to the bundled catalog, and remote items are never auto-applied.

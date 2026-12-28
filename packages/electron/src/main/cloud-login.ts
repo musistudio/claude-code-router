@@ -1,5 +1,5 @@
-import type { CloudUser } from "@ccr/core/contracts/cloud";
-export { loginInBrowser } from "@ccr/core/cloud/login";
+import type { CloudUser } from "@miwu/core/contracts/cloud";
+export { loginInBrowser } from "@miwu/core/cloud/login";
 
 // Remote images never enter the renderer as URLs. No Portal cookie, no redirects.
 let lastAvatar: { url: string; data: string; expires: number } | undefined;

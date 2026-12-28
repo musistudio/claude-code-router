@@ -13,7 +13,7 @@ miwu 桌面端与 `miwu cloud` CLI 在同一配置目录下共享 Cloud 服务�
   - 查看当前地址：`miwu cloud server`
   - 指向自建部署（仅接受 HTTPS 或回环 HTTP Origin）：`miwu cloud server https://your-host.example`
   - 恢复打包默认地址：`miwu cloud server --default`
-  - 临时覆盖：启动前设置环境变量 `CCR_CLOUD_URL`（优先级高于 `cloud/server.json`；开发环境默认 `http://127.0.0.1:3480`，正式构建可通过 `CCR_CLOUD_RELEASE_URL` 注入官方 HTTPS 地址）。
+  - 临时覆盖：启动前设置环境变量 `MIWU_CLOUD_URL`（优先级高于 `cloud/server.json`；开发环境默认 `http://127.0.0.1:3480`，正式构建可通过 `MIWU_CLOUD_RELEASE_URL` 注入官方 HTTPS 地址）。
 
 ## 登录、双因素认证与设备管理
 
@@ -45,13 +45,13 @@ miwu cloud remove-device <device-id>
 miwu cloud logout
 ```
 
-> 非交互自动化环境可通过 `CCR_CLOUD_ADMIN_PASSWORD`、`CCR_CLOUD_LOGIN_CODE`、`CCR_CLOUD_MFA_CODE`、`CCR_CLOUD_VOUCHER` 与 `CCR_CLOUD_SYNC_KEY` 传入凭据。
+> 非交互自动化环境可通过 `MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_VOUCHER` 与 `MIWU_CLOUD_SYNC_KEY` 传入凭据。
 
 ## 充值码与云端模型
 
 1. **兑换充值码**：在桌面端点击 **兑换充值码** 或运行 `miwu cloud redeem` 输入 `rc-...` 充值码（充值到当前币种的个人钱包；兑换前请确认当前计费付款主体是个人还是组织共享额度）。
 2. **接入云端模型**：
-   - 桌面端：在 **云端模型** 勾选所需模型（1–256 个），点击 **接入 miwu**，miwu 会自动创建/更新 `ccr-cloud` 供应商并签发设备绑定密钥。
+   - 桌面端：在 **云端模型** 勾选所需模型（1–256 个），点击 **接入 miwu**，miwu 会自动创建/更新 `miwu-cloud` 供应商并签发设备绑定密钥。
    - 命令行：
      ```sh
      miwu cloud models
@@ -66,7 +66,7 @@ miwu cloud logout
 
 miwu Cloud 使用本机 **AES-256-GCM** 加密同步可移植配置，同步密钥（`ccre_...`）仅保存在你的密码管理器中，**永远不会上传或由 miwu 自动存储**，重置账户密码也无法找回。
 
-- **同步范围**：供应商及凭据（自动剔除设备绑定的 `ccr-cloud` `rk_*` 密钥）、路由规则、首选供应商、请求超时与 Fusion 虚拟模型。
+- **同步范围**：供应商及凭据（自动剔除设备绑定的 `miwu-cloud` `rk_*` 密钥）、路由规则、首选供应商、请求超时与 Fusion 虚拟模型。
 - **保留在本机的内容**：网关监听端口、插件与本地路径、请求日志、Agent 档案与会话、同步密钥及 Portal 登录态。
 
 引用本地脚本文件的规则只保留在本机，内联脚本可以同步。下载配置后，如果某个档案的可选模型因供应商变化而减少，恢复备份时会还原该列表。之后手动修改过的列表会保留。下载或保存失败不会替换上一次成功同步前的备份。
@@ -92,7 +92,7 @@ miwu cloud reset-sync --confirm
 
 ## 个人设备组网（Personal Device Network）
 
-个人设备组网允许你通过出站加密隧道（`ccr-restai --cloud-edge`）将本机直连供应商的模型共享给自己的其他设备调用，供应商密钥始终留在本地设备上，且 Cloud 仅转发不扣减 Cloud 余额（上游供应商可能按正常用量计费）。
+个人设备组网允许你通过出站加密隧道（`miwu-restai --cloud-edge`）将本机直连供应商的模型共享给自己的其他设备调用，供应商密钥始终留在本地设备上，且 Cloud 仅转发不扣减 Cloud 余额（上游供应商可能按正常用量计费）。
 
 ### 启用与调用
 
@@ -116,4 +116,4 @@ miwu cloud network revoke --confirm
 ### 当前限制
 
 - 仅暴露 OpenAI 兼容的 **`/v1/chat/completions`** 接口（含流式响应）；设备离线时请求直接失败，不会回退到付费云模型。
-- 仅支持可由 RestAI 直连的 HTTPS 或本机回环 HTTP 供应商，**暂不支持**：重新共享 `ccr-cloud` / 组网密钥、通配符模型 `*`、账号插件连接器、自定义请求头、自定义请求体或请求转换器。
+- 仅支持可由 RestAI 直连的 HTTPS 或本机回环 HTTP 供应商，**暂不支持**：重新共享 `miwu-cloud` / 组网密钥、通配符模型 `*`、账号插件连接器、自定义请求头、自定义请求体或请求转换器。

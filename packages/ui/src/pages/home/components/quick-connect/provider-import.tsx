@@ -1,5 +1,5 @@
-import type { ProviderImportSource } from "@ccr/core/contracts/management";
-import type { ProviderImportPreview } from "@ccr/core/providers/import";
+import type { ProviderImportSource } from "@miwu/core/contracts/management";
+import type { ProviderImportPreview } from "@miwu/core/providers/import";
 import { ArrowLeft, FileInput, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button, Checkbox, translatedProviderProtocolLabel, useAppErrorText, useAppText, useEffect, useState } from "../../shared/index";
 import type { QuickConnectProviderResult } from "./connect-provider-sheet";
@@ -23,7 +23,7 @@ export function ProviderImportPanel({ source, onBack, onConnect }: {
     setBusy("reading");
     setError("");
     try {
-      const next = await window.ccr!.previewProviderImport!(source, chooseFile);
+      const next = await window.miwu!.previewProviderImport!(source, chooseFile);
       if (next) {
         setSelected([]);
         setPreview(next);
@@ -43,7 +43,7 @@ export function ProviderImportPanel({ source, onBack, onConnect }: {
     setError("");
     try {
       const ids = rows.filter(row => selected.includes(row.id)).map(row => row.id);
-      const [provider, ...additionalProviders] = await window.ccr!.resolveProviderImport!({ ids });
+      const [provider, ...additionalProviders] = await window.miwu!.resolveProviderImport!({ ids });
       await onConnect({ provider, additionalProviders, providerPlugins: [] });
     } catch (err) {
       setError(formatError(err));

@@ -32,7 +32,7 @@ for (const client of ["claude", "codex"]) {
   test(client + " discovers and runs the original MCP tool through a Chat provider", {
     skip: process.env.TEST_LOCAL_SEARCH_CLI !== "1", timeout: 40000
   }, async t => {
-    const dir = mkdtempSync(join(tmpdir(), "ccr-search-" + client + "-"));
+    const dir = mkdtempSync(join(tmpdir(), "miwu-search-" + client + "-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const script = join(dir, "mcp.cjs");
     writeFileSync(script, server);
@@ -50,7 +50,7 @@ for (const client of ["claude", "codex"]) {
 
     const env = {
       PATH: process.env.PATH, HOME: dir, CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir,
-      ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test-ccr", TEST_TOKEN: "test-ccr",
+      ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test-miwu", TEST_TOKEN: "test-miwu",
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1", ENABLE_TOOL_SEARCH: "true"
     };
     writeFileSync(join(dir, "config.toml"), `model_provider="mock"

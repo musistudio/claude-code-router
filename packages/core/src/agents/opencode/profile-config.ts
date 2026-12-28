@@ -1,13 +1,13 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildCodexModelCatalog, type CodexModelCatalogItem } from "@ccr/core/agents/codex/model-catalog";
-import { parseJsoncRecord } from "@ccr/core/agents/local-providers/shared";
-import { isGatewayProviderEnabled, type AppConfig, type GatewayProviderConfig, type ProfileConfig, type ProviderModelMetadata } from "@ccr/core/contracts/app";
-import { findModelCatalogEntry, findProviderModelCatalogEntry, type ModelCatalogEntry, modelCatalogMaxInputTokens, modelCatalogMaxOutputTokens } from "@ccr/core/gateway/model-catalog";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
+import { buildCodexModelCatalog, type CodexModelCatalogItem } from "@miwu/core/agents/codex/model-catalog";
+import { parseJsoncRecord } from "@miwu/core/agents/local-providers/shared";
+import { isGatewayProviderEnabled, type AppConfig, type GatewayProviderConfig, type ProfileConfig, type ProviderModelMetadata } from "@miwu/core/contracts/app";
+import { findModelCatalogEntry, findProviderModelCatalogEntry, type ModelCatalogEntry, modelCatalogMaxInputTokens, modelCatalogMaxOutputTokens } from "@miwu/core/gateway/model-catalog";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
 
 export type OpenCodeProfileConfigWriteResult = {
   backupFile?: string;
@@ -16,8 +16,8 @@ export type OpenCodeProfileConfigWriteResult = {
   inlineConfig: string;
 };
 
-const originalBackupSuffix = ".ccr-original";
-const originalMissingSuffix = ".ccr-original-missing";
+const originalBackupSuffix = ".miwu-original";
+const originalMissingSuffix = ".miwu-original-missing";
 const defaultOpenCodeContextWindow = 128_000;
 const defaultOpenCodeMaxOutputTokens = 8_192;
 
@@ -29,7 +29,7 @@ type OpenCodeResolvedModelMetadata = {
 };
 
 export function resolveOpenCodeConfigFile(configDir: string, profile: ProfileConfig): string {
-  if (profile.scope === "ccr" || profile.scope === "custom") {
+  if (profile.scope === "miwu" || profile.scope === "custom") {
     const slug = sanitizePathSegment(profile.id || profile.name || "opencode") || "opencode";
     const baseDir = path.join(configDir, "profiles", slug);
     return path.join(profile.scope === "custom" ? path.join(baseDir, "custom") : baseDir, "opencode", "opencode.jsonc");
@@ -86,11 +86,11 @@ export function isManagedOpenCodeConfigContent(content: string, providerId: stri
     return false;
   }
   const headers = isRecord(provider.options.headers) ? provider.options.headers : {};
-  return headers["x-ccr-client"] === "opencode" || headers["X-CCR-Client"] === "opencode";
+  return headers["x-miwu-client"] === "opencode" || headers["X-MIWU-Client"] === "opencode";
 }
 
 export function openCodeProviderId(profile: Pick<ProfileConfig, "providerId">): string {
-  return sanitizeProviderId(profile.providerId || "") || "claude-code-router";
+  return sanitizeProviderId(profile.providerId || "") || "miwu";
 }
 
 function openCodeGatewayOverrides(config: AppConfig, profile: ProfileConfig, token: string): Record<string, unknown> {
@@ -111,8 +111,8 @@ function openCodeGatewayOverrides(config: AppConfig, profile: ProfileConfig, tok
           apiKey: token,
           baseURL: `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`,
           headers: {
-            "x-ccr-client": "opencode",
-            "x-ccr-profile": profile.id || profile.name || "opencode"
+            "x-miwu-client": "opencode",
+            "x-miwu-profile": profile.id || profile.name || "opencode"
           }
         }
       }
@@ -276,7 +276,7 @@ function chmodPrivateConfigArtifacts(file: string): void {
     if (
       entry === `${basename}${originalBackupSuffix}` ||
       entry === `${basename}${originalMissingSuffix}` ||
-      entry.startsWith(`${basename}.ccr-backup-`)
+      entry.startsWith(`${basename}.miwu-backup-`)
     ) {
       chmodPrivateFile(path.join(path.dirname(file), entry));
     }
@@ -285,7 +285,7 @@ function chmodPrivateConfigArtifacts(file: string): void {
 
 function backupFilePath(file: string): string {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `${file}.ccr-backup-${timestamp}`;
+  return `${file}.miwu-backup-${timestamp}`;
 }
 
 function gatewayEndpoint(config: AppConfig): string {
@@ -322,7 +322,7 @@ function positiveNumber(value: number | undefined): number | undefined {
 }
 
 function openCodeXdgRoot(environmentName: "XDG_CONFIG_HOME", fallback: string): string {
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   if (internalHome) {
     return path.join(internalHome, fallback);
   }

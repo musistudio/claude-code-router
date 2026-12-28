@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { codexDefaultBaseUrl } from "@ccr/core/agents/local-providers/service.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { prepareGatewayUpstreamAttemptForTest } from "@ccr/core/gateway/upstream/executor.ts";
+import { codexDefaultBaseUrl } from "@miwu/core/agents/local-providers/service.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { compileCoreGatewayConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
+import { prepareGatewayUpstreamAttemptForTest } from "@miwu/core/gateway/upstream/executor.ts";
 
 test("provider plugins use compiled runtime and capability identities", async () => {
   const unchangedPlugin = { key: "unscoped-plugin" };
@@ -71,7 +71,7 @@ test("Codex OAuth plugins retain the default base URL after runtime identity nor
   config.providerPlugins = [
     {
       codexOauth: {},
-      key: "ccr-local-agent-codex-api-codex-oauth",
+      key: "miwu-local-agent-codex-api-codex-oauth",
       providerName: "Codex API"
     }
   ];
@@ -97,7 +97,7 @@ test("Codex OAuth plugins retain the default base URL after runtime identity nor
 });
 
 test("Codex OAuth plugins prefer live login credentials over imported snapshots", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-codex-runtime-live-credentials-");
+  const home = useTemporaryCodexHome(t, "miwu-codex-runtime-live-credentials-");
   fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
   fs.writeFileSync(path.join(home, ".codex", "auth.json"), JSON.stringify({
     tokens: {
@@ -114,12 +114,12 @@ test("Codex OAuth plugins prefer live login credentials over imported snapshots"
       accountId: "acct-imported",
       refreshToken: "refresh-imported"
     },
-    key: "ccr-local-agent-codex-api-codex-oauth",
+    key: "miwu-local-agent-codex-api-codex-oauth",
     providerName: "Codex API"
   }];
   config.Providers = [{
     api_base_url: codexDefaultBaseUrl,
-    api_key: "ccr-local-agent-login",
+    api_key: "miwu-local-agent-login",
     id: "codex-api",
     models: ["gpt-5.5"],
     name: "Codex API",
@@ -132,7 +132,7 @@ test("Codex OAuth plugins prefer live login credentials over imported snapshots"
     "billing-usage-token",
     "core-auth-token"
   );
-  const codexPlugin = compiled.providerPlugins.find((item) => item.key === "ccr-local-agent-codex-api-codex-oauth");
+  const codexPlugin = compiled.providerPlugins.find((item) => item.key === "miwu-local-agent-codex-api-codex-oauth");
 
   assert.equal(codexPlugin.codexOauth.accessToken, "access-live");
   assert.equal(codexPlugin.codexOauth.refreshToken, "refresh-live");
@@ -140,7 +140,7 @@ test("Codex OAuth plugins prefer live login credentials over imported snapshots"
 });
 
 test("Codex local providers synthesize OAuth plugins when persisted plugins are missing", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-codex-runtime-missing-plugins-");
+  const home = useTemporaryCodexHome(t, "miwu-codex-runtime-missing-plugins-");
   fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
   fs.writeFileSync(path.join(home, ".codex", "auth.json"), JSON.stringify({
     tokens: {
@@ -155,7 +155,7 @@ test("Codex local providers synthesize OAuth plugins when persisted plugins are 
   config.Providers = [
     {
       api_base_url: codexDefaultBaseUrl,
-      api_key: "ccr-local-agent-login",
+      api_key: "miwu-local-agent-login",
       id: "codex-api",
       models: ["gpt-5.5"],
       name: "Codex API",
@@ -178,7 +178,7 @@ test("Codex local providers synthesize OAuth plugins when persisted plugins are 
 });
 
 test("Codex local provider fallback respects disabled OAuth plugins", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-codex-runtime-disabled-plugin-");
+  const home = useTemporaryCodexHome(t, "miwu-codex-runtime-disabled-plugin-");
   fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
   fs.writeFileSync(path.join(home, ".codex", "auth.json"), JSON.stringify({
     tokens: {
@@ -193,13 +193,13 @@ test("Codex local provider fallback respects disabled OAuth plugins", async (t) 
       refreshToken: "refresh-disabled"
     },
     enabled: false,
-    key: "ccr-local-agent-codex-api-codex-oauth",
+    key: "miwu-local-agent-codex-api-codex-oauth",
     providerName: "Codex API"
   }];
   config.Providers = [
     {
       api_base_url: codexDefaultBaseUrl,
-      api_key: "ccr-local-agent-login",
+      api_key: "miwu-local-agent-login",
       id: "codex-api",
       models: ["gpt-5.5"],
       name: "Codex API",
@@ -248,13 +248,13 @@ test("credential-free fallback headers use the provider runtime identity", () =>
 
 function useTemporaryCodexHome(t, prefix) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   t.after(() => {
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
   });
   return home;
@@ -264,9 +264,9 @@ function useTemporaryCodexHome(t, prefix) {
 test("#1941 runtime migration exempts only imported Codex model plugins from connector scopes", async () => {
   const config = createDefaultAppConfig();
   config.providerPlugins = [
-    { key: "ccr-local-agent-test-codex-oauth", providerName: "Test", codexOauth: { required: true } },
+    { key: "miwu-local-agent-test-codex-oauth", providerName: "Test", codexOauth: { required: true } },
     { key: "custom-connector", providerName: "Test", codexOauth: { required: true } },
-    { key: "ccr-local-agent-explicit-codex-oauth", providerName: "Test", codexOauth: { requiredScopes: ["api.connectors.read"] } }
+    { key: "miwu-local-agent-explicit-codex-oauth", providerName: "Test", codexOauth: { requiredScopes: ["api.connectors.read"] } }
   ];
   const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "auth");
   assert.deepEqual(compiled.providerPlugins.find(p => p.key === config.providerPlugins[0].key).codexOauth.requiredScopes, []);

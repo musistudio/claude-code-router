@@ -3,23 +3,23 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
   isManagedOpenCodeConfigContent,
   resolveOpenCodeConfigFile,
   writeOpenCodeGatewayConfig
-} from "@ccr/core/agents/opencode/profile-config.ts";
+} from "@miwu/core/agents/opencode/profile-config.ts";
 import {
   findInstalledOpenCodeAppExecutable,
   openCodeAppLaunchSignature,
   openCodeAppLaunchArgs,
   openCodeDesktopCommandNames
-} from "@ccr/core/agents/opencode/app-launch.ts";
+} from "@miwu/core/agents/opencode/app-launch.ts";
 import {
   findProviderModelCatalogEntry,
   modelCatalogMaxInputTokens,
   modelCatalogMaxOutputTokens
-} from "@ccr/core/gateway/model-catalog.ts";
+} from "@miwu/core/gateway/model-catalog.ts";
 
 function testConfig(root) {
   const config = createDefaultAppConfig();
@@ -56,54 +56,54 @@ function testProfile(overrides = {}) {
     id: "opencode-main",
     model: "Provider,model-a",
     name: "OpenCode Main",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     providerName: "miwu",
-    scope: "ccr",
+    scope: "miwu",
     surface: "auto",
     ...overrides
   };
 }
 
-test("OpenCode profile config routes primary and small models through CCR", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-opencode-profile-"));
+test("OpenCode profile config routes primary and small models through MIWU", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-opencode-profile-"));
   try {
     const profile = testProfile();
-    const result = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "ccr-profile-key");
+    const result = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "miwu-profile-key");
     const config = JSON.parse(readFileSync(result.file, "utf8"));
 
     assert.equal(result.file, path.join(root, "profiles", "opencode-main", "opencode", "opencode.jsonc"));
-    assert.equal(config.model, "claude-code-router/Provider/model-a");
+    assert.equal(config.model, "miwu/Provider/model-a");
     assert.equal(config.small_model, config.model);
-    assert.equal(config.provider["claude-code-router"].npm, "@ai-sdk/openai-compatible");
-    assert.equal(config.provider["claude-code-router"].options.baseURL, "http://127.0.0.1:4567/v1");
-    assert.equal(config.provider["claude-code-router"].options.apiKey, "ccr-profile-key");
-    assert.equal(config.provider["claude-code-router"].options.headers["x-ccr-client"], "opencode");
-    assert.ok(config.provider["claude-code-router"].models["Provider/model-a"]);
-    assert.deepEqual(config.provider["claude-code-router"].models["Provider/model-a"].modalities, {
+    assert.equal(config.provider["miwu"].npm, "@ai-sdk/openai-compatible");
+    assert.equal(config.provider["miwu"].options.baseURL, "http://127.0.0.1:4567/v1");
+    assert.equal(config.provider["miwu"].options.apiKey, "miwu-profile-key");
+    assert.equal(config.provider["miwu"].options.headers["x-miwu-client"], "opencode");
+    assert.ok(config.provider["miwu"].models["Provider/model-a"]);
+    assert.deepEqual(config.provider["miwu"].models["Provider/model-a"].modalities, {
       input: ["text", "image"],
       output: ["text"]
     });
-    assert.deepEqual(config.provider["claude-code-router"].models["Provider/model-a"].limit, {
+    assert.deepEqual(config.provider["miwu"].models["Provider/model-a"].limit, {
       context: 64_000,
       output: 16_000
     });
-    assert.deepEqual(config.provider["claude-code-router"].models["Provider/model-b"].modalities, {
+    assert.deepEqual(config.provider["miwu"].models["Provider/model-b"].modalities, {
       input: ["text"],
       output: ["text"]
     });
-    assert.deepEqual(config.provider["claude-code-router"].models["Provider/model-b"].limit, {
+    assert.deepEqual(config.provider["miwu"].models["Provider/model-b"].limit, {
       context: 32_000,
       output: 4_096
     });
     assert.equal(JSON.parse(result.inlineConfig).model, config.model);
-    assert.equal(isManagedOpenCodeConfigContent(readFileSync(result.file, "utf8"), "claude-code-router"), true);
+    assert.equal(isManagedOpenCodeConfigContent(readFileSync(result.file, "utf8"), "miwu"), true);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
 });
 
 test("OpenCode profile config writes Fusion vision model metadata and resolved context", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-opencode-fusion-profile-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-opencode-fusion-profile-"));
   try {
     const config = createDefaultAppConfig();
     config.Providers = [{
@@ -134,16 +134,16 @@ test("OpenCode profile config writes Fusion vision model metadata and resolved c
       root,
       config,
       testProfile({ model: "Fusion/fusion-basic-vision" }),
-      "ccr-profile-key",
+      "miwu-profile-key",
       { backup: false }
     );
     const written = JSON.parse(readFileSync(result.file, "utf8"));
-    const models = written.provider["claude-code-router"].models;
+    const models = written.provider["miwu"].models;
     const catalogEntry = findProviderModelCatalogEntry(config.Providers[0], "gpt-5.6-sol", ["Codex API/gpt-5.6-sol"]);
     const expectedContext = modelCatalogMaxInputTokens(catalogEntry);
     const expectedOutput = modelCatalogMaxOutputTokens(catalogEntry);
 
-    assert.equal(written.model, "claude-code-router/Fusion/fusion-basic-vision");
+    assert.equal(written.model, "miwu/Fusion/fusion-basic-vision");
     assert.deepEqual(models["Fusion/fusion-basic-vision"].modalities, {
       input: ["text", "image"],
       output: ["text"]
@@ -166,7 +166,7 @@ test("OpenCode profile config writes Fusion vision model metadata and resolved c
 });
 
 test("OpenCode global config keeps user settings and snapshots the original JSONC", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-opencode-global-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-opencode-global-"));
   try {
     const configFile = path.join(root, "opencode.jsonc");
     const original = `{
@@ -179,22 +179,22 @@ test("OpenCode global config keeps user settings and snapshots the original JSON
       chmodSync(configFile, 0o644);
     }
     const profile = testProfile({ configFile, scope: "global" });
-    const result = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "ccr-profile-key");
+    const result = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "miwu-profile-key");
     const managed = JSON.parse(readFileSync(configFile, "utf8"));
 
     assert.equal(resolveOpenCodeConfigFile(root, profile), configFile);
     assert.equal(managed.autoupdate, false);
     assert.equal(managed.provider.existing.name, "Existing");
-    assert.equal(readFileSync(`${configFile}.ccr-original`, "utf8"), original);
+    assert.equal(readFileSync(`${configFile}.miwu-original`, "utf8"), original);
     assert.ok(result.backupFile && existsSync(result.backupFile));
     if (process.platform !== "win32") {
       chmodSync(configFile, 0o644);
-      chmodSync(`${configFile}.ccr-original`, 0o644);
+      chmodSync(`${configFile}.miwu-original`, 0o644);
       chmodSync(result.backupFile, 0o644);
-      const unchanged = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "ccr-profile-key");
+      const unchanged = writeOpenCodeGatewayConfig(root, testConfig(root), profile, "miwu-profile-key");
       assert.equal(unchanged.changed, false);
       assert.equal(statSync(configFile).mode & 0o777, 0o600);
-      assert.equal(statSync(`${configFile}.ccr-original`).mode & 0o777, 0o600);
+      assert.equal(statSync(`${configFile}.miwu-original`).mode & 0o777, 0o600);
       assert.equal(statSync(result.backupFile).mode & 0o777, 0o600);
     }
   } finally {
@@ -208,18 +208,18 @@ test("OpenCode App launch avoids the ignored Electron user-data switch", () => {
 
 test("OpenCode App launch signature changes with effective profile settings", () => {
   const profile = testProfile({ appPath: "/Applications/OpenCode.app", env: { USER_VALUE: "one" } });
-  const signature = openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"one"}', { CCR_BOT_GATEWAY_ENABLED: "false" });
+  const signature = openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"one"}', { MIWU_BOT_GATEWAY_ENABLED: "false" });
 
   assert.equal(
-    openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"one"}', { CCR_BOT_GATEWAY_ENABLED: "false" }),
+    openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"one"}', { MIWU_BOT_GATEWAY_ENABLED: "false" }),
     signature
   );
   assert.notEqual(
-    openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"two"}', { CCR_BOT_GATEWAY_ENABLED: "false" }),
+    openCodeAppLaunchSignature(profile, "/tmp/opencode.jsonc", '{"model":"two"}', { MIWU_BOT_GATEWAY_ENABLED: "false" }),
     signature
   );
   assert.notEqual(
-    openCodeAppLaunchSignature({ ...profile, env: { USER_VALUE: "two" } }, "/tmp/opencode.jsonc", '{"model":"one"}', { CCR_BOT_GATEWAY_ENABLED: "false" }),
+    openCodeAppLaunchSignature({ ...profile, env: { USER_VALUE: "two" } }, "/tmp/opencode.jsonc", '{"model":"one"}', { MIWU_BOT_GATEWAY_ENABLED: "false" }),
     signature
   );
 });
@@ -229,7 +229,7 @@ test("OpenCode App discovery includes the official Linux executable name", () =>
 });
 
 test("OpenCode App discovery accepts an explicit macOS bundle or executable", { skip: process.platform !== "darwin" }, () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-opencode-app-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-opencode-app-"));
   try {
     const app = path.join(root, "OpenCode.app");
     const executable = path.join(app, "Contents", "MacOS", "OpenCode");

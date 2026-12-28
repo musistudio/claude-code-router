@@ -1,17 +1,17 @@
 import {
   ROUTER_FALLBACK_MAX_RETRY_COUNT,
   type RouterFallbackConfig
-} from "@ccr/core/contracts/app";
-import type { CompiledRouterRule } from "@ccr/core/routing/config-compiler";
-import type { RouteDiagnostic, RouteModelRef, RouteSource } from "@ccr/core/routing/contracts";
-import type { ModelRegistry } from "@ccr/core/routing/model-registry";
+} from "@miwu/core/contracts/app";
+import type { CompiledRouterRule } from "@miwu/core/routing/config-compiler";
+import type { RouteDiagnostic, RouteModelRef, RouteSource } from "@miwu/core/routing/contracts";
+import type { ModelRegistry } from "@miwu/core/routing/model-registry";
 import {
   compileScriptRouteRewrite,
   effectiveBodyModelRewriteValue,
   effectiveTargetProviderName,
   isBodyModelCompiledRewrite,
   type CompiledRouteRewrite
-} from "@ccr/core/routing/rewrite";
+} from "@miwu/core/routing/rewrite";
 
 const maxScriptRewrites = 32;
 const maxScriptResultBytes = 64 * 1024;

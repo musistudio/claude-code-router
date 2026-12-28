@@ -33,32 +33,32 @@ Open **Direct accounts** in **Providers** or **Extensions** and sign in with the
 
 Direct launches work with the gateway and scheduler turned off. Each login has separate settings, plugins and history. Selection affects new launches only. Running tasks keep their account, including when rate limited. The gateway skips a shared login while a direct session is active. **Follow system** restores the original environment, which may already use a gateway. Before signing out, clear that default and remove the login from scheduling.
 
-Use `ccr` or `miwu` with the npm package. On desktop use the CLI name shown in the panel. Replace each placeholder with an ID from `list`. The `--account` flag applies to one invocation.
+Use `miwu` with the npm package. On desktop use the CLI name shown in the panel. Replace each placeholder with an ID from `list`. The `--account` flag applies to one invocation.
 
 ```sh
-ccr account add claude work
-ccr account add codex personal
-ccr account list
-ccr account use claude <claude-id>
-ccr account use codex <codex-id>
-ccr account run claude -- --resume
-ccr account run codex --account <codex-id> -- resume
-ccr account check claude
-ccr account reset claude
+miwu account add claude work
+miwu account add codex personal
+miwu account list
+miwu account use claude <claude-id>
+miwu account use codex <codex-id>
+miwu account run claude -- --resume
+miwu account run codex --account <codex-id> -- resume
+miwu account check claude
+miwu account reset claude
 ```
 
 To use your defaults with plain `claude` and `codex`, preview the shell change, confirm and open a new interactive shell. The last command removes the integration. Substitute `bash` or `fish` for `zsh` as needed. Bash login shells need to source `~/.bashrc`. Existing aliases and functions take precedence. The status command checks the startup file.
 
 ```sh
-ccr account shell install zsh
-ccr account shell install zsh --confirm
-ccr account shell status zsh
-ccr account shell remove zsh --confirm
+miwu account shell install zsh
+miwu account shell install zsh --confirm
+miwu account shell status zsh
+miwu account shell remove zsh --confirm
 ```
 
-Launch stops on identity mismatch or conflicting endpoints, credentials, providers or managed policy. Check the original directory with `ccr account check codex system`. Keep organizational policy in place. Use profile management to undo any global takeover you previously applied.
+Launch stops on identity mismatch or conflicting endpoints, credentials, providers or managed policy. Check the original directory with `miwu account check codex system`. Keep organizational policy in place. Use profile management to undo any global takeover you previously applied.
 
-To sign in again in the same system directory, preview `ccr account login claude` or `ccr account login codex`. Close active tasks before adding `--confirm`. Codex can revoke the old login before browser authorization, even if you cancel. The experimental `ccr account workspaces codex` lists workspaces for the current system login. Preview with `ccr account workspace codex <id>` and add `--confirm` to switch. This can stop loaded threads. Both operations leave your direct defaults unchanged.
+To sign in again in the same system directory, preview `miwu account login claude` or `miwu account login codex`. Close active tasks before adding `--confirm`. Codex can revoke the old login before browser authorization, even if you cancel. The experimental `miwu account workspaces codex` lists workspaces for the current system login. Preview with `miwu account workspace codex <id>` and add `--confirm` to switch. This can stop loaded threads. Both operations leave your direct defaults unchanged.
 
 ## Built-in account scheduler
 
@@ -156,7 +156,7 @@ Counters are process-local and reset on gateway restart or reload. Reported toke
 
 ## Develop, install and debug plugins with the CLI
 
-For desktop-only installs, replace `miwu` with the full `ccr-app` path from Settings. `plugin docs` includes the offline development guide.
+For desktop-only installs, replace `miwu` with the full `miwu-app` path from Settings. `plugin docs` includes the offline development guide.
 
 `check` reads metadata and checks entry syntax. Review source and permissions before running commands with `--confirm`. Debug runs use temporary data. Plugin code still has your user's OS and network access.
 
@@ -313,7 +313,7 @@ Gateway route handlers also receive helper functions:
 
 ## Create your first extension
 
-Create a directory such as `~/ccr-extensions/hello-extension`:
+Create a directory such as `~/miwu-extensions/hello-extension`:
 
 ```text
 hello-extension/
@@ -413,7 +413,7 @@ miwu stores runtime configuration in SQLite. Use the CLI or desktop app to write
     {
       "id": "hello-extension",
       "enabled": true,
-      "module": "/Users/you/ccr-extensions/hello-extension/index.cjs",
+      "module": "/Users/you/miwu-extensions/hello-extension/index.cjs",
       "surfaces": { "apps": true, "gateway": true, "provider": false },
       "permissions": ["trusted-code", "apps", "gateway-routes", "http-backends"],
       "config": {
@@ -429,10 +429,10 @@ Restart the gateway after saving the extension config. See [Config database loca
 The local directory picker recognizes entry metadata from:
 
 - `plugin.json`
-- `ccr-plugin.json`
-- `.ccr-plugin/plugin.json`
+- `miwu-plugin.json`
+- `.miwu-plugin/plugin.json`
 - `.codex-plugin/plugin.json`
-- `main`, `ccr.module`, or `ccrPlugin.module` in `package.json`
+- `main`, `miwu.module`, or `miwuPlugin.module` in `package.json`
 
 If no manifest or package.json exists, miwu tries `index.cjs`, `index.mjs`, `index.js`, `plugin.cjs`, `plugin.mjs`, or `plugin.js` in the selected directory.
 
@@ -445,7 +445,7 @@ Start with `miwu plugin debug ./hello-extension --mode setup --confirm` and insp
 For CommonJS extensions:
 
 ```bash
-node --check ~/ccr-extensions/hello-extension/index.cjs
+node --check ~/miwu-extensions/hello-extension/index.cjs
 ```
 
 If the extension depends on npm packages, install them in the extension directory and make sure Node can resolve the entrypoint.
@@ -472,13 +472,13 @@ curl http://127.0.0.1:3456/plugins/hello
 If the route uses the default `auth: "gateway"` and miwu has API keys configured:
 
 ```bash
-curl -H "Authorization: Bearer <CCR_API_KEY>" http://127.0.0.1:3456/plugins/hello
+curl -H "Authorization: Bearer <MIWU_API_KEY>" http://127.0.0.1:3456/plugins/hello
 ```
 
 You can also use:
 
 ```bash
-curl -H "x-api-key: <CCR_API_KEY>" http://127.0.0.1:3456/plugins/hello
+curl -H "x-api-key: <MIWU_API_KEY>" http://127.0.0.1:3456/plugins/hello
 ```
 
 ### 4. Verify the HTTP backend
@@ -555,7 +555,7 @@ plugins/example-usage/index.cjs
 - `module` must be self-contained: the downloader fetches one file without installing npm packages or sibling files. Use local folder distribution for multi-file plugins.
 - Compute `integrity` with `shasum -a 256 index.cjs` and update it whenever the module changes.
 - `dependencies` declares plugin dependencies (not npm packages); `apps` lists entries like `{ "id": "status", "name": "Status", "url": "/plugins/status" }`; `capabilities` is a string array.
-- Set `CCR_PLUGIN_MARKETPLACE_URL` before starting miwu to point to your own HTTPS catalog.
+- Set `MIWU_PLUGIN_MARKETPLACE_URL` before starting miwu to point to your own HTTPS catalog.
 
 ### External CLIs in desktop plugins
 

@@ -2,16 +2,16 @@ import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from
 import { resolve as pathResolve, sep as pathSep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { parentPort, workerData } from "node:worker_threads";
-import { RAW_TRACE_SPOOL_DIR } from "@ccr/core/config/constants";
+import { RAW_TRACE_SPOOL_DIR } from "@miwu/core/config/constants";
 import {
   RequestLogStore,
   type RequestLogRawTraceFile,
   type RequestLogRawTraceFiles,
   type RequestLogStoreWriteCommand
-} from "@ccr/core/observability/request-log-store";
-import { resolveRawTraceBodyLimit } from "@ccr/core/observability/request-log-limits";
-import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-body";
-import { preloadUsagePriceCatalog } from "@ccr/core/models/pricing-service";
+} from "@miwu/core/observability/request-log-store";
+import { resolveRawTraceBodyLimit } from "@miwu/core/observability/request-log-limits";
+import { compactBase64ImagePayloads } from "@miwu/core/observability/request-log-body";
+import { preloadUsagePriceCatalog } from "@miwu/core/models/pricing-service";
 
 type RevivedRawTraceBody = RequestLogRawTraceFile & {
   redacted?: boolean;

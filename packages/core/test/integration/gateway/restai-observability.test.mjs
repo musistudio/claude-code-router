@@ -7,18 +7,18 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocket, WebSocketServer } from "ws";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { REQUEST_LOGS_DB_FILE } from "@ccr/core/config/constants.ts";
-import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { UsageStore } from "@ccr/core/usage/store.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { REQUEST_LOGS_DB_FILE } from "@miwu/core/config/constants.ts";
+import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { UsageStore } from "@miwu/core/usage/store.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone } from "./restai-standalone-fixture.mjs";
 
 // Managed gateway tests write usage and prune logs when the gateway starts.
-assert.ok(process.env.CCR_INTERNAL_USER_DATA_DIR && process.env.CCR_INTERNAL_HOME_DIR,
+assert.ok(process.env.MIWU_INTERNAL_USER_DATA_DIR && process.env.MIWU_INTERNAL_HOME_DIR,
   "Run gateway tests through build/run-tests.mjs with an isolated data directory");
 
-const auth = { authorization: "Bearer test-ccr", "content-type": "application/json" };
+const auth = { authorization: "Bearer test-miwu", "content-type": "application/json" };
 const batch = Array.from({length: 8}, (_, n) => "batch" + n);
 const rates = { inputPerMillionUsd: 2, outputPerMillionUsd: 6, cacheReadPerMillionUsd: 1 };
 async function mock(t) {
@@ -69,7 +69,7 @@ async function send(url, model, {path = "/v1/chat/completions", headers = {}, st
     body:JSON.stringify({model:"Probe/" + model,...(model === "embed" ? {input:"embed"} :
       {messages:[{role:"user",content:"hello"}],max_tokens:64,stream})}),signal:AbortSignal.timeout(10000)});
   const body = await res.text();
-  return {code:res.status,body,engine:res.headers.get("x-ccr-engine")};
+  return {code:res.status,body,engine:res.headers.get("x-miwu-engine")};
 }
 function rows(dir, name="usage", table="usage_events") {
   const db = new DatabaseSync(join(dir,name+".sqlite"),{readOnly:true});
@@ -134,7 +134,7 @@ test("standalone Rust records errors, late SSE usage, cache pricing and embeddin
   const logs=rows(dir,"request-logs","request_logs");
   assert.deepEqual(logs.map(e=>e.request_id),events.map(e=>e.request_id));
   assert.deepEqual(logs.map(e=>e.gateway_status_code),[200,200,200,200,503,200,400,401]);
-  assert.doesNotMatch(JSON.stringify(logs),/private-|test-ccr|hidden-value/);
+  assert.doesNotMatch(JSON.stringify(logs),/private-|test-miwu|hidden-value/);
   for(const e of events.slice(0,2)){
     assert.deepEqual([e.client,e.input_tokens,e.output_tokens,e.cache_read_tokens,e.total_tokens,e.cost_usd,e.cost_source],
       ["desktop-probe",7,4,3,14,0.000041,"custom"]);
@@ -318,7 +318,7 @@ test("host-routed requests use the same Rust observer without a second desktop l
   const store=new RequestLogStore(REQUEST_LOGS_DB_FILE);
   const state=await store.list({pageSize:100});
   try{
-    const headers={authorization:"Bearer limited","x-ccr-observation":"forged"};
+    const headers={authorization:"Bearer limited","x-miwu-observation":"forged"};
     const normal=await send(endpoint,"json",{path:"/v1/messages",headers});
     assert.equal(normal.code,200);
     assert.equal(JSON.parse(normal.body).type,"message");
@@ -356,7 +356,7 @@ test("standalone multipart logs form fields and excludes binary file data",async
   data.set("model","Media/image");
   data.set("prompt","保留文本");
   data.append("image",new Blob(["sensitive-file-data"]),"private.png");
-  const result=await fetch(endpoint+"/v1/images/edits",{method:"POST",headers:{authorization:"Bearer test-ccr"},body:data});
+  const result=await fetch(endpoint+"/v1/images/edits",{method:"POST",headers:{authorization:"Bearer test-miwu"},body:data});
   assert.equal(result.status,200,await result.text());
   await stop();
   const logs=rows(dir,"request-logs","request_logs");
@@ -374,7 +374,7 @@ test("routing and billing survive the default metadata-only capture policy", asy
     plugins:[{permissions:["core-gateway-config"],coreGateway:{config:{billing:{rates:{openai:rates}}}}}],
     Router:{rules:[{id:"rule-1",name:"Test route",type:"script",script:{source:'return {model:"Probe/headers"};'}}]}
   });
-  const result=await send(endpoint,"alias",{headers:{"x-ccr-profile":"forged","x-client-name":"Profile: forged","x-auth-api-key-id":"profile:forged"}});
+  const result=await send(endpoint,"alias",{headers:{"x-miwu-profile":"forged","x-client-name":"Profile: forged","x-auth-api-key-id":"profile:forged"}});
   assert.equal(result.code,200,result.body);
   await stop();
   const [log]=rows(dir,"request-logs","request_logs");
@@ -454,7 +454,7 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
   });
   config.Router.rules = [rule("global", "Probe/", "Backup/ok")];
   const profiles = ["one", "two"].map(id => ({
-    ...config.profile.profiles[1], id, name: "开发", model: "Probe/json", scope: "ccr",
+    ...config.profile.profiles[1], id, name: "开发", model: "Probe/json", scope: "miwu",
     routing: { enabled: true, rules: id === "one" ? [
       rule("switch", "Probe/json", "Probe/failed", { mode: "model-chain", models: ["Backup/ok"], retryCount: 0 }),
       rule("again", "Probe/limited", "Probe/limited", { mode: "retry", models: [], retryCount: 1 }),
@@ -468,10 +468,10 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
     let body = "";
     for await (const chunk of req) body += chunk;
     const { model } = JSON.parse(body);
-    seen.push([model, req.headers["x-ccr-route-capture"]]);
+    seen.push([model, req.headers["x-miwu-route-capture"]]);
     const status = model === "failed" ? 503 : model === "limited" ? 429 : 200;
     res.writeHead(status, { "content-type": "application/json", "retry-after": "0.01",
-      "x-ccr-route-capture": "forged" });
+      "x-miwu-route-capture": "forged" });
     res.end(JSON.stringify(status >= 400 ? { error: { message: "unavailable" } } :
       { model, id: "chat_ok", object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: "done" }, finish_reason: "stop" }] }));
   });
@@ -493,11 +493,11 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
   const call = async (id, model, status) => {
     const response = await fetch(endpoint + "/v1/chat/completions", {
       method: "POST", headers: { authorization: "Bearer secret-" + id, "content-type": "application/json",
-        "x-ccr-route-capture": "forged", "x-auth-api-key-id": "profile:two", "x-ccr-profile": "two" },
+        "x-miwu-route-capture": "forged", "x-auth-api-key-id": "profile:two", "x-miwu-profile": "two" },
       body: JSON.stringify({ model, messages: [{ role: "user", content: "private-prompt" }] })
     });
     assert.equal(response.status, status, await response.text());
-    assert.equal(response.headers.has("x-ccr-route-capture"), false);
+    assert.equal(response.headers.has("x-miwu-route-capture"), false);
   };
   await call("one", "Probe/json", 200);
   await call("one", "Probe/limited", 429);

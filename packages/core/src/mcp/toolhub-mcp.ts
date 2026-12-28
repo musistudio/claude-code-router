@@ -108,11 +108,11 @@ type RuntimeLike = {
 // A single-server adapter for transports the Agent cannot consume natively.
 // Never fall back to discovery if its configuration is malformed.
 const direct = process.argv[2] === "--direct"
-  ? normalizeServerConfig(JSON.parse(env("CCR_DIRECT_MCP_SERVER")))
+  ? normalizeServerConfig(JSON.parse(env("MIWU_DIRECT_MCP_SERVER")))
   : undefined;
 const directClient = direct && createMcpClient(direct);
 if (process.argv[2] === "--direct" && !directClient) throw new Error("Invalid direct MCP backend.");
-delete process.env.CCR_DIRECT_MCP_SERVER;
+delete process.env.MIWU_DIRECT_MCP_SERVER;
 let runtime: RuntimeLike;
 let inputBuffer = Buffer.alloc(0);
 let lastMessageMode: MessageMode = "content-length";
@@ -1102,7 +1102,7 @@ function normalizeToolDefinitionForCache(value: unknown): ToolDefinition | null 
 }
 
 function toolHubCacheFile(): string {
-  return env("TOOLHUB_CACHE_FILE") || path.join(os.homedir(), ".claude-code-router", "toolhub-cache.json");
+  return env("TOOLHUB_CACHE_FILE") || path.join(os.homedir(), ".miwu", "toolhub-cache.json");
 }
 
 function hashToolHubMcpServerConfig(config: GatewayMcpServerConfig): string {

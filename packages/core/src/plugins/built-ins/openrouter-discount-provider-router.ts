@@ -1,9 +1,9 @@
-import type { AppConfig, GatewayProviderConfig, ProviderModelOpenRouterDiscountRoutingConfig } from "@ccr/core/contracts/app";
+import type { AppConfig, GatewayProviderConfig, ProviderModelOpenRouterDiscountRoutingConfig } from "@miwu/core/contracts/app";
 import type {
   GatewayPluginRequestTransformHandler,
   GatewayPluginRequestTransformInput,
   GatewayPluginRequestTransformResult
-} from "@ccr/core/plugins/service";
+} from "@miwu/core/plugins/service";
 
 const DEFAULT_SETTINGS = {
   allowFallbacks: true,
@@ -22,8 +22,8 @@ const DEFAULT_SETTINGS = {
 const endpointCacheMaxEntries = 500;
 const endpointFailureCooldownMs = 60_000;
 const endpointFetchTimeoutMs = 5_000;
-const openRouterDiscountModelHeader = "x-ccr-openrouter-discount-model";
-const openRouterDiscountProviderHeader = "x-ccr-openrouter-discount-provider-id";
+const openRouterDiscountModelHeader = "x-miwu-openrouter-discount-model";
+const openRouterDiscountProviderHeader = "x-miwu-openrouter-discount-provider-id";
 
 type OpenRouterDiscountRoutingSettings = typeof DEFAULT_SETTINGS;
 
@@ -148,10 +148,10 @@ async function routeOpenRouterRequestByEndpointDiscount(
         [openRouterDiscountProviderHeader]: providerStableKey(target.provider)
       }),
       responseHeaders: cleanHeaders({
-        "x-ccr-openrouter-discount-ignored-providers": providerIgnore.join(","),
-        "x-ccr-openrouter-discount-model": target.model,
-        "x-ccr-openrouter-discount-reason": "no-priced-endpoints-after-provider-filters",
-        "x-ccr-openrouter-discount-switched": "false"
+        "x-miwu-openrouter-discount-ignored-providers": providerIgnore.join(","),
+        "x-miwu-openrouter-discount-model": target.model,
+        "x-miwu-openrouter-discount-reason": "no-priced-endpoints-after-provider-filters",
+        "x-miwu-openrouter-discount-switched": "false"
       })
     };
   }
@@ -645,27 +645,27 @@ function buildResponseHeaders(input: {
     ? discountPercent(input.decision.selected.uncachedCostUsd, input.baseline.uncachedCostUsd)
     : 0;
   return cleanHeaders({
-    "x-ccr-openrouter-discount-baseline-cost-usd": input.baseline ? money(input.baseline.uncachedCostUsd) : "",
-    "x-ccr-openrouter-discount-baseline-provider": input.baseline?.tag ?? "",
-    "x-ccr-openrouter-discount-cache-loss-usd": money(input.decision.cacheLossUsd),
-    "x-ccr-openrouter-discount-cache-write-tokens": String(input.cacheWriteTokens),
-    "x-ccr-openrouter-discount-cheapest-cost-usd": money(input.cheapest.uncachedCostUsd),
-    "x-ccr-openrouter-discount-cheapest-off-pct": percent(cheapestOffPct),
-    "x-ccr-openrouter-discount-completion-tokens": String(input.completionTokens),
-    "x-ccr-openrouter-discount-gross-savings-usd": money(input.decision.grossSavingsUsd),
-    "x-ccr-openrouter-discount-image-count": String(input.imageCount),
-    "x-ccr-openrouter-discount-ignored-providers": input.providerIgnore.join(","),
-    "x-ccr-openrouter-discount-model": input.model,
-    "x-ccr-openrouter-discount-potential-net-savings-usd": money(input.decision.potentialNetSavingsUsd),
-    "x-ccr-openrouter-discount-prompt-tokens": String(input.promptTokens),
-    "x-ccr-openrouter-discount-reason": input.decision.reason,
-    "x-ccr-openrouter-discount-search-count": String(input.searchCount),
-    "x-ccr-openrouter-discount-selected-cost-usd": money(input.decision.selected.uncachedCostUsd),
-    "x-ccr-openrouter-discount-selected-off-pct": percent(input.decision.switched ? selectedOffPct : 0),
-    "x-ccr-openrouter-discount-selected-provider": input.decision.selected.tag,
-    "x-ccr-openrouter-discount-selected-provider-name": input.decision.selected.providerName,
-    "x-ccr-openrouter-discount-savings-usd": input.decision.switched ? money(input.decision.netSavingsUsd) : "0",
-    "x-ccr-openrouter-discount-switched": input.decision.switched ? "true" : "false"
+    "x-miwu-openrouter-discount-baseline-cost-usd": input.baseline ? money(input.baseline.uncachedCostUsd) : "",
+    "x-miwu-openrouter-discount-baseline-provider": input.baseline?.tag ?? "",
+    "x-miwu-openrouter-discount-cache-loss-usd": money(input.decision.cacheLossUsd),
+    "x-miwu-openrouter-discount-cache-write-tokens": String(input.cacheWriteTokens),
+    "x-miwu-openrouter-discount-cheapest-cost-usd": money(input.cheapest.uncachedCostUsd),
+    "x-miwu-openrouter-discount-cheapest-off-pct": percent(cheapestOffPct),
+    "x-miwu-openrouter-discount-completion-tokens": String(input.completionTokens),
+    "x-miwu-openrouter-discount-gross-savings-usd": money(input.decision.grossSavingsUsd),
+    "x-miwu-openrouter-discount-image-count": String(input.imageCount),
+    "x-miwu-openrouter-discount-ignored-providers": input.providerIgnore.join(","),
+    "x-miwu-openrouter-discount-model": input.model,
+    "x-miwu-openrouter-discount-potential-net-savings-usd": money(input.decision.potentialNetSavingsUsd),
+    "x-miwu-openrouter-discount-prompt-tokens": String(input.promptTokens),
+    "x-miwu-openrouter-discount-reason": input.decision.reason,
+    "x-miwu-openrouter-discount-search-count": String(input.searchCount),
+    "x-miwu-openrouter-discount-selected-cost-usd": money(input.decision.selected.uncachedCostUsd),
+    "x-miwu-openrouter-discount-selected-off-pct": percent(input.decision.switched ? selectedOffPct : 0),
+    "x-miwu-openrouter-discount-selected-provider": input.decision.selected.tag,
+    "x-miwu-openrouter-discount-selected-provider-name": input.decision.selected.providerName,
+    "x-miwu-openrouter-discount-savings-usd": input.decision.switched ? money(input.decision.netSavingsUsd) : "0",
+    "x-miwu-openrouter-discount-switched": input.decision.switched ? "true" : "false"
   });
 }
 
@@ -1068,12 +1068,12 @@ export function finalizeOpenRouterDiscountProviderRouterSelection(
   input: {
     ok: boolean;
     routedModel?: string;
-    usedCcrFallback?: boolean;
+    usedMiwuFallback?: boolean;
   }
 ): void {
   const pending = pendingSelections.get(requestId);
   pendingSelections.delete(requestId);
-  if (!pending || !input.ok || input.usedCcrFallback || pending.allowFallbacks) {
+  if (!pending || !input.ok || input.usedMiwuFallback || pending.allowFallbacks) {
     return;
   }
   if (input.routedModel && !selectorMatchesOpenRouterModel(input.routedModel, pending.model)) {

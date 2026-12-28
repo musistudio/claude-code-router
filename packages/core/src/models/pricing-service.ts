@@ -1,5 +1,5 @@
-import type { AppConfig, ProviderModelPricing } from "@ccr/core/contracts/app";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
+import type { AppConfig, ProviderModelPricing } from "@miwu/core/contracts/app";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
 
 type ModelPricingSource = "litellm" | "models.dev" | "openrouter";
 type UsagePricingSource = ModelPricingSource | "custom";

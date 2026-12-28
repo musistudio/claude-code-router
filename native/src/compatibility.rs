@@ -1,8 +1,8 @@
-//! CCR's cross-protocol defaults, applied before RestAI's strict field checks.
+//! MIWU's cross-protocol defaults, applied before RestAI's strict field checks.
 //! Keep the managed bridge in core-runtime/restai.ts in sync.
 use serde_json::{Value, json};
 
-pub const SEARCH_LIMIT: &str = "x-ccr-web-search-limit";
+pub const SEARCH_LIMIT: &str = "x-miwu-web-search-limit";
 
 /// Returns a hosted search cap to apply on the encoded Responses request.
 pub fn project(source: &str, target: &str, body: &mut Value) -> Option<u64> {

@@ -4,38 +4,38 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { ApiKeyConfig, AppConfig, GatewayStatus, RouteScriptTestRequest, RouteScriptTestResult, RouteScriptValidationRequest, RouteScriptValidationResult, RouterRule } from "@ccr/core/contracts/app";
-import { NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels } from "@ccr/core/contracts/app";
-import { loadAppConfig } from "@ccr/core/config/config";
-import { backendService } from "@ccr/core/plugins/backend-service";
-import { getSystemProxyUrlForProtocol } from "@ccr/core/proxy/system-proxy-fetch";
-import { pluginService } from "@ccr/core/plugins/service";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
+import type { ApiKeyConfig, AppConfig, GatewayStatus, RouteScriptTestRequest, RouteScriptTestResult, RouteScriptValidationRequest, RouteScriptValidationResult, RouterRule } from "@miwu/core/contracts/app";
+import { NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels } from "@miwu/core/contracts/app";
+import { loadAppConfig } from "@miwu/core/config/config";
+import { backendService } from "@miwu/core/plugins/backend-service";
+import { getSystemProxyUrlForProtocol } from "@miwu/core/proxy/system-proxy-fetch";
+import { pluginService } from "@miwu/core/plugins/service";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin";
 import { acceptGatewayBridge, compilePublicGateway, nativeIngress } from "../core-runtime/restai-public";
 import { attachRestaiSockets } from "../core-runtime/restai-websocket";
-import { RestaiPlugins } from "@ccr/core/gateway/core-runtime/restai-plugins";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler";
-import { fetchRestai, compileRestaiRuntime, type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
-import { isAddressInUseMessage, probeExistingCcrGateway, reloadExistingCcrGatewayConfig } from "@ccr/core/gateway/existing-gateway-probe";
-import { closeServer, formatError } from "@ccr/core/gateway/http/io";
-import { RawTraceSynchronizer } from "@ccr/core/observability/raw-trace-sync";
-import { GatewayBillingSynchronizer } from "@ccr/core/usage/billing-sync";
-import { assertLoopbackCoreHost, endpoint, formatCoreGatewayChildExit, gatewayNetworkEndpoints, generateCoreGatewayAuthToken, isCoreGatewayHealthy, loopbackCoreHostError, removeManagedCoreGatewayMarker, shouldRunGatewayRuntime, shouldRunUnifiedServer, spawnRestaiProcess, stopPreviousManagedCoreGateway, waitForCoreGatewayStop, waitForManagedCoreGatewayReady, writeManagedCoreGatewayMarker } from "@ccr/core/gateway/core-runtime/supervisor";
-import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared";
-import type { BrowserAutomationMcpIntegration, BrowserWebSearchMcpIntegration, GatewayStopOptions } from "@ccr/core/gateway/internal/shared";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline";
-import { GatewayHttpRequestHandler } from "@ccr/core/gateway/http/request-handler";
-import { gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control";
-import { shouldRestartGatewayForRuntimeConfigChange } from "@ccr/core/gateway/runtime-change";
-import { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
-import { buildRouteScriptInput } from "@ccr/core/routing/route-script-context";
-import { compileRouterConfig } from "@ccr/core/routing/config-compiler";
-import { normalizeRouteScriptResult, scriptResultPreview } from "@ccr/core/routing/route-script-result";
-import { mediaService } from "@ccr/core/media/service";
-import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
-import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { profileConnections, startProfileConnections, stopProfileConnections } from "@ccr/core/profiles/connection-status";
+import { RestaiPlugins } from "@miwu/core/gateway/core-runtime/restai-plugins";
+import { compileCoreGatewayConfig } from "@miwu/core/gateway/core-runtime/config-compiler";
+import { fetchRestai, compileRestaiRuntime, type RestaiDispatch } from "@miwu/core/gateway/core-runtime/restai";
+import { isAddressInUseMessage, probeExistingMiwuGateway, reloadExistingMiwuGatewayConfig } from "@miwu/core/gateway/existing-gateway-probe";
+import { closeServer, formatError } from "@miwu/core/gateway/http/io";
+import { RawTraceSynchronizer } from "@miwu/core/observability/raw-trace-sync";
+import { GatewayBillingSynchronizer } from "@miwu/core/usage/billing-sync";
+import { assertLoopbackCoreHost, endpoint, formatCoreGatewayChildExit, gatewayNetworkEndpoints, generateCoreGatewayAuthToken, isCoreGatewayHealthy, loopbackCoreHostError, removeManagedCoreGatewayMarker, shouldRunGatewayRuntime, shouldRunUnifiedServer, spawnRestaiProcess, stopPreviousManagedCoreGateway, waitForCoreGatewayStop, waitForManagedCoreGatewayReady, writeManagedCoreGatewayMarker } from "@miwu/core/gateway/core-runtime/supervisor";
+import { coreGatewayAuthHeader } from "@miwu/core/gateway/internal/shared";
+import type { BrowserAutomationMcpIntegration, BrowserWebSearchMcpIntegration, GatewayStopOptions } from "@miwu/core/gateway/internal/shared";
+import { GatewayRequestPipeline } from "@miwu/core/gateway/request/pipeline";
+import { GatewayHttpRequestHandler } from "@miwu/core/gateway/http/request-handler";
+import { gatewayRuntimeConfigRevision } from "@miwu/core/gateway/runtime-config-control";
+import { shouldRestartGatewayForRuntimeConfigChange } from "@miwu/core/gateway/runtime-change";
+import { RouteScriptRuntime } from "@miwu/core/routing/route-script-runtime";
+import { buildRouteScriptInput } from "@miwu/core/routing/route-script-context";
+import { compileRouterConfig } from "@miwu/core/routing/config-compiler";
+import { normalizeRouteScriptResult, scriptResultPreview } from "@miwu/core/routing/route-script-result";
+import { mediaService } from "@miwu/core/media/service";
+import { mediaToolsGatewayEndpoint } from "@miwu/core/mcp/grok-media-config";
+import { installSocketTypeOfServiceCompat } from "@miwu/core/platform/socket-compat";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key";
+import { profileConnections, startProfileConnections, stopProfileConnections } from "@miwu/core/profiles/connection-status";
 
 installSocketTypeOfServiceCompat();
 
@@ -118,7 +118,7 @@ class GatewayService {
   private config?: AppConfig;
   private coreAuthToken = "";
   private externalGatewayApiKey?: string;
-  private plugin?: ClaudeCodeRouterPlugin;
+  private plugin?: MiwuPlugin;
   private readonly rawTraceSynchronizer = new RawTraceSynchronizer({
     allowStandaloneRequestLogs: () => false,
     getConfig: () => this.config
@@ -164,7 +164,7 @@ class GatewayService {
     this.config = config;
     const coreAuthToken = generateCoreGatewayAuthToken();
     const scriptValidationErrors = await this.routeScriptRuntime.prepare(config.Router.rules);
-    this.plugin = new ClaudeCodeRouterPlugin(config, {
+    this.plugin = new MiwuPlugin(config, {
       scriptRuntime: this.routeScriptRuntime,
       scriptValidationErrors
     });
@@ -193,7 +193,7 @@ class GatewayService {
         throw new Error(NO_AVAILABLE_GATEWAY_MODELS_MESSAGE);
       }
       if (plugins?.runtimeConfig) {
-        this.plugin = new ClaudeCodeRouterPlugin(config, { scriptRuntime: this.routeScriptRuntime, scriptValidationErrors });
+        this.plugin = new MiwuPlugin(config, { scriptRuntime: this.routeScriptRuntime, scriptValidationErrors });
       }
       const restai = compiled && compileRestaiRuntime(config, compiled, plugins);
       this.status = {
@@ -304,7 +304,7 @@ class GatewayService {
     const currentStatus = this.getStatus();
     if (currentStatus.state === "running" && currentStatus.endpoint === desiredEndpoint) {
       if (currentStatus.gatewayManagedExternally) {
-        const existingGateway = await probeExistingCcrGateway(config);
+        const existingGateway = await probeExistingMiwuGateway(config);
         if (existingGateway.state === "usable") {
           this.markExternalGatewayRunning(config, existingGateway.endpoint, existingGateway.apiKey);
           try {
@@ -324,7 +324,7 @@ class GatewayService {
     // A separately managed single runtime can exit without exposing its bind
     // error to this process. Reuse an authenticated gateway before spawning a
     // competing runtime instead of depending on an EADDRINUSE log message.
-    let existingGateway = await probeExistingCcrGateway(config);
+    let existingGateway = await probeExistingMiwuGateway(config);
     if (existingGateway.state === "usable") {
       await this.stop({ nextConfig: config });
     } else {
@@ -332,7 +332,7 @@ class GatewayService {
       if (status.state !== "error" || !isAddressInUseMessage(status.lastError)) {
         return status;
       }
-      existingGateway = await probeExistingCcrGateway(config);
+      existingGateway = await probeExistingMiwuGateway(config);
       if (existingGateway.state !== "usable") {
         return status;
       }
@@ -434,7 +434,7 @@ class GatewayService {
     }
 
     const scriptValidationErrors = await this.routeScriptRuntime.prepare(config.Router.rules);
-    const nextPlugin = new ClaudeCodeRouterPlugin(this.plugins?.routingConfig(config) ?? config, {
+    const nextPlugin = new MiwuPlugin(this.plugins?.routingConfig(config) ?? config, {
       scriptRuntime: this.routeScriptRuntime,
       scriptValidationErrors
     });
@@ -610,7 +610,7 @@ class GatewayService {
   private async reloadExternalGatewayConfig(config: AppConfig, forceRestart: boolean): Promise<void> {
     const currentEndpoint = this.status.endpoint || endpoint(config.gateway.host, config.gateway.port);
     try {
-      const externalGateway = await reloadExistingCcrGatewayConfig(
+      const externalGateway = await reloadExistingMiwuGatewayConfig(
         currentEndpoint,
         config,
         this.externalGatewayApiKey,

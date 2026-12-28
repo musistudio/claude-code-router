@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { fixedProfileSurface, parseProfileAgent, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig } from "@ccr/core/contracts/app";
+import { fixedProfileSurface, parseProfileAgent, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig } from "@miwu/core/contracts/app";
 import { loadSettings, saveSettings } from "./management-client";
 import { redact } from "./inputs";
-import { applyRegistryDefaultsToProvider } from "@ccr/core/providers/capability-registry";
-import { providerProtocolBase, resolveProviderEndpoints } from "@ccr/core/providers/endpoints";
+import { applyRegistryDefaultsToProvider } from "@miwu/core/providers/capability-registry";
+import { providerProtocolBase, resolveProviderEndpoints } from "@miwu/core/providers/endpoints";
 import {
   discoveredCandidateToProviderConfig,
   discoverProviders
-} from "@ccr/core/providers/local-discovery";
-import { findProviderPreset, providerPresets } from "@ccr/core/providers/presets/index";
-import { primaryProviderPresetEndpoint } from "@ccr/core/providers/presets/utils";
-import { parseUniversalProviderInput } from "@ccr/core/providers/quick-import";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { planProviderImport } from "@ccr/core/providers/import";
+} from "@miwu/core/providers/local-discovery";
+import { findProviderPreset, providerPresets } from "@miwu/core/providers/presets/index";
+import { primaryProviderPresetEndpoint } from "@miwu/core/providers/presets/utils";
+import { parseUniversalProviderInput } from "@miwu/core/providers/quick-import";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { planProviderImport } from "@miwu/core/providers/import";
 
 function uniqueName(existing: GatewayProviderConfig[], base: string): string {
   const clean = base.trim() || "provider";
@@ -56,7 +56,7 @@ function bindProviderToAgentProfile(
     id: randomUUID(),
     model: selector,
     name: agentRef.trim(),
-    scope: "ccr",
+    scope: "miwu",
     surface: fixedProfileSurface(agentKind) ?? "cli"
   };
   profiles.push(created);
@@ -71,7 +71,7 @@ export const addProviderUsage = "add [preset|url|input] [api-key] [--url <url>] 
 
 export async function runAddProviderCommand(args: string[], curl = false): Promise<void> {
   if (args.includes("-h") || args.includes("--help") || (!curl && !args.length)) {
-    process.stdout.write("Usage: ccr " + (curl ? "import-curl [curl-command] [--for <agent>]" : addProviderUsage) +
+    process.stdout.write("Usage: miwu " + (curl ? "import-curl [curl-command] [--for <agent>]" : addProviderUsage) +
       "\nUse --stdin to read a key or configuration without putting it in shell history.\n" +
       "Protocols: " + protocols.join(", ") + "\n");
     return;
@@ -98,7 +98,7 @@ export async function prepareProvider(args: string[], curl = false) {
       continue;
     }
     const flag = token === "--models" ? "--model" : token;
-    if (!["--name", "--model", "--protocol", "--for", "--key", "--url"].includes(flag)) throw new Error("Unknown provider option. See ccr add --help.");
+    if (!["--name", "--model", "--protocol", "--for", "--key", "--url"].includes(flag)) throw new Error("Unknown provider option. See miwu add --help.");
     const value = args[++i]?.trim();
     if (values.has(flag) || !value || value.startsWith("-")) throw new Error("Expected a single value for " + flag);
     values.set(flag, value);
@@ -106,7 +106,7 @@ export async function prepareProvider(args: string[], curl = false) {
 
   const piped = stdin || (curl && !positional.length) ? (await readStdinText()).trim() : "";
   if (stdin && !piped) throw new Error("Expected non-empty input on stdin.");
-  if (!curl && positional.length > 2) throw new Error("Unexpected extra arguments. See ccr add --help.");
+  if (!curl && positional.length > 2) throw new Error("Unexpected extra arguments. See miwu add --help.");
   if (curl && stdin && positional.length) throw new Error("Supply the curl command once.");
   const stdinKey = !curl && stdin && (positional.length || values.has("--url")) ? piped : "";
   if (/[\r\n]/.test(stdinKey)) throw new Error("Expected one key on stdin.");
@@ -130,7 +130,7 @@ export async function prepareProvider(args: string[], curl = false) {
   const protocol = values.get("--protocol") ?? (values.has("--url") ? undefined : parsed?.protocol) ??
     plan.inputProtocol ?? endpoint?.protocols[0] ?? "openai_chat_completions";
   const type = protocols.find(p => p === protocol);
-  if (!type) throw new Error("Unsupported protocol. See ccr add --help.");
+  if (!type) throw new Error("Unsupported protocol. See miwu add --help.");
   const models = [...new Set((values.get("--model")?.split(",") ?? parsed?.models ?? preset?.defaultModels ?? ["default"])
     .map(model => model.trim()).filter(Boolean))];
   if (!models.length) throw new Error("Specify at least one model.");
@@ -164,7 +164,7 @@ export async function runScanProvidersCommand(args: string[]): Promise<void> {
   if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(
       [
-        "Usage: ccr scan [--credentials | --from <cc-switch|magpie> [--file <path>]] [--id <candidate-id>] [--import] [--json] [--dry-run]",
+        "Usage: miwu scan [--credentials | --from <cc-switch|magpie> [--file <path>]] [--id <candidate-id>] [--import] [--json] [--dry-run]",
         "",
         "Scans local model services. Use --credentials to scan shell and external tool settings instead.",
         "Pass --import to add all newly discovered providers into miwu config.",
@@ -244,7 +244,7 @@ export async function runScanProvidersCommand(args: string[]): Promise<void> {
   }
 
   if (!shouldImport) {
-    process.stdout.write(`\nFound ${discovered.length} candidate(s). Run "ccr scan${source === "credentials" ? " --credentials" : ""} --import" to add them.\n`);
+    process.stdout.write(`\nFound ${discovered.length} candidate(s). Run "miwu scan${source === "credentials" ? " --credentials" : ""} --import" to add them.\n`);
     return;
   }
 

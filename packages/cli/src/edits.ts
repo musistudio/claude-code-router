@@ -1,5 +1,5 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { validateAppConfig } from "@ccr/core/config/config";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { validateAppConfig } from "@miwu/core/config/config";
 import { owner, saveSettings } from "./management-client";
 import { readObject } from "./inputs";
 

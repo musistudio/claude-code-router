@@ -1,4 +1,4 @@
-//! CCR routing is evaluated on the public request, before a RestAI route
+//! MIWU routing is evaluated on the public request, before a RestAI route
 //! (and therefore a credential) is selected. A rule commits atomically.
 use super::config::{array, enabled};
 use super::*;
@@ -55,7 +55,7 @@ pub fn protected(k: &str) -> bool {
             | "x-codex-access-token"
             | "x-mcp-key"
             | "x-goog-api-key"
-    ) || k.starts_with("x-ccr-")
+    ) || k.starts_with("x-miwu-")
         || k.starts_with("x-auth-")
         || k.starts_with("sec-websocket-")
         || k.starts_with("x-forwarded-")
@@ -283,7 +283,7 @@ async fn evaluate(rule: &Value, input: &Value) -> Option<Value> {
             }
             let mut input = input.clone();
             if input["body"].to_string().len() > 2 * 1024 * 1024 {
-                input["body"] = json!({"__ccrBodyTruncated":true,"model":input["model"]});
+                input["body"] = json!({"__miwuBodyTruncated":true,"model":input["model"]});
             }
             let v = script::Worker::default()
                 .ask(

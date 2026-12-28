@@ -7,7 +7,7 @@ lead: 从创建 IM Bot 到绑定 Agent 配置、选择转发或接力模式的�
 
 ## 前置条件
 
-1. 使用包含 `agentclaw` 特性（`npm run build:full` 或 `CCR_FEATURES=agentclaw`）的 miwu 桌面 App，且网关服务可用。
+1. 使用包含 `agentclaw` 特性（`npm run build:full` 或 `MIWU_FEATURES=agentclaw`）的 miwu 桌面 App，且网关服务可用。
 2. 已在 **工作台 → 配置** 中添加可用模型，或准备好要使用的 Fusion 模型。
 3. 已创建一个 **Agent 档案**，且 **入口模式** 包含 App。完整 AgentClaw 接力目前支持 Claude App、Codex/ChatGPT App、OpenCode App、ZCode App 和 WorkBuddy App；CLI-only Agent 不转发 Bot 消息。
 4. 目标 IM 平台已准备好 Bot 凭据、应用权限或二维码登录条件。

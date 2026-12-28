@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { WebSocketServer } from "ws";
-import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli.ts";
-import { createCodexAppRemoteSource } from "@ccr/core/agents/codex/app-remote-source.ts";
-import { codexRemoteCliUrl } from "@ccr/core/contracts/codex-remote.ts";
+import { queryCodexRemoteCli } from "@miwu/core/agents/codex/remote-cli.ts";
+import { createCodexAppRemoteSource } from "@miwu/core/agents/codex/app-remote-source.ts";
+import { codexRemoteCliUrl } from "@miwu/core/contracts/codex-remote.ts";
 
 async function listen(t, onMessage, options = {}) {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0, ...options });
@@ -27,7 +27,7 @@ function reply(socket, id, result) {
 }
 
 test("managed windows bind reads to one saved profile, share inflight queries and redact private details", async t => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-window-reader-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-window-reader-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const auth = path.join(dir, "remote.json");
   let sessions = 0;
@@ -40,7 +40,7 @@ test("managed windows bind reads to one saved profile, share inflight queries an
   });
   writeFileSync(auth, JSON.stringify({ url, token: "window-fixture" }), { mode: 0o600 });
   const profile = { id: "one", agent: "codex", enabled: true, surface: "app", codexRemoteCliUrl: url,
-    codexRemoteCliForward: true, env: { CCR_CODEX_REMOTE_CLI_AUTH_FILE: auth } };
+    codexRemoteCliForward: true, env: { MIWU_CODEX_REMOTE_CLI_AUTH_FILE: auth } };
   const config = { profile: { enabled: true, profiles: [{ ...profile, id: "other" }, { ...profile }] } };
   const load = async () => config;
   for (const change of [{ enabled: false }, { surface: "cli" }, { agent: "workbuddy" }, { codexRemoteCliForward: false }]) {
@@ -114,11 +114,11 @@ test("managed details are bound to the current listing and profile, with no rend
 });
 
 test("a managed window discards replies after opt-out and refuses a token bound to another server", async t => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-window-credential-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-window-credential-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const auth = path.join(dir, "credential.json");
   const profile = { id: "one", agent: "codex", enabled: true, codexRemoteCliUrl: "wss://one.example",
-    codexRemoteCliForward: true, env: { CCR_CODEX_REMOTE_CLI_AUTH_FILE: auth } };
+    codexRemoteCliForward: true, env: { MIWU_CODEX_REMOTE_CLI_AUTH_FILE: auth } };
   const current = { ...profile };
   const source = createCodexAppRemoteSource(profile, async () => ({ profile: { enabled: true, profiles: [current] } }),
     async () => { current.codexRemoteCliForward = false; return { data: { catalogs: [] } }; });

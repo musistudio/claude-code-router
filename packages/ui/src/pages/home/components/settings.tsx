@@ -1,9 +1,9 @@
 import { ChevronRight, GripVertical } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
 import miwuMark from "../../../../../../brand/miwu/mark.svg";
-import { formatTrayText, remainingBalance, trayBalanceMeter, type TrayTextItem } from "@ccr/core/contracts/tray-text";
-import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, type TrayLayoutPreset } from "@ccr/core/contracts/tray";
-import { agentClawEnabled } from "@ccr/core/runtime/features";
+import { formatTrayText, remainingBalance, trayBalanceMeter, type TrayTextItem } from "@miwu/core/contracts/tray-text";
+import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, type TrayLayoutPreset } from "@miwu/core/contracts/tray";
+import { agentClawEnabled } from "@miwu/core/runtime/features";
 import {
   Activity, AppConfig, AppCopy, AppInfo, AppLanguagePreference, Boxes, BotGatewayConfigDraft, botGatewayAuthSpecsForPlatform,
   botGatewayDefaultAuthType, botGatewayFieldsForAuth, botGatewayPickAuthFields, botGatewayPlatformLabel, botGatewayPlatformOptions,
@@ -190,7 +190,7 @@ function SettingsLayout({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-ui-settings="" className="h-[min(700px,calc(100dvh-2rem))] max-w-[1160px] bg-sidebar">
+      <DialogContent data-ui-settings="" className="h-[min(700px,calc(100dvh-2rem))] max-w-[1040px] bg-sidebar">
         <DialogHeader className="h-12 px-4 py-0">
           <DialogTitle className="text-[13px] font-medium text-muted-foreground">{copy.settings.title}</DialogTitle>
           <Button aria-label={copy.settings.close} onClick={onClose} size="iconSm" title={copy.settings.close} type="button" variant="ghost">
@@ -686,7 +686,7 @@ function DataSettingsSection({
     if (exporting) {
       return;
     }
-    if (!window.ccr?.exportData) {
+    if (!window.miwu?.exportData) {
       setError(t("Data export is only available in the Electron app."));
       return;
     }
@@ -694,7 +694,7 @@ function DataSettingsSection({
     setError("");
     setExportedFile("");
     try {
-      const result = await window.ccr.exportData();
+      const result = await window.miwu.exportData();
       if (!result.canceled) {
         setExportedFile(result.file || "");
       }
@@ -1089,7 +1089,7 @@ function BotConfigDialog({
     }
     qrSessionRef.current = "";
     await closeQrWindow(normalized);
-    await window.ccr?.cancelBotGatewayQrLogin?.({ sessionId: normalized }).catch(() => undefined);
+    await window.miwu?.cancelBotGatewayQrLogin?.({ sessionId: normalized }).catch(() => undefined);
   }
 
   async function discardQrSession(sessionId: string) {
@@ -1097,8 +1097,8 @@ function BotConfigDialog({
     if (!normalized) {
       return;
     }
-    await window.ccr?.closeBotGatewayQrWindow?.({ sessionId: normalized }).catch(() => undefined);
-    await window.ccr?.cancelBotGatewayQrLogin?.({ sessionId: normalized }).catch(() => undefined);
+    await window.miwu?.closeBotGatewayQrWindow?.({ sessionId: normalized }).catch(() => undefined);
+    await window.miwu?.cancelBotGatewayQrLogin?.({ sessionId: normalized }).catch(() => undefined);
   }
 
   async function closeQrWindow(sessionId = qrSessionRef.current) {
@@ -1106,7 +1106,7 @@ function BotConfigDialog({
     if (!normalized) {
       return;
     }
-    await window.ccr?.closeBotGatewayQrWindow?.({ sessionId: normalized }).catch(() => undefined);
+    await window.miwu?.closeBotGatewayQrWindow?.({ sessionId: normalized }).catch(() => undefined);
   }
 
   async function openQrWindow(
@@ -1117,10 +1117,10 @@ function BotConfigDialog({
     if (display.kind !== "window") {
       return undefined;
     }
-    if (!window.ccr?.openBotGatewayQrWindow) {
+    if (!window.miwu?.openBotGatewayQrWindow) {
       throw new Error(t("QR window is available in the Electron app."));
     }
-    return window.ccr.openBotGatewayQrWindow({
+    return window.miwu.openBotGatewayQrWindow({
       scanTimeoutMs: 5 * 60 * 1000,
       sessionId: start.sessionId,
       title: `${t("Weixin Login")} - ${draft.name.trim() || t("Bot")}`,
@@ -1191,7 +1191,7 @@ function BotConfigDialog({
     force: boolean,
     generation: number
   ): Promise<BotGatewayQrLoginStartResult> {
-    if (!window.ccr?.startBotGatewayQrLogin) {
+    if (!window.miwu?.startBotGatewayQrLogin) {
       throw new Error(t("QR login is available in the Electron app."));
     }
 
@@ -1207,7 +1207,7 @@ function BotConfigDialog({
     if (!qrMountedRef.current || generation !== qrStartGenerationRef.current) {
       throw new Error(t("QR login canceled."));
     }
-    const start = await window.ccr.startBotGatewayQrLogin({ config: savedConfig, force });
+    const start = await window.miwu.startBotGatewayQrLogin({ config: savedConfig, force });
     if (!qrMountedRef.current || generation !== qrStartGenerationRef.current) {
       if (qrSessionRef.current !== start.sessionId) {
         await discardQrSession(start.sessionId);
@@ -1232,11 +1232,11 @@ function BotConfigDialog({
     sessionId: string,
     generation: number
   ): Promise<BotGatewayQrLoginWaitResult> {
-    if (!window.ccr?.waitBotGatewayQrLogin) {
+    if (!window.miwu?.waitBotGatewayQrLogin) {
       throw new Error(t("QR login is available in the Electron app."));
     }
     while (qrMountedRef.current && generation === qrStartGenerationRef.current) {
-      const wait = await window.ccr.waitBotGatewayQrLogin({ sessionId, timeoutMs: 5000 });
+      const wait = await window.miwu.waitBotGatewayQrLogin({ sessionId, timeoutMs: 5000 });
       if (!qrMountedRef.current || generation !== qrStartGenerationRef.current) {
         throw new Error(t("QR login canceled."));
       }
@@ -1267,8 +1267,8 @@ function BotConfigDialog({
       qrStartGenerationRef.current += 1;
       const sessionId = qrSessionRef.current;
       if (sessionId) {
-        void window.ccr?.closeBotGatewayQrWindow?.({ sessionId }).catch(() => undefined);
-        void window.ccr?.cancelBotGatewayQrLogin?.({ sessionId }).catch(() => undefined);
+        void window.miwu?.closeBotGatewayQrWindow?.({ sessionId }).catch(() => undefined);
+        void window.miwu?.cancelBotGatewayQrLogin?.({ sessionId }).catch(() => undefined);
       }
     };
   }, []);

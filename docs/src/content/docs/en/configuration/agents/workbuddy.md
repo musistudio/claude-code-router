@@ -28,10 +28,10 @@ WorkBuddy is fixed to **App only**, so the entry mode is not editable. The field
 | Field | How to set it | Effect |
 | --- | --- | --- |
 | Agent | Choose **WorkBuddy** | Creates a WorkBuddy App launch entry in miwu. |
-| Config name | Free text, e.g. `WorkBuddy - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>" app`; CLI commands use `miwu "<name>" app`. |
+| Config name | Free text, e.g. `WorkBuddy - Work` | Identifies the profile. Desktop commands use `miwu-app "<name>" app`; CLI commands use `miwu "<name>" app`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Effect scope | `Only opened from miwu` / `System default` | Keeps the profile limited to miwu launches, or makes it the system-default WorkBuddy profile. Only one enabled system-default WorkBuddy profile is allowed. |
-| Provider ID | Default `claude-code-router` | Provider reference for this WorkBuddy profile. |
+| Provider ID | Default `miwu` | Provider reference for this WorkBuddy profile. |
 | Provider name | Free text; default `miwu` | Display name used by the generated profile. |
 | WorkBuddy model | A provider model or Fusion model | Default model when WorkBuddy App opens. |
 | Allowed model list | Optional multi-select | Controls which miwu models appear in WorkBuddy. Empty means all models. |
@@ -57,7 +57,7 @@ Click the play button on the profile card to open WorkBuddy with this profile's 
 Desktop App command copied from the profile card:
 
 ```text
-ccr-app "WorkBuddy - Work" app
+miwu-app "WorkBuddy - Work" app
 ```
 
 For CLI, run:

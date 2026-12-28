@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { WebSocket, WebSocketServer } from "ws";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { standalone } from "./restai-standalone-fixture.mjs";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
-const auth = { authorization: "Bearer test-ccr" };
+const auth = { authorization: "Bearer test-miwu" };
 async function listen(t, server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -41,7 +41,7 @@ for (const native of [false, true]) test((native ? "standalone " : "managed ") +
       log("ws"); return {...upstreamRequest, headers:{...upstreamRequest.headers,"x-ws-plugin":"yes"}}
     }}]
   }`);
-  config.APIKEYS = [{ id:"ws-limits", key:"test-ccr", limits:{maxRequests:6,windowMs:86400000} }];
+  config.APIKEYS = [{ id:"ws-limits", key:"test-miwu", limits:{maxRequests:6,windowMs:86400000} }];
   let stop = stopRestai;
   const start = native ? async providers => {
     const gateway = await standalone(t, providers, { APIKEYS: config.APIKEYS, plugins: config.plugins });
@@ -56,7 +56,7 @@ for (const native of [false, true]) test((native ? "standalone " : "managed ") +
     response.resume();
     assert.equal(response.statusCode, expected);
   }
-  const peer = new WebSocket(url, { headers: { ...auth, cookie: "secret", "x-ccr-field-authorization": "forged" } });
+  const peer = new WebSocket(url, { headers: { ...auth, cookie: "secret", "x-miwu-field-authorization": "forged" } });
   t.after(() => peer.terminate());
   await once(peer, "open");
   async function exchange(event) {
@@ -298,7 +298,7 @@ test("plugin readiness failure drains previously initialized extensions and clos
 });
 
 test("extension recovery handles reloads, limits, event deduplication and exhausted delivery", async t => {
-  const { RestaiLifecycle } = await import("@ccr/core/gateway/core-runtime/restai-lifecycle.ts");
+  const { RestaiLifecycle } = await import("@miwu/core/gateway/core-runtime/restai-lifecycle.ts");
   const { config, entries } = extension(t, `
     const claimed = new Set();
     module.exports = {
@@ -344,7 +344,7 @@ test("extension recovery handles reloads, limits, event deduplication and exhaus
 });
 
 test("timed out delivery aborts without overlapping retries or losing its in-memory claim", async t => {
-  const { RestaiLifecycle } = await import("@ccr/core/gateway/core-runtime/restai-lifecycle.ts");
+  const { RestaiLifecycle } = await import("@miwu/core/gateway/core-runtime/restai-lifecycle.ts");
   const { config, entries } = extension(t, `
     module.exports = {eventPublishers: [{key:"slow",delivery:{
       timeoutMs:25, concurrency:1, maxQueueSize:0, dedupe:true, maxAttempts:3, deadLetter:true

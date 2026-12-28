@@ -1,1 +1,1 @@
-export { applyScheduler, poolSelection, type AccountSelection } from "@ccr/core/contracts/account-pools";
+export { applyScheduler, poolSelection, type AccountSelection } from "@miwu/core/contracts/account-pools";

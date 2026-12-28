@@ -1,5 +1,5 @@
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import type { CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import type { CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 import { GatewayHookError, hookContext, hookMatches } from "./restai-lifecycle";
 import type { RestaiRequest } from "./restai";
 
@@ -24,7 +24,7 @@ export function nativeCodec(input: RestaiRequest, source: string, signal?: Abort
   const auth = { authorization: "Bearer " + input.token, "content-type": "application/json" };
   return async function codec(action: string, value: Json) {
     if (source === "openai-responses") return value;
-    const route = new URL("/ccr-resource/" + action + "/" + source, input.endpoint);
+    const route = new URL("/miwu-resource/" + action + "/" + source, input.endpoint);
     const response = await fetch(route, {
       method: "POST",
       signal,
@@ -99,12 +99,12 @@ export async function dispatchTargetAdapter(
     },
   });
   await input.lease?.authorize?.(prepared.url, prepared.headers ??= {}, prepared.body);
-  const route = new URL("/ccr-resource/" + input.providers.indexOf(core) + "/adapter/" + suffix, input.endpoint);
+  const route = new URL("/miwu-resource/" + input.providers.indexOf(core) + "/adapter/" + suffix, input.endpoint);
   route.search = url.search;
   for (const [k, v] of plugins.query(core, model, input.method, input.path)) route.searchParams.set(k, v);
   const fields = new Headers(auth);
-  for (const [name, value] of Object.entries(prepared.headers ?? {})) fields.set("x-ccr-field-" + name, value);
-  fields.set("x-ccr-field-content-type", "application/json");
+  for (const [name, value] of Object.entries(prepared.headers ?? {})) fields.set("x-miwu-field-" + name, value);
+  fields.set("x-miwu-field-content-type", "application/json");
   input.lease?.markSent();
   const response = await fetch(route, {
     method: "POST",

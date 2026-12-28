@@ -64,7 +64,7 @@ const defaultVisionModel = "gpt-4o-mini";
 const defaultTimeoutMs = 30000;
 const maxVisionRetryCount = 9999;
 const maxLocalImageBytes = 20 * 1024 * 1024;
-const fusionUsageEventSchema = "ccr.fusion-usage.v1";
+const fusionUsageEventSchema = "miwu.fusion-usage.v1";
 const fusionUsageSyncBaseDelayMs = 100;
 const fusionUsageSyncDrainTimeoutMs = 15_000;
 const fusionUsageSyncMaxAttempts = 3;
@@ -205,7 +205,7 @@ async function handleJsonRpcRequest(payload: unknown): Promise<JsonRpcResponse |
           },
           protocolVersion,
           serverInfo: {
-            name: "ccr-fusion-builtins",
+            name: "miwu-fusion-builtins",
             title: "miwu Fusion Builtins",
             version: "1.0.0"
           }
@@ -345,9 +345,9 @@ function scheduleVisionUsageSync(input: {
   response?: Response;
   statusCode?: number;
 }): void {
-  const endpoint = env("CCR_FUSION_USAGE_SYNC_ENDPOINT");
-  const header = env("CCR_FUSION_USAGE_SYNC_HEADER");
-  const token = env("CCR_FUSION_USAGE_SYNC_TOKEN");
+  const endpoint = env("MIWU_FUSION_USAGE_SYNC_ENDPOINT");
+  const header = env("MIWU_FUSION_USAGE_SYNC_HEADER");
+  const token = env("MIWU_FUSION_USAGE_SYNC_TOKEN");
   if (!endpoint || !header || !token) {
     return;
   }
@@ -778,7 +778,7 @@ async function searchSerply(input: SearchInput): Promise<SearchResult[]> {
   if (input.language) url.searchParams.set("hl", input.language);
   const raw = await fetchJson(url.toString(), {
     headers: {
-      "user-agent": "claude-code-router",
+      "user-agent": "miwu",
       "x-api-key": apiKey
     },
     signal: AbortSignal.timeout(input.timeoutMs)

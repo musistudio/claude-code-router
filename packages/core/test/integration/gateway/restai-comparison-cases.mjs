@@ -1,4 +1,4 @@
-// Captured from CCR 6b6ca0cb with gateway 0a2c0abd and both release patches.
+// Captured from MIWU 6b6ca0cb with gateway 0a2c0abd and both release patches.
 // A = Messages, C = Chat, R = Responses, G = Gemini. D is Chat without deferred tools.
 // Keep every parameter variation from both passes, including repeated controls.
 export function comparisonCases(extended) {

@@ -1,22 +1,22 @@
 import { logApiKeyName, nativeObservations, reportRoute, routeSelection } from "../core-runtime/restai-observation";
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import { profileConnections } from "@ccr/core/profiles/connection-status";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import { profileConnections } from "@miwu/core/profiles/connection-status";
 import { hookContext } from "../core-runtime/restai-lifecycle";
 import { RestaiUpload, UploadError } from "../core-runtime/restai-upload";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { type RestaiDispatch } from "@miwu/core/gateway/core-runtime/restai";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import type { ApiKeyConfig, AppConfig, RequestRouteTraceChange, RequestStreamMetrics } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, RequestRouteTraceChange, RequestStreamMetrics } from "@miwu/core/contracts/app";
 import {
   createSseErrorDetector,
   markGatewayRequestLogDropped,
   recordGatewayRequestLog
-} from "@ccr/core/observability/request-log-store";
-import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model";
-import { recordGatewayUsageCapture, type UsageCaptureInput } from "@ccr/core/usage/store";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
+} from "@miwu/core/observability/request-log-store";
+import { requestLogRequestedModel, requestLogResponseModel } from "@miwu/core/observability/request-log-model";
+import { recordGatewayUsageCapture, type UsageCaptureInput } from "@miwu/core/usage/store";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin";
 import {
   codexCompactResponseStream,
   contextArchiveHandoffResponseStream,
@@ -26,54 +26,54 @@ import {
   type ContextArchiveRecord,
   type ContextArchiveReplayInput,
   type ContextArchiveReplayResult
-} from "@ccr/core/gateway/context-archive";
+} from "@miwu/core/gateway/context-archive";
 import {
   prepareCodexCompactCompatRequest,
   prepareContextArchiveToolContinuationRequest,
   resolveContextArchiveToolContinuation
-} from "@ccr/core/gateway/features/context-archive-continuation";
-import { isCodexResponsesCompactPath, type ContextArchiveResponseMode } from "@ccr/core/gateway/context-archive/protocol";
-import { adaptRouteRequestBody, restoreRouteRequestBody } from "@ccr/core/routing/protocol-adapter";
-import { reserveApiKeyLimits } from "@ccr/core/gateway/auth/api-key-authorizer";
-import { recordProviderCredentialOutcome } from "@ccr/core/providers/credential-pool";
-import { codexApplyPatchBridgeResponseStream, prepareCodexApplyPatchBridgeRequest } from "@ccr/core/gateway/features/codex-patch-bridge";
-import { codexMultiAgentBridgeResponseStream, prepareCodexMultiAgentBridgeRequest } from "@ccr/core/gateway/features/codex-multi-agent-bridge";
-import { rewriteAnthropicMessageStartModelStream, shouldRewriteAnthropicMessageStartModel } from "@ccr/core/gateway/features/anthropic-response-model";
-import { prepareCursorOpenAICompatChatBody } from "@ccr/core/gateway/features/cursor-compat";
-import { filteredResponseHeaders, formatError, formatUpstreamErrorForLog, forwardHeaders, inferGatewayClient, readRequestBody, sendJson, shouldCaptureGatewayUsage, shouldSendBody, stripLocalGatewayAuthHeaders } from "@ccr/core/gateway/http/io";
-import { appendAggregateErrorAttemptSummary, shouldBufferAggregateErrorBody } from "@ccr/core/gateway/http/error-detail";
-import { parseJsonObjectSafe, serializeJsonBody, takeJsonObject } from "@ccr/core/gateway/http/body";
-import { createGatewayModelsResponse, prepareClaudeAppDiscoveredModelRequest, prepareClaudeCodeDiscoveredModelRequest, shouldServeGatewayModelsResponse } from "@ccr/core/gateway/features/model-discovery";
-import { providerProtocolForClientProtocol, resolveProviderLogName, resolveResponseProviderProtocol, sanitizeHeaderValue } from "@ccr/core/providers/runtime-topology";
-import { createBodySampler, requestLogSampled, shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
-import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace";
-import { coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtime/config-compiler";
-import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
-import { clientClosedRequestStatusCode, clientDisconnectMessage, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
-import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
-import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
-import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
-import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { createClaudeCodeWebSearchContinuationContext, createHostedWebSearchProtocolContext, hostedWebSearchProtocolResponseStream, hostedWebSearchUnavailableMessage, prepareClaudeCodeWebSearchContinuationRequestBody, prepareHostedWebSearchProtocolRequestBody, selectClaudeCodeWebSearchContinuationRecords, selectHostedWebSearchProtocolRecords } from "@ccr/core/gateway/features/hosted-web-search/index";
-import { profileDeniedModel, profileAllowedRouteFallback, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { pluginService } from "@ccr/core/plugins/service";
-import { finalizeOpenRouterDiscountProviderRouterSelection } from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
+} from "@miwu/core/gateway/features/context-archive-continuation";
+import { isCodexResponsesCompactPath, type ContextArchiveResponseMode } from "@miwu/core/gateway/context-archive/protocol";
+import { adaptRouteRequestBody, restoreRouteRequestBody } from "@miwu/core/routing/protocol-adapter";
+import { reserveApiKeyLimits } from "@miwu/core/gateway/auth/api-key-authorizer";
+import { recordProviderCredentialOutcome } from "@miwu/core/providers/credential-pool";
+import { codexApplyPatchBridgeResponseStream, prepareCodexApplyPatchBridgeRequest } from "@miwu/core/gateway/features/codex-patch-bridge";
+import { codexMultiAgentBridgeResponseStream, prepareCodexMultiAgentBridgeRequest } from "@miwu/core/gateway/features/codex-multi-agent-bridge";
+import { rewriteAnthropicMessageStartModelStream, shouldRewriteAnthropicMessageStartModel } from "@miwu/core/gateway/features/anthropic-response-model";
+import { prepareCursorOpenAICompatChatBody } from "@miwu/core/gateway/features/cursor-compat";
+import { filteredResponseHeaders, formatError, formatUpstreamErrorForLog, forwardHeaders, inferGatewayClient, readRequestBody, sendJson, shouldCaptureGatewayUsage, shouldSendBody, stripLocalGatewayAuthHeaders } from "@miwu/core/gateway/http/io";
+import { appendAggregateErrorAttemptSummary, shouldBufferAggregateErrorBody } from "@miwu/core/gateway/http/error-detail";
+import { parseJsonObjectSafe, serializeJsonBody, takeJsonObject } from "@miwu/core/gateway/http/body";
+import { createGatewayModelsResponse, prepareClaudeAppDiscoveredModelRequest, prepareClaudeCodeDiscoveredModelRequest, shouldServeGatewayModelsResponse } from "@miwu/core/gateway/features/model-discovery";
+import { providerProtocolForClientProtocol, resolveProviderLogName, resolveResponseProviderProtocol, sanitizeHeaderValue } from "@miwu/core/providers/runtime-topology";
+import { createBodySampler, requestLogSampled, shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
+import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace";
+import { coreGatewayUsageAttributionConfig } from "@miwu/core/gateway/core-runtime/config-compiler";
+import { providerModelPricingForUsage } from "@miwu/core/models/pricing-service";
+import { clientClosedRequestStatusCode, clientDisconnectMessage, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@miwu/core/gateway/internal/shared";
+import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@miwu/core/gateway/internal/shared";
+import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@miwu/core/gateway/upstream/executor";
+import { terminalErrorFrame } from "@miwu/core/gateway/request/sse-terminal";
+import { requestProtocolForPath, shouldApplyGatewayRouting } from "@miwu/core/routing/protocol-endpoints";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { createClaudeCodeWebSearchContinuationContext, createHostedWebSearchProtocolContext, hostedWebSearchProtocolResponseStream, hostedWebSearchUnavailableMessage, prepareClaudeCodeWebSearchContinuationRequestBody, prepareHostedWebSearchProtocolRequestBody, selectClaudeCodeWebSearchContinuationRecords, selectHostedWebSearchProtocolRecords } from "@miwu/core/gateway/features/hosted-web-search/index";
+import { profileDeniedModel, profileAllowedRouteFallback, profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { pluginService } from "@miwu/core/plugins/service";
+import { finalizeOpenRouterDiscountProviderRouterSelection } from "@miwu/core/plugins/built-ins/openrouter-discount-provider-router";
 import {
-  ccrRouteHeaderNames,
-  ccrRouteDiagnosticsHeader,
-  ccrRouteReasonHeader,
-  ccrRouteSourceHeader,
-  ccrRoutedModelHeader,
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract";
-import { combineStreamExperienceMetrics, createStreamExperienceMeter, monotonicNowMs } from "@ccr/core/observability/stream-experience";
+  miwuRouteHeaderNames,
+  miwuRouteDiagnosticsHeader,
+  miwuRouteReasonHeader,
+  miwuRouteSourceHeader,
+  miwuRoutedModelHeader,
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract";
+import { combineStreamExperienceMetrics, createStreamExperienceMeter, monotonicNowMs } from "@miwu/core/observability/stream-experience";
 
 export type GatewayRequestPipelineDependencies = {
   getBrowserWebSearchMcpIntegration: () => BrowserWebSearchMcpIntegration | undefined;
   getConfig: () => AppConfig | undefined;
   getCoreAuthToken: () => string;
   getRestai?: () => RestaiDispatch | undefined;
-  getPlugin: () => ClaudeCodeRouterPlugin | undefined;
+  getPlugin: () => MiwuPlugin | undefined;
   getStatus: () => { coreEndpoint: string; endpoint: string };
 };
 
@@ -109,9 +109,9 @@ function upstreamTransportCode(detail: string): string | undefined {
   return /(?:^|[;\s])phase=([a-z_]+)(?:[;\]]|$)/.exec(detail)?.[1];
 }
 
-function stripUntrustedCcrRouteHeaders(headers: Record<string, string>): RequestRouteTraceChange[] {
+function stripUntrustedMiwuRouteHeaders(headers: Record<string, string>): RequestRouteTraceChange[] {
   const changes: RequestRouteTraceChange[] = [];
-  for (const headerName of ccrRouteHeaderNames) {
+  for (const headerName of miwuRouteHeaderNames) {
     const previous = headers[headerName];
     if (previous === undefined) {
       continue;
@@ -202,7 +202,7 @@ export class GatewayRequestPipeline {
       routeTrace?.captureIngress();
       const headerNormalizationStartedAt = Date.now();
       const headers = forwardHeaders(request.headers);
-      const strippedCcrRouteHeaderChanges = stripUntrustedCcrRouteHeaders(headers);
+      const strippedMiwuRouteHeaderChanges = stripUntrustedMiwuRouteHeaders(headers);
       const previousAuthorization = headers.authorization;
       const previousApiKey = headers["x-api-key"];
       const previousLegacyApiKey = headers["api-key"];
@@ -220,7 +220,7 @@ export class GatewayRequestPipeline {
       headers["x-client-request-id"] = requestId;
       routeTrace?.capture({
         changes: [
-          ...strippedCcrRouteHeaderChanges,
+          ...strippedMiwuRouteHeaderChanges,
           ...(apiKey ? [
             reportedRouteChange("headers", "/headers/authorization", previousAuthorization, undefined),
             reportedRouteChange("headers", "/headers/x-api-key", previousApiKey, undefined),
@@ -241,14 +241,14 @@ export class GatewayRequestPipeline {
       const cursorCompatStartedAt = Date.now();
       const cursorCompatPreparation = prepareCursorOpenAICompatChatBody(this.config, client, method, path, requestBody);
       if (cursorCompatPreparation) {
-        headers["x-ccr-cursor-openai-compat"] = sanitizeHeaderValue(cursorCompatPreparation.diagnostic);
+        headers["x-miwu-cursor-openai-compat"] = sanitizeHeaderValue(cursorCompatPreparation.diagnostic);
       }
       let bodyToForward: Buffer | undefined = cursorCompatPreparation?.body ?? requestBody;
       if (cursorCompatPreparation) {
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
-            { after: headers["x-ccr-cursor-openai-compat"], operation: "add", path: "/headers/x-ccr-cursor-openai-compat", scope: "headers" }
+            { after: headers["x-miwu-cursor-openai-compat"], operation: "add", path: "/headers/x-miwu-cursor-openai-compat", scope: "headers" }
           ],
           durationMs: Date.now() - cursorCompatStartedAt,
           kind: "mutation",
@@ -265,7 +265,7 @@ export class GatewayRequestPipeline {
       let codexMultiAgentBridgeActive = false;
       const pluginResponseHeaders = new Headers();
       let openRouterDiscountSelectionFinalized = false;
-      let openRouterDiscountUsedCcrFallback = false;
+      let openRouterDiscountUsedMiwuFallback = false;
       const finalizeOpenRouterDiscountSelection = (ok: boolean) => {
         if (openRouterDiscountSelectionFinalized) {
           return;
@@ -274,18 +274,18 @@ export class GatewayRequestPipeline {
         finalizeOpenRouterDiscountProviderRouterSelection(requestId, {
           ok,
           routedModel,
-          usedCcrFallback: openRouterDiscountUsedCcrFallback
+          usedMiwuFallback: openRouterDiscountUsedMiwuFallback
         });
       };
       const claudeModelRewriteStartedAt = Date.now();
       const claudeModelRewrite = prepareClaudeCodeDiscoveredModelRequest(this.config, request.headers, method, path, bodyToForward);
       if (claudeModelRewrite) {
-        headers["x-ccr-claude-model-discovery"] = sanitizeHeaderValue(claudeModelRewrite.diagnostic);
+        headers["x-miwu-claude-model-discovery"] = sanitizeHeaderValue(claudeModelRewrite.diagnostic);
         bodyToForward = claudeModelRewrite.body;
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body/model", scope: "body" },
-            { after: headers["x-ccr-claude-model-discovery"], operation: "add", path: "/headers/x-ccr-claude-model-discovery", scope: "headers" }
+            { after: headers["x-miwu-claude-model-discovery"], operation: "add", path: "/headers/x-miwu-claude-model-discovery", scope: "headers" }
           ],
           durationMs: Date.now() - claudeModelRewriteStartedAt,
           kind: "mutation",
@@ -299,13 +299,13 @@ export class GatewayRequestPipeline {
         profile: authenticatedProfile
       });
       if (claudeAppModelRewrite) {
-        headers["x-ccr-claude-app-model-rewrite"] = sanitizeHeaderValue(claudeAppModelRewrite.diagnostic);
+        headers["x-miwu-claude-app-model-rewrite"] = sanitizeHeaderValue(claudeAppModelRewrite.diagnostic);
         bodyToForward = claudeAppModelRewrite.body;
         routedModel = claudeAppModelRewrite.routedModel;
         routeTrace?.capture({
           changes: [
             { after: routedModel, operation: "replace", path: "/body/model", scope: "body" },
-            { after: headers["x-ccr-claude-app-model-rewrite"], operation: "add", path: "/headers/x-ccr-claude-app-model-rewrite", scope: "headers" }
+            { after: headers["x-miwu-claude-app-model-rewrite"], operation: "add", path: "/headers/x-miwu-claude-app-model-rewrite", scope: "headers" }
           ],
           durationMs: Date.now() - claudeAppModelRewriteStartedAt,
           kind: "mutation",
@@ -467,10 +467,10 @@ export class GatewayRequestPipeline {
         reportRoute(request, response, selection, apiKeyName);
         const serialized = serializeJsonBody(restoreRouteRequestBody(routed.body, adaptation));
         headers["content-type"] = "application/json";
-        headers[ccrRouteReasonHeader] = sanitizeHeaderValue(routed.decision.reason);
-        headers[ccrRouteSourceHeader] = routed.decision.source;
+        headers[miwuRouteReasonHeader] = sanitizeHeaderValue(routed.decision.reason);
+        headers[miwuRouteSourceHeader] = routed.decision.source;
         if (routed.decision.diagnostics.length > 0) {
-          headers[ccrRouteDiagnosticsHeader] = String(routed.decision.diagnostics.length);
+          headers[miwuRouteDiagnosticsHeader] = String(routed.decision.diagnostics.length);
         }
         routeFallback = routed.decision.fallback ?? routeFallback;
         routedSessionId = routed.decision.sessionId;
@@ -479,7 +479,7 @@ export class GatewayRequestPipeline {
           routedTokenCount = this.plugin.countTokens(routed.body).input_tokens;
         }
         if (routed.decision.model) {
-          headers[ccrRoutedModelHeader] = sanitizeHeaderValue(routed.decision.model);
+          headers[miwuRoutedModelHeader] = sanitizeHeaderValue(routed.decision.model);
           routedModel = routed.decision.model;
         }
         bodyToForward = serialized;
@@ -487,9 +487,9 @@ export class GatewayRequestPipeline {
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" },
-            { after: headers[ccrRouteReasonHeader], operation: "add", path: `/headers/${ccrRouteReasonHeader}`, scope: "headers" },
-            { after: headers[ccrRouteSourceHeader], operation: "add", path: `/headers/${ccrRouteSourceHeader}`, scope: "headers" },
-            ...(routedModel ? [{ after: routedModel, operation: "add" as const, path: `/headers/${ccrRoutedModelHeader}`, scope: "headers" as const }] : [])
+            { after: headers[miwuRouteReasonHeader], operation: "add", path: `/headers/${miwuRouteReasonHeader}`, scope: "headers" },
+            { after: headers[miwuRouteSourceHeader], operation: "add", path: `/headers/${miwuRouteSourceHeader}`, scope: "headers" },
+            ...(routedModel ? [{ after: routedModel, operation: "add" as const, path: `/headers/${miwuRoutedModelHeader}`, scope: "headers" as const }] : [])
           ],
           decision: {
             diagnostics: routed.decision.diagnostics,
@@ -540,12 +540,12 @@ export class GatewayRequestPipeline {
       if (codexApplyPatchBridgeRequest) {
         bodyToForward = codexApplyPatchBridgeRequest.body;
         codexApplyPatchBridgeActive = true;
-        headers["x-ccr-codex-patch-bridge"] = sanitizeHeaderValue(codexApplyPatchBridgeRequest.diagnostic);
+        headers["x-miwu-codex-patch-bridge"] = sanitizeHeaderValue(codexApplyPatchBridgeRequest.diagnostic);
         headers["content-type"] = "application/json";
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
-            { after: headers["x-ccr-codex-patch-bridge"], operation: "add", path: "/headers/x-ccr-codex-patch-bridge", scope: "headers" },
+            { after: headers["x-miwu-codex-patch-bridge"], operation: "add", path: "/headers/x-miwu-codex-patch-bridge", scope: "headers" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" }
           ],
           durationMs: Date.now() - codexBridgeStartedAt,
@@ -570,12 +570,12 @@ export class GatewayRequestPipeline {
       if (codexMultiAgentBridgeRequest) {
         bodyToForward = codexMultiAgentBridgeRequest.body;
         codexMultiAgentBridgeActive = true;
-        headers["x-ccr-codex-multi-agent-bridge"] = sanitizeHeaderValue(codexMultiAgentBridgeRequest.diagnostic);
+        headers["x-miwu-codex-multi-agent-bridge"] = sanitizeHeaderValue(codexMultiAgentBridgeRequest.diagnostic);
         headers["content-type"] = "application/json";
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
-            { after: headers["x-ccr-codex-multi-agent-bridge"], operation: "add", path: "/headers/x-ccr-codex-multi-agent-bridge", scope: "headers" },
+            { after: headers["x-miwu-codex-multi-agent-bridge"], operation: "add", path: "/headers/x-miwu-codex-multi-agent-bridge", scope: "headers" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" }
           ],
           durationMs: Date.now() - codexMultiAgentBridgeStartedAt,
@@ -616,11 +616,11 @@ export class GatewayRequestPipeline {
           if (webSearchContextBody) {
             bodyToForward = webSearchContextBody;
             headers["content-type"] = "application/json";
-            headers["x-ccr-hosted-web-search-context"] = hostedWebSearchProtocolContext.protocol;
+            headers["x-miwu-hosted-web-search-context"] = hostedWebSearchProtocolContext.protocol;
             routeTrace?.capture({
               changes: [
                 { operation: "replace", path: "/body/tools", scope: "body" },
-                { after: headers["x-ccr-hosted-web-search-context"], operation: "add", path: "/headers/x-ccr-hosted-web-search-context", scope: "headers" }
+                { after: headers["x-miwu-hosted-web-search-context"], operation: "add", path: "/headers/x-miwu-hosted-web-search-context", scope: "headers" }
               ],
               durationMs: Date.now() - webSearchEnrichmentStartedAt,
               kind: "mutation",
@@ -665,11 +665,11 @@ export class GatewayRequestPipeline {
         if (webSearchContinuationBody) {
           bodyToForward = webSearchContinuationBody;
           headers["content-type"] = "application/json";
-          headers["x-ccr-claude-code-web-search-continuation"] = records.length > 0 ? "in-app-browser-evidence" : "tool-result-evidence";
+          headers["x-miwu-claude-code-web-search-continuation"] = records.length > 0 ? "in-app-browser-evidence" : "tool-result-evidence";
           routeTrace?.capture({
             changes: [
               { operation: "replace", path: "/body/messages", scope: "body" },
-              { after: headers["x-ccr-claude-code-web-search-continuation"], operation: "add", path: "/headers/x-ccr-claude-code-web-search-continuation", scope: "headers" }
+              { after: headers["x-miwu-claude-code-web-search-continuation"], operation: "add", path: "/headers/x-miwu-claude-code-web-search-continuation", scope: "headers" }
             ],
             durationMs: Date.now() - webSearchContinuationStartedAt,
             kind: "mutation",
@@ -693,11 +693,11 @@ export class GatewayRequestPipeline {
       if (contextArchiveToolContinuation) {
         bodyToForward = contextArchiveToolContinuation.body;
         headers["content-type"] = "application/json";
-        headers["x-ccr-context-archive-tool"] = "available";
+        headers["x-miwu-context-archive-tool"] = "available";
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
-            { after: headers["x-ccr-context-archive-tool"], operation: "add", path: "/headers/x-ccr-context-archive-tool", scope: "headers" },
+            { after: headers["x-miwu-context-archive-tool"], operation: "add", path: "/headers/x-miwu-context-archive-tool", scope: "headers" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" }
           ],
           kind: "mutation",
@@ -730,12 +730,12 @@ export class GatewayRequestPipeline {
         contextArchiveResponseMode = contextArchivePreparation.responseMode;
         upstreamPath = contextArchivePreparation.upstreamPath ?? upstreamPath;
         headers["content-type"] = "application/json";
-        headers["x-ccr-context-archive"] = sanitizeHeaderValue(contextArchivePreparation.diagnostic);
+        headers["x-miwu-context-archive"] = sanitizeHeaderValue(contextArchivePreparation.diagnostic);
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
             ...(contextArchivePreparation.upstreamPath ? [{ before: path, after: upstreamPath, operation: "replace" as const, path: "/url/path", scope: "url" as const }] : []),
-            { after: headers["x-ccr-context-archive"], operation: "add", path: "/headers/x-ccr-context-archive", scope: "headers" },
+            { after: headers["x-miwu-context-archive"], operation: "add", path: "/headers/x-miwu-context-archive", scope: "headers" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" }
           ],
           durationMs: Date.now() - contextArchiveStartedAt,
@@ -762,12 +762,12 @@ export class GatewayRequestPipeline {
         codexCompactCompatResponseMode = codexCompactCompatPreparation.responseMode;
         upstreamPath = codexCompactCompatPreparation.upstreamPath ?? upstreamPath;
         headers["content-type"] = "application/json";
-        headers["x-ccr-codex-compact"] = sanitizeHeaderValue(codexCompactCompatPreparation.diagnostic);
+        headers["x-miwu-codex-compact"] = sanitizeHeaderValue(codexCompactCompatPreparation.diagnostic);
         routeTrace?.capture({
           changes: [
             { operation: "replace", path: "/body", scope: "body" },
             ...(codexCompactCompatPreparation.upstreamPath ? [{ before: path, after: upstreamPath, operation: "replace" as const, path: "/url/path", scope: "url" as const }] : []),
-            { after: headers["x-ccr-codex-compact"], operation: "add", path: "/headers/x-ccr-codex-compact", scope: "headers" },
+            { after: headers["x-miwu-codex-compact"], operation: "add", path: "/headers/x-miwu-codex-compact", scope: "headers" },
             { after: headers["content-type"], operation: "replace", path: "/headers/content-type", scope: "headers" }
           ],
           durationMs: Date.now() - codexCompactCompatStartedAt,
@@ -926,8 +926,8 @@ export class GatewayRequestPipeline {
         routedModel = upstreamResult.attempt.model ?? routedModel;
       }
       if (sourceAdapter) upstreamResult.response = await sourceAdapter.encode(upstreamResult.response);
-      openRouterDiscountUsedCcrFallback = upstreamResult.failedAttempts.length > 0;
-      if (openRouterDiscountUsedCcrFallback) reportRoute(request, response, selection, apiKeyName, upstreamResult.failedAttempts);
+      openRouterDiscountUsedMiwuFallback = upstreamResult.failedAttempts.length > 0;
+      if (openRouterDiscountUsedMiwuFallback) reportRoute(request, response, selection, apiKeyName, upstreamResult.failedAttempts);
       const responseHeaders = rewriteCapabilityResponseHeaders(
         // Copy into a mutable Headers instance: upstream fetch Response.headers
         // can be immutable (TypeError: immutable on .delete/.set), and
@@ -971,7 +971,7 @@ export class GatewayRequestPipeline {
         responseHeaders.set("content-type", contextArchiveResponseContentType);
       }
       if (contextArchiveToolContinuation?.executedCalls) {
-        responseHeaders.set("x-ccr-context-archive-tool-calls", String(contextArchiveToolContinuation.executedCalls));
+        responseHeaders.set("x-miwu-context-archive-tool-calls", String(contextArchiveToolContinuation.executedCalls));
       }
       const hostedWebSearchResponseContentType = responseHeaders.get("content-type")?.toLowerCase() ?? "";
       if (
@@ -1038,7 +1038,7 @@ export class GatewayRequestPipeline {
             provider: resolveProviderLogName(responseHeaders, this.config, routedModel) ?? "upstream",
             status: upstreamResponse.status
           } : undefined,
-          recoveryProfile: authenticatedProfile && authenticatedProfile.scope !== "ccr" && authenticatedProfile.scope !== "custom" && ["claude-code", "codex"].includes(authenticatedProfile.agent)
+          recoveryProfile: authenticatedProfile && authenticatedProfile.scope !== "miwu" && authenticatedProfile.scope !== "custom" && ["claude-code", "codex"].includes(authenticatedProfile.agent)
             ? authenticatedProfile.name || authenticatedProfile.id : undefined
         }) ?? bufferedErrorText;
         if (outboundErrorText !== bufferedErrorText) {
@@ -1327,7 +1327,7 @@ export class GatewayRequestPipeline {
     const headers: Record<string, string> = {
       ...input.snapshot.replayHeaders,
       "content-type": "application/json",
-      "x-ccr-context-archive-replay": input.snapshot.archiveId,
+      "x-miwu-context-archive-replay": input.snapshot.archiveId,
       "x-client-request-id": randomUUID()
     };
     if (route.credentialChain?.length) {

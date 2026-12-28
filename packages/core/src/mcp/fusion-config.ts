@@ -2,12 +2,12 @@
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import { join as pathJoin } from "node:path";
-import type { GatewayMcpServerConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider } from "@ccr/core/contracts/app";
-import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, GROK_MEDIA_FUSION_TOOL_NAMES, MEDIA_TOOLS_MCP_SERVER_NAME, MEDIA_IMAGE_EDIT_TOOL_PREFIX, MEDIA_IMAGE_GENERATE_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX, MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_VIDEO_START_TOOL_PREFIX, ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
-import { isRecord, numberValue, stringListValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { defaultFusionWebSearchProvider, fusionModelProviderName } from "@ccr/core/gateway/internal/shared";
-import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
-import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
+import type { GatewayMcpServerConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider } from "@miwu/core/contracts/app";
+import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, GROK_MEDIA_FUSION_TOOL_NAMES, MEDIA_TOOLS_MCP_SERVER_NAME, MEDIA_IMAGE_EDIT_TOOL_PREFIX, MEDIA_IMAGE_GENERATE_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX, MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_VIDEO_START_TOOL_PREFIX, ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@miwu/core/contracts/app";
+import { isRecord, numberValue, stringListValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { defaultFusionWebSearchProvider, fusionModelProviderName } from "@miwu/core/gateway/internal/shared";
+import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
+import { uniqueStrings } from "@miwu/core/gateway/internal/collections";
 
 type FusionUsageSyncConfig = {
   endpoint: string;
@@ -58,9 +58,9 @@ export async function fusionBuiltinToolArtifacts(
             ...(visionConfig.baseUrl && visionConfig.apiKey ? { VISION_API_KEY: visionConfig.apiKey } : {}),
             ...(visionConfig.timeoutMs ? { VISION_TIMEOUT_MS: String(visionConfig.timeoutMs) } : {}),
             ...(usageSync ? {
-              CCR_FUSION_USAGE_SYNC_ENDPOINT: usageSync.endpoint,
-              CCR_FUSION_USAGE_SYNC_HEADER: usageSync.header,
-              CCR_FUSION_USAGE_SYNC_TOKEN: usageSync.token
+              MIWU_FUSION_USAGE_SYNC_ENDPOINT: usageSync.endpoint,
+              MIWU_FUSION_USAGE_SYNC_HEADER: usageSync.header,
+              MIWU_FUSION_USAGE_SYNC_TOKEN: usageSync.token
             } : {})
           },
           name: `fusion-vision-${sanitizedProfileId}`,
@@ -176,7 +176,7 @@ export function fusionToolFallbackMcpServer(
       ELECTRON_RUN_AS_NODE: "1",
       FUSION_FALLBACK_TOOLS_JSON: JSON.stringify(tools)
     },
-    name: uniqueMcpServerName("ccr-fusion-tool-fallback", existingServers),
+    name: uniqueMcpServerName("miwu-fusion-tool-fallback", existingServers),
     protocolVersion: "2024-11-05",
     requestTimeoutMs: 600000,
     startupTimeoutMs: 600000,

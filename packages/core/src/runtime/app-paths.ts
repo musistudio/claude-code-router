@@ -1,16 +1,16 @@
 import os from "node:os";
 import path from "node:path";
 
-import { distribution } from "@ccr/core/runtime/distribution";
+import { distribution } from "@miwu/core/runtime/distribution";
 
 export const APP_NAME = distribution?.name ?? "miwu";
 // Older desktop builds used their display name for app data and service discovery.
 export const LEGACY_APP_NAME = "Claude Code Router";
-export const APP_STORAGE_NAME = distribution?.storageName ?? "claude-code-router";
+export const APP_STORAGE_NAME = distribution?.storageName ?? "miwu";
 
-const homeDirEnv = "CCR_INTERNAL_HOME_DIR";
-const appDataDirEnv = "CCR_INTERNAL_APP_DATA_DIR";
-const userDataDirEnv = "CCR_INTERNAL_USER_DATA_DIR";
+const homeDirEnv = "MIWU_INTERNAL_HOME_DIR";
+const appDataDirEnv = "MIWU_INTERNAL_APP_DATA_DIR";
+const userDataDirEnv = "MIWU_INTERNAL_USER_DATA_DIR";
 
 type RuntimePathName = "appData" | "home" | "userData";
 

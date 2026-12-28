@@ -81,7 +81,7 @@ export function startVisiblePolling(refresh: PollingRefresh, intervalMs: number,
     if (visible) void run();
   }
 
-  const unsubscribe = window.ccr?.onWindowVisibilityChanged?.((shown) => {
+  const unsubscribe = window.miwu?.onWindowVisibilityChanged?.((shown) => {
     windowVisible = shown;
     onVisibilityChange();
   });

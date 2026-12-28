@@ -1,24 +1,24 @@
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
 import type { IncomingHttpHeaders } from "node:http";
-import { BUILTIN_FUSION_VISION_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import type { ApiKeyConfig, AppConfig, ProfileConfig, ProviderModelMetadata, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
-import { buildClaudeAppGatewayModelRoutes, resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes";
-import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector } from "@ccr/core/routing/model-registry";
-import { findModelCatalogEntry, findProviderModelCatalogEntry, modelCatalogMaxInputTokens, modelCatalogMaxOutputTokens, readCatalogCapability, type ModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
-import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
-import { fusionModelSelector } from "@ccr/core/mcp/fusion-config";
-import { readHeader } from "@ccr/core/gateway/http/io";
-import { claudeAppGatewayModelRouteOptions, claudeCodeOneMillionContextSuffix } from "@ccr/core/gateway/internal/shared";
-import type { ClaudeCodeDiscoverableModel } from "@ccr/core/gateway/internal/shared";
-import { parseJsonObjectSafe, serializeJsonBodyWithModel } from "@ccr/core/gateway/http/body";
-import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
-import { contextArchiveConfigForApiKey, contextArchiveMcpEnabled } from "@ccr/core/gateway/context-archive";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { filterModelIdsForProfile, isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { getProviderCatalogModelMetadata } from "@ccr/core/providers/model-catalog";
+import { BUILTIN_FUSION_VISION_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, ProfileConfig, ProviderModelMetadata, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
+import { buildClaudeAppGatewayModelRoutes, resolveClaudeAppGatewayRouteModel } from "@miwu/core/agents/claude-app/gateway-routes";
+import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector } from "@miwu/core/routing/model-registry";
+import { findModelCatalogEntry, findProviderModelCatalogEntry, modelCatalogMaxInputTokens, modelCatalogMaxOutputTokens, readCatalogCapability, type ModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
+import { isRecord, stringValue } from "@miwu/core/gateway/internal/value";
+import { fusionModelSelector } from "@miwu/core/mcp/fusion-config";
+import { readHeader } from "@miwu/core/gateway/http/io";
+import { claudeAppGatewayModelRouteOptions, claudeCodeOneMillionContextSuffix } from "@miwu/core/gateway/internal/shared";
+import type { ClaudeCodeDiscoverableModel } from "@miwu/core/gateway/internal/shared";
+import { parseJsonObjectSafe, serializeJsonBodyWithModel } from "@miwu/core/gateway/http/body";
+import { uniqueStrings } from "@miwu/core/gateway/internal/collections";
+import { contextArchiveConfigForApiKey, contextArchiveMcpEnabled } from "@miwu/core/gateway/context-archive";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { filterModelIdsForProfile, isModelAllowedForProfile, profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { getProviderCatalogModelMetadata } from "@miwu/core/providers/model-catalog";
 
 
 export function shouldServeGatewayModelsResponse(method: string, path: string): boolean {
@@ -571,7 +571,7 @@ function buildGatewayDiscoverableModelIds(config: AppConfig, profile?: ProfileCo
 
 function gatewayModelOwner(id: string): string {
   const separator = id.indexOf("/");
-  return separator > 0 ? id.slice(0, separator).trim() || "ccr" : "ccr";
+  return separator > 0 ? id.slice(0, separator).trim() || "miwu" : "miwu";
 }
 
 

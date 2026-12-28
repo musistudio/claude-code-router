@@ -1,8 +1,8 @@
 import { app } from "electron";
 import type { AppUpdater, ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from "electron-updater";
-import { IPC_CHANNELS } from "@ccr/core/config/constants";
+import { IPC_CHANNELS } from "@miwu/core/config/constants";
 import windowsManager from "./windows";
-import type { AppUpdateStatus } from "@ccr/core/contracts/app";
+import type { AppUpdateStatus } from "@miwu/core/contracts/app";
 
 type InstallPreparation = () => Promise<void>;
 type UpdateCheckOptions = {
@@ -35,7 +35,7 @@ class AppUpdateService {
     }
 
     this.initialized = true;
-    this.configuredUpdateSource = readEnvString("CCR_UPDATE_FEED_URL") || defaultUpdateSource;
+    this.configuredUpdateSource = readEnvString("MIWU_UPDATE_FEED_URL") || defaultUpdateSource;
     this.publishStatus({ feedUrl: this.configuredUpdateSource });
 
     if (this.isUpdaterSupported()) {
@@ -188,7 +188,7 @@ class AppUpdateService {
   }
 
   private configureUpdater(autoUpdater: AppUpdater): void {
-    const feedUrl = readEnvString("CCR_UPDATE_FEED_URL");
+    const feedUrl = readEnvString("MIWU_UPDATE_FEED_URL");
     if (feedUrl) {
       this.configuredUpdateSource = feedUrl;
       autoUpdater.setFeedURL({
@@ -200,7 +200,7 @@ class AppUpdateService {
 
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
-    autoUpdater.allowPrerelease = readEnvBoolean("CCR_UPDATE_ALLOW_PRERELEASE");
+    autoUpdater.allowPrerelease = readEnvBoolean("MIWU_UPDATE_ALLOW_PRERELEASE");
     autoUpdater.fullChangelog = true;
     autoUpdater.logger = {
       debug: (message) => console.debug(`[update] ${message}`),
@@ -278,7 +278,7 @@ class AppUpdateService {
     this.startupCheckTimer = setTimeout(() => {
       this.startupCheckTimer = undefined;
       void this.checkForUpdates({ silentFailure: true });
-    }, readEnvNumber("CCR_UPDATE_STARTUP_DELAY_MS") ?? startupCheckDelayMs);
+    }, readEnvNumber("MIWU_UPDATE_STARTUP_DELAY_MS") ?? startupCheckDelayMs);
     this.startupCheckTimer.unref?.();
   }
 
@@ -336,7 +336,7 @@ class AppUpdateService {
   }
 
   private isUpdaterSupported(): boolean {
-    return app.isPackaged || Boolean(readEnvString("CCR_UPDATE_FEED_URL"));
+    return app.isPackaged || Boolean(readEnvString("MIWU_UPDATE_FEED_URL"));
   }
 }
 

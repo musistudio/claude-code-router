@@ -1,4 +1,4 @@
-import { codexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex.ts";
+import { codexProviderAccountConfig } from "@miwu/core/agents/local-providers/codex.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -9,16 +9,16 @@ import {
   localCodexAccountCredentialForTest,
   setProviderAccountWebContentFetchHandler,
   testProviderAccountConnector
-} from "@ccr/core/providers/account-service.ts";
+} from "@miwu/core/providers/account-service.ts";
 import {
   grokDefaultBillingEndpoint,
   grokDefaultBaseUrl,
   grokDefaultSubscriptionEndpoint,
   grokProviderAccountConfig
-} from "@ccr/core/agents/local-providers/grok.ts";
-import { findProviderPreset } from "@ccr/core/providers/presets/index.ts";
+} from "@miwu/core/agents/local-providers/grok.ts";
+import { findProviderPreset } from "@miwu/core/providers/presets/index.ts";
 
-const localAgentProviderApiKey = "ccr-local-agent-login";
+const localAgentProviderApiKey = "miwu-local-agent-login";
 const codexDefaultBaseUrl = "https://chatgpt.com/backend-api/codex";
 const zcodeDefaultBaseUrl = "https://zcode.z.ai/api/v1/zcode-plan/anthropic";
 
@@ -269,7 +269,7 @@ test("webcontent-json connector defaults browser request origin to login URL ori
   assert.equal(result.meters[0].remaining, 7);
 });
 
-test("webcontent-json connector reports unsupported outside CCR Desktop", async () => {
+test("webcontent-json connector reports unsupported outside MIWU Desktop", async () => {
   setProviderAccountWebContentFetchHandler(undefined);
 
   await assert.rejects(
@@ -287,15 +287,15 @@ test("webcontent-json connector reports unsupported outside CCR Desktop", async 
 });
 
 test("Codex local account credential refreshes when only a refresh token is available", async (t) => {
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-account-refresh-"));
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-account-refresh-"));
   mkdirSync(path.join(home, ".codex"), { recursive: true });
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   t.after(() => {
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
   });
 
@@ -330,7 +330,7 @@ test("Codex local account credential refreshes when only a refresh token is avai
       refreshToken: "refresh-only",
       tokenEndpoint: "http://127.0.0.1/oauth/token"
     },
-    key: "ccr-local-agent-codex-api-codex-oauth",
+    key: "miwu-local-agent-codex-api-codex-oauth",
     providerName: "Codex API"
   });
 
@@ -346,7 +346,7 @@ test("Codex local account credential refreshes when only a refresh token is avai
 });
 
 test("Codex local account credential matches internal provider plugin names", async (t) => {
-  useTemporaryCodexHome(t, "ccr-codex-account-internal-plugin-");
+  useTemporaryCodexHome(t, "miwu-codex-account-internal-plugin-");
   const accessToken = jwt({
     "https://api.openai.com/auth": {
       chatgpt_account_id: "acct-internal"
@@ -361,7 +361,7 @@ test("Codex local account credential matches internal provider plugin names", as
         codexOauth: {
           accessToken
         },
-        key: "ccr-local-agent-codex-api-codex-oauth-internal",
+        key: "miwu-local-agent-codex-api-codex-oauth-internal",
         providerName: "codex-api::openai_responses"
       }
     ]
@@ -379,7 +379,7 @@ test("Codex local account credential matches internal provider plugin names", as
 });
 
 test("Codex local account credential falls back to the live auth file when plugin is missing", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-codex-account-live-auth-");
+  const home = useTemporaryCodexHome(t, "miwu-codex-account-live-auth-");
   const codexHome = path.join(home, ".codex");
   mkdirSync(codexHome, { recursive: true });
   const accessToken = jwt({
@@ -412,7 +412,7 @@ test("Codex local account credential falls back to the live auth file when plugi
 });
 
 test("Claude Code local account credential prefers live macOS Keychain token", { skip: process.platform === "win32" }, async (t) => {
-  const home = useTemporaryHome(t, "ccr-claude-code-account-live-keychain-");
+  const home = useTemporaryHome(t, "miwu-claude-code-account-live-keychain-");
   usePlatform(t, "darwin");
   useFakeSecurityOutput(t, {
     access_token: "keychain-account-token",
@@ -430,7 +430,7 @@ test("Claude Code local account credential prefers live macOS Keychain token", {
           },
           strict: true
         },
-        key: "ccr-local-agent-claude-code-api-claude-code-oauth-internal",
+        key: "miwu-local-agent-claude-code-api-claude-code-oauth-internal",
         providerName: "claude-code-api::anthropic_messages"
       }
     ]
@@ -449,7 +449,7 @@ test("Claude Code local account credential prefers live macOS Keychain token", {
 });
 
 test("Kimi local account credential carries its API key and CLI identity", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-kimi-account-plugin-");
+  const home = useTemporaryCodexHome(t, "miwu-kimi-account-plugin-");
   const previousVersion = process.env.KIMI_CODE_VERSION;
   process.env.KIMI_CODE_VERSION = "0.27.0-test";
   t.after(() => {
@@ -464,7 +464,7 @@ test("Kimi local account credential carries its API key and CLI identity", async
           headers: { authorization: "Bearer kimi-plugin-key" },
           strict: true
         },
-        key: "ccr-local-agent-kimi-api-kimi-cli-api-key-internal",
+        key: "miwu-local-agent-kimi-api-kimi-cli-api-key-internal",
         providerName: "kimi-api::openai_chat_completions"
       }
     ]
@@ -495,7 +495,7 @@ test("ZCode local account credential matches internal provider plugin names", as
           removeHeaders: ["authorization"],
           strict: true
         },
-        key: "ccr-local-agent-zcode-api-zcode-api-key-internal",
+        key: "miwu-local-agent-zcode-api-zcode-api-key-internal",
         providerName: "zcode-api::anthropic_messages"
       }
     ]
@@ -512,7 +512,7 @@ test("ZCode local account credential matches internal provider plugin names", as
 });
 
 test("ZCode local account credential falls back to the live config when plugin is missing", async (t) => {
-  const home = useTemporaryCodexHome(t, "ccr-zcode-account-live-config-");
+  const home = useTemporaryCodexHome(t, "miwu-zcode-account-live-config-");
   const zcodeConfigDir = path.join(home, ".zcode", "cli");
   mkdirSync(zcodeConfigDir, { recursive: true });
   writeFileSync(path.join(zcodeConfigDir, "config.json"), JSON.stringify({
@@ -553,7 +553,7 @@ test("OpenCode local account credential reuses the imported plugin key", async (
           removeHeaders: ["x-api-key"],
           strict: true
         },
-        key: "ccr-local-agent-opencode-go-chat-completions-opencode-go-openai-chat-completions-api-key",
+        key: "miwu-local-agent-opencode-go-chat-completions-opencode-go-openai-chat-completions-api-key",
         providerName: "OpenCode Go (Chat Completions)"
       }
     ]
@@ -577,7 +577,7 @@ test("OpenCode local account credential reuses the imported plugin key", async (
           removeHeaders: ["authorization"],
           strict: true
         },
-        key: "ccr-local-agent-opencode-go-anthropic-messages-opencode-go-anthropic-messages-api-key",
+        key: "miwu-local-agent-opencode-go-anthropic-messages-opencode-go-anthropic-messages-api-key",
         providerName: "opencode-go-api-anthropic-messages::anthropic_messages"
       }
     ]
@@ -601,19 +601,19 @@ function useTemporaryCodexHome(t, prefix) {
 }
 
 function useTemporaryHome(t, prefix) {
-  const previousHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const previousHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousOsHome = process.env.HOME;
   const previousZcodeHome = process.env.ZCODE_HOME;
   const previousZcodeStorageDir = process.env.ZCODE_STORAGE_DIR;
   const home = mkdtempSync(path.join(os.tmpdir(), prefix));
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   delete process.env.ZCODE_HOME;
   delete process.env.ZCODE_STORAGE_DIR;
   t.after(() => {
     if (previousHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousHome;
     }
     if (previousOsHome === undefined) {
       delete process.env.HOME;
@@ -647,10 +647,10 @@ function usePlatform(t, platform) {
 }
 
 function useFakeSecurityOutput(t, output) {
-  const binDir = mkdtempSync(path.join(os.tmpdir(), "ccr-security-bin-"));
+  const binDir = mkdtempSync(path.join(os.tmpdir(), "miwu-security-bin-"));
   const securityPath = path.join(binDir, "security");
   const previousPath = process.env.PATH;
-  writeFileSync(securityPath, `#!/bin/sh\ncat <<'CCR_KEYCHAIN_JSON'\n${JSON.stringify(output)}\nCCR_KEYCHAIN_JSON\n`);
+  writeFileSync(securityPath, `#!/bin/sh\ncat <<'MIWU_KEYCHAIN_JSON'\n${JSON.stringify(output)}\nMIWU_KEYCHAIN_JSON\n`);
   chmodSync(securityPath, 0o755);
   process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ""}`;
   t.after(() => {
@@ -677,12 +677,12 @@ function base64url(value) {
 
 
 test("#1941 valid model-only Codex tokens do not refresh for connector scopes", async (t) => {
-  useTemporaryCodexHome(t, "ccr-model-only-account-");
+  useTemporaryCodexHome(t, "miwu-model-only-account-");
   const accessToken = jwt({ exp: Math.floor(Date.now() / 1000) + 3600, scope: "openid profile email offline_access" });
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("a valid model token must not be refreshed"); };
   t.after(() => { globalThis.fetch = previousFetch; });
-  const credential = await localCodexAccountCredentialForTest({ key: "ccr-local-agent-test-codex-oauth",
+  const credential = await localCodexAccountCredentialForTest({ key: "miwu-local-agent-test-codex-oauth",
     codexOauth: { accessToken, refreshToken: "unused-refresh", tokenEndpoint: "https://auth.invalid/token" } });
   assert.equal(credential.apiKey, accessToken);
 });

@@ -1,6 +1,6 @@
-import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogDatabase, modelCatalogRevision, scheduleModelCatalogRefresh } from "@ccr/core/models/catalog-file";
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
-import { getCatalogProviderId } from "@ccr/core/providers/model-catalog";
+import { discardModelCatalogIndex, loadModelCatalogPayload, modelCatalogDatabase, modelCatalogRevision, scheduleModelCatalogRefresh } from "@miwu/core/models/catalog-file";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
+import { getCatalogProviderId } from "@miwu/core/providers/model-catalog";
 
 const claudeCodeDefaultContextTokens = 200_000;
 let catalogRevision = -1;

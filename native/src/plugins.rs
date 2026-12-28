@@ -1,5 +1,5 @@
 //! Per-attempt host hooks and bounded resource requests for non-chat endpoints.
-use super::{Body, CcrHeaders, compatibility};
+use super::{Body, MiwuHeaders, compatibility};
 use bytes::Bytes;
 use futures_util::{StreamExt, future::BoxFuture};
 use http::{HeaderMap, Request, Response, StatusCode};
@@ -25,7 +25,7 @@ fn collect_body(body: &BufferChain) -> Vec<u8> {
     data
 }
 
-impl CcrHeaders {
+impl MiwuHeaders {
     pub(super) fn prepare<'a>(
         &'a self,
         context: &restai_embed::plugin::HttpContext<'_>,
@@ -71,9 +71,9 @@ impl CcrHeaders {
         input: &'a HeaderMap,
         body: &'a BufferChain,
     ) -> Option<BoxFuture<'a, Result<PreparedInference>>> {
-        let values = input.get("x-ccr-body-defaults");
+        let values = input.get("x-miwu-body-defaults");
         let native = input
-            .get("x-ccr-native")
+            .get("x-miwu-native")
             .and_then(|v| v.to_str().ok())
             .zip(self.runtime.as_ref());
         if values.is_some() || native.is_some() {
@@ -95,13 +95,13 @@ impl CcrHeaders {
                 })
             }));
         }
-        let id = input.get("x-ccr-prepare")?;
+        let id = input.get("x-miwu-prepare")?;
         Some(Box::pin(async move {
             let fail = || Error::Plugin("miwu provider preparation failed".into());
             let mut response = self
                 .client
                 .post(self.callback.as_ref().ok_or_else(fail)?)
-                .header("x-ccr-prepare", id)
+                .header("x-miwu-prepare", id)
                 .body(collect_body(body))
                 .send()
                 .await
@@ -166,7 +166,7 @@ impl Resources {
                 .build()
                 .map_err(|_| Error::Config("resource client".into()))?,
             bases: startup.resources.clone(),
-            token: format!("Bearer {}", startup.secrets["CCR_INTERNAL"]),
+            token: format!("Bearer {}", startup.secrets["MIWU_INTERNAL"]),
         })
     }
 
@@ -181,7 +181,7 @@ impl Resources {
         if !self.authorized(request.headers()) {
             return failure(StatusCode::UNAUTHORIZED);
         }
-        let path = request.uri().path().trim_start_matches("/ccr-resource/");
+        let path = request.uri().path().trim_start_matches("/miwu-resource/");
         let Some((index, suffix)) = path.split_once('/') else {
             return failure(StatusCode::NOT_FOUND);
         };
@@ -250,7 +250,7 @@ impl Resources {
         }
         let mut call = self.client.request(request.method().clone(), url);
         for (name, value) in request.headers() {
-            if let Some(key) = name.as_str().strip_prefix("x-ccr-field-")
+            if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
                 && !matches!(
                     key,
                     "host"
@@ -313,8 +313,8 @@ impl Resources {
 }
 
 // Native traces contain the encoded body and raw upstream bytes only. Never
-// capture upstream credentials. Sampling/retention is owned by CCR.
-pub(super) struct Admission<'a>(pub &'a CcrHeaders, pub String);
+// capture upstream credentials. Sampling/retention is owned by MIWU.
+pub(super) struct Admission<'a>(pub &'a MiwuHeaders, pub String);
 impl Drop for Admission<'_> {
     fn drop(&mut self) {
         self.0.trace_admissions.lock().unwrap().remove(&self.1);
@@ -335,19 +335,19 @@ pub(super) struct Trace {
 
 impl Trace {
     pub(super) fn start(
-        plugin: &CcrHeaders,
+        plugin: &MiwuHeaders,
         headers: &HeaderMap,
         request: &BufferChain,
     ) -> Option<Self> {
-        let id = headers.get("x-ccr-trace")?.clone();
+        let id = headers.get("x-miwu-trace")?.clone();
         let limit = headers
-            .get("x-ccr-trace-limit")?
+            .get("x-miwu-trace-limit")?
             .to_str()
             .ok()?
             .parse::<usize>()
             .ok()?
             .min(50 * 1024 * 1024);
-        let admission = headers.get("x-ccr-admission")?.to_str().ok()?;
+        let admission = headers.get("x-miwu-admission")?.to_str().ok()?;
         let permit = plugin.trace_admissions.lock().unwrap().remove(admission)?;
         let mut data = Vec::with_capacity(request.byte_len().min(limit));
         for segment in request.segments() {
@@ -392,10 +392,10 @@ impl Drop for Trace {
         let mut request = self
             .client
             .post(&self.endpoint)
-            .header("x-ccr-trace", self.id.clone())
-            .header("x-ccr-status", self.status)
-            .header("x-ccr-request-bytes", self.request_length)
-            .header("x-ccr-response-bytes", self.response_length);
+            .header("x-miwu-trace", self.id.clone())
+            .header("x-miwu-status", self.status)
+            .header("x-miwu-request-bytes", self.request_length)
+            .header("x-miwu-response-bytes", self.response_length);
         if let Some(value) = self.content_type.take() {
             request = request.header("content-type", value);
         }

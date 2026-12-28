@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { GATEWAY_PLUGIN_SURFACE_IDS, knownGatewayPluginDefaultPermissions, type GatewayPluginConfig } from "@ccr/core/contracts/app";
-import type { PluginInstallCandidate } from "@ccr/core/plugins/install";
-import { verifiedModule } from "@ccr/core/plugins/service";
-import { normalizePluginPermission, normalizePluginSurface } from "@ccr/core/web/management-server";
+import { GATEWAY_PLUGIN_SURFACE_IDS, knownGatewayPluginDefaultPermissions, type GatewayPluginConfig } from "@miwu/core/contracts/app";
+import type { PluginInstallCandidate } from "@miwu/core/plugins/install";
+import { verifiedModule } from "@miwu/core/plugins/service";
+import { normalizePluginPermission, normalizePluginSurface } from "@miwu/core/web/management-server";
 import { parse } from "./edits";
 import { isObject, readObject } from "./inputs";
 import { invoke } from "./management-client";
@@ -121,7 +121,7 @@ function validateNames(value: unknown, kind: "permissions" | "surfaces") {
 
 export async function localPlugin(directory: string) {
   if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) throw new Error("Plugin directory not found: " + directory);
-  const manifestFile = ["plugin.json", "ccr-plugin.json", ".ccr-plugin/plugin.json", ".codex-plugin/plugin.json"]
+  const manifestFile = ["plugin.json", "miwu-plugin.json", ".miwu-plugin/plugin.json", ".codex-plugin/plugin.json"]
     .map(file => path.join(directory, file)).find(file => existsSync(file));
   const packageFile = path.join(directory, "package.json");
   function metadata(file: string) {
@@ -130,7 +130,7 @@ export async function localPlugin(directory: string) {
   }
   const manifest = manifestFile ? metadata(manifestFile) : {};
   const pkg = existsSync(packageFile) ? metadata(packageFile) : {};
-  for (const source of [manifest, manifest.ccr, manifest.ccrPlugin, pkg.ccr, pkg.ccrPlugin]) {
+  for (const source of [manifest, manifest.miwu, manifest.miwuPlugin, pkg.miwu, pkg.miwuPlugin]) {
     if (!isObject(source)) continue;
     validateNames(source.permissions, "permissions");
     validateNames(source.surfaces ?? source.surface, "surfaces");

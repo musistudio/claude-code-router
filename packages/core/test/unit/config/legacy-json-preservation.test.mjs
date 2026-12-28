@@ -5,23 +5,23 @@ import test from "node:test";
 
 test("malformed legacy JSON blocks initialization until repaired without persisting defaults", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `legacy-json-preservation-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
   const {
     APP_CONFIG_DB_FILE,
     LEGACY_ACTIVE_CONFIG_FILE
-  } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/config/constants.ts");
   mkdirSync(path.dirname(LEGACY_ACTIVE_CONFIG_FILE), { recursive: true });
   const malformedConfig = "{\n  \"PORT\": 9999,\n";
   writeFileSync(LEGACY_ACTIVE_CONFIG_FILE, malformedConfig, "utf8");
 
-  const { loadAppConfig } = await import("@ccr/core/config/config.ts");
-  const { loadPersistedAppConfig, loadPersistedApiKeys } = await import("@ccr/core/config/config-repository.ts");
+  const { loadAppConfig } = await import("@miwu/core/config/config.ts");
+  const { loadPersistedAppConfig, loadPersistedApiKeys } = await import("@miwu/core/config/config-repository.ts");
   await assert.rejects(loadAppConfig(), (error) => {
     assert.match(error.message, /Invalid configuration JSON/);
     assert.ok(error.message.includes(LEGACY_ACTIVE_CONFIG_FILE));

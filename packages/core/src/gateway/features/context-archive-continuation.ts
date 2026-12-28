@@ -1,12 +1,12 @@
-import { type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
-import type { ApiKeyConfig, AppConfig, GatewayProviderProtocol, RouterFallbackConfig } from "@ccr/core/contracts/app";
+import { type RestaiDispatch } from "@miwu/core/gateway/core-runtime/restai";
+import type { ApiKeyConfig, AppConfig, GatewayProviderProtocol, RouterFallbackConfig } from "@miwu/core/contracts/app";
 import {
   CONTEXT_ARCHIVE_MCP_SERVER_NAME,
   contextArchiveConfigForApiKey,
   contextArchiveMcpEnabled,
   contextArchiveService,
   type ContextArchiveReplayExecutor
-} from "@ccr/core/gateway/context-archive";
+} from "@miwu/core/gateway/context-archive";
 import {
   appendCompactHandoffTask,
   codexCompactArchiveResponseContentType,
@@ -14,13 +14,13 @@ import {
   hasCodexResponsesCompactionTrigger,
   isCodexResponsesCompactPath,
   type ContextArchiveResponseMode
-} from "@ccr/core/gateway/context-archive/protocol";
-import { parseJsonObjectSafe, serializeJsonBody } from "@ccr/core/gateway/http/body";
-import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
-import type { UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
-import { isRecord, numberValue, rawStringValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { parseSseEvents, type ParsedSseEvent } from "@ccr/core/gateway/features/hosted-web-search/sse";
-import { fetchUpstreamWithFallback, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
+} from "@miwu/core/gateway/context-archive/protocol";
+import { parseJsonObjectSafe, serializeJsonBody } from "@miwu/core/gateway/http/body";
+import { uniqueStrings } from "@miwu/core/gateway/internal/collections";
+import type { UpstreamFetchResult } from "@miwu/core/gateway/internal/shared";
+import { isRecord, numberValue, rawStringValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { parseSseEvents, type ParsedSseEvent } from "@miwu/core/gateway/features/hosted-web-search/sse";
+import { fetchUpstreamWithFallback, upstreamResponseHeaders } from "@miwu/core/gateway/upstream/executor";
 
 type ContextArchiveToolContinuationProtocol = "anthropic_messages" | "openai_responses";
 
@@ -111,7 +111,7 @@ export function prepareContextArchiveToolContinuationRequest(input: {
   if (!archiveAccess) {
     return undefined;
   }
-  const rawToolName = config.contextArchive.toolName || "ccr_history_ask";
+  const rawToolName = config.contextArchive.toolName || "miwu_history_ask";
   const toolName = input.protocol === "anthropic_messages"
     ? contextArchiveClaudeCodeToolName(rawToolName)
     : rawToolName;
@@ -187,8 +187,8 @@ export async function resolveContextArchiveToolContinuation(input: {
     const headers: Record<string, string> = {
       ...input.headers,
       "content-type": "application/json",
-      "x-ccr-context-archive-tool": "continuation",
-      "x-ccr-context-archive-tool-calls": String(input.context.executedCalls)
+      "x-miwu-context-archive-tool": "continuation",
+      "x-miwu-context-archive-tool-calls": String(input.context.executedCalls)
     };
     delete headers["content-length"];
     result = await fetchUpstreamWithFallback({
@@ -671,7 +671,7 @@ function anthropicMessagesContextArchiveTexts(body: Record<string, unknown>): st
 }
 
 function contextArchiveAccessFromText(text: string): { archiveId: string; sessionToken: string } | undefined {
-  if (!text.includes("CCR ARCHIVED HISTORY ACCESS")) {
+  if (!text.includes("MIWU ARCHIVED HISTORY ACCESS")) {
     return undefined;
   }
   const archiveId = (/Archive id:\s*([A-Za-z0-9_-]+)/.exec(text) ?? [])[1];

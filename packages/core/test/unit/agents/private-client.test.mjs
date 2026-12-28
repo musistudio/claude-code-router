@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join, relative, isAbsolute, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { privateClientHomes, profileScopeSupport } from "@ccr/core/contracts/agent-catalog.ts";
-import { privateClientLaunch } from "@ccr/core/agents/catalog/managed/private.ts";
-import { applyManagedClient } from "@ccr/core/agents/catalog/managed/index.ts";
-import { catalogProfileDir } from "@ccr/core/agents/catalog/profile-config.ts";
+import { privateClientHomes, profileScopeSupport } from "@miwu/core/contracts/agent-catalog.ts";
+import { privateClientLaunch } from "@miwu/core/agents/catalog/managed/private.ts";
+import { applyManagedClient } from "@miwu/core/agents/catalog/managed/index.ts";
+import { catalogProfileDir } from "@miwu/core/agents/catalog/profile-config.ts";
 
 const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
 function fixture(t, agent) {
@@ -16,7 +16,7 @@ function fixture(t, agent) {
   const shared = join(dir, "global");
   mkdirSync(shared);
   writeFileSync(join(shared, "settings.json"), "unchanged");
-  const profile = { agent, id: agent, model: "demo/one", scope: "ccr", enabled: true };
+  const profile = { agent, id: agent, model: "demo/one", scope: "miwu", enabled: true };
   const home = catalogProfileDir(dir, profile);
   const data = join(home, "data");
   mkdirSync(data, { recursive: true });
@@ -36,7 +36,7 @@ for (const [agent, key] of Object.entries(privateClientHomes)) {
     const previous = process.env[key];
     process.env[key] = shared;
     t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
-    assert.equal(profileScopeSupport(agent).ccr, true);
+    assert.equal(profileScopeSupport(agent).miwu, true);
     const {env, cwd, args} = privateClientLaunch(agent, home);
     assert.equal(env[key], agent === "dsh-desktop" ? join(data, "harness") : data);
     if (agent === "astrbot") assert.equal(cwd, data);
@@ -71,7 +71,7 @@ for (const [agent, key] of Object.entries(privateClientHomes)) {
       db.close();
     }
     const result = await apply();
-    assert.equal(profile.scope, "ccr");
+    assert.equal(profile.scope, "miwu");
     if (["avibe", "shelley", "kun"].includes(agent)) assert.equal(result.ok, false, "a missing private service must not fall back to the shared hub");
     else {
       assert.equal(result.ok, true, result.message);
@@ -101,22 +101,22 @@ test("an intermediate symlink cannot redirect private writes", {skip:process.pla
 });
 
 test("an unsupported explicit private scope never becomes a global write", async t => {
-  const { catalogScope } = await import("@ccr/core/contracts/agent-catalog.ts");
+  const { catalogScope } = await import("@miwu/core/contracts/agent-catalog.ts");
   for (const agent of ["raycast"]) {
-    assert.deepEqual(profileScopeSupport(agent), { ccr: false, global: true }, agent);
-    assert.equal(catalogScope(agent, "ccr"), "ccr");
+    assert.deepEqual(profileScopeSupport(agent), { miwu: false, global: true }, agent);
+    assert.equal(catalogScope(agent, "miwu"), "miwu");
     const { apply, shared } = fixture(t, agent);
     assert.equal((await apply()).ok, false, agent);
     assert.deepEqual(readdirSync(shared), ["settings.json"]);
   }
   for (const agent of ["antigravity", "claude-science"]) {
-    assert.deepEqual(profileScopeSupport(agent), { ccr: true, global: true });
+    assert.deepEqual(profileScopeSupport(agent), { miwu: true, global: true });
     assert.equal(catalogScope(agent, "global"), "global");
-    assert.equal(catalogScope(agent), "ccr");
+    assert.equal(catalogScope(agent), "miwu");
   }
   for (const agent of ["claude-design"]) {
-    assert.deepEqual(profileScopeSupport(agent), { ccr: true, global: false }, agent);
-    assert.equal(catalogScope(agent, "global"), "ccr");
+    assert.deepEqual(profileScopeSupport(agent), { miwu: true, global: false }, agent);
+    assert.equal(catalogScope(agent, "global"), "miwu");
   }
 });
 
@@ -128,19 +128,19 @@ test("an isolated database cannot be redirected to a shared database", { skip: p
 });
 
 test("platform restrictions follow the gateway host and explicit private scopes never become global", async () => {
-  const { agentCatalog, catalogScope, setAgentHostPlatform } = await import("@ccr/core/contracts/agent-catalog.ts");
+  const { agentCatalog, catalogScope, setAgentHostPlatform } = await import("@miwu/core/contracts/agent-catalog.ts");
   try {
     for (const platform of ["linux", "darwin", "win32"]) {
       setAgentHostPlatform(platform);
       assert.equal(profileScopeSupport("dim").global, platform !== "win32");
-      assert.equal(profileScopeSupport("air").ccr, platform !== "win32");
+      assert.equal(profileScopeSupport("air").miwu, platform !== "win32");
       for (const id of ["cindy", "aionui", "cherrystudio", "nowledge-mem"]) {
-        assert.equal(profileScopeSupport(id).ccr, platform === "darwin");
+        assert.equal(profileScopeSupport(id).miwu, platform === "darwin");
       }
       for (const agent of ["nextai-translator", "openpencil"]) {
-        assert.equal(profileScopeSupport(agent).ccr, platform !== "win32");
+        assert.equal(profileScopeSupport(agent).miwu, platform !== "win32");
       }
-      for (const agent of Object.keys(agentCatalog)) assert.equal(catalogScope(agent, "ccr"), "ccr");
+      for (const agent of Object.keys(agentCatalog)) assert.equal(catalogScope(agent, "miwu"), "miwu");
     }
   } finally {
     setAgentHostPlatform(process.platform);
@@ -148,7 +148,7 @@ test("platform restrictions follow the gateway host and explicit private scopes 
 });
 
 test("macOS private imports reject redirected databases and legacy migration paths", { skip: process.platform !== "darwin" }, async t => {
-  const { importDatabase, checkPrivateMacClient } = await import("@ccr/core/agents/catalog/managed/mac-private.ts");
+  const { importDatabase, checkPrivateMacClient } = await import("@miwu/core/agents/catalog/managed/mac-private.ts");
   for (const agent of ["aionui", "cherrystudio", "cindy"]) {
     const { data, shared, apply, home } = fixture(t, agent);
     const { args, env } = privateClientLaunch(agent, home);

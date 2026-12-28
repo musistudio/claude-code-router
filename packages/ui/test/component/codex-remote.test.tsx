@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CodexRemotePreview, CodexRemoteResults, CodexRemoteSettings } from "@ccr/ui/pages/home/components/codex-remote.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeProfileItems, profileConfigFromDraft } from "@ccr/ui/pages/home/shared/profiles.ts";
+import { CodexRemotePreview, CodexRemoteResults, CodexRemoteSettings } from "@miwu/ui/pages/home/components/codex-remote.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
+import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeProfileItems, profileConfigFromDraft } from "@miwu/ui/pages/home/shared/profiles.ts";
 
 test("optional remote CLI URL survives profile edits and clears without changing local settings", () => {
   const local = { ...createProfileDraft("codex", "work"), model: "custom/local-model", providerId: "test-provider" };

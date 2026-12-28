@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildFlow, buildMatrix } from "@ccr/ui/lib/overview-analysis.ts";
-import { DEFAULT_OVERVIEW_WIDGETS, LEGACY_DEFAULT_OVERVIEW_WIDGETS } from "@ccr/core/contracts/app.ts";
-import { normalizeOverviewCharts, OVERVIEW_CHART_TYPES } from "@ccr/core/contracts/overview.ts";
-import { OverviewView } from "@ccr/ui/pages/home/components/dashboard.tsx";
+import { buildFlow, buildMatrix } from "@miwu/ui/lib/overview-analysis.ts";
+import { DEFAULT_OVERVIEW_WIDGETS, LEGACY_DEFAULT_OVERVIEW_WIDGETS } from "@miwu/core/contracts/app.ts";
+import { normalizeOverviewCharts, OVERVIEW_CHART_TYPES } from "@miwu/core/contracts/overview.ts";
+import { OverviewView } from "@miwu/ui/pages/home/components/dashboard.tsx";
 import { installBrowserGlobals, usageStats } from "../fixtures/index.ts";
 
 installBrowserGlobals();

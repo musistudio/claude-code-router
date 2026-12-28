@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { importKimiProvider, kimiCandidates, resolveKimiAuth } from "@ccr/core/agents/local-providers/kimi.ts";
+import { importKimiProvider, kimiCandidates, resolveKimiAuth } from "@miwu/core/agents/local-providers/kimi.ts";
 
 test("Kimi CLI OAuth login is discovered from inline TOML and imported", async () => {
   await withKimiHome(async (kimiHome) => {
@@ -53,7 +53,7 @@ default_effort = "max"
     const result = await importKimiProvider(candidate, []);
     assert.equal(result.provider.name, "Kimi CLI OAuth");
     assert.equal(result.provider.baseUrl, "https://api.kimi.com/coding/v1");
-    assert.equal(result.provider.apiKey, "ccr-local-agent-login");
+    assert.equal(result.provider.apiKey, "miwu-local-agent-login");
     assert.equal(result.provider.account?.enabled, true);
     assert.equal(result.providerPlugins.length, 2);
     assert.match(result.providerPlugins[0].key, /kimi-cli-oauth$/);
@@ -62,7 +62,7 @@ default_effort = "max"
     assert.equal(result.providerPlugins[0].request.headers["User-Agent"], "kimi-code-cli/0.27.0-test");
     assert.equal(result.providerPlugins[0].request.headers["X-Msh-Platform"], "kimi_code_cli");
     assert.ok(result.providerPlugins[0].request.headers["X-Msh-Device-Id"]);
-    assert.equal(result.providerPlugins[1].providerName, "__CCR_PROVIDER_INTERNAL_NAME__");
+    assert.equal(result.providerPlugins[1].providerName, "__MIWU_PROVIDER_INTERNAL_NAME__");
   });
 });
 
@@ -293,7 +293,7 @@ test("20 simultaneous rejected Kimi requests share one refresh and logout cannot
 });
 
 async function withKimiHome(run) {
-  const kimiHome = mkdtempSync(path.join(os.tmpdir(), "ccr-kimi-provider-"));
+  const kimiHome = mkdtempSync(path.join(os.tmpdir(), "miwu-kimi-provider-"));
   const previous = {
     KIMI_CODE_BASE_URL: process.env.KIMI_CODE_BASE_URL,
     KIMI_CODE_HOME: process.env.KIMI_CODE_HOME,

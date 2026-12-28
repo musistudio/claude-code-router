@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { providerRuntimeId } from "@ccr/core/routing/model-registry.ts";
-import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
-import { GatewayBillingSynchronizer } from "@ccr/core/usage/billing-sync.ts";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution.ts";
-import { UsageStore } from "@ccr/core/usage/store.ts";
+import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { providerRuntimeId } from "@miwu/core/routing/model-registry.ts";
+import { createSqliteDatabase } from "@miwu/core/storage/sqlite-native.ts";
+import { GatewayBillingSynchronizer } from "@miwu/core/usage/billing-sync.ts";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution.ts";
+import { UsageStore } from "@miwu/core/usage/store.ts";
 
 const fusionUsageConfig = {
   Providers: [
@@ -100,7 +100,7 @@ test("usage attribution preserves slash-containing physical model IDs", () => {
 });
 
 test("UsageStore aggregates stats in SQLite without loading all events", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const now = new Date();
@@ -151,7 +151,7 @@ test("UsageStore aggregates stats in SQLite without loading all events", async (
 });
 
 test("UsageStore cache ratio denominator includes cache tokens when total tokens omit cache", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-cache-ratio-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-cache-ratio-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
 
@@ -184,7 +184,7 @@ test("UsageStore cache ratio denominator includes cache tokens when total tokens
 });
 
 test("UsageStore excludes proxy rows by default and includes them on request", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-proxy-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-proxy-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const createdAt = new Date().toISOString();
@@ -232,7 +232,7 @@ test("UsageStore excludes proxy rows by default and includes them on request", a
 });
 
 test("UsageStore treats null web RPC usage filters as empty filters", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-null-filter-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-null-filter-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
 
@@ -264,7 +264,7 @@ test("UsageStore treats null web RPC usage filters as empty filters", async () =
 });
 
 test("UsageStore keeps the Fusion logical model while grouping by the upstream model", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-fusion-attribution-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-fusion-attribution-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     await store.record({
@@ -291,7 +291,7 @@ test("UsageStore keeps the Fusion logical model while grouping by the upstream m
 });
 
 test("UsageStore prices the routed upstream model when the response echoes a rule alias", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-alias-pricing-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-alias-pricing-test-"));
   try {
     const pricing = {
       inputUsdPerMillionTokens: 1,
@@ -359,7 +359,7 @@ test("UsageStore prices the routed upstream model when the response echoes a rul
 });
 
 test("#1791 UsageStore records DeepSeek-native prompt cache hits", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-deepseek-cache-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-deepseek-cache-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     await store.recordCapture({
@@ -396,10 +396,10 @@ test("#1791 UsageStore records DeepSeek-native prompt cache hits", async () => {
 });
 
 test("UsageStore attributes Claude App encoded response model IDs to the routed upstream model", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-claude-app-encoded-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-claude-app-encoded-model-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
-    const encodedModel = `anthropic/claude-ccr-h${Buffer.from("Fusion/kimisearch", "utf8").toString("hex")}`;
+    const encodedModel = `anthropic/claude-miwu-h${Buffer.from("Fusion/kimisearch", "utf8").toString("hex")}`;
 
     await store.recordCapture({
       bodyText: [
@@ -432,7 +432,7 @@ test("UsageStore attributes Claude App encoded response model IDs to the routed 
 });
 
 test("UsageStore attributes client-visible provider-prefixed response models to the bare model", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-client-visible-selector-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-client-visible-selector-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const config = {
@@ -477,7 +477,7 @@ test("UsageStore attributes client-visible provider-prefixed response models to 
 });
 
 test("UsageStore keeps physical response models with unknown provider prefixes verbatim", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-physical-slash-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-physical-slash-model-test-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const config = {
@@ -524,7 +524,7 @@ test("UsageStore keeps physical response models with unknown provider prefixes v
 });
 
 test("lightweight usage synchronization records and deduplicates Fusion internal upstream calls", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-fusion-internal-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-fusion-internal-test-"));
   try {
     let estimateCallCount = 0;
     const store = new UsageStore(path.join(dir, "usage.sqlite"), {
@@ -544,7 +544,7 @@ test("lightweight usage synchronization records and deduplicates Fusion internal
       outcome: { status: "success", statusCode: 200 },
       performance: { latency_ms: 150 },
       route: { method: "POST", url: "/v1/chat/completions" },
-      schema: "ccr.fusion-usage.v1",
+      schema: "miwu.fusion-usage.v1",
       source: { adapterKey: "openai_chat", provider: "fusion_vision" },
       target: {
         credentialId: "test-1",
@@ -589,7 +589,7 @@ test("lightweight usage synchronization records and deduplicates Fusion internal
 });
 
 test("lightweight Fusion usage normalizes OpenAI cache tokens and estimates unconfigured zero costs", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-fusion-zero-cost-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-fusion-zero-cost-test-"));
   try {
     const estimatedInputs = [];
     const store = new UsageStore(path.join(dir, "usage.sqlite"), {
@@ -615,7 +615,7 @@ test("lightweight Fusion usage normalizes OpenAI cache tokens and estimates unco
       outcome: { status: "success", statusCode: 200 },
       performance: { latency_ms: 100 },
       route: { method: "POST", url: "/v1/chat/completions" },
-      schema: "ccr.fusion-usage.v1",
+      schema: "miwu.fusion-usage.v1",
       source: { adapterKey: "openai_chat", provider: "fusion_vision" },
       target: {
         model: "openai-vision",
@@ -646,7 +646,7 @@ test("lightweight Fusion usage normalizes OpenAI cache tokens and estimates unco
 });
 
 test("lightweight Fusion usage preserves slash-containing external model IDs through storage", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-fusion-external-model-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-fusion-external-model-test-"));
   try {
     const estimatedInputs = [];
     const store = new UsageStore(path.join(dir, "usage.sqlite"), {
@@ -668,7 +668,7 @@ test("lightweight Fusion usage preserves slash-containing external model IDs thr
       outcome: { status: "success", statusCode: 200 },
       performance: { latency_ms: 100 },
       route: { method: "POST", url: "/v1/chat/completions" },
-      schema: "ccr.fusion-usage.v1",
+      schema: "miwu.fusion-usage.v1",
       source: { adapterKey: "openai_chat", provider: "fusion_vision" },
       target: { model }
     }), true);
@@ -694,7 +694,7 @@ test("lightweight Fusion usage preserves slash-containing external model IDs thr
 });
 
 test("lightweight Fusion usage honors numeric-string zero costs from global core billing rates", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-fusion-global-rate-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-fusion-global-rate-test-"));
   try {
     let estimateCallCount = 0;
     const store = new UsageStore(path.join(dir, "usage.sqlite"), {
@@ -728,7 +728,7 @@ test("lightweight Fusion usage honors numeric-string zero costs from global core
       outcome: { status: "success", statusCode: 200 },
       performance: { latency_ms: 100 },
       route: { method: "POST", url: "/v1/chat/completions" },
-      schema: "ccr.fusion-usage.v1",
+      schema: "miwu.fusion-usage.v1",
       source: { adapterKey: "openai_chat", provider: "fusion_vision" },
       target: {
         model: "openai-vision",
@@ -777,7 +777,7 @@ test("lightweight Fusion usage coalesces concurrent deliveries of the same event
     outcome: { status: "success", statusCode: 200 },
     performance: { latency_ms: 100 },
     route: { method: "POST", url: "/v1/chat/completions" },
-    schema: "ccr.fusion-usage.v1",
+    schema: "miwu.fusion-usage.v1",
     source: { adapterKey: "openai_chat", provider: "fusion_vision" },
     target: { model: "openai-vision", providerName: "OpenAI Compatible" }
   };
@@ -793,7 +793,7 @@ test("lightweight Fusion usage coalesces concurrent deliveries of the same event
 });
 
 test("UsageStore backfills missing events from request logs", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-request-log-backfill-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-request-log-backfill-test-"));
   try {
     const requestLogDbFile = path.join(dir, "request-logs.sqlite");
     const requestLogStore = new RequestLogStore(requestLogDbFile);
@@ -839,7 +839,7 @@ test("UsageStore backfills missing events from request logs", async () => {
 });
 
 test("UsageStore reset clears overview stats and does not backfill old request logs", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-reset-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-reset-test-"));
   try {
     const requestLogDbFile = path.join(dir, "request-logs.sqlite");
     const requestLogStore = new RequestLogStore(requestLogDbFile);
@@ -915,7 +915,7 @@ test("UsageStore reset clears overview stats and does not backfill old request l
 });
 
 test("#1801 unknown HTTP status is excluded from failure and success rate counts", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-outcome-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-outcome-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     for (const statusCode of [0, 200, 500]) {
@@ -930,7 +930,7 @@ test("#1801 unknown HTTP status is excluded from failure and success rate counts
 });
 
 test("usage separates recovered requests from attempts and unknown prices from zero", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-recovered-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-recovered-"));
   const store = new UsageStore(path.join(dir, "usage.sqlite"), { estimateCost: async () => undefined });
   try {
     const event = {
@@ -973,7 +973,7 @@ test("usage separates recovered requests from attempts and unknown prices from z
 });
 
 test("#1875 success rate counts the latest attempt for each client request", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-request-outcome-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-request-outcome-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const createdAt = new Date().toISOString();
@@ -1016,7 +1016,7 @@ test("#1875 success rate counts the latest attempt for each client request", asy
 });
 
 test("route buckets preserve filtered totals beyond the client table limit and ignore recovered failures", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-route-series-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-route-series-"));
   try {
     const store = new UsageStore(path.join(dir, "usage.sqlite"));
     const now = new Date();

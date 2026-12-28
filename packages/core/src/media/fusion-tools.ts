@@ -16,7 +16,7 @@ import {
   MEDIA_JOB_CANCEL_TOOL_PREFIX,
   BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME,
   type VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export const legacyUnimcpPackageName = "@musistudio/unimcp";
 export const legacyUnimcpServerName = "unimcp";

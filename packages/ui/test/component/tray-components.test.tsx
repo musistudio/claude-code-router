@@ -1,5 +1,5 @@
-import { providerPresets } from "@ccr/core/providers/presets";
-import { providerPresetIconUrls } from "@ccr/ui/pages/home/shared/options.ts";
+import { providerPresets } from "@miwu/core/providers/presets";
+import { providerPresetIconUrls } from "@miwu/ui/pages/home/shared/options.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
@@ -22,13 +22,13 @@ import {
   TokenActivityPanel,
   TokenMixPanel,
   TrayStatusStrip
-} from "@ccr/ui/pages/tray/components/index.ts";
-import { accountIconColor, fallbackAccountColor } from "@ccr/ui/pages/tray/components/account-color.ts";
-import { TrayApp, TrayRuntimeWidget } from "@ccr/ui/pages/tray/TrayApp.tsx";
+} from "@miwu/ui/pages/tray/components/index.ts";
+import { accountIconColor, fallbackAccountColor } from "@miwu/ui/pages/tray/components/account-color.ts";
+import { TrayApp, TrayRuntimeWidget } from "@miwu/ui/pages/tray/TrayApp.tsx";
 import {
   applyTrayThemePreference, resolveTrayProviderIcon, calculateMeterPace, createSourceTabs, DEFAULT_TRAY_COMPONENT_VARIANTS,
   DEFAULT_TRAY_WIDGETS, normalizeTrayWidgets, trayWidgetsFromModules, trayWidgetVariantOptions, TRAY_WINDOW_MODULE_IDS
-} from "@ccr/ui/pages/tray/shared.tsx";
+} from "@miwu/ui/pages/tray/shared.tsx";
 import { accountSnapshots, installBrowserGlobals, usageRow, usageStats, usageTotals } from "../fixtures/index.ts";
 
 installBrowserGlobals();

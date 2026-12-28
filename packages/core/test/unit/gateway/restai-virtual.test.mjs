@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runVirtualModel } from "@ccr/core/gateway/core-runtime/restai-virtual.ts";
+import { runVirtualModel } from "@miwu/core/gateway/core-runtime/restai-virtual.ts";
 
 function harness(streamMode, callTool, clientToolsPolicy = "deny") {
   const plugins = { discoverTools: async () => [{ definition: { name: "echo" }, client: { callTool } }] };

@@ -3,16 +3,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { findModelCatalogEntry, modelCatalogReasoningEffortConfig } from "@ccr/core/gateway/model-catalog.ts";
+import { findModelCatalogEntry, modelCatalogReasoningEffortConfig } from "@miwu/core/gateway/model-catalog.ts";
 import {
   discardModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase, modelCatalogRevision, refreshModelCatalog
-} from "@ccr/core/models/catalog-file.ts";
-import { getProviderCatalogModels, getProviderCatalogModelMetadata } from "@ccr/core/providers/model-catalog.ts";
-import { installDesktopModelCatalog } from "@ccr/electron/main/model-catalog.ts";
+} from "@miwu/core/models/catalog-file.ts";
+import { getProviderCatalogModels, getProviderCatalogModelMetadata } from "@miwu/core/providers/model-catalog.ts";
+import { installDesktopModelCatalog } from "@miwu/electron/main/model-catalog.ts";
 
 test("desktop CDN refresh revalidates the actual file and publishes only complete indexes", async t => {
-  const root = mkdtempSync(join(tmpdir(), "ccr-electron-catalog-"));
-  const keys = ["CCR_INTERNAL_USER_DATA_DIR", "CCR_MODEL_CATALOG_URL", "CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH"];
+  const root = mkdtempSync(join(tmpdir(), "miwu-electron-catalog-"));
+  const keys = ["MIWU_INTERNAL_USER_DATA_DIR", "MIWU_MODEL_CATALOG_URL", "MIWU_MODEL_CATALOG_PATH", "MIWU_MODELS_JSON_PATH"];
   const env = keys.map(key => process.env[key]);
   const now = Date.now;
   const fetch = globalThis.fetch;
@@ -23,10 +23,10 @@ test("desktop CDN refresh revalidates the actual file and publishes only complet
     globalThis.fetch = fetch;
     rmSync(root, { recursive: true, force: true });
   });
-  delete process.env.CCR_MODEL_CATALOG_PATH;
-  delete process.env.CCR_MODELS_JSON_PATH;
-  process.env.CCR_INTERNAL_USER_DATA_DIR = root;
-  process.env.CCR_MODEL_CATALOG_URL = "https://example.invalid/models";
+  delete process.env.MIWU_MODEL_CATALOG_PATH;
+  delete process.env.MIWU_MODELS_JSON_PATH;
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = root;
+  process.env.MIWU_MODEL_CATALOG_URL = "https://example.invalid/models";
   installDesktopModelCatalog(join(__dirname, "../../runtime/catalog-index-worker.js"));
   let time = now();
   Date.now = () => time;
@@ -53,7 +53,7 @@ test("desktop CDN refresh revalidates the actual file and publishes only complet
   await refresh();
   assert.ok(modelCatalogDatabase());
   assert.equal(findModelCatalogEntry("first")?.limits.contextTokens, 555);
-  assert.equal(getProviderCatalogModels({ name: "fixture" }).loadedFrom, process.env.CCR_MODEL_CATALOG_URL);
+  assert.equal(getProviderCatalogModels({ name: "fixture" }).loadedFrom, process.env.MIWU_MODEL_CATALOG_URL);
   const revision = modelCatalogRevision();
   await refresh();
   assert.equal(modelCatalogRevision(), revision);

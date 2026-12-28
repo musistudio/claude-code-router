@@ -8,13 +8,13 @@ import { createInterface } from "node:readline";
 
 // The harness uses Node, the process under test cannot resolve it.
 export async function standalone(t, Providers, options = {}) {
-  const dir = await mkdtemp(join(tmpdir(), "ccr-standalone-"));
+  const dir = await mkdtemp(join(tmpdir(), "miwu-standalone-"));
   const file = join(dir, "gateway.json");
   const { beforeStart, ...settings } = options;
-  const config = { gateway: { port: 0 }, APIKEY: "test-ccr", Providers, ...settings };
+  const config = { gateway: { port: 0 }, APIKEY: "test-miwu", Providers, ...settings };
   await beforeStart?.(dir);
   await writeFile(file, JSON.stringify(config), { mode: 0o600 });
-  const proc = spawn(process.env.CCR_RESTAI_BIN, ["--config", file], {
+  const proc = spawn(process.env.MIWU_RESTAI_BIN, ["--config", file], {
     cwd: dir, env: { PATH: dir, HOME: dir, SystemRoot: process.env.SystemRoot }, stdio: ["ignore", "pipe", "pipe"]
   });
   let log = "";

@@ -3,16 +3,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { fetchUpstreamWithFallback } from "@ccr/core/gateway/upstream/executor.ts";
-import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
+import { fetchUpstreamWithFallback } from "@miwu/core/gateway/upstream/executor.ts";
+import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace.ts";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key.ts";
 import {
   createClaudeCodeModelsResponseForTest,
   fallbackRetryDelayAfterNetworkErrorForTest,
   fallbackRetryDelayAfterStatusForTest,
   prepareGatewayUpstreamAttemptForTest
-} from "@ccr/core/gateway/service.ts";
+} from "@miwu/core/gateway/service.ts";
 
 function createRouterPlugin(options = {}) {
   const agent = options.agent ?? "claude-code";
@@ -26,7 +26,7 @@ function createRouterPlugin(options = {}) {
       scope: "global"
     }
   ];
-  const plugin = new ClaudeCodeRouterPlugin({
+  const plugin = new MiwuPlugin({
     CUSTOM_ROUTER_PATH: options.customRouterPath ?? "",
     Providers: options.providers ?? [
       {
@@ -403,7 +403,7 @@ test("gateway-owned route bodies avoid cloning and preserve the requested model"
 });
 
 test("customer route modules use customer-prefixed trace names", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-customer-router-trace-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-customer-router-trace-"));
   try {
     const customRouterPath = path.join(dir, "router.cjs");
     writeFileSync(customRouterPath, 'module.exports = () => "Provider/claude-opus";\n');
@@ -471,7 +471,7 @@ test("profile routing rules match only the authenticated profile API key", async
             type: "condition"
           }]
         },
-        scope: "ccr"
+        scope: "miwu"
       },
       {
         agent: "claude-code",
@@ -479,7 +479,7 @@ test("profile routing rules match only the authenticated profile API key", async
         id: "profile-b",
         model: "Provider/claude-haiku",
         name: "Profile B",
-        scope: "ccr"
+        scope: "miwu"
       }
     ]
   });
@@ -530,7 +530,7 @@ test("profile routing keeps identical conditions isolated by independent profile
         type: "condition"
       }]
     },
-    scope: "ccr"
+    scope: "miwu"
   };
   const profileB = {
     agent: "claude-code",
@@ -549,7 +549,7 @@ test("profile routing keeps identical conditions isolated by independent profile
         type: "condition"
       }]
     },
-    scope: "ccr"
+    scope: "miwu"
   };
   const plugin = createRouterPlugin({
     authenticatedProfileId: null,
@@ -608,7 +608,7 @@ test("profile routing uses the global fallback for authenticated profile traffic
         enabled: true,
         rules: []
       },
-      scope: "ccr"
+      scope: "miwu"
     }]
   });
   const result = await plugin.routeRequest({
@@ -630,7 +630,7 @@ test("router rules can match the authenticated profile id through request.auth",
       id: "profile-a",
       model: "Provider/claude-sonnet",
       name: "Profile A",
-      scope: "ccr"
+      scope: "miwu"
     }],
     routerRules: [{
       condition: { left: "request.auth.profileId", operator: "==", right: "profile-a" },
@@ -659,7 +659,7 @@ test("router auth profile id uses the configured profile id instead of the API k
     id: "Claude Work/Profile",
     model: "Provider/claude-sonnet",
     name: "Claude Work",
-    scope: "ccr"
+    scope: "miwu"
   };
   const plugin = createRouterPlugin({
     authenticatedProfileId: null,
@@ -695,7 +695,7 @@ test("route scripts receive the configured profile id instead of the API key slu
     id: "Claude Work/Profile",
     model: "Provider/claude-sonnet",
     name: "Claude Work",
-    scope: "ccr"
+    scope: "miwu"
   };
   let input;
   const plugin = createRouterPlugin({
@@ -802,7 +802,7 @@ test("Grok explicit model selection routes chat requests through a Responses pro
     CUSTOM_ROUTER_PATH: "",
     Providers: [{
       api_base_url: "https://cli-chat-proxy.grok.com/v1",
-      api_key: "ccr-local-agent-login",
+      api_key: "miwu-local-agent-login",
       capabilities: [{
         baseUrl: "https://cli-chat-proxy.grok.com/v1",
         type: "openai_responses"
@@ -823,7 +823,7 @@ test("Grok explicit model selection routes chat requests through a Responses pro
         id: "grok-cli",
         model: "Grok CLI API/grok-4.5",
         name: "Grok CLI",
-        scope: "ccr"
+        scope: "miwu"
       }]
     },
     virtualModelProfiles: []
@@ -908,8 +908,8 @@ test("Claude Code routing leaves discovery decisions to Claude Code when ToolHub
       model: "claude-default",
       tools: [
         { name: "tool_hub.resolve", input_schema: { type: "object" } },
-        { name: "mcp__ccr-toolhub__tool_hub_resolve", input_schema: { type: "object" } },
-        { name: "mcp__ccr-toolhub__tool_hub_invoke", input_schema: { type: "object" } }
+        { name: "mcp__miwu-toolhub__tool_hub_resolve", input_schema: { type: "object" } },
+        { name: "mcp__miwu-toolhub__tool_hub_invoke", input_schema: { type: "object" } }
       ]
     },
     headers: {
@@ -1201,7 +1201,7 @@ test("router rules normalize legacy comma provider selectors before gateway prov
     },
     virtualModelProfiles: []
   };
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const headers = {};
   const result = await plugin.routeRequest({
     body: {
@@ -1326,7 +1326,7 @@ test("router rules override explicit provider model requests", async () => {
     },
     virtualModelProfiles: []
   };
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const headers = {
     "anthropic-background": "true"
   };
@@ -1363,7 +1363,7 @@ test("router rules override explicit provider model requests", async () => {
 
 test("issue 1480 raw user config no longer reproduces the Claude Code profile routing failure", async () => {
   const config = createIssue1480UserConfig();
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const headers = {
     "user-agent": "claude-cli/2.1.187 (external, cli)"
   };
@@ -1386,7 +1386,7 @@ test("issue 1480 raw user config no longer reproduces the Claude Code profile ro
 
 test("issue 1480 config routes Claude Code profile traffic through the user default OpenCode rule", async () => {
   const config = createIssue1480RouterConfig();
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const headers = {
     "x-auth-api-key-id": "profile:claude-code-main",
     "user-agent": "claude-cli/2.1.187 (external, cli)"
@@ -1645,7 +1645,7 @@ test("explicit virtual gateway models apply to Claude Code profile requests", as
 test("Claude Code encoded model selections are resolved for profile requests", async () => {
   const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
   const selectedModel = "Provider/claude-opus";
-  const encodedModel = `anthropic/claude-ccr-h${Buffer.from(selectedModel, "utf8").toString("hex")}`;
+  const encodedModel = `anthropic/claude-miwu-h${Buffer.from(selectedModel, "utf8").toString("hex")}`;
   const result = await plugin.routeRequest({
     body: {
       messages: [],

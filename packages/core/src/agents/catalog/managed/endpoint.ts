@@ -36,7 +36,7 @@ export function normalizeLocalAddress(req: IncomingMessage, config: AppConfig): 
   if (!match || req.method !== ((match[2] === "/v1" || match[2] === "/v1/models") ? "GET" : "POST")) return false;
   for (const profile of config.profile.profiles) {
     if (!profile.enabled || !(clients.has(profile.agent) ||
-      (profile.agent === "nowledge-mem" && profile.scope === "ccr"))) continue;
+      (profile.agent === "nowledge-mem" && profile.scope === "miwu"))) continue;
     if (["dim", "muse", "fx"].includes(profile.agent) && profile.scope !== "global") continue;
     const key = config.APIKEYS.find(item => item.id === profileApiKeyId(profile))?.key;
     if (!key || !timingSafeEqual(Buffer.from(match[1]), Buffer.from(credential(profile.agent, key)))) continue;

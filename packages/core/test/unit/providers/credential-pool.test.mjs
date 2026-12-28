@@ -3,11 +3,11 @@ import test from "node:test";
 import {
   readProviderCredentialCooldown,
   recordProviderCredentialOutcome
-} from "@ccr/core/providers/credential-pool.ts";
+} from "@miwu/core/providers/credential-pool.ts";
 import {
   providerCredentialInternalName,
   providerCredentialRuntimeId
-} from "@ccr/core/providers/runtime-topology.ts";
+} from "@miwu/core/providers/runtime-topology.ts";
 
 let fixtureSequence = 0;
 
@@ -50,7 +50,7 @@ test("provider credential failures cool down the attempted credential and succes
 test("upstream credential response identity takes precedence over the planned chain", () => {
   const { attempt, config, first, provider, second } = fixture();
   const headers = new Headers({
-    "x-ccr-provider-credential-id": providerCredentialRuntimeId(provider, second)
+    "x-miwu-provider-credential-id": providerCredentialRuntimeId(provider, second)
   });
 
   recordProviderCredentialOutcome(config, "POST", attempt, 429, headers);

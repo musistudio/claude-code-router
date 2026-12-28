@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER } from "@ccr/core/contracts/app";
-import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor";
-import { applyResponsesSessionAffinity, inboundMetadataUserId, resolveResponsesSessionKey } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
-import type { ResponsesSessionAffinityInput } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
-import { applyResponsesToolStrictness } from "@ccr/core/gateway/core-runtime/responses-tool-strictness";
-import type { ResponsesToolStrictnessInput } from "@ccr/core/gateway/core-runtime/responses-tool-strictness";
+import { CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER } from "@miwu/core/contracts/app";
+import { applyMetaTokenFloor } from "@miwu/core/gateway/core-runtime/meta-token-floor";
+import { applyResponsesSessionAffinity, inboundMetadataUserId, resolveResponsesSessionKey } from "@miwu/core/gateway/core-runtime/responses-session-affinity";
+import type { ResponsesSessionAffinityInput } from "@miwu/core/gateway/core-runtime/responses-session-affinity";
+import { applyResponsesToolStrictness } from "@miwu/core/gateway/core-runtime/responses-tool-strictness";
+import type { ResponsesToolStrictnessInput } from "@miwu/core/gateway/core-runtime/responses-tool-strictness";
 import {
   normalizeDeepSeekCacheUsage,
   normalizeDeepSeekCacheUsageStream
-} from "@ccr/core/gateway/features/opencode-cache-usage";
-import { sdkCompatibleTokenHeaderNames } from "@ccr/core/gateway/internal/shared";
+} from "@miwu/core/gateway/features/opencode-cache-usage";
+import { sdkCompatibleTokenHeaderNames } from "@miwu/core/gateway/internal/shared";
 
 type UpstreamRequest = {
   body: unknown;
@@ -52,12 +52,12 @@ type GatewayPluginStreamInput = {
   upstreamResponse: Response;
 };
 
-const ccrAuthHeaderNames = new Set([
+const miwuAuthHeaderNames = new Set([
   "x-auth-api-key-id",
   "x-auth-sub"
 ]);
 
-const ccrRoutingHeaderNames = new Set([
+const miwuRoutingHeaderNames = new Set([
   "x-gateway-target-provider",
   "x-gateway-target-provider-name",
   "x-target-model",
@@ -170,15 +170,15 @@ function isOfficialOpenCodeGoChatRequest(
 }
 
 /**
- * Removes CCR-owned routing, authentication and observability metadata at the
- * final provider boundary. Provider credentials and non-CCR custom X-Auth
+ * Removes MIWU-owned routing, authentication and observability metadata at the
+ * final provider boundary. Provider credentials and non-MIWU custom X-Auth
  * headers are deliberately preserved.
  */
 export function sanitizeUpstreamProviderHeaders(headers: Record<string, string>): Record<string, string> {
   const sanitized: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers)) {
     const normalized = name.trim().toLowerCase();
-    if (normalized.startsWith("x-ccr-") || ccrAuthHeaderNames.has(normalized) || isCodexNativeImageGenerationMarker(normalized, value)) continue;
+    if (normalized.startsWith("x-miwu-") || miwuAuthHeaderNames.has(normalized) || isCodexNativeImageGenerationMarker(normalized, value)) continue;
     sanitized[name] = value;
   }
   return sanitized;
@@ -188,7 +188,7 @@ export function sanitizeUpstreamProviderHeaders(headers: Record<string, string>)
  * Restores client headers after the core protocol adapter has rebuilt the
  * provider request, excluding client auth, cookies and proxy metadata (including
  * Cloudflare headers). Explicit provider headers win on name collisions and may
- * supply their own cookies or Cloudflare credentials. Transport and CCR-owned
+ * supply their own cookies or Cloudflare credentials. Transport and MIWU-owned
  * headers remain excluded.
  */
 export function mergeUpstreamProviderHeaders(
@@ -210,9 +210,9 @@ export function mergeUpstreamProviderHeaders(
     if (
       !normalized ||
       headerValue === undefined ||
-      normalized.startsWith("x-ccr-") ||
-      ccrAuthHeaderNames.has(normalized) ||
-      ccrRoutingHeaderNames.has(normalized) ||
+      normalized.startsWith("x-miwu-") ||
+      miwuAuthHeaderNames.has(normalized) ||
+      miwuRoutingHeaderNames.has(normalized) ||
       clientAuthHeaderNames.has(normalized) ||
       isCodexNativeImageGenerationMarker(normalized, headerValue) ||
       proxyMetadataHeaderNames.has(normalized) ||
@@ -317,13 +317,13 @@ export function openCodeSessionHeader(
   if (!isOfficialOpenCodeGoUrl(url)) return undefined;
   return sanitizeOpenCodeSessionHeaderValue(requestHeaderValue(headers, "x-opencode-session"))
     || sanitizeOpenCodeSessionHeaderValue(resolveResponsesSessionKey(headers, inboundMetadataUserId(body)))
-    || `ccr-${openCodeSessionFallbackId}`;
+    || `miwu-${openCodeSessionFallbackId}`;
 }
 
 export function createGatewayPlugin() {
   return {
     providerHooks: [{
-      key: "ccr-upstream-header-sanitizer",
+      key: "miwu-upstream-header-sanitizer",
       transformRequest(input: ProviderPluginRequestInput) {
         const upstreamRequest = {
           ...input.upstreamRequest,
@@ -366,7 +366,7 @@ export function createGatewayPlugin() {
         };
       }
     }, {
-      key: "ccr-responses-session-affinity",
+      key: "miwu-responses-session-affinity",
       transformRequest(input: ResponsesSessionAffinityInput) {
         return {
           ok: true as const,
@@ -374,7 +374,7 @@ export function createGatewayPlugin() {
         };
       }
     }, {
-      key: "ccr-responses-tool-strictness",
+      key: "miwu-responses-tool-strictness",
       transformRequest(input: ResponsesToolStrictnessInput) {
         return {
           ok: true as const,
@@ -383,7 +383,7 @@ export function createGatewayPlugin() {
       }
     }],
     streamHooks: [{
-      key: "ccr-opencode-go-cache-usage-stream",
+      key: "miwu-opencode-go-cache-usage-stream",
       transformResponse(input: GatewayPluginStreamInput) {
         if (!isOfficialOpenCodeGoChatRequest(
           input.upstreamRequest?.url,

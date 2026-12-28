@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
-import { CdpClient } from "@ccr/core/agents/cdp-client";
+import { CdpClient } from "@miwu/core/agents/cdp-client";
 
 type ClaudeAppCdpLogger = Pick<Console, "info" | "warn">;
 
@@ -33,7 +33,7 @@ const claudeAppDesignCdpKeepAliveMs = 45_000;
 const claudeAppDesignCdpPollIntervalMs = 250;
 
 export function shouldEnableClaudeAppDesignCdp(_enabledByConfig = false): boolean {
-  const configured = process.env.CCR_CLAUDE_APP_DESIGN_CDP?.trim().toLowerCase();
+  const configured = process.env.MIWU_CLAUDE_APP_DESIGN_CDP?.trim().toLowerCase();
   return configured === "true" || configured === "1" || configured === "on";
 }
 
@@ -41,7 +41,7 @@ export async function reserveClaudeAppCdpPort(logger: ClaudeAppCdpLogger = conso
   if (!shouldEnableClaudeAppDesignCdp(enabledByConfig)) {
     return undefined;
   }
-  const configured = Number(process.env.CCR_CLAUDE_APP_CDP_PORT);
+  const configured = Number(process.env.MIWU_CLAUDE_APP_CDP_PORT);
   if (Number.isInteger(configured) && configured > 0 && configured <= 65535) {
     return configured;
   }
@@ -219,12 +219,12 @@ function claudeAppDesignFeatureScript(): string {
         return;
       }
       const existing = container.AppFeatures || {};
-      if (existing.__ccrClaudeDesignPatched) {
+      if (existing.__miwuClaudeDesignPatched) {
         return;
       }
       const previous = existing.getSupportedFeatures;
       container.AppFeatures = Object.assign({}, existing, {
-        __ccrClaudeDesignPatched: true,
+        __miwuClaudeDesignPatched: true,
         getSupportedFeatures() {
           if (typeof previous === "function") {
             return Promise.resolve(previous.call(existing)).then(merge, () => merge());
@@ -254,7 +254,7 @@ function claudeAppDesignFrameScript(designUrl: string): string {
       }
     }
     forceFrame();
-    globalThis.__ccrClaudeDesignFrameTimer = globalThis.__ccrClaudeDesignFrameTimer || setInterval(forceFrame, 500);
+    globalThis.__miwuClaudeDesignFrameTimer = globalThis.__miwuClaudeDesignFrameTimer || setInterval(forceFrame, 500);
   })();`;
 }
 
@@ -269,7 +269,7 @@ function normalizeClaudeAppDesignUrl(value: string | undefined): string {
       return "";
     }
     url.pathname = normalizeDesignPath(url.pathname);
-    url.searchParams.set("__ccr_design_iframe", "1");
+    url.searchParams.set("__miwu_design_iframe", "1");
     return url.toString();
   } catch {
     return "";

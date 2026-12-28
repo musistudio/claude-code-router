@@ -283,15 +283,15 @@ export function catalogLaunchPlan(configDir: string, profile: ProfileConfig, arg
   if (isManagedAgent(profile.agent)) {
     const conn = catalogConnection(config, profile, config.APIKEY);
     const command = managedExecutable(profile.agent, profile);
-    const env: Record<string, string> = { ...profile.env, CCR_PROFILE_SURFACE: client.surface };
+    const env: Record<string, string> = { ...profile.env, MIWU_PROFILE_SURFACE: client.surface };
     delete env[catalogBinaryKey(profile.agent)];
     if (profile.agent === "cursor-local") Object.assign(env, cursorEnvironment(conn, clientPaths()));
-    if (profile.scope === "ccr" && supportsPrivateEditorData(profile.agent)) {
+    if (profile.scope === "miwu" && supportsPrivateEditorData(profile.agent)) {
       const home = catalogProfileDir(configDir, profile);
       if (profile.agent === "cursor-local") env.CURSOR_PRIVATE_INFERENCE_CONFIG = path.join(home, "private-inference.toml");
       return { command, profile, surface: client.surface, args: ["--user-data-dir", home, ...args], env };
     }
-    if (profile.scope === "ccr") {
+    if (profile.scope === "miwu") {
       if (profile.agent === "pi-roam" && args.some(arg => /^--(dir|pi)(=|$)/.test(arg))) {
         throw new Error("The Pi Roam directory is managed by miwu.");
       }
@@ -308,9 +308,9 @@ export function catalogLaunchPlan(configDir: string, profile: ProfileConfig, arg
   const command = profile.env?.[binary]?.trim() || process.env[binary]?.trim() ||
     (profile.agent === "claude-science" && scienceExecutable()) || client.command;
   if (profile.scope === "global" && (hasGlobalCatalogHome(profile.agent) || profile.agent === "dim")) {
-    const env = { ...profile.env, CCR_PROFILE_SURFACE: "cli" };
+    const env = { ...profile.env, MIWU_PROFILE_SURFACE: "cli" };
     return { command, args, profile, surface: "cli", env };
   }
   return { command, args: [...(settings.args ?? []), ...args], profile, surface: "cli", bridge: settings.bridge,
-    env: { ...profile.env, ...settings.env, CCR_PROFILE_SURFACE: "cli" } };
+    env: { ...profile.env, ...settings.env, MIWU_PROFILE_SURFACE: "cli" } };
 }

@@ -7,10 +7,10 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { WebSocketServer } from "ws";
-import { codexProfileEnvForTest } from "@ccr/core/agents/codex/app-launch.ts";
-import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime.ts";
+import { codexProfileEnvForTest } from "@miwu/core/agents/codex/app-launch.ts";
+import { codexCliMiddlewareRuntimeScript } from "@miwu/core/agents/codex/cli-middleware-runtime.ts";
 
-const profile = { agent: "codex", id: "test", name: "Test", model: "ccr/local", providerId: "test" };
+const profile = { agent: "codex", id: "test", name: "Test", model: "miwu/local", providerId: "test" };
 const limits = { id: 0, method: "account/rateLimits/read" };
 const privateList = { id: "0", method: "plugin/list", params: {
   marketplaceKinds: ["created-by-me-remote", "shared-with-me", "workspace-directory"],
@@ -21,7 +21,7 @@ const emptyList = { marketplaces: [], marketplaceLoadErrors: [], featuredPluginI
 const native = { skip: process.platform === "win32" || !globalThis.WebSocket, timeout: 14000 };
 
 test("native forwarding requires an explicit Codex App opt-in and a validated address", () => {
-  const env = values => codexProfileEnvForTest({ ...profile, ...values }, "/unused").CCR_CODEX_REMOTE_CLI_URL;
+  const env = values => codexProfileEnvForTest({ ...profile, ...values }, "/unused").MIWU_CODEX_REMOTE_CLI_URL;
   const codexRemoteCliUrl = "wss://example.test/codex";
   assert.equal(env({ codexRemoteCliUrl }), "");
   assert.equal(env({ codexRemoteCliUrl: "ws://remote.test", codexRemoteCliForward: true }), "");
@@ -29,7 +29,7 @@ test("native forwarding requires an explicit Codex App opt-in and a validated ad
 });
 
 async function fixture(t, onRead, options = {}) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-native-reader-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-native-reader-"));
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await once(server, "listening");
   const url = "ws://127.0.0.1:" + server.address().port;
@@ -43,7 +43,7 @@ async function fixture(t, onRead, options = {}) {
     "const lines = require('node:readline').createInterface({ input: process.stdin });",
     "lines.on('line', line => {",
     "  const q = JSON.parse(line);",
-    "  const result = {local:q.method, params:q.params, args:process.argv.slice(2), env:Object.keys(process.env).filter(k=>k.startsWith('CCR_CODEX_REMOTE_CLI_'))};",
+    "  const result = {local:q.method, params:q.params, args:process.argv.slice(2), env:Object.keys(process.env).filter(k=>k.startsWith('MIWU_CODEX_REMOTE_CLI_'))};",
     "  console.log(JSON.stringify({id:q.id, result}));",
     "});"
   ].join("\n"), { mode: 0o700 });
@@ -64,8 +64,8 @@ async function fixture(t, onRead, options = {}) {
     cwd: root,
     env: {
       PATH: process.env.PATH, HOME: root, CODEX_HOME: root, ELECTRON_RUN_AS_NODE: "1", ...env,
-      CCR_PROFILE_SURFACE: options.surface || "app", CCR_CODEX_REMOTE_CLI_TIMEOUT_MS: String(options.timeout || 2000),
-      ...(options.noAuth ? {} : { CCR_CODEX_REMOTE_CLI_AUTH_FILE: auth })
+      MIWU_PROFILE_SURFACE: options.surface || "app", MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS: String(options.timeout || 2000),
+      ...(options.noAuth ? {} : { MIWU_CODEX_REMOTE_CLI_AUTH_FILE: auth })
     }
   });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -102,7 +102,7 @@ test("native reads preserve IDs, isolate plugin metadata, and never stall files 
   const fx = await fixture(t, (ws, q) => batch.push({ ws, q }));
   const local = [
     { method: "fs/readFile", params: { path: "/local/project/a" } },
-    { method: "thread/start", params: { cwd: "/local/project", model: "ccr/local" } },
+    { method: "thread/start", params: { cwd: "/local/project", model: "miwu/local" } },
     { method: "turn/start", params: { threadId: "local-thread", input: [] } },
     { method: "account/rateLimits/read", params: { threadId: "local-thread" } },
     { method: "account/rateLimits/read", params: { excludeResetCreditDetails: true } },

@@ -1,7 +1,7 @@
-import { type Appearance, type Scheme, type Theme, type ThemeStyle } from "@ccr/core/theme/contracts";
-import { themeProvider } from "@ccr/core/theme/plugins";
-import { resolveTheme, themeId } from "@ccr/core/theme/resolver";
-import { parseTarget, states } from "@ccr/core/theme/registry";
+import { type Appearance, type Scheme, type Theme, type ThemeStyle } from "@miwu/core/theme/contracts";
+import { themeProvider } from "@miwu/core/theme/plugins";
+import { resolveTheme, themeId } from "@miwu/core/theme/resolver";
+import { parseTarget, states } from "@miwu/core/theme/registry";
 
 export type Surface = "home" | "tray" | "browser";
 const shadows: Record<string, string> = {

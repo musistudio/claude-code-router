@@ -4,7 +4,7 @@ import { disposeCliWebRuntime, startCliWebServer } from "./cli-web-runtime";
 test("title bar search and settings stay clear of the gateway capsule", async ({ page }) => {
   const runtime = await startCliWebServer("title-bar-test");
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     const controls = page.locator(".app-window-controls");
     const search = controls.getByRole("searchbox");
     const glass = page.locator(".gateway-glass");
@@ -27,11 +27,16 @@ test("title bar search and settings stay clear of the gateway capsule", async ({
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(sheen).toHaveCSS("animation-name", "none");
 
-    await search.focus();
+    await page.setViewportSize({ width: 1320, height: 800 });
+    await expect(page.locator("[data-ui-titlebar].app-drag ~ .app-window-controls.app-no-drag")).toBeVisible();
+    await search.click();
+    await expect(page.locator("[data-ui-command] input")).toBeFocused();
     await page.keyboard.type("agent");
     await expect(page.locator("[data-ui-command] input")).toHaveValue("agent");
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-ui-command]")).toBeHidden();
+    await controls.getByRole("button", { name: /Settings|设置/ }).click();
+    await expect(page.getByRole("dialog", { name: /Settings|设置/ })).toBeVisible();
   } finally {
     await disposeCliWebRuntime(runtime);
   }

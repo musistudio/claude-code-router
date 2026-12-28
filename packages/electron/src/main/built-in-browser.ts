@@ -25,11 +25,11 @@ import type {
   ChromeLoginImportRequest,
   GatewayPluginAppConfig,
   InstalledBrowserApp
-} from "@ccr/core/contracts/app";
-import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
-import { APP_NAME } from "@ccr/core/config/constants";
+} from "@miwu/core/contracts/app";
+import { IPC_CHANNELS } from "@miwu/core/contracts/ipc-channels";
+import { APP_NAME } from "@miwu/core/config/constants";
 import { tr } from "./locale";
-import { pluginService } from "@ccr/core/plugins/service";
+import { pluginService } from "@miwu/core/plugins/service";
 import { chromeLoginImportService } from "./chrome-login-import";
 
 type BrowserTab = BuiltInBrowserTabState & {
@@ -56,8 +56,8 @@ export type BrowserAutomationEventListener = (event: BrowserAutomationEvent) => 
 const browserChromeBaseHeight = 82;
 const browserHandoffToolbarHeight = 44;
 const browserHomeUrl = "about:blank";
-const browserPartition = "persist:ccr-built-in-browser";
-const browserAutomationWindowId = "ccr-built-in-browser";
+const browserPartition = "persist:miwu-built-in-browser";
+const browserAutomationWindowId = "miwu-built-in-browser";
 const maxAutomationEventHistory = 512;
 const maxAutomationEventAgeMs = 60_000;
 const titleBarHeight = 46;
@@ -76,7 +76,7 @@ class BuiltInBrowserService {
   private tabs = new Map<string, BrowserTab>();
   private window?: BrowserWindow;
 
-  applyAppearance(appearance: import("@ccr/core/theme/contracts").Appearance, scheme?: "light" | "dark") {
+  applyAppearance(appearance: import("@miwu/core/theme/contracts").Appearance, scheme?: "light" | "dark") {
     if (this.window && !this.window.isDestroyed()) this.window.webContents.send(IPC_CHANNELS.appearanceChanged, appearance, scheme);
   }
 

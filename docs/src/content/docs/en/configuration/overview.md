@@ -19,7 +19,7 @@ Charts and balance cards share a four-column grid in **Overview**. Hover over an
 
 Use **Customize layout** to add a chart or balance card, choose a style or account, hide items or remove them. **Split accounts** turns a group into independent cards that can sit between charts. Split cards use a fixed selection that excludes future accounts. Click **Save layout** to apply dialog changes.
 
-With a desktop-only installation, replace `miwu` with the `ccr-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
+With a desktop-only installation, replace `miwu` with the `miwu-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
 
 - **Width × height** accepts 1 to 4 grid units on each axis. The four-column grid stacks in narrow windows. Scroll inside smaller cards to see overflow.
 - **Style** offers 3D or flat heatmaps, request bars or a table, a model dial, donut or ranked bars, performance bubbles or a table, and a Sankey diagram or route table.

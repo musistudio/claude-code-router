@@ -1,12 +1,12 @@
 import { AnimatePresence } from "motion/react";
-import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
+import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
 import { useRouteWire, wireCurve } from "./use-route-wire";
-import type { ProviderAccountSnapshot, RouterRule } from "@ccr/core/contracts/app";
+import type { ProviderAccountSnapshot, RouterRule } from "@miwu/core/contracts/app";
 import { AlertTriangle, ArrowRightLeft, Bot, Box, CornerDownRight, Layers, Unplug, Route, Sparkles, ChevronLeft, ChevronRight, Eye, Film, GitBranch, Globe, Image, Plug, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
 import {
   BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME, BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME,
   BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   AgentLogo, Button, ChevronDown, cn, compareProviderAccountSnapshots, formatProviderAccountMeterValue,
   Pencil, Plus, primaryProviderAccountMeter, profileAgentLabel, profileAgentLogoUrl, providerModelDisplayName, Toggle, useAppText, useEffect, useLayoutEffect, useMemo, useRef, useState,

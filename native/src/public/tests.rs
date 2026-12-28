@@ -14,16 +14,16 @@ fn sdk_keys_never_become_vendor_headers() {
         let mut headers = HeaderMap::new();
         headers.insert(name, HeaderValue::from_static("secret"));
         headers.insert(
-            "x-ccr-field-authorization",
+            "x-miwu-field-authorization",
             HeaderValue::from_static("secret"),
         );
-        headers.insert("x-ccr-host-token", HeaderValue::from_static("secret"));
+        headers.insert("x-miwu-host-token", HeaderValue::from_static("secret"));
         headers.insert("x-probe", HeaderValue::from_static("ok"));
         assert_eq!(access::authorize(&headers, &keys).unwrap().1.id, "owner");
         let mut vendor = HeaderMap::new();
         output::forward(&headers, &mut vendor);
         assert_eq!(vendor.len(), 1);
-        assert_eq!(vendor["x-ccr-field-x-probe"], "ok");
+        assert_eq!(vendor["x-miwu-field-x-probe"], "ok");
     }
 }
 

@@ -3,23 +3,23 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog.ts";
-import { catalogDigest, openCatalogDatabase } from "@ccr/core/models/catalog-database.ts";
-import { discardModelCatalogIndex, installModelCatalogIndex, modelCatalogDatabase } from "@ccr/core/models/catalog-file.ts";
-import { buildCatalogDatabase } from "@ccr/core/models/catalog-index-worker.ts";
-import { getCatalogProviderId, getProviderCatalogModelMetadata, getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
-import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { findModelCatalogEntry } from "@miwu/core/gateway/model-catalog.ts";
+import { catalogDigest, openCatalogDatabase } from "@miwu/core/models/catalog-database.ts";
+import { discardModelCatalogIndex, installModelCatalogIndex, modelCatalogDatabase } from "@miwu/core/models/catalog-file.ts";
+import { buildCatalogDatabase } from "@miwu/core/models/catalog-index-worker.ts";
+import { getCatalogProviderId, getProviderCatalogModelMetadata, getProviderCatalogModels } from "@miwu/core/providers/model-catalog.ts";
+import { createSqliteDatabase } from "@miwu/core/storage/sqlite-native.ts";
 
 function fixture(t) {
-  const folder = mkdtempSync(join(tmpdir(), "ccr-catalog-"));
+  const folder = mkdtempSync(join(tmpdir(), "miwu-catalog-"));
   const source = join(folder, "models.json");
   const index = join(folder, "models.sqlite");
-  const previous = process.env.CCR_MODEL_CATALOG_PATH;
-  process.env.CCR_MODEL_CATALOG_PATH = source;
+  const previous = process.env.MIWU_MODEL_CATALOG_PATH;
+  process.env.MIWU_MODEL_CATALOG_PATH = source;
   t.after(() => {
     discardModelCatalogIndex();
-    if (previous === undefined) delete process.env.CCR_MODEL_CATALOG_PATH;
-    else process.env.CCR_MODEL_CATALOG_PATH = previous;
+    if (previous === undefined) delete process.env.MIWU_MODEL_CATALOG_PATH;
+    else process.env.MIWU_MODEL_CATALOG_PATH = previous;
     rmSync(folder, { recursive: true, force: true });
   });
   const model = (provider, name) => ({

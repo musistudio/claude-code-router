@@ -7,21 +7,21 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
-import { resolveRestaiBinary } from "@ccr/core/runtime/restai-binary";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { resolveRestaiBinary } from "@miwu/core/runtime/restai-binary";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 import {
   deletePersistedRuntimeState,
   loadPersistedRuntimeState,
   replacePersistedRuntimeState
-} from "@ccr/core/config/config-repository";
-import type { AppConfig, GatewayNetworkEndpoint } from "@ccr/core/contracts/app";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { isRecord, numberValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { formatError } from "@ccr/core/gateway/http/io";
-import { gatewayRuntimeMarkerFile, requireFromHere } from "@ccr/core/gateway/internal/shared";
-import type { CoreGatewayHealth, ManagedGatewayRuntimeMarker } from "@ccr/core/gateway/internal/shared";
-import type { RestaiRuntime } from "@ccr/core/gateway/core-runtime/restai";
-import { delay } from "@ccr/core/gateway/internal/clock";
+} from "@miwu/core/config/config-repository";
+import type { AppConfig, GatewayNetworkEndpoint } from "@miwu/core/contracts/app";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { isRecord, numberValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { formatError } from "@miwu/core/gateway/http/io";
+import { gatewayRuntimeMarkerFile, requireFromHere } from "@miwu/core/gateway/internal/shared";
+import type { CoreGatewayHealth, ManagedGatewayRuntimeMarker } from "@miwu/core/gateway/internal/shared";
+import type { RestaiRuntime } from "@miwu/core/gateway/core-runtime/restai";
+import { delay } from "@miwu/core/gateway/internal/clock";
 
 const gatewayRuntimeStateKey = "gateway";
 const defaultGatewayConfigAcceptanceTimeoutMs = 30_000;
@@ -51,8 +51,8 @@ export function gatewayChildPreloadEnvAndArgs(config: Pick<AppConfig, "API_TIMEO
   }
   return {
     env: {
-      CCR_UPSTREAM_TIMEOUT_MS: String(timeoutMs),
-      CCR_UNDICI_MODULE: resolveUndiciProxyAgentModule()
+      MIWU_UPSTREAM_TIMEOUT_MS: String(timeoutMs),
+      MIWU_UNDICI_MODULE: resolveUndiciProxyAgentModule()
     },
     extraArgs: ["--require", writeGatewayFetchPreloadFile()]
   };
@@ -71,7 +71,7 @@ export function spawnRestaiProcess(
       ? p.baseurl + "/v1beta" : p.baseurl),
     callback: runtime.plugins && runtime.plugins.endpoint + "/prepare",
     upstream_proxy: runtime.proxy ?? {},
-    secrets: { ...runtime.secrets, CCR_INTERNAL: token },
+    secrets: { ...runtime.secrets, MIWU_INTERNAL: token },
     timeout_secs: Math.ceil(Number(config.API_TIMEOUT_MS) / 1000) || 600
   });
   const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
@@ -85,7 +85,7 @@ export function spawnRestaiProcess(
 }
 
 export function gatewayConfigAcceptanceTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = env.CCR_GATEWAY_CONFIG_TIMEOUT_MS?.trim();
+  const raw = env.MIWU_GATEWAY_CONFIG_TIMEOUT_MS?.trim();
   if (raw) {
     const parsed = Number(raw);
     if (Number.isFinite(parsed) && parsed >= 1_000) {
@@ -129,7 +129,7 @@ function monitorGatewayConfigAcceptance(child: ChildProcess): {
     };
     const acceptanceTimeoutMs = gatewayConfigAcceptanceTimeoutMs();
     const timer = setTimeout(() => {
-      finish(new Error(`Core gateway did not accept runtime config within ${acceptanceTimeoutMs}ms. Set CCR_GATEWAY_CONFIG_TIMEOUT_MS to raise this limit.`));
+      finish(new Error(`Core gateway did not accept runtime config within ${acceptanceTimeoutMs}ms. Set MIWU_GATEWAY_CONFIG_TIMEOUT_MS to raise this limit.`));
     }, acceptanceTimeoutMs);
     resolveAcceptance = () => finish();
     rejectAcceptance = (error) => finish(error);
@@ -273,9 +273,9 @@ function securePathPermissions(file: string, mode: number): void {
 function gatewayFetchPreloadScript(): string {
   return [
     "\"use strict\";",
-    "const up = process.env.CCR_UPSTREAM_PROXY_URL;",
-    "const um = process.env.CCR_UNDICI_MODULE;",
-    "const rawTimeout = process.env.CCR_UPSTREAM_TIMEOUT_MS;",
+    "const up = process.env.MIWU_UPSTREAM_PROXY_URL;",
+    "const um = process.env.MIWU_UNDICI_MODULE;",
+    "const rawTimeout = process.env.MIWU_UPSTREAM_TIMEOUT_MS;",
     "const parsedTimeout = rawTimeout === undefined || rawTimeout === '' ? NaN : Number(rawTimeout);",
     "const hasTimeout = Number.isFinite(parsedTimeout) && parsedTimeout >= 0;",
     "if ((up || hasTimeout) && um) {",
@@ -286,7 +286,7 @@ function gatewayFetchPreloadScript(): string {
     "  const realFetch = globalThis.fetch.bind(globalThis);",
     // The injected Agent/ProxyAgent come from the bundled undici module, so
     // they must be paired with that module's own fetch: Node's built-in fetch
-    // can use a different undici major (Node >= 25 ships undici 8 while CCR
+    // can use a different undici major (Node >= 25 ships undici 8 while MIWU
     // bundles undici 7), and a dispatcher from one major fails inside the
     // other's fetch with UND_ERR_INVALID_ARG ("invalid onError method").
     // Calls that already carry a caller-provided dispatcher stay on the

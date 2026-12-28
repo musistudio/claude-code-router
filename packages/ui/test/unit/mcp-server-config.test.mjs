@@ -5,9 +5,9 @@ import {
   mcpServerConfigFromDraft,
   normalizeMcpServers,
   validateMcpServerDraft
-} from "@ccr/ui/pages/home/shared/virtual-models.ts";
-import { replaceGlobalMcpServers } from "@ccr/ui/pages/home/shared/config.ts";
-import { fallbackConfig } from "@ccr/ui/pages/home/shared/fallbacks.ts";
+} from "@miwu/ui/pages/home/shared/virtual-models.ts";
+import { replaceGlobalMcpServers } from "@miwu/ui/pages/home/shared/config.ts";
+import { fallbackConfig } from "@miwu/ui/pages/home/shared/fallbacks.ts";
 
 test("MCP server drafts accept streamablehttp type alias", () => {
   const draft = createMcpServerDraftFromUnknown({

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { systemLoginClient } from "@ccr/core/accounts/direct";
+import { systemLoginClient } from "@miwu/core/accounts/direct";
 
 type Workspace = {
   accountId: string; name: string | null; kind: string | null;
@@ -35,7 +35,7 @@ export async function systemWorkspaces(id?: string, confirm = false) {
   try {
     let session: Session | undefined;
     let seq = 1;
-    send({ id: seq, method: "initialize", params: { clientInfo: { name: "ccr", version: "1.0.0" },
+    send({ id: seq, method: "initialize", params: { clientInfo: { name: "miwu", version: "1.0.0" },
       capabilities: { experimentalApi: true } } });
     for await (const line of lines) {
       let message;

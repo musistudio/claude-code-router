@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildClaudeAppGatewayModelRoutes } from "@ccr/core/agents/claude-app/gateway-routes.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { buildClaudeAppGatewayModelRoutes } from "@miwu/core/agents/claude-app/gateway-routes.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
-  ccrRoutedModelHeader,
-  ccrRouterRouteResolverKey
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/router-plugin.ts";
-import { prepareClaudeAppDiscoveredModelRequest } from "@ccr/core/gateway/features/model-discovery.ts";
-import { fetchUpstreamWithFallback, prepareGatewayUpstreamAttemptForTest } from "@ccr/core/gateway/upstream/executor.ts";
-import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
+  miwuRoutedModelHeader,
+  miwuRouterRouteResolverKey
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/router-plugin.ts";
+import { prepareClaudeAppDiscoveredModelRequest } from "@miwu/core/gateway/features/model-discovery.ts";
+import { fetchUpstreamWithFallback, prepareGatewayUpstreamAttemptForTest } from "@miwu/core/gateway/upstream/executor.ts";
+import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace.ts";
 
 const retryConfig = {
   Providers: [],
@@ -160,8 +160,8 @@ test("OpenRouter discount provider constraints are removed from different fallba
         retryCount: 0
       },
       headers: {
-        "x-ccr-openrouter-discount-model": "z-ai/glm-primary",
-        "x-ccr-openrouter-discount-provider-id": "openrouter"
+        "x-miwu-openrouter-discount-model": "z-ai/glm-primary",
+        "x-miwu-openrouter-discount-provider-id": "openrouter"
       },
       method: "POST",
       path: "/v1/chat/completions",
@@ -602,7 +602,7 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
     retryCount: 0
   };
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const resolver = plugin.routeResolvers.find((item) => item.key === ccrRouterRouteResolverKey);
+  const resolver = plugin.routeResolvers.find((item) => item.key === miwuRouterRouteResolverKey);
   assert.ok(resolver);
 
   const resolvedAttempts = [];
@@ -623,7 +623,7 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
       }
     });
     resolvedAttempts.push({
-      headerModel: init.headers[ccrRoutedModelHeader],
+      headerModel: init.headers[miwuRoutedModelHeader],
       model: resolved?.model,
       provider: resolved?.targetProviderName
     });
@@ -646,7 +646,7 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
       coreAuthToken: "core-token",
       fallback,
       headers: {
-        [ccrRoutedModelHeader]: "Primary/k3"
+        [miwuRoutedModelHeader]: "Primary/k3"
       },
       method: "POST",
       path: "/v1/chat/completions",
@@ -673,7 +673,7 @@ test("model-chain fallback refreshes the routed model before core gateway resolu
 });
 
 test("a rejected Responses request cannot change the next route or silently retry", async t => {
-  const { compileRestaiRuntime } = await import("@ccr/core/gateway/core-runtime/restai.ts");
+  const { compileRestaiRuntime } = await import("@miwu/core/gateway/core-runtime/restai.ts");
   const config = createDefaultAppConfig();
   const baseUrl = "https://service.example/v1";
   config.Providers = [{

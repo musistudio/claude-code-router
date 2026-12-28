@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { undoSettings, undoValuesEqual } from "@ccr/core/contracts/undo";
+import { undoSettings, undoValuesEqual } from "@miwu/core/contracts/undo";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
@@ -11,9 +11,9 @@ import {
   LEGACY_WINDOWS_CONFIG_FILE,
   ONBOARDING_FINISHED_AT_SETTING_KEY,
   ONBOARDING_FINISHED_FILE
-} from "@ccr/core/config/constants";
-import type { ApiKeyConfig, ApiKeyLimitConfig } from "@ccr/core/contracts/app";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
+} from "@miwu/core/config/constants";
+import type { ApiKeyConfig, ApiKeyLimitConfig } from "@miwu/core/contracts/app";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
 
 type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;

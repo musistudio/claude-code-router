@@ -52,7 +52,7 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 
 ## 生效范围：miwu 隔离 vs 全局默认
 
-- **miwu 隔离（`ccr`，推荐）**：可从 miwu 启动的档案在 `<CONFIGDIR>/profiles/<slug>/` 下生成隔离配置，仅当你通过 miwu 启动该档案时生效，不修改本机默认配置文件。
+- **miwu 隔离（`miwu`，推荐）**：可从 miwu 启动的档案在 `<CONFIGDIR>/profiles/<slug>/` 下生成隔离配置，仅当你通过 miwu 启动该档案时生效，不修改本机默认配置文件。
 - **全局默认（`global`）**：直接写入客户端的默认配置路径（如 `~/.claude/settings.json`、`~/.codex/config.toml`、`~/.config/opencode/opencode.jsonc`、`~/.config/kilo/kilo.jsonc`、`~/.zcode/...`、`~/.workbuddy/config.toml`），让在终端或桌面直接打开的客户端自动走 miwu。
   - 每个 Agent 仅允许**一个**已启用的全局默认档案。
   - 保存全局默认前，界面会预览即将写入的主要客户端配置文件；Claude Code 与 Codex 支持一键 **恢复原始设置**。
@@ -65,11 +65,11 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 - **档案级路由（Profile routing）**：仅针对当前档案生效的条件路由规则，优先级高于全局 `Router.rules`（档案级路由不支持本地脚本规则）。
 - **自定义环境变量**：为该档案追加隔离的环境变量，启动 CLI 或 App 时自动注入。
 - **自定义应用路径** 可用于 Claude App、ChatGPT/Codex App、Antigravity App、OpenCode App、WorkBuddy App 和 ZCode App。留空时由 miwu 自动探测。
-- **Bot 绑定（可选）**：仅在使用 `CCR_FEATURES=agentclaw`（或 `npm run build:full`）构建时显示，可把支持 App 形态的档案绑定到已配置的 IM Bot。
+- **Bot 绑定（可选）**：仅在使用 `MIWU_FEATURES=agentclaw`（或 `npm run build:full`）构建时显示，可把支持 App 形态的档案绑定到已配置的 IM Bot。
 
 ## 各 Agent 的专用设置
 
-选中档案后打开 **高级**。可用字段随入口模式和生效范围变化。例如，选择 **修改全局配置** 后可以指定 Claude Code 的设置文件或 Codex 的配置目录。`CCR_*` 变量控制 miwu 的启动行为。清空专用字段即可移除该档案的覆盖值。
+选中档案后打开 **高级**。可用字段随入口模式和生效范围变化。例如，选择 **修改全局配置** 后可以指定 Claude Code 的设置文件或 Codex 的配置目录。`MIWU_*` 变量控制 miwu 的启动行为。清空专用字段即可移除该档案的覆盖值。
 
 | Agent | 可配置项 |
 | --- | --- |
@@ -86,7 +86,7 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 
 ## CLI 与 App 模式区别
 
-- **CLI 启动**：使用 `ccr-app <配置名或 ID> [cli] [-- <参数>]`（桌面端）或 `miwu <配置名或 ID> [cli] [-- <参数>]`（npm CLI）。`antigravity`、`grok`、`kimi` 与 `pi` 在 CLI 模式下可自动拉起临时受管网关。
+- **CLI 启动**：使用 `miwu-app <配置名或 ID> [cli] [-- <参数>]`（桌面端）或 `miwu <配置名或 ID> [cli] [-- <参数>]`（npm CLI）。`antigravity`、`grok`、`kimi` 与 `pi` 在 CLI 模式下可自动拉起临时受管网关。
 - **App 启动**：点击卡片启动按钮或使用 `app` 参数启动。miwu 会自动隔离 `userDataDir`（如 Claude App）或注入模型目录/使用量桥接（如 Codex App）。注意 **Antigravity App** 与 **OpenCode App** 启动前需先退出已运行的非 miwu 托管实例；`claude-code`（App）、`antigravity`（App）与 `zcode` 不接受追加的 Agent CLI 参数。
 
 ## 多开与故障恢复

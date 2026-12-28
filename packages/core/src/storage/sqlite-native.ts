@@ -21,15 +21,15 @@ export function runSqliteTransaction<T>(
   mode: "deferred" | "immediate" = "deferred"
 ): T {
   const nested = database.isTransaction;
-  database.exec(nested ? "SAVEPOINT ccr_nested" : mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
+  database.exec(nested ? "SAVEPOINT miwu_nested" : mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
   try {
     const result = operation();
-    database.exec(nested ? "RELEASE ccr_nested" : "COMMIT");
+    database.exec(nested ? "RELEASE miwu_nested" : "COMMIT");
     return result;
   } catch (error) {
     if (database.isTransaction) {
       try {
-        database.exec(nested ? "ROLLBACK TO ccr_nested; RELEASE ccr_nested" : "ROLLBACK");
+        database.exec(nested ? "ROLLBACK TO miwu_nested; RELEASE miwu_nested" : "ROLLBACK");
       } catch {
         // Report the operation or commit failure even if SQLite already rolled back.
       }

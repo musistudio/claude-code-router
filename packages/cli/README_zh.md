@@ -2,7 +2,7 @@
 
 [English](README.md) · [完整文档](https://ccrdesk.top/) · [GitHub](https://github.com/musistudio/claude-code-router)
 
-`@musistudio/claude-code-router` 是 miwu 的 Node.js 发行版，无需 Electron 即可通过 `miwu` 命令提供浏览器管理界面、原生 RestAI 模型网关、供应商/配置方案/路由/miwu Cloud 管理以及本机 Agent 启动能力。
+`@musistudio/miwu` 是 miwu 的 Node.js 发行版，无需 Electron 即可通过 `miwu` 命令提供浏览器管理界面、原生 RestAI 模型网关、供应商/配置方案/路由/miwu Cloud 管理以及本机 Agent 启动能力。
 
 CLI 适合终端与无桌面服务器环境；如需系统托盘、桌面通知、应用自动更新或桌面专属浏览器集成，请使用桌面应用。
 
@@ -15,32 +15,34 @@ CLI 适合终端与无桌面服务器环境；如需系统托盘、桌面通知�
 全局安装或升级：
 
 ```sh
-npm install -g @musistudio/claude-code-router@latest
+npm install -g @musistudio/miwu@latest
 miwu --help
 ```
 
-npm 包同时提供 `miwu` 和 `ccr` 两个命令。已有脚本、`ccr://` 链接和本地配置可继续使用。
+npm 包提供 `miwu` 命令。桌面版提供 `miwu-app` 命令并处理 `miwu://` 链接。
+
+升级前请备份原配置目录。新版默认读取 `~/.miwu`（Windows 为 `%APPDATA%\miwu`），不会自动移动原目录。请同步更新启动脚本、以 `MIWU_` 开头的环境变量和 Docker 卷挂载。
 
 卸载（不会删除本地配置和数据库）：
 
 ```sh
-npm uninstall -g @musistudio/claude-code-router
+npm uninstall -g @musistudio/miwu
 ```
 
 ## 让 AI 使用桌面端自带的 CLI
 
-首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。提示词会引导 AI 按需查阅帮助，并包含命令的完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `ccr-app`，无需安装 Node.js 或 npm 包。
+首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。提示词会引导 AI 按需查阅帮助，并包含命令的完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `miwu-app`，无需安装 Node.js 或 npm 包。
 
 macOS 和 Linux 可以直接运行：
 
 ```sh
-"$HOME/.claude-code-router/bin/ccr-app" help --json
+"$HOME/.miwu/bin/miwu-app" help --json
 ```
 
 Windows PowerShell 使用：
 
 ```powershell
-& "$env:APPDATA\claude-code-router\bin\ccr-app.cmd" help --json
+& "$env:APPDATA\miwu\bin\miwu-app.cmd" help --json
 ```
 
 可以给 AI 这样的指令：
@@ -49,7 +51,7 @@ Windows PowerShell 使用：
 
 先运行 `help --json`，从 `groups` 选择命令组，后续调用使用 `executable` 给出的路径。例如，`help agent --json` 列出配置档相关命令，`help agent add --json` 的 `data.schema` 给出 `--data` 可用字段。按桌面任务查找时，从 `help desktop --json` 开始。用 `help rpc list --json` 列出方法，或用 `help rpc <method> --json` 查看单个方法的参数。依赖原完整目录的脚本可改用 `help --full --json`。
 
-下文使用 `miwu`。仅安装桌面端时，把它替换为 `ccr-app` 或提示词中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
+下文使用 `miwu`。仅安装桌面端时，把它替换为 `miwu-app` 或提示词中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
 
 ## 用命令配置供应商、模型和 Agent
 
@@ -70,7 +72,7 @@ miwu gateway status
 ```
 
 * `provider local` 列出可导入的本机账号，`provider import-local <id>` 接入账号。`provider probe lab --mode models` 使用已保存的凭据访问上游。连通性测试可能产生费用。
-* `agent` 和 `profile` 是别名。新档案默认使用 `ccr` 隔离范围。用 `agent apply --confirm` 写入已启用档案的实际文件，包括全局配置。启动网关、打开 Agent 或在运行中修改网关密钥也可能同步档案文件。用 `agent open Review cli` 通过运行中的服务启动，或用 `run Review -- <参数>` 直接启动。档案名与命令冲突时也使用 `run`。
+* `agent` 和 `profile` 是别名。新档案默认使用 `miwu` 隔离范围。用 `agent apply --confirm` 写入已启用档案的实际文件，包括全局配置。启动网关、打开 Agent 或在运行中修改网关密钥也可能同步档案文件。用 `agent open Review cli` 通过运行中的服务启动，或用 `run Review -- <参数>` 直接启动。档案名与命令冲突时也使用 `run`。
 * `key add --name Build` 创建网关客户端密钥。通过 `key list` 查看 ID，`key update <id> --data '{"limits":{"rpm":30}}'` 设置限额。管理命令默认隐藏凭据，只有确实需要明文时才使用 `--show-secrets`。日志、备份和自定义字段可能包含敏感内容。
 
 ## 让 AI 按桌面功能查找命令
@@ -134,7 +136,7 @@ miwu tray list
 
 打开 **自定义布局** 可添加图表或账户余额，调整样式、筛选账户、隐藏或删除组件。多账户面板可用 **拆分余额卡片** 变成独立卡片，之后可逐张插到图表之间。拆分后是固定的账户列表，不会自动加入新账户。弹窗里的修改需要点击 **保存布局**。
 
-仅安装桌面端时，把 `miwu` 换成设置页显示的 `ccr-app` 路径。运行 `miwu overview list` 读取统一顺序 `layout` 和版本号 `configRevision`。位置从 0 开始，包含隐藏项。`charts` 和 `widgets` 提供每个 ID 的具体设置。
+仅安装桌面端时，把 `miwu` 换成设置页显示的 `miwu-app` 路径。运行 `miwu overview list` 读取统一顺序 `layout` 和版本号 `configRevision`。位置从 0 开始，包含隐藏项。`charts` 和 `widgets` 提供每个 ID 的具体设置。
 
 ```bash
 miwu help overview --json
@@ -154,7 +156,7 @@ miwu overview remove token-share --confirm
 
 ## 开发、安装和调试插件
 
-仅安装桌面端时，把下面的 `ccr` 换成设置页复制的 `ccr-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
+仅安装桌面端时，把下面的 `miwu` 换成设置页复制的 `miwu-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
 
 `check` 读取清单并检查入口语法。先审核源码和权限，再执行带 `--confirm` 的命令。调试使用临时数据目录，插件代码仍能以当前用户身份访问系统和网络。
 
@@ -220,7 +222,7 @@ miwu ui
 3. 按需配置路由规则或应用配置方案，使用 **路由预演** 或 `miwu routing explain` 核对命中结果。
 4. 在顶部标题栏确认网关运行中。默认网关地址 `http://127.0.0.1:3456`，管理界面默认 `http://127.0.0.1:3458`。
 
-管理 Token（`ccr_web_token`）保护浏览器 UI 与 RPC；miwu 客户端 API Key 验证发往模型网关的请求。
+管理 Token（`miwu_web_token`）保护浏览器 UI 与 RPC；miwu 客户端 API Key 验证发往模型网关的请求。
 
 ## 服务命令
 
@@ -291,7 +293,7 @@ miwu routing explain  <body.json> [--path <endpoint>] [--profile <id>] [--recipe
 
 ## miwu Cloud
 
-使用 `miwu cloud server [origin|--default]` 查看或设置可信 Cloud 地址（`CCR_CLOUD_URL` 优先级更高，与桌面端共用）。
+使用 `miwu cloud server [origin|--default]` 查看或设置可信 Cloud 地址（`MIWU_CLOUD_URL` 优先级更高，与桌面端共用）。
 
 ```sh
 # 登录、2FA 与设备管理
@@ -341,14 +343,14 @@ miwu <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 - **不支持追加 Agent 参数**：`zcode`、`claude-code`（App 模式）与 `antigravity`（App 模式）。
 - **自动启动临时共享网关**：`antigravity`、`grok`、`kimi` 与 `pi` 在 CLI 模式下可自动拉起临时网关，并在最后一个受管会话退出后关闭。
 
-桌面应用安装对应的 `ccr-app` 命令，与 `ccr` 共用同一配置目录。
+桌面应用安装对应的 `miwu-app` 命令，与 `miwu` 共用同一配置目录。
 
 ## 配置与运行文件
 
 | 平台 | 配置目录 |
 | --- | --- |
-| macOS / Linux | `~/.claude-code-router` |
-| Windows | `%APPDATA%\claude-code-router` |
+| macOS / Linux | `~/.miwu` |
+| Windows | `%APPDATA%\miwu` |
 
 主要文件：`config.sqlite`、`app-data/`（`usage.sqlite`、`request-logs.sqlite`、`context-archive.sqlite`、`certs/`）、`service.json`、`profiles/`、`bin/`、`cloud/`。不要在运行期直接复制活跃 SQLite 文件，优先使用 **设置 → 通用 → 导出数据** 或先停止 miwu。
 
@@ -356,12 +358,12 @@ miwu <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 
 | 变量 | 说明 |
 | --- | --- |
-| `CCR_WEB_HOST`、`CCR_WEB_PORT`、`CCR_WEB_AUTH_TOKEN` | 管理服务默认监听地址、端口与固定认证 Token |
-| `CCR_PUBLIC_BASE_URL`、`CCR_WEB_ALLOWED_ORIGINS` | 可信公开来源与额外允许的浏览器 Origin |
-| `CCR_RESTAI_BIN`、`CCR_MODEL_CATALOG_PATH`、`CCR_MODEL_CATALOG_URL`、`CCR_RECIPE_CATALOG_URL`、`CCR_PLUGIN_MARKETPLACE_URL`、`CCR_RAW_TRACE_ENABLED` | 原生 RestAI 路径、目录地址覆盖与原始追踪开关 |
-| `CCR_CLOUD_URL`、`CCR_CLOUD_DEVICE_NAME`、`CCR_CLOUD_ADMIN_PASSWORD`、`CCR_CLOUD_LOGIN_CODE`、`CCR_CLOUD_MFA_CODE`、`CCR_CLOUD_SYNC_KEY`、`CCR_CLOUD_VOUCHER` | miwu Cloud 地址、设备名与非交互登录/同步/兑换输入 |
+| `MIWU_WEB_HOST`、`MIWU_WEB_PORT`、`MIWU_WEB_AUTH_TOKEN` | 管理服务默认监听地址、端口与固定认证 Token |
+| `MIWU_PUBLIC_BASE_URL`、`MIWU_WEB_ALLOWED_ORIGINS` | 可信公开来源与额外允许的浏览器 Origin |
+| `MIWU_RESTAI_BIN`、`MIWU_MODEL_CATALOG_PATH`、`MIWU_MODEL_CATALOG_URL`、`MIWU_RECIPE_CATALOG_URL`、`MIWU_PLUGIN_MARKETPLACE_URL`、`MIWU_RAW_TRACE_ENABLED` | 原生 RestAI 路径、目录地址覆盖与原始追踪开关 |
+| `MIWU_CLOUD_URL`、`MIWU_CLOUD_DEVICE_NAME`、`MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_SYNC_KEY`、`MIWU_CLOUD_VOUCHER` | miwu Cloud 地址、设备名与非交互登录/同步/兑换输入 |
 | `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | 上游请求代理设置 |
-| `CCR_INTERNAL_HOME_DIR`、`CCR_INTERNAL_APP_DATA_DIR`、`CCR_INTERNAL_USER_DATA_DIR`、`CCR_AGY_BIN`、`CCR_NODE_BIN` | 目录与二进制路径覆盖 |
+| `MIWU_INTERNAL_HOME_DIR`、`MIWU_INTERNAL_APP_DATA_DIR`、`MIWU_INTERNAL_USER_DATA_DIR`、`MIWU_AGY_BIN`、`MIWU_NODE_BIN` | 目录与二进制路径覆盖 |
 
 ## Docker
 

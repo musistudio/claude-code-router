@@ -6,23 +6,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { loadModelCatalogPayload, refreshModelCatalog } from "@ccr/core/models/catalog-file.ts";
+import { loadModelCatalogPayload, refreshModelCatalog } from "@miwu/core/models/catalog-file.ts";
 
 const launch = promisify(execFile);
 const hour = 3_600_000;
 
 async function child() {
-  Date.now = () => Number(process.env.CCR_TEST_CATALOG_TIME);
+  Date.now = () => Number(process.env.MIWU_TEST_CATALOG_TIME);
   await refreshModelCatalog();
   const payload = loadModelCatalogPayload()?.payload;
   assert.ok(payload?.models.length);
   console.log(JSON.stringify(payload.models[0].id));
 }
 
-if (process.env.CCR_TEST_CATALOG_TIME) {
+if (process.env.MIWU_TEST_CATALOG_TIME) {
   child().catch(error => { console.error(error); process.exitCode = 1; });
 } else test("separate CLI processes share catalog downloads, validators and offline retry deadlines", async t => {
-  const home = mkdtempSync(join(tmpdir(), "ccr-refresh-"));
+  const home = mkdtempSync(join(tmpdir(), "miwu-refresh-"));
   const file = join(home, "cache", "models.json");
   const state = file + ".refresh.json";
   const requests = [];
@@ -52,13 +52,13 @@ if (process.env.CCR_TEST_CATALOG_TIME) {
     rmSync(home, { recursive: true, force: true });
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const env = { ...process.env, CCR_INTERNAL_USER_DATA_DIR: home,
-    CCR_MODEL_CATALOG_URL: `http://127.0.0.1:${server.address().port}/models.json?key=test-secret` };
-  for (const key of ["NODE_TEST_CONTEXT", "CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH"]) delete env[key];
+  const env = { ...process.env, MIWU_INTERNAL_USER_DATA_DIR: home,
+    MIWU_MODEL_CATALOG_URL: `http://127.0.0.1:${server.address().port}/models.json?key=test-secret` };
+  for (const key of ["NODE_TEST_CONTEXT", "MIWU_MODEL_CATALOG_PATH", "MIWU_MODELS_JSON_PATH"]) delete env[key];
   async function batch(expected, count = 1) {
     await Promise.all(Array.from({ length: count }, async () => {
       const { stdout } = await launch(process.execPath, [__filename], {
-        env: { ...env, CCR_TEST_CATALOG_TIME: String(time) }, timeout: 15000
+        env: { ...env, MIWU_TEST_CATALOG_TIME: String(time) }, timeout: 15000
       });
       assert.equal(JSON.parse(stdout), expected);
     }));
@@ -98,7 +98,7 @@ if (process.env.CCR_TEST_CATALOG_TIME) {
   await batch("repaired");
   assert.deepEqual(requests.slice(-2), ['W/"changed"', undefined]);
   mode = "alternate";
-  env.CCR_MODEL_CATALOG_URL += "2";
+  env.MIWU_MODEL_CATALOG_URL += "2";
   await batch("alternate");
   assert.equal(requests.at(-1), undefined);
   rmSync(file);

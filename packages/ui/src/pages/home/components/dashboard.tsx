@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { DEFAULT_TRAY_COMPONENT_VARIANTS, type TrayComponentVariants, type TrayWidgetConfig } from "@ccr/core/contracts/app";
+import { DEFAULT_TRAY_COMPONENT_VARIANTS, type TrayComponentVariants, type TrayWidgetConfig } from "@miwu/core/contracts/app";
 import { AccountMeters, AccountSnapshotBlock, useAccountTiles } from "../../tray/components/account-panel";
 import { accountMetersForDisplay, formatAccountMeterTitle, isAccountManualResetMeter, TrayI18nContext, trayText, useTrayText } from "../../tray/shared";
 import { useResolvedAppLanguage } from "../shared/i18n";
@@ -7,8 +7,8 @@ import { formatCompactNumber, formatPercent, formatUsdCost } from "../shared/usa
 import { AnalysisChart, TrafficLink } from "./overview-analysis";
 import { OverviewLayoutEditor } from "./overview-layout-editor";
 import { OverviewGrid, type SaveOverviewLayout } from "./overview-grid";
-import { isOverviewBalance, normalizeOverviewCharts, overviewItems } from "@ccr/core/contracts/overview";
-import type { OverviewChartConfig } from "@ccr/core/contracts/app";
+import { isOverviewBalance, normalizeOverviewCharts, overviewItems } from "@miwu/core/contracts/overview";
+import type { OverviewChartConfig } from "@miwu/core/contracts/app";
 import { OverviewCardHeading } from "./overview-cards";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 import {
@@ -786,7 +786,7 @@ function CodexResetCreditDialog({
     if (status !== "idle" || !activeDetail?.id || activeDetail.redeemable === false) {
       return;
     }
-    if (!window.ccr?.resetCodexRateLimitCredit) {
+    if (!window.miwu?.resetCodexRateLimitCredit) {
       setError(t("Reset is unavailable."));
       return;
     }
@@ -794,7 +794,7 @@ function CodexResetCreditDialog({
     setError("");
     setStatus("resetting");
     try {
-      await window.ccr.resetCodexRateLimitCredit({
+      await window.miwu.resetCodexRateLimitCredit({
         credentialId: account.credentialId,
         creditId: activeDetail.id,
         provider: account.provider

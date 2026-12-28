@@ -1,4 +1,4 @@
-import type { CatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import type { CatalogAgent } from "@miwu/core/contracts/agent-catalog";
 import iconClaudeColor from "@/assets/agent-logos/claude-color.svg";
 import iconCcHaha from "@/assets/agent-logos/cc-haha.svg";
 import iconGeminicliColor from "@/assets/agent-logos/geminicli-color.svg";

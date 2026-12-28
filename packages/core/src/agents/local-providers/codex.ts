@@ -12,9 +12,9 @@ import type {
   ProviderAccountMeterDetail,
   ProviderModelMetadata,
   ProviderReasoningLevel
-} from "@ccr/core/contracts/app";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
+} from "@miwu/core/contracts/app";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 import {
   isRecord,
   localAgentProviderApiKey,
@@ -31,7 +31,7 @@ import {
   uniqueProviderName,
   uniqueStrings,
   type OAuthTokenSet
-} from "@ccr/core/agents/local-providers/shared";
+} from "@miwu/core/agents/local-providers/shared";
 
 export const codexDefaultBaseUrl = "https://chatgpt.com/backend-api/codex";
 
@@ -594,7 +594,7 @@ function providerApiKey(provider: GatewayProviderConfig): string {
 
 function codexOauthPlugin(suffix: string, providerName = providerNamePlaceholder): Record<string, unknown> {
   return {
-    key: `ccr-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
+    key: `miwu-local-agent-${providerNameSlugPlaceholder}-${suffix}`,
     providerName,
     request: codexBackendRequestTransform()
   };
@@ -853,7 +853,7 @@ export function codexModelCatalogFromPayloadForTest(payload: unknown): LocalAgen
 }
 
 function codexHomeDir(): string {
-  return process.env.CCR_INTERNAL_HOME_DIR?.trim() || process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || os.homedir();
+  return process.env.MIWU_INTERNAL_HOME_DIR?.trim() || process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || os.homedir();
 }
 
 function readCodexIdTokenClaims(idToken: string | undefined): { accountId?: string; isFedrampAccount?: boolean } {

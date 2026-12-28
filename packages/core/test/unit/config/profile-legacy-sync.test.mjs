@@ -4,16 +4,16 @@ import test from "node:test";
 
 test("saving profiles synchronizes legacy profile enabled flags", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `profile-legacy-sync-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { loadPersistedAppConfig, replacePersistedAppConfig } = await import("@ccr/core/config/config-repository.ts");
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { loadPersistedAppConfig, replacePersistedAppConfig } = await import("@miwu/core/config/config-repository.ts");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
 
   const config = createDefaultAppConfig();
   // Only an explicitly global Codex profile should set the legacy flag.

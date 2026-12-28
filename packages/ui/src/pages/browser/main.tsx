@@ -1,15 +1,15 @@
 import { useWindowAppearance } from "@/theme/session";
-import { browserErrorI18nLanguage } from "@ccr/core/contracts/i18n";
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
+import { browserErrorI18nLanguage } from "@miwu/core/contracts/i18n";
+import { browserToolsEnabled } from "@miwu/core/runtime/features";
 import { browserMotionCss } from "@/motion/browser";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeft, ArrowRight, Check, KeyRound, LoaderCircle, Plus, RotateCw, UserRound, X } from "lucide-react";
-import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportRequest } from "@ccr/core/contracts/app";
+import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportRequest } from "@miwu/core/contracts/app";
 
 declare global {
   interface Window {
-    ccrBrowser?: Pick<NonNullable<Window["ccr"]>, "getAppearance" | "onAppearanceChanged"> & {
+    miwuBrowser?: Pick<NonNullable<Window["miwu"]>, "getAppearance" | "onAppearanceChanged"> & {
       back: (tabId?: string) => Promise<BuiltInBrowserState>;
       closeTab: (tabId: string) => Promise<BuiltInBrowserState>;
       forward: (tabId?: string) => Promise<BuiltInBrowserState>;
@@ -34,7 +34,7 @@ const emptyState: BuiltInBrowserState = {
 const browserHomeUrl = "about:blank";
 
 function BrowserChrome() {
-  useWindowAppearance(window.ccrBrowser, "browser");
+  useWindowAppearance(window.miwuBrowser, "browser");
   const zh = browserErrorI18nLanguage() === "zh";
   const tr = (en: string, cn: string) => (zh ? cn : en);
   const [state, setState] = useState<BuiltInBrowserState>(emptyState);
@@ -58,10 +58,10 @@ function BrowserChrome() {
   const isMac = state.platform ? state.platform === "darwin" : /mac/i.test(navigator.platform);
 
   useEffect(() => {
-    void window.ccrBrowser?.setOverlayOpen?.(chromeImportDialogOpen);
+    void window.miwuBrowser?.setOverlayOpen?.(chromeImportDialogOpen);
     return () => {
       if (chromeImportDialogOpen) {
-        void window.ccrBrowser?.setOverlayOpen?.(false);
+        void window.miwuBrowser?.setOverlayOpen?.(false);
       }
     };
   }, [chromeImportDialogOpen]);
@@ -81,12 +81,12 @@ function BrowserChrome() {
 
   useEffect(() => {
     let cancelled = false;
-    void window.ccrBrowser?.getState().then((nextState) => {
+    void window.miwuBrowser?.getState().then((nextState) => {
       if (!cancelled) {
         setState(nextState);
       }
     });
-    const unsubscribe = window.ccrBrowser?.onStateChanged(setState);
+    const unsubscribe = window.miwuBrowser?.onStateChanged(setState);
     return () => {
       cancelled = true;
       unsubscribe?.();
@@ -102,14 +102,14 @@ function BrowserChrome() {
       return;
     }
     const interval = window.setInterval(() => {
-      void window.ccrBrowser?.getChromeLoginImport(chromeImportJob.id).then((job) => {
+      void window.miwuBrowser?.getChromeLoginImport(chromeImportJob.id).then((job) => {
         if (!job) {
           setChromeImportJob(undefined);
           return;
         }
         setChromeImportJob(job);
         if (job.status === "completed" && activeTab?.id && activeTabMatchesImport(activeTab.url, job.domains)) {
-          void run(window.ccrBrowser?.reload(activeTab.id));
+          void run(window.miwuBrowser?.reload(activeTab.id));
         }
       });
     }, 2000);
@@ -125,7 +125,7 @@ function BrowserChrome() {
 
   function submitNavigation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void run(window.ccrBrowser?.navigate(addressDraft, activeTab?.id));
+    void run(window.miwuBrowser?.navigate(addressDraft, activeTab?.id));
   }
 
   async function submitChromeLoginImport(event: FormEvent<HTMLFormElement>) {
@@ -139,7 +139,7 @@ function BrowserChrome() {
     setChromeImportMessage("");
     setChromeImportStarting(true);
     try {
-      const job = await window.ccrBrowser?.startChromeLoginImport({ domains, openConfirmationPage: true });
+      const job = await window.miwuBrowser?.startChromeLoginImport({ domains, openConfirmationPage: true });
       if (!job) {
         throw new Error(tr("Chrome login import is unavailable.", "Chrome 登录态导入不可用。"));
       }
@@ -219,7 +219,7 @@ function BrowserChrome() {
             >
               <button
                 className="tab-select"
-                onClick={() => void run(window.ccrBrowser?.selectTab(tab.id))}
+                onClick={() => void run(window.miwuBrowser?.selectTab(tab.id))}
                 title={tab.title || tab.url}
                 type="button"
               >
@@ -228,7 +228,7 @@ function BrowserChrome() {
               <button
                 aria-label={tr(`Close ${tab.title || tab.url || "tab"}`, `关闭 ${tab.title || tab.url || "标签页"}`)}
                 className="tab-close"
-                onClick={() => void run(window.ccrBrowser?.closeTab(tab.id))}
+                onClick={() => void run(window.miwuBrowser?.closeTab(tab.id))}
                 title={tr("Close tab", "关闭标签页")}
                 type="button"
               >
@@ -236,7 +236,7 @@ function BrowserChrome() {
               </button>
             </div>
           ))}
-          <button className="new-tab-button" onClick={() => void run(window.ccrBrowser?.newTab())} title={tr("New Tab", "新建标签页")} type="button">
+          <button className="new-tab-button" onClick={() => void run(window.miwuBrowser?.newTab())} title={tr("New Tab", "新建标签页")} type="button">
             <Plus size={15} strokeWidth={2.2} />
           </button>
         </div>
@@ -246,7 +246,7 @@ function BrowserChrome() {
         <button
           className="icon-button"
           disabled={!activeTab?.canGoBack}
-          onClick={() => void run(window.ccrBrowser?.back(activeTab?.id))}
+          onClick={() => void run(window.miwuBrowser?.back(activeTab?.id))}
           title={tr("Back", "后退")}
           type="button"
         >
@@ -255,7 +255,7 @@ function BrowserChrome() {
         <button
           className="icon-button"
           disabled={!activeTab?.canGoForward}
-          onClick={() => void run(window.ccrBrowser?.forward(activeTab?.id))}
+          onClick={() => void run(window.miwuBrowser?.forward(activeTab?.id))}
           title={tr("Forward", "前进")}
           type="button"
         >
@@ -264,7 +264,7 @@ function BrowserChrome() {
         <button
           className="icon-button"
           disabled={!activeTab}
-          onClick={() => void run(window.ccrBrowser?.reload(activeTab?.id))}
+          onClick={() => void run(window.miwuBrowser?.reload(activeTab?.id))}
           title={tr("Reload", "重新加载")}
           type="button"
         >
@@ -299,7 +299,7 @@ function BrowserChrome() {
           <div className="handoff-actions">
             <button
               className="handoff-button primary"
-              onClick={() => void run(window.ccrBrowser?.resolveAutomationHandoff("completed"))}
+              onClick={() => void run(window.miwuBrowser?.resolveAutomationHandoff("completed"))}
               type="button"
             >
               <Check size={15} strokeWidth={2.4} />
@@ -307,7 +307,7 @@ function BrowserChrome() {
             </button>
             <button
               className="handoff-button"
-              onClick={() => void run(window.ccrBrowser?.resolveAutomationHandoff("dismissed"))}
+              onClick={() => void run(window.miwuBrowser?.resolveAutomationHandoff("dismissed"))}
               type="button"
             >
               <X size={14} strokeWidth={2.3} />

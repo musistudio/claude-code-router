@@ -1,21 +1,21 @@
-import { mergeGlobalMcpServers, retainHostedMcpAccess } from "@ccr/core/contracts/mcp";
-import { browserGrant } from "@ccr/core/contracts/plugin-browser";
+import { mergeGlobalMcpServers, retainHostedMcpAccess } from "@miwu/core/contracts/mcp";
+import { browserGrant } from "@miwu/core/contracts/plugin-browser";
 import { randomUUID } from "node:crypto";
-import type { pluginService } from "@ccr/core/plugins/service";
+import type { pluginService } from "@miwu/core/plugins/service";
 import { checkPlugin, initPlugin, localPlugin, pluginDirectory, pluginFromCandidate } from "./plugin-project";
 import { debugPlugin } from "./plugin-debug";
 import { cliCommandName } from "./help";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
 import type {
   AppConfig, BotGatewaySavedConfig, BotGatewayQrLoginWaitResult, BotGatewayQrLoginStartResult, GatewayMcpServerConfig, PluginMarketplaceEntry, RouterRule, VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
-import { botGatewayPlatformSpecs, createBotGatewayStateDir, createBotGatewayTenantId, isBotGatewayIntegrationConfigField } from "@ccr/core/agents/bot-gateway/platforms";
-import { replacePinnedExtension, resolvePluginInstallPlan, restorePinnedExtension } from "@ccr/core/plugins/install";
-import { ModelRegistry } from "@ccr/core/routing/model-registry";
-import { virtualModelProfilesUseMediaTools } from "@ccr/core/media/fusion-tools";
+} from "@miwu/core/contracts/app";
+import { botGatewayPlatformSpecs, createBotGatewayStateDir, createBotGatewayTenantId, isBotGatewayIntegrationConfigField } from "@miwu/core/agents/bot-gateway/platforms";
+import { replacePinnedExtension, resolvePluginInstallPlan, restorePinnedExtension } from "@miwu/core/plugins/install";
+import { ModelRegistry } from "@miwu/core/routing/model-registry";
+import { virtualModelProfilesUseMediaTools } from "@miwu/core/media/fusion-tools";
 import { MEDIA_IMAGE_GENERATE_TOOL_PREFIX, MEDIA_IMAGE_EDIT_TOOL_PREFIX, MEDIA_VIDEO_START_TOOL_PREFIX,
-  MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX } from "@ccr/core/contracts/app";
-import { rewriteModelTargets } from "@ccr/core/routing/provider-references";
+  MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX } from "@miwu/core/contracts/app";
+import { rewriteModelTargets } from "@miwu/core/routing/provider-references";
 import { checkRevision, confirmed, data, edits, lookup, parse, persist, type Options } from "./edits";
 import { isObject, mergePatch, readObject, validateInput } from "./inputs";
 import { invoke, loadSettings, owner } from "./management-client";

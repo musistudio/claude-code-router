@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
-import { startWebManagementServer } from "@ccr/core/web/management-server";
+import { installSocketTypeOfServiceCompat } from "@miwu/core/platform/socket-compat";
+import { startWebManagementServer } from "@miwu/core/web/management-server";
 
 installSocketTypeOfServiceCompat();
 
@@ -98,15 +98,15 @@ function parseCoreServerArgs(args: string[]): CoreServerOptions {
 function printHelp(): void {
   process.stdout.write([
     "Usage:",
-    "  ccr-core-server [--host <host>] [--port <port>] [--no-gateway]",
+    "  miwu-core-server [--host <host>] [--port <port>] [--no-gateway]",
     "",
     "Options:",
-    "  --host <host>    Management server host. Defaults to CCR_WEB_HOST or 127.0.0.1.",
-    "  --port <port>    Management server port. Defaults to CCR_WEB_PORT or 3458.",
+    "  --host <host>    Management server host. Defaults to MIWU_WEB_HOST or 127.0.0.1.",
+    "  --port <port>    Management server port. Defaults to MIWU_WEB_PORT or 3458.",
     "  --no-gateway     Start only the web management server.",
     "",
     "Environment:",
-    "  CCR_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
+    "  MIWU_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
   ].join("\n") + "\n");
 }
 

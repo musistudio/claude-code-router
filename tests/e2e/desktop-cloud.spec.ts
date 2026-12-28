@@ -9,13 +9,13 @@ import electron from "electron";
 // Run against an isolated local Portal with registration enabled, an unused
 // USD 7.5 voucher and cloudtest/mini plus cloudtest/pro listed. Never run
 // this account-creating scenario against a public server.
-const origin = process.env.CCR_CLOUD_TEST_URL;
-const voucher = process.env.CCR_CLOUD_TEST_CODE;
+const origin = process.env.MIWU_CLOUD_TEST_URL;
+const voucher = process.env.MIWU_CLOUD_TEST_CODE;
 test.use({ trace: "off", screenshot: "off", video: "off" });
 function cloudDeviceFactory(base: string, origin: string) {
   return (id: string) => {
     const home = join(base, id);
-    const dir = join(home, ".claude-code-router");
+    const dir = join(home, ".miwu");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "config.json"), JSON.stringify({
       PORT: id === "cli" ? 4455 : id === "new" ? 4457 : 4456,
@@ -23,9 +23,9 @@ function cloudDeviceFactory(base: string, origin: string) {
       gateway: { enabled: false }, profile: { enabled: false, profiles: [] }, autoStart: false
     }));
     return {
-      PATH: process.env.PATH ?? "", HOME: home, NODE_ENV: "test", CCR_CLOUD_URL: origin,
-      CCR_INTERNAL_APP_DATA_DIR: join(home, "app"), CCR_INTERNAL_USER_DATA_DIR: join(home, "data"),
-      CCR_INTERNAL_HOME_DIR: home
+      PATH: process.env.PATH ?? "", HOME: home, NODE_ENV: "test", MIWU_CLOUD_URL: origin,
+      MIWU_INTERNAL_APP_DATA_DIR: join(home, "app"), MIWU_INTERNAL_USER_DATA_DIR: join(home, "data"),
+      MIWU_INTERNAL_HOME_DIR: home
     };
   };
 }
@@ -34,7 +34,7 @@ function cloudDeviceFactory(base: string, origin: string) {
 // Check the whole avatar against Electron drag rectangles before each click.
 test("avatar opens sign-in outside window drag regions in the workspace", async () => {
   test.skip(process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, "Needs a desktop display");
-  const base = mkdtempSync(join(tmpdir(), "ccr-avatar-"));
+  const base = mkdtempSync(join(tmpdir(), "miwu-avatar-"));
   const root = resolve(__dirname, "../..");
   const device = cloudDeviceFactory(base, "http://127.0.0.1:1");
   const app = await _electron.launch({
@@ -42,8 +42,8 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
   });
   try {
     const page = await app.firstWindow();
-    await page.waitForFunction(() => window.ccr?.cloud !== undefined);
-    await page.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+    await page.waitForFunction(() => window.miwu?.cloud !== undefined);
+    await page.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
     await page.reload();
     const avatar = page.getByTestId("cloud-avatar");
     const checkHitArea = async () => {
@@ -174,19 +174,19 @@ async function signIn(app: ElectronApplication, page: Page, brand: "GitHub" | "G
   callback.searchParams.set("state", authorize.searchParams.get("state")!);
   callback.searchParams.set("code", "test");
   const result = await page.request.get(callback.href);
-  expect(new URL(result.url()).pathname).toBe("/ccr/oauth");
+  expect(new URL(result.url()).pathname).toBe("/miwu/oauth");
   expect(result.status()).toBe(200);
-  await expect(cloud.getByText(provider + "@ccr.test")).toBeVisible();
+  await expect(cloud.getByText(provider + "@miwu.test")).toBeVisible();
   await expect(avatar.locator("img")).toBeVisible();
 }
 
 test("desktop signs in via OAuth, redeems, selects models and exchanges encrypted settings with CLI", async () => {
-  test.skip(!origin || !voucher || process.env.CCR_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local miwu Cloud test server");
+  test.skip(!origin || !voucher || process.env.MIWU_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local miwu Cloud test server");
   test.setTimeout(95000);
   if (!origin || !voucher || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
   const root = resolve(__dirname, "../..");
-  const base = mkdtempSync(join(tmpdir(), "ccr-cloud-electron-"));
-  const email = "google@ccr.test";
+  const base = mkdtempSync(join(tmpdir(), "miwu-cloud-electron-"));
+  const email = "google@miwu.test";
   const executablePath = electron as unknown as string;
   const device = cloudDeviceFactory(base, origin);
   const env = device("desktop");
@@ -195,15 +195,15 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(8500);
-    await page.waitForFunction(() => window.ccr?.cloud !== undefined);
-    await page.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+    await page.waitForFunction(() => window.miwu?.cloud !== undefined);
+    await page.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
     await page.reload();
     // Dialogs render through a portal outside the page container.
     const cloud = page.getByTestId("cloud-view").or(page.getByRole("dialog"));
     const button = (name: string) => cloud.getByRole("button", { name, exact: true });
     const snapshot = async (name: string) => {
-      if (process.env.CCR_CLOUD_CAPTURE_DIR) {
-        await page.screenshot({ animations: "disabled", path: join(process.env.CCR_CLOUD_CAPTURE_DIR, name + ".png") });
+      if (process.env.MIWU_CLOUD_CAPTURE_DIR) {
+        await page.screenshot({ animations: "disabled", path: join(process.env.MIWU_CLOUD_CAPTURE_DIR, name + ".png") });
       }
     };
     const avatar = page.getByTestId("cloud-avatar");
@@ -249,10 +249,10 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await expect(button("接入 miwu · 1")).toBeEnabled({ timeout: 3000 });
     await button("接入 miwu · 1").click();
     await expect(button("已接入 · 1")).toBeVisible();
-    await expect.poll(() => page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "ccr-cloud")?.models)).toEqual(["cloudtest/mini"]);
+    await expect.poll(() => page.evaluate(async () => (await window.miwu!.getConfig()).Providers.find(p => p.name === "miwu-cloud")?.models)).toEqual(["cloudtest/mini"]);
     await snapshot("models");
     // Expanding creates a restricted key. Narrowing back reuses that key.
-    const currentKeyId = () => page.evaluate(async () => (await window.ccr!.getConfig()).Providers[0]?.api_key?.split(".")[0]);
+    const currentKeyId = () => page.evaluate(async () => (await window.miwu!.getConfig()).Providers[0]?.api_key?.split(".")[0]);
     const firstId = await currentKeyId();
     await cloud.getByRole("checkbox", { name: "cloudtest/pro" }).check();
     await button("更新模型 · 2").click();
@@ -291,13 +291,13 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await expect(secret).toHaveCount(0);
     const command = async (...args: string[]) => promisify(execFile)(executablePath, [
       join(root, "packages/cli/dist/main/cli.js"), "cloud", ...args
-    ], { env: { ...cli, ELECTRON_RUN_AS_NODE: "1", CCR_CLOUD_SYNC_KEY: key }, timeout: 15000 });
+    ], { env: { ...cli, ELECTRON_RUN_AS_NODE: "1", MIWU_CLOUD_SYNC_KEY: key }, timeout: 15000 });
     // A CLI on a second device can reuse its local desktop OAuth session.
     const cliDesktop = await _electron.launch({ executablePath, args: ["--disable-gpu", root], cwd: root, env: cli });
     try {
       const cliPage = await cliDesktop.firstWindow();
-      await cliPage.waitForFunction(() => window.ccr?.cloud !== undefined);
-      await cliPage.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+      await cliPage.waitForFunction(() => window.miwu?.cloud !== undefined);
+      await cliPage.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
       await cliPage.reload();
       await mockBrowser(cliDesktop);
       await cliPage.getByTestId("cloud-avatar").click();
@@ -320,20 +320,20 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await secret.fill(key);
     await button("立即同步").click();
     await expect(cloud.getByRole("status")).toContainText("已应用云端配置");
-    const providers = () => page.evaluate(async () => (await window.ccr!.getConfig()).Providers.map(p => p.name));
+    const providers = () => page.evaluate(async () => (await window.miwu!.getConfig()).Providers.map(p => p.name));
     expect(await providers()).toEqual(["other"]);
     await button("同步").click();
     await secret.fill(key);
     await cloud.getByText("更多操作").click();
     await button("恢复本地备份").click();
     await button("确认 · 恢复本地备份").click();
-    await expect.poll(providers).toEqual(["ccr-cloud"]);
+    await expect.poll(providers).toEqual(["miwu-cloud"]);
     await command("push");
     await button("同步").click();
     await secret.fill(key);
     await button("立即同步").click();
     await expect(cloud.getByRole("alert")).toContainText("本地和云端版本有冲突");
-    expect(await providers()).toEqual(["ccr-cloud"]);
+    expect(await providers()).toEqual(["miwu-cloud"]);
     await button("保留本地版本").click();
     await button("确认 · 保留本地版本").click();
     await expect(cloud.getByText("云端版本 4")).toBeVisible();
@@ -357,7 +357,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await expect.poll(() => cloud.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await snapshot("compact");
     await page.emulateMedia({ colorScheme: "dark" });
-    await page.evaluate(() => localStorage.setItem("ccr.ui.language", "en"));
+    await page.evaluate(() => localStorage.setItem("miwu.ui.language", "en"));
     await page.reload();
     await avatar.click();
     await expect(button("Redeem code")).toBeVisible();
@@ -367,24 +367,24 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     const second = await _electron.launch({ executablePath, args: ["--disable-gpu", root], cwd: root, env: device("new") });
     try {
       const setup = await second.firstWindow();
-      await setup.waitForFunction(() => window.ccr?.cloud !== undefined);
-      await setup.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+      await setup.waitForFunction(() => window.miwu?.cloud !== undefined);
+      await setup.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
       await setup.reload();
       await setup.getByTestId("cloud-avatar").click();
       const panel = setup.getByTestId("cloud-view");
       await mockBrowser(second);
       await signIn(second, setup, "Google");
       await expect(setup.getByRole("dialog").getByText("恢复云端配置")).toBeVisible();
-      if (process.env.CCR_CLOUD_CAPTURE_DIR) {
-        await setup.screenshot({ animations: "disabled", path: join(process.env.CCR_CLOUD_CAPTURE_DIR, "restore.png") });
+      if (process.env.MIWU_CLOUD_CAPTURE_DIR) {
+        await setup.screenshot({ animations: "disabled", path: join(process.env.MIWU_CLOUD_CAPTURE_DIR, "restore.png") });
       }
-      const names = () => setup.evaluate(async () => (await window.ccr!.getConfig()).Providers.map(p => p.name));
+      const names = () => setup.evaluate(async () => (await window.miwu!.getConfig()).Providers.map(p => p.name));
       await setup.getByRole("dialog").getByLabel("同步密钥", { exact: true }).fill(key);
       await setup.getByRole("dialog").getByRole("button", { name: "下载配置", exact: true }).click();
       expect(await names()).toEqual([]);
       await setup.getByRole("dialog").getByRole("button", { name: "确认 · 下载配置" }).click();
       await expect(panel.getByText("已恢复云端配置")).toBeVisible();
-      await expect.poll(names).toEqual(["ccr-cloud"]);
+      await expect.poll(names).toEqual(["miwu-cloud"]);
       await panel.getByRole("button", { name: "完成" }).click();
       await expect(panel).toHaveCount(0);
       await expect(setup.getByTestId("cloud-avatar")).toHaveAccessibleName("miwu Cloud · " + email);
@@ -398,28 +398,28 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
 });
 
 test("desktop shares only selected local models over the personal network and stops on demand", async () => {
-  const code = process.env.CCR_NETWORK_TEST_LOGIN;
+  const code = process.env.MIWU_NETWORK_TEST_LOGIN;
   test.skip(!origin || !code, "Requires a one-time login code on the isolated test Portal");
   if (!origin || !code || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
   const root = resolve(__dirname, "../..");
-  const base = mkdtempSync(join(tmpdir(), "ccr-federation-"));
+  const base = mkdtempSync(join(tmpdir(), "miwu-federation-"));
   const env = cloudDeviceFactory(base, origin)("network");
   const cli = join(root, "packages/cli/dist/main/cli.js");
   const run = async (args: string[]) => (await promisify(execFile)(process.execPath, [cli, "cloud", ...args], {
-    env: {...env, CCR_CLOUD_LOGIN_CODE: code}, timeout: 12000
+    env: {...env, MIWU_CLOUD_LOGIN_CODE: code}, timeout: 12000
   })).stdout;
   let app: ElectronApplication | undefined;
   try {
-    writeFileSync(join(env.HOME, ".claude-code-router/config.json"),JSON.stringify({
-      ...JSON.parse(readFileSync(join(env.HOME, ".claude-code-router/config.json"),"utf8")),
+    writeFileSync(join(env.HOME, ".miwu/config.json"),JSON.stringify({
+      ...JSON.parse(readFileSync(join(env.HOME, ".miwu/config.json"),"utf8")),
       Providers:[{ name:"mine",type:"openai_chat_completions",baseUrl:"http://127.0.0.1:9/v1",models:["text","hidden"],
         modelMetadata:{text:{pricing:{inputUsdPerMillionTokens:2,outputUsdPerMillionTokens:3}}}}]
     }));
     await run(["login","--device"]);
     app = await _electron.launch({ executablePath: electron as unknown as string, args: ["--disable-gpu", root], cwd: root, env });
     const page = await app.firstWindow();
-    await page.waitForFunction(() => window.ccr?.cloud !== undefined);
-    await page.evaluate(() => localStorage.setItem("ccr.ui.language", "zh"));
+    await page.waitForFunction(() => window.miwu?.cloud !== undefined);
+    await page.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
     await page.reload();
     await page.getByTestId("cloud-avatar").click();
     await page.getByRole("button",{name:/设备组网/}).click();

@@ -1,16 +1,16 @@
 import { directSelection, enrolled, reserveLogin, saveSelection } from "./state";
 import { chooseDirect } from "./direct";
 import { checkConnection } from "./connection";
-import { readCodexLocalModelCatalog } from "@ccr/core/agents/local-providers/codex";
+import { readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import path from "node:path";
-import type { AppConfig, SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@ccr/core/contracts/app";
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
-import { launchProfileTerminal } from "@ccr/core/profiles/terminal";
+import type { AppConfig, SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@miwu/core/contracts/app";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
+import { launchProfileTerminal } from "@miwu/core/profiles/terminal";
 import { account, accounts, home, nativeCommand, readFile, saveFile } from "./account-home";
-import { checkClaude, claudeOverrides, claudeIdentity, claudePlan, claudeStatus } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account";
-import { clearCodexStatus, codexIdentity, codexStatus, readCodexQuota, withAccountLock } from "@ccr/core/plugins/built-ins/account-scheduler/codex-account";
+import { checkClaude, claudeOverrides, claudeIdentity, claudePlan, claudeStatus } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account";
+import { clearCodexStatus, codexIdentity, codexStatus, readCodexQuota, withAccountLock } from "@miwu/core/plugins/built-ins/account-scheduler/codex-account";
 
 type Login = NonNullable<SchedulerAccountResult["login"]>;
 let login: Login | undefined;
@@ -143,7 +143,7 @@ export async function manageSchedulerAccounts(request: SchedulerAccountRequest, 
       try { await withAccountLock(id, async () => {
         if (vendor === "claude-code") await nativeCommand(vendor, id, ["auth", "logout"]);
         else rmSync(path.join(home(id), "auth.json"), { force: true });
-        // Retain native conversation history. Remove only CCR's membership.
+        // Retain native conversation history. Remove only MIWU's membership.
         rmSync(path.join(home(id), "account.json"), { force: true });
         clearCodexStatus(id);
         invalidClaude.delete(id);

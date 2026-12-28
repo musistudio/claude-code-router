@@ -5,7 +5,7 @@ import {
   mergeUpstreamProviderHeaders,
   rewriteUpstreamProviderUrl,
   sanitizeUpstreamProviderHeaders
-} from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer.ts";
+} from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer.ts";
 
 test("#1778 native Gemini sends AI Studio keys as API keys while OpenAI compatibility keeps bearer auth", () => {
   const [hook] = createGatewayPlugin().providerHooks;
@@ -22,14 +22,14 @@ test("#1778 native Gemini sends AI Studio keys as API keys while OpenAI compatib
   }
 });
 
-test("provider boundary removes CCR-owned headers and preserves provider headers", () => {
+test("provider boundary removes MIWU-owned headers and preserves provider headers", () => {
   assert.deepEqual(sanitizeUpstreamProviderHeaders({
     authorization: "Bearer provider-token",
     "X-Auth-API-Key-ID": "profile:claude",
     "x-auth-sub": "profile:claude",
     "x-auth-token": "provider-specific-token",
-    "x-ccr-core-auth": "core-secret",
-    "X-CCR-Route-Reason": "rule:claude",
+    "x-miwu-core-auth": "core-secret",
+    "X-MIWU-Route-Reason": "rule:claude",
     "x-client-request-id": "request-1"
   }), {
     authorization: "Bearer provider-token",
@@ -44,7 +44,7 @@ test("gateway sanitizer hook runs on the final upstream request shape", async ()
     body: { model: "provider-model" },
     headers: {
       "content-type": "application/json",
-      "x-ccr-provider-credential-id": "credential-id",
+      "x-miwu-provider-credential-id": "credential-id",
       "x-auth-api-key-id": "profile:codex"
     },
     method: "POST",
@@ -58,11 +58,11 @@ test("gateway sanitizer hook runs on the final upstream request shape", async ()
     ...upstreamRequest,
     headers: { "content-type": "application/json" }
   });
-  assert.equal(upstreamRequest.headers["x-ccr-provider-credential-id"], "credential-id");
+  assert.equal(upstreamRequest.headers["x-miwu-provider-credential-id"], "credential-id");
 });
 
-test("the Codex native image marker stays inside CCR", () => {
-  const marker = { "X-OpenAI-Actor-Authorization": "ccr-native-image-generation" };
+test("the Codex native image marker stays inside MIWU", () => {
+  const marker = { "X-OpenAI-Actor-Authorization": "miwu-native-image-generation" };
   const authorization = { authorization: "Bearer provider-token" };
   assert.deepEqual(mergeUpstreamProviderHeaders(marker, { ...authorization, ...marker }), authorization);
   assert.deepEqual(mergeUpstreamProviderHeaders(marker, {
@@ -86,7 +86,7 @@ test("gateway sanitizer hook forwards client headers without overriding provider
   const result = await hook.transformRequest({
     request: {
       headers: {
-        authorization: "Bearer ccr-client-token",
+        authorization: "Bearer miwu-client-token",
         "api-key": "legacy-client-token",
         connection: "keep-alive, x-hop-only",
         "content-length": "123",
@@ -97,7 +97,7 @@ test("gateway sanitizer hook forwards client headers without overriding provider
         "user-agent": "Codex Desktop",
         "x-auth-api-key-id": "profile:codex",
         "x-auth-provider-extension": "provider-extension",
-        "x-ccr-core-auth": "core-secret",
+        "x-miwu-core-auth": "core-secret",
         "x-codex-access-token": "codex-client-token",
         "x-custom-provider-header": "custom-value",
         "x-custom-list": ["one", "two"],
@@ -304,11 +304,11 @@ test("gateway sanitizer hook does not forward reverse proxy metadata to provider
   const result = await hook.transformRequest({
     request: {
       headers: {
-        forwarded: "for=192.0.2.10;proto=http;host=ccr.example",
-        via: "1.1 ccr",
+        forwarded: "for=192.0.2.10;proto=http;host=miwu.example",
+        via: "1.1 miwu",
         "x-forwarded-client-cert": "proxy-certificate",
         "x-forwarded-for": "192.0.2.10",
-        "x-forwarded-host": "ccr.example",
+        "x-forwarded-host": "miwu.example",
         "x-forwarded-port": "80",
         "x-forwarded-proto": "http",
         "x-real-ip": "192.0.2.10",

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RequestLogBody, RequestLogEntry } from "@ccr/core/contracts/app";
-import { LogDetailCache } from "@ccr/ui/pages/home/shared/log-detail-cache.ts";
-import { jsonArrayEntryCount } from "@ccr/ui/pages/home/shared/log-json-preview.ts";
-import type { LogBodyWorkerRequest, LogBodyWorkerResponse } from "@ccr/ui/pages/home/shared/log-body-worker-protocol.ts";
-import { formatLogBodyForWorker, prepareLogBodyForWorker, logBodyFullTextLimit, logBodyPreviewTextLimit } from "@ccr/ui/pages/home/shared/log-body-worker-protocol.ts";
-import { formatRouteTracePath } from "@ccr/ui/pages/home/shared/network.ts";
-import { logBodyModel, parseLogStreamPayloads } from "@ccr/ui/pages/home/shared/logs.ts";
+import type { RequestLogBody, RequestLogEntry } from "@miwu/core/contracts/app";
+import { LogDetailCache } from "@miwu/ui/pages/home/shared/log-detail-cache.ts";
+import { jsonArrayEntryCount } from "@miwu/ui/pages/home/shared/log-json-preview.ts";
+import type { LogBodyWorkerRequest, LogBodyWorkerResponse } from "@miwu/ui/pages/home/shared/log-body-worker-protocol.ts";
+import { formatLogBodyForWorker, prepareLogBodyForWorker, logBodyFullTextLimit, logBodyPreviewTextLimit } from "@miwu/ui/pages/home/shared/log-body-worker-protocol.ts";
+import { formatRouteTracePath } from "@miwu/ui/pages/home/shared/network.ts";
+import { logBodyModel, parseLogStreamPayloads } from "@miwu/ui/pages/home/shared/logs.ts";
 
 test("log detail cache bounds completed entries and keeps pending request identities", () => {
   const cache = new LogDetailCache();
@@ -109,7 +109,7 @@ test("body worker sends the formatted text once and can filter and restore it", 
   const previous = Object.getOwnPropertyDescriptor(globalThis, "self");
   Object.defineProperty(globalThis, "self", { configurable: true, value: worker });
   try {
-    await import("@ccr/ui/pages/home/shared/log-body.worker.ts");
+    await import("@miwu/ui/pages/home/shared/log-body.worker.ts");
   } finally {
     if (previous) Object.defineProperty(globalThis, "self", previous);
     else Reflect.deleteProperty(globalThis, "self");

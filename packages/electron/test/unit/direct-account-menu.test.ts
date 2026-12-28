@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { directAccountMenu } from "@ccr/electron/main/direct-account-menu.ts";
+import { directAccountMenu } from "@miwu/electron/main/direct-account-menu.ts";
 
 test("tray sends the displayed vendor and revision and lets users reset a missing login", () => {
   const clicks: unknown[] = [];

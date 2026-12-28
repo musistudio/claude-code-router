@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { createSqliteDatabase, runSqliteTransaction } from "@ccr/core/storage/sqlite-native.ts";
+import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { createSqliteDatabase, runSqliteTransaction } from "@miwu/core/storage/sqlite-native.ts";
 
 const execFileAsync = promisify(execFile);
-const isBackfillHeapWorker = process.env.CCR_REQUEST_LOG_BACKFILL_WORKER === "1";
+const isBackfillHeapWorker = process.env.MIWU_REQUEST_LOG_BACKFILL_WORKER === "1";
 
 const insertRequestLog = `
   INSERT INTO request_logs (
@@ -90,7 +90,7 @@ function readStreamFlagCounts(dbFile) {
 }
 
 test("RequestLogStore backfill flags streaming rows and leaves the rest alone", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-stream-flag-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-stream-flag-test-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store;
   try {
@@ -111,7 +111,7 @@ test("RequestLogStore backfill stays inside the bounded worker heap", {
   skip: isBackfillHeapWorker,
   timeout: 45000
 }, async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-backfill-heap-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-request-log-backfill-heap-test-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   try {
     const requestCount = 512;
@@ -120,8 +120,8 @@ test("RequestLogStore backfill stays inside the bounded worker heap", {
 
     const workerEnv = {
       ...process.env,
-      CCR_REQUEST_LOG_BACKFILL_DB: dbFile,
-      CCR_REQUEST_LOG_BACKFILL_WORKER: "1",
+      MIWU_REQUEST_LOG_BACKFILL_DB: dbFile,
+      MIWU_REQUEST_LOG_BACKFILL_WORKER: "1",
       ELECTRON_RUN_AS_NODE: "1"
     };
     delete workerEnv.NODE_TEST_CONTEXT;
@@ -147,7 +147,7 @@ test("RequestLogStore backfill worker opens the seeded database in 64 MB", {
   skip: !isBackfillHeapWorker,
   timeout: 45000
 }, async () => {
-  const dbFile = process.env.CCR_REQUEST_LOG_BACKFILL_DB;
+  const dbFile = process.env.MIWU_REQUEST_LOG_BACKFILL_DB;
   assert.ok(dbFile, "the bounded heap worker runs with a seeded database");
 
   const store = new RequestLogStore(dbFile);

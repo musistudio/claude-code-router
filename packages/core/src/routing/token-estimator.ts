@@ -1,4 +1,4 @@
-import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
+import { isRecord, stringValue } from "@miwu/core/gateway/internal/value";
 
 const defaultVisionImageTokens = 1000;
 const minVisionImageTokens = 85;

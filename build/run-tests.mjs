@@ -34,7 +34,7 @@ async function runProject(project) {
     return;
   }
 
-  const testHome = mkdtempSync(path.join(os.tmpdir(), `ccr-${project}-test-home-`));
+  const testHome = mkdtempSync(path.join(os.tmpdir(), `miwu-${project}-test-home-`));
   const runtime = testProjects[project].runtime;
   const executable = runtime === "electron" ? (await import("electron")).default : process.execPath;
   console.log(`\nRunning ${project} tests with ${runtime}...`);
@@ -45,9 +45,9 @@ async function runProject(project) {
         cwd: projectRoot,
         env: {
           ...process.env,
-          CCR_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
-          CCR_INTERNAL_HOME_DIR: testHome,
-          CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
+          MIWU_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
+          MIWU_INTERNAL_HOME_DIR: testHome,
+          MIWU_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
           HOME: testHome,
           ...(runtime === "electron" ? { ELECTRON_RUN_AS_NODE: "1" } : {})
         },

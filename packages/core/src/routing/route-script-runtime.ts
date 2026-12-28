@@ -10,13 +10,13 @@ import {
   type RouteScriptValidationResult,
   type RouterRule,
   type RouterRuleScript
-} from "@ccr/core/contracts/app";
-import { serializeRouteScriptInput, type RouteScriptInput } from "@ccr/core/routing/route-script-context";
+} from "@miwu/core/contracts/app";
+import { serializeRouteScriptInput, type RouteScriptInput } from "@miwu/core/routing/route-script-context";
 import type {
   ResolvedRouteScript,
   RouteScriptWorkerRequest,
   RouteScriptWorkerResponse
-} from "@ccr/core/routing/route-script-worker-protocol";
+} from "@miwu/core/routing/route-script-worker-protocol";
 
 const defaultWorkerCount = 2;
 const maxPendingRequests = 64;

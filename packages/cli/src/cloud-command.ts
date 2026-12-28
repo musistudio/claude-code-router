@@ -1,43 +1,43 @@
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { loadSettings as loadAppConfig, saveSettings as saveAppConfig } from "./management-client";
-import { loginInBrowser } from "@ccr/core/cloud/login";
-import { openSystemExternal } from "@ccr/core/web/management-server";
-import { shareNetwork } from "@ccr/core/cloud/network";
-import { CloudClient } from "@ccr/core/cloud/client";
-import { CloudError } from "@ccr/core/cloud/error";
-import { newSyncKey } from "@ccr/core/cloud/snapshot";
+import { loginInBrowser } from "@miwu/core/cloud/login";
+import { openSystemExternal } from "@miwu/core/web/management-server";
+import { shareNetwork } from "@miwu/core/cloud/network";
+import { CloudClient } from "@miwu/core/cloud/client";
+import { CloudError } from "@miwu/core/cloud/error";
+import { newSyncKey } from "@miwu/core/cloud/snapshot";
 
 export const cloudHelp = `miwu Cloud
-  ccr cloud server [origin|--default]  Show or save the trusted server for CLI and desktop
-  ccr cloud login [github|google] [--no-browser]   Sign in via OAuth (default GitHub if enabled)
-  ccr cloud login --admin <email>   Administrator password sign-in only
-  ccr cloud login --device      Paste a short-lived code from the signed-in web console
-  ccr cloud network             Show personal base URL and online provider models
-  ccr cloud network key --confirm   Issue or rotate the personal network bearer key
-  ccr cloud network revoke --confirm  Disable the personal network key
-  ccr cloud network start <provider/model ...>   Share selected local models until Ctrl+C
-  ccr cloud network usage       Show the last 50 device requests and estimated USD (no Cloud debit)
-  ccr cloud devices             List signed-in installations and linked model keys
-  ccr cloud remove-device <id>  Sign out another installation and revoke its linked keys
-  ccr cloud reset-sync --confirm  Replace the cloud copy using local settings and a new sync key
-  ccr cloud status              Show personal balance, model keys and snapshot revision
-  ccr cloud models              List published models and prices per million tokens
-  ccr cloud redeem              Redeem a prepaid voucher
-  ccr cloud connect [model ...]  Add or update ccr-cloud (select up to 256 models)
-  ccr cloud test <model> --confirm  Send one billable chat request, limited to 8 output tokens
-  ccr cloud revoke <id>         Revoke a model key
-  ccr cloud keygen              Generate a private sync key. Save it separately.
-  ccr cloud push [--replace]    Encrypt and upload local settings
-  ccr cloud pull [--replace]    Replace portable settings with the cloud snapshot
-  ccr cloud sync                Sync one direction if only one side changed
-  ccr cloud restore             Restore the encrypted local backup from the last pull
-  ccr cloud logout              Revoke this session
+  miwu cloud server [origin|--default]  Show or save the trusted server for CLI and desktop
+  miwu cloud login [github|google] [--no-browser]   Sign in via OAuth (default GitHub if enabled)
+  miwu cloud login --admin <email>   Administrator password sign-in only
+  miwu cloud login --device      Paste a short-lived code from the signed-in web console
+  miwu cloud network             Show personal base URL and online provider models
+  miwu cloud network key --confirm   Issue or rotate the personal network bearer key
+  miwu cloud network revoke --confirm  Disable the personal network key
+  miwu cloud network start <provider/model ...>   Share selected local models until Ctrl+C
+  miwu cloud network usage       Show the last 50 device requests and estimated USD (no Cloud debit)
+  miwu cloud devices             List signed-in installations and linked model keys
+  miwu cloud remove-device <id>  Sign out another installation and revoke its linked keys
+  miwu cloud reset-sync --confirm  Replace the cloud copy using local settings and a new sync key
+  miwu cloud status              Show personal balance, model keys and snapshot revision
+  miwu cloud models              List published models and prices per million tokens
+  miwu cloud redeem              Redeem a prepaid voucher
+  miwu cloud connect [model ...]  Add or update miwu-cloud (select up to 256 models)
+  miwu cloud test <model> --confirm  Send one billable chat request, limited to 8 output tokens
+  miwu cloud revoke <id>         Revoke a model key
+  miwu cloud keygen              Generate a private sync key. Save it separately.
+  miwu cloud push [--replace]    Encrypt and upload local settings
+  miwu cloud pull [--replace]    Replace portable settings with the cloud snapshot
+  miwu cloud sync                Sync one direction if only one side changed
+  miwu cloud restore             Restore the encrypted local backup from the last pull
+  miwu cloud logout              Revoke this session
 
-Set CCR_CLOUD_URL to override the service origin. Check the URL before signing in.
+Set MIWU_CLOUD_URL to override the service origin. Check the URL before signing in.
 For noninteractive use set only the required environment variable for that process.
-Use CCR_CLOUD_LOGIN_CODE for --device, CCR_CLOUD_ADMIN_PASSWORD for --admin and CCR_CLOUD_MFA_CODE for MFA.
-Use CCR_CLOUD_VOUCHER for redeem and CCR_CLOUD_SYNC_KEY for snapshot operations. Keep keygen output private.
+Use MIWU_CLOUD_LOGIN_CODE for --device, MIWU_CLOUD_ADMIN_PASSWORD for --admin and MIWU_CLOUD_MFA_CODE for MFA.
+Use MIWU_CLOUD_VOUCHER for redeem and MIWU_CLOUD_SYNC_KEY for snapshot operations. Keep keygen output private.
 Portable settings include provider credentials, routing rules, virtual models,
 preferred provider and timeout. Use the same sync key on each trusted device.
 miwu Cloud cannot recover it. --replace discards changes on the destination.
@@ -67,7 +67,7 @@ export async function runCloudCommand(args: string[]) {
   const help = cloudHelp;
   const [action, param] = args;
   if (!action || ["--help", "-h", "help"].includes(action)) return process.stdout.write(help);
-  if (action === "register") throw new Error("Use ccr cloud login. First OAuth sign-in creates an account if registration is open.");
+  if (action === "register") throw new Error("Use miwu cloud login. First OAuth sign-in creates an account if registration is open.");
   if (action === "server") {
     if (args.length > 2) throw new Error(help);
     if (param) CloudClient.setServer(param);
@@ -79,18 +79,18 @@ export async function runCloudCommand(args: string[]) {
       const options = args.slice(1);
       if (param === "--admin" && options.length === 2) {
         console.error("Administrator sign-in at", client.host);
-        await client.loginAdmin(options[1], await promptSecret("Administrator password", "CCR_CLOUD_ADMIN_PASSWORD"));
+        await client.loginAdmin(options[1], await promptSecret("Administrator password", "MIWU_CLOUD_ADMIN_PASSWORD"));
       } else if (param === "--device" && options.length === 1) {
         console.error("Sign in at " + client.host + "/console and generate a one-time CLI code. Only use a code from your own account.");
-        await client.exchangeCliCode((await promptSecret("One-time login code", "CCR_CLOUD_LOGIN_CODE")).trim());
+        await client.exchangeCliCode((await promptSecret("One-time login code", "MIWU_CLOUD_LOGIN_CODE")).trim());
       } else {
         const providers = options.filter(value => value !== "--no-browser");
         if (providers.length > 1 || options.length > 2 || (providers.length && !["github", "google"].includes(providers[0]))) {
-          throw new Error("Use ccr cloud login [github|google] [--no-browser] or ccr cloud login --device.");
+          throw new Error("Use miwu cloud login [github|google] [--no-browser] or miwu cloud login --device.");
         }
         const enabled = await client.loginProviders();
         const provider = providers[0] ? enabled.find(id => id === providers[0]) : enabled[0];
-        if (!provider) throw new Error("No matching OAuth provider enabled at " + client.host + ". Check ccr cloud server. Ask the administrator to enable GitHub or Google, or use ccr cloud login --device on an updated server. Administrators can use ccr cloud login --admin <email>.");
+        if (!provider) throw new Error("No matching OAuth provider enabled at " + client.host + ". Check miwu cloud server. Ask the administrator to enable GitHub or Google, or use miwu cloud login --device on an updated server. Administrators can use miwu cloud login --admin <email>.");
         const controller = new AbortController();
         const cancel = () => controller.abort();
         process.once("SIGINT", cancel);
@@ -98,21 +98,21 @@ export async function runCloudCommand(args: string[]) {
           await loginInBrowser(client, provider, async url => {
             console.error("Open this URL on this machine to sign in with " + provider + "\n" + url);
             if (!options.includes("--no-browser")) {
-              await openSystemExternal(url).catch(() => console.error("Open the URL manually or use ccr cloud login --device on a remote host."));
+              await openSystemExternal(url).catch(() => console.error("Open the URL manually or use miwu cloud login --device on a remote host."));
             }
           }, controller.signal);
         } finally { process.off("SIGINT", cancel); }
       }
     } catch (error) {
       if (!(error instanceof CloudError) || error.code !== "mfaRequired") throw error;
-      await client.verifyMfa(await promptSecret("Authenticator or recovery code", "CCR_CLOUD_MFA_CODE"));
+      await client.verifyMfa(await promptSecret("Authenticator or recovery code", "MIWU_CLOUD_MFA_CODE"));
     }
     if (!client.deviceBound) console.error("Signed in on a legacy server. Upgrade miwu Cloud to enable device management and issue model keys.");
     return console.log("Signed in to", client.host, "as", client.requireUser().email);
   }
   if (action === "test") {
     if (!param || args.length !== 3 || args[2] !== "--confirm") {
-      throw new Error("This sends one billable request. Use ccr cloud test <model> --confirm.");
+      throw new Error("This sends one billable request. Use miwu cloud test <model> --confirm.");
     }
     const result = await client.testModel(await localConfig(), param);
     console.log("OK · request", result.requestId ?? "unavailable", "· payer", result.payer ?? "personal wallet");
@@ -171,9 +171,9 @@ export async function runCloudCommand(args: string[]) {
       return console.log("Signed out device and revoked linked model keys.");
     case "reset-sync": {
       const revision = (await client.dashboard()).sync?.revision;
-      if (!revision) throw new Error("No cloud snapshot to reset. Check status or use ccr cloud push.");
+      if (!revision) throw new Error("No cloud snapshot to reset. Check status or use miwu cloud push.");
       console.error("Replacing cloud revision", revision, "for", user.email, "with this device's settings. Old cloud data cannot be recovered.");
-      const key = (await promptSecret("New private sync key from ccr cloud keygen", "CCR_CLOUD_SYNC_KEY")).trim();
+      const key = (await promptSecret("New private sync key from miwu cloud keygen", "MIWU_CLOUD_SYNC_KEY")).trim();
       const saved = await client.sync(await localConfig(), saveAppConfig, "reset", key, false, revision);
       return console.log("Replaced cloud snapshot. New revision", saved.revision);
     }
@@ -200,7 +200,7 @@ export async function runCloudCommand(args: string[]) {
     case "redeem": {
       const payer = (await client.dashboard()).account?.sharedQuota;
       if (payer) console.error("Vouchers fund your personal wallet only. Inference is billed to", payer.name);
-      const account = await client.redeem((await promptSecret("Voucher", "CCR_CLOUD_VOUCHER")).trim());
+      const account = await client.redeem((await promptSecret("Voucher", "MIWU_CLOUD_VOUCHER")).trim());
       return console.log("Available balance (personal)", account.currency, account.available);
     }
     case "revoke":
@@ -208,10 +208,10 @@ export async function runCloudCommand(args: string[]) {
       return console.log("Revoked key", param);
     case "connect": {
       const count = await client.connect(await localConfig(), saveAppConfig, args.length > 1 ? args.slice(1) : undefined, "cli");
-      return console.log("Configured ccr-cloud with", count, "models. Restart the miwu gateway to apply.");
+      return console.log("Configured miwu-cloud with", count, "models. Restart the miwu gateway to apply.");
     }
     case "push": case "pull": case "sync": case "restore": {
-      const key = (await promptSecret("Private sync key", "CCR_CLOUD_SYNC_KEY")).trim();
+      const key = (await promptSecret("Private sync key", "MIWU_CLOUD_SYNC_KEY")).trim();
       const { outcome, revision } = await client.sync(await localConfig(), saveAppConfig, action, key, param === "--replace");
       if (outcome === "restore") return console.log("Restored local settings. Restart the miwu gateway to apply.");
       if (outcome === "same") return console.log("Already in sync.");

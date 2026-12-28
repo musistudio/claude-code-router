@@ -1,15 +1,15 @@
-import { readClaudeCodeOauth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@ccr/core/agents/local-providers/service";
-import { applyOpenCodePublicFreeTierHeaders, isOpenCodePublicFreeTierPlugin, withOpenCodePublicFreeTierTools } from "@ccr/core/agents/local-providers/opencode-freetier";
-import { grokAccessTokenExpired, grokClientVersion } from "@ccr/core/agents/local-providers/grok";
-import { kimiAccessTokenExpired, kimiIdentityHeaders } from "@ccr/core/agents/local-providers/kimi";
-import { transformCodexApplyPatchBridgeRequestBody } from "@ccr/core/gateway/features/codex-patch-bridge";
-import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta } from "@ccr/core/gateway/internal/shared";
-import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
-import { mergeAnthropicBetaValues } from "@ccr/core/providers/oauth-plugin";
+import { readClaudeCodeOauth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@miwu/core/agents/local-providers/service";
+import { applyOpenCodePublicFreeTierHeaders, isOpenCodePublicFreeTierPlugin, withOpenCodePublicFreeTierTools } from "@miwu/core/agents/local-providers/opencode-freetier";
+import { grokAccessTokenExpired, grokClientVersion } from "@miwu/core/agents/local-providers/grok";
+import { kimiAccessTokenExpired, kimiIdentityHeaders } from "@miwu/core/agents/local-providers/kimi";
+import { transformCodexApplyPatchBridgeRequestBody } from "@miwu/core/gateway/features/codex-patch-bridge";
+import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta } from "@miwu/core/gateway/internal/shared";
+import { isRecord, stringValue } from "@miwu/core/gateway/internal/value";
+import { mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
 
-const liveProviderPluginKeyPrefix = "module:ccr-live-auth:";
+const liveProviderPluginKeyPrefix = "module:miwu-live-auth:";
 const configProviderPluginKeyPrefix = "config:";
-const localAgentProviderPluginKeyPrefix = "ccr-local-agent-";
+const localAgentProviderPluginKeyPrefix = "miwu-local-agent-";
 
 type HeaderRecord = Record<string, string>;
 

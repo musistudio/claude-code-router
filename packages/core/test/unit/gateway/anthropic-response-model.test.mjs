@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { Readable, Writable } from "node:stream";
 import test from "node:test";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
 import {
   rewriteAnthropicMessageStartModelStream,
   rewriteAnthropicSseBlockMessageStartModelForTest,
   shouldRewriteAnthropicMessageStartModel
-} from "@ccr/core/gateway/features/anthropic-response-model.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
+} from "@miwu/core/gateway/features/anthropic-response-model.ts";
+import { GatewayRequestPipeline } from "@miwu/core/gateway/request/pipeline.ts";
 
 async function streamText(stream) {
   const chunks = [];
@@ -83,7 +83,7 @@ test("gateway pipeline returns the Claude Code visible model when upstream respo
 });
 
 test("gateway pipeline preserves Claude Code hex model id in Anthropic SSE response", async () => {
-  const encodedModel = `anthropic/claude-ccr-h${Buffer.from("kimi-test/k3", "utf8").toString("hex")}`;
+  const encodedModel = `anthropic/claude-miwu-h${Buffer.from("kimi-test/k3", "utf8").toString("hex")}`;
   const result = await runAnthropicPipelineModelRewrite(encodedModel);
 
   assert.equal(result.upstreamBody?.model, "k3");
@@ -92,21 +92,21 @@ test("gateway pipeline preserves Claude Code hex model id in Anthropic SSE respo
   assert.doesNotMatch(result.output, /"model":"k3"/);
 });
 
-test("gateway pipeline strips client supplied CCR route headers", async () => {
+test("gateway pipeline strips client supplied MIWU route headers", async () => {
   const result = await runAnthropicPipelineModelRewrite("kimi-test/k3", {
-    "x-ccr-route-fallback": "forged-fallback",
-    "x-ccr-route-stage": "forged-stage",
-    "x-ccr-routed-model": "Other/forged"
+    "x-miwu-route-fallback": "forged-fallback",
+    "x-miwu-route-stage": "forged-stage",
+    "x-miwu-routed-model": "Other/forged"
   });
 
-  assert.equal(result.upstreamHeaders?.["x-ccr-route-fallback"], undefined);
-  assert.equal(result.upstreamHeaders?.["x-ccr-route-stage"], undefined);
-  assert.equal(result.upstreamHeaders?.["x-ccr-routed-model"], "kimi-test/k3");
+  assert.equal(result.upstreamHeaders?.["x-miwu-route-fallback"], undefined);
+  assert.equal(result.upstreamHeaders?.["x-miwu-route-stage"], undefined);
+  assert.equal(result.upstreamHeaders?.["x-miwu-routed-model"], "kimi-test/k3");
 });
 
 async function runAnthropicPipelineModelRewrite(requestModel, requestHeaders = {}) {
   const config = createPipelineConfigForAnthropicModelRewrite();
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const pipeline = new GatewayRequestPipeline({
     getBrowserWebSearchMcpIntegration: () => undefined,
     getConfig: () => config,

@@ -1,16 +1,16 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
+import type { AppConfig } from "@miwu/core/contracts/app";
 import {
   buildCodexModelCatalog,
   type CodexModelCatalog,
   type CodexModelCatalogOptions
-} from "@ccr/core/agents/codex/model-catalog";
+} from "@miwu/core/agents/codex/model-catalog";
 import {
   findModelCatalogEntry,
   type ModelCatalogEntry,
   modelCatalogMaxInputTokens
-} from "@ccr/core/gateway/model-catalog";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
+} from "@miwu/core/gateway/model-catalog";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
 
 type ZcodeModelCatalogConfig = Partial<Pick<
   AppConfig,

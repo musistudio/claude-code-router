@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import { WebSocket, WebSocketServer } from "ws";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { webSettings } from "./server-tools-fixture.mjs";
 
@@ -40,7 +40,7 @@ test("Responses WebSocket handles web tools on the pinned upstream connection", 
   });
   const url = await startRestai([{ name: "mock", type: "openai_responses", api_key: "vendor", models: ["third"],
     baseUrl: "http://127.0.0.1:" + server.address().port + "/v1/responses" }], config);
-  const ws = new WebSocket(url.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer test-ccr" } });
+  const ws = new WebSocket(url.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer test-miwu" } });
   t.after(() => ws.terminate());
   await once(ws, "open");
   const events = [];

@@ -17,7 +17,7 @@ lead: 在配置工作台通过智能粘贴、本机自动发现、内置预设�
 - **cURL 命令**：解析 URL、`Authorization` / `x-api-key` / `x-goog-api-key` / `?key=` 凭据、自定义请求头、模型 ID 及非标准 body 字段；
 - **JSON 配置或 `.env` 环境变量**：自动识别 `api_base_url` / `baseUrl` / `api_key` / `models` 等常见键；
 - **服务端点 URL**：按路径后缀（`/chat/completions`、`/responses`、`/messages`、`:generateContent`）推断协议；
-- **分享链接**：支持无密钥的 `ccr://recipe?payload=...` 供应商方案链接。
+- **分享链接**：支持无密钥的 `miwu://recipe?payload=...` 供应商方案链接。
 
 > 粘贴生成草稿后，请先核对目标地址与协议，再手动触发刷新模型或连通性测试。切换预设时请重新检查密钥与自定义请求头。
 

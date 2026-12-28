@@ -1,4 +1,4 @@
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config";
+import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config";
 import {
   isGatewayProviderEnabled,
   type AppConfig,
@@ -8,13 +8,13 @@ import {
   type ProfileConfig,
   type ProviderCredentialConfig,
   type ProviderModelMetadata
-} from "@ccr/core/contracts/app";
-import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@ccr/core/agents/local-providers/codex";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { probeGatewayProvider } from "@ccr/core/providers/probe";
-import { hasModelScopedProtocols } from "@ccr/core/providers/runtime-topology";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
+} from "@miwu/core/contracts/app";
+import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { probeGatewayProvider } from "@miwu/core/providers/probe";
+import { hasModelScopedProtocols } from "@miwu/core/providers/runtime-topology";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
 
 type ProviderModelProbe = typeof probeGatewayProvider;
 type ProviderModelCatalogSnapshot = {
@@ -464,7 +464,7 @@ function localAgentProviderPluginMatches(plugin: unknown, provider: GatewayProvi
     return false;
   }
   const key = readString(plugin.key)?.toLowerCase() ?? "";
-  if (!key.startsWith("ccr-local-agent-")) {
+  if (!key.startsWith("miwu-local-agent-")) {
     return false;
   }
 

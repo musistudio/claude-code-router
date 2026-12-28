@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { testProviderAccountConnector } from "@ccr/core/providers/account-service.ts";
-import { findProviderPreset, findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index.ts";
+import { testProviderAccountConnector } from "@miwu/core/providers/account-service.ts";
+import { findProviderPreset, findProviderPresetByBaseUrl } from "@miwu/core/providers/presets/index.ts";
 
 // Real-shaped payloads, captured against the live endpoints on 2026-10-28.
 //

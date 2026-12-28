@@ -11,15 +11,15 @@ export function resolveFeatures(input = "") {
   return { agentClaw: has("agentclaw"), browserTools: has("browser-tools"), productApps: has("product-apps") };
 }
 
-export const features = resolveFeatures(process.argv.includes("--full") ? "all" : process.env.CCR_FEATURES);
+export const features = resolveFeatures(process.argv.includes("--full") ? "all" : process.env.MIWU_FEATURES);
 
 // Keep the IPC contract stable for older renderers, without pulling the optional
 // service implementations or their dependencies into a compact build.
 export function configureFeatures(build, flags = features) {
   Object.assign(build.initialOptions.define ??= {}, {
-    __CCR_AGENTCLAW__: JSON.stringify(flags.agentClaw),
-    __CCR_BROWSER_TOOLS__: JSON.stringify(flags.browserTools),
-    __CCR_PRODUCT_APPS__: JSON.stringify(flags.productApps)
+    __MIWU_AGENTCLAW__: JSON.stringify(flags.agentClaw),
+    __MIWU_BROWSER_TOOLS__: JSON.stringify(flags.browserTools),
+    __MIWU_PRODUCT_APPS__: JSON.stringify(flags.productApps)
   });
   if (!flags.agentClaw) {
     build.onResolve({ filter: /\/bot-gateway\/worker-source$/ }, args => ({

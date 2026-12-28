@@ -7,8 +7,8 @@ import type {
   RequestRouteTraceOutcome,
   RequestRouteTracePhase,
   RequestRouteTraceTarget
-} from "@ccr/core/contracts/app";
-import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
+} from "@miwu/core/contracts/app";
+import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers";
 
 export type RouteTraceObservation = {
   attempt?: number;

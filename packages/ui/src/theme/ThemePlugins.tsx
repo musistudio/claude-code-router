@@ -1,13 +1,13 @@
 import { useContext, useRef, useState } from "react";
 import { FileUp, Moon, Sun, Trash2 } from "lucide-react";
-import { MAX_THEME_BYTES, type ThemePluginManifest } from "@ccr/core/theme/contracts";
+import { MAX_THEME_BYTES, type ThemePluginManifest } from "@miwu/core/theme/contracts";
 import {
   installThemePlugin,
   setThemePluginEnabled,
   themePluginCatalog,
   uninstallThemePlugin
-} from "@ccr/core/theme/plugins";
-import { validateThemePlugin } from "@ccr/core/theme/resolver";
+} from "@miwu/core/theme/plugins";
+import { validateThemePlugin } from "@miwu/core/theme/resolver";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useResolvedAppLanguage } from "@/pages/home/shared/i18n";

@@ -1,10 +1,10 @@
-import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
-import { endpoint as gatewayEndpoint } from "@ccr/core/gateway/core-runtime/supervisor";
-import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control";
+import type { ApiKeyConfig, AppConfig } from "@miwu/core/contracts/app";
+import { endpoint as gatewayEndpoint } from "@miwu/core/gateway/core-runtime/supervisor";
+import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@miwu/core/gateway/runtime-config-control";
 
-export type ExistingCcrGatewayProbe =
+export type ExistingMiwuGatewayProbe =
   | { endpoint: string; reason?: string; state: "unavailable" }
-  | { endpoint: string; status?: number; state: "not-ccr" }
+  | { endpoint: string; status?: number; state: "not-miwu" }
   | { endpoint: string; message?: string; status: number; state: "unauthorized" }
   | { endpoint: string; status: number; state: "unusable" }
   | { apiKey?: string; endpoint: string; state: "usable" };
@@ -18,23 +18,23 @@ type ExistingGatewayHttpProbe = {
 const existingGatewayFetchAttempts = 3;
 const runtimeConfigReloadTimeoutMs = 20_000;
 
-export async function probeExistingCcrGateway(
+export async function probeExistingMiwuGateway(
   config: Pick<AppConfig, "APIKEY" | "APIKEYS" | "gateway">
-): Promise<ExistingCcrGatewayProbe> {
+): Promise<ExistingMiwuGatewayProbe> {
   const endpoint = publicGatewayEndpoint(config);
   const health = await fetchExistingGateway(endpoint, "/health");
-  let ccrGateway = isCcrGatewayHealth(health.payload);
+  let miwuGateway = isMiwuGatewayHealth(health.payload);
   let root: ExistingGatewayHttpProbe | undefined;
 
-  if (!ccrGateway) {
+  if (!miwuGateway) {
     root = await fetchExistingGateway(endpoint, "/");
-    ccrGateway = isCcrGatewayRoot(root.payload);
+    miwuGateway = isMiwuGatewayRoot(root.payload);
   }
-  if (!ccrGateway) {
+  if (!miwuGateway) {
     if (health.status === undefined && root?.status === undefined) {
       return { endpoint, reason: health.reason || root?.reason, state: "unavailable" };
     }
-    return { endpoint, status: health.status ?? root?.status, state: "not-ccr" };
+    return { endpoint, status: health.status ?? root?.status, state: "not-miwu" };
   }
 
   const candidates = existingGatewayApiKeyCandidates(config);
@@ -77,7 +77,7 @@ export function publicGatewayEndpoint(config: Pick<AppConfig, "gateway">): strin
   return gatewayEndpoint(host, config.gateway.port);
 }
 
-export async function reloadExistingCcrGatewayConfig(
+export async function reloadExistingMiwuGatewayConfig(
   currentEndpoint: string,
   config: AppConfig,
   currentApiKey: string | undefined,
@@ -210,16 +210,16 @@ function existingGatewayApiKeyCandidates(config: Pick<AppConfig, "APIKEY" | "API
   return result;
 }
 
-function isCcrGatewayHealth(value: unknown): boolean {
+function isMiwuGatewayHealth(value: unknown): boolean {
   return isRecord(value) &&
     typeof value.status === "string" &&
     typeof value.core === "string";
 }
 
-function isCcrGatewayRoot(value: unknown): boolean {
+function isMiwuGatewayRoot(value: unknown): boolean {
   return isRecord(value) &&
-    (value.name === "claude-code-router" ||
-      value.plugin === "claude-code-router" ||
+    (value.name === "miwu" ||
+      value.plugin === "miwu" ||
       (value.core === "restai" && Array.isArray(value.endpoints)));
 }
 

@@ -155,7 +155,7 @@ fn fields(headers: &mut HeaderMap, v: &Value) -> HookResult<()> {
         }
         if let Some(s) = v.as_str() {
             headers.insert(
-                http::HeaderName::try_from(format!("x-ccr-field-{k}")).map_err(|_| failed())?,
+                http::HeaderName::try_from(format!("x-miwu-field-{k}")).map_err(|_| failed())?,
                 HeaderValue::try_from(s).map_err(|_| failed())?,
             );
         }
@@ -194,10 +194,10 @@ async fn target(
             )
         })?;
     let secret = &gw.secrets[b.secret.as_ref().ok_or_else(failed)?];
-    let mut request = Request::post(format!("/ccr-resource/{idx}/adapter/{suffix}"))
+    let mut request = Request::post(format!("/miwu-resource/{idx}/adapter/{suffix}"))
         .header("authorization", format!("Bearer {}", gw.token))
-        .header("x-ccr-field-content-type", "application/json")
-        .header("x-ccr-field-authorization", format!("Bearer {secret}"))
+        .header("x-miwu-field-content-type", "application/json")
+        .header("x-miwu-field-authorization", format!("Bearer {secret}"))
         .body(Full::new(Bytes::from(req["body"].to_string())))
         .map_err(|_| failed())?;
     fields(request.headers_mut(), &req["headers"])?;

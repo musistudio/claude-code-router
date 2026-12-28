@@ -13,9 +13,9 @@ pub fn eligible(body: &Value, headers: &HeaderMap) -> bool {
             k.as_str(),
             "x-target-provider"
                 | "x-target-model"
-                | "x-ccr-proxy-mode"
+                | "x-miwu-proxy-mode"
                 | "x-gateway-target-provider"
-                | "x-ccr-profile"
+                | "x-miwu-profile"
                 | "x-codex-image-turn-id"
         )
     }) {
@@ -80,7 +80,7 @@ pub fn forward(from: &HeaderMap, to: &mut HeaderMap) {
         } else if (k == "idempotency-key"
             || k.starts_with("x-")
                 && ![
-                    "x-ccr-",
+                    "x-miwu-",
                     "x-mcp-key",
                     "x-auth",
                     "x-gateway",
@@ -114,7 +114,7 @@ pub fn forward(from: &HeaderMap, to: &mut HeaderMap) {
                 ]
                 .iter()
                 .any(|s| k.contains(s)))
-            && let Ok(key) = http::HeaderName::try_from(format!("x-ccr-field-{k}"))
+            && let Ok(key) = http::HeaderName::try_from(format!("x-miwu-field-{k}"))
         {
             to.insert(key, v.clone());
         }
@@ -137,7 +137,7 @@ fn block(v: &mut Value) -> bool {
         return false;
     }
     v[key] = Value::String(format!(
-        "toolu_ccr_{}",
+        "toolu_miwu_{}",
         URL_SAFE_NO_PAD.encode(Sha256::digest(id.as_bytes()))
     ));
     true

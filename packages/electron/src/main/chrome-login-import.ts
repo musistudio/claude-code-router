@@ -9,7 +9,7 @@ import type {
   ChromeLoginImportRequest,
   ChromeLoginImportResult,
   ChromeLoginImportTarget
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type ServerInfo = {
   server: Server;
@@ -20,8 +20,8 @@ type StoredChromeLoginImportJob = ChromeLoginImportJob;
 
 type CookieSetDetails = Parameters<Electron.Cookies["set"]>[0];
 
-const browserPartition = "persist:ccr-built-in-browser";
-const webSearchPartition = "persist:ccr-browser-web-search-mcp";
+const browserPartition = "persist:miwu-built-in-browser";
+const webSearchPartition = "persist:miwu-browser-web-search-mcp";
 const importJobTtlMs = 5 * 60_000;
 const maxImportRequestBytes = 16 * 1024 * 1024;
 const maxStoredErrors = 20;
@@ -528,7 +528,7 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
   </head>
   <body>
     <main
-      id="ccr-chrome-login-import"
+      id="miwu-chrome-login-import"
       data-import-url="${escapeHtml(job.importUrl)}"
       data-job-id="${escapeHtml(job.id)}"
       data-domains="${escapeHtml(job.domains.join(","))}"
@@ -536,15 +536,15 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
       <h1>${tr("Import Chrome Login State into miwu", "导入 Chrome 登录态到 miwu")}</h1>
       <p>${tr("miwu is requesting permission to import cookies and site storage for these domains into the built-in browser.", "miwu 请求将这些域名的 Cookie 和站点登录状态导入到内置浏览器中。")}</p>
       <ul>${domains}</ul>
-      <button id="ccr-confirm-import" disabled type="button">${tr("Waiting for miwu Login Import extension", "正在等待 miwu Login Import 扩展响应")}</button>
-      <div id="ccr-import-status" class="status" role="status">${tr("Install or enable the miwu Login Import extension in Chrome to continue.", "请在 Chrome 中安装或启用 miwu Login Import 扩展以继续。")}</div>
+      <button id="miwu-confirm-import" disabled type="button">${tr("Waiting for miwu Login Import extension", "正在等待 miwu Login Import 扩展响应")}</button>
+      <div id="miwu-import-status" class="status" role="status">${tr("Install or enable the miwu Login Import extension in Chrome to continue.", "请在 Chrome 中安装或启用 miwu Login Import 扩展以继续。")}</div>
     </main>
   </body>
 </html>`;
 }
 
 function setCorsHeaders(response: ServerResponse): void {
-  response.setHeader("access-control-allow-headers", "content-type, x-ccr-login-import");
+  response.setHeader("access-control-allow-headers", "content-type, x-miwu-login-import");
   response.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
   response.setHeader("access-control-allow-origin", "*");
 }

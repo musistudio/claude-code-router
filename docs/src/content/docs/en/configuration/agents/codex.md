@@ -37,11 +37,11 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
 | Field | How to set it | Effect |
 | --- | --- | --- |
 | Agent | Choose **Codex** | Creates Codex launch entries in miwu. |
-| Config name | Free text, e.g. `Codex - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
+| Config name | Free text, e.g. `Codex - Work` | Identifies the profile. Desktop commands use `miwu-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Effect scope | `Only opened from miwu` / `System default` | Keeps changes limited to miwu launches, or makes this the system-default Codex profile. Only one enabled system-default Codex profile is allowed. |
 | Entry mode | `CLI & APP` / `CLI only` / `App only` | Which launch entries (terminal command and/or ChatGPT app) are exposed. |
-| Provider ID | Alphanumerics, `.`, `_`, `-`; default `claude-code-router` | Provider reference for this Codex profile. Keep it stable. |
+| Provider ID | Alphanumerics, `.`, `_`, `-`; default `miwu` | Provider reference for this Codex profile. Keep it stable. |
 | Provider name | Free text; default `miwu` | Display name shown in Codex. |
 | Codex model | Provider model or Fusion model | Default Codex model. If left empty, miwu uses the first available default model. |
 | Show all sessions | Toggle | Writes `show_all_sessions` so Codex lists all sessions. |
@@ -58,7 +58,7 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
 
 - **CLI:** click the terminal button in the desktop app and run the copied command:
   ```text
-  ccr-app "Codex - Work"
+  miwu-app "Codex - Work"
   ```
   For CLI, run:
   ```text
@@ -77,8 +77,8 @@ The provider must support or have an account connector configured. The official 
 Enable the named user's `skydive` binding on the remote Codex Gateway. In an isolated, provider-backed Codex App profile managed by miwu, add these **Environment variables** and restart that instance.
 
 ```ini
-CCR_CODEX_GATEWAY_URL=https://gateway.example.com
-CCR_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
+MIWU_CODEX_GATEWAY_URL=https://gateway.example.com
+MIWU_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
 ```
 
 Create a local file readable only by your user. Use the exact configured origin and a downstream user token issued by the gateway. Keep CLI login credentials, WebSocket tokens and provider keys out of this file.
@@ -95,7 +95,7 @@ The native usage menu shows primary Dot availability, the Skydive feature and ho
 
 Update the gateway and edge. Set `native_reads = true` under the named user's `[users.alice.skydive.desktop]` section, replacing alice with the actual user. All keys for that user will gain access to private Dot profiles. Use separate gateway users for different upstream accounts.
 
-Add `CCR_CODEX_GATEWAY_NATIVE=1` to the provider profile above. Reapply the profile to regenerate the CLI middleware, quit the instance and reopen it from miwu. Authorization lasts for the lifetime of the launching process. Reopen the managed instance after restarting miwu. Turn either switch off to disable native forwarding.
+Add `MIWU_CODEX_GATEWAY_NATIVE=1` to the provider profile above. Reapply the profile to regenerate the CLI middleware, quit the instance and reopen it from miwu. Authorization lasts for the lifetime of the launching process. Reopen the managed instance after restarting miwu. Turn either switch off to disable native forwarding.
 
 | App request | Read-only gateway route |
 | --- | --- |
@@ -117,9 +117,18 @@ The app uses its local virtual identity with server-evaluated flags. Reads cover
 
 ### Read primary Dot history
 
-History is off by default. Keep native reads enabled, add `native_messages = true` to the same server section and set `CCR_CODEX_GATEWAY_MESSAGES=1` in the provider environment. Reload the gateway configuration, reapply the provider profile and reopen the managed instance. **Every key for this gateway user gains access to private primary Dot message text.** Use trusted clients only.
+History is off by default. Keep native reads enabled, add `native_messages = true` to the same server section and set `MIWU_CODEX_GATEWAY_MESSAGES=1` in the provider environment. Reload the gateway configuration, reapply the provider profile and reopen the managed instance. **Every key for this gateway user gains access to private primary Dot message text.** Use trusted clients only.
 
 Each page reads up to 32 records and excludes deleted messages, non-text content and attachments. Use `before` for older pages. While subscribed, the app polls the latest page every 15 seconds. It sends no messages, presence updates or read receipts.
+
+With native reads enabled, miwu takes the client name and version from the current window and its CLI handshake for the gateway's client check. Requests use the dedicated gateway token and omit the window's cookies, virtual token and account ID.
+
+| Gateway response | What to check |
+| --- | --- |
+| `401` | Verify the gateway origin and downstream token in the auth file. |
+| `403 Codex client required` | Update miwu, reapply the provider profile, then quit and reopen the managed instance to renew the CLI handshake. |
+| `403 service not enabled for user` | Check that each eligible node binds `skydive` to the gateway user who owns this token. |
+| `403 native reads disabled` | Check `native_reads` for that user. Reading history also requires `native_messages`. |
 
 ## Check remote Codex limits and private plugins
 
@@ -147,7 +156,7 @@ Manual previews wait up to seven seconds and keep successful results if other qu
 
 Choose an entry mode that includes App, then enable **Use remote limits and private catalogs in ChatGPT** under the remote URL. Save and relaunch that ChatGPT instance from miwu. This switch defaults to off for existing and new profiles. The launcher needs a Node.js runtime with built-in WebSocket support.
 
-For WebSocket authentication, create a private JSON file readable only by your user on the machine running ChatGPT. Under the profile's **Environment variables**, set `CCR_CODEX_REMOTE_CLI_AUTH_FILE` to its absolute path. Use the exact profile URL and replace the placeholder with the server's WebSocket token.
+For WebSocket authentication, create a private JSON file readable only by your user on the machine running ChatGPT. Under the profile's **Environment variables**, set `MIWU_CODEX_REMOTE_CLI_AUTH_FILE` to its absolute path. Use the exact profile URL and replace the placeholder with the server's WebSocket token.
 
 ```json
 {"url":"ws://127.0.0.1:4500","token":"REPLACE_WITH_WS_TOKEN"}
@@ -161,7 +170,7 @@ For WebSocket authentication, create a private JSON file readable only by your u
 | `plugin/search` scoped to `personal` or `workspace` | Send the query, scope and pagination parameters. Working directories stay local. Global and unscoped searches use the local CLI. |
 | `plugin/read` with a private remote marketplace and plugin name | Read details. Requests specifying a local marketplace path stay local. |
 
-The middleware connects on demand. Reads fall back after three seconds by default. After a connection failure the next five seconds of requests stay local. A later request tries the server again. Private catalogs may be empty during fallback. Set `CCR_CODEX_REMOTE_CLI_TIMEOUT_MS` to adjust the timeout up to 7000 milliseconds.
+The middleware connects on demand. Reads fall back after three seconds by default. After a connection failure the next five seconds of requests stay local. A later request tries the server again. Private catalogs may be empty during fallback. Set `MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS` to adjust the timeout up to 7000 milliseconds.
 
 ### View remote data on the Usage and Plugins pages
 
@@ -210,6 +219,6 @@ With a Bot bound and ChatGPT opened from miwu, ChatGPT can relay conversations t
 
 ## Account ownership and older profiles
 
-Profiles limited to miwu launches use an isolated identity and a local file credential store. A ChatGPT login copied into an older miwu-managed home is retired as `auth.json.ccr-legacy-<id>` beside that profile's `auth.json`; miwu does not reuse its refresh token. A custom home outside miwu's configuration directory is left for its owner to manage: use a separate managed home for isolation or choose the system-default scope to share an account.
+Profiles limited to miwu launches use an isolated identity and a local file credential store. A ChatGPT login copied into an older miwu-managed home is retired as `auth.json.miwu-legacy-<id>` beside that profile's `auth.json`; miwu does not reuse its refresh token. A custom home outside miwu's configuration directory is left for its owner to manage: use a separate managed home for isolation or choose the system-default scope to share an account.
 
 System-default profiles share the native account owner. miwu reads the file-store owner's latest credentials for account RPCs, preserves an account switch already in flight, and includes account routing metadata. Desktop account requests use the native backend rather than miwu's isolated loopback responder. Authentication and refresh remain owned by Codex. If a legacy refresh token has already been invalidated, sign in once through the official client; moving an old file cannot restore an invalid token.

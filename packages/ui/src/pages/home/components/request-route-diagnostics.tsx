@@ -1,6 +1,6 @@
 import type {
   RequestLogEntry, RequestRouteSelection, RequestRouteTraceOutcome, RequestRouteTraceTarget
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import { useAppText } from "../shared/i18n";
 import { profileAgentLabel } from "../shared/profiles";
 

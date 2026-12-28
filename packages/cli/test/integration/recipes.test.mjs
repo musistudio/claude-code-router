@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 
 test("recipe CLI previews, explains, persists and reverses the documented examples", () => {
-  const home = mkdtempSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, "recipe-cli-"));
-  const dir = path.join(home, ".claude-code-router");
+  const home = mkdtempSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, "recipe-cli-"));
+  const dir = path.join(home, ".miwu");
   mkdirSync(dir);
   writeFileSync(path.join(dir, "config.json"), JSON.stringify({
     Providers: [{ name: "Local", models: ["one"], type: "openai_chat_completions", api_base_url: "https://example.org/v1" }]
@@ -14,8 +14,8 @@ test("recipe CLI previews, explains, persists and reverses the documented exampl
   function run(args, input) {
     const result = spawnSync(process.execPath, [".test-dist/cli/runtime/cli.js", ...args], {
       input, encoding: "utf8", timeout: 15000,
-      env: { ...process.env, HOME: home, CCR_INTERNAL_HOME_DIR: home,
-        CCR_INTERNAL_USER_DATA_DIR: path.join(home, "user"), CCR_INTERNAL_APP_DATA_DIR: path.join(home, "app") }
+      env: { ...process.env, HOME: home, MIWU_INTERNAL_HOME_DIR: home,
+        MIWU_INTERNAL_USER_DATA_DIR: path.join(home, "user"), MIWU_INTERNAL_APP_DATA_DIR: path.join(home, "app") }
     });
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);

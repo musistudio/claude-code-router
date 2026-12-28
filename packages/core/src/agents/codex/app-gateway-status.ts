@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { codexRemoteToken } from "@ccr/core/agents/codex/remote-cli-runtime";
+import { setTimeout as delay } from "node:timers/promises";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { codexRemoteToken } from "@miwu/core/agents/codex/remote-cli-runtime";
 
 type Window = { usedPercent: number; limitWindowSeconds: number; resetAt: number };
 export type CodexGatewayStatus = {
@@ -53,8 +54,8 @@ function status(value: unknown): CodexGatewayStatus | null {
 
 export function codexGatewayBinding(profile: ProfileConfig) {
   if (!profile.enabled || profile.agent !== "codex" || profile.surface === "cli" || profile.scope === "global") return;
-  const url = profile.env?.CCR_CODEX_GATEWAY_URL?.trim();
-  const file = profile.env?.CCR_CODEX_GATEWAY_AUTH_FILE?.trim();
+  const url = profile.env?.MIWU_CODEX_GATEWAY_URL?.trim();
+  const file = profile.env?.MIWU_CODEX_GATEWAY_AUTH_FILE?.trim();
   if (!url || !file || !URL.canParse(url)) return;
   const endpoint = new URL(url);
   if (url !== endpoint.origin && url !== endpoint.origin + "/") return;
@@ -63,17 +64,34 @@ export function codexGatewayBinding(profile: ProfileConfig) {
   return { url, file, endpoint: endpoint.origin + "/v1/skydive/status" };
 }
 
+export type GatewayClient = { originator: string; userAgent: string };
+const clients = new WeakMap<ProfileConfig, Promise<GatewayClient | undefined>>();
+
+// The usage panel may mount before the desktop's first authenticated request.
+// Share the handshake only with the reader created for this launch.
+export function registerGatewayClient(profile: ProfileConfig, signal: AbortSignal) {
+  const { promise: ready, resolve } = Promise.withResolvers<GatewayClient | undefined>();
+  clients.set(profile, ready);
+  signal.addEventListener("abort", () => {
+    if (clients.get(profile) === ready) clients.delete(profile);
+    resolve(undefined);
+  }, { once: true });
+  return resolve;
+}
+
 // One reader per managed provider window. A model change can trigger another
 // usage refresh, but must not trigger another desktop bootstrap within a minute.
 export function createCodexGatewayReader(profile: ProfileConfig, readConfig: () => Promise<AppConfig>) {
   const target = codexGatewayBinding(profile);
   if (!target) return;
   const { url, file, endpoint } = target;
+  const ready = clients.get(profile);
   let pending: Promise<CodexGatewayStatus | null> | undefined;
   let cached: CodexGatewayStatus | null = null;
   let expires = 0;
 
   async function active() {
+    if (ready && clients.get(profile) !== ready) return false;
     const { profile: config } = await readConfig();
     const current = config.profiles.find(item => item.id === profile.id);
     const selected = current && codexGatewayBinding(current);
@@ -88,7 +106,9 @@ export function createCodexGatewayReader(profile: ProfileConfig, readConfig: () 
     if (Date.now() < expires) return cached;
     cached = null;
     expires = Date.now() + 5000;
-    const result = status(await readGatewayJson(url, file, endpoint, 16384, 12000));
+    const client = ready && await Promise.race([ready, delay(6000, undefined, { ref: false })]);
+    if (ready && !await active()) return null;
+    const result = status(await readGatewayJson(url, file, endpoint, 16384, 12000, undefined, client));
     if (!result || !await active()) return null;
     cached = result;
     expires = Date.now() + 55000;
@@ -98,13 +118,17 @@ export function createCodexGatewayReader(profile: ProfileConfig, readConfig: () 
   return () => pending ??= read().catch(() => null).finally(() => { pending = undefined; });
 }
 
-export async function readGatewayJson(url: string, file: string, endpoint: string, maxBytes: number, timeout: number, before?: string): Promise<unknown> {
+export async function readGatewayJson(url: string, file: string, endpoint: string, maxBytes: number, timeout: number, before?: string, client?: GatewayClient): Promise<unknown> {
   if (new URL(endpoint).origin !== new URL(url).origin) return null;
   const token = await codexRemoteToken(url, file, fs, path, os);
   if (!token) return null;
   const response = await fetch(endpoint, {
     method: "GET", redirect: "error", signal: AbortSignal.timeout(timeout),
-    headers: { authorization: "Bearer " + token, accept: "application/json", ...(before ? { "x-dot-before": before } : {}) }
+    headers: {
+      authorization: "Bearer " + token, accept: "application/json",
+      ...(before ? { "x-dot-before": before } : {}),
+      ...(client ? { originator: client.originator, "user-agent": client.userAgent } : {})
+    }
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();

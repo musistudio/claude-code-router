@@ -1,13 +1,13 @@
 import type { Dispatcher } from "undici";
-import { loadAppConfig } from "@ccr/core/config/config";
+import { loadAppConfig } from "@miwu/core/config/config";
 import {
   customUpstreamProxyFromConfig,
   readCurrentSystemUpstreamProxy,
   upstreamProxyUrl,
   type UpstreamProxyConfig,
   type UpstreamProxyServer
-} from "@ccr/core/proxy/system-proxy";
-import type { AppConfig } from "@ccr/core/contracts/app";
+} from "@miwu/core/proxy/system-proxy";
+import type { AppConfig } from "@miwu/core/contracts/app";
 
 type FetchInitWithDispatcher = RequestInit & {
   dispatcher?: Dispatcher;

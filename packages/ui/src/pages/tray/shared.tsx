@@ -1,13 +1,13 @@
-import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@ccr/core/contracts/app";
+import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@miwu/core/contracts/app";
 import { trayWidgetVariantOptions } from "./variant-options";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { LoaderCircle, Power, RefreshCw } from "lucide-react";
 import appLogoUrl from "@/assets/logo.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.svg";
-import { DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS } from "@ccr/core/contracts/app";
-import { formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
-import { findProviderPreset, findProviderPresetByBaseUrl, providerPresets } from "@ccr/core/providers/presets";
+import { DEFAULT_TRAY_COMPONENT_VARIANTS, DEFAULT_TRAY_WIDGETS, DEFAULT_TRAY_WINDOW_MODULES, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS } from "@miwu/core/contracts/app";
+import { formatLocalizedErrorMessage } from "@miwu/core/contracts/i18n";
+import { findProviderPreset, findProviderPresetByBaseUrl, providerPresets } from "@miwu/core/providers/presets";
 import { providerPresetIconUrls } from "../home/shared/options";
 import { formatCompactNumber as formatCompact } from "../home/shared/number-format";
 import type {
@@ -25,7 +25,7 @@ import type {
   UsageStatsRange,
   UsageStatsSnapshot,
   UsageTotals
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export { defaultTrayWidgetVariant, trayWidgetsFromModules, trayWidgetVariantOptions };
 export { formatUsdCost } from "../home/shared/number-format";
@@ -51,7 +51,7 @@ export type SourceTab = {
 export type AppLanguagePreference = "system" | "en" | "zh";
 export type ResolvedLanguage = "en" | "zh";
 
-export const languagePreferenceStorageKey = "ccr.ui.language";
+export const languagePreferenceStorageKey = "miwu.ui.language";
 
 export const trayText: Record<ResolvedLanguage, Record<string, string>> = {
   en: {},
@@ -193,7 +193,7 @@ export function applyTrayThemePreference(theme: AppConfig["theme"] | undefined):
 }
 
 export function useTrayThemePreference(): void {
-  useEffect(() => window.ccr?.getAppearance ? undefined : window.ccr?.onThemePreferenceChanged?.(applyTrayThemePreference), []);
+  useEffect(() => window.miwu?.getAppearance ? undefined : window.miwu?.onThemePreferenceChanged?.(applyTrayThemePreference), []);
 }
 
 export function useTrayErrorText() {

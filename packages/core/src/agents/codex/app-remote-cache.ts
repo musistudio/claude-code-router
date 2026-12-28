@@ -1,6 +1,6 @@
 import type {
   CodexRemoteLimit, CodexRemoteMarket, CodexRemotePlugin, CodexRemotePluginDetail, CodexRemoteResult, CodexRemoteSnapshot
-} from "@ccr/core/contracts/codex-remote";
+} from "@miwu/core/contracts/codex-remote";
 
 type Snapshot = CodexRemoteResult<CodexRemoteSnapshot>;
 type Detail = CodexRemoteResult<CodexRemotePluginDetail>;
@@ -211,15 +211,15 @@ function nativeCatalog(snapshot?: CodexRemoteSnapshot, inserted = new WeakSet<ob
 function connectNativeCache(build: typeof nativeCatalog) {
   if (window.top !== window.self) return;
   const scope = globalThis as typeof globalThis & {
-    __ccrProviderUsageRequest?: (payload: string) => void;
-    __ccrProviderUsage?: { rescan(): void; remoteLimits(limits: CodexRemoteLimit[]): void };
-    __ccrRemoteDirectory?: {
+    __miwuProviderUsageRequest?: (payload: string) => void;
+    __miwuProviderUsage?: { rescan(): void; remoteLimits(limits: CodexRemoteLimit[]): void };
+    __miwuRemoteDirectory?: {
       scan(client?: Client): void; dispose(): void;
       receive(id: number, result: Snapshot | null): void;
       receiveDetail(id: number, result: Detail | null): void;
     };
   };
-  scope.__ccrRemoteDirectory?.dispose();
+  scope.__miwuRemoteDirectory?.dispose();
   let disposed = false;
   let cache: Cache | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -251,12 +251,12 @@ function connectNativeCache(build: typeof nativeCatalog) {
     details.clear();
   }
   function readDetail(ref: number) {
-    if (!details.has(ref) && pending.size < 4 && scope.__ccrProviderUsageRequest) {
+    if (!details.has(ref) && pending.size < 4 && scope.__miwuProviderUsageRequest) {
       details.set(ref, undefined);
       const id = ++sequence;
       const timer = setTimeout(() => receiveDetail(id, { error: "timeout" }), 9000);
       pending.set(id, { ref, timer });
-      scope.__ccrProviderUsageRequest(JSON.stringify({ kind: "remote-detail", id, ref }));
+      scope.__miwuProviderUsageRequest(JSON.stringify({ kind: "remote-detail", id, ref }));
     }
     return details.get(ref);
   }
@@ -289,10 +289,10 @@ function connectNativeCache(build: typeof nativeCatalog) {
     set(query, { data: result, status: "success", error: null });
   }
   function refresh() {
-    if (disposed || !cache || document.hidden || deadline || Date.now() < nextRead || !scope.__ccrProviderUsageRequest) return;
+    if (disposed || !cache || document.hidden || deadline || Date.now() < nextRead || !scope.__miwuProviderUsageRequest) return;
     requestId = ++sequence;
     deadline = setTimeout(() => receive(requestId, { error: "timeout" }), 9000);
-    scope.__ccrProviderUsageRequest(JSON.stringify({ kind: "remote-read", id: requestId }));
+    scope.__miwuProviderUsageRequest(JSON.stringify({ kind: "remote-read", id: requestId }));
   }
   function receiveDetail(id: number, result: Detail | null) {
     const item = pending.get(id);
@@ -314,7 +314,7 @@ function connectNativeCache(build: typeof nativeCatalog) {
     nextRead = Date.now() + (snapshot ? 60_000 : 5000);
     clearDetails();
     catalog = build(snapshot, inserted);
-    scope.__ccrProviderUsage?.remoteLimits(snapshot && "data" in snapshot.limits ? snapshot.limits.data : []);
+    scope.__miwuProviderUsage?.remoteLimits(snapshot && "data" in snapshot.limits ? snapshot.limits.data : []);
     for (const query of cache?.getAll() ?? []) patch(query, true);
   }
   function scan(client?: Client) {
@@ -341,11 +341,11 @@ function connectNativeCache(build: typeof nativeCatalog) {
     document.removeEventListener("visibilitychange", refresh);
     clearDetails();
     for (const query of owned.keys()) restore(query);
-    scope.__ccrProviderUsage?.remoteLimits([]);
-    delete scope.__ccrRemoteDirectory;
+    scope.__miwuProviderUsage?.remoteLimits([]);
+    delete scope.__miwuRemoteDirectory;
   }
   const interval = setInterval(refresh, 5000);
   document.addEventListener("visibilitychange", refresh);
-  scope.__ccrRemoteDirectory = { scan, receive, receiveDetail, dispose };
-  scope.__ccrProviderUsage?.rescan();
+  scope.__miwuRemoteDirectory = { scan, receive, receiveDetail, dispose };
+  scope.__miwuProviderUsage?.rescan();
 }

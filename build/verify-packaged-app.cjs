@@ -13,7 +13,7 @@ module.exports = async function verifyPackagedApp(context) {
   const resourcesDir = findResourcesDir(appOutDir, platform);
   assertFile(path.join(resourcesDir, "app.asar"), "Packaged app archive");
   const host = path.join(resourcesDir, "app.asar.unpacked", "dist", "main",
-    platform === "win32" ? "ccr-restai.exe" : "ccr-restai");
+    platform === "win32" ? "miwu-restai.exe" : "miwu-restai");
   verifyRestaiHost(host, platform, arch);
   if (platform === "darwin") {
     const trayGlass = path.join(resourcesDir, "app.asar.unpacked", "dist", "main", "tray-glass.node");

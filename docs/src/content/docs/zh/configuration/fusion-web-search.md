@@ -7,7 +7,7 @@ lead: 为不支持联网的模型添加实时检索能力：选择 miwu 内置 w
 
 ## 选择能力
 
-选择 `ccr-fusion-builtins / web_search`。
+选择 `miwu-fusion-builtins / web_search`。
 
 ## 搜索服务
 

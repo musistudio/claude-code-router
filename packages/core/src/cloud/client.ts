@@ -3,9 +3,9 @@ import { hostname } from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { CloudError } from "./error";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import type { CloudAccount, CloudDashboard, CloudDevice, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@ccr/core/contracts/cloud";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import type { CloudAccount, CloudDashboard, CloudDevice, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@miwu/core/contracts/cloud";
 import {
   decide, fingerprint, localBackup, portable, remoteId, restoreBackup, seal, unseal, withLocalRules,
   type Cursor, type Envelope
@@ -17,13 +17,13 @@ type Account = CloudAccount & { id: string };
 type Key = CloudKey & { routes: string[]; models: string[] };
 type Save = (config: AppConfig) => Promise<AppConfig>;
 
-declare const __CCR_CLOUD_ORIGIN__: string;
+declare const __MIWU_CLOUD_ORIGIN__: string;
 function origin(raw: string) {
   const url = new URL(raw);
   const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
   if ((url.protocol !== "https:" && !(loopback && url.protocol === "http:")) ||
     url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("CCR_CLOUD_URL must be an HTTPS origin or loopback HTTP origin.");
+    throw new Error("MIWU_CLOUD_URL must be an HTTPS origin or loopback HTTP origin.");
   }
   return url.origin;
 }
@@ -48,7 +48,7 @@ export class CloudClient {
   readonly host: string;
 
   static setServer(value: string, root = CONFIGDIR) {
-    if (process.env.CCR_CLOUD_URL) throw new Error("Unset CCR_CLOUD_URL before changing the saved server.");
+    if (process.env.MIWU_CLOUD_URL) throw new Error("Unset MIWU_CLOUD_URL before changing the saved server.");
     const directory = join(root, "cloud");
     const path = join(directory, "server.json");
     if (value === "--default") {
@@ -66,8 +66,8 @@ export class CloudClient {
   private challenge?: { cookie: string; expiresAt: number };
 
   constructor(root = CONFIGDIR) {
-    this.host = origin(process.env.CCR_CLOUD_URL || read<string>(join(root, "cloud", "server.json")) ||
-      (typeof __CCR_CLOUD_ORIGIN__ === "string" ? __CCR_CLOUD_ORIGIN__ : "http://127.0.0.1:3480"));
+    this.host = origin(process.env.MIWU_CLOUD_URL || read<string>(join(root, "cloud", "server.json")) ||
+      (typeof __MIWU_CLOUD_ORIGIN__ === "string" ? __MIWU_CLOUD_ORIGIN__ : "http://127.0.0.1:3480"));
     this.directory = join(root, "cloud", fingerprint(this.host));
     this.sessionPath = join(this.directory, "portal-session.json");
     this.session = read<Session>(this.sessionPath);
@@ -100,7 +100,7 @@ export class CloudClient {
         body: body === undefined ? undefined : JSON.stringify(body)
       });
     } catch {
-      throw new CloudError("unavailable", "Cannot reach miwu Cloud. Check CCR_CLOUD_URL.");
+      throw new CloudError("unavailable", "Cannot reach miwu Cloud. Check MIWU_CLOUD_URL.");
     }
     if (res.ok) return res;
     await res.body?.cancel();
@@ -166,7 +166,7 @@ export class CloudClient {
       token = randomBytes(32).toString("hex");
       write(file, token);
     }
-    const name = (process.env.CCR_CLOUD_DEVICE_NAME || hostname()).replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0,80) || "miwu";
+    const name = (process.env.MIWU_CLOUD_DEVICE_NAME || hostname()).replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0,80) || "miwu";
     const device = await this.api<{id: string}>("session/device", "POST", {token, name});
     if (!device?.id) throw new CloudError("failed", "Missing device ID. Update the Cloud server.");
     return device.id;
@@ -353,7 +353,7 @@ export class CloudClient {
 
   // One explicit, bounded paid request. Never retry an ambiguous response.
   async testModel(config: AppConfig, model: string) {
-    const provider = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
+    const provider = config.Providers.find(p => p.name.toLowerCase() === "miwu-cloud");
     const id = provider?.api_key?.match(/^rk_([1-9]\d*)\./)?.[1];
     if (!provider || provider.enabled === false || !this.session?.deviceId || !id ||
         provider.baseUrl?.replace(/\/$/, "") !== this.host + "/v1" || !provider.models.includes(model)) {
@@ -393,13 +393,13 @@ export class CloudClient {
   }
 
   async connect(config: AppConfig, save: Save, selection?: string[], source: "cli" | "desktop" = "desktop") {
-    const name = "ccr-cloud";
+    const name = "miwu-cloud";
     const provider = config.Providers.find(p => p.name.toLowerCase() === name);
     const baseUrl = this.host + "/v1";
     const keyId = provider?.api_key?.match(/^rk_([1-9]\d*)\./)?.[1];
     if (provider && (provider.baseUrl?.replace(/\/$/, "") !== baseUrl || (provider.api_key && !keyId) ||
       provider.type !== "openai_chat_completions" || provider.credentials?.length)) {
-      throw new CloudError("existingProvider", "Provider ccr-cloud already exists.");
+      throw new CloudError("existingProvider", "Provider miwu-cloud already exists.");
     }
     const account = await this.personalAccount();
     const available = (await this.catalog()).filter(m => m.currency === account.currency).map(m => m.id);
@@ -429,12 +429,12 @@ export class CloudClient {
     return models.length;
   }
 
-  // The snapshot carries a model selection. Only this installation may supply its CCR Cloud key.
+  // The snapshot carries a model selection. Only this installation may supply its MIWU Cloud key.
   private async importSettings(config: AppConfig, settings: ReturnType<typeof portable>, save: Save) {
     const next = { ...config, ...settings, Router: withLocalRules(config.Router, settings.Router) };
-    const cloud = next.Providers.find(p => p.name.toLowerCase() === "ccr-cloud");
+    const cloud = next.Providers.find(p => p.name.toLowerCase() === "miwu-cloud");
     if (!cloud || cloud.api_key || cloud.credentials?.length || cloud.type !== "openai_chat_completions" || cloud.baseUrl?.replace(/\/$/, "") !== this.host + "/v1") return save(next);
-    const existing = config.Providers.find(p => p.name.toLowerCase() === "ccr-cloud" &&
+    const existing = config.Providers.find(p => p.name.toLowerCase() === "miwu-cloud" &&
       p.baseUrl?.replace(/\/$/, "") === this.host + "/v1" && /^rk_[1-9]\d*\./.test(p.api_key || ""));
     cloud.api_key = existing?.api_key || "";
     if (cloud.enabled === false || !cloud.models.length) return save(next);

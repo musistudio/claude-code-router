@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
-const ccrExtensionsRoot = path.resolve(process.env.CCR_EXTENSIONS_DIR || path.join(projectRoot, "..", "ccr-extensions"));
+const miwuExtensionsRoot = path.resolve(process.env.MIWU_EXTENSIONS_DIR || path.join(projectRoot, "..", "miwu-extensions"));
 const testsOutDir = path.join(projectRoot, ".test-dist");
 const packageRoots = {
   cli: path.join(projectRoot, "packages", "cli", "src"),
@@ -45,7 +45,7 @@ const testProjects = {
         dir: path.join(projectRoot, "packages", "core", "test")
       },
       {
-        dir: path.join(ccrExtensionsRoot, "plugins", "claude-design", "test"),
+        dir: path.join(miwuExtensionsRoot, "plugins", "claude-design", "test"),
         outputPrefix: "plugins/claude-design"
       }
     ]
@@ -100,9 +100,9 @@ for (const [name, project] of selectedProjects) {
   await esbuild.build({
     // Each node:test worker owns its managed process marker and SQLite database.
     banner: restaiBinary ? { js: `
-      process.env.CCR_RESTAI_BIN ??= ${JSON.stringify(restaiBinary)};
+      process.env.MIWU_RESTAI_BIN ??= ${JSON.stringify(restaiBinary)};
       if (process.env.NODE_TEST_CONTEXT) {
-        for (const key of ["CCR_INTERNAL_HOME_DIR", "CCR_INTERNAL_APP_DATA_DIR", "CCR_INTERNAL_USER_DATA_DIR"]) {
+        for (const key of ["MIWU_INTERNAL_HOME_DIR", "MIWU_INTERNAL_APP_DATA_DIR", "MIWU_INTERNAL_USER_DATA_DIR"]) {
           if (process.env[key]) process.env[key] += "/" + process.pid;
         }
       }` } : {},
@@ -188,8 +188,8 @@ function packageAliasPlugin() {
   return {
     name: "test-package-alias",
     setup(build) {
-      build.onResolve({ filter: /^@ccr\/(cli|core|electron|ui)\// }, (args) => {
-        const match = args.path.match(/^@ccr\/(cli|core|electron|ui)\/(.+)$/);
+      build.onResolve({ filter: /^@miwu\/(cli|core|electron|ui)\// }, (args) => {
+        const match = args.path.match(/^@miwu\/(cli|core|electron|ui)\/(.+)$/);
         if (!match) {
           return undefined;
         }

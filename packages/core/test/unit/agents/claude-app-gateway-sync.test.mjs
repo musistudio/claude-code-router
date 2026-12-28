@@ -5,12 +5,12 @@ import path from "node:path";
 import test from "node:test";
 
 const testRoot = path.join(
-  process.env.CCR_INTERNAL_HOME_DIR || os.tmpdir(),
+  process.env.MIWU_INTERNAL_HOME_DIR || os.tmpdir(),
   `claude-app-gateway-sync-${process.pid}`
 );
-process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 if (process.platform === "win32") {
   process.env.LOCALAPPDATA = path.join(testRoot, "local-app-data");
 }
@@ -20,8 +20,8 @@ async function loadModules() {
     NO_CLAUDE_APP_ENTRY_PROFILE_MESSAGE,
     hasClaudeAppEntryProfile,
     syncClaudeAppGatewayConfig
-  } = await import("@ccr/core/agents/claude-app/gateway-service.ts");
-  const { CONFIGDIR } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/agents/claude-app/gateway-service.ts");
+  const { CONFIGDIR } = await import("@miwu/core/config/constants.ts");
   return {
     BACKUP_FILE: path.join(CONFIGDIR, "claude-app-gateway-backup.json"),
     NO_CLAUDE_APP_ENTRY_PROFILE_MESSAGE,
@@ -122,7 +122,7 @@ test("sync applies the gateway config for auto, app, and unset surfaces", async 
 
 test("only global profiles sync the shared Claude App configuration", async () => {
   const { BACKUP_FILE, hasClaudeAppEntryProfile, syncClaudeAppGatewayConfig } = await loadModules();
-  for (const scope of ["ccr", "global", "custom"]) {
+  for (const scope of ["miwu", "global", "custom"]) {
     const synced = await syncClaudeAppGatewayConfig(createConfig({
       profile: {
         profiles: [claudeCodeProfile({ scope, surface: "auto" })]
@@ -141,8 +141,8 @@ test("only global profiles sync the shared Claude App configuration", async () =
 
 test("sync persists a generated Claude App credential through the credential store", async () => {
   const { BACKUP_FILE, syncClaudeAppGatewayConfig } = await loadModules();
-  const { createDefaultAppConfig } = await import("@ccr/core/config/default-config.ts");
-  const { loadPersistedApiKeys } = await import("@ccr/core/config/config-repository.ts");
+  const { createDefaultAppConfig } = await import("@miwu/core/config/default-config.ts");
+  const { loadPersistedApiKeys } = await import("@miwu/core/config/config-repository.ts");
   const config = createDefaultAppConfig();
   config.Providers = [{ name: "test-provider", models: ["test-model"], api_base_url: "https://example.test/v1" }];
   config.profile.profiles = [claudeCodeProfile({ surface: "app" })];

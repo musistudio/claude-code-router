@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { GatewayProviderConfig, GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import type { ProviderImportSource } from "@ccr/core/contracts/management";
-import { readString } from "@ccr/core/agents/local-providers/shared";
+import type { GatewayProviderConfig, GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import type { ProviderImportSource } from "@miwu/core/contracts/management";
+import { readString } from "@miwu/core/agents/local-providers/shared";
 import { applyRegistryDefaultsToProvider } from "../capability-registry";
 import { normalizeProviderProtocol } from "../runtime-topology";
 import { normalizeProviderBaseUrl } from "../url";
@@ -28,6 +28,15 @@ export function defaultImportFile(source: ProviderImportSource) {
   }
   const xdg = process.env.XDG_CONFIG_HOME;
   return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(os.homedir(), ".config"), "magpie", "providers.json");
+}
+
+export async function detectProviderImportSources(fileFor = defaultImportFile): Promise<ProviderImportSource[]> {
+  const sources: ProviderImportSource[] = ["cc-switch", "magpie"];
+  const files = await Promise.all(sources.map(source => stat(fileFor(source)).catch(() => undefined)));
+  return sources.filter((_, index) => {
+    const file = files[index];
+    return file?.isFile() && file.size > 0;
+  });
 }
 
 async function readRows(source: ProviderImportSource, file: string) {
@@ -66,7 +75,7 @@ function endpointUrl(value: unknown, type: GatewayProviderProtocol) {
 function literalKey(value: unknown) {
   const key = readString(value);
   if (!key || /[\s\x00-\x1f*•]|^[$\{<!]|^(?:sk-ant-oat|1password:|op:\/\/|env:|file:)/i.test(key)) return;
-  if (/^(?:ccr-local-agent-login|PROXY_MANAGED|\[REDACTED\]|YOUR_.*KEY)$/i.test(key)) return;
+  if (/^(?:miwu-local-agent-login|PROXY_MANAGED|\[REDACTED\]|YOUR_.*KEY)$/i.test(key)) return;
   return key;
 }
 

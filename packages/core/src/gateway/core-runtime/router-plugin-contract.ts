@@ -1,61 +1,61 @@
-import type { RouterFallbackConfig } from "@ccr/core/contracts/app";
+import type { RouterFallbackConfig } from "@miwu/core/contracts/app";
 
-export const ccrRouterPluginKey = "ccr-router";
-export const ccrRouterRequestTransformKey = "ccr-router-request-transform";
-export const ccrAnthropicReasoningResponseHookKey = "ccr-anthropic-reasoning-response-hook";
-export const ccrCodexBridgeRequestTransformKey = "ccr-codex-bridge-request-transform";
-export const ccrCodexBridgeResponseHookKey = "ccr-codex-bridge-response-hook";
-export const ccrCodexBridgeStreamHookKey = "ccr-codex-bridge-stream-hook";
-export const ccrOpenRouterDiscountFinalizeResponseHookKey = "ccr-openrouter-discount-finalize-response-hook";
-export const ccrOpenRouterDiscountFinalizeStreamHookKey = "ccr-openrouter-discount-finalize-stream-hook";
-export const ccrRouterRouteResolverKey = "ccr-router-route-resolver";
-export const ccrRouterHttpRouteKey = "ccr-router-route";
-export const ccrRouterHttpRoutePath = "/__ccr/route";
-export const ccrRawTraceSyncAckRouteKey = "ccr-raw-trace-sync-ack";
-export const ccrRuntimeConfigReloadMessageType = "ccr:runtime-config-reload";
-export const ccrLiveTokenRateConfigMessageType = "ccr:live-token-rate-config";
-export const ccrLiveTokenRateSnapshotMessageType = "ccr:live-token-rate-snapshot";
-export const ccrLiveTokenRateStreamHookKey = "ccr-live-token-rate-stream-hook";
+export const miwuRouterPluginKey = "miwu-router";
+export const miwuRouterRequestTransformKey = "miwu-router-request-transform";
+export const miwuAnthropicReasoningResponseHookKey = "miwu-anthropic-reasoning-response-hook";
+export const miwuCodexBridgeRequestTransformKey = "miwu-codex-bridge-request-transform";
+export const miwuCodexBridgeResponseHookKey = "miwu-codex-bridge-response-hook";
+export const miwuCodexBridgeStreamHookKey = "miwu-codex-bridge-stream-hook";
+export const miwuOpenRouterDiscountFinalizeResponseHookKey = "miwu-openrouter-discount-finalize-response-hook";
+export const miwuOpenRouterDiscountFinalizeStreamHookKey = "miwu-openrouter-discount-finalize-stream-hook";
+export const miwuRouterRouteResolverKey = "miwu-router-route-resolver";
+export const miwuRouterHttpRouteKey = "miwu-router-route";
+export const miwuRouterHttpRoutePath = "/__miwu/route";
+export const miwuRawTraceSyncAckRouteKey = "miwu-raw-trace-sync-ack";
+export const miwuRuntimeConfigReloadMessageType = "miwu:runtime-config-reload";
+export const miwuLiveTokenRateConfigMessageType = "miwu:live-token-rate-config";
+export const miwuLiveTokenRateSnapshotMessageType = "miwu:live-token-rate-snapshot";
+export const miwuLiveTokenRateStreamHookKey = "miwu-live-token-rate-stream-hook";
 
-export type CcrLiveTokenRateConfigMessage = {
+export type MiwuLiveTokenRateConfigMessage = {
   enabled: boolean;
   protocolVersion: 1;
-  type: typeof ccrLiveTokenRateConfigMessageType;
+  type: typeof miwuLiveTokenRateConfigMessageType;
 };
 
-export type CcrLiveTokenRateSnapshotMessage = {
+export type MiwuLiveTokenRateSnapshotMessage = {
   activeRequests: number;
   protocolVersion: 1;
   tokensPerSecond: number;
-  type: typeof ccrLiveTokenRateSnapshotMessageType;
+  type: typeof miwuLiveTokenRateSnapshotMessageType;
 };
 
-export const ccrRouteStageHeader = "x-ccr-route-stage";
-export const ccrRouteReasonHeader = "x-ccr-route-reason";
-export const ccrRouteSourceHeader = "x-ccr-route-source";
-export const ccrRouteDiagnosticsHeader = "x-ccr-route-diagnostics";
-export const ccrRoutedModelHeader = "x-ccr-routed-model";
-export const ccrRouteFallbackHeader = "x-ccr-route-fallback";
-export const ccrRouteSessionIdHeader = "x-ccr-route-session-id";
-export const ccrRouteTokenCountHeader = "x-ccr-route-token-count";
-export const ccrCodexApplyPatchBridgeHeader = "x-ccr-codex-apply-patch-bridge";
-export const ccrCodexMultiAgentBridgeHeader = "x-ccr-codex-multi-agent-bridge";
-export const ccrOpenRouterDiscountRequestIdHeader = "x-ccr-openrouter-discount-request-id";
-export const ccrRouteHeaderNames = [
-  ccrCodexApplyPatchBridgeHeader,
-  ccrCodexMultiAgentBridgeHeader,
-  ccrOpenRouterDiscountRequestIdHeader,
-  ccrRouteDiagnosticsHeader,
-  ccrRouteFallbackHeader,
-  ccrRouteReasonHeader,
-  ccrRouteSessionIdHeader,
-  ccrRouteSourceHeader,
-  ccrRouteStageHeader,
-  ccrRouteTokenCountHeader,
-  ccrRoutedModelHeader
+export const miwuRouteStageHeader = "x-miwu-route-stage";
+export const miwuRouteReasonHeader = "x-miwu-route-reason";
+export const miwuRouteSourceHeader = "x-miwu-route-source";
+export const miwuRouteDiagnosticsHeader = "x-miwu-route-diagnostics";
+export const miwuRoutedModelHeader = "x-miwu-routed-model";
+export const miwuRouteFallbackHeader = "x-miwu-route-fallback";
+export const miwuRouteSessionIdHeader = "x-miwu-route-session-id";
+export const miwuRouteTokenCountHeader = "x-miwu-route-token-count";
+export const miwuCodexApplyPatchBridgeHeader = "x-miwu-codex-apply-patch-bridge";
+export const miwuCodexMultiAgentBridgeHeader = "x-miwu-codex-multi-agent-bridge";
+export const miwuOpenRouterDiscountRequestIdHeader = "x-miwu-openrouter-discount-request-id";
+export const miwuRouteHeaderNames = [
+  miwuCodexApplyPatchBridgeHeader,
+  miwuCodexMultiAgentBridgeHeader,
+  miwuOpenRouterDiscountRequestIdHeader,
+  miwuRouteDiagnosticsHeader,
+  miwuRouteFallbackHeader,
+  miwuRouteReasonHeader,
+  miwuRouteSessionIdHeader,
+  miwuRouteSourceHeader,
+  miwuRouteStageHeader,
+  miwuRouteTokenCountHeader,
+  miwuRoutedModelHeader
 ] as const;
 
-export type CcrRouterPluginRouteRequest = {
+export type MiwuRouterPluginRouteRequest = {
   body: Record<string, unknown>;
   headers?: Record<string, string | string[] | undefined>;
   method?: string;
@@ -63,7 +63,7 @@ export type CcrRouterPluginRouteRequest = {
   url?: string;
 };
 
-export type CcrRouterPluginRouteResponse = {
+export type MiwuRouterPluginRouteResponse = {
   body: Record<string, unknown>;
   decision: {
     diagnostics: unknown[];
@@ -76,11 +76,11 @@ export type CcrRouterPluginRouteResponse = {
   };
 };
 
-export function encodeCcrRouteFallbackHeader(fallback: RouterFallbackConfig): string {
+export function encodeMiwuRouteFallbackHeader(fallback: RouterFallbackConfig): string {
   return Buffer.from(JSON.stringify(fallback), "utf8").toString("base64url");
 }
 
-export function decodeCcrRouteFallbackHeader(value: string | undefined): RouterFallbackConfig | undefined {
+export function decodeMiwuRouteFallbackHeader(value: string | undefined): RouterFallbackConfig | undefined {
   if (!value) {
     return undefined;
   }

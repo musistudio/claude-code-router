@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GripHorizontal, MoveDiagonal2 } from "lucide-react";
-import type { OverviewWidgetSize } from "@ccr/core/contracts/app";
+import type { OverviewWidgetSize } from "@miwu/core/contracts/app";
 import {
   isOverviewBalance, moveOverviewItem, overviewMinimumSize, OVERVIEW_CHART_TYPES, type OverviewItem
-} from "@ccr/core/contracts/overview";
+} from "@miwu/core/contracts/overview";
 import { useAppText } from "../shared/i18n";
 
 export type SaveOverviewLayout = (items: OverviewItem[], setError: (message: string) => void) => Promise<boolean>;

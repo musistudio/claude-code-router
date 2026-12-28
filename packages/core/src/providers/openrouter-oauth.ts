@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 
 export type ProviderOAuthConnectRequest = {
   provider: "openrouter";

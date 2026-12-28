@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseSseEvents } from "@ccr/core/gateway/features/hosted-web-search/sse.ts";
+import { parseSseEvents } from "@miwu/core/gateway/features/hosted-web-search/sse.ts";
 import { webFixture, page } from "./server-tools-fixture.mjs";
 
 const messages = [{ role: "user", content: "What is new?" }];
@@ -129,7 +129,7 @@ for (const stream of [true, false]) {
     const { calls, url, searches } = await webFixture(t, (_, n) => n === 1 ? search : []);
     const endpoint = stream ? "streamGenerateContent?alt=sse" : "generateContent";
     const response = await fetch(url + "/v1beta/models/third:" + endpoint, {
-      method: "POST", headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      method: "POST", headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "what is new?" }] }], tools: [{ googleSearch: {} }] })
     });
     const text = await response.text();

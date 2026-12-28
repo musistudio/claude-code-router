@@ -31,7 +31,7 @@ test("Studio uses an icon rail, persists tray preferences and round-trips import
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     // Populate the visual check with deterministic usage. All appearance operations use the real service.
-    await page.route("**/api/ccr/rpc", async (route) => {
+    await page.route("**/api/miwu/rpc", async (route) => {
       if (route.request().postDataJSON()?.method !== "getUsageStats") return route.continue();
       const response = await route.fetch();
       const payload = await response.json();
@@ -63,7 +63,7 @@ test("Studio uses an icon rail, persists tray preferences and round-trips import
       stats.totals.successRate = stats.totals.successCount / Math.max(1, stats.totals.requestCount);
       await route.fulfill({ response, json: payload });
     });
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     await installStudio(page);
     const sidebar = page.locator("#primary-sidebar");
     const settings = page.locator(".app-window-controls").getByRole("button", { name: "Settings" });
@@ -205,7 +205,7 @@ test("Studio uses an icon rail, persists tray preferences and round-trips import
     await expect(picker).toHaveValue(/^user-/);
     await expect(indicator).toHaveCSS("background-color", "rgb(116, 63, 104)");
     const id = await picker.inputValue();
-    const saved = await page.evaluate(() => window.ccr!.getAppearance!());
+    const saved = await page.evaluate(() => window.miwu!.getAppearance!());
     expect(saved.installed[id].styles?.["tray.account.meter"].fill).toBe("#EC4E67");
     await page.keyboard.press("Escape");
     await expect(overviewButton).toHaveText("");
@@ -221,7 +221,7 @@ test("keyboard preview restores labels on cancel and Studio Night exposes keyboa
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     await installStudio(page);
     const quick = page.locator(".app-window-controls").getByRole("searchbox", { name: "Quick jump" });
     const html = page.locator("html");
@@ -251,14 +251,14 @@ test("keyboard preview restores labels on cancel and Studio Night exposes keyboa
     const saving = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/ccr/rpc", async (route) => {
+    await page.route("**/api/miwu/rpc", async (route) => {
       if (route.request().postDataJSON()?.method === "saveAppearance") await saving;
       await route.continue();
     });
     const tooltip = page.getByRole("tooltip", { name: "Overview", exact: true });
     const saved = page.waitForResponse(
       (response) =>
-        response.url().endsWith("/api/ccr/rpc") && response.request().postDataJSON()?.method === "saveAppearance"
+        response.url().endsWith("/api/miwu/rpc") && response.request().postDataJSON()?.method === "saveAppearance"
     );
     try {
       await input.press("Enter");
@@ -301,12 +301,12 @@ test("offline installation, disable and uninstall gate the Studio themes and sty
     if (request.url().includes("theme-plugins/")) requests.push(request.url());
   });
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     const html = page.locator("html");
     const sheet = page.locator("#miwu-theme-plugin");
     const row = page.locator('[data-theme-plugin="studio"]');
     const switcher = row.getByRole("switch");
-    const config = await page.evaluate(() => window.ccr!.getConfig());
+    const config = await page.evaluate(() => window.miwu!.getConfig());
     async function checkOptions(available: boolean) {
       await page.locator(".app-window-controls").getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name: "Appearance", exact: true }).click();
@@ -350,9 +350,9 @@ test("offline installation, disable and uninstall gate the Studio themes and sty
     await expect(html).toHaveAttribute("data-color-theme", /^miwu\./);
     await page.locator('[data-nav-id="extensions"]').click();
     await expect(row).toHaveCount(0);
-    const saved = await page.evaluate(() => window.ccr!.getAppearance!());
+    const saved = await page.evaluate(() => window.miwu!.getAppearance!());
     expect(saved.themePlugins).toEqual({});
-    expect((await page.evaluate(() => window.ccr!.getConfig())).plugins).toEqual(config.plugins);
+    expect((await page.evaluate(() => window.miwu!.getConfig())).plugins).toEqual(config.plugins);
   } finally {
     await disposeCliWebRuntime(runtime);
   }

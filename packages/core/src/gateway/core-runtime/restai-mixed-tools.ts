@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { parseSseEventBlock, serializeSseEvent } from "@ccr/core/gateway/features/hosted-web-search/sse";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { parseSseEventBlock, serializeSseEvent } from "@miwu/core/gateway/features/hosted-web-search/sse";
 
 type Json = Record<string, unknown>;
 type Result = { id: string; name: string; text: string };

@@ -67,7 +67,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         federation: Some(Arc::new(serde_json::from_value(json!({
             "node_id": edge.node,
             "reverse": { "center_url": edge.center, "token_env": "TUNNEL", "data_connections": 1 },
-            "peers": [{ "id": "ccr-cloud", "share": true, "share_models": names,
+            "peers": [{ "id": "miwu-cloud", "share": true, "share_models": names,
                         "accept_token_env": "PEER" }]
         }))?)),
         routes: vec![serde_json::from_value(json!({

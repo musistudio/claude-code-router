@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileCoreGatewayConfig, coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { pluginService } from "@ccr/core/plugins/service.ts";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { compileCoreGatewayConfig, coreGatewayUsageAttributionConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution.ts";
 
 test("plugin service skips failed plugins and rolls back their registrations", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-plugin-service-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-plugin-service-test-"));
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.map(String).join(" "));
@@ -178,7 +178,7 @@ module.exports = {
       }
     });
     assert.equal(
-      compiled.plugins.some((plugin) => plugin.key === "ccr-router"),
+      compiled.plugins.some((plugin) => plugin.key === "miwu-router"),
       true
     );
     assert.ok(compiled.plugins.some((plugin) => plugin.key === "good-context-core-plugin"));
@@ -201,7 +201,7 @@ module.exports = {
 });
 
 test("plugin service does not fail startup when every enabled plugin fails", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-plugin-service-all-failed-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-plugin-service-all-failed-"));
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.map(String).join(" "));
@@ -349,10 +349,10 @@ test("built-in OpenRouter discount routing only runs for enabled provider models
     });
     assert.deepEqual(transformed.applied.map((item) => item.id), ["openrouter-discount-provider-router"]);
     assert.equal(transformed.applied[0].pluginId, "openrouter");
-    assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-ignored-providers"], "cheap");
-    assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-selected-provider"], "mid");
-    assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-cheapest-off-pct"], "50.00");
-    assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-savings-usd"], "0.00325");
+    assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-ignored-providers"], "cheap");
+    assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-selected-provider"], "mid");
+    assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-cheapest-off-pct"], "50.00");
+    assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-savings-usd"], "0.00325");
   } finally {
     globalThis.fetch = originalFetch;
     await pluginService.stop();
@@ -360,7 +360,7 @@ test("built-in OpenRouter discount routing only runs for enabled provider models
 });
 
 test("plugin gateway route failures are contained to the plugin response", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-plugin-route-failure-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-plugin-route-failure-"));
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.map(String).join(" "));

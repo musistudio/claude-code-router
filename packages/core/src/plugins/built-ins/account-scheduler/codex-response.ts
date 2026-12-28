@@ -1,5 +1,5 @@
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { parseSseEventBlock } from "@ccr/core/gateway/features/hosted-web-search/sse";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { parseSseEventBlock } from "@miwu/core/gateway/features/hosted-web-search/sse";
 import { streamLimit } from "./outcome";
 
 type Json = Record<string, unknown>;

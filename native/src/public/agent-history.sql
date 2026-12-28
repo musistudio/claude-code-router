@@ -28,7 +28,7 @@ BEGIN
     json_patch(coalesce((
       SELECT CASE WHEN key = 'user_id'
         THEN json_object('x-claude-code-session-id', substr(value, instr(value, '_session_') + 9, 512))
-        ELSE json_object('x-ccr-payload-session-id', substr(value, 1, 512))
+        ELSE json_object('x-miwu-payload-session-id', substr(value, 1, 512))
       END
       FROM json_tree(CASE WHEN json_valid(OLD.request_body_text) THEN OLD.request_body_text ELSE '{}' END)
       WHERE type = 'text' AND path IN ('$', '$.metadata') AND (
@@ -38,7 +38,7 @@ BEGIN
     ), '{}'), (SELECT json_group_object(lower(key), substr(value, 1, 512))
        FROM json_each(CASE WHEN json_valid(OLD.request_headers) THEN OLD.request_headers ELSE '{}' END)
        WHERE type = 'text' AND lower(key) IN (
-         'user-agent', 'x-user-agent', 'x-client-user-agent', 'x-client-name', 'x-ccr-client',
+         'user-agent', 'x-user-agent', 'x-client-user-agent', 'x-client-name', 'x-miwu-client',
          'x-agent-session-id', 'x-session-id', 'session-id', 'session_id',
          'x-conversation-id', 'conversation-id', 'x-thread-id', 'thread-id', 'x-chat-id', 'chat-id',
          'x-claude-code-session-id', 'x-claude-session-id', 'claude-code-session-id', 'claude-session-id',

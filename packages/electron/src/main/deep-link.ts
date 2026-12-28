@@ -1,15 +1,15 @@
 import { app, dialog } from "electron";
 import path from "node:path";
-import { appDeepLinkProtocol, createProviderDeepLinkRequest as createSharedProviderDeepLinkRequest, isAppDeepLinkUrl } from "@ccr/core/contracts/deep-link";
-import { CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, knownGatewayPluginDefaultApps, type AppConfig, type GatewayPluginAppConfig, type ProviderDeepLinkRequest } from "@ccr/core/contracts/app";
-import { IPC_CHANNELS, APP_NAME } from "@ccr/core/config/constants";
-import { translateErrorMessage } from "@ccr/core/contracts/i18n";
+import { appDeepLinkProtocol, createProviderDeepLinkRequest as createSharedProviderDeepLinkRequest, isAppDeepLinkUrl } from "@miwu/core/contracts/deep-link";
+import { CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, knownGatewayPluginDefaultApps, type AppConfig, type GatewayPluginAppConfig, type ProviderDeepLinkRequest } from "@miwu/core/contracts/app";
+import { IPC_CHANNELS, APP_NAME } from "@miwu/core/config/constants";
+import { translateErrorMessage } from "@miwu/core/contracts/i18n";
 import { desktopLanguage, tr } from "./locale";
-import { loadAppConfig } from "@ccr/core/config/config";
-import { syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
-import { pluginService } from "@ccr/core/plugins/service";
-import { gatewayService } from "@ccr/core/gateway/service";
-import { providerIdentitySafetyIssue } from "@ccr/core/providers/presets/index";
+import { loadAppConfig } from "@miwu/core/config/config";
+import { syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
+import { pluginService } from "@miwu/core/plugins/service";
+import { gatewayService } from "@miwu/core/gateway/service";
+import { providerIdentitySafetyIssue } from "@miwu/core/providers/presets/index";
 import { loadClaudeDesignWindowCdpOptions } from "./claude-design-window";
 import { builtInPluginAppForOpen, configForPluginAppOpen, pluginAppUrlForOpen } from "./plugin-app-url";
 import windowsManager from "./windows";
@@ -101,7 +101,7 @@ class DeepLinkService {
     return this.openPluginRequest({
       ...(appId ? { appId } : {}),
       pluginId,
-      rawUrl: `ccr://plugin/${encodeURIComponent(pluginId)}/open`
+      rawUrl: `miwu://plugin/${encodeURIComponent(pluginId)}/open`
     });
   }
 

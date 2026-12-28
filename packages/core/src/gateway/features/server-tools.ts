@@ -1,6 +1,6 @@
-import { claudePoolId, codexPoolId } from "@ccr/core/contracts/account-scheduler";
-import type { AppConfig, GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { gatewayServerTools, supportsImageSearch } from "@ccr/core/contracts/mcp";
+import { claudePoolId, codexPoolId } from "@miwu/core/contracts/account-scheduler";
+import type { AppConfig, GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { gatewayServerTools, supportsImageSearch } from "@miwu/core/contracts/mcp";
 import type { ProviderCredentialRoutingTarget } from "../internal/shared";
 import { isRecord } from "../internal/value";
 import { GatewayHookError } from "../core-runtime/restai-lifecycle";

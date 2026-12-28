@@ -1,4 +1,4 @@
-import type { RequestLogEntry } from "@ccr/core/contracts/app";
+import type { RequestLogEntry } from "@miwu/core/contracts/app";
 
 export type LogSelection = {
   item: RequestLogEntry;

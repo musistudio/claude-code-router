@@ -1,5 +1,5 @@
-import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
 
 // The quota endpoint reports `percentage` as the CONSUMED share of the window:
 // 6 % consumed means 94 % left on the 5 h window. `remaining` is therefore

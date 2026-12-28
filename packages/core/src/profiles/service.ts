@@ -5,22 +5,22 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { syncScienceDaemon } from "../agents/catalog/science";
 import { configureDim, dimSocket } from "../agents/catalog/dim";
-import { catalogConnection, catalogProfileDir, catalogSettings } from "@ccr/core/agents/catalog/profile-config";
+import { catalogConnection, catalogProfileDir, catalogSettings } from "@miwu/core/agents/catalog/profile-config";
 import { checkPrivatePath } from "../agents/catalog/managed/files";
 import { globalCatalogFiles, writeGlobalCatalogFiles } from "../agents/catalog/global-settings";
 import { applyManagedClient, managedClientFiles, restoreInactiveClients } from "../agents/catalog/managed";
-import { hasGlobalCatalogHome, isCatalogAgent, isManagedAgent } from "@ccr/core/contracts/agent-catalog";
-import { fileContent } from "@ccr/core/contracts/agent-setup";
+import { hasGlobalCatalogHome, isCatalogAgent, isManagedAgent } from "@miwu/core/contracts/agent-catalog";
+import { fileContent } from "@miwu/core/contracts/agent-setup";
 import { profileConnections } from "./connection-status";
-import { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, agentDisplayName, availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, hasAvailableGatewayModels, isGatewayProviderEnabled, type AppConfig, type ProfileApplyResult, type ProfileClientApplyStatus, type ProfileClientKind, type ProfileConfig } from "@ccr/core/contracts/app";
-import { resolveRuntimeAppPath } from "@ccr/core/runtime/app-paths";
-import { syncAntigravityTools } from "@ccr/core/agents/antigravity/mcp";
-import { antigravityGatewayEnv } from "@ccr/core/agents/antigravity/launch";
-import { CLAUDE_CODE_AUTH_MODE_ENV, resolveClaudeCodeGatewayAuthMode, type ClaudeCodeGatewayAuthMode } from "@ccr/core/agents/claude-code/auth-mode";
-import { CLAUDE_CONFIG_DIR_ENV, claudeCodeConfigDirEnv, isDefaultClaudeConfigDir, resolveClaudeCodeGlobalConfigFile } from "@ccr/core/agents/claude-code/config-home";
-import { updatePersistedApiKeys } from "@ccr/core/config/config-repository";
-import { disableGlobalAgentProfile } from "@ccr/core/config/config";
-import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
+import { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CODEX_NATIVE_IMAGE_GENERATION_HEADER, CODEX_NATIVE_IMAGE_GENERATION_MARKER, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, agentDisplayName, availableGatewayModelIds, enforceSingleEnabledGlobalProfilePerAgent, hasAvailableGatewayModels, isGatewayProviderEnabled, type AppConfig, type ProfileApplyResult, type ProfileClientApplyStatus, type ProfileClientKind, type ProfileConfig } from "@miwu/core/contracts/app";
+import { resolveRuntimeAppPath } from "@miwu/core/runtime/app-paths";
+import { syncAntigravityTools } from "@miwu/core/agents/antigravity/mcp";
+import { antigravityGatewayEnv } from "@miwu/core/agents/antigravity/launch";
+import { CLAUDE_CODE_AUTH_MODE_ENV, resolveClaudeCodeGatewayAuthMode, type ClaudeCodeGatewayAuthMode } from "@miwu/core/agents/claude-code/auth-mode";
+import { CLAUDE_CONFIG_DIR_ENV, claudeCodeConfigDirEnv, isDefaultClaudeConfigDir, resolveClaudeCodeGlobalConfigFile } from "@miwu/core/agents/claude-code/config-home";
+import { updatePersistedApiKeys } from "@miwu/core/config/config-repository";
+import { disableGlobalAgentProfile } from "@miwu/core/config/config";
+import { botGatewayProfileEnv } from "@miwu/core/agents/bot-gateway/env";
 import {
   CLAUDE_CODE_MANAGED_MODEL_ENV_KEYS,
   CLAUDE_CODE_MCP_CONFIG_ENV,
@@ -36,42 +36,42 @@ import {
   clearClaudeCodeManagedModelEnv,
   isClaudeCodeManagedModelEnvKey,
   normalizeClaudeCodeClientModel
-} from "@ccr/core/agents/claude-code/environment";
-import { invalidClaudeAgentField } from "@ccr/core/agents/claude-code/subagents";
-import { gatewayImageSearch, gatewayServerTools } from "@ccr/core/contracts/mcp";
-import { writeCodexCompatibleAppModelCatalog } from "@ccr/core/agents/codex/app-launch";
-import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime";
-import { buildCodexModelCatalog, serializeCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog";
+} from "@miwu/core/agents/claude-code/environment";
+import { invalidClaudeAgentField } from "@miwu/core/agents/claude-code/subagents";
+import { gatewayImageSearch, gatewayServerTools } from "@miwu/core/contracts/mcp";
+import { writeCodexCompatibleAppModelCatalog } from "@miwu/core/agents/codex/app-launch";
+import { codexCliMiddlewareRuntimeScript } from "@miwu/core/agents/codex/cli-middleware-runtime";
+import { buildCodexModelCatalog, serializeCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog";
 import {
   isManagedKiloConfigContent,
   kiloProviderId,
   resolveKiloConfigFile,
   writeKiloGatewayConfig
-} from "@ccr/core/agents/kilo/profile-config";
+} from "@miwu/core/agents/kilo/profile-config";
 import {
   isManagedOpenCodeConfigContent,
   openCodeProviderId,
   resolveOpenCodeConfigFile,
   writeOpenCodeGatewayConfig
-} from "@ccr/core/agents/opencode/profile-config";
+} from "@miwu/core/agents/opencode/profile-config";
 import {
   piWrapperFilename,
   resolvePiAgentDir,
   writePiGatewayConfig
-} from "@ccr/core/agents/pi/profile-config";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import { pruneInactiveProfileApiKeysFromList, syncProfileApiKeys } from "@ccr/core/profiles/api-key";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
-import { applyClaudeAppGatewayConfig, getClaudeAppGatewayPaths, refreshClaudeAppModelDiscoveryCache } from "@ccr/core/agents/claude-app/gateway-service";
-import { resolveClaudeAppProfileUserDataDir } from "@ccr/core/agents/claude-app/launch";
+} from "@miwu/core/agents/pi/profile-config";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import { pruneInactiveProfileApiKeysFromList, syncProfileApiKeys } from "@miwu/core/profiles/api-key";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
+import { applyClaudeAppGatewayConfig, getClaudeAppGatewayPaths, refreshClaudeAppModelDiscoveryCache } from "@miwu/core/agents/claude-app/gateway-service";
+import { resolveClaudeAppProfileUserDataDir } from "@miwu/core/agents/claude-app/launch";
 import { resolveCodexConfigFile as launchConfigFile } from "./launch-core";
-import { resolveZcodeConfigFile, writeZcodeGatewayConfig, zcodeHomeFromConfigFile } from "@ccr/core/agents/zcode/profile-config";
-import { CONTEXT_ARCHIVE_MCP_SERVER_NAME } from "@ccr/core/gateway/context-archive";
-import { claudeClientDiscoveryPayloads, createClaudeCliAutoCompactWindows } from "@ccr/core/gateway/features/model-discovery";
-import { claudeCodeOneMillionContextSuffix } from "@ccr/core/gateway/internal/shared";
-import { normalizeRouteSelector } from "@ccr/core/gateway/claude-code-router-plugin";
-import { findModelCatalogEntry, modelCatalogMaxInputTokens, readCatalogCapability, type ModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
-import { windowsBatchEscapeValue as cmdValue, windowsBatchSetLine as cmdSetLine } from "@ccr/core/platform/windows-batch";
+import { resolveZcodeConfigFile, writeZcodeGatewayConfig, zcodeHomeFromConfigFile } from "@miwu/core/agents/zcode/profile-config";
+import { CONTEXT_ARCHIVE_MCP_SERVER_NAME } from "@miwu/core/gateway/context-archive";
+import { claudeClientDiscoveryPayloads, createClaudeCliAutoCompactWindows } from "@miwu/core/gateway/features/model-discovery";
+import { claudeCodeOneMillionContextSuffix } from "@miwu/core/gateway/internal/shared";
+import { normalizeRouteSelector } from "@miwu/core/gateway/miwu-plugin";
+import { findModelCatalogEntry, modelCatalogMaxInputTokens, readCatalogCapability, type ModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
+import { windowsBatchEscapeValue as cmdValue, windowsBatchSetLine as cmdSetLine } from "@miwu/core/platform/windows-batch";
 import {
   TOOL_HUB_MCP_RUNTIME_FILE_NAME,
   TOOL_HUB_MCP_SERVER_NAME,
@@ -83,30 +83,30 @@ import {
   toolHubMcpRuntimeConfig,
   type ClaudeCodeMcpServerConfig,
   type ToolHubMcpRuntimeConfig
-} from "@ccr/core/mcp/toolhub-config";
+} from "@miwu/core/mcp/toolhub-config";
 import { createToolHubRuntimeReader } from "../mcp/toolhub-runtime-reader";
-import { getCatalogProviderId } from "@ccr/core/providers/model-catalog";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
+import { getCatalogProviderId } from "@miwu/core/providers/model-catalog";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
 
-const managedRootStart = "# BEGIN CCR managed profile";
-const managedRootEnd = "# END CCR managed profile";
-const managedProviderStart = "# BEGIN CCR managed Codex provider";
-const managedProviderEnd = "# END CCR managed Codex provider";
-const managedToolHubMcpStart = "# BEGIN CCR managed ToolHub MCP";
-const managedToolHubMcpEnd = "# END CCR managed ToolHub MCP";
-const managedContextArchiveMcpStart = "# BEGIN CCR managed Context Archive MCP";
-const managedContextArchiveMcpEnd = "# END CCR managed Context Archive MCP";
-const managedConfiguredModelPrefix = "# CCR configured model = ";
-const originalBackupSuffix = ".ccr-original";
-const originalMissingSuffix = ".ccr-original-missing";
+const managedRootStart = "# BEGIN MIWU managed profile";
+const managedRootEnd = "# END MIWU managed profile";
+const managedProviderStart = "# BEGIN MIWU managed Codex provider";
+const managedProviderEnd = "# END MIWU managed Codex provider";
+const managedToolHubMcpStart = "# BEGIN MIWU managed ToolHub MCP";
+const managedToolHubMcpEnd = "# END MIWU managed ToolHub MCP";
+const managedContextArchiveMcpStart = "# BEGIN MIWU managed Context Archive MCP";
+const managedContextArchiveMcpEnd = "# END MIWU managed Context Archive MCP";
+const managedConfiguredModelPrefix = "# MIWU configured model = ";
+const originalBackupSuffix = ".miwu-original";
+const originalMissingSuffix = ".miwu-original-missing";
 const globalProfileTakeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
-const fallbackClientToken = "ccr-local";
+const fallbackClientToken = "miwu-local";
 const privateDirMode = 0o700;
 const privateExecutableMode = 0o700;
 const privateFileMode = 0o600;
 const publicExecutableMode = 0o755;
-const claudeCodeWifFederationRuleId = "ccr-local";
-const claudeCodeWifOrganizationId = "ccr-local";
+const claudeCodeWifFederationRuleId = "miwu-local";
+const claudeCodeWifOrganizationId = "miwu-local";
 const claudeModelDiscoveryFingerprintStateFile = path.join(CONFIGDIR, "claude-model-discovery-fingerprint.json");
 const claudeCodeNoProxyEnvKeys = [
   "NO_PROXY",
@@ -225,7 +225,7 @@ export async function retryManagedProfile(config: AppConfig, id: string): Promis
 
 // Launching an isolated profile must not reapply other clients' shared settings.
 export async function prepareProfileLaunch(config: AppConfig, profile: ProfileConfig) {
-  if (profile.scope !== "ccr") {
+  if (profile.scope !== "miwu") {
     const applied = await applyProfileConfig(config);
     const failure = applied.clients.find(row => row.profileId === profile.id && !row.ok);
     if (failure) throw new Error(failure.message);
@@ -750,13 +750,13 @@ function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: str
       profile,
       configFile,
       `${clientName} profile is disabled.`,
-      (content) => isManagedCodexConfigContent(content, sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router")
+      (content) => isManagedCodexConfigContent(content, sanitizeCodexProviderId(profile.providerId || "") || "miwu")
     );
   }
 
   try {
     const endpoint = `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`;
-    const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+    const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
     const providerName = profile.providerName?.trim() || "miwu";
     const model = normalizeClientModel(profile.model) || defaultClientModel(config);
     const source = existsSync(configFile) ? readFileSync(configFile, "utf8") : "";
@@ -1015,7 +1015,7 @@ function applyZcodeProfile(config: AppConfig, profile: ProfileConfig, token: str
   }
 
   try {
-    const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+    const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
     const model = normalizeClientModel(profile.model) || defaultClientModel(config);
     const configResult = writeZcodeGatewayConfig(config, profile, token, { backup: isGlobalProfile(profile), configFile });
     const middlewareResult = profile.cliMiddleware
@@ -1120,17 +1120,17 @@ function profilePath(profile: ProfileConfig): string {
 
 function resolveClaudeCodeSettingsFile(profile: ProfileConfig): string {
   if (isGeneratedProfileScope(profile.scope)) {
-    return path.join(ccrManagedProfileDir(profile), "claude", "settings.json");
+    return path.join(miwuManagedProfileDir(profile), "claude", "settings.json");
   }
   return resolveUserPath(profile.settingsFile || "~/.claude/settings.json");
 }
 
 function claudeCodeToolHubMcpConfigFile(profile: ProfileConfig): string {
-  return path.join(ccrManagedProfileDir(profile), "claude", "toolhub-mcp.json");
+  return path.join(miwuManagedProfileDir(profile), "claude", "toolhub-mcp.json");
 }
 
 function claudeCodeProfileSettingsStateFile(profile: ProfileConfig): string {
-  return path.join(ccrManagedProfileDir(profile), "claude", "settings-state.json");
+  return path.join(miwuManagedProfileDir(profile), "claude", "settings-state.json");
 }
 
 function readClaudeCodeProfileSettingsState(profile: ProfileConfig) {
@@ -1269,7 +1269,7 @@ function resolveCodexConfigFile(profile: ProfileConfig): string {
     return launchConfigFile(CONFIGDIR, profile);
   }
   if (isGeneratedProfileScope(profile.scope)) {
-    return path.join(ccrManagedProfileDir(profile), codexConfigSubdir(profile.agent), "config.toml");
+    return path.join(miwuManagedProfileDir(profile), codexConfigSubdir(profile.agent), "config.toml");
   }
   const codexHome = profile.codexHome?.trim();
   if (codexHome) {
@@ -1279,14 +1279,14 @@ function resolveCodexConfigFile(profile: ProfileConfig): string {
 }
 
 function codexModelCatalogFile(configFile: string): string {
-  return path.join(path.dirname(configFile), "ccr-model-catalog.json");
+  return path.join(path.dirname(configFile), "miwu-model-catalog.json");
 }
 
 function zcodeMiddlewareModelCatalogFile(configFile: string): string {
-  return path.join(path.dirname(configFile), "ccr-zcode-middleware-model-catalog.json");
+  return path.join(path.dirname(configFile), "miwu-zcode-middleware-model-catalog.json");
 }
 
-function ccrManagedProfileDir(profile: ProfileConfig): string {
+function miwuManagedProfileDir(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent);
   const baseDir = path.join(CONFIGDIR, "profiles", slug || "profile");
   return profile.scope === "custom" ? path.join(baseDir, "custom") : baseDir;
@@ -1392,7 +1392,7 @@ function updateCodexImageGenerationHeader(content: string, providerId: string, e
 // Only replace complete generated tables. Keep user-defined servers, including
 // those with the same name, and any additional per-tool permission tables.
 function removeManagedDirectServers(source: string): string {
-  return source.replace(/^# BEGIN CCR direct MCP\r?\n\[mcp_servers\.[^\n]+\]\r?\n(?:[a-z_]+ = [^\n]*\n)*# END CCR direct MCP\r?\n?/gm, "");
+  return source.replace(/^# BEGIN MIWU direct MCP\r?\n\[mcp_servers\.[^\n]+\]\r?\n(?:[a-z_]+ = [^\n]*\n)*# END MIWU direct MCP\r?\n?/gm, "");
 }
 
 function buildCodexDirectServers(entries: CodexDirectServer[], source: string): string {
@@ -1409,10 +1409,10 @@ function buildCodexDirectServers(entries: CodexDirectServer[], source: string): 
       ...(server.headers && Object.keys(server.headers).length ? ["http_headers = " + tomlInlineStringTable(server.headers)] : [])
     ];
     return [
-      "", "# BEGIN CCR direct MCP", "[mcp_servers." + tomlKey(name) + "]", ...lines,
+      "", "# BEGIN MIWU direct MCP", "[mcp_servers." + tomlKey(name) + "]", ...lines,
       "startup_timeout_sec = " + Math.max(1, Math.ceil(startupTimeoutMs / 1000)),
       "tool_timeout_sec = " + Math.max(1, Math.ceil(requestTimeoutMs / 1000)),
-      "# END CCR direct MCP", ""
+      "# END MIWU direct MCP", ""
     ].join("\n");
   }).join("");
 }
@@ -1711,8 +1711,8 @@ function writeClaudeCodeWifIdentityToken(profile: ProfileConfig, token: string):
 function claudeCodeWifIdentityTokenFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent) || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-wif-token-${slug}.txt`
-    : `ccr-claude-code-wif-token-${slug}`;
+    ? `miwu-claude-code-wif-token-${slug}.txt`
+    : `miwu-claude-code-wif-token-${slug}`;
 }
 
 function writeClaudeCodeApiKeyHelper(profile: ProfileConfig, token: string): { changed: boolean; file: string } {
@@ -1741,8 +1741,8 @@ function cleanupClaudeCodeLegacyApiKeyHelper(profile: ProfileConfig): { changed:
 function claudeCodeLegacyApiKeyHelperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent) || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-api-key-${slug}.cmd`
-    : `ccr-claude-code-api-key-${slug}`;
+    ? `miwu-claude-code-api-key-${slug}.cmd`
+    : `miwu-claude-code-api-key-${slug}`;
 }
 
 function claudeCodeApiKeyHelperShellScript(token: string): string {
@@ -1819,8 +1819,8 @@ function claudeCodeAgentsFilename(profile: ProfileConfig): string {
 function claudeCodeWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent).toLowerCase() || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-wrapper-${slug}.cmd`
-    : `ccr-claude-code-wrapper-${slug}`;
+    ? `miwu-claude-code-wrapper-${slug}.cmd`
+    : `miwu-claude-code-wrapper-${slug}`;
 }
 
 function claudeCodeWrapperShellScript(
@@ -1830,12 +1830,12 @@ function claudeCodeWrapperShellScript(
   auth: { remoteSyncApiKeyFile: string; wifIdentityTokenFile?: string },
   mcpConfigFile: string | undefined
 ): string {
-  const realClaude = profile.env?.CCR_CLAUDE_CODE_BIN?.trim() || "claude";
+  const realClaude = profile.env?.MIWU_CLAUDE_CODE_BIN?.trim() || "claude";
   const surface = normalizeProfileSurface(profile.surface);
-  const remoteEndpoint = `${gatewayEndpoint(config)}/__ccr/remote`;
+  const remoteEndpoint = `${gatewayEndpoint(config)}/__miwu/remote`;
   const settingsDir = path.dirname(resolveClaudeCodeSettingsFile(profile));
   const envExports = Object.entries(profileEnv(profile))
-    .filter(([key]) => key !== "CCR_CLAUDE_CODE_BIN" && !isClaudeCodeManagedModelEnvKey(key) && !isClaudeCodeFirstPartyProviderEnvKey(key) && !isClaudeCodeWifEnvKey(key))
+    .filter(([key]) => key !== "MIWU_CLAUDE_CODE_BIN" && !isClaudeCodeManagedModelEnvKey(key) && !isClaudeCodeFirstPartyProviderEnvKey(key) && !isClaudeCodeWifEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
   const botEnvExports = shellBotGatewayEnvExports(config, profile);
   return [
@@ -1846,19 +1846,19 @@ function claudeCodeWrapperShellScript(
     ...shellEnvExports(claudeCodeRuntimeEnv(config, profile, settingsDir, auth.wifIdentityTokenFile)),
     ...shellEnvExports(claudeCodeMcpConfigEnv(mcpConfigFile)),
     ...shellEnvExports(claudeCodeUtcTimezoneEnvOverride()),
-    `: "\${CCR_PROFILE_SURFACE:=${surface}}"`,
-    "export CCR_PROFILE_SURFACE",
+    `: "\${MIWU_PROFILE_SURFACE:=${surface}}"`,
+    "export MIWU_PROFILE_SURFACE",
     ...botEnvExports,
-    `export CCR_CLAUDE_CODE_WRAPPER=1`,
-    `export CCR_CLAUDE_CODE_AGENTS_FILE=${shellQuote(hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : "")}`,
-    `export CCR_REAL_CLAUDE_CODE_BIN=${shellQuote(realClaude)}`,
+    `export MIWU_CLAUDE_CODE_WRAPPER=1`,
+    `export MIWU_CLAUDE_CODE_AGENTS_FILE=${shellQuote(hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : "")}`,
+    `export MIWU_REAL_CLAUDE_CODE_BIN=${shellQuote(realClaude)}`,
     `export CODEXL_CLAUDE_CODE_BIN=${shellQuote(realClaude)}`,
-    `if [ -z "\${CCR_REMOTE_SYNC_ENABLED:-}" ]; then CCR_REMOTE_SYNC_ENABLED=1; fi`,
-    `if [ -z "\${CCR_REMOTE_SYNC_ENDPOINT:-}" ]; then CCR_REMOTE_SYNC_ENDPOINT=${shellQuote(remoteEndpoint)}; fi`,
-    `if [ -z "\${CCR_REMOTE_SYNC_API_KEY_FILE:-}" ]; then CCR_REMOTE_SYNC_API_KEY_FILE=${shellQuote(auth.remoteSyncApiKeyFile)}; fi`,
-    `if [ -z "\${CCR_REMOTE_SYNC_PROFILE_ID:-}" ]; then CCR_REMOTE_SYNC_PROFILE_ID=${shellQuote(profile.id || profile.name || "claude-code")}; fi`,
-    `if [ -z "\${CCR_REMOTE_SYNC_PROFILE_NAME:-}" ]; then CCR_REMOTE_SYNC_PROFILE_NAME=${shellQuote(profile.name || profile.id || "Claude Code")}; fi`,
-    "export CCR_REMOTE_SYNC_ENABLED CCR_REMOTE_SYNC_ENDPOINT CCR_REMOTE_SYNC_API_KEY_FILE CCR_REMOTE_SYNC_PROFILE_ID CCR_REMOTE_SYNC_PROFILE_NAME",
+    `if [ -z "\${MIWU_REMOTE_SYNC_ENABLED:-}" ]; then MIWU_REMOTE_SYNC_ENABLED=1; fi`,
+    `if [ -z "\${MIWU_REMOTE_SYNC_ENDPOINT:-}" ]; then MIWU_REMOTE_SYNC_ENDPOINT=${shellQuote(remoteEndpoint)}; fi`,
+    `if [ -z "\${MIWU_REMOTE_SYNC_API_KEY_FILE:-}" ]; then MIWU_REMOTE_SYNC_API_KEY_FILE=${shellQuote(auth.remoteSyncApiKeyFile)}; fi`,
+    `if [ -z "\${MIWU_REMOTE_SYNC_PROFILE_ID:-}" ]; then MIWU_REMOTE_SYNC_PROFILE_ID=${shellQuote(profile.id || profile.name || "claude-code")}; fi`,
+    `if [ -z "\${MIWU_REMOTE_SYNC_PROFILE_NAME:-}" ]; then MIWU_REMOTE_SYNC_PROFILE_NAME=${shellQuote(profile.name || profile.id || "Claude Code")}; fi`,
+    "export MIWU_REMOTE_SYNC_ENABLED MIWU_REMOTE_SYNC_ENDPOINT MIWU_REMOTE_SYNC_API_KEY_FILE MIWU_REMOTE_SYNC_PROFILE_ID MIWU_REMOTE_SYNC_PROFILE_NAME",
     ...nodeRuntimeShellExecLines(runtimeFile),
     ""
   ].join("\n");
@@ -1871,12 +1871,12 @@ function claudeCodeWrapperCmdScript(
   auth: { remoteSyncApiKeyFile: string; wifIdentityTokenFile?: string },
   mcpConfigFile: string | undefined
 ): string {
-  const realClaude = profile.env?.CCR_CLAUDE_CODE_BIN?.trim() || "claude";
+  const realClaude = profile.env?.MIWU_CLAUDE_CODE_BIN?.trim() || "claude";
   const surface = normalizeProfileSurface(profile.surface);
-  const remoteEndpoint = `${gatewayEndpoint(config)}/__ccr/remote`;
+  const remoteEndpoint = `${gatewayEndpoint(config)}/__miwu/remote`;
   const settingsDir = path.dirname(resolveClaudeCodeSettingsFile(profile));
   const envExports = Object.entries(profileEnv(profile))
-    .filter(([key]) => key !== "CCR_CLAUDE_CODE_BIN" && !isClaudeCodeManagedModelEnvKey(key) && !isClaudeCodeFirstPartyProviderEnvKey(key) && !isClaudeCodeWifEnvKey(key))
+    .filter(([key]) => key !== "MIWU_CLAUDE_CODE_BIN" && !isClaudeCodeManagedModelEnvKey(key) && !isClaudeCodeFirstPartyProviderEnvKey(key) && !isClaudeCodeWifEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
   const botEnvExports = cmdBotGatewayEnvExports(config, profile);
   return [
@@ -1887,17 +1887,17 @@ function claudeCodeWrapperCmdScript(
     ...cmdEnvExports(claudeCodeRuntimeEnv(config, profile, settingsDir, auth.wifIdentityTokenFile)),
     ...cmdEnvExports(claudeCodeMcpConfigEnv(mcpConfigFile)),
     ...cmdEnvExports(claudeCodeUtcTimezoneEnvOverride()),
-    `if not defined CCR_PROFILE_SURFACE ${cmdSetLine("CCR_PROFILE_SURFACE", surface)}`,
+    `if not defined MIWU_PROFILE_SURFACE ${cmdSetLine("MIWU_PROFILE_SURFACE", surface)}`,
     ...botEnvExports,
-    cmdSetLine("CCR_CLAUDE_CODE_WRAPPER", "1"),
-    cmdSetLine("CCR_CLAUDE_CODE_AGENTS_FILE", hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : ""),
-    cmdSetLine("CCR_REAL_CLAUDE_CODE_BIN", realClaude),
+    cmdSetLine("MIWU_CLAUDE_CODE_WRAPPER", "1"),
+    cmdSetLine("MIWU_CLAUDE_CODE_AGENTS_FILE", hasClaudeCodeAgents(profile) ? path.join(CONFIGDIR, "bin", claudeCodeAgentsFilename(profile)) : ""),
+    cmdSetLine("MIWU_REAL_CLAUDE_CODE_BIN", realClaude),
     cmdSetLine("CODEXL_CLAUDE_CODE_BIN", realClaude),
-    `if not defined CCR_REMOTE_SYNC_ENABLED ${cmdSetLine("CCR_REMOTE_SYNC_ENABLED", "1")}`,
-    `if not defined CCR_REMOTE_SYNC_ENDPOINT ${cmdSetLine("CCR_REMOTE_SYNC_ENDPOINT", remoteEndpoint)}`,
-    `if not defined CCR_REMOTE_SYNC_API_KEY_FILE ${cmdSetLine("CCR_REMOTE_SYNC_API_KEY_FILE", auth.remoteSyncApiKeyFile)}`,
-    `if not defined CCR_REMOTE_SYNC_PROFILE_ID ${cmdSetLine("CCR_REMOTE_SYNC_PROFILE_ID", profile.id || profile.name || "claude-code")}`,
-    `if not defined CCR_REMOTE_SYNC_PROFILE_NAME ${cmdSetLine("CCR_REMOTE_SYNC_PROFILE_NAME", profile.name || profile.id || "Claude Code")}`,
+    `if not defined MIWU_REMOTE_SYNC_ENABLED ${cmdSetLine("MIWU_REMOTE_SYNC_ENABLED", "1")}`,
+    `if not defined MIWU_REMOTE_SYNC_ENDPOINT ${cmdSetLine("MIWU_REMOTE_SYNC_ENDPOINT", remoteEndpoint)}`,
+    `if not defined MIWU_REMOTE_SYNC_API_KEY_FILE ${cmdSetLine("MIWU_REMOTE_SYNC_API_KEY_FILE", auth.remoteSyncApiKeyFile)}`,
+    `if not defined MIWU_REMOTE_SYNC_PROFILE_ID ${cmdSetLine("MIWU_REMOTE_SYNC_PROFILE_ID", profile.id || profile.name || "claude-code")}`,
+    `if not defined MIWU_REMOTE_SYNC_PROFILE_NAME ${cmdSetLine("MIWU_REMOTE_SYNC_PROFILE_NAME", profile.name || profile.id || "Claude Code")}`,
     ...nodeRuntimeCmdExecLines(runtimeFile),
     ""
   ].join("\r\n");
@@ -1925,12 +1925,12 @@ function openCodeWrapperPath(profile: ProfileConfig): string {
 function openCodeWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent).toLowerCase() || "opencode";
   return process.platform === "win32"
-    ? `ccr-opencode-wrapper-${slug}.cmd`
-    : `ccr-opencode-wrapper-${slug}`;
+    ? `miwu-opencode-wrapper-${slug}.cmd`
+    : `miwu-opencode-wrapper-${slug}`;
 }
 
 function openCodeWrapperShellScript(profile: ProfileConfig, configFile: string, inlineConfig: string): string {
-  const realOpenCode = profile.env?.CCR_OPENCODE_BIN?.trim() || profile.env?.OPENCODE_BIN?.trim() || "opencode";
+  const realOpenCode = profile.env?.MIWU_OPENCODE_BIN?.trim() || profile.env?.OPENCODE_BIN?.trim() || "opencode";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isOpenCodeManagedEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
@@ -1940,14 +1940,14 @@ function openCodeWrapperShellScript(profile: ProfileConfig, configFile: string, 
     `export OPENCODE_CONFIG=${shellQuote(configFile)}`,
     `export OPENCODE_CONFIG_CONTENT=${shellQuote(inlineConfig)}`,
     "export OPENCODE_CLIENT=cli",
-    "export CCR_PROFILE_SURFACE=cli",
+    "export MIWU_PROFILE_SURFACE=cli",
     `exec ${shellQuote(realOpenCode)} "$@"`,
     ""
   ].join("\n");
 }
 
 function openCodeWrapperCmdScript(profile: ProfileConfig, configFile: string, inlineConfig: string): string {
-  const realOpenCode = profile.env?.CCR_OPENCODE_BIN?.trim() || profile.env?.OPENCODE_BIN?.trim() || "opencode";
+  const realOpenCode = profile.env?.MIWU_OPENCODE_BIN?.trim() || profile.env?.OPENCODE_BIN?.trim() || "opencode";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isOpenCodeManagedEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
@@ -1957,7 +1957,7 @@ function openCodeWrapperCmdScript(profile: ProfileConfig, configFile: string, in
     cmdSetLine("OPENCODE_CONFIG", configFile),
     cmdSetLine("OPENCODE_CONFIG_CONTENT", inlineConfig),
     cmdSetLine("OPENCODE_CLIENT", "cli"),
-    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "cli"),
     `${cmdQuote(realOpenCode)} %*`,
     "exit /b %ERRORLEVEL%",
     ""
@@ -1965,12 +1965,12 @@ function openCodeWrapperCmdScript(profile: ProfileConfig, configFile: string, in
 }
 
 function isOpenCodeManagedEnvKey(key: string): boolean {
-  return key === "CCR_OPENCODE_BIN" ||
+  return key === "MIWU_OPENCODE_BIN" ||
     key === "OPENCODE_BIN" ||
     key === "OPENCODE_CLIENT" ||
     key === "OPENCODE_CONFIG" ||
     key === "OPENCODE_CONFIG_CONTENT" ||
-    key === "CCR_PROFILE_SURFACE";
+    key === "MIWU_PROFILE_SURFACE";
 }
 
 function writeKiloWrapper(
@@ -1995,12 +1995,12 @@ function kiloWrapperPath(profile: ProfileConfig): string {
 function kiloWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent).toLowerCase() || "kilo";
   return process.platform === "win32"
-    ? `ccr-kilo-wrapper-${slug}.cmd`
-    : `ccr-kilo-wrapper-${slug}`;
+    ? `miwu-kilo-wrapper-${slug}.cmd`
+    : `miwu-kilo-wrapper-${slug}`;
 }
 
 function kiloWrapperShellScript(profile: ProfileConfig, configFile: string, inlineConfig: string): string {
-  const realKilo = profile.env?.CCR_KILO_BIN?.trim() || profile.env?.KILO_BIN?.trim() || "kilo";
+  const realKilo = profile.env?.MIWU_KILO_BIN?.trim() || profile.env?.KILO_BIN?.trim() || "kilo";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isKiloManagedEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
@@ -2009,14 +2009,14 @@ function kiloWrapperShellScript(profile: ProfileConfig, configFile: string, inli
     ...envExports,
     `export KILO_CONFIG=${shellQuote(configFile)}`,
     `export KILO_CONFIG_CONTENT=${shellQuote(inlineConfig)}`,
-    "export CCR_PROFILE_SURFACE=cli",
+    "export MIWU_PROFILE_SURFACE=cli",
     `exec ${shellQuote(realKilo)} "$@"`,
     ""
   ].join("\n");
 }
 
 function kiloWrapperCmdScript(profile: ProfileConfig, configFile: string, inlineConfig: string): string {
-  const realKilo = profile.env?.CCR_KILO_BIN?.trim() || profile.env?.KILO_BIN?.trim() || "kilo";
+  const realKilo = profile.env?.MIWU_KILO_BIN?.trim() || profile.env?.KILO_BIN?.trim() || "kilo";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isKiloManagedEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
@@ -2025,7 +2025,7 @@ function kiloWrapperCmdScript(profile: ProfileConfig, configFile: string, inline
     ...envExports,
     cmdSetLine("KILO_CONFIG", configFile),
     cmdSetLine("KILO_CONFIG_CONTENT", inlineConfig),
-    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "cli"),
     `${cmdQuote(realKilo)} %*`,
     "exit /b %ERRORLEVEL%",
     ""
@@ -2033,13 +2033,13 @@ function kiloWrapperCmdScript(profile: ProfileConfig, configFile: string, inline
 }
 
 function isKiloManagedEnvKey(key: string): boolean {
-  return key === "CCR_KILO_BIN" ||
+  return key === "MIWU_KILO_BIN" ||
     key === "KILO_BIN" ||
     key === "KILO_CONFIG" ||
     key === "KILO_CONFIG_CONTENT" ||
     key === "KILO_CONFIG_DIR" ||
     key === "KILO_PROVIDER" ||
-    key === "CCR_PROFILE_SURFACE";
+    key === "MIWU_PROFILE_SURFACE";
 }
 
 function writeKimiWrapper(
@@ -2068,12 +2068,12 @@ function kimiWrapperPath(profile: ProfileConfig): string {
 function kimiWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent).toLowerCase() || "kimi";
   return process.platform === "win32"
-    ? `ccr-kimi-cli-wrapper-${slug}.cmd`
-    : `ccr-kimi-cli-wrapper-${slug}`;
+    ? `miwu-kimi-cli-wrapper-${slug}.cmd`
+    : `miwu-kimi-cli-wrapper-${slug}`;
 }
 
 function kimiWrapperShellScript(config: AppConfig, profile: ProfileConfig, profileHome: string): string {
-  const realKimi = profile.env?.CCR_KIMI_BIN?.trim() || profile.env?.KIMI_BIN?.trim() || "kimi";
+  const realKimi = profile.env?.MIWU_KIMI_BIN?.trim() || profile.env?.KIMI_BIN?.trim() || "kimi";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isKimiManagedEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
@@ -2086,14 +2086,14 @@ function kimiWrapperShellScript(config: AppConfig, profile: ProfileConfig, profi
     "export NO_PROXY no_proxy",
     `unset ${kimiSingleModelEnvNames.join(" ")}`,
     `export KIMI_CODE_HOME=${shellQuote(profileHome)}`,
-    "export CCR_PROFILE_SURFACE=cli",
+    "export MIWU_PROFILE_SURFACE=cli",
     `exec ${shellQuote(realKimi)} "$@"`,
     ""
   ].join("\n");
 }
 
 function kimiWrapperCmdScript(config: AppConfig, profile: ProfileConfig, profileHome: string): string {
-  const realKimi = profile.env?.CCR_KIMI_BIN?.trim() || profile.env?.KIMI_BIN?.trim() || "kimi";
+  const realKimi = profile.env?.MIWU_KIMI_BIN?.trim() || profile.env?.KIMI_BIN?.trim() || "kimi";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isKimiManagedEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
@@ -2105,7 +2105,7 @@ function kimiWrapperCmdScript(config: AppConfig, profile: ProfileConfig, profile
     `set "no_proxy=%no_proxy%,${cmdValue(noProxyHosts)}"`,
     ...kimiSingleModelEnvNames.map((key) => cmdSetLine(key, "")),
     cmdSetLine("KIMI_CODE_HOME", profileHome),
-    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "cli"),
     `${cmdQuote(realKimi)} %*`,
     "exit /b %ERRORLEVEL%",
     ""
@@ -2129,12 +2129,12 @@ const kimiSingleModelEnvNames = [
 ] as const;
 
 function isKimiManagedEnvKey(key: string): boolean {
-  return key === "CCR_KIMI_BIN" ||
+  return key === "MIWU_KIMI_BIN" ||
     key === "KIMI_BIN" ||
-    key === "CCR_KIMI_SOURCE_HOME" ||
+    key === "MIWU_KIMI_SOURCE_HOME" ||
     key === "KIMI_CODE_HOME" ||
     kimiSingleModelEnvNames.some((name) => key === name) ||
-    key === "CCR_PROFILE_SURFACE";
+    key === "MIWU_PROFILE_SURFACE";
 }
 
 function writePiWrapper(
@@ -2171,7 +2171,7 @@ function piWrapperShellScript(
   profile: ProfileConfig,
   piConfig: { model: string; profileHome: string; providerId: string; sessionDir: string }
 ): string {
-  const realPi = profile.env?.CCR_PI_BIN?.trim() || profile.env?.PI_BIN?.trim() || "pi";
+  const realPi = profile.env?.MIWU_PI_BIN?.trim() || profile.env?.PI_BIN?.trim() || "pi";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isPiManagedEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
@@ -2185,7 +2185,7 @@ function piWrapperShellScript(
     `export PI_CODING_AGENT_DIR=${shellQuote(piConfig.profileHome)}`,
     `export PI_CODING_AGENT_SESSION_DIR=${shellQuote(piConfig.sessionDir)}`,
     `export PI_SKIP_VERSION_CHECK=${shellQuote(profile.env?.PI_SKIP_VERSION_CHECK?.trim() || "1")}`,
-    "export CCR_PROFILE_SURFACE=cli",
+    "export MIWU_PROFILE_SURFACE=cli",
     `exec ${shellQuote(realPi)} --provider ${shellQuote(piConfig.providerId)} --model ${shellQuote(piConfig.model)} "$@"`,
     ""
   ].join("\n");
@@ -2197,7 +2197,7 @@ function piWrapperCmdScript(
   piConfig: { model: string; profileHome: string; providerId: string; sessionDir: string },
   runtimeFile: string
 ): string {
-  const realPi = profile.env?.CCR_PI_BIN?.trim() || profile.env?.PI_BIN?.trim() || "pi";
+  const realPi = profile.env?.MIWU_PI_BIN?.trim() || profile.env?.PI_BIN?.trim() || "pi";
   const envExports = Object.entries(profileEnv(profile))
     .filter(([key]) => !isPiManagedEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
@@ -2211,23 +2211,23 @@ function piWrapperCmdScript(
     cmdSetLine("PI_CODING_AGENT_DIR", piConfig.profileHome),
     cmdSetLine("PI_CODING_AGENT_SESSION_DIR", piConfig.sessionDir),
     cmdSetLine("PI_SKIP_VERSION_CHECK", profile.env?.PI_SKIP_VERSION_CHECK?.trim() || "1"),
-    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
-    cmdSetLine("CCR_PI_WRAPPER", "1"),
-    cmdSetLine("CCR_REAL_PI_BIN", realPi),
-    cmdSetLine("CCR_PI_PROVIDER", piConfig.providerId),
-    cmdSetLine("CCR_PI_MODEL", piConfig.model),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "cli"),
+    cmdSetLine("MIWU_PI_WRAPPER", "1"),
+    cmdSetLine("MIWU_REAL_PI_BIN", realPi),
+    cmdSetLine("MIWU_PI_PROVIDER", piConfig.providerId),
+    cmdSetLine("MIWU_PI_MODEL", piConfig.model),
     ...nodeRuntimeCmdExecLines(runtimeFile),
     ""
   ].join("\r\n");
 }
 
 function isPiManagedEnvKey(key: string): boolean {
-  return key === "CCR_PI_BIN" ||
+  return key === "MIWU_PI_BIN" ||
     key === "PI_BIN" ||
     key === "PI_CODING_AGENT_DIR" ||
     key === "PI_CODING_AGENT_SESSION_DIR" ||
     key === "PI_SKIP_VERSION_CHECK" ||
-    key === "CCR_PROFILE_SURFACE";
+    key === "MIWU_PROFILE_SURFACE";
 }
 
 function kimiProfileModels(config: AppConfig, profile: ProfileConfig): string[] {
@@ -2267,7 +2267,7 @@ function buildKimiProfileConfigToml(
   const firstTableIndex = firstTomlTableIndex(preserved);
   const rootSource = firstTableIndex === -1 ? preserved : preserved.slice(0, firstTableIndex);
   const restSource = firstTableIndex === -1 ? "" : preserved.slice(firstTableIndex);
-  const providerId = "claude-code-router";
+  const providerId = "miwu";
   const baseUrl = `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`;
   const headers = kimiProfileCustomHeaderEntries(profile);
   const providerBlock = [
@@ -2341,8 +2341,8 @@ function kimiProfileCustomHeaderEntries(profile: ProfileConfig): Record<string, 
       headers[key] = value;
     }
   }
-  headers["x-ccr-client"] = "kimi";
-  headers["x-ccr-profile"] = profile.id || profile.name || "kimi";
+  headers["x-miwu-client"] = "kimi";
+  headers["x-miwu-profile"] = profile.id || profile.name || "kimi";
   return headers;
 }
 
@@ -2478,13 +2478,13 @@ function ensureKimiProfileHome(profile: ProfileConfig): string {
 }
 
 export function resolveKimiSourceHome(profile: Pick<ProfileConfig, "env">): string {
-  const explicitRoot = profile.env?.CCR_KIMI_SOURCE_HOME?.trim() ||
+  const explicitRoot = profile.env?.MIWU_KIMI_SOURCE_HOME?.trim() ||
     profile.env?.KIMI_CODE_HOME?.trim() ||
     process.env.KIMI_CODE_HOME?.trim();
   if (explicitRoot) {
     return resolveUserPath(explicitRoot);
   }
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   return internalHome
     ? path.join(internalHome, ".kimi-code")
     : resolveUserPath("~/.kimi-code");
@@ -2512,14 +2512,14 @@ function grokWrapperPath(profile: ProfileConfig): string {
 function grokWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent).toLowerCase() || "grok";
   return process.platform === "win32"
-    ? `ccr-grok-cli-wrapper-${slug}.cmd`
-    : `ccr-grok-cli-wrapper-${slug}`;
+    ? `miwu-grok-cli-wrapper-${slug}.cmd`
+    : `miwu-grok-cli-wrapper-${slug}`;
 }
 
 function grokWrapperShellScript(config: AppConfig, profile: ProfileConfig, token: string, model: string, profileHome: string): string {
-  const realGrok = profile.env?.CCR_GROK_BIN?.trim() || "grok";
+  const realGrok = profile.env?.MIWU_GROK_BIN?.trim() || "grok";
   const envExports = Object.entries(profileEnv(profile))
-    .filter(([key]) => key !== "CCR_GROK_BIN" && !isGrokManagedEnvKey(key))
+    .filter(([key]) => key !== "MIWU_GROK_BIN" && !isGrokManagedEnvKey(key))
     .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
   const gatewayBaseUrl = `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`;
   const noProxyHosts = gatewayNoProxyHosts(config);
@@ -2534,16 +2534,16 @@ function grokWrapperShellScript(config: AppConfig, profile: ProfileConfig, token
     `export XAI_API_KEY=${shellQuote(token)}`,
     `export GROK_DEFAULT_MODEL=${shellQuote(model)}`,
     `export GROK_HOME=${shellQuote(profileHome)}`,
-    `export CCR_PROFILE_SURFACE=cli`,
+    `export MIWU_PROFILE_SURFACE=cli`,
     `exec ${shellQuote(realGrok)} "$@"`,
     ""
   ].join("\n");
 }
 
 function grokWrapperCmdScript(config: AppConfig, profile: ProfileConfig, token: string, model: string, profileHome: string): string {
-  const realGrok = profile.env?.CCR_GROK_BIN?.trim() || "grok";
+  const realGrok = profile.env?.MIWU_GROK_BIN?.trim() || "grok";
   const envExports = Object.entries(profileEnv(profile))
-    .filter(([key]) => key !== "CCR_GROK_BIN" && !isGrokManagedEnvKey(key))
+    .filter(([key]) => key !== "MIWU_GROK_BIN" && !isGrokManagedEnvKey(key))
     .map(([key, value]) => cmdSetLine(key, value));
   const gatewayBaseUrl = `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`;
   const noProxyHosts = gatewayNoProxyHosts(config);
@@ -2557,7 +2557,7 @@ function grokWrapperCmdScript(config: AppConfig, profile: ProfileConfig, token: 
     cmdSetLine("XAI_API_KEY", token),
     cmdSetLine("GROK_DEFAULT_MODEL", model),
     cmdSetLine("GROK_HOME", profileHome),
-    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "cli"),
     `${cmdQuote(realGrok)} %*`,
     "exit /b %ERRORLEVEL%",
     ""
@@ -2668,7 +2668,7 @@ function isGrokManagedEnvKey(key: string): boolean {
     key === "GROK_STORAGE_DIR" ||
     key === "GROK_CONFIG_DIR" ||
     key === "XAI_API_KEY" ||
-    key === "CCR_PROFILE_SURFACE";
+    key === "MIWU_PROFILE_SURFACE";
 }
 
 function ensureGrokProfileHome(profile: ProfileConfig): string {
@@ -2712,7 +2712,7 @@ export function resolveGrokSourceHome(profile: Pick<ProfileConfig, "env">): stri
   if (explicitRoot) {
     return resolveUserPath(explicitRoot);
   }
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   return internalHome
     ? path.join(internalHome, ".grok")
     : resolveUserPath("~/.grok");
@@ -2885,32 +2885,32 @@ function readClaudeCodeGlobalConfigObject(file: string): Record<string, unknown>
 }
 
 function codexMiddlewareRuntimeFilename(): string {
-  return "ccr-codex-cli-middleware.js";
+  return "miwu-codex-cli-middleware.js";
 }
 
 function codexMiddlewareFilename(profile: ProfileConfig, providerId: string): string {
   const slug = sanitizeCodexProviderId(profile.id || profile.name || providerId) || "codex";
   return process.platform === "win32"
-    ? `ccr-codex-cli-stdio-${slug}.cmd`
-    : `ccr-codex-cli-stdio-${slug}`;
+    ? `miwu-codex-cli-stdio-${slug}.cmd`
+    : `miwu-codex-cli-stdio-${slug}`;
 }
 
 function shellProfileSurfaceExports(surface: "auto" | "cli" | "app"): string[] {
   return [
-    "if [ -z \"${CCR_PROFILE_SURFACE:-}\" ]; then",
+    "if [ -z \"${MIWU_PROFILE_SURFACE:-}\" ]; then",
     "  case \"${1:-}\" in",
-    "    app|app-server) CCR_PROFILE_SURFACE=app ;;",
-    `    *) CCR_PROFILE_SURFACE=${shellQuote(surface)} ;;`,
+    "    app|app-server) MIWU_PROFILE_SURFACE=app ;;",
+    `    *) MIWU_PROFILE_SURFACE=${shellQuote(surface)} ;;`,
     "  esac",
     "fi",
-    "export CCR_PROFILE_SURFACE"
+    "export MIWU_PROFILE_SURFACE"
   ];
 }
 
 function shellCodexlProfileSurfaceExports(): string[] {
   return [
     "if [ -z \"${CODEXL_PROFILE_SURFACE:-}\" ]; then",
-    "  CODEXL_PROFILE_SURFACE=$CCR_PROFILE_SURFACE",
+    "  CODEXL_PROFILE_SURFACE=$MIWU_PROFILE_SURFACE",
     "fi",
     "export CODEXL_PROFILE_SURFACE"
   ];
@@ -2918,8 +2918,8 @@ function shellCodexlProfileSurfaceExports(): string[] {
 
 function nodeRuntimeShellExecLines(runtimeFile: string): string[] {
   return [
-    "if [ -n \"${CCR_NODE_BIN:-}\" ]; then",
-    `  exec "$CCR_NODE_BIN" ${shellQuote(runtimeFile)} "$@"`,
+    "if [ -n \"${MIWU_NODE_BIN:-}\" ]; then",
+    `  exec "$MIWU_NODE_BIN" ${shellQuote(runtimeFile)} "$@"`,
     "fi",
     "if command -v node >/dev/null 2>&1; then",
     `  exec node ${shellQuote(runtimeFile)} "$@"`,
@@ -2951,19 +2951,19 @@ function codexMiddlewareShellScript(
     ? [
         `export ZCODE_HOME=${shellQuote(resolvedCodexHome)}`,
         `export ZCODE_STORAGE_DIR=${shellQuote(resolvedCodexHome)}`,
-        "if [ -z \"${CCR_REAL_ZCODE_CLI_PATH:-}\" ]; then",
-        `  CCR_REAL_ZCODE_CLI_PATH=${shellQuote(codexCli)}`,
+        "if [ -z \"${MIWU_REAL_ZCODE_CLI_PATH:-}\" ]; then",
+        `  MIWU_REAL_ZCODE_CLI_PATH=${shellQuote(codexCli)}`,
         "fi",
-        "export CCR_REAL_ZCODE_CLI_PATH",
-        `export CCR_ZCODE_PROFILE=${shellQuote(values.providerId)}`,
-        `export CCR_ZCODE_MODEL=${shellQuote(values.model)}`,
-        `export CCR_ZCODE_MODEL_CATALOG_FILE=${shellQuote(values.modelCatalogFile)}`,
-        `export CCR_ZCODE_MODEL_PROVIDER=${shellQuote(values.providerId)}`,
-        `export CCR_ZCODE_PROFILE_CONFIG_FORMAT=${shellQuote(values.configFormat)}`,
-        `export CCR_PROFILE_SCOPE=${shellQuote(normalizeProfileScope(profile.scope))}`,
-        `export CCR_ZCODE_REMOTE_FRONTEND_MODE=${shellQuote(remoteFrontendMode)}`,
+        "export MIWU_REAL_ZCODE_CLI_PATH",
+        `export MIWU_ZCODE_PROFILE=${shellQuote(values.providerId)}`,
+        `export MIWU_ZCODE_MODEL=${shellQuote(values.model)}`,
+        `export MIWU_ZCODE_MODEL_CATALOG_FILE=${shellQuote(values.modelCatalogFile)}`,
+        `export MIWU_ZCODE_MODEL_PROVIDER=${shellQuote(values.providerId)}`,
+        `export MIWU_ZCODE_PROFILE_CONFIG_FORMAT=${shellQuote(values.configFormat)}`,
+        `export MIWU_PROFILE_SCOPE=${shellQuote(normalizeProfileScope(profile.scope))}`,
+        `export MIWU_ZCODE_REMOTE_FRONTEND_MODE=${shellQuote(remoteFrontendMode)}`,
         "if [ -z \"${CODEXL_REAL_ZCODE_CLI_PATH:-}\" ]; then",
-        "  CODEXL_REAL_ZCODE_CLI_PATH=$CCR_REAL_ZCODE_CLI_PATH",
+        "  CODEXL_REAL_ZCODE_CLI_PATH=$MIWU_REAL_ZCODE_CLI_PATH",
         "fi",
         "export CODEXL_REAL_ZCODE_CLI_PATH",
         `export CODEXL_ZCODE_PROFILE=${shellQuote(values.providerId)}`,
@@ -2983,27 +2983,27 @@ function codexMiddlewareShellScript(
               `export CODEBUDDY_HOME=${shellQuote(resolvedCodexHome)}`
             ]
           : []),
-        "if [ -z \"${CCR_REAL_CODEX_CLI_PATH:-}\" ]; then",
-        `  CCR_REAL_CODEX_CLI_PATH=${shellQuote(codexCli)}`,
+        "if [ -z \"${MIWU_REAL_CODEX_CLI_PATH:-}\" ]; then",
+        `  MIWU_REAL_CODEX_CLI_PATH=${shellQuote(codexCli)}`,
         "fi",
-        "export CCR_REAL_CODEX_CLI_PATH",
-        "if [ -z \"${CCR_BUNDLED_CODEX_CLI_PATH:-}\" ]; then",
-        "  CCR_BUNDLED_CODEX_CLI_PATH=$CCR_REAL_CODEX_CLI_PATH",
+        "export MIWU_REAL_CODEX_CLI_PATH",
+        "if [ -z \"${MIWU_BUNDLED_CODEX_CLI_PATH:-}\" ]; then",
+        "  MIWU_BUNDLED_CODEX_CLI_PATH=$MIWU_REAL_CODEX_CLI_PATH",
         "fi",
-        "export CCR_BUNDLED_CODEX_CLI_PATH",
-        `export CCR_CODEX_PROFILE=${shellQuote(values.providerId)}`,
-        `export CCR_CODEX_MODEL=${shellQuote(values.model)}`,
-        `export CCR_CODEX_MODEL_CATALOG_FILE=${shellQuote(values.modelCatalogFile)}`,
-        `export CCR_CODEX_MODEL_PROVIDER=${shellQuote(values.providerId)}`,
-        `export CCR_CODEX_PROFILE_CONFIG_FORMAT=${shellQuote(values.configFormat)}`,
-        `export CCR_PROFILE_SCOPE=${shellQuote(normalizeProfileScope(profile.scope))}`,
-        `export CCR_CODEX_REMOTE_FRONTEND_MODE=${shellQuote(remoteFrontendMode)}`,
+        "export MIWU_BUNDLED_CODEX_CLI_PATH",
+        `export MIWU_CODEX_PROFILE=${shellQuote(values.providerId)}`,
+        `export MIWU_CODEX_MODEL=${shellQuote(values.model)}`,
+        `export MIWU_CODEX_MODEL_CATALOG_FILE=${shellQuote(values.modelCatalogFile)}`,
+        `export MIWU_CODEX_MODEL_PROVIDER=${shellQuote(values.providerId)}`,
+        `export MIWU_CODEX_PROFILE_CONFIG_FORMAT=${shellQuote(values.configFormat)}`,
+        `export MIWU_PROFILE_SCOPE=${shellQuote(normalizeProfileScope(profile.scope))}`,
+        `export MIWU_CODEX_REMOTE_FRONTEND_MODE=${shellQuote(remoteFrontendMode)}`,
         "if [ -z \"${CODEXL_REAL_CODEX_CLI_PATH:-}\" ]; then",
-        "  CODEXL_REAL_CODEX_CLI_PATH=$CCR_REAL_CODEX_CLI_PATH",
+        "  CODEXL_REAL_CODEX_CLI_PATH=$MIWU_REAL_CODEX_CLI_PATH",
         "fi",
         "export CODEXL_REAL_CODEX_CLI_PATH",
         "if [ -z \"${CODEXL_BUNDLED_CODEX_CLI_PATH:-}\" ]; then",
-        "  CODEXL_BUNDLED_CODEX_CLI_PATH=$CCR_BUNDLED_CODEX_CLI_PATH",
+        "  CODEXL_BUNDLED_CODEX_CLI_PATH=$MIWU_BUNDLED_CODEX_CLI_PATH",
         "fi",
         "export CODEXL_BUNDLED_CODEX_CLI_PATH",
         `export CODEXL_CODEX_PROFILE=${shellQuote(values.providerId)}`,
@@ -3018,11 +3018,11 @@ function codexMiddlewareShellScript(
     ...envExports,
     ...agentEnvExports,
     ...(profile.agent === "codex" ? shellEnvExports({
-      CCR_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
+      MIWU_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
       CODEXL_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
-      CCR_TOOLHUB_WEB_SEARCH: gatewayServerTools(config) ? "1" : "0",
-      CCR_TOOLHUB_IMAGE_SEARCH: gatewayImageSearch(config) ? "1" : "0",
-      CCR_CODEX_NATIVE_IMAGE_GENERATION: profile.codexNativeImageGeneration ? "1" : "0"
+      MIWU_TOOLHUB_WEB_SEARCH: gatewayServerTools(config) ? "1" : "0",
+      MIWU_TOOLHUB_IMAGE_SEARCH: gatewayImageSearch(config) ? "1" : "0",
+      MIWU_CODEX_NATIVE_IMAGE_GENERATION: profile.codexNativeImageGeneration ? "1" : "0"
     }) : []),
     ...shellProfileSurfaceExports(surface),
     ...botEnvExports,
@@ -3035,13 +3035,13 @@ function codexMiddlewareShellScript(
 
 function cmdProfileSurfaceExports(surface: "auto" | "cli" | "app"): string[] {
   return [
-    "if not defined CCR_PROFILE_SURFACE (",
+    "if not defined MIWU_PROFILE_SURFACE (",
     "  if \"%~1\"==\"app\" (",
-    cmdSetLine("CCR_PROFILE_SURFACE", "app", "    "),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "app", "    "),
     "  ) else if \"%~1\"==\"app-server\" (",
-    cmdSetLine("CCR_PROFILE_SURFACE", "app", "    "),
+    cmdSetLine("MIWU_PROFILE_SURFACE", "app", "    "),
     "  ) else (",
-    cmdSetLine("CCR_PROFILE_SURFACE", surface, "    "),
+    cmdSetLine("MIWU_PROFILE_SURFACE", surface, "    "),
     "  )",
     ")"
   ];
@@ -3049,7 +3049,7 @@ function cmdProfileSurfaceExports(surface: "auto" | "cli" | "app"): string[] {
 
 function cmdCodexlProfileSurfaceExports(): string[] {
   return [
-    "if not defined CODEXL_PROFILE_SURFACE set \"CODEXL_PROFILE_SURFACE=%CCR_PROFILE_SURFACE%\""
+    "if not defined CODEXL_PROFILE_SURFACE set \"CODEXL_PROFILE_SURFACE=%MIWU_PROFILE_SURFACE%\""
   ];
 }
 
@@ -3058,7 +3058,7 @@ function codexNativeHelperBypassShellLines(): string[] {
     "# Browser's native-pipe authorizer requires helper processes to bypass the miwu middleware.",
     "if [ \"${1:-}\" = 'sandbox' ] || { [ \"${1:-}\" = 'app-server' ] && [ \"${2:-}\" = '--listen' ] && [ \"${3:-}\" = 'stdio://' ]; }; then",
     "  unset CODEX_CLI_PATH",
-    "  exec \"$CCR_BUNDLED_CODEX_CLI_PATH\" \"$@\"",
+    "  exec \"$MIWU_BUNDLED_CODEX_CLI_PATH\" \"$@\"",
     "fi"
   ];
 }
@@ -3067,15 +3067,15 @@ function nodeRuntimeCmdExecLines(runtimeFile: string): string[] {
   const quotedRuntime = cmdQuote(runtimeFile);
   const quotedHost = cmdQuote(process.execPath);
   return [
-    "if not defined CCR_NODE_BIN goto ccr_try_system_node",
-    `"%CCR_NODE_BIN%" ${quotedRuntime} %*`,
+    "if not defined MIWU_NODE_BIN goto miwu_try_system_node",
+    `"%MIWU_NODE_BIN%" ${quotedRuntime} %*`,
     "exit /b %ERRORLEVEL%",
-    ":ccr_try_system_node",
+    ":miwu_try_system_node",
     "where node >nul 2>nul",
-    "if errorlevel 1 goto ccr_use_electron_node",
+    "if errorlevel 1 goto miwu_use_electron_node",
     `node ${quotedRuntime} %*`,
     "exit /b %ERRORLEVEL%",
-    ":ccr_use_electron_node",
+    ":miwu_use_electron_node",
     "set \"ELECTRON_RUN_AS_NODE=1\"",
     `${quotedHost} ${quotedRuntime} %*`,
     "exit /b %ERRORLEVEL%"
@@ -3106,15 +3106,15 @@ function codexMiddlewareCmdScript(
     ? [
         cmdSetLine("ZCODE_HOME", resolvedCodexHome),
         cmdSetLine("ZCODE_STORAGE_DIR", resolvedCodexHome),
-        `if not defined CCR_REAL_ZCODE_CLI_PATH ${cmdSetLine("CCR_REAL_ZCODE_CLI_PATH", codexCli)}`,
-        cmdSetLine("CCR_ZCODE_PROFILE", values.providerId),
-        cmdSetLine("CCR_ZCODE_MODEL", values.model),
-        cmdSetLine("CCR_ZCODE_MODEL_CATALOG_FILE", values.modelCatalogFile),
-        cmdSetLine("CCR_ZCODE_MODEL_PROVIDER", values.providerId),
-        cmdSetLine("CCR_ZCODE_PROFILE_CONFIG_FORMAT", values.configFormat),
-        cmdSetLine("CCR_PROFILE_SCOPE", normalizeProfileScope(profile.scope)),
-        cmdSetLine("CCR_ZCODE_REMOTE_FRONTEND_MODE", remoteFrontendMode),
-        "if not defined CODEXL_REAL_ZCODE_CLI_PATH set \"CODEXL_REAL_ZCODE_CLI_PATH=%CCR_REAL_ZCODE_CLI_PATH%\"",
+        `if not defined MIWU_REAL_ZCODE_CLI_PATH ${cmdSetLine("MIWU_REAL_ZCODE_CLI_PATH", codexCli)}`,
+        cmdSetLine("MIWU_ZCODE_PROFILE", values.providerId),
+        cmdSetLine("MIWU_ZCODE_MODEL", values.model),
+        cmdSetLine("MIWU_ZCODE_MODEL_CATALOG_FILE", values.modelCatalogFile),
+        cmdSetLine("MIWU_ZCODE_MODEL_PROVIDER", values.providerId),
+        cmdSetLine("MIWU_ZCODE_PROFILE_CONFIG_FORMAT", values.configFormat),
+        cmdSetLine("MIWU_PROFILE_SCOPE", normalizeProfileScope(profile.scope)),
+        cmdSetLine("MIWU_ZCODE_REMOTE_FRONTEND_MODE", remoteFrontendMode),
+        "if not defined CODEXL_REAL_ZCODE_CLI_PATH set \"CODEXL_REAL_ZCODE_CLI_PATH=%MIWU_REAL_ZCODE_CLI_PATH%\"",
         cmdSetLine("CODEXL_ZCODE_PROFILE", values.providerId),
         cmdSetLine("CODEXL_ZCODE_MODEL_CATALOG_FILE", values.modelCatalogFile),
         cmdSetLine("CODEXL_ZCODE_MODEL_PROVIDER", values.providerId),
@@ -3132,17 +3132,17 @@ function codexMiddlewareCmdScript(
               cmdSetLine("CODEBUDDY_HOME", resolvedCodexHome)
             ]
           : []),
-        `if not defined CCR_REAL_CODEX_CLI_PATH ${cmdSetLine("CCR_REAL_CODEX_CLI_PATH", codexCli)}`,
-        "if not defined CCR_BUNDLED_CODEX_CLI_PATH set \"CCR_BUNDLED_CODEX_CLI_PATH=%CCR_REAL_CODEX_CLI_PATH%\"",
-        cmdSetLine("CCR_CODEX_PROFILE", values.providerId),
-        cmdSetLine("CCR_CODEX_MODEL", values.model),
-        cmdSetLine("CCR_CODEX_MODEL_CATALOG_FILE", values.modelCatalogFile),
-        cmdSetLine("CCR_CODEX_MODEL_PROVIDER", values.providerId),
-        cmdSetLine("CCR_CODEX_PROFILE_CONFIG_FORMAT", values.configFormat),
-        cmdSetLine("CCR_PROFILE_SCOPE", normalizeProfileScope(profile.scope)),
-        cmdSetLine("CCR_CODEX_REMOTE_FRONTEND_MODE", remoteFrontendMode),
-        "if not defined CODEXL_REAL_CODEX_CLI_PATH set \"CODEXL_REAL_CODEX_CLI_PATH=%CCR_REAL_CODEX_CLI_PATH%\"",
-        "if not defined CODEXL_BUNDLED_CODEX_CLI_PATH set \"CODEXL_BUNDLED_CODEX_CLI_PATH=%CCR_BUNDLED_CODEX_CLI_PATH%\"",
+        `if not defined MIWU_REAL_CODEX_CLI_PATH ${cmdSetLine("MIWU_REAL_CODEX_CLI_PATH", codexCli)}`,
+        "if not defined MIWU_BUNDLED_CODEX_CLI_PATH set \"MIWU_BUNDLED_CODEX_CLI_PATH=%MIWU_REAL_CODEX_CLI_PATH%\"",
+        cmdSetLine("MIWU_CODEX_PROFILE", values.providerId),
+        cmdSetLine("MIWU_CODEX_MODEL", values.model),
+        cmdSetLine("MIWU_CODEX_MODEL_CATALOG_FILE", values.modelCatalogFile),
+        cmdSetLine("MIWU_CODEX_MODEL_PROVIDER", values.providerId),
+        cmdSetLine("MIWU_CODEX_PROFILE_CONFIG_FORMAT", values.configFormat),
+        cmdSetLine("MIWU_PROFILE_SCOPE", normalizeProfileScope(profile.scope)),
+        cmdSetLine("MIWU_CODEX_REMOTE_FRONTEND_MODE", remoteFrontendMode),
+        "if not defined CODEXL_REAL_CODEX_CLI_PATH set \"CODEXL_REAL_CODEX_CLI_PATH=%MIWU_REAL_CODEX_CLI_PATH%\"",
+        "if not defined CODEXL_BUNDLED_CODEX_CLI_PATH set \"CODEXL_BUNDLED_CODEX_CLI_PATH=%MIWU_BUNDLED_CODEX_CLI_PATH%\"",
         cmdSetLine("CODEXL_CODEX_PROFILE", values.providerId),
         cmdSetLine("CODEXL_CODEX_MODEL_CATALOG_FILE", values.modelCatalogFile),
         cmdSetLine("CODEXL_CODEX_MODEL_PROVIDER", values.providerId),
@@ -3155,11 +3155,11 @@ function codexMiddlewareCmdScript(
     ...envExports,
     ...agentEnvExports,
     ...(profile.agent === "codex" ? cmdEnvExports({
-      CCR_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
+      MIWU_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
       CODEXL_CODEX_ISOLATED_IDENTITY: normalizeProfileScope(profile.scope) === "global" ? "0" : "1",
-      CCR_TOOLHUB_WEB_SEARCH: gatewayServerTools(config) ? "1" : "0",
-      CCR_TOOLHUB_IMAGE_SEARCH: gatewayImageSearch(config) ? "1" : "0",
-      CCR_CODEX_NATIVE_IMAGE_GENERATION: profile.codexNativeImageGeneration ? "1" : "0"
+      MIWU_TOOLHUB_WEB_SEARCH: gatewayServerTools(config) ? "1" : "0",
+      MIWU_TOOLHUB_IMAGE_SEARCH: gatewayImageSearch(config) ? "1" : "0",
+      MIWU_CODEX_NATIVE_IMAGE_GENERATION: profile.codexNativeImageGeneration ? "1" : "0"
     }) : []),
     ...cmdProfileSurfaceExports(surface),
     ...botEnvExports,
@@ -3171,7 +3171,7 @@ function codexMiddlewareCmdScript(
 
 function shellBotGatewayEnvExports(config: AppConfig, profile: ProfileConfig): string[] {
   return [
-    'if [ "$CCR_PROFILE_SURFACE" = "app" ]; then',
+    'if [ "$MIWU_PROFILE_SURFACE" = "app" ]; then',
     ...Object.entries(botGatewayProfileEnv(config, profile, "app")).map(([key, value]) => `  export ${key}=${shellQuote(value)}`),
     "else",
     ...Object.entries(botGatewayProfileEnv(config, profile, "cli")).map(([key, value]) => `  export ${key}=${shellQuote(value)}`),
@@ -3185,7 +3185,7 @@ function shellEnvExports(env: Record<string, string>): string[] {
 
 function cmdBotGatewayEnvExports(config: AppConfig, profile: ProfileConfig): string[] {
   return [
-    `if /I "%CCR_PROFILE_SURFACE%"=="app" (`,
+    `if /I "%MIWU_PROFILE_SURFACE%"=="app" (`,
     ...Object.entries(botGatewayProfileEnv(config, profile, "app")).map(([key, value]) => cmdSetLine(key, value, "  ")),
     ") else (",
     ...Object.entries(botGatewayProfileEnv(config, profile, "cli")).map(([key, value]) => cmdSetLine(key, value, "  ")),
@@ -3203,9 +3203,9 @@ function withoutBotGatewayEnv(values: Record<string, string>): Record<string, st
 
 function isBotGatewayEnvKey(key: string): boolean {
   return key === "BOT_GATEWAY_STATE_DIR" ||
-    key.startsWith("CCR_BOT_") ||
+    key.startsWith("MIWU_BOT_") ||
     key.startsWith("CODEXL_BOT_") ||
-    key === "CCR_BOT_GATEWAY_SDK_MODULE";
+    key === "MIWU_BOT_GATEWAY_SDK_MODULE";
 }
 
 function removeRootTomlKeys(source: string, keys: string[]): string {
@@ -3452,7 +3452,7 @@ function withoutManagedClaudeCodeApiKeyHelper(settings: Record<string, unknown>)
 }
 
 function isManagedClaudeCodeApiKeyHelper(value: unknown): boolean {
-  return typeof value === "string" && value.includes("ccr-claude-code-api-key-");
+  return typeof value === "string" && value.includes("miwu-claude-code-api-key-");
 }
 
 function claudeCodeManagedSettingsEnvKeys(
@@ -3576,7 +3576,7 @@ function cleanupInactiveOpenCodeWrappers(profiles: ProfileConfig[]): number {
 
   let removed = 0;
   for (const entry of entries) {
-    if (!entry.startsWith("ccr-opencode-wrapper-") || activeFiles.has(entry)) {
+    if (!entry.startsWith("miwu-opencode-wrapper-") || activeFiles.has(entry)) {
       continue;
     }
     rmSync(path.join(binDir, entry), { force: true });
@@ -3599,7 +3599,7 @@ function cleanupInactiveKiloWrappers(profiles: ProfileConfig[]): number {
 
   let removed = 0;
   for (const entry of entries) {
-    if (!entry.startsWith("ccr-kilo-wrapper-") || activeFiles.has(entry)) {
+    if (!entry.startsWith("miwu-kilo-wrapper-") || activeFiles.has(entry)) {
       continue;
     }
     rmSync(path.join(binDir, entry), { force: true });
@@ -3637,13 +3637,13 @@ function cleanupInactiveClaudeCodeGeneratedFiles(profiles: ProfileConfig[]): num
 }
 
 function isClaudeCodeGeneratedRuntimeFile(fileName: string): boolean {
-  return fileName.startsWith("ccr-claude-code-api-key-") ||
-    fileName.startsWith("ccr-claude-code-wif-token-") ||
-    fileName.startsWith("ccr-claude-code-wrapper-");
+  return fileName.startsWith("miwu-claude-code-api-key-") ||
+    fileName.startsWith("miwu-claude-code-wif-token-") ||
+    fileName.startsWith("miwu-claude-code-wrapper-");
 }
 
 function generatedBinBackupBaseName(entry: string): string | undefined {
-  const backupMarker = ".ccr-backup-";
+  const backupMarker = ".miwu-backup-";
   const backupIndex = entry.indexOf(backupMarker);
   if (backupIndex !== -1) {
     return entry.slice(0, backupIndex);
@@ -3658,20 +3658,20 @@ function generatedBinBackupBaseName(entry: string): string | undefined {
 
 function isManagedGeneratedBinFile(fileName: string): boolean {
   const normalized = fileName.replace(/\.cmd$/i, "");
-  return normalized === "ccr" ||
-    normalized === "ccr-app" ||
-    normalized === "ccr-cli.js" ||
+  return normalized === "miwu" ||
+    normalized === "miwu-app" ||
+    normalized === "miwu-cli.js" ||
     normalized === TOOL_HUB_MCP_RUNTIME_FILE_NAME ||
     normalized === codexMiddlewareRuntimeFilename() ||
-    normalized.startsWith("ccr-claude-code-api-key-") ||
-    normalized.startsWith("ccr-claude-code-wif-token-") ||
-    normalized.startsWith("ccr-claude-code-wrapper-") ||
-    normalized.startsWith("ccr-grok-cli-wrapper-") ||
-    normalized.startsWith("ccr-kimi-cli-wrapper-") ||
-    normalized.startsWith("ccr-pi-wrapper-") ||
-    normalized.startsWith("ccr-opencode-wrapper-") ||
-    normalized.startsWith("ccr-kilo-wrapper-") ||
-    normalized.startsWith("ccr-codex-cli-stdio-");
+    normalized.startsWith("miwu-claude-code-api-key-") ||
+    normalized.startsWith("miwu-claude-code-wif-token-") ||
+    normalized.startsWith("miwu-claude-code-wrapper-") ||
+    normalized.startsWith("miwu-grok-cli-wrapper-") ||
+    normalized.startsWith("miwu-kimi-cli-wrapper-") ||
+    normalized.startsWith("miwu-pi-wrapper-") ||
+    normalized.startsWith("miwu-opencode-wrapper-") ||
+    normalized.startsWith("miwu-kilo-wrapper-") ||
+    normalized.startsWith("miwu-codex-cli-stdio-");
 }
 
 type RestoreFileResult = {
@@ -3752,7 +3752,7 @@ function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus
       (content) => isManagedKiloConfigContent(content, providerId)
     );
   }
-  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
   const clientName = agentDisplayName(profile.agent);
   return restoreDisabledGlobalProfile(
     profile,
@@ -3814,7 +3814,7 @@ export function restoreInactiveGlobalProfileConfigs(profiles: ProfileConfig[]): 
   const openCodeProfiles = profiles.filter((profile) => profile.agent === "opencode");
   if (openCodeProfiles.length > 0 && !openCodeProfiles.some((profile) => profile.enabled && isGlobalProfile(profile))) {
     const providerIds = [...new Set([
-      "claude-code-router",
+      "miwu",
       ...openCodeProfiles.map(openCodeProviderId)
     ])];
     for (const file of uniqueResolvedPaths(openCodeProfiles.map(globalOpenCodeConfigCandidate))) {
@@ -3830,7 +3830,7 @@ export function restoreInactiveGlobalProfileConfigs(profiles: ProfileConfig[]): 
   const kiloProfiles = profiles.filter((profile) => profile.agent === "kilo");
   if (kiloProfiles.length > 0 && !kiloProfiles.some((profile) => profile.enabled && isGlobalProfile(profile))) {
     const providerIds = [...new Set([
-      "claude-code-router",
+      "miwu",
       ...kiloProfiles.map(kiloProviderId)
     ])];
     for (const file of uniqueResolvedPaths(kiloProfiles.map(globalKiloConfigCandidate))) {
@@ -3846,7 +3846,7 @@ export function restoreInactiveGlobalProfileConfigs(profiles: ProfileConfig[]): 
   const zcodeProfiles = profiles.filter((profile) => profile.agent === "zcode");
   if (zcodeProfiles.length > 0 && !zcodeProfiles.some((profile) => profile.enabled && isGlobalProfile(profile))) {
     const providerIds = [...new Set([
-      "claude-code-router",
+      "miwu",
       ...zcodeProfiles.map((profile) => sanitizeCodexProviderId(profile.providerId || "")).filter(Boolean)
     ])];
     const configFiles = uniqueResolvedPaths([
@@ -3882,7 +3882,7 @@ function globalCodexConfigCandidate(profile: ProfileConfig): string {
 
 function codexCompatibleProviderIds(profiles: ProfileConfig[]): string[] {
   return [...new Set([
-    "claude-code-router",
+    "miwu",
     ...profiles.map((profile) => sanitizeCodexProviderId(profile.providerId || "")).filter(Boolean)
   ])];
 }
@@ -4065,7 +4065,7 @@ function restoreDisabledZcodeProfile(profile: ProfileConfig, configFile: string)
     return disabledStatus("zcode", configFile, disabledMessage);
   }
 
-  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
   const storageRoot = zcodeHomeFromConfigFile(configFile);
   const files = [
     configFile,
@@ -4175,9 +4175,9 @@ function originalSnapshotCandidate(
   file: string,
   isManagedContent: (content: string) => boolean
 ): { content: string; file: string } | undefined {
-  // Prefer the most recent non-CCR snapshot captured immediately before the
-  // latest takeover. The permanent .ccr-original file can be stale when the
-  // user changes the agent config between separate CCR sessions.
+  // Prefer the most recent non-MIWU snapshot captured immediately before the
+  // latest takeover. The permanent .miwu-original file can be stale when the
+  // user changes the agent config between separate MIWU sessions.
   for (const candidate of [...backupFiles(file).reverse(), originalBackupFilePath(file)]) {
     if (!existsSync(candidate)) {
       continue;
@@ -4199,7 +4199,7 @@ function backupCurrentConfigFile(file: string, mode: number | undefined): string
 
 function backupFiles(file: string): string[] {
   const dir = path.dirname(file);
-  const prefix = `${path.basename(file)}.ccr-backup-`;
+  const prefix = `${path.basename(file)}.miwu-backup-`;
   try {
     return readdirSync(dir)
       .filter((entry) => entry.startsWith(prefix))
@@ -4238,7 +4238,7 @@ function chmodFileIfRequested(file: string, mode: number | undefined): void {
 
 function backupFilePath(file: string): string {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `${file}.ccr-backup-${timestamp}`;
+  return `${file}.miwu-backup-${timestamp}`;
 }
 
 function originalBackupFilePath(file: string): string {
@@ -4427,12 +4427,12 @@ function normalizeCodexRemoteFrontendMode(value: ProfileConfig["remoteFrontendMo
   return value === "cli" || value === "claude-code" ? value : "app";
 }
 
-function normalizeProfileScope(value: ProfileConfig["scope"]): "ccr" | "global" | "custom" {
-  return value === "ccr" || value === "custom" ? value : "global";
+function normalizeProfileScope(value: ProfileConfig["scope"]): "miwu" | "global" | "custom" {
+  return value === "miwu" || value === "custom" ? value : "global";
 }
 
 function isGeneratedProfileScope(value: ProfileConfig["scope"]): boolean {
-  return value === "ccr" || value === "custom";
+  return value === "miwu" || value === "custom";
 }
 
 function normalizeProfileSurface(value: ProfileConfig["surface"]): "auto" | "cli" | "app" {
@@ -4449,7 +4449,7 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
     : agent === "pi"
       ? "~/.pi/agent"
       : agent === "claude-design"
-        ? "~/.claude-code-router/claude-design"
+        ? "~/.miwu/claude-design"
         : "~/.codex/config.toml";
 }
 
@@ -4468,7 +4468,7 @@ function defaultCodexCompatibleHome(agent: ProfileConfig["agent"], configFile: s
 function profileEnv(profile: ProfileConfig): Record<string, string> {
   return stringRecord(profile.env).filter(([key]) => isEnvName(key)).reduce<Record<string, string>>((result, [key, value]) => {
     // Do not let a saved shell override reactivate forwarding or replace the App's validated URL.
-    if (profile.agent === "codex" && key.toUpperCase() === "CCR_CODEX_REMOTE_CLI_URL") return result;
+    if (profile.agent === "codex" && key.toUpperCase() === "MIWU_CODEX_REMOTE_CLI_URL") return result;
     if (key === CLAUDE_CODE_AUTH_MODE_ENV) {
       return result;
     }

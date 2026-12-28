@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { createSqliteDatabase } from "@miwu/core/storage/sqlite-native.ts";
 
 function record(requestId) {
   const now = new Date().toISOString();
@@ -20,7 +20,7 @@ function orphan(dir, ref) {
 }
 
 test("#1930 sweep preserves old pending and shared live refs, and retries orphan unlink failures", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-orphan-sweep-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-orphan-sweep-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   let store = new RequestLogStore(dbFile);
   let db;
@@ -65,7 +65,7 @@ test("#1930 sweep preserves old pending and shared live refs, and retries orphan
 });
 
 test("#1930 orphan sweep makes bounded progress during normal reads and resumes without a restart", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-orphan-batches-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-orphan-batches-"));
   const store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
   try {
     const files = Array.from({ length: 600 }, (_, i) => orphan(dir, `aa-${i}`));
@@ -80,7 +80,7 @@ test("#1930 orphan sweep makes bounded progress during normal reads and resumes 
 
 
 test("#1930 GC waits for an in-flight publication from another worker", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-orphan-race-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-orphan-race-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   const first = new RequestLogStore(dbFile);
   let second;
@@ -109,7 +109,7 @@ test("#1930 GC waits for an in-flight publication from another worker", async ()
 
 
 test("#1930 a rolled-back suppression batch retains its restored pending body references", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ccr-orphan-rollback-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miwu-orphan-rollback-"));
   const dbFile = path.join(dir, "request-logs.sqlite");
   const store = new RequestLogStore(dbFile);
   let db;

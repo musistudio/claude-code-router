@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { McpToolsView } from "@ccr/ui/pages/home/components/mcp-tools.tsx";
-import { fallbackConfig } from "@ccr/ui/pages/home/shared/fallbacks.ts";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
+import { McpToolsView } from "@miwu/ui/pages/home/components/mcp-tools.tsx";
+import { fallbackConfig } from "@miwu/ui/pages/home/shared/fallbacks.ts";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 test("McpToolsView unifies built-in tools and MCP servers without redundant discovery controls", () => {

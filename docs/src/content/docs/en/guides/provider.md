@@ -17,7 +17,7 @@ Paste any of the following into the top omnibox to generate a pre-filled provide
 - **cURL command**: Extracts URL, `Authorization` / `x-api-key` / `x-goog-api-key` / `?key=`, custom headers, model ID, and extra body fields.
 - **JSON or `.env` snippet**: Detects common fields such as `api_base_url`, `baseUrl`, `api_key`, and `models`.
 - **Endpoint URL**: Infers protocol from path suffixes (`/chat/completions`, `/responses`, `/messages`, `:generateContent`).
-- **Shareable link**: Accepts secret-free `ccr://recipe?payload=...` provider links.
+- **Shareable link**: Accepts secret-free `miwu://recipe?payload=...` provider links.
 
 > Always review the parsed endpoint and protocol before fetching models or running a live test. Re-check keys and custom headers when switching presets.
 

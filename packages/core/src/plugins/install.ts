@@ -1,4 +1,4 @@
-import { GATEWAY_PLUGIN_SURFACE_IDS, type AppConfig, type GatewayPluginConfig, type GatewayPluginPermission, type GatewayPluginSurfacesConfig, type PluginDependency, type PluginMarketplaceEntry } from "@ccr/core/contracts/app";
+import { GATEWAY_PLUGIN_SURFACE_IDS, type AppConfig, type GatewayPluginConfig, type GatewayPluginPermission, type GatewayPluginSurfacesConfig, type PluginDependency, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
 
 export type PluginInstallCandidate = {
   version?: string;

@@ -6,15 +6,15 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { USAGE_DB_FILE } from "@ccr/core/config/constants.ts";
+import { USAGE_DB_FILE } from "@miwu/core/config/constants.ts";
 import { startRestai, stopRestai } from "../../integration/gateway/restai-fixture.mjs";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { applyScheduler, migrateClaudePool } from "@ccr/core/contracts/account-pools.ts";
-import { claudeStatus, recordWindows } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account.ts";
-import { home, saveFile } from "@ccr/core/plugins/built-ins/account-scheduler/account-home.ts";
-import { digest } from "@ccr/core/plugins/built-ins/account-scheduler/strategies.ts";
-import { Logins } from "@ccr/core/plugins/built-ins/account-scheduler/auth.ts";
-import { parseSchedulerConfig } from "@ccr/core/contracts/account-scheduler.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { applyScheduler, migrateClaudePool } from "@miwu/core/contracts/account-pools.ts";
+import { claudeStatus, recordWindows } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account.ts";
+import { home, saveFile } from "@miwu/core/plugins/built-ins/account-scheduler/account-home.ts";
+import { digest } from "@miwu/core/plugins/built-ins/account-scheduler/strategies.ts";
+import { Logins } from "@miwu/core/plugins/built-ins/account-scheduler/auth.ts";
+import { parseSchedulerConfig } from "@miwu/core/contracts/account-scheduler.ts";
 
 const fake = String.raw`#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path");
@@ -39,7 +39,7 @@ const ev = event => send({type:"stream_event",event});
 ev({type:"message_start",message:{type:"message",role:"assistant",id:"msg_"+label,content:[],usage:{input_tokens:4}}});
 const tool = mode==="tool";
 ev({type:"content_block_start",index:0,content_block:tool?
-  {type:"tool_use",name:"mcp__ccr__"+tools[0].name,id:"toolu_1",input:{}}:{type:"text",text:""}});
+  {type:"tool_use",name:"mcp__miwu__"+tools[0].name,id:"toolu_1",input:{}}:{type:"text",text:""}});
 if (mode==="hang") { setInterval(()=>{},1000); return; }
 if (mode==="partial") ev({type:"content_block_delta",index:0,delta:{type:"text_delta",text:"shown"}});
 if (mode==="unauthorized" && label==="a") {
@@ -65,7 +65,7 @@ const question = {model:"claude-sonnet-4-6",messages:[{role:"user",content:"orig
 const withTool = { ...question, tools:[{name:"Read",description:"Read file",input_schema:{type:"object"}}] };
 const opts = {skip:process.platform==="win32",timeout:20000};
 async function fixture(t,mode) {
-  const dir = mkdtempSync(path.join(tmpdir(),"ccr-native-"));
+  const dir = mkdtempSync(path.join(tmpdir(),"miwu-native-"));
   writeFileSync(path.join(dir,"claude"),fake,{mode:0o700});
   const set = name => writeFileSync(path.join(dir,"mode"),name);
   set(mode);
@@ -146,7 +146,7 @@ test("tool execution stays in the native client and history survives a worker ch
   const calls=f.calls();
   assert.deepEqual(calls.map(c=>c.label),["a","a","b"]);
   for (const call of calls.slice(1)) {
-    assert.equal(call.history[1].content[0].name,"mcp__ccr__Read");
+    assert.equal(call.history[1].content[0].name,"mcp__miwu__Read");
     assert.deepEqual(call.history[2].content,[result]);
     assert.equal(JSON.stringify(call.history).split("original task").length,2);
     assert.doesNotMatch(call.prompt,/original task/);
@@ -200,7 +200,7 @@ test("standard gateway authentication, local peer and Messages client checks pre
   assert.equal((await f.request(question,undefined,{"x-forwarded-for":"192.0.2.3"})).status,403);
   assert.equal(f.calls().length,0);
 });
-test("cancelling the native foreground kills its worker and leaves CCR running",opts,async t=>{
+test("cancelling the native foreground kills its worker and leaves MIWU running",opts,async t=>{
   const f=await fixture(t,"hang");
   const ctrl=new AbortController();
   const result=f.request(question,undefined,{},ctrl.signal).catch(()=>undefined);

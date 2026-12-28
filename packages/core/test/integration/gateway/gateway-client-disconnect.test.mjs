@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { gatewayService } from "@ccr/core/gateway/service.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { gatewayService } from "@miwu/core/gateway/service.ts";
 import { waitForTcpListener } from "../../support/loopback-listener.mjs";
 
 test("gateway treats downstream client aborts as expected stream cleanup", async (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-gateway-client-abort-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-gateway-client-abort-test-"));
   const uncaughtErrors = [];
   const unhandledRejections = [];
   const onUncaughtException = (error) => uncaughtErrors.push(error);

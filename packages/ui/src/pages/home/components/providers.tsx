@@ -1,6 +1,6 @@
 import { providerRemovalPlan } from "../shared/provider-references";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { browserToolsEnabled } from "@miwu/core/runtime/features";
 import {
   AddProviderDraft, AnimatedDisclosure, AnimatedIconSwap, AnimatedPopover, AnimatePresence, Badge,
   Braces, Button,
@@ -22,9 +22,9 @@ import {
   useRef, useState, X, isPlainRecord
 } from "../shared/index";
 import { PopoverPortal } from "@/components/ui/popover";
-import type { ChromeLoginImportJob, LocalAgentProviderCandidate, OpenRouterProviderCatalogItem, OpenRouterProviderCatalogRequest, ProviderAccountHttpJsonConnectorConfig, ProviderAccountWebContentJsonConnectorConfig } from "@ccr/core/contracts/app";
+import type { ChromeLoginImportJob, LocalAgentProviderCandidate, OpenRouterProviderCatalogItem, OpenRouterProviderCatalogRequest, ProviderAccountHttpJsonConnectorConfig, ProviderAccountWebContentJsonConnectorConfig } from "@miwu/core/contracts/app";
 
-import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
+import { claudePoolId } from "@miwu/core/contracts/account-scheduler";
 
 const useClientLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -315,7 +315,7 @@ function ProviderPresetIcon({ className, iconUrl: explicitIconUrl, preset }: { c
 }
 
 
-const localAgentProviderApiKey = "ccr-local-agent-login";
+const localAgentProviderApiKey = "miwu-local-agent-login";
 const localAgentProviderPluginSuffixes: Record<Exclude<LocalAgentProviderCandidate["kind"], "opencode">, string[]> = {
   "claude-code": ["-claude-code-oauth", "-claude-code-oauth-internal"],
   codex: ["-codex-oauth", "-codex-oauth-internal"],
@@ -363,7 +363,7 @@ export function localAgentProviderAlreadyImported(
     const key = isPlainRecord(plugin) && typeof plugin.key === "string" ? plugin.key : "";
     const providerName = isPlainRecord(plugin) && typeof plugin.providerName === "string" ? plugin.providerName : "";
     return (
-      key.startsWith("ccr-local-agent-") &&
+      key.startsWith("miwu-local-agent-") &&
       suffixes.some((suffix) => key.endsWith(suffix)) &&
       localProviderNames.has(providerName.trim().toLowerCase())
     );
@@ -665,11 +665,11 @@ export function ProviderUsageSettings({
   }, [draft.accountMode, draft.usageBrowserLoginUrl, draft.usageBrowserRequestOrigin, draft.usageRequestUrl]);
 
   useEffect(() => {
-    if (!chromeImportJob || chromeImportJob.status !== "pending" || !window.ccr?.getChromeLoginImport) {
+    if (!chromeImportJob || chromeImportJob.status !== "pending" || !window.miwu?.getChromeLoginImport) {
       return;
     }
     const interval = window.setInterval(() => {
-      void window.ccr?.getChromeLoginImport?.(chromeImportJob.id).then((job) => {
+      void window.miwu?.getChromeLoginImport?.(chromeImportJob.id).then((job) => {
         if (job) {
           setChromeImportJob(job);
         }
@@ -679,7 +679,7 @@ export function ProviderUsageSettings({
   }, [chromeImportJob]);
 
   async function testUsageRequest() {
-    if (!window.ccr?.testProviderAccountConnector) {
+    if (!window.miwu?.testProviderAccountConnector) {
       setTestError(t("Request failed."));
       return;
     }
@@ -706,7 +706,7 @@ export function ProviderUsageSettings({
     setTestLoading(true);
     setTestError("");
     try {
-      const result = await window.ccr.testProviderAccountConnector({
+      const result = await window.miwu.testProviderAccountConnector({
         apiKey: connector.type === "http-json" ? usageApiKey : undefined,
         baseUrl: draft.baseUrl.trim(),
         connector,
@@ -722,7 +722,7 @@ export function ProviderUsageSettings({
   }
 
   async function openBrowserLogin() {
-    if (!window.ccr?.openBuiltInBrowser) {
+    if (!window.miwu?.openBuiltInBrowser) {
       setTestError(t("Built-in browser is unavailable."));
       return;
     }
@@ -733,14 +733,14 @@ export function ProviderUsageSettings({
     }
     setTestError("");
     try {
-      await window.ccr.openBuiltInBrowser(targetUrl);
+      await window.miwu.openBuiltInBrowser(targetUrl);
     } catch (error) {
       setTestError(formatError(error));
     }
   }
 
   async function startChromeImportFromBrowserConfig() {
-    if (!window.ccr?.startChromeLoginImport) {
+    if (!window.miwu?.startChromeLoginImport) {
       setTestError(t("Chrome login import is unavailable."));
       return;
     }
@@ -753,7 +753,7 @@ export function ProviderUsageSettings({
     setChromeImportMessage("");
     setTestError("");
     try {
-      const job = await window.ccr.startChromeLoginImport({
+      const job = await window.miwu.startChromeLoginImport({
         domains,
         openConfirmationPage: true,
         target: "browser"
@@ -1545,7 +1545,7 @@ export function OpenRouterProviderBlacklistSelect({
   }
 
   async function loadProviders(force = false) {
-    if (!window.ccr?.getOpenRouterProviderCatalog) {
+    if (!window.miwu?.getOpenRouterProviderCatalog) {
       return;
     }
     if (!force && (providers.length > 0 || loading)) {
@@ -1558,7 +1558,7 @@ export function OpenRouterProviderBlacklistSelect({
     setLoading(true);
     setError("");
     try {
-      const result = await window.ccr.getOpenRouterProviderCatalog(request);
+      const result = await window.miwu.getOpenRouterProviderCatalog(request);
       setProviders(result.providers);
     } catch (errorValue) {
       setProviders([]);

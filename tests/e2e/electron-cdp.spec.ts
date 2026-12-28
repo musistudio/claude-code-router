@@ -72,25 +72,25 @@ test("loads the Electron preload bridge and IPC contract", async () => {
   const page = current.mainPage;
 
   await page.waitForFunction(() => {
-    return Boolean(window.ccr?.getAppInfo && document.querySelector("#root")?.childElementCount);
+    return Boolean(window.miwu?.getAppInfo && document.querySelector("#root")?.childElementCount);
   });
 
-  const appInfo = await page.evaluate(async () => window.ccr?.getAppInfo());
+  const appInfo = await page.evaluate(async () => window.miwu?.getAppInfo());
   expect(appInfo?.desktop).toBe(true);
   expect(appInfo?.name).toBe("miwu");
   expect(appInfo?.configDir).toContain(current.testHome);
   expect(appInfo?.configDbFile).toContain("config.sqlite");
 
-  const config = await page.evaluate(async () => window.ccr?.getConfig());
+  const config = await page.evaluate(async () => window.miwu?.getConfig());
   expect(config?.gateway.enabled).toBe(false);
   expect(config?.gateway.port).toBe(current.gatewayPort);
   expect(config?.routerEndpoint).toBe(`http://${host}:${current.gatewayPort}`);
   expect(config?.APIKEYS.some((item) => item.key === "sk-electron-cdp-legacy")).toBe(true);
 
-  const gatewayStatus = await page.evaluate(async () => window.ccr?.getGatewayStatus());
+  const gatewayStatus = await page.evaluate(async () => window.miwu?.getGatewayStatus());
   expect(gatewayStatus?.state).toBe("stopped");
 
-  const configDir = path.join(current.testHome, ".claude-code-router");
+  const configDir = path.join(current.testHome, ".miwu");
   const configDbFile = path.join(configDir, "config.sqlite");
   expect(existsSync(configDbFile)).toBe(true);
   expect(existsSync(path.join(configDir, "config.json"))).toBe(false);
@@ -112,13 +112,13 @@ test("loads the Electron preload bridge and IPC contract", async () => {
 test("theme preview reaches a new native tray window and rolls back without touching configuration", async ({},testInfo) => {
   test.skip(process.platform !== "darwin" && process.platform !== "win32");
   const { mainPage, browser } = requireRuntime();
-  await mainPage.waitForFunction(() => !!window.ccr?.getAppearance);
-  const original = await mainPage.evaluate(() => window.ccr!.getAppearance!());
+  await mainPage.waitForFunction(() => !!window.miwu?.getAppearance);
+  const original = await mainPage.evaluate(() => window.miwu!.getAppearance!());
   const studio = setThemePluginEnabled(installThemePlugin(original, themePluginCatalog.studio.manifest), "studio", true);
-  const config = await mainPage.evaluate(() => window.ccr!.getConfig());
+  const config = await mainPage.evaluate(() => window.miwu!.getConfig());
   try {
-    await mainPage.evaluate(value => window.ccr!.previewAppearance!({ ...value, trayMode:"light", trayLight:"studio.light" }, "dark"),studio);
-    expect(await mainPage.evaluate(() => window.ccr!.openThemeTray!())).toBe(true);
+    await mainPage.evaluate(value => window.miwu!.previewAppearance!({ ...value, trayMode:"light", trayLight:"studio.light" }, "dark"),studio);
+    expect(await mainPage.evaluate(() => window.miwu!.openThemeTray!())).toBe(true);
     const findTray = () => browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes("/pages/tray/"));
     await expect.poll(() => !!findTray()).toBe(true);
     const tray = findTray()!;
@@ -127,20 +127,20 @@ test("theme preview reaches a new native tray window and rolls back without touc
     await expect(tray.locator("html")).toHaveAttribute("data-theme-family", "studio");
     await expect.poll(() => tray.evaluate(() => !!document.querySelector<HTMLLinkElement>("#miwu-theme-plugin")?.sheet)).toBe(true);
     await tray.screenshot({ path: testInfo.outputPath("studio-tray.png"), animations: "disabled" });
-    await mainPage.evaluate(value => window.ccr!.previewAppearance!({
+    await mainPage.evaluate(value => window.miwu!.previewAppearance!({
       ...value, trayMode: "dark", trayDark: "studio.dark"
     }, "light"), studio);
     await expect(tray.locator(".tray-shell")).toHaveCSS("background-color", "rgb(48, 49, 57)");
     await tray.screenshot({ path: testInfo.outputPath("studio-night-tray.png"), animations: "disabled" });
-    expect(await mainPage.evaluate(()=>window.ccr!.getAppearance!())).toEqual(original);
-    await mainPage.evaluate(()=>window.ccr!.previewAppearance!(null));
+    expect(await mainPage.evaluate(()=>window.miwu!.getAppearance!())).toEqual(original);
+    await mainPage.evaluate(()=>window.miwu!.previewAppearance!(null));
     await expect(tray.locator("html")).toHaveAttribute("data-color-theme",/^miwu\./);
     await expect(tray.locator("#miwu-theme-plugin")).toHaveCount(0);
-    await mainPage.evaluate(value=>window.ccr!.saveAppearance!({...value,trayMode:"dark",trayDark:"nord.dark"}),original);
+    await mainPage.evaluate(value=>window.miwu!.saveAppearance!({...value,trayMode:"dark",trayDark:"nord.dark"}),original);
     await expect(tray.locator("html")).toHaveAttribute("data-color-theme","nord.dark");
-    expect(await mainPage.evaluate(()=>window.ccr!.getConfig())).toEqual(config);
+    expect(await mainPage.evaluate(()=>window.miwu!.getConfig())).toEqual(config);
   } finally {
-    await mainPage.evaluate(value=>window.ccr!.saveAppearance!(value),original);
+    await mainPage.evaluate(value=>window.miwu!.saveAppearance!(value),original);
     await mainPage.bringToFront();
   }
 });
@@ -148,7 +148,7 @@ test("theme preview reaches a new native tray window and rolls back without touc
 test("opens Configuration without providers and Overview on the next launch with a provider", async () => {
   const { mainPage: page } = requireRuntime();
   await expect(page.locator('[data-view="providers"]')).toBeVisible();
-  const original = await page.evaluate(() => window.ccr!.getConfig());
+  const original = await page.evaluate(() => window.miwu!.getConfig());
   expect(original.Providers).toHaveLength(0);
   try {
     await page.evaluate(async config => {
@@ -158,34 +158,34 @@ test("opens Configuration without providers and Overview on the next launch with
         name: "Local",
         type: "openai_chat_completions"
       }];
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     }, original);
     await page.reload();
     await expect(page.locator('[data-view="overview"]')).toBeVisible();
   } finally {
     await page.evaluate(async config => {
-      config.configRevision = (await window.ccr!.getConfig()).configRevision;
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      config.configRevision = (await window.miwu!.getConfig()).configRevision;
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     }, original);
     await page.reload();
     await expect(page.locator('[data-view="providers"]')).toBeVisible();
   }
 });
 
-test("bundled ccr-app manages the running desktop without Node on PATH", async () => {
+test("bundled miwu-app manages the running desktop without Node on PATH", async () => {
   test.setTimeout(120_000);
   const { mainPage: page, testHome } = requireRuntime();
-  const info = await page.evaluate(() => window.ccr!.getAppInfo());
-  const original = await page.evaluate(() => window.ccr!.getConfig());
+  const info = await page.evaluate(() => window.miwu!.getAppInfo());
+  const original = await page.evaluate(() => window.miwu!.getConfig());
   const launcher = info.cliPath!;
   expect(launcher).toContain(testHome);
   await expect.poll(() => existsSync(launcher)).toBe(true);
   const cliOptions = {
     shell: process.platform === "win32", encoding: "utf8" as const,
     env: {
-      ...process.env, HOME: testHome, PATH: path.dirname(launcher), CCR_NODE_BIN: "",
-      CCR_INTERNAL_HOME_DIR: testHome, CCR_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
-      CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data")
+      ...process.env, HOME: testHome, PATH: path.dirname(launcher), MIWU_NODE_BIN: "",
+      MIWU_INTERNAL_HOME_DIR: testHome, MIWU_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
+      MIWU_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data")
     }
   };
   // Keep Playwright's CDP event loop free to attach and resume newly created browser windows.
@@ -201,7 +201,7 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
     return JSON.parse(result.stdout);
   }
   try {
-    expect(cli(["help", "--json"])).toMatchObject({ command: "ccr-app", executable: launcher });
+    expect(cli(["help", "--json"])).toMatchObject({ command: "miwu-app", executable: launcher });
     expect(cli(["rpc", "call", "getAppInfo"]).desktop).toBe(true);
     cli(["rpc", "call", "setLanguagePreference", "-"], '["en"]');
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -246,10 +246,10 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
     expect(readFileSync(capture[1]).subarray(1, 4).toString()).toBe("PNG");
     const backup = path.join(testHome, "backup.json");
     expect(cli(["rpc", "call", "exportData", "-", "--confirm"], JSON.stringify([backup])).file).toBe(backup);
-    expect(JSON.parse(readFileSync(backup, "utf8")).kind).toBe("claude-code-router-data-export");
+    expect(JSON.parse(readFileSync(backup, "utf8")).kind).toBe("miwu-data-export");
     expect(cli(["gateway", "status"]).owner).toBe("desktop");
     const project = path.join(testHome, "demo-route");
-    expect(cli(["plugin", "docs", "develop", "--json"]).usage).toContain("ccr-app plugin check ./hello");
+    expect(cli(["plugin", "docs", "develop", "--json"]).usage).toContain("miwu-app plugin check ./hello");
     cli(["plugin", "init", project]);
     expect(cli(["plugin", "check", project]).ok).toBe(true);
     expect(cli(["plugin", "debug", project, "--path", "/plugins/demo-route/health", "--confirm"]).response.body.ok).toBe(true);
@@ -310,7 +310,7 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
     expect(cli(["provider", "add", "--url", "http://127.0.0.1:9/v1", "--model", "one", "--name", "desktop-cli-lab", "--stdin"], "test-upstream-secret").owner).toBe("desktop");
     cli(["model", "add", "desktop-cli-lab", "two"]);
     cli(["agent", "add", "codex", "--name", "cli-review", "--model", "desktop-cli-lab/two"]);
-    const saved = await page.evaluate(() => window.ccr!.getConfig());
+    const saved = await page.evaluate(() => window.miwu!.getConfig());
     expect(saved.Providers.at(-1)?.models).toEqual(["one", "two"]);
     expect(saved.profile.profiles.at(-1)?.model).toBe("desktop-cli-lab/two");
     await expect(page.getByText("desktop-cli-lab", { exact: true }).first()).toBeVisible();
@@ -323,7 +323,7 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
     expect(cli(["balance", "refresh", "desktop-cli-lab"])[0].meters[0]).toMatchObject({ id: "daily", limit: 100 });
     cli(["tray", "set", "--tokens", "true", "--token-rate", "true", "--style", "compact", "--balance", "desktop-cli-lab", "--meter", "daily"]);
     cli(["overview", "update", "account-balance", "--providers", "desktop-cli-lab", "--variant", "compact", "--size", "2:2", "--position", "1"]);
-    expect(await page.evaluate(() => window.ccr!.getConfig())).toMatchObject({
+    expect(await page.evaluate(() => window.miwu!.getConfig())).toMatchObject({
       trayShowTokenRate: true,
       trayText: { showTokens: true, style: "compact", balance: { provider: "desktop-cli-lab", meterId: "daily" } },
       trayWindowModules: ["header", "account", "footer"]
@@ -450,7 +450,7 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
           loginPage.then(async tab => {
             if (!cancel) await tab.getByRole("button", { name: "Continue" }).click();
             const controls = () => page.context().pages().find(other =>
-              other.url().startsWith("data:text/html") && other.url().includes("ccr.invalid%2Ffinish"));
+              other.url().startsWith("data:text/html") && other.url().includes("miwu.invalid%2Ffinish"));
             await expect.poll(() => Boolean(controls())).toBe(true);
             await controls()!.getByRole("link", { name: cancel ? /Cancel|取消/ : /Finish sign-in|完成登录/ }).click();
             await expect.poll(() => Boolean(controls())).toBe(false);
@@ -469,8 +469,8 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
   } finally {
     cli(["rpc", "call", "setLanguagePreference", "-"], '["system"]');
     await page.evaluate(async config => {
-      config.configRevision = (await window.ccr!.getConfig()).configRevision;
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      config.configRevision = (await window.miwu!.getConfig()).configRevision;
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     }, original);
     await page.reload();
   }
@@ -479,7 +479,7 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
 test("starts the managed gateway from IPC without runtime config JSON", async () => {
   const current = requireRuntime();
   const status = await current.mainPage.evaluate(async () => {
-    const config = await window.ccr?.getConfig();
+    const config = await window.miwu?.getConfig();
     if (!config) {
       throw new Error("Config bridge is unavailable.");
     }
@@ -493,14 +493,14 @@ test("starts the managed gateway from IPC without runtime config JSON", async ()
     }];
     config.preferredProvider = "Electron CDP Provider";
     config.gateway.enabled = true;
-    await window.ccr?.saveConfig(config, { applyProfile: false });
+    await window.miwu?.saveConfig(config, { applyProfile: false });
     // Saving settings leaves a stopped desktop gateway idle.
-    await window.ccr!.startGateway();
-    return window.ccr?.getGatewayStatus();
+    await window.miwu!.startGateway();
+    return window.miwu?.getGatewayStatus();
   });
 
   expect(status?.state).toBe("running");
-  const configDir = path.join(current.testHome, ".claude-code-router");
+  const configDir = path.join(current.testHome, ".miwu");
   expect(existsSync(path.join(configDir, "gateway.config.json"))).toBe(false);
   expect(existsSync(path.join(configDir, "gateway-runtime.json"))).toBe(false);
 
@@ -510,7 +510,7 @@ test("starts the managed gateway from IPC without runtime config JSON", async ()
     runtimeId: expect.any(String)
   });
 
-  await current.mainPage.evaluate(() => window.ccr?.stopGateway());
+  await current.mainPage.evaluate(() => window.miwu?.stopGateway());
 
   expect(readGatewayRuntimeMarker(path.join(configDir, "config.sqlite"))).toBeUndefined();
 });
@@ -519,7 +519,7 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   const current = requireRuntime();
   const profileId = "workbuddy-e2e";
   const result = await current.mainPage.evaluate(async (input) => {
-    const config = await window.ccr?.getConfig();
+    const config = await window.miwu?.getConfig();
     if (!config) {
       throw new Error("Config bridge is unavailable.");
     }
@@ -549,16 +549,16 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
         id: input.profileId,
         model: "Workbuddy E2E Provider/gpt-5-codex",
         name: "Workbuddy E2E",
-        providerId: "claude-code-router",
+        providerId: "miwu",
         providerName: "miwu",
         showAllSessions: true,
-        scope: "ccr",
+        scope: "miwu",
         surface: "app"
       }]
     };
 
-    const saved = await window.ccr?.saveConfig(config, { applyProfile: false });
-    const applyResult = await window.ccr?.applyProfile();
+    const saved = await window.miwu?.saveConfig(config, { applyProfile: false });
+    const applyResult = await window.miwu?.applyProfile();
     return { applyResult, saved };
   }, { profileId });
 
@@ -570,22 +570,22 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   const workbuddyStatus = result.applyResult?.clients.find((client) => client.client === "workbuddy");
   expect(workbuddyStatus?.ok, workbuddyStatus?.message).toBe(true);
 
-  const configDir = path.join(current.testHome, ".claude-code-router");
+  const configDir = path.join(current.testHome, ".miwu");
   const profileHome = path.join(configDir, "profiles", profileId, "workbuddy");
   const configFile = path.join(profileHome, "config.toml");
   const launcherFile = path.join(
     configDir,
     "bin",
     process.platform === "win32"
-      ? `ccr-codex-cli-stdio-${profileId}.cmd`
-      : `ccr-codex-cli-stdio-${profileId}`
+      ? `miwu-codex-cli-stdio-${profileId}.cmd`
+      : `miwu-codex-cli-stdio-${profileId}`
   );
   expect(workbuddyStatus?.path).toBe(configFile);
 
   const toml = readFileSync(configFile, "utf8");
-  expect(toml).toContain('model_provider = "claude-code-router"');
+  expect(toml).toContain('model_provider = "miwu"');
   expect(toml).toContain('model = "Workbuddy E2E Provider/gpt-5-codex"');
-  expect(toml).toContain(`model_catalog_json = "${path.join(profileHome, "ccr-model-catalog.json")}"`);
+  expect(toml).toContain(`model_catalog_json = "${path.join(profileHome, "miwu-model-catalog.json")}"`);
   expect(toml).toContain(`base_url = "http://${host}:${current.gatewayPort}/v1"`);
   expect(toml).toContain('wire_api = "responses"');
   expect(toml).not.toContain("show_all_sessions = true");
@@ -596,7 +596,7 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   expect(workbuddyModels.availableModels).toEqual(["Workbuddy E2E Provider/gpt-5-codex"]);
   expect(workbuddyModels.models).toHaveLength(1);
   expect(workbuddyModels.models[0]).toMatchObject({
-    apiKey: "${CCR_PROFILE_API_KEY}",
+    apiKey: "${MIWU_PROFILE_API_KEY}",
     id: "Workbuddy E2E Provider/gpt-5-codex",
     supportsToolCall: true,
     tags: ["chat", "custom"],
@@ -609,15 +609,15 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
   expect(launcher).toContain("WORKBUDDY_HOME");
   expect(launcher).toContain("WORKBUDDY_CONFIG_DIR");
   expect(launcher).toContain("CODEBUDDY_CONFIG_DIR");
-  expect(launcher).toContain("CCR_REAL_CODEX_CLI_PATH");
+  expect(launcher).toContain("MIWU_REAL_CODEX_CLI_PATH");
   expect(launcher).toContain("codebuddy");
 
   const virtualAuthFile = workbuddyVirtualAuthFile(profileHome);
   expect(existsSync(virtualAuthFile)).toBe(true);
   const virtualSession = JSON.parse(readFileSync(virtualAuthFile, "utf8"));
-  expect(virtualSession.auth.accessToken).toBe("ccr-local-profile");
+  expect(virtualSession.auth.accessToken).toBe("miwu-local-profile");
   expect(virtualSession.auth.domain).toBe("www.workbuddy.ai");
-  expect(virtualSession.account.uid).toBe("ccr-local-profile");
+  expect(virtualSession.account.uid).toBe("miwu-local-profile");
   expect(virtualSession.accounts).toHaveLength(1);
   expect(virtualSession.allAccounts).toHaveLength(1);
 });
@@ -625,7 +625,7 @@ test("applies Workbuddy profiles through the desktop bridge", async () => {
 test("connects Antigravity in the desktop routing workspace with its icon and both launch actions", async () => {
   const { mainPage: page, testHome, gatewayPort } = requireRuntime();
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers = [{
       api_base_url: "http://127.0.0.1:9/v1",
       api_key: "e2e-provider-key",
@@ -636,8 +636,8 @@ test("connects Antigravity in the desktop routing workspace with its icon and bo
     config.preferredProvider = "Local";
     config.gateway.enabled = true;
     config.profile = { ...config.profile, enabled: true, profiles: [] };
-    await window.ccr!.saveConfig(config, { applyProfile: false });
-    localStorage.setItem("ccr.ui.language", "zh");
+    await window.miwu!.saveConfig(config, { applyProfile: false });
+    localStorage.setItem("miwu.ui.language", "zh");
   });
   await page.reload();
   await page.getByRole("button", { name: "配置", exact: true }).click();
@@ -673,14 +673,14 @@ test("connects Antigravity in the desktop routing workspace with its icon and bo
   await expect(inspector.getByRole("button", { name: "复制 CLI" })).toHaveCount(0);
   await expect(app).toBeEnabled();
   await expect(cli).toBeEnabled();
-  const profiles = await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles);
-  expect(profiles).toMatchObject([{ agent: "antigravity", model: "Local/test-model", scope: "ccr", surface: "auto" }]);
-  const appPath = await page.evaluate(async () => (await window.ccr!.getAppInfo()).antigravityAppPath);
+  const profiles = await page.evaluate(async () => (await window.miwu!.getConfig()).profile.profiles);
+  expect(profiles).toMatchObject([{ agent: "antigravity", model: "Local/test-model", scope: "miwu", surface: "auto" }]);
+  const appPath = await page.evaluate(async () => (await window.miwu!.getAppInfo()).antigravityAppPath);
   expect(profiles[0].appPath).toBe(appPath);
   // Validate the desktop launcher command without starting an installed CLI.
   const command = await page.evaluate(async profileId =>
-    (await window.ccr!.getProfileOpenCommand({ profileId, surface: "cli" })).command, profiles[0].id);
-  expect(command).toMatch(/ccr-app.*Antigravity/);
+    (await window.miwu!.getProfileOpenCommand({ profileId, surface: "cli" })).command, profiles[0].id);
+  expect(command).toMatch(/miwu-app.*Antigravity/);
 
   async function changeEntryMode(surface: "app" | "cli", executable?: string) {
     await inspector.getByRole("button", { name: surface === "app" ? "仅 App" : "仅 CLI", exact: true }).click();
@@ -691,13 +691,13 @@ test("connects Antigravity in the desktop routing workspace with its icon and bo
       await pathInput.blur();
     }
     await expect.poll(() => page.evaluate(async () => {
-      const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+      const profile = (await window.miwu!.getConfig()).profile.profiles[0];
       return { surface: profile.surface, appPath: profile.appPath };
     })).toMatchObject({ surface, ...(executable ? { appPath: executable } : {}) });
     await expect(app).toHaveCount(surface === "app" ? 1 : 0);
     await expect(cli).toHaveCount(surface === "cli" ? 1 : 0);
     await inspector.getByRole("tab", { name: "高级", exact: true }).click();
-    await expect(inspector.getByText(/CCR_AGY_BIN/)).toHaveCount(surface === "cli" ? 1 : 0);
+    await expect(inspector.getByText(/MIWU_AGY_BIN/)).toHaveCount(surface === "cli" ? 1 : 0);
     await inspector.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(inspector).toBeHidden();
     const node = page.locator(`[data-agent-id="${profiles[0].id}"]`);
@@ -711,13 +711,13 @@ test("connects Antigravity in the desktop routing workspace with its icon and bo
   const stub = process.platform === "win32" ? undefined : path.join(testHome, "Antigravity");
   if (stub) {
     writeFileSync(stub, `#!/bin/sh
-printf '%s\\n' "$AGY_LLM_GATEWAY_URL" "$AGY_LLM_GATEWAY_MODELS" "$CCR_PROFILE_SURFACE" > "$0.launch"
+printf '%s\\n' "$AGY_LLM_GATEWAY_URL" "$AGY_LLM_GATEWAY_MODELS" "$MIWU_PROFILE_SURFACE" > "$0.launch"
 exec sleep 30
 `, { mode: 0o700 });
   }
   await changeEntryMode("app", stub);
   if (stub) {
-    expect(await page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles[0].appPath)).toBe(stub);
+    expect(await page.evaluate(async () => (await window.miwu!.getConfig()).profile.profiles[0].appPath)).toBe(stub);
     await app.click();
     await expect.poll(() => existsSync(stub + ".launch")).toBe(true);
     await header.getByRole("button", { name: "停止 App", exact: true }).click();
@@ -725,7 +725,7 @@ exec sleep 30
     expect(readFileSync(stub + ".launch", "utf8").trim().split("\n")).toEqual([
       `http://${host}:${gatewayPort}`, "Local/test-model", "app"
     ]);
-    await page.evaluate(() => window.ccr!.stopGateway());
+    await page.evaluate(() => window.miwu!.stopGateway());
   }
   await changeEntryMode("cli");
 });
@@ -747,7 +747,7 @@ test("tray text order persists after dragging the balance handle and using arrow
   await page.mouse.down();
   await page.mouse.move(to.x + 8, to.y, { steps: 30 });
   await page.mouse.up();
-  const order = () => page.evaluate(async () => (await window.ccr!.getConfig()).trayText.order);
+  const order = () => page.evaluate(async () => (await window.miwu!.getConfig()).trayText.order);
   await expect.poll(order).toEqual(["balance", "rate", "tokens"]);
   await handles.first().press("ArrowDown");
   await expect.poll(order).toEqual(["rate", "balance", "tokens"]);
@@ -760,14 +760,14 @@ test("switching to global scope requires confirmation before saving", async () =
   const { mainPage: page, testHome } = requireRuntime();
   const settingsFile = path.join(testHome, "scope-test-settings.json");
   await page.evaluate(async settingsFile => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers = [{ name: "Local", api_base_url: "http://127.0.0.1:9/v1", models: ["test-model"], type: "openai_chat_completions" }];
     config.profile.profiles = [{
       id: "scope-test", agent: "claude-code", name: "Scope test", model: "Local/test-model",
-      scope: "ccr", enabled: false, settingsFile
+      scope: "miwu", enabled: false, settingsFile
     }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
-    localStorage.setItem("ccr.ui.language", "zh");
+    await window.miwu!.saveConfig(config, { applyProfile: false });
+    localStorage.setItem("miwu.ui.language", "zh");
   }, settingsFile);
   await page.reload();
   await page.getByRole("button", { name: "配置", exact: true }).click();
@@ -778,13 +778,13 @@ test("switching to global scope requires confirmation before saving", async () =
   const globalScope = inspector.getByRole("button", { name: "系统默认", exact: true });
   const localScope = inspector.getByRole("button", { name: "仅从 miwu 打开", exact: true });
   const dialog = page.getByRole("dialog", { name: "确认覆盖全局配置？" });
-  const scope = () => page.evaluate(async () => (await window.ccr!.getConfig()).profile.profiles[0].scope);
+  const scope = () => page.evaluate(async () => (await window.miwu!.getConfig()).profile.profiles[0].scope);
   await globalScope.click();
   await expect(dialog).toContainText(settingsFile);
   await expect(localScope).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "取消" }).click();
   await expect(dialog).toBeHidden();
-  expect(await scope()).toBe("ccr");
+  expect(await scope()).toBe("miwu");
   await globalScope.click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
@@ -796,7 +796,7 @@ test("switching to global scope requires confirmation before saving", async () =
   await globalScope.click();
   await expect(dialog).toBeHidden();
   await localScope.click();
-  await expect.poll(scope).toBe("ccr");
+  await expect.poll(scope).toBe("miwu");
 });
 
 async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {
@@ -804,7 +804,7 @@ async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {
   const gatewayPort = await findAvailablePort();
   const gatewayCorePort = await findAvailablePort();
   const proxyPort = await findAvailablePort();
-  const testHome = mkdtempSync(path.join(os.tmpdir(), "ccr-electron-cdp-home-"));
+  const testHome = mkdtempSync(path.join(os.tmpdir(), "miwu-electron-cdp-home-"));
   const output: ProcessOutput = { stderr: "", stdout: "" };
   let browser: Browser | undefined;
   let child: ElectronChild | undefined;
@@ -827,9 +827,9 @@ async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {
       cwd: projectRoot,
       env: {
         ...process.env,
-        CCR_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
-        CCR_INTERNAL_HOME_DIR: testHome,
-        CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
+        MIWU_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
+        MIWU_INTERNAL_HOME_DIR: testHome,
+        MIWU_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
         ELECTRON_DISABLE_SECURITY_WARNINGS: "1",
         HOME: testHome,
         NODE_ENV: "test"
@@ -873,7 +873,7 @@ async function startElectronOverCdp(): Promise<ElectronCdpRuntime> {
 }
 
 async function stopElectronOverCdp(current: ElectronCdpRuntime): Promise<void> {
-  await current.mainPage.evaluate(() => window.ccr?.quitApp()).catch(() => undefined);
+  await current.mainPage.evaluate(() => window.miwu?.quitApp()).catch(() => undefined);
   await current.browser.close().catch(() => undefined);
   await stopElectronProcess(current.child);
 }
@@ -882,7 +882,7 @@ function writeElectronE2eConfig(
   testHome: string,
   ports: { gatewayCorePort: number; gatewayPort: number; proxyPort: number }
 ): void {
-  const configDir = path.join(testHome, ".claude-code-router");
+  const configDir = path.join(testHome, ".miwu");
   mkdirSync(configDir, { recursive: true });
   writeFileSync(path.join(configDir, "config.json"), JSON.stringify({
     HOST: host,
@@ -915,7 +915,7 @@ function writeElectronE2eConfig(
 function createLegacyApiKeyDatabase(file: string): void {
   runElectronNode(`
     const Database = require("node:sqlite").DatabaseSync;
-    const database = new Database(process.env.CCR_E2E_SQLITE_FILE);
+    const database = new Database(process.env.MIWU_E2E_SQLITE_FILE);
     database.exec(\`
       CREATE TABLE api_keys (
         id TEXT PRIMARY KEY,
@@ -955,8 +955,8 @@ function readGatewayRuntimeMarker(file: string): Record<string, unknown> | undef
 function readSqliteRows<Row>(file: string, query: string): Row[] {
   const output = runElectronNode(`
     const Database = require("node:sqlite").DatabaseSync;
-    const database = new Database(process.env.CCR_E2E_SQLITE_FILE, { readOnly: true });
-    const rows = database.prepare(process.env.CCR_E2E_SQLITE_QUERY).all();
+    const database = new Database(process.env.MIWU_E2E_SQLITE_FILE, { readOnly: true });
+    const rows = database.prepare(process.env.MIWU_E2E_SQLITE_QUERY).all();
     database.close();
     process.stdout.write(JSON.stringify(rows));
   `, file, query);
@@ -964,7 +964,7 @@ function readSqliteRows<Row>(file: string, query: string): Row[] {
 }
 
 function workbuddyVirtualAuthFile(profileHome: string): string {
-  const virtualHome = path.join(profileHome, ".claude-code-router", "workbuddy-app-home");
+  const virtualHome = path.join(profileHome, ".miwu", "workbuddy-app-home");
   const sharedAuthSegments = process.platform === "darwin"
     ? ["Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth"]
     : process.platform === "win32"
@@ -979,8 +979,8 @@ function runElectronNode(script: string, file: string, query = ""): string {
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_E2E_SQLITE_FILE: file,
-      CCR_E2E_SQLITE_QUERY: query,
+      MIWU_E2E_SQLITE_FILE: file,
+      MIWU_E2E_SQLITE_QUERY: query,
       ELECTRON_RUN_AS_NODE: "1"
     }
   });

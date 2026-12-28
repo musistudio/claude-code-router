@@ -1,9 +1,9 @@
 import { lookup } from "node:dns/promises";
 import https from "node:https";
 import net from "node:net";
-import { parseProviderManifestPayload } from "@ccr/core/contracts/deep-link";
-import { findProviderPresetByBaseUrl, providerEndpointCanReceiveProviderApiKey, providerIdentitySafetyIssue } from "@ccr/core/providers/presets/index";
-import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { parseProviderManifestPayload } from "@miwu/core/contracts/deep-link";
+import { findProviderPresetByBaseUrl, providerEndpointCanReceiveProviderApiKey, providerIdentitySafetyIssue } from "@miwu/core/providers/presets/index";
+import { providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 import type {
   ProviderAccountConnectorConfig,
   ProviderAccountHttpJsonConnectorConfig,
@@ -11,7 +11,7 @@ import type {
   ProviderDeepLinkPayload,
   ProviderManifestFetchRequest,
   ProviderManifestFetchResult
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type SafeAddress = {
   address: string;
@@ -21,7 +21,7 @@ type SafeAddress = {
 const maxManifestBytes = 128 * 1024;
 const maxRedirects = 3;
 const manifestTimeoutMs = 8000;
-const manifestUserAgent = "Claude-Code-Router/provider-manifest";
+const manifestUserAgent = "miwu/provider-manifest";
 
 export async function fetchPublicManifest(url: string): Promise<unknown> {
   return JSON.parse(await fetchManifestText(normalizeManifestUrl(url)));
@@ -60,7 +60,7 @@ async function fetchManifestText(url: URL, redirectCount = 0): Promise<string> {
 
     const request = https.request({
       headers: {
-        accept: "application/json, application/manifest+json, application/vnd.ccr.provider+json",
+        accept: "application/json, application/manifest+json, application/vnd.miwu.provider+json",
         "accept-encoding": "identity",
         "user-agent": manifestUserAgent
       },

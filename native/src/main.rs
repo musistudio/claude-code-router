@@ -42,7 +42,7 @@ struct Startup {
 }
 
 // Never forward the host bearer, cookies or routing metadata.
-struct CcrHeaders {
+struct MiwuHeaders {
     inference_timeout: Duration,
     observers: Option<Arc<public::observe::Registry>>,
     runtime: Option<Arc<public::extensions::Runtime>>,
@@ -51,7 +51,7 @@ struct CcrHeaders {
     trace_slots: Arc<tokio::sync::Semaphore>,
     trace_admissions: std::sync::Mutex<HashMap<String, tokio::sync::OwnedSemaphorePermit>>,
 }
-impl HttpPolicy for CcrHeaders {
+impl HttpPolicy for MiwuHeaders {
     fn compatible_conversion(&self) -> bool {
         true
     }
@@ -62,9 +62,9 @@ impl HttpPolicy for CcrHeaders {
         input: &HeaderMap,
         output: &mut HeaderMap,
     ) -> restai_embed::Result<()> {
-        // These fields are set only on the authenticated, private upgrade by CCR.
+        // These fields are set only on the authenticated, private upgrade by MIWU.
         for (name, value) in input {
-            if let Some(key) = name.as_str().strip_prefix("x-ccr-field-")
+            if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
                 && let Ok(name) = http::HeaderName::from_bytes(key.as_bytes())
             {
                 output.insert(name, value.clone());
@@ -106,18 +106,18 @@ impl HttpPolicy for CcrHeaders {
         query: &mut Option<String>,
         output: &mut HeaderMap,
     ) -> restai_embed::Result<()> {
-        if let Some(extra) = input.get("x-ccr-query").and_then(|v| v.to_str().ok()) {
+        if let Some(extra) = input.get("x-miwu-query").and_then(|v| v.to_str().ok()) {
             let current = query.get_or_insert_with(String::new);
             if !current.is_empty() {
                 current.push('&');
             }
             current.push_str(extra);
         }
-        if input.contains_key("x-ccr-prepare") {
+        if input.contains_key("x-miwu-prepare") {
             return Ok(());
         }
         for (name, value) in input {
-            if let Some(key) = name.as_str().strip_prefix("x-ccr-field-")
+            if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
                 && let Ok(name) = http::HeaderName::from_bytes(key.as_bytes())
             {
                 output.insert(name, value.clone());
@@ -145,7 +145,7 @@ async fn dispatch(
     gateways: Arc<Vec<EmbeddedGateway>>,
     resources: Arc<plugins::Resources>,
     health: Bytes,
-    plugin: Arc<CcrHeaders>,
+    plugin: Arc<MiwuHeaders>,
     mut request: Request<Incoming>,
 ) -> Result<Response<Body>, Infallible> {
     if request.method() == http::Method::GET && request.uri().path() == "/health" {
@@ -170,7 +170,7 @@ async fn dispatch(
         && let Some(code) = request
             .uri()
             .path()
-            .strip_prefix("/ccr-resource/local-attempt/")
+            .strip_prefix("/miwu-resource/local-attempt/")
     {
         let Some(ctx) = context else {
             return Ok(plugins::failure(http::StatusCode::UNAUTHORIZED));
@@ -184,7 +184,7 @@ async fn dispatch(
             .boxed_unsync();
         return Ok(Response::new(body));
     }
-    if request.uri().path().starts_with("/ccr-resource/") {
+    if request.uri().path().starts_with("/miwu-resource/") {
         if let Some(ctx) = &context {
             request.extensions_mut().insert(ctx.clone());
         }
@@ -206,7 +206,7 @@ async fn dispatch(
     };
     // The desktop bridge may also request raw traces. Wait for capacity before
     // dispatch rather than silently substituting a converted body under load.
-    let _ticket = if request.headers().contains_key("x-ccr-trace") {
+    let _ticket = if request.headers().contains_key("x-miwu-trace") {
         let id = public::config::id();
         let permit = plugin.trace_slots.clone().acquire_owned().await.unwrap();
         plugin
@@ -216,7 +216,7 @@ async fn dispatch(
             .insert(id.clone(), permit);
         request
             .headers_mut()
-            .insert("x-ccr-admission", id.parse().unwrap());
+            .insert("x-miwu-admission", id.parse().unwrap());
         Some(plugins::Admission(&plugin, id))
     } else {
         None
@@ -249,7 +249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some("--help") => {
             println!(
-                "ccr-restai --config <gateway.json>
+                "miwu-restai --config <gateway.json>
 Without arguments the gateway accepts a private miwu startup message on stdin."
             );
             return Ok(());
@@ -300,7 +300,7 @@ Without arguments the gateway accepts a private miwu startup message on stdin."
         .map(|plan| public::Gateway::new(plan, &startup))
         .transpose()?;
     let resources = Arc::new(plugins::Resources::new(&startup)?);
-    let plugin = Arc::new(CcrHeaders {
+    let plugin = Arc::new(MiwuHeaders {
         inference_timeout: Duration::from_secs(startup.timeout_secs.clamp(2, 31_536_000)),
         observers,
         runtime,
@@ -340,7 +340,7 @@ Without arguments the gateway accepts a private miwu startup message on stdin."
         let gateway = EmbeddedGateway::builder(config)
             .registry(registry)
             .auth(AuthPolicy::ApiKey {
-                secret: "CCR_INTERNAL".into(),
+                secret: "MIWU_INTERNAL".into(),
             })
             .secrets(secrets.clone())
             .build()

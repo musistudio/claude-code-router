@@ -2,15 +2,15 @@
 title: CLI installation and command reference
 pageTitle: CLI installation and command reference
 eyebrow: Quick start
-lead: "For terminal and headless setups: install `@musistudio/claude-code-router` via npm to run the gateway and web UI, connect providers, manage recipes and routing, use miwu Cloud, and launch local agents."
+lead: "For terminal and headless setups: install `@musistudio/miwu` via npm to run the gateway and web UI, connect providers, manage recipes and routing, use miwu Cloud, and launch local agents."
 ---
 
 ## `miwu` vs. the desktop command
 
 | Command | Source | Primary use |
 | --- | --- | --- |
-| `miwu` or `ccr` | npm package `@musistudio/claude-code-router` | Runs the native RestAI gateway and browser management UI without Electron, plus provider, recipe, routing, Cloud, and agent launch commands. |
-| `ccr-app` | miwu Desktop app | Bundled CLI for configuration, live desktop actions and profile launches. |
+| `miwu` | npm package `@musistudio/miwu` | Runs the native RestAI gateway and browser management UI without Electron, plus provider, recipe, routing, Cloud, and agent launch commands. |
+| `miwu-app` | miwu Desktop app | Bundled CLI for configuration, live desktop actions and profile launches. |
 
 Both distributions share the same local configuration directory (`config.sqlite`, `app-data/`) as well as miwu Cloud sessions and sync history.
 
@@ -21,13 +21,13 @@ Launch miwu Desktop once. In **Settings → General → Let AI use miwu**, selec
 On macOS and Linux, run:
 
 ```sh
-"$HOME/.claude-code-router/bin/ccr-app" help --json
+"$HOME/.miwu/bin/miwu-app" help --json
 ```
 
 In Windows PowerShell, run:
 
 ```powershell
-& "$env:APPDATA\claude-code-router\bin\ccr-app.cmd" help --json
+& "$env:APPDATA\miwu\bin\miwu-app.cmd" help --json
 ```
 
 Example instruction for an assistant:
@@ -36,7 +36,7 @@ Example instruction for an assistant:
 
 Start with `help --json`. Use `executable` for subsequent calls and choose a group from `groups`. For example, `help agent --json` lists profile commands and `help agent add --json` includes accepted fields in `data.schema`. For desktop tasks, start with `help desktop --json`. Use `help rpc list --json` to list methods or `help rpc <method> --json` for one signature. Scripts that need the previous complete catalog can use `help --full --json`.
 
-Replace `miwu` in the examples below with `ccr-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
+Replace `miwu` in the examples below with `miwu-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
 
 ## Configure providers, models and agents
 
@@ -57,7 +57,7 @@ miwu gateway status
 ```
 
 * `provider local` lists importable local accounts. Use `provider import-local <id>` to connect one. `provider probe lab --mode models` contacts the upstream with saved credentials. Connectivity tests may incur charges.
-* `profile` aliases `agent`. New profiles default to isolated `ccr` scope. `agent apply --confirm` writes files for all enabled profiles, including global settings. Starting the gateway, launching an agent or editing keys in a running instance may also sync profile files. Use `agent open Review cli` for a managed launch or `run Review -- <args>` for a direct launch. Use `run` when a profile name matches a command.
+* `profile` aliases `agent`. New profiles default to isolated `miwu` scope. `agent apply --confirm` writes files for all enabled profiles, including global settings. Starting the gateway, launching an agent or editing keys in a running instance may also sync profile files. Use `agent open Review cli` for a managed launch or `run Review -- <args>` for a direct launch. Use `run` when a profile name matches a command.
 * `key add --name Build` creates a gateway client key. Find its ID with `key list` and set limits with `key update <id> --data '{"limits":{"rpm":30}}'`. Management output masks credentials by default. Use `--show-secrets` only when needed. Logs, backups and custom fields may contain sensitive data.
 
 ## Find a command by desktop feature
@@ -121,7 +121,7 @@ Charts and balance cards share a four-column grid in **Overview**. Hover over an
 
 Use **Customize layout** to add a chart or balance card, choose a style or account, hide items or remove them. **Split accounts** turns a group into independent cards that can sit between charts. Split cards use a fixed selection that excludes future accounts. Click **Save layout** to apply dialog changes.
 
-With a desktop-only installation, replace `miwu` with the `ccr-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
+With a desktop-only installation, replace `miwu` with the `miwu-app` path from Settings. Run `miwu overview list` for the combined `layout` and `configRevision`. Positions start at 0 and include hidden items. Use `charts` and `widgets` to look up the properties of each ID.
 
 ```bash
 miwu help overview --json
@@ -194,14 +194,14 @@ The npm CLI requires **Node.js 22.16+ on the 22.x line or Node.js 24+**:
 
 ```sh
 node --version
-npm install -g @musistudio/claude-code-router@latest
+npm install -g @musistudio/miwu@latest
 miwu --help
 ```
 
 Uninstall (preserves local config and SQLite databases):
 
 ```sh
-npm uninstall -g @musistudio/claude-code-router
+npm uninstall -g @musistudio/miwu
 ```
 
 If `miwu` is not found after installing, run `npm prefix -g`, verify the global `bin` directory is in `PATH`, and open a new terminal.
@@ -216,7 +216,7 @@ miwu ui
 miwu ui --no-open
 ```
 
-The management UI defaults to `http://127.0.0.1:3458` and the model gateway defaults to `http://127.0.0.1:3456`. The `ccr_web_token` in the management URL authenticates only UI / RPC access; create separate client keys under **Advanced → API KEY** for model gateway requests.
+The management UI defaults to `http://127.0.0.1:3458` and the model gateway defaults to `http://127.0.0.1:3456`. The `miwu_web_token` in the management URL authenticates only UI / RPC access; create separate client keys under **Advanced → API KEY** for model gateway requests.
 
 ## Command summary
 
@@ -242,8 +242,8 @@ miwu stop
 | Option | Description |
 | --- | --- |
 | `--daemon` | Run detached in the background (default for `start`/`ui`; backgrounds `serve`/`web`). |
-| `--host <host>` | Management bind host (defaults to `CCR_WEB_HOST` or `127.0.0.1`; also accepts `--host=value`). |
-| `--port <port>` | Preferred management port (defaults to `CCR_WEB_PORT` or `3458`; `1..65535`, auto-increments if occupied). |
+| `--host <host>` | Management bind host (defaults to `MIWU_WEB_HOST` or `127.0.0.1`; also accepts `--host=value`). |
+| `--port <port>` | Preferred management port (defaults to `MIWU_WEB_PORT` or `3458`; `1..65535`, auto-increments if occupied). |
 | `--open` / `--no-open` | Open the browser after startup (`--open` default for `ui`; `--no-open` default for `start`/`serve`). |
 | `--gateway` / `--no-gateway` | Start the model gateway alongside management (`--gateway` default). |
 
@@ -307,7 +307,7 @@ miwu routing explain  <body.json> [--path <endpoint>] [--profile <id>] [--recipe
 ## miwu Cloud commands
 
 ```sh
-# Manage Cloud origin (shared with Desktop in cloud/server.json; CCR_CLOUD_URL takes precedence)
+# Manage Cloud origin (shared with Desktop in cloud/server.json; MIWU_CLOUD_URL takes precedence)
 miwu cloud server [origin|--default]
 
 # Sign in, MFA, and sign out
@@ -372,8 +372,8 @@ Rules and surface support:
 
 | Platform | Configuration directory |
 | --- | --- |
-| macOS / Linux | `~/.claude-code-router` |
-| Windows | `%APPDATA%\claude-code-router` |
+| macOS / Linux | `~/.miwu` |
+| Windows | `%APPDATA%\miwu` |
 
 Key files: `config.sqlite` (authoritative config and client API keys), `app-data/` (`usage.sqlite`, `request-logs.sqlite`, `context-archive.sqlite`, certs, and body sidecars), `service.json`, `profiles/`, `bin/`, and `cloud/`.
 
@@ -381,18 +381,18 @@ Key files: `config.sqlite` (authoritative config and client API keys), `app-data
 
 | Area | Variables | Purpose |
 | --- | --- | --- |
-| Management server | `CCR_WEB_HOST`, `CCR_WEB_PORT`, `CCR_WEB_AUTH_TOKEN` | Default management host, port, and fixed auth token |
-| Remote origins | `CCR_PUBLIC_BASE_URL`, `CCR_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed browser origins (comma-separated) |
-| Gateway & catalogs | `CCR_RESTAI_BIN`, `CCR_MODEL_CATALOG_PATH`, `CCR_MODEL_CATALOG_URL`, `CCR_RECIPE_CATALOG_URL`, `CCR_PLUGIN_MARKETPLACE_URL`, `CCR_RAW_TRACE_ENABLED` | Override `ccr-restai` path, model/recipe/plugin catalog URLs, and raw trace toggle |
+| Management server | `MIWU_WEB_HOST`, `MIWU_WEB_PORT`, `MIWU_WEB_AUTH_TOKEN` | Default management host, port, and fixed auth token |
+| Remote origins | `MIWU_PUBLIC_BASE_URL`, `MIWU_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed browser origins (comma-separated) |
+| Gateway & catalogs | `MIWU_RESTAI_BIN`, `MIWU_MODEL_CATALOG_PATH`, `MIWU_MODEL_CATALOG_URL`, `MIWU_RECIPE_CATALOG_URL`, `MIWU_PLUGIN_MARKETPLACE_URL`, `MIWU_RAW_TRACE_ENABLED` | Override `miwu-restai` path, model/recipe/plugin catalog URLs, and raw trace toggle |
 | Proxy | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Upstream proxy settings and bypass list |
-| miwu Cloud | `CCR_CLOUD_URL`, `CCR_CLOUD_DEVICE_NAME`, `CCR_CLOUD_ADMIN_PASSWORD`, `CCR_CLOUD_LOGIN_CODE`, `CCR_CLOUD_MFA_CODE`, `CCR_CLOUD_SYNC_KEY`, `CCR_CLOUD_VOUCHER` | Cloud origin, device display name, and non-interactive auth/sync/voucher credentials |
-| Path overrides | `CCR_INTERNAL_HOME_DIR`, `CCR_INTERNAL_APP_DATA_DIR`, `CCR_INTERNAL_USER_DATA_DIR`, `CCR_AGY_BIN`, `CCR_NODE_BIN` | Directory and binary overrides for custom or test environments |
+| miwu Cloud | `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY`, `MIWU_CLOUD_VOUCHER` | Cloud origin, device display name, and non-interactive auth/sync/voucher credentials |
+| Path overrides | `MIWU_INTERNAL_HOME_DIR`, `MIWU_INTERNAL_APP_DATA_DIR`, `MIWU_INTERNAL_USER_DATA_DIR`, `MIWU_AGY_BIN`, `MIWU_NODE_BIN` | Directory and binary overrides for custom or test environments |
 
-When binding beyond loopback (e.g., `--host 0.0.0.0`), always set a strong `CCR_WEB_AUTH_TOKEN`, configure `CCR_PUBLIC_BASE_URL` / `CCR_WEB_ALLOWED_ORIGINS`, and place miwu behind a trusted HTTPS reverse proxy and firewall.
+When binding beyond loopback (e.g., `--host 0.0.0.0`), always set a strong `MIWU_WEB_AUTH_TOKEN`, configure `MIWU_PUBLIC_BASE_URL` / `MIWU_WEB_ALLOWED_ORIGINS`, and place miwu behind a trusted HTTPS reverse proxy and firewall.
 
 ## Process manager example
 
-In production, run `miwu serve --no-open` with a fixed OS user, `HOME`, host/port, and `CCR_WEB_AUTH_TOKEN`. Do not run `miwu start` simultaneously against the same config directory.
+In production, run `miwu serve --no-open` with a fixed OS user, `HOME`, host/port, and `MIWU_WEB_AUTH_TOKEN`. Do not run `miwu start` simultaneously against the same config directory.
 
 ## Related pages
 

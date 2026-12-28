@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shouldApplyGatewayRouting } from "@ccr/core/gateway/service.ts";
-import { compileRouterConfig } from "@ccr/core/routing/config-compiler.ts";
-import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan.ts";
-import { classifyRouteFailure } from "@ccr/core/routing/failure-classifier.ts";
-import { ModelRegistry } from "@ccr/core/routing/model-registry.ts";
-import { RoutePolicyEngine } from "@ccr/core/routing/policy-engine.ts";
-import { compileConfiguredRouteRewrite, compileScriptRouteRewrite } from "@ccr/core/routing/rewrite.ts";
+import { shouldApplyGatewayRouting } from "@miwu/core/gateway/service.ts";
+import { compileRouterConfig } from "@miwu/core/routing/config-compiler.ts";
+import { createRouteExecutionPlan } from "@miwu/core/routing/execution-plan.ts";
+import { classifyRouteFailure } from "@miwu/core/routing/failure-classifier.ts";
+import { ModelRegistry } from "@miwu/core/routing/model-registry.ts";
+import { RoutePolicyEngine } from "@miwu/core/routing/policy-engine.ts";
+import { compileConfiguredRouteRewrite, compileScriptRouteRewrite } from "@miwu/core/routing/rewrite.ts";
 import {
   adaptRouteRequestBody,
   restoreRouteRequestBody,
   rewriteRouteModelInUrl
-} from "@ccr/core/routing/protocol-adapter.ts";
+} from "@miwu/core/routing/protocol-adapter.ts";
 
 function routingConfig(overrides = {}) {
   return {
@@ -310,7 +310,7 @@ test("router config compilation disables Node.js script rules in profile routing
             type: "script"
           }]
         },
-        scope: "ccr"
+        scope: "miwu"
       }]
     }
   });
@@ -343,7 +343,7 @@ test("router config compilation ignores rules from disabled profile routing", ()
             type: "condition"
           }]
         },
-        scope: "ccr"
+        scope: "miwu"
       }]
     }
   });

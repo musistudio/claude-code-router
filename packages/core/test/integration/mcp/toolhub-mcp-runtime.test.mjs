@@ -83,7 +83,7 @@ test("built ToolHub MCP runtime accepts newline JSON stdio used by MCP Inspector
   });
 });
 
-test("built ToolHub MCP runtime waits for local CCR resolver readiness", async (t) => {
+test("built ToolHub MCP runtime waits for local MIWU resolver readiness", async (t) => {
   const runtime = toolHubRuntimePath();
   if (!existsSync(runtime)) {
     t.skip("ToolHub MCP runtime has not been built.");
@@ -192,7 +192,7 @@ test("built ToolHub MCP runtime expands browser automation bundles with handoff 
   }
 
   const backend = createMcpHttpServer({
-    serverName: "ccr-browser-automation",
+    serverName: "miwu-browser-automation",
     tools: [
       {
         description: "Open a URL or attach an existing miwu built-in browser tab and create an automation session.",
@@ -226,7 +226,7 @@ test("built ToolHub MCP runtime expands browser automation bundles with handoff 
   const backendPort = backend.address().port;
   t.after(() => backend.close());
 
-  const resolver = createFixedResolverServer(["mcp.ccr_browser_automation.browser_session_open"]);
+  const resolver = createFixedResolverServer(["mcp.miwu_browser_automation.browser_session_open"]);
   try {
     await listen(resolver);
   } catch (error) {
@@ -242,7 +242,7 @@ test("built ToolHub MCP runtime expands browser automation bundles with handoff 
       ...process.env,
       TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([
         {
-          name: "ccr-browser-automation",
+          name: "miwu-browser-automation",
           transport: "streamable-http",
           url: `http://127.0.0.1:${backendPort}/mcp`
         }
@@ -293,10 +293,10 @@ test("built ToolHub MCP runtime expands browser automation bundles with handoff 
   });
   assert.equal(response.error, undefined);
   assert.deepEqual(response.result.selectedToolNames, [
-    "mcp.ccr_browser_automation.browser_session_open",
-    "mcp.ccr_browser_automation.browser_handoff_request",
-    "mcp.ccr_browser_automation.browser_handoff_status",
-    "mcp.ccr_browser_automation.browser_handoff_wait"
+    "mcp.miwu_browser_automation.browser_session_open",
+    "mcp.miwu_browser_automation.browser_handoff_request",
+    "mcp.miwu_browser_automation.browser_handoff_status",
+    "mcp.miwu_browser_automation.browser_handoff_wait"
   ]);
   assert.match(response.result.tsDefinitions, /browser_handoff_wait/);
 });
@@ -309,7 +309,7 @@ test("built ToolHub MCP runtime deterministically resolves Chrome login import t
   }
 
   const backend = createMcpHttpServer({
-    serverName: "ccr-browser-automation",
+    serverName: "miwu-browser-automation",
     tools: [
       {
         description: "Ask the user to confirm importing Chrome cookies and localStorage into miwu's in-app browser.",
@@ -349,7 +349,7 @@ test("built ToolHub MCP runtime deterministically resolves Chrome login import t
       ...process.env,
       TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([
         {
-          name: "ccr-browser-automation",
+          name: "miwu-browser-automation",
           transport: "streamable-http",
           url: `http://127.0.0.1:${backendPort}/mcp`
         }
@@ -400,13 +400,13 @@ test("built ToolHub MCP runtime deterministically resolves Chrome login import t
   });
   assert.equal(response.error, undefined);
   assert.deepEqual(response.result.selectedToolNames, [
-    "mcp.ccr_browser_automation.browser_chrome_login_import",
-    "mcp.ccr_browser_automation.browser_chrome_login_import_status"
+    "mcp.miwu_browser_automation.browser_chrome_login_import",
+    "mcp.miwu_browser_automation.browser_chrome_login_import_status"
   ]);
   assert.match(response.result.tsDefinitions, /browser_chrome_login_import/);
 });
 
-test("built ToolHub MCP runtime does not add CCR handoff tools for non-CCR browser tools", async (t) => {
+test("built ToolHub MCP runtime does not add MIWU handoff tools for non-MIWU browser tools", async (t) => {
   const runtime = toolHubRuntimePath();
   if (!existsSync(runtime)) {
     t.skip("ToolHub MCP runtime has not been built.");
@@ -434,8 +434,8 @@ test("built ToolHub MCP runtime does not add CCR handoff tools for non-CCR brows
   const externalBrowserPort = externalBrowser.address().port;
   t.after(() => externalBrowser.close());
 
-  const ccrBrowser = createMcpHttpServer({
-    serverName: "ccr-browser-automation",
+  const miwuBrowser = createMcpHttpServer({
+    serverName: "miwu-browser-automation",
     tools: [
       {
         description: "Request human intervention for the current browser task.",
@@ -455,14 +455,14 @@ test("built ToolHub MCP runtime does not add CCR handoff tools for non-CCR brows
     ]
   });
   try {
-    await listen(ccrBrowser);
+    await listen(miwuBrowser);
   } catch (error) {
-    ccrBrowser.close();
+    miwuBrowser.close();
     t.skip(`Local HTTP listen is unavailable: ${error.message}`);
     return;
   }
-  const ccrBrowserPort = ccrBrowser.address().port;
-  t.after(() => ccrBrowser.close());
+  const miwuBrowserPort = miwuBrowser.address().port;
+  t.after(() => miwuBrowser.close());
 
   const resolver = createFixedResolverServer(["mcp.playwright.navigate"]);
   try {
@@ -485,9 +485,9 @@ test("built ToolHub MCP runtime does not add CCR handoff tools for non-CCR brows
           url: `http://127.0.0.1:${externalBrowserPort}/mcp`
         },
         {
-          name: "ccr-browser-automation",
+          name: "miwu-browser-automation",
           transport: "streamable-http",
-          url: `http://127.0.0.1:${ccrBrowserPort}/mcp`
+          url: `http://127.0.0.1:${miwuBrowserPort}/mcp`
         }
       ]),
       TOOLHUB_OPENAI_API_KEY: "test-key",
@@ -750,7 +750,7 @@ test("direct adapter and local discovery support stdio without a resolver model"
   for (const direct of [true, false]) {
     const child = spawn(process.execPath, [toolHubRuntimePath(), ...(direct ? ["--direct"] : [])], {
       env: {
-        ...process.env, CCR_DIRECT_MCP_SERVER: JSON.stringify(backend), TOOLHUB_OPENAI_MODEL: "",
+        ...process.env, MIWU_DIRECT_MCP_SERVER: JSON.stringify(backend), TOOLHUB_OPENAI_MODEL: "",
         TOOLHUB_MCP_SERVERS_JSON: JSON.stringify([backend]), TOOLHUB_CACHE_FILE: path.join(scriptDir, "cache.json")
       }
     });

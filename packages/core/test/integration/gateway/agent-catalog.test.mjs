@@ -14,16 +14,16 @@ async function port(server) {
 
 test("generated agent settings route authenticated inference through the gateway to the selected provider", { timeout: 30000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), "miwu-agent-"));
-  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
-    CCR_INTERNAL_USER_DATA_DIR: join(home, "user"), CCR_MODEL_CATALOG_PATH: join(home, "models.json") });
-  writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, "{}");
-  const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
+  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: join(home, "app"),
+    MIWU_INTERNAL_USER_DATA_DIR: join(home, "user"), MIWU_MODEL_CATALOG_PATH: join(home, "models.json") });
+  writeFileSync(process.env.MIWU_MODEL_CATALOG_PATH, "{}");
+  const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
   const { startRestai, stopRestai } = await import("./restai-fixture.mjs");
-  const { gatewayService } = await import("@ccr/core/gateway/service.ts");
-  const { applyProfileConfig } = await import("@ccr/core/profiles/service.ts");
-  const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
-  const { startClientBridge } = await import("@ccr/core/agents/catalog/local-bridge.ts");
-  const { CONFIGDIR } = await import("@ccr/core/config/constants.ts");
+  const { gatewayService } = await import("@miwu/core/gateway/service.ts");
+  const { applyProfileConfig } = await import("@miwu/core/profiles/service.ts");
+  const { catalogSettings } = await import("@miwu/core/agents/catalog/profile-config.ts");
+  const { startClientBridge } = await import("@miwu/core/agents/catalog/local-bridge.ts");
+  const { CONFIGDIR } = await import("@miwu/core/config/constants.ts");
   const requests = [];
   const upstream = createServer(async (req, res) => {
     let body = "";
@@ -43,7 +43,7 @@ test("generated agent settings route authenticated inference through the gateway
   config.Providers = [{ name: "Lab", baseUrl: "http://127.0.0.1:" + await port(upstream) + "/v1/chat/completions",
     api_key: "upstream-only", type: "openai_chat_completions", models: ["one"] }];
   config.profile.profiles = ["openclaw", "vscode", "vscodium", "openbot", "minimax-code", "morph", "gemini", "copilot", "claude-science", "fx", "muse", ...(process.platform === "darwin" ? ["nowledge-mem"] : [])].map(agent => ({
-    id: agent, agent, name: agent, model: "Lab/one", availableModels: ["Lab/one"], scope: "ccr", enabled: true
+    id: agent, agent, name: agent, model: "Lab/one", availableModels: ["Lab/one"], scope: "miwu", enabled: true
   }));
   for (const agent of ["fx", "muse"]) {
     config.profile.profiles.push({ ...config.profile.profiles.find(p => p.agent === agent), id: agent + "-global", scope: "global" });

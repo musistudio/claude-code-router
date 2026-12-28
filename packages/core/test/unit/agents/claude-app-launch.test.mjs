@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { claudeAppLaunchCommand, findInstalledClaudeAppExecutable, normalizeClaudeAppCandidate } from "@ccr/core/agents/claude-app/launch.ts";
+import { claudeAppLaunchCommand, findInstalledClaudeAppExecutable, normalizeClaudeAppCandidate } from "@miwu/core/agents/claude-app/launch.ts";
 
 test("claudeAppLaunchCommand opens macOS app bundles through LaunchServices", (t) => {
   const tempDir = mkdtempForTest();
@@ -21,7 +21,7 @@ test("claudeAppLaunchCommand opens macOS app bundles through LaunchServices", (t
     {
       "BAD-NAME": "ignored",
       CLAUDE_CONFIG_DIR: path.join(tempDir, "config"),
-      CCR_PROFILE_SURFACE: "app"
+      MIWU_PROFILE_SURFACE: "app"
     }
   );
 
@@ -36,7 +36,7 @@ test("claudeAppLaunchCommand opens macOS app bundles through LaunchServices", (t
   assert.deepEqual(launch.args.slice(0, 2), ["-W", "-n"]);
   assert.ok(launch.args.includes("--env"));
   assert.ok(launch.args.includes(`CLAUDE_CONFIG_DIR=${path.join(tempDir, "config")}`));
-  assert.ok(launch.args.includes("CCR_PROFILE_SURFACE=app"));
+  assert.ok(launch.args.includes("MIWU_PROFILE_SURFACE=app"));
   assert.equal(launch.args.some((arg) => arg.startsWith("BAD-NAME=")), false);
 
   const appIndex = launch.args.indexOf(appBundle);
@@ -118,7 +118,7 @@ test("Claude App profile appPath overrides process env discovery", (t) => {
 });
 
 function mkdtempForTest() {
-  return mkdtempSync(path.join(os.tmpdir(), "ccr-claude-app-launch-"));
+  return mkdtempSync(path.join(os.tmpdir(), "miwu-claude-app-launch-"));
 }
 
 function withPlatform(platform, callback) {

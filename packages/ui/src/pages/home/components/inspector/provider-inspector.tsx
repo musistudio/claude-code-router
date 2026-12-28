@@ -1,9 +1,9 @@
 import { drawerHeader, DrawerTabs, InspectorDrawer } from "../right-drawer";
-import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
+import { claudePoolId } from "@miwu/core/contracts/account-scheduler";
 import { useResolvedAppLanguage } from "../../shared/i18n";
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { rebaseProviderCapabilities } from "@ccr/core/providers/endpoints";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { rebaseProviderCapabilities } from "@miwu/core/providers/endpoints";
 import {
   AlertTriangle,
   Check,
@@ -153,7 +153,7 @@ export function ProviderInspector({
   async function refreshCatalog() {
     const baseUrl = providerBaseUrl(provider);
     const apiKey = providerConnectivityApiKeyFromDraft(initialDraft);
-    if (!baseUrl || !window.ccr?.probeProviderCandidates) return;
+    if (!baseUrl || !window.miwu?.probeProviderCandidates) return;
     setRefreshing(true);
     setRefreshError("");
     try {
@@ -332,7 +332,7 @@ export function ProviderInspector({
   }
 
   async function runConnectionTest() {
-    if (testing || !window.ccr?.checkProviderConnectivity) return;
+    if (testing || !window.miwu?.checkProviderConnectivity) return;
     const baseUrl = normalizeProviderBaseUrl(draft.baseUrl.trim()) || providerBaseUrl(provider);
     const apiKey = providerConnectivityApiKeyFromDraft(draft) || providerApiKey(provider);
     const model = provider.models[0];
@@ -343,7 +343,7 @@ export function ProviderInspector({
       const protocols = uniqueProviderProtocols(
         draft.selectedProtocols.length > 0 ? draft.selectedProtocols : [draft.protocol]
       );
-      const report = await window.ccr.checkProviderConnectivity({
+      const report = await window.miwu.checkProviderConnectivity({
         apiKey,
         candidates: providerProbeCandidates({ baseUrl, model,
           capabilities: rebaseProviderCapabilities(getProviderPresets(), provider.capabilities, providerBaseUrl(provider), baseUrl) }),

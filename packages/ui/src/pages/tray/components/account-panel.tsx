@@ -5,7 +5,7 @@ import {
   inferQuotaWindowDurationMs, isAccountManualResetMeter, remainingResetCount, LoaderCircle, meterProgress, meterRemainingRatio, meterValidityProgress, ProviderAccountMeter, ProviderAccountSnapshot, RefreshCw, resolveTrayProviderIcon, TrayComponentVariants,
   useTrayErrorText, useTrayText
 } from "../shared";
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
 import { RadialMetric } from "./widgets";
 
 export function useAccountTiles(snapshots: ProviderAccountSnapshot[], configuredProviders: GatewayProviderConfig[]) {

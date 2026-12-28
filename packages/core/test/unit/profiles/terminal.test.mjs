@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { once } from "node:events";
 import test from "node:test";
-import { launchPosixTerminal } from "@ccr/core/profiles/terminal.ts";
+import { launchPosixTerminal } from "@miwu/core/profiles/terminal.ts";
 
 test("terminal passes literal arguments and environment, reports the CLI PID and removes its launcher", {
   skip: process.platform === "win32"

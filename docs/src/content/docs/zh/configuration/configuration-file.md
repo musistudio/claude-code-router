@@ -8,9 +8,9 @@ lead: 找到 miwu 桌面 App 默认维护的 SQLite 配置数据库。
 ## 默认位置
 
 - **配置数据库（含客户端 API KEY 与配置方案撤销点）**：
-  - macOS / Linux：`~/.claude-code-router/config.sqlite`
-  - Windows：`%APPDATA%\claude-code-router\config.sqlite`
-  - Docker：`/data/.claude-code-router/config.sqlite`（`HOME=/data`，请持久化挂载整个 `/data` 目录）
+  - macOS / Linux：`~/.miwu/config.sqlite`
+  - Windows：`%APPDATA%\miwu\config.sqlite`
+  - Docker：`/data/.miwu/config.sqlite`（`HOME=/data`，请持久化挂载整个 `/data` 目录）
 - **运行期数据数据库**（位于 `<配置目录>/app-data/`，Windows 位于同目录）：
   - `usage.sqlite`：用量与计费统计（由原生 RestAI 网关写入）
   - `request-logs.sqlite` 与 `request-log-bodies/`：请求日志及超过 160 KiB 的侧车正文文件

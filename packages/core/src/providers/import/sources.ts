@@ -1,5 +1,5 @@
-import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { isRecord, readString } from "@ccr/core/agents/local-providers/shared";
+import type { GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { isRecord, readString } from "@miwu/core/agents/local-providers/shared";
 
 // The only fields an adapter may pass on to the import planner. Do not copy
 // arbitrary settings, headers, hooks, shell commands or login sessions.

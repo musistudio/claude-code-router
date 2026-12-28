@@ -1,8 +1,8 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { providerEndpointCandidates } from "@ccr/core/providers/endpoints";
-import { providerPresets } from "@ccr/core/providers/presets/index";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { providerEndpointCandidates } from "@miwu/core/providers/endpoints";
+import { providerPresets } from "@miwu/core/providers/presets/index";
 
-export const webSecretPlaceholder = "[CCR REDACTED]";
+export const webSecretPlaceholder = "[MIWU REDACTED]";
 
 function isSecretField(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[-_]/g, "");

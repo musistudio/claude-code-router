@@ -1,6 +1,6 @@
 import { AnimatePresence } from "motion/react";
 import { DirectAccountsButton } from "./scheduler-accounts";
-import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
+import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
 import { RecipeLibrary, RouteSimulation } from "./recipe-library";
 import {
   type AppConfig,
@@ -10,7 +10,7 @@ import {
   type ProviderAccountSnapshot,
   type RequestLogEntry,
   type RouterFallbackConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type { ComponentProps } from "react";
 import { AlertTriangle } from "lucide-react";
 import {

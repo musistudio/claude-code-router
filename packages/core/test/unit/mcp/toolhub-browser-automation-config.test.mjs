@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
   BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS,
   BROWSER_AUTOMATION_MCP_PATH,
   BROWSER_AUTOMATION_MCP_SERVER_NAME,
   browserAutomationMcpEnabled,
   browserAutomationServers
-} from "@ccr/core/mcp/browser-automation-config.ts";
+} from "@miwu/core/mcp/browser-automation-config.ts";
 import {
   toolHubClaudeCodeMcpConfig,
   bundledToolHubMcpEntryPathCandidates,
   toolHubMcpRuntimeConfig
-} from "@ccr/core/mcp/toolhub-config.ts";
-import { MEDIA_TOOLS_MCP_PATH, mediaToolsMcpServer } from "@ccr/core/mcp/grok-media-config.ts";
-import { GROK_MEDIA_FUSION_TOOL_NAMES, MEDIA_TOOLS_MCP_SERVER_NAME } from "@ccr/core/contracts/app.ts";
-import { fusionFallbackToolDefinitions, fusionToolNamesBackedByMcpServers } from "@ccr/core/mcp/fusion-config.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
+} from "@miwu/core/mcp/toolhub-config.ts";
+import { MEDIA_TOOLS_MCP_PATH, mediaToolsMcpServer } from "@miwu/core/mcp/grok-media-config.ts";
+import { GROK_MEDIA_FUSION_TOOL_NAMES, MEDIA_TOOLS_MCP_SERVER_NAME } from "@miwu/core/contracts/app.ts";
+import { fusionFallbackToolDefinitions, fusionToolNamesBackedByMcpServers } from "@miwu/core/mcp/fusion-config.ts";
+import { compileCoreGatewayConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
 
 test("ToolHub runtime candidates include the clean Core test build", () => {
   assert.ok(bundledToolHubMcpEntryPathCandidates().includes(
@@ -30,7 +30,7 @@ test("Media tools are a Fusion MCP backend independent from ToolHub", () => {
   config.gateway.host = "0.0.0.0";
   config.mediaTools.enabled = true;
   config.mediaTools.jobTimeoutMs = 600000;
-  config.Providers = [{ apiKey: "ccr-local-agent-login", baseUrl: "https://cli-chat-proxy.grok.com/v1", models: ["grok-4.5"], name: "Grok Agent" }];
+  config.Providers = [{ apiKey: "miwu-local-agent-login", baseUrl: "https://cli-chat-proxy.grok.com/v1", models: ["grok-4.5"], name: "Grok Agent" }];
   config.virtualModelProfiles = [{
     enabled: true,
     metadata: {
@@ -47,14 +47,14 @@ test("Media tools are a Fusion MCP backend independent from ToolHub", () => {
     tools: []
   }];
 
-  const media = mediaToolsMcpServer(config, { apiKey: "ccr-profile-test" });
+  const media = mediaToolsMcpServer(config, { apiKey: "miwu-profile-test" });
   assert.ok(media);
   assert.equal(media.transport, "stdio");
   assert.equal(media.command, process.execPath);
   assert.ok(media.args[0].endsWith("media-tools-proxy-mcp.js"));
-  assert.equal(media.env.CCR_MEDIA_MCP_API_KEY, "ccr-profile-test");
-  assert.equal(media.env.CCR_MEDIA_MCP_URL, `http://127.0.0.1:${config.gateway.port}${MEDIA_TOOLS_MCP_PATH}`);
-  assert.deepEqual(JSON.parse(media.env.CCR_MEDIA_MCP_TOOLS_JSON).map((tool) => tool.name), [
+  assert.equal(media.env.MIWU_MEDIA_MCP_API_KEY, "miwu-profile-test");
+  assert.equal(media.env.MIWU_MEDIA_MCP_URL, `http://127.0.0.1:${config.gateway.port}${MEDIA_TOOLS_MCP_PATH}`);
+  assert.deepEqual(JSON.parse(media.env.MIWU_MEDIA_MCP_TOOLS_JSON).map((tool) => tool.name), [
     "image_generate_profile_one",
     "image_edit_profile_one",
     "video_generate_profile_one",
@@ -91,7 +91,7 @@ test("Core Gateway registers media tools directly for Fusion models", async () =
   assert.ok(media);
   assert.equal(media.transport, "stdio");
   assert.ok(media.args[0].endsWith("media-tools-proxy-mcp.js"));
-  assert.equal(servers.some((server) => server.name === "ccr-toolhub"), false);
+  assert.equal(servers.some((server) => server.name === "miwu-toolhub"), false);
 });
 
 test("Core Gateway compiles one profile for each configured Fusion media model", async () => {
@@ -99,7 +99,7 @@ test("Core Gateway compiles one profile for each configured Fusion media model",
   config.mediaTools.enabled = true;
   config.Providers = [
     { models: ["base-model"], name: "Provider" },
-    { apiKey: "ccr-local-agent-login", baseUrl: "https://cli-chat-proxy.grok.com/v1", models: ["grok-4.5"], name: "Grok Agent" }
+    { apiKey: "miwu-local-agent-login", baseUrl: "https://cli-chat-proxy.grok.com/v1", models: ["grok-4.5"], name: "Grok Agent" }
   ];
   config.virtualModelProfiles = [{
     baseModel: { fixedModel: "Provider/base-model", mode: "fixed" },
@@ -162,17 +162,17 @@ test("managed Agents mix direct and deferred servers while Fusion keeps actual b
   assert.deepEqual(Object.keys(toolHubClaudeCodeMcpConfig(config).mcpServers), ["fast"]);
   config.toolHub.enabled = true;
   const auto = toolHubClaudeCodeMcpConfig(config).mcpServers;
-  assert.deepEqual(Object.keys(auto), ["fast", "rare", "ccr-toolhub"]);
-  assert.deepEqual(JSON.parse(auto["ccr-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON).map(s => s.name), ["legacy"]);
+  assert.deepEqual(Object.keys(auto), ["fast", "rare", "miwu-toolhub"]);
+  assert.deepEqual(JSON.parse(auto["miwu-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON).map(s => s.name), ["legacy"]);
   for (const mode of ["native", "gateway"]) {
     config.toolHub.searchMode = mode;
     assert.deepEqual(Object.keys(toolHubClaudeCodeMcpConfig(config).mcpServers), ["fast", "rare", "legacy"]);
   }
   config.toolHub.searchMode = "mcp";
   const { mcpServers } = toolHubClaudeCodeMcpConfig(config);
-  assert.deepEqual(Object.keys(mcpServers), ["fast", "ccr-toolhub"]);
+  assert.deepEqual(Object.keys(mcpServers), ["fast", "miwu-toolhub"]);
   assert.deepEqual(mcpServers.fast, { command: stdio.command, args: stdio.args, env: stdio.env });
-  const backends = JSON.parse(mcpServers["ccr-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON);
+  const backends = JSON.parse(mcpServers["miwu-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON);
   assert.deepEqual(backends.map(server => server.name), ["rare", "legacy"]);
   const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "core");
   assert.deepEqual(compiled.agent.mcpServers.map(server => server.name), ["fast", "rare", "private", "legacy"]);
@@ -191,7 +191,7 @@ test("ToolHub runtime skips built-in browser automation until enabled", () => {
 });
 
 test("remote MCP grants do not follow a server to a changed endpoint", async () => {
-  const { retainHostedMcpAccess } = await import("@ccr/core/contracts/mcp.ts");
+  const { retainHostedMcpAccess } = await import("@miwu/core/contracts/mcp.ts");
   const server = { name: "lab", transport: "streamable-http", url: "https://example.test/mcp" };
   const config = { agent: { mcpServers: [server] }, toolHub: { serverTools: { remoteMcpServers: ["lab"] } } };
   const grants = servers => retainHostedMcpAccess(config, servers).remoteMcpServers;

@@ -5,29 +5,29 @@ import test from "node:test";
 
 test("unreadable legacy SQLite sources are preserved for a future migration retry", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `config-repository-migration-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
   const {
     APP_CONFIG_DB_FILE,
     LEGACY_API_KEYS_DB_FILE
-  } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/config/constants.ts");
   mkdirSync(path.dirname(LEGACY_API_KEYS_DB_FILE), { recursive: true });
   writeFileSync(LEGACY_API_KEYS_DB_FILE, "not a SQLite database");
 
   const {
     loadPersistedApiKeys
-  } = await import("@ccr/core/config/config-repository.ts");
+  } = await import("@miwu/core/config/config-repository.ts");
   await assert.rejects(loadPersistedApiKeys(), /Failed to read legacy API key database.*file is not a database/i);
   assert.equal(existsSync(LEGACY_API_KEYS_DB_FILE), true);
 
   const {
     createSqliteDatabase
-  } = await import("@ccr/core/storage/sqlite-native.ts");
+  } = await import("@miwu/core/storage/sqlite-native.ts");
   const database = createSqliteDatabase(APP_CONFIG_DB_FILE, {
     readOnly: true
   });

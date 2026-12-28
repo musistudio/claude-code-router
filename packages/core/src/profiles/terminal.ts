@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { windowsSystemCommand } from "@ccr/core/platform/windows-system";
+import { windowsSystemCommand } from "@miwu/core/platform/windows-system";
 import type { ProfileLaunchPlan } from "./launch-core";
 
 type TerminalPlan = Pick<ProfileLaunchPlan, "command" | "args" | "env" | "cwd"> & { unset?: string[] };
@@ -14,9 +14,9 @@ function quote(value: string): string {
 }
 
 // The terminal launcher may immediately exit or reuse an existing window.
-// Report the shell PID just before exec, so CCR owns only this CLI session.
+// Report the shell PID just before exec, so MIWU owns only this CLI session.
 export async function launchPosixTerminal(plan: TerminalPlan, open: (file: string) => Promise<void>): Promise<number> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-cli-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-cli-"));
   const script = path.join(dir, "launch.command");
   const pidFile = path.join(dir, "pid");
   try {
@@ -59,7 +59,7 @@ export async function launchProfileTerminal(plan: TerminalPlan): Promise<number>
     for (const key of plan.unset ?? []) delete env[key];
     const args = [plan.command, ...plan.args].map((value, index) => {
       if (/["\r\n]/.test(value)) throw new Error("Invalid Windows terminal argument.");
-      const key = "CCR_TERMINAL_ARG_" + index;
+      const key = "MIWU_TERMINAL_ARG_" + index;
       env[key] = value;
       return '"%' + key + '%"';
     });

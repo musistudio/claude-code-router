@@ -4,7 +4,7 @@ import {
   appendAggregateErrorAttemptSummary,
   maxAggregateErrorDetailBodyBytes,
   shouldBufferAggregateErrorBody
-} from "@ccr/core/gateway/http/error-detail.ts";
+} from "@miwu/core/gateway/http/error-detail.ts";
 
 function aggregateErrorPayload() {
   return {
@@ -29,7 +29,7 @@ function aggregateErrorPayload() {
   };
 }
 
-test("#1819 final model-resolution errors retain earlier CCR fallback failures", () => {
+test("#1819 final model-resolution errors retain earlier MIWU fallback failures", () => {
   const payload = { error: { message: "All target providers failed.", attempts: [{ stage: "model_resolution", status: 400, message: "Unknown final model" }] } };
   const previous = [{ model: "Primary/model", statusCode: 429 }, { model: "Wrong endpoint/model", statusCode: 404 }];
   const enriched = appendAggregateErrorAttemptSummary(JSON.stringify(payload), previous);

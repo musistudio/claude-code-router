@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve as pathResolve } from "node:path";
-import { resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
+import { resolveRuntimeDataDir } from "@miwu/core/runtime/app-paths";
 import { refreshCatalogFile, refreshIntervalMs } from "./catalog-refresh";
 import type { CatalogDatabase } from "./catalog-database";
 
@@ -67,7 +67,7 @@ export function modelCatalogCachePath(): string {
 }
 
 function hasLocalOverride(): boolean {
-  return Boolean(process.env.CCR_MODEL_CATALOG_PATH?.trim() || process.env.CCR_MODELS_JSON_PATH?.trim());
+  return Boolean(process.env.MIWU_MODEL_CATALOG_PATH?.trim() || process.env.MIWU_MODELS_JSON_PATH?.trim());
 }
 
 function catalogOrigin(file: string): string {
@@ -79,7 +79,7 @@ export function refreshModelCatalog(): Promise<void> {
   refreshStarted = true;
   if (hasLocalOverride()) return Promise.resolve();
   if (pendingRefresh) return pendingRefresh;
-  const url = process.env.CCR_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
+  const url = process.env.MIWU_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
   if (lastUrl === url && Date.now() < nextAttempt) return Promise.resolve();
   lastUrl = url;
   nextAttempt = Date.now() + refreshIntervalMs;
@@ -162,8 +162,8 @@ export function resolveModelCatalogPath(): string | undefined {
 
 export function modelCatalogPathCandidates(): string[] {
   return uniqueStrings([
-    process.env.CCR_MODEL_CATALOG_PATH?.trim() || "",
-    process.env.CCR_MODELS_JSON_PATH?.trim() || "",
+    process.env.MIWU_MODEL_CATALOG_PATH?.trim() || "",
+    process.env.MIWU_MODELS_JSON_PATH?.trim() || "",
     modelCatalogCachePath(),
     pathResolve(process.cwd(), "models.json"),
     pathResolve(process.cwd(), "packages", "core", "models.json"),

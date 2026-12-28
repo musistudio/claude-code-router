@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { WebSocket, WebSocketServer } from "ws";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
@@ -89,7 +89,7 @@ test("Responses WebSocket preserves search across unstored turns on this connect
   config.observability.requestLogs = true;
   const url = await startRestai([{ name: "mock", type: "openai_responses", api_key: "vendor", models: ["third"],
     supportsDeferredTools: false, baseUrl: "http://127.0.0.1:" + server.address().port + "/v1/responses" }], config);
-  const ws = new WebSocket(url.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer test-ccr" } });
+  const ws = new WebSocket(url.replace(/^http/, "ws") + "/v1/responses", { headers: { authorization: "Bearer test-miwu" } });
   t.after(() => ws.terminate());
   await once(ws, "open");
   async function turn(input, previous_response_id) {

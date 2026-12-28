@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import type { Recipe, RecipeKind, RecipePreview } from "@ccr/core/recipes/engine";
-import type { RecipeRequest } from "@ccr/core/recipes/service";
+import type { Recipe, RecipeKind, RecipePreview } from "@miwu/core/recipes/engine";
+import type { RecipeRequest } from "@miwu/core/recipes/service";
 import { Button, Input, cn } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";
 
 type Info = { models: string[]; providers: string[]; profiles: string[]; virtualModels: string[]; routing: string[]; undo?: string };
 async function command<T>(request: RecipeRequest) {
-  if (!window.ccr?.recipe) throw new Error("Recipe service unavailable.");
-  return await window.ccr.recipe(request) as T;
+  if (!window.miwu?.recipe) throw new Error("Recipe service unavailable.");
+  return await window.miwu.recipe(request) as T;
 }
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 const control = "w-full rounded-md border bg-background p-2 text-xs";
@@ -98,7 +98,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
       {document && <a className="text-xs underline" href={"data:application/json;charset=utf-8," + encodeURIComponent(pretty(document))} download={document.id + ".json"}>{tr("Download JSON", "下载 JSON")}</a>}
     </div>
     <textarea className={cn(control, "min-h-32 font-mono")} rows={source ? 9 : 4} spellCheck={false}
-      placeholder={tr("Choose a recipe, paste JSON or a ccr://recipe link", "选择方案，或粘贴 JSON、ccr://recipe 链接")} value={source} onChange={e => edit(e.target.value)} />
+      placeholder={tr("Choose a recipe, paste JSON or a miwu://recipe link", "选择方案，或粘贴 JSON、miwu://recipe 链接")} value={source} onChange={e => edit(e.target.value)} />
     {Object.entries(document?.inputs ?? {}).map(([key, input]) => <label key={key} className="flex items-center gap-3">
       <span className="w-44 shrink-0">{input.title}</span>
       <Input list={input.type === "model" ? "recipe-models" : undefined} placeholder={input.type === "model" ? "provider/model" : "MCP tool"}

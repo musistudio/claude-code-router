@@ -45,4 +45,4 @@ With request logs enabled, open **Workspace → Diagnostics → Sessions**:
   2. **Session Trajectory**: Searchable collapsible turn tree with a right-hand `preview` / `raw` detail inspector.
   3. **Session Records**: Chronological table of requests in that session with direct links to full request details.
 
-The context archive database (`app-data/context-archive.sqlite`) defaults to `30` days retention (`contextArchive.retentionDays`). To disable raw trace spooling entirely, set `CCR_RAW_TRACE_ENABLED=0`.
+The context archive database (`app-data/context-archive.sqlite`) defaults to `30` days retention (`contextArchive.retentionDays`). To disable raw trace spooling entirely, set `MIWU_RAW_TRACE_ENABLED=0`.

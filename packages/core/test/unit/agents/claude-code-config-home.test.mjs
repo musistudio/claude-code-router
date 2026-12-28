@@ -7,10 +7,10 @@ import {
   claudeCodeConfigDirEnv,
   isDefaultClaudeConfigDir,
   resolveClaudeCodeGlobalConfigFile
-} from "@ccr/core/agents/claude-code/config-home.ts";
+} from "@miwu/core/agents/claude-code/config-home.ts";
 
 function withHome(run) {
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-config-home-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-config-home-"));
   try {
     return run(home);
   } finally {

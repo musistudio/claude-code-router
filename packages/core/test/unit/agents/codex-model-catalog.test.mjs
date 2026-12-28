@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildCodexModelCatalog, buildCodexModelCatalogIds, codexModelCatalogBase64, codexModelCatalogJson } from "@ccr/core/agents/codex/model-catalog.ts";
+import { buildCodexModelCatalog, buildCodexModelCatalogIds, codexModelCatalogBase64, codexModelCatalogJson } from "@miwu/core/agents/codex/model-catalog.ts";
 
 function catalogModelFor(config, slug) {
   const catalog = buildCodexModelCatalog(config, slug);
@@ -383,7 +383,7 @@ test("codex catalog preserves persisted local Codex GPT-5 context metadata", () 
       Providers: [
         {
           api_base_url: "https://chatgpt.com/backend-api/codex",
-          api_key: "ccr-local-agent-login",
+          api_key: "miwu-local-agent-login",
           modelMetadata: {
             [modelName]: {
               contextWindow: 272000,
@@ -407,7 +407,7 @@ test("codex catalog reports pinned context windows in full", () => {
     Providers: [
       {
         api_base_url: "https://chatgpt.com/backend-api/codex",
-        api_key: "ccr-local-agent-login",
+        api_key: "miwu-local-agent-login",
         modelMetadata: {
           "gpt-5.6-sol": {
             contextWindow: 1000000,
@@ -432,7 +432,7 @@ test("codex catalog preserves pinned context windows", () => {
     Providers: [
       {
         api_base_url: "https://chatgpt.com/backend-api/codex",
-        api_key: "ccr-local-agent-login",
+        api_key: "miwu-local-agent-login",
         modelMetadata: {
           "gpt-5-codex": {
             contextWindow: 1000000,
@@ -452,11 +452,11 @@ test("codex catalog preserves pinned context windows", () => {
 });
 
 test("codex catalog falls back to local Codex model cache metadata", () => {
-  const previousCcrHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const previousMiwuHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousHome = process.env.HOME;
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-model-catalog-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-model-catalog-"));
   try {
-    process.env.CCR_INTERNAL_HOME_DIR = home;
+    process.env.MIWU_INTERNAL_HOME_DIR = home;
     process.env.HOME = home;
     const codexHome = path.join(home, ".codex");
     mkdirSync(codexHome, { recursive: true });
@@ -483,7 +483,7 @@ test("codex catalog falls back to local Codex model cache metadata", () => {
       Providers: [
         {
           api_base_url: "https://chatgpt.com/backend-api/codex",
-          api_key: "ccr-local-agent-login",
+          api_key: "miwu-local-agent-login",
           models: ["gpt-5-codex"],
           name: "Codex API",
           type: "openai_responses"
@@ -499,10 +499,10 @@ test("codex catalog falls back to local Codex model cache metadata", () => {
     assert.deepEqual(model.service_tiers, [{ id: "auto" }]);
     assert.deepEqual(model.supported_reasoning_levels.map((level) => level.effort), ["low", "high"]);
   } finally {
-    if (previousCcrHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+    if (previousMiwuHome === undefined) {
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousCcrHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousMiwuHome;
     }
     if (previousHome === undefined) {
       delete process.env.HOME;

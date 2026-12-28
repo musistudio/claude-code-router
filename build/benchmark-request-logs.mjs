@@ -39,12 +39,12 @@ try {
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_REQUEST_LOG_BENCHMARK_LABEL: args.label,
-      CCR_REQUEST_LOG_BENCHMARK_SKIP_STORAGE: args.skipStorage ? "1" : "0",
-      CCR_REQUEST_LOG_BENCHMARK_SKIP_WEB: args.skipWeb ? "1" : "0",
-      CCR_REQUEST_LOG_BENCHMARK_WEB_BODY_BYTES: args.webBodyBytes,
-      CCR_REQUEST_LOG_BENCHMARK_WEB_CONCURRENCY: args.webConcurrency,
-      CCR_REQUEST_LOG_BENCHMARK_WEB_REQUESTS: args.webRequests
+      MIWU_REQUEST_LOG_BENCHMARK_LABEL: args.label,
+      MIWU_REQUEST_LOG_BENCHMARK_SKIP_STORAGE: args.skipStorage ? "1" : "0",
+      MIWU_REQUEST_LOG_BENCHMARK_SKIP_WEB: args.skipWeb ? "1" : "0",
+      MIWU_REQUEST_LOG_BENCHMARK_WEB_BODY_BYTES: args.webBodyBytes,
+      MIWU_REQUEST_LOG_BENCHMARK_WEB_CONCURRENCY: args.webConcurrency,
+      MIWU_REQUEST_LOG_BENCHMARK_WEB_REQUESTS: args.webRequests
     },
     maxBuffer: 16 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"]
@@ -99,8 +99,8 @@ function packageAliasPlugin() {
   return {
     name: "request-log-benchmark-alias",
     setup(build) {
-      build.onResolve({ filter: /^@ccr\/(cli|core|electron|ui)\// }, (resolveArgs) => {
-        const match = resolveArgs.path.match(/^@ccr\/(cli|core|electron|ui)\/(.+)$/);
+      build.onResolve({ filter: /^@miwu\/(cli|core|electron|ui)\// }, (resolveArgs) => {
+        const match = resolveArgs.path.match(/^@miwu\/(cli|core|electron|ui)\/(.+)$/);
         if (!match) return undefined;
         return { path: resolvePackageImport(roots[match[1]], match[2]) };
       });

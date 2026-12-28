@@ -3,8 +3,8 @@ import {
   codexRemoteCliUrl, privateCodexMarkets,
   type CodexRemoteError, type CodexRemoteLimit, type CodexRemoteMarket, type CodexRemotePluginDetail,
   type CodexRemoteQuery, type CodexRemoteResult, type CodexRemoteSnapshot
-} from "@ccr/core/contracts/codex-remote";
-import { privatePluginTools, type PrivatePluginTarget } from "@ccr/core/agents/codex/remote-cli-runtime";
+} from "@miwu/core/contracts/codex-remote";
+import { privatePluginTools, type PrivatePluginTarget } from "@miwu/core/agents/codex/remote-cli-runtime";
 
 type Reply = CodexRemoteResult<unknown>;
 type Snapshot = CodexRemoteResult<CodexRemoteSnapshot>;
@@ -187,7 +187,7 @@ async function readBatch(input: unknown, timeoutMs: number, requests: { method: 
     });
     socket.once("open", () => send({
       id: 0, method: "initialize",
-      params: { clientInfo: { name: "ccr_remote_reader", version: "1.0.0" }, capabilities: { experimentalApi: true } }
+      params: { clientInfo: { name: "miwu_remote_reader", version: "1.0.0" }, capabilities: { experimentalApi: true } }
     }));
     socket.on("message", (raw, binary) => {
       if (done) return;

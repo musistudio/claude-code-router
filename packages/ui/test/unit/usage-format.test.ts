@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatLogTokenSummary, logRequestModel, logResponseModel } from "@ccr/ui/pages/home/shared/logs.ts";
-import { formatCompactNumber, formatPercentFixed, formatUsdCost as formatHomeUsdCost, shareConversationText } from "@ccr/ui/pages/home/shared/usage.ts";
-import { formatUsdCost as formatTrayUsdCost } from "@ccr/ui/pages/tray/shared.tsx";
-import type { AgentAnalysisSnapshot, RequestLogEntry } from "@ccr/core/contracts/app.ts";
+import { formatLogTokenSummary, logRequestModel, logResponseModel } from "@miwu/ui/pages/home/shared/logs.ts";
+import { formatCompactNumber, formatPercentFixed, formatUsdCost as formatHomeUsdCost, shareConversationText } from "@miwu/ui/pages/home/shared/usage.ts";
+import { formatUsdCost as formatTrayUsdCost } from "@miwu/ui/pages/tray/shared.tsx";
+import type { AgentAnalysisSnapshot, RequestLogEntry } from "@miwu/core/contracts/app.ts";
 
 test("sharing identical conversation text preserves message metadata and legacy turns without mutating bridge data", () => {
   const content = "同一段历史消息".repeat(40);

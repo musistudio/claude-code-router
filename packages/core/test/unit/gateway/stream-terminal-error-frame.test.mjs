@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { Readable, Writable } from "node:stream";
 import test from "node:test";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
+import { GatewayRequestPipeline } from "@miwu/core/gateway/request/pipeline.ts";
 import {
   clientSafeTransportCode,
   createSseBoundaryTracker,
   terminalErrorFrame
-} from "@ccr/core/gateway/request/sse-terminal.ts";
+} from "@miwu/core/gateway/request/sse-terminal.ts";
 
 // A real SSE parser over the bytes the client would receive. Assertions look at
 // dispatched events, not substrings: the whole defect is a frame that reaches
@@ -125,7 +125,7 @@ function createRoutingConfig(provider) {
 
 async function proxyTruncatedStream(input) {
   const config = createRoutingConfig(input.provider);
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const pipeline = new GatewayRequestPipeline({
     getBrowserWebSearchMcpIntegration: () => undefined,
     getConfig: () => config,
@@ -137,7 +137,7 @@ async function proxyTruncatedStream(input) {
   try {
     return await withTruncatedUpstream(input.events, async (url) => {
       globalThis.fetch = (target, init) => {
-        if (String(target).includes("/__ccr/route")) {
+        if (String(target).includes("/__miwu/route")) {
           return Promise.reject(new Error("core gateway route endpoint is not running"));
         }
         return originalFetch(url, { method: "POST", signal: init?.signal });

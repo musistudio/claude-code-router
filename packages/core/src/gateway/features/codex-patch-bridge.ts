@@ -4,15 +4,15 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { pipeline, Readable, Transform } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
-import { isRecord, rawStringValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { readHeader } from "@ccr/core/gateway/http/io";
-import { codexPatchBridgeInstructionText, codexPatchBridgeShellToolGuidance, virtualApplyPatchLarkGrammar, virtualApplyPatchToolName } from "@ccr/core/gateway/internal/shared";
-import { parseJsonObjectSafe, serializeJsonBody } from "@ccr/core/gateway/http/body";
-import { requestProtocolForPath } from "@ccr/core/routing/protocol-endpoints";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { hasCodexResponsesCompactionTrigger, isCodexResponsesCompactPath } from "@ccr/core/gateway/context-archive/protocol";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { normalizeRouteSelector } from "@miwu/core/routing/model-registry";
+import { isRecord, rawStringValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { readHeader } from "@miwu/core/gateway/http/io";
+import { codexPatchBridgeInstructionText, codexPatchBridgeShellToolGuidance, virtualApplyPatchLarkGrammar, virtualApplyPatchToolName } from "@miwu/core/gateway/internal/shared";
+import { parseJsonObjectSafe, serializeJsonBody } from "@miwu/core/gateway/http/body";
+import { requestProtocolForPath } from "@miwu/core/routing/protocol-endpoints";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { hasCodexResponsesCompactionTrigger, isCodexResponsesCompactPath } from "@miwu/core/gateway/context-archive/protocol";
 
 
 export function prepareCodexApplyPatchBridgeRequest(input: {
@@ -420,24 +420,24 @@ function patchInputFromVirtualApplyPatchArguments(value: unknown): string | unde
 
 
 type CodexPatchBridgeSseTransform = Transform & {
-  __ccrCodexPatchBridgeSseDecoder?: StringDecoder;
-  __ccrCodexPatchBridgeSsePending?: string;
+  __miwuCodexPatchBridgeSseDecoder?: StringDecoder;
+  __miwuCodexPatchBridgeSsePending?: string;
 };
 
 function transformSseChunk(stream: Transform, chunk: Buffer | string): void {
   const state = stream as CodexPatchBridgeSseTransform;
-  const decoder = state.__ccrCodexPatchBridgeSseDecoder ?? new StringDecoder("utf8");
-  state.__ccrCodexPatchBridgeSseDecoder = decoder;
-  state.__ccrCodexPatchBridgeSsePending = (state.__ccrCodexPatchBridgeSsePending ?? "") +
+  const decoder = state.__miwuCodexPatchBridgeSseDecoder ?? new StringDecoder("utf8");
+  state.__miwuCodexPatchBridgeSseDecoder = decoder;
+  state.__miwuCodexPatchBridgeSsePending = (state.__miwuCodexPatchBridgeSsePending ?? "") +
     decoder.write(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  while (state.__ccrCodexPatchBridgeSsePending) {
-    const match = /\r?\n\r?\n/.exec(state.__ccrCodexPatchBridgeSsePending);
+  while (state.__miwuCodexPatchBridgeSsePending) {
+    const match = /\r?\n\r?\n/.exec(state.__miwuCodexPatchBridgeSsePending);
     if (!match || match.index === undefined) {
       break;
     }
-    const block = state.__ccrCodexPatchBridgeSsePending.slice(0, match.index);
+    const block = state.__miwuCodexPatchBridgeSsePending.slice(0, match.index);
     const delimiter = match[0];
-    state.__ccrCodexPatchBridgeSsePending = state.__ccrCodexPatchBridgeSsePending.slice(match.index + delimiter.length);
+    state.__miwuCodexPatchBridgeSsePending = state.__miwuCodexPatchBridgeSsePending.slice(match.index + delimiter.length);
     stream.push(transformCodexApplyPatchBridgeSseEvent(block) + delimiter);
   }
 }
@@ -445,11 +445,11 @@ function transformSseChunk(stream: Transform, chunk: Buffer | string): void {
 
 function flushSseTransform(stream: Transform): void {
   const state = stream as CodexPatchBridgeSseTransform;
-  state.__ccrCodexPatchBridgeSsePending = (state.__ccrCodexPatchBridgeSsePending ?? "") +
-    (state.__ccrCodexPatchBridgeSseDecoder?.end() ?? "");
-  if (state.__ccrCodexPatchBridgeSsePending) {
-    stream.push(transformCodexApplyPatchBridgeSseEvent(state.__ccrCodexPatchBridgeSsePending));
-    state.__ccrCodexPatchBridgeSsePending = "";
+  state.__miwuCodexPatchBridgeSsePending = (state.__miwuCodexPatchBridgeSsePending ?? "") +
+    (state.__miwuCodexPatchBridgeSseDecoder?.end() ?? "");
+  if (state.__miwuCodexPatchBridgeSsePending) {
+    stream.push(transformCodexApplyPatchBridgeSseEvent(state.__miwuCodexPatchBridgeSsePending));
+    state.__miwuCodexPatchBridgeSsePending = "";
   }
 }
 

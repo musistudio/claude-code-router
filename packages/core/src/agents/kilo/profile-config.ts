@@ -1,10 +1,10 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildCodexModelCatalogIds } from "@ccr/core/agents/codex/model-catalog";
-import { parseJsoncRecord } from "@ccr/core/agents/local-providers/shared";
-import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@ccr/core/contracts/app";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
+import { buildCodexModelCatalogIds } from "@miwu/core/agents/codex/model-catalog";
+import { parseJsoncRecord } from "@miwu/core/agents/local-providers/shared";
+import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@miwu/core/contracts/app";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
 
 export type KiloProfileConfigWriteResult = {
   backupFile?: string;
@@ -13,11 +13,11 @@ export type KiloProfileConfigWriteResult = {
   inlineConfig: string;
 };
 
-const originalBackupSuffix = ".ccr-original";
-const originalMissingSuffix = ".ccr-original-missing";
+const originalBackupSuffix = ".miwu-original";
+const originalMissingSuffix = ".miwu-original-missing";
 
 export function resolveKiloConfigFile(configDir: string, profile: ProfileConfig): string {
-  if (profile.scope === "ccr" || profile.scope === "custom") {
+  if (profile.scope === "miwu" || profile.scope === "custom") {
     const slug = sanitizePathSegment(profile.id || profile.name || "kilo") || "kilo";
     const baseDir = path.join(configDir, "profiles", slug);
     return path.join(profile.scope === "custom" ? path.join(baseDir, "custom") : baseDir, "kilo", "kilo.jsonc");
@@ -82,11 +82,11 @@ export function isManagedKiloConfigContent(content: string, providerId: string):
     return false;
   }
   const headers = isRecord(provider.options.headers) ? provider.options.headers : {};
-  return headers["x-ccr-client"] === "kilo" || headers["X-CCR-Client"] === "kilo";
+  return headers["x-miwu-client"] === "kilo" || headers["X-MIWU-Client"] === "kilo";
 }
 
 export function kiloProviderId(profile: Pick<ProfileConfig, "providerId">): string {
-  return sanitizeProviderId(profile.providerId || "") || "claude-code-router";
+  return sanitizeProviderId(profile.providerId || "") || "miwu";
 }
 
 function kiloGatewayOverrides(config: AppConfig, profile: ProfileConfig, token: string): Record<string, unknown> {
@@ -107,8 +107,8 @@ function kiloGatewayOverrides(config: AppConfig, profile: ProfileConfig, token: 
           apiKey: token,
           baseURL: `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`,
           headers: {
-            "x-ccr-client": "kilo",
-            "x-ccr-profile": profile.id || profile.name || "kilo"
+            "x-miwu-client": "kilo",
+            "x-miwu-profile": profile.id || profile.name || "kilo"
           }
         }
       }
@@ -190,7 +190,7 @@ function chmodPrivateConfigArtifacts(file: string): void {
     if (
       entry === `${basename}${originalBackupSuffix}` ||
       entry === `${basename}${originalMissingSuffix}` ||
-      entry.startsWith(`${basename}.ccr-backup-`)
+      entry.startsWith(`${basename}.miwu-backup-`)
     ) {
       chmodPrivateFile(path.join(path.dirname(file), entry));
     }
@@ -199,7 +199,7 @@ function chmodPrivateConfigArtifacts(file: string): void {
 
 function backupFilePath(file: string): string {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return `${file}.ccr-backup-${timestamp}`;
+  return `${file}.miwu-backup-${timestamp}`;
 }
 
 function gatewayEndpoint(config: AppConfig): string {
@@ -230,7 +230,7 @@ function normalizeClientModel(value: string | undefined): string {
 }
 
 function kiloXdgRoot(environmentName: "XDG_CONFIG_HOME", fallback: string): string {
-  const internalHome = process.env.CCR_INTERNAL_HOME_DIR?.trim();
+  const internalHome = process.env.MIWU_INTERNAL_HOME_DIR?.trim();
   if (internalHome) {
     return path.join(internalHome, fallback);
   }

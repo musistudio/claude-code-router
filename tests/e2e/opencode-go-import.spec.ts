@@ -65,7 +65,7 @@ test.describe("zh locale", () => {
 
   test("locked OpenCode Go candidates render the translated guidance", async ({ page }) => {
     const current = requireRuntime();
-    await page.addInitScript(() => window.localStorage.setItem("ccr.ui.language", "zh"));
+    await page.addInitScript(() => window.localStorage.setItem("miwu.ui.language", "zh"));
     await mockCandidates(page);
     await openAddProviderDialog(page, current, "配置", "添加供应商");
 
@@ -76,7 +76,7 @@ test.describe("zh locale", () => {
 });
 
 async function mockCandidates(page: Page): Promise<void> {
-  await page.route("**/api/ccr/rpc", async (route) => {
+  await page.route("**/api/miwu/rpc", async (route) => {
     const payload = route.request().postDataJSON() as { method?: string } | undefined;
     if (payload?.method === "getLocalAgentProviderCandidates") {
       await route.fulfill({
@@ -90,7 +90,7 @@ async function mockCandidates(page: Page): Promise<void> {
 }
 
 async function openAddProviderDialog(page: Page, current: CliWebRuntime, routingLabel: string, addLabel: string): Promise<void> {
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
+  await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
   await waitForBridge(page);
   await page.getByRole("button", { name: routingLabel, exact: true }).click();
   await page.getByRole("button", { name: addLabel, exact: true }).first().click();
@@ -98,7 +98,7 @@ async function openAddProviderDialog(page: Page, current: CliWebRuntime, routing
 }
 
 async function waitForBridge(page: Page): Promise<void> {
-  await page.waitForFunction(() => Boolean(window.ccr?.getConfig), undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => Boolean(window.miwu?.getConfig), undefined, { timeout: 20_000 });
 }
 
 function requireRuntime(): CliWebRuntime {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import http from "node:http";
 import { once } from "node:events";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone, echoMcp } from "./restai-standalone-fixture.mjs";
 import { comparisonCases } from "./restai-comparison-cases.mjs";
@@ -39,8 +39,8 @@ for (const native of [false, true]) for (const extended of [false, true])
                 "anthropic-version",
                 "x-custom-probe",
                 "x-custom-api-key",
-                "x-ccr-field-authorization",
-                "x-ccr-web-search-limit",
+                "x-miwu-field-authorization",
+                "x-miwu-web-search-limit",
                 "x-forwarded-for",
                 "cookie",
                 "openai-beta",
@@ -232,10 +232,10 @@ for (const native of [false, true]) for (const extended of [false, true])
           body: body ? JSON.stringify(body) : undefined,
           headers: {
             "content-type": "application/json",
-            authorization: "Bearer test-ccr",
+            authorization: "Bearer test-miwu",
             "x-custom-probe": "present",
             "x-custom-api-key": "private",
-            "x-ccr-field-authorization": "untrusted",
+            "x-miwu-field-authorization": "untrusted",
             "x-forwarded-for": "192.0.2.1",
             cookie: "private=true",
             "anthropic-beta": "test-2025",
@@ -282,7 +282,7 @@ for (const native of [false, true]) for (const extended of [false, true])
           if (id.endsWith("-baseline")) {
             baselines.set(id.slice(0, 2), call.body);
             assert.equal(call.header["x-custom-probe"], "present");
-            for (const key of ["x-custom-api-key", "x-ccr-field-authorization", "x-forwarded-for", "cookie"]) {
+            for (const key of ["x-custom-api-key", "x-miwu-field-authorization", "x-forwarded-for", "cookie"]) {
               assert.equal(call.header[key], undefined);
             }
           }
@@ -300,7 +300,7 @@ for (const native of [false, true]) for (const extended of [false, true])
           if (id === "AR-websearch") {
             assert.equal(call.body.max_tool_calls, 3);
             assert.equal(call.body.tools[0].max_uses, undefined);
-            assert.equal(call.header["x-ccr-web-search-limit"], undefined);
+            assert.equal(call.header["x-miwu-web-search-limit"], undefined);
           }
           if (id === "AR-web_search") assert.equal(call.body.max_tool_calls, undefined);
           if (id === "RA-web_search" || id === "RA-websearch") assert.match(call.body.tools[0].type, /^web_search_/);
@@ -373,7 +373,7 @@ for (const native of [false, true]) for (const extended of [false, true])
         const { url, method, body } = cases.find((row) => row.id === "CA-response_format");
         const response = await fetch(endpoint + url, {
           method,
-          headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+          headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(10000),
         });
@@ -553,7 +553,7 @@ test("hosted searches over SSE preserve text, completion and citations without a
     const { body, url } = probes.find((row) => row.id === id);
     const reply = await fetch(endpoint + url, {
       method: "POST",
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       body: JSON.stringify({ ...body, stream: true }),
       signal: AbortSignal.timeout(10000),
     });

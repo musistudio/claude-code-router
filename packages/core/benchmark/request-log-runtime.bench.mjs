@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import process from "node:process";
-import * as requestLogs from "@ccr/core/observability/request-log-store.ts";
+import * as requestLogs from "@miwu/core/observability/request-log-store.ts";
 
 const scenarios = [
   { bodyBytes: 256, hops: 0, name: "small-no-trace", records: 2_000 },
@@ -14,12 +14,12 @@ const scenarios = [
   { base64Image: true, bodyBytes: 8 * 1024 * 1024, hops: 0, name: "base64-image-8mb", records: 10 }
 ];
 const webOptions = {
-  bodyBytes: positiveInteger(process.env.CCR_REQUEST_LOG_BENCHMARK_WEB_BODY_BYTES, 1_024),
-  concurrency: positiveInteger(process.env.CCR_REQUEST_LOG_BENCHMARK_WEB_CONCURRENCY, 64),
-  requests: positiveInteger(process.env.CCR_REQUEST_LOG_BENCHMARK_WEB_REQUESTS, 10_000),
-  skip: process.env.CCR_REQUEST_LOG_BENCHMARK_SKIP_WEB === "1"
+  bodyBytes: positiveInteger(process.env.MIWU_REQUEST_LOG_BENCHMARK_WEB_BODY_BYTES, 1_024),
+  concurrency: positiveInteger(process.env.MIWU_REQUEST_LOG_BENCHMARK_WEB_CONCURRENCY, 64),
+  requests: positiveInteger(process.env.MIWU_REQUEST_LOG_BENCHMARK_WEB_REQUESTS, 10_000),
+  skip: process.env.MIWU_REQUEST_LOG_BENCHMARK_SKIP_WEB === "1"
 };
-const skipStorage = process.env.CCR_REQUEST_LOG_BENCHMARK_SKIP_STORAGE === "1";
+const skipStorage = process.env.MIWU_REQUEST_LOG_BENCHMARK_SKIP_STORAGE === "1";
 
 void main();
 
@@ -44,7 +44,7 @@ async function main() {
   process.stdout.write(JSON.stringify({
     architecture: typeof requestLogs.createRequestLogRuntime === "function" ? "worker-runtime" : "main-thread-store",
     cpu: process.arch,
-    label: process.env.CCR_REQUEST_LOG_BENCHMARK_LABEL || "benchmark",
+    label: process.env.MIWU_REQUEST_LOG_BENCHMARK_LABEL || "benchmark",
     node: process.version,
     platform: process.platform,
     results,
@@ -61,7 +61,7 @@ async function main() {
 }
 
 async function runScenario(scenario) {
-  const dir = mkdtempSync(path.join(tmpdir(), `ccr-log-bench-${scenario.name}-`));
+  const dir = mkdtempSync(path.join(tmpdir(), `miwu-log-bench-${scenario.name}-`));
   const target = createTarget(path.join(dir, "request-logs.sqlite"));
   const eventLoop = monitorEventLoopDelay({ resolution: 1 });
   const batchDurations = [];
@@ -133,7 +133,7 @@ async function runScenario(scenario) {
 }
 
 async function runWebScenario(mode, options) {
-  const dir = mkdtempSync(path.join(tmpdir(), `ccr-log-web-bench-${mode}-`));
+  const dir = mkdtempSync(path.join(tmpdir(), `miwu-log-web-bench-${mode}-`));
   const target = createWebTarget(mode, path.join(dir, "request-logs.sqlite"), options);
   const counters = { accepted: 0, rejected: 0 };
   const server = createServer((request, response) => {

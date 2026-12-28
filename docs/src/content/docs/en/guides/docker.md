@@ -10,7 +10,7 @@ lead: "For persistent server deployments: run miwu Core and the browser manageme
 The Docker image is intended for a persistent model gateway and browser administration. It contains miwu Core, the built management UI, PM2, and Nginx. It does not include:
 
 - The Electron desktop app, system tray, or desktop notifications;
-- The `ccr` command from the npm distribution;
+- The `miwu` command from the npm distribution;
 - Launching host-side desktop apps such as Claude App, ChatGPT, or ZCode from inside the container;
 - Desktop automatic updates and desktop-only built-in browser integrations.
 
@@ -31,8 +31,8 @@ Nginx exposes:
 
 | Path | Purpose |
 | --- | --- |
-| `/`, `/pages/home/index.html` | Management UI. The root path redirects to the page and keeps a `ccr_web_token` query parameter if the request has one. Nginx never adds the token. |
-| `/api/ccr/rpc` | Management RPC, protected by the management token. |
+| `/`, `/pages/home/index.html` | Management UI. The root path redirects to the page and keeps a `miwu_web_token` query parameter if the request has one. Nginx never adds the token. |
+| `/api/miwu/rpc` | Management RPC, protected by the management token. |
 | `/health` | Model gateway health; container or UI status is not reflected here. |
 | `/v1/*`, `/v1beta/*`, `/messages`, `/chat/completions`, `/responses`, `/interactions`, `/mcp/*` | Model and MCP gateway endpoints. |
 
@@ -42,12 +42,12 @@ From the repository root:
 
 ```sh
 npm run docker:compose:up
-docker compose logs -f ccr
+docker compose logs -f miwu
 ```
 
-Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?ccr_web_token=<token>`. It is only printed when the token was generated; if you set `CCR_WEB_AUTH_TOKEN` yourself, add it to the URL. On a fresh volume the management UI is available immediately; the model gateway only starts working after a provider and a model have been added.
+Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?miwu_web_token=<token>`. It is only printed when the token was generated; if you set `MIWU_WEB_AUTH_TOKEN` yourself, add it to the URL. On a fresh volume the management UI is available immediately; the model gateway only starts working after a provider and a model have been added.
 
-The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `CCR_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
+The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `MIWU_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
 
 Complete the first-time configuration in this order:
 
@@ -72,7 +72,7 @@ The repository default mapping `127.0.0.1:3458:8080` permits access from the cur
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:3458:8080"
 ```
@@ -86,50 +86,50 @@ Without Compose:
 ```sh
 npm run docker:build
 docker run -d \
-  --name claude-code-router \
+  --name miwu \
   --restart unless-stopped \
   -p 127.0.0.1:3458:8080 \
-  -e CCR_PUBLIC_BASE_URL=http://127.0.0.1:3458 \
-  -v ccr-data:/data \
-  claude-code-router:local
+  -e MIWU_PUBLIC_BASE_URL=http://127.0.0.1:3458 \
+  -v miwu-data:/data \
+  miwu:local
 ```
 
-The repository also provides `npm run docker:run`. It uses `3458` and `ccr-data`, but the container runs with `--rm` and has no fixed name or restart policy, so it is better suited to temporary verification.
+The repository also provides `npm run docker:run`. It uses `3458` and `miwu-data`, but the container runs with `--rm` and has no fixed name or restart policy, so it is better suited to temporary verification.
 
 ## Do not mix up the three credentials
 
 | Credential | Purpose | Where configured |
 | --- | --- | --- |
-| `CCR_WEB_AUTH_TOKEN` | Management UI / RPC authentication | Container environment variable |
+| `MIWU_WEB_AUTH_TOKEN` | Management UI / RPC authentication | Container environment variable |
 | miwu client API key | Model gateway request authentication | **Advanced → API KEY** in the UI |
 | Upstream provider credential | miwu calling model providers | **Workspace → Configuration** in the UI |
 
-Without `CCR_WEB_AUTH_TOKEN`, the entrypoint generates a new random token on every container start and prints the management URL once to the container log. Nginx never sends the token to a client: opening the root address without a token loads the page, but every management call fails with `401` until the token is supplied in the URL. The page keeps it for the browser tab session. Persistent and remote deployments should pin a sufficiently long, strong token.
+Without `MIWU_WEB_AUTH_TOKEN`, the entrypoint generates a new random token on every container start and prints the management URL once to the container log. Nginx never sends the token to a client: opening the root address without a token loads the page, but every management call fails with `401` until the token is supplied in the URL. The page keeps it for the browser tab session. Persistent and remote deployments should pin a sufficiently long, strong token.
 
 Do not write the token directly into shell history. Create an environment file that stays out of version control:
 
 ```dotenv
-CCR_WEB_AUTH_TOKEN=replace-with-a-long-random-value
-CCR_PUBLIC_BASE_URL=http://127.0.0.1:3458
+MIWU_WEB_AUTH_TOKEN=replace-with-a-long-random-value
+MIWU_PUBLIC_BASE_URL=http://127.0.0.1:3458
 ```
 
-Use it via `docker run --env-file`, or map the same variables into the Compose service `environment`. The complete management URL containing `ccr_web_token` should also be protected like a password, because it can appear in browser history, reverse proxy logs, screenshots, and tickets.
+Use it via `docker run --env-file`, or map the same variables into the Compose service `environment`. The complete management URL containing `miwu_web_token` should also be protected like a password, because it can appear in browser history, reverse proxy logs, screenshots, and tickets.
 
 ## Change the external port or address
 
-The host-facing address and the container-internal port are two layers of configuration. When changing the host port, also set `CCR_PUBLIC_BASE_URL` to the full address clients actually use:
+The host-facing address and the container-internal port are two layers of configuration. When changing the host port, also set `MIWU_PUBLIC_BASE_URL` to the full address clients actually use:
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:8088:8080"
     environment:
-      CCR_PUBLIC_BASE_URL: http://127.0.0.1:8088
-      CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
+      MIWU_PUBLIC_BASE_URL: http://127.0.0.1:8088
+      MIWU_WEB_AUTH_TOKEN: ${MIWU_WEB_AUTH_TOKEN:?set MIWU_WEB_AUTH_TOKEN}
 ```
 
-`CCR_PUBLIC_BASE_URL` is synchronized into miwu's public router endpoint. It does not publish a Docker port by itself, nor does it change the Nginx listen address.
+`MIWU_PUBLIC_BASE_URL` is synchronized into miwu's public router endpoint. It does not publish a Docker port by itself, nor does it change the Nginx listen address.
 
 ## Domain, HTTPS, and reverse proxy
 
@@ -137,12 +137,12 @@ When a reverse proxy or ingress terminates TLS:
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:3458:8080"
     environment:
-      CCR_PUBLIC_BASE_URL: https://ccr.example.com
-      CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
+      MIWU_PUBLIC_BASE_URL: https://miwu.example.com
+      MIWU_WEB_AUTH_TOKEN: ${MIWU_WEB_AUTH_TOKEN:?set MIWU_WEB_AUTH_TOKEN}
 ```
 
 The reverse proxy should forward all paths to the miwu Nginx and must:
@@ -158,7 +158,7 @@ The reverse proxy should forward all paths to the miwu Nginx and must:
 The entrypoint sets `HOME=/data`; the actual data lives at:
 
 ```text
-/data/.claude-code-router/
+/data/.miwu/
 ├── config.sqlite
 ├── app-data/
 │   ├── request-logs.sqlite
@@ -178,9 +178,9 @@ On a brand-new data directory with neither `config.json` nor `config.sqlite`, th
 For application-level backup, prefer **Settings → Export data**. For a complete file-level backup, stop writes first:
 
 ```sh
-docker compose stop ccr
-docker compose cp ccr:/data/. ./ccr-data-backup/
-docker compose start ccr
+docker compose stop miwu
+docker compose cp miwu:/data/. ./miwu-data-backup/
+docker compose start miwu
 ```
 
 The backup contains provider credentials and miwu client keys, and may contain request / response data; store it as sensitive data.
@@ -196,32 +196,32 @@ git pull
 docker compose build --pull
 docker compose up -d
 docker compose ps
-docker compose logs --tail=200 ccr
+docker compose logs --tail=200 miwu
 ```
 
 Upgrades run the migrations the current version needs against the persisted data. When rolling back, use both the old image / old source and the pre-upgrade backup together; do not assume an older version can always read a newer database.
 
 ## Environment variable reference
 
-A typical deployment only needs `CCR_WEB_AUTH_TOKEN`, `CCR_PUBLIC_BASE_URL`, and the Docker port mapping. The internal listener variables normally do not need changing.
+A typical deployment only needs `MIWU_WEB_AUTH_TOKEN`, `MIWU_PUBLIC_BASE_URL`, and the Docker port mapping. The internal listener variables normally do not need changing.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CCR_WEB_AUTH_TOKEN` | Randomly generated per start | Management UI / RPC token. Persistent or remote deployments should set a fixed strong value. |
-| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Full public address written into miwu configuration; takes precedence over Public Host / Port once set. |
-| `CCR_PUBLIC_HOST` | `127.0.0.1` | Only used to compose the public address when no full public URL is set; does not change the Docker port binding. |
-| `CCR_PUBLIC_PORT` | `3458` | Only used to compose the public address when no full public URL is set. |
-| `CCR_DATA_DIR` | `/data` | Data root, also used as the process `HOME`. |
-| `CCR_NGINX_PORT` | `8080` | Nginx listen port inside the container; should match the right side of the port mapping. |
-| `CCR_WEB_HOST` | `127.0.0.1` | Management service listen address inside the container. |
-| `CCR_WEB_PORT` | `3459` | Management service port inside the container. |
-| `CCR_GATEWAY_HOST` | `127.0.0.1` | Model gateway listen address inside the container. |
-| `CCR_GATEWAY_PORT` | `3456` | Model gateway port inside the container that Nginx proxies to. |
-| `CCR_NO_GATEWAY` | `0` | When set to `1`, `true`, or `yes`, only the management UI runs during startup. |
-| `CCR_DOCKER_INIT_CONFIG` | `1` | Set to `0` to disable the first-boot minimal `config.json` bootstrap. |
-| `CCR_DOCKER_SYNC_PUBLIC_ENDPOINT` | `1` | Set to `0` to stop synchronizing existing JSON / SQLite listener and public address fields at startup. |
+| `MIWU_WEB_AUTH_TOKEN` | Randomly generated per start | Management UI / RPC token. Persistent or remote deployments should set a fixed strong value. |
+| `MIWU_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | Full public address written into miwu configuration; takes precedence over Public Host / Port once set. |
+| `MIWU_PUBLIC_HOST` | `127.0.0.1` | Only used to compose the public address when no full public URL is set; does not change the Docker port binding. |
+| `MIWU_PUBLIC_PORT` | `3458` | Only used to compose the public address when no full public URL is set. |
+| `MIWU_DATA_DIR` | `/data` | Data root, also used as the process `HOME`. |
+| `MIWU_NGINX_PORT` | `8080` | Nginx listen port inside the container; should match the right side of the port mapping. |
+| `MIWU_WEB_HOST` | `127.0.0.1` | Management service listen address inside the container. |
+| `MIWU_WEB_PORT` | `3459` | Management service port inside the container. |
+| `MIWU_GATEWAY_HOST` | `127.0.0.1` | Model gateway listen address inside the container. |
+| `MIWU_GATEWAY_PORT` | `3456` | Model gateway port inside the container that Nginx proxies to. |
+| `MIWU_NO_GATEWAY` | `0` | When set to `1`, `true`, or `yes`, only the management UI runs during startup. |
+| `MIWU_DOCKER_INIT_CONFIG` | `1` | Set to `0` to disable the first-boot minimal `config.json` bootstrap. |
+| `MIWU_DOCKER_SYNC_PUBLIC_ENDPOINT` | `1` | Set to `0` to stop synchronizing existing JSON / SQLite listener and public address fields at startup. |
 
-Changing internal ports requires keeping the PM2 and Nginx variables consistent, with no benefit for normal deployments. Only `CCR_NGINX_PORT` should ever be published externally.
+Changing internal ports requires keeping the PM2 and Nginx variables consistent, with no benefit for normal deployments. Only `MIWU_NGINX_PORT` should ever be published externally.
 
 ## Build and smoke test
 
@@ -231,7 +231,7 @@ By default, native dependencies are built on `node:22-bookworm`, then production
 docker build \
   --build-arg NODE_IMAGE=node:22-bookworm \
   --build-arg RUNTIME_NODE_IMAGE=node:22-bookworm-slim \
-  -t claude-code-router:local .
+  -t miwu:local .
 ```
 
 Run the Docker smoke test:
@@ -240,14 +240,14 @@ Run the Docker smoke test:
 npm run test:docker
 ```
 
-The test creates a temporary container and volume, verifies the single Nginx port, UI / RPC authentication, public address migration, gateway startup, and `/health`, then cleans up automatically. Use `CCR_DOCKER_TEST_SKIP_BUILD=1` to reuse an existing image, or `CCR_DOCKER_TEST_IMAGE` to select a local tag.
+The test creates a temporary container and volume, verifies the single Nginx port, UI / RPC authentication, public address migration, gateway startup, and `/health`, then cleans up automatically. Use `MIWU_DOCKER_TEST_SKIP_BUILD=1` to reuse an existing image, or `MIWU_DOCKER_TEST_IMAGE` to select a local tag.
 
 ## Daily operations commands
 
 ```sh
 docker compose ps
-docker compose logs -f ccr
-docker compose restart ccr
+docker compose logs -f miwu
+docker compose restart miwu
 docker compose config
 ```
 
@@ -257,7 +257,7 @@ docker compose config
 
 ### The root address returns `302`
 
-This is expected behavior. Nginx redirects the root address to the management page and keeps the query string, so a `ccr_web_token` you supply survives. It does not add a token.
+This is expected behavior. Nginx redirects the root address to the management page and keeps the query string, so a `miwu_web_token` you supply survives. It does not add a token.
 
 ### `/health` returns `502`
 
@@ -265,11 +265,11 @@ It checks the model gateway, not Nginx or the UI. A fresh volume without a confi
 
 ### The UI returns `401` after a token change
 
-Reopen `/?ccr_web_token=<token>` with the current token (for a generated token, read it from `docker compose logs ccr`); close tabs and bookmarks that still use the old `ccr_web_token`.
+Reopen `/?miwu_web_token=<token>` with the current token (for a generated token, read it from `docker compose logs miwu`); close tabs and bookmarks that still use the old `miwu_web_token`.
 
 ### Clients still use the old port or domain
 
-Update `CCR_PUBLIC_BASE_URL` and recreate the container. Keep `CCR_DOCKER_SYNC_PUBLIC_ENDPOINT=1` so existing SQLite configuration is synchronized at startup.
+Update `MIWU_PUBLIC_BASE_URL` and recreate the container. Keep `MIWU_DOCKER_SYNC_PUBLIC_ENDPOINT=1` so existing SQLite configuration is synchronized at startup.
 
 ### Configuration disappears after a rebuild
 
@@ -284,7 +284,7 @@ Confirm the host directory exists, is writable by the container, and is not moun
 Container health only means Nginx / UI are reachable. Continue checking the service control in the top title bar, provider connectivity, the miwu client key, routing, and **Diagnostics → Requests**, and inspect:
 
 ```sh
-docker compose logs --tail=200 ccr
+docker compose logs --tail=200 miwu
 ```
 
 ## Related pages
@@ -294,6 +294,6 @@ docker compose logs --tail=200 ccr
 - [Server](../../configuration/server/)
 - [API Keys](../../configuration/api-keys/)
 
-Management RPC validates browser Origin / Referer, and Nginx forwards the original source headers. For remote access, explicitly change the port binding and set `CCR_PUBLIC_BASE_URL` to the browser-facing URL. Additional trusted origins use `CCR_WEB_ALLOWED_ORIGINS` (comma-separated). CLI calls without source headers still require the management token.
+Management RPC validates browser Origin / Referer, and Nginx forwards the original source headers. For remote access, explicitly change the port binding and set `MIWU_PUBLIC_BASE_URL` to the browser-facing URL. Additional trusted origins use `MIWU_WEB_ALLOWED_ORIGINS` (comma-separated). CLI calls without source headers still require the management token.
 
-The web config API masks provider keys and sensitive authentication headers with references beginning `[CCR REDACTED]`. Keep the full reference to preserve a saved secret, enter a new value to replace it, or clear the field to remove it. Client gateway keys remain available through their dedicated API Keys page.
+The web config API masks provider keys and sensitive authentication headers with references beginning `[MIWU REDACTED]`. Keep the full reference to preserve a saved secret, enter a new value to replace it, or clear the field to remove it. Client gateway keys remain available through their dedicated API Keys page.

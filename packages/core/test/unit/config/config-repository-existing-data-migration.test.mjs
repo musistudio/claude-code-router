@@ -5,20 +5,20 @@ import test from "node:test";
 
 test("legacy API keys are merged without replacing existing target keys", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `config-repository-existing-data-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
   const {
     APP_CONFIG_DB_FILE,
     LEGACY_API_KEYS_DB_FILE
-  } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/config/constants.ts");
   const {
     createSqliteDatabase
-  } = await import("@ccr/core/storage/sqlite-native.ts");
+  } = await import("@miwu/core/storage/sqlite-native.ts");
 
   createApiKeyDatabase(createSqliteDatabase, APP_CONFIG_DB_FILE, {
     id: "existing-key",
@@ -31,7 +31,7 @@ test("legacy API keys are merged without replacing existing target keys", async 
 
   const {
     loadPersistedApiKeys
-  } = await import("@ccr/core/config/config-repository.ts");
+  } = await import("@miwu/core/config/config-repository.ts");
   const apiKeys = await loadPersistedApiKeys();
   assert.deepEqual(apiKeys.map((apiKey) => apiKey.id), [
     "existing-key",

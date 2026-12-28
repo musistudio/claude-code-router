@@ -237,7 +237,7 @@ impl Connection {
             .rpc(
                 "initialize",
                 json!({"protocolVersion":c["protocolVersion"].as_str().unwrap_or("2025-06-18"),
-            "capabilities":{},"clientInfo":{"name":"ccr","version":env!("CARGO_PKG_VERSION")}}),
+            "capabilities":{},"clientInfo":{"name":"miwu","version":env!("CARGO_PKG_VERSION")}}),
             )
             .await?;
         if let Transport::Http(h) = &mut conn.io {

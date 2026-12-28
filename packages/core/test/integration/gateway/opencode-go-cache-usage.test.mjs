@@ -1,4 +1,4 @@
-import { openCodeSessionHeader } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer.ts";
+import { openCodeSessionHeader } from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -99,7 +99,7 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
       messages: [{ role: "user", content: "hello" }]
     };
     const headers = {
-      authorization: "Bearer test-ccr",
+      authorization: "Bearer test-miwu",
       "content-type": "application/json",
       "user-agent": "claude-cli/2.1.220",
       "x-claude-code-session-id": sessionId,

@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 // completion, or starts Kun's model connection API only after being launched.
 const childProgram = `
 const fs = require("node:fs"), http = require("node:http"), { join } = require("node:path");
-const home = process.env.CCR_INTERNAL_HOME_DIR;
+const home = process.env.MIWU_INTERNAL_HOME_DIR;
 const agent = process.env.TEST_MANAGED_CLIENT;
 fs.appendFileSync(join(home, "launches"), agent + "\\n");
 const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -52,16 +52,16 @@ if (agent === "oi") {
 test("one-click launch starts the gateway, configures file and live clients, tracks and stops only its child",
   { skip: process.platform === "win32", timeout: 45000 }, async t => {
     const home = mkdtempSync(join(tmpdir(), "miwu launch "));
-    Object.assign(process.env, { HOME: home, CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
-      CCR_INTERNAL_USER_DATA_DIR: join(home, "user"), XDG_CONFIG_HOME: join(home, ".config"),
-      KUN_DATA_DIR: join(home, ".kun/data"), CCR_MODEL_CATALOG_PATH: join(home, "models.json") });
-    writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, "{}");
-    const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
-    const { openProfileFromCcr, stopProfileFromCcr, getProfileRuntimeStatus } = await import("@ccr/core/profiles/launch-service.ts");
-    const { gatewayService } = await import("@ccr/core/gateway/service.ts");
+    Object.assign(process.env, { HOME: home, MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: join(home, "app"),
+      MIWU_INTERNAL_USER_DATA_DIR: join(home, "user"), XDG_CONFIG_HOME: join(home, ".config"),
+      KUN_DATA_DIR: join(home, ".kun/data"), MIWU_MODEL_CATALOG_PATH: join(home, "models.json") });
+    writeFileSync(process.env.MIWU_MODEL_CATALOG_PATH, "{}");
+    const { loadAppConfig, saveAppConfig } = await import("@miwu/core/config/config.ts");
+    const { openProfileFromMiwu, stopProfileFromMiwu, getProfileRuntimeStatus } = await import("@miwu/core/profiles/launch-service.ts");
+    const { gatewayService } = await import("@miwu/core/gateway/service.ts");
     const appPath = join(home, "test client");
     writeFileSync(join(home, "client.cjs"), childProgram);
-    writeFileSync(appPath, '#!/bin/sh\nexec "$TEST_NODE" "$CCR_INTERNAL_HOME_DIR/client.cjs" "$@"\n', { mode: 0o700 });
+    writeFileSync(appPath, '#!/bin/sh\nexec "$TEST_NODE" "$MIWU_INTERNAL_HOME_DIR/client.cjs" "$@"\n', { mode: 0o700 });
     let requests = 0;
     const upstream = createServer(async (req, res) => {
       let body = "";
@@ -73,7 +73,7 @@ test("one-click launch starts the gateway, configures file and live clients, tra
     });
     const config = await loadAppConfig();
     t.after(async () => {
-      for (const { profileId, surface } of getProfileRuntimeStatus().profiles) await stopProfileFromCcr(config, { profileId, surface });
+      for (const { profileId, surface } of getProfileRuntimeStatus().profiles) await stopProfileFromMiwu(config, { profileId, surface });
       await gatewayService.stop();
       upstream.closeAllConnections();
       upstream.close();
@@ -86,21 +86,21 @@ test("one-click launch starts the gateway, configures file and live clients, tra
     config.proxy.upstream.mode = "none";
     config.profile.enabled = true;
     config.profile.profiles = ["vscode", "kun"].map(agent => ({
-      id: agent, agent, appPath, surface: "app", name: agent, model: "Lab/one", scope: "ccr", enabled: true,
+      id: agent, agent, appPath, surface: "app", name: agent, model: "Lab/one", scope: "miwu", enabled: true,
       env: { TEST_MANAGED_CLIENT: agent, TEST_NODE: process.execPath }
     }));
     config.profile.profiles.push({ id: "oi", agent: "oi", surface: "cli", name: "oi", model: "Lab/one", scope: "global",
-      enabled: true, env: { CCR_OI_BIN: appPath, TEST_MANAGED_CLIENT: "oi", TEST_NODE: process.execPath } });
+      enabled: true, env: { MIWU_OI_BIN: appPath, TEST_MANAGED_CLIENT: "oi", TEST_NODE: process.execPath } });
     const saved = await saveAppConfig(config);
     const listeners = [createServer(), createServer()];
     await Promise.all(listeners.map(server => new Promise(resolve => server.listen(0, "127.0.0.1", resolve))));
     [saved.gateway.port, saved.gateway.corePort] = listeners.map(server => server.address().port);
     await Promise.all(listeners.map(server => new Promise(resolve => server.close(resolve))));
-    await assert.rejects(openProfileFromCcr(saved, { profileId: "vscode", surface: "cli" }), /does not support/);
+    await assert.rejects(openProfileFromMiwu(saved, { profileId: "vscode", surface: "cli" }), /does not support/);
     for (const agent of ["vscode", "kun"]) {
       const request = { profileId: agent, surface: "app" };
       assert.equal(saved.profile.profiles.find(p => p.id === agent).appPath, appPath);
-      const [first, second] = await Promise.all([openProfileFromCcr(saved, request), openProfileFromCcr(saved, request)]);
+      const [first, second] = await Promise.all([openProfileFromMiwu(saved, request), openProfileFromMiwu(saved, request)]);
       assert.deepEqual(first, second);
       assert.equal(existsSync(join(home, ".kun/data/runtime.json")), false);
       assert.equal(existsSync(join(home, ".config/oi/config.json")), false);
@@ -112,13 +112,13 @@ test("one-click launch starts the gateway, configures file and live clients, tra
       const running = getProfileRuntimeStatus().profiles;
       assert.equal(running.length, 1);
       assert.equal(running[0].profileId, agent);
-      assert.equal((await stopProfileFromCcr(saved, request)).stopped, true);
+      assert.equal((await stopProfileFromMiwu(saved, request)).stopped, true);
       assert.deepEqual(getProfileRuntimeStatus().profiles, []);
     }
     // Exercise the same POSIX handoff without opening a real Terminal window.
-    const { launchPosixTerminal } = await import("@ccr/core/profiles/terminal.ts");
-    const { prepareManagedProfile } = await import("@ccr/core/profiles/service.ts");
-    const { buildProfileLaunchPlan } = await import("@ccr/core/profiles/launch-core.ts");
+    const { launchPosixTerminal } = await import("@miwu/core/profiles/terminal.ts");
+    const { prepareManagedProfile } = await import("@miwu/core/profiles/service.ts");
+    const { buildProfileLaunchPlan } = await import("@miwu/core/profiles/launch-core.ts");
     const install = await prepareManagedProfile(saved, "oi");
     await gatewayService.ensureStarted(saved);
     assert.equal((await install()).ok, true);

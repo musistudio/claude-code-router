@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildZcodeModelCatalog } from "@ccr/core/agents/zcode/model-catalog.ts";
-import { writeZcodeGatewayConfig } from "@ccr/core/agents/zcode/profile-config.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { buildZcodeModelCatalog } from "@miwu/core/agents/zcode/model-catalog.ts";
+import { writeZcodeGatewayConfig } from "@miwu/core/agents/zcode/profile-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 
 const fusionModel = "Fusion/catalog-context";
 const knownModel = "Codex API/gpt-5.6-sol";
@@ -46,7 +46,7 @@ function testProfile(root) {
     id: "zcode-main",
     model: "Codex API,gpt-5.6-sol",
     name: "ZCode Main",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     providerName: "miwu",
     scope: "global",
     surface: "app"
@@ -54,12 +54,12 @@ function testProfile(root) {
 }
 
 test("ZCode profile config writes resolved model limits instead of fixed defaults", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-zcode-profile-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-zcode-profile-"));
   try {
     const result = writeZcodeGatewayConfig(
       testConfig(root),
       testProfile(root),
-      "ccr-profile-key",
+      "miwu-profile-key",
       { backup: false }
     );
     const cliConfig = JSON.parse(readFileSync(result.file, "utf8"));
@@ -67,7 +67,7 @@ test("ZCode profile config writes resolved model limits instead of fixed default
     const cache = JSON.parse(readFileSync(path.join(root, "v2", "bots-model-cache.v2.json"), "utf8"));
 
     for (const config of [cliConfig, v2Config]) {
-      const models = config.provider["claude-code-router"].models;
+      const models = config.provider["miwu"].models;
       assert.equal(models[fusionModel].limit.context, 1_050_000);
       assert.equal(models[fusionModel].limit.output, 8_192);
       assert.equal(models[knownModel].limit.context, 1_050_000);
@@ -76,7 +76,7 @@ test("ZCode profile config writes resolved model limits instead of fixed default
       assert.equal(models[unknownModel].limit.output, 8_192);
     }
 
-    const cachedProvider = cache.providers.find((provider) => provider.id === "claude-code-router");
+    const cachedProvider = cache.providers.find((provider) => provider.id === "miwu");
     const cachedModels = Object.fromEntries(cachedProvider.models.map((model) => [model.id, model]));
     assert.equal(cachedModels[fusionModel].contextWindow, 1_050_000);
     assert.equal(cachedModels[fusionModel].maxOutputTokens, 8_192);
@@ -90,7 +90,7 @@ test("ZCode profile config writes resolved model limits instead of fixed default
 });
 
 test("ZCode model catalog resolves physical models for materialized Fusion selectors", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-zcode-catalog-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-zcode-catalog-"));
   try {
     const config = testConfig(root);
     config.Providers.push({
@@ -147,12 +147,12 @@ test("ZCode model catalog resolves physical models for materialized Fusion selec
 });
 
 test("ZCode private app refresh writes only in its profile home", async t => {
-  const { refreshCodexCompatibleAppProfileFiles } = await import("@ccr/core/agents/codex/app-launch.ts");
+  const { refreshCodexCompatibleAppProfileFiles } = await import("@miwu/core/agents/codex/app-launch.ts");
   const { existsSync } = await import("node:fs");
   const root = mkdtempSync(path.join(os.tmpdir(), "zcode-private-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const global = path.join(root, "global");
-  const profile = { ...testProfile(global), scope: "ccr" };
+  const profile = { ...testProfile(global), scope: "miwu" };
   refreshCodexCompatibleAppProfileFiles(root, profile, { ...testConfig(root), APIKEY: "test-key" });
   assert.equal(existsSync(global), false);
   assert.ok(existsSync(path.join(root, "profiles", profile.id, "zcode", "cli", "config.json")));

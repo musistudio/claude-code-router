@@ -6,7 +6,7 @@ import {
   parseProviderDeepLinkPayload,
   parseProviderManifestDeepLinkPayload,
   parseProviderManifestPayload
-} from "@ccr/core/contracts/deep-link.ts";
+} from "@miwu/core/contracts/deep-link.ts";
 
 function base64UrlJson(value) {
   return Buffer.from(JSON.stringify(value), "utf8")
@@ -73,7 +73,7 @@ test("parseProviderDeepLinkPayload reads payload JSON, models, descriptions, dis
     source: "https://example.com/install"
   };
 
-  const parsed = parseProviderDeepLinkPayload(`ccr://provider?payload=${base64UrlJson(payload)}`);
+  const parsed = parseProviderDeepLinkPayload(`miwu://provider?payload=${base64UrlJson(payload)}`);
 
   assert.equal(parsed.name, "Example AI");
   assert.equal(parsed.baseUrl, "https://api.example.com/v1");
@@ -130,7 +130,7 @@ test("parseProviderDeepLinkPayload builds usage account config from query params
   const usageHeaders = encodeURIComponent(JSON.stringify({ "x-usage": "yes", ignored: 123 }));
   const parsed = parseProviderDeepLinkPayload(
     [
-      "ccr://provider?name=Query%20AI",
+      "miwu://provider?name=Query%20AI",
       "base_url=https%3A%2F%2Fapi.example.com%2Fv1",
       "models=model-a%2Cmodel-b",
       "models=model-b%0Amodel-c",
@@ -155,21 +155,21 @@ test("parseProviderDeepLinkPayload builds usage account config from query params
 });
 
 test("provider deeplink manifest parsing accepts only HTTPS manifest URLs", () => {
-  assert.equal(isAppDeepLinkUrl(" ccr://provider?base_url=https://api.example.com "), true);
+  assert.equal(isAppDeepLinkUrl(" miwu://provider?base_url=https://api.example.com "), true);
   assert.deepEqual(
-    parseProviderManifestDeepLinkPayload("ccr://provider?manifest=https%3A%2F%2Fexample.com%2Fccr.json"),
-    { url: "https://example.com/ccr.json" }
+    parseProviderManifestDeepLinkPayload("miwu://provider?manifest=https%3A%2F%2Fexample.com%2Fmiwu.json"),
+    { url: "https://example.com/miwu.json" }
   );
   assert.throws(
-    () => parseProviderManifestDeepLinkPayload("ccr://provider?manifest=http%3A%2F%2Fexample.com%2Fccr.json"),
+    () => parseProviderManifestDeepLinkPayload("miwu://provider?manifest=http%3A%2F%2Fexample.com%2Fmiwu.json"),
     /must use https/
   );
 });
 
 test("createProviderDeepLinkRequest captures parsing errors without throwing", () => {
-  const request = createProviderDeepLinkRequest("https://example.com/not-ccr", new Date("2026-06-30T00:00:00.000Z"));
+  const request = createProviderDeepLinkRequest("https://example.com/not-miwu", new Date("2026-06-30T00:00:00.000Z"));
 
-  assert.equal(request.rawUrl, "https://example.com/not-ccr");
+  assert.equal(request.rawUrl, "https://example.com/not-miwu");
   assert.equal(request.receivedAt, "2026-06-30T00:00:00.000Z");
   assert.match(request.error ?? "", /Unsupported link protocol/);
 });

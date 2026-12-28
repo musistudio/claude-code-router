@@ -22,7 +22,7 @@ export type CliWebRuntime = {
 
 export async function startCliWebServer(authToken: string): Promise<CliWebRuntime> {
   const port = await findAvailablePort();
-  const testHome = mkdtempSync(path.join(os.tmpdir(), "ccr-playwright-home-"));
+  const testHome = mkdtempSync(path.join(os.tmpdir(), "miwu-playwright-home-"));
   const child = spawn(process.execPath, [
     cliPath,
     "serve",
@@ -36,10 +36,10 @@ export async function startCliWebServer(authToken: string): Promise<CliWebRuntim
     cwd: projectRoot,
     env: {
       ...process.env,
-      CCR_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
-      CCR_INTERNAL_HOME_DIR: testHome,
-      CCR_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
-      CCR_WEB_AUTH_TOKEN: authToken,
+      MIWU_INTERNAL_APP_DATA_DIR: path.join(testHome, "app-data"),
+      MIWU_INTERNAL_HOME_DIR: testHome,
+      MIWU_INTERNAL_USER_DATA_DIR: path.join(testHome, "user-data"),
+      MIWU_WEB_AUTH_TOKEN: authToken,
       HOME: testHome
     },
     stdio: ["ignore", "pipe", "pipe"]
@@ -80,7 +80,7 @@ export async function startCliWebServer(authToken: string): Promise<CliWebRuntim
       const url = new URL(match[1]);
       resolve({
         baseUrl: `${url.protocol}//${url.host}`,
-        token: url.searchParams.get("ccr_web_token") ?? ""
+        token: url.searchParams.get("miwu_web_token") ?? ""
       });
     };
 

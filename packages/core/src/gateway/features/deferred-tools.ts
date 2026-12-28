@@ -1,4 +1,4 @@
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 
 /** Remove only declaration flags; tool schemas and message/tool-result data stay intact. */
 export function withoutDeferredToolFlags(body: Record<string, unknown>): Record<string, unknown> {

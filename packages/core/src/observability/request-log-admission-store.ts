@@ -4,7 +4,7 @@ import {
   createSqliteDatabase,
   type DatabaseSync,
   type StatementSync
-} from "@ccr/core/storage/sqlite-native";
+} from "@miwu/core/storage/sqlite-native";
 
 export type RequestLogAdmission = {
   accepted: boolean;

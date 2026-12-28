@@ -1,7 +1,7 @@
-import { loadAppConfig } from "@ccr/core/config/config";
-import type { ProfileConfig } from "@ccr/core/contracts/app";
-import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
-import { codexNativeUsageData, readCodexAppUsage, type CodexAppUsage } from "@ccr/core/agents/codex/app-usage";
+import { loadAppConfig } from "@miwu/core/config/config";
+import type { ProfileConfig } from "@miwu/core/contracts/app";
+import { getProviderAccountSnapshots } from "@miwu/core/providers/account-service";
+import { codexNativeUsageData, readCodexAppUsage, type CodexAppUsage } from "@miwu/core/agents/codex/app-usage";
 
 const selectedModels = new Map<string, string>();
 
@@ -18,12 +18,12 @@ export async function codexAppAccountUsage(context: { accountId: string; authori
   const token = context.authorization?.replace(/^Bearer\s+/i, "") || "";
   const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   let claims: Record<string, unknown> = {};
-  try { if (token.endsWith(".ccr-virtual")) claims = record(JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"))); } catch {}
+  try { if (token.endsWith(".miwu-virtual")) claims = record(JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"))); } catch {}
   const auth = record(claims["https://api.openai.com/auth"]);
   const userId = auth.chatgpt_user_id || auth.user_id;
-  const identity = { account_id: context.accountId, user_id: typeof userId === "string" && userId ? userId : "ccr-virtual-user", plan_type: "plus" };
+  const identity = { account_id: context.accountId, user_id: typeof userId === "string" && userId ? userId : "miwu-virtual-user", plan_type: "plus" };
   let usage: CodexAppUsage = { model: "", models: [], snapshots: [] };
-  if (auth.chatgpt_account_id === context.accountId && token.endsWith(".ccr-virtual")) {
+  if (auth.chatgpt_account_id === context.accountId && token.endsWith(".miwu-virtual")) {
     const config = await loadAppConfig();
     const name = record(claims["https://api.openai.com/profile"]).email;
     const profiles = config.profile.profiles.filter(profile => config.profile.enabled !== false && profile.enabled && profile.agent === "codex" && profile.scope !== "global");

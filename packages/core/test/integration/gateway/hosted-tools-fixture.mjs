@@ -49,7 +49,7 @@ export async function hosted(t, choose, configure) {
 }
 export const methods = calls => calls.filter(c => c.method === "tools/call");
 export const names = body => body.tools?.map(tool => tool.function.name);
-export async function invoke(url, body, key = "test-ccr", path = "/v1/responses") {
+export async function invoke(url, body, key = "test-miwu", path = "/v1/responses") {
   return fetch(url + path, { method: "POST", signal: AbortSignal.timeout(12000),
     headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify({ model: "mock/third", ...body }) });
 }

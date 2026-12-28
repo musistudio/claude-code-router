@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
-import type { DirectSelection, SchedulerAccount, SchedulerVendor } from "@ccr/core/contracts/app";
+import type { DirectSelection, SchedulerAccount, SchedulerVendor } from "@miwu/core/contracts/app";
 
 export function directAccountMenu(
   zh: boolean,

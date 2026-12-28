@@ -10,10 +10,10 @@ import {
   virtualModelProfilesUseMediaTools,
   virtualModelToolSummary,
   withMountedTool
-} from "@ccr/ui/pages/home/shared/virtual-models.ts";
-import { BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME, BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME } from "@ccr/core/contracts/app.ts";
-import { fusionToolOptions } from "@ccr/ui/pages/home/shared/options.ts";
-import { buildRouteSources, computePipelineSankeyLayout, detachModelTools, setToolRouteModel, toolRouteBindings } from "@ccr/ui/pages/home/shared/route-map.ts";
+} from "@miwu/ui/pages/home/shared/virtual-models.ts";
+import { BUILTIN_FUSION_IMAGE_GENERATION_TOOL_NAME, BUILTIN_FUSION_VIDEO_GENERATION_TOOL_NAME } from "@miwu/core/contracts/app.ts";
+import { fusionToolOptions } from "@miwu/ui/pages/home/shared/options.ts";
+import { buildRouteSources, computePipelineSankeyLayout, detachModelTools, setToolRouteModel, toolRouteBindings } from "@miwu/ui/pages/home/shared/route-map.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 test("Fusion draft saves multiple selected tools into one profile", () => {
@@ -138,7 +138,7 @@ test("image and video generation are generic Fusion tools with independent model
 test("an imported Grok Agent supplies default API media models", () => {
   const config = appConfigFixture();
   config.Providers = [{
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     baseUrl: "https://cli-chat-proxy.grok.com/v1",
     models: ["grok-4.5"],
     name: "Imported Grok"

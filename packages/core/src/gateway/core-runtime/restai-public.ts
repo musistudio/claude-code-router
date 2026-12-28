@@ -2,14 +2,14 @@ import { nativeObservations, routeCaptureHeader, routeCaptures } from "./restai-
 import type { IncomingMessage, Server } from "node:http";
 import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { USAGE_DB_FILE } from "@ccr/core/config/constants";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { gatewayServerTools, gatewayToolSearch, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
-import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
-import { pluginService } from "@ccr/core/plugins/service";
-import { profileForApiKey } from "@ccr/core/profiles/model-allowlist";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { USAGE_DB_FILE } from "@miwu/core/config/constants";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { gatewayServerTools, gatewayToolSearch, mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
+import { providerModelPricingForUsage } from "@miwu/core/models/pricing-service";
+import { pluginService } from "@miwu/core/plugins/service";
+import { profileForApiKey } from "@miwu/core/profiles/model-allowlist";
 import { configuredApiKeys } from "../auth/api-key-authorizer";
 import type { RestaiRuntime } from "./restai";
 
@@ -19,19 +19,19 @@ export function nativeIngress(config: AppConfig) {
 
 export function acceptGatewayBridge(request: IncomingMessage, token?: string) {
   if (!token) return true;
-  const peer = request.headers["x-ccr-peer"];
-  const secret = request.headers["x-ccr-host-token"];
+  const peer = request.headers["x-miwu-peer"];
+  const secret = request.headers["x-miwu-host-token"];
   if (typeof peer !== "string" || !isIP(peer) || typeof secret !== "string" ||
     Buffer.byteLength(secret) !== Buffer.byteLength(token) || !timingSafeEqual(Buffer.from(secret), Buffer.from(token))) return false;
   // Each bridge connection carries one request. Restore the original peer for
   // local-only admin routes and scrub transport credentials before any hooks.
   Object.defineProperty(request.socket, "remoteAddress", { value: peer, configurable: true });
-  const observation = request.headers["x-ccr-observation"];
+  const observation = request.headers["x-miwu-observation"];
   if (typeof observation === "string") {
     nativeObservations.set(request, observation);
     if (request.headers[routeCaptureHeader] === observation) routeCaptures.add(request);
   }
-  for (const name of ["x-ccr-host-token", "x-ccr-peer", "x-ccr-observation", routeCaptureHeader]) {
+  for (const name of ["x-miwu-host-token", "x-miwu-peer", "x-miwu-observation", routeCaptureHeader]) {
     delete request.headers[name];
     for (let i = request.rawHeaders.length - 2; i >= 0; i -= 2) {
       if (request.rawHeaders[i].toLowerCase() === name) request.rawHeaders.splice(i, 2);
@@ -64,7 +64,7 @@ function dynamicConfig(config: AppConfig) {
     !["openai_chat_completions","anthropic_messages","openai_responses","gemini_generate_content"].includes(p.type ?? "") ||
     /^(openrouter\.ai|opencode\.ai)$/.test(new URL(p.baseUrl || p.api_base_url || p.baseurl || "https://localhost").hostname))) return;
   if (config.providerPlugins?.some(p => p && typeof p === "object" && ("codexOauth" in p ||
-    ("key" in p && String(p.key).startsWith("ccr-local-agent-"))))) return;
+    ("key" in p && String(p.key).startsWith("miwu-local-agent-"))))) return;
   const profiles = config.virtualModelProfiles?.filter(p => p.enabled !== false) ?? [];
   // Browser integrations and account-backed tools are owned by the application.
   if (profiles.some(p => p.metadata && Object.keys(p.metadata).length)) return;

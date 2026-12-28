@@ -65,7 +65,7 @@ async function fetchDocs(urls) {
       signal: AbortSignal.timeout(20000),
       headers: {
         "accept": "text/markdown,text/plain,*/*",
-        "user-agent": "claude-code-router-build"
+        "user-agent": "miwu-build"
       }
     });
     if (!response.ok) {

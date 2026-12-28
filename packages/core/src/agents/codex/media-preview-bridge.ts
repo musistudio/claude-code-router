@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { CdpClient } from "@ccr/core/agents/cdp-client";
-import { MEDIA_ARTIFACT_PATH_PREFIX } from "@ccr/core/mcp/grok-media-config";
+import { CdpClient } from "@miwu/core/agents/cdp-client";
+import { MEDIA_ARTIFACT_PATH_PREFIX } from "@miwu/core/mcp/grok-media-config";
 
 type CodexMediaPreviewLogger = Pick<Console, "info" | "warn">;
 
@@ -42,7 +42,7 @@ type LoadedMediaArtifact = {
 };
 
 const codexDevToolsActivePortFile = "DevToolsActivePort";
-const codexMediaPreviewBinding = "__ccrMediaPreviewRequest";
+const codexMediaPreviewBinding = "__miwuMediaPreviewRequest";
 const codexMediaPreviewConnectTimeoutMs = 20_000;
 const codexMediaPreviewFetchTimeoutMs = 60_000;
 const codexMediaPreviewPollIntervalMs = 250;
@@ -55,7 +55,7 @@ const codexMediaPreviewMaxResidentVideos = 2;
 
 export function shouldEnableCodexMediaPreviewBridge(mediaToolsEnabled: boolean): boolean {
   if (!mediaToolsEnabled) return false;
-  const configured = process.env.CCR_CODEX_INLINE_VIDEO_PREVIEW?.trim().toLowerCase();
+  const configured = process.env.MIWU_CODEX_INLINE_VIDEO_PREVIEW?.trim().toLowerCase();
   return configured !== "0" && configured !== "false" && configured !== "off";
 }
 
@@ -219,7 +219,7 @@ export class CodexAppMediaPreviewBridge {
     await client.send("Runtime.evaluate", {
       awaitPromise: false,
       ...(typeof executionContextId === "number" ? { contextId: executionContextId } : {}),
-      expression: `globalThis.__ccrMediaPreviewBridge?.receive(${JSON.stringify(message)})`
+      expression: `globalThis.__miwuMediaPreviewBridge?.receive(${JSON.stringify(message)})`
     });
   }
 }
@@ -386,10 +386,10 @@ function codexMediaPreviewPageBootstrap(config: {
   type PreviewTransfer = { chunks: Uint8Array[]; mimeType: string; received: number; size: number };
   type HiddenState = { count: number; display: string; hidden: boolean };
   type PreviewScope = typeof globalThis & {
-    __ccrMediaPreviewBridge?: { dispose: () => void; receive: (message: Record<string, unknown>) => void; scan: () => void; version: string };
+    __miwuMediaPreviewBridge?: { dispose: () => void; receive: (message: Record<string, unknown>) => void; scan: () => void; version: string };
   };
   const scope = globalThis as PreviewScope;
-  const existing = scope.__ccrMediaPreviewBridge;
+  const existing = scope.__miwuMediaPreviewBridge;
   if (existing?.version === config.version) {
     existing.scan();
     return;
@@ -488,12 +488,12 @@ function codexMediaPreviewPageBootstrap(config: {
   }
 
   function wrapperFor(root: HTMLElement, key: string): HTMLElement | undefined {
-    return [...root.querySelectorAll<HTMLElement>("[data-ccr-inline-media-key]")].find((element) => element.dataset.ccrInlineMediaKey === key);
+    return [...root.querySelectorAll<HTMLElement>("[data-miwu-inline-media-key]")].find((element) => element.dataset.miwuInlineMediaKey === key);
   }
 
   function rawFallback(root: HTMLElement, key: string): HTMLElement | undefined {
     const candidates = [...root.querySelectorAll<HTMLElement>("pre, code, p")]
-      .filter((element) => !element.closest("[data-ccr-inline-media-key]") && (element.textContent || "").includes(key))
+      .filter((element) => !element.closest("[data-miwu-inline-media-key]") && (element.textContent || "").includes(key))
       .filter((element) => element.matches("pre, code") || /<(?:img|video)\b/i.test(element.textContent || ""))
       .sort((left, right) => (left.textContent || "").length - (right.textContent || "").length);
     const selected = candidates[0];
@@ -514,7 +514,7 @@ function codexMediaPreviewPageBootstrap(config: {
     let best = button;
     let current = button.parentElement;
     for (let depth = 0; current && current !== root && depth < 5; depth += 1, current = current.parentElement) {
-      if (current.querySelector("[data-selected-text-overlay-target], [data-ccr-inline-media-key]")) break;
+      if (current.querySelector("[data-selected-text-overlay-target], [data-miwu-inline-media-key]")) break;
       const controls = current.querySelectorAll("button, input, textarea, select").length;
       const textLength = (current.textContent || "").trim().length;
       if (controls <= 4 && textLength <= 1_000) best = current;
@@ -554,7 +554,7 @@ function codexMediaPreviewPageBootstrap(config: {
     if (!root.isConnected || wrapperFor(root, asset.key)) return;
     asset.lastUsed = Date.now();
     const wrapper = document.createElement("div");
-    wrapper.dataset.ccrInlineMediaKey = asset.key;
+    wrapper.dataset.miwuInlineMediaKey = asset.key;
     wrapper.style.marginTop = "12px";
     wrapper.style.maxWidth = "680px";
     wrapper.style.width = "100%";
@@ -609,8 +609,8 @@ function codexMediaPreviewPageBootstrap(config: {
   function evictAsset(key: string, suppress: boolean): void {
     const asset = assets.get(key);
     if (!asset) return;
-    for (const wrapper of document.querySelectorAll<HTMLElement>("[data-ccr-inline-media-key]")) {
-      if (wrapper.dataset.ccrInlineMediaKey === key) removeWrapper(wrapper);
+    for (const wrapper of document.querySelectorAll<HTMLElement>("[data-miwu-inline-media-key]")) {
+      if (wrapper.dataset.miwuInlineMediaKey === key) removeWrapper(wrapper);
     }
     URL.revokeObjectURL(asset.blobUrl);
     assets.delete(key);
@@ -685,7 +685,7 @@ function codexMediaPreviewPageBootstrap(config: {
   function dispose(): void {
     observer?.disconnect();
     if (scanTimer !== undefined) clearTimeout(scanTimer);
-    for (const wrapper of document.querySelectorAll<HTMLElement>("[data-ccr-inline-media-key]")) removeWrapper(wrapper);
+    for (const wrapper of document.querySelectorAll<HTMLElement>("[data-miwu-inline-media-key]")) removeWrapper(wrapper);
     for (const asset of assets.values()) URL.revokeObjectURL(asset.blobUrl);
     assets.clear();
     transfers.clear();
@@ -701,7 +701,7 @@ function codexMediaPreviewPageBootstrap(config: {
     scan();
   }
 
-  scope.__ccrMediaPreviewBridge = { dispose, receive, scan, version: config.version };
+  scope.__miwuMediaPreviewBridge = { dispose, receive, scan, version: config.version };
   start();
 }
 

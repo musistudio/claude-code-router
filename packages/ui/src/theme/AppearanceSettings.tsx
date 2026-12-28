@@ -1,8 +1,8 @@
 import { useContext, useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
-import { availableThemes } from "@ccr/core/theme/plugins";
-import { MAX_THEME_BYTES, type Appearance, type Scheme, type Theme } from "@ccr/core/theme/contracts";
-import { combineThemes, themeSource } from "@ccr/core/theme/resolver";
+import { availableThemes } from "@miwu/core/theme/plugins";
+import { MAX_THEME_BYTES, type Appearance, type Scheme, type Theme } from "@miwu/core/theme/contracts";
+import { combineThemes, themeSource } from "@miwu/core/theme/resolver";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { useResolvedAppLanguage } from "@/pages/home/shared/i18n";
@@ -170,13 +170,13 @@ export function AppearanceSettings() {
             <Download size={14} />
             {t("Export theme", "导出主题")}
           </Button>
-          {window.ccr?.getThemeMarketplace && (
+          {window.miwu?.getThemeMarketplace && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               disabled={pending}
-              onClick={() => run(async () => setCatalog(await window.ccr?.getThemeMarketplace?.()))}
+              onClick={() => run(async () => setCatalog(await window.miwu?.getThemeMarketplace?.()))}
             >
               {t("Marketplace", "主题市场")}
             </Button>

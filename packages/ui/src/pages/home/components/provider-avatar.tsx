@@ -1,4 +1,4 @@
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
 import { cn, Globe, providerDisplayIcon, providerPresetIconUrls, useEffect, useState } from "../shared/index";
 
 export function providerAvatarUrl(provider: GatewayProviderConfig) {

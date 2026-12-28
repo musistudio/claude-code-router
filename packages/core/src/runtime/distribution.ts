@@ -7,5 +7,5 @@ export type RuntimeDistribution = {
   devTools?: boolean;
 };
 
-declare const __CCR_DISTRIBUTION__: RuntimeDistribution | undefined;
-export const distribution = typeof __CCR_DISTRIBUTION__ === "undefined" ? undefined : __CCR_DISTRIBUTION__;
+declare const __MIWU_DISTRIBUTION__: RuntimeDistribution | undefined;
+export const distribution = typeof __MIWU_DISTRIBUTION__ === "undefined" ? undefined : __MIWU_DISTRIBUTION__;

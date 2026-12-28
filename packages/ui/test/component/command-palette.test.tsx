@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAgentCommands, filterCommands } from "@ccr/ui/pages/home/components/command-palette.tsx";
+import { buildAgentCommands, filterCommands } from "@miwu/ui/pages/home/components/command-palette.tsx";
 
 test("agent search launches the selected profile and surface or opens its settings", () => {
   const calls: unknown[] = [];

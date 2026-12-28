@@ -85,7 +85,7 @@ function renderDomains(domains) {
 async function fetchImportJob(importUrl) {
   const response = await fetch(importUrl, {
     headers: {
-      "x-ccr-login-import": "chrome-extension"
+      "x-miwu-login-import": "chrome-extension"
     }
   });
   const body = await response.json().catch(() => ({}));
@@ -111,7 +111,7 @@ async function submitCookies(importUrl, cookies, localStorage, domains) {
     }),
     headers: {
       "content-type": "application/json",
-      "x-ccr-login-import": "chrome-extension"
+      "x-miwu-login-import": "chrome-extension"
     },
     method: "POST"
   });
@@ -382,7 +382,7 @@ async function inspectActiveTabForProvider() {
         pill.style.background = "color-mix(in srgb, #0066dc 12%, Canvas)";
         pill.style.color = "CanvasText";
         pill.textContent = `${item.name} (${item.key.slice(0, 8)}...)`;
-        pill.addEventListener("click", () => sendProviderToCcr({ ...activeSiteSnapshot, apiKey: item.key }));
+        pill.addEventListener("click", () => sendProviderToMiwu({ ...activeSiteSnapshot, apiKey: item.key }));
         tokenList.appendChild(pill);
       }
     }
@@ -397,16 +397,16 @@ async function grabAndSendActiveSite() {
     return;
   }
   const firstToken = activeSiteSnapshot.tokens?.[0]?.key;
-  sendProviderToCcr({ ...activeSiteSnapshot, ...(firstToken ? { apiKey: firstToken } : {}) });
+  sendProviderToMiwu({ ...activeSiteSnapshot, ...(firstToken ? { apiKey: firstToken } : {}) });
 }
 
-function sendProviderToCcr(payload) {
+function sendProviderToMiwu(payload) {
   const params = new URLSearchParams();
   params.set("baseUrl", payload.baseUrl);
   if (payload.name) params.set("name", payload.name);
   if (payload.apiKey) params.set("apiKey", payload.apiKey);
   if (payload.source) params.set("source", payload.source);
-  const deepLink = `ccr://provider/import?${params.toString()}`;
+  const deepLink = `miwu://provider/import?${params.toString()}`;
   void chrome.tabs.create({ url: deepLink });
   setStatus(`Sent ${payload.name || payload.baseUrl} to miwu Desktop.`, "ok");
 }

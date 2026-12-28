@@ -3,9 +3,9 @@ import { execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { DATADIR } from "@ccr/core/config/constants";
-import { accountIdPattern } from "@ccr/core/contracts/account-scheduler";
-import type { ProviderAccountMeter, ProviderAccountSnapshot, SchedulerVendor } from "@ccr/core/contracts/app";
+import { DATADIR } from "@miwu/core/config/constants";
+import { accountIdPattern } from "@miwu/core/contracts/account-scheduler";
+import type { ProviderAccountMeter, ProviderAccountSnapshot, SchedulerVendor } from "@miwu/core/contracts/app";
 
 export type Account = { id: string; vendor: SchedulerVendor; label: string; subject: string };
 const root = path.join(DATADIR, "account-scheduler");
@@ -66,7 +66,7 @@ export function accounts() {
   });
 }
 
-// Start a clean native client. In particular, do not inherit a CCR profile's
+// Start a clean native client. In particular, do not inherit a MIWU profile's
 // provider, token helpers, API keys, alternative endpoints or config paths.
 export function nativeClient(vendor: SchedulerVendor) {
   const codex = vendor === "codex";

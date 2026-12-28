@@ -3,12 +3,12 @@ import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Split, Trash2, X } fr
 import {
   OVERVIEW_WIDGET_SIZE_VALUES, type GatewayProviderConfig, type ProviderAccountSnapshot, type OverviewChartDimension,
   type OverviewChartMetric, type OverviewChartVariant, type OverviewWidgetConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   createOverviewBalance, createOverviewChart, defaultOverviewSettings, isOverviewBalance, moveOverviewItem,
   OVERVIEW_CHART_TYPES, overviewItems, overviewMinimumSize, overviewSplitSelectors, resetOverviewCharts, splitOverviewBalance,
   type OverviewBalance, type OverviewItem
-} from "@ccr/core/contracts/overview";
+} from "@miwu/core/contracts/overview";
 import type { SaveOverviewLayout } from "./overview-grid";
 import { constrainOverviewWidgetSize, overviewWidgetVariantOptions } from "../shared/common";
 import { providerAccountSnapshotKey } from "../shared/provider-accounts";

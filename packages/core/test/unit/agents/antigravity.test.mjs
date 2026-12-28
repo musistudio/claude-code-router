@@ -3,15 +3,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { syncAntigravityTools } from "@ccr/core/agents/antigravity/mcp.ts";
-import { antigravityGatewayEnv, findInstalledAntigravityAppExecutable } from "@ccr/core/agents/antigravity/launch.ts";
-import { buildProfileLaunchPlan, defaultProfileOpenSurface, profileOpenSurfaces, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core.ts";
+import { syncAntigravityTools } from "@miwu/core/agents/antigravity/mcp.ts";
+import { antigravityGatewayEnv, findInstalledAntigravityAppExecutable } from "@miwu/core/agents/antigravity/launch.ts";
+import { buildProfileLaunchPlan, defaultProfileOpenSurface, profileOpenSurfaces, shouldAutoStartProfileGateway } from "@miwu/core/profiles/launch-core.ts";
 
 const profile = {
   agent: "antigravity", enabled: true, id: "agy-work", name: "Antigravity",
-  scope: "ccr", surface: "auto", model: "test,main",
+  scope: "miwu", surface: "auto", model: "test,main",
   availableModels: ["test/other", "test/main"],
-  env: { CCR_AGY_BIN: "/my tools/agy", AGY_LLM_GATEWAY_API_KEY: "wrong", AGY_LLM_GATEWAY_URL: "https://wrong.test", CUSTOM_ENV: "kept" }
+  env: { MIWU_AGY_BIN: "/my tools/agy", AGY_LLM_GATEWAY_API_KEY: "wrong", AGY_LLM_GATEWAY_URL: "https://wrong.test", CUSTOM_ENV: "kept" }
 };
 const config = {
   gateway: { host: "0.0.0.0", port: 3456 },
@@ -26,13 +26,13 @@ test("Antigravity CLI launches agy with a dedicated gateway, normalized selector
   const plan = buildProfileLaunchPlan("/config", profile, "cli", args, config);
   assert.equal(plan.command, "/my tools/agy");
   assert.deepEqual(plan.args, ["--no-server", "--model", "test/main", ...args]);
-  assert.equal(plan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.equal(plan.env.MIWU_PROFILE_SURFACE, "cli");
   assert.equal(plan.env.CUSTOM_ENV, "kept");
   assert.equal(plan.env.AGY_LLM_GATEWAY_API_KEY, "profile-key");
   assert.equal(plan.env.AGY_LLM_GATEWAY_URL, "http://127.0.0.1:3456");
   assert.equal(plan.env.AGY_LLM_GATEWAY_WIRE_PROTOCOL, "openai");
   assert.equal(plan.env.AGY_LLM_GATEWAY_MODELS, "test/main,test/other");
-  assert.deepEqual(JSON.parse(plan.env.AGY_LLM_GATEWAY_HEADERS), { "x-ccr-client": "antigravity", "x-ccr-profile": "agy-work" });
+  assert.deepEqual(JSON.parse(plan.env.AGY_LLM_GATEWAY_HEADERS), { "x-miwu-client": "antigravity", "x-miwu-profile": "agy-work" });
   for (const tier of ["PRO", "FLASH", "FLASH_LITE"]) assert.equal(plan.env["AGY_LLM_GATEWAY_TIER_" + tier], "test/main");
   for (const override of [["--model=test/other"], ["--model", "test/other"]]) {
     assert.deepEqual(buildProfileLaunchPlan("/config", profile, "cli", override, config).args, ["--no-server", ...override]);
@@ -41,7 +41,7 @@ test("Antigravity CLI launches agy with a dedicated gateway, normalized selector
 });
 
 test("Antigravity App accepts bundle and executable paths, with the same gateway settings as CLI", { skip: process.platform === "win32" }, t => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-agy-app-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-agy-app-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const appPath = path.join(root, "Google Tools", "Antigravity.app");
   const executable = path.join(appPath, "Contents", "MacOS", "Antigravity");
@@ -54,7 +54,7 @@ test("Antigravity App accepts bundle and executable paths, with the same gateway
   assert.equal(plan.command, executable);
   assert.ok(plan.env.HOME.startsWith(root + path.sep));
   assert.deepEqual(plan.args, ["--user-data-dir=" + path.join(plan.env.HOME, "app")]);
-  assert.equal(plan.env.CCR_PROFILE_SURFACE, "app");
+  assert.equal(plan.env.MIWU_PROFILE_SURFACE, "app");
   assert.equal(plan.env.AGY_LLM_GATEWAY_API_KEY, config.APIKEY);
   assert.equal(plan.env.AGY_LLM_GATEWAY_MODELS, "test/main,test/other");
   assert.throws(() => buildProfileLaunchPlan(root, app, "cli", [], config), /does not support/);
@@ -89,11 +89,11 @@ test("installed agy reads the generated user gateway while isolated agy leaves i
     const { readFileSync } = await import("node:fs");
     const { createServer } = await import("node:http");
     const { once } = await import("node:events");
-    const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
-    const { writeGlobalCatalogFiles } = await import("@ccr/core/agents/catalog/global-settings.ts");
-    const { restoreInactiveClients } = await import("@ccr/core/agents/catalog/managed/index.ts");
-    const { clientPaths } = await import("@ccr/core/agents/catalog/managed/paths.ts");
-    const { guardPrivateLaunch } = await import("@ccr/core/profiles/launch-core.ts");
+    const { catalogSettings } = await import("@miwu/core/agents/catalog/profile-config.ts");
+    const { writeGlobalCatalogFiles } = await import("@miwu/core/agents/catalog/global-settings.ts");
+    const { restoreInactiveClients } = await import("@miwu/core/agents/catalog/managed/index.ts");
+    const { clientPaths } = await import("@miwu/core/agents/catalog/managed/paths.ts");
+    const { guardPrivateLaunch } = await import("@miwu/core/profiles/launch-core.ts");
     const home = mkdtempSync("/private/tmp/miwu-agy-");
     const binary = process.env.MIWU_TEST_AGY;
     const requests = [];
@@ -118,7 +118,7 @@ test("installed agy reads the generated user gateway while isolated agy leaves i
     const global = await run("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)" + localOnly, binary, "--no-server", ...args], { env, cwd: home, timeout: 12000 });
     assert.match(global.stdout, /pong/);
     const snapshot = readFileSync(file);
-    const plan = buildProfileLaunchPlan(home, { ...profile, env: { CCR_AGY_BIN: binary }, model: "test/other" }, "cli", args, cfg);
+    const plan = buildProfileLaunchPlan(home, { ...profile, env: { MIWU_AGY_BIN: binary }, model: "test/other" }, "cli", args, cfg);
     mkdirSync(plan.env.HOME, { recursive: true });
     const before = process.env.HOME;
     process.env.HOME = home;

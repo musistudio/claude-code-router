@@ -5,12 +5,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { home, saveFile } from "@ccr/core/accounts/account-home.ts";
-import { checkConnection } from "@ccr/core/accounts/connection.ts";
-import { manageSchedulerAccounts } from "@ccr/core/accounts/manager.ts";
-import { directSelection, gatewayBusy, reserveLogin, saveSelection } from "@ccr/core/accounts/state.ts";
+import { home, saveFile } from "@miwu/core/accounts/account-home.ts";
+import { checkConnection } from "@miwu/core/accounts/connection.ts";
+import { manageSchedulerAccounts } from "@miwu/core/accounts/manager.ts";
+import { directSelection, gatewayBusy, reserveLogin, saveSelection } from "@miwu/core/accounts/state.ts";
 
-const isolated = { skip: !process.env.CCR_INTERNAL_USER_DATA_DIR };
+const isolated = { skip: !process.env.MIWU_INTERNAL_USER_DATA_DIR };
 
 test("a gateway and a native process cannot own the same login, even after a second window closes", isolated, () => {
   const id = randomUUID();
@@ -55,7 +55,7 @@ test("changes are versioned, typed by client, and guard the selected login again
     await assert.rejects(manageSchedulerAccounts({ action: "direct", id, vendor: "codex" }, config), /desktop_required/);
     let argv;
     await manageSchedulerAccounts({ action: "direct", id, vendor: "codex" }, config, {
-      command: "ccr-app", launch: async args => { argv = args; }
+      command: "miwu-app", launch: async args => { argv = args; }
     });
     assert.deepEqual(argv, ["account", "run", "codex", "--account", id]);
     assert.deepEqual(directSelection(), selected);
@@ -68,7 +68,7 @@ test("changes are versioned, typed by client, and guard the selected login again
 });
 
 test("route checks include selected profiles, -C targets and malformed settings without exposing values", t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-check-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-check-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const project = path.join(dir, "project");
   const store = path.join(dir, "store");

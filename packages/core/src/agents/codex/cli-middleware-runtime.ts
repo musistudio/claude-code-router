@@ -1,7 +1,7 @@
 import { botWorkerDispatch, botWorkerSource } from "../bot-gateway/worker-source";
-import { codexBaseInstructions } from "@ccr/core/agents/codex/base-instructions";
-import { codexRemoteToken, createNativeCodexReader, privatePluginTools } from "@ccr/core/agents/codex/remote-cli-runtime";
-import { codexRemoteCliUrl, privateCodexMarkets } from "@ccr/core/contracts/codex-remote";
+import { codexBaseInstructions } from "@miwu/core/agents/codex/base-instructions";
+import { codexRemoteToken, createNativeCodexReader, privatePluginTools } from "@miwu/core/agents/codex/remote-cli-runtime";
+import { codexRemoteCliUrl, privateCodexMarkets } from "@miwu/core/contracts/codex-remote";
 
 export function codexCliMiddlewareRuntimeScript(): string {
   return String.raw`#!/usr/bin/env node
@@ -21,11 +21,11 @@ const PROTOCOL_VERSION = "2025-06-18";
 const BOT_SESSION_ENTRY_VERSION = 3;
 const OPENCODE_BOT_SESSION_STORE_VERSION = 3;
 const BOT_RUNTIME_STATE_VERSION = 1;
-const REQUEST_TIMEOUT_MS = numberEnv("CCR_CODEX_APP_REQUEST_TIMEOUT_MS", 10 * 60 * 1000);
-const TURN_IDLE_TIMEOUT_MS = numberEnv("CCR_CODEX_CLAUDE_TURN_IDLE_TIMEOUT_MS", 10 * 60 * 1000);
+const REQUEST_TIMEOUT_MS = numberEnv("MIWU_CODEX_APP_REQUEST_TIMEOUT_MS", 10 * 60 * 1000);
+const TURN_IDLE_TIMEOUT_MS = numberEnv("MIWU_CODEX_CLAUDE_TURN_IDLE_TIMEOUT_MS", 10 * 60 * 1000);
 const CONFIG_DIR = resolveConfigDir();
-const LOG_PATH = process.env.CCR_CODEX_CLI_MIDDLEWARE_LOG || "";
-const CLAUDE_CODE_MCP_CONFIG_ENV = "CCR_CLAUDE_CODE_MCP_CONFIG";
+const LOG_PATH = process.env.MIWU_CODEX_CLI_MIDDLEWARE_LOG || "";
+const CLAUDE_CODE_MCP_CONFIG_ENV = "MIWU_CLAUDE_CODE_MCP_CONFIG";
 const CODEXL_CLAUDE_CODE_MCP_CONFIG_ENV = "CODEXL_CLAUDE_CODE_MCP_CONFIG";
 const MODEL_CATALOG_CAPABILITIES = new WeakMap();
 const CLAUDE_CODE_CHINA_TIME_ZONES = new Set([
@@ -54,6 +54,7 @@ const SIGNED_CODEX_SUPERVISOR_SOURCE = [
   'child.once("exit", (code) => process.exit(code == null ? 1 : code));'
 ].join("\n");
 let BOT_BRIDGE_INSTANCE = null;
+let nativeClientProduct;
 
 function claudeCodeUtcTimezoneEnvOverride() {
   return isClaudeCodeChinaTimeZone(currentTimeZone()) ? { TZ: "UTC" } : {};
@@ -73,17 +74,17 @@ function isClaudeCodeChinaTimeZone(timeZone) {
 }
 
 function resolveConfigDir() {
-  const configured = nonEmptyEnv("CODEXL_HOME") || nonEmptyEnv("CCR_CONFIG_DIR");
+  const configured = nonEmptyEnv("CODEXL_HOME") || nonEmptyEnv("MIWU_CONFIG_DIR");
   if (configured) {
     return expandHome(configured);
   }
   if (process.platform === "win32") {
     const appData = process.env.APPDATA || process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Roaming");
-    const current = path.join(appData, "claude-code-router");
+    const current = path.join(appData, "miwu");
     const legacy = path.join(appData, "Claude Code Router");
     return fs.existsSync(current) || !fs.existsSync(legacy) ? current : legacy;
   }
-  return path.join(os.homedir(), ".claude-code-router");
+  return path.join(os.homedir(), ".miwu");
 }
 
 function botBridge() {
@@ -95,12 +96,12 @@ function botBridge() {
 
 async function main() {
   const args = directProfileDispatchArgs(process.argv.slice(2));
-  if (process.env.CCR_PI_WRAPPER === "1") {
+  if (process.env.MIWU_PI_WRAPPER === "1") {
     await runPiCliWrapper(args);
     return;
   }
 ${botWorkerDispatch}
-  if (process.env.CCR_CLAUDE_CODE_WRAPPER === "1") {
+  if (process.env.MIWU_CLAUDE_CODE_WRAPPER === "1") {
     await runClaudeCodeCliWrapper(args);
     return;
   }
@@ -112,7 +113,7 @@ ${botWorkerDispatch}
 }
 
 function directProfileDispatchArgs(args) {
-  if (process.env.CCR_CLI_DIRECT_PROFILE_DISPATCH !== "1") {
+  if (process.env.MIWU_CLI_DIRECT_PROFILE_DISPATCH !== "1") {
     return args;
   }
   const forwarded = args.slice(1);
@@ -126,12 +127,12 @@ function directProfileDispatchArgs(args) {
 }
 
 async function runPiCliWrapper(args) {
-  const realCli = expandHome(nonEmptyEnv("CCR_REAL_PI_BIN") || "pi");
+  const realCli = expandHome(nonEmptyEnv("MIWU_REAL_PI_BIN") || "pi");
   const child = spawnAgentCli(realCli, [
-    "--provider", nonEmptyEnv("CCR_PI_PROVIDER") || "claude-code-router",
-    "--model", nonEmptyEnv("CCR_PI_MODEL"), ...args
+    "--provider", nonEmptyEnv("MIWU_PI_PROVIDER") || "miwu",
+    "--model", nonEmptyEnv("MIWU_PI_MODEL"), ...args
   ], {
-    env: withoutKeys(process.env, ["CCR_PI_WRAPPER", "CCR_REAL_PI_BIN", "CCR_PI_PROVIDER", "CCR_PI_MODEL", "CCR_CLI_DIRECT_PROFILE_DISPATCH"]),
+    env: withoutKeys(process.env, ["MIWU_PI_WRAPPER", "MIWU_REAL_PI_BIN", "MIWU_PI_PROVIDER", "MIWU_PI_MODEL", "MIWU_CLI_DIRECT_PROFILE_DISPATCH"]),
     stdio: "inherit"
   });
   child.on("error", (error) => {
@@ -142,7 +143,7 @@ async function runPiCliWrapper(args) {
 }
 
 async function runClaudeCodeCliWrapper(args) {
-  const realCli = expandHome(nonEmptyEnv("CCR_REAL_CLAUDE_CODE_BIN") || nonEmptyEnv("CCR_CLAUDE_CODE_BIN") || nonEmptyEnv("CODEXL_CLAUDE_CODE_BIN") || "claude");
+  const realCli = expandHome(nonEmptyEnv("MIWU_REAL_CLAUDE_CODE_BIN") || nonEmptyEnv("MIWU_CLAUDE_CODE_BIN") || nonEmptyEnv("CODEXL_CLAUDE_CODE_BIN") || "claude");
   const realArgs = claudeCodeCliWrapperArgs(args);
   log("claude_code_wrapper_start", { realCli, argCount: realArgs.length });
   const captureStdout = shouldCaptureClaudeCodeCliStdout(args);
@@ -150,12 +151,12 @@ async function runClaudeCodeCliWrapper(args) {
     args,
     cwd: process.cwd(),
     mode: "claude-cli",
-    title: nonEmptyEnv("CCR_REMOTE_SYNC_PROFILE_NAME") || "Claude Code"
+    title: nonEmptyEnv("MIWU_REMOTE_SYNC_PROFILE_NAME") || "Claude Code"
   });
-  const injectRemoteStdin = boolEnv("CCR_REMOTE_SYNC_INJECT_STDIN");
+  const injectRemoteStdin = boolEnv("MIWU_REMOTE_SYNC_INJECT_STDIN");
   const child = spawnAgentCli(realCli, realArgs, {
     env: {
-      ...withoutKeys(process.env, ["CCR_CLAUDE_CODE_WRAPPER", "CCR_REAL_CLAUDE_CODE_BIN", "CCR_CLAUDE_CODE_AGENTS_FILE"]),
+      ...withoutKeys(process.env, ["MIWU_CLAUDE_CODE_WRAPPER", "MIWU_REAL_CLAUDE_CODE_BIN", "MIWU_CLAUDE_CODE_AGENTS_FILE"]),
       ...claudeCodeUtcTimezoneEnvOverride()
     },
     stdio: [injectRemoteStdin ? "pipe" : "inherit", captureStdout ? "pipe" : "inherit", "inherit"]
@@ -170,7 +171,7 @@ async function runClaudeCodeCliWrapper(args) {
       child.stdin.write(text + "\n");
       return;
     }
-    if (boolEnv("CCR_REMOTE_SYNC_NOTIFY_INBOUND") || !process.env.CCR_REMOTE_SYNC_NOTIFY_INBOUND) {
+    if (boolEnv("MIWU_REMOTE_SYNC_NOTIFY_INBOUND") || !process.env.MIWU_REMOTE_SYNC_NOTIFY_INBOUND) {
       process.stdout.write("\n[miwu remote] " + text + "\n");
     }
   });
@@ -207,7 +208,7 @@ function claudeCodeCliWrapperArgs(args) {
   // Keep the profile model as an environment default. Promoting it to an
   // explicit startup argument can prevent /model from controlling the session.
   const withMcp = claudeCodeArgsWithMcpConfig(args, process.env);
-  const file = nonEmptyEnv("CCR_CLAUDE_CODE_AGENTS_FILE");
+  const file = nonEmptyEnv("MIWU_CLAUDE_CODE_AGENTS_FILE");
   if (!file || args.some(arg => arg === "--agents" || arg.startsWith("--agents=")) ||
       claudeCodeArgsShouldSkipModelInjection(args)) return withMcp;
   // Interactive Claude Code requires inline JSON. Keep it out of shell interpolation and logs.
@@ -295,7 +296,7 @@ function claudeCodeOptionTakesValue(arg) {
 }
 
 function shouldCaptureClaudeCodeCliStdout(args) {
-  if (boolEnv("CCR_CLAUDE_CODE_CAPTURE_STDOUT") || boolEnv("CODEXL_CLAUDE_CODE_CAPTURE_STDOUT")) {
+  if (boolEnv("MIWU_CLAUDE_CODE_CAPTURE_STDOUT") || boolEnv("CODEXL_CLAUDE_CODE_CAPTURE_STDOUT")) {
     return true;
   }
   if (botGatewayCliCaptureEnabled()) {
@@ -305,8 +306,8 @@ function shouldCaptureClaudeCodeCliStdout(args) {
 }
 
 function botGatewayCliCaptureEnabled() {
-  const enabled = boolEnv("CCR_BOT_GATEWAY_ENABLED") || boolEnv("CODEXL_BOT_GATEWAY_ENABLED");
-  const platform = normalizeBotGatewayPlatform(nonEmptyEnv("CCR_BOT_GATEWAY_PLATFORM") || nonEmptyEnv("CODEXL_BOT_GATEWAY_PLATFORM") || "none");
+  const enabled = boolEnv("MIWU_BOT_GATEWAY_ENABLED") || boolEnv("CODEXL_BOT_GATEWAY_ENABLED");
+  const platform = normalizeBotGatewayPlatform(nonEmptyEnv("MIWU_BOT_GATEWAY_PLATFORM") || nonEmptyEnv("CODEXL_BOT_GATEWAY_PLATFORM") || "none");
   return enabled && platform !== "none";
 }
 
@@ -315,21 +316,21 @@ function claudeCodeArgsUsePrintMode(args) {
 }
 
 function defaultCodexArgs() {
-  return normalizeProfileSurface(nonEmptyEnv("CCR_PROFILE_SURFACE") || nonEmptyEnv("CODEXL_PROFILE_SURFACE")) === "cli"
+  return normalizeProfileSurface(nonEmptyEnv("MIWU_PROFILE_SURFACE") || nonEmptyEnv("CODEXL_PROFILE_SURFACE")) === "cli"
     ? []
     : ["app-server", "--analytics-default-enabled"];
 }
 
 function nativeCodexReader(runtimeAgent) {
-  if (runtimeAgent !== "codex" || normalizeProfileSurface(nonEmptyEnv("CCR_PROFILE_SURFACE")) !== "app" ||
-      typeof WebSocket !== "function" || nonEmptyEnv("CCR_WORKBUDDY_PROFILE")) return;
-  const url = (${codexRemoteCliUrl.toString()})(nonEmptyEnv("CCR_CODEX_REMOTE_CLI_URL"));
+  if (runtimeAgent !== "codex" || normalizeProfileSurface(nonEmptyEnv("MIWU_PROFILE_SURFACE")) !== "app" ||
+      typeof WebSocket !== "function" || nonEmptyEnv("MIWU_WORKBUDDY_PROFILE")) return;
+  const url = (${codexRemoteCliUrl.toString()})(nonEmptyEnv("MIWU_CODEX_REMOTE_CLI_URL"));
   if (!url) return;
-  const authFile = nonEmptyEnv("CCR_CODEX_REMOTE_CLI_AUTH_FILE");
+  const authFile = nonEmptyEnv("MIWU_CODEX_REMOTE_CLI_AUTH_FILE");
   return (${createNativeCodexReader.toString()})({
     url, log, markets: ACCOUNT_REMOTE_PLUGIN_MARKETPLACE_KINDS,
     plugins: (${privatePluginTools.toString()})(),
-    timeoutMs: Math.min(7000, numberEnv("CCR_CODEX_REMOTE_CLI_TIMEOUT_MS", 3000)),
+    timeoutMs: Math.min(7000, numberEnv("MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS", 3000)),
     authorization: () => (${codexRemoteToken.toString()})(url, authFile, fs, path, os)
   });
 }
@@ -387,8 +388,8 @@ async function runCodexCliMiddleware(args) {
     else finish();
   });
 
-  const imagePreviewFilter = runtimeAgent === "codex" && boolEnv("CCR_CODEX_NATIVE_IMAGE_GENERATION") &&
-    normalizeProfileSurface(nonEmptyEnv("CCR_PROFILE_SURFACE")) !== "cli" ? createNativeImagePreviewFilter() : undefined;
+  const imagePreviewFilter = runtimeAgent === "codex" && boolEnv("MIWU_CODEX_NATIVE_IMAGE_GENERATION") &&
+    normalizeProfileSurface(nonEmptyEnv("MIWU_PROFILE_SURFACE")) !== "cli" ? createNativeImagePreviewFilter() : undefined;
   const stdoutRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity, terminal: false });
   stdoutRl.on("line", (line) => {
     cleanupAuthBootstrap();
@@ -411,7 +412,7 @@ function supervisedCodexAppServerLaunch(runtimeAgent, realCli, realArgs) {
   if (runtimeAgent !== "codex" || process.platform !== "darwin") {
     return { command: realCli, args: realArgs };
   }
-  const configured = nonEmptyEnv("CCR_SIGNED_CODEX_SUPERVISOR_NODE_PATH") ||
+  const configured = nonEmptyEnv("MIWU_SIGNED_CODEX_SUPERVISOR_NODE_PATH") ||
     nonEmptyEnv("CODEXL_SIGNED_CODEX_SUPERVISOR_NODE_PATH");
   // The new CLI shim and binary are nested under Resources/codex-cli, but Node stays in Resources.
   const resourcesDir = path.resolve(realCli).match(/^(.*\.app\/Contents\/Resources)\/codex-cli\//)?.[1];
@@ -442,8 +443,8 @@ function isExecutableFile(file) {
 
 function createEphemeralCodexApiKeyBootstrap(runtimeAgent) {
   if (runtimeAgent !== "codex") return () => {};
-  const scope = nonEmptyEnv("CCR_PROFILE_SCOPE");
-  if (scope !== "ccr" && scope !== "custom") return () => {};
+  const scope = nonEmptyEnv("MIWU_PROFILE_SCOPE");
+  if (scope !== "miwu" && scope !== "custom") return () => {};
   const authFile = path.join(codexRuntimeHome(), "auth.json");
   if (fs.existsSync(authFile)) return () => {};
   const temporary = authFile + ".tmp-" + process.pid;
@@ -452,7 +453,7 @@ function createEphemeralCodexApiKeyBootstrap(runtimeAgent) {
     fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
     fs.writeFileSync(temporary, JSON.stringify({
       auth_mode: "apikey",
-      OPENAI_API_KEY: "ccr-local-profile"
+      OPENAI_API_KEY: "miwu-local-profile"
     }, null, 2) + "\n", { mode: 0o600 });
     fs.renameSync(temporary, authFile);
     active = true;
@@ -479,7 +480,7 @@ function createEphemeralCodexApiKeyBootstrap(runtimeAgent) {
         keys[0] === "OPENAI_API_KEY" &&
         keys[1] === "auth_mode" &&
         value.auth_mode === "apikey" &&
-        value.OPENAI_API_KEY === "ccr-local-profile"
+        value.OPENAI_API_KEY === "miwu-local-profile"
       ) {
         fs.unlinkSync(authFile);
         active = false;
@@ -650,6 +651,15 @@ function rewriteCodexStdoutLine(line, requestMap) {
     }
     return line;
   }
+  if (request.method === "initialize") {
+    // The desktop HTTP stack sends a browser UA. Keep only the product/version
+    // reported by its own app-server, discarding OS and other local metadata.
+    const name = request.params.clientInfo?.name;
+    const ua = value.result?.userAgent;
+    const product = typeof ua === "string" && /^(Codex Desktop|codex_desktop|codex_chatgpt_desktop)\/\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?(?=\s|$)/.exec(ua);
+    if (product && product[1] === name && product[0].length <= 128) nativeClientProduct = product[0];
+    return line;
+  }
   let chatGptAuth;
   if (request.method === "account/read" || request.method === "getAuthStatus") {
     const fresh = loadChatGptAuth();
@@ -665,7 +675,7 @@ function rewriteCodexStdoutLine(line, requestMap) {
     value.result = codexAppAuthStatus(chatGptAuth, request.includeToken, value.result);
   } else if (request.method === "thread/list") {
     value = mergeForeignThreadList(value, request.params);
-  } else if (request.method === "modelProvider/capabilities/read" && boolEnv("CCR_TOOLHUB_WEB_SEARCH") && isPlainObject(value.result)) {
+  } else if (request.method === "modelProvider/capabilities/read" && boolEnv("MIWU_TOOLHUB_WEB_SEARCH") && isPlainObject(value.result)) {
     value.result.webSearch = true;
   } else if (request.method === "model/list") {
     value.result = modelList(request.params, value.result);
@@ -888,7 +898,7 @@ function cliThreadStartParams(params) {
   copyPermissionFields(source, output);
   copyCollaborationModelFields(source, output);
   if (output.threadSource === undefined) output.threadSource = "user";
-  if (output.serviceName === undefined) output.serviceName = "ccr_codex_cli_middleware";
+  if (output.serviceName === undefined) output.serviceName = "miwu_codex_cli_middleware";
   if (output.ephemeral === undefined) output.ephemeral = false;
   if (output.personality === undefined) output.personality = "pragmatic";
   return output;
@@ -1174,7 +1184,8 @@ function trackRequestLine(line, requestMap, current) {
   if (!id || !method) return;
   const cwd = requestWorkspaceCwd(value, method);
   if (cwd) current.cwd = cwd;
-  if (!["account/read", "getAuthStatus", "thread/list", "config/read", "model/list", "modelProvider/capabilities/read", "plugin/list", "configRequirements/read"].includes(method)) return;
+  const nativeHandshake = method === "initialize" && process.env.MIWU_CODEX_NATIVE_BINDING;
+  if (!nativeHandshake && !["account/read", "getAuthStatus", "thread/list", "config/read", "model/list", "modelProvider/capabilities/read", "plugin/list", "configRequirements/read"].includes(method)) return;
   const params = clone(value.params || {});
   if (method === "thread/list" && current.cwd && !params.codexlWorkspaceCwd) {
     params.codexlWorkspaceCwd = current.cwd;
@@ -1702,8 +1713,8 @@ class ClaudeCodeAppServer {
         writeResponse(id, {
           protocolVersion: String(params.protocolVersion || PROTOCOL_VERSION),
           capabilities: { experimentalApi: true },
-          serverInfo: { name: "ccr-claude-code-app-server", version: VERSION },
-          userAgent: "ccr-claude-code-app-server/" + VERSION,
+          serverInfo: { name: "miwu-claude-code-app-server", version: VERSION },
+          userAgent: "miwu-claude-code-app-server/" + VERSION,
           codexHome: codexRuntimeHome(),
           platformFamily: process.platform === "win32" ? "windows" : "unix",
           platformOs: process.platform
@@ -1853,7 +1864,7 @@ class ClaudeCodeAppServer {
         writeResponse(id, modelList(params));
         return undefined;
       case "modelProvider/capabilities/read":
-        writeResponse(id, { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("CCR_TOOLHUB_WEB_SEARCH") });
+        writeResponse(id, { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("MIWU_TOOLHUB_WEB_SEARCH") });
         return undefined;
       case "account/read":
         writeResponse(id, mockAccountRead());
@@ -1906,13 +1917,13 @@ class ClaudeCodeAppServer {
     if (commandReply && typeof commandReply === "object" && commandReply.forwardText) {
       text = commandReply.forwardText;
     } else if (commandReply !== null) {
-      await bridge.sendReplyToEvent(event, commandReply, "ccr:claude-code:command:" + eventId);
+      await bridge.sendReplyToEvent(event, commandReply, "miwu:claude-code:command:" + eventId);
       log("bot_gateway_command_replied", { eventId, textLen: commandReply.length });
       return;
     }
     const position = this.enqueueBotTurn(event, eventId, bridge, text);
     if (position > 0) {
-      await bridge.sendReplyToEvent(event, "Queued behind the active turn (position " + position + "). Use /session status or /session cancel.", "ccr:claude-code:queued:" + eventId);
+      await bridge.sendReplyToEvent(event, "Queued behind the active turn (position " + position + "). Use /session status or /session cancel.", "miwu:claude-code:queued:" + eventId);
     }
   }
 
@@ -1939,7 +1950,7 @@ class ClaudeCodeAppServer {
           await this.runBotTurn(job, state.active);
         } catch (error) {
           try {
-            await job.bridge.sendReplyToEvent(job.event, "Agent turn failed: " + conciseError(error), "ccr:claude-code:error:" + job.eventId);
+            await job.bridge.sendReplyToEvent(job.event, "Agent turn failed: " + conciseError(error), "miwu:claude-code:error:" + job.eventId);
           } catch (replyError) {
             log("claude_bot_turn_error_reply_failed", { eventId: job.eventId, error: formatError(error), replyError: formatError(replyError) });
           }
@@ -1959,7 +1970,7 @@ class ClaudeCodeAppServer {
     this.expireIdleBotSession(key, bridge.config.sessionIdleMinutes);
     const thread = this.botThreadForEvent(event, text);
     const entry = this.loadBotSessionStore().conversations[key];
-    let input = await botInputForEvent(event, text, bridge.config, thread.claudeAppSessionFile ? path.join(path.dirname(thread.claudeAppSessionFile), thread.claudeAppSessionId || "", "uploads") : path.join(thread.cwd, ".ccr-bot-uploads"));
+    let input = await botInputForEvent(event, text, bridge.config, thread.claudeAppSessionFile ? path.join(path.dirname(thread.claudeAppSessionFile), thread.claudeAppSessionId || "", "uploads") : path.join(thread.cwd, ".miwu-bot-uploads"));
     if (entry && Array.isArray(entry.memory) && entry.memory.length) {
       input = [{ type: "text", text: "Persistent session context:\n" + entry.memory.map((item) => "- " + item).join("\n") }, ...input];
     }
@@ -1986,11 +1997,11 @@ class ClaudeCodeAppServer {
       ? "Agent turn failed: " + completed.error
       : (completed.agentText || "").trim() || "Claude Code completed the turn without a text response.";
     if (bridge.config.streamReplies && !completed.error) {
-      await bridge.sendStreamToEvent(event, "claude-" + prepared.turn.id, responseText, true, "ccr:claude-code:stream:" + eventId).catch(() => undefined);
+      await bridge.sendStreamToEvent(event, "claude-" + prepared.turn.id, responseText, true, "miwu:claude-code:stream:" + eventId).catch(() => undefined);
     } else {
-      await bridge.sendReplyToEvent(event, responseText, "ccr:claude-code:" + eventId + ":" + prepared.turn.id);
+      await bridge.sendReplyToEvent(event, responseText, "miwu:claude-code:" + eventId + ":" + prepared.turn.id);
     }
-    await sendBotTurnArtifacts(event, bridge, completed, thread.cwd, "ccr:claude-code:artifact:" + eventId);
+    await sendBotTurnArtifacts(event, bridge, completed, thread.cwd, "miwu:claude-code:artifact:" + eventId);
     log("bot_gateway_inbound_replied", { eventId, threadId: thread.id, turnId: prepared.turn.id, textLen: responseText.length });
   }
 
@@ -2132,7 +2143,7 @@ class ClaudeCodeAppServer {
   }
 
   defaultBotProjectDirectory() {
-    const configured = nonEmptyEnv("CCR_BOT_GATEWAY_CWD");
+    const configured = nonEmptyEnv("MIWU_BOT_GATEWAY_CWD");
     if (configured) return resolveExistingProjectDirectory(configured, process.cwd());
     const latest = latestClaudeAppLocalAgentSession();
     return latest ? claudeAppSessionProjectDirectory(latest) : process.cwd();
@@ -2996,7 +3007,7 @@ class ClaudeCodeAppServer {
         { label: "Session", value: shortSessionId(work.threadId) }
       ],
       actions
-    }, fallbackText, "ccr:claude-code:control:" + requestId);
+    }, fallbackText, "miwu:claude-code:control:" + requestId);
     return promise;
   }
 }
@@ -3130,7 +3141,7 @@ function queueBotStreamUpdate(work, text) {
       work.botStream.id,
       value,
       false,
-      "ccr:claude-code:stream:" + work.botContext.eventId
+      "miwu:claude-code:stream:" + work.botContext.eventId
     ).catch((error) => work.botContext.bridge.logError("stream_failed", error));
   };
   const delay = Math.max(0, 700 - (Date.now() - work.botStream.lastSentAt));
@@ -3156,7 +3167,7 @@ function emitReasoningDelta(work, stream, text) {
 }
 
 function claudeCommand(work) {
-  const command = nonEmptyEnv("CCR_CLAUDE_CODE_BIN") || nonEmptyEnv("CODEXL_CLAUDE_CODE_BIN") || "claude";
+  const command = nonEmptyEnv("MIWU_CLAUDE_CODE_BIN") || nonEmptyEnv("CODEXL_CLAUDE_CODE_BIN") || "claude";
   if (work.claudeConfigDir) {
     ensureClaudeSessionConfig(work.claudeConfigDir);
   }
@@ -3167,12 +3178,12 @@ function claudeCommand(work) {
     "--verbose",
     "--include-partial-messages"
   ];
-  const model = nonEmptyEnv("CCR_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || work.model;
+  const model = nonEmptyEnv("MIWU_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || work.model;
   if (model) args.push("--model", model);
   if (work.reasoningEffort) args.push("--effort", work.reasoningEffort);
   if (work.permissionMode) args.push("--permission-mode", work.permissionMode);
   if (work.resumeExisting && work.claudeSessionId) args.push("--resume", work.claudeSessionId);
-  const extra = splitShellLike(nonEmptyEnv("CCR_CLAUDE_CODE_EXTRA_ARGS") || nonEmptyEnv("CODEXL_CLAUDE_CODE_EXTRA_ARGS") || "");
+  const extra = splitShellLike(nonEmptyEnv("MIWU_CLAUDE_CODE_EXTRA_ARGS") || nonEmptyEnv("CODEXL_CLAUDE_CODE_EXTRA_ARGS") || "");
   args.push(...extra);
   const settingsEnv = work.claudeConfigDir ? claudeSettingsEnv(work.claudeConfigDir) : {};
   const env = withoutKeys({
@@ -3182,7 +3193,7 @@ function claudeCommand(work) {
     CODEX_SESSION_ID: work.threadId,
     CODEX_THREAD_ID: work.threadId,
     CODEX_TURN_ID: work.turnId
-  }, ["CCR_CLAUDE_CODE_BOT_WORKER", "ELECTRON_RUN_AS_NODE"]);
+  }, ["MIWU_CLAUDE_CODE_BOT_WORKER", "ELECTRON_RUN_AS_NODE"]);
   if (work.claudeConfigDir) {
     env.CLAUDE_CONFIG_DIR = work.claudeConfigDir;
   }
@@ -3254,7 +3265,7 @@ function standaloneCodexAppResult(method, params) {
   if (method === "hooks/list") return { data: [] };
   if (method === "collaborationMode/list") return collaborationModes();
   if (method === "model/list") return modelList(params);
-  if (method === "modelProvider/capabilities/read") return { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("CCR_TOOLHUB_WEB_SEARCH") };
+  if (method === "modelProvider/capabilities/read") return { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("MIWU_TOOLHUB_WEB_SEARCH") };
   if (method === "configRequirements/read") return { requirements: null };
   if (method === "remoteControl/status/read") return { enabled: false, status: "unavailable" };
   if (method === "config/value/write" || method === "config/batchWrite") return configWriteResponse(params);
@@ -3661,7 +3672,7 @@ function modelItemId(item) {
 }
 
 function codexModelItem(model, selectedModel) {
-  const provider = modelProviderFromSelector(model) || agentEnv(codexRuntimeAgent(), "MODEL_PROVIDER") || "claude-code-router";
+  const provider = modelProviderFromSelector(model) || agentEnv(codexRuntimeAgent(), "MODEL_PROVIDER") || "miwu";
   const displayName = modelDisplayName(model);
   return {
     id: model,
@@ -3756,8 +3767,8 @@ function modelCatalogConfigValue() {
       log("model_catalog_parse_error", { source: "base64-config", error: formatError(error) });
     }
   }
-  const webSearch = boolEnv("CCR_TOOLHUB_WEB_SEARCH");
-  const imageSearch = boolEnv("CCR_TOOLHUB_IMAGE_SEARCH");
+  const webSearch = boolEnv("MIWU_TOOLHUB_WEB_SEARCH");
+  const imageSearch = boolEnv("MIWU_TOOLHUB_IMAGE_SEARCH");
   return { models: catalogModelIds().map((model, index) => modelCatalogConfigItem(model, index, webSearch, imageSearch)) };
 }
 
@@ -3814,18 +3825,18 @@ function configWriteResponse(params) {
 }
 
 function loadChatGptAuth() {
-  const workspaceName = nonEmptyEnv("CCR_CODEX_WORKSPACE_NAME") ||
+  const workspaceName = nonEmptyEnv("MIWU_CODEX_WORKSPACE_NAME") ||
     nonEmptyEnv("CODEXL_CODEX_WORKSPACE_NAME") ||
     nonEmptyEnv("CODEXL_CODEX_INSTANCE_NAME") ||
     agentEnv("codex", "PROFILE");
   // Isolation must apply before reading either profile or shared credentials.
-  if (boolEnv("CCR_CODEX_ISOLATED_IDENTITY") || boolEnv("CODEXL_CODEX_ISOLATED_IDENTITY")) {
+  if (boolEnv("MIWU_CODEX_ISOLATED_IDENTITY") || boolEnv("CODEXL_CODEX_ISOLATED_IDENTITY")) {
     return virtualChatGptAuth(workspaceName);
   }
   const seen = new Set();
   for (const authFile of [
     path.join(codexRuntimeHome(), "auth.json"),
-    nonEmptyEnv("CCR_CODEX_CHATGPT_AUTH_FILE"),
+    nonEmptyEnv("MIWU_CODEX_CHATGPT_AUTH_FILE"),
     nonEmptyEnv("CODEXL_CODEX_CHATGPT_AUTH_FILE"),
     defaultCodexChatGptAuthFallback()
   ]) {
@@ -3841,8 +3852,8 @@ function defaultCodexChatGptAuthFallback() {
   // The desktop app validates the app-server token against real chatgpt.com
   // endpoints that cannot be redirected (statsig, webview session linking), so
   // a synthetic token is rejected there. Sharing a separate default login is
-  // explicit; CCR profiles must not silently borrow the personal identity.
-  if (!boolEnv("CCR_CODEX_SHARE_CHATGPT_AUTH") && !boolEnv("CODEXL_CODEX_SHARE_CHATGPT_AUTH")) return "";
+  // explicit; MIWU profiles must not silently borrow the personal identity.
+  if (!boolEnv("MIWU_CODEX_SHARE_CHATGPT_AUTH") && !boolEnv("CODEXL_CODEX_SHARE_CHATGPT_AUTH")) return "";
   if (codexRuntimeAgent() === "zcode") return "";
   const fallback = path.join(os.homedir(), ".codex", "auth.json");
   return fallback === path.join(codexRuntimeHome(), "auth.json") ? "" : fallback;
@@ -3854,20 +3865,21 @@ function virtualChatGptAuth(workspaceName) {
   // the local account inventory; otherwise Home cannot resolve account access.
   const encode = (value) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
   const claims = {
-    ...(process.env.CCR_CODEX_NATIVE_BINDING ? { ccr_binding: process.env.CCR_CODEX_NATIVE_BINDING } : {}),
+    ...(process.env.MIWU_CODEX_NATIVE_BINDING ? { miwu_binding: process.env.MIWU_CODEX_NATIVE_BINDING } : {}),
+    ...(nativeClientProduct ? { miwu_client: nativeClientProduct } : {}),
     exp: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60,
     "https://api.openai.com/auth": {
-      chatgpt_account_id: "ccr-virtual-account",
-      chatgpt_user_id: "ccr-virtual-user",
-      user_id: "ccr-virtual-user",
+      chatgpt_account_id: "miwu-virtual-account",
+      chatgpt_user_id: "miwu-virtual-user",
+      user_id: "miwu-virtual-user",
       chatgpt_plan_type: "plus"
     },
     "https://api.openai.com/profile": { email: workspaceName || "codex" }
   };
   return {
-    authToken: encode({ alg: "none", typ: "JWT" }) + "." + encode(claims) + ".ccr-virtual",
-    accountId: "ccr-virtual-account",
-    userId: "ccr-virtual-user",
+    authToken: encode({ alg: "none", typ: "JWT" }) + "." + encode(claims) + ".miwu-virtual",
+    accountId: "miwu-virtual-account",
+    userId: "miwu-virtual-user",
     email: "",
     planType: "plus",
     workspaceName
@@ -3933,7 +3945,7 @@ function codexAppAccountRead(auth, existingResult) {
     planType: auth.planType || "unknown"
   };
   result.requiresOpenaiAuth = true;
-  if (auth.accountId && auth.accountId !== "ccr-virtual-account" && !isPlainObject(result.workspaceRouting)) {
+  if (auth.accountId && auth.accountId !== "miwu-virtual-account" && !isPlainObject(result.workspaceRouting)) {
     // A custom model provider may make app-server report null even for a real
     // account. Account APIs belong on the desktop's own Chromium connection.
     result.workspaceRouting = {
@@ -3942,8 +3954,8 @@ function codexAppAccountRead(auth, existingResult) {
       accountRoutingOverride: "NO_CONSTRAINT"
     };
   }
-  if (auth.accountId === "ccr-virtual-account" && result.workspaceRouting == null) {
-    const origin = nonEmptyEnv("CCR_CODEX_WORKSPACE_BACKEND_ORIGIN");
+  if (auth.accountId === "miwu-virtual-account" && result.workspaceRouting == null) {
+    const origin = nonEmptyEnv("MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN");
     try {
       const url = new URL(origin);
       if (url.protocol === "https:" && url.hostname === "localhost" && url.origin === origin) {
@@ -4030,7 +4042,7 @@ function mockAccountRead() {
 
 function mockAuthStatus(includeToken) {
   const result = { authMethod: "amazonBedrock", authToken: null, requiresOpenaiAuth: false };
-  if (includeToken) result.authToken = "ccr-local-profile";
+  if (includeToken) result.authToken = "miwu-local-profile";
   return result;
 }
 
@@ -4137,8 +4149,8 @@ function writeLine(stream, value) {
 }
 
 function createRemoteSyncClient(options) {
-  const endpoint = normalizeRemoteSyncEndpoint(nonEmptyEnv("CCR_REMOTE_SYNC_ENDPOINT"));
-  const enabled = endpoint && !["0", "false", "no", "off"].includes(String(process.env.CCR_REMOTE_SYNC_ENABLED || "1").trim().toLowerCase());
+  const endpoint = normalizeRemoteSyncEndpoint(nonEmptyEnv("MIWU_REMOTE_SYNC_ENDPOINT"));
+  const enabled = endpoint && !["0", "false", "no", "off"].includes(String(process.env.MIWU_REMOTE_SYNC_ENABLED || "1").trim().toLowerCase());
   if (!enabled || typeof fetch !== "function") {
     return {
       postEvent: async () => {},
@@ -4152,8 +4164,8 @@ function createRemoteSyncClient(options) {
     endpoint,
     mode: options.mode || "agent",
     title: options.title || "miwu Remote",
-    profileId: nonEmptyEnv("CCR_REMOTE_SYNC_PROFILE_ID"),
-    profileName: nonEmptyEnv("CCR_REMOTE_SYNC_PROFILE_NAME")
+    profileId: nonEmptyEnv("MIWU_REMOTE_SYNC_PROFILE_ID"),
+    profileName: nonEmptyEnv("MIWU_REMOTE_SYNC_PROFILE_NAME")
   });
 }
 
@@ -4166,7 +4178,7 @@ class RemoteSyncClient {
     this.pollTimer = null;
     this.ready = null;
     this.seenInbound = new Set();
-    this.sessionId = nonEmptyEnv("CCR_REMOTE_SYNC_SESSION_ID") || "ccr-" + safePathSegment(options.profileId || options.profileName || options.mode) + "-" + uuid();
+    this.sessionId = nonEmptyEnv("MIWU_REMOTE_SYNC_SESSION_ID") || "miwu-" + safePathSegment(options.profileId || options.profileName || options.mode) + "-" + uuid();
   }
 
   start(onInbound) {
@@ -4218,7 +4230,7 @@ class RemoteSyncClient {
         return this.request("POST", "/sessions/" + encodeURIComponent(this.sessionId) + "/events", {
           direction: eventOptions.direction || "local",
           payload: payload || {},
-          source: "ccr-claude-wrapper",
+          source: "miwu-claude-wrapper",
           text: eventOptions.text,
           type
         });
@@ -4256,13 +4268,13 @@ class RemoteSyncClient {
       })
       .finally(() => {
         if (!this.active) return;
-        this.pollTimer = setTimeout(() => this.pollInbound(onInbound), numberEnv("CCR_REMOTE_SYNC_POLL_INTERVAL_MS", 2000));
+        this.pollTimer = setTimeout(() => this.pollInbound(onInbound), numberEnv("MIWU_REMOTE_SYNC_POLL_INTERVAL_MS", 2000));
       });
   }
 
   async request(method, suffix, body) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), numberEnv("CCR_REMOTE_SYNC_REQUEST_TIMEOUT_MS", 5000));
+    const timeout = setTimeout(() => controller.abort(), numberEnv("MIWU_REMOTE_SYNC_REQUEST_TIMEOUT_MS", 5000));
     const headers = { "accept": "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
     if (this.apiKey) headers.authorization = "Bearer " + this.apiKey;
@@ -4284,9 +4296,9 @@ class RemoteSyncClient {
 }
 
 async function readRemoteSyncApiKey() {
-  const direct = nonEmptyEnv("CCR_REMOTE_SYNC_API_KEY");
+  const direct = nonEmptyEnv("MIWU_REMOTE_SYNC_API_KEY");
   if (direct) return direct;
-  const file = nonEmptyEnv("CCR_REMOTE_SYNC_API_KEY_FILE");
+  const file = nonEmptyEnv("MIWU_REMOTE_SYNC_API_KEY_FILE");
   if (file) {
     try {
       const content = fs.readFileSync(expandHome(file), "utf8");
@@ -4295,7 +4307,7 @@ async function readRemoteSyncApiKey() {
       log("remote_sync_api_key_file_failed", { error: formatError(error), file });
     }
   }
-  const helper = nonEmptyEnv("CCR_REMOTE_SYNC_API_KEY_HELPER");
+  const helper = nonEmptyEnv("MIWU_REMOTE_SYNC_API_KEY_HELPER");
   if (!helper) return "";
   return new Promise((resolve) => {
     childProcess.execFile(expandHome(helper), {
@@ -4403,16 +4415,16 @@ function turnErrorText(turn) {
 }
 
 function botSessionStorePath() {
-  const stateDir = nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") ||
+  const stateDir = nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("BOT_GATEWAY_STATE_DIR") ||
-    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("CCR_BOT_PROFILE_ID") || "default"));
+    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("MIWU_BOT_PROFILE_ID") || "default"));
   return path.join(expandHome(stateDir), "claude-bot-sessions.json");
 }
 
 function botRuntimeStatePath(config) {
   const stateDir = stringValue(config && config.stateDir) ||
-    nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") ||
+    nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("BOT_GATEWAY_STATE_DIR") ||
     path.join(CONFIG_DIR, "bot-gateway", safePathSegment(config && config.profileId || "default"));
   return path.join(expandHome(stateDir), "bot-runtime-state.json");
@@ -4453,7 +4465,7 @@ function writeJsonAtomic(file, value) {
 }
 
 function stableBotKey(value) {
-  return "ccr:" + crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 32);
+  return "miwu:" + crypto.createHash("sha256").update(String(value || "")).digest("hex").slice(0, 32);
 }
 
 function splitBotMessage(value, maxChars) {
@@ -4756,7 +4768,7 @@ function updateClaudeSessionFile(file, patch) {
 }
 
 function currentClaudeAppUserDataDir() {
-  return expandHome(nonEmptyEnv("CCR_CLAUDE_APP_USER_DATA_PATH") || nonEmptyEnv("CLAUDE_USER_DATA_DIR") || "");
+  return expandHome(nonEmptyEnv("MIWU_CLAUDE_APP_USER_DATA_PATH") || nonEmptyEnv("CLAUDE_USER_DATA_DIR") || "");
 }
 
 function botSessionEntryMatchesCurrentProfile(entry, appSession) {
@@ -4834,7 +4846,7 @@ function shortSessionId(value) {
 }
 
 function createClaudeAppLocalAgentSession(text, projectDirectory) {
-  const baseDir = nonEmptyEnv("CCR_CLAUDE_APP_USER_DATA_PATH") || nonEmptyEnv("CLAUDE_USER_DATA_DIR");
+  const baseDir = nonEmptyEnv("MIWU_CLAUDE_APP_USER_DATA_PATH") || nonEmptyEnv("CLAUDE_USER_DATA_DIR");
   if (!baseDir) return null;
   const root = path.join(expandHome(baseDir), "local-agent-mode-sessions");
   const template = latestClaudeAppLocalAgentSession();
@@ -4854,16 +4866,16 @@ function createClaudeAppLocalAgentSession(text, projectDirectory) {
   const metadata = {
     ...claudeAppSessionTemplateFields(template && template.metadata),
     sessionId,
-    processName: "ccr-bot-" + sessionId.slice(6, 14),
+    processName: "miwu-bot-" + sessionId.slice(6, 14),
     cliSessionId: "",
     cwd,
     userSelectedFolders: [cwd],
     createdAt: now,
     lastActivityAt: now,
-    model: nonEmptyEnv("CCR_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || agentEnv(codexRuntimeAgent(), "MODEL") || DEFAULT_MODEL,
+    model: nonEmptyEnv("MIWU_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || agentEnv(codexRuntimeAgent(), "MODEL") || DEFAULT_MODEL,
     isArchived: false,
     title,
-    vmProcessName: "ccr-bot-" + sessionId.slice(6, 14),
+    vmProcessName: "miwu-bot-" + sessionId.slice(6, 14),
     hostLoopMode: true,
     initialMessage: text
   };
@@ -4875,7 +4887,7 @@ function createClaudeAppLocalAgentSession(text, projectDirectory) {
 function defaultClaudeAppLocalAgentParentDir(root) {
   const config = readJsonFile(path.join(nonEmptyEnv("CLAUDE_CONFIG_DIR") || path.join(os.homedir(), ".claude"), ".claude.json")) || {};
   const account = config.oauthAccount && typeof config.oauthAccount === "object" ? config.oauthAccount : {};
-  const accountPrefix = uuidPrefix(stringValue(account.accountUuid)) || "ccr";
+  const accountPrefix = uuidPrefix(stringValue(account.accountUuid)) || "miwu";
   const orgPrefix = uuidPrefix(stringValue(account.organizationUuid)) || "00000000";
   return path.join(root, accountPrefix, orgPrefix);
 }
@@ -4946,7 +4958,7 @@ function copyClaudeConfigFile(targetDir, filename, sourceDirs) {
 
 function claudeConfigSourceDirs(template, order) {
   const base = [
-    nonEmptyEnv("CCR_CLAUDE_BASE_CONFIG_DIR"),
+    nonEmptyEnv("MIWU_CLAUDE_BASE_CONFIG_DIR"),
     nonEmptyEnv("CLAUDE_CONFIG_DIR"),
     path.join(os.homedir(), ".claude")
   ];
@@ -4959,7 +4971,7 @@ function claudeConfigSourceDirs(template, order) {
 
 function inferBaseClaudeConfigDirFromSession(value) {
   const text = String(value || "");
-  const marker = path.sep + ".claude-code-router" + path.sep;
+  const marker = path.sep + ".miwu" + path.sep;
   const index = text.indexOf(marker);
   return index > 0 ? text.slice(0, index) : "";
 }
@@ -5557,11 +5569,11 @@ function withoutKeys(env, keys) {
 }
 
 function childEnvForAgent(agent) {
-  const next = withoutKeys(process.env, ["CODEX_CLI_PATH", "ZCODE_CLI_PATH", "CCR_REAL_CODEX_CLI_PATH", "CODEXL_REAL_CODEX_CLI_PATH", "CCR_REAL_ZCODE_CLI_PATH", "CODEXL_REAL_ZCODE_CLI_PATH"]);
-  delete next.CCR_CODEX_REMOTE_CLI_URL;
-  delete next.CCR_CODEX_REMOTE_CLI_AUTH_FILE;
-  delete next.CCR_CODEX_REMOTE_CLI_TIMEOUT_MS;
-  const blockedPrefixes = agent === "zcode" ? ["CCR_CODEX_", "CODEXL_CODEX_"] : ["CCR_ZCODE_", "CODEXL_ZCODE_"];
+  const next = withoutKeys(process.env, ["CODEX_CLI_PATH", "ZCODE_CLI_PATH", "MIWU_REAL_CODEX_CLI_PATH", "CODEXL_REAL_CODEX_CLI_PATH", "MIWU_REAL_ZCODE_CLI_PATH", "CODEXL_REAL_ZCODE_CLI_PATH"]);
+  delete next.MIWU_CODEX_REMOTE_CLI_URL;
+  delete next.MIWU_CODEX_REMOTE_CLI_AUTH_FILE;
+  delete next.MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS;
+  const blockedPrefixes = agent === "zcode" ? ["MIWU_CODEX_", "CODEXL_CODEX_"] : ["MIWU_ZCODE_", "CODEXL_ZCODE_"];
   for (const key of Object.keys(next)) {
     if (blockedPrefixes.some((prefix) => key.startsWith(prefix))) {
       delete next[key];
@@ -5589,9 +5601,9 @@ function nonEmptyEnvFrom(env, name) {
 }
 
 function codexRuntimeAgent() {
-  return nonEmptyEnv("CCR_ZCODE_PROFILE") ||
+  return nonEmptyEnv("MIWU_ZCODE_PROFILE") ||
     nonEmptyEnv("CODEXL_ZCODE_PROFILE") ||
-    nonEmptyEnv("CCR_REAL_ZCODE_CLI_PATH") ||
+    nonEmptyEnv("MIWU_REAL_ZCODE_CLI_PATH") ||
     nonEmptyEnv("CODEXL_REAL_ZCODE_CLI_PATH") ||
     nonEmptyEnv("ZCODE_CLI_PATH") ||
     nonEmptyEnv("ZCODE_STORAGE_DIR") ||
@@ -5602,15 +5614,15 @@ function codexRuntimeAgent() {
 
 function codexRuntimeRealCli(agent) {
   if (agent === "zcode") {
-    return nonEmptyEnv("CCR_REAL_ZCODE_CLI_PATH") ||
+    return nonEmptyEnv("MIWU_REAL_ZCODE_CLI_PATH") ||
       nonEmptyEnv("CODEXL_REAL_ZCODE_CLI_PATH") ||
       nonEmptyEnv("ZCODE_CLI_PATH") ||
       "zcode";
   }
   for (const candidate of [
-    nonEmptyEnv("CCR_REAL_CODEX_CLI_PATH"),
+    nonEmptyEnv("MIWU_REAL_CODEX_CLI_PATH"),
     nonEmptyEnv("CODEXL_REAL_CODEX_CLI_PATH"),
-    nonEmptyEnv("CCR_BUNDLED_CODEX_CLI_PATH"),
+    nonEmptyEnv("MIWU_BUNDLED_CODEX_CLI_PATH"),
     nonEmptyEnv("CODEXL_BUNDLED_CODEX_CLI_PATH"),
     nonEmptyEnv("CODEX_CLI_PATH")
   ]) {
@@ -5621,7 +5633,7 @@ function codexRuntimeRealCli(agent) {
 
 function codexCliPathIsMiddleware(value) {
   const name = path.basename(String(value || "")).toLowerCase().replace(/\.cmd$/i, "");
-  return name === "ccr-codex-cli-middleware.js" || name.startsWith("ccr-codex-cli-stdio-");
+  return name === "miwu-codex-cli-middleware.js" || name.startsWith("miwu-codex-cli-stdio-");
 }
 
 function codexRuntimeHome() {
@@ -5635,8 +5647,8 @@ function codexRuntimeHome() {
 function agentEnv(agent, primarySuffix, secondarySuffix) {
   const suffixes = [primarySuffix, secondarySuffix].filter(Boolean);
   const prefixes = agent === "zcode"
-    ? ["CCR_ZCODE_", "CODEXL_ZCODE_"]
-    : ["CCR_CODEX_", "CODEXL_CODEX_"];
+    ? ["MIWU_ZCODE_", "CODEXL_ZCODE_"]
+    : ["MIWU_CODEX_", "CODEXL_CODEX_"];
   for (const suffix of suffixes) {
     for (const prefix of prefixes) {
       const value = nonEmptyEnv(prefix + suffix);

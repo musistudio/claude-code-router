@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { Readable, Writable } from "node:stream";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
-  ccrCodexApplyPatchBridgeHeader,
-  ccrCodexBridgeStreamHookKey,
-  ccrCodexMultiAgentBridgeHeader,
-  ccrLiveTokenRateConfigMessageType,
-  ccrLiveTokenRateStreamHookKey
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/router-plugin.ts";
-import { codexMultiAgentBridgeResponseStream } from "@ccr/core/gateway/features/codex-multi-agent-bridge.ts";
-import { codexApplyPatchBridgeResponseStream } from "@ccr/core/gateway/features/codex-patch-bridge.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
+  miwuCodexApplyPatchBridgeHeader,
+  miwuCodexBridgeStreamHookKey,
+  miwuCodexMultiAgentBridgeHeader,
+  miwuLiveTokenRateConfigMessageType,
+  miwuLiveTokenRateStreamHookKey
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/router-plugin.ts";
+import { codexMultiAgentBridgeResponseStream } from "@miwu/core/gateway/features/codex-multi-agent-bridge.ts";
+import { codexApplyPatchBridgeResponseStream } from "@miwu/core/gateway/features/codex-patch-bridge.ts";
+import { GatewayRequestPipeline } from "@miwu/core/gateway/request/pipeline.ts";
 
 // An upstream that sends response headers and one chunk, then resets the
 // socket (RST) mid-body, the way a provider drop or a laptop sleep does.
@@ -75,8 +75,8 @@ test("core plugin live token rate stream hook survives an upstream reset", optio
   process.send = () => true;
   try {
     const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: createDefaultAppConfig() } } });
-    const streamHook = plugin.streamHooks.find((item) => item.key === ccrLiveTokenRateStreamHookKey);
-    process.emit("message", { enabled: true, protocolVersion: 1, type: ccrLiveTokenRateConfigMessageType });
+    const streamHook = plugin.streamHooks.find((item) => item.key === miwuLiveTokenRateStreamHookKey);
+    process.emit("message", { enabled: true, protocolVersion: 1, type: miwuLiveTokenRateConfigMessageType });
     await assertNoUncaughtException(() => withResettingUpstream("text/event-stream", async (url) => {
       const metered = await streamHook.transformResponse({
         request: { headers: {}, id: "upstream-reset-rate", method: "POST", url: "/v1/chat/completions" },
@@ -88,18 +88,18 @@ test("core plugin live token rate stream hook survives an upstream reset", optio
       await assert.rejects(metered.text(), /terminated/);
     }));
   } finally {
-    process.emit("message", { enabled: false, protocolVersion: 1, type: ccrLiveTokenRateConfigMessageType });
+    process.emit("message", { enabled: false, protocolVersion: 1, type: miwuLiveTokenRateConfigMessageType });
     process.send = originalSend;
   }
 });
 
 test("core plugin Codex bridge stream hook survives an upstream reset", options, async () => {
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: createDefaultAppConfig() } } });
-  const streamHook = plugin.streamHooks.find((item) => item.key === ccrCodexBridgeStreamHookKey);
+  const streamHook = plugin.streamHooks.find((item) => item.key === miwuCodexBridgeStreamHookKey);
   await assertNoUncaughtException(() => withResettingUpstream("text/event-stream", async (url) => {
     const bridged = await streamHook.transformResponse({
       request: {
-        headers: { [ccrCodexApplyPatchBridgeHeader]: "1", [ccrCodexMultiAgentBridgeHeader]: "1" },
+        headers: { [miwuCodexApplyPatchBridgeHeader]: "1", [miwuCodexMultiAgentBridgeHeader]: "1" },
         id: "upstream-reset-codex-bridge",
         method: "POST",
         url: "/v1/responses"

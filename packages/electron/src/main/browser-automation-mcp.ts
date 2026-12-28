@@ -1,15 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { Event as ElectronEvent, WebContents } from "electron";
-import { loadAppConfig } from "@ccr/core/config/config";
+import { loadAppConfig } from "@miwu/core/config/config";
 import type {
   BuiltInBrowserAutomationHandoff,
   BuiltInBrowserAutomationHandoffKind,
   BuiltInBrowserState,
   BuiltInBrowserTabState
-} from "@ccr/core/contracts/app";
-import type { BrowserAutomationMcpIntegration } from "@ccr/core/gateway/service";
-import { BROWSER_AUTOMATION_MCP_PATH } from "@ccr/core/mcp/browser-automation-config";
+} from "@miwu/core/contracts/app";
+import type { BrowserAutomationMcpIntegration } from "@miwu/core/gateway/service";
+import { BROWSER_AUTOMATION_MCP_PATH } from "@miwu/core/mcp/browser-automation-config";
 import { builtInBrowserService, type BrowserAutomationEvent } from "./built-in-browser";
 import { chromeLoginImportService } from "./chrome-login-import";
 
@@ -670,7 +670,7 @@ class BrowserAutomationMcpService implements BrowserAutomationMcpIntegration {
     if (request.method === "GET" && (path === BROWSER_AUTOMATION_MCP_PATH || path === `${BROWSER_AUTOMATION_MCP_PATH}/`)) {
       sendJson(response, 200, {
         endpoint: BROWSER_AUTOMATION_MCP_PATH,
-        name: "ccr-browser-automation",
+        name: "miwu-browser-automation",
         protocol: "mcp",
         transport: "streamable-http"
       });
@@ -735,7 +735,7 @@ class BrowserAutomationMcpService implements BrowserAutomationMcpIntegration {
             },
             protocolVersion,
             serverInfo: {
-              name: "ccr-browser-automation",
+              name: "miwu-browser-automation",
               title: "miwu Browser Automation",
               version: "1.0.0"
             }
@@ -2687,7 +2687,7 @@ const snapshotScript = function(options: { limit?: number; maxElements: number; 
   const textLimitInput = options.limit ?? options.maxText ?? 3000;
   const textLimit = Math.max(0, Math.min(20000, Math.floor(textLimitInput)));
   const requestedTextOffset = Math.max(0, Math.floor(options.offset || 0));
-  const refAttribute = "data-ccr-browser-ref";
+  const refAttribute = "data-miwu-browser-ref";
   const elementSelector = [
     "a[href]",
     "button",
@@ -2728,14 +2728,14 @@ const snapshotScript = function(options: { limit?: number; maxElements: number; 
   }
 
   function refFor(el: Element) {
-    const win = window as Window & { __ccrBrowserRefSeq?: number };
+    const win = window as Window & { __miwuBrowserRefSeq?: number };
     const existing = el.getAttribute(refAttribute);
     if (existing) {
       return `[${refAttribute}="${cssEscape(existing)}"]`;
     }
     for (let attempt = 0; attempt < 1000; attempt += 1) {
-      win.__ccrBrowserRefSeq = (win.__ccrBrowserRefSeq || 0) + 1;
-      const nextRef = `ccr-${win.__ccrBrowserRefSeq}`;
+      win.__miwuBrowserRefSeq = (win.__miwuBrowserRefSeq || 0) + 1;
+      const nextRef = `miwu-${win.__miwuBrowserRefSeq}`;
       const selector = `[${refAttribute}="${cssEscape(nextRef)}"]`;
       if (!document.querySelector(selector)) {
         el.setAttribute(refAttribute, nextRef);

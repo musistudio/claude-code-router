@@ -4,12 +4,12 @@ import type {
   GatewayProviderProtocol,
   LocalAgentProviderCandidate,
   ProviderDeepLinkPayload
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type { ReactNode } from "react";
-import type { DiscoveredProviderCandidate } from "@ccr/core/providers/local-discovery";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
-import { resolveProviderEndpoints } from "@ccr/core/providers/endpoints";
-import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import type { DiscoveredProviderCandidate } from "@miwu/core/providers/local-discovery";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
+import { resolveProviderEndpoints } from "@miwu/core/providers/endpoints";
+import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 import {
   ArrowLeft,
   Check,
@@ -147,8 +147,8 @@ function normalizedWebsiteUrl(value?: string): string | undefined {
 }
 
 function openExternal(url: string) {
-  if (window.ccr?.openExternal) {
-    void window.ccr.openExternal(url).catch(() => undefined);
+  if (window.miwu?.openExternal) {
+    void window.miwu.openExternal(url).catch(() => undefined);
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
@@ -172,7 +172,22 @@ function PresetBrandIcon({ className, iconUrl, preset }: { className?: string; i
   );
 }
 
+type HeaderRow = [name: string, value: string];
+
+function headerIssue(rows: HeaderRow[]) {
+  const names = new Set<string>();
+  for (const [name, value] of rows) {
+    if (!name.trim() && !value.trim()) continue;
+    const key = name.trim().toLowerCase();
+    if (!/^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(key)) return "Invalid request header name.";
+    if (names.has(key)) return "Duplicate request header name.";
+    if (!value.trim()) return "Enter a request header value.";
+    names.add(key);
+  }
+}
+
 type ConnectDraftState = {
+  headerRows?: HeaderRow[];
   apiKey: string;
   baseUrl: string;
   catalogModels: string[];
@@ -399,12 +414,16 @@ export function ConnectProviderPanel({
   const [localItems, setLocalItems] = useState<LocalDiscoveryItem[]>([]);
   const [scanningLocal, setScanningLocal] = useState(false);
   const [importingLocalKey, setImportingLocalKey] = useState("");
+  const [detectedSources, setDetectedSources] = useState<(keyof typeof importSources)[]>([]);
   const [importSource, setImportSource] = useState<keyof typeof importSources>();
   const didAutoFetchRef = useRef(false);
 
   const scanLocalSources = async () => {
-    const api = typeof window === "undefined" ? undefined : window.ccr;
+    const api = typeof window === "undefined" ? undefined : window.miwu;
     if (!api) return;
+    if (api.previewProviderImport && api.resolveProviderImport && api.detectProviderImportSources) {
+      void api.detectProviderImportSources().then(setDetectedSources, () => setDetectedSources([]));
+    }
     setScanningLocal(true);
     try {
       const [agentRes, servicesRes, credsRes] = await Promise.allSettled([
@@ -495,6 +514,10 @@ export function ConnectProviderPanel({
         { extraHeaders: target.extraHeaders, forceRefresh: true, mode: "models" }
       );
       const discovered = mergeProviderModelLists(res?.probe.models ?? []);
+      if (!discovered.length) {
+        setError([res?.probe.modelDiscoveryError, t("No models returned automatically. Enter at least one model ID below.")].filter(Boolean).join(" · "));
+        return;
+      }
       setDraft((current) => {
         if (!current || current.baseUrl !== target.baseUrl || current.apiKey !== target.apiKey) return current;
         const catalogModels = mergeProviderModelLists(current.catalogModels, discovered);
@@ -515,20 +538,32 @@ export function ConnectProviderPanel({
     }
   }
 
+  const headerRows = draft?.headerRows ?? Object.entries(draft?.extraHeaders ?? {});
+  const headerError = headerIssue(headerRows);
+
+  function updateHeaders(rows: HeaderRow[]) {
+    const entries = rows.filter(([name]) => name.trim()).map(([name, value]) => [name.trim(), value.trim()]);
+    setDraft(current => current && {
+      ...current, headerRows: rows, extraHeaders: entries.length ? Object.fromEntries(entries) : undefined, probe: undefined
+    });
+    setTestStatus(undefined);
+    setError("");
+  }
+
   // Auto-fetch models for custom endpoint once URL & Key are both filled
   useEffect(() => {
-    if (!draft || !isCustomDraft || didAutoFetchRef.current) return;
+    if (!draft || !isCustomDraft || headerError || didAutoFetchRef.current) return;
     if (!draft.baseUrl.trim() || !draft.apiKey.trim() || draft.catalogModels.length > 0) return;
     const timer = window.setTimeout(() => {
       didAutoFetchRef.current = true;
       void fetchCatalogForDraft(draft, false);
     }, 550);
     return () => window.clearTimeout(timer);
-  }, [draft?.apiKey, draft?.baseUrl, draft?.catalogModels.length, isCustomDraft]);
+  }, [draft?.apiKey, draft?.baseUrl, draft?.extraHeaders, headerError, draft?.catalogModels.length, isCustomDraft]);
 
   // Detect favicon in background for custom endpoints
   useEffect(() => {
-    const api = typeof window === "undefined" ? undefined : window.ccr;
+    const api = typeof window === "undefined" ? undefined : window.miwu;
     if (!draft || !isCustomDraft || !draft.baseUrl.trim() || draft.icon || !api?.detectProviderIcon) return;
     const baseUrl = draft.baseUrl.trim();
     const timer = window.setTimeout(() => {
@@ -544,7 +579,7 @@ export function ConnectProviderPanel({
   }, [draft?.baseUrl, draft?.icon, isCustomDraft]);
 
   async function importLocalItem(item: LocalDiscoveryItem) {
-    const api = typeof window === "undefined" ? undefined : window.ccr;
+    const api = typeof window === "undefined" ? undefined : window.miwu;
     if (!api || importingLocalKey) return;
     const key = item.kind === "agent" ? `agent:${item.candidate.id}` : `disc:${item.candidate.id}`;
     setImportingLocalKey(key);
@@ -690,7 +725,7 @@ export function ConnectProviderPanel({
   }
 
   async function detectProtocols(models: string[]) {
-    if (!draft || testing || !models.length || !window.ccr?.checkProviderConnectivity) return;
+    if (!draft || testing || !models.length || !window.miwu?.checkProviderConnectivity) return;
     const baseUrl = normalizeProviderBaseUrl(draft.baseUrl.trim()) || draft.baseUrl.trim();
     const apiKey = draft.apiKey.trim();
     const issue = providerApiKeySafetyIssue({ apiKey, baseUrl, name: draft.name, presetId: draft.presetId });
@@ -703,7 +738,7 @@ export function ConnectProviderPanel({
     setTestStatus(undefined);
     try {
       const protocols = providerProtocolOptions.map(option => option.value);
-      const report = await window.ccr.checkProviderConnectivity({
+      const report = await window.miwu.checkProviderConnectivity({
         apiKey, candidates: providerProbeCandidates(draft),
         extraBody: draft.extraBody, extraHeaders: draft.extraHeaders,
         checkCodexWs: true, forceRefresh: true, models, protocols
@@ -721,13 +756,13 @@ export function ConnectProviderPanel({
   }
 
   async function runOptionalTest() {
-    if (!draft || testing || !window.ccr?.checkProviderConnectivity) return;
+    if (!draft || testing || !window.miwu?.checkProviderConnectivity) return;
     const targetModel = draft.selectedModels[0] ?? draft.catalogModels[0];
     if (!draft.baseUrl.trim() || !draft.apiKey.trim() || !targetModel) return;
     setTesting(true);
     setTestStatus(undefined);
     try {
-      const report = await window.ccr.checkProviderConnectivity({
+      const report = await window.miwu.checkProviderConnectivity({
         apiKey: draft.apiKey.trim(),
         candidates: providerProbeCandidates({ ...draft, model: targetModel, capabilities: draft.probe?.capabilities }),
         extraHeaders: draft.extraHeaders,
@@ -872,10 +907,10 @@ export function ConnectProviderPanel({
           ) : null}
         </div>
 
-        {typeof window !== "undefined" && window.ccr?.previewProviderImport && window.ccr.resolveProviderImport && (
+        {detectedSources.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[12px] text-muted-foreground">{t("Import providers from")}</span>
-            {(Object.keys(importSources) as (keyof typeof importSources)[]).map(source => (
+            {detectedSources.map(source => (
               <Button disabled={!!importingLocalKey || submitting} key={source} onClick={() => setImportSource(source)}
                 size="sm" type="button" variant="outline">
                 {importSources[source]} <ChevronRight className="h-3 w-3" />
@@ -1036,7 +1071,7 @@ export function ConnectProviderPanel({
   const probe = draft.probe;
   const detection = providerDetectionTargets(draft.selectedModels, probe);
   const canConnect = Boolean(
-    !testing && (!draft.probe || !detection.targets.length) &&
+    !headerError && !testing && (!draft.probe || !detection.targets.length) &&
     draft.name.trim() &&
     draft.baseUrl.trim() &&
     draft.apiKey.trim() &&
@@ -1127,11 +1162,11 @@ export function ConnectProviderPanel({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label className="text-[12px] font-medium text-foreground">{t("API key")}</label>
-            {draft.presetId === "openrouter" && typeof window !== "undefined" && window.ccr?.connectProviderOAuth ? (
+            {draft.presetId === "openrouter" && typeof window !== "undefined" && window.miwu?.connectProviderOAuth ? (
               <Button
                 disabled={submitting}
                 onClick={() => {
-                  void window.ccr?.connectProviderOAuth?.({ provider: "openrouter" })
+                  void window.miwu?.connectProviderOAuth?.({ provider: "openrouter" })
                     .then((res) => {
                       if (res?.apiKey) {
                         setDraft((cur) => (cur ? { ...cur, apiKey: res.apiKey, probe: undefined } : cur));
@@ -1177,6 +1212,28 @@ export function ConnectProviderPanel({
             </button>
           </div>
         </div>
+
+        <fieldset className="min-w-0 space-y-2" disabled={testing || submitting}>
+          {headerRows.map(([name, value], index) => (
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2" key={index}>
+              <Input aria-label={t("Header name")} placeholder={t("Header name")} value={name}
+                autoComplete="off" spellCheck={false} className="font-mono text-[12px]"
+                onChange={event => updateHeaders(headerRows.map((row, i) => i === index ? [event.currentTarget.value, value] : row))} />
+              <Input aria-label={t("Header value")} placeholder={t("Header value")} value={value}
+                autoComplete="off" spellCheck={false} className="font-mono text-[12px]"
+                onChange={event => updateHeaders(headerRows.map((row, i) => i === index ? [name, event.currentTarget.value] : row))} />
+              <Button aria-label={t("Remove request header")} size="iconSm" type="button" variant="ghost"
+                onClick={() => updateHeaders(headerRows.filter((_, i) => i !== index))}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+          {headerError && <p role="alert" className="text-xs text-destructive">{t(headerError)}</p>}
+          <Button className="h-7 px-2 text-xs" size="sm" type="button" variant="outline"
+            onClick={() => updateHeaders([...headerRows, ["", ""]])}>
+            <Plus className="h-3 w-3" /> {t("Add custom request header")}
+          </Button>
+        </fieldset>
 
         {/* Protocol quick-pills ONLY for custom endpoints (smart-inferred & non-blocking) */}
         {isCustomDraft && !draft.probe ? (
@@ -1233,7 +1290,7 @@ export function ConnectProviderPanel({
             </button>
             <Button
               className="h-7 px-2 text-[11px]"
-              disabled={fetchingModels || !draft.baseUrl.trim() || !draft.apiKey.trim()}
+              disabled={!!headerError || fetchingModels || !draft.baseUrl.trim() || !draft.apiKey.trim()}
               onClick={() => {
                 setShowModels(true);
                 void fetchCatalogForDraft(draft, false);
@@ -1359,7 +1416,7 @@ export function ConnectProviderPanel({
             </p>
             <div className="flex flex-wrap items-center gap-1">
               {detection.targets.length ? (
-                <Button disabled={testing || !draft.baseUrl.trim() || !draft.apiKey.trim()} onClick={() => void detectProtocols(detection.targets)} size="sm" type="button" variant="outline">
+                <Button disabled={!!headerError || testing || !draft.baseUrl.trim() || !draft.apiKey.trim()} onClick={() => void detectProtocols(detection.targets)} size="sm" type="button" variant="outline">
                   {t(!draft.probe ? "Detect protocols" : detection.added.length ? "Detect new models" : "Retry unverified models")}
                 </Button>
               ) : null}
@@ -1423,7 +1480,7 @@ export function ConnectProviderPanel({
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <Button
-          disabled={testing || !draft.baseUrl.trim() || !draft.apiKey.trim() || (draft.selectedModels.length === 0 && draft.catalogModels.length === 0)}
+          disabled={!!headerError || testing || !draft.baseUrl.trim() || !draft.apiKey.trim() || (draft.selectedModels.length === 0 && draft.catalogModels.length === 0)}
           onClick={() => void runOptionalTest()}
           size="sm"
           type="button"

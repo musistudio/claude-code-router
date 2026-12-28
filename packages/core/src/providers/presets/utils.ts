@@ -3,8 +3,8 @@ import {
   type ProviderIdentitySafetyIssue,
   type ProviderPreset,
   type ProviderPresetEndpoint
-} from "@ccr/core/providers/presets/types";
-import { providerUrlMayMatchOrigin, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+} from "@miwu/core/providers/presets/types";
+import { providerUrlMayMatchOrigin, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 
 export function findProviderPresetInList(
   presets: ProviderPreset[],

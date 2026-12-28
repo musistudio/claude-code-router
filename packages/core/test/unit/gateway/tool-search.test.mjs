@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { prepareToolSearch } from "@ccr/core/gateway/features/tool-search.ts";
-import { RestaiHistory } from "@ccr/core/gateway/core-runtime/restai-history.ts";
-import { rankTools } from "@ccr/core/mcp/tool-search.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { prepareToolSearch } from "@miwu/core/gateway/features/tool-search.ts";
+import { RestaiHistory } from "@miwu/core/gateway/core-runtime/restai-history.ts";
+import { rankTools } from "@miwu/core/mcp/tool-search.ts";
 
 const config = createDefaultAppConfig();
 config.toolHub.enabled = true;

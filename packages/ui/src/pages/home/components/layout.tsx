@@ -96,7 +96,7 @@ export const MainLayout = memo(function MainLayout({
   visibleNavigation: MainNavigationItem[];
 }) {
   const showUpdateButton = updateStatus.supported;
-  const hasCloudAvatar = (compactLayout || !sidebarOpen) && typeof window !== "undefined" && !!window.ccr?.cloud;
+  const hasCloudAvatar = (compactLayout || !sidebarOpen) && typeof window !== "undefined" && !!window.miwu?.cloud;
   const quickJump = copy.text["Quick jump"] ?? "Quick jump";
   const shortcut = isMac ? "⌘K" : "Ctrl+K";
   return (

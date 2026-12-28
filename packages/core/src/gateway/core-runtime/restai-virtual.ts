@@ -1,9 +1,9 @@
 import { Readable } from "node:stream";
-import { parseSseEventBlock, serializeSseEvent, shiftSseContentBlockIndex } from "@ccr/core/gateway/features/hosted-web-search/sse";
-import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
+import { parseSseEventBlock, serializeSseEvent, shiftSseContentBlockIndex } from "@miwu/core/gateway/features/hosted-web-search/sse";
+import { terminalErrorFrame } from "@miwu/core/gateway/request/sse-terminal";
 import { randomUUID } from "node:crypto";
-import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import type { RestaiPlugins } from "./restai-plugins";
 import type { ServerToolPlan } from "../features/server-tools";
 import type { ServerToolTranscript } from "../features/server-tool-results";

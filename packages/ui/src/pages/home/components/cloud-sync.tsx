@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, CloudDownload, CloudUpload, Copy, Eye, EyeOff, KeyRound, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
-import type { CloudSyncMode, CloudSyncStatus } from "@ccr/core/contracts/cloud";
+import type { CloudSyncMode, CloudSyncStatus } from "@miwu/core/contracts/cloud";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

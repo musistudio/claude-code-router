@@ -1,17 +1,17 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildCodexModelCatalogIds } from "@ccr/core/agents/codex/model-catalog";
-import type { AppConfig, GatewayProviderConfig, ProfileConfig, ProviderModelMetadata } from "@ccr/core/contracts/app";
+import { buildCodexModelCatalogIds } from "@miwu/core/agents/codex/model-catalog";
+import type { AppConfig, GatewayProviderConfig, ProfileConfig, ProviderModelMetadata } from "@miwu/core/contracts/app";
 import {
   findModelCatalogEntry,
   findProviderModelCatalogEntry,
   modelCatalogMaxInputTokens,
   type ModelCatalogEntry
-} from "@ccr/core/gateway/model-catalog";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
+} from "@miwu/core/gateway/model-catalog";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
 
 export type PiProfileConfigWriteResult = {
   changed: boolean;
@@ -33,7 +33,7 @@ type PiResolvedModelMetadata = {
 };
 
 export function resolvePiAgentDir(configDir: string, profile: ProfileConfig): string {
-  if (profile.scope === "ccr" || profile.scope === "custom") {
+  if (profile.scope === "miwu" || profile.scope === "custom") {
     const slug = sanitizePathSegment(profile.id || profile.name || "pi") || "pi";
     const baseDir = path.join(configDir, "profiles", slug);
     return path.join(profile.scope === "custom" ? path.join(baseDir, "custom") : baseDir, "pi");
@@ -50,8 +50,8 @@ export function resolvePiSessionDir(configDir: string, profile: ProfileConfig): 
 export function piWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "pi";
   return process.platform === "win32"
-    ? `ccr-pi-wrapper-${slug}.cmd`
-    : `ccr-pi-wrapper-${slug}`;
+    ? `miwu-pi-wrapper-${slug}.cmd`
+    : `miwu-pi-wrapper-${slug}`;
 }
 
 export function writePiGatewayConfig(
@@ -64,7 +64,7 @@ export function writePiGatewayConfig(
   const profileHome = resolvePiAgentDir(configDir, profile);
   const sessionDir = resolvePiSessionDir(configDir, profile);
   const file = path.join(profileHome, "models.json");
-  const providerId = sanitizeProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeProviderId(profile.providerId || "") || "miwu";
   const models = piProfileModels(config, profile, defaultModel);
   const model = models.includes(defaultModel) ? defaultModel : models[0] || defaultModel || "default";
   const content = `${JSON.stringify(piModelsJson(config, profile, providerId, token, models), null, 2)}\n`;
@@ -101,8 +101,8 @@ function piModelsJson(
         authHeader: true,
         baseUrl: `${gatewayEndpoint(config).replace(/\/+$/g, "")}/v1`,
         headers: {
-          "x-ccr-client": "pi",
-          "x-ccr-profile": profile.id || profile.name || "pi"
+          "x-miwu-client": "pi",
+          "x-miwu-profile": profile.id || profile.name || "pi"
         },
         models: models.map((model) => piModelConfig(model, resolutionConfig))
       }

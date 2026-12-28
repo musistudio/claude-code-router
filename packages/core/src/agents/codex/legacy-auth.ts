@@ -19,7 +19,7 @@ export function quarantineLegacyCodexAuth(configDir: string, codexHome: string):
   if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Error(`The isolated Codex profile contains a ChatGPT login outside its managed directory (${codexHome}). Choose a separate profile home or use the global shared-login scope.`);
   }
-  const backup = `${file}.ccr-legacy-${randomUUID()}`;
+  const backup = `${file}.miwu-legacy-${randomUUID()}`;
   // Rename the profile entry itself, including a legacy link. Following a link
   // and rewriting its target would mutate the user's shared refresh chain.
   renameSync(file, backup);

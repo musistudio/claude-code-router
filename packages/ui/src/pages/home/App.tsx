@@ -1,9 +1,9 @@
-import { isManagedAgent, setAgentHostPlatform } from "@ccr/core/contracts/agent-catalog";
-import { claudeAccountId, codexAccountId } from "@ccr/core/contracts/account-scheduler";
+import { isManagedAgent, setAgentHostPlatform } from "@miwu/core/contracts/agent-catalog";
+import { claudeAccountId, codexAccountId } from "@miwu/core/contracts/account-scheduler";
 import { applyScheduler } from "./components/scheduler-pool";
-import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
-import { overviewSettings, type OverviewItem } from "@ccr/core/contracts/overview";
-import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@ccr/core/providers/plugin-templates";
+import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import { overviewSettings, type OverviewItem } from "@miwu/core/contracts/overview";
+import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@miwu/core/providers/plugin-templates";
 import {
   AddApiKeyDraft, AddRoutingRuleDraft, AgentAnalysisSessionSelection, AgentFilterValue,
   ApiKeyConfig, AppConfig, appCopy, AppI18nContext, AppInfo, AppSaveConfigOptions, AppUpdateStatus,
@@ -37,7 +37,7 @@ import {
   VirtualModelDraft, virtualModelProfileFromDraft, virtualModelProfilesUseMediaTools,
   toolRouteBindings, setToolRouteModel, detachModelTools, withMountedTool, fusionModelSelector, customFusionToolName,
 } from "./shared/index";
-import type { CloudRequest, CloudResult, CloudUser } from "@ccr/core/contracts/cloud";
+import type { CloudRequest, CloudResult, CloudUser } from "@miwu/core/contracts/cloud";
 import { CloudAvatarButton, CloudSignIn } from "./components/cloud";
 import { startTransition, useCallback, useLayoutEffect } from "react";
 import { useMonitorSnapshot } from "./shared/use-monitor-snapshot";
@@ -78,10 +78,10 @@ function overviewUsageStatsFilter(range: UsageStatsRange, providerFilter: string
 }
 
 async function loadProviderAccountSnapshots(forceRefresh = false): Promise<ProviderAccountSnapshot[]> {
-  if (!window.ccr) {
+  if (!window.miwu) {
     return [];
   }
-  return window.ccr.getProviderAccountSnapshots(undefined, forceRefresh ? { forceRefresh: true } : undefined);
+  return window.miwu.getProviderAccountSnapshots(undefined, forceRefresh ? { forceRefresh: true } : undefined);
 }
 
 function extensionActionIndexes(index: number, groupIndexes?: number[]): number[] {
@@ -110,9 +110,9 @@ function App() {
   const [activeView = "providers", setActiveView] = useState<ViewId>();
   const [appInfo, setAppInfo] = useState<AppInfo>(fallbackInfo);
   const [draftConfig, setDraftConfig] = useState<AppConfig>(fallbackConfig);
-  const [configLoaded, setConfigLoaded] = useState(() => !window.ccr);
+  const [configLoaded, setConfigLoaded] = useState(() => !window.miwu);
   const [configLoadError, setConfigLoadError] = useState("");
-  const [providerPresetsLoaded, setProviderPresetsLoaded] = useState(() => !window.ccr);
+  const [providerPresetsLoaded, setProviderPresetsLoaded] = useState(() => !window.miwu);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayStatus>(fallbackGatewayStatus);
   const [updateActionBusy, setUpdateActionBusy] = useState<"" | "check" | "download" | "install">("");
   const [updateActionError, setUpdateActionError] = useState("");
@@ -199,7 +199,7 @@ function App() {
   const usageStatsRequestId = useRef(0);
   const resolvedLanguage = languagePreference === "system" ? systemLanguage : languagePreference;
   useEffect(() => {
-    window.ccr?.reportCliView?.(settingsOpen ? "settings." + settingsInitialPage : activeView, languagePreference);
+    window.miwu?.reportCliView?.(settingsOpen ? "settings." + settingsInitialPage : activeView, languagePreference);
   }, [activeView, languagePreference, settingsOpen, settingsInitialPage]);
   const copy = appCopy[resolvedLanguage];
   const t = useMemo(() => (value: string) => translateText(copy, value), [copy]);
@@ -234,15 +234,15 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!window.ccr) {
+    if (!window.miwu) {
       return;
     }
 
-    void window.ccr.getProviderPresets()
+    void window.miwu.getProviderPresets()
       .then(setProviderPresets)
       .catch(() => setProviderPresets([]))
       .finally(() => setProviderPresetsLoaded(true));
-    void Promise.all([window.ccr.getAppInfo().catch(() => fallbackInfo), window.ccr.getConfig()])
+    void Promise.all([window.miwu.getAppInfo().catch(() => fallbackInfo), window.miwu.getConfig()])
       .then(([info, config]) => {
         setAgentHostPlatform(info.platform);
         setAppInfo(info);
@@ -253,8 +253,8 @@ function App() {
         setConfigLoaded(true);
       })
       .catch((error) => setConfigLoadError(formatError(error)));
-    const unsubscribeLanguage = window.ccr.onCliLanguageChanged?.(changeLanguagePreference);
-    const unsubscribeNavigation = window.ccr.onCliNavigate?.(requestedPage => {
+    const unsubscribeLanguage = window.miwu.onCliLanguageChanged?.(changeLanguagePreference);
+    const unsubscribeNavigation = window.miwu.onCliNavigate?.(requestedPage => {
       const page = requestedPage === "settings.toolhub" ? "toolhub" : requestedPage;
       if (page.startsWith("settings.")) {
         setSettingsInitialPage(page.slice("settings.".length) as SettingsPageId);
@@ -265,19 +265,19 @@ function App() {
       }
     });
     let cliRequest = 0;
-    const unsubscribeCli = window.ccr.onCliConfigChanged?.(() => {
+    const unsubscribeCli = window.miwu.onCliConfigChanged?.(() => {
       const request = ++cliRequest;
       const saved = currentSaved.current;
-      void window.ccr!.getConfig().then(config => {
+      void window.miwu!.getConfig().then(config => {
         // An in-flight edit owns its draft. The normal revision check guards its save.
         if (request === cliRequest && currentDraft.current === saved && currentSaved.current === saved) syncConfigState(config);
       }).catch(error => setConfigSaveError(formatError(error)));
     });
-    const unsubscribeOpenSettings = window.ccr.onOpenSettingsRequest(openSettingsDialog);
-    const unsubscribeOpenUpdate = window.ccr.onOpenUpdateRequest(openUpdateDialog);
+    const unsubscribeOpenSettings = window.miwu.onOpenSettingsRequest(openSettingsDialog);
+    const unsubscribeOpenUpdate = window.miwu.onOpenUpdateRequest(openUpdateDialog);
     const poll = startVisiblePolling(async () => {
       try {
-        const next = await window.ccr!.getGatewayStatus();
+        const next = await window.miwu!.getGatewayStatus();
         setGatewayStatus((current) => preserveEqualPollingSnapshot(current, next));
         setRuntimeDisconnected(false);
       } catch {
@@ -295,9 +295,9 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (activeView !== "extensions" || !extensionInstallOpen || !window.ccr) return;
+    if (activeView !== "extensions" || !extensionInstallOpen || !window.miwu) return;
     let cancelled = false;
-    void window.ccr.getPluginMarketplace().then((entries) => {
+    void window.miwu.getPluginMarketplace().then((entries) => {
       if (!cancelled) setPluginMarketplace(entries);
     }).catch(() => undefined);
     return () => { cancelled = true; };
@@ -305,17 +305,17 @@ function App() {
 
   const needsProfileStatus = activeView === "providers" || activeView === "overview" || Boolean(profileOpenDialog);
   useEffect(() => {
-    if (!needsProfileStatus || !window.ccr) return;
+    if (!needsProfileStatus || !window.miwu) return;
     return startVisiblePolling(refreshProfileRuntimeStatus, 2000).stop;
   }, [needsProfileStatus]);
 
   useEffect(() => {
-    if (!window.ccr) {
+    if (!window.miwu) {
       return;
     }
 
     let disposed = false;
-    void window.ccr.getUpdateStatus()
+    void window.miwu.getUpdateStatus()
       .then((status) => {
         if (!disposed) {
           setUpdateDialogStatus(status);
@@ -327,7 +327,7 @@ function App() {
         }
       });
 
-    const unsubscribe = window.ccr.onUpdateStatusChanged((status) => {
+    const unsubscribe = window.miwu.onUpdateStatusChanged((status) => {
       if (!disposed) {
         setUpdateDialogStatus(status);
       }
@@ -340,7 +340,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!window.ccr) {
+    if (!window.miwu) {
       return;
     }
 
@@ -354,8 +354,8 @@ function App() {
       setActiveView("providers");
     };
 
-    const unsubscribe = window.ccr.onProviderDeepLink(showProviderDeepLink);
-    void window.ccr.getPendingProviderDeepLinks()
+    const unsubscribe = window.miwu.onProviderDeepLink(showProviderDeepLink);
+    void window.miwu.getPendingProviderDeepLinks()
       .then((requests) => {
         for (const request of requests) {
           showProviderDeepLink(request);
@@ -379,8 +379,8 @@ function App() {
   const overviewVisible = activeView === "overview" && configLoaded && !settingsOpen;
   useEffect(() => {
     if (!overviewVisible) return;
-    const ccr = window.ccr;
-    if (!ccr) {
+    const miwu = window.miwu;
+    if (!miwu) {
       setUsageStats(createEmptyUsageStats(usageRange));
       return;
     }
@@ -389,9 +389,9 @@ function App() {
     let revision: string | undefined;
     const poll = startVisiblePolling(async () => {
       const requestId = ++usageStatsRequestId.current;
-      const result = ccr.pollUsageStats
-        ? await ccr.pollUsageStats(usageRange, filter, revision)
-        : { snapshot: await ccr.getUsageStats(usageRange, filter), revision: undefined };
+      const result = miwu.pollUsageStats
+        ? await miwu.pollUsageStats(usageRange, filter, revision)
+        : { snapshot: await miwu.getUsageStats(usageRange, filter), revision: undefined };
       if (requestId !== usageStatsRequestId.current) return;
       revision = result.revision;
       const { snapshot } = result;
@@ -432,7 +432,7 @@ function App() {
   const accountRequestId = useRef(0);
   useEffect(() => {
     if (!needsAccounts) return;
-    if (!window.ccr || !savedConfig.Providers.some((provider) => isGatewayProviderEnabled(provider) &&
+    if (!window.miwu || !savedConfig.Providers.some((provider) => isGatewayProviderEnabled(provider) &&
       (provider.account?.enabled || provider.credentials?.some((credential) =>
         credential.account?.enabled || (credential.enabled !== false &&
           (codexAccountId(credential.authRef) || claudeAccountId(credential.authRef))))))) {
@@ -467,19 +467,19 @@ function App() {
   }
 
   const requestLogsEnabled = Boolean(draftConfig.observability.requestLogs);
-  const loadAnalysis = useCallback(async () => window.ccr
-    ? window.ccr.getAgentAnalysis({
+  const loadAnalysis = useCallback(async () => window.miwu
+    ? window.miwu.getAgentAnalysis({
         agent: agentAnalysisAgent,
         range: agentAnalysisRange,
         sessionAgent: agentAnalysisSession?.agent,
         sessionId: agentAnalysisSession?.id
       }).then(shareConversationText)
     : createEmptyAgentAnalysis(agentAnalysisRange), [agentAnalysisAgent, agentAnalysisRange, agentAnalysisSession]);
-  const loadLogs = useCallback(async () => window.ccr
-    ? window.ccr.getRequestLogs(requestLogFilter)
+  const loadLogs = useCallback(async () => window.miwu
+    ? window.miwu.getRequestLogs(requestLogFilter)
     : createEmptyRequestLogPage(requestLogFilter), [requestLogFilter]);
-  const loadRoutingLogs = useCallback(async () => window.ccr
-    ? window.ccr.getRequestLogs({ page: 1, pageSize: 100, status: "all" })
+  const loadRoutingLogs = useCallback(async () => window.miwu
+    ? window.miwu.getRequestLogs({ page: 1, pageSize: 100, status: "all" })
     : fallbackRequestLogPage, []);
   const routingLogs = useMonitorSnapshot(
     activeView === "providers" && requestLogsEnabled && !settingsOpen,
@@ -524,7 +524,7 @@ function App() {
   const showingCloud = activeView === "cloud";
   const showingSignIn = showingCloud && !cloudUser;
   useEffect(() => {
-    const invoke = window.ccr?.cloud;
+    const invoke = window.miwu?.cloud;
     if (!invoke || (showingCloud && !showingSignIn)) return;
     let current = true;
     let loading = false;
@@ -584,7 +584,7 @@ function App() {
     surfaces: extensionInstallDraft.surfaces
   });
   useEffect(() => {
-    if (!window.ccr || !configLoaded || !dirty || explicitConfigSaves.current > 0) {
+    if (!window.miwu || !configLoaded || !dirty || explicitConfigSaves.current > 0) {
       return;
     }
 
@@ -638,14 +638,14 @@ function App() {
   }
 
   async function resetOverviewStatistics() {
-    if (!window.ccr?.resetOverviewStatistics) {
+    if (!window.miwu?.resetOverviewStatistics) {
       throw new Error(t("Overview statistics reset is unavailable."));
     }
 
     usageStatsRequestId.current += 1;
-    await window.ccr.resetOverviewStatistics();
+    await window.miwu.resetOverviewStatistics();
     const requestId = ++usageStatsRequestId.current;
-    const snapshot = await window.ccr.getUsageStats(
+    const snapshot = await window.miwu.getUsageStats(
       usageRange,
       overviewUsageStatsFilter(usageRange, usageProviderFilter, usageModelFilter)
     );
@@ -673,7 +673,7 @@ function App() {
     if (updateActionBusyRef.current) {
       return;
     }
-    if (!window.ccr?.updateCheck) {
+    if (!window.miwu?.updateCheck) {
       setUpdateDialogStatus({
         ...fallbackUpdateStatus,
         currentVersion: appInfo.version,
@@ -687,7 +687,7 @@ function App() {
     setUpdateActionBusy("check");
     setUpdateActionError("");
     try {
-      setUpdateDialogStatus(await window.ccr.updateCheck());
+      setUpdateDialogStatus(await window.miwu.updateCheck());
     } catch (error) {
       setUpdateActionError(formatError(error));
     } finally {
@@ -697,7 +697,7 @@ function App() {
   }
 
   async function downloadAppUpdate() {
-    if (updateActionBusyRef.current || !window.ccr?.updateDownload) {
+    if (updateActionBusyRef.current || !window.miwu?.updateDownload) {
       return;
     }
 
@@ -705,7 +705,7 @@ function App() {
     setUpdateActionBusy("download");
     setUpdateActionError("");
     try {
-      setUpdateDialogStatus(await window.ccr.updateDownload());
+      setUpdateDialogStatus(await window.miwu.updateDownload());
     } catch (error) {
       setUpdateActionError(formatError(error));
     } finally {
@@ -715,7 +715,7 @@ function App() {
   }
 
   async function installAppUpdate() {
-    if (updateActionBusyRef.current || !window.ccr?.updateInstall) {
+    if (updateActionBusyRef.current || !window.miwu?.updateInstall) {
       return;
     }
 
@@ -723,7 +723,7 @@ function App() {
     setUpdateActionBusy("install");
     setUpdateActionError("");
     try {
-      await window.ccr.updateInstall();
+      await window.miwu.updateInstall();
     } catch (error) {
       setUpdateActionError(formatError(error));
       updateActionBusyRef.current = false;
@@ -756,7 +756,7 @@ function App() {
       ...config,
       theme: themePreference
     });
-    if (!window.ccr) {
+    if (!window.miwu) {
       syncConfigState(configWithTheme);
       return true;
     }
@@ -802,7 +802,7 @@ function App() {
   function enqueueConfigSave(config: AppConfig, options?: AppSaveConfigOptions): Promise<AppConfig> {
     const baseDraft = currentDraft.current;
     return configSaveQueue.current.run(
-      () => window.ccr!.saveConfig(config, options),
+      () => window.miwu!.saveConfig(config, options),
       (saved) => {
         const normalized = normalizeConfig(saved);
         const draft = reconcileDraft(baseDraft, normalized);
@@ -819,7 +819,7 @@ function App() {
   }
 
   async function requestCloud(request: CloudRequest): Promise<CloudResult> {
-    const bridge = window.ccr;
+    const bridge = window.miwu;
     const invoke = bridge?.cloud;
     if (!bridge || !invoke) return { ok: false, error: "unavailable" };
     if (request.action !== "connect" && request.action !== "sync") {
@@ -850,7 +850,7 @@ function App() {
   }
 
   async function persistApiKeys(apiKeys: ApiKeyConfig[], setError: (message: string) => void): Promise<boolean> {
-    if (!window.ccr) {
+    if (!window.miwu) {
       setError(t("API key persistence is only available in the Electron app."));
       return false;
     }
@@ -858,11 +858,11 @@ function App() {
     if (apiKeySaveBusy.current) return false;
     apiKeySaveBusy.current = true;
     try {
-      if (!window.ccr.saveApiKeys) {
+      if (!window.miwu.saveApiKeys) {
         throw new Error("This app build does not expose API key persistence. Rebuild and restart the Electron app.");
       }
       await configSaveQueue.current.run(
-        () => window.ccr!.saveApiKeys(apiKeys),
+        () => window.miwu!.saveApiKeys(apiKeys),
         (saved) => {
           const normalized = normalizeConfig(saved);
           setConfigSnapshots(
@@ -1077,10 +1077,10 @@ function App() {
     setProviderDeepLinkError("");
     try {
       if (request.manifest) {
-        if (!window.ccr?.fetchProviderManifest) {
+        if (!window.miwu?.fetchProviderManifest) {
           throw new Error("Request failed.");
         }
-        const result = await window.ccr.fetchProviderManifest({ url: request.manifest.url });
+        const result = await window.miwu.fetchProviderManifest({ url: request.manifest.url });
         setProviderDeepLinkRequest({
           ...request,
           provider: result.provider
@@ -1292,13 +1292,13 @@ function App() {
   }
 
   async function chooseLocalExtensionDirectory() {
-    if (!window.ccr?.selectPluginDirectory) {
+    if (!window.miwu?.selectPluginDirectory) {
       setActionError(t("Local plugin selection is available in the Electron app."));
       return;
     }
 
     try {
-      const selection = await window.ccr.selectPluginDirectory();
+      const selection = await window.miwu.selectPluginDirectory();
       if (!selection) {
         return;
       }
@@ -1402,7 +1402,7 @@ function App() {
       setActionError(t("Plugin app is not configured or enabled."));
       return;
     }
-    if (!window.ccr?.openPluginApp) {
+    if (!window.miwu?.openPluginApp) {
       setActionError(t("Plugin apps can be opened from the Electron app."));
       return;
     }
@@ -1411,7 +1411,7 @@ function App() {
       if (!await persistConfig(draftConfig, setActionError)) {
         return;
       }
-      await window.ccr.openPluginApp(plugin.id, appId);
+      await window.miwu.openPluginApp(plugin.id, appId);
       setActionError("");
     } catch (error) {
       setActionError(formatError(error));
@@ -1529,7 +1529,7 @@ function App() {
     const previousTheme = themePreference;
     setThemePreference(theme);
 
-    if (!window.ccr?.setThemePreference) {
+    if (!window.miwu?.setThemePreference) {
       updateConfig((config) => ({
         ...config,
         theme
@@ -1539,7 +1539,7 @@ function App() {
 
     const requestId = themePreferenceRequestId.current + 1;
     themePreferenceRequestId.current = requestId;
-    void window.ccr.setThemePreference(theme)
+    void window.miwu.setThemePreference(theme)
       .then((savedTheme) => {
         if (themePreferenceRequestId.current !== requestId) {
           return;
@@ -1672,7 +1672,7 @@ function App() {
   }
 
   async function toggleGatewayService() {
-    if (!window.ccr) {
+    if (!window.miwu) {
       setActionError(t("Service control is available in the Electron app."));
       return;
     }
@@ -1683,7 +1683,7 @@ function App() {
     setActionError("");
     setActionMessage("");
     try {
-      const status = shouldStop ? await window.ccr.stopGateway() : await window.ccr.startGateway();
+      const status = shouldStop ? await window.miwu.stopGateway() : await window.miwu.startGateway();
       setGatewayStatus(status);
       setActionMessage(translateAppErrorMessage(copy, gatewayServiceMessage(status, shouldStop)));
     } catch (error) {
@@ -1728,16 +1728,16 @@ function App() {
     try {
       if (action === "launch") {
         let saveError = "";
-        if (!(await persistConfig(draftConfig, message => { saveError = message; }, profile.scope === "ccr" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
+        if (!(await persistConfig(draftConfig, message => { saveError = message; }, profile.scope === "miwu" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
           showToast(saveError || t("Failed to save profile before opening."));
           return;
         }
-        if (!window.ccr?.openProfile) return showToast(t("Profile opening is only available in the Electron app."));
-        const result = await window.ccr.openProfile(request);
+        if (!window.miwu?.openProfile) return showToast(t("Profile opening is only available in the Electron app."));
+        const result = await window.miwu.openProfile(request);
         showToast(translateAppErrorMessage(copy, result.message));
       } else {
-        if (!window.ccr?.stopProfile) return showToast(t("Profile stopping is only available in the Electron app."));
-        const result = await window.ccr.stopProfile(request);
+        if (!window.miwu?.stopProfile) return showToast(t("Profile stopping is only available in the Electron app."));
+        const result = await window.miwu.stopProfile(request);
         if (result.stopped) removeProfileRuntimeEntry(result.profileId, result.surface);
         showToast(translateAppErrorMessage(copy, result.message));
       }
@@ -1758,20 +1758,20 @@ function App() {
       saveError = message;
       setProfileActionError(message);
     };
-    if (!(await persistConfig(draftConfig, setSaveError, profile.scope === "ccr" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
+    if (!(await persistConfig(draftConfig, setSaveError, profile.scope === "miwu" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
       setProfileOpenDialog((current) => current?.profile.id === profile.id
         ? { ...current, busy: "", error: saveError || t("Failed to save profile before opening.") }
         : current);
       return;
     }
-    if (!window.ccr?.openProfile) {
+    if (!window.miwu?.openProfile) {
       setProfileOpenDialog((current) => current?.profile.id === profile.id
         ? { ...current, busy: "", error: t("Profile opening is only available in the Electron app.") }
         : current);
       return;
     }
     try {
-      const result = await window.ccr.openProfile({ profileId: profile.id, surface: "app" });
+      const result = await window.miwu.openProfile({ profileId: profile.id, surface: "app" });
       await refreshProfileRuntimeStatus();
       setProfileOpenDialog(undefined);
       showToast(translateAppErrorMessage(copy, result.message));
@@ -1786,14 +1786,14 @@ function App() {
     setProfileOpenDialog((current) => current?.profile.id === profile.id
       ? { ...current, busy: "app", error: "" }
       : current);
-    if (!window.ccr?.stopProfile) {
+    if (!window.miwu?.stopProfile) {
       setProfileOpenDialog((current) => current?.profile.id === profile.id
         ? { ...current, busy: "", error: t("Profile stopping is only available in the Electron app.") }
         : current);
       return;
     }
     try {
-      const result = await window.ccr.stopProfile({ profileId: profile.id, surface: "app" });
+      const result = await window.miwu.stopProfile({ profileId: profile.id, surface: "app" });
       removeProfileRuntimeEntry(result.profileId, result.surface);
       await refreshProfileRuntimeStatus();
       setProfileOpenDialog(undefined);
@@ -1806,12 +1806,12 @@ function App() {
   }
 
   async function refreshProfileRuntimeStatus(): Promise<void> {
-    if (!window.ccr?.getProfileRuntimeStatus) {
+    if (!window.miwu?.getProfileRuntimeStatus) {
       setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, { profiles: [] }));
       return;
     }
     try {
-      const next = await window.ccr.getProfileRuntimeStatus();
+      const next = await window.miwu.getProfileRuntimeStatus();
       setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, next));
     } catch {
       setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, { profiles: [] }));
@@ -1853,9 +1853,9 @@ function App() {
     setActiveView("providers");
     setExternalInspect({ key: Date.now(), target: { kind: "agent", profileIndex: insertedIndex } });
     if (isManagedAgent(profile.agent) && profile.scope === "global") {
-      if (window.ccr && gatewayStatus.state !== "running" && gatewayStatus.state !== "starting") {
+      if (window.miwu && gatewayStatus.state !== "running" && gatewayStatus.state !== "starting") {
         try {
-          const status = await window.ccr.startGateway();
+          const status = await window.miwu.startGateway();
           setGatewayStatus(status);
           if (status.state === "error") {
             setActionError(gatewayServiceMessage(status, false));
@@ -1906,7 +1906,7 @@ function App() {
 
   async function recoverGlobalProfile(index: number) {
     const profile = currentDraft.current.profile.profiles[index];
-    if (!profile || !window.ccr?.recoverGlobalProfile) return;
+    if (!profile || !window.miwu?.recoverGlobalProfile) return;
     ++autoSaveRequestId.current;
     if (autoSaveTimer.current !== undefined) {
       window.clearTimeout(autoSaveTimer.current);
@@ -1917,7 +1917,7 @@ function App() {
     setProfileActionError("");
     try {
       const result = await configSaveQueue.current.run(
-        () => window.ccr!.recoverGlobalProfile(profile.id),
+        () => window.miwu!.recoverGlobalProfile(profile.id),
         (result) => {
           const saved = normalizeConfig(result.config);
           const draft = normalizeConfig(reconcileSavedConfig(currentSaved.current, currentDraft.current, saved));
@@ -2018,7 +2018,7 @@ function App() {
     }
   });
   const accountIconOnly = compactLayout || !sidebarOpen;
-  const accountButton = useMemo(() => window.ccr?.cloud && (
+  const accountButton = useMemo(() => window.miwu?.cloud && (
     <CloudAvatarButton user={cloudUser} active={showingCloud} onClick={openCloudAccount} iconOnly={accountIconOnly} />
   ), [cloudUser, showingCloud, openCloudAccount, accountIconOnly]);
   const stableSelectNavigation = usePageAction(selectNavigationItem);
@@ -2042,7 +2042,7 @@ function App() {
   }), [apiKeyAddAction, apiKeyEditAction, apiKeyError, apiKeyRemoveAction, apiKeys, notifyAction]);
 
   const refreshRecipes = usePageAction(async () => {
-    const saved = await window.ccr!.getConfig();
+    const saved = await window.miwu!.getConfig();
     if (currentDraft.current === currentSaved.current) syncConfigState(saved);
   });
   const rollbackExtension = usePageAction((index: number) => {
@@ -2054,7 +2054,7 @@ function App() {
       return config;
     });
   });
-  const saveScheduler = usePageAction((enabled: boolean, settings: import("@ccr/core/contracts/account-scheduler").SchedulerConfig,
+  const saveScheduler = usePageAction((enabled: boolean, settings: import("@miwu/core/contracts/account-scheduler").SchedulerConfig,
     selection?: import("./components/scheduler-pool").AccountSelection) => {
     updateConfig(config => applyScheduler(config, enabled, settings, selection));
   });

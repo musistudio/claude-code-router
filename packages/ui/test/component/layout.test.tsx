@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@ccr/ui/pages/home/components/layout.tsx";
-import { MediaModelConfigurationPanel } from "@ccr/ui/pages/home/components/virtual-models.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { createVirtualModelDraft } from "@ccr/ui/pages/home/shared/virtual-models.ts";
+import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@miwu/ui/pages/home/components/layout.tsx";
+import { MediaModelConfigurationPanel } from "@miwu/ui/pages/home/components/virtual-models.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
+import { createVirtualModelDraft } from "@miwu/ui/pages/home/shared/virtual-models.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
-import { fallbackGatewayStatus, fallbackUpdateStatus } from "@ccr/ui/pages/home/shared/fallbacks.ts";
-import { ServiceControlButton } from "@ccr/ui/pages/home/shared/controls.tsx";
-import { navigation, sidebarNavigation } from "@ccr/ui/pages/home/shared/options.ts";
-import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } from "@ccr/ui/pages/home/components/update.tsx";
+import { fallbackGatewayStatus, fallbackUpdateStatus } from "@miwu/ui/pages/home/shared/fallbacks.ts";
+import { ServiceControlButton } from "@miwu/ui/pages/home/shared/controls.tsx";
+import { navigation, sidebarNavigation } from "@miwu/ui/pages/home/shared/options.ts";
+import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } from "@miwu/ui/pages/home/components/update.tsx";
 
 test("sidebar navigation groups pages", () => {
   const groups = groupSidebarNavigation(sidebarNavigation).map(group => group.items.map(item => item.id));

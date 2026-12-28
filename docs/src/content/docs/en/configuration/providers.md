@@ -21,7 +21,7 @@ Agents  →  Routes  →  Providers  →  Models  →  Tools
 
 Click the add button in the **Providers** column (or press `⌘K` / `Ctrl+K`) to open the quick-connect sheet:
 
-- **Smart omnibox**: Automatically parses `ccr://recipe` links, cURL commands, JSON snippets, `.env` / `export` lines, official API key formats, and endpoint URLs with protocol hints.
+- **Smart omnibox**: Automatically parses `miwu://recipe` links, cURL commands, JSON snippets, `.env` / `export` lines, official API key formats, and endpoint URLs with protocol hints.
 - **Automatic local discovery**: Scans local authenticated agents (Claude Code, Codex, Grok CLI, Kimi CLI, OpenCode / OpenCode Go, ZCode), local servers (Ollama, LM Studio, vLLM, llama.cpp, MLX, SGLang), and local credentials (shell RC files, `.env`, Continue, Aider).
 - **Preset gallery & custom endpoints**: 30+ presets (OpenAI, Anthropic, Gemini, OpenRouter, NVIDIA, OpenCode Go, DeepSeek, Xiaomi MiMo, Kimi Coding, Zhipu/Z.AI, MiniMax, Mistral, Moonshot, Bailian, SiliconFlow, Qiniu AI, and more), with OpenRouter PKCE OAuth and New-API relay detection.
 
@@ -44,7 +44,7 @@ The web UI cannot read local manager settings. The [CLI](../../guides/cli/) also
 
 ## Provider Inspector
 
-Click a provider card to open **Provider Inspector**. Its header supports inline renaming (updating all references automatically), enable/disable toggle, **Share secret-free recipe link** (`ccr://recipe`), and safe deletion. It has four tabs:
+Click a provider card to open **Provider Inspector**. Its header supports inline renaming (updating all references automatically), enable/disable toggle, **Share secret-free recipe link** (`miwu://recipe`), and safe deletion. It has four tabs:
 
 ### Models
 
@@ -64,7 +64,7 @@ Enable **Fetch usage** and configure the refresh interval (default `300000 ms`, 
 
 | Mode | Description |
 | --- | --- |
-| **Standard usage endpoint (`standard`)** | Probes `/.well-known/ccr/account` and `/v1/account/limits`. |
+| **Standard usage endpoint (`standard`)** | Probes `/.well-known/miwu/account` and `/v1/account/limits`. |
 | **HTTP JSON request (`http-json`)** | Custom HTTP method, URL, headers, and body; includes **Test usage request** with clickable response fields to fill JSONPath mappings for balance, subscription remaining/limit/reset, status, and message. |
 | **Browser request (`browser`)** | Reuses miwu Desktop's built-in browser session (**Open login browser**; builds with `browser-tools` also support **Import from Chrome**), supporting storage origin, fetch credentials (`omit`/`include`/`same-origin`), timeout, and `${localStorage.*}` header templates. |
 | **Raw connector JSON (`raw`)** | Edit `standard`, `http-json`, `webcontent-json`, `plugin`, or `local-estimate` connector JSON directly, including a one-click **New API user balance** template. |

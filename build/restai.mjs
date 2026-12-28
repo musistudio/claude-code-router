@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const native = path.join(root, "native");
-const name = process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai";
+const name = process.platform === "win32" ? "miwu-restai.exe" : "miwu-restai";
 export const restaiRevision = readFileSync(path.join(native, "RESTAI_REV"), "utf8").trim();
 if (!/^[0-9a-f]{40}$/.test(restaiRevision)) throw new Error("Expected a full commit SHA in native/RESTAI_REV.");
 
@@ -15,7 +15,7 @@ function hasRestaiRevision(directory, commit) {
 }
 
 export function restaiSourceDirectory() {
-  if (process.env.CCR_RESTAI_DIR) return path.resolve(process.env.CCR_RESTAI_DIR);
+  if (process.env.MIWU_RESTAI_DIR) return path.resolve(process.env.MIWU_RESTAI_DIR);
   const local = path.resolve(root, "../../restai");
   if (hasRestaiRevision(local, restaiRevision)) return local;
   const checkout = path.join(root, ".tmp", "restai-" + restaiRevision);
@@ -32,11 +32,11 @@ export function restaiSourceDirectory() {
 }
 
 export function buildRestai() {
-  if (process.env.CCR_RESTAI_BIN) return path.resolve(process.env.CCR_RESTAI_BIN);
+  if (process.env.MIWU_RESTAI_BIN) return path.resolve(process.env.MIWU_RESTAI_BIN);
   let source = restaiSourceDirectory();
   // Default builds must be reproducible while RestAI is being edited in a
-  // sibling checkout. Use CCR_RESTAI_DIR to opt into a working tree.
-  const workingTree = Boolean(process.env.CCR_RESTAI_DIR);
+  // sibling checkout. Use MIWU_RESTAI_DIR to opt into a working tree.
+  const workingTree = Boolean(process.env.MIWU_RESTAI_DIR);
   if (!workingTree) {
     const stage = path.join(root, ".tmp", "restai-src-" + restaiRevision);
     const ready = path.join(stage, ".ready");
@@ -51,7 +51,7 @@ export function buildRestai() {
   }
   // Use a private manifest for path dependencies. Only an explicitly
   // selected working tree may reconcile its copy of Cargo.lock.
-  const stage = path.join(root, workingTree ? ".tmp/ccr-restai-local" : ".tmp/ccr-restai");
+  const stage = path.join(root, workingTree ? ".tmp/miwu-restai-local" : ".tmp/miwu-restai");
   mkdirSync(path.join(stage, "src"), { recursive: true });
   const files = readdirSync(path.join(native, "src"), { recursive: true })
     .filter(file => /\.(?:rs|sql)$/.test(file)).map(file => path.join("src", file));

@@ -16,7 +16,7 @@ Use this page to register a Claude Design profile and, optionally, add routing r
 ## Prerequisites
 
 1. miwu Desktop is running with at least one provider + model configured (Claude Design is hidden in Web UI mode).
-2. You are using a build with `product-apps` (`npm run build:full` or `CCR_FEATURES=product-apps`), or have installed the plugin under **Advanced → Extensions**.
+2. You are using a build with `product-apps` (`npm run build:full` or `MIWU_FEATURES=product-apps`), or have installed the plugin under **Advanced → Extensions**.
 3. Open **Workspace → Configuration** and click the add button in the **Agents** column.
 
 ## Create the profile

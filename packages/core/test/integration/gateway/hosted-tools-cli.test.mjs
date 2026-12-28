@@ -5,14 +5,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { toolHubClaudeCodeMcpConfig, directMcpServers } from "@ccr/core/mcp/toolhub-config.ts";
-import { syncAntigravityTools } from "@ccr/core/agents/antigravity/mcp.ts";
+import { toolHubClaudeCodeMcpConfig, directMcpServers } from "@miwu/core/mcp/toolhub-config.ts";
+import { syncAntigravityTools } from "@miwu/core/agents/antigravity/mcp.ts";
 import { hosted } from "./hosted-tools-fixture.mjs";
 
 for (const client of ["agy", "claude", "codex"]) test(client + " can discover managed image tools on the local gateway", {
   skip: process.env.TEST_LOCAL_SEARCH_CLI !== "1", timeout: 40000
 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), "ccr-mcp-" + client + "-"));
+  const dir = mkdtempSync(join(tmpdir(), "miwu-mcp-" + client + "-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const names = [];
   const messages = [];

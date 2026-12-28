@@ -234,14 +234,14 @@ function normalizeDuplicateShebangs(source) {
 }
 
 function cloudDefines(mode) {
-  const endpoint = mode === "production" ? process.env.CCR_CLOUD_RELEASE_URL : undefined;
+  const endpoint = mode === "production" ? process.env.MIWU_CLOUD_RELEASE_URL : undefined;
   if (endpoint) {
     const url = new URL(endpoint);
     if (url.protocol !== "https:" || url.origin !== endpoint.replace(/\/$/, "")) {
-      throw new Error("CCR_CLOUD_RELEASE_URL must be a bare HTTPS origin");
+      throw new Error("MIWU_CLOUD_RELEASE_URL must be a bare HTTPS origin");
     }
   }
-  return { __CCR_CLOUD_ORIGIN__: JSON.stringify(endpoint || "http://127.0.0.1:3480") };
+  return { __MIWU_CLOUD_ORIGIN__: JSON.stringify(endpoint || "http://127.0.0.1:3480") };
 }
 
 // The desktop distribution and its installed CLI runtime already ship this
@@ -605,20 +605,20 @@ function rendererAliasPlugin() {
 
 function packageAliasPlugin() {
   return {
-    name: "ccr-package-alias",
+    name: "miwu-package-alias",
     setup(build) {
       configureFeatures(build);
-      build.onResolve({ filter: /^@ccr\/cli\// }, (args) => {
-        return { path: resolvePackageImport(cliSourceRoot, args.path.slice("@ccr/cli/".length)) };
+      build.onResolve({ filter: /^@miwu\/cli\// }, (args) => {
+        return { path: resolvePackageImport(cliSourceRoot, args.path.slice("@miwu/cli/".length)) };
       });
-      build.onResolve({ filter: /^@ccr\/core\// }, (args) => {
-        return { path: resolvePackageImport(coreSourceRoot, args.path.slice("@ccr/core/".length)) };
+      build.onResolve({ filter: /^@miwu\/core\// }, (args) => {
+        return { path: resolvePackageImport(coreSourceRoot, args.path.slice("@miwu/core/".length)) };
       });
-      build.onResolve({ filter: /^@ccr\/electron\// }, (args) => {
-        return { path: resolvePackageImport(electronSourceRoot, args.path.slice("@ccr/electron/".length)) };
+      build.onResolve({ filter: /^@miwu\/electron\// }, (args) => {
+        return { path: resolvePackageImport(electronSourceRoot, args.path.slice("@miwu/electron/".length)) };
       });
-      build.onResolve({ filter: /^@ccr\/ui\// }, (args) => {
-        return { path: resolvePackageImport(uiSourceRoot, args.path.slice("@ccr/ui/".length)) };
+      build.onResolve({ filter: /^@miwu\/ui\// }, (args) => {
+        return { path: resolvePackageImport(uiSourceRoot, args.path.slice("@miwu/ui/".length)) };
       });
     }
   };

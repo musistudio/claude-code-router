@@ -1,5 +1,5 @@
-import type { AppConfig, GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { serverImageModel } from "@ccr/core/contracts/mcp";
+import type { AppConfig, GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { serverImageModel } from "@miwu/core/contracts/mcp";
 import { GatewayHookError } from "../core-runtime/restai-lifecycle";
 import type { RestaiPlugins } from "../core-runtime/restai-plugins";
 import type { ProviderCredentialRoutingTarget } from "../internal/shared";

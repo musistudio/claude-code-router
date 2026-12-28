@@ -1,85 +1,85 @@
-import { codexImageModel } from "@ccr/core/contracts/mcp";
-import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
+import { codexImageModel } from "@miwu/core/contracts/mcp";
+import { withoutDeferredToolFlags } from "@miwu/core/gateway/features/deferred-tools";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline, Readable } from "node:stream";
-import { effectiveProviderModelSupportsDeferredTools, type ApiKeyConfig, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig, type RouterRule } from "@ccr/core/contracts/app";
+import { effectiveProviderModelSupportsDeferredTools, type ApiKeyConfig, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProfileConfig, type RouterRule } from "@miwu/core/contracts/app";
 import {
   claudeCodeWifTokenPath,
   exchangeClaudeCodeWifToken,
   resolveApiKeyFromHeaders
-} from "@ccr/core/gateway/auth/api-key-authorizer";
-import { ccrRemoteControlPathPrefix, ccrRemoteControlService } from "@ccr/core/gateway/remote-control-service";
+} from "@miwu/core/gateway/auth/api-key-authorizer";
+import { miwuRemoteControlPathPrefix, miwuRemoteControlService } from "@miwu/core/gateway/remote-control-service";
 import {
-  ClaudeCodeRouterPlugin,
+  MiwuPlugin,
   type ClaudeCodeRouteDecision
-} from "@ccr/core/gateway/claude-code-router-plugin";
+} from "@miwu/core/gateway/miwu-plugin";
 import {
-  ccrAnthropicReasoningResponseHookKey,
-  ccrCodexApplyPatchBridgeHeader,
-  ccrCodexBridgeRequestTransformKey,
-  ccrCodexBridgeResponseHookKey,
-  ccrCodexBridgeStreamHookKey,
-  ccrCodexMultiAgentBridgeHeader,
-  ccrLiveTokenRateConfigMessageType,
-  ccrLiveTokenRateSnapshotMessageType,
-  ccrLiveTokenRateStreamHookKey,
-  ccrOpenRouterDiscountFinalizeResponseHookKey,
-  ccrOpenRouterDiscountFinalizeStreamHookKey,
-  ccrOpenRouterDiscountRequestIdHeader,
-  ccrRouteDiagnosticsHeader,
-  ccrRouteFallbackHeader,
-  ccrRouteHeaderNames,
-  ccrRouteReasonHeader,
-  ccrRouteSessionIdHeader,
-  ccrRouteSourceHeader,
-  ccrRouteStageHeader,
-  ccrRouteTokenCountHeader,
-  ccrRawTraceSyncAckRouteKey,
-  ccrRuntimeConfigReloadMessageType,
-  ccrRoutedModelHeader,
-  ccrRouterHttpRouteKey,
-  ccrRouterHttpRoutePath,
-  ccrRouterRouteResolverKey,
-  ccrRouterRequestTransformKey,
-  encodeCcrRouteFallbackHeader,
-  type CcrRouterPluginRouteRequest
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract";
-import { coalesceAnthropicReasoningResponse } from "@ccr/core/gateway/features/anthropic-reasoning-response";
-import { hoistAnthropicToolResultImages } from "@ccr/core/gateway/features/anthropic-tool-result-images";
-import { coreGatewayAuthHeader, rawTraceSyncHeader, rawTraceSyncPath, sdkCompatibleTokenHeaderNames } from "@ccr/core/gateway/internal/shared";
-import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control";
+  miwuAnthropicReasoningResponseHookKey,
+  miwuCodexApplyPatchBridgeHeader,
+  miwuCodexBridgeRequestTransformKey,
+  miwuCodexBridgeResponseHookKey,
+  miwuCodexBridgeStreamHookKey,
+  miwuCodexMultiAgentBridgeHeader,
+  miwuLiveTokenRateConfigMessageType,
+  miwuLiveTokenRateSnapshotMessageType,
+  miwuLiveTokenRateStreamHookKey,
+  miwuOpenRouterDiscountFinalizeResponseHookKey,
+  miwuOpenRouterDiscountFinalizeStreamHookKey,
+  miwuOpenRouterDiscountRequestIdHeader,
+  miwuRouteDiagnosticsHeader,
+  miwuRouteFallbackHeader,
+  miwuRouteHeaderNames,
+  miwuRouteReasonHeader,
+  miwuRouteSessionIdHeader,
+  miwuRouteSourceHeader,
+  miwuRouteStageHeader,
+  miwuRouteTokenCountHeader,
+  miwuRawTraceSyncAckRouteKey,
+  miwuRuntimeConfigReloadMessageType,
+  miwuRoutedModelHeader,
+  miwuRouterHttpRouteKey,
+  miwuRouterHttpRoutePath,
+  miwuRouterRouteResolverKey,
+  miwuRouterRequestTransformKey,
+  encodeMiwuRouteFallbackHeader,
+  type MiwuRouterPluginRouteRequest
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract";
+import { coalesceAnthropicReasoningResponse } from "@miwu/core/gateway/features/anthropic-reasoning-response";
+import { hoistAnthropicToolResultImages } from "@miwu/core/gateway/features/anthropic-tool-result-images";
+import { coreGatewayAuthHeader, rawTraceSyncHeader, rawTraceSyncPath, sdkCompatibleTokenHeaderNames } from "@miwu/core/gateway/internal/shared";
+import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@miwu/core/gateway/runtime-config-control";
 import {
   createClaudeCliBootstrapResponse,
   createGatewayModelsResponse,
   resolveGatewayPublicModelId
-} from "@ccr/core/gateway/features/model-discovery";
+} from "@miwu/core/gateway/features/model-discovery";
 import {
   codexApplyPatchBridgeResponseStream,
   prepareCodexApplyPatchBridgeRequest,
   transformCodexApplyPatchBridgeResponseValue
-} from "@ccr/core/gateway/features/codex-patch-bridge";
+} from "@miwu/core/gateway/features/codex-patch-bridge";
 import {
   codexMultiAgentBridgeResponseStream,
   prepareCodexMultiAgentBridgeRequest,
   transformCodexMultiAgentBridgeResponseValue
-} from "@ccr/core/gateway/features/codex-multi-agent-bridge";
-import { requestLogRequestedModel } from "@ccr/core/observability/request-log-model";
-import { createStreamExperienceMeter, LiveTokenRateTracker } from "@ccr/core/observability/stream-experience";
+} from "@miwu/core/gateway/features/codex-multi-agent-bridge";
+import { requestLogRequestedModel } from "@miwu/core/observability/request-log-model";
+import { createStreamExperienceMeter, LiveTokenRateTracker } from "@miwu/core/observability/stream-experience";
 import {
   finalizeOpenRouterDiscountProviderRouterSelection,
   openRouterDiscountProviderRouterTransform
-} from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
+} from "@miwu/core/plugins/built-ins/openrouter-discount-provider-router";
 import type {
   GatewayPluginRequestTransformContext,
-  GatewayPluginRequestTransformInput as CcrGatewayPluginRequestTransformInput
-} from "@ccr/core/plugins/service";
-import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { adaptRouteRequestBody, restoreRouteRequestBody } from "@ccr/core/routing/protocol-adapter";
-import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
-import { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
-import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
+  GatewayPluginRequestTransformInput as MiwuGatewayPluginRequestTransformInput
+} from "@miwu/core/plugins/service";
+import { isModelAllowedForProfile, profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key";
+import { adaptRouteRequestBody, restoreRouteRequestBody } from "@miwu/core/routing/protocol-adapter";
+import { requestProtocolForPath, shouldApplyGatewayRouting } from "@miwu/core/routing/protocol-endpoints";
+import { RouteScriptRuntime } from "@miwu/core/routing/route-script-runtime";
+import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
 import {
   activeProviderCredentials,
   normalizedProviderCapabilities,
@@ -91,7 +91,7 @@ import {
   sanitizeHeaderValue,
   sortProviderCredentialsForConfig,
   toCoreGatewayProviders
-} from "@ccr/core/providers/runtime-topology";
+} from "@miwu/core/providers/runtime-topology";
 
 type GatewayPluginFactoryInput = {
   plugin?: {
@@ -211,7 +211,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
   const scriptValidationErrors = scriptRuntime
     ? await scriptRuntime.prepare(config.Router.rules)
     : undefined;
-  const router = new ClaudeCodeRouterPlugin(config, {
+  const router = new MiwuPlugin(config, {
     scriptRuntime,
     scriptValidationErrors
   });
@@ -222,9 +222,9 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
   return {
     httpRoutes: [{
       auth: "none",
-      key: ccrRouterHttpRouteKey,
+      key: miwuRouterHttpRouteKey,
       method: "POST",
-      path: ccrRouterHttpRoutePath,
+      path: miwuRouterHttpRoutePath,
       handler: async ({ request, reply }: { request: GatewayPluginHttpRequest; reply: GatewayPluginHttpReply }) => {
         if (!isCoreGatewayRequest(request.headers, coreAuthToken)) {
           return reply.code(401).send({ error: { message: "Unauthorized miwu router route." } });
@@ -242,7 +242,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       }
     }, {
       auth: "none",
-      key: "ccr-runtime-config-control",
+      key: "miwu-runtime-config-control",
       method: "ALL",
       path: gatewayRuntimeConfigControlPath,
       priority: "pre",
@@ -250,7 +250,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         handleRuntimeConfigControlRoute(config, request, reply, coreAuthToken, publicAuthKeys)
     }, {
       auth: "none",
-      key: ccrRawTraceSyncAckRouteKey,
+      key: miwuRawTraceSyncAckRouteKey,
       method: "POST",
       path: rawTraceSyncPath,
       priority: "pre",
@@ -276,7 +276,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       }
     }, {
       auth: "none",
-      key: "ccr-public-root",
+      key: "miwu-public-root",
       method: "GET",
       path: "/",
       priority: "pre",
@@ -290,29 +290,29 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
           "GET /models",
           "GET /v1/models"
         ],
-        name: "claude-code-router",
-        plugin: "claude-code-router",
+        name: "miwu",
+        plugin: "miwu",
         wrapperPlugins: config.plugins.filter((plugin) => plugin.enabled !== false).map((plugin) => plugin.id)
       })
     }, {
       auth: "none",
-      key: "ccr-public-remote-control-root",
+      key: "miwu-public-remote-control-root",
       method: "ALL",
-      path: ccrRemoteControlPathPrefix,
+      path: miwuRemoteControlPathPrefix,
       priority: "pre",
       handler: async ({ request, reply }: { request: GatewayPluginHttpRequest; reply: GatewayPluginHttpReply }) =>
         handleRemoteControlRoute(config, request, reply, coreAuthToken, publicAuthKeys)
     }, {
       auth: "none",
-      key: "ccr-public-remote-control",
+      key: "miwu-public-remote-control",
       method: "ALL",
-      path: `${ccrRemoteControlPathPrefix}/*`,
+      path: `${miwuRemoteControlPathPrefix}/*`,
       priority: "pre",
       handler: async ({ request, reply }: { request: GatewayPluginHttpRequest; reply: GatewayPluginHttpReply }) =>
         handleRemoteControlRoute(config, request, reply, coreAuthToken, publicAuthKeys)
     }, {
       auth: "none",
-      key: "ccr-public-wif-token",
+      key: "miwu-public-wif-token",
       method: "POST",
       path: claudeCodeWifTokenPath,
       priority: "pre",
@@ -322,7 +322,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       }
     }, {
       auth: "gateway",
-      key: "ccr-public-models-v1",
+      key: "miwu-public-models-v1",
       method: "GET",
       path: "/v1/models",
       priority: "pre",
@@ -330,7 +330,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         createGatewayModelsResponse(config, request.headers ?? {}, await resolveApiKey(config, request.headers))
     }, {
       auth: "gateway",
-      key: "ccr-public-models",
+      key: "miwu-public-models",
       method: "GET",
       path: "/models",
       priority: "pre",
@@ -338,7 +338,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         createGatewayModelsResponse(config, request.headers ?? {}, await resolveApiKey(config, request.headers))
     }, {
       auth: "gateway",
-      key: "ccr-public-claude-cli-bootstrap",
+      key: "miwu-public-claude-cli-bootstrap",
       method: "GET",
       path: "/api/claude_cli/bootstrap",
       priority: "pre",
@@ -346,7 +346,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         createClaudeCliBootstrapResponse(config, await resolveApiKey(config, request.headers))
     }, {
       auth: "gateway",
-      key: "ccr-public-count-tokens",
+      key: "miwu-public-count-tokens",
       method: "POST",
       path: "/v1/messages/count_tokens",
       priority: "pre",
@@ -362,13 +362,13 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       }
     }],
     requestHooks: [{
-      key: "ccr-public-auth-context",
+      key: "miwu-public-auth-context",
       beforeAuth: async (requestInput: GatewayRequestHookInput) => {
         const request = requestInput.request;
         const headers = request?.headers;
         let apiKey: ApiKeyConfig | undefined;
         if (publicGatewayMode) {
-          stripUntrustedCcrRouteHeaders(headers);
+          stripUntrustedMiwuRouteHeaders(headers);
           const authorization = await resolvePublicGatewayAuth(config, headers, {
             coreAuthToken,
             publicAuthKeys,
@@ -414,7 +414,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
     // Apply compatibility after protocol conversion, to this attempt only.
     // Editing the ingress body here would leak the change into later fallback providers.
     providerHooks: [{
-      key: "ccr-deferred-tool-compatibility",
+      key: "miwu-deferred-tool-compatibility",
       transformRequest: (input: { upstreamRequest: UpstreamRequest; targetProviderConfig?: { name?: string } }) => {
         const provider = modelRegistryForConfig(config).findProvider(input.targetProviderConfig?.name);
         const upstream = input.upstreamRequest;
@@ -428,7 +428,7 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         return { ok: true, value: clean === body ? upstream : { ...upstream, body: encoded } };
       }
     }, {
-      key: "ccr-codex-grok-image-compatibility",
+      key: "miwu-codex-grok-image-compatibility",
       transformRequest: ({ request, upstreamRequest }: { request: GatewayPluginHttpRequest; upstreamRequest: UpstreamRequest }) => {
         if (!grokImageRequests.has(request)) return { ok: true, value: upstreamRequest };
         const { background, output_format, images, quality, size, ...body } = readJsonObjectBody(upstreamRequest.body);
@@ -452,10 +452,10 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       }
     }],
     requestTransforms: [{
-      key: ccrRouterRequestTransformKey,
+      key: miwuRouterRequestTransformKey,
       stage: "beforeRouting",
       transform: async (requestInput: GatewayRequestTransformInput) => {
-        if (readHeader(requestInput.request?.headers, ccrRoutedModelHeader)) {
+        if (readHeader(requestInput.request?.headers, miwuRoutedModelHeader)) {
           return undefined;
         }
 
@@ -512,47 +512,47 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
         };
       }
     }, {
-      key: ccrCodexBridgeRequestTransformKey,
+      key: miwuCodexBridgeRequestTransformKey,
       stage: "beforeUpstream",
       transform: (requestInput: GatewayRequestTransformInput) =>
         applyCodexBridgeRequestTransform(config, requestInput)
     }],
     responseHooks: [{
-      key: ccrAnthropicReasoningResponseHookKey,
+      key: miwuAnthropicReasoningResponseHookKey,
       transformResponse: (responseInput: GatewayResponseHookInput) => {
         const transformed = coalesceAnthropicReasoningResponse(responseInput.responsePayload);
         return transformed.changed ? { responsePayload: transformed.value } : undefined;
       }
     }, {
-      key: ccrCodexBridgeResponseHookKey,
+      key: miwuCodexBridgeResponseHookKey,
       transformResponse: (responseInput: GatewayResponseHookInput) =>
         applyCodexBridgeResponseTransform(responseInput)
     }, {
-      key: ccrOpenRouterDiscountFinalizeResponseHookKey,
+      key: miwuOpenRouterDiscountFinalizeResponseHookKey,
       transformResponse: (responseInput: GatewayResponseHookInput) => {
         finalizeOpenRouterDiscountSelection(responseInput);
         return undefined;
       }
     }],
     streamHooks: [{
-      key: ccrCodexBridgeStreamHookKey,
+      key: miwuCodexBridgeStreamHookKey,
       transformResponse: (streamInput: GatewayStreamHookInput) =>
         applyCodexBridgeStreamTransform(streamInput)
     }, {
-      key: ccrOpenRouterDiscountFinalizeStreamHookKey,
+      key: miwuOpenRouterDiscountFinalizeStreamHookKey,
       transformResponse: (streamInput: GatewayStreamHookInput) => {
         finalizeOpenRouterDiscountSelection(streamInput);
         return undefined;
       }
     }, {
-      key: ccrLiveTokenRateStreamHookKey,
+      key: miwuLiveTokenRateStreamHookKey,
       transformResponse: (streamInput: GatewayStreamHookInput) =>
         applyLiveTokenRateStreamTransform(streamInput, liveTokenRatePublisher)
     }],
     routeResolvers: [{
-      key: ccrRouterRouteResolverKey,
+      key: miwuRouterRouteResolverKey,
       resolve: (requestInput: GatewayRequestTransformInput): GatewayRouteResolution | undefined =>
-        resolveCcrGatewayRoute(config, requestInput)
+        resolveMiwuGatewayRoute(config, requestInput)
     }]
   };
 }
@@ -607,7 +607,7 @@ class CoreGatewayLiveTokenRatePublisher {
   }
 
   private readonly handleMessage = (message: unknown): void => {
-    if (!isRecord(message) || message.type !== ccrLiveTokenRateConfigMessageType || message.protocolVersion !== 1) {
+    if (!isRecord(message) || message.type !== miwuLiveTokenRateConfigMessageType || message.protocolVersion !== 1) {
       return;
     }
     this.configure(message.enabled === true);
@@ -626,7 +626,7 @@ class CoreGatewayLiveTokenRatePublisher {
       process.send?.({
         ...snapshot,
         protocolVersion: 1,
-        type: ccrLiveTokenRateSnapshotMessageType
+        type: miwuLiveTokenRateSnapshotMessageType
       });
     } catch {
       this.enabled = false;
@@ -750,9 +750,9 @@ async function handleRemoteControlRoute(
   }
 
   reply.hijack();
-  await ccrRemoteControlService.handleRequest({
+  await miwuRemoteControlService.handleRequest({
     endpoint: pluginPublicEndpoint(config),
-    path: requestPath(request.url ?? ccrRemoteControlPathPrefix),
+    path: requestPath(request.url ?? miwuRemoteControlPathPrefix),
     readBody: async () => httpRequestBodyBuffer(request.body),
     request: request.raw,
     response: reply.raw,
@@ -780,7 +780,7 @@ function applyCodexBridgeRequestTransform(
     return undefined;
   }
   const routedModel = requestInput.model ??
-    readHeader(headers, ccrRoutedModelHeader) ??
+    readHeader(headers, miwuRoutedModelHeader) ??
     requestedModelFromBody(requestInput.requestBody, path, undefined);
   let bodyBuffer = httpRequestBodyBuffer(requestInput.requestBody);
   let requestBody = requestInput.requestBody;
@@ -797,7 +797,7 @@ function applyCodexBridgeRequestTransform(
   if (applyPatchBridge) {
     bodyBuffer = applyPatchBridge.body;
     requestBody = readJsonObjectBody(bodyBuffer);
-    nextHeaders[ccrCodexApplyPatchBridgeHeader] = sanitizeHeaderValue(applyPatchBridge.diagnostic) || "1";
+    nextHeaders[miwuCodexApplyPatchBridgeHeader] = sanitizeHeaderValue(applyPatchBridge.diagnostic) || "1";
   }
 
   const multiAgentBridge = prepareCodexMultiAgentBridgeRequest({
@@ -811,7 +811,7 @@ function applyCodexBridgeRequestTransform(
   if (multiAgentBridge) {
     bodyBuffer = multiAgentBridge.body;
     requestBody = readJsonObjectBody(bodyBuffer);
-    nextHeaders[ccrCodexMultiAgentBridgeHeader] = sanitizeHeaderValue(multiAgentBridge.diagnostic) || "1";
+    nextHeaders[miwuCodexMultiAgentBridgeHeader] = sanitizeHeaderValue(multiAgentBridge.diagnostic) || "1";
   }
 
   if (Object.keys(nextHeaders).length === 0) {
@@ -902,10 +902,10 @@ function codexBridgeState(input: {
   upstreamRequest?: { headers?: Record<string, string> };
 }): { applyPatch: boolean; multiAgent: boolean } {
   return {
-    applyPatch: hasTruthyHeader(input.request?.headers, ccrCodexApplyPatchBridgeHeader) ||
-      hasTruthyHeader(input.upstreamRequest?.headers, ccrCodexApplyPatchBridgeHeader),
-    multiAgent: hasTruthyHeader(input.request?.headers, ccrCodexMultiAgentBridgeHeader) ||
-      hasTruthyHeader(input.upstreamRequest?.headers, ccrCodexMultiAgentBridgeHeader)
+    applyPatch: hasTruthyHeader(input.request?.headers, miwuCodexApplyPatchBridgeHeader) ||
+      hasTruthyHeader(input.upstreamRequest?.headers, miwuCodexApplyPatchBridgeHeader),
+    multiAgent: hasTruthyHeader(input.request?.headers, miwuCodexMultiAgentBridgeHeader) ||
+      hasTruthyHeader(input.upstreamRequest?.headers, miwuCodexMultiAgentBridgeHeader)
   };
 }
 
@@ -916,8 +916,8 @@ function finalizeOpenRouterDiscountSelection(input: GatewayResponseHookInput | G
   }
   finalizeOpenRouterDiscountProviderRouterSelection(requestId, {
     ok: upstreamResponseSuccessful(input.upstreamResponse, "statusCode" in input ? input.statusCode : undefined),
-    routedModel: readHeader(input.request?.headers, ccrRoutedModelHeader) ?? input.model,
-    usedCcrFallback: false
+    routedModel: readHeader(input.request?.headers, miwuRoutedModelHeader) ?? input.model,
+    usedMiwuFallback: false
   });
 }
 
@@ -926,10 +926,10 @@ function readGatewayRequestId(input: {
   upstreamRequest?: { headers?: Record<string, string> };
 }): string | undefined {
   return stringValue(input.request?.id) ??
-    readHeader(input.request?.headers, ccrOpenRouterDiscountRequestIdHeader) ??
+    readHeader(input.request?.headers, miwuOpenRouterDiscountRequestIdHeader) ??
     readHeader(input.request?.headers, "x-request-id") ??
     readHeader(input.request?.headers, "x-client-request-id") ??
-    readHeader(input.upstreamRequest?.headers, ccrOpenRouterDiscountRequestIdHeader) ??
+    readHeader(input.upstreamRequest?.headers, miwuOpenRouterDiscountRequestIdHeader) ??
     readHeader(input.upstreamRequest?.headers, "x-request-id") ??
     readHeader(input.upstreamRequest?.headers, "x-client-request-id");
 }
@@ -963,14 +963,14 @@ async function applyOpenRouterDiscountTransform(
     ...(routeResponse.decision.sessionId ? { sessionId: routeResponse.decision.sessionId } : {}),
     tokenCount: routeResponse.decision.tokenCount,
     url
-  } satisfies CcrGatewayPluginRequestTransformInput, context);
+  } satisfies MiwuGatewayPluginRequestTransformInput, context);
   if (!result) {
     return undefined;
   }
   return {
     ...(result.body ? { body: result.body } : {}),
     headers: {
-      ...(requestId ? { [ccrOpenRouterDiscountRequestIdHeader]: requestId } : {}),
+      ...(requestId ? { [miwuOpenRouterDiscountRequestIdHeader]: requestId } : {}),
       ...(cleanStringHeaders(result.headers) ?? {})
     },
     responseHeaders: cleanStringHeaders(result.responseHeaders),
@@ -1044,8 +1044,8 @@ function isCodexNativeImageRequest(request: GatewayPluginHttpRequest): boolean {
 }
 
 async function routeWithRouter(
-  router: ClaudeCodeRouterPlugin,
-  payload: CcrRouterPluginRouteRequest
+  router: MiwuPlugin,
+  payload: MiwuRouterPluginRouteRequest
 ): Promise<{ body: Record<string, unknown>; decision: ClaudeCodeRouteDecision }> {
   const path = payload.path ?? requestPath(payload.url ?? "/");
   const adaptation = adaptRouteRequestBody(path, { ...payload.body });
@@ -1064,18 +1064,18 @@ async function routeWithRouter(
 
 function decisionHeaders(decision: ClaudeCodeRouteDecision): Record<string, string> {
   return {
-    [ccrRouteStageHeader]: "core-gateway-plugin",
-    [ccrRouteReasonHeader]: sanitizeHeaderValue(decision.reason),
-    [ccrRouteSourceHeader]: decision.source,
-    ...(decision.diagnostics.length > 0 ? { [ccrRouteDiagnosticsHeader]: String(decision.diagnostics.length) } : {}),
-    ...(decision.model ? { [ccrRoutedModelHeader]: sanitizeHeaderValue(decision.model) } : {}),
-    [ccrRouteFallbackHeader]: encodeCcrRouteFallbackHeader(decision.fallback),
-    ...(decision.sessionId ? { [ccrRouteSessionIdHeader]: sanitizeHeaderValue(decision.sessionId) } : {}),
-    [ccrRouteTokenCountHeader]: String(decision.tokenCount)
+    [miwuRouteStageHeader]: "core-gateway-plugin",
+    [miwuRouteReasonHeader]: sanitizeHeaderValue(decision.reason),
+    [miwuRouteSourceHeader]: decision.source,
+    ...(decision.diagnostics.length > 0 ? { [miwuRouteDiagnosticsHeader]: String(decision.diagnostics.length) } : {}),
+    ...(decision.model ? { [miwuRoutedModelHeader]: sanitizeHeaderValue(decision.model) } : {}),
+    [miwuRouteFallbackHeader]: encodeMiwuRouteFallbackHeader(decision.fallback),
+    ...(decision.sessionId ? { [miwuRouteSessionIdHeader]: sanitizeHeaderValue(decision.sessionId) } : {}),
+    [miwuRouteTokenCountHeader]: String(decision.tokenCount)
   };
 }
 
-function readRouteRequestPayload(value: unknown): CcrRouterPluginRouteRequest | undefined {
+function readRouteRequestPayload(value: unknown): MiwuRouterPluginRouteRequest | undefined {
   if (!isRecord(value) || !isRecord(value.body)) {
     return undefined;
   }
@@ -1117,7 +1117,7 @@ function profileModelNotAllowedError(model: string): Record<string, unknown> {
   };
 }
 
-function resolveCcrGatewayRoute(
+function resolveMiwuGatewayRoute(
   config: AppConfig,
   requestInput: GatewayRequestTransformInput
 ): GatewayRouteResolution | undefined {
@@ -1130,7 +1130,7 @@ function resolveCcrGatewayRoute(
   }
 
   const routedModel = normalizeRouteSelector(
-    readHeader(requestInput.request?.headers, ccrRoutedModelHeader) ??
+    readHeader(requestInput.request?.headers, miwuRoutedModelHeader) ??
       requestedModelFromBody(requestInput.requestBody, path, requestInput.model)
   );
   if (!routedModel) {
@@ -1191,7 +1191,7 @@ function resolveCcrGatewayRoute(
 
   return {
     model: gatewayModel,
-    reason: readHeader(requestInput.request?.headers, ccrRouteReasonHeader),
+    reason: readHeader(requestInput.request?.headers, miwuRouteReasonHeader),
     requestBody,
     targetProviderName,
     ...(targetProviders ? { targetProviders } : {})
@@ -1289,11 +1289,11 @@ function isCoreGatewayRuntimeProviderName(
   return normalized === capabilityName || normalized.startsWith(`${capabilityName}::cred:`);
 }
 
-function stripUntrustedCcrRouteHeaders(headers: Record<string, HeaderValue> | undefined): void {
+function stripUntrustedMiwuRouteHeaders(headers: Record<string, HeaderValue> | undefined): void {
   if (!headers) {
     return;
   }
-  for (const header of ccrRouteHeaderNames) {
+  for (const header of miwuRouteHeaderNames) {
     delete headers[header];
   }
 }
@@ -1369,7 +1369,7 @@ function hasScriptRules(rules: readonly RouterRule[] | undefined): boolean {
 
 function requestPath(url: string): string {
   try {
-    return new URL(url, "http://ccr.local").pathname;
+    return new URL(url, "http://miwu.local").pathname;
   } catch {
     return url.split("?")[0] || "/";
   }
@@ -1401,8 +1401,8 @@ function readRemoteControlQueryAuthToken(url: string | undefined): string | unde
     return undefined;
   }
   try {
-    const parsed = new URL(url, "http://ccr.local");
-    if (parsed.pathname !== ccrRemoteControlPathPrefix && !parsed.pathname.startsWith(`${ccrRemoteControlPathPrefix}/`)) {
+    const parsed = new URL(url, "http://miwu.local");
+    if (parsed.pathname !== miwuRemoteControlPathPrefix && !parsed.pathname.startsWith(`${miwuRemoteControlPathPrefix}/`)) {
       return undefined;
     }
     return parsed.searchParams.get("api_key")?.trim() || parsed.searchParams.get("key")?.trim() || undefined;
@@ -1481,7 +1481,7 @@ async function requestParentRuntimeConfigReload(
       configRevision,
       forceRestart,
       protocolVersion: 1,
-      type: ccrRuntimeConfigReloadMessageType
+      type: miwuRuntimeConfigReloadMessageType
     }, (error: Error | null) => {
       if (error) {
         resolve({ ok: false, error: `Failed to notify the miwu parent process: ${error.message}` });

@@ -1,9 +1,9 @@
-import { routeUndo, restoreRouteEdit } from "@ccr/ui/pages/home/shared/config-persistence";
+import { routeUndo, restoreRouteEdit } from "@miwu/ui/pages/home/shared/config-persistence";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { ModelRegistry } from "@ccr/core/routing/model-registry";
-import { providerRemovalPlan, renameProviderReferences } from "@ccr/ui/pages/home/shared/provider-references";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { ModelRegistry } from "@miwu/core/routing/model-registry";
+import { providerRemovalPlan, renameProviderReferences } from "@miwu/ui/pages/home/shared/provider-references";
 
 test("provider rename migrates profile and router model selectors to resolvable names", () => {
   const config = createDefaultAppConfig();

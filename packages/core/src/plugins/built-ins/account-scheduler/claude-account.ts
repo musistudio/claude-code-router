@@ -1,10 +1,10 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { poolSelection } from "@ccr/core/contracts/account-pools";
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
-import type { AppConfig, SchedulerAccount } from "@ccr/core/contracts/app";
-import { accounts, cli, home, nativeCommand, readFile, saveFile, snapshot, windowMeter, type Account } from "@ccr/core/accounts/account-home";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { poolSelection } from "@miwu/core/contracts/account-pools";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
+import type { AppConfig, SchedulerAccount } from "@miwu/core/contracts/app";
+import { accounts, cli, home, nativeCommand, readFile, saveFile, snapshot, windowMeter, type Account } from "@miwu/core/accounts/account-home";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import { digest } from "./strategies";
 
 export const claudeOverrides = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",

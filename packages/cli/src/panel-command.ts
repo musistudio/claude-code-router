@@ -1,13 +1,13 @@
 import {
   DEFAULT_OVERVIEW_WIDGETS, DEFAULT_TRAY_WIDGETS, OVERVIEW_WIDGET_SIZE_VALUES, TRAY_SINGLETON_WIDGET_TYPES,
   TRAY_TOP_WIDGET_TYPES, type AppConfig, type OverviewChartConfig, type OverviewWidgetConfig, type OverviewWidgetVariant, type TrayWidgetConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   createOverviewBalance, createOverviewChart, defaultOverviewSettings, isOverviewBalance, moveOverviewItem,
   OVERVIEW_CHART_TYPES, overviewItems, overviewMinimumSize, overviewSettings, overviewSplitSelectors, resetOverviewCharts, splitOverviewBalance, type OverviewItem
-} from "@ccr/core/contracts/overview";
-import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, trayWidgetVariantValues } from "@ccr/core/contracts/tray";
-import { providerCredentialApiKey, providerCredentialRuntimeId } from "@ccr/core/providers/runtime-topology";
+} from "@miwu/core/contracts/overview";
+import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, trayWidgetVariantValues } from "@miwu/core/contracts/tray";
+import { providerCredentialApiKey, providerCredentialRuntimeId } from "@miwu/core/providers/runtime-topology";
 import { checkRevision, confirmed, edits, lookup, parse, persist, type Options } from "./edits";
 import { invoke, loadSettings, owner } from "./management-client";
 import { readJson } from "./inputs";

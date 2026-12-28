@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-const previousTestExports = process.env.CCR_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS;
-process.env.CCR_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS = "1";
+const previousTestExports = process.env.MIWU_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS;
+process.env.MIWU_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS = "1";
 const claudeDesignPlugin = require(path.resolve(
   process.cwd(),
   "packages",
@@ -15,13 +15,13 @@ const claudeDesignPlugin = require(path.resolve(
   "index.cjs"
 ));
 if (previousTestExports === undefined) {
-  delete process.env.CCR_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS;
+  delete process.env.MIWU_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS;
 } else {
-  process.env.CCR_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS = previousTestExports;
+  process.env.MIWU_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS = previousTestExports;
 }
 
 test("Claude Design local asset discovery supports public, design, and assets roots", () => {
-  const fixtureRoot = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-design-assets-"));
+  const fixtureRoot = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-design-assets-"));
   try {
     const publicRoot = path.join(fixtureRoot, "public");
     const designRoot = path.join(publicRoot, "design");
@@ -103,7 +103,7 @@ test("Claude Design local shell keeps official UI flags while replacing account 
   const runtimeMe = {
     accountUuid: "00000000-0000-4000-8000-000000000001",
     organizationUuid: "00000000-0000-4000-8000-000000000002",
-    email: "claude-code-router@example.local",
+    email: "miwu@example.local",
     displayName: "miwu",
     growthbookPayload: "{}",
     defaultModelId: "glm-5.2",
@@ -266,7 +266,7 @@ function fakeClaudeDesignRuntime(files: FakeProjectFile[] = []) {
     me: {
       accountUuid: "00000000-0000-4000-8000-000000000001",
       displayName: "miwu",
-      email: "claude-code-router@example.local",
+      email: "miwu@example.local",
       organizationUuid: "00000000-0000-4000-8000-000000000002"
     },
     pluginId: "claude-design",

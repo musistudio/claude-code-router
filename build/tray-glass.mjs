@@ -11,7 +11,7 @@ export const trayGlassOutput = path.join(electronRoot, "dist", "main", "tray-gla
 
 function resolveNodeIncludeDir() {
   const candidates = [
-    process.env.CCR_NODE_INCLUDE_DIR,
+    process.env.MIWU_NODE_INCLUDE_DIR,
     path.resolve(path.dirname(process.execPath), "..", "include", "node"),
     "/opt/homebrew/include/node",
     "/usr/local/include/node"
@@ -38,7 +38,7 @@ function resolveMacOsSdkPath() {
 }
 
 function resolveTargetArchFlags() {
-  const requested = (process.env.CCR_MACOS_NATIVE_ARCH || process.arch).trim();
+  const requested = (process.env.MIWU_MACOS_NATIVE_ARCH || process.arch).trim();
   if (requested === "universal") {
     return ["-arch", "arm64", "-arch", "x86_64"];
   }

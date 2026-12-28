@@ -4,10 +4,10 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { claudeCodeCandidate, importClaudeCodeProvider } from "@ccr/core/agents/local-providers/claude-code.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/local-agent-auth-provider-hook.ts";
+import { claudeCodeCandidate, importClaudeCodeProvider } from "@miwu/core/agents/local-providers/claude-code.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { compileCoreGatewayConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/local-agent-auth-provider-hook.ts";
 
 test("Claude Code local provider prefers macOS Keychain credentials over stale file credentials", { skip: process.platform === "win32" }, async () => {
   await withClaudeCodeHome(async (home) => {
@@ -75,7 +75,7 @@ test("Core gateway config replaces imported Claude Code OAuth token with live ma
               removeHeaders: ["x-api-key"],
               strict: true
             },
-            key: "ccr-local-agent-claude-code-api-claude-code-oauth",
+            key: "miwu-local-agent-claude-code-api-claude-code-oauth",
             providerName: "Claude Code API"
           }
         ];
@@ -90,10 +90,10 @@ test("Core gateway config replaces imported Claude Code OAuth token with live ma
         ];
 
         const compiled = await compileCoreGatewayConfig(config, "raw-trace-token", "billing-usage-token", "core-auth-token");
-        const plugin = compiled.providerPlugins.find((item) => item.key === "ccr-local-agent-claude-code-api-claude-code-oauth");
+        const plugin = compiled.providerPlugins.find((item) => item.key === "miwu-local-agent-claude-code-api-claude-code-oauth");
 
         assert.equal(plugin.auth, undefined);
-        const livePlugin = compiled.plugins.find((item) => item.key === "ccr-local-agent-auth-provider-hooks");
+        const livePlugin = compiled.plugins.find((item) => item.key === "miwu-local-agent-auth-provider-hooks");
         const [hook] = createGatewayPlugin({ plugin: livePlugin }).providerHooks;
         const result = await hook.authenticate({
           upstreamRequest: { url: "https://api.anthropic.com/v1/messages", method: "POST", headers: { "x-api-key": "old" }, body: {} }
@@ -110,7 +110,7 @@ test("Core gateway config replaces imported Claude Code OAuth token with live ma
 // Claude Code >= 2.1 writes the credential item under the current $USER and
 // leaves any pre-2.1 item (account "unknown") in place on the same service
 // name. A lookup without `-a` matches the stale one, which only carries MCP
-// plugin OAuth. See musistudio/claude-code-router#1601.
+// plugin OAuth. See musistudio/miwu#1601.
 test("Claude Code local provider reads the credential item stored under the current account", { skip: process.platform === "win32" }, async () => {
   await withClaudeCodeHome(async () => {
     await withPlatform("darwin", async () => {
@@ -325,7 +325,7 @@ test("Claude Code local provider reports a missing candidate when no keychain it
 });
 
 async function withClaudeCodeHome(run) {
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-code-provider-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-code-provider-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   try {
@@ -350,7 +350,7 @@ async function withPlatform(platform, run) {
 }
 
 async function withFakeSecurityOutput(output, run) {
-  await withFakeSecurityScript(`cat <<'CCR_KEYCHAIN_JSON'\n${JSON.stringify(output)}\nCCR_KEYCHAIN_JSON\n`, run);
+  await withFakeSecurityScript(`cat <<'MIWU_KEYCHAIN_JSON'\n${JSON.stringify(output)}\nMIWU_KEYCHAIN_JSON\n`, run);
 }
 
 async function withFakeSecurityFailure(run) {
@@ -360,7 +360,7 @@ async function withFakeSecurityFailure(run) {
 // Pins $USER as well as PATH: the provider looks the keychain item up under the
 // current account, so the expected item name has to be deterministic.
 async function withFakeSecurityScript(body, run) {
-  const binDir = mkdtempSync(path.join(os.tmpdir(), "ccr-security-bin-"));
+  const binDir = mkdtempSync(path.join(os.tmpdir(), "miwu-security-bin-"));
   const securityPath = path.join(binDir, "security");
   const previousPath = process.env.PATH;
   const previousUser = process.env.USER;
@@ -377,7 +377,7 @@ async function withFakeSecurityScript(body, run) {
   }
 }
 
-const keychainAccount = "ccr-test-user";
+const keychainAccount = "miwu-test-user";
 
 // Stands in for the macOS keychain: `find-generic-password` matches on
 // service+account, an omitted `-a` matches the first item registered for the
@@ -415,15 +415,15 @@ function fakeSecurityBody(items) {
     }
   }
   const branches = [
-    ...items.map((item, index) => ({ key: `${item.service}|${item.account}`, record: item.record, tag: `CCR_J${index}` })),
-    ...[...firstForService.values()].map((item, index) => ({ key: `${item.service}|`, record: item.record, tag: `CCR_A${index}` }))
+    ...items.map((item, index) => ({ key: `${item.service}|${item.account}`, record: item.record, tag: `MIWU_J${index}` })),
+    ...[...firstForService.values()].map((item, index) => ({ key: `${item.service}|`, record: item.record, tag: `MIWU_A${index}` }))
   ];
 
   return [
     `if [ "$1" = "dump-keychain" ]; then`,
-    `cat <<'CCR_DUMP'`,
+    `cat <<'MIWU_DUMP'`,
     dump,
-    "CCR_DUMP",
+    "MIWU_DUMP",
     "exit 0",
     "fi",
     "shift",

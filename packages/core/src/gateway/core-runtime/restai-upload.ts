@@ -1,5 +1,5 @@
 import type { IncomingMessage } from "node:http";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 
 const mediaLimit = 256 * 1024 * 1024;
 const maxField = 256 * 1024;

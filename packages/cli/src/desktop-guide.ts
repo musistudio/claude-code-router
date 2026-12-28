@@ -1,7 +1,7 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import type { ManagementMethod } from "@ccr/core/contracts/management";
-import { agentClawEnabled, browserToolsEnabled, bundledProductApps } from "@ccr/core/runtime/features";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import type { ManagementMethod } from "@miwu/core/contracts/management";
+import { agentClawEnabled, browserToolsEnabled, bundledProductApps } from "@miwu/core/runtime/features";
 
 // Keep help self-contained even on a machine that has never loaded a config.
 export const features = { bots: agentClawEnabled, browserTools: browserToolsEnabled, bundledApps: bundledProductApps };
@@ -12,10 +12,10 @@ export const tasks = {
     title: "Overview, charts, cost, account balance and widgets",
     fields: ["overviewCharts", "overviewWidgets", "overviewLayout"],
     steps: [
-      'ccr rpc call getUsageStats \'["7d",{"provider":"lab","model":"first"}]\'',
-      "ccr help balance", "ccr balance list", "ccr balance refresh lab",
-      "ccr overview list", "ccr overview update account-balance --position 1 --size 2:2 --dry-run", "ccr overview layout", "ccr overview show lab", "ccr overview update account-balance --size 4:2 --variant bars --dry-run",
-      "ccr help overview", "ccr overview types", "ccr overview update route-flow --size 4:3 --metric tokens --variant table --dry-run",
+      'miwu rpc call getUsageStats \'["7d",{"provider":"lab","model":"first"}]\'',
+      "miwu help balance", "miwu balance list", "miwu balance refresh lab",
+      "miwu overview list", "miwu overview update account-balance --position 1 --size 2:2 --dry-run", "miwu overview layout", "miwu overview show lab", "miwu overview update account-balance --size 4:2 --variant bars --dry-run",
+      "miwu help overview", "miwu overview types", "miwu overview update route-flow --size 4:3 --metric tokens --variant table --dry-run",
       "Resetting statistics deletes local history. Export a backup first."
     ]
   },
@@ -23,14 +23,14 @@ export const tasks = {
     title: "Configuration / providers, credentials, import, discovery and model catalog",
     fields: ["Providers", "preferredProvider"],
     steps: [
-      "ccr provider list", "ccr provider presets", "ccr provider local", "ccr scan --credentials --json",
-      "ccr help balance", "ccr balance enable lab --show both --dry-run",
-      "ccr provider add --name lab --url https://api.example.org/v1 --model first --stdin",
-      "ccr provider probe lab --mode protocols", "ccr provider refresh lab --dry-run", "ccr model list lab",
+      "miwu provider list", "miwu provider presets", "miwu provider local", "miwu scan --credentials --json",
+      "miwu help balance", "miwu balance enable lab --show both --dry-run",
+      "miwu provider add --name lab --url https://api.example.org/v1 --model first --stdin",
+      "miwu provider probe lab --mode protocols", "miwu provider refresh lab --dry-run", "miwu model list lab",
       "Use provider update lab --data - with credentials, account, capabilities, extraHeaders or extraBody. See help provider update --json.",
       "Use provider references lab before disabling or removing. The returned targets supply --replace keys and choices supply values.",
       "Use scan --credentials --id <candidate-id> --import --json to import only the selected account.",
-      "Preview with ccr scan --from cc-switch --json or ccr scan --from magpie --json. Add --file <path> for a backup and --import to save.",
+      "Preview with miwu scan --from cc-switch --json or miwu scan --from magpie --json. Add --file <path> for a backup and --import to save.",
       "For manifest or deep-link imports review the origin and proposed fields. Use provider manifest <https-url> --dry-run or provider import - with a ProviderDeepLinkPayload. Keep secrets on stdin."
     ]
   },
@@ -38,10 +38,10 @@ export const tasks = {
     title: "Configuration / agents, profiles, model slots, global takeover, Codex Remote and Claude App",
     fields: ["profile"],
     steps: [
-      "ccr agent types", "ccr agent list", "ccr model list",
-      "ccr agent add codex --name Review --model lab/first --scope ccr --dry-run",
-      "ccr agent get Review", "ccr agent files Review", "ccr agent command Review cli --confirm",
-      "ccr agent open Review cli", "ccr agent status", "ccr agent stop Review cli --confirm",
+      "miwu agent types", "miwu agent list", "miwu model list",
+      "miwu agent add codex --name Review --model lab/first --scope miwu --dry-run",
+      "miwu agent get Review", "miwu agent files Review", "miwu agent command Review cli --confirm",
+      "miwu agent open Review cli", "miwu agent status", "miwu agent stop Review cli --confirm",
       "For Claude slots use sonnetModel, opusModel, haikuModel, smallFastModel or fableModel. Use env for process variables.",
       "For Codex use codexRemoteCliUrl and codexRemoteCliForward. The query token is only for preview.",
       "Inspect files before --scope global. Apply writes all enabled profiles. Use agent recover <id> --confirm to restore a takeover."
@@ -51,56 +51,56 @@ export const tasks = {
     title: "Configuration / global and profile rules, fallbacks, scripts and recipes",
     fields: ["Router", "CUSTOM_ROUTER_PATH"],
     steps: [
-      "ccr rule list", "ccr rule list --agent Review",
-      'ccr rule add summarize --data \'{"pattern":"summary-","target":"lab/first"}\' --dry-run',
-      'ccr config set Router.fallback \'{"mode":"model-chain","models":["lab/first"],"retryCount":1}\' --dry-run',
-      "ccr routing explain -  (pipe a request body such as " + '{"model":"summary-test","messages":[]}' + ")",
+      "miwu rule list", "miwu rule list --agent Review",
+      'miwu rule add summarize --data \'{"pattern":"summary-","target":"lab/first"}\' --dry-run',
+      'miwu config set Router.fallback \'{"mode":"model-chain","models":["lab/first"],"retryCount":1}\' --dry-run',
+      "miwu routing explain -  (pipe a request body such as " + '{"model":"summary-test","messages":[]}' + ")",
       'A JavaScript routing file can contain return { model: "lab/first" }. Validate with validateRouteScript then testRouteScript. Use rule add with type script and the same script object. Simulation skips scripts.',
       "Re-read rule get and run routing explain to verify the effective target after editing patterns, rewrites or order.",
-      "ccr recipe catalog", "ccr recipe inspect <file>", "ccr recipe preview <file>", "ccr recipe apply <file> --token <preview.token>",
-      "ccr capabilities", "ccr config rollback --token <capabilities.undo>"
+      "miwu recipe catalog", "miwu recipe inspect <file>", "miwu recipe preview <file>", "miwu recipe apply <file> --token <preview.token>",
+      "miwu capabilities", "miwu config rollback --token <capabilities.undo>"
     ]
   },
   fusion: {
     title: "Configuration / Fusion models, tools, multimodal, web search and media",
     fields: ["virtualModelProfiles", "mediaTools"],
     steps: [
-      "ccr fusion list", "ccr model list", "ccr help fusion",
+      "miwu fusion list", "miwu model list", "miwu help fusion",
       "Create the Fusion alias, verify it in model list, then bind the selected rule or agent to Fusion/<alias>.",
-      'ccr rule update summarize --data \'{"target":"Fusion/research"}\'',
-      "ccr agent update Review --model Fusion/research",
+      'miwu rule update summarize --data \'{"target":"Fusion/research"}\'',
+      "miwu agent update Review --model Fusion/research",
       "For a subset of routes create a second alias and change only those targets. Removing a fixed Fusion profile restores base-model references.",
-      "ccr config get mediaTools"
+      "miwu config get mediaTools"
     ]
   },
   diagnostics: {
     title: "Logs and observability / requests, bodies, sessions and tool traces",
     fields: ["observability", "contextArchive"],
     steps: [
-      "ccr config get observability",
-      'ccr config patch \'{"observability":{"requestLogs":true,"requestLogRetentionDays":1}}\' --dry-run',
+      "miwu config get observability",
+      'miwu config patch \'{"observability":{"requestLogs":true,"requestLogRetentionDays":1}}\' --dry-run',
       "Body capture affects future requests and can store secrets. Choose requestLogBodyCapture none, errors or all.",
-      'ccr rpc call getRequestLogs \'[{"page":1,"pageSize":10}]\'',
+      'miwu rpc call getRequestLogs \'[{"page":1,"pageSize":10}]\'',
       "Use items[].id for detail and chunks. Read both sides as needed. Use sessionId and sessionAgent from analysis to drill down.",
-      "ccr config get contextArchive"
+      "miwu config get contextArchive"
     ]
   },
   keys: {
     title: "API KEY / client keys, quotas and expiration",
     fields: ["APIKEYS", "APIKEY"],
     steps: [
-      "ccr key list", "ccr key add --name Build", 'ccr key update Build --data \'{"limits":{"rpm":30},"expiresAt":"2030-01-01T00:00:00Z"}\'',
-      "ccr key get Build", "Use --stdin to rotate a key. Use --show-secrets only for an authorized private destination.",
-      "ccr key remove Build --confirm"
+      "miwu key list", "miwu key add --name Build", 'miwu key update Build --data \'{"limits":{"rpm":30},"expiresAt":"2030-01-01T00:00:00Z"}\'',
+      "miwu key get Build", "Use --stdin to rotate a key. Use --show-secrets only for an authorized private destination.",
+      "miwu key remove Build --confirm"
     ]
   },
   extensions: {
     title: "Extensions / marketplace, local install, permissions, app grants, rollback and provider hooks",
     fields: ["plugins", "providerPlugins"],
     steps: [
-      "ccr help plugin develop", "ccr help plugin browser", "ccr plugin list", "ccr plugin marketplace", "ccr plugin install <id-or-directory> --dry-run",
+      "miwu help plugin develop", "miwu help plugin browser", "miwu plugin list", "miwu plugin marketplace", "miwu plugin install <id-or-directory> --dry-run",
       "Review dependencies, integrity, permissions and surfaces, then repeat with --confirm. Inspect the installed config with plugin get.",
-      "ccr plugin status", "ccr help plugin debug",
+      "miwu plugin status", "miwu help plugin debug",
       "For an application-v1 grant use applicationGrant.keyId from key list and applicationGrant.models from model list.",
       "For provider hooks use config get providerPlugins then config set providerPlugins.0.enabled false --revision <revision>.",
       "Removing or disabling grouped hooks requires changing every associated index. Remove indexes from highest to lowest and re-read after each edit."
@@ -110,20 +110,20 @@ export const tasks = {
     title: "Settings / gateway, startup, language, theme, proxy, data and backup",
     fields: ["HOST", "PORT", "API_TIMEOUT_MS", "autoStart", "gateway", "launchAtLogin", "proxy", "routerEndpoint", "theme", "configRevision"],
     steps: [
-      "ccr rpc call getAppInfo", "ccr gateway status", "ccr config get configRevision",
-      'ccr config patch \'{"PORT":3456,"autoStart":true,"launchAtLogin":true}\' --dry-run',
+      "miwu rpc call getAppInfo", "miwu gateway status", "miwu config get configRevision",
+      'miwu config patch \'{"PORT":3456,"autoStart":true,"launchAtLogin":true}\' --dry-run',
       "Use HOST and PORT to update the public endpoint together. Keep coreHost and corePort unchanged.",
-      "ccr config get proxy", "ccr config schema ProxyRuntimeConfig", "ccr config set theme '\"dark\"'",
-      'ccr rpc call setLanguagePreference \'["zh"]\'', "ccr rpc call getDesktopState",
-      "ccr rpc call exportData --confirm", "ccr gateway restart", "ccr gateway status"
+      "miwu config get proxy", "miwu config schema ProxyRuntimeConfig", "miwu config set theme '\"dark\"'",
+      'miwu rpc call setLanguagePreference \'["zh"]\'', "miwu rpc call getDesktopState",
+      "miwu rpc call exportData --confirm", "miwu gateway restart", "miwu gateway status"
     ]
   },
   toolhub: {
     title: "Advanced / MCP tools, on-demand discovery and browser automation",
     fields: ["toolHub", "agent"],
     steps: [
-      "ccr mcp list", 'ccr mcp add local --data \'{"command":"my-mcp","args":[]}\' --dry-run',
-      "ccr mcp tools local", 'ccr config patch \'{"toolHub":{"browserAutomation":true}}\' --dry-run',
+      "miwu mcp list", 'miwu mcp add local --data \'{"command":"my-mcp","args":[]}\' --dry-run',
+      "miwu mcp tools local", 'miwu config patch \'{"toolHub":{"browserAutomation":true}}\' --dry-run',
       "Set toolHub.serverTools.mode to auto or gateway and choose toolHub.serverTools.webSearch.provider for hosted web search. The browser provider requires the desktop gateway. Set codexLive inside serverTools to opt into live search for managed Codex profiles without an existing setting.",
       "Set mediaTools.enabled and choose an Images API model in toolHub.serverTools.imageModel for Claude Code, Codex and Antigravity image generation and editing. Reopen the agent after saving.",
       "Grant access to trusted HTTP or SSE servers by name in toolHub.serverTools.remoteMcpServers. This shares their credentials for gateway calls via Claude mcp_toolset, Responses mcp or Antigravity. Responses requires approval by default.",
@@ -135,28 +135,28 @@ export const tasks = {
     title: "Settings / bot platforms, authentication, QR login, device handoff and profile binding",
     fields: ["botConfigs", "botGateway"],
     steps: [
-      "ccr bot platforms", "ccr bot add telegram --name alerts --fields - --dry-run",
+      "miwu bot platforms", "miwu bot add telegram --name alerts --fields - --dry-run",
       "Pipe a JSON object keyed by fields[].key for the selected platform and auth type. Repeat without --dry-run to save.",
-      "ccr bot list", 'ccr agent update Review --data \'{"botConfigId":"<saved-id>"}\'',
-      "ccr bot add weixin-ilink --name mobile", "ccr bot login mobile",
+      "miwu bot list", 'miwu agent update Review --data \'{"botConfigId":"<saved-id>"}\'',
+      "miwu bot add weixin-ilink --name mobile", "miwu bot login mobile",
       "For QR login let the account owner scan. Use bot wait <sessionId> until confirmed. Cancel abandoned sessions. Bots run on the app surface.",
       "Use scanBotHandoffBluetoothTargets or scanBotHandoffWifiTargets and copy target values into handoff.phoneBluetoothTargets or handoff.phoneWifiTargets.",
-      "ccr bot get mobile"
+      "miwu bot get mobile"
     ]
   },
   tray: {
     title: "Settings / tray text, token speed, widgets and popover",
     fields: ["trayShowTokenRate", "trayProgressTargetTokens", "trayComponentVariants", "trayText", "trayWidgets", "trayWindowModules"],
     steps: [
-      "ccr tray types", "ccr tray list", "ccr tray preset balanced --dry-run", "ccr tray set --token-rate true",
-      "ccr help balance", "ccr balance refresh lab", "ccr tray show lab", "ccr tray set --tokens true --token-rate true --style compact"
+      "miwu tray types", "miwu tray list", "miwu tray preset balanced --dry-run", "miwu tray set --token-rate true",
+      "miwu help balance", "miwu balance refresh lab", "miwu tray show lab", "miwu tray set --tokens true --token-rate true --style compact"
     ]
   },
   browser: {
     title: "Built-in browser / tabs, login import and handoff",
     fields: [],
     steps: [
-      'ccr rpc call openBuiltInBrowser \'["https://example.org/"]\'', "ccr rpc call browserGetState",
+      'miwu rpc call openBuiltInBrowser \'["https://example.org/"]\'', "miwu rpc call browserGetState",
       "Use tab IDs from state. Wait for human login and browser confirmation. Check import job status before proceeding."
     ]
   },
@@ -164,7 +164,7 @@ export const tasks = {
     title: "miwu Cloud / identity, models, devices, network, billing and synchronization",
     fields: [],
     steps: [
-      "ccr help cloud", "ccr help rpc cloud --json", "ccr rpc call cloud '[{\"action\":\"status\"}]' --confirm",
+      "miwu help cloud", "miwu help rpc cloud --json", "miwu rpc call cloud '[{\"action\":\"status\"}]' --confirm",
       "Use dashboard.user.uid and a fresh config get configRevision. Check ok and error in the returned envelope.",
       "Desktop networkStart shares models until networkStop. CLI cloud network start shares until Ctrl+C.",
       "For sync use the same private key across devices. Encrypted pulls and restore can replace settings. Review revision and destination before --replace."
@@ -174,9 +174,9 @@ export const tasks = {
     title: "Desktop window, pages, screenshots, updates and quit",
     fields: [],
     steps: [
-      "ccr rpc call showMainWindow", 'ccr rpc call showDesktopPage \'["settings.general"]\'', "ccr rpc call getDesktopState",
+      "miwu rpc call showMainWindow", 'miwu rpc call showDesktopPage \'["settings.general"]\'', "miwu rpc call getDesktopState",
       "For noninteractive PNG export pass a new absolute .png path as the second argument. For a save dialog omit the path.",
-      "ccr rpc call updateCheck", "ccr rpc call getUpdateStatus", "ccr rpc call updateDownload",
+      "miwu rpc call updateCheck", "miwu rpc call getUpdateStatus", "miwu rpc call updateDownload",
       "Wait for canInstall, then updateInstall --confirm via rpc call. Installing or quitting closes the application."
     ]
   }

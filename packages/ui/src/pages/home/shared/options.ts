@@ -14,7 +14,7 @@ import {
   BUILTIN_FUSION_VISION_TOOL_NAME,
   BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME,
   PROFILE_AGENT_LABELS
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AgentKind,
   GatewayMcpServerTransport,
@@ -34,7 +34,7 @@ import type {
   VirtualModelExecutionMode,
   VirtualModelFusionWebSearchProvider,
   VirtualModelToolVisibility
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import anthropicProviderIconUrl from "@/assets/provider-icons/anthropic.svg";
 import bailianProviderIconUrl from "@/assets/provider-icons/bailian.svg";
 import claudeapiProviderIconUrl from "@/assets/provider-icons/claudeapi.png";
@@ -102,7 +102,7 @@ export function profileAgentOptionsForRuntime(desktop: boolean): ProfileAgentOpt
 }
 
 export const profileScopeOptions: Array<{ label: string; value: ProfileScope }> = [
-  { label: "Open from miwu", value: "ccr" },
+  { label: "Open from miwu", value: "miwu" },
   { label: "Modify global settings", value: "global" }
 ];
 
@@ -276,7 +276,7 @@ export const fusionToolOptions: Array<{ description: string; label: string; valu
   }
 ];
 
-export { legacyUnimcpPackageName, legacyUnimcpServerName } from "@ccr/core/media/fusion-tools";
+export { legacyUnimcpPackageName, legacyUnimcpServerName } from "@miwu/core/media/fusion-tools";
 export const customFusionToolName = "custom_mcp_tool";
 export const defaultFusionWebSearchProvider: VirtualModelFusionWebSearchProvider = "brave";
 

@@ -37,11 +37,11 @@ Codex 是 OpenAI 的编码 Agent。miwu 同时支持两种形态：
 | 字段 | 如何配置 | 效果 |
 | --- | --- | --- |
 | Agent | 选择 **Codex** | 在 miwu 中创建 Codex 启动入口。 |
-| 配置名称 | 自由文本，例如 `Codex - Work` | 标识该配置。桌面端命令使用 `ccr-app "<名称>"`，CLI 命令使用 `miwu "<名称>"`。 |
+| 配置名称 | 自由文本，例如 `Codex - Work` | 标识该配置。桌面端命令使用 `miwu-app "<名称>"`，CLI 命令使用 `miwu "<名称>"`。 |
 | 启用 | 开关 | 关闭的配置不会被应用，也不会出现在启动入口。 |
 | 生效范围 | `仅从 miwu 打开时生效` / `系统默认` | 仅影响从 miwu 打开的 Codex，或作为系统默认 Codex 配置。同一 Agent 只允许一个启用的系统默认配置。 |
 | 入口模式 | `CLI 与 APP` / `仅 CLI` / `仅 App` | 提供哪些启动入口（终端命令和/或 ChatGPT 应用）。 |
-| 供应商 ID | 字母、数字、`.`、`_`、`-`；默认 `claude-code-router` | 当前 Codex 配置使用的供应商引用，请保持稳定。 |
+| 供应商 ID | 字母、数字、`.`、`_`、`-`；默认 `miwu` | 当前 Codex 配置使用的供应商引用，请保持稳定。 |
 | 供应商名称 | 自由文本；默认 `miwu` | 在 Codex 中显示的名称。 |
 | Codex 模型 | 供应商模型或 Fusion 模型 | Codex 默认模型。留空时 miwu 使用第一个可用默认模型。 |
 | 显示全部会话 | 开关 | 让 Codex 列出全部会话。 |
@@ -58,7 +58,7 @@ Codex 是 OpenAI 的编码 Agent。miwu 同时支持两种形态：
 
 - **CLI**：在桌面端点击终端按钮，运行复制出的命令：
   ```text
-  ccr-app "Codex - Work"
+  miwu-app "Codex - Work"
   ```
   CLI请执行：
   ```text
@@ -77,8 +77,8 @@ Codex 是 OpenAI 的编码 Agent。miwu 同时支持两种形态：
 在远端 Codex Gateway 为当前用户启用 `skydive` 服务绑定。使用 miwu 管理的独立 Codex App 供应商配置，在**环境变量**中增加以下两项，然后完全退出并重新打开该实例。
 
 ```ini
-CCR_CODEX_GATEWAY_URL=https://gateway.example.com
-CCR_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
+MIWU_CODEX_GATEWAY_URL=https://gateway.example.com
+MIWU_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
 ```
 
 在本机创建仅本人可读的凭证文件，地址须与配置完全一致。使用 Gateway 为该用户签发的下游令牌。请勿填入 CLI 登录凭证、WebSocket 令牌或供应商密钥。
@@ -95,7 +95,7 @@ CCR_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
 
 更新 Gateway 和 Edge，在服务端 `[users.alice.skydive.desktop]` 下加入 `native_reads = true`，将 alice 替换为实际用户。该用户的所有 Gateway 令牌都将获得 Dot 资料读取权限，请为每个账号使用独立的 Gateway 用户。
 
-在上述供应商配置的环境变量中另加 `CCR_CODEX_GATEWAY_NATIVE=1`，重新应用配置以更新 CLI 中间件，完全退出并从 miwu 重新打开该 App。每次启动单独授权，miwu 进程重启后也需要重开受管实例。关闭任一侧的开关可停止原生转发。
+在上述供应商配置的环境变量中另加 `MIWU_CODEX_GATEWAY_NATIVE=1`，重新应用配置以更新 CLI 中间件，完全退出并从 miwu 重新打开该 App。每次启动单独授权，miwu 进程重启后也需要重开受管实例。关闭任一侧的开关可停止原生转发。
 
 | App 请求 | Gateway 只读接口 |
 | --- | --- |
@@ -117,9 +117,18 @@ App 使用本地虚拟身份和服务端实际评估的开关。展示首批最�
 
 ### 只读查看主 Dot 历史消息
 
-默认关闭。保留上面的原生读取设置，在同一服务端配置段增加 `native_messages = true`，在供应商环境变量中增加 `CCR_CODEX_GATEWAY_MESSAGES=1`。重新加载网关配置，重新应用供应商配置并重开受管实例。**该 Gateway 用户的所有密钥都能读取主 Dot 的私密消息正文**，仅向可信客户端开放。
+默认关闭。保留上面的原生读取设置，在同一服务端配置段增加 `native_messages = true`，在供应商环境变量中增加 `MIWU_CODEX_GATEWAY_MESSAGES=1`。重新加载网关配置，重新应用供应商配置并重开受管实例。**该 Gateway 用户的所有密钥都能读取主 Dot 的私密消息正文**，仅向可信客户端开放。
 
 每页最多读取 32 条记录，过滤已删除消息、非文本内容和附件。可用 `before` 向前翻页。打开 Dot 时，本地订阅每 15 秒轮询最新一页，不发送消息、在线状态或已读回执。
+
+开启原生读取后，miwu 从当前窗口和配套 CLI 的初始化结果中提取客户端名称与版本，供 Gateway 检查。请求使用独立的网关令牌，不转发窗口的 Cookie、虚拟令牌或账号 ID。
+
+| Gateway 返回值 | 排查方法 |
+| --- | --- |
+| `401` | 核对认证文件中的地址和下游令牌是否有效。 |
+| `403 Codex client required` | 更新 miwu 并重新应用供应商配置，完全退出该实例后重新打开，让 CLI 和窗口重新初始化。 |
+| `403 service not enabled for user` | 检查所用令牌对应的网关用户是否已在各服务节点绑定 `skydive`。 |
+| `403 native reads disabled` | 检查该用户的 `native_reads` 开关。历史消息还需要 `native_messages`。 |
 
 ## 查询远端 Codex 账号和私有插件
 
@@ -147,7 +156,7 @@ miwu 手动预览最多等待 7 秒，保留已成功返回的结果。查询不
 
 选择包含 App 的入口模式，在远端地址下方打开 **在 ChatGPT 中查询远端额度和私有插件目录**。保存配置并从 miwu 重新启动该 ChatGPT 实例。开关默认关闭，已有预览配置不会自动转发。启动脚本使用的 Node.js 需要提供内置 WebSocket。
 
-如需 WebSocket 认证，在运行 ChatGPT 的本机创建只有本人可读的 JSON 文件，并在该配置的 **环境变量** 中把 `CCR_CODEX_REMOTE_CLI_AUTH_FILE` 设为文件的绝对路径。文件中的地址须与配置完全一致。将示例中的令牌替换为服务端的 WebSocket 连接令牌。
+如需 WebSocket 认证，在运行 ChatGPT 的本机创建只有本人可读的 JSON 文件，并在该配置的 **环境变量** 中把 `MIWU_CODEX_REMOTE_CLI_AUTH_FILE` 设为文件的绝对路径。文件中的地址须与配置完全一致。将示例中的令牌替换为服务端的 WebSocket 连接令牌。
 
 ```json
 {"url":"ws://127.0.0.1:4500","token":"REPLACE_WITH_WS_TOKEN"}
@@ -161,7 +170,7 @@ miwu 手动预览最多等待 7 秒，保留已成功返回的结果。查询不
 | `plugin/search`，范围为 `personal` 或 `workspace` | 发送搜索词、范围和分页参数，去掉本地工作目录。全局搜索和未指定范围的请求留在本机。 |
 | `plugin/read`，指定私有远端目录和插件名 | 只读取详情。指定了本地目录路径的请求由本机处理。 |
 
-连接按请求建立。默认 3 秒内没有响应就回退，连接失败后 5 秒内直接走本机，之后有新请求再尝试连接。私有目录回退时可能为空。可通过配置环境变量 `CCR_CODEX_REMOTE_CLI_TIMEOUT_MS` 调整等待时间，上限 7000 毫秒。
+连接按请求建立。默认 3 秒内没有响应就回退，连接失败后 5 秒内直接走本机，之后有新请求再尝试连接。私有目录回退时可能为空。可通过配置环境变量 `MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS` 调整等待时间，上限 7000 毫秒。
 
 ### 在用量页和插件页查看远端数据
 
@@ -210,6 +219,6 @@ miwu 只更新本机窗口中已启用的原生查询。应用的登录状态、
 
 ## 账号归属与旧配置迁移
 
-“仅从 miwu 打开”的配置使用隔离身份及本地文件凭据存储。旧版复制到 miwu 托管目录中的 ChatGPT 登录文件会被移为同目录下的 `auth.json.ccr-legacy-<id>`，miwu 不会复用其中的 refresh token。对于 miwu 配置目录以外的自定义 home，请选择独立的托管目录实现隔离，或使用系统默认作用范围共享账号；miwu 不会接管外部目录中的登录文件。
+“仅从 miwu 打开”的配置使用隔离身份及本地文件凭据存储。旧版复制到 miwu 托管目录中的 ChatGPT 登录文件会被移为同目录下的 `auth.json.miwu-legacy-<id>`，miwu 不会复用其中的 refresh token。对于 miwu 配置目录以外的自定义 home，请选择独立的托管目录实现隔离，或使用系统默认作用范围共享账号；miwu 不会接管外部目录中的登录文件。
 
 系统默认配置共享原生账号的凭据归属。miwu 为账号 RPC 读取文件存储中最新的凭据，保持正在执行的请求所属账号不变，并补齐账号路由信息。桌面账号请求走原生后端，不经过隔离身份的本机响应服务。认证与刷新仍由 Codex 管理。如果旧 refresh token 已失效，需要在官方客户端重新登录一次；迁移文件无法恢复已失效的 token。

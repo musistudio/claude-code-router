@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GatewayPluginConfig } from "@ccr/core/contracts/app";
-import { createPluginSettingsDraft, replacePinnedExtension, restorePinnedExtension, resolvePluginInstallPlan } from "@ccr/ui/pages/home/shared/extensions.ts";
+import type { GatewayPluginConfig } from "@miwu/core/contracts/app";
+import { createPluginSettingsDraft, replacePinnedExtension, restorePinnedExtension, resolvePluginInstallPlan } from "@miwu/ui/pages/home/shared/extensions.ts";
 
 test("pinned application updates and recovery preserve only the approved release and remove gateway grants", () => {
   const old: GatewayPluginConfig = {

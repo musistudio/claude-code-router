@@ -1,1 +1,1 @@
-export * from "@ccr/core/accounts/account-home";
+export * from "@miwu/core/accounts/account-home";

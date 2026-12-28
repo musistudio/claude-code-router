@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { newApiKeyUsageAccountConfig } from "@ccr/core/providers/new-api.ts";
-import { geminiProviderPreset } from "@ccr/core/providers/presets/gemini/index.ts";
-import { minimaxChinaProviderPreset } from "@ccr/core/providers/presets/minimax/index.ts";
-import { moonshotGlobalProviderPreset } from "@ccr/core/providers/presets/moonshot/index.ts";
-import { qiniuAiProviderPreset } from "@ccr/core/providers/presets/qiniu-ai/index.ts";
-import { xiaomiMimoProviderPreset } from "@ccr/core/providers/presets/xiaomi/index.ts";
-import { ProviderConnectivityCheckDialog, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@ccr/ui/pages/home/components/providers.tsx";
-import { ConnectProviderPanel } from "@ccr/ui/pages/home/components/quick-connect/connect-provider-sheet.tsx";
-import { ProviderInspector } from "@ccr/ui/pages/home/components/inspector/provider-inspector.tsx";
+import { newApiKeyUsageAccountConfig } from "@miwu/core/providers/new-api.ts";
+import { geminiProviderPreset } from "@miwu/core/providers/presets/gemini/index.ts";
+import { minimaxChinaProviderPreset } from "@miwu/core/providers/presets/minimax/index.ts";
+import { moonshotGlobalProviderPreset } from "@miwu/core/providers/presets/moonshot/index.ts";
+import { qiniuAiProviderPreset } from "@miwu/core/providers/presets/qiniu-ai/index.ts";
+import { xiaomiMimoProviderPreset } from "@miwu/core/providers/presets/xiaomi/index.ts";
+import { ProviderConnectivityCheckDialog, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@miwu/ui/pages/home/components/providers.tsx";
+import { ConnectProviderPanel } from "@miwu/ui/pages/home/components/quick-connect/connect-provider-sheet.tsx";
+import { ProviderInspector } from "@miwu/ui/pages/home/components/inspector/provider-inspector.tsx";
 import {
   applyProviderProbeResult,
   createProviderConfigFromDeepLink,
@@ -47,7 +47,7 @@ import {
   providerSelectableProtocolsFromProbe,
   removeLocalAgentProviderPluginsForProvider,
   setProviderPresets
-} from "@ccr/ui/pages/home/shared/index.tsx";
+} from "@miwu/ui/pages/home/shared/index.tsx";
 import { installBrowserGlobals } from "../fixtures/index.ts";
 
 installBrowserGlobals();
@@ -475,7 +475,7 @@ test("provider connectivity API key follows selected credential mode", () => {
 test("provider connectivity includes saved Codex OAuth plugins while editing", () => {
   const provider = {
     api_base_url: "https://chatgpt.com/backend-api/codex",
-    api_key: "ccr-local-agent-login",
+    api_key: "miwu-local-agent-login",
     id: "codex-api",
     models: ["gpt-5.5"],
     name: "Codex API",
@@ -487,23 +487,23 @@ test("provider connectivity includes saved Codex OAuth plugins while editing", (
   };
   const displayPlugin = {
     codexOauth: { refreshToken: "refresh-display" },
-    key: "ccr-local-agent-codex-api-codex-oauth",
+    key: "miwu-local-agent-codex-api-codex-oauth",
     providerName: "Codex API"
   };
   const runtimePlugin = {
     codexOauth: { refreshToken: "refresh-runtime" },
-    key: "ccr-local-agent-codex-api-codex-oauth-internal",
+    key: "miwu-local-agent-codex-api-codex-oauth-internal",
     providerName: "codex-api::openai_responses"
   };
   const disabledRuntimePlugin = {
     codexOauth: { refreshToken: "refresh-disabled" },
     enabled: false,
-    key: "ccr-local-agent-codex-api-codex-oauth-disabled",
+    key: "miwu-local-agent-codex-api-codex-oauth-disabled",
     providerName: "codex-api::openai_responses"
   };
   const otherPlugin = {
     codexOauth: { refreshToken: "refresh-other" },
-    key: "ccr-local-agent-other-codex-oauth",
+    key: "miwu-local-agent-other-codex-oauth",
     providerName: "Other Codex API"
   };
 
@@ -524,7 +524,7 @@ test("provider connectivity includes saved Codex OAuth plugins while editing", (
     ...provider,
     api_key: "",
     credentials: [{
-      api_key: "ccr-local-agent-login",
+      api_key: "miwu-local-agent-login",
       enabled: true,
       id: "login",
       name: "Login"
@@ -1009,7 +1009,7 @@ test("provider display icon prefers custom icons and falls back to preset icons"
   assert.equal(
     providerDisplayIcon({
       api_base_url: "https://cli-chat-proxy.grok.com/v1",
-      api_key: "ccr-local-agent-login",
+      api_key: "miwu-local-agent-login",
       icon: "/assets/grok-old.svg",
       models: [],
       name: "Grok CLI API",
@@ -1063,12 +1063,12 @@ test("Zen and Go candidates use distinct local agent plugin suffixes", () => {
   ]);
 
   const zenProvider = {
-    api_key: "ccr-local-agent-login",
+    api_key: "miwu-local-agent-login",
     models: ["shared-model"],
     name: "OpenCode Zen (Anthropic)"
   };
   const zenPlugin = {
-    key: "ccr-local-agent-opencode-zen-anthropic-opencode-anthropic-messages-api-key",
+    key: "miwu-local-agent-opencode-zen-anthropic-opencode-anthropic-messages-api-key",
     providerName: "OpenCode Zen (Anthropic)"
   };
   assert.equal(localAgentProviderAlreadyImported(zenCandidate, [zenProvider], [zenPlugin]), true);

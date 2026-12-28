@@ -20,7 +20,7 @@ export function TrayStatusStrip({
         className="tray-header-action tray-focusable group -ml-1.5 flex min-w-0 items-center gap-2 px-1.5 py-1 text-left"
         title={t("Open miwu")}
         type="button"
-        onClick={() => void window.ccr?.showMainWindow()}
+        onClick={() => void window.miwu?.showMainWindow()}
       >
         <img alt="" className="h-5 w-5 shrink-0 rounded-sm object-contain" src={appLogoUrl} />
         <div className="flex min-w-0 items-baseline gap-1.5">
@@ -49,7 +49,7 @@ export function TrayStatusStrip({
           data-tone="danger"
           title={t("Quit")}
           type="button"
-          onClick={() => void window.ccr?.quitApp()}
+          onClick={() => void window.miwu?.quitApp()}
         >
           <Power className="h-3.5 w-3.5" />
         </button>

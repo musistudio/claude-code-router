@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { codexDefaultBaseUrl } from "@ccr/core/agents/local-providers/codex.ts";
+import { codexDefaultBaseUrl } from "@miwu/core/agents/local-providers/codex.ts";
 import {
   hasAutoFetchModelProviders,
   refreshAutoFetchProviderModels,
   runProviderModelAutoRefreshNow
-} from "@ccr/core/providers/model-auto-refresh.ts";
+} from "@miwu/core/providers/model-auto-refresh.ts";
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -56,7 +56,7 @@ function testConfig(overrides = {}) {
           id: "work",
           model: "Provider/alpha",
           name: "Work",
-          scope: "ccr",
+          scope: "miwu",
           surface: "cli"
         },
         {
@@ -66,7 +66,7 @@ function testConfig(overrides = {}) {
           id: "other",
           model: "Other/omega",
           name: "Other Work",
-          scope: "ccr",
+          scope: "miwu",
           surface: "cli"
         },
         {
@@ -75,7 +75,7 @@ function testConfig(overrides = {}) {
           id: "all",
           model: "Provider/alpha",
           name: "All Models",
-          scope: "ccr",
+          scope: "miwu",
           surface: "cli"
         }
       ]
@@ -281,9 +281,9 @@ test("auto model refresh does not save stale results after the switch is disable
 });
 
 test("auto model refresh uses Codex local model catalog during hot apply", async (t) => {
-  const previousCcrHome = process.env.CCR_INTERNAL_HOME_DIR;
+  const previousMiwuHome = process.env.MIWU_INTERNAL_HOME_DIR;
   const previousHome = process.env.HOME;
-  const home = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-local-catalog-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-local-catalog-"));
   mkdirSync(path.join(home, ".codex"), { recursive: true });
   writeFileSync(path.join(home, ".codex", "models_cache.json"), JSON.stringify({
     models: [
@@ -297,13 +297,13 @@ test("auto model refresh uses Codex local model catalog during hot apply", async
       }
     ]
   }), "utf8");
-  process.env.CCR_INTERNAL_HOME_DIR = home;
+  process.env.MIWU_INTERNAL_HOME_DIR = home;
   process.env.HOME = home;
   t.after(() => {
-    if (previousCcrHome === undefined) {
-      delete process.env.CCR_INTERNAL_HOME_DIR;
+    if (previousMiwuHome === undefined) {
+      delete process.env.MIWU_INTERNAL_HOME_DIR;
     } else {
-      process.env.CCR_INTERNAL_HOME_DIR = previousCcrHome;
+      process.env.MIWU_INTERNAL_HOME_DIR = previousMiwuHome;
     }
     if (previousHome === undefined) {
       delete process.env.HOME;
@@ -317,7 +317,7 @@ test("auto model refresh uses Codex local model catalog during hot apply", async
     Providers: [
       {
         api_base_url: codexDefaultBaseUrl,
-        api_key: "ccr-local-agent-login",
+        api_key: "miwu-local-agent-login",
         autoFetchModels: true,
         autoFetchKnownModels: ["gpt-5-codex"],
         id: "codex-api",
@@ -336,7 +336,7 @@ test("auto model refresh uses Codex local model catalog during hot apply", async
           id: "codex-work",
           model: "Codex API/gpt-5-codex",
           name: "Codex Work",
-          scope: "ccr",
+          scope: "miwu",
           surface: "cli"
         }
       ]
@@ -425,7 +425,7 @@ test("auto model refresh uses enabled local provider plugins including protocol-
     Providers: [
       {
         api_base_url: "https://api.provider.test/v1",
-        api_key: "ccr-local-agent-login",
+        api_key: "miwu-local-agent-login",
         autoFetchModels: true,
         autoFetchKnownModels: ["alpha"],
         id: "provider",
@@ -437,11 +437,11 @@ test("auto model refresh uses enabled local provider plugins including protocol-
     providerPlugins: [
       {
         enabled: false,
-        key: "ccr-local-agent-provider-disabled",
+        key: "miwu-local-agent-provider-disabled",
         providerName: "Provider"
       },
       {
-        key: "ccr-local-agent-provider-internal",
+        key: "miwu-local-agent-provider-internal",
         providerName: "provider::openai_chat_completions"
       },
       {
@@ -464,7 +464,7 @@ test("auto model refresh uses enabled local provider plugins including protocol-
     }
   });
 
-  assert.deepEqual(pluginKeys, ["ccr-local-agent-provider-internal"]);
+  assert.deepEqual(pluginKeys, ["miwu-local-agent-provider-internal"]);
 });
 
 test("auto model refresh enabled check ignores disabled providers", () => {

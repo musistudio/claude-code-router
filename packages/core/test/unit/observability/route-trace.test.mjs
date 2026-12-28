@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RequestRouteTraceRecorder } from "@ccr/core/observability/route-trace.ts";
-import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers.ts";
+import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace.ts";
+import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers.ts";
 
 test("request log header redaction fails closed for custom authentication headers", () => {
   for (const name of [
@@ -73,7 +73,7 @@ test("route trace omits body values when request body capture is disabled", () =
       {
         after: "diagnostic-value",
         operation: "add",
-        path: "/headers/x-ccr-route-source",
+        path: "/headers/x-miwu-route-source",
         scope: "headers"
       }
     ],

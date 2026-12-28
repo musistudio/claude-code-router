@@ -1,11 +1,11 @@
-import type { ApiKeyLimitConfig } from "@ccr/core/contracts/app";
-import { parseJsonObjectCached } from "@ccr/core/gateway/http/body";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import type { ApiKeyLimitConfig } from "@miwu/core/contracts/app";
+import { parseJsonObjectCached } from "@miwu/core/gateway/http/body";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import {
   type ApiKeyLimitRule,
   type ApiKeyLimitUsage,
   type ApiKeyWindowCounter
-} from "@ccr/core/gateway/internal/shared";
+} from "@miwu/core/gateway/internal/shared";
 
 const apiKeyLimitCounterRetentionWindows = 2;
 const apiKeyLimitCounters = new Map<string, ApiKeyWindowCounter>();

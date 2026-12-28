@@ -1,6 +1,6 @@
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
-import { createGrokMediaModelOptions } from "@ccr/core/media/models";
-import type { ToolHubServerTools } from "@ccr/core/contracts/app";
+import { browserToolsEnabled } from "@miwu/core/runtime/features";
+import { createGrokMediaModelOptions } from "@miwu/core/media/models";
+import type { ToolHubServerTools } from "@miwu/core/contracts/app";
 import { Image as ImageIcon, Monitor } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import {

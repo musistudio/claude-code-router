@@ -1,14 +1,14 @@
 // These fragments run in the generated Node middleware alongside its shared process helpers.
 // Compact builds substitute the disabled worker implementation at bundle time.
-export const botWorkerDispatch = String.raw`  if (process.env.CCR_OPENCODE_BOT_WORKER === "1" || args[0] === "opencode-bot-worker") {
+export const botWorkerDispatch = String.raw`  if (process.env.MIWU_OPENCODE_BOT_WORKER === "1" || args[0] === "opencode-bot-worker") {
     await runOpenCodeBotWorker(args);
     return;
   }
-  if (process.env.CCR_CLAUDE_CODE_BOT_WORKER === "1" || args[0] === "claude-bot-worker") {
+  if (process.env.MIWU_CLAUDE_CODE_BOT_WORKER === "1" || args[0] === "claude-bot-worker") {
     await runClaudeCodeBotWorker(args);
     return;
   }
-  if (process.env.CCR_CODEX_BOT_WORKER === "1" || args[0] === "codex-bot-worker") {
+  if (process.env.MIWU_CODEX_BOT_WORKER === "1" || args[0] === "codex-bot-worker") {
     await runCodexBotWorker(args);
     return;
   }`;
@@ -26,7 +26,7 @@ export const botWorkerSource = String.raw`async function runClaudeCodeBotWorker(
       lockPath: lock.path,
       claudeConfigDir: nonEmptyEnv("CLAUDE_CONFIG_DIR"),
       claudeUserDataDir: currentClaudeAppUserDataDir(),
-      model: nonEmptyEnv("CCR_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || agentEnv(codexRuntimeAgent(), "MODEL") || ""
+      model: nonEmptyEnv("MIWU_CLAUDE_CODE_MODEL") || nonEmptyEnv("CODEXL_CLAUDE_CODE_MODEL") || agentEnv(codexRuntimeAgent(), "MODEL") || ""
     });
     await waitForTerminationSignal();
     await botBridge().stop();
@@ -84,10 +84,10 @@ async function runCodexBotWorker(args) {
 class OpenCodeBotWorker {
   constructor(options) {
     this.workspaceName = options.workspaceName || "OpenCode";
-    this.command = expandHome(nonEmptyEnv("CCR_OPENCODE_BIN") || nonEmptyEnv("OPENCODE_BIN") || "opencode");
+    this.command = expandHome(nonEmptyEnv("MIWU_OPENCODE_BIN") || nonEmptyEnv("OPENCODE_BIN") || "opencode");
     this.defaultCwd = resolveOpenCodeBotCwd(
-      nonEmptyEnv("CCR_OPENCODE_BOT_CWD"),
-      nonEmptyEnv("CCR_BOT_GATEWAY_CWD")
+      nonEmptyEnv("MIWU_OPENCODE_BOT_CWD"),
+      nonEmptyEnv("MIWU_BOT_GATEWAY_CWD")
     );
     this.store = null;
     this.turnStates = new Map();
@@ -110,14 +110,14 @@ class OpenCodeBotWorker {
     if (commandReply && typeof commandReply === "object" && commandReply.forwardText) {
       text = commandReply.forwardText;
     } else if (commandReply !== null) {
-      await bridge.sendReplyToEvent(event, commandReply, "ccr:opencode:command:" + eventId);
+      await bridge.sendReplyToEvent(event, commandReply, "miwu:opencode:command:" + eventId);
       log("bot_gateway_command_replied", { eventId, agent: "opencode", textLen: commandReply.length });
       return;
     }
 
     const position = this.enqueueTurn(event, eventId, bridge, text);
     if (position > 0) {
-      await bridge.sendReplyToEvent(event, "Queued behind the active turn (position " + position + "). Use /session status or /session cancel.", "ccr:opencode:queued:" + eventId);
+      await bridge.sendReplyToEvent(event, "Queued behind the active turn (position " + position + "). Use /session status or /session cancel.", "miwu:opencode:queued:" + eventId);
     }
   }
 
@@ -145,7 +145,7 @@ class OpenCodeBotWorker {
           await this.runTurn(job.event, job.eventId, job.bridge, job.text, key, state.active);
         } catch (error) {
           try {
-            await job.bridge.sendReplyToEvent(job.event, "Agent turn failed: " + conciseError(error), "ccr:opencode:error:" + job.eventId);
+            await job.bridge.sendReplyToEvent(job.event, "Agent turn failed: " + conciseError(error), "miwu:opencode:error:" + job.eventId);
           } catch (replyError) {
             log("opencode_bot_turn_error_reply_failed", { eventId: job.eventId, error: formatError(error), replyError: formatError(replyError) });
           }
@@ -184,7 +184,7 @@ class OpenCodeBotWorker {
     } else {
       args.push("--title", stringValue(entry && entry.title) || "Bot: " + this.workspaceName);
     }
-    if (boolEnv("CCR_OPENCODE_BOT_AUTO_APPROVE")) args.push("--auto");
+    if (boolEnv("MIWU_OPENCODE_BOT_AUTO_APPROVE")) args.push("--auto");
     args.push("--", prompt);
 
     const streamId = "opencode-" + stableBotKey(eventId).slice(-16);
@@ -199,7 +199,7 @@ class OpenCodeBotWorker {
         streamedText = parsedEvent.text;
         if (Date.now() - lastStreamAt < 700) return;
         lastStreamAt = Date.now();
-        void bridge.sendStreamToEvent(event, streamId, streamedText, false, "ccr:opencode:stream:" + eventId).catch((error) => bridge.logError("stream_failed", error));
+        void bridge.sendStreamToEvent(event, streamId, streamedText, false, "miwu:opencode:stream:" + eventId).catch((error) => bridge.logError("stream_failed", error));
       }
     });
     const parsed = parseOpenCodeRunOutput(result.stdout);
@@ -220,11 +220,11 @@ class OpenCodeBotWorker {
       ? "Agent turn failed: " + errorText
       : parsed.text || parsed.fallbackText || "OpenCode completed the turn without a text response.";
     if (bridge.config.streamReplies && !errorText) {
-      await bridge.sendStreamToEvent(event, streamId, responseText, true, "ccr:opencode:stream:" + eventId).catch(() => undefined);
+      await bridge.sendStreamToEvent(event, streamId, responseText, true, "miwu:opencode:stream:" + eventId).catch(() => undefined);
     } else {
-      await bridge.sendReplyToEvent(event, responseText, "ccr:opencode:" + eventId + ":" + (sessionId || uuid()));
+      await bridge.sendReplyToEvent(event, responseText, "miwu:opencode:" + eventId + ":" + (sessionId || uuid()));
     }
-    await sendBotTextArtifacts(event, bridge, responseText, cwd, "ccr:opencode:artifact:" + eventId);
+    await sendBotTextArtifacts(event, bridge, responseText, cwd, "miwu:opencode:artifact:" + eventId);
     log("bot_gateway_inbound_replied", {
       eventId,
       agent: "opencode",
@@ -597,7 +597,7 @@ class CodexBotWorker extends OpenCodeBotWorker {
     this.agentLabel = this.agent === "zcode" ? "ZCode" : "Codex";
     this.workspaceName = options.workspaceName || this.agentLabel;
     this.command = expandHome(codexRuntimeRealCli(this.agent));
-    this.defaultCwd = resolveOpenCodeBotCwd(nonEmptyEnv("CCR_BOT_GATEWAY_CWD"), os.homedir());
+    this.defaultCwd = resolveOpenCodeBotCwd(nonEmptyEnv("MIWU_BOT_GATEWAY_CWD"), os.homedir());
     this.store = null;
   }
 
@@ -651,7 +651,7 @@ class CodexBotWorker extends OpenCodeBotWorker {
         const streamedText = Array.from(streamParts.values()).join("\n").trim();
         if (!streamedText || Date.now() - lastStreamAt < 700) return;
         lastStreamAt = Date.now();
-        void bridge.sendStreamToEvent(event, streamId, streamedText, false, "ccr:" + this.agent + ":stream:" + eventId).catch((error) => bridge.logError("stream_failed", error));
+        void bridge.sendStreamToEvent(event, streamId, streamedText, false, "miwu:" + this.agent + ":stream:" + eventId).catch((error) => bridge.logError("stream_failed", error));
       }
     });
     const parsed = parseCodexBotOutput(result.stdout);
@@ -670,11 +670,11 @@ class CodexBotWorker extends OpenCodeBotWorker {
       ? "Agent turn failed: " + errorText
       : parsed.text || parsed.fallbackText || this.agentLabel + " completed the turn without a text response.";
     if (bridge.config.streamReplies && !errorText) {
-      await bridge.sendStreamToEvent(event, streamId, responseText, true, "ccr:" + this.agent + ":stream:" + eventId).catch(() => undefined);
+      await bridge.sendStreamToEvent(event, streamId, responseText, true, "miwu:" + this.agent + ":stream:" + eventId).catch(() => undefined);
     } else {
-      await bridge.sendReplyToEvent(event, responseText, "ccr:" + this.agent + ":" + eventId + ":" + (sessionId || uuid()));
+      await bridge.sendReplyToEvent(event, responseText, "miwu:" + this.agent + ":" + eventId + ":" + (sessionId || uuid()));
     }
-    await sendBotTextArtifacts(event, bridge, responseText, cwd, "ccr:" + this.agent + ":artifact:" + eventId);
+    await sendBotTextArtifacts(event, bridge, responseText, cwd, "miwu:" + this.agent + ":artifact:" + eventId);
     log("bot_gateway_inbound_replied", { eventId, agent: this.agent, sessionId, exitCode: result.exitCode, textLen: responseText.length });
   }
 
@@ -754,8 +754,8 @@ class CodexBotWorker extends OpenCodeBotWorker {
 
   async renderModels(query) {
     const file = this.agent === "zcode"
-      ? nonEmptyEnv("CCR_ZCODE_MODEL_CATALOG_FILE") || nonEmptyEnv("CODEXL_ZCODE_MODEL_CATALOG_FILE")
-      : nonEmptyEnv("CCR_CODEX_MODEL_CATALOG_FILE") || nonEmptyEnv("CODEXL_CODEX_MODEL_CATALOG_FILE");
+      ? nonEmptyEnv("MIWU_ZCODE_MODEL_CATALOG_FILE") || nonEmptyEnv("CODEXL_ZCODE_MODEL_CATALOG_FILE")
+      : nonEmptyEnv("MIWU_CODEX_MODEL_CATALOG_FILE") || nonEmptyEnv("CODEXL_CODEX_MODEL_CATALOG_FILE");
     const ids = Array.from(collectCodexModelIds(readJsonFile(file), new Set())).sort();
     const search = String(query || "").trim().toLowerCase();
     const filtered = search ? ids.filter((id) => id.toLowerCase().includes(search)) : ids;
@@ -764,7 +764,7 @@ class CodexBotWorker extends OpenCodeBotWorker {
 }
 
 function parseCodexBotWorkerOptions(args) {
-  let workspaceName = nonEmptyEnv("CCR_CODEX_WORKSPACE_NAME") || nonEmptyEnv("CODEXL_CODEX_WORKSPACE_NAME") || nonEmptyEnv("CODEXL_ZCODE_WORKSPACE_NAME") || "Codex";
+  let workspaceName = nonEmptyEnv("MIWU_CODEX_WORKSPACE_NAME") || nonEmptyEnv("CODEXL_CODEX_WORKSPACE_NAME") || nonEmptyEnv("CODEXL_ZCODE_WORKSPACE_NAME") || "Codex";
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--workspace-name" && args[i + 1]) {
       workspaceName = args[i + 1];
@@ -775,14 +775,14 @@ function parseCodexBotWorkerOptions(args) {
 }
 
 function codexBotSessionStorePath(agent) {
-  const stateDir = nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("BOT_GATEWAY_STATE_DIR") || path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("CCR_BOT_PROFILE_ID") || "default"));
+  const stateDir = nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("BOT_GATEWAY_STATE_DIR") || path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("MIWU_BOT_PROFILE_ID") || "default"));
   return path.join(expandHome(stateDir), safePathSegment(agent) + "-bot-sessions.json");
 }
 
 async function runCodexBotCli(command, args, cwd, agent, options = {}) {
   const env = childEnvForAgent(agent);
-  delete env.CCR_CODEX_BOT_WORKER;
-  delete env.CCR_CLI_DIRECT_PROFILE_DISPATCH;
+  delete env.MIWU_CODEX_BOT_WORKER;
+  delete env.MIWU_CLI_DIRECT_PROFILE_DISPATCH;
   delete env.ELECTRON_RUN_AS_NODE;
   let child;
   try {
@@ -929,7 +929,7 @@ function collectCodexModelIds(value, output, depth = 0) {
 }
 
 function parseOpenCodeBotWorkerOptions(args) {
-  let workspaceName = nonEmptyEnv("CCR_OPENCODE_WORKSPACE_NAME") || "OpenCode";
+  let workspaceName = nonEmptyEnv("MIWU_OPENCODE_WORKSPACE_NAME") || "OpenCode";
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--workspace-name" && args[i + 1]) {
       workspaceName = args[i + 1];
@@ -940,10 +940,10 @@ function parseOpenCodeBotWorkerOptions(args) {
 }
 
 function openCodeBotSessionStorePath() {
-  const stateDir = nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") ||
+  const stateDir = nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("BOT_GATEWAY_STATE_DIR") ||
-    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("CCR_BOT_PROFILE_ID") || "default"));
+    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("MIWU_BOT_PROFILE_ID") || "default"));
   return path.join(expandHome(stateDir), "opencode-bot-sessions.json");
 }
 
@@ -967,8 +967,8 @@ function openCodeDesktopDefaultCwd() {
 
 async function runOpenCodeBotCli(command, args, cwd, options = {}) {
   const env = withoutKeys(process.env, [
-    "CCR_OPENCODE_BOT_WORKER",
-    "CCR_CLI_DIRECT_PROFILE_DISPATCH",
+    "MIWU_OPENCODE_BOT_WORKER",
+    "MIWU_CLI_DIRECT_PROFILE_DISPATCH",
     "ELECTRON_RUN_AS_NODE"
   ]);
   env.OPENCODE_CLIENT = "cli";
@@ -1009,7 +1009,7 @@ async function runOpenCodeBotCli(command, args, cwd, options = {}) {
 
   let timedOut = false;
   let forceKillTimer = null;
-  const timeoutMs = Number(options.timeoutMs) || numberEnv("CCR_OPENCODE_BOT_TURN_TIMEOUT_MS", 10 * 60 * 1000);
+  const timeoutMs = Number(options.timeoutMs) || numberEnv("MIWU_OPENCODE_BOT_TURN_TIMEOUT_MS", 10 * 60 * 1000);
   const timer = setTimeout(() => {
     timedOut = true;
     try {
@@ -1084,10 +1084,10 @@ function releaseBotWorkerLock(lock) {
 }
 
 function botWorkerLockPath(agent) {
-  const stateDir = nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") ||
+  const stateDir = nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") ||
     nonEmptyEnv("BOT_GATEWAY_STATE_DIR") ||
-    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("CCR_BOT_PROFILE_ID") || "default"));
+    path.join(CONFIG_DIR, "bot-gateway", safePathSegment(nonEmptyEnv("MIWU_BOT_PROFILE_ID") || "default"));
   return path.join(expandHome(stateDir), safePathSegment(agent) + "-bot-worker.lock");
 }
 
@@ -1118,48 +1118,48 @@ function waitForTerminationSignal() {
 }
 
 function readBotGatewayBridgeConfig() {
-  const enabled = boolEnv("CCR_BOT_GATEWAY_ENABLED") || boolEnv("CODEXL_BOT_GATEWAY_ENABLED");
-  const platform = normalizeBotGatewayPlatform(nonEmptyEnv("CCR_BOT_GATEWAY_PLATFORM") || nonEmptyEnv("CODEXL_BOT_GATEWAY_PLATFORM") || "none");
-  const handoffEnabled = boolEnv("CCR_BOT_HANDOFF_ENABLED") || boolEnv("CODEXL_BOT_HANDOFF_ENABLED");
+  const enabled = boolEnv("MIWU_BOT_GATEWAY_ENABLED") || boolEnv("CODEXL_BOT_GATEWAY_ENABLED");
+  const platform = normalizeBotGatewayPlatform(nonEmptyEnv("MIWU_BOT_GATEWAY_PLATFORM") || nonEmptyEnv("CODEXL_BOT_GATEWAY_PLATFORM") || "none");
+  const handoffEnabled = boolEnv("MIWU_BOT_HANDOFF_ENABLED") || boolEnv("CODEXL_BOT_HANDOFF_ENABLED");
   return {
-    acknowledgeEvents: boolEnv("CCR_BOT_GATEWAY_ACK_EVENTS"),
-    args: jsonArrayEnv("CCR_BOT_GATEWAY_ARGS_JSON"),
-    authType: normalizeBotGatewayAuthType(platform, nonEmptyEnv("CCR_BOT_GATEWAY_AUTH_TYPE") || ""),
-    autoStartIntegration: boolEnv("CCR_BOT_GATEWAY_AUTO_START_INTEGRATION"),
-    command: nonEmptyEnv("CCR_BOT_GATEWAY_COMMAND") || "",
-    conversationRef: jsonObjectEnv("CCR_BOT_GATEWAY_CONVERSATION_REF_JSON"),
-    createIntegration: boolEnv("CCR_BOT_GATEWAY_CREATE_INTEGRATION"),
-    credentials: sanitizeBotGatewayRecord(jsonObjectEnv("CCR_BOT_GATEWAY_CREDENTIALS_JSON") || {}),
-    cwd: nonEmptyEnv("CCR_BOT_GATEWAY_CWD") || "",
+    acknowledgeEvents: boolEnv("MIWU_BOT_GATEWAY_ACK_EVENTS"),
+    args: jsonArrayEnv("MIWU_BOT_GATEWAY_ARGS_JSON"),
+    authType: normalizeBotGatewayAuthType(platform, nonEmptyEnv("MIWU_BOT_GATEWAY_AUTH_TYPE") || ""),
+    autoStartIntegration: boolEnv("MIWU_BOT_GATEWAY_AUTO_START_INTEGRATION"),
+    command: nonEmptyEnv("MIWU_BOT_GATEWAY_COMMAND") || "",
+    conversationRef: jsonObjectEnv("MIWU_BOT_GATEWAY_CONVERSATION_REF_JSON"),
+    createIntegration: boolEnv("MIWU_BOT_GATEWAY_CREATE_INTEGRATION"),
+    credentials: sanitizeBotGatewayRecord(jsonObjectEnv("MIWU_BOT_GATEWAY_CREDENTIALS_JSON") || {}),
+    cwd: nonEmptyEnv("MIWU_BOT_GATEWAY_CWD") || "",
     enabled: enabled && platform !== "none",
-    forwardAllAgentMessages: boolEnv("CCR_BOT_GATEWAY_FORWARD_ALL_AGENT_MESSAGES") || boolEnv("CODEXL_BOT_GATEWAY_FORWARD_ALL_CODEX_MESSAGES"),
+    forwardAllAgentMessages: boolEnv("MIWU_BOT_GATEWAY_FORWARD_ALL_AGENT_MESSAGES") || boolEnv("CODEXL_BOT_GATEWAY_FORWARD_ALL_CODEX_MESSAGES"),
     handoff: {
       enabled: handoffEnabled,
-      idleSeconds: numberEnv("CCR_BOT_HANDOFF_IDLE_SECONDS", numberEnv("CODEXL_BOT_HANDOFF_IDLE_SECONDS", 30)),
-      phoneBluetoothTargets: listEnv("CCR_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS") || listEnv("CODEXL_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS"),
-      phoneWifiTargets: listEnv("CCR_BOT_HANDOFF_PHONE_WIFI_TARGETS") || listEnv("CODEXL_BOT_HANDOFF_PHONE_WIFI_TARGETS"),
-      screenLock: boolEnv("CCR_BOT_HANDOFF_SCREEN_LOCK") || boolEnv("CODEXL_BOT_HANDOFF_SCREEN_LOCK"),
-      userIdle: boolEnv("CCR_BOT_HANDOFF_USER_IDLE") || boolEnv("CODEXL_BOT_HANDOFF_USER_IDLE")
+      idleSeconds: numberEnv("MIWU_BOT_HANDOFF_IDLE_SECONDS", numberEnv("CODEXL_BOT_HANDOFF_IDLE_SECONDS", 30)),
+      phoneBluetoothTargets: listEnv("MIWU_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS") || listEnv("CODEXL_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS"),
+      phoneWifiTargets: listEnv("MIWU_BOT_HANDOFF_PHONE_WIFI_TARGETS") || listEnv("CODEXL_BOT_HANDOFF_PHONE_WIFI_TARGETS"),
+      screenLock: boolEnv("MIWU_BOT_HANDOFF_SCREEN_LOCK") || boolEnv("CODEXL_BOT_HANDOFF_SCREEN_LOCK"),
+      userIdle: boolEnv("MIWU_BOT_HANDOFF_USER_IDLE") || boolEnv("CODEXL_BOT_HANDOFF_USER_IDLE")
     },
-    integrationConfig: websocketBotGatewayIntegrationConfig(platform, jsonObjectEnv("CCR_BOT_GATEWAY_CONFIG_JSON") || {}),
-    integrationId: nonEmptyEnv("CCR_BOT_GATEWAY_INTEGRATION_ID") || nonEmptyEnv("CODEXL_BOT_GATEWAY_INTEGRATION_ID") || "",
-    language: normalizeBotLanguage(nonEmptyEnv("CCR_BOT_GATEWAY_LANGUAGE") || "auto"),
-    maxAttachmentBytes: numberEnv("CCR_BOT_GATEWAY_MAX_ATTACHMENT_BYTES", 20 * 1024 * 1024),
-    maxTurnTimeMs: numberEnv("CCR_BOT_GATEWAY_MAX_TURN_TIME_MS", 10 * 60 * 1000),
-    mediaEnabled: boolEnv("CCR_BOT_GATEWAY_MEDIA_ENABLED"),
-    messageChunkChars: numberEnv("CCR_BOT_GATEWAY_MESSAGE_CHUNK_CHARS", 3500),
+    integrationConfig: websocketBotGatewayIntegrationConfig(platform, jsonObjectEnv("MIWU_BOT_GATEWAY_CONFIG_JSON") || {}),
+    integrationId: nonEmptyEnv("MIWU_BOT_GATEWAY_INTEGRATION_ID") || nonEmptyEnv("CODEXL_BOT_GATEWAY_INTEGRATION_ID") || "",
+    language: normalizeBotLanguage(nonEmptyEnv("MIWU_BOT_GATEWAY_LANGUAGE") || "auto"),
+    maxAttachmentBytes: numberEnv("MIWU_BOT_GATEWAY_MAX_ATTACHMENT_BYTES", 20 * 1024 * 1024),
+    maxTurnTimeMs: numberEnv("MIWU_BOT_GATEWAY_MAX_TURN_TIME_MS", 10 * 60 * 1000),
+    mediaEnabled: boolEnv("MIWU_BOT_GATEWAY_MEDIA_ENABLED"),
+    messageChunkChars: numberEnv("MIWU_BOT_GATEWAY_MESSAGE_CHUNK_CHARS", 3500),
     platform,
-    pollIntervalMs: numberEnv("CCR_BOT_GATEWAY_POLL_INTERVAL_MS", 2000),
-    profileId: nonEmptyEnv("CCR_BOT_PROFILE_ID") || agentEnv(codexRuntimeAgent(), "PROFILE") || "default",
-    profileName: nonEmptyEnv("CCR_BOT_PROFILE_NAME") || agentEnv(codexRuntimeAgent(), "WORKSPACE_NAME") || "miwu",
-    requestTimeoutMs: numberEnv("CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS", 600000),
-    sessionIdleMinutes: numberEnv("CCR_BOT_GATEWAY_SESSION_IDLE_MINUTES", 0),
-    shellEnabled: boolEnv("CCR_BOT_GATEWAY_SHELL_ENABLED"),
-    sourceDir: nonEmptyEnv("CCR_BOT_GATEWAY_SOURCE_DIR") || "",
-    startupTimeoutMs: numberEnv("CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS", 10000),
-    stateDir: nonEmptyEnv("CCR_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("BOT_GATEWAY_STATE_DIR") || "",
-    streamReplies: boolEnv("CCR_BOT_GATEWAY_STREAM_REPLIES"),
-    tenantId: nonEmptyEnv("CCR_BOT_GATEWAY_TENANT_ID") || nonEmptyEnv("CODEXL_BOT_GATEWAY_TENANT_ID") || "ccr"
+    pollIntervalMs: numberEnv("MIWU_BOT_GATEWAY_POLL_INTERVAL_MS", 2000),
+    profileId: nonEmptyEnv("MIWU_BOT_PROFILE_ID") || agentEnv(codexRuntimeAgent(), "PROFILE") || "default",
+    profileName: nonEmptyEnv("MIWU_BOT_PROFILE_NAME") || agentEnv(codexRuntimeAgent(), "WORKSPACE_NAME") || "miwu",
+    requestTimeoutMs: numberEnv("MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS", 600000),
+    sessionIdleMinutes: numberEnv("MIWU_BOT_GATEWAY_SESSION_IDLE_MINUTES", 0),
+    shellEnabled: boolEnv("MIWU_BOT_GATEWAY_SHELL_ENABLED"),
+    sourceDir: nonEmptyEnv("MIWU_BOT_GATEWAY_SOURCE_DIR") || "",
+    startupTimeoutMs: numberEnv("MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS", 10000),
+    stateDir: nonEmptyEnv("MIWU_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("CODEXL_BOT_GATEWAY_STATE_DIR") || nonEmptyEnv("BOT_GATEWAY_STATE_DIR") || "",
+    streamReplies: boolEnv("MIWU_BOT_GATEWAY_STREAM_REPLIES"),
+    tenantId: nonEmptyEnv("MIWU_BOT_GATEWAY_TENANT_ID") || nonEmptyEnv("CODEXL_BOT_GATEWAY_TENANT_ID") || "miwu"
   };
 }
 
@@ -1454,7 +1454,7 @@ class BotGatewayBridge {
         type: "text",
         text
       },
-      idempotencyKey: "ccr:handoff:" + this.config.profileId + ":" + stableBotKey(key)
+      idempotencyKey: "miwu:handoff:" + this.config.profileId + ":" + stableBotKey(key)
     };
     await this.sendDurable(outbound, { kind: "handoff", sourceKey: key });
     this.rememberForwarded(key);
@@ -1521,7 +1521,7 @@ class BotGatewayBridge {
 
   outboundForEvent(event, conversationRef, intent, key) {
     return {
-      tenantId: eventString(event, "tenantId") || this.config.tenantId || "ccr",
+      tenantId: eventString(event, "tenantId") || this.config.tenantId || "miwu",
       integrationId: eventString(event, "integrationId") || this.config.integrationId,
       conversationRef,
       intent,
@@ -1585,7 +1585,7 @@ class BotGatewayBridge {
   }
 
   resolveTenantId() {
-    return eventString(this.latestEvent, "tenantId") || this.config.tenantId || "ccr";
+    return eventString(this.latestEvent, "tenantId") || this.config.tenantId || "miwu";
   }
 
   resolveIntegrationId() {
@@ -1755,7 +1755,7 @@ async function loadBotGatewaySdk() {
 
 async function importBotGatewaySdk() {
   const candidates = [];
-  const configured = nonEmptyEnv("CCR_BOT_GATEWAY_SDK_MODULE");
+  const configured = nonEmptyEnv("MIWU_BOT_GATEWAY_SDK_MODULE");
   if (configured) {
     candidates.push(configured);
   }

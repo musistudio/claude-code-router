@@ -1,23 +1,23 @@
 import { directAccountMenu } from "./direct-account-menu";
 import { isZhLocale, tr } from "./locale";
-import { accounts } from "@ccr/core/accounts/account-home";
-import { directSelection, saveSelection } from "@ccr/core/accounts/state";
-import { chooseDirect } from "@ccr/core/accounts/direct";
+import { accounts } from "@miwu/core/accounts/account-home";
+import { directSelection, saveSelection } from "@miwu/core/accounts/state";
+import { chooseDirect } from "@miwu/core/accounts/direct";
 import { BrowserWindow, dialog, Menu, Tray, app, nativeImage, nativeTheme, screen, type BrowserWindowConstructorOptions } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadAppConfig } from "@ccr/core/config/config";
-import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
-import { getTodayUsageTokenCount, onUsageRecorded } from "@ccr/core/usage/store";
-import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@ccr/core/observability/stream-experience";
+import { loadAppConfig } from "@miwu/core/config/config";
+import { APP_NAME, IPC_CHANNELS } from "@miwu/core/config/constants";
+import { getTodayUsageTokenCount, onUsageRecorded } from "@miwu/core/usage/store";
+import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@miwu/core/observability/stream-experience";
 import { applyTrayLiquidGlass, isNativeLiquidGlassSupported, syncTrayLiquidGlassLayout } from "./tray-glass";
 import windowsManager, { trackWindowVisibility } from "./windows";
-import { formatTrayText, normalizeTrayText, trayBalanceMeter } from "@ccr/core/contracts/tray-text";
-import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service";
-import type { AppConfig, ProviderAccountMeter } from "@ccr/core/contracts/app";
+import { formatTrayText, normalizeTrayText, trayBalanceMeter } from "@miwu/core/contracts/tray-text";
+import { getProviderAccountSnapshots } from "@miwu/core/providers/account-service";
+import type { AppConfig, ProviderAccountMeter } from "@miwu/core/contracts/app";
 
-import { defaultAppearance, type Appearance, type Scheme } from "@ccr/core/theme/contracts";
-import { resolveTheme, themeId } from "@ccr/core/theme/resolver";
+import { defaultAppearance, type Appearance, type Scheme } from "@miwu/core/theme/contracts";
+import { resolveTheme, themeId } from "@miwu/core/theme/resolver";
 
 const popoverMenuWidth = 368;
 const popoverInitialHeight = 440;

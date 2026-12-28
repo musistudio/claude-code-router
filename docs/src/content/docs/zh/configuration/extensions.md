@@ -33,32 +33,32 @@ miwu 的扩展分为三类运行模型：
 
 直连无需启动网关或启用调度。每个登录有单独的设置、插件和历史。选择只影响后续启动，不切换已运行的任务，限流时也不会自动换号。已加入调度池的登录在直连会话期间会暂停参与新请求。选择「跟随系统」后会继续使用原有系统配置，其中可能包含网关。退出默认账号前请先解除默认选择，并从调度池移除。
 
-以下命令使用 npm 版的 `ccr`，也可用 `miwu`。桌面版请使用面板中显示的命令名。将尖括号内的标记连同括号替换成 `list` 给出的 ID。`run --account` 只覆盖本次启动。
+以下命令使用 npm 版的 `miwu`。桌面版请使用面板中显示的命令名。将尖括号内的标记连同括号替换成 `list` 给出的 ID。`run --account` 只覆盖本次启动。
 
 ```sh
-ccr account add claude work
-ccr account add codex personal
-ccr account list
-ccr account use claude <claude-id>
-ccr account use codex <codex-id>
-ccr account run claude -- --resume
-ccr account run codex --account <codex-id> -- resume
-ccr account check claude
-ccr account reset claude
+miwu account add claude work
+miwu account add codex personal
+miwu account list
+miwu account use claude <claude-id>
+miwu account use codex <codex-id>
+miwu account run claude -- --resume
+miwu account run codex --account <codex-id> -- resume
+miwu account check claude
+miwu account reset claude
 ```
 
 要让交互终端中的 `claude` 和 `codex` 使用这些默认值，先预览并确认安装，再打开新终端。最后一行用于卸载。支持 Zsh、Bash 和 Fish，替换命令中的 `zsh` 即可。Bash 登录终端需要读取 `~/.bashrc`。已有别名或函数优先，`status` 只检查启动文件中的集成片段。
 
 ```sh
-ccr account shell install zsh
-ccr account shell install zsh --confirm
-ccr account shell status zsh
-ccr account shell remove zsh --confirm
+miwu account shell install zsh
+miwu account shell install zsh --confirm
+miwu account shell status zsh
+miwu account shell remove zsh --confirm
 ```
 
-发现登录身份变化、URL、密钥、供应商或受管策略冲突时，直连会停止。`ccr account check codex system` 可检查原生目录。保留组织策略，通过原有档案管理功能处理已知的全局接管。
+发现登录身份变化、URL、密钥、供应商或受管策略冲突时，直连会停止。`miwu account check codex system` 可检查原生目录。保留组织策略，通过原有档案管理功能处理已知的全局接管。
 
-要保留系统目录中的历史并重新登录，运行 `ccr account login claude` 或 `ccr account login codex` 查看提示。关闭相关任务后追加 `--confirm`。Codex 可能在浏览器授权前撤销原登录，即使取消也可能需要重新授权。实验性命令 `ccr account workspaces codex` 列出系统当前登录的工作区，`ccr account workspace codex <id>` 预览切换，追加 `--confirm` 执行。工作区切换可能停止已加载的线程。两项操作均不修改直连默认选择。
+要保留系统目录中的历史并重新登录，运行 `miwu account login claude` 或 `miwu account login codex` 查看提示。关闭相关任务后追加 `--confirm`。Codex 可能在浏览器授权前撤销原登录，即使取消也可能需要重新授权。实验性命令 `miwu account workspaces codex` 列出系统当前登录的工作区，`miwu account workspace codex <id>` 预览切换，追加 `--confirm` 执行。工作区切换可能停止已加载的线程。两项操作均不修改直连默认选择。
 
 ## 内置多账号调度
 
@@ -156,7 +156,7 @@ miwu routing explain --history-id 42
 
 ## 用 CLI 开发、安装和调试插件
 
-仅安装桌面端时，把下面的 `ccr` 换成设置页复制的 `ccr-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
+仅安装桌面端时，把下面的 `miwu` 换成设置页复制的 `miwu-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
 
 `check` 读取清单并检查入口语法。先审核源码和权限，再执行带 `--confirm` 的命令。调试使用临时数据目录，插件代码仍能以当前用户身份访问系统和网络。
 
@@ -313,7 +313,7 @@ Gateway route handler 会额外收到 helper：
 
 ## 创建第一个扩展
 
-创建一个目录，例如 `~/ccr-extensions/hello-extension`：
+创建一个目录，例如 `~/miwu-extensions/hello-extension`：
 
 ```text
 hello-extension/
@@ -413,7 +413,7 @@ miwu 在 SQLite 中保存运行配置。通过 CLI 或桌面端写入，下面�
     {
       "id": "hello-extension",
       "enabled": true,
-      "module": "/Users/you/ccr-extensions/hello-extension/index.cjs",
+      "module": "/Users/you/miwu-extensions/hello-extension/index.cjs",
       "surfaces": { "apps": true, "gateway": true, "provider": false },
       "permissions": ["trusted-code", "apps", "gateway-routes", "http-backends"],
       "config": {
@@ -429,10 +429,10 @@ miwu 在 SQLite 中保存运行配置。通过 CLI 或桌面端写入，下面�
 本地目录选择器会按顺序识别这些入口信息：
 
 - `plugin.json`
-- `ccr-plugin.json`
-- `.ccr-plugin/plugin.json`
+- `miwu-plugin.json`
+- `.miwu-plugin/plugin.json`
 - `.codex-plugin/plugin.json`
-- `package.json` 里的 `main`、`ccr.module` 或 `ccrPlugin.module`
+- `package.json` 里的 `main`、`miwu.module` 或 `miwuPlugin.module`
 
 如果目录中没有清单文件和 package.json，miwu 会尝试目录里的 `index.cjs`、`index.mjs`、`index.js`、`plugin.cjs`、`plugin.mjs` 或 `plugin.js`。
 
@@ -445,7 +445,7 @@ miwu 在 SQLite 中保存运行配置。通过 CLI 或桌面端写入，下面�
 CommonJS 扩展可以运行：
 
 ```bash
-node --check ~/ccr-extensions/hello-extension/index.cjs
+node --check ~/miwu-extensions/hello-extension/index.cjs
 ```
 
 如果扩展依赖 npm 包，先在扩展目录安装依赖，并确保入口文件能被 Node 解析。
@@ -472,13 +472,13 @@ curl http://127.0.0.1:3456/plugins/hello
 如果路由使用默认的 `auth: "gateway"`，并且 miwu 已配置 API Key：
 
 ```bash
-curl -H "Authorization: Bearer <CCR_API_KEY>" http://127.0.0.1:3456/plugins/hello
+curl -H "Authorization: Bearer <MIWU_API_KEY>" http://127.0.0.1:3456/plugins/hello
 ```
 
 也可以使用：
 
 ```bash
-curl -H "x-api-key: <CCR_API_KEY>" http://127.0.0.1:3456/plugins/hello
+curl -H "x-api-key: <MIWU_API_KEY>" http://127.0.0.1:3456/plugins/hello
 ```
 
 ### 4. 验证 HTTP 后端
@@ -555,7 +555,7 @@ plugins/example-usage/index.cjs
 - `module` 应是自包含构建产物：市场下载器只获取这个文件，不会安装 npm 依赖或相邻文件。多文件扩展请使用本地目录分发。
 - 可使用 `shasum -a 256 index.cjs` 计算 `integrity` 摘要，修改模块后必须同步更新。
 - `dependencies` 表示插件依赖（非 npm 依赖）；`apps` 可声明 `{ "id": "status", "name": "Status", "url": "/plugins/status" }`；`capabilities` 为描述字符串数组。
-- 自建市场可在启动 miwu 前设置环境变量 `CCR_PLUGIN_MARKETPLACE_URL` 指向自己的 HTTPS 清单地址。
+- 自建市场可在启动 miwu 前设置环境变量 `MIWU_PLUGIN_MARKETPLACE_URL` 指向自己的 HTTPS 清单地址。
 
 ### 桌面插件调用外部 CLI
 

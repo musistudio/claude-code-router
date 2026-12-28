@@ -5,14 +5,14 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
-import type { ProviderCatalogModelsRequest } from "@ccr/core/contracts/app";
-import { getCatalogProviderId, getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import type { ProviderCatalogModelsRequest } from "@miwu/core/contracts/app";
+import { getCatalogProviderId, getProviderCatalogModels } from "@miwu/core/providers/model-catalog";
 import { DesktopCatalogParts } from "./catalog-parts";
-import { sha256 } from "@ccr/core/models/catalog-shards";
-import { DEFAULT_MODEL_CATALOG_URL, installModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase } from "@ccr/core/models/catalog-file";
+import { sha256 } from "@miwu/core/models/catalog-shards";
+import { DEFAULT_MODEL_CATALOG_URL, installModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase } from "@miwu/core/models/catalog-file";
 import {
   bundledCatalogDirectory, catalogDigest, catalogIndexName, openCatalogDatabase, type CatalogDatabase
-} from "@ccr/core/models/catalog-database";
+} from "@miwu/core/models/catalog-database";
 
 const bundledIndex = join(bundledCatalogDirectory(), catalogIndexName);
 
@@ -26,12 +26,12 @@ function candidates(digest: string): string[] {
 
 export function installDesktopModelCatalog(worker = join(__dirname, "catalog-index-worker.js")): void {
   if (!existsSync(worker)) return;
-  const url = process.env.CCR_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
+  const url = process.env.MIWU_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
   // Standalone files and explicit local overrides retain their existing semantics.
-  const index = process.env.CCR_MODEL_CATALOG_INDEX_URL?.trim() ||
+  const index = process.env.MIWU_MODEL_CATALOG_INDEX_URL?.trim() ||
     (/^https?:\/\/.+\/models\.json$/.test(url) ? url.replace(/models\.json$/, "catalog-v1/index.json") : undefined);
   function attach(db: CatalogDatabase | undefined) {
-    if (db && index && !process.env.CCR_MODEL_CATALOG_PATH?.trim() && !process.env.CCR_MODELS_JSON_PATH?.trim()) {
+    if (db && index && !process.env.MIWU_MODEL_CATALOG_PATH?.trim() && !process.env.MIWU_MODELS_JSON_PATH?.trim()) {
       try {
         db.updates = new DesktopCatalogParts(db, index, join(cacheDirectory(), "parts-" + sha256(index) + ".sqlite"));
       } catch (error) {

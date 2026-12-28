@@ -5,8 +5,8 @@ import {
   ArrowLeft, Check, ChevronDown, ChevronRight, CircleAlert, Cloud, KeyRound, LoaderCircle, LogOut,
   RefreshCw, ShieldCheck, Ticket, UserRound, Wallet, X
 } from "lucide-react";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import type { CloudDashboard, CloudProblem, CloudProvider, CloudRequest, CloudUser } from "@ccr/core/contracts/cloud";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import type { CloudDashboard, CloudProblem, CloudProvider, CloudRequest, CloudUser } from "@miwu/core/contracts/cloud";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -54,7 +54,7 @@ const problems: Record<CloudProblem, [string, string]> = {
   newDevice: ["此设备首次同步，请先从云端下载。", "This device is new. Download the cloud settings first."],
   staleConfig: ["配置已变化或尚未保存。请检查本机设置后重试。", "Settings changed or are still being saved. Review local settings and retry."],
   invalidModels: ["请选择 1 至 256 个在售模型。如目录已变化，请刷新。", "Select 1–256 listed models. Refresh if the catalog changed."],
-  existingProvider: ["已有同名供应商，未覆盖。请在供应商页面检查 ccr-cloud。", "Existing provider preserved. Review ccr-cloud in Providers."],
+  existingProvider: ["已有同名供应商，未覆盖。请在供应商页面检查 miwu-cloud。", "Existing provider preserved. Review miwu-cloud in Providers."],
   runtime: ["配置已经保存，网关应用失败。请检查配置并重启网关。", "Saved locally. Check settings and restart the gateway to apply."],
   busy: ["正在处理另一项云端操作，请稍后重试。", "Another cloud action is running. Try again shortly."],
   failed: ["操作未完成，请刷新后检查账户和配置。", "Action incomplete. Refresh and check your account and settings."]

@@ -1,8 +1,8 @@
-import { reserveLogin } from "@ccr/core/accounts/state";
+import { reserveLogin } from "@miwu/core/accounts/state";
 import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
-import type { ProviderAccountSnapshot, SchedulerAccount } from "@ccr/core/contracts/app";
-import { account, appServer, home, readFile, snapshot, windowMeter } from "@ccr/core/accounts/account-home";
+import type { ProviderAccountSnapshot, SchedulerAccount } from "@miwu/core/contracts/app";
+import { account, appServer, home, readFile, snapshot, windowMeter } from "@miwu/core/accounts/account-home";
 import { digest } from "./strategies";
 
 function claims(token: string) {
@@ -78,7 +78,7 @@ async function rpc(id: string, refresh: boolean, limits: boolean) {
           }
         } catch { failed(); }
       });
-      request("initialize", { clientInfo: { name: "ccr", version: "1.0.0" } });
+      request("initialize", { clientInfo: { name: "miwu", version: "1.0.0" } });
     });
   } finally {
     clearTimeout(timer);

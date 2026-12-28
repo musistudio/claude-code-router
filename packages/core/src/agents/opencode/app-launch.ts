@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@ccr/core/platform/windows-app-discovery";
-import { findRunningDesktopAppPid } from "@ccr/core/platform/desktop-app-process";
-import type { ProfileConfig } from "@ccr/core/contracts/app";
+import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@miwu/core/platform/windows-app-discovery";
+import { findRunningDesktopAppPid } from "@miwu/core/platform/desktop-app-process";
+import type { ProfileConfig } from "@miwu/core/contracts/app";
 
 export type OpenCodeAppLookupResult = {
   checked: string[];
@@ -26,7 +26,7 @@ export function findInstalledOpenCodeAppExecutable(profileAppPath?: string): Ope
   const checked: string[] = [];
   const explicitCandidates = [
     ...(profileAppPath?.trim() ? [resolveUserPath(profileAppPath)] : []),
-    ...["CCR_OPENCODE_APP_PATH", "OPENCODE_APP_PATH"].map((key) => process.env[key]?.trim() || "").filter(Boolean).map(resolveUserPath)
+    ...["MIWU_OPENCODE_APP_PATH", "OPENCODE_APP_PATH"].map((key) => process.env[key]?.trim() || "").filter(Boolean).map(resolveUserPath)
   ];
   for (const candidate of appCandidates(explicitCandidates)) {
     if (!candidate || checked.includes(candidate)) {
@@ -70,7 +70,7 @@ export function launchOpenCodeAppProfile(
     ...process.env,
     ...profile.env,
     ...extraEnv,
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_PROFILE_SURFACE: "app",
     OPENCODE_CLIENT: "desktop",
     OPENCODE_CONFIG: configFile,
     OPENCODE_CONFIG_CONTENT: inlineConfig
@@ -99,7 +99,7 @@ export function openCodeAppLaunchSignature(
   const env = Object.fromEntries(Object.entries({
     ...profile.env,
     ...extraEnv,
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_PROFILE_SURFACE: "app",
     OPENCODE_CLIENT: "desktop",
     OPENCODE_CONFIG: configFile,
     OPENCODE_CONFIG_CONTENT: inlineConfig
@@ -114,7 +114,7 @@ export function openCodeAppLaunchSignature(
 
 export function openCodeAppLaunchArgs(): string[] {
   // OpenCode Desktop resets Electron's userData path before acquiring its
-  // single-instance lock, so --user-data-dir is ignored. CCR treats the app as
+  // single-instance lock, so --user-data-dir is ignored. MIWU treats the app as
   // single-instance and switches managed profiles in launch-service instead.
   return [
     "--remote-debugging-port=0",

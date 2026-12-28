@@ -1,5 +1,5 @@
 import { Ajv, type ValidateFunction } from "ajv";
-import { PROFILE_AGENT_LABELS } from "@ccr/core/contracts/app";
+import { PROFILE_AGENT_LABELS } from "@miwu/core/contracts/app";
 
 // The public document is deliberately smaller than AppConfig. Every object is
 // closed, including nested objects and dependency declarations.
@@ -106,9 +106,9 @@ export function validateDocument(value: unknown, kind: string) {
   if (!recipeKinds.some(k => k === kind)) throw new Error("Unknown recipe kind.");
   if (!ajv) {
     ajv = new Ajv({ ownProperties: true, inlineRefs: false });
-    ajv.addSchema(recipeSchema, "urn:ccr:recipe");
+    ajv.addSchema(recipeSchema, "urn:miwu:recipe");
   }
-  const validate = ajv.getSchema("urn:ccr:recipe#/definitions/" + kind + "Document") as ValidateFunction;
+  const validate = ajv.getSchema("urn:miwu:recipe#/definitions/" + kind + "Document") as ValidateFunction;
   if (!validate(value)) {
     const error = validate.errors?.[0];
     throw new Error("Recipe " + (error?.instancePath || "/") + " " + error?.message +

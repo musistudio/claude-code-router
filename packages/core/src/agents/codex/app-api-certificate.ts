@@ -23,7 +23,7 @@ export function codexAppApiCertificate(configDir: string): { cert: string; key: 
     certificate.serialNumber = "01" + randomBytes(15).toString("hex");
     certificate.validity.notBefore = new Date(Date.now() - 86400_000);
     certificate.validity.notAfter = new Date(Date.now() + 365 * 86400_000);
-    const subject = [{ name: "commonName", value: "CCR Codex localhost" }];
+    const subject = [{ name: "commonName", value: "miwu Codex localhost" }];
     certificate.setSubject(subject);
     certificate.setIssuer(subject);
     certificate.setExtensions([

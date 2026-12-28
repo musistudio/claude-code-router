@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CLAUDE_CODE_AUTH_MODE_ENV } from "@ccr/core/agents/claude-code/auth-mode.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { ensureProfileGateway } from "@ccr/core/profiles/launch-service.ts";
+import { CLAUDE_CODE_AUTH_MODE_ENV } from "@miwu/core/agents/claude-code/auth-mode.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { ensureProfileGateway } from "@miwu/core/profiles/launch-service.ts";
 
 function claudeProfileConfig(authMode = "api-key-helper") {
   const profile = {
@@ -14,7 +14,7 @@ function claudeProfileConfig(authMode = "api-key-helper") {
     id: "claude-main",
     model: "Provider/model",
     name: "Claude Main",
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   };
   const config = createDefaultAppConfig();
@@ -80,7 +80,7 @@ test("existing profile gateway falls back to the root identity response", async 
       return Response.json({ status: "unknown" }, { status: 404 });
     }
     if (url.pathname === "/") {
-      return Response.json({ name: "claude-code-router" });
+      return Response.json({ name: "miwu" });
     }
     if (url.pathname === "/v1/models") {
       return Response.json({ data: [], object: "list" });
@@ -121,7 +121,7 @@ test("existing profile gateway rejects WIF profiles when the root identity lacks
     if (url.pathname === "/") {
       return Response.json({
         endpoints: ["GET /v1/models"],
-        name: "claude-code-router"
+        name: "miwu"
       });
     }
     throw new Error(`Unexpected gateway probe: ${url.pathname}`);

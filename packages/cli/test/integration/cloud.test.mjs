@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { decide, fingerprint, newSyncKey, portable, remoteId, seal, unseal } from "@ccr/core/cloud/snapshot";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { decide, fingerprint, newSyncKey, portable, remoteId, seal, unseal } from "@miwu/core/cloud/snapshot";
 
 const config = createDefaultAppConfig();
 config.Providers.push({ name: "example", api_key: "private-provider-key", models: ["chat"] });
@@ -29,9 +29,10 @@ test("cloud snapshots are randomized, authenticated and scoped to a user and rev
 
 test("Cloud model credentials stay on this device, including on legacy imports", () => {
   const privateKey = "rk_11.credential";
-  const provider = { name: "ccr-cloud", models: ["mini"], api_key: privateKey };
+  const provider = { name: "miwu-cloud", models: ["mini"], api_key: privateKey };
   const local = { ...config, Providers: [...config.Providers, provider] };
   const safe = portable(local);
+  assert.equal(portable({ ...config, Providers: [{ ...provider, name: "ccr-cloud" }] }).Providers[0].api_key, undefined);
   assert.equal(safe.Providers.at(-1).api_key, undefined);
   assert.equal(provider.api_key, privateKey);
   const old = { ...safe, Providers: local.Providers };

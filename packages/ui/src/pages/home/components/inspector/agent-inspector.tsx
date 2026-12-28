@@ -1,17 +1,17 @@
 import { ProfileScopePicker } from "../profile-scope";
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import { fixedProfileSurface } from "@ccr/core/contracts/app";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import { fixedProfileSurface } from "@miwu/core/contracts/app";
 import { ClientSetup } from "./client-setup";
 import { drawerHeader, DrawerTabs, InspectorDrawer } from "../right-drawer";
 import { ProfileConnectionDetails } from "../../shared/profile-connections";
-import { agentClawEnabled } from "@ccr/core/runtime/features";
+import { agentClawEnabled } from "@miwu/core/runtime/features";
 import type {
   AppConfig,
   BotGatewaySavedConfig,
   GatewayProviderConfig,
   ProfileConfig,
   VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   AlertTriangle,
   Check,
@@ -81,7 +81,7 @@ type AgentInspectorTab = "general" | "routing" | "advanced";
 function appPathFromDropEvent(event: ReactDragEvent<HTMLElement>): string {
   const file = event.dataTransfer.files?.[0];
   if (file) {
-    const filePath = window.ccr?.getFilePath?.(file) || (file as File & { path?: string }).path;
+    const filePath = window.miwu?.getFilePath?.(file) || (file as File & { path?: string }).path;
     if (filePath?.trim()) return filePath.trim();
   }
   const uri = event.dataTransfer.getData("text/uri-list").split(/\r?\n/).find((line) => line.startsWith("file://"));

@@ -1,7 +1,7 @@
 import { ThemePluginRow, useInstalledThemePlugins } from "@/theme/ThemePlugins";
 import { DirectAccountsButton } from "./scheduler-accounts";
 import { SchedulerExtension, type SaveScheduler } from "./account-scheduler";
-import { schedulerId } from "@ccr/core/contracts/account-scheduler";
+import { schedulerId } from "@miwu/core/contracts/account-scheduler";
 import { parsePluginPermissionsSettingsText } from "../shared/extensions";
 import {
   AnimatedDisclosure, AnimatedListItem, AnimatePresence, AppConfig, Braces, buildExtensionList, Button,
@@ -12,7 +12,7 @@ import {
   Search, Settings, TextAreaControl, Toggle,
   Trash2, useAppText, useMemo, useState, X
 } from "../shared/index";
-import { availableGatewayModelIds } from "@ccr/core/contracts/app";
+import { availableGatewayModelIds } from "@miwu/core/contracts/app";
 
 
 export function ExtensionsView({

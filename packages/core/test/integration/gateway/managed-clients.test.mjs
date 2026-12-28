@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { agentCatalog } from "@ccr/core/contracts/agent-catalog.ts";
+import { agentCatalog } from "@miwu/core/contracts/agent-catalog.ts";
 
 // Exercise the real installers with disposable client homes. Only external
 // apps (protocol handlers, OS credential stores and local services) are doubles.
@@ -91,19 +91,19 @@ function databaseOutput(agent, path) {
 
 test("every managed client installs a gateway route and authenticates a real inference", { timeout: 90000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), "miwu-clients-"));
-  Object.assign(process.env, { HOME: home, CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
-    CCR_INTERNAL_USER_DATA_DIR: join(home, "user"), CCR_MODEL_CATALOG_PATH: join(home, "models.json") });
-  writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, "{}");
-  const { installClient } = await import("@ccr/core/agents/catalog/managed/index.ts");
-  const { localRequest } = await import("@ccr/core/agents/catalog/managed/api.ts");
-  const { localAddress } = await import("@ccr/core/agents/catalog/managed/endpoint.ts");
-  const { clientPaths } = await import("@ccr/core/agents/catalog/managed/paths.ts");
-  const { databasePath } = await import("@ccr/core/agents/catalog/managed/databases.ts");
-  const { ClientFiles } = await import("@ccr/core/agents/catalog/managed/files.ts");
-  const { loadAppConfig, saveAppConfig, saveApiKeysConfig } = await import("@ccr/core/config/config.ts");
-  const { syncProfileApiKeys } = await import("@ccr/core/profiles/api-key.ts");
+  Object.assign(process.env, { HOME: home, MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: join(home, "app"),
+    MIWU_INTERNAL_USER_DATA_DIR: join(home, "user"), MIWU_MODEL_CATALOG_PATH: join(home, "models.json") });
+  writeFileSync(process.env.MIWU_MODEL_CATALOG_PATH, "{}");
+  const { installClient } = await import("@miwu/core/agents/catalog/managed/index.ts");
+  const { localRequest } = await import("@miwu/core/agents/catalog/managed/api.ts");
+  const { localAddress } = await import("@miwu/core/agents/catalog/managed/endpoint.ts");
+  const { clientPaths } = await import("@miwu/core/agents/catalog/managed/paths.ts");
+  const { databasePath } = await import("@miwu/core/agents/catalog/managed/databases.ts");
+  const { ClientFiles } = await import("@miwu/core/agents/catalog/managed/files.ts");
+  const { loadAppConfig, saveAppConfig, saveApiKeysConfig } = await import("@miwu/core/config/config.ts");
+  const { syncProfileApiKeys } = await import("@miwu/core/profiles/api-key.ts");
   const { startRestai, stopRestai } = await import("./restai-fixture.mjs");
-  const { gatewayService } = await import("@ccr/core/gateway/service.ts");
+  const { gatewayService } = await import("@miwu/core/gateway/service.ts");
   const agents = Object.keys(agentCatalog).filter(agent => agentCatalog[agent].mode === "managed");
   assert.equal(agents.length, 51);
   let received = 0;
@@ -182,7 +182,7 @@ test("every managed client installs a gateway route and authenticates a real inf
     const address = output.match(/http:\/\/127\.0\.0\.1:\d+(?:\/miwu-client\/[a-zA-Z0-9_-]{43})?/)?.[0];
     assert.ok(address);
     const scoped = address.includes("/miwu-client/");
-    const token = output.match(/ccr-profile-[a-zA-Z0-9_-]{32}/)?.[0];
+    const token = output.match(/miwu-profile-[a-zA-Z0-9_-]{32}/)?.[0];
     if (!scoped) assert.equal(token, apiKey);
     const again = await installClient(home, agent, connection, runtime);
     assert.equal(again.changed, false);

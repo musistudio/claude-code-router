@@ -1,9 +1,9 @@
 import type { AppConfig } from "./app";
 
-export const claudePoolId = "ccr-claude-accounts";
+export const claudePoolId = "miwu-claude-accounts";
 // A reserved marker for the in-process transport. Never a network target.
-export const claudeAccountBase = "https://claude-code.ccr.invalid";
-export const codexPoolId = "ccr-codex-accounts";
+export const claudeAccountBase = "https://claude-code.miwu.invalid";
+export const codexPoolId = "miwu-codex-accounts";
 export const codexAccountBase = "https://chatgpt.com/backend-api/codex";
 export const accountIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 export function codexAccountId(ref?: string) {

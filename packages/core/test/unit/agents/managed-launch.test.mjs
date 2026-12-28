@@ -3,10 +3,10 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { agentCatalog, catalogAgentId, catalogBinaryKey } from "@ccr/core/contracts/agent-catalog.ts";
-import { desktopTargets, managedExecutable } from "@ccr/core/agents/catalog/managed/executables.ts";
-import { clientPaths } from "@ccr/core/agents/catalog/managed/paths.ts";
-import { buildProfileLaunchPlan, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core.ts";
+import { agentCatalog, catalogAgentId, catalogBinaryKey } from "@miwu/core/contracts/agent-catalog.ts";
+import { desktopTargets, managedExecutable } from "@miwu/core/agents/catalog/managed/executables.ts";
+import { clientPaths } from "@miwu/core/agents/catalog/managed/paths.ts";
+import { buildProfileLaunchPlan, resolveProfileOpenSurface } from "@miwu/core/profiles/launch-core.ts";
 
 function createFile(path, content = "") {
   mkdirSync(dirname(path), { recursive: true });
@@ -32,7 +32,7 @@ test("all managed profiles have launch plans with native binaries or IDE hosts",
     const plan = buildProfileLaunchPlan(home, profile, client.surface, [], config);
     assert.equal(plan.command, executable, agent);
     assert.equal(plan.surface, client.surface);
-    assert.equal(plan.env.CCR_PROFILE_SURFACE, client.surface);
+    assert.equal(plan.env.MIWU_PROFILE_SURFACE, client.surface);
     assert.ok(!JSON.stringify(plan.args).includes(config.APIKEY));
     assert.equal(plan.env[catalogBinaryKey(agent)], undefined);
     if (client.surface === "app") assert.ok(desktopTargets[agent].names.length > 0);
@@ -61,5 +61,5 @@ test("discovers installed bundles by their actual executable and CLI commands on
   assert.equal(managedExecutable("vscode", {}, paths), executable);
   assert.equal(managedExecutable("zoo-code", { appPath: "~/Applications/Visual Studio Code.app" }, paths), executable);
   assert.equal(managedExecutable("commandcode", {}, paths), cli);
-  assert.throws(() => managedExecutable("oi", { env: { CCR_OI_BIN: paths.h("missing") } }, paths), /CCR_OI_BIN/);
+  assert.throws(() => managedExecutable("oi", { env: { MIWU_OI_BIN: paths.h("missing") } }, paths), /MIWU_OI_BIN/);
 });

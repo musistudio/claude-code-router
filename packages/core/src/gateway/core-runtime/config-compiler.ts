@@ -1,34 +1,34 @@
-import { localCodexOauthConfig } from "@ccr/core/agents/local-providers/codex-scopes";
+import { localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
-import { codexDefaultBaseUrl, kimiAccessTokenExpired, kimiIdentityHeaders, localAgentProviderApiKey, readClaudeCodeOauth, readCodexAuth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@ccr/core/agents/local-providers/service";
-import { grokAccessTokenExpired, grokClientVersion } from "@ccr/core/agents/local-providers/grok";
-import { pluginService } from "@ccr/core/plugins/service";
-import { normalizeRouteSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { isRecord, stringListValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { fusionBuiltinToolArtifacts, fusionToolFallbackMcpServer, normalizeFusionWebSearchProfileToolName, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases, withFusionVisionToolInstructions, withFusionWebSearchToolInstructions } from "@ccr/core/mcp/fusion-config";
-import { dedupeMcpServers, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
-import { mediaToolsMcpServer } from "@ccr/core/mcp/grok-media-config";
-import { resolveGatewayPublicModelId } from "@ccr/core/gateway/features/model-discovery";
-import { activeProviderCredentials, inferProtocol, normalizedProviderCapabilities, normalizeProviderProtocol, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerProtocolForClientProtocol, sortProviderCredentialsForConfig, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
-import { buildRawTraceConfig } from "@ccr/core/observability/raw-trace-sync";
-import { endpoint, resolveLocalAgentAuthProviderHookEntry, resolveRouterPluginEntry, resolveUndiciProxyAgentModule, resolveUpstreamHeaderSanitizerEntry, writeGatewayProxyPreloadFile } from "@ccr/core/gateway/core-runtime/supervisor";
-import { billingUsageSyncHeader, billingUsageSyncPath, claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, coreGatewayAuthHeader, coreGatewayAuthTokenEnv } from "@ccr/core/gateway/internal/shared";
-import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
-import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
-import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@ccr/core/providers/oauth-plugin";
-import { isLocalAgentOauthProviderPlugin } from "@ccr/core/gateway/core-runtime/local-agent-auth-provider-hook";
-import { ccrRouterPluginKey } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
-import { isOpenCodePublicFreeTierPlugin } from "@ccr/core/agents/local-providers/opencode-freetier";
-import { resolveConfiguredProviderModelSelector, resolveUniqueConfiguredProviderModelSelector } from "@ccr/core/routing/model-resolution";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
+import { codexDefaultBaseUrl, kimiAccessTokenExpired, kimiIdentityHeaders, localAgentProviderApiKey, readClaudeCodeOauth, readCodexAuth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@miwu/core/agents/local-providers/service";
+import { grokAccessTokenExpired, grokClientVersion } from "@miwu/core/agents/local-providers/grok";
+import { pluginService } from "@miwu/core/plugins/service";
+import { normalizeRouteSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { isRecord, stringListValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { fusionBuiltinToolArtifacts, fusionToolFallbackMcpServer, normalizeFusionWebSearchProfileToolName, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases, withFusionVisionToolInstructions, withFusionWebSearchToolInstructions } from "@miwu/core/mcp/fusion-config";
+import { dedupeMcpServers, mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
+import { mediaToolsMcpServer } from "@miwu/core/mcp/grok-media-config";
+import { resolveGatewayPublicModelId } from "@miwu/core/gateway/features/model-discovery";
+import { activeProviderCredentials, inferProtocol, normalizedProviderCapabilities, normalizeProviderProtocol, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerProtocolForClientProtocol, sortProviderCredentialsForConfig, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
+import { buildRawTraceConfig } from "@miwu/core/observability/raw-trace-sync";
+import { endpoint, resolveLocalAgentAuthProviderHookEntry, resolveRouterPluginEntry, resolveUndiciProxyAgentModule, resolveUpstreamHeaderSanitizerEntry, writeGatewayProxyPreloadFile } from "@miwu/core/gateway/core-runtime/supervisor";
+import { billingUsageSyncHeader, billingUsageSyncPath, claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, coreGatewayAuthHeader, coreGatewayAuthTokenEnv } from "@miwu/core/gateway/internal/shared";
+import type { BrowserWebSearchMcpIntegration, CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
+import { uniqueStrings } from "@miwu/core/gateway/internal/collections";
+import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
+import { isLocalAgentOauthProviderPlugin } from "@miwu/core/gateway/core-runtime/local-agent-auth-provider-hook";
+import { miwuRouterPluginKey } from "@miwu/core/gateway/core-runtime/router-plugin-contract";
+import { isOpenCodePublicFreeTierPlugin } from "@miwu/core/agents/local-providers/opencode-freetier";
+import { resolveConfiguredProviderModelSelector, resolveUniqueConfiguredProviderModelSelector } from "@miwu/core/routing/model-resolution";
 
-const upstreamHeaderSanitizerPluginKey = "ccr-upstream-header-sanitizer";
-const localAgentAuthProviderHookPluginKey = "ccr-local-agent-auth-provider-hooks";
+const upstreamHeaderSanitizerPluginKey = "miwu-upstream-header-sanitizer";
+const localAgentAuthProviderHookPluginKey = "miwu-local-agent-auth-provider-hooks";
 const internalGatewayPluginKeys = [
-  ccrRouterPluginKey,
+  miwuRouterPluginKey,
   localAgentAuthProviderHookPluginKey,
   upstreamHeaderSanitizerPluginKey
 ];
@@ -84,7 +84,7 @@ export async function compileCoreGatewayConfig(
   const coreEndpoint = endpoint(runtimeHost, runtimePort);
   const proxyPreloadFile = upstreamProxyUrl ? writeGatewayProxyPreloadFile() : undefined;
   const proxyEnv = upstreamProxyUrl
-    ? { CCR_UPSTREAM_PROXY_URL: upstreamProxyUrl, CCR_UNDICI_MODULE: resolveUndiciProxyAgentModule() }
+    ? { MIWU_UPSTREAM_PROXY_URL: upstreamProxyUrl, MIWU_UNDICI_MODULE: resolveUndiciProxyAgentModule() }
     : undefined;
   const builtinToolArtifacts = await fusionBuiltinToolArtifacts(
     virtualModelProfiles,
@@ -193,7 +193,7 @@ function routerPluginConfig(
       publicGatewayMode: options.publicGatewayMode === true
     },
     enabled: true,
-    key: ccrRouterPluginKey,
+    key: miwuRouterPluginKey,
     modulePath: resolveRouterPluginEntry()
   };
 }
@@ -314,7 +314,7 @@ function withMissingCodexOauthProviderPlugins(
       continue;
     }
 
-    const keyPrefix = `ccr-local-agent-${providerNameSlug(runtimeName)}`;
+    const keyPrefix = `miwu-local-agent-${providerNameSlug(runtimeName)}`;
     additions.push({
       codexOauth: {
         accessToken: codexAuth.accessToken,
@@ -757,7 +757,7 @@ function isLocalCodexOauthProviderPlugin(value: unknown): value is Record<string
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("ccr-local-agent-") && key.includes("codex-oauth");
+  return key.startsWith("miwu-local-agent-") && key.includes("codex-oauth");
 }
 
 
@@ -863,7 +863,7 @@ function isLocalGrokOauthProviderPlugin(value: unknown): value is Record<string,
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("ccr-local-agent-") && key.includes("grok-cli-oauth");
+  return key.startsWith("miwu-local-agent-") && key.includes("grok-cli-oauth");
 }
 
 
@@ -872,7 +872,7 @@ function isLocalKimiOauthProviderPlugin(value: unknown): value is Record<string,
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("ccr-local-agent-") && key.includes("kimi-cli-oauth");
+  return key.startsWith("miwu-local-agent-") && key.includes("kimi-cli-oauth");
 }
 
 

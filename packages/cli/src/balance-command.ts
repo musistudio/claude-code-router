@@ -1,10 +1,10 @@
 import type {
   GatewayProviderConfig, ProviderAccountConfig, ProviderAccountConnectorConfig, ProviderAccountHttpJsonConnectorConfig,
   ProviderAccountSnapshot, ProviderAccountTestResult, ProviderCredentialConfig
-} from "@ccr/core/contracts/app";
-import { effectiveProviderAccountConfig, providerAccountConnectorsAreDefaultStandard } from "@ccr/core/providers/account-service";
-import { findProviderPresetByBaseUrl } from "@ccr/core/providers/presets";
-import { providerCredentialApiKey, providerCredentialRuntimeId } from "@ccr/core/providers/runtime-topology";
+} from "@miwu/core/contracts/app";
+import { effectiveProviderAccountConfig, providerAccountConnectorsAreDefaultStandard } from "@miwu/core/providers/account-service";
+import { findProviderPresetByBaseUrl } from "@miwu/core/providers/presets";
+import { providerCredentialApiKey, providerCredentialRuntimeId } from "@miwu/core/providers/runtime-topology";
 import { checkRevision, confirmed, edits, lookup, parse, persist, type Options } from "./edits";
 import { mergePatch, readObject, validateInput } from "./inputs";
 import { invoke, loadSettings, owner } from "./management-client";

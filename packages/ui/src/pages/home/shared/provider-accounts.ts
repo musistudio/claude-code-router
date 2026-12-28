@@ -1,7 +1,7 @@
 import type {
   ProviderAccountMeter,
   ProviderAccountSnapshot
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   formatCompactNumber
 } from "./usage";

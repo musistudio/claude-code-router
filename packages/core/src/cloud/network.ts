@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { resolveRestaiBinary } from "@ccr/core/runtime/restai-binary";
+import { resolveRestaiBinary } from "@miwu/core/runtime/restai-binary";
 import { setTimeout as delay } from "node:timers/promises";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import { compileRestaiRuntime } from "@ccr/core/gateway/core-runtime/restai";
-import { networkModelPricing } from "@ccr/core/models/pricing-service";
-import { providerProtocolForClientProtocol } from "@ccr/core/providers/runtime-topology";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai";
+import { networkModelPricing } from "@miwu/core/models/pricing-service";
+import { providerProtocolForClientProtocol } from "@miwu/core/providers/runtime-topology";
 import type { CloudClient } from "./client";
 import { CloudError } from "./error";
 
@@ -42,7 +42,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
     const model = name.slice(slash + 1);
     const provider = config.Providers.find(p => p.name === name.slice(0, slash));
     if (slash < 1 || !provider || !isGatewayProviderEnabled(provider) || !provider.models.includes(model) ||
-      model === "*" || provider.name.toLowerCase() === "ccr-cloud" || /[\s\x00-\x1f\x7f]/.test(name) ||
+      model === "*" || ["miwu-cloud", "ccr-cloud"].includes(provider.name.toLowerCase()) || /[\s\x00-\x1f\x7f]/.test(name) ||
       name.length > 200 || Buffer.byteLength(name) > 256) throw new Error("Select an enabled local provider/model. Cloud routes cannot be shared.");
     const protocol = providerProtocolForClientProtocol(provider, "openai_chat_completions", model);
     const runtime = compileRestaiRuntime({ ...config, Providers: [{...provider, models: [model]}] });

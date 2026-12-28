@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { readCatalogModels } from "@ccr/core/models/catalog-stream.ts";
+import { readCatalogModels } from "@miwu/core/models/catalog-stream.ts";
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "catalog-stream-"));

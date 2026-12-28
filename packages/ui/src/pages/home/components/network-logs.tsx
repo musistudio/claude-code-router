@@ -6,9 +6,9 @@ import { memo } from "react";
 import { preserveEqualPollingSnapshot } from "../shared/polling";
 import { LogDetailCache, type LogSelection } from "../shared/log-detail-cache";
 import { recordedSelection, RequestRouteDiagnostics } from "./request-route-diagnostics";
-import { requestLogOutcome, requestLogProtocol } from "@ccr/core/contracts/app";
+import { requestLogOutcome, requestLogProtocol } from "@miwu/core/contracts/app";
 import { ArrowRight, Maximize2, Route, X } from "lucide-react";
-import type { RequestRouteTrace, RequestRouteTraceChange, RequestRouteTraceHop } from "@ccr/core/contracts/app";
+import type { RequestRouteTrace, RequestRouteTraceChange, RequestRouteTraceHop } from "@miwu/core/contracts/app";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   Badge, Button, ChevronLeft, ChevronRight, cn,
@@ -119,7 +119,7 @@ export function LogsView({
       setSelection(cached);
       return;
     }
-    if (!window.ccr?.getRequestLogDetail) {
+    if (!window.miwu?.getRequestLogDetail) {
       setSelection({ item });
       return;
     }
@@ -133,7 +133,7 @@ export function LogsView({
       else detailCache.delete(id);
       setSelection((current) => current === pending ? result : current);
     };
-    void window.ccr.getRequestLogDetail({ id })
+    void window.miwu.getRequestLogDetail({ id })
       .then((detail) => finish(detail ? { item, detail } : { item, error: t("Request log not found.") }))
       .catch((error) => finish({ item, error: error instanceof Error ? error.message : String(error) }));
   }, [detailCache, t]);
@@ -1648,7 +1648,7 @@ const LogPayloadPane = memo(function LogPayloadPane({
   }, []);
 
   async function loadBodyChunk(offset: number) {
-    if (!effectiveBody?.bodyRef || !window.ccr?.getRequestLogBodyChunk) {
+    if (!effectiveBody?.bodyRef || !window.miwu?.getRequestLogBodyChunk) {
       setBodyMode("full");
       return;
     }
@@ -1663,7 +1663,7 @@ const LogPayloadPane = memo(function LogPayloadPane({
       previousOffsets: nextChunkPreviousOffsets(current, sourceBodyKey, offset)
     }));
     try {
-      const chunk = await window.ccr.getRequestLogBodyChunk({
+      const chunk = await window.miwu.getRequestLogBodyChunk({
         id: requestLogId,
         length: 1024 * 1024,
         offset,
@@ -1696,7 +1696,7 @@ const LogPayloadPane = memo(function LogPayloadPane({
   }
 
   async function loadInlineFullBody() {
-    if (!effectiveBody?.bodyRef || !window.ccr?.getRequestLogBodyChunk) {
+    if (!effectiveBody?.bodyRef || !window.miwu?.getRequestLogBodyChunk) {
       return;
     }
     const loadId = fullBodyLoadIdRef.current + 1;
@@ -1708,7 +1708,7 @@ const LogPayloadPane = memo(function LogPayloadPane({
       let offset = 0;
       let lastChunk: RequestLogBodyChunk | undefined;
       while (fullBodyLoadIdRef.current === loadId) {
-        const chunk = await window.ccr.getRequestLogBodyChunk({
+        const chunk = await window.miwu.getRequestLogBodyChunk({
           id: requestLogId,
           length: 1024 * 1024,
           offset,

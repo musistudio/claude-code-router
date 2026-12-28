@@ -14,7 +14,7 @@ lead: "Use one miwu profile for the Antigravity desktop app and the agy command 
 
 ## Launch from a terminal
 
-These commands assume a profile named `Antigravity`. For miwu Desktop, use `ccr-app` in place of `ccr`.
+These commands assume a profile named `Antigravity`. For miwu Desktop, use `miwu-app` in place of `miwu`.
 
 ```sh
 miwu Antigravity app
@@ -32,7 +32,7 @@ Select an image model on the same page and reopen the profile to use `generate_i
 ## Troubleshooting
 
 - Quit any running instance before switching app profiles. On macOS, the advanced `APP_PATH` field accepts `/Applications/Antigravity.app` or its executable. You can stop a miwu-launched instance from its profile card.
-- miwu searches `PATH` and `~/.local/bin` for `agy`. Set `CCR_AGY_BIN` in the profile environment to override the executable. miwu passes `--no-server` to keep the CLI from reusing another profile's key. Omit `--server`.
+- miwu searches `PATH` and `~/.local/bin` for `agy`. Set `MIWU_AGY_BIN` in the profile environment to override the executable. miwu passes `--no-server` to keep the CLI from reusing another profile's key. Omit `--server`.
 - miwu sets `AGY_LLM_GATEWAY_*` variables for the local endpoint, profile key and models, using OpenAI Chat Completions. Bind the miwu gateway to `127.0.0.1`. Administrator settings can take precedence over these variables.
 - **Open from miwu** uses a private home and app data directory. You may need to sign in again.
 - **Modify global settings** writes the gateway, profile key and models to `~/.gemini/config/config.json` for both the current app and CLI. Restart existing instances. When disabled, miwu restores the gateway and models if they still match its settings and preserves new plugin settings.

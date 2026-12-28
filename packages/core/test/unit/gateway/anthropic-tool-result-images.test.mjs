@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
-  ccrRoutedModelHeader,
-  ccrRouterRouteResolverKey
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/router-plugin.ts";
-import { hoistAnthropicToolResultImages } from "@ccr/core/gateway/features/anthropic-tool-result-images.ts";
-import { calculateTokenCount } from "@ccr/core/routing/token-estimator.ts";
+  miwuRoutedModelHeader,
+  miwuRouterRouteResolverKey
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/router-plugin.ts";
+import { hoistAnthropicToolResultImages } from "@miwu/core/gateway/features/anthropic-tool-result-images.ts";
+import { calculateTokenCount } from "@miwu/core/routing/token-estimator.ts";
 
 function fakePngBase64(width, height, tailChars = 0) {
   const ihdr = Buffer.alloc(24);
@@ -174,7 +174,7 @@ test("hoistAnthropicToolResultImages leaves text-only tool results untouched wit
   assert.equal(transformed.value, body);
 });
 
-test("CCR route resolver hoists tool_result images for non-Anthropic targets and preserves native Anthropic passthrough", async () => {
+test("MIWU route resolver hoists tool_result images for non-Anthropic targets and preserves native Anthropic passthrough", async () => {
   const pngData = fakePngBase64(1000, 750, 512);
   const config = createDefaultAppConfig();
   config.Providers = [
@@ -202,7 +202,7 @@ test("CCR route resolver hoists tool_result images for non-Anthropic targets and
   ];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const resolver = plugin.routeResolvers.find((item) => item.key === ccrRouterRouteResolverKey);
+  const resolver = plugin.routeResolvers.find((item) => item.key === miwuRouterRouteResolverKey);
 
   const makeBody = (model) => ({
     model,
@@ -225,7 +225,7 @@ test("CCR route resolver hoists tool_result images for non-Anthropic targets and
   for (const selector of ["Google Gemini/gemini-4-argon", "QwenTokenPlan/qwen3.8-max"]) {
     const resolved = resolver.resolve({
       request: {
-        headers: { [ccrRoutedModelHeader]: selector },
+        headers: { [miwuRoutedModelHeader]: selector },
         method: "POST",
         url: "/v1/messages"
       },
@@ -241,7 +241,7 @@ test("CCR route resolver hoists tool_result images for non-Anthropic targets and
   const nativeSelector = "AnthropicNative/claude-sonnet-5-5";
   const nativeResolved = resolver.resolve({
     request: {
-      headers: { [ccrRoutedModelHeader]: nativeSelector },
+      headers: { [miwuRoutedModelHeader]: nativeSelector },
       method: "POST",
       url: "/v1/messages"
     },

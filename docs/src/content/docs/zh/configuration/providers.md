@@ -21,7 +21,7 @@ Agents  →  Routes  →  Providers  →  Models  →  Tools
 
 点击 **Providers** 列新增按钮（或按 `⌘K` / `Ctrl+K`）进入快速接入面板：
 
-- **智能粘贴输入框**：按优先级自动识别 `ccr://recipe`、cURL 命令、JSON 对象、`.env` / `export` 环境变量、官方 API Key 模式以及带协议路径的 URL。
+- **智能粘贴输入框**：按优先级自动识别 `miwu://recipe`、cURL 命令、JSON 对象、`.env` / `export` 环境变量、官方 API Key 模式以及带协议路径的 URL。
 - **自动本机发现**：静默扫描本机已登录 Agent（Claude Code、Codex、Grok CLI、Kimi CLI、OpenCode / OpenCode Go、ZCode）、本机推理服务（Ollama、LM Studio、vLLM、llama.cpp、MLX、SGLang）以及本地凭据（Shell RC、`.env`、Continue、Aider）。
 - **预设画廊与自定义端点**：内置 30+ 预设（覆盖 OpenAI、Anthropic、Gemini、OpenRouter、NVIDIA、OpenCode Go、DeepSeek、小米 MiMo、Kimi Coding、智谱/Z.AI、MiniMax、Mistral、Moonshot、阿里百炼、硅基流动、七牛云 AI 等），支持 OpenRouter PKCE OAuth 登录及 New-API 中转自动识别。
 
@@ -44,7 +44,7 @@ CC Switch 支持 Claude、Codex、Gemini 和 OpenCode 等常用配置。Magpie �
 
 ## 供应商检查器
 
-点击画布上的供应商卡片打开右侧 **供应商检查器**。顶部支持行内重命名（自动同步更新全部引用）、启用/停用开关、**分享无密钥方案链接**（生成 `ccr://recipe`）与安全删除。检查器包含 4 个标签页：
+点击画布上的供应商卡片打开右侧 **供应商检查器**。顶部支持行内重命名（自动同步更新全部引用）、启用/停用开关、**分享无密钥方案链接**（生成 `miwu://recipe`）与安全删除。检查器包含 4 个标签页：
 
 ### 模型（Models）
 
@@ -64,7 +64,7 @@ CC Switch 支持 Claude、Codex、Gemini 和 OpenCode 等常用配置。Magpie �
 
 | 模式 | 说明 |
 | --- | --- |
-| **标准用量接口（`standard`）** | 自动探测 `/.well-known/ccr/account` 与 `/v1/account/limits`。 |
+| **标准用量接口（`standard`）** | 自动探测 `/.well-known/miwu/account` 与 `/v1/account/limits`。 |
 | **HTTP JSON 请求（`http-json`）** | 自定义方法、URL、请求头与请求体；提供 **测试用量请求**，可在返回 JSON 中直接点击字段自动填入余额、订阅剩余/总额/重置时间、状态与消息的 JSONPath 映射。 |
 | **浏览器请求（`browser`）** | 复用 miwu 桌面端内置浏览器登录态（点击 **打开登录浏览器**，包含 `browser-tools` 特性的构建还支持 **从 Chrome 导入**），支持配置存储来源、`credentials`（`omit`/`include`/`same-origin`）、超时以及 `${localStorage.*}` 请求头模板。 |
 | **原始连接器 JSON（`raw`）** | 直接编辑 `standard`、`http-json`、`webcontent-json`、`plugin` 或 `local-estimate` 连接器 JSON，内置 **New API 用户余额** 快捷模板。 |

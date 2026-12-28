@@ -1,13 +1,13 @@
-import type { AppConfig, GatewayProviderProtocol, VirtualModelFusionWebSearchProvider } from "@ccr/core/contracts/app";
-import { isRecord, numberValue, stringListValue, stringValue } from "@ccr/core/gateway/internal/value";
-import { normalizeCoreGatewayVirtualModelProfiles } from "@ccr/core/gateway/core-runtime/config-compiler";
-import { browserWebSearchUnavailableMessage, fusionModelNameFromSelector, readFusionWebSearchConfig, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases } from "@ccr/core/mcp/fusion-config";
-import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, ClaudeCodeWebSearchContinuationContext, HostedWebSearchProtocolContext } from "@ccr/core/gateway/internal/shared";
-import { clampNumber, uniqueStrings } from "@ccr/core/gateway/internal/collections";
-import { defaultFusionWebSearchProvider } from "@ccr/core/gateway/internal/shared";
-import { queryMatchScore } from "@ccr/core/gateway/features/hosted-web-search/evidence";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { formatError } from "@ccr/core/gateway/http/io";
+import type { AppConfig, GatewayProviderProtocol, VirtualModelFusionWebSearchProvider } from "@miwu/core/contracts/app";
+import { isRecord, numberValue, stringListValue, stringValue } from "@miwu/core/gateway/internal/value";
+import { normalizeCoreGatewayVirtualModelProfiles } from "@miwu/core/gateway/core-runtime/config-compiler";
+import { browserWebSearchUnavailableMessage, fusionModelNameFromSelector, readFusionWebSearchConfig, withCodexCompatibleVirtualModelProfiles, withFusionVirtualModelAliases } from "@miwu/core/mcp/fusion-config";
+import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, ClaudeCodeWebSearchContinuationContext, HostedWebSearchProtocolContext } from "@miwu/core/gateway/internal/shared";
+import { clampNumber, uniqueStrings } from "@miwu/core/gateway/internal/collections";
+import { defaultFusionWebSearchProvider } from "@miwu/core/gateway/internal/shared";
+import { queryMatchScore } from "@miwu/core/gateway/features/hosted-web-search/evidence";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { formatError } from "@miwu/core/gateway/http/io";
 
 type FusionWebSearchToolCandidate = {
   aliases: string[];
@@ -652,7 +652,7 @@ async function searchSerply(input: WebSearchProviderInput): Promise<WebSearchPro
   url.searchParams.set("num", String(Math.min(input.count, 10)));
   const raw = await fetchJson(url.toString(), {
     headers: {
-      "user-agent": "claude-code-router",
+      "user-agent": "miwu",
       "x-api-key": apiKey
     },
     signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)

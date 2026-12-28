@@ -1,10 +1,10 @@
-import { agentClawEnabled } from "@ccr/core/runtime/features";
+import { agentClawEnabled } from "@miwu/core/runtime/features";
 import os from "node:os";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AppConfig, BotGatewayRuntimeConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import type { AppConfig, BotGatewayRuntimeConfig, ProfileConfig, ProfileOpenSurface } from "@miwu/core/contracts/app";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 
 const requireFromHere = createRequire(__filename);
 
@@ -27,49 +27,49 @@ export function botGatewayProfileEnv(config: AppConfig, profile: ProfileConfig, 
   const streamReplies = effectiveBotGatewayStreamReplies(bot);
   const env: Record<string, string> = {
     BOT_GATEWAY_STATE_DIR: stateDir,
-    CCR_BOT_GATEWAY_ACK_EVENTS: boolEnv(bot.acknowledgeEvents),
-    CCR_BOT_GATEWAY_ARGS_JSON: JSON.stringify(bot.args ?? []),
-    CCR_BOT_GATEWAY_AUTH_TYPE: bot.authType ?? "",
-    CCR_BOT_GATEWAY_AUTO_START_INTEGRATION: boolEnv(bot.autoStartIntegration),
-    CCR_BOT_GATEWAY_COMMAND: bot.command ?? "",
-    CCR_BOT_GATEWAY_CONFIG_JSON: JSON.stringify(bot.integrationConfig ?? {}),
-    CCR_BOT_GATEWAY_CREATE_INTEGRATION: boolEnv(shouldCreateBotGatewayIntegration(bot)),
-    CCR_BOT_GATEWAY_CREDENTIALS_JSON: JSON.stringify(bot.credentials ?? {}),
-    CCR_BOT_GATEWAY_CWD: bot.cwd ?? "",
-    CCR_BOT_GATEWAY_ENABLED: "true",
-    CCR_BOT_GATEWAY_FORWARD_ALL_AGENT_MESSAGES: boolEnv(bot.forwardAllAgentMessages),
-    CCR_BOT_GATEWAY_INTEGRATION_ID: bot.integrationId ?? "",
-    CCR_BOT_GATEWAY_LANGUAGE: bot.language ?? "auto",
-    CCR_BOT_GATEWAY_MAX_ATTACHMENT_BYTES: String(bot.maxAttachmentBytes ?? 20 * 1024 * 1024),
-    CCR_BOT_GATEWAY_MAX_TURN_TIME_MS: String(bot.maxTurnTimeMs ?? 10 * 60 * 1000),
-    CCR_BOT_GATEWAY_MEDIA_ENABLED: boolEnv(bot.mediaEnabled),
-    CCR_BOT_GATEWAY_MESSAGE_CHUNK_CHARS: String(bot.messageChunkChars ?? 3500),
-    CCR_BOT_GATEWAY_PLATFORM: bot.platform,
-    CCR_BOT_GATEWAY_POLL_INTERVAL_MS: String(bot.pollIntervalMs ?? 2000),
-    CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: String(bot.requestTimeoutMs ?? 600000),
-    CCR_BOT_GATEWAY_SESSION_IDLE_MINUTES: String(bot.sessionIdleMinutes ?? 0),
-    CCR_BOT_GATEWAY_SHELL_ENABLED: boolEnv(bot.shellEnabled),
-    CCR_BOT_GATEWAY_SOURCE_DIR: "",
+    MIWU_BOT_GATEWAY_ACK_EVENTS: boolEnv(bot.acknowledgeEvents),
+    MIWU_BOT_GATEWAY_ARGS_JSON: JSON.stringify(bot.args ?? []),
+    MIWU_BOT_GATEWAY_AUTH_TYPE: bot.authType ?? "",
+    MIWU_BOT_GATEWAY_AUTO_START_INTEGRATION: boolEnv(bot.autoStartIntegration),
+    MIWU_BOT_GATEWAY_COMMAND: bot.command ?? "",
+    MIWU_BOT_GATEWAY_CONFIG_JSON: JSON.stringify(bot.integrationConfig ?? {}),
+    MIWU_BOT_GATEWAY_CREATE_INTEGRATION: boolEnv(shouldCreateBotGatewayIntegration(bot)),
+    MIWU_BOT_GATEWAY_CREDENTIALS_JSON: JSON.stringify(bot.credentials ?? {}),
+    MIWU_BOT_GATEWAY_CWD: bot.cwd ?? "",
+    MIWU_BOT_GATEWAY_ENABLED: "true",
+    MIWU_BOT_GATEWAY_FORWARD_ALL_AGENT_MESSAGES: boolEnv(bot.forwardAllAgentMessages),
+    MIWU_BOT_GATEWAY_INTEGRATION_ID: bot.integrationId ?? "",
+    MIWU_BOT_GATEWAY_LANGUAGE: bot.language ?? "auto",
+    MIWU_BOT_GATEWAY_MAX_ATTACHMENT_BYTES: String(bot.maxAttachmentBytes ?? 20 * 1024 * 1024),
+    MIWU_BOT_GATEWAY_MAX_TURN_TIME_MS: String(bot.maxTurnTimeMs ?? 10 * 60 * 1000),
+    MIWU_BOT_GATEWAY_MEDIA_ENABLED: boolEnv(bot.mediaEnabled),
+    MIWU_BOT_GATEWAY_MESSAGE_CHUNK_CHARS: String(bot.messageChunkChars ?? 3500),
+    MIWU_BOT_GATEWAY_PLATFORM: bot.platform,
+    MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: String(bot.pollIntervalMs ?? 2000),
+    MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: String(bot.requestTimeoutMs ?? 600000),
+    MIWU_BOT_GATEWAY_SESSION_IDLE_MINUTES: String(bot.sessionIdleMinutes ?? 0),
+    MIWU_BOT_GATEWAY_SHELL_ENABLED: boolEnv(bot.shellEnabled),
+    MIWU_BOT_GATEWAY_SOURCE_DIR: "",
     ...botGatewaySdkEnv(),
-    CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: String(bot.startupTimeoutMs ?? 10000),
-    CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-    CCR_BOT_GATEWAY_STREAM_REPLIES: boolEnv(streamReplies),
-    CCR_BOT_GATEWAY_TENANT_ID: bot.tenantId ?? "ccr",
-    CCR_BOT_HANDOFF_ENABLED: boolEnv(handoff.enabled),
-    CCR_BOT_HANDOFF_IDLE_SECONDS: String(handoff.idleSeconds ?? 30),
-    CCR_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS: (handoff.phoneBluetoothTargets ?? []).join("\n"),
-    CCR_BOT_HANDOFF_PHONE_WIFI_TARGETS: (handoff.phoneWifiTargets ?? []).join("\n"),
-    CCR_BOT_HANDOFF_SCREEN_LOCK: boolEnv(handoff.screenLock),
-    CCR_BOT_HANDOFF_USER_IDLE: boolEnv(handoff.userIdle),
-    CCR_BOT_PROFILE_ID: profile.id,
-    CCR_BOT_PROFILE_NAME: profile.name,
+    MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: String(bot.startupTimeoutMs ?? 10000),
+    MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+    MIWU_BOT_GATEWAY_STREAM_REPLIES: boolEnv(streamReplies),
+    MIWU_BOT_GATEWAY_TENANT_ID: bot.tenantId ?? "miwu",
+    MIWU_BOT_HANDOFF_ENABLED: boolEnv(handoff.enabled),
+    MIWU_BOT_HANDOFF_IDLE_SECONDS: String(handoff.idleSeconds ?? 30),
+    MIWU_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS: (handoff.phoneBluetoothTargets ?? []).join("\n"),
+    MIWU_BOT_HANDOFF_PHONE_WIFI_TARGETS: (handoff.phoneWifiTargets ?? []).join("\n"),
+    MIWU_BOT_HANDOFF_SCREEN_LOCK: boolEnv(handoff.screenLock),
+    MIWU_BOT_HANDOFF_USER_IDLE: boolEnv(handoff.userIdle),
+    MIWU_BOT_PROFILE_ID: profile.id,
+    MIWU_BOT_PROFILE_NAME: profile.name,
 
     CODEXL_BOT_GATEWAY_ENABLED: "true",
     CODEXL_BOT_GATEWAY_FORWARD_ALL_CODEX_MESSAGES: boolEnv(bot.forwardAllAgentMessages),
     CODEXL_BOT_GATEWAY_INTEGRATION_ID: bot.integrationId ?? "",
     CODEXL_BOT_GATEWAY_PLATFORM: bot.platform,
     CODEXL_BOT_GATEWAY_STATE_DIR: stateDir,
-    CODEXL_BOT_GATEWAY_TENANT_ID: bot.tenantId ?? "ccr",
+    CODEXL_BOT_GATEWAY_TENANT_ID: bot.tenantId ?? "miwu",
     CODEXL_BOT_HANDOFF_ENABLED: boolEnv(handoff.enabled),
     CODEXL_BOT_HANDOFF_IDLE_SECONDS: String(handoff.idleSeconds ?? 30),
     CODEXL_BOT_HANDOFF_PHONE_BLUETOOTH_TARGETS: (handoff.phoneBluetoothTargets ?? []).join("\n"),
@@ -79,7 +79,7 @@ export function botGatewayProfileEnv(config: AppConfig, profile: ProfileConfig, 
   };
 
   if (bot.conversationRef) {
-    env.CCR_BOT_GATEWAY_CONVERSATION_REF_JSON = JSON.stringify(bot.conversationRef);
+    env.MIWU_BOT_GATEWAY_CONVERSATION_REF_JSON = JSON.stringify(bot.conversationRef);
   }
 
   return env;
@@ -141,7 +141,7 @@ function normalizeProfileSurface(value: ProfileConfig["surface"]): "auto" | "cli
 
 function botGatewaySdkEnv(): Record<string, string> {
   const sdkModule = resolveBotGatewaySdkModule();
-  return sdkModule ? { CCR_BOT_GATEWAY_SDK_MODULE: sdkModule } : {};
+  return sdkModule ? { MIWU_BOT_GATEWAY_SDK_MODULE: sdkModule } : {};
 }
 
 function resolveBotGatewaySdkModule(): string {
@@ -277,7 +277,7 @@ function isWebhookRelatedBotGatewayKey(key: string): boolean {
 
 function disabledBotGatewayEnv(): Record<string, string> {
   return {
-    CCR_BOT_GATEWAY_ENABLED: "false",
+    MIWU_BOT_GATEWAY_ENABLED: "false",
     CODEXL_BOT_GATEWAY_ENABLED: "false"
   };
 }

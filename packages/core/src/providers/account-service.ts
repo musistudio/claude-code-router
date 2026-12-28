@@ -1,7 +1,7 @@
-import { codexRequiredScopes, localCodexOauthConfig } from "@ccr/core/agents/local-providers/codex-scopes";
+import { codexRequiredScopes, localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
 import { createHash, randomUUID } from "node:crypto";
-import { loadAppConfig } from "@ccr/core/config/config";
-import { attachCodexRateLimitResetCreditDetails } from "@ccr/core/agents/local-providers/codex";
+import { loadAppConfig } from "@miwu/core/config/config";
+import { attachCodexRateLimitResetCreditDetails } from "@miwu/core/agents/local-providers/codex";
 import {
   codexDefaultBaseUrl,
   localAgentProviderApiKey,
@@ -15,18 +15,18 @@ import {
   resolveKimiAuth,
   readZcodeLocalProviderCredential,
   zcodeDefaultBaseUrl
-} from "@ccr/core/agents/local-providers/service";
-import { grokAccessTokenExpired } from "@ccr/core/agents/local-providers/grok";
-import { pluginService } from "@ccr/core/plugins/service";
-import { getUsageMeterSince } from "@ccr/core/usage/store";
-import { findProviderPresetByBaseUrl, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
-import { claudeStatus } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account";
-import { claudeAccountId, codexAccountId } from "@ccr/core/contracts/account-scheduler";
-import { readCodexQuota } from "@ccr/core/plugins/built-ins/account-scheduler/codex-account";
-import { fetchProviderAccountWebContentJson } from "@ccr/core/providers/account-webcontent";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+} from "@miwu/core/agents/local-providers/service";
+import { grokAccessTokenExpired } from "@miwu/core/agents/local-providers/grok";
+import { pluginService } from "@miwu/core/plugins/service";
+import { getUsageMeterSince } from "@miwu/core/usage/store";
+import { findProviderPresetByBaseUrl, providerEndpointCanReceiveProviderApiKey } from "@miwu/core/providers/presets/index";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
+import { claudeStatus } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account";
+import { claudeAccountId, codexAccountId } from "@miwu/core/contracts/account-scheduler";
+import { readCodexQuota } from "@miwu/core/plugins/built-ins/account-scheduler/codex-account";
+import { fetchProviderAccountWebContentJson } from "@miwu/core/providers/account-webcontent";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type {
   AppConfig,
   GatewayProviderConfig,
@@ -58,13 +58,13 @@ import type {
   ProviderAccountWebContentJsonConnectorConfig,
   ProviderCredentialConfig,
   ProviderAccountStatus
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export {
   setProviderAccountWebContentFetchHandler,
   type ProviderAccountWebContentFetchHandler,
   type ProviderAccountWebContentFetchRequest
-} from "@ccr/core/providers/account-webcontent";
+} from "@miwu/core/providers/account-webcontent";
 
 type CacheEntry = {
   expiresAt: number;
@@ -111,7 +111,7 @@ const minRefreshIntervalMs = 30 * 1000;
 const maxErrorRefreshIntervalMs = 60 * 1000;
 const maxStaleAccountSnapshotMs = 2 * 60 * 1000;
 const maxCacheEntries = 500;
-const standardAccountPaths = ["/.well-known/ccr/account", "/v1/account/limits"];
+const standardAccountPaths = ["/.well-known/miwu/account", "/v1/account/limits"];
 const codexRateLimitResetCreditConsumeEndpoint = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume";
 const codexOauthTokenEndpoint = "https://auth.openai.com/oauth/token";
 const codexOauthClientId = "app_EMoamEEZ73f0CkXaXp7hrann";
@@ -1546,7 +1546,7 @@ async function localAgentProviderAccountCredential(
   if (isLocalCodexProvider(provider)) {
     return await localCodexAccountCredential({
       codexOauth: { refreshIfMissingAccessToken: true, requiredScopes: [] },
-      key: "ccr-local-agent-codex-fallback-codex-oauth",
+      key: "miwu-local-agent-codex-fallback-codex-oauth",
       providerName: provider.name
     });
   }
@@ -1564,7 +1564,7 @@ function localAgentProviderPluginMatches(plugin: unknown, provider: GatewayProvi
     return false;
   }
   const key = readString(plugin.key)?.toLowerCase() ?? "";
-  if (!key.startsWith("ccr-local-agent-")) {
+  if (!key.startsWith("miwu-local-agent-")) {
     return false;
   }
 
@@ -1628,7 +1628,7 @@ function zcodeProviderTextMatches(values: Array<string | undefined>): boolean {
     text.includes("z.ai") ||
     text.includes("bigmodel") ||
     text.includes("open.bigmodel.cn")
-  ) && !text.includes("claude-code-router");
+  ) && !text.includes("miwu");
 }
 
 async function localCodexAccountCredential(plugin: Record<string, unknown>): Promise<LocalAgentAccountCredential> {

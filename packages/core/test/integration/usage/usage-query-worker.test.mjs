@@ -4,10 +4,10 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { UsageQueryClient } from "@ccr/core/usage/query-client.ts";
-import { UsageStore } from "@ccr/core/usage/store.ts";
-import { RequestLogStore } from "@ccr/core/observability/request-log-store.ts";
-import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
+import { UsageQueryClient } from "@miwu/core/usage/query-client.ts";
+import { UsageStore } from "@miwu/core/usage/store.ts";
+import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { createSqliteDatabase } from "@miwu/core/storage/sqlite-native.ts";
 
 const workerFile = [
   path.resolve(__dirname, "../../../runtime/query-worker.js"),
@@ -16,7 +16,7 @@ const workerFile = [
 assert.ok(workerFile, "compiled usage query worker must exist");
 
 function setup(t, options = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-usage-worker-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-usage-worker-"));
   const dbFile = path.join(dir, "usage.sqlite");
   const requestLogDbFile = path.join(dir, "logs.sqlite");
   const queries = new UsageQueryClient({ dbFile, requestLogDbFile, workerFile, ...options });

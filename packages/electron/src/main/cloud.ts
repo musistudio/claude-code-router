@@ -1,10 +1,10 @@
-import { CloudClient } from "@ccr/core/cloud/client";
-import { shareNetwork } from "@ccr/core/cloud/network";
-import { CloudError } from "@ccr/core/cloud/error";
-import { newSyncKey } from "@ccr/core/cloud/snapshot";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import type { CloudRequest, CloudResult } from "@ccr/core/contracts/cloud";
+import { CloudClient } from "@miwu/core/cloud/client";
+import { shareNetwork } from "@miwu/core/cloud/network";
+import { CloudError } from "@miwu/core/cloud/error";
+import { newSyncKey } from "@miwu/core/cloud/snapshot";
+import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import type { CloudRequest, CloudResult } from "@miwu/core/contracts/cloud";
 import { desktopIdentity, loginInBrowser } from "./cloud-login";
 
 type ApplyConfig = (previous: AppConfig, saved: AppConfig) => Promise<AppConfig>;

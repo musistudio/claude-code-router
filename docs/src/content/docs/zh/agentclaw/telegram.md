@@ -23,7 +23,7 @@ Telegram 适合个人或小团队快速接收 Agent 消息。字段最少，只�
 2. 搜索 `@BotFather`，确认用户名完全一致（官方机器人）。
 3. 进会话后发 `/newbot`。
 4. 按提示输入机器人显示名，比如 `miwu Assistant`。
-5. 再输入机器人用户名——必须以 `bot` 结尾，比如 `ccr_demo_bot`。
+5. 再输入机器人用户名——必须以 `bot` 结尾，比如 `miwu_demo_bot`。
 6. 创建成功后，`@BotFather` 会返回一段 HTTP API token。
 7. 复制这段 token，待会儿填进 miwu 的 Bot Token。
 

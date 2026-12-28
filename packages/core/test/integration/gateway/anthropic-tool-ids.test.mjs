@@ -1,4 +1,4 @@
-import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor.ts";
+import { applyMetaTokenFloor } from "@miwu/core/gateway/core-runtime/meta-token-floor.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -39,7 +39,7 @@ test("#1781 actual gateway preserves parallel Anthropic tool IDs in Chat and Res
     const ids = Array.from({ length: 12 }, (_, index) => `toolu_${index}`);
     for (const protocol of ["openai_chat_completions", "openai_responses"]) {
       const response = await fetch(`${origin}/v1/messages`, {
-        method: "POST", headers: { authorization: "Bearer test-ccr", "content-type": "application/json", "x-target-provider": protocol },
+        method: "POST", headers: { authorization: "Bearer test-miwu", "content-type": "application/json", "x-target-provider": protocol },
         signal: AbortSignal.timeout(5000),
         body: JSON.stringify({ model: protocol + "/" + model, max_tokens: maxTokens, messages: [
           { role: "user", content: "inspect files" },

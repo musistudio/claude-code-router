@@ -1,4 +1,4 @@
-//! Local estimate matching CCR's Messages count_tokens endpoint.
+//! Local estimate matching MIWU's Messages count_tokens endpoint.
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 

@@ -9,11 +9,11 @@ import type {
   ProviderModelCapabilities,
   ProviderModelMetadata,
   ProviderModelPricing
-} from "@ccr/core/contracts/app";
-import { providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
-import { decodeProviderRecipeLink } from "@ccr/core/providers/quick-import";
+} from "@miwu/core/contracts/app";
+import { providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
+import { decodeProviderRecipeLink } from "@miwu/core/providers/quick-import";
 
-export const appDeepLinkProtocol = "ccr";
+export const appDeepLinkProtocol = "miwu";
 export const providerDeepLinkHost = "provider";
 
 const maxDeepLinkLength = 32_000;
@@ -205,8 +205,8 @@ export function parseProviderManifestPayload(value: unknown, sourceUrl?: string)
   }
   const providerValue = isRecord(value.provider)
     ? value.provider
-    : isRecord(value.ccrProvider)
-      ? value.ccrProvider
+    : isRecord(value.miwuProvider)
+      ? value.miwuProvider
       : value;
   return parseProviderPayloadFields(new URLSearchParams(), providerValue, sourceUrl);
 }

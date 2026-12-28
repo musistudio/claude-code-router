@@ -2,7 +2,7 @@
 export function localCodexOauthConfig(plugin: Record<string, unknown>): Record<string, unknown> {
   const oauth = plugin.codexOauth as Record<string, unknown>;
   const key = typeof plugin.key === "string" ? plugin.key.toLowerCase() : "";
-  return key.startsWith("ccr-local-agent-") && key.includes("codex-oauth") && oauth.requiredScopes === undefined
+  return key.startsWith("miwu-local-agent-") && key.includes("codex-oauth") && oauth.requiredScopes === undefined
     ? { ...oauth, requiredScopes: [] }
     : oauth;
 }

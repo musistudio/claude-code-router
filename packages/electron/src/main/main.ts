@@ -1,19 +1,19 @@
 import { app, dialog } from "electron";
 import { mkdirSync } from "node:fs";
-import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
-import { markDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
-import { APP_NAME, resolveRuntimeDataDir, setRuntimeAppPaths } from "@ccr/core/runtime/app-paths";
-import { copyMissingDirectoryContents, sameFilesystemPath } from "@ccr/core/storage/migration";
+import { installSocketTypeOfServiceCompat } from "@miwu/core/platform/socket-compat";
+import { markDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
+import { APP_NAME, resolveRuntimeDataDir, setRuntimeAppPaths } from "@miwu/core/runtime/app-paths";
+import { copyMissingDirectoryContents, sameFilesystemPath } from "@miwu/core/storage/migration";
 
 installSocketTypeOfServiceCompat();
 markDesktopAppRuntime();
 
-const appDataPath = readConfiguredRuntimePath("CCR_INTERNAL_APP_DATA_DIR") ?? app.getPath("appData");
-const homePath = readConfiguredRuntimePath("CCR_INTERNAL_HOME_DIR") ?? app.getPath("home");
+const appDataPath = readConfiguredRuntimePath("MIWU_INTERNAL_APP_DATA_DIR") ?? app.getPath("appData");
+const homePath = readConfiguredRuntimePath("MIWU_INTERNAL_HOME_DIR") ?? app.getPath("home");
 setRuntimeAppPaths({
   appData: appDataPath,
   home: homePath,
-  userData: readConfiguredRuntimePath("CCR_INTERNAL_USER_DATA_DIR")
+  userData: readConfiguredRuntimePath("MIWU_INTERNAL_USER_DATA_DIR")
 });
 const userDataPath = configureRuntimeUserDataPath(app.getPath("userData"));
 app.setName(APP_NAME);
@@ -47,7 +47,8 @@ function reportFatalStartupError(error: unknown): void {
   console.error(detail);
 
   try {
-    dialog.showErrorBox("miwu failed to start", detail);
+    const zh = Boolean(app.getLocale?.()?.toLowerCase().startsWith("zh"));
+    dialog.showErrorBox(zh ? "miwu 启动失败" : "miwu failed to start", detail);
   } catch {
     // If the platform dialog is unavailable, the console output above still
     // preserves the actionable failure for command-line launches.

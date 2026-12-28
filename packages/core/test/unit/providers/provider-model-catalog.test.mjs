@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
-import { buildClaudeAppGatewayModelRoutes } from "@ccr/core/agents/claude-app/gateway-routes.ts";
-import { createClaudeCliBootstrapResponse } from "@ccr/core/gateway/features/model-discovery.ts";
-import { buildCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog.ts";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
+import { buildClaudeAppGatewayModelRoutes } from "@miwu/core/agents/claude-app/gateway-routes.ts";
+import { createClaudeCliBootstrapResponse } from "@miwu/core/gateway/features/model-discovery.ts";
+import { buildCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog.ts";
+import { getProviderCatalogModels } from "@miwu/core/providers/model-catalog.ts";
 
 // Catalog mapping assertions use stable input while the bundled catalog follows live sources.
-process.env.CCR_MODEL_CATALOG_PATH = path.resolve("packages/core/test/fixtures/model-catalog.json");
+process.env.MIWU_MODEL_CATALOG_PATH = path.resolve("packages/core/test/fixtures/model-catalog.json");
 
 test("provider model catalog exposes models.json settings as editable defaults", () => {
   const catalog = getProviderCatalogModels({

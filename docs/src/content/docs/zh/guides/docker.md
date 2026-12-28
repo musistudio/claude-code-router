@@ -10,7 +10,7 @@ lead: 面向常驻服务器部署：用 Docker 和 Nginx 单入口运行 miwu Co
 Docker 镜像适合常驻模型网关和浏览器管理。它包含 miwu Core、构建后的管理 UI、PM2 和 Nginx，但不包含：
 
 - Electron 桌面应用、系统托盘和桌面通知；
-- npm 发行版的 `ccr` 命令；
+- npm 发行版的 `miwu` 命令；
 - 从容器中启动宿主机 Claude App、ChatGPT、ZCode 等桌面 App；
 - 桌面自动更新和桌面专属的内置浏览器集成。
 
@@ -31,8 +31,8 @@ Nginx 对外提供：
 
 | 路径 | 用途 |
 | --- | --- |
-| `/`、`/pages/home/index.html` | 管理 UI。根路径会跳转到管理页，并保留请求中已有的 `ccr_web_token` 参数；Nginx 不会自行添加 Token。 |
-| `/api/ccr/rpc` | 需要管理 Token 的管理 RPC。 |
+| `/`、`/pages/home/index.html` | 管理 UI。根路径会跳转到管理页，并保留请求中已有的 `miwu_web_token` 参数；Nginx 不会自行添加 Token。 |
+| `/api/miwu/rpc` | 需要管理 Token 的管理 RPC。 |
 | `/health` | 模型网关健康状态；容器或 UI 状态不在此接口反映。 |
 | `/v1/*`、`/v1beta/*`、`/messages`、`/chat/completions`、`/responses`、`/interactions`、`/mcp/*` | 模型和 MCP 网关接口。 |
 
@@ -42,12 +42,12 @@ Nginx 对外提供：
 
 ```sh
 npm run docker:compose:up
-docker compose logs -f ccr
+docker compose logs -f miwu
 ```
 
-打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?ccr_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `CCR_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。新数据卷上管理 UI 会立即可用；模型网关要在添加供应商和模型后才能正常启动。
+打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?miwu_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `MIWU_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。新数据卷上管理 UI 会立即可用；模型网关要在添加供应商和模型后才能正常启动。
 
-npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `CCR_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
+npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `MIWU_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
 
 首次配置顺序：
 
@@ -72,7 +72,7 @@ docker compose down
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:3458:8080"
 ```
@@ -86,50 +86,50 @@ services:
 ```sh
 npm run docker:build
 docker run -d \
-  --name claude-code-router \
+  --name miwu \
   --restart unless-stopped \
   -p 127.0.0.1:3458:8080 \
-  -e CCR_PUBLIC_BASE_URL=http://127.0.0.1:3458 \
-  -v ccr-data:/data \
-  claude-code-router:local
+  -e MIWU_PUBLIC_BASE_URL=http://127.0.0.1:3458 \
+  -v miwu-data:/data \
+  miwu:local
 ```
 
-仓库也提供 `npm run docker:run`。它使用 `3458` 和 `ccr-data`，但容器带 `--rm`，没有固定名称和自动重启策略，更适合临时验证。
+仓库也提供 `npm run docker:run`。它使用 `3458` 和 `miwu-data`，但容器带 `--rm`，没有固定名称和自动重启策略，更适合临时验证。
 
 ## 三类凭据不要混用
 
 | 凭据 | 用途 | 配置位置 |
 | --- | --- | --- |
-| `CCR_WEB_AUTH_TOKEN` | 管理 UI / RPC 鉴权 | 容器环境变量 |
+| `MIWU_WEB_AUTH_TOKEN` | 管理 UI / RPC 鉴权 | 容器环境变量 |
 | miwu 客户端 API Key | 模型网关请求鉴权 | UI 的 **高级 → API KEY** 页面 |
 | 上游供应商凭据 | miwu 调用模型供应商 | UI 的 **工作台 → 配置** 页面 |
 
-不设置 `CCR_WEB_AUTH_TOKEN` 时，EntryPoint 每次启动容器都会生成新的随机 Token，并把管理地址在容器日志中打印一次。Nginx 不会向客户端返回 Token：不带 Token 打开根地址只能加载页面，所有管理请求都会返回 `401`，需要在 URL 中带上 Token。页面会在当前浏览器标签页会话内保留它。持久部署和远程部署应固定一个足够长的强 Token。
+不设置 `MIWU_WEB_AUTH_TOKEN` 时，EntryPoint 每次启动容器都会生成新的随机 Token，并把管理地址在容器日志中打印一次。Nginx 不会向客户端返回 Token：不带 Token 打开根地址只能加载页面，所有管理请求都会返回 `401`，需要在 URL 中带上 Token。页面会在当前浏览器标签页会话内保留它。持久部署和远程部署应固定一个足够长的强 Token。
 
 不要把 Token 直接写进 Shell 历史。可以创建不进入版本控制的环境文件：
 
 ```dotenv
-CCR_WEB_AUTH_TOKEN=replace-with-a-long-random-value
-CCR_PUBLIC_BASE_URL=http://127.0.0.1:3458
+MIWU_WEB_AUTH_TOKEN=replace-with-a-long-random-value
+MIWU_PUBLIC_BASE_URL=http://127.0.0.1:3458
 ```
 
-通过 `docker run --env-file` 使用，或把同名变量映射到 Compose 服务的 `environment`。包含 `ccr_web_token` 的完整管理 URL 也应按密码保护，因为它可能出现在浏览器历史、反向代理日志、截图和工单中。
+通过 `docker run --env-file` 使用，或把同名变量映射到 Compose 服务的 `environment`。包含 `miwu_web_token` 的完整管理 URL 也应按密码保护，因为它可能出现在浏览器历史、反向代理日志、截图和工单中。
 
 ## 修改外部端口或地址
 
-宿主机对外地址与容器内部端口是两层配置。修改宿主机端口时，还要把 `CCR_PUBLIC_BASE_URL` 设置为客户端真实使用的完整地址：
+宿主机对外地址与容器内部端口是两层配置。修改宿主机端口时，还要把 `MIWU_PUBLIC_BASE_URL` 设置为客户端真实使用的完整地址：
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:8088:8080"
     environment:
-      CCR_PUBLIC_BASE_URL: http://127.0.0.1:8088
-      CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
+      MIWU_PUBLIC_BASE_URL: http://127.0.0.1:8088
+      MIWU_WEB_AUTH_TOKEN: ${MIWU_WEB_AUTH_TOKEN:?set MIWU_WEB_AUTH_TOKEN}
 ```
 
-`CCR_PUBLIC_BASE_URL` 会同步到 miwu 的公开 Router Endpoint。它本身不会发布 Docker 端口，也不会改变 Nginx 监听地址。
+`MIWU_PUBLIC_BASE_URL` 会同步到 miwu 的公开 Router Endpoint。它本身不会发布 Docker 端口，也不会改变 Nginx 监听地址。
 
 ## 域名、HTTPS 与反向代理
 
@@ -137,12 +137,12 @@ services:
 
 ```yaml
 services:
-  ccr:
+  miwu:
     ports:
       - "127.0.0.1:3458:8080"
     environment:
-      CCR_PUBLIC_BASE_URL: https://ccr.example.com
-      CCR_WEB_AUTH_TOKEN: ${CCR_WEB_AUTH_TOKEN:?set CCR_WEB_AUTH_TOKEN}
+      MIWU_PUBLIC_BASE_URL: https://miwu.example.com
+      MIWU_WEB_AUTH_TOKEN: ${MIWU_WEB_AUTH_TOKEN:?set MIWU_WEB_AUTH_TOKEN}
 ```
 
 反向代理应把全部路径交给 miwu Nginx，并满足：
@@ -158,7 +158,7 @@ services:
 EntryPoint 会设置 `HOME=/data`，实际数据位于：
 
 ```text
-/data/.claude-code-router/
+/data/.miwu/
 ├── config.sqlite
 ├── app-data/
 │   ├── request-logs.sqlite
@@ -178,9 +178,9 @@ EntryPoint 会设置 `HOME=/data`，实际数据位于：
 应用级备份优先使用 **Settings → Export data**。做完整文件备份时，先停止写入：
 
 ```sh
-docker compose stop ccr
-docker compose cp ccr:/data/. ./ccr-data-backup/
-docker compose start ccr
+docker compose stop miwu
+docker compose cp miwu:/data/. ./miwu-data-backup/
+docker compose start miwu
 ```
 
 备份包含供应商凭据、miwu 客户端 Key，并可能包含请求 / 响应数据，必须按敏感数据保存。
@@ -196,32 +196,32 @@ git pull
 docker compose build --pull
 docker compose up -d
 docker compose ps
-docker compose logs --tail=200 ccr
+docker compose logs --tail=200 miwu
 ```
 
 升级会对持久化数据执行当前版本需要的迁移。回滚时应同时使用旧镜像 / 旧源码和升级前备份，不要假设旧版本一定能读取新版本数据库。
 
 ## 环境变量完整参考
 
-一般部署只需要设置 `CCR_WEB_AUTH_TOKEN`、`CCR_PUBLIC_BASE_URL` 和 Docker Port Mapping。内部监听变量通常不需要修改。
+一般部署只需要设置 `MIWU_WEB_AUTH_TOKEN`、`MIWU_PUBLIC_BASE_URL` 和 Docker Port Mapping。内部监听变量通常不需要修改。
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `CCR_WEB_AUTH_TOKEN` | 每次启动随机生成 | 管理 UI / RPC Token。持久或远程部署应设置固定强值。 |
-| `CCR_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | 写入 miwu 配置的完整公开地址；设置后优先于 Public Host / Port。 |
-| `CCR_PUBLIC_HOST` | `127.0.0.1` | 仅在没有完整公开 URL 时用于拼接公开地址，不会改变 Docker 端口绑定。 |
-| `CCR_PUBLIC_PORT` | `3458` | 仅在没有完整公开 URL 时用于拼接公开地址。 |
-| `CCR_DATA_DIR` | `/data` | 数据根目录，同时作为进程 `HOME`。 |
-| `CCR_NGINX_PORT` | `8080` | Nginx 容器内监听端口，应与 Port Mapping 右侧一致。 |
-| `CCR_WEB_HOST` | `127.0.0.1` | 管理服务容器内监听地址。 |
-| `CCR_WEB_PORT` | `3459` | 管理服务容器内端口。 |
-| `CCR_GATEWAY_HOST` | `127.0.0.1` | 模型网关容器内监听地址。 |
-| `CCR_GATEWAY_PORT` | `3456` | Nginx 转发到的模型网关容器内端口。 |
-| `CCR_NO_GATEWAY` | `0` | 设为 `1`、`true` 或 `yes` 时，启动阶段只运行管理 UI。 |
-| `CCR_DOCKER_INIT_CONFIG` | `1` | 设为 `0` 时禁用首次最小 `config.json` 引导。 |
-| `CCR_DOCKER_SYNC_PUBLIC_ENDPOINT` | `1` | 设为 `0` 时不再在启动时同步已有 JSON / SQLite 的监听和公开地址字段。 |
+| `MIWU_WEB_AUTH_TOKEN` | 每次启动随机生成 | 管理 UI / RPC Token。持久或远程部署应设置固定强值。 |
+| `MIWU_PUBLIC_BASE_URL` | `http://127.0.0.1:3458` | 写入 miwu 配置的完整公开地址；设置后优先于 Public Host / Port。 |
+| `MIWU_PUBLIC_HOST` | `127.0.0.1` | 仅在没有完整公开 URL 时用于拼接公开地址，不会改变 Docker 端口绑定。 |
+| `MIWU_PUBLIC_PORT` | `3458` | 仅在没有完整公开 URL 时用于拼接公开地址。 |
+| `MIWU_DATA_DIR` | `/data` | 数据根目录，同时作为进程 `HOME`。 |
+| `MIWU_NGINX_PORT` | `8080` | Nginx 容器内监听端口，应与 Port Mapping 右侧一致。 |
+| `MIWU_WEB_HOST` | `127.0.0.1` | 管理服务容器内监听地址。 |
+| `MIWU_WEB_PORT` | `3459` | 管理服务容器内端口。 |
+| `MIWU_GATEWAY_HOST` | `127.0.0.1` | 模型网关容器内监听地址。 |
+| `MIWU_GATEWAY_PORT` | `3456` | Nginx 转发到的模型网关容器内端口。 |
+| `MIWU_NO_GATEWAY` | `0` | 设为 `1`、`true` 或 `yes` 时，启动阶段只运行管理 UI。 |
+| `MIWU_DOCKER_INIT_CONFIG` | `1` | 设为 `0` 时禁用首次最小 `config.json` 引导。 |
+| `MIWU_DOCKER_SYNC_PUBLIC_ENDPOINT` | `1` | 设为 `0` 时不再在启动时同步已有 JSON / SQLite 的监听和公开地址字段。 |
 
-修改内部端口需要同时保证 PM2 和 Nginx 变量一致，正常部署没有收益。对外仍然只发布 `CCR_NGINX_PORT`。
+修改内部端口需要同时保证 PM2 和 Nginx 变量一致，正常部署没有收益。对外仍然只发布 `MIWU_NGINX_PORT`。
 
 ## 构建和烟雾测试
 
@@ -231,7 +231,7 @@ docker compose logs --tail=200 ccr
 docker build \
   --build-arg NODE_IMAGE=node:22-bookworm \
   --build-arg RUNTIME_NODE_IMAGE=node:22-bookworm-slim \
-  -t claude-code-router:local .
+  -t miwu:local .
 ```
 
 运行 Docker 烟雾测试：
@@ -240,14 +240,14 @@ docker build \
 npm run test:docker
 ```
 
-测试会创建临时容器和数据卷，检查单一 Nginx 端口、UI / RPC 鉴权、公开地址迁移、网关启动和 `/health`，最后自动清理。使用 `CCR_DOCKER_TEST_SKIP_BUILD=1` 复用已有镜像，或通过 `CCR_DOCKER_TEST_IMAGE` 指定本地 Tag。
+测试会创建临时容器和数据卷，检查单一 Nginx 端口、UI / RPC 鉴权、公开地址迁移、网关启动和 `/health`，最后自动清理。使用 `MIWU_DOCKER_TEST_SKIP_BUILD=1` 复用已有镜像，或通过 `MIWU_DOCKER_TEST_IMAGE` 指定本地 Tag。
 
 ## 日常运维命令
 
 ```sh
 docker compose ps
-docker compose logs -f ccr
-docker compose restart ccr
+docker compose logs -f miwu
+docker compose restart miwu
 docker compose config
 ```
 
@@ -257,7 +257,7 @@ docker compose config
 
 ### 根地址返回 `302`
 
-这是正常行为。Nginx 把根地址跳转到管理页并保留查询参数，因此你提供的 `ccr_web_token` 不会丢失；Nginx 自身不会添加 Token。
+这是正常行为。Nginx 把根地址跳转到管理页并保留查询参数，因此你提供的 `miwu_web_token` 不会丢失；Nginx 自身不会添加 Token。
 
 ### `/health` 返回 `502`
 
@@ -265,11 +265,11 @@ docker compose config
 
 ### 修改 Token 后 UI 返回 `401`
 
-用当前 Token 重新打开 `/?ccr_web_token=<token>`（自动生成的 Token 可在 `docker compose logs ccr` 中查看）；关闭仍使用旧 `ccr_web_token` 的标签页和书签。
+用当前 Token 重新打开 `/?miwu_web_token=<token>`（自动生成的 Token 可在 `docker compose logs miwu` 中查看）；关闭仍使用旧 `miwu_web_token` 的标签页和书签。
 
 ### 客户端仍使用旧端口或域名
 
-更新 `CCR_PUBLIC_BASE_URL` 并重新创建容器。保持 `CCR_DOCKER_SYNC_PUBLIC_ENDPOINT=1`，让已有 SQLite 配置在启动时同步。
+更新 `MIWU_PUBLIC_BASE_URL` 并重新创建容器。保持 `MIWU_DOCKER_SYNC_PUBLIC_ENDPOINT=1`，让已有 SQLite 配置在启动时同步。
 
 ### 重建后配置消失
 
@@ -284,7 +284,7 @@ docker compose config
 容器健康只代表 Nginx / UI 可访问。继续检查顶部标题栏服务状态、供应商连通性、miwu 客户端 Key、路由和 **诊断 → 请求** 日志，并查看：
 
 ```sh
-docker compose logs --tail=200 ccr
+docker compose logs --tail=200 miwu
 ```
 
 ## 相关页面
@@ -294,6 +294,6 @@ docker compose logs --tail=200 ccr
 - [服务配置](../../configuration/server/)
 - [API 密钥](../../configuration/api-keys/)
 
-管理 RPC 会校验浏览器的 Origin / Referer，Nginx 转发原始来源头。远程部署时，请显式调整端口绑定，并将 `CCR_PUBLIC_BASE_URL` 设置为浏览器实际访问的地址；额外允许的来源通过 `CCR_WEB_ALLOWED_ORIGINS` 指定（逗号分隔）。不携带来源头的 CLI 调用仍需管理 Token。
+管理 RPC 会校验浏览器的 Origin / Referer，Nginx 转发原始来源头。远程部署时，请显式调整端口绑定，并将 `MIWU_PUBLIC_BASE_URL` 设置为浏览器实际访问的地址；额外允许的来源通过 `MIWU_WEB_ALLOWED_ORIGINS` 指定（逗号分隔）。不携带来源头的 CLI 调用仍需管理 Token。
 
-Web 配置 API 将供应商密钥和敏感认证头显示为以 `[CCR REDACTED]` 开头的引用。保持完整引用可保存其他配置而不改变密钥；输入新值会替换密钥，清空字段会删除它。客户端 API 密钥仍通过专门的 API 密钥页面管理。
+Web 配置 API 将供应商密钥和敏感认证头显示为以 `[MIWU REDACTED]` 开头的引用。保持完整引用可保存其他配置而不改变密钥；输入新值会替换密钥，清空字段会删除它。客户端 API 密钥仍通过专门的 API 密钥页面管理。

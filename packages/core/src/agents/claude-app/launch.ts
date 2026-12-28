@@ -2,13 +2,13 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
-import { prepareClaudeAppCdpUserDataDir, reserveClaudeAppCdpPort, scheduleClaudeAppDesignCdp } from "@ccr/core/agents/claude-app/cdp";
-import { prepareClaudeAppVmStorage } from "@ccr/core/agents/claude-app/vm-storage";
-import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride, isClaudeCodeManagedModelEnvKey } from "@ccr/core/agents/claude-code/environment";
-import { resolveClaudeCodeSettingsFile } from "@ccr/core/profiles/launch-core";
-import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@ccr/core/platform/windows-app-discovery";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { botGatewayProfileEnv } from "@miwu/core/agents/bot-gateway/env";
+import { prepareClaudeAppCdpUserDataDir, reserveClaudeAppCdpPort, scheduleClaudeAppDesignCdp } from "@miwu/core/agents/claude-app/cdp";
+import { prepareClaudeAppVmStorage } from "@miwu/core/agents/claude-app/vm-storage";
+import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride, isClaudeCodeManagedModelEnvKey } from "@miwu/core/agents/claude-code/environment";
+import { resolveClaudeCodeSettingsFile } from "@miwu/core/profiles/launch-core";
+import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@miwu/core/platform/windows-app-discovery";
 
 type ClaudeAppLookupResult = {
   checked: string[];
@@ -67,8 +67,8 @@ export async function launchClaudeAppProfile(configDir: string, profile: Profile
     ...(config ? botGatewayProfileEnv(config, profile, "app") : {}),
     CLAUDE_CONFIG_DIR: settingsDir,
     CLAUDE_USER_DATA_DIR: userDataDir,
-    CCR_CLAUDE_APP_USER_DATA_PATH: userDataDir,
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_CLAUDE_APP_USER_DATA_PATH: userDataDir,
+    MIWU_PROFILE_SURFACE: "app",
     ELECTRON_ENABLE_LOGGING: "1",
     ...claudeCodeUtcTimezoneEnvOverride()
   };
@@ -190,7 +190,7 @@ function macOpenEnvArgs(env: Record<string, string>): string[] {
 function claudeElectronUserDataDir(settingsDir: string, profile: ProfileConfig): string {
   return path.join(
     settingsDir,
-    ".claude-code-router",
+    ".miwu",
     "claude-app-user-data",
     sanitizeProfilePathSegment(profile.id || profile.name || "default") || "default"
   );
@@ -232,7 +232,7 @@ function findFirstExecutable(candidates: Iterable<string>, checked: string[], op
 }
 
 function envClaudeAppPathCandidates(): string[] {
-  return ["CCR_CLAUDE_APP_PATH", "CLAUDE_APP_PATH"]
+  return ["MIWU_CLAUDE_APP_PATH", "CLAUDE_APP_PATH"]
     .map((key) => process.env[key]?.trim() || "")
     .filter(Boolean)
     .map(resolveUserPath);

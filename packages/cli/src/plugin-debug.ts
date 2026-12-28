@@ -1,5 +1,5 @@
-import type { BrowserRequest } from "@ccr/core/contracts/plugin-browser";
-import { setPluginBrowserFactory } from "@ccr/core/plugins/browser";
+import type { BrowserRequest } from "@miwu/core/contracts/plugin-browser";
+import { setPluginBrowserFactory } from "@miwu/core/plugins/browser";
 import { withBrowserDebug, type BrowserDebugCall } from "./plugin-browser-debug";
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -7,9 +7,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import type { GatewayPluginConfig } from "@ccr/core/contracts/app";
-import { pluginService } from "@ccr/core/plugins/service";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import type { GatewayPluginConfig } from "@miwu/core/contracts/app";
+import { pluginService } from "@miwu/core/plugins/service";
 import type { Options } from "./edits";
 import { isObject, readJson, readObject, redact } from "./inputs";
 
@@ -60,7 +60,7 @@ export function debugPlugin(plugin: GatewayPluginConfig, options: Options) {
 }
 
 async function runChild(request: DebugRequest, timeout: number, browser?: BrowserDebugCall) {
-  const home = mkdtempSync(path.join(tmpdir(), "ccr-plugin-"));
+  const home = mkdtempSync(path.join(tmpdir(), "miwu-plugin-"));
   const started = Date.now();
   try {
     return await new Promise<object>((resolve, reject) => {
@@ -72,8 +72,8 @@ async function runChild(request: DebugRequest, timeout: number, browser?: Browse
         env: {
           PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_PATH: process.env.NODE_PATH,
           HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home,
-          CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: path.join(home, "app"),
-          CCR_INTERNAL_USER_DATA_DIR: path.join(home, "data"), CCR_INTERNAL_PLUGIN_DEBUG_CHILD: "1",
+          MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: path.join(home, "app"),
+          MIWU_INTERNAL_USER_DATA_DIR: path.join(home, "data"), MIWU_INTERNAL_PLUGIN_DEBUG_CHILD: "1",
           ELECTRON_RUN_AS_NODE: "1", NODE_NO_WARNINGS: "1"
         }
       });
@@ -221,8 +221,8 @@ async function probe(input: DebugRequest) {
   if (!route) throw new Error("No route matches " + method + " " + path + ". Run --mode setup to list registered routes.");
   const token = randomUUID();
   const server = createServer((req, res) => {
-    if (req.headers["x-ccr-debug"] !== token || req.method !== method || req.url !== path) return res.writeHead(403).end();
-    delete req.headers["x-ccr-debug"];
+    if (req.headers["x-miwu-debug"] !== token || req.method !== method || req.url !== path) return res.writeHead(403).end();
+    delete req.headers["x-miwu-debug"];
     void pluginService.handleGatewayRoute(route, req, res);
   });
   try {
@@ -239,7 +239,7 @@ async function probe(input: DebugRequest) {
 async function send(input: DebugRequest, url: string, token?: string) {
   const response = await fetch(url, {
     method: input.method, redirect: "manual", body: JSON.stringify(input.body),
-    headers: { ...(token ? { "x-ccr-debug": token } : {}), ...(input.body !== undefined ? { "content-type": "application/json" } : {}) }
+    headers: { ...(token ? { "x-miwu-debug": token } : {}), ...(input.body !== undefined ? { "content-type": "application/json" } : {}) }
   });
   const chunks: Buffer[] = [];
   let size = 0;

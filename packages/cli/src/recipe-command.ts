@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { runRecipe } from "./management-client";
-import type { RecipeRequest } from "@ccr/core/recipes/service";
-import type { RecipeKind } from "@ccr/core/recipes/engine";
+import type { RecipeRequest } from "@miwu/core/recipes/service";
+import type { RecipeKind } from "@miwu/core/recipes/engine";
 
-export const recipeHelp = `ccr capabilities | schema
-ccr recipe catalog | inspect <file>
-ccr recipe validate|preview <file> [--bind key=value ...]
-ccr recipe apply <file> --token <preview.token> [--bind key=value ...]
-ccr recipe export provider|routing|virtual-model|profile [name-or-id]
-ccr config diff <file> [--bind key=value ...]
-ccr config rollback --token <capabilities.undo>
-ccr routing simulate|explain <body.json>|--history-id id [--live] [--path endpoint] [--profile id] [--recipe file] [--bind key=value ...]
+export const recipeHelp = `miwu capabilities | schema
+miwu recipe catalog | inspect <file>
+miwu recipe validate|preview <file> [--bind key=value ...]
+miwu recipe apply <file> --token <preview.token> [--bind key=value ...]
+miwu recipe export provider|routing|virtual-model|profile [name-or-id]
+miwu config diff <file> [--bind key=value ...]
+miwu config rollback --token <capabilities.undo>
+miwu routing simulate|explain <body.json>|--history-id id [--live] [--path endpoint] [--profile id] [--recipe file] [--bind key=value ...]
 Use - for stdin. Simulation skips local scripts. Apply and rollback persist settings.
 Changes activate through a running Desktop or CLI service when available.`;
 const help = recipeHelp;

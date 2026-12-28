@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "ccr-native-probe-")));
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "miwu-native-probe-")));
 const codex = process.argv[2] || "codex";
 const fileStore = ["-c", 'cli_auth_credentials_store="file"'];
 
@@ -80,7 +80,7 @@ async function listSessions(home, experimentalApi) {
   const send = message => child.stdin.write(JSON.stringify(message) + "\n");
   try {
     send({ id: 1, method: "initialize", params: {
-      clientInfo: { name: "ccr_native_probe", version: "1" }, capabilities: { experimentalApi }
+      clientInfo: { name: "miwu_native_probe", version: "1" }, capabilities: { experimentalApi }
     } });
     for await (const line of lines) {
       const msg = JSON.parse(line);

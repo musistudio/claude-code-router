@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog.ts";
-import { catalogDigest, catalogIndexName } from "@ccr/core/models/catalog-database.ts";
-import { buildCatalogDatabase } from "@ccr/core/models/catalog-index-worker.ts";
-import { discardModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase, refreshModelCatalog } from "@ccr/core/models/catalog-file.ts";
-import { getProviderCatalogModels, getProviderCatalogModelMetadata } from "@ccr/core/providers/model-catalog.ts";
-import { getDesktopProviderCatalogModels, installDesktopModelCatalog } from "@ccr/electron/main/model-catalog.ts";
+import { findModelCatalogEntry } from "@miwu/core/gateway/model-catalog.ts";
+import { catalogDigest, catalogIndexName } from "@miwu/core/models/catalog-database.ts";
+import { buildCatalogDatabase } from "@miwu/core/models/catalog-index-worker.ts";
+import { discardModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase, refreshModelCatalog } from "@miwu/core/models/catalog-file.ts";
+import { getProviderCatalogModels, getProviderCatalogModelMetadata } from "@miwu/core/providers/model-catalog.ts";
+import { getDesktopProviderCatalogModels, installDesktopModelCatalog } from "@miwu/electron/main/model-catalog.ts";
 
 async function until(condition) {
   for (let i = 0; i < 150; i++) {
@@ -23,7 +23,7 @@ test("desktop fetches only used changed ranges and preserves installed data acro
   const root = mkdtempSync(join(tmpdir(), "catalog-parts-"));
   const worker = join(__dirname, "../../runtime/catalog-index-worker.js");
   const endpoint = "https://example.invalid/catalog-v1/";
-  const keys = ["CCR_INTERNAL_USER_DATA_DIR", "CCR_MODEL_CATALOG_URL", "CCR_MODEL_CATALOG_INDEX_URL", "CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH"];
+  const keys = ["MIWU_INTERNAL_USER_DATA_DIR", "MIWU_MODEL_CATALOG_URL", "MIWU_MODEL_CATALOG_INDEX_URL", "MIWU_MODEL_CATALOG_PATH", "MIWU_MODELS_JSON_PATH"];
   const old = keys.map(key => process.env[key]);
   const fetch = globalThis.fetch;
   const now = Date.now;
@@ -37,8 +37,8 @@ test("desktop fetches only used changed ranges and preserves installed data acro
   });
   Date.now = () => time;
   for (const key of keys) delete process.env[key];
-  process.env.CCR_INTERNAL_USER_DATA_DIR = root;
-  process.env.CCR_MODEL_CATALOG_URL = "https://example.invalid/models.json";
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = root;
+  process.env.MIWU_MODEL_CATALOG_URL = "https://example.invalid/models.json";
   const file = modelCatalogCachePath();
   mkdirSync(join(dirname(file), catalogIndexName + ".d"), { recursive: true });
   const model = (name, provider, tokens) => ({

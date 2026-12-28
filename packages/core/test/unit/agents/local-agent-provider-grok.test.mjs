@@ -13,8 +13,8 @@ import {
   normalizeGrokProviderAccountConfig,
   normalizeGrokProviderMediaCapabilities,
   resolveGrokAuth
-} from "@ccr/core/agents/local-providers/grok.ts";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared.ts";
+} from "@miwu/core/agents/local-providers/grok.ts";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared.ts";
 
 test("Grok local provider imports bearer token and model override plugin", async () => {
   await withGrokHome(async (grokHome) => {
@@ -40,7 +40,7 @@ test("Grok local provider imports bearer token and model override plugin", async
     assert.equal(result.provider.name, "Grok CLI API");
     assert.equal(result.provider.baseUrl, grokDefaultBaseUrl);
     assert.equal(result.provider.protocol, "openai_responses");
-    assert.equal(result.provider.apiKey, "ccr-local-agent-login");
+    assert.equal(result.provider.apiKey, "miwu-local-agent-login");
     assert.deepEqual(
       result.provider.capabilities.map((capability) => capability.type),
       ["openai_responses", "openai_image_generations", "xai_video_generations"]
@@ -74,7 +74,7 @@ test("Grok local provider imports bearer token and model override plugin", async
     assert.equal(result.providerPlugins[0].request.headers["x-grok-client-identifier"], "xai-grok-cli");
     assert.equal(result.providerPlugins[0].request.headers["x-grok-client-version"], "0.2.93");
     assert.equal(result.providerPlugins[0].request.headers["x-grok-model-override"], "{{ model }}");
-    assert.equal(result.providerPlugins[1].providerName, "__CCR_PROVIDER_INTERNAL_NAME__");
+    assert.equal(result.providerPlugins[1].providerName, "__MIWU_PROVIDER_INTERNAL_NAME__");
   });
 });
 
@@ -446,7 +446,7 @@ async function withGrokHome(run) {
   const previousGrokConfigFile = process.env.GROK_CONFIG_FILE;
   const previousGrokModelsCacheFile = process.env.GROK_MODELS_CACHE_FILE;
   const previousGrokTokenEndpoint = process.env.GROK_OIDC_TOKEN_ENDPOINT;
-  const grokHome = mkdtempSync(path.join(os.tmpdir(), "ccr-grok-test-"));
+  const grokHome = mkdtempSync(path.join(os.tmpdir(), "miwu-grok-test-"));
   process.env.GROK_HOME = grokHome;
   delete process.env.GROK_AUTH_FILE;
   delete process.env.GROK_CONFIG_FILE;

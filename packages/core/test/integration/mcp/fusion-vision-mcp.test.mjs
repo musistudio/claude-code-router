@@ -23,7 +23,7 @@ test("Fusion vision MCP sends the core API key and retries a body-free lightweig
     const body = await readRequestBody(request);
     if (request.url === "/usage") {
       seen.usageRequestCount += 1;
-      seen.usageAuthorization = request.headers["x-ccr-billing-usage-token"] ?? "";
+      seen.usageAuthorization = request.headers["x-miwu-billing-usage-token"] ?? "";
       seen.usageRawBody = body;
       seen.usageBody = JSON.parse(body);
       seen.usageEventIds.push(seen.usageBody.eventId);
@@ -78,9 +78,9 @@ test("Fusion vision MCP sends the core API key and retries a body-free lightweig
       ELECTRON_RUN_AS_NODE: "1",
       FUSION_BUILTIN_TOOL_KIND: "vision",
       FUSION_TOOL_NAME: "vision_understand_glm_5_2v",
-      CCR_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
-      CCR_FUSION_USAGE_SYNC_HEADER: "x-ccr-billing-usage-token",
-      CCR_FUSION_USAGE_SYNC_TOKEN: "usage-token",
+      MIWU_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
+      MIWU_FUSION_USAGE_SYNC_HEADER: "x-miwu-billing-usage-token",
+      MIWU_FUSION_USAGE_SYNC_TOKEN: "usage-token",
       VISION_GATEWAY_API_KEY: "core-token",
       VISION_GATEWAY_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
       VISION_MODEL: "provider-zhipu-ai-china---coding-plan-d63a2c4b21::openai_chat_completions::cred:test-1/glm-5v-turbo"
@@ -119,7 +119,7 @@ test("Fusion vision MCP sends the core API key and retries a body-free lightweig
   assert.equal(seen.usageRequestCount, 2);
   assert.equal(seen.usageEventIds[0], seen.usageEventIds[1]);
   assert.equal(seen.usageAuthorization, "usage-token");
-  assert.equal(seen.usageBody?.schema, "ccr.fusion-usage.v1");
+  assert.equal(seen.usageBody?.schema, "miwu.fusion-usage.v1");
   assert.equal(seen.usageBody?.source?.adapterKey, "openai_chat");
   assert.equal(seen.usageBody?.target?.providerName, "provider-zhipu-ai-china---coding-plan-d63a2c4b21::openai_chat_completions::cred:test-1");
   assert.equal(seen.usageBody?.target?.model, "glm-5v-turbo");
@@ -188,9 +188,9 @@ test("Fusion vision MCP retries and falls back between configured vision models"
       ELECTRON_RUN_AS_NODE: "1",
       FUSION_BUILTIN_TOOL_KIND: "vision",
       FUSION_TOOL_NAME: "vision_understand_with_fallback",
-      CCR_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
-      CCR_FUSION_USAGE_SYNC_HEADER: "x-ccr-billing-usage-token",
-      CCR_FUSION_USAGE_SYNC_TOKEN: "usage-token",
+      MIWU_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
+      MIWU_FUSION_USAGE_SYNC_HEADER: "x-miwu-billing-usage-token",
+      MIWU_FUSION_USAGE_SYNC_TOKEN: "usage-token",
       VISION_FALLBACK_MODELS_JSON: JSON.stringify([fallbackModel]),
       VISION_GATEWAY_API_KEY: "core-token",
       VISION_GATEWAY_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
@@ -282,9 +282,9 @@ test("Fusion vision MCP preserves billing headers and status from non-JSON provi
       ELECTRON_RUN_AS_NODE: "1",
       FUSION_BUILTIN_TOOL_KIND: "vision",
       FUSION_TOOL_NAME: "vision_understand_non_json",
-      CCR_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
-      CCR_FUSION_USAGE_SYNC_HEADER: "x-ccr-billing-usage-token",
-      CCR_FUSION_USAGE_SYNC_TOKEN: "usage-token",
+      MIWU_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
+      MIWU_FUSION_USAGE_SYNC_HEADER: "x-miwu-billing-usage-token",
+      MIWU_FUSION_USAGE_SYNC_TOKEN: "usage-token",
       VISION_GATEWAY_API_KEY: "core-token",
       VISION_GATEWAY_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
       VISION_MODEL: "provider-openai-compatible::openai_chat_completions::cred:test-2/openai-vision"
@@ -372,9 +372,9 @@ test("Fusion vision MCP preserves slash-containing model IDs for external runtim
       ELECTRON_RUN_AS_NODE: "1",
       FUSION_BUILTIN_TOOL_KIND: "vision",
       FUSION_TOOL_NAME: "vision_understand_external",
-      CCR_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
-      CCR_FUSION_USAGE_SYNC_HEADER: "x-ccr-billing-usage-token",
-      CCR_FUSION_USAGE_SYNC_TOKEN: "usage-token",
+      MIWU_FUSION_USAGE_SYNC_ENDPOINT: `http://127.0.0.1:${address.port}/usage`,
+      MIWU_FUSION_USAGE_SYNC_HEADER: "x-miwu-billing-usage-token",
+      MIWU_FUSION_USAGE_SYNC_TOKEN: "usage-token",
       VISION_API_KEY: "external-key",
       VISION_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
       VISION_MODEL: model

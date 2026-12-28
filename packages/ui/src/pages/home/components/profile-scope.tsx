@@ -1,5 +1,5 @@
-import { profileScopeSupport } from "@ccr/core/contracts/agent-catalog";
-import type { ProfileConfig, ProfileScope } from "@ccr/core/contracts/app";
+import { profileScopeSupport } from "@miwu/core/contracts/agent-catalog";
+import type { ProfileConfig, ProfileScope } from "@miwu/core/contracts/app";
 import { cn, profileScopeOptions, useAppText } from "../shared/index";
 
 function scopeReason(agent: ProfileConfig["agent"]) {
@@ -30,12 +30,12 @@ export function ProfileScopePicker({ agent, scope, onChange }: {
 }) {
   const t = useAppText();
   const support = profileScopeSupport(agent);
-  const reason = (!support.ccr || !support.global) && scopeReason(agent);
+  const reason = (!support.miwu || !support.global) && scopeReason(agent);
   return <div className="space-y-2">
     <div role="group" aria-label={t("Effect scope")} className="grid grid-cols-2 gap-1 rounded-lg border bg-background p-0.5">
       {profileScopeOptions.map(({ value, label }) => (
         <button key={value} type="button" aria-pressed={scope === value}
-          disabled={value === "ccr" ? !support.ccr : !support.global}
+          disabled={value === "miwu" ? !support.miwu : !support.global}
           className={cn("rounded-md px-2.5 py-1.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
             scope === value ? "bg-primary/12 text-primary shadow-keycap" : "text-muted-foreground enabled:hover:bg-muted")}
           onClick={() => { if (value !== scope) onChange(value); }}>
@@ -44,7 +44,7 @@ export function ProfileScopePicker({ agent, scope, onChange }: {
       ))}
     </div>
     {agent === "dim" && scope === "global" && support.global && <p className="text-xs text-muted-foreground">{t("Start the Dim daemon before applying global settings.")}</p>}
-    {agent === "cindy" && scope === "ccr" && support.ccr && <div className="text-xs text-muted-foreground">{t("Private launch requires Cindy CN with a local database. Cindy Global redirects its data directory.")}</div>}
+    {agent === "cindy" && scope === "miwu" && support.miwu && <div className="text-xs text-muted-foreground">{t("Private launch requires Cindy CN with a local database. Cindy Global redirects its data directory.")}</div>}
     {reason && <p className="text-xs text-muted-foreground">{t(reason)}</p>}
   </div>;
 }

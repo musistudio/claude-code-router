@@ -1,5 +1,5 @@
-import { agentCatalog, isManagedAgent } from "@ccr/core/contracts/agent-catalog";
-import type { ProfileConfig } from "@ccr/core/contracts/app";
+import { agentCatalog, isManagedAgent } from "@miwu/core/contracts/agent-catalog";
+import type { ProfileConfig } from "@miwu/core/contracts/app";
 import { Button, useAppText, useState } from "../../shared/index";
 
 export function ClientSetup({ profile }: { profile: ProfileConfig }) {
@@ -8,19 +8,19 @@ export function ClientSetup({ profile }: { profile: ProfileConfig }) {
   const [busy, setBusy] = useState(false);
   if (!isManagedAgent(profile.agent)) return null;
   async function retry() {
-    if (!window.ccr || busy) return;
+    if (!window.miwu || busy) return;
     setBusy(true);
     setNotice("");
     try {
-      const gateway = await window.ccr.getGatewayStatus();
+      const gateway = await window.miwu.getGatewayStatus();
       if (gateway.state !== "running" && gateway.state !== "starting") {
-        const status = await window.ccr.startGateway();
+        const status = await window.miwu.startGateway();
         if (status.state === "error") {
           setNotice(status.lastError || t("Configuration write failed"));
           return;
         }
       }
-      const result = await window.ccr.applyProfile(profile.id);
+      const result = await window.miwu.applyProfile(profile.id);
       const row = result.clients.find(item => item.profileId === profile.id);
       setNotice(!row?.ok ? row?.message || t("Configuration write failed")
         : t(row.awaitingApproval ? "Waiting for approval in the client." : "Client configured"));

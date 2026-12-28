@@ -15,9 +15,9 @@ pub(super) struct Dispatch {
 
 pub(super) fn fallback_headers(failures: &[(u16, u64)]) -> [(&'static str, String); 3] {
     [
-        ("x-ccr-fallback-attempts", (failures.len() + 1).to_string()),
+        ("x-miwu-fallback-attempts", (failures.len() + 1).to_string()),
         (
-            "x-ccr-fallback-failures",
+            "x-miwu-fallback-failures",
             failures
                 .iter()
                 .map(|(code, _)| code.to_string())
@@ -25,7 +25,7 @@ pub(super) fn fallback_headers(failures: &[(u16, u64)]) -> [(&'static str, Strin
                 .join(","),
         ),
         (
-            "x-ccr-fallback-delays-ms",
+            "x-miwu-fallback-delays-ms",
             failures
                 .iter()
                 .map(|(_, delay)| delay.to_string())
@@ -84,7 +84,7 @@ impl Dispatch {
             if b.strip_deferred {
                 output::without_deferred(&mut body);
             }
-            // CCR's per-provider thinking opt-in and Chat usage policy run
+            // MIWU's per-provider thinking opt-in and Chat usage policy run
             // before RestAI performs protocol conversion.
             if matches!(
                 route.upstream_protocol.as_str(),
@@ -156,7 +156,7 @@ impl Dispatch {
                     else {
                         return error(500, "Invalid provider body");
                     };
-                    input.headers_mut().insert("x-ccr-body-defaults", header);
+                    input.headers_mut().insert("x-miwu-body-defaults", header);
                 }
             }
             let _attempt = if let Some(ctx) = &context {
@@ -236,12 +236,12 @@ impl Dispatch {
                 for (name, value) in fallback_headers(&failures) {
                     headers.insert(name, HeaderValue::try_from(value).unwrap());
                 }
-                headers.insert("x-ccr-fallback-model", model_header(&b.selector()));
+                headers.insert("x-miwu-fallback-model", model_header(&b.selector()));
             }
             if let Ok(name) = HeaderValue::try_from(&b.provider) {
                 headers.insert("x-gateway-target-provider-name", name);
             }
-            headers.insert("x-ccr-engine", HeaderValue::from_static("restai"));
+            headers.insert("x-miwu-engine", HeaderValue::from_static("restai"));
             let result = output::adapt(
                 result,
                 capture.cloned(),

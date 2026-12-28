@@ -1,11 +1,11 @@
-import type { AppConfig, GatewayProviderConfig } from "@ccr/core/contracts/app";
+import type { AppConfig, GatewayProviderConfig } from "@miwu/core/contracts/app";
 import { readKimiAuth, resolveKimiAuth, kimiAccessTokenExpired, kimiIdentityHeaders,
-  type KimiOauthReference } from "@ccr/core/agents/local-providers/kimi";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { providerCredentialRuntimeId } from "@ccr/core/providers/runtime-topology";
-import { claudePoolId, claudeAccountId, claudeAccountBase, codexAccountBase, codexAccountId } from "@ccr/core/contracts/account-scheduler";
+  type KimiOauthReference } from "@miwu/core/agents/local-providers/kimi";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { providerCredentialRuntimeId } from "@miwu/core/providers/runtime-topology";
+import { claudePoolId, claudeAccountId, claudeAccountBase, codexAccountBase, codexAccountId } from "@miwu/core/contracts/account-scheduler";
 import { resolveCodex } from "./codex-account";
 import { digest } from "./strategies";
 
@@ -26,7 +26,7 @@ export class Logins {
       if (source.enabled === false || !source.id || source.credentials?.length ||
           (source.api_key || source.apiKey || source.apikey) !== localAgentProviderApiKey) continue;
       const plugin = config.providerPlugins?.find(p => isRecord(p) && p.enabled !== false &&
-        typeof p.key === "string" && p.key.startsWith("ccr-local-agent-") && p.key.includes("kimi-cli-oauth") &&
+        typeof p.key === "string" && p.key.startsWith("miwu-local-agent-") && p.key.includes("kimi-cli-oauth") &&
         [source.name, providerRuntimeId(source)].includes(String(p.providerName)));
       if (!isRecord(plugin) || !isRecord(plugin.kimiOauth)) continue;
       const { key, oauthHost } = plugin.kimiOauth;

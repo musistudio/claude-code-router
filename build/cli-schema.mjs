@@ -7,8 +7,8 @@ export function cliSchemaPlugin() {
   return {
     name: "cli-schema",
     setup(build) {
-      build.onResolve({ filter: /^\.\/input-schemas$/ }, () => ({ path: "input-schemas", namespace: "ccr" }));
-      build.onLoad({ filter: /.*/, namespace: "ccr" }, async () => {
+      build.onResolve({ filter: /^\.\/input-schemas$/ }, () => ({ path: "input-schemas", namespace: "miwu" }));
+      build.onLoad({ filter: /.*/, namespace: "miwu" }, async () => {
         const ts = (await import("typescript")).default;
         const root = fileURLToPath(new URL("../packages/core/src/contracts/", import.meta.url));
         const files = ["app", "cloud", "codex-remote", "management"].map(file => path.join(root, file + ".ts"));

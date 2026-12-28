@@ -1,9 +1,9 @@
-import { loadAppConfig, saveAppConfig, saveApiKeysConfig } from "@ccr/core/config/config";
-import type { AppConfig, ApiKeyConfig, GatewayStatus, ProfileApplyResult } from "@ccr/core/contracts/app";
-import { managementActions, type ManagementMethod } from "@ccr/core/contracts/management";
-import { findCliBridge } from "@ccr/core/runtime/cli-bridge";
-import { runLocalManagementAction } from "@ccr/core/web/management-server";
-import { recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
+import { loadAppConfig, saveAppConfig, saveApiKeysConfig } from "@miwu/core/config/config";
+import type { AppConfig, ApiKeyConfig, GatewayStatus, ProfileApplyResult } from "@miwu/core/contracts/app";
+import { managementActions, type ManagementMethod } from "@miwu/core/contracts/management";
+import { findCliBridge } from "@miwu/core/runtime/cli-bridge";
+import { runLocalManagementAction } from "@miwu/core/web/management-server";
+import { recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
 import { validateInput } from "./inputs";
 
 // Stick to one owner for the entire read/edit/save cycle. Revision checks in

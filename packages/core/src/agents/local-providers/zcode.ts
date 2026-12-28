@@ -4,8 +4,8 @@ import type {
   LocalAgentProviderCandidate,
   LocalAgentProviderImportResult,
   ProviderAccountConfig
-} from "@ccr/core/contracts/app";
-import { findProviderPresetByBaseUrl } from "@ccr/core/providers/presets/index";
+} from "@miwu/core/contracts/app";
+import { findProviderPresetByBaseUrl } from "@miwu/core/providers/presets/index";
 import {
   apiKeyAuthPlugin,
   cloneProviderAccountConfig,
@@ -21,7 +21,7 @@ import {
   uniqueProviderName,
   uniqueStrings,
   type ApiTokenSet
-} from "@ccr/core/agents/local-providers/shared";
+} from "@miwu/core/agents/local-providers/shared";
 
 type ZcodeConfiguredProvider = {
   apiKey: string;
@@ -288,7 +288,7 @@ function isZcodeModelProvider(providerId: string, provider: Record<string, unkno
     text.includes("zcode") ||
     text.includes("bigmodel") ||
     text.includes("open.bigmodel.cn");
-  if (!matchesZcodeProvider || text.includes("claude-code-router")) {
+  if (!matchesZcodeProvider || text.includes("miwu")) {
     return false;
   }
 
@@ -322,6 +322,6 @@ function zcodeStorageRoot(): string {
   if (explicitRoot) {
     return explicitRoot;
   }
-  const homeDir = process.env.CCR_INTERNAL_HOME_DIR?.trim() || process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || os.homedir();
+  const homeDir = process.env.MIWU_INTERNAL_HOME_DIR?.trim() || process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || os.homedir();
   return path.join(homeDir, ".zcode");
 }

@@ -2,7 +2,7 @@ import type {
   GatewayProviderConfig,
   GatewayProviderProtocol,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export type ProviderModelCapabilityProfile = {
   id: string;

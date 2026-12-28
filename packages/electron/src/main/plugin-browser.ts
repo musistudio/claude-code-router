@@ -1,10 +1,10 @@
-import { app, BaseWindow, WebContentsView, session, type Session } from "electron";
+import { BaseWindow, WebContentsView, session, type Session } from "electron";
 import { isZhLocale, tr } from "./locale";
 import { createHash, randomUUID } from "node:crypto";
-import type { GatewayPluginConfig, PluginBrowserGrant } from "@ccr/core/contracts/app";
+import type { GatewayPluginConfig, PluginBrowserGrant } from "@miwu/core/contracts/app";
 import {
   browserGrant, browserOrigin, browserPageMethods, type BrowserEvent, type BrowserHost, type BrowserRequest
-} from "@ccr/core/contracts/plugin-browser";
+} from "@miwu/core/contracts/plugin-browser";
 
 type Page = {
   window: BaseWindow;
@@ -156,8 +156,8 @@ function loginControls(page: Page) {
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.on("will-navigate", event => {
     event.preventDefault();
-    if (event.url === "https://ccr.invalid/finish") page.login?.(true);
-    if (event.url === "https://ccr.invalid/cancel") page.login?.(false);
+    if (event.url === "https://miwu.invalid/finish") page.login?.(true);
+    if (event.url === "https://miwu.invalid/cancel") page.login?.(false);
   });
   wc.on("before-input-event", (event, input) => {
     if (input.key === "Escape") { event.preventDefault(); page.login?.(false); }
@@ -177,8 +177,8 @@ function loginBarHtml() {
       a:last-child{background:#1555b1;color:white;border-color:#1555b1}a:hover{filter:brightness(.9)}
     </style></head><body>
     <b>miwu</b><span>${zh ? "请核对窗口标题中的站点，登录完成后继续" : "Verify the site in the window title and sign in below."}</span>
-    <a href="https://ccr.invalid/cancel">${zh ? "取消" : "Cancel"}</a>
-    <a href="https://ccr.invalid/finish">${zh ? "完成登录" : "Finish sign-in"}</a></body></html>`;
+    <a href="https://miwu.invalid/cancel">${zh ? "取消" : "Cancel"}</a>
+    <a href="https://miwu.invalid/finish">${zh ? "完成登录" : "Finish sign-in"}</a></body></html>`;
 }
 
 async function login(page: Page, pluginId: string, options: { url?: string; timeoutMs?: number } = {}) {
@@ -260,7 +260,7 @@ export function desktopPluginBrowser(plugin: Pick<GatewayPluginConfig, "id" | "m
   let disposed = false;
 
   async function open(input: unknown) {
-    const options = input as Parameters<import("@ccr/core/contracts/plugin-browser").PluginBrowser["open"]>[0];
+    const options = input as Parameters<import("@miwu/core/contracts/plugin-browser").PluginBrowser["open"]>[0];
     const mode = options?.session ?? "plugin";
     if (pages.size >= 4) throw Error("Close a browser page before opening another (limit 4).");
     if (!["plugin", "temporary", "shared"].includes(mode)) throw Error("Unknown browser session.");
@@ -268,8 +268,8 @@ export function desktopPluginBrowser(plugin: Pick<GatewayPluginConfig, "id" | "m
     if (!grant.origins.includes(browserOrigin(options?.url))) throw Error("Browser origin is not granted.");
     const ms = timeout(options.timeoutMs, 15000);
     const id = randomUUID();
-    const partition = mode === "shared" ? "persist:ccr-built-in-browser" :
-      mode === "temporary" || debug ? "ccr-plugin-temp-" + id : "persist:ccr-plugin-browser-" + key;
+    const partition = mode === "shared" ? "persist:miwu-built-in-browser" :
+      mode === "temporary" || debug ? "miwu-plugin-temp-" + id : "persist:miwu-plugin-browser-" + key;
     const ses = session.fromPartition(partition);
     const tracked = trackSession(ses, mode === "shared");
     const window = new BaseWindow({

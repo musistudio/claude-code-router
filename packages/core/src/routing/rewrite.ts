@@ -2,8 +2,8 @@ import type {
   RequestRouteTraceChange,
   RouterRuleRewrite,
   RouterRuleRewriteOperation
-} from "@ccr/core/contracts/app";
-import { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
+} from "@miwu/core/contracts/app";
+import { normalizeRouteSelector } from "@miwu/core/routing/model-registry";
 
 type HeaderValue = string | string[] | undefined;
 
@@ -134,7 +134,7 @@ function parseRewritePath(key: string, protectHeaders: boolean): { error?: strin
   }
   if (section === "header" || section === "headers") {
     const name = rest.join(".").toLowerCase();
-    if (protectHeaders && (protectedHeaderNames.has(name) || name.startsWith("x-auth-") || name.startsWith("x-ccr-"))) {
+    if (protectHeaders && (protectedHeaderNames.has(name) || name.startsWith("x-auth-") || name.startsWith("x-miwu-"))) {
       return { error: `Route rewrite cannot modify protected header "${name}".` };
     }
     return { path: [name], scope: "headers" };

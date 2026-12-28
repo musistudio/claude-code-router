@@ -14,7 +14,7 @@ import {
   shouldSendBody,
   stripLocalGatewayAuthHeaders,
   withCoreGatewayAuthHeader
-} from "@ccr/core/gateway/http/io.ts";
+} from "@miwu/core/gateway/http/io.ts";
 import {
   parseJsonObjectCached,
   parseJsonObjectSafe,
@@ -22,15 +22,15 @@ import {
   serializeJsonBody,
   serializeJsonBodyWithModel,
   takeJsonObject
-} from "@ccr/core/gateway/http/body.ts";
+} from "@miwu/core/gateway/http/body.ts";
 
 test("gateway client inference honors explicit, proxy, API-key, and user-agent identity", () => {
-  assert.equal(inferGatewayClient(undefined, { "x-ccr-client": "  Desktop App  " }), "Desktop App");
+  assert.equal(inferGatewayClient(undefined, { "x-miwu-client": "  Desktop App  " }), "Desktop App");
   assert.equal(inferGatewayClient({ id: "key-id", name: "Team key" }, { "user-agent": "codex-cli/1.0" }), "Team key");
   assert.equal(
     inferGatewayClient(
       { id: "key-id", name: "Team key" },
-      { "user-agent": "codex-cli/1.0", "x-ccr-proxy-mode": "gateway" }
+      { "user-agent": "codex-cli/1.0", "x-miwu-proxy-mode": "gateway" }
     ),
     "Codex"
   );
@@ -49,11 +49,11 @@ test("gateway authentication accepts supported headers and scopes query tokens t
   assert.equal(readHeader([" first ", "second"]), "first");
 
   assert.equal(
-    readRemoteControlQueryAuthToken({ url: "/__ccr/remote/status?api_key=query-token" }),
+    readRemoteControlQueryAuthToken({ url: "/__miwu/remote/status?api_key=query-token" }),
     "query-token"
   );
   assert.equal(
-    readRemoteControlQueryAuthToken({ url: "/__ccr/remote/session?key=fallback-token" }),
+    readRemoteControlQueryAuthToken({ url: "/__miwu/remote/session?key=fallback-token" }),
     "fallback-token"
   );
   assert.equal(readRemoteControlQueryAuthToken({ url: "/v1/messages?api_key=must-not-leak" }), undefined);
@@ -63,7 +63,7 @@ test("gateway header forwarding strips hop-by-hop, local auth, and observability
   const forwarded = forwardHeaders({
     connection: "keep-alive",
     host: "127.0.0.1:3456",
-    "x-ccr-core-auth": "internal-secret",
+    "x-miwu-core-auth": "internal-secret",
     "x-extra": ["one", "two"],
     "x-keep": "yes"
   });
@@ -87,8 +87,8 @@ test("gateway header forwarding strips hop-by-hop, local auth, and observability
 
   assert.deepEqual(
     omitLocalObservabilityHeaders({
-      "x-ccr-logical-provider": "Provider",
-      "x-ccr-provider-credential-chain": "credential",
+      "x-miwu-logical-provider": "Provider",
+      "x-miwu-provider-credential-chain": "credential",
       "x-keep": "yes"
     }),
     { "x-keep": "yes" }
@@ -98,7 +98,7 @@ test("gateway header forwarding strips hop-by-hop, local auth, and observability
 test("core gateway auth and upstream response headers stay on their intended boundary", () => {
   assert.deepEqual(withCoreGatewayAuthHeader({ accept: "application/json" }, "core-token"), {
     accept: "application/json",
-    "x-ccr-core-auth": "core-token"
+    "x-miwu-core-auth": "core-token"
   });
   assert.throws(() => withCoreGatewayAuthHeader({}, ""), /not initialized/);
 

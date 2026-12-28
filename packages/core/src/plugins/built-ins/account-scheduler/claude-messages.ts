@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import { digest } from "./strategies";
 
 type Json = Record<string, unknown>;
@@ -15,7 +15,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
   const {id,method,params} = JSON.parse(line);
   if (id === undefined) return;
   const reply = method === "initialize" ? { result: {
-    protocolVersion:params.protocolVersion, capabilities:{tools:{}}, serverInfo:{name:"ccr",version:"1"}
+    protocolVersion:params.protocolVersion, capabilities:{tools:{}}, serverInfo:{name:"miwu",version:"1"}
   }} : method === "tools/list" ? {result:{tools}} : method === "ping" ? {result:{}} :
     {error:{code:-32601,message:"Only the foreground Claude Code can run tools."}};
   console.log(JSON.stringify({jsonrpc:"2.0",id,...reply}));
@@ -30,8 +30,8 @@ function textBlocks(value: unknown) {
 }
 
 function toolName(name: string) {
-  const short = name.length <= 52 && !name.startsWith("ccr_hash_") ? name : "ccr_hash_" + digest(name).slice(0, 40);
-  return "mcp__ccr__" + short;
+  const short = name.length <= 52 && !name.startsWith("miwu_hash_") ? name : "miwu_hash_" + digest(name).slice(0, 40);
+  return "mcp__miwu__" + short;
 }
 
 function write(dir: string, file: string, data: string) {
@@ -58,7 +58,7 @@ export function prepareMessages(body: Json, dir: string) {
     const alias = toolName(tool.name);
     if (aliases.has(alias)) throw new InvalidMessages();
     aliases.set(alias, tool.name);
-    return { name: alias.slice("mcp__ccr__".length), description: typeof tool.description === "string" ? tool.description : "",
+    return { name: alias.slice("mcp__miwu__".length), description: typeof tool.description === "string" ? tool.description : "",
       inputSchema: tool.input_schema };
   });
   if (tools.length) {
@@ -66,10 +66,10 @@ export function prepareMessages(body: Json, dir: string) {
     const helper = write(dir, "declarations.cjs", declarations);
     const server = { type: "stdio", command: process.execPath, args: [helper],
       ...(process.versions.electron ? { env: { ELECTRON_RUN_AS_NODE: "1" } } : {}) };
-    args.push("--mcp-config", JSON.stringify({ mcpServers: { ccr: server } }));
+    args.push("--mcp-config", JSON.stringify({ mcpServers: { miwu: server } }));
   }
   const system = [textBlocks(body.system)];
-  if (tools.length) system.push("Use the mcp__ccr__ versions of the requested tools. Only the foreground client executes them.");
+  if (tools.length) system.push("Use the mcp__miwu__ versions of the requested tools. Only the foreground client executes them.");
   if (system.some(Boolean)) args.push("--system-prompt-file", write(dir, "system.txt", system.join("\n\n")));
   const effort = isRecord(body.output_config) && body.output_config.effort;
   if (typeof effort === "string" && ["low","medium","high","xhigh","max"].includes(effort)) args.push("--effort", effort);

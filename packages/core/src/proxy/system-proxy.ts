@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { Buffer } from "node:buffer";
-import type { ProxyRuntimeConfig } from "@ccr/core/contracts/app";
-import { windowsSystemCommand } from "@ccr/core/platform/windows-system";
+import type { ProxyRuntimeConfig } from "@miwu/core/contracts/app";
+import { windowsSystemCommand } from "@miwu/core/platform/windows-system";
 
 export type UpstreamProxyServer = {
   host: string;

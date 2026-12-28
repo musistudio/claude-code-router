@@ -18,7 +18,7 @@ import {
   ROUTER_FALLBACK_MAX_RETRY_COUNT,
   ROUTER_SCRIPT_API_VERSION,
   type RouterRuleScript
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 export function RoutingView({
   addRule,
   config,
@@ -187,8 +187,8 @@ export function RoutingView({
 }
 
 function openExternalUrl(url: string) {
-  if (window.ccr?.openExternal) {
-    void window.ccr.openExternal(url).catch(() => undefined);
+  if (window.miwu?.openExternal) {
+    void window.miwu.openExternal(url).catch(() => undefined);
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
@@ -458,7 +458,7 @@ export function AddRoutingRuleDialog({
 
   function selectScriptFile(file: File | undefined) {
     if (!file) return;
-    const filePath = window.ccr?.getFilePath?.(file);
+    const filePath = window.miwu?.getFilePath?.(file);
     if (!filePath) {
       setScriptMessage({ ok: false, text: t("Selecting a local script file requires miwu Desktop. Enter the server-local path manually when using the web UI.") });
       return;
@@ -471,9 +471,9 @@ export function AddRoutingRuleDialog({
     setScriptBusy(action);
     setScriptMessage(undefined);
     try {
-      const ccr = window.ccr;
-      if (!ccr) throw new Error(t("Gateway API is unavailable"));
-      const result = await ccr.validateRouteScript({ script: scriptFromDraft() });
+      const miwu = window.miwu;
+      if (!miwu) throw new Error(t("Gateway API is unavailable"));
+      const result = await miwu.validateRouteScript({ script: scriptFromDraft() });
       const message = result.ok
         ? t("Script validation passed")
         : result.diagnostics.map((diagnostic) => diagnostic.message).join("\n");
@@ -492,11 +492,11 @@ export function AddRoutingRuleDialog({
     setScriptBusy("test");
     setScriptMessage(undefined);
     try {
-      const ccr = window.ccr;
-      if (!ccr) throw new Error(t("Gateway API is unavailable"));
+      const miwu = window.miwu;
+      if (!miwu) throw new Error(t("Gateway API is unavailable"));
       const parsed = JSON.parse(scriptSample) as unknown;
       const request = normalizeRouteScriptSampleRequest(parsed);
-      const result = await ccr.testRouteScript({ request, script: scriptFromDraft() });
+      const result = await miwu.testRouteScript({ request, script: scriptFromDraft() });
       const details = result.ok
         ? `${result.matched ? t("Matched") : t("Not matched")} · ${Math.round(result.durationMs ?? 0)}ms${result.output === undefined ? "" : `\n${JSON.stringify(result.output, null, 2)}`}`
         : result.diagnostics.map((diagnostic) => diagnostic.message).join("\n");

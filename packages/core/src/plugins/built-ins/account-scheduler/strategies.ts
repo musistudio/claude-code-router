@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { ProviderAccountSnapshot } from "@ccr/core/contracts/app";
-import type { SchedulerPolicy } from "@ccr/core/contracts/account-scheduler";
+import type { ProviderAccountSnapshot } from "@miwu/core/contracts/app";
+import type { SchedulerPolicy } from "@miwu/core/contracts/account-scheduler";
 
 export const digest = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 

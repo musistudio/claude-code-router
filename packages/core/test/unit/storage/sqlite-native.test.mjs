@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSqliteDatabase, runSqliteTransaction } from "@ccr/core/storage/sqlite-native.ts";
+import { createSqliteDatabase, runSqliteTransaction } from "@miwu/core/storage/sqlite-native.ts";
 
 test("SQLite transactions isolate nested failures and roll back commit errors", () => {
   const db = createSqliteDatabase(":memory:");

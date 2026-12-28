@@ -4,13 +4,13 @@ import path from "node:path";
 import test from "node:test";
 
 test("stale settings and unversioned RPC snapshots cannot overwrite another writer", async () => {
-  const root = path.join(process.env.CCR_INTERNAL_HOME_DIR, `config-concurrency-${process.pid}`);
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(root, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(root, "data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(root, "user");
-  const { loadAppConfig, saveAppConfig, saveAppThemePreference } = await import("@ccr/core/config/config.ts");
-  const { ConfigRepository, loadPersistedAppConfig } = await import("@ccr/core/config/config-repository.ts");
-  const { APP_CONFIG_DB_FILE } = await import("@ccr/core/config/constants.ts");
+  const root = path.join(process.env.MIWU_INTERNAL_HOME_DIR, `config-concurrency-${process.pid}`);
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(root, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(root, "data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(root, "user");
+  const { loadAppConfig, saveAppConfig, saveAppThemePreference } = await import("@miwu/core/config/config.ts");
+  const { ConfigRepository, loadPersistedAppConfig } = await import("@miwu/core/config/config-repository.ts");
+  const { APP_CONFIG_DB_FILE } = await import("@miwu/core/config/constants.ts");
   const stale = await loadAppConfig();
   const peer = new ConfigRepository(APP_CONFIG_DB_FILE);
   await peer.updateAppConfig((current) => ({ ...current, HOST: "peer.example" }));

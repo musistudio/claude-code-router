@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import type { AppConfig, GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { agentMcpMode, clientOwnsDiscovery, gatewayToolSearch, mergeGlobalMcpServers, serverImageModel } from "@ccr/core/contracts/mcp";
-import { rankTools } from "@ccr/core/mcp/tool-search";
+import type { AppConfig, GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { agentMcpMode, clientOwnsDiscovery, gatewayToolSearch, mergeGlobalMcpServers, serverImageModel } from "@miwu/core/contracts/mcp";
+import { rankTools } from "@miwu/core/mcp/tool-search";
 import { isRecord, stringValue } from "../internal/value";
 import { withoutDeferredToolFlags } from "./deferred-tools";
 

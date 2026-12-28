@@ -1,6 +1,6 @@
-const root = document.getElementById("ccr-chrome-login-import");
-const button = document.getElementById("ccr-confirm-import");
-const statusElement = document.getElementById("ccr-import-status");
+const root = document.getElementById("miwu-chrome-login-import");
+const button = document.getElementById("miwu-confirm-import");
+const statusElement = document.getElementById("miwu-import-status");
 
 if (root && button && statusElement) {
   const importUrl = root.getAttribute("data-import-url") || "";
@@ -19,7 +19,7 @@ async function confirmImport(importUrl) {
   try {
     const response = await chrome.runtime.sendMessage({
       importUrl,
-      type: "ccr-login-import-confirm"
+      type: "miwu-login-import-confirm"
     });
     if (!response?.ok) {
       throw new Error(response?.error || "Chrome login import failed.");

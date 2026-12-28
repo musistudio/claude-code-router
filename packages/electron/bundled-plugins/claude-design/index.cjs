@@ -28,23 +28,23 @@ const DEFAULT_GATEWAY_MODEL_DISCOVERY_TTL_MS = 30 * 1000;
 const DEFAULT_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS = 1500;
 const GATEWAY_MODEL_DISCOVERY_PATHS = ["/models", "/v1/models"];
 const CLAUDE_APP_ONE_MILLION_CONTEXT_SUFFIX = "[1m]";
-const CLAUDE_APP_ENCODED_ROUTE_ID_REGEX = /^anthropic\/claude-ccr(?:\d+)?-h([0-9a-f]+)$/i;
-const DESIGN_FRONTEND_ASSETS_ORIGIN_ENV_KEYS = ["CCR_CLAUDE_DESIGN_FRONTEND_ORIGIN", "CCR_CLAUDE_DESIGN_ASSETS_ORIGIN"];
-const DESIGN_FRONTEND_URL_ENV_KEYS = ["CCR_CLAUDE_DESIGN_FRONTEND_URL", "CCR_CLAUDE_DESIGN_WEB_URL"];
-const SHIP_FRONTEND_ASSETS_ORIGIN_ENV_KEYS = ["CCR_CLAUDE_SHIP_FRONTEND_ORIGIN", "CCR_CLAUDE_SHIP_ASSETS_ORIGIN", "CCR_CLAUDE_DESIGN_ASSETS_ORIGIN"];
-const SHIP_FRONTEND_URL_ENV_KEYS = ["CCR_CLAUDE_SHIP_FRONTEND_URL", "CCR_CLAUDE_SHIP_WEB_URL"];
-const UPSTREAM_PROXY_ENV_KEYS = ["CCR_CLAUDE_DESIGN_PROXY", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
+const CLAUDE_APP_ENCODED_ROUTE_ID_REGEX = /^anthropic\/claude-miwu(?:\d+)?-h([0-9a-f]+)$/i;
+const DESIGN_FRONTEND_ASSETS_ORIGIN_ENV_KEYS = ["MIWU_CLAUDE_DESIGN_FRONTEND_ORIGIN", "MIWU_CLAUDE_DESIGN_ASSETS_ORIGIN"];
+const DESIGN_FRONTEND_URL_ENV_KEYS = ["MIWU_CLAUDE_DESIGN_FRONTEND_URL", "MIWU_CLAUDE_DESIGN_WEB_URL"];
+const SHIP_FRONTEND_ASSETS_ORIGIN_ENV_KEYS = ["MIWU_CLAUDE_SHIP_FRONTEND_ORIGIN", "MIWU_CLAUDE_SHIP_ASSETS_ORIGIN", "MIWU_CLAUDE_DESIGN_ASSETS_ORIGIN"];
+const SHIP_FRONTEND_URL_ENV_KEYS = ["MIWU_CLAUDE_SHIP_FRONTEND_URL", "MIWU_CLAUDE_SHIP_WEB_URL"];
+const UPSTREAM_PROXY_ENV_KEYS = ["MIWU_CLAUDE_DESIGN_PROXY", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
 const CLOUDFLARE_ACCOUNT_ID_ENV_KEYS = ["CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID"];
 const CLOUDFLARE_API_TOKEN_ENV_KEYS = ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"];
-const CLOUDFLARE_PAGES_PROJECT_ENV_KEYS = ["CCR_CLAUDE_SHIP_CLOUDFLARE_PROJECT", "CLOUDFLARE_PAGES_PROJECT_NAME"];
-const CLOUDFLARE_PAGES_PROJECT_TEMPLATE_ENV_KEYS = ["CCR_CLAUDE_SHIP_CLOUDFLARE_PROJECT_TEMPLATE", "CLOUDFLARE_PAGES_PROJECT_NAME_TEMPLATE"];
-const CLOUDFLARE_PAGES_BRANCH_ENV_KEYS = ["CCR_CLAUDE_SHIP_CLOUDFLARE_BRANCH", "CLOUDFLARE_PAGES_BRANCH"];
-const CLOUDFLARE_PAGES_ENABLED_ENV_KEYS = ["CCR_CLAUDE_SHIP_CLOUDFLARE_ENABLED", "CLOUDFLARE_PAGES_ENABLED"];
+const CLOUDFLARE_PAGES_PROJECT_ENV_KEYS = ["MIWU_CLAUDE_SHIP_CLOUDFLARE_PROJECT", "CLOUDFLARE_PAGES_PROJECT_NAME"];
+const CLOUDFLARE_PAGES_PROJECT_TEMPLATE_ENV_KEYS = ["MIWU_CLAUDE_SHIP_CLOUDFLARE_PROJECT_TEMPLATE", "CLOUDFLARE_PAGES_PROJECT_NAME_TEMPLATE"];
+const CLOUDFLARE_PAGES_BRANCH_ENV_KEYS = ["MIWU_CLAUDE_SHIP_CLOUDFLARE_BRANCH", "CLOUDFLARE_PAGES_BRANCH"];
+const CLOUDFLARE_PAGES_ENABLED_ENV_KEYS = ["MIWU_CLAUDE_SHIP_CLOUDFLARE_ENABLED", "CLOUDFLARE_PAGES_ENABLED"];
 const DEFAULT_CLOUDFLARE_API_BASE_URL = "https://api.cloudflare.com/client/v4";
 const CLAUDE_APP_DESIGN_SHELL_PATH = "/desktop-design";
 const CLAUDE_APP_LEGACY_DESIGN_PATH = "/discover/design";
 const CLAUDE_SHIP_APP_PATH = "/claude-ship";
-const CCR_RESOURCE_RUNTIME_PATH = "/ccr-resource-runtime.js";
+const MIWU_RESOURCE_RUNTIME_PATH = "/miwu-resource-runtime.js";
 const CLAUDE_SHIP_ENVIRONMENT_ID = "local-claude-ship-011111111111111111111112";
 const CLAUDE_APP_SPA_ROUTE_PATHS = [
   CLAUDE_APP_DESIGN_SHELL_PATH,
@@ -71,7 +71,7 @@ const CLAUDE_SHIP_ROUTE_PATHS = [
 ];
 const CLAUDE_SHIP_FRONTEND_STATIC_ROUTE_PATHS = [
   CLAUDE_SHIP_APP_PATH,
-  CCR_RESOURCE_RUNTIME_PATH,
+  MIWU_RESOURCE_RUNTIME_PATH,
   "/ship",
   "/_frame-rt",
   "/assets",
@@ -102,13 +102,13 @@ const AUTH_ESCAPE_ROUTE_PATHS = ["/login", "/logout", "/auth", "/oauth"];
 const AUTH_API_ROUTE_PATHS = ["/api/auth", "/api/session", "/api/me", "/api/user", "/api/account", "/api/account_profile"];
 const BOOTSTRAP_ROUTE_PATHS = ["/_bootstrap", "/api/bootstrap", "/edge-api/bootstrap"];
 const TOKENIZED_PREVIEW_ROUTE_PATHS = ["/_t", "/design/_t"];
-const DESIGN_ONLINE_REQUIRED_ROUTE_PATHS = [CCR_RESOURCE_RUNTIME_PATH, "/design", CLAUDE_APP_LEGACY_DESIGN_PATH, OMELETTE_RPC_PATH_PREFIX, "/design/v1/design", "/v1/design", ...PRIVACY_CONSENT_ROUTE_PATHS, ...TOKENIZED_PREVIEW_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS];
-const DESIGN_LOCAL_REQUIRED_ROUTE_PATHS = [CCR_RESOURCE_RUNTIME_PATH, OMELETTE_RPC_PATH_PREFIX, "/design/v1/design", "/v1/design", ...PRIVACY_CONSENT_ROUTE_PATHS, ...TOKENIZED_PREVIEW_ROUTE_PATHS, ...CLAUDE_APP_SPA_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
+const DESIGN_ONLINE_REQUIRED_ROUTE_PATHS = [MIWU_RESOURCE_RUNTIME_PATH, "/design", CLAUDE_APP_LEGACY_DESIGN_PATH, OMELETTE_RPC_PATH_PREFIX, "/design/v1/design", "/v1/design", ...PRIVACY_CONSENT_ROUTE_PATHS, ...TOKENIZED_PREVIEW_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS];
+const DESIGN_LOCAL_REQUIRED_ROUTE_PATHS = [MIWU_RESOURCE_RUNTIME_PATH, OMELETTE_RPC_PATH_PREFIX, "/design/v1/design", "/v1/design", ...PRIVACY_CONSENT_ROUTE_PATHS, ...TOKENIZED_PREVIEW_ROUTE_PATHS, ...CLAUDE_APP_SPA_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
 const PARKED_MESSAGE_STATE_NOT_FOUND = 1;
 const ORGANIZATION_ROUTE_PATHS = ["/api/organizations", "/organizations"];
 const SHIP_API_ROUTE_PATHS = ["/api/billing/promotion/claude-ship", ...ORGANIZATION_ROUTE_PATHS];
-const SHIP_ONLINE_REQUIRED_ROUTE_PATHS = [CCR_RESOURCE_RUNTIME_PATH, "/v1/code", "/v1/sessions", ...SHIP_API_ROUTE_PATHS, ...PRIVACY_CONSENT_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
-const SHIP_LOCAL_REQUIRED_ROUTE_PATHS = [CCR_RESOURCE_RUNTIME_PATH, "/v1/code", "/v1/sessions", ...SHIP_API_ROUTE_PATHS, "/cdn-cgi", ...PRIVACY_CONSENT_ROUTE_PATHS, ...CLAUDE_SHIP_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
+const SHIP_ONLINE_REQUIRED_ROUTE_PATHS = [MIWU_RESOURCE_RUNTIME_PATH, "/v1/code", "/v1/sessions", ...SHIP_API_ROUTE_PATHS, ...PRIVACY_CONSENT_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
+const SHIP_LOCAL_REQUIRED_ROUTE_PATHS = [MIWU_RESOURCE_RUNTIME_PATH, "/v1/code", "/v1/sessions", ...SHIP_API_ROUTE_PATHS, "/cdn-cgi", ...PRIVACY_CONSENT_ROUTE_PATHS, ...CLAUDE_SHIP_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
 const DEFAULT_DESIGN_ROUTE_PATHS = ["/v1/design", ...ORGANIZATION_ROUTE_PATHS, ...PRIVACY_CONSENT_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS];
 const LOCAL_DESIGN_ROUTE_PATHS = ["/design", "/v1/design", ...ORGANIZATION_ROUTE_PATHS, "/cdn-cgi", ...PRIVACY_CONSENT_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS, ...AUTH_ESCAPE_ROUTE_PATHS, ...AUTH_API_ROUTE_PATHS];
 const DEFAULT_SHIP_ROUTE_PATHS = ["/v1/code", ...SHIP_API_ROUTE_PATHS, ...PRIVACY_CONSENT_ROUTE_PATHS, ...BOOTSTRAP_ROUTE_PATHS];
@@ -352,17 +352,17 @@ const OMELETTE_PREVIEW_EVAL_BRIDGE_SCRIPT = `(function(){
 })();`;
 const OMELETTE_PREVIEW_LIVE_RELOAD_SCRIPT = `(function(){
   try {
-    if (window.__ccrOmelettePreviewLiveReloadInstalled) return;
-    window.__ccrOmelettePreviewLiveReloadInstalled = true;
-    var currentVersion = "__CCR_PREVIEW_VERSION__";
-    var pollUrl = "__CCR_PREVIEW_POLL_URL__";
+    if (window.__miwuOmelettePreviewLiveReloadInstalled) return;
+    window.__miwuOmelettePreviewLiveReloadInstalled = true;
+    var currentVersion = "__MIWU_PREVIEW_VERSION__";
+    var pollUrl = "__MIWU_PREVIEW_POLL_URL__";
     var timer = 0;
     var checking = false;
     var stopped = false;
     function versionUrl() {
       try {
         var url = new URL(pollUrl || window.location.href, window.location.href);
-        url.searchParams.set("__ccr_preview_check", String(Date.now()));
+        url.searchParams.set("__miwu_preview_check", String(Date.now()));
         return url.toString();
       } catch (_) {
         return window.location.href;
@@ -378,7 +378,7 @@ const OMELETTE_PREVIEW_LIVE_RELOAD_SCRIPT = `(function(){
           method: "HEAD"
         });
         if (!response.ok) return;
-        var nextVersion = response.headers.get("x-ccr-preview-version") || response.headers.get("etag") || "";
+        var nextVersion = response.headers.get("x-miwu-preview-version") || response.headers.get("etag") || "";
         if (nextVersion && currentVersion && nextVersion !== currentVersion) {
           stopped = true;
           window.location.reload();
@@ -401,8 +401,8 @@ const OMELETTE_PREVIEW_LIVE_RELOAD_SCRIPT = `(function(){
   } catch (_) {}
 })();`;
 const BAKU_PREVIEW_AGENT_BRIDGE_SCRIPT = `(function(){
-  if (window.__ccrBakuPreviewAgentInstalled) return;
-  window.__ccrBakuPreviewAgentInstalled = true;
+  if (window.__miwuBakuPreviewAgentInstalled) return;
+  window.__miwuBakuPreviewAgentInstalled = true;
   function send(message) {
     try { parent.postMessage(message, "*"); } catch (_) {}
   }
@@ -465,7 +465,7 @@ const BAKU_PREVIEW_AGENT_BRIDGE_SCRIPT = `(function(){
 const DEFAULT_ME = {
   accountUuid: "00000000-0000-4000-8000-000000000001",
   organizationUuid: "00000000-0000-4000-8000-000000000002",
-  email: "claude-code-router@example.local",
+  email: "miwu@example.local",
   displayName: "miwu",
   orgName: "miwu Organization",
   growthbookPayload: "{}",
@@ -514,7 +514,7 @@ const DEFAULT_ME = {
 
 module.exports = createClaudeProductPlugin("design");
 module.exports.createClaudeProductPlugin = createClaudeProductPlugin;
-if (process.env.CCR_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS === "1") {
+if (process.env.MIWU_CLAUDE_DESIGN_PLUGIN_TEST_EXPORTS === "1") {
   module.exports.__test = {
     discoverLocalDesignIndexAssets,
     injectDesignMeIntoHtml,
@@ -893,7 +893,7 @@ async function routeMockRequest(runtime, method, url, request, requestBody) {
     return htmlResponse("<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head><body></body></html>\n");
   }
 
-  if (method === "GET" && path === CCR_RESOURCE_RUNTIME_PATH) {
+  if (method === "GET" && path === MIWU_RESOURCE_RUNTIME_PATH) {
     return serveClaudeResourceRuntime();
   }
 
@@ -1347,7 +1347,7 @@ async function handleDesignMcpRequest(runtime, method, request, requestBody) {
           },
           protocolVersion: DESIGN_MCP_PROTOCOL_VERSION,
           serverInfo: {
-            name: "ccr-claude-design",
+            name: "miwu-claude-design",
             version: "1"
           }
         }), responseHeaders);
@@ -1914,7 +1914,7 @@ function createDesignMcpSupportJs(runtime, args) {
   const existing = getProjectFileRow(runtime, projectId, filePath);
   checkDesignMcpIfMatch(existing, args.if_match, filePath);
   const body = [
-    "export const ccrClaudeDesignSupport = true;",
+    "export const miwuClaudeDesignSupport = true;",
     "export function describeEnvironment() {",
     "  return 'miwu Claude Design local preview';",
     "}",
@@ -2663,7 +2663,7 @@ function patchClaudeShipProjectListFallback(source) {
 }
 
 function claudeShipProjectListFallbackReplacement(functionName, queryHookName, trimHookName, projectFilterName) {
-  return `function ${functionName}(){const e=${queryHookName}();${trimHookName}(e,10);const{data:s,isLoading:n}=e,[a,r]=t.useState(null);t.useEffect(()=>{let e=!1;fetch("/v1/code/sessions?limit=50",{credentials:"include",headers:{"anthropic-version":"2023-06-01","anthropic-beta":"ccr-byoc-2025-07-29","anthropic-client-feature":"ccr"}}).then(e=>e.ok?e.json():null).then(t=>{e||r(Array.isArray(t?.data)?t.data:null)}).catch(()=>{});return()=>{e=!0}},[]);const o=s?.data&&s.data.length?s.data:a;return{sessions:t.useMemo(()=>o?o.map(e=>({type:e.type||"session",id:e.id,title:e.title,updated_at:e.updated_at||e.last_event_at||e.created_at,created_at:e.created_at,environment_id:e.environment_id,session_status:e.session_status||e.status||"active",tags:e.tags,metadata:e.metadata||e.client_metadata,baku_deployment:e.baku_deployment})).filter(e=>${projectFilterName}(e)&&"archived"!==e.session_status&&"__warming__"!==e.title).sort((e,t)=>new Date(t.updated_at).getTime()-new Date(e.updated_at).getTime()):[],[o]),isLoading:n&&!a}}`;
+  return `function ${functionName}(){const e=${queryHookName}();${trimHookName}(e,10);const{data:s,isLoading:n}=e,[a,r]=t.useState(null);t.useEffect(()=>{let e=!1;fetch("/v1/code/sessions?limit=50",{credentials:"include",headers:{"anthropic-version":"2023-06-01","anthropic-beta":"miwu-byoc-2025-07-29","anthropic-client-feature":"miwu"}}).then(e=>e.ok?e.json():null).then(t=>{e||r(Array.isArray(t?.data)?t.data:null)}).catch(()=>{});return()=>{e=!0}},[]);const o=s?.data&&s.data.length?s.data:a;return{sessions:t.useMemo(()=>o?o.map(e=>({type:e.type||"session",id:e.id,title:e.title,updated_at:e.updated_at||e.last_event_at||e.created_at,created_at:e.created_at,environment_id:e.environment_id,session_status:e.session_status||e.status||"active",tags:e.tags,metadata:e.metadata||e.client_metadata,baku_deployment:e.baku_deployment})).filter(e=>${projectFilterName}(e)&&"archived"!==e.session_status&&"__warming__"!==e.title).sort((e,t)=>new Date(t.updated_at).getTime()-new Date(e.updated_at).getTime()):[],[o]),isLoading:n&&!a}}`;
 }
 
 function patchClaudeShipPreviewUrl(source) {
@@ -4992,7 +4992,7 @@ function itemFromRow(row, organizationUuid) {
 }
 
 async function handleClaudeShipCodeApi(runtime, method, path, requestBody, url, requestHeaders = {}) {
-  if (process.env.CCR_CLAUDE_SHIP_DEBUG === "1") {
+  if (process.env.MIWU_CLAUDE_SHIP_DEBUG === "1") {
     runtime.logger?.info?.(`Claude Ship runtime request ${method} ${url.pathname}${url.search}`);
   }
 
@@ -5988,7 +5988,7 @@ function rewriteClaudeShipPreviewRootRelativeUrls(html, basePath) {
   const prefix = String(basePath || "/").replace(/\/?$/, "/");
   const shouldRewrite = (target) => {
     const value = String(target || "");
-    return value && !value.startsWith("/") && !value.startsWith("#") && !/^(?:v1\/code\/|api\/|edge-api\/|ccr-resource-runtime\.js\b)/i.test(value);
+    return value && !value.startsWith("/") && !value.startsWith("#") && !/^(?:v1\/code\/|api\/|edge-api\/|miwu-resource-runtime\.js\b)/i.test(value);
   };
   return String(html || "")
     .replace(/\b(src|href|action)\s*=\s*(["'])\/(?!\/)([^"']*)\2/gi, (match, attr, quote, target) =>
@@ -6001,7 +6001,7 @@ function rewriteClaudeShipPreviewRootRelativeUrls(html, basePath) {
 
 function injectBakuPreviewAgentBridge(html) {
   const source = String(html || "");
-  if (source.includes("__ccrBakuPreviewAgentInstalled") || source.includes("baku-agent-ready")) {
+  if (source.includes("__miwuBakuPreviewAgentInstalled") || source.includes("baku-agent-ready")) {
     return source;
   }
   const scriptTag = `<script>${BAKU_PREVIEW_AGENT_BRIDGE_SCRIPT}</script>`;
@@ -6051,7 +6051,7 @@ function createClaudeShipSession(runtime, body) {
     baku_deployment: null,
     client_metadata: {
       product: "claude-ship",
-      source: "ccr-local-runtime"
+      source: "miwu-local-runtime"
     },
     config,
     connection_status: "connected",
@@ -6496,9 +6496,9 @@ function claudeShipPluginsPayload() {
     commands,
     description: "miwu local Claude Ship runtime bridge.",
     enabled: true,
-    id: "ccr-local-claude-ship",
+    id: "miwu-local-claude-ship",
     name: "miwu Local Claude Ship",
-    source: "ccr"
+    source: "miwu"
   };
   return {
     commands,
@@ -6966,7 +6966,7 @@ function claudeShipTransportInitPayload(runtime, bridge) {
 }
 
 function claudeShipCliCommand(bridge) {
-  const command = firstEnvValue(["CCR_CLAUDE_SHIP_CLAUDE_BIN", "CCR_CLAUDE_CODE_BIN", "CODEXL_CLAUDE_CODE_BIN"]) || "claude";
+  const command = firstEnvValue(["MIWU_CLAUDE_SHIP_CLAUDE_BIN", "MIWU_CLAUDE_CODE_BIN", "CODEXL_CLAUDE_CODE_BIN"]) || "claude";
   const args = [
     "--print",
     "--output-format", "stream-json",
@@ -6985,7 +6985,7 @@ function claudeShipCliCommand(bridge) {
   if (bridge.cliSessionId) {
     args.push("--resume", bridge.cliSessionId);
   }
-  args.push(...splitShellLike(firstEnvValue(["CCR_CLAUDE_SHIP_CLAUDE_ARGS", "CCR_CLAUDE_CODE_EXTRA_ARGS", "CODEXL_CLAUDE_CODE_EXTRA_ARGS"]) || ""));
+  args.push(...splitShellLike(firstEnvValue(["MIWU_CLAUDE_SHIP_CLAUDE_ARGS", "MIWU_CLAUDE_CODE_EXTRA_ARGS", "CODEXL_CLAUDE_CODE_EXTRA_ARGS"]) || ""));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   env.CODEX_SESSION_ID = bridge.sessionId;
@@ -6995,7 +6995,7 @@ function claudeShipCliCommand(bridge) {
 }
 
 function claudeShipCliPermissionMode() {
-  return firstEnvValue(["CCR_CLAUDE_SHIP_PERMISSION_MODE", "CCR_CLAUDE_CODE_PERMISSION_MODE"]) || "bypassPermissions";
+  return firstEnvValue(["MIWU_CLAUDE_SHIP_PERMISSION_MODE", "MIWU_CLAUDE_CODE_PERMISSION_MODE"]) || "bypassPermissions";
 }
 
 function claudeShipCliUserPayload(bridge, payload) {
@@ -7134,13 +7134,13 @@ function listClaudeShipWorkspaceFiles(root) {
 function shouldIgnoreClaudeShipWorkspaceEntry(name) {
   return name === ".git" ||
     name === ".claude" ||
-    name === ".claude-code-router" ||
+    name === ".miwu" ||
     name === "node_modules" ||
     name === ".DS_Store";
 }
 
 function claudeShipWorkspacePath(runtime, sessionId) {
-  const root = firstEnvValue(["CCR_CLAUDE_SHIP_WORKSPACE_DIR", "CLAUDE_SHIP_WORKSPACE_DIR"]) ||
+  const root = firstEnvValue(["MIWU_CLAUDE_SHIP_WORKSPACE_DIR", "CLAUDE_SHIP_WORKSPACE_DIR"]) ||
     pathModule.join(pathModule.dirname(runtime.store?.dbFile || pathModule.join(os.tmpdir(), "claude-ship.sqlite")), "claude-ship-workspaces");
   return pathModule.join(root, sanitizePathSegment(sessionId) || "session");
 }
@@ -7636,7 +7636,7 @@ function createDesignRestProject(runtime, body) {
     agent_id: agentId,
     ...(dashboardHtml ? { dashboard_html: dashboardHtml } : {}),
     ...(model ? { model } : {}),
-    source: "ccr-claude-design-api"
+    source: "miwu-claude-design-api"
   }));
   if (dashboardHtml) {
     upsertProjectFile(runtime, projectId, DEFAULT_PROJECT_FILE_PATH, Buffer.from(dashboardHtml, "utf8"), "text/html; charset=utf-8");
@@ -10110,8 +10110,8 @@ function servePendingDesignPreviewResponse(runtime, projectId, filePath) {
   return textResponse(200, html, {
     "cache-control": "no-store",
     "content-type": "text/html; charset=utf-8",
-    etag: `"ccr-preview-${previewVersion}"`,
-    "x-ccr-preview-version": previewVersion
+    etag: `"miwu-preview-${previewVersion}"`,
+    "x-miwu-preview-version": previewVersion
   });
 }
 
@@ -10187,7 +10187,7 @@ function serveProjectFileResponse(runtime, projectId, row, filePath) {
     const normalizedHtml = normalizeBabelJsxScriptTags(html);
     const inlinedHtml = inlineLocalBabelJsxScriptTags(runtime, projectId, filePath, normalizedHtml);
     const dependencySafeHtml = stripRemotePreviewDependencyIntegrity(inlinedHtml);
-    const previewHtml = injectOmelettePreviewScripts(dependencySafeHtml, headers["x-ccr-preview-version"], previewPollUrl(projectId, filePath));
+    const previewHtml = injectOmelettePreviewScripts(dependencySafeHtml, headers["x-miwu-preview-version"], previewPollUrl(projectId, filePath));
     return textResponse(200, previewHtml, headers);
   }
   return binaryResponse(200, patchClaudeDesignProjectFileBody(body, filePath, contentType), headers);
@@ -10231,9 +10231,9 @@ function previewProjectFileHeaders(runtime, projectId, row, filePath, contentTyp
   return {
     "cache-control": "no-store",
     "content-type": contentType || guessContentType(filePath),
-    etag: `"ccr-preview-${previewVersion}"`,
-    "x-ccr-file-version": fileVersion,
-    "x-ccr-preview-version": previewVersion
+    etag: `"miwu-preview-${previewVersion}"`,
+    "x-miwu-file-version": fileVersion,
+    "x-miwu-preview-version": previewVersion
   };
 }
 
@@ -10281,12 +10281,12 @@ function injectOmelettePreviewEvalBridge(html) {
 
 function injectOmelettePreviewLiveReloadBridge(html, previewVersion, pollUrl) {
   const source = String(html || "");
-  if (source.includes("__ccrOmelettePreviewLiveReloadInstalled")) {
+  if (source.includes("__miwuOmelettePreviewLiveReloadInstalled")) {
     return source;
   }
   const script = OMELETTE_PREVIEW_LIVE_RELOAD_SCRIPT
-    .replace("\"__CCR_PREVIEW_VERSION__\"", JSON.stringify(String(previewVersion || "")))
-    .replace("\"__CCR_PREVIEW_POLL_URL__\"", JSON.stringify(String(pollUrl || "")));
+    .replace("\"__MIWU_PREVIEW_VERSION__\"", JSON.stringify(String(previewVersion || "")))
+    .replace("\"__MIWU_PREVIEW_POLL_URL__\"", JSON.stringify(String(pollUrl || "")));
   const scriptTag = `<script>${script}</script>`;
   if (/<head\b[^>]*>/i.test(source)) {
     return source.replace(/<head\b([^>]*)>/i, (tag) => `${tag}\n${scriptTag}`);
@@ -11950,7 +11950,7 @@ function gatewayModelDiscoveryHeaders(runtime) {
     accept: "application/json",
     "cache-control": "no-cache",
     "user-agent": "Claude Design/miwu",
-    "x-ccr-client": runtime.pluginId === "claude-ship" ? "Claude Ship" : "Claude Design"
+    "x-miwu-client": runtime.pluginId === "claude-ship" ? "Claude Ship" : "Claude Design"
   };
   if (runtime.gatewayApiKey) {
     headers.authorization = `Bearer ${runtime.gatewayApiKey}`;
@@ -12435,7 +12435,7 @@ function fetchGateway(runtime, path, body, routingDecision, sessionContext, opti
     "anthropic-version": "2023-06-01",
     ...(options.stream ? { accept: "text/event-stream" } : {}),
     "content-type": "application/json",
-    "x-ccr-client": runtime.pluginId === "claude-ship" ? "Claude Ship" : "Claude Design",
+    "x-miwu-client": runtime.pluginId === "claude-ship" ? "Claude Ship" : "Claude Design",
     "x-claude-design-proxy": "1"
   };
   if (runtime.gatewayApiKey) {
@@ -14749,7 +14749,7 @@ function serveClaudeResourceRuntime() {
 
 function claudeResourceRuntimeScript() {
   return [
-    "try { globalThis.__ccrClaudeDesignResourceRuntime = true; } catch (e) {}",
+    "try { globalThis.__miwuClaudeDesignResourceRuntime = true; } catch (e) {}",
     scriptTagBody(claudeAppDesktopFeaturesScript())
   ].join("\n");
 }
@@ -14966,16 +14966,16 @@ function injectDesignMeIntoHtml(html, me) {
 
   const earlySnippets = [];
   const snippets = [];
-  if (!nextHtml.includes("ccr-claude-app-desktop-features")) {
+  if (!nextHtml.includes("miwu-claude-app-desktop-features")) {
     earlySnippets.push(claudeAppDesktopFeaturesScript());
   }
-  if (!nextHtml.includes("ccr-claude-design-macos-traffic-lights")) {
+  if (!nextHtml.includes("miwu-claude-design-macos-traffic-lights")) {
     earlySnippets.push(claudeAppMacOSTrafficLightSafeAreaScript());
   }
   if (!meJsonPattern.test(nextHtml)) {
     snippets.push(meJsonScript);
   }
-  if (!nextHtml.includes("ccr-claude-design-model-reset")) {
+  if (!nextHtml.includes("miwu-claude-design-model-reset")) {
     snippets.push(designModelPreferenceResetScript(designMe));
   }
   if (!nextHtml.includes("__OMELETTE_ME__")) {
@@ -15053,7 +15053,7 @@ function decodeHtmlJsonText(value) {
 
 function injectClaudeShipEntrypointIntoHtml(html) {
   let nextHtml = String(html || "");
-  if (!nextHtml.includes("ccr-claude-ship-entrypoint")) {
+  if (!nextHtml.includes("miwu-claude-ship-entrypoint")) {
     nextHtml = injectHtmlAfterHeadOpen(nextHtml, claudeShipEntrypointScript());
   }
   return nextHtml;
@@ -15082,50 +15082,50 @@ function designMeGlobalScript(me) {
 }
 
 function claudeShipEntrypointScript() {
-  return `<script id="ccr-claude-ship-entrypoint">(function(){try{
+  return `<script id="miwu-claude-ship-entrypoint">(function(){try{
 var root=globalThis;
-root.__ccrClaudeShipMode=true;
+root.__miwuClaudeShipMode=true;
 function currentPath(){try{return location.pathname}catch(e){return""}}
 function isShipAlias(path){return path==="/ship"||path.indexOf("/ship/")===0}
 function isShipPath(path){return path==="/claude-ship"||path.indexOf("/claude-ship/")===0}
-function isStaticPath(path){return path==="/ccr-resource-runtime.js"||path.indexOf("/ship/assets/")===0||path.indexOf("/ship/images/")===0||path.indexOf("/ship/clawd-frames/")===0||path.indexOf("/ship/i18n/")===0||path.indexOf("/ship/monaco-workers/")===0||path.indexOf("/api/")===0||path.indexOf("/edge-api/")===0||path.indexOf("/v1/")===0}
+function isStaticPath(path){return path==="/miwu-resource-runtime.js"||path.indexOf("/ship/assets/")===0||path.indexOf("/ship/images/")===0||path.indexOf("/ship/clawd-frames/")===0||path.indexOf("/ship/i18n/")===0||path.indexOf("/ship/monaco-workers/")===0||path.indexOf("/api/")===0||path.indexOf("/edge-api/")===0||path.indexOf("/v1/")===0}
 function normalizeShipUrl(value){try{var url=new URL(value==null?location.href:value,location.href);if(url.origin!==location.origin)return value;if(isShipAlias(url.pathname)){url.pathname="/claude-ship"+url.pathname.slice(5);return url.href}if(!isShipPath(url.pathname)&&!isStaticPath(url.pathname)){url.pathname="/claude-ship";return url.href}}catch(e){}return value}
 try{history.replaceState(history.state,"",normalizeShipUrl(location.href))}catch(e){}
-try{var push=history.pushState,replace=history.replaceState;if(!history.__ccrClaudeShipNavigationPatched){history.__ccrClaudeShipNavigationPatched=true;history.pushState=function(state,title,url){return push.call(this,state,title,url==null?url:normalizeShipUrl(url))};history.replaceState=function(state,title,url){return replace.call(this,state,title,url==null?url:normalizeShipUrl(url))};addEventListener("popstate",function(){try{if(!isShipPath(currentPath()))history.replaceState(history.state,"",normalizeShipUrl(location.href))}catch(e){}})}}catch(e){}
+try{var push=history.pushState,replace=history.replaceState;if(!history.__miwuClaudeShipNavigationPatched){history.__miwuClaudeShipNavigationPatched=true;history.pushState=function(state,title,url){return push.call(this,state,title,url==null?url:normalizeShipUrl(url))};history.replaceState=function(state,title,url){return replace.call(this,state,title,url==null?url:normalizeShipUrl(url))};addEventListener("popstate",function(){try{if(!isShipPath(currentPath()))history.replaceState(history.state,"",normalizeShipUrl(location.href))}catch(e){}})}}catch(e){}
 var forced={claudeDesignWindow:{status:"supported"},claudeCodeWindow:{status:"supported"},claudeShipWindow:{status:"supported"}};
 function merge(value){return Object.assign({},value||{},forced)}
 var boot=merge(root.desktopBootFeatures);
 try{Object.defineProperty(root,"desktopBootFeatures",{configurable:true,get:function(){return boot},set:function(value){boot=merge(value)}})}catch(e){root.desktopBootFeatures=boot}
-function patch(container){if(!container)return;var existing=container.AppFeatures||{};if(existing.__ccrClaudeShipEntrypointPatched)return;var previous=existing.getSupportedFeatures;container.AppFeatures=Object.assign({},existing,{__ccrClaudeShipEntrypointPatched:true,getSupportedFeatures:function(){if(typeof previous==="function")return Promise.resolve(previous.call(existing)).then(merge,function(){return merge()});return Promise.resolve(merge())}})}
+function patch(container){if(!container)return;var existing=container.AppFeatures||{};if(existing.__miwuClaudeShipEntrypointPatched)return;var previous=existing.getSupportedFeatures;container.AppFeatures=Object.assign({},existing,{__miwuClaudeShipEntrypointPatched:true,getSupportedFeatures:function(){if(typeof previous==="function")return Promise.resolve(previous.call(existing)).then(merge,function(){return merge()});return Promise.resolve(merge())}})}
 root["claude.settings"]=root["claude.settings"]||{};patch(root["claude.settings"]);root.claude=root.claude||{};root.claude.settings=root.claude.settings||{};patch(root.claude.settings);
 }catch(e){}})();</script>`;
 }
 
 function claudeAppMacOSTrafficLightSafeAreaScript() {
-  return `<style id="ccr-claude-design-macos-traffic-lights">
-:root[data-ccr-macos-traffic-lights="true"] {
-  --ccr-macos-traffic-left: 128px;
-  --ccr-macos-traffic-height: 44px;
+  return `<style id="miwu-claude-design-macos-traffic-lights">
+:root[data-miwu-macos-traffic-lights="true"] {
+  --miwu-macos-traffic-left: 128px;
+  --miwu-macos-traffic-height: 44px;
   --df-traffic-light-spacer: 112px;
 }
-:root[data-ccr-macos-traffic-lights="true"] [data-ccr-macos-titlebar-safe-area="true"] {
+:root[data-miwu-macos-traffic-lights="true"] [data-miwu-macos-titlebar-safe-area="true"] {
   box-sizing: border-box !important;
-  min-height: max(var(--ccr-macos-traffic-height), var(--ccr-titlebar-existing-min-height, 0px)) !important;
-  padding-left: max(var(--ccr-titlebar-existing-padding-left, 0px), var(--ccr-macos-traffic-left)) !important;
+  min-height: max(var(--miwu-macos-traffic-height), var(--miwu-titlebar-existing-min-height, 0px)) !important;
+  padding-left: max(var(--miwu-titlebar-existing-padding-left, 0px), var(--miwu-macos-traffic-left)) !important;
 }
-:root[data-ccr-macos-traffic-lights="true"] [data-ccr-macos-titlebar-safe-area="true"] * {
+:root[data-miwu-macos-traffic-lights="true"] [data-miwu-macos-titlebar-safe-area="true"] * {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
-</style><script id="ccr-claude-design-macos-traffic-light-adapter">(function(){
+</style><script id="miwu-claude-design-macos-traffic-light-adapter">(function(){
 try {
   var root = globalThis;
   var platform = String((navigator && navigator.platform) || '');
   var userAgent = String((navigator && navigator.userAgent) || '');
   var isMac = /Macintosh|Mac OS|MacIntel/i.test(platform + ' ' + userAgent);
-  if (!isMac || root.__ccrClaudeDesignMacOSTrafficLightAdapterInstalled) return;
-  root.__ccrClaudeDesignMacOSTrafficLightAdapterInstalled = true;
-  document.documentElement.setAttribute('data-ccr-macos-traffic-lights', 'true');
+  if (!isMac || root.__miwuClaudeDesignMacOSTrafficLightAdapterInstalled) return;
+  root.__miwuClaudeDesignMacOSTrafficLightAdapterInstalled = true;
+  document.documentElement.setAttribute('data-miwu-macos-traffic-lights', 'true');
   document.documentElement.style.setProperty('--df-traffic-light-spacer', '112px');
 
   function number(value) {
@@ -15164,20 +15164,20 @@ try {
   }
   function markTitlebar(element) {
     var style = getComputedStyle(element);
-    element.style.setProperty('--ccr-titlebar-existing-padding-left', safeLength(style.paddingLeft));
-    element.style.setProperty('--ccr-titlebar-existing-min-height', safeLength(style.minHeight));
-    element.setAttribute('data-ccr-macos-titlebar-safe-area', 'true');
+    element.style.setProperty('--miwu-titlebar-existing-padding-left', safeLength(style.paddingLeft));
+    element.style.setProperty('--miwu-titlebar-existing-min-height', safeLength(style.minHeight));
+    element.setAttribute('data-miwu-macos-titlebar-safe-area', 'true');
   }
   function clearTitlebar(element) {
-    element.removeAttribute('data-ccr-macos-titlebar-safe-area');
-    element.style.removeProperty('--ccr-titlebar-existing-padding-left');
-    element.style.removeProperty('--ccr-titlebar-existing-min-height');
+    element.removeAttribute('data-miwu-macos-titlebar-safe-area');
+    element.style.removeProperty('--miwu-titlebar-existing-padding-left');
+    element.style.removeProperty('--miwu-titlebar-existing-min-height');
   }
   function applySafeArea() {
     document.documentElement.style.setProperty('--df-traffic-light-spacer', '112px');
     var candidates = titlebarCandidates();
     var selected = candidates.length ? candidates[0].element : null;
-    var marked = Array.prototype.slice.call(document.querySelectorAll('[data-ccr-macos-titlebar-safe-area="true"]'));
+    var marked = Array.prototype.slice.call(document.querySelectorAll('[data-miwu-macos-titlebar-safe-area="true"]'));
     for (var i = 0; i < marked.length; i++) {
       if (marked[i] !== selected) clearTitlebar(marked[i]);
     }
@@ -15203,7 +15203,7 @@ try {
 }
 
 function claudeAppDesktopFeaturesScript() {
-  return `<script id="ccr-claude-app-desktop-features">(function(){
+  return `<script id="miwu-claude-app-desktop-features">(function(){
 try {
   var root = globalThis;
   var forced = { claudeDesignWindow: { status: 'supported' } };
@@ -15223,10 +15223,10 @@ try {
   function patch(container) {
     if (!container) return;
     var existing = container.AppFeatures || {};
-    if (existing.__ccrClaudeDesignPatched) return;
+    if (existing.__miwuClaudeDesignPatched) return;
     var previous = existing.getSupportedFeatures;
     container.AppFeatures = Object.assign({}, existing, {
-      __ccrClaudeDesignPatched: true,
+      __miwuClaudeDesignPatched: true,
       getSupportedFeatures: function() {
         if (typeof previous === 'function') {
           return Promise.resolve(previous.call(existing)).then(merge, function() { return merge(); });
@@ -15248,9 +15248,9 @@ try {
   function patchDesktopBindings() {
     try {
       var bindings = root.claudeAppBindings || {};
-      if (!bindings.__ccrClaudeDesignPatched) {
+      if (!bindings.__miwuClaudeDesignPatched) {
         root.claudeAppBindings = Object.assign({}, bindings, {
-          __ccrClaudeDesignPatched: true,
+          __miwuClaudeDesignPatched: true,
           connectToMcpServer: bindings.connectToMcpServer || function() { return Promise.resolve(); },
           listMcpServers: bindings.listMcpServers || function() { return Promise.resolve([]); },
           registerBinding: bindings.registerBinding || function() {},
@@ -15264,8 +15264,8 @@ try {
   }
   function installDesignPresentBootstrapRewrite() {
     try {
-      if (root.__ccrDesignPresentBootstrapRewriteInstalled) return;
-      root.__ccrDesignPresentBootstrapRewriteInstalled = true;
+      if (root.__miwuDesignPresentBootstrapRewriteInstalled) return;
+      root.__miwuDesignPresentBootstrapRewriteInstalled = true;
       function isDesignFrame(node) {
         if (!node || node.nodeType !== 1) return false;
         var tag = String(node.tagName || '').toLowerCase();
@@ -15306,17 +15306,17 @@ try {
         return parsed.toString();
       }
       function rewriteFrame(frame) {
-        if (!isDesignFrame(frame) || frame.__ccrDesignPresentBootstrapRewritten) return;
+        if (!isDesignFrame(frame) || frame.__miwuDesignPresentBootstrapRewritten) return;
         var raw = '';
         try { raw = frame.getAttribute('src') || frame.src || ''; } catch (e) {}
         var next = rewriteUrl(raw);
         if (!next) return;
-        frame.__ccrDesignPresentBootstrapRewritten = true;
+        frame.__miwuDesignPresentBootstrapRewritten = true;
         try { frame.setAttribute('src', next); } catch (e) { try { frame.src = next; } catch (_) {} }
       }
       var proto = root.HTMLIFrameElement && root.HTMLIFrameElement.prototype;
-      if (proto && !proto.__ccrDesignPresentBootstrapSrcPatched) {
-        proto.__ccrDesignPresentBootstrapSrcPatched = true;
+      if (proto && !proto.__miwuDesignPresentBootstrapSrcPatched) {
+        proto.__miwuDesignPresentBootstrapSrcPatched = true;
         var nativeSetAttribute = proto.setAttribute;
         if (typeof nativeSetAttribute === 'function') {
           proto.setAttribute = function(name, value) {
@@ -15365,11 +15365,11 @@ try {
   }
   function installPreviewProtocolBridge() {
     try {
-      if (root.__ccrOmelettePreviewProtocolBridgeInstalled) return;
-      root.__ccrOmelettePreviewProtocolBridgeInstalled = true;
-      root.__ccrOmeletteConsoleMessageBridgeInstalled = true;
+      if (root.__miwuOmelettePreviewProtocolBridgeInstalled) return;
+      root.__miwuOmelettePreviewProtocolBridgeInstalled = true;
+      root.__miwuOmeletteConsoleMessageBridgeInstalled = true;
       root.__OMELETTE_DESKTOP__ = root.__OMELETTE_DESKTOP__ || {
-        version: 'ccr',
+        version: 'miwu',
         addEventListener: function() {},
         removeEventListener: function() {}
       };
@@ -15515,14 +15515,14 @@ try {
           }
         } catch (e) {}
         return text
-          .replace(/:host\\(([^)]*)\\)/g, '[data-ccr-shadow-host]$1')
-          .replace(/:host\\b/g, '[data-ccr-shadow-host]');
+          .replace(/:host\\(([^)]*)\\)/g, '[data-miwu-shadow-host]$1')
+          .replace(/:host\\b/g, '[data-miwu-shadow-host]');
       }
       function appendCapturedShadowStyle(shadowRoot, cloneHost, doc) {
         var text = capturedShadowStyleText(shadowRoot);
         if (!text) return;
         var style = doc.createElement('style');
-        style.setAttribute('data-ccr-captured-shadow-styles', 'true');
+        style.setAttribute('data-miwu-captured-shadow-styles', 'true');
         style.textContent = text;
         cloneHost.appendChild(style);
       }
@@ -15530,7 +15530,7 @@ try {
         if (!sourceNode || !cloneNode) return;
         if (sourceNode.nodeType === 1 && sourceNode.shadowRoot) {
           while (cloneNode.firstChild) cloneNode.removeChild(cloneNode.firstChild);
-          try { cloneNode.setAttribute('data-ccr-shadow-host', 'true'); } catch (e) {}
+          try { cloneNode.setAttribute('data-miwu-shadow-host', 'true'); } catch (e) {}
           appendCapturedShadowStyle(sourceNode.shadowRoot, cloneNode, doc);
           var shadowChildren = Array.prototype.slice.call(sourceNode.shadowRoot.childNodes || []);
           var shadowClones = [];
@@ -15650,14 +15650,14 @@ try {
                 }
               } catch (e) {}
               return text
-                .replace(/:host\\(([^)]*)\\)/g, '[data-ccr-shadow-host]$1')
-                .replace(/:host\\b/g, '[data-ccr-shadow-host]');
+                .replace(/:host\\(([^)]*)\\)/g, '[data-miwu-shadow-host]$1')
+                .replace(/:host\\b/g, '[data-miwu-shadow-host]');
             }
             function appendShadowStyle(shadowRoot, cloneHost) {
               var text = shadowStyleText(shadowRoot);
               if (!text) return;
               var style = doc.createElement('style');
-              style.setAttribute('data-ccr-captured-shadow-styles', 'true');
+              style.setAttribute('data-miwu-captured-shadow-styles', 'true');
               style.textContent = text;
               cloneHost.appendChild(style);
             }
@@ -15665,7 +15665,7 @@ try {
               if (!sourceNode || !cloneNode) return;
               if (sourceNode.nodeType === 1 && sourceNode.shadowRoot) {
                 while (cloneNode.firstChild) cloneNode.removeChild(cloneNode.firstChild);
-                try { cloneNode.setAttribute('data-ccr-shadow-host', 'true'); } catch (e) {}
+                try { cloneNode.setAttribute('data-miwu-shadow-host', 'true'); } catch (e) {}
                 appendShadowStyle(sourceNode.shadowRoot, cloneNode);
                 var shadowChildren = Array.prototype.slice.call(sourceNode.shadowRoot.childNodes || []);
                 var shadowClones = [];
@@ -15810,8 +15810,8 @@ try {
       }
       function frameId(frame) {
         if (!frameIds) {
-          if (!frame.__ccrWebContentsId) frame.__ccrWebContentsId = nextFrameId++;
-          return frame.__ccrWebContentsId;
+          if (!frame.__miwuWebContentsId) frame.__miwuWebContentsId = nextFrameId++;
+          return frame.__miwuWebContentsId;
         }
         var id = frameIds.get(frame);
         if (!id) {
@@ -15877,10 +15877,10 @@ try {
         return parsed.toString();
       }
       function rewriteDesignBootstrapFrame(frame) {
-        if (!isFrame(frame) || frame.__ccrDesignBootstrapRewritten) return;
+        if (!isFrame(frame) || frame.__miwuDesignBootstrapRewritten) return;
         var next = bootstrapPreviewUrl(frame);
         if (!next) return;
-        frame.__ccrDesignBootstrapRewritten = true;
+        frame.__miwuDesignBootstrapRewritten = true;
         try { frame.setAttribute('src', next); } catch (e) { try { frame.src = next; } catch (_) {} }
       }
       function isClaudeShipPage() {
@@ -15916,8 +15916,8 @@ try {
       function installSafePreviewSandbox() {
         if (!isClaudeShipPage()) return;
         var proto = root.HTMLIFrameElement && root.HTMLIFrameElement.prototype;
-        if (!proto || proto.__ccrClaudeShipPreviewSandboxPatched) return;
-        proto.__ccrClaudeShipPreviewSandboxPatched = true;
+        if (!proto || proto.__miwuClaudeShipPreviewSandboxPatched) return;
+        proto.__miwuClaudeShipPreviewSandboxPatched = true;
         var nativeSetAttribute = proto.setAttribute;
         if (typeof nativeSetAttribute === 'function') {
           proto.setAttribute = function(name, value) {
@@ -15960,7 +15960,7 @@ try {
             reject(new Error('preview frame is not available'));
             return;
           }
-          var id = 'ccr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+          var id = 'miwu-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
           var done = false;
           var timer = setTimeout(function() {
             finish();
@@ -15993,8 +15993,8 @@ try {
       }
       function installIframeMethods() {
         var proto = root.HTMLIFrameElement && root.HTMLIFrameElement.prototype;
-        if (!proto || proto.__ccrOmeletteWebviewLikePatched) return;
-        proto.__ccrOmeletteWebviewLikePatched = true;
+        if (!proto || proto.__miwuOmeletteWebviewLikePatched) return;
+        proto.__miwuOmeletteWebviewLikePatched = true;
         var nativeAdd = proto.addEventListener;
         proto.addEventListener = function(type, listener, options) {
           var result = nativeAdd.call(this, type, listener, options);
@@ -16030,13 +16030,13 @@ try {
           proto.setZoomFactor = function(value) {
             var zoom = Number(value);
             if (!Number.isFinite(zoom) || zoom <= 0) zoom = 1;
-            this.__ccrZoomFactor = zoom;
+            this.__miwuZoomFactor = zoom;
             this.style.transformOrigin = '0 0';
             this.style.transform = zoom === 1 ? '' : 'scale(' + zoom + ')';
             dispatchFrameEvent(this, 'zoom-changed', { zoomFactor: zoom });
           };
         }
-        if (typeof proto.getZoomFactor !== 'function') proto.getZoomFactor = function() { return Promise.resolve(this.__ccrZoomFactor || 1); };
+        if (typeof proto.getZoomFactor !== 'function') proto.getZoomFactor = function() { return Promise.resolve(this.__miwuZoomFactor || 1); };
         if (typeof proto.openDevTools !== 'function') proto.openDevTools = function() {};
         if (typeof proto.closeDevTools !== 'function') proto.closeDevTools = function() {};
         if (typeof proto.isDevToolsOpened !== 'function') proto.isDevToolsOpened = function() { return false; };
@@ -16153,7 +16153,7 @@ try {
 
 function designModelPreferenceResetScript(me) {
   const defaultModelId = stringValue(me?.defaultModelId) || DEFAULT_GATEWAY_MODEL;
-  return `<script id="ccr-claude-design-model-reset">(function(){try{var defaultModelId=${escapeJsonForScript(defaultModelId)};if(!defaultModelId||String(defaultModelId).toLowerCase().indexOf('deepseek')!==-1){return;}var marker='ccr:claude-design:model-default-reset:'+defaultModelId;if(localStorage.getItem(marker)==='1'){return;}function shouldClear(key,value){var keyText=String(key||'').toLowerCase();var valueText=String(value||'').toLowerCase();if(valueText.indexOf('deepseek')===-1){return false;}return keyText.indexOf('model')!==-1||keyText.indexOf('omelette')!==-1||keyText.indexOf('om:')===0||keyText.indexOf('claude')!==-1||valueText.indexOf('model')!==-1||valueText.indexOf('deepseek::')!==-1||valueText.indexOf('deepseek/')!==-1;}function clearStorage(storage){if(!storage){return;}var keys=[];for(var i=0;i<storage.length;i++){keys.push(storage.key(i));}for(var j=0;j<keys.length;j++){var key=keys[j];if(shouldClear(key,storage.getItem(key))){storage.removeItem(key);}}}clearStorage(localStorage);clearStorage(sessionStorage);localStorage.setItem(marker,'1');}catch(e){}})();</script>`;
+  return `<script id="miwu-claude-design-model-reset">(function(){try{var defaultModelId=${escapeJsonForScript(defaultModelId)};if(!defaultModelId||String(defaultModelId).toLowerCase().indexOf('deepseek')!==-1){return;}var marker='miwu:claude-design:model-default-reset:'+defaultModelId;if(localStorage.getItem(marker)==='1'){return;}function shouldClear(key,value){var keyText=String(key||'').toLowerCase();var valueText=String(value||'').toLowerCase();if(valueText.indexOf('deepseek')===-1){return false;}return keyText.indexOf('model')!==-1||keyText.indexOf('omelette')!==-1||keyText.indexOf('om:')===0||keyText.indexOf('claude')!==-1||valueText.indexOf('model')!==-1||valueText.indexOf('deepseek::')!==-1||valueText.indexOf('deepseek/')!==-1;}function clearStorage(storage){if(!storage){return;}var keys=[];for(var i=0;i<storage.length;i++){keys.push(storage.key(i));}for(var j=0;j<keys.length;j++){var key=keys[j];if(shouldClear(key,storage.getItem(key))){storage.removeItem(key);}}}clearStorage(localStorage);clearStorage(sessionStorage);localStorage.setItem(marker,'1');}catch(e){}})();</script>`;
 }
 
 function designMePayload(me) {

@@ -1,4 +1,4 @@
-//! CCR extension registry shared by public ingress and RestAI HttpPolicy.
+//! MIWU extension registry shared by public ingress and RestAI HttpPolicy.
 mod adapters;
 use super::config::{array, enabled};
 use super::*;
@@ -481,7 +481,7 @@ impl Runtime {
                     .filter_map(Value::as_str)
                 {
                     let key = name.to_ascii_lowercase();
-                    headers.remove(format!("x-ccr-field-{key}"));
+                    headers.remove(format!("x-miwu-field-{key}"));
                     if !routing::protected(&key) {
                         headers.remove(key);
                     }
@@ -503,11 +503,11 @@ impl Runtime {
             }
         }
         if !query.is_empty() {
-            headers.insert("x-ccr-query", HeaderValue::try_from(query.join("&")).ok()?);
+            headers.insert("x-miwu-query", HeaderValue::try_from(query.join("&")).ok()?);
         }
         ctx["url"] = json!(url);
         let id = config::id();
-        headers.insert("x-ccr-native", HeaderValue::try_from(&id).ok()?);
+        headers.insert("x-miwu-native", HeaderValue::try_from(&id).ok()?);
         self.pending.lock().unwrap().insert(id.clone(), ctx);
         Some(Attempt(self, id))
     }

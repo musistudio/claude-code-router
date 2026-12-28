@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { disposeCliWebRuntime, startCliWebServer, type CliWebRuntime } from "./cli-web-runtime";
 
-test.use({ locale: "en-US", ...(process.env.CCR_TEST_BROWSER_CHANNEL ? { channel: process.env.CCR_TEST_BROWSER_CHANNEL } : {}) });
+test.use({ locale: "en-US", ...(process.env.MIWU_TEST_BROWSER_CHANNEL ? { channel: process.env.MIWU_TEST_BROWSER_CHANNEL } : {}) });
 let runtime: CliWebRuntime;
 test.beforeAll(async () => { runtime = await startCliWebServer("issue-audit-test-token"); });
 test.afterAll(async () => { if (runtime) await disposeCliWebRuntime(runtime); });
 
 test("#1825/#1826/#1819 stale RPC saves preserve providers, rules, fallback and detected endpoints", async ({ request }) => {
-  const rpc = async (method: string, args: unknown[] = []) => request.post(`${runtime.baseUrl}/api/ccr/rpc`, { headers: { "x-ccr-web-auth": runtime.token }, data: { method, args } });
+  const rpc = async (method: string, args: unknown[] = []) => request.post(`${runtime.baseUrl}/api/miwu/rpc`, { headers: { "x-miwu-web-auth": runtime.token }, data: { method, args } });
   const stale = (await (await rpc("getConfig")).json()).value;
   const peer = structuredClone(stale);
   const provider = { id: "issue-peer", name: "Peer Provider", api_base_url: "http://127.0.0.1:9/api/v3", type: "openai_chat_completions", models: ["old", "new"], capabilities: [{ type: "openai_chat_completions", baseUrl: "http://127.0.0.1:9/api/v3", source: "detected" }] };
@@ -33,8 +33,8 @@ test("#1825/#1826/#1819 stale RPC saves preserve providers, rules, fallback and 
 });
 
 test("#1800 overview analysis fits across wide layouts and resizes", async ({ page }) => {
-  await page.goto(`${runtime.baseUrl}/?ccr_web_token=${runtime.token}`);
-  await expect.poll(() => page.evaluate(() => Boolean(window.ccr?.getConfig))).toBe(true);
+  await page.goto(`${runtime.baseUrl}/?miwu_web_token=${runtime.token}`);
+  await expect.poll(() => page.evaluate(() => Boolean(window.miwu?.getConfig))).toBe(true);
   await page.locator("#primary-sidebar").getByRole("button", { name: /Overview|概览/ }).click();
   const board = page.locator(".oa-board");
   await expect(board.locator(".oa-panel")).toHaveCount(5);
@@ -51,12 +51,12 @@ test("#1800 tray renderer shows all seven activity rows at narrow and wide width
   const html = readFileSync(path.resolve("packages/ui/dist/renderer/pages/tray/index.html"), "utf8")
     .replace('<script type="module"', '<script src="/assets/web-client-bridge.js"></script><script type="module"');
   await page.route("**/pages/tray/index.html*", route => route.fulfill({ contentType: "text/html", body: html }));
-  await page.goto(`${runtime.baseUrl}/?ccr_web_token=${runtime.token}`);
-  await expect.poll(() => page.evaluate(() => Boolean(window.ccr?.getConfig))).toBe(true);
-  const trayUrl = `${runtime.baseUrl}/pages/tray/index.html?ccr_web_token=${runtime.token}`;
+  await page.goto(`${runtime.baseUrl}/?miwu_web_token=${runtime.token}`);
+  await expect.poll(() => page.evaluate(() => Boolean(window.miwu?.getConfig))).toBe(true);
+  const trayUrl = `${runtime.baseUrl}/pages/tray/index.html?miwu_web_token=${runtime.token}`;
   await page.setViewportSize({ width: 368, height: 600 });
   await page.goto(trayUrl);
-  const widgets = await page.evaluate(async () => (await window.ccr!.getConfig()).trayWidgets);
+  const widgets = await page.evaluate(async () => (await window.miwu!.getConfig()).trayWidgets);
   expect(widgets).toHaveLength(14);
   expect(widgets.find(widget => widget.type === "account")?.variant).toBe("ring");
   await expect(page.locator(".tray-scroll-area section > *")).toHaveCount(widgets.length);
@@ -64,9 +64,9 @@ test("#1800 tray renderer shows all seven activity rows at narrow and wide width
   await expect(page.locator(".tray-live-plot")).toBeVisible();
   await expect(page.locator(".tray-error-banner")).toHaveCount(0);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.trayWidgets = [{ id: "activity", type: "activity" }, { id: "rings", type: "rings" }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.goto(trayUrl);
   await expect(page.locator(".tray-scroll-area section > *")).toHaveCount(2);

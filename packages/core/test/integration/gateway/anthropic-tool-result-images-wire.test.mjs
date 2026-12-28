@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 
 function fakePngBase64() {
   const ihdr = Buffer.alloc(24);
@@ -140,7 +140,7 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 1. Google Gemini: must receive functionResponse (without Base64) + inlineData
     const geminiResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("Google Gemini/gemini-4-argon"))
     });
@@ -164,7 +164,7 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 2. OpenAI Chat Completions (Qwen): must receive role=tool (without Base64) + role=user with image_url
     const qwenResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("QwenTokenPlan/qwen3.8-max"))
     });
@@ -183,7 +183,7 @@ test("wire: tool_result images convert to multimodal inlineData / image_url inst
     // 3. Native Anthropic passthrough: must preserve original nested tool_result image untouched
     const claudeResp = await fetch(`${origin}/v1/messages`, {
       method: "POST",
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
       body: JSON.stringify(buildReadImageTurn("AnthropicNative/claude-sonnet-5-5"))
     });

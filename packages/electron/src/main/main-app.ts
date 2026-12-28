@@ -1,29 +1,29 @@
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
-import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
+import { browserToolsEnabled } from "@miwu/core/runtime/features";
+import { refreshModelCatalog } from "@miwu/core/models/catalog-file";
 import { installDesktopModelCatalog } from "./model-catalog";
 import { app, dialog } from "electron";
-import { APP_NAME } from "@ccr/core/config/constants";
-import { translateErrorMessage } from "@ccr/core/contracts/i18n";
+import { APP_NAME } from "@miwu/core/config/constants";
+import { translateErrorMessage } from "@miwu/core/contracts/i18n";
 import { desktopLanguage, tr } from "./locale";
 import { setupApplicationMenu } from "./app-menu";
-import { AppConfigLoadError, loadAppConfig } from "@ccr/core/config/config";
-import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
+import { AppConfigLoadError, loadAppConfig } from "@miwu/core/config/config";
+import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
-import { gatewayService } from "@ccr/core/gateway/service";
+import { gatewayService } from "@miwu/core/gateway/service";
 import { startDesktopCliBridge } from "./ipc";
-import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@ccr/core/profiles/service";
-import { ensureCcrCliLauncher, persistPreparedCcrCliPath, prepareCcrCliLauncherRuntime, syncRunningCodexAppUsageBridges, type CcrCliLauncherPreparation } from "@ccr/core/profiles/launch-service";
+import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@miwu/core/profiles/service";
+import { ensureMiwuCliLauncher, persistPreparedMiwuCliPath, prepareMiwuCliLauncherRuntime, syncRunningCodexAppUsageBridges, type MiwuCliLauncherPreparation } from "@miwu/core/profiles/launch-service";
 import { syncLaunchAtLogin } from "./launch-at-login";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
 import { browserAutomationMcpService } from "./browser-automation-mcp";
 import { browserWebSearchMcpService } from "./electron-web-search-mcp";
-import { loadAppearance } from "@ccr/core/theme/repository";
+import { loadAppearance } from "@miwu/core/theme/repository";
 import { applyNativeThemePreference } from "./native-theme";
 import windowsManager from "./windows";
-import { closeRequestLogRuntime } from "@ccr/core/observability/request-log-store";
-import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import type { AppConfig } from "@ccr/core/contracts/app";
+import { closeRequestLogRuntime } from "@miwu/core/observability/request-log-store";
+import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@miwu/core/providers/model-auto-refresh";
+import type { AppConfig } from "@miwu/core/contracts/app";
 
 const gotTheLock = app.requestSingleInstanceLock();
 let closeCliBridge: (() => void) | undefined;
@@ -57,19 +57,19 @@ function startPrimaryInstance(): void {
     applyNativeThemePreference(config.theme);
     setupApplicationMenu();
     const mainWindow = windowsManager.createMainWindow();
-    let ccrLauncherPreparation: CcrCliLauncherPreparation | undefined;
+    let miwuLauncherPreparation: MiwuCliLauncherPreparation | undefined;
     try {
-      ccrLauncherPreparation = prepareCcrCliLauncherRuntime();
+      miwuLauncherPreparation = prepareMiwuCliLauncherRuntime();
     } catch (error) {
-      console.error(`Failed to prepare ccr CLI runtime: ${formatError(error)}`);
+      console.error(`Failed to prepare miwu CLI runtime: ${formatError(error)}`);
     }
-    if (ccrLauncherPreparation?.persistentPathRequired) {
+    if (miwuLauncherPreparation?.persistentPathRequired) {
       mainWindow.once("ready-to-show", () => {
         setTimeout(() => {
           try {
-            persistPreparedCcrCliPath(ccrLauncherPreparation);
+            persistPreparedMiwuCliPath(miwuLauncherPreparation);
           } catch (error) {
-            console.error(`Failed to persist ccr CLI PATH: ${formatError(error)}`);
+            console.error(`Failed to persist miwu CLI PATH: ${formatError(error)}`);
           }
         }, 0);
       });
@@ -83,7 +83,7 @@ function startPrimaryInstance(): void {
     trayController.start();
     appUpdateService.start();
     appUpdateService.setInstallPreparation(prepareForUpdateInstall);
-    void startConfiguredServices("startup", ccrLauncherPreparation);
+    void startConfiguredServices("startup", miwuLauncherPreparation);
 
     app.on("activate", () => {
       const mainWindow = windowsManager.getWindow("main");
@@ -205,7 +205,7 @@ function stopServicesForQuit(): Promise<void> {
   return stopForQuitPromise;
 }
 
-function startConfiguredServices(reason: string, preparation?: CcrCliLauncherPreparation): Promise<void> {
+function startConfiguredServices(reason: string, preparation?: MiwuCliLauncherPreparation): Promise<void> {
   if (!startServicesPromise) {
     startServicesPromise = loadAppConfig()
       .then(async (config) => {
@@ -215,9 +215,9 @@ function startConfiguredServices(reason: string, preparation?: CcrCliLauncherPre
           console.error(`Failed to sync Claude App gateway config during ${reason}: ${formatError(error)}`);
         }
         try {
-          ensureCcrCliLauncher(config, { persistPath: false, preparation });
+          ensureMiwuCliLauncher(config, { persistPath: false, preparation });
         } catch (error) {
-          console.error(`Failed to install ccr CLI launcher during ${reason}: ${formatError(error)}`);
+          console.error(`Failed to install miwu CLI launcher during ${reason}: ${formatError(error)}`);
         }
         try {
           syncLaunchAtLogin(config);

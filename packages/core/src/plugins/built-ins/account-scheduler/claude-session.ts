@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { account, cli, saveFile } from "@ccr/core/accounts/account-home";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { account, cli, saveFile } from "@miwu/core/accounts/account-home";
 import { checkClaude, claudeStatus, recordWindows } from "./claude-account";
 import { InvalidMessages, prepareMessages } from "./claude-messages";
 import { ClaudeReply } from "./claude-reply";
@@ -96,7 +96,7 @@ export async function dispatchClaude(id: string, body: Record<string, unknown>, 
   if (entry.vendor !== "claude-code" || !await checkClaude(entry)) throw Error("Claude login unavailable");
   const plan = { ...cli("claude-code", id), id };
   signal.throwIfAborted();
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-claude-call-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-claude-call-"));
   let input: Input;
   try {
     input = prepareMessages(body, dir);

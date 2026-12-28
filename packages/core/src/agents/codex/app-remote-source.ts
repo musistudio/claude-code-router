@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { codexRemoteProfileFields, type CodexRemotePluginDetail, type CodexRemoteResult, type CodexRemoteSnapshot } from "@ccr/core/contracts/codex-remote";
-import { queryCodexRemoteCli, queryCodexRemotePlugin } from "@ccr/core/agents/codex/remote-cli";
-import { codexRemoteToken, type PrivatePluginTarget } from "@ccr/core/agents/codex/remote-cli-runtime";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { codexRemoteProfileFields, type CodexRemotePluginDetail, type CodexRemoteResult, type CodexRemoteSnapshot } from "@miwu/core/contracts/codex-remote";
+import { queryCodexRemoteCli, queryCodexRemotePlugin } from "@miwu/core/agents/codex/remote-cli";
+import { codexRemoteToken, type PrivatePluginTarget } from "@miwu/core/agents/codex/remote-cli-runtime";
 
 type Snapshot = CodexRemoteResult<CodexRemoteSnapshot>;
 type Detail = CodexRemoteResult<CodexRemotePluginDetail>;
@@ -18,8 +18,8 @@ export function createCodexAppRemoteSource(
 ) {
   const { codexRemoteCliUrl: url, codexRemoteCliForward } = codexRemoteProfileFields(profile);
   if (!url || !codexRemoteCliForward || profile.agent !== "codex" || !profile.enabled) return;
-  const authFile = (profile.env?.CCR_CODEX_REMOTE_CLI_AUTH_FILE ?? process.env.CCR_CODEX_REMOTE_CLI_AUTH_FILE ?? "").trim();
-  const duration = Number(profile.env?.CCR_CODEX_REMOTE_CLI_TIMEOUT_MS ?? process.env.CCR_CODEX_REMOTE_CLI_TIMEOUT_MS);
+  const authFile = (profile.env?.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? process.env.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? "").trim();
+  const duration = Number(profile.env?.MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS ?? process.env.MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS);
   const timeout = Number.isFinite(duration) && duration > 0 ? Math.min(duration, 7000) : 3000;
   let pending: Promise<Snapshot | null> | undefined;
   let nextRead = 0;
@@ -34,7 +34,7 @@ export function createCodexAppRemoteSource(
     if (!config.profile.enabled || !current?.enabled || current.agent !== "codex") return false;
     const remote = codexRemoteProfileFields(current);
     return remote.codexRemoteCliForward && remote.codexRemoteCliUrl === url &&
-      (current.env?.CCR_CODEX_REMOTE_CLI_AUTH_FILE ?? process.env.CCR_CODEX_REMOTE_CLI_AUTH_FILE ?? "").trim() === authFile;
+      (current.env?.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? process.env.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? "").trim() === authFile;
   }
 
   async function read(endpoint: string): Promise<Snapshot | null> {

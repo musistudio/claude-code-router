@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { PROVIDER_ICON_CACHE_DIR } from "@ccr/core/config/constants";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import type { ProviderIconDetectionRequest, ProviderIconDetectionResult } from "@ccr/core/contracts/app";
-import { compactProviderUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { PROVIDER_ICON_CACHE_DIR } from "@miwu/core/config/constants";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import type { ProviderIconDetectionRequest, ProviderIconDetectionResult } from "@miwu/core/contracts/app";
+import { compactProviderUrl, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 
 const faviconServiceUrl = "https://t0.gstatic.com/faviconV2";
 const maxProviderIconBytes = 1024 * 1024;
 const providerIconFetchTimeoutMs = 8_000;
-const providerIconUserAgent = "Mozilla/5.0 (compatible; ClaudeCodeRouter/3.0; +https://github.com/)";
+const providerIconUserAgent = "Mozilla/5.0 (compatible; Miwu/3.0; +https://github.com/)";
 
 export async function detectProviderIcon(request: ProviderIconDetectionRequest): Promise<ProviderIconDetectionResult> {
   const siteUrls = providerIconSiteUrls(request.baseUrl);

@@ -3,11 +3,11 @@ import type {
   GatewayProviderConfig,
   GatewayProviderProtocol,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+} from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
 import { resolveProviderEndpoints } from "./endpoints";
-import { primaryProviderPresetEndpoint } from "@ccr/core/providers/presets/utils";
-import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@ccr/core/providers/url";
+import { primaryProviderPresetEndpoint } from "@miwu/core/providers/presets/utils";
+import { normalizeProviderBaseUrl, providerUrlWithDefaultScheme } from "@miwu/core/providers/url";
 
 export type QuickImportSource = "api-key" | "curl" | "deeplink" | "env" | "json" | "recipe" | "text" | "url";
 
@@ -421,12 +421,12 @@ export function encodeProviderRecipeLink(
   };
 
   checkLinkPayload(payload);
-  return `ccr://recipe?payload=${encodeURIComponent(toBase64Url(JSON.stringify(payload)))}`;
+  return `miwu://recipe?payload=${encodeURIComponent(toBase64Url(JSON.stringify(payload)))}`;
 }
 
 export function decodeProviderRecipeLink(rawUrl: string): ProviderRecipePayload | undefined {
   const trimmed = rawUrl.trim();
-  if (!/^ccr:\/\/recipe\b/i.test(trimmed)) {
+  if (!/^miwu:\/\/recipe\b/i.test(trimmed)) {
     return undefined;
   }
   try {
@@ -478,7 +478,7 @@ export function parseUniversalProviderInput(
   const text = rawText.trim();
   if (!text) return undefined;
 
-  // 1. Shareable CCR recipe link
+  // 1. Shareable MIWU recipe link
   const recipe = decodeProviderRecipeLink(text);
   if (recipe) {
     const { preset: matchedPreset } = resolveProviderEndpoints(presets, recipe);

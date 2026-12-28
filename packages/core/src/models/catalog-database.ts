@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import type { ProviderModelMetadata } from "@ccr/core/contracts/app";
-import type { ModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
-import type { CatalogProviderDetails, CatalogProviderSummary } from "@ccr/core/providers/model-catalog";
-import { createSqliteDatabase, type DatabaseSync, type StatementSync } from "@ccr/core/storage/sqlite-native";
+import type { ProviderModelMetadata } from "@miwu/core/contracts/app";
+import type { ModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
+import type { CatalogProviderDetails, CatalogProviderSummary } from "@miwu/core/providers/model-catalog";
+import { createSqliteDatabase, type DatabaseSync, type StatementSync } from "@miwu/core/storage/sqlite-native";
 
 // Bump when the on-disk representation or either catalog projection changes.
 export const catalogIndexVersion = 2;

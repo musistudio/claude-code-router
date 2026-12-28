@@ -1,5 +1,5 @@
-import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
+import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
 
 // The China endpoint mirrors the global one: `percentage` is the CONSUMED
 // share of the window (so `remaining` is `100 - percentage`) and the windows

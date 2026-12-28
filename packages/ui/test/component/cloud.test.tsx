@@ -3,13 +3,13 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Cloud } from "lucide-react";
-import { CloudAvatarButton, CloudSignIn } from "@ccr/ui/pages/home/components/cloud.tsx";
-import { CloudModels } from "@ccr/ui/pages/home/components/cloud-models.tsx";
-import { CloudSync } from "@ccr/ui/pages/home/components/cloud-sync.tsx";
-import { formatCloudAmount, type CloudPanelProps } from "@ccr/ui/pages/home/shared/cloud.ts";
-import { groupSidebarNavigation } from "@ccr/ui/pages/home/components/workspace-layout.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { navigation } from "@ccr/ui/pages/home/shared/options.ts";
+import { CloudAvatarButton, CloudSignIn } from "@miwu/ui/pages/home/components/cloud.tsx";
+import { CloudModels } from "@miwu/ui/pages/home/components/cloud-models.tsx";
+import { CloudSync } from "@miwu/ui/pages/home/components/cloud-sync.tsx";
+import { formatCloudAmount, type CloudPanelProps } from "@miwu/ui/pages/home/shared/cloud.ts";
+import { groupSidebarNavigation } from "@miwu/ui/pages/home/components/workspace-layout.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
+import { navigation } from "@miwu/ui/pages/home/shared/options.ts";
 
 test("Cloud is omitted from all sidebar groups", () => {
   const desktop = groupSidebarNavigation([...navigation, { id: "cloud", icon: Cloud }]);
@@ -19,7 +19,7 @@ test("Cloud is omitted from all sidebar groups", () => {
 });
 
 test("the sidebar shows sign-in, a two-letter avatar and username, or a profile image", () => {
-  const user = { uid: "1", email: "user@ccr.test", name: "Alex" };
+  const user = { uid: "1", email: "user@miwu.test", name: "Alex" };
   const render = (account?: typeof user & { avatar?: string }) => renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.en}>
       <CloudAvatarButton active={true} onClick={() => {}} user={account} />

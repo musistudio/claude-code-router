@@ -1,5 +1,5 @@
 import { disclosureMotion } from "@/motion/presets";
-import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
 import { ProfileConnectionBadge, ProfileConnectionList } from "./profile-connections";
 import { motionMs } from "@/motion/tokens";
 import { useEffect, useId, useRef, useState } from "react";
@@ -28,7 +28,7 @@ import type {
   AppConfig,
   GatewayStatus,
   ProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   translateOptions,
   useAppText

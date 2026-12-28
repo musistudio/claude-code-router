@@ -1,4 +1,4 @@
-import { parseSchedulerConfig, schedulerId, strategies, type SchedulerConfig, type SchedulerPolicy } from "@ccr/core/contracts/account-scheduler";
+import { parseSchedulerConfig, schedulerId, strategies, type SchedulerConfig, type SchedulerPolicy } from "@miwu/core/contracts/account-scheduler";
 import { type AppConfig, Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
   Field, Input, Settings, TextAreaControl, Toggle, useState, X } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";

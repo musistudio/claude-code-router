@@ -1,10 +1,10 @@
-import { browserPageMethods, type BrowserHost, type BrowserRequest, type PluginBrowser } from "@ccr/core/contracts/plugin-browser";
+import { browserPageMethods, type BrowserHost, type BrowserRequest, type PluginBrowser } from "@miwu/core/contracts/plugin-browser";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { DATADIR } from "@ccr/core/config/constants";
-import type { AppConfig, GatewayPluginConfig } from "@ccr/core/contracts/app";
+import { DATADIR } from "@miwu/core/config/constants";
+import type { AppConfig, GatewayPluginConfig } from "@miwu/core/contracts/app";
 import { backendService } from "./backend-service";
 
 export interface ApplicationContext {

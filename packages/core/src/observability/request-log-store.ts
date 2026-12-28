@@ -1,32 +1,32 @@
-import { catalogAgentId } from "@ccr/core/contracts/agent-catalog";
-import { readRequestLogRetentionDays } from "@ccr/core/config/config-repository";
+import { catalogAgentId } from "@miwu/core/contracts/agent-catalog";
+import { readRequestLogRetentionDays } from "@miwu/core/config/config-repository";
 import agentHistorySchema from "../../../../native/src/public/agent-history.sql";
-import { agentDisplayName, isAgentKind, requestLogOutcome, requestLogProtocol } from "@ccr/core/contracts/app";
+import { agentDisplayName, isAgentKind, requestLogOutcome, requestLogProtocol } from "@miwu/core/contracts/app";
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, opendirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { REQUEST_LOG_BODIES_DIR, REQUEST_LOGS_DB_FILE } from "@ccr/core/config/constants";
-import { decodeClaudeAppGatewayRouteId } from "@ccr/core/agents/claude-app/gateway-routes";
+import { REQUEST_LOG_BODIES_DIR, REQUEST_LOGS_DB_FILE } from "@miwu/core/config/constants";
+import { decodeClaudeAppGatewayRouteId } from "@miwu/core/agents/claude-app/gateway-routes";
 import {
   estimateUsageCostUsd,
   estimateUsageCostUsdFromLoadedCatalog,
   normalizeBillingTiers,
   usagePriceCatalogNeedsRefresh
-} from "@ccr/core/models/pricing-service";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync, type StatementSync } from "@ccr/core/storage/sqlite-native";
-import { normalizeUsageInputTokens } from "@ccr/core/usage/normalization";
+} from "@miwu/core/models/pricing-service";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync, type StatementSync } from "@miwu/core/storage/sqlite-native";
+import { normalizeUsageInputTokens } from "@miwu/core/usage/normalization";
 import {
   createRequestLogRuntime,
   suppressRequestLogRawTraceBodies,
   type RequestLogEnqueueResult
-} from "@ccr/core/observability/request-log-runtime";
-import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
-import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-body";
-import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model";
-import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
-import { inferGatewayClient } from "@ccr/core/gateway/http/io";
-import { createSseBoundaryTracker, type SseBoundaryRepair } from "@ccr/core/gateway/request/sse-terminal";
+} from "@miwu/core/observability/request-log-runtime";
+import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes, resolveRequestLogRetentionDays } from "@miwu/core/observability/request-log-limits";
+import { compactBase64ImagePayloads } from "@miwu/core/observability/request-log-body";
+import { requestLogRequestedModel, requestLogResponseModel } from "@miwu/core/observability/request-log-model";
+import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers";
+import { inferGatewayClient } from "@miwu/core/gateway/http/io";
+import { createSseBoundaryTracker, type SseBoundaryRepair } from "@miwu/core/gateway/request/sse-terminal";
 import type {
   AgentAnalysisAgentRow,
   AgentAnalysisConversationItem,
@@ -73,7 +73,7 @@ import type {
   RequestStreamMetrics,
   StreamSpeedSampleStatus,
   UsageStatsRange
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type SqlDatabase = DatabaseSync;
 type SqlValue = bigint | Buffer | number | string | null;
@@ -665,7 +665,7 @@ export class RequestLogStore {
       inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
     const model = normalizeLabel(usageModelForStorage ?? route.model ?? requestModelForStorage ?? input.fallbackModel, "unknown");
     const providerName = normalizeLabel(provider, "unknown");
-    // CCR credential IDs are structured metadata, but their header names also
+    // MIWU credential IDs are structured metadata, but their header names also
     // match the fail-closed secret classifier. Extract them before sanitizing;
     // the persisted header JSON remains redacted.
     const credentialInfo = readCredentialLogInfo(rawResponseHeaders, rawRequestHeaders);
@@ -974,7 +974,7 @@ export class RequestLogStore {
       pushValue("request_headers", JSON.stringify(mergedRequestHeaders));
     }
     // The gateway already wrote the authoritative merged response headers
-    // (including x-ccr-fallback-attempts, which powers the R{n} retry badge)
+    // (including x-miwu-fallback-attempts, which powers the R{n} retry badge)
     // when it inserted this row. Raw-trace only refines rows that already exist
     // (guarded above), so writing response_headers here would clobber those
     // gateway headers — and an empty upstream header set would wipe them to "{}".
@@ -1882,7 +1882,7 @@ function suppressedRawTraceBody(
 
 export const requestLogStore = new RequestLogStore(REQUEST_LOGS_DB_FILE);
 export const requestLogRuntime = createRequestLogRuntime({ dbFile: REQUEST_LOGS_DB_FILE });
-export { createRequestLogRuntime } from "@ccr/core/observability/request-log-runtime";
+export { createRequestLogRuntime } from "@miwu/core/observability/request-log-runtime";
 
 export function recordGatewayRequestLog(input: RequestLogRecordInput): RequestLogEnqueueResult {
   return requestLogRuntime.enqueueRecord(input);
@@ -2018,8 +2018,8 @@ function agentAnalysisCacheKey(filter: AgentAnalysisFilter): string {
 function extractAgentLogDetails(entry: StoredRequestLogEntry): AgentLogDetails {
   const requestPayloads = parseLogBodyPayloads(entry.requestBody);
   const responsePayloads = parseLogBodyPayloads(entry.responseBody);
-  const routeReason = readHeaderValue(entry.requestHeaders, "x-ccr-route-reason");
-  const routedModel = readHeaderValue(entry.requestHeaders, "x-ccr-routed-model");
+  const routeReason = readHeaderValue(entry.requestHeaders, "x-miwu-route-reason");
+  const routedModel = readHeaderValue(entry.requestHeaders, "x-miwu-routed-model");
   const subagentModel = routeReason?.toLowerCase().includes("subagent") ? routedModel || entry.model : undefined;
   const agent = inferAgentKind(entry, requestPayloads, responsePayloads);
   const toolCalls = extractToolCalls(responsePayloads);
@@ -2111,7 +2111,7 @@ function readAgentHeaderSignals(headers: Record<string, string | string[]>): str
       normalizedKey === "user-agent" ||
       normalizedKey === "x-user-agent" ||
       normalizedKey === "x-client-user-agent" ||
-      normalizedKey === "x-ccr-client" ||
+      normalizedKey === "x-miwu-client" ||
       normalizedKey === "x-client-name" ||
       normalizedKey.includes("user-agent") ||
       normalizedKey.endsWith("-ua")
@@ -4260,9 +4260,9 @@ function readHeaderValue(headers: HeaderRecord, name: string): string | undefine
 
 function hasCredentialLogHeaders(headers: HeaderRecord): boolean {
   return Boolean(
-    readHeaderValue(headers, "x-ccr-provider-credential-id") ||
-    readHeaderValue(headers, "x-ccr-provider-credential-chain") ||
-    readHeaderValue(headers, "x-ccr-provider-credential-saturated")
+    readHeaderValue(headers, "x-miwu-provider-credential-id") ||
+    readHeaderValue(headers, "x-miwu-provider-credential-chain") ||
+    readHeaderValue(headers, "x-miwu-provider-credential-saturated")
   );
 }
 
@@ -4270,11 +4270,11 @@ function readCredentialLogInfo(
   responseHeaders: HeaderRecord,
   requestHeaders: HeaderRecord
 ): { chain: string[]; id: string; saturated: boolean } {
-  const responseChain = parseCredentialChain(readHeaderValue(responseHeaders, "x-ccr-provider-credential-chain"));
-  const requestChain = parseCredentialChain(readHeaderValue(requestHeaders, "x-ccr-provider-credential-chain"));
+  const responseChain = parseCredentialChain(readHeaderValue(responseHeaders, "x-miwu-provider-credential-chain"));
+  const requestChain = parseCredentialChain(readHeaderValue(requestHeaders, "x-miwu-provider-credential-chain"));
   const id = normalizeLabel(
-    readHeaderValue(responseHeaders, "x-ccr-provider-credential-id") ??
-      readHeaderValue(requestHeaders, "x-ccr-provider-credential-id") ??
+    readHeaderValue(responseHeaders, "x-miwu-provider-credential-id") ??
+      readHeaderValue(requestHeaders, "x-miwu-provider-credential-id") ??
       responseChain[0] ??
       requestChain[0],
     ""
@@ -4287,8 +4287,8 @@ function readCredentialLogInfo(
         ? [id]
         : [];
   const saturated = readHeaderFlag(
-    readHeaderValue(responseHeaders, "x-ccr-provider-credential-saturated") ??
-      readHeaderValue(requestHeaders, "x-ccr-provider-credential-saturated")
+    readHeaderValue(responseHeaders, "x-miwu-provider-credential-saturated") ??
+      readHeaderValue(requestHeaders, "x-miwu-provider-credential-saturated")
   );
   return { chain, id, saturated };
 }
@@ -4297,13 +4297,13 @@ function parseRequestLogRetryAttempts(
   responseHeaders: Record<string, string | string[]>,
   finalStatusCode: number
 ): RequestLogRetryAttempt[] {
-  const attemptCount = asNumber(readHeaderValue(responseHeaders, "x-ccr-fallback-attempts")) ?? 0;
+  const attemptCount = asNumber(readHeaderValue(responseHeaders, "x-miwu-fallback-attempts")) ?? 0;
   if (attemptCount <= 1) {
     return [];
   }
 
-  const failures = splitHeaderCsv(readHeaderValue(responseHeaders, "x-ccr-fallback-failures"));
-  const delays = splitHeaderCsv(readHeaderValue(responseHeaders, "x-ccr-fallback-delays-ms"))
+  const failures = splitHeaderCsv(readHeaderValue(responseHeaders, "x-miwu-fallback-failures"));
+  const delays = splitHeaderCsv(readHeaderValue(responseHeaders, "x-miwu-fallback-delays-ms"))
     .map((value) => asNumber(value) ?? 0);
   const attempts: RequestLogRetryAttempt[] = [];
 
@@ -5967,7 +5967,7 @@ function finalAttemptFromHeaders(
   headers: Record<string, string | string[]>,
   routeAttemptCount?: number
 ): number {
-  const value = Number(headerValue(headers, "x-ccr-fallback-attempts"));
+  const value = Number(headerValue(headers, "x-miwu-fallback-attempts"));
   if (Number.isFinite(value) && value >= 1) return Math.floor(value);
   return Number.isFinite(routeAttemptCount) && Number(routeAttemptCount) >= 1
     ? Math.floor(Number(routeAttemptCount))

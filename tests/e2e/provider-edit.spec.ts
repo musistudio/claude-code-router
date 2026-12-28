@@ -39,16 +39,16 @@ test.afterAll(async () => {
 test("agent shortcuts start and stop each surface independently without changing route focus", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.profile.profiles = [{
-      agent: "codex", id: "quick", name: "Test Codex", scope: "ccr", enabled: true,
+      agent: "codex", id: "quick", name: "Test Codex", scope: "miwu", enabled: true,
       model: "config-only/config-only-model", surface: "auto"
     }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   const running = new Set<string>();
   const calls: string[] = [];
-  await page.route("**/api/ccr/rpc", async route => {
+  await page.route("**/api/miwu/rpc", async route => {
     const { method, args } = route.request().postDataJSON();
     if (method === "getProfileRuntimeStatus") {
       const profiles = [...running].map(surface => ({ profileId: "quick", state: "running", surface }));
@@ -127,7 +127,7 @@ test("agent shortcuts start and stop each surface independently without changing
 test("focuses agent routes and loads the full model library only to change an individual binding", async ({ page }) => {
   await seedProviderConfig(page, false);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers[0].models.push("vendor/second");
     for (let i = 1; i <= 15; i++) {
       config.Providers.push({ api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key-" + i, type: "openai_chat_completions",
@@ -135,13 +135,13 @@ test("focuses agent routes and loads the full model library only to change an in
         models: Array.from({ length: 20 }, (_, j) => "shared-" + j) });
     }
     config.profile.profiles = [{
-      agent: "claude-code", enabled: false, id: "route-test", name: "Test Claude", scope: "ccr",
+      agent: "claude-code", enabled: false, id: "route-test", name: "Test Claude", scope: "miwu",
       model: "config-only/config-only-model", sonnetModel: "config-only/config-only-model"
     }, {
-      agent: "codex", enabled: false, id: "route-codex", name: "Test Codex", scope: "ccr",
+      agent: "codex", enabled: false, id: "route-codex", name: "Test Codex", scope: "miwu",
       model: "remote-1/shared-1", codexNativeImageGeneration: true
     }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -214,7 +214,7 @@ test("focuses agent routes and loads the full model library only to change an in
   await picker.getByRole("button", { name: "Bind model", exact: true }).click();
   await expect(models).toHaveCount(2);
   await expect.poll(() => page.evaluate(async () => {
-    const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+    const profile = (await window.miwu!.getConfig()).profile.profiles[0];
     return [profile.model, profile.opusModel, profile.sonnetModel];
   })).toEqual(["config-only/config-only-model", "config-only/vendor/second", "config-only/config-only-model"]);
   await graph.getByRole("button", { name: "Change model", exact: true }).click();
@@ -232,7 +232,7 @@ test("focuses agent routes and loads the full model library only to change an in
   const codex = graph.locator('[data-route-id="agent:route-codex:model"]');
   await model.dragTo(codex);
   await expect.poll(() => page.evaluate(async () =>
-    (await window.ccr!.getConfig()).profile.profiles[1].model)).toBe("config-only/vendor/second");
+    (await window.miwu!.getConfig()).profile.profiles[1].model)).toBe("config-only/vendor/second");
   await primary.hover();
   await graph.getByRole("button", { name: "Change model · Test Claude · Primary model", exact: true }).click();
   await picker.getByPlaceholder("Search providers or models").fill("second");
@@ -247,15 +247,15 @@ test("focuses agent routes and loads the full model library only to change an in
 test("wires an agent and an individual route to an unused provider without changing sibling roles", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const provider = { api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions" as const };
     config.Providers.push({ ...provider, name: "alternate", id: "alternate", models: ["one", "vendor/two"] },
       { ...provider, name: "disabled", id: "disabled", enabled: false, models: ["none"] });
     config.profile.profiles = [{
-      agent: "claude-code", enabled: false, id: "wire", name: "Wire agent", scope: "ccr",
+      agent: "claude-code", enabled: false, id: "wire", name: "Wire agent", scope: "miwu",
       model: "config-only/config-only-model", opusModel: "config-only/config-only-model"
     }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -266,7 +266,7 @@ test("wires an agent and an individual route to an unused provider without chang
   const provider = graph.locator('[data-drop-provider="alternate"]');
   const picker = page.getByRole("dialog", { name: "Model library" });
   const current = () => page.evaluate(async () => {
-    const profile = (await window.ccr!.getConfig()).profile.profiles[0];
+    const profile = (await window.miwu!.getConfig()).profile.profiles[0];
     return [profile.model, profile.opusModel];
   });
   await graph.getByRole("button", { name: /More providers/ }).click();
@@ -328,11 +328,11 @@ test("wires an agent and an individual route to an unused provider without chang
 test("keeps the model column compact and attaches tools to chosen routes with reversible wires", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers[0].models.push(...Array.from({ length: 22 }, (_, n) => "family/choice-" + n));
-    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "tool-cc", name: "Claude Code", scope: "ccr",
+    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "tool-cc", name: "Claude Code", scope: "miwu",
       model: "config-only/config-only-model", opusModel: "config-only/config-only-model" }];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   const open = async () => {
     await page.reload();
@@ -351,7 +351,7 @@ test("keeps the model column compact and attaches tools to chosen routes with re
   const dialog = page.getByRole("dialog", { name: "Attach tools" });
   const manage = page.getByRole("dialog", { name: "Manage model tools" });
   const getState = () => page.evaluate(async () => {
-    const cfg = await window.ccr!.getConfig();
+    const cfg = await window.miwu!.getConfig();
     const agent = cfg.profile.profiles[0];
     return [agent.model, agent.opusModel, cfg.virtualModelProfiles?.length ?? 0, cfg.virtualModelProfiles?.[0]?.baseModel?.fixedModel];
   });
@@ -416,7 +416,7 @@ test("keeps the model column compact and attaches tools to chosen routes with re
   await manage.getByRole("button", { name: "Save", exact: true }).click();
   await expect(graph.locator("[data-model-tool-wire]")).toHaveCount(2);
   await expect.poll(() => page.evaluate(async () =>
-    (await window.ccr!.getConfig()).virtualModelProfiles?.[0]?.execution.matchWebSearch)).toBe(true);
+    (await window.miwu!.getConfig()).virtualModelProfiles?.[0]?.execution.matchWebSearch)).toBe(true);
   await alias.click();
   await expect(manage).toBeHidden();
   await graph.getByRole("button", { name: "Manage model tools" }).click();
@@ -430,17 +430,17 @@ test("keeps the model column compact and attaches tools to chosen routes with re
 test("provider icons show only their agent's routes and models on that provider", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers[0].models.push("family/second", "third");
     config.Providers[0].modelDisplayNames = { "family/second": "Fast model" };
     config.Providers.push({ api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions",
       name: "another", id: "another", models: ["outside"] });
     config.profile.profiles = [
-      { agent: "claude-code", enabled: false, id: "cc", name: "Work Claude", scope: "ccr",
+      { agent: "claude-code", enabled: false, id: "cc", name: "Work Claude", scope: "miwu",
         model: "config-only/config-only-model", opusModel: "config-only/family/second", sonnetModel: "another/outside" },
-      { agent: "codex", enabled: false, id: "cd", name: "My Codex", scope: "ccr", model: "config-only/third" }
+      { agent: "codex", enabled: false, id: "cd", name: "My Codex", scope: "miwu", model: "config-only/third" }
     ];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -483,20 +483,20 @@ test("provider icons show only their agent's routes and models on that provider"
 test("pinning a route scopes shared tool edits and removal without changing the other agent", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const model = "config-only/config-only-model";
     config.profile.profiles = [
-      { agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "ccr", model, opusModel: model },
-      { agent: "codex", enabled: false, id: "cd", name: "Codex", scope: "ccr", model }
+      { agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "miwu", model, opusModel: model },
+      { agent: "codex", enabled: false, id: "cd", name: "Codex", scope: "miwu", model }
     ];
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
   const graph = page.locator("[data-route-focus]");
   const state = () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const [cc, cd] = config.profile.profiles;
     return [cc.model, cc.opusModel, cd.model, config.virtualModelProfiles?.map(vm => !!vm.execution.matchWebSearch)];
   });
@@ -570,14 +570,14 @@ test("keeps tools in reach below a long provider list and can prepare an unbound
   await seedProviderConfig(page);
   await page.setViewportSize({ width: 1360, height: 800 });
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
-    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "ccr",
+    const config = await window.miwu!.getConfig();
+    config.profile.profiles = [{ agent: "claude-code", enabled: false, id: "cc", name: "Claude Code", scope: "miwu",
       model: "config-only/config-only-model" }];
     config.Providers.push(...Array.from({ length: 15 }, (_, i) => ({
       api_base_url: "http://127.0.0.1:9/v1", api_key: "test-key", type: "openai_chat_completions" as const,
       id: "provider-" + i, name: "provider-" + i, models: ["example"]
     })));
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -649,7 +649,7 @@ test("keeps tools in reach below a long provider list and can prepare an unbound
   await expect(dialog).toContainText("provider-14/example");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect.poll(() => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     return [config.profile.profiles[0].model, config.virtualModelProfiles?.[0]?.baseModel?.fixedModel];
   })).toEqual(["config-only/config-only-model", "provider-14/example"]);
   await graph.locator(".route-map-heading").getByRole("button", { name: "Collapse models" }).click();
@@ -660,7 +660,7 @@ test("keeps tools in reach below a long provider list and can prepare an unbound
   await expect(alias).toContainText("Web search");
   await alias.dragTo(graph.locator('[data-route-role="model"]'));
   await expect.poll(() => page.evaluate(async () =>
-    (await window.ccr!.getConfig()).profile.profiles[0].model)).toEqual("Fusion/fusion-1");
+    (await window.miwu!.getConfig()).profile.profiles[0].model)).toEqual("Fusion/fusion-1");
   const wire = graph.locator('[data-model-tool-wire="web_search"]');
   await expect(wire).toHaveCount(1);
   for (const scrollTop of [0, 180, 320]) {
@@ -677,15 +677,15 @@ test("keeps tools in reach below a long provider list and can prepare an unbound
 test("drawing a wire to another agent's condition reviews and saves an independent rule", async ({ page }) => {
   await seedProviderConfig(page, true);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const original = config.profile.profiles[0];
     original.routing = {
       enabled: true,
       rules: [{ ...config.Router.rules[0], id: "source-only", name: "Source condition" }]
     };
     config.profile.profiles.push({ agent: "claude-code", id: "destination", name: "Destination",
-      enabled: false, scope: "ccr", model: original.model });
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+      enabled: false, scope: "miwu", model: original.model });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -702,7 +702,7 @@ test("drawing a wire to another agent's condition reviews and saves an independe
   await dialog.locator('input[value="Source condition"]').fill("Independent condition");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect.poll(() => page.evaluate(async () => {
-    const { profile } = await window.ccr!.getConfig();
+    const { profile } = await window.miwu!.getConfig();
     const source = profile.profiles[0].routing?.rules[0];
     const copy = profile.profiles[1].routing?.rules[0];
     return [source?.name, copy?.name, source?.id !== copy?.id, copy?.rewrites?.[0].value, copy?.fallback?.models[0]];
@@ -712,7 +712,7 @@ test("drawing a wire to another agent's condition reviews and saves an independe
 test("edits an agent condition without changing shared fallback or global rules", async ({ page }) => {
   await seedProviderConfig(page, true);
   await page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     config.Providers[0].models.push("alternate");
     config.profile.profiles[0].routing = {
       enabled: true,
@@ -720,7 +720,7 @@ test("edits an agent condition without changing shared fallback or global rules"
         ...config.Router.rules[0], name: "Condition " + i, id: "local-" + i
       }))
     };
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   });
   await page.reload();
   await waitForBridge(page);
@@ -743,7 +743,7 @@ test("edits an agent condition without changing shared fallback or global rules"
   await picker.getByRole("button", { name: "Change model", exact: true }).click();
   const original = "config-only/config-only-model";
   await expect.poll(() => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const profile = config.profile.profiles[0];
     const rules = profile.routing!.rules;
     return [rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], rules[0].rewrites?.[0].value,
@@ -753,7 +753,7 @@ test("edits an agent condition without changing shared fallback or global rules"
   await expect(graph.getByRole("alert")).toContainText("disable this rule");
   await graph.getByRole("button", { name: "Confirm disconnect" }).click();
   await expect.poll(() => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const rules = config.profile.profiles[0].routing!.rules;
     return [rules.length, rules[6].enabled, rules[6].rewrites?.[0].value, rules[6].fallback?.models[0], config.Router.rules[0].enabled];
   })).toEqual([7, false, "config-only/alternate", original, true]);
@@ -776,7 +776,7 @@ test("keeps config-only provider fields when saving connection changes", async (
   await inspector.getByLabel("API endpoint").fill(endpoint);
   await inspector.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const provider = config.Providers[0];
     return {
       endpoint: provider?.api_base_url,
@@ -803,7 +803,7 @@ test("edits extraBody from the advanced settings section", async ({ page }) => {
   await inspector.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect.poll(async () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     return config.Providers[0]?.extraBody;
   })).toEqual({ default: { reasoning_effort: "max" } });
 });
@@ -817,7 +817,7 @@ test("refuses to save a malformed advanced JSON box", async ({ page }) => {
 
   await expect(page.getByText(/Extra request body JSON is invalid|附加请求体不是合法的 JSON/)).toBeVisible();
   await expect.poll(async () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     return config.Providers[0]?.extraBody;
   })).toEqual(configOnlyProvider.extraBody);
 });
@@ -845,7 +845,7 @@ test("Zhipu Coding detects and saves three distinct endpoints from the preset ga
     const address = upstream.address();
     if (!address || typeof address === "string") throw new Error("Missing local server port");
     const origin = "http://127.0.0.1:" + address.port;
-    await page.route("**/api/ccr/rpc", async route => {
+    await page.route("**/api/miwu/rpc", async route => {
       const { method } = route.request().postDataJSON();
       if (method === "getProviderPresets") {
         // Keep the actual preset paths. Only the origin and model list are fixtures.
@@ -887,7 +887,7 @@ test("Zhipu Coding detects and saves three distinct endpoints from the preset ga
     await expect(dialog).toBeHidden();
     await page.reload();
     await waitForBridge(page);
-    const saved = await page.evaluate(async () => (await window.ccr!.getConfig()).Providers.find(p => p.name === "GLM fixture"));
+    const saved = await page.evaluate(async () => (await window.miwu!.getConfig()).Providers.find(p => p.name === "GLM fixture"));
     expect(saved?.api_base_url).toBe(origin + "/api/coding/paas/v4");
     expect(saved?.capabilities?.map(c => [c.type, c.baseUrl, c.endpoint, c.models]).sort())
       .toEqual(expected.map(([type, base, suffix]) => [type, origin + base, origin + base + suffix, ["glm-demo"]]).sort());
@@ -897,10 +897,40 @@ test("Zhipu Coding detects and saves three distinct endpoints from the preset ga
   }
 });
 
+test("model discovery explains a rejected catalog and clears the error on retry", async ({ page }) => {
+  let denied = true;
+  const upstream = createServer((_request, response) => {
+    response.writeHead(denied ? 403 : 200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(denied ? { error: { message: "Missing originator" } } : { models: [{ slug: "codex-test" }] }));
+  });
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  try {
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing local server port");
+    await prepareProviderRegressionPage(page);
+    const dialog = await startCustomProvider(page, "Catalog", `http://127.0.0.1:${address.port}/v1`);
+    const error = dialog.getByText(/HTTP 403.*Missing originator/);
+    await expect(error).toBeVisible();
+    denied = false;
+    await dialog.getByRole("button", { name: "Fetch models" }).click();
+    await expect(dialog.getByText("codex-test", { exact: true })).toBeVisible();
+    await expect(error).toBeHidden();
+  } finally {
+    upstream.close();
+  }
+});
+
 test("only probes selected models after selection and saves each model's verified protocol", async ({ page }) => {
   const calls: string[] = [];
+  const clientHeaders = { "User-Agent": "codex_cli_rs/1.2.3", originator: "codex_cli_rs" };
+  const modelAgents = new Set<string>();
+  const probeAgents = new Set<string>();
   let gammaReady = false;
   const upstream = createServer(async (request, response) => {
+    const client = JSON.stringify({ "User-Agent": request.headers["user-agent"], originator: request.headers.originator });
+    if (request.url === "/v1/models") modelAgents.add(client);
+    if (request.method === "POST") probeAgents.add(client);
     response.setHeader("content-type", "application/json");
     if (request.method === "GET") {
       response.end(JSON.stringify({ data: [{ id: "alpha" }, { id: "beta" }, { id: "gamma" }, { id: "unused" }] }));
@@ -926,8 +956,12 @@ test("only probes selected models after selection and saves each model's verifie
     const address = upstream.address();
     if (!address || typeof address === "string") throw new Error("Missing local server port");
     await prepareProviderRegressionPage(page);
-    const dialog = await startCustomProvider(page, "Mixed", `http://127.0.0.1:${address.port}/v1`);
+    const dialog = await startCustomProvider(page, "Mixed", `http://127.0.0.1:${address.port}/v1`, clientHeaders);
     const connect = dialog.getByRole("button", { name: "Connect provider", exact: true });
+    await dialog.getByRole("button", { name: "Add custom request header" }).click();
+    await dialog.getByLabel("Header name", { exact: true }).last().fill("Originator");
+    await expect(dialog.getByText("Duplicate request header name.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove request header" }).last().click();
     await dialog.getByText("alpha", { exact: true }).click();
     await dialog.getByText("beta", { exact: true }).click();
     expect(calls).toEqual([]);
@@ -957,29 +991,31 @@ test("only probes selected models after selection and saves each model's verifie
     await connect.click();
     await expect(dialog).toBeHidden();
     const saved = () => page.evaluate(async () => {
-      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
+      const provider = (await window.miwu!.getConfig()).Providers.find(p => p.name === "Mixed");
       return provider?.capabilities?.map(c => [c.type, c.models]);
     });
     const expected = [["openai_chat_completions", ["alpha", "gamma"]], ["openai_responses", ["beta"]]];
+    expect(modelAgents).toEqual(new Set([JSON.stringify(clientHeaders)]));
+    expect(probeAgents).toEqual(new Set([JSON.stringify(clientHeaders)]));
     expect(await saved()).toEqual(expected);
     expect(await page.evaluate(async () => {
-      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
-      return [provider?.protocolDetectionMode, provider?.models];
-    })).toEqual(["auto", ["alpha", "beta", "gamma"]]);
+      const provider = (await window.miwu!.getConfig()).Providers.find(p => p.name === "Mixed");
+      return [provider?.protocolDetectionMode, provider?.models, provider?.extraHeaders];
+    })).toEqual(["auto", ["alpha", "beta", "gamma"], clientHeaders]);
     calls.length = 0;
     const inspector = await openProviderInspector(page, "Mixed");
     await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
     await inspector.getByLabel("Extra request body").fill('{"default":{"temperature":0.5}}');
     await inspector.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => page.evaluate(async () => {
-      const provider = (await window.ccr!.getConfig()).Providers.find(p => p.name === "Mixed");
+      const provider = (await window.miwu!.getConfig()).Providers.find(p => p.name === "Mixed");
       return [provider?.protocolDetectionMode, provider?.extraBody];
     })).toEqual(["auto", { default: { temperature: 0.5 } }]);
     expect(await saved()).toEqual(expected);
     await inspector.getByRole("tab", { name: /^Models \(3\)$/ }).click();
     await inspector.getByText("beta", { exact: true }).click();
     expect(calls).toEqual([]);
-    const savedModel = page.waitForResponse(response => response.url().endsWith("/api/ccr/rpc") &&
+    const savedModel = page.waitForResponse(response => response.url().endsWith("/api/miwu/rpc") &&
       response.request().postDataJSON().method === "saveConfig");
     await inspector.getByRole("button", { name: "Test this model", exact: true }).click();
     await expect(inspector.getByText("Available", { exact: true })).toHaveCount(1);
@@ -1007,7 +1043,7 @@ test("retries a failed provider creation without adding a duplicate", async ({ p
   await expect(dialog).toBeHidden();
   await expect.poll(() => persistedProviderNames(page)).toEqual([configOnlyProvider.name, "Retry Provider"]);
   expect(saves.attempts).toBe(2);
-  expect(await page.evaluate(async () => (await window.ccr!.getConfig()).Providers[1]?.capabilities?.[0].models)).toEqual(["retry-model"]);
+  expect(await page.evaluate(async () => (await window.miwu!.getConfig()).Providers[1]?.capabilities?.[0].models)).toEqual(["retry-model"]);
   await page.reload();
   await waitForBridge(page);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name, "Retry Provider"]);
@@ -1035,7 +1071,7 @@ test("discarding a failed provider creation never saves the abandoned draft", as
   expect(saves.attempts).toBe(1);
   expect(await persistedProviderNames(page)).toEqual([configOnlyProvider.name]);
   const extraSave = await page.waitForRequest((request) => {
-    return request.url().endsWith("/api/ccr/rpc") && request.postDataJSON()?.method === "saveConfig";
+    return request.url().endsWith("/api/miwu/rpc") && request.postDataJSON()?.method === "saveConfig";
   }, { timeout: 1500 }).then(() => true, (error: Error) => {
     if (error.name === "TimeoutError") return false;
     throw error;
@@ -1056,7 +1092,7 @@ test("provider edits only warn for user changes after model discovery", async ({
   await expect(inspector.getByText("discovered-model", { exact: true })).toBeVisible();
   await close.click();
   await expect(inspector).toBeHidden();
-  expect(await page.evaluate(async () => (await window.ccr!.getConfig()).Providers[0].models)).toEqual(configOnlyProvider.models);
+  expect(await page.evaluate(async () => (await window.miwu!.getConfig()).Providers[0].models)).toEqual(configOnlyProvider.models);
 
   await openProviderInspector(page);
   await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
@@ -1086,7 +1122,7 @@ test("renaming a provider in the inspector keeps saved routing and model referen
   await name.press("Enter");
 
   await expect.poll(async () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     return {
       providerId: config.Providers[0]?.id,
       providerName: config.Providers[0]?.name,
@@ -1141,7 +1177,7 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   await expect(dialog.getByRole("alert")).toContainText("Simulated provider save failure");
   await page.clock.resume();
   await expect.poll(async () => page.evaluate(async () => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     return {
       names: config.Providers.map((provider) => provider.name),
       ruleEnabled: config.Router.rules[0]?.enabled
@@ -1161,7 +1197,7 @@ test("a custom MCP connection is saved with its tool binding and discarded on ca
   await page.reload();
   await waitForBridge(page);
   await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page.route("**/api/ccr/rpc", async route => {
+  await page.route("**/api/miwu/rpc", async route => {
     if (route.request().postDataJSON().method === "listMcpServerTools") {
       return route.fulfill({ json: { ok: true, value: [{ name: "lookup" }] } });
     }
@@ -1181,7 +1217,7 @@ test("a custom MCP connection is saved with its tool binding and discarded on ca
     await expect(attach).toContainText("fixture-server / lookup");
   };
   const state = () => page.evaluate(async () => {
-    const cfg = await window.ccr!.getConfig();
+    const cfg = await window.miwu!.getConfig();
     return [cfg.agent.mcpServers.some(server => server.name === "fixture-server"), cfg.profile.profiles[0].model];
   });
   await open();
@@ -1195,10 +1231,10 @@ test("a custom MCP connection is saved with its tool binding and discarded on ca
 
 async function seedProviderConfig(page: Page, withReferences = false, protocolDetectionMode: "manual" | "auto" = "manual"): Promise<void> {
   const current = requireRuntime();
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
+  await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
   await waitForBridge(page);
   await page.evaluate(async ({ provider, withReferences, protocolDetectionMode }) => {
-    const config = await window.ccr!.getConfig();
+    const config = await window.miwu!.getConfig();
     const selector = `${provider.name}/${provider.models[0]}`;
     config.Providers = [{ ...provider, id: "config-only-id", protocolDetectionMode }];
     config.virtualModelProfiles = [];
@@ -1206,7 +1242,7 @@ async function seedProviderConfig(page: Page, withReferences = false, protocolDe
     config.gateway.enabled = false;
     config.profile.enabled = false;
     config.profile.profiles = withReferences ? [{
-      agent: "codex", enabled: false, id: "rename-profile", name: "Rename profile", scope: "ccr",
+      agent: "codex", enabled: false, id: "rename-profile", name: "Rename profile", scope: "miwu",
       model: selector, availableModels: [selector]
     }] : [];
     config.Router.fallback = { mode: withReferences ? "model-chain" : "off", models: withReferences ? [selector] : [], retryCount: 1 };
@@ -1218,7 +1254,7 @@ async function seedProviderConfig(page: Page, withReferences = false, protocolDe
     }] : [];
     config.toolHub.enabled = false;
     config.toolHub.llm.model = withReferences ? selector : "";
-    await window.ccr!.saveConfig(config, { applyProfile: false });
+    await window.miwu!.saveConfig(config, { applyProfile: false });
   }, { provider: configOnlyProvider, withReferences, protocolDetectionMode });
 }
 
@@ -1240,7 +1276,7 @@ async function openProviderInspector(page: Page, name: string = configOnlyProvid
 
 async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: string[] = []): Promise<{ attempts: number; providerNames: string[][] }> {
   const saves = { attempts: 0, providerNames: [] as string[][] };
-  await page.route("**/api/ccr/rpc", async (route) => {
+  await page.route("**/api/miwu/rpc", async (route) => {
     const request = route.request().postDataJSON() as {
       args?: Array<{ mode?: string; models?: string[]; candidates?: Array<{ baseUrl: string }>; Providers?: Array<{ name: string }> }>;
       method?: string;
@@ -1283,8 +1319,8 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: 
   return saves;
 }
 
-async function startCustomProvider(page: Page, name: string, endpoint: string) {
-  await page.route("**/api/ccr/rpc", route => {
+async function startCustomProvider(page: Page, name: string, endpoint: string, headers: Record<string, string> = {}) {
+  await page.route("**/api/miwu/rpc", route => {
     const { method } = route.request().postDataJSON();
     if (method === "scanDiscoveredProviders" || method === "getLocalAgentProviderCandidates") {
       return route.fulfill({ json: { ok: true, value: [] } });
@@ -1296,6 +1332,11 @@ async function startCustomProvider(page: Page, name: string, endpoint: string) {
   await dialog.getByRole("button", { name: "Custom API endpoint", exact: true }).click();
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByLabel("API endpoint", { exact: true }).fill(endpoint);
+  for (const [key, value] of Object.entries(headers)) {
+    await dialog.getByRole("button", { name: "Add custom request header" }).click();
+    await dialog.getByLabel("Header name", { exact: true }).last().fill(key);
+    await dialog.getByLabel("Header value", { exact: true }).last().fill(value);
+  }
   await dialog.getByLabel("API key", { exact: true }).fill("sk-provider-e2e");
   return dialog;
 }
@@ -1312,11 +1353,11 @@ async function fillNewProvider(page: Page, name: string) {
 }
 
 async function persistedProviderNames(page: Page): Promise<string[]> {
-  return page.evaluate(async () => (await window.ccr!.getConfig()).Providers.map((provider) => provider.name));
+  return page.evaluate(async () => (await window.miwu!.getConfig()).Providers.map((provider) => provider.name));
 }
 
 async function waitForBridge(page: Page): Promise<void> {
-  await page.waitForFunction(() => Boolean(window.ccr?.getConfig), undefined, { timeout: 20_000 });
+  await page.waitForFunction(() => Boolean(window.miwu?.getConfig), undefined, { timeout: 20_000 });
 }
 
 function requireRuntime(): CliWebRuntime {

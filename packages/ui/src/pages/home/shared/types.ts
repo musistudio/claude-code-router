@@ -33,7 +33,7 @@ import type {
   VirtualModelExecutionMode,
   VirtualModelFusionWebSearchProvider,
   VirtualModelToolVisibility
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   createEmptyAgentAnalysis,
   createEmptyRequestLogPage,
@@ -404,7 +404,7 @@ export type ExtensionListItem = {
   target: string;
 };
 
-export type { PluginInstallCandidate } from "@ccr/core/plugins/install";
+export type { PluginInstallCandidate } from "@miwu/core/plugins/install";
 
 export type PluginSettingsDraft = {
   browserOrigins?: string;

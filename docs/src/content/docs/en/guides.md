@@ -11,7 +11,7 @@ miwu ships in three distributions: the Desktop app, the npm CLI (Node.js 22.16+ 
 
 | Distribution | Entry point | Default management UI | Default model gateway |
 | --- | --- | --- | --- |
-| Desktop app | App window / `ccr-app` | Embedded window | `http://127.0.0.1:3456` |
+| Desktop app | App window / `miwu-app` | Embedded window | `http://127.0.0.1:3456` |
 | npm CLI | `miwu ui` / `miwu serve` | `http://127.0.0.1:3458` | `http://127.0.0.1:3456` |
 | Docker | `npm run docker:compose:up` | Shared with gateway at `http://127.0.0.1:3458` | Shared Nginx entry point |
 
@@ -25,7 +25,7 @@ Providers are the upstream model services miwu routes to, including OpenAI, Anth
 
 1. Open **Workspace → Configuration** (or press `⌘K` / `Ctrl+K`) and open the add-provider sheet.
 2. Connect using any method:
-   - **Smart paste**: Paste an API key, cURL command, JSON snippet, `.env` lines, endpoint URL, or `ccr://recipe` link into the top omnibox to auto-detect endpoint, protocol, and models.
+   - **Smart paste**: Paste an API key, cURL command, JSON snippet, `.env` lines, endpoint URL, or `miwu://recipe` link into the top omnibox to auto-detect endpoint, protocol, and models.
    - **Automatic local discovery**: One-click import from local logged-in agents (Claude Code, Codex, Grok CLI, Kimi CLI, OpenCode, ZCode) or local servers (Ollama, LM Studio, etc.).
    - **Preset gallery / Custom endpoint**: Pick from 30+ built-in presets or enter a custom Base URL, API key, protocols, and model IDs.
 3. Review the endpoint, protocol, and enabled models, then save. Trigger connectivity tests manually when needed (live inference probes may incur provider charges).
@@ -42,7 +42,7 @@ General flow:
 1. Pick an agent, enter a profile name, and choose **Scope** (start with miwu-scoped isolation before switching to **Global** default) and **Surface** (CLI / App).
 2. Bind a default model by dragging a wire on the canvas or selecting from the right-hand **Model Library** / **Agent Inspector**.
 3. Click **Start service** in the top title bar to start the local gateway (default `http://127.0.0.1:3456`).
-4. Launch the App directly from the card or copy the CLI command (`ccr-app <profile>` on Desktop, `miwu <profile>` on CLI).
+4. Launch the App directly from the card or copy the CLI command (`miwu-app <profile>` on Desktop, `miwu <profile>` on CLI).
 
 See [Connect Agent Config](agent-profile/) for per-agent instructions.
 

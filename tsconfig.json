@@ -17,10 +17,10 @@
     "noUnusedParameters": true,
     "paths": {
       "@/*": ["./packages/ui/src/*"],
-      "@ccr/cli/*": ["./packages/cli/src/*"],
-      "@ccr/core/*": ["./packages/core/src/*"],
-      "@ccr/electron/*": ["./packages/electron/src/*"],
-      "@ccr/ui/*": ["./packages/ui/src/*"]
+      "@miwu/cli/*": ["./packages/cli/src/*"],
+      "@miwu/core/*": ["./packages/core/src/*"],
+      "@miwu/electron/*": ["./packages/electron/src/*"],
+      "@miwu/ui/*": ["./packages/ui/src/*"]
     }
   },
   "include": [

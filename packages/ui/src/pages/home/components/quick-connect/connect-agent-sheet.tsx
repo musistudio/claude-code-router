@@ -1,9 +1,9 @@
 import { ProfileScopePicker } from "../profile-scope";
 import { GlobalProfileFiles } from "../profiles";
-import { catalogScope, catalogClient } from "@ccr/core/contracts/agent-catalog";
-import { fixedProfileSurface, parseProfileAgent } from "@ccr/core/contracts/app";
-import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
-import type { AgentAppPaths, AppConfig, ProfileConfig, ProfileSurface } from "@ccr/core/contracts/app";
+import { catalogScope, catalogClient } from "@miwu/core/contracts/agent-catalog";
+import { fixedProfileSurface, parseProfileAgent } from "@miwu/core/contracts/app";
+import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import type { AgentAppPaths, AppConfig, ProfileConfig, ProfileSurface } from "@miwu/core/contracts/app";
 import { ArrowLeft, Check, LoaderCircle, Plus, Search, X } from "lucide-react";
 import {
   AgentLogo,
@@ -128,7 +128,7 @@ export function ConnectAgentPicker({
   const [step, setStep] = useState<"agent" | "model" | "new-provider">("agent");
   const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<ProfileConfig["agent"]>();
-  const [scope, setScope] = useState<NonNullable<ProfileConfig["scope"]>>("ccr");
+  const [scope, setScope] = useState<NonNullable<ProfileConfig["scope"]>>("miwu");
   const [agentName, setAgentName] = useState("");
   const [selectedProviderName, setSelectedProviderName] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
@@ -182,7 +182,7 @@ export function ConnectAgentPicker({
     if (submitting) return;
     setSubmitting(true);
     try {
-      await onSelectAgent({ agent, model, name, scope: agent === "claude-design" ? "ccr" : scope });
+      await onSelectAgent({ agent, model, name, scope: agent === "claude-design" ? "miwu" : scope });
     } finally {
       setSubmitting(false);
     }

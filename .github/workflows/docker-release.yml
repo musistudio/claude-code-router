@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_NAME: musistudio/claude-code-router
+  IMAGE_NAME: musistudio/miwu
 
 jobs:
   docker:

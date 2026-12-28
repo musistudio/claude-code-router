@@ -8,7 +8,7 @@ export function CloudNetwork({config, state, uid, run, dirty, busy}: CloudPanelP
   const [selected, setSelected] = useState<string[]>([]);
   const network = state.network;
   if (!network) return <p>{l("设备组网暂不可用", "Device network unavailable")}</p>;
-  const models = config.Providers.filter(p => p.enabled !== false && p.name.toLowerCase() !== "ccr-cloud")
+  const models = config.Providers.filter(p => p.enabled !== false && p.name.toLowerCase() !== "miwu-cloud")
     .flatMap(p => p.models.map(m => p.name + "/" + m));
   return <div className="space-y-4 text-sm">
     <div className="flex items-center justify-between gap-3">

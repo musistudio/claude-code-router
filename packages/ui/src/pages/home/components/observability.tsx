@@ -1498,13 +1498,13 @@ function AgentSessionRequestLogDialog({
     setError("");
     setLoading(true);
 
-    if (!window.ccr?.getRequestLogDetail) {
+    if (!window.miwu?.getRequestLogDetail) {
       setError(t("Request log detail is unavailable."));
       setLoading(false);
       return () => { active = false; };
     }
 
-    void window.ccr.getRequestLogDetail({ id: requestLogId })
+    void window.miwu.getRequestLogDetail({ id: requestLogId })
       .then((detail) => {
         if (!active) return;
         if (detail) {
@@ -1598,13 +1598,13 @@ function TracePayloadPane({
     setFull(undefined);
     setLoadFailed(false);
 
-    if (typeof requestLogId !== "number" || !requestPart || !window.ccr?.getAgentTracePayload) {
+    if (typeof requestLogId !== "number" || !requestPart || !window.miwu?.getAgentTracePayload) {
       setLoading(false);
       return () => { cancelled = true; };
     }
 
     setLoading(true);
-    window.ccr.getAgentTracePayload({ callId: requestCallId, part: requestPart, requestLogId })
+    window.miwu.getAgentTracePayload({ callId: requestCallId, part: requestPart, requestLogId })
       .then((result) => {
         if (!cancelled) {
           setFull(result);

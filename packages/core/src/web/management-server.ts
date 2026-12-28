@@ -1,11 +1,11 @@
-import type { CliHandler } from "@ccr/core/contracts/management";
-import { getLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
+import type { CliHandler } from "@miwu/core/contracts/management";
+import { getLiveTokenRateSnapshot } from "@miwu/core/observability/stream-experience";
 import { getThemeMarketplace } from "../plugins/marketplace";
 import { loadAppearance, saveAppearance } from "../theme/repository";
-import { saveAppThemePreference } from "@ccr/core/config/config";
-import type { ProfileFilePreviewRequest } from "@ccr/core/contracts/app";
-import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
-import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets } from "@ccr/core/web/provider-secrets";
+import { saveAppThemePreference } from "@miwu/core/config/config";
+import type { ProfileFilePreviewRequest } from "@miwu/core/contracts/app";
+import { refreshModelCatalog } from "@miwu/core/models/catalog-file";
+import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets } from "@miwu/core/web/provider-secrets";
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -14,12 +14,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import packageJson from "../../package.json";
-import { loadOnboardingFinished } from "@ccr/core/config/onboarding-state";
-import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@ccr/core/agents/bot-gateway/handoff-scan-service";
-import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@ccr/core/agents/bot-gateway/qr-login-service";
-import { syncClaudeAppGatewayConfig, restoreClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
-import { getAppInfoPaths } from "@ccr/core/agents/app-info-paths";
-import { loadAppConfig, saveApiKeysConfig, saveAppConfig } from "@ccr/core/config/config";
+import { loadOnboardingFinished } from "@miwu/core/config/onboarding-state";
+import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@miwu/core/agents/bot-gateway/handoff-scan-service";
+import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@miwu/core/agents/bot-gateway/qr-login-service";
+import { syncClaudeAppGatewayConfig, restoreClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
+import { getAppInfoPaths } from "@miwu/core/agents/app-info-paths";
+import { loadAppConfig, saveApiKeysConfig, saveAppConfig } from "@miwu/core/config/config";
 import {
   APP_CONFIG_DB_FILE,
   APP_NAME,
@@ -32,32 +32,32 @@ import {
   LEGACY_WINDOWS_CONFIG_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
-} from "@ccr/core/config/constants";
-import { detectProviderIcon } from "@ccr/core/providers/icons";
-import { fetchProviderManifest } from "@ccr/core/providers/manifest-service";
-import { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
-import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@ccr/core/agents/local-providers/service";
-import { previewDiscoveredProviders } from "@ccr/core/providers/local-discovery";
-import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
-import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-provider-catalog";
-import { getProviderPresets } from "@ccr/core/providers/presets/index";
-import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
-import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
-import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
-import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
-import { recipeActivation, recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
-import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
-import { pluginService } from "@ccr/core/plugins/service";
-import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
-import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
-import { closeRequestLogRuntime, getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
-import { shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
-import { getUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
-import { gatewayService } from "@ccr/core/gateway/service";
-import { shouldRestartGatewayForRuntimeConfigChange } from "@ccr/core/gateway/runtime-change";
-import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@ccr/core/providers/account-service";
+} from "@miwu/core/config/constants";
+import { detectProviderIcon } from "@miwu/core/providers/icons";
+import { fetchProviderManifest } from "@miwu/core/providers/manifest-service";
+import { manageSchedulerAccounts } from "@miwu/core/accounts/manager";
+import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@miwu/core/agents/local-providers/service";
+import { previewDiscoveredProviders } from "@miwu/core/providers/local-discovery";
+import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@miwu/core/providers/openrouter-oauth";
+import { getProviderCatalogModels } from "@miwu/core/providers/model-catalog";
+import { getOpenRouterProviderCatalog } from "@miwu/core/providers/openrouter-provider-catalog";
+import { getProviderPresets } from "@miwu/core/providers/presets/index";
+import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@miwu/core/providers/probe";
+import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@miwu/core/providers/model-auto-refresh";
+import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@miwu/core/profiles/service";
+import { queryCodexRemoteCli } from "@miwu/core/agents/codex/remote-cli";
+import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromMiwu, stopProfileFromMiwu } from "@miwu/core/profiles/launch-service";
+import { recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
+import { getPluginMarketplace } from "@miwu/core/plugins/marketplace";
+import { pluginService } from "@miwu/core/plugins/service";
+import { listMcpServerTools } from "@miwu/core/mcp/tool-discovery";
+import { mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
+import { closeRequestLogRuntime, getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@miwu/core/observability/request-log-store";
+import { shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
+import { getUsageStats, resetOverviewStatistics } from "@miwu/core/usage/store";
+import { gatewayService } from "@miwu/core/gateway/service";
+import { shouldRestartGatewayForRuntimeConfigChange } from "@miwu/core/gateway/runtime-change";
+import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@miwu/core/providers/account-service";
 import type {
   AgentAnalysisFilter,
   AgentAnalysisTracePayloadRequest,
@@ -99,8 +99,8 @@ import type {
   RouteScriptValidationRequest,
   UsageStatsFilter,
   UsageStatsRange
-} from "@ccr/core/contracts/app";
-import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS } from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
+import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS } from "@miwu/core/contracts/app";
 
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
@@ -137,8 +137,8 @@ type WebManagementSecurityContext = {
 const defaultWebHost = "127.0.0.1";
 const defaultWebPort = 3458;
 const maxRpcBodyBytes = 8 * 1024 * 1024;
-const webAuthHeader = "x-ccr-web-auth";
-const webAuthQueryParam = "ccr_web_token";
+const webAuthHeader = "x-miwu-web-auth";
+const webAuthQueryParam = "miwu_web_token";
 const staticRoot = path.resolve(__dirname, "..", "renderer");
 const homeHtmlFile = path.join(staticRoot, "pages", "home", "index.html");
 const rendererAssetsRoot = path.join(staticRoot, "assets");
@@ -147,9 +147,9 @@ const webBridgeScriptTag = '    <script src="../../assets/web-client-bridge.js">
 
 export async function startWebManagementServer(options: WebManagementServerOptions = {}): Promise<WebManagementServerRuntime> {
   await refreshModelCatalog();
-  const host = options.host?.trim() || readEnvString("CCR_WEB_HOST") || defaultWebHost;
-  const requestedPort = options.port ?? readEnvPort("CCR_WEB_PORT") ?? defaultWebPort;
-  const authToken = options.authToken?.trim() || readEnvString("CCR_WEB_AUTH_TOKEN") || randomBytes(32).toString("base64url");
+  const host = options.host?.trim() || readEnvString("MIWU_WEB_HOST") || defaultWebHost;
+  const requestedPort = options.port ?? readEnvPort("MIWU_WEB_PORT") ?? defaultWebPort;
+  const authToken = options.authToken?.trim() || readEnvString("MIWU_WEB_AUTH_TOKEN") || randomBytes(32).toString("base64url");
   let security: WebManagementSecurityContext | undefined;
   const server = createServer((request, response) => {
     if (!security) {
@@ -196,9 +196,9 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
   }
 
   // CORS: allow cross-origin browsers (e.g. the docs setup wizard) to call the
-  // RPC endpoint. Origin-gated to loopback + CCR_WEB_ALLOWED_ORIGINS. This only
-  // relaxes the browser same-origin policy; the x-ccr-web-auth token still
-  // authorizes /api/ccr/rpc, so no credential is exposed.
+  // RPC endpoint. Origin-gated to loopback + MIWU_WEB_ALLOWED_ORIGINS. This only
+  // relaxes the browser same-origin policy; the x-miwu-web-auth token still
+  // authorizes /api/miwu/rpc, so no credential is exposed.
   const corsOrigin = allowedWebCorsOrigin(request);
   if (corsOrigin) {
     applyWebCorsHeaders(response, corsOrigin);
@@ -214,7 +214,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
   }
 
   const url = requestUrl(request);
-  if (url.pathname === "/api/ccr/rpc") {
+  if (url.pathname === "/api/miwu/rpc") {
     await handleRpcRequest(request, response, security);
     return;
   }
@@ -360,10 +360,10 @@ const rpcHandlers: Record<string, RpcHandler> = {
   getGatewayStatus: () => gatewayService.getStatus(),
   getServiceIdentity: (serviceToken) => ({
     pid: process.pid,
-    serviceTokenConfigured: Boolean(process.env.CCR_SERVICE_INSTANCE_TOKEN?.trim()),
+    serviceTokenConfigured: Boolean(process.env.MIWU_SERVICE_INSTANCE_TOKEN?.trim()),
     serviceTokenMatches: typeof serviceToken === "string" &&
       Boolean(serviceToken.trim()) &&
-      serviceToken === process.env.CCR_SERVICE_INSTANCE_TOKEN
+      serviceToken === process.env.MIWU_SERVICE_INSTANCE_TOKEN
   }),
   getLocalAgentProviderCandidates: () => getLocalAgentProviderCandidates(),
   scanDiscoveredProviders: async (source) => {
@@ -393,7 +393,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
   getRequestLogs: (filter) => getRequestLogs(filter as RequestLogListFilter | undefined),
   getUpdateStatus: () => unsupportedUpdateStatus,
   getUsageStats: (range, filter) => getUsageStats(range as UsageStatsRange | undefined, filter as UsageStatsFilter | undefined),
-  manageSchedulerAccounts: request => manageSchedulerAccounts(request as import("@ccr/core/contracts/app").SchedulerAccountRequest, loadAppConfig),
+  manageSchedulerAccounts: request => manageSchedulerAccounts(request as import("@miwu/core/contracts/app").SchedulerAccountRequest, loadAppConfig),
   importLocalAgentProvider: (request) => importLocalAgentProvider(request as LocalAgentProviderImportRequest),
   listMcpServerTools: async (serverOrName) => {
     if (serverOrName && typeof serverOrName === "object" && "transport" in serverOrName && typeof (serverOrName as { transport?: unknown }).transport === "string") {
@@ -440,7 +440,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
     if (status.state !== "running") {
       throw new Error(status.lastError || "miwu gateway did not start.");
     }
-    return openProfileFromCcr(config, request as ProfileOpenRequest);
+    return openProfileFromMiwu(config, request as ProfileOpenRequest);
   },
   probeLocalAgentProvider: (request) => probeLocalAgentProvider(request as LocalAgentProviderProbeRequest),
   probeProvider: (request) => probeGatewayProvider(request as GatewayProviderProbeRequest),
@@ -484,7 +484,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
     return gatewayService.getStatus();
   },
   stopGateway: () => gatewayService.stop(),
-  stopProfile: async (request) => stopProfileFromCcr(await loadAppConfig(), request as ProfileOpenRequest),
+  stopProfile: async (request) => stopProfileFromMiwu(await loadAppConfig(), request as ProfileOpenRequest),
   testProviderAccountConnector: (request) => testProviderAccountConnector(request as ProviderAccountTestRequest),
   testRouteScript: async (request) => gatewayService.testRouteScript(await loadAppConfig(), request as RouteScriptTestRequest),
   validateRouteScript: (request) => gatewayService.validateRouteScript(request as RouteScriptValidationRequest),
@@ -678,7 +678,7 @@ const loopbackWebCorsHosts = new Set(["localhost", "127.0.0.1", "::1", "0:0:0:0:
  * Returns the request `Origin` if cross-origin callers are permitted, else
  * undefined. Permits loopback origins (any port) unconditionally so local tools
  * like the docs setup wizard work, plus any exact origin listed in the
- * `CCR_WEB_ALLOWED_ORIGINS` env var (comma-separated) for remote deployments.
+ * `MIWU_WEB_ALLOWED_ORIGINS` env var (comma-separated) for remote deployments.
  */
 function allowedWebCorsOrigin(request: IncomingMessage): string | undefined {
   const origin = readHeaderValue(request.headers.origin);
@@ -697,7 +697,7 @@ function isTrustedWebOrigin(value: string, security?: WebManagementSecurityConte
   if (!origin || value.replace(/\/$/, "") !== origin) return false;
   const url = new URL(origin);
   if (loopbackWebCorsHosts.has(normalizeHostname(url.hostname))) return true;
-  const configured = [readEnvString("CCR_PUBLIC_BASE_URL"), ...(readEnvString("CCR_WEB_ALLOWED_ORIGINS") ?? "").split(",")];
+  const configured = [readEnvString("MIWU_PUBLIC_BASE_URL"), ...(readEnvString("MIWU_WEB_ALLOWED_ORIGINS") ?? "").split(",")];
   if (configured.some(item => item && parseWebOrigin(item.trim()) === origin)) return true;
   return Boolean(security && url.protocol === "http:" &&
     Number(url.port || 80) === security.port && isAllowedWebHostname(url.hostname, security));
@@ -717,7 +717,7 @@ function isAllowedWebBrowserSource(request: IncomingMessage, security: WebManage
 function applyWebCorsHeaders(response: ServerResponse, origin: string): void {
   response.setHeader("Access-Control-Allow-Origin", origin);
   response.setHeader("Vary", "Origin");
-  response.setHeader("Access-Control-Allow-Headers", "Content-Type, x-ccr-web-auth");
+  response.setHeader("Access-Control-Allow-Headers", "Content-Type, x-miwu-web-auth");
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
 }
 
@@ -850,7 +850,7 @@ async function exportAppData(destination?: string): Promise<AppDataExportResult>
     config: await loadAppConfig(),
     exportedAt,
     files: readDataExportFiles(),
-    kind: "claude-code-router-data-export",
+    kind: "miwu-data-export",
     version: 1
   };
 
@@ -918,8 +918,8 @@ function assertExportTargetIsNotInternalDataFile(file: string): void {
 function inspectPluginDirectory(directory: string): PluginDirectorySelection {
   const manifest = readFirstJson([
     path.join(directory, "plugin.json"),
-    path.join(directory, "ccr-plugin.json"),
-    path.join(directory, ".ccr-plugin", "plugin.json"),
+    path.join(directory, "miwu-plugin.json"),
+    path.join(directory, ".miwu-plugin", "plugin.json"),
     path.join(directory, ".codex-plugin", "plugin.json")
   ]);
   const packageJsonManifest = readFirstJson([path.join(directory, "package.json")]);
@@ -927,8 +927,8 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
     readString(manifest?.module) ||
     readString(manifest?.main) ||
     readString(manifest?.path) ||
-    readString(readRecord(packageJsonManifest?.ccr)?.module) ||
-    readString(readRecord(packageJsonManifest?.ccrPlugin)?.module) ||
+    readString(readRecord(packageJsonManifest?.miwu)?.module) ||
+    readString(readRecord(packageJsonManifest?.miwuPlugin)?.module) ||
     readString(packageJsonManifest?.main);
   const id =
     pluginIdValue(readString(manifest?.id) || readString(manifest?.key) || readString(packageJsonManifest?.name)) ||
@@ -964,10 +964,10 @@ function readPluginPermissions(
 ): GatewayPluginPermission[] | undefined {
   const values = [
     manifest?.permissions,
-    readRecord(manifest?.ccr)?.permissions,
-    readRecord(manifest?.ccrPlugin)?.permissions,
-    readRecord(packageJsonManifest?.ccr)?.permissions,
-    readRecord(packageJsonManifest?.ccrPlugin)?.permissions
+    readRecord(manifest?.miwu)?.permissions,
+    readRecord(manifest?.miwuPlugin)?.permissions,
+    readRecord(packageJsonManifest?.miwu)?.permissions,
+    readRecord(packageJsonManifest?.miwuPlugin)?.permissions
   ];
   const parsedValues = values.map(parsePluginPermissions).filter((value): value is GatewayPluginPermission[] => Boolean(value));
   return parsedValues.length > 0 ? [...new Set(parsedValues.flat())] : undefined;
@@ -1020,14 +1020,14 @@ function readPluginSurfaces(
   const values = [
     manifest?.surfaces,
     manifest?.surface,
-    readRecord(manifest?.ccr)?.surfaces,
-    readRecord(manifest?.ccr)?.surface,
-    readRecord(manifest?.ccrPlugin)?.surfaces,
-    readRecord(manifest?.ccrPlugin)?.surface,
-    readRecord(packageJsonManifest?.ccr)?.surfaces,
-    readRecord(packageJsonManifest?.ccr)?.surface,
-    readRecord(packageJsonManifest?.ccrPlugin)?.surfaces,
-    readRecord(packageJsonManifest?.ccrPlugin)?.surface
+    readRecord(manifest?.miwu)?.surfaces,
+    readRecord(manifest?.miwu)?.surface,
+    readRecord(manifest?.miwuPlugin)?.surfaces,
+    readRecord(manifest?.miwuPlugin)?.surface,
+    readRecord(packageJsonManifest?.miwu)?.surfaces,
+    readRecord(packageJsonManifest?.miwu)?.surface,
+    readRecord(packageJsonManifest?.miwuPlugin)?.surfaces,
+    readRecord(packageJsonManifest?.miwuPlugin)?.surface
   ];
   const parsedValues = values.map(parsePluginSurfaces).filter((value): value is PluginDirectorySelection["surfaces"] => Boolean(value));
   return parsedValues.length > 0 ? Object.assign({}, ...parsedValues) as PluginDirectorySelection["surfaces"] : undefined;
@@ -1222,10 +1222,10 @@ function readPluginApps(
 ): GatewayPluginAppConfig[] {
   const values = [
     manifest?.apps,
-    readRecord(manifest?.ccr)?.apps,
-    readRecord(manifest?.ccrPlugin)?.apps,
-    readRecord(packageJsonManifest?.ccr)?.apps,
-    readRecord(packageJsonManifest?.ccrPlugin)?.apps
+    readRecord(manifest?.miwu)?.apps,
+    readRecord(manifest?.miwuPlugin)?.apps,
+    readRecord(packageJsonManifest?.miwu)?.apps,
+    readRecord(packageJsonManifest?.miwuPlugin)?.apps
   ];
   const apps = values.flatMap(parsePluginApps);
   const byId = new Map<string, GatewayPluginAppConfig>();
@@ -1293,10 +1293,10 @@ function readPluginDependencies(
   const values = [
     manifest?.dependencies,
     manifest?.pluginDependencies,
-    readRecord(manifest?.ccr)?.dependencies,
-    readRecord(manifest?.ccrPlugin)?.dependencies,
-    readRecord(packageJsonManifest?.ccr)?.dependencies,
-    readRecord(packageJsonManifest?.ccrPlugin)?.dependencies
+    readRecord(manifest?.miwu)?.dependencies,
+    readRecord(manifest?.miwuPlugin)?.dependencies,
+    readRecord(packageJsonManifest?.miwu)?.dependencies,
+    readRecord(packageJsonManifest?.miwuPlugin)?.dependencies
   ];
   const dependencies = values.flatMap((value) => parsePluginDependencies(value, directory));
   const byId = new Map<string, PluginDependency>();
@@ -1484,7 +1484,7 @@ function normalizeExternalTarget(target: unknown): string | undefined {
   if (url.protocol === "http:" || url.protocol === "https:") {
     return url.toString();
   }
-  if (url.protocol === "ccr:" && url.hostname.toLowerCase() === "plugin") {
+  if (url.protocol === "miwu:" && url.hostname.toLowerCase() === "plugin") {
     return url.toString();
   }
   throw new Error("Only http, https, and miwu plugin URLs can be opened.");

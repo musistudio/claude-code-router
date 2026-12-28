@@ -14,7 +14,7 @@ lead: "Symptom-first troubleshooting for miwu: agents bypassing the gateway, emp
 A: Traffic bypasses miwu if the gateway is stopped, the agent was launched outside miwu, or the profile scope does not match. Check in order:
 
 1. Hover over the icon to the left of the address in the title bar. If the status is **Stopped**, click the play icon to start the gateway and check that the status changes to **Running**.
-2. Confirm you launched the agent from its **Workspace → Configuration** card (or `ccr-app` / `ccr`), unless you explicitly enabled a **Global** profile for that agent.
+2. Confirm you launched the agent from its **Workspace → Configuration** card (or `miwu-app` / `miwu`), unless you explicitly enabled a **Global** profile for that agent.
 3. Click the agent to open **Agent Inspector** and verify the profile is enabled with a valid model bound.
 
 #### Q: Diagnostics shows no request logs or session traces. Why?
@@ -27,7 +27,7 @@ A: New configurations keep request logs and session analysis **off by default**,
 
 #### Q: I don't see Bots, Built-in browser automation, or Claude Design. Why?
 
-A: The default build ships the compact core without `agentclaw`, `browser-tools`, or `product-apps`. Build with `npm run build:full` or set `CCR_FEATURES=all` when packaging to include them.
+A: The default build ships the compact core without `agentclaw`, `browser-tools`, or `product-apps`. Build with `npm run build:full` or set `MIWU_FEATURES=all` when packaging to include them.
 
 ### Connection and authentication errors
 
@@ -76,7 +76,7 @@ A: The sync key (`ccre_...`) encrypts data locally with AES-256-GCM, is never up
 
 #### Q: Why does Personal Device Network reject a model or fail requests?
 
-A: Personal Device Network exposes `/v1/chat/completions` only and requires direct RestAI HTTPS or loopback HTTP providers—it does not support re-sharing `ccr-cloud`, wildcard `*` models, account plugins, custom headers, custom bodies, or request transformers. Offline devices fail cleanly and never fall back to paid Cloud models.
+A: Personal Device Network exposes `/v1/chat/completions` only and requires direct RestAI HTTPS or loopback HTTP providers—it does not support re-sharing `miwu-cloud`, wildcard `*` models, account plugins, custom headers, custom bodies, or request transformers. Offline devices fail cleanly and never fall back to paid Cloud models.
 
 ### Fusion and AgentClaw
 

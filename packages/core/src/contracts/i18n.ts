@@ -1,6 +1,6 @@
 export type ErrorI18nLanguage = "en" | "zh";
 
-const languagePreferenceStorageKey = "ccr.ui.language";
+const languagePreferenceStorageKey = "miwu.ui.language";
 
 type PatternTranslator = {
   pattern: RegExp;
@@ -11,7 +11,7 @@ const zhExactErrorMessages: Record<string, string> = {
   "Account endpoint returned a non-object payload.": "账号端点返回的内容不是对象。",
   "Account endpoint returned malformed JSON.": "账号端点返回了格式错误的 JSON。",
   "Antigravity App was not found. Install it or set APP_PATH in the profile.": "找不到 Antigravity 应用。请安装应用，或在配置档案的高级设置中填写 APP_PATH。",
-  "Antigravity CLI was not found. Install agy or set CCR_AGY_BIN in the profile.": "找不到 Antigravity CLI。请安装 agy，或在配置档案中设置 CCR_AGY_BIN。",
+  "Antigravity CLI was not found. Install agy or set MIWU_AGY_BIN in the profile.": "找不到 Antigravity CLI。请安装 agy，或在配置档案中设置 MIWU_AGY_BIN。",
   "Antigravity requires a loopback address for an HTTP gateway. Bind miwu to 127.0.0.1 or all interfaces.": "Antigravity 需要通过回环地址连接 HTTP 网关。请将 miwu 的监听地址设置为 127.0.0.1 或所有网卡（0.0.0.0）。",
   "Antigravity model IDs cannot contain commas or line breaks.": "Antigravity 的模型 ID 不能包含逗号或换行符。",
   "Quit the running Antigravity App before opening this profile.": "请先完全退出正在运行的 Antigravity，再打开此配置档案。",

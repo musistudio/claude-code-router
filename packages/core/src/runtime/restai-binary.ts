@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export const restaiBinaryName = process.platform === "win32" ? "ccr-restai.exe" : "ccr-restai";
+export const restaiBinaryName = process.platform === "win32" ? "miwu-restai.exe" : "miwu-restai";
 const target = `${process.platform}-${process.arch}`;
 
 // The npm package ships one host per target. Local builds, Electron and
@@ -13,10 +13,10 @@ export function bundledRestaiPath(dir: string): string {
 }
 
 export function resolveRestaiBinary(dir = __dirname): string {
-  const override = process.env.CCR_RESTAI_BIN?.trim();
+  const override = process.env.MIWU_RESTAI_BIN?.trim();
   const binary = override ? resolve(override) : bundledRestaiPath(dir);
   if (!existsSync(binary)) {
-    throw new Error(`Missing native RestAI host for ${target}: ${binary}. Run npm run build:restai or set CCR_RESTAI_BIN.`);
+    throw new Error(`Missing native RestAI host for ${target}: ${binary}. Run npm run build:restai or set MIWU_RESTAI_BIN.`);
   }
   return binary;
 }

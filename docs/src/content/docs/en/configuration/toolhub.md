@@ -15,7 +15,7 @@ Open **Advanced → MCP tools** and add a server or import JSON. Every server is
 | On demand | `deferred` | Uses the selected Tool Search mode when **On-demand discovery** is on. Otherwise only Fusion can use the server. |
 | Fusion only | `fusion` | Leaves this server out of agent MCP configurations. |
 
-Discovery defaults to off. New servers in MCP tools, JSON imports and `ccr mcp add` default to direct access when discovery is off and on-demand access when it is on. Servers created in Fusion default to Fusion only. Save and reopen your agent from miwu. Only add trusted servers. Direct connections let agents start local commands.
+Discovery defaults to off. New servers in MCP tools, JSON imports and `miwu mcp add` default to direct access when discovery is off and on-demand access when it is on. Servers created in Fusion default to Fusion only. Save and reopen your agent from miwu. Only add trusted servers. Direct connections let agents start local commands.
 
 ## Tool Search mode
 
@@ -26,7 +26,7 @@ In **Advanced → MCP tools**, enable **On-demand discovery**, mark occasional s
 | Automatic | `auto` | Keeps native search for matching protocols with deferred tool support. Translates across protocols or for incompatible models. Legacy servers with no access mode keep the MCP proxy. |
 | Client native | `native` | Registers servers by name and delegates discovery to the client. |
 | Gateway compatibility | `gateway` | Translates search to ordinary function calls even when the provider advertises support. |
-| MCP proxy | `mcp` | Exposes `tool_hub.resolve` and `tool_hub.invoke` through `ccr-toolhub` for agents without client search. |
+| MCP proxy | `mcp` | Exposes `tool_hub.resolve` and `tool_hub.invoke` through `miwu-toolhub` for agents without client search. |
 
 If a provider rejects `defer_loading` or `tool_search` on a compatible endpoint, set `supportsDeferredTools` to `false` on the provider or model, or select **Gateway compatibility**. Automatic mode uses protocol and configuration information without probing the upstream.
 
@@ -106,9 +106,9 @@ miwu merges `agent.mcpServers` with legacy `toolHub.mcpServers`, giving the form
 
 ## Built-in browser automation
 
-> **Build feature flag note**: **Built-in browser automation** and **Chrome login import** are gated behind the optional `browser-tools` build flag and are **omitted in the default compact build**. Use a full build (`npm run build:full`, `CCR_FEATURES=browser-tools`, or `CCR_FEATURES=all`) to enable them.
+> **Build feature flag note**: **Built-in browser automation** and **Chrome login import** are gated behind the optional `browser-tools` build flag and are **omitted in the default compact build**. Use a full build (`npm run build:full`, `MIWU_FEATURES=browser-tools`, or `MIWU_FEATURES=all`) to enable them.
 
-Turn on **Built-in browser automation** in **Advanced → MCP tools**, save, and reopen Claude Code or Codex from miwu. Agents connect directly to `ccr-browser-automation` with the profile's gateway credentials. This works without discovery or a resolver model. The switch retains the existing `toolHub.browserAutomation` setting. Turning off discovery leaves browser access unchanged.
+Turn on **Built-in browser automation** in **Advanced → MCP tools**, save, and reopen Claude Code or Codex from miwu. Agents connect directly to `miwu-browser-automation` with the profile's gateway credentials. This works without discovery or a resolver model. The switch retains the existing `toolHub.browserAutomation` setting. Turning off discovery leaves browser access unchanged.
 
 Built-in browser automation is useful for tasks that need real browser state, such as opening sites, reading pages, filling forms, clicking buttons, scrolling, or completing web flows like ordering, booking, lookup, and checkout when no domain-specific capability exists. After it is enabled, the agent can:
 
@@ -233,7 +233,7 @@ The import dialog also accepts common MCP JSON:
 
 ## Troubleshooting
 
-- Only proxied servers require `ccr-toolhub`. Check for the original server name when using client discovery.
+- Only proxied servers require `miwu-toolhub`. Check for the original server name when using client discovery.
 - If a tool is missing, check that the server can list tools. Try an exact name or choose a model for cross-language searches.
 - If Chrome login import stalls, load `extension/chrome` and grant access to the target domains.
 - miwu preserves an existing Codex server with the same name. Choose a different name to avoid a conflict.

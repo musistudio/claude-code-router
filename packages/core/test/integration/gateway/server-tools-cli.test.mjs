@@ -5,14 +5,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { buildCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog.ts";
+import { buildCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog.ts";
 import { webFixture, page, antigravityProfile } from "./server-tools-fixture.mjs";
 
 for (const client of ["claude", "codex"]) {
   test(client + " uses hosted web search through a function-only model", {
     skip: process.env.TEST_LOCAL_SEARCH_CLI !== "1", timeout: 40000
   }, async t => {
-    const dir = mkdtempSync(join(tmpdir(), "ccr-web-" + client + "-"));
+    const dir = mkdtempSync(join(tmpdir(), "miwu-web-" + client + "-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     let initiated = false;
     const { url, calls, searches } = await webFixture(t, (body, n) => {
@@ -34,7 +34,7 @@ for (const client of ["claude", "codex"]) {
     }, client === "codex");
     const env = {
       PATH: process.env.PATH, HOME: dir, CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir,
-      ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test-ccr", TEST_TOKEN: "test-ccr",
+      ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "test-miwu", TEST_TOKEN: "test-miwu",
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1"
     };
     const catalog = buildCodexModelCatalog({ toolHub: { serverTools: { mode: "auto", webSearch: { provider: "tavily" } } },
@@ -78,7 +78,7 @@ stream_max_retries=0
 test("Antigravity performs search_web via its authenticated search subrequest", {
   skip: process.env.TEST_LOCAL_SEARCH_CLI !== "1", timeout: 40000
 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), "ccr-web-agy-"));
+  const dir = mkdtempSync(join(tmpdir(), "miwu-web-agy-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { url, calls, searches } = await webFixture(t, (_, n) =>
     n <= 2 ? ["search_web", { query: n === 1 ? "project release" : "images: release photo", domain: "example.org" }] : [],
@@ -86,7 +86,7 @@ test("Antigravity performs search_web via its authenticated search subrequest", 
   const model = "mock/third";
   const env = { HOME: dir, TMPDIR: dir, PATH: process.env.PATH, AGY_LLM_GATEWAY_URL: url,
     AGY_LLM_GATEWAY_API_KEY: "test-agy", AGY_LLM_GATEWAY_WIRE_PROTOCOL: "openai",
-    AGY_LLM_GATEWAY_HEADERS: JSON.stringify({ "x-ccr-client": "antigravity", "x-ccr-profile": "agy" }),
+    AGY_LLM_GATEWAY_HEADERS: JSON.stringify({ "x-miwu-client": "antigravity", "x-miwu-profile": "agy" }),
     AGY_LLM_GATEWAY_MODELS: model, AGY_LLM_GATEWAY_TIER_PRO: model, AGY_LLM_GATEWAY_TIER_FLASH: model,
     AGY_LLM_GATEWAY_TIER_FLASH_LITE: model };
   const child = spawn("agy", ["--no-server", "--print-timeout", "15s", "--print", "Search the web for project release"],

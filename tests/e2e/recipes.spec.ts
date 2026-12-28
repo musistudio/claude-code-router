@@ -5,14 +5,14 @@ test.use({ locale: "en-US" });
 test("The recipe library binds models, previews a route, explains it, applies and undoes it", async ({ page }) => {
   const runtime = await startCliWebServer("playwright-recipe-test");
   try {
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
-    await page.waitForFunction(() => Boolean(window.ccr?.recipe));
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
+    await page.waitForFunction(() => Boolean(window.miwu?.recipe));
     await page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       config.gateway.enabled = false;
       config.Providers = [{ name: "fixture", api_base_url: "http://127.0.0.1:9/v1", models: ["one"], type: "openai_chat_completions" }];
       config.preferredProvider = "fixture";
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     });
     await page.reload();
     await page.getByRole("button", { name: "Configuration", exact: true }).click();
@@ -23,7 +23,7 @@ test("The recipe library binds models, previews a route, explains it, applies an
     await page.getByRole("button", { name: "Preview changes" }).click();
     await page.getByRole("button", { name: "Simulate" }).click();
     await expect(page.getByRole("status").filter({ hasText: "fixture/one" })).toBeVisible();
-    const count = () => page.evaluate(async () => (await window.ccr!.getConfig()).Router.rules.filter(r => r.id === "coding-alias").length);
+    const count = () => page.evaluate(async () => (await window.miwu!.getConfig()).Router.rules.filter(r => r.id === "coding-alias").length);
     expect(await count()).toBe(0);
     await page.getByRole("button", { name: "Confirm and apply" }).click();
     await expect(page.getByText("Recipe applied.", { exact: true })).toBeVisible();

@@ -31,7 +31,7 @@ CLI 的 `--host` / `--port` 配置的是管理服务端口，不是本页的模�
 
 点击顶部标题栏居中的 **启动服务 / 暂停服务** 按钮控制网关生命周期；点击地址气泡可查看并复制本机回环和局域网端点地址。若网关启动失败，标题栏下方会弹出错误横幅并附带跳转到 **服务** 设置的快捷按钮。
 
-miwu 4.0 默认由原生 Rust 二进制 **`ccr-restai`** 直接承担模型网关监听与热路径转发（标准 IP 监听下响应带 `x-ccr-engine: restai` 头）：
+miwu 4.0 默认由原生 Rust 二进制 **`miwu-restai`** 直接承担模型网关监听与热路径转发（标准 IP 监听下响应带 `x-miwu-engine: restai` 头）：
 
 - **原生直通能力**：静态与直连推理、全部 5 种推理协议与媒体协议、WebSocket `WS /v1/responses`、声明式 `providerPlugins`、Fusion/MCP 编排以及 `usage.sqlite` / `request-logs.sqlite` 写入均在原生网关内完成。
 - **Node.js 宿主桥接**：涉及本地 JS 扩展、本机 OAuth、内置浏览器工具、Profile 权限控制等特性时，自动桥接到 Node.js 管理平面处理。

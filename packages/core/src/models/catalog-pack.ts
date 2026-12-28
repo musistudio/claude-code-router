@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, openSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import type { DatabaseSync } from "@ccr/core/storage/sqlite-native";
+import type { DatabaseSync } from "@miwu/core/storage/sqlite-native";
 import {
   bucketCount, maxDecodedBytes, maxManifestBytes, maxPartBytes, modelBucket, sha256,
   type CatalogManifest, type ModelPart, type ProviderPart

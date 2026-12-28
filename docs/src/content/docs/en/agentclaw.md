@@ -5,7 +5,7 @@ eyebrow: AgentClaw
 lead: "AgentClaw connects an agent running locally under miwu to your IM apps: the agent keeps working with your projects, tools, and sessions on your own computer, while an IM bot handles remote viewing, handoff, and replies. This page covers how it works, the three message modes, and when to use it."
 ---
 
-> **Build feature flag note**: AgentClaw is gated behind the optional `agentclaw` build flag and is **omitted in the default compact build** (**Settings → Bots** and per-agent Bot binding are hidden). Use `npm run build:full` or build with `CCR_FEATURES=agentclaw` / `CCR_FEATURES=all` to enable it.
+> **Build feature flag note**: AgentClaw is gated behind the optional `agentclaw` build flag and is **omitted in the default compact build** (**Settings → Bots** and per-agent Bot binding are hidden). Use `npm run build:full` or build with `MIWU_FEATURES=agentclaw` / `MIWU_FEATURES=all` to enable it.
 
 AgentClaw is miwu's agent relay capability. A local agent managed by miwu keeps its workspace, login state, config files, model routing, and tool permissions; AgentClaw exposes a remote entry point for it through an IM bot. From Slack, Discord, Telegram, LINE, Weixin, WeCom, Feishu, DingTalk, or local iMessage, you can watch agent output, continue the conversation, answer permission requests, or take over after your computer locks.
 

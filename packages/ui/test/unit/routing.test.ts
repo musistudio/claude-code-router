@@ -4,13 +4,13 @@ import {
   buildRoutingRuleRows,
   normalizeRouteScriptSampleRequest,
   normalizeRouterRules
-} from "@ccr/ui/pages/home/shared/routing.ts";
+} from "@miwu/ui/pages/home/shared/routing.ts";
 import {
   createRoutingRuleDraft,
   createRoutingRuleDraftFromRule,
   isRoutingRuleDraftSubmittable,
   routingRuleFromDraft
-} from "@ccr/ui/pages/home/shared/providers.ts";
+} from "@miwu/ui/pages/home/shared/providers.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 test("global routing rows omit Claude Code and Codex built-in profile routes", () => {
@@ -22,7 +22,7 @@ test("global routing rows omit Claude Code and Codex built-in profile routes", (
       id: "claude",
       model: "Provider/claude-sonnet",
       name: "Claude",
-      scope: "ccr"
+      scope: "miwu"
     },
     {
       agent: "codex",
@@ -30,7 +30,7 @@ test("global routing rows omit Claude Code and Codex built-in profile routes", (
       id: "codex",
       model: "uuroute/gpt-5.5",
       name: "Codex",
-      scope: "ccr"
+      scope: "miwu"
     }
   ];
 

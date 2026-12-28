@@ -27,10 +27,10 @@ export async function readDotSubscription(profileId: string, ticket: unknown) {
 // subscription, not a network socket. Leave all network URLs with Chromium.
 function installDotStream() {
   const host = globalThis as typeof globalThis & {
-    __ccrProviderUsageRequest(payload: string): void;
-    __ccrDotStream?: { dispose(): void; receive(id: number, page: DotPage | null): void };
+    __miwuProviderUsageRequest(payload: string): void;
+    __miwuDotStream?: { dispose(): void; receive(id: number, page: DotPage | null): void };
   };
-  host.__ccrDotStream?.dispose();
+  host.__miwuDotStream?.dispose();
   const original = host.WebSocket;
   const sockets = new Set<LocalStream>();
   let sequence = 0;
@@ -51,7 +51,7 @@ function installDotStream() {
       if (this.readyState >= 2) return;
       this.request = ++sequence;
       this.timer = setTimeout(() => this.close(), 14000);
-      host.__ccrProviderUsageRequest(JSON.stringify({ kind: "dot-read", id: this.request, ticket: this.url.slice(this.url.lastIndexOf("/") + 1) }));
+      host.__miwuProviderUsageRequest(JSON.stringify({ kind: "dot-read", id: this.request, ticket: this.url.slice(this.url.lastIndexOf("/") + 1) }));
     }
     receive(id: number, page: DotPage | null) {
       if (id !== this.request || this.readyState >= 2) return;
@@ -105,17 +105,17 @@ function installDotStream() {
   const adapter = new Proxy(original, {
     construct(target, args, newTarget) {
       const url = String(args[0]);
-      if (/^ccr-dot:\/\/local\/[\w-]{43}$/.test(url)) return new LocalStream(url);
+      if (/^miwu-dot:\/\/local\/[\w-]{43}$/.test(url)) return new LocalStream(url);
       return Reflect.construct(target, args, newTarget);
     }
   });
   host.WebSocket = adapter;
-  host.__ccrDotStream = {
+  host.__miwuDotStream = {
     receive(id, page) { for (const socket of sockets) socket.receive(id, page); },
     dispose() {
       if (host.WebSocket === adapter) host.WebSocket = original;
       for (const socket of sockets) socket.close();
-      delete host.__ccrDotStream;
+      delete host.__miwuDotStream;
     }
   };
 }

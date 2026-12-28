@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { zipSync, strToU8 } from "fflate";
-import { builtins } from "@ccr/core/theme/builtin";
-import { defaultAppearance } from "@ccr/core/theme/contracts";
-import { parseTarget, themePaths } from "@ccr/core/theme/registry";
+import { builtins } from "@miwu/core/theme/builtin";
+import { defaultAppearance } from "@miwu/core/theme/contracts";
+import { parseTarget, themePaths } from "@miwu/core/theme/registry";
 import {
   availableThemes,
   installThemePlugin,
   setThemePluginEnabled,
   themePluginCatalog,
   uninstallThemePlugin
-} from "@ccr/core/theme/plugins";
+} from "@miwu/core/theme/plugins";
 import {
   validateThemePlugin,
   resolveTheme,
@@ -19,10 +19,10 @@ import {
   themeSchema,
   validateAppearance,
   validateTheme
-} from "@ccr/core/theme/resolver";
-import { DEFAULT_TRAY_WIDGETS } from "@ccr/core/contracts/app";
-import { selectorFor, themeCSS } from "@ccr/ui/theme/runtime";
-import { importTheme, exportTheme } from "@ccr/ui/theme/package";
+} from "@miwu/core/theme/resolver";
+import { DEFAULT_TRAY_WIDGETS } from "@miwu/core/contracts/app";
+import { selectorFor, themeCSS } from "@miwu/ui/theme/runtime";
+import { importTheme, exportTheme } from "@miwu/ui/theme/package";
 
 const studio = validateThemePlugin(themePluginCatalog.studio.manifest);
 const installed = installThemePlugin(defaultAppearance, studio);

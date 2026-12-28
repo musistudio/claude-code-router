@@ -1,7 +1,7 @@
 import {
   codexRemoteCliUrl, type CodexRemoteError, type CodexRemoteMarket,
   type CodexRemoteResult, type CodexRemoteSnapshot
-} from "@ccr/core/contracts/codex-remote";
+} from "@miwu/core/contracts/codex-remote";
 import {
   Button, Field, Input, LoaderCircle, Network, RefreshCw, Toggle,
   useAppText, useResolvedAppLanguage, useState
@@ -57,7 +57,7 @@ export function CodexRemoteSettings({ value, forward, appEnabled, onChange }: {
                 <p className="text-[11px] text-muted-foreground">{t(appEnabled
                   ? "Reopen ChatGPT from miwu to view Usage and Plugins. Private searches send the search term to the remote CLI. Failed reads fall back locally."
                   : "Choose an entry mode that includes App to enable forwarding.")}</p>
-                {appEnabled && forward && <p className="break-words text-[11px] text-muted-foreground">{t("For authenticated connections, set CCR_CODEX_REMOTE_CLI_AUTH_FILE. The preview token is separate.")}</p>}
+                {appEnabled && forward && <p className="break-words text-[11px] text-muted-foreground">{t("For authenticated connections, set MIWU_CODEX_REMOTE_CLI_AUTH_FILE. The preview token is separate.")}</p>}
               </div>
               <Toggle ariaLabel={t("Use remote limits and private catalogs in ChatGPT")} checked={appEnabled && !!forward} disabled={!appEnabled}
                 onChange={on => onChange(value, on)} />
@@ -98,7 +98,7 @@ function QueryPanel({ url }: { url: string }) {
     setBusy(true);
     setResult(undefined);
     try {
-      const response = await window.ccr?.queryCodexRemoteCli({ url, token: token.trim() || undefined });
+      const response = await window.miwu?.queryCodexRemoteCli({ url, token: token.trim() || undefined });
       setResult(response ?? { error: "unavailable" });
     } catch {
       setResult({ error: "unavailable" });

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { profileLaunchSpawnCommand, type ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
-import type { ProfileOpenSurface } from "@ccr/core/contracts/app";
+import { profileLaunchSpawnCommand, type ProfileLaunchPlan } from "@miwu/core/profiles/launch-core";
+import type { ProfileOpenSurface } from "@miwu/core/contracts/app";
 
 export type ProfileCliOptions = {
   agentArgs: string[];

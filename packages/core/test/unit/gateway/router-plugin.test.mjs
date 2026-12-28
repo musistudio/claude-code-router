@@ -1,34 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import {
-  ccrAnthropicReasoningResponseHookKey,
-  ccrCodexApplyPatchBridgeHeader,
-  ccrCodexBridgeRequestTransformKey,
-  ccrCodexBridgeResponseHookKey,
-  ccrCodexBridgeStreamHookKey,
-  ccrCodexMultiAgentBridgeHeader,
-  ccrLiveTokenRateConfigMessageType,
-  ccrLiveTokenRateSnapshotMessageType,
-  ccrLiveTokenRateStreamHookKey,
-  ccrOpenRouterDiscountFinalizeResponseHookKey,
-  ccrRuntimeConfigReloadMessageType,
-  ccrRouteReasonHeader,
-  ccrRouteSourceHeader,
-  ccrRoutedModelHeader,
-  ccrRouterHttpRoutePath,
-  ccrRouterRouteResolverKey,
-  ccrRouterRequestTransformKey
-} from "@ccr/core/gateway/core-runtime/router-plugin-contract.ts";
-import { coalesceAnthropicReasoningResponse } from "@ccr/core/gateway/features/anthropic-reasoning-response.ts";
-import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared.ts";
-import { ccrRemoteControlPathPrefix } from "@ccr/core/gateway/remote-control-service.ts";
-import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@ccr/core/gateway/runtime-config-control.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/router-plugin.ts";
-import { providerRuntimeId } from "@ccr/core/routing/model-registry.ts";
-import { sanitizeHeaderValue, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
+  miwuAnthropicReasoningResponseHookKey,
+  miwuCodexApplyPatchBridgeHeader,
+  miwuCodexBridgeRequestTransformKey,
+  miwuCodexBridgeResponseHookKey,
+  miwuCodexBridgeStreamHookKey,
+  miwuCodexMultiAgentBridgeHeader,
+  miwuLiveTokenRateConfigMessageType,
+  miwuLiveTokenRateSnapshotMessageType,
+  miwuLiveTokenRateStreamHookKey,
+  miwuOpenRouterDiscountFinalizeResponseHookKey,
+  miwuRuntimeConfigReloadMessageType,
+  miwuRouteReasonHeader,
+  miwuRouteSourceHeader,
+  miwuRoutedModelHeader,
+  miwuRouterHttpRoutePath,
+  miwuRouterRouteResolverKey,
+  miwuRouterRequestTransformKey
+} from "@miwu/core/gateway/core-runtime/router-plugin-contract.ts";
+import { coalesceAnthropicReasoningResponse } from "@miwu/core/gateway/features/anthropic-reasoning-response.ts";
+import { coreGatewayAuthHeader } from "@miwu/core/gateway/internal/shared.ts";
+import { miwuRemoteControlPathPrefix } from "@miwu/core/gateway/remote-control-service.ts";
+import { gatewayRuntimeConfigControlPath, gatewayRuntimeConfigRevision } from "@miwu/core/gateway/runtime-config-control.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/router-plugin.ts";
+import { providerRuntimeId } from "@miwu/core/routing/model-registry.ts";
+import { sanitizeHeaderValue, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology.ts";
 
-test("CCR route resolver preserves the selected protocol for bare provider IDs", async (t) => {
+test("MIWU route resolver preserves the selected protocol for bare provider IDs", async (t) => {
   const chat = { type: "openai_chat_completions", baseUrl: "https://example.test/v1" };
   const responses = { type: "openai_responses", baseUrl: "https://example.test/v1" };
   const anthropic = { type: "anthropic_messages", baseUrl: "https://example.test/anthropic" };
@@ -75,7 +75,7 @@ test("CCR route resolver preserves the selected protocol for bare provider IDs",
       };
       config.Providers = [provider];
       const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-      const resolver = plugin.routeResolvers.find((item) => item.key === ccrRouterRouteResolverKey);
+      const resolver = plugin.routeResolvers.find((item) => item.key === miwuRouterRouteResolverKey);
       const model = scenario.model ?? "kimi-k3";
       const target = scenario.target ?? "multi::anthropic_messages";
       const requestBody = { model: `${target}/${model}`, messages: [{ role: "user", content: "hello" }] };
@@ -83,7 +83,7 @@ test("CCR route resolver preserves the selected protocol for bare provider IDs",
       // still contains the original selector after non-ASCII names are sanitized.
       const resolved = resolver.resolve({
         request: {
-          headers: { [ccrRoutedModelHeader]: sanitizeHeaderValue(`${scenario.selector ?? provider.name}/${model}`) },
+          headers: { [miwuRoutedModelHeader]: sanitizeHeaderValue(`${scenario.selector ?? provider.name}/${model}`) },
           method: "POST", url: scenario.path ?? "/v1/messages"
         },
         requestBody
@@ -96,7 +96,7 @@ test("CCR route resolver preserves the selected protocol for bare provider IDs",
   }
 });
 
-test("CCR router core plugin exposes route endpoint and beforeRouting transform", async () => {
+test("MIWU router core plugin exposes route endpoint and beforeRouting transform", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [
     { models: ["alpha"], name: "Primary", type: "openai_chat_completions" },
@@ -112,7 +112,7 @@ test("CCR router core plugin exposes route endpoint and beforeRouting transform"
   }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  assert.equal(plugin.httpRoutes[0].path, ccrRouterHttpRoutePath);
+  assert.equal(plugin.httpRoutes[0].path, miwuRouterHttpRoutePath);
 
   const transformed = await plugin.requestTransforms[0].transform({
     request: {
@@ -133,11 +133,11 @@ test("CCR router core plugin exposes route endpoint and beforeRouting transform"
   assert.ok(transformed);
   assert.equal(transformed.requestBody.model, "Secondary/beta");
   assert.equal(transformed.model, "Secondary/beta");
-  assert.equal(transformed.headers[ccrRoutedModelHeader], "Secondary/beta");
-  assert.equal(transformed.headers[ccrRouteReasonHeader], "rule:route-to-secondary");
-  assert.equal(transformed.headers[ccrRouteSourceHeader], "rule");
+  assert.equal(transformed.headers[miwuRoutedModelHeader], "Secondary/beta");
+  assert.equal(transformed.headers[miwuRouteReasonHeader], "rule:route-to-secondary");
+  assert.equal(transformed.headers[miwuRouteSourceHeader], "rule");
 
-  const resolver = plugin.routeResolvers.find((item) => item.key === ccrRouterRouteResolverKey);
+  const resolver = plugin.routeResolvers.find((item) => item.key === miwuRouterRouteResolverKey);
   const resolved = resolver.resolve({
     model: transformed.model,
     request: {
@@ -157,7 +157,7 @@ test("CCR router core plugin exposes route endpoint and beforeRouting transform"
   assert.equal(resolved.requestBody.model, "beta");
 });
 
-test("CCR router core plugin publishes live token rate snapshots from the single runtime", async () => {
+test("MIWU router core plugin publishes live token rate snapshots from the single runtime", async () => {
   const originalSend = process.send;
   const messages = [];
   process.send = (message) => {
@@ -167,7 +167,7 @@ test("CCR router core plugin publishes live token rate snapshots from the single
   try {
     const config = createDefaultAppConfig();
     const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-    const streamHook = plugin.streamHooks.find((item) => item.key === ccrLiveTokenRateStreamHookKey);
+    const streamHook = plugin.streamHooks.find((item) => item.key === miwuLiveTokenRateStreamHookKey);
     assert.ok(streamHook);
     const disabledResult = await streamHook.transformResponse({
       request: { id: "single-runtime-rate-disabled" },
@@ -182,7 +182,7 @@ test("CCR router core plugin publishes live token rate snapshots from the single
     process.emit("message", {
       enabled: true,
       protocolVersion: 1,
-      type: ccrLiveTokenRateConfigMessageType
+      type: miwuLiveTokenRateConfigMessageType
     });
     const encoder = new TextEncoder();
     const upstreamResponse = new Response(new ReadableStream({
@@ -215,7 +215,7 @@ test("CCR router core plugin publishes live token rate snapshots from the single
     assert.ok(meteredResponse instanceof Response);
     await meteredResponse.text();
     assert.ok(messages.some((message) =>
-      message?.type === ccrLiveTokenRateSnapshotMessageType &&
+      message?.type === miwuLiveTokenRateSnapshotMessageType &&
       message.activeRequests === 1 &&
       message.tokensPerSecond > 0
     ));
@@ -223,7 +223,7 @@ test("CCR router core plugin publishes live token rate snapshots from the single
     process.emit("message", {
       enabled: false,
       protocolVersion: 1,
-      type: ccrLiveTokenRateConfigMessageType
+      type: miwuLiveTokenRateConfigMessageType
     });
     if (originalSend) {
       process.send = originalSend;
@@ -233,7 +233,7 @@ test("CCR router core plugin publishes live token rate snapshots from the single
   }
 });
 
-test("CCR router core plugin resolves bare Codex companion models through the authenticated profile provider", async () => {
+test("MIWU router core plugin resolves bare Codex companion models through the authenticated profile provider", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "bs-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "profile:bs-2", key: "bs-key" }];
@@ -269,12 +269,12 @@ test("CCR router core plugin resolves bare Codex companion models through the au
     id: "bs-2",
     model: "uuroute/gpt-5.6-sol",
     name: "BS",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     routing: {
       enabled: false,
       rules: []
     },
-    scope: "ccr"
+    scope: "miwu"
   }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
@@ -307,12 +307,12 @@ test("CCR router core plugin resolves bare Codex companion models through the au
   });
 
   assert.ok(transformed);
-  assert.equal(transformed.headers[ccrRouteReasonHeader], "default");
-  assert.equal(transformed.headers[ccrRoutedModelHeader], "gpt-5.6-luna");
+  assert.equal(transformed.headers[miwuRouteReasonHeader], "default");
+  assert.equal(transformed.headers[miwuRoutedModelHeader], "gpt-5.6-luna");
   assert.equal(transformed.model, "gpt-5.6-luna");
   assert.equal(transformed.requestBody.model, "gpt-5.6-luna");
 
-  const resolver = plugin.routeResolvers.find((item) => item.key === ccrRouterRouteResolverKey);
+  const resolver = plugin.routeResolvers.find((item) => item.key === miwuRouterRouteResolverKey);
   const resolved = resolver.resolve({
     model: transformed.model,
     request: {
@@ -335,7 +335,7 @@ test("CCR router core plugin resolves bare Codex companion models through the au
   assert.equal(resolved.requestBody.model, "gpt-5.6-luna");
 });
 
-test("CCR router core plugin applies Codex bridge request and response hooks", async () => {
+test("MIWU router core plugin applies Codex bridge request and response hooks", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{
     models: ["claude-sonnet"],
@@ -344,7 +344,7 @@ test("CCR router core plugin applies Codex bridge request and response hooks", a
   }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const transform = plugin.requestTransforms.find((item) => item.key === ccrCodexBridgeRequestTransformKey);
+  const transform = plugin.requestTransforms.find((item) => item.key === miwuCodexBridgeRequestTransformKey);
   const patch = "*** Begin Patch\n*** Add File: foo.txt\n+hi\n*** End Patch\n";
   const transformed = await transform.transform({
     model: "Primary/claude-sonnet",
@@ -378,14 +378,14 @@ test("CCR router core plugin applies Codex bridge request and response hooks", a
   });
 
   assert.ok(transformed);
-  assert.equal(transformed.headers[ccrCodexApplyPatchBridgeHeader]?.startsWith("Primary/claude-sonnet:"), true);
-  assert.equal(transformed.headers[ccrCodexMultiAgentBridgeHeader]?.startsWith("Primary/claude-sonnet:"), true);
+  assert.equal(transformed.headers[miwuCodexApplyPatchBridgeHeader]?.startsWith("Primary/claude-sonnet:"), true);
+  assert.equal(transformed.headers[miwuCodexMultiAgentBridgeHeader]?.startsWith("Primary/claude-sonnet:"), true);
   assert.equal(transformed.requestBody.tools[0].name, "virtual_apply_patch");
   assert.equal(transformed.requestBody.tools[1].name, "multi_agent_v1_spawn_agent");
   assert.equal(transformed.requestBody.input[0].name, "virtual_apply_patch");
   assert.equal(transformed.requestBody.input[1].name, "multi_agent_v1_spawn_agent");
 
-  const responseHook = plugin.responseHooks.find((item) => item.key === ccrCodexBridgeResponseHookKey);
+  const responseHook = plugin.responseHooks.find((item) => item.key === miwuCodexBridgeResponseHookKey);
   const response = await responseHook.transformResponse({
     request: {
       headers: transformed.headers,
@@ -416,7 +416,7 @@ test("CCR router core plugin applies Codex bridge request and response hooks", a
   assert.equal(response.responsePayload.output[1].name, "wait_agent");
   assert.equal(response.responsePayload.output[1].namespace, "multi_agent_v1");
 
-  const streamHook = plugin.streamHooks.find((item) => item.key === ccrCodexBridgeStreamHookKey);
+  const streamHook = plugin.streamHooks.find((item) => item.key === miwuCodexBridgeStreamHookKey);
   const streamed = await streamHook.transformResponse({
     request: {
       headers: transformed.headers,
@@ -457,7 +457,7 @@ test("CCR router core plugin applies Codex bridge request and response hooks", a
   assert.match(streamText, /"name":"apply_patch"/);
 });
 
-test("CCR router core plugin coalesces adjacent unsigned Anthropic thinking fragments", async () => {
+test("MIWU router core plugin coalesces adjacent unsigned Anthropic thinking fragments", async () => {
   const payload = {
     id: "msg_reasoning",
     type: "message",
@@ -482,13 +482,13 @@ test("CCR router core plugin coalesces adjacent unsigned Anthropic thinking frag
 
   const config = createDefaultAppConfig();
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const responseHook = plugin.responseHooks.find((item) => item.key === ccrAnthropicReasoningResponseHookKey);
+  const responseHook = plugin.responseHooks.find((item) => item.key === miwuAnthropicReasoningResponseHookKey);
   assert.ok(responseHook);
   const hookResult = await responseHook.transformResponse({ responsePayload: payload, statusCode: 200 });
   assert.deepEqual(hookResult.responsePayload, transformed.value);
 });
 
-test("CCR router core plugin skips Codex bridge for native Responses passthrough", async () => {
+test("MIWU router core plugin skips Codex bridge for native Responses passthrough", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{
     models: ["gpt-5.5"],
@@ -497,7 +497,7 @@ test("CCR router core plugin skips Codex bridge for native Responses passthrough
   }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const transform = plugin.requestTransforms.find((item) => item.key === ccrCodexBridgeRequestTransformKey);
+  const transform = plugin.requestTransforms.find((item) => item.key === miwuCodexBridgeRequestTransformKey);
   const transformed = await transform.transform({
     model: "gpt-5.5",
     request: {
@@ -535,7 +535,7 @@ test("CCR router core plugin skips Codex bridge for native Responses passthrough
   assert.equal(transformed, undefined);
 });
 
-test("CCR router core plugin applies OpenRouter discount provider routing", async (t) => {
+test("MIWU router core plugin applies OpenRouter discount provider routing", async (t) => {
   const config = createDefaultAppConfig();
   config.Providers = [{
     api_base_url: "https://openrouter.ai/api/v1",
@@ -598,9 +598,9 @@ test("CCR router core plugin applies OpenRouter discount provider routing", asyn
   });
 
   assert.equal(transformed.requestBody.provider.order[0], "cheap");
-  assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-reason"], "switched-cheaper-after-cache-loss");
-  assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-selected-provider"], "cheap");
-  assert.equal(transformed.responseHeaders["x-ccr-openrouter-discount-model"], "author/router-plugin-discount-model");
+  assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-reason"], "switched-cheaper-after-cache-loss");
+  assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-selected-provider"], "cheap");
+  assert.equal(transformed.responseHeaders["x-miwu-openrouter-discount-model"], "author/router-plugin-discount-model");
 
   const beforeConfirm = await plugin.requestTransforms[0].transform({
     request: {
@@ -619,9 +619,9 @@ test("CCR router core plugin applies OpenRouter discount provider routing", asyn
       url: "/v1/chat/completions"
     }
   });
-  assert.equal(beforeConfirm.responseHeaders["x-ccr-openrouter-discount-reason"], "initial-cheapest");
+  assert.equal(beforeConfirm.responseHeaders["x-miwu-openrouter-discount-reason"], "initial-cheapest");
 
-  const finalizer = plugin.responseHooks.find((item) => item.key === ccrOpenRouterDiscountFinalizeResponseHookKey);
+  const finalizer = plugin.responseHooks.find((item) => item.key === miwuOpenRouterDiscountFinalizeResponseHookKey);
   await finalizer.transformResponse({
     request: {
       headers: {
@@ -655,7 +655,7 @@ test("CCR router core plugin applies OpenRouter discount provider routing", asyn
       url: "/v1/chat/completions"
     }
   });
-  assert.equal(afterConfirm.responseHeaders["x-ccr-openrouter-discount-reason"], "already-cheapest");
+  assert.equal(afterConfirm.responseHeaders["x-miwu-openrouter-discount-reason"], "already-cheapest");
 
   await finalizer.transformResponse({
     request: {
@@ -681,7 +681,7 @@ test("CCR router core plugin applies OpenRouter discount provider routing", asyn
   });
 });
 
-test("CCR router core plugin maps public API keys before gateway auth", async () => {
+test("MIWU router core plugin maps public API keys before gateway auth", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "client-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "profile:limited", key: "client-key" }];
@@ -695,7 +695,7 @@ test("CCR router core plugin maps public API keys before gateway auth", async ()
   assert.equal(headers["x-auth-sub"], "profile:limited");
 });
 
-test("CCR router core plugin maps SDK-compatible public API key headers before gateway auth", async () => {
+test("MIWU router core plugin maps SDK-compatible public API key headers before gateway auth", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "client-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "profile:limited", key: "client-key" }];
@@ -711,7 +711,7 @@ test("CCR router core plugin maps SDK-compatible public API key headers before g
   }
 });
 
-test("CCR router core plugin rejects expired public API keys before gateway static auth", async () => {
+test("MIWU router core plugin rejects expired public API keys before gateway static auth", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "expired-key";
   config.APIKEYS = [{
@@ -734,14 +734,14 @@ test("CCR router core plugin rejects expired public API keys before gateway stat
   assert.equal(headers["x-auth-sub"], undefined);
 });
 
-test("CCR router core plugin protects internal route decisions with the core token", async () => {
+test("MIWU router core plugin protects internal route decisions with the core token", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "client-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "client", key: "client-key" }];
   config.Providers = [{ models: ["alpha"], name: "Primary", type: "openai_chat_completions" }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config, coreAuthToken: "core-token", publicGatewayMode: true } } });
-  const route = plugin.httpRoutes.find((item) => item.path === ccrRouterHttpRoutePath);
+  const route = plugin.httpRoutes.find((item) => item.path === miwuRouterHttpRoutePath);
 
   const clientReply = createReply();
   const denied = await route.handler({
@@ -749,7 +749,7 @@ test("CCR router core plugin protects internal route decisions with the core tok
       body: { body: { model: "Primary/alpha" }, method: "POST", path: "/v1/messages", url: "/v1/messages" },
       headers: { authorization: "Bearer client-key" },
       method: "POST",
-      url: ccrRouterHttpRoutePath
+      url: miwuRouterHttpRoutePath
     },
     reply: clientReply
   });
@@ -762,7 +762,7 @@ test("CCR router core plugin protects internal route decisions with the core tok
       body: { body: { model: "Primary/alpha" }, method: "POST", path: "/v1/messages", url: "/v1/messages" },
       headers: { [coreGatewayAuthHeader]: "core-token" },
       method: "POST",
-      url: ccrRouterHttpRoutePath
+      url: miwuRouterHttpRoutePath
     },
     reply: createReply()
   });
@@ -771,7 +771,7 @@ test("CCR router core plugin protects internal route decisions with the core tok
   assert.equal(allowed.decision.source, "default");
 });
 
-test("CCR router core plugin exposes runtime config control through the managed parent process", async (t) => {
+test("MIWU router core plugin exposes runtime config control through the managed parent process", async (t) => {
   const config = createDefaultAppConfig();
   config.APIKEY = "primary-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "primary", key: "primary-key" }];
@@ -818,11 +818,11 @@ test("CCR router core plugin exposes runtime config control through the managed 
     configRevision: revision,
     forceRestart: true,
     protocolVersion: 1,
-    type: ccrRuntimeConfigReloadMessageType
+    type: miwuRuntimeConfigReloadMessageType
   });
 });
 
-test("CCR router core plugin allows internal core auth tokens before public gateway auth", async () => {
+test("MIWU router core plugin allows internal core auth tokens before public gateway auth", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "client-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "client", key: "client-key" }];
@@ -836,21 +836,21 @@ test("CCR router core plugin allows internal core auth tokens before public gate
   assert.equal(headers["x-auth-sub"], undefined);
 });
 
-test("CCR router core plugin serves remote control capabilities with query auth", async () => {
+test("MIWU router core plugin serves remote control capabilities with query auth", async () => {
   const config = createDefaultAppConfig();
   config.APIKEY = "client-key";
   config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "client", key: "client-key" }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config, coreAuthToken: "core-token", publicGatewayMode: true } } });
-  const route = plugin.httpRoutes.find((item) => item.path === ccrRemoteControlPathPrefix);
+  const route = plugin.httpRoutes.find((item) => item.path === miwuRemoteControlPathPrefix);
   const response = createRawResponse();
   const reply = createReply({ raw: response });
   const payload = await route.handler({
     request: {
       headers: {},
       method: "GET",
-      raw: { headers: {}, method: "GET", url: `${ccrRemoteControlPathPrefix}?api_key=client-key` },
-      url: `${ccrRemoteControlPathPrefix}?api_key=client-key`
+      raw: { headers: {}, method: "GET", url: `${miwuRemoteControlPathPrefix}?api_key=client-key` },
+      url: `${miwuRemoteControlPathPrefix}?api_key=client-key`
     },
     reply
   });
@@ -859,10 +859,10 @@ test("CCR router core plugin serves remote control capabilities with query auth"
   assert.equal(reply.hijacked, true);
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["content-type"], "application/json; charset=utf-8");
-  assert.equal(JSON.parse(response.body).name, "ccr-remote-control");
+  assert.equal(JSON.parse(response.body).name, "miwu-remote-control");
 });
 
-test("CCR router core plugin serves public model discovery before built-in gateway routes", async () => {
+test("MIWU router core plugin serves public model discovery before built-in gateway routes", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{
     models: ["alpha", "beta"],
@@ -892,7 +892,7 @@ test("CCR router core plugin serves public model discovery before built-in gatew
   assert.deepEqual(payload.data.map((model) => model.id), ["Primary/alpha"]);
 });
 
-test("CCR router core plugin rejects profile-disallowed routed models", async () => {
+test("MIWU router core plugin rejects profile-disallowed routed models", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{
     models: ["alpha", "beta"],
@@ -911,7 +911,7 @@ test("CCR router core plugin rejects profile-disallowed routed models", async ()
   }];
 
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const transform = plugin.requestTransforms.find((item) => item.key === ccrRouterRequestTransformKey);
+  const transform = plugin.requestTransforms.find((item) => item.key === miwuRouterRequestTransformKey);
   const transformed = await transform.transform({
     request: {
       headers: { authorization: "Bearer client-key" },
@@ -1006,7 +1006,7 @@ test("#1923 the core route preserves the host's eligible credential order and ex
   config.Providers = [{ id: "pool-order", name: "Pool", type: "openai_chat_completions", models: ["model"],
     credentials: [{ id: "first", apiKey: "bad", priority: 1 }, { id: "second", apiKey: "good", priority: 2 }] }];
   const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
-  const resolver = plugin.routeResolvers.find(item => item.key === ccrRouterRouteResolverKey);
+  const resolver = plugin.routeResolvers.find(item => item.key === miwuRouterRouteResolverKey);
   const second = "pool-order::openai_chat_completions::cred:second";
   const first = "pool-order::openai_chat_completions::cred:first";
   for (const eligible of [[second], [second, first]]) {

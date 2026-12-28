@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { DATADIR } from "@ccr/core/config/constants";
-import type { DirectSelection, SchedulerVendor } from "@ccr/core/contracts/app";
-import { accountIdPattern } from "@ccr/core/contracts/account-scheduler";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
+import { DATADIR } from "@miwu/core/config/constants";
+import type { DirectSelection, SchedulerVendor } from "@miwu/core/contracts/app";
+import { accountIdPattern } from "@miwu/core/contracts/account-scheduler";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
 import { account } from "./account-home";
 
 // Local to this machine. Never write a login choice into the synced config.

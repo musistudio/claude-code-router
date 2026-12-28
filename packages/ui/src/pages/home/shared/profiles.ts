@@ -1,9 +1,9 @@
-import { botGatewayPlatformSpecs, isBotGatewayIntegrationConfigField, createBotGatewayTenantId, createBotGatewayStateDir, type BotGatewayAuthSpec, type BotGatewayAuthFieldSpec } from "@ccr/core/agents/bot-gateway/platforms";
-export type { BotGatewayAuthInputType, BotGatewayAuthSpec, BotGatewayAuthFieldSpec, BotGatewayPlatformSpec } from "@ccr/core/agents/bot-gateway/platforms";
+import { botGatewayPlatformSpecs, isBotGatewayIntegrationConfigField, createBotGatewayTenantId, createBotGatewayStateDir, type BotGatewayAuthSpec, type BotGatewayAuthFieldSpec } from "@miwu/core/agents/bot-gateway/platforms";
+export type { BotGatewayAuthInputType, BotGatewayAuthSpec, BotGatewayAuthFieldSpec, BotGatewayPlatformSpec } from "@miwu/core/agents/bot-gateway/platforms";
 import { catalogIcons } from "./agent-icons";
-import { catalogScope, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { catalogScope, isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
 import antigravityLogoUrl from "@/assets/agent-logos/antigravity.svg";
-import { codexRemoteCliUrl, codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
+import { codexRemoteCliUrl, codexRemoteProfileFields } from "@miwu/core/contracts/codex-remote";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.svg";
 import grokLogoUrl from "@/assets/agent-logos/grok.svg";
@@ -23,7 +23,7 @@ import {
   isProfileClientKind,
   PROFILE_AGENT_LABELS,
   normalizeProfileScopeValue
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AgentAppPaths,
   AppConfig,
@@ -36,7 +36,7 @@ import type {
   ProfileScope,
   ProfileSurface,
   VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   fallbackConfig
 } from "./fallbacks";
@@ -46,7 +46,7 @@ import { virtualModelProfileModelNames } from "./providers";
 import { normalizeRouterRules } from "./routing";
 import { endpointFromHostPort } from "./services";
 import { keyValueRowsFromRecord, recordFromKeyValueRows, stringRecordValue, validateProfileEnvRows } from "./virtual-models";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type { AddProfileDraft, BotGatewayConfigDraft } from "./types";
 
 export function gatewayEndpointFromConfig(config: AppConfig): string {
@@ -387,7 +387,7 @@ export function createProfileDraft(agent: ProfileConfig["agent"] = "claude-code"
     model: "",
     name: name ?? profileAgentLabel(agent),
     opusModel: "",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     providerName: "miwu",
     ...createProfileRoutingDraft(),
     scope: catalogScope(agent),
@@ -462,7 +462,7 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       ...createProfileRoutingDraft(profile.routing),
       envRows: [],
       model: "",
-      scope: "ccr",
+      scope: "miwu",
       surface: "app"
     };
   }
@@ -483,7 +483,7 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
     codexHome: profile.codexHome,
     envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
     model: profile.model,
-    providerId: profile.providerId ?? "claude-code-router",
+    providerId: profile.providerId ?? "miwu",
     providerName: profile.providerName ?? "miwu",
     scope: normalizeProfileFormScope(profile.scope),
     showAllSessions: profile.agent === "zcode" || profile.agent === "opencode" || profile.agent === "kilo" || profile.agent === "workbuddy" ? false : Boolean(profile.showAllSessions),
@@ -595,7 +595,7 @@ export function profileConfigFromDraft(
     model: draft.model,
     name: draft.name,
     opusModel: draft.opusModel,
-    providerId: draft.providerId.trim() || "claude-code-router",
+    providerId: draft.providerId.trim() || "miwu",
     providerName: draft.providerName.trim() || "miwu",
     ...(routing ? { routing } : {}),
     scope: draft.scope,
@@ -868,7 +868,7 @@ export function normalizeProfileScope(value: unknown): ProfileScope {
 
 export function normalizeProfileFormScope(value: unknown): ProfileScope {
   const scope = normalizeProfileScope(value);
-  return scope === "custom" ? "ccr" : scope;
+  return scope === "custom" ? "miwu" : scope;
 }
 
 export function normalizeProfileSurface(value: unknown): ProfileSurface {
@@ -1264,7 +1264,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       model: "",
       name,
       ...(routing ? { routing } : {}),
-      scope: "ccr",
+      scope: "miwu",
       surface: "app"
     };
   }
@@ -1287,7 +1287,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
     id: profile.id || `profile-${index + 1}`,
     model,
     name,
-    providerId: profile.providerId?.trim() || "claude-code-router",
+    providerId: profile.providerId?.trim() || "miwu",
     providerName: profile.providerName?.trim() || "miwu",
     ...(routing ? { routing } : {}),
     scope,
@@ -1535,7 +1535,7 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
         : agent === "pi"
           ? "~/.pi/agent"
           : agent === "claude-design"
-            ? "~/.claude-code-router/claude-design"
+            ? "~/.miwu/claude-design"
             : "~/.codex/config.toml";
 }
 

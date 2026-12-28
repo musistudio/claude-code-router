@@ -1,10 +1,10 @@
 {
-  "appId": "com.claudecoderouter.desktop",
+  "appId": "com.miwu.desktop",
   "productName": "miwu",
   "asar": true,
   "asarUnpack": [
     "**/*.node",
-    "dist/main/ccr-restai*",
+    "dist/main/miwu-restai*",
     "dist/models.json",
     "dist/models-v*.sqlite",
     "dist/bundled-plugins/**"
@@ -28,7 +28,7 @@
   "protocols": [
     {
       "name": "miwu Provider Import",
-      "schemes": ["ccr"]
+      "schemes": ["miwu"]
     }
   ],
   "files": [

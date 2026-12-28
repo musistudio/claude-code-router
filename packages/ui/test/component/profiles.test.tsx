@@ -1,16 +1,16 @@
-import { ModelMultiSelector } from "@ccr/ui/pages/home/components/model-selector.tsx";
+import { ModelMultiSelector } from "@miwu/ui/pages/home/components/model-selector.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ProfileConfig, ProfileConnectionStatus } from "@ccr/core/contracts/app.ts";
-import { ProfileConnectionBadge, ProfileConnectionLine, ProfileConnectionList, ProfileConnectionsContext } from "@ccr/ui/pages/home/shared/profile-connections.tsx";
-import { gatewayServiceMessage } from "@ccr/ui/pages/home/shared/services.tsx";
-import { DeleteProfileDialog } from "@ccr/ui/pages/home/components/profiles.tsx";
-import { buildQuickAgentProfile, ConnectAgentPicker } from "@ccr/ui/pages/home/components/quick-connect/connect-agent-sheet.tsx";
-import { AgentInspector } from "@ccr/ui/pages/home/components/inspector/agent-inspector.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
-import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeUnknownProfileItem, profileAgentLogoUrl, profileConfigFromDraft, profileDraftWithDetectedAppPath, profileModelMatchesQuery, profileModelProviderMatchesQuery, profileSummaryItems } from "@ccr/ui/pages/home/shared/profiles.ts";
+import type { ProfileConfig, ProfileConnectionStatus } from "@miwu/core/contracts/app.ts";
+import { ProfileConnectionBadge, ProfileConnectionLine, ProfileConnectionList, ProfileConnectionsContext } from "@miwu/ui/pages/home/shared/profile-connections.tsx";
+import { gatewayServiceMessage } from "@miwu/ui/pages/home/shared/services.tsx";
+import { DeleteProfileDialog } from "@miwu/ui/pages/home/components/profiles.tsx";
+import { buildQuickAgentProfile, ConnectAgentPicker } from "@miwu/ui/pages/home/components/quick-connect/connect-agent-sheet.tsx";
+import { AgentInspector } from "@miwu/ui/pages/home/components/inspector/agent-inspector.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
+import { createProfileDraft, createProfileDraftFromProfile, isProfileDraftSubmittable, normalizeUnknownProfileItem, profileAgentLogoUrl, profileConfigFromDraft, profileDraftWithDetectedAppPath, profileModelMatchesQuery, profileModelProviderMatchesQuery, profileSummaryItems } from "@miwu/ui/pages/home/shared/profiles.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 const profile: ProfileConfig = {
@@ -142,7 +142,7 @@ test("ConnectAgentPicker renders zero-form brand cards, highlights installed age
 
   const built = buildQuickAgentProfile("claude-code", config, {}, { model: "DeepSeek/deepseek-chat" });
   assert.equal(built.agent, "claude-code");
-  assert.equal(built.scope, "ccr");
+  assert.equal(built.scope, "miwu");
   assert.equal(built.surface, "auto");
   assert.equal(built.model, "DeepSeek/deepseek-chat");
   assert.equal(built.name, "Claude Code");
@@ -162,7 +162,7 @@ test("AgentInspector renders clean tabbed settings and explains unavailable scop
     id: "pi-1",
     model: "openai/gpt-5.2",
     name: "Pi",
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   };
   const piHtml = renderToStaticMarkup(
@@ -226,7 +226,7 @@ test("Workbuddy profiles support local App configuration", () => {
     id: "workbuddy-work",
     model: "Provider/model",
     name: "Workbuddy Work",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     scope: "global",
     showAllSessions: true,
     surface: "app"
@@ -248,7 +248,7 @@ test("Antigravity profiles round-trip both launch modes, the detected app, and t
   assert.match(profileAgentLogoUrl(draft.agent), /antigravity/i);
   const saved = profileConfigFromDraft({ ...draft, model: "provider/main", availableModels: ["provider/other"] }, []);
   assert.equal(saved.agent, "antigravity");
-  assert.equal(saved.scope, "ccr");
+  assert.equal(saved.scope, "miwu");
   assert.deepEqual(saved.availableModels, ["provider/main", "provider/other"]);
   assert.equal(saved.configFile, undefined);
   assert.equal(createProfileDraftFromProfile(saved).appPath, detected);
@@ -270,7 +270,7 @@ test("profileSummaryItems uses Kimi-specific model labels", () => {
     id: "kimi-main",
     model: "kimi/k2",
     name: "Kimi Main",
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   }, config, (value) => value);
 
@@ -287,7 +287,7 @@ test("profileSummaryItems uses Pi-specific model labels", () => {
     id: "pi-main",
     model: "openai/gpt-5.2",
     name: "Pi Main",
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   }, config, (value) => value);
 
@@ -303,7 +303,7 @@ test("profileSummaryItems uses a generic App path label", () => {
     id: "workbuddy-main",
     model: "openai/gpt-5.2",
     name: "Workbuddy Main",
-    scope: "ccr",
+    scope: "miwu",
     surface: "app"
   }, config, (value) => value);
 
@@ -320,8 +320,8 @@ test("profileSummaryItems omits disabled profile properties from cards", () => {
     id: "codex-main",
     model: "openai/gpt-5.2",
     name: "Codex Main",
-    providerId: "claude-code-router",
-    scope: "ccr",
+    providerId: "miwu",
+    scope: "miwu",
     showAllSessions: false,
     surface: "auto"
   }, config, (value) => value);
@@ -335,8 +335,8 @@ test("profileSummaryItems omits disabled profile properties from cards", () => {
     id: "codex-main",
     model: "openai/gpt-5.2",
     name: "Codex Main",
-    providerId: "claude-code-router",
-    scope: "ccr",
+    providerId: "miwu",
+    scope: "miwu",
     showAllSessions: true,
     surface: "auto"
   }, config, (value) => value);
@@ -357,7 +357,7 @@ test("profileSummaryItems omits disabled profile routing", () => {
       enabled: false,
       rules: []
     },
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   }, config, (value) => value);
   const text = items.map((item) => `${item.label} ${item.value}`).join(" ");
@@ -389,11 +389,11 @@ test("detected WORKBUDDY_APP_PATH is used as the Workbuddy profile default", () 
   assert.equal(profileDraftWithDetectedAppPath({ ...draft, appPath: "/custom/workbuddy" }, { workbuddyAppPath: detectedPath }).appPath, "/custom/workbuddy");
 });
 
-test("Grok CLI profile defaults to a CCR-scoped CLI entry", () => {
+test("Grok CLI profile defaults to a MIWU-scoped CLI entry", () => {
   const draft = createProfileDraft("grok");
 
   assert.equal(draft.name, "Grok CLI");
-  assert.equal(draft.scope, "ccr");
+  assert.equal(draft.scope, "miwu");
   assert.equal(draft.surface, "cli");
 });
 
@@ -431,7 +431,7 @@ test("profile routing survives profile draft round trip", () => {
         type: "condition"
       }]
     },
-    scope: "ccr",
+    scope: "miwu",
     surface: "cli"
   }, 0);
 
@@ -488,7 +488,7 @@ test("OpenCode profiles support local CLI and App configuration", () => {
     id: "opencode-work",
     model: "Provider/model",
     name: "OpenCode Work",
-    scope: "ccr",
+    scope: "miwu",
     surface: "auto"
   }, 0);
   assert.equal(profile?.agent, "opencode");
@@ -508,7 +508,7 @@ test("Kilo CLI profiles support local CLI configuration", () => {
     id: "kilo-work",
     model: "Provider/model",
     name: "Kilo Work",
-    providerId: "claude-code-router",
+    providerId: "miwu",
     scope: "global",
     showAllSessions: true,
     surface: "app"

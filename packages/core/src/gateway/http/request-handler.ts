@@ -1,41 +1,41 @@
-import { agentToolsPath } from "@ccr/core/mcp/agent-tools-config";
-import { handleAgentTools } from "@ccr/core/mcp/agent-tools";
+import { agentToolsPath } from "@miwu/core/mcp/agent-tools-config";
+import { handleAgentTools } from "@miwu/core/mcp/agent-tools";
 import type { RestaiPlugins } from "../core-runtime/restai-plugins";
 import { globalMuseModels } from "../../agents/catalog/muse";
 import { normalizeLocalAddress } from "../../agents/catalog/managed/endpoint";
 import { GatewayHookError, type RestaiLifecycle } from "../core-runtime/restai-lifecycle";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
-import { LEGACY_GROK_MEDIA_ARTIFACT_PATH_PREFIX, MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@ccr/core/mcp/grok-media-mcp";
-import { LEGACY_GROK_MEDIA_MCP_PATH, MEDIA_TOOLS_MCP_PATH } from "@ccr/core/mcp/grok-media-config";
-import { BROWSER_AUTOMATION_MCP_PATH, browserAutomationMcpEnabled } from "@ccr/core/mcp/browser-automation-config";
-import { pluginService } from "@ccr/core/plugins/service";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin";
-import { createClaudeCliBootstrapResponse, shouldServeClaudeCliBootstrapResponse } from "@ccr/core/gateway/features/model-discovery";
+import type { ApiKeyConfig, AppConfig } from "@miwu/core/contracts/app";
+import { LEGACY_GROK_MEDIA_ARTIFACT_PATH_PREFIX, MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@miwu/core/mcp/grok-media-mcp";
+import { LEGACY_GROK_MEDIA_MCP_PATH, MEDIA_TOOLS_MCP_PATH } from "@miwu/core/mcp/grok-media-config";
+import { BROWSER_AUTOMATION_MCP_PATH, browserAutomationMcpEnabled } from "@miwu/core/mcp/browser-automation-config";
+import { pluginService } from "@miwu/core/plugins/service";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin";
+import { createClaudeCliBootstrapResponse, shouldServeClaudeCliBootstrapResponse } from "@miwu/core/gateway/features/model-discovery";
 import {
   contextArchiveConfigForApiKey,
   handleContextArchiveMcpRequest,
   isContextArchiveMcpPath,
   type ContextArchiveReplayExecutor
-} from "@ccr/core/gateway/context-archive";
-import { ccrRemoteControlPathPrefix, ccrRemoteControlService } from "@ccr/core/gateway/remote-control-service";
-import { gatewayRuntimeConfigControlPath } from "@ccr/core/gateway/runtime-config-control";
-import { configuredApiKeys, authorize, claudeCodeWifTokenPath, handleClaudeCodeWifTokenRequest, reserveApiKeyLimits } from "@ccr/core/gateway/auth/api-key-authorizer";
-import { parseJsonObject, readRequestBody, sendJson } from "@ccr/core/gateway/http/io";
-import { shouldRecordRequestLogs } from "@ccr/core/observability/raw-trace-sync";
-import { requestLogRequestedModel } from "@ccr/core/observability/request-log-model";
-import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { applyCors, shouldServeGatewayRequest } from "@ccr/core/gateway/core-runtime/supervisor";
-import { billingUsageSyncPath, rawTraceSyncPath } from "@ccr/core/gateway/internal/shared";
-import type { BrowserAutomationMcpIntegration } from "@ccr/core/gateway/internal/shared";
+} from "@miwu/core/gateway/context-archive";
+import { miwuRemoteControlPathPrefix, miwuRemoteControlService } from "@miwu/core/gateway/remote-control-service";
+import { gatewayRuntimeConfigControlPath } from "@miwu/core/gateway/runtime-config-control";
+import { configuredApiKeys, authorize, claudeCodeWifTokenPath, handleClaudeCodeWifTokenRequest, reserveApiKeyLimits } from "@miwu/core/gateway/auth/api-key-authorizer";
+import { parseJsonObject, readRequestBody, sendJson } from "@miwu/core/gateway/http/io";
+import { shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
+import { requestLogRequestedModel } from "@miwu/core/observability/request-log-model";
+import { isModelAllowedForProfile, profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { applyCors, shouldServeGatewayRequest } from "@miwu/core/gateway/core-runtime/supervisor";
+import { billingUsageSyncPath, rawTraceSyncPath } from "@miwu/core/gateway/internal/shared";
+import type { BrowserAutomationMcpIntegration } from "@miwu/core/gateway/internal/shared";
 
 export type GatewayHttpRequestHandlerDependencies = {
   getBrowserAutomationMcpIntegration: () => BrowserAutomationMcpIntegration | undefined;
   getConfig: () => AppConfig | undefined;
   getPlugins?: () => RestaiPlugins | undefined;
   getLifecycle?: () => RestaiLifecycle | undefined;
-  getPlugin: () => ClaudeCodeRouterPlugin | undefined;
+  getPlugin: () => MiwuPlugin | undefined;
   getRuntimeConfigControlStatus: () => { lastError?: string; revision?: string };
   getStatus: () => { coreEndpoint: string; coreManagedExternally?: boolean; restaiRuntimeId?: string; endpoint: string; state: string };
   handleBillingUsageSync: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
@@ -137,12 +137,12 @@ export class GatewayHttpRequestHandler {
         return;
       }
 
-      if (path === ccrRemoteControlPathPrefix || path.startsWith(`${ccrRemoteControlPathPrefix}/`)) {
+      if (path === miwuRemoteControlPathPrefix || path.startsWith(`${miwuRemoteControlPathPrefix}/`)) {
         const authorization = await authorize(request, response, this.config);
         if (!authorization.ok) {
           return;
         }
-        await ccrRemoteControlService.handleRequest({
+        await miwuRemoteControlService.handleRequest({
           endpoint: this.status.endpoint,
           path,
           readBody: readRequestBody,
@@ -271,8 +271,8 @@ export class GatewayHttpRequestHandler {
         sendJson(response, 200, {
           core: "restai",
           endpoints: ["POST /v1/oauth/token", "GET /api/claude_cli/bootstrap", "POST /mcp", "POST /v1/messages", "POST /v1/messages/count_tokens", "GET /models", "GET /v1/models"],
-          name: "claude-code-router",
-          plugin: "claude-code-router",
+          name: "miwu",
+          plugin: "miwu",
           wrapperPlugins: this.config.plugins.filter((plugin) => plugin.enabled !== false).map((plugin) => plugin.id)
         });
         return;

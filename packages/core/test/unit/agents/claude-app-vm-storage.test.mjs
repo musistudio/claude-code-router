@@ -8,13 +8,13 @@ import {
   resolveClaudeAppDefaultUserDataDirs,
   resolveClaudeAppVmBundleDir,
   resolveSharedClaudeAppVmSeedBundleDir
-} from "@ccr/core/agents/claude-app/vm-storage.ts";
+} from "@miwu/core/agents/claude-app/vm-storage.ts";
 
 test("Claude App VM storage prepares profile bundle from the default Claude App data dir", () => {
   withRuntimeEnv((root) => {
-    const configDir = path.join(root, "ccr");
+    const configDir = path.join(root, "miwu");
     const sourceBundle = resolveClaudeAppVmBundleDir(resolveClaudeAppDefaultUserDataDirs()[0]);
-    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".claude-code-router", "claude-app-user-data", "target");
+    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".miwu", "claude-app-user-data", "target");
     writeVmBundle(sourceBundle, "default-vm");
 
     const result = prepareClaudeAppVmStorage(configDir, targetUserDataDir);
@@ -25,11 +25,11 @@ test("Claude App VM storage prepares profile bundle from the default Claude App 
   });
 });
 
-test("Claude App VM storage can seed new profiles from an existing CCR profile", () => {
+test("Claude App VM storage can seed new profiles from an existing MIWU profile", () => {
   withRuntimeEnv((root) => {
-    const configDir = path.join(root, "ccr");
-    const sourceUserDataDir = path.join(configDir, "profiles", "source", "claude", ".claude-code-router", "claude-app-user-data", "source");
-    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".claude-code-router", "claude-app-user-data", "target");
+    const configDir = path.join(root, "miwu");
+    const sourceUserDataDir = path.join(configDir, "profiles", "source", "claude", ".miwu", "claude-app-user-data", "source");
+    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".miwu", "claude-app-user-data", "target");
     const sourceBundle = resolveClaudeAppVmBundleDir(sourceUserDataDir);
     writeVmBundle(sourceBundle, "profile-vm");
 
@@ -44,9 +44,9 @@ test("Claude App VM storage can seed new profiles from an existing CCR profile",
 
 test("Claude App VM storage leaves an existing profile VM untouched", () => {
   withRuntimeEnv((root) => {
-    const configDir = path.join(root, "ccr");
+    const configDir = path.join(root, "miwu");
     const sourceBundle = resolveClaudeAppVmBundleDir(resolveClaudeAppDefaultUserDataDirs()[0]);
-    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".claude-code-router", "claude-app-user-data", "target");
+    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".miwu", "claude-app-user-data", "target");
     const targetBundle = resolveClaudeAppVmBundleDir(targetUserDataDir);
     writeVmBundle(sourceBundle, "source-vm");
     writeVmBundle(targetBundle, "target-vm");
@@ -64,9 +64,9 @@ test("Claude App VM storage leaves an existing profile VM untouched", () => {
 
 test("Claude App VM storage replaces incomplete temporary VM bundles", () => {
   withRuntimeEnv((root) => {
-    const configDir = path.join(root, "ccr");
+    const configDir = path.join(root, "miwu");
     const sourceBundle = resolveClaudeAppVmBundleDir(resolveClaudeAppDefaultUserDataDirs()[0]);
-    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".claude-code-router", "claude-app-user-data", "target");
+    const targetUserDataDir = path.join(configDir, "profiles", "target", "claude", ".miwu", "claude-app-user-data", "target");
     const targetBundle = resolveClaudeAppVmBundleDir(targetUserDataDir);
     writeVmBundle(sourceBundle, "source-vm");
     mkdirSync(path.join(targetBundle, ".wvm-tmp-123"), { recursive: true });
@@ -92,24 +92,24 @@ function readRootfs(bundleDir) {
 }
 
 function withRuntimeEnv(run) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-claude-app-vm-storage-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-claude-app-vm-storage-"));
   const previous = {
-    appData: process.env.CCR_INTERNAL_APP_DATA_DIR,
-    home: process.env.CCR_INTERNAL_HOME_DIR,
-    seed: process.env.CCR_CLAUDE_APP_VM_SEED_DIR,
-    seedDisabled: process.env.CCR_CLAUDE_APP_VM_SEED_DISABLED
+    appData: process.env.MIWU_INTERNAL_APP_DATA_DIR,
+    home: process.env.MIWU_INTERNAL_HOME_DIR,
+    seed: process.env.MIWU_CLAUDE_APP_VM_SEED_DIR,
+    seedDisabled: process.env.MIWU_CLAUDE_APP_VM_SEED_DISABLED
   };
   try {
-    process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(root, "app-data");
-    process.env.CCR_INTERNAL_HOME_DIR = path.join(root, "home");
-    delete process.env.CCR_CLAUDE_APP_VM_SEED_DIR;
-    delete process.env.CCR_CLAUDE_APP_VM_SEED_DISABLED;
+    process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(root, "app-data");
+    process.env.MIWU_INTERNAL_HOME_DIR = path.join(root, "home");
+    delete process.env.MIWU_CLAUDE_APP_VM_SEED_DIR;
+    delete process.env.MIWU_CLAUDE_APP_VM_SEED_DISABLED;
     run(root);
   } finally {
-    setOptionalEnv("CCR_INTERNAL_APP_DATA_DIR", previous.appData);
-    setOptionalEnv("CCR_INTERNAL_HOME_DIR", previous.home);
-    setOptionalEnv("CCR_CLAUDE_APP_VM_SEED_DIR", previous.seed);
-    setOptionalEnv("CCR_CLAUDE_APP_VM_SEED_DISABLED", previous.seedDisabled);
+    setOptionalEnv("MIWU_INTERNAL_APP_DATA_DIR", previous.appData);
+    setOptionalEnv("MIWU_INTERNAL_HOME_DIR", previous.home);
+    setOptionalEnv("MIWU_CLAUDE_APP_VM_SEED_DIR", previous.seed);
+    setOptionalEnv("MIWU_CLAUDE_APP_VM_SEED_DISABLED", previous.seedDisabled);
     rmSync(root, { force: true, recursive: true });
   }
 }

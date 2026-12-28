@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { pluginService } from "@ccr/core/plugins/service.ts";
-import { CCR_DESKTOP_APP_ENV } from "@ccr/core/runtime/desktop-app.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
+import { MIWU_DESKTOP_APP_ENV } from "@miwu/core/runtime/desktop-app.ts";
 
-test("plugin permissions gate dynamic gateway route registration", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-permissions-"));
+test("plugin permissions gate dynamic gateway route registration", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-permissions-"));
   try {
     const pluginFile = path.join(dir, "route-plugin.cjs");
     writeFileSync(pluginFile, [
@@ -44,8 +44,8 @@ test("plugin permissions gate dynamic gateway route registration", { skip: !proc
   }
 });
 
-test("plugins without permissions declarations are rejected", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-missing-permissions-"));
+test("plugins without permissions declarations are rejected", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-missing-permissions-"));
   try {
     const pluginFile = path.join(dir, "missing-permissions-plugin.cjs");
     writeFileSync(pluginFile, [
@@ -77,8 +77,8 @@ test("plugins without permissions declarations are rejected", { skip: !process.e
   }
 });
 
-test("plugin permissions gate configured browser apps", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-static-permissions-"));
+test("plugin permissions gate configured browser apps", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-static-permissions-"));
   try {
     const warnings = await startWithWarnings({
       ...baseConfig(dir),
@@ -100,8 +100,8 @@ test("plugin permissions gate configured browser apps", { skip: !process.env.CCR
   }
 });
 
-test("known bundled plugins without persisted permissions receive scoped defaults", { skip: !process.env.CCR_INTERNAL_HOME_DIR || !process.versions.electron }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-known-defaults-"));
+test("known bundled plugins without persisted permissions receive scoped defaults", { skip: !process.env.MIWU_INTERNAL_HOME_DIR || !process.versions.electron }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-known-defaults-"));
   try {
     const pluginFile = path.join(dir, "claude-design-plugin.cjs");
     writeFileSync(pluginFile, [
@@ -141,11 +141,11 @@ test("known bundled plugins without persisted permissions receive scoped default
   }
 });
 
-test("Claude browser plugins are skipped outside CCR Desktop", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-desktop-only-"));
-  const previousDesktopApp = process.env[CCR_DESKTOP_APP_ENV];
+test("Claude browser plugins are skipped outside MIWU Desktop", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-desktop-only-"));
+  const previousDesktopApp = process.env[MIWU_DESKTOP_APP_ENV];
   try {
-    delete process.env[CCR_DESKTOP_APP_ENV];
+    delete process.env[MIWU_DESKTOP_APP_ENV];
     const pluginFile = path.join(dir, "claude-design-plugin.cjs");
     writeFileSync(pluginFile, [
       "\"use strict\";",
@@ -178,14 +178,14 @@ test("Claude browser plugins are skipped outside CCR Desktop", { skip: !process.
     assert.deepEqual(pluginService.getApps(), []);
     assert.equal(pluginService.hasGatewayRoutes(), false);
   } finally {
-    restoreEnv(CCR_DESKTOP_APP_ENV, previousDesktopApp);
+    restoreEnv(MIWU_DESKTOP_APP_ENV, previousDesktopApp);
     await pluginService.stop();
     rmSync(dir, { force: true, recursive: true });
   }
 });
 
-test("app-only plugin surface can execute trusted JavaScript and register apps", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-app-surface-"));
+test("app-only plugin surface can execute trusted JavaScript and register apps", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-app-surface-"));
   try {
     const pluginFile = path.join(dir, "app-only-plugin.cjs");
     writeFileSync(pluginFile, [
@@ -234,8 +234,8 @@ test("app-only plugin surface can execute trusted JavaScript and register apps",
   }
 });
 
-test("plugin surfaces gate dynamic gateway registration", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-surface-gate-"));
+test("plugin surfaces gate dynamic gateway registration", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-surface-gate-"));
   try {
     const pluginFile = path.join(dir, "gateway-surface-plugin.cjs");
     writeFileSync(pluginFile, [
@@ -267,8 +267,8 @@ test("plugin surfaces gate dynamic gateway registration", { skip: !process.env.C
   }
 });
 
-test("plugin modules are reloaded from the same path after gateway restart", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-plugin-reload-"));
+test("plugin modules are reloaded from the same path after gateway restart", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-reload-"));
   try {
     const pluginFile = path.join(dir, "reload-plugin.cjs");
     writeReloadPlugin(pluginFile, "Version 1", "/v1");
@@ -321,12 +321,12 @@ function baseConfig(dir) {
 }
 
 async function withDesktopRuntime(run) {
-  const previousDesktopApp = process.env[CCR_DESKTOP_APP_ENV];
+  const previousDesktopApp = process.env[MIWU_DESKTOP_APP_ENV];
   try {
-    process.env[CCR_DESKTOP_APP_ENV] = "1";
+    process.env[MIWU_DESKTOP_APP_ENV] = "1";
     return await run();
   } finally {
-    restoreEnv(CCR_DESKTOP_APP_ENV, previousDesktopApp);
+    restoreEnv(MIWU_DESKTOP_APP_ENV, previousDesktopApp);
   }
 }
 

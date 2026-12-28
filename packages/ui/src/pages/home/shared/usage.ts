@@ -1,4 +1,4 @@
-import { isAgentKind } from "@ccr/core/contracts/app";
+import { isAgentKind } from "@miwu/core/contracts/app";
 import type {
   AgentAnalysisConversationMessage,
   AgentAnalysisSnapshot,
@@ -7,7 +7,7 @@ import type {
   UsageStatsRange,
   UsageStatsSnapshot,
   UsageTotals
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type { AgentFilterValue } from "./options";
 
 // Each request can carry the full conversation so far. The bridge copies
@@ -190,7 +190,7 @@ export function normalizeAgentFilterValue(value: string): AgentFilterValue {
   return isAgentKind(value) ? value : "all";
 }
 
-export { agentDisplayName as agentKindLabel } from "@ccr/core/contracts/app";
+export { agentDisplayName as agentKindLabel } from "@miwu/core/contracts/app";
 
 export function compactId(value: string): string {
   if (value.length <= 18) {

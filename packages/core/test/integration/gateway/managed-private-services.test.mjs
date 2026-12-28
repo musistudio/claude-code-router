@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, readFileSync, symlinkSync, writeFileSyn
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { installPrivateClient } from "@ccr/core/agents/catalog/managed/private.ts";
+import { installPrivateClient } from "@miwu/core/agents/catalog/managed/private.ts";
 
 for (const agent of ["avibe", "shelley"]) {
   test(agent + " configures only the profile's Unix socket", { skip: process.platform === "win32" }, async t => {
@@ -40,8 +40,8 @@ test("Dim only configures its own provider, selects with the current version and
   { skip: process.platform === "win32" }, async t => {
     const { createServer: localServer } = await import("node:net");
     const { createInterface } = await import("node:readline");
-    const { configureDim } = await import("@ccr/core/agents/catalog/dim.ts");
-    const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
+    const { configureDim } = await import("@miwu/core/agents/catalog/dim.ts");
+    const { catalogSettings } = await import("@miwu/core/agents/catalog/profile-config.ts");
     const home = mkdtempSync("/tmp/miwu-dim-");
     const path = join(home, "daemon.sock");
     const methods = [];
@@ -76,14 +76,14 @@ test("Dim only configures its own provider, selects with the current version and
     assert.equal((await configureDim(connection, path)).changed, false);
     assert.equal(methods.filter(m => m === "provider.create").length, 1);
     const count = methods.length;
-    const profile = { agent: "dim", id: "isolated", scope: "ccr", model: connection.model };
+    const profile = { agent: "dim", id: "isolated", scope: "miwu", model: connection.model };
     const { env } = catalogSettings(home, { gateway: { host: "127.0.0.1", port: 3456 }, Providers: [] }, profile, "private-key");
     assert.ok(env.DIMCODE_HOME.startsWith(home + "/profiles/"));
     assert.equal(methods.length, count);
   });
 
 test("private CLI bridge refuses a symlink to global fx settings", { skip: process.platform === "win32" }, async t => {
-  const { startClientBridge } = await import("@ccr/core/agents/catalog/local-bridge.ts");
+  const { startClientBridge } = await import("@miwu/core/agents/catalog/local-bridge.ts");
   const dir = mkdtempSync("/tmp/miwu-fx-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = join(dir, "private"), shared = join(dir, "shared");
@@ -99,7 +99,7 @@ test("private CLI bridge refuses a symlink to global fx settings", { skip: proce
 test("macOS guard blocks shared writes and imports only into the child holding the private database",
   { skip: process.platform !== "darwin", timeout: 30000 }, async t => {
     const { spawn } = await import("node:child_process");
-    const { protectedMacLaunch, importIntoPrivateInstance, ownsDatabase } = await import("@ccr/core/agents/catalog/managed/mac-private.ts");
+    const { protectedMacLaunch, importIntoPrivateInstance, ownsDatabase } = await import("@miwu/core/agents/catalog/managed/mac-private.ts");
     const home = mkdtempSync("/private/tmp/mw-guard-");
     t.after(() => rmSync(home, { recursive: true, force: true }));
     assert.equal(ownsDatabase(99, "p10\np13", "10 99\n13 1"), false);
@@ -135,7 +135,7 @@ test("macOS guard blocks shared writes and imports only into the child holding t
   });
 
 test("private Nowledge Mem refuses an occupied backend without sending HTTP", async t => {
-  const { checkPrivateMacClient } = await import("@ccr/core/agents/catalog/managed/mac-private.ts");
+  const { checkPrivateMacClient } = await import("@miwu/core/agents/catalog/managed/mac-private.ts");
   const requests = [];
   const server = createServer(req => requests.push(req.url));
   server.listen(0, "127.0.0.1");

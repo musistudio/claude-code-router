@@ -6,7 +6,7 @@ on:
       - "v*"
 
 env:
-  CCR_CLOUD_RELEASE_URL: ${{ vars.CCR_CLOUD_RELEASE_URL }}
+  MIWU_CLOUD_RELEASE_URL: ${{ vars.MIWU_CLOUD_RELEASE_URL }}
 
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
           node-version: 22
 
       - name: Require the official HTTPS origin before distributing clients
-        run: node -e 'const origin = process.env.CCR_CLOUD_RELEASE_URL; if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin) throw Error("Configure CCR_CLOUD_RELEASE_URL as a bare HTTPS origin")'
+        run: node -e 'const origin = process.env.MIWU_CLOUD_RELEASE_URL; if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin) throw Error("Configure MIWU_CLOUD_RELEASE_URL as a bare HTTPS origin")'
 
       - name: Generate model catalog
         run: node scripts/generate-models-json.mjs

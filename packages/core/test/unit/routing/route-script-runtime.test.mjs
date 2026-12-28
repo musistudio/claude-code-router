@@ -4,11 +4,11 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ROUTER_SCRIPT_MAX_SOURCE_BYTES } from "@ccr/core/contracts/app.ts";
-import { gatewayService } from "@ccr/core/gateway/application/gateway-service.ts";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
-import { buildRouteScriptInput } from "@ccr/core/routing/route-script-context.ts";
-import { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime.ts";
+import { ROUTER_SCRIPT_MAX_SOURCE_BYTES } from "@miwu/core/contracts/app.ts";
+import { gatewayService } from "@miwu/core/gateway/application/gateway-service.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
+import { buildRouteScriptInput } from "@miwu/core/routing/route-script-context.ts";
+import { RouteScriptRuntime } from "@miwu/core/routing/route-script-runtime.ts";
 
 const workerFile = [
   path.resolve(__dirname, "../../runtime/route-script-worker.js"),
@@ -16,7 +16,7 @@ const workerFile = [
 ].find(existsSync);
 assert.ok(workerFile, "compiled route script worker is required");
 
-const routeScriptDirectory = mkdtempSync(path.join(os.tmpdir(), "ccr-route-script-files-"));
+const routeScriptDirectory = mkdtempSync(path.join(os.tmpdir(), "miwu-route-script-files-"));
 let routeScriptFileIndex = 0;
 test.after(() => rmSync(routeScriptDirectory, { force: true, recursive: true }));
 
@@ -77,7 +77,7 @@ test("#1868 script condition skips serialization and worker execution on a miss"
   });
   let executions = 0;
   const runtime = { execute: async () => { executions += 1; return { status: "ok", value: { model: "Provider/beta" } }; } };
-  const plugin = new ClaudeCodeRouterPlugin(routingConfig([scriptRule("filtered", routeScript('return { model: "Provider/beta" };'), {
+  const plugin = new MiwuPlugin(routingConfig([scriptRule("filtered", routeScript('return { model: "Provider/beta" };'), {
     condition: { left: "request.body.model", operator: "starts-with", right: "lane/" }
   })]), { scriptRuntime: runtime });
   const result = await plugin.routeRequest(routingInput(body));
@@ -89,7 +89,7 @@ test("#1868 script condition skips serialization and worker execution on a miss"
 test("#1868 a matching script prefilter still executes the isolated worker", async () => {
   const runtime = new RouteScriptRuntime({ workerCount: 1, workerFile });
   try {
-    const plugin = new ClaudeCodeRouterPlugin(routingConfig([scriptRule("filtered", routeScript('return { model: "Provider/beta" };'), {
+    const plugin = new MiwuPlugin(routingConfig([scriptRule("filtered", routeScript('return { model: "Provider/beta" };'), {
       condition: { left: "request.body.model", operator: "==", right: "Provider/alpha" }
     })]), { scriptRuntime: runtime });
     const result = await plugin.routeRequest(routingInput({ model: "Provider/alpha" }));
@@ -100,7 +100,7 @@ test("#1868 a matching script prefilter still executes the isolated worker", asy
 test("#1868 a condition with no rewrites passes through and bypasses later scripts", async () => {
   const runtime = new RouteScriptRuntime({ workerCount: 1, workerFile });
   try {
-    const plugin = new ClaudeCodeRouterPlugin(routingConfig([
+    const plugin = new MiwuPlugin(routingConfig([
       { id: "pass", name: "Pass", enabled: true, type: "condition", condition: { left: "request.body.model", operator: "not-contains", right: "lane/" } },
       scriptRule("later", routeScript('return { model: "Provider/beta" };'))
     ]), { scriptRuntime: runtime });
@@ -128,7 +128,7 @@ function routingInput(body = tokenProbeBody()) {
 }
 
 test("#1869 routes without token consumers skip conversation estimation; count_tokens remains accurate", async (t) => {
-  const plugin = new ClaudeCodeRouterPlugin(routingConfig());
+  const plugin = new MiwuPlugin(routingConfig());
   const scans = tokenProbe(t);
   const result = await plugin.routeRequest(routingInput());
   assert.equal(scans(), 0);
@@ -139,7 +139,7 @@ test("#1869 routes without token consumers skip conversation estimation; count_t
 
 test("#1869 token condition aliases estimate once and keep selecting the same route", async (t) => {
   for (const key of ["tokenCount", "token_count"]) {
-    const plugin = new ClaudeCodeRouterPlugin(routingConfig([{
+    const plugin = new MiwuPlugin(routingConfig([{
       id: key, name: key, type: "condition", enabled: true,
       condition: { left: `request.${key}`, operator: ">", right: "100000" },
       rewrites: [{ key: "request.body.model", operation: "set", value: "Provider/beta" }],
@@ -159,7 +159,7 @@ test("#1869 scripts estimate tokens lazily in the worker only when read", async 
   try {
     for (const readTokens of [false, true]) {
       const script = routeScript(readTokens ? 'return input.tokenCount > 100000 ? { model: "Provider/beta" } : null;' : 'return null;');
-      const plugin = new ClaudeCodeRouterPlugin(routingConfig([scriptRule("tokens", script)]), { scriptRuntime: runtime });
+      const plugin = new MiwuPlugin(routingConfig([scriptRule("tokens", script)]), { scriptRuntime: runtime });
       const expected = readTokens ? plugin.countTokens(tokenProbeBody()).input_tokens : 0;
       const scans = tokenProbe(t);
       const result = await plugin.routeRequest(routingInput());
@@ -174,7 +174,7 @@ test("#1869 scripts estimate tokens lazily in the worker only when read", async 
 test("#1869 provider routing settings retain the token estimate for downstream selection", async () => {
   const config = routingConfig();
   config.Providers[0].modelMetadata = { alpha: { openRouterDiscountRouting: { enabled: true } } };
-  const plugin = new ClaudeCodeRouterPlugin(config);
+  const plugin = new MiwuPlugin(config);
   const expected = plugin.countTokens(tokenProbeBody()).input_tokens;
   const result = await plugin.routeRequest(routingInput());
   assert.equal(result.decision.tokenCount, expected);
@@ -184,7 +184,7 @@ test("#1869 custom routers retain the token getter without forcing unused estima
   const file = path.join(routeScriptDirectory, "token-router.cjs");
   for (const readTokens of [false, true]) {
     writeFileSync(file, readTokens ? 'module.exports = request => request.tokenCount > 100000 && request.tokenCount > 100000 ? "Provider/beta" : undefined;' : 'module.exports = () => undefined;');
-    const plugin = new ClaudeCodeRouterPlugin({ ...routingConfig(), CUSTOM_ROUTER_PATH: file });
+    const plugin = new MiwuPlugin({ ...routingConfig(), CUSTOM_ROUTER_PATH: file });
     const scans = tokenProbe(t);
     const result = await plugin.routeRequest(routingInput());
     assert.equal(scans(), readTokens ? 2 : 0);
@@ -205,7 +205,7 @@ test("#1869 scripts preserve custom router token overrides and cached estimates"
       writeFileSync(file, scenario.router);
       const script = routeScript(`return ${scenario.predicate} ? { model: "Provider/beta" } : null;`);
       const config = { ...routingConfig([scriptRule("override", script)]), CUSTOM_ROUTER_PATH: file };
-      const plugin = new ClaudeCodeRouterPlugin(config, { scriptRuntime: runtime });
+      const plugin = new MiwuPlugin(config, { scriptRuntime: runtime });
       const expected = scenario.count ?? plugin.countTokens(tokenProbeBody()).input_tokens;
       const scans = tokenProbe(t);
       const result = await plugin.routeRequest(routingInput());
@@ -445,7 +445,7 @@ test("route script validation rejects invalid metadata, paths, content, and limi
 });
 
 test("route scripts validate and execute async Node.js source", async () => {
-  process.env.CCR_ROUTE_SCRIPT_ENV_TEST = "available";
+  process.env.MIWU_ROUTE_SCRIPT_ENV_TEST = "available";
   const runtime = new RouteScriptRuntime({ workerCount: 1, workerFile });
   const script = routeScript(`
     await Promise.resolve();
@@ -464,8 +464,8 @@ test("route scripts validate and execute async Node.js source", async () => {
       requireType: typeof require,
       visibleHeader: input.headers["x-visible"],
       authorization: input.headers.authorization,
-      envValue: api.env("CCR_ROUTE_SCRIPT_ENV_TEST"),
-      envUnset: typeof api.env("CCR_ROUTE_SCRIPT_UNSET_TEST")
+      envValue: api.env("MIWU_ROUTE_SCRIPT_ENV_TEST"),
+      envUnset: typeof api.env("MIWU_ROUTE_SCRIPT_UNSET_TEST")
     };
   `);
   try {
@@ -485,7 +485,7 @@ test("route scripts validate and execute async Node.js source", async () => {
     });
   } finally {
     await runtime.close();
-    delete process.env.CCR_ROUTE_SCRIPT_ENV_TEST;
+    delete process.env.MIWU_ROUTE_SCRIPT_ENV_TEST;
   }
 });
 
@@ -502,7 +502,7 @@ test("Node.js script rules participate in ordered routing and return dynamic dec
   const config = routingConfig([rule]);
   try {
     const validationErrors = await runtime.prepare([rule]);
-    const plugin = new ClaudeCodeRouterPlugin(config, {
+    const plugin = new MiwuPlugin(config, {
       scriptRuntime: runtime,
       scriptValidationErrors: validationErrors
     });
@@ -562,7 +562,7 @@ test("Node.js script rules fail open and continue to the first valid dynamic dec
   try {
     const validationErrors = await runtime.prepare(rules);
     assert.deepEqual([...validationErrors], []);
-    const plugin = new ClaudeCodeRouterPlugin(config, {
+    const plugin = new MiwuPlugin(config, {
       scriptRuntime: runtime,
       scriptValidationErrors: validationErrors
     });
@@ -610,7 +610,7 @@ test("startup validation disables an invalid script without blocking later rules
     assert.equal(validationErrors.size, 1);
     assert.match(validationErrors.get("invalid-syntax"), /syntax|unexpected/i);
 
-    const plugin = new ClaudeCodeRouterPlugin(config, {
+    const plugin = new MiwuPlugin(config, {
       scriptRuntime: runtime,
       scriptValidationErrors: validationErrors
     });
@@ -643,7 +643,7 @@ test("a true script result applies the rule's static target, rewrites, and fallb
   const config = routingConfig([rule]);
   try {
     const validationErrors = await runtime.prepare([rule]);
-    const plugin = new ClaudeCodeRouterPlugin(config, {
+    const plugin = new MiwuPlugin(config, {
       scriptRuntime: runtime,
       scriptValidationErrors: validationErrors
     });
@@ -703,7 +703,7 @@ test("the route-script test service exposes the configured profile id", async ()
     id: "Claude Work/Profile",
     model: "Provider/alpha",
     name: "Claude Work",
-    scope: "ccr"
+    scope: "miwu"
   };
   const script = routeScript(`
     return {
@@ -753,7 +753,7 @@ test("dynamic script model deletion overrides an earlier static model rewrite", 
   const config = routingConfig([rule]);
   try {
     const validationErrors = await runtime.prepare([rule]);
-    const plugin = new ClaudeCodeRouterPlugin(config, {
+    const plugin = new MiwuPlugin(config, {
       scriptRuntime: runtime,
       scriptValidationErrors: validationErrors
     });
@@ -772,7 +772,7 @@ test("dynamic script model deletion overrides an earlier static model rewrite", 
 });
 
 test("route scripts expose the complete documented filesystem API", async () => {
-  const directory = mkdtempSync(path.join(os.tmpdir(), "ccr-route-script-"));
+  const directory = mkdtempSync(path.join(os.tmpdir(), "miwu-route-script-"));
   const inputFile = path.join(directory, "input.json");
   const outputFile = path.join(directory, "output.txt");
   const outputJsonFile = path.join(directory, "output.json");
@@ -1002,7 +1002,7 @@ test("#1928 a 60 MiB request stays within the route worker heap and retains lazy
   const runtime = new RouteScriptRuntime({ workerCount: 1, workerFile });
   const body = { model: "Provider/alpha", messages: [{ role: "user", content: "x ".repeat(30 * 1024 * 1024) }] };
   const request = { body, headers: {}, method: "POST", url: "/v1/messages" };
-  const script = routeScript('return { truncated: input.body.__ccrBodyTruncated, model: input.body.model, count: input.tokenCount, messages: input.summary.messageCount, textLength: input.summary.lastUserText.length };', { timeoutMs: 5000 });
+  const script = routeScript('return { truncated: input.body.__miwuBodyTruncated, model: input.body.model, count: input.tokenCount, messages: input.summary.messageCount, textLength: input.summary.lastUserText.length };', { timeoutMs: 5000 });
   try {
     const input = buildRouteScriptInput(request, { deferTokenCount: true });
     const result = await runtime.execute("large-body", script, input);
@@ -1024,7 +1024,7 @@ test("#1928 a large conversation still selects its script fallback chain", { tim
   const script = routeScript(`return input.tokenCount > 0 ? {
     model: "Provider/beta", fallback: { mode: "model-chain", models: ["Provider/fallback"], retryCount: 0 }
   } : null;`, { timeoutMs: 5000 });
-  const plugin = new ClaudeCodeRouterPlugin(routingConfig([scriptRule("large-chain", script)]), { scriptRuntime: runtime });
+  const plugin = new MiwuPlugin(routingConfig([scriptRule("large-chain", script)]), { scriptRuntime: runtime });
   const body = { model: "Provider/alpha", messages: [{ role: "user", content: "x".repeat(20 * 1024 * 1024) }] };
   try {
     const result = await plugin.routeRequest(routingInput(body));

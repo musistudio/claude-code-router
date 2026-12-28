@@ -3,13 +3,13 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { quarantineLegacyCodexAuth } from "@ccr/core/agents/codex/legacy-auth.ts";
-import { codexAppAccountNetworkEnv, codexAppUsesSharedAccount, codexProfileEnvForTest } from "@ccr/core/agents/codex/app-launch.ts";
+import { quarantineLegacyCodexAuth } from "@miwu/core/agents/codex/legacy-auth.ts";
+import { codexAppAccountNetworkEnv, codexAppUsesSharedAccount, codexProfileEnvForTest } from "@miwu/core/agents/codex/app-launch.ts";
 
 function auth(token = "valid-test-token") { return JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: token, refresh_token: "refresh-test" } }); }
 
 test("#1879 retiring a managed auth copy never rewrites the shared login and is idempotent", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-auth-owner-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-auth-owner-"));
   try {
     const shared = path.join(dir, "personal", "auth.json");
     const home = path.join(dir, "managed", "profiles", "one", "codex");
@@ -25,8 +25,8 @@ test("#1879 retiring a managed auth copy never rewrites the shared login and is 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("#1879 migration moves a legacy symlink itself and refuses a shared home outside CCR", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-auth-link-owner-"));
+test("#1879 migration moves a legacy symlink itself and refuses a shared home outside MIWU", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-auth-link-owner-"));
   try {
     const root = path.join(dir, "managed"); const home = path.join(root, "profile"); const personal = path.join(dir, "personal");
     mkdirSync(home, { recursive: true }); mkdirSync(personal); writeFileSync(path.join(personal, "auth.json"), auth());
@@ -39,20 +39,20 @@ test("#1879 migration moves a legacy symlink itself and refuses a shared home ou
 });
 
 test("#1881 shared accounts use the desktop's native backend connection, isolated accounts retain localhost", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-auth-network-"));
-  const previous = process.env.CCR_CODEX_ISOLATED_IDENTITY;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-auth-network-"));
+  const previous = process.env.MIWU_CODEX_ISOLATED_IDENTITY;
   try {
     const home = path.join(dir, "shared"); mkdirSync(home); writeFileSync(path.join(home, "auth.json"), auth());
     const profile = { id: "shared", name: "Shared", agent: "codex", enabled: true, scope: "global", model: "P/m", codexHome: home };
-    const inherited = { CODEX_API_BASE_URL: "https://localhost:8000", CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000", PRESERVED: "yes" };
+    const inherited = { CODEX_API_BASE_URL: "https://localhost:8000", MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000", PRESERVED: "yes" };
     assert.equal(codexAppUsesSharedAccount(dir, profile), true);
     assert.deepEqual(codexAppAccountNetworkEnv(dir, profile, inherited), { PRESERVED: "yes" });
     assert.equal(inherited.CODEX_API_BASE_URL, "https://localhost:8000");
-    assert.equal(codexAppAccountNetworkEnv(dir, { ...profile, scope: "ccr" }, inherited), inherited);
-    process.env.CCR_CODEX_ISOLATED_IDENTITY = "1";
-    assert.equal(codexProfileEnvForTest(profile, "/fake/ChatGPT").CCR_CODEX_ISOLATED_IDENTITY, "0", "global mode resets an inherited profile identity");
+    assert.equal(codexAppAccountNetworkEnv(dir, { ...profile, scope: "miwu" }, inherited), inherited);
+    process.env.MIWU_CODEX_ISOLATED_IDENTITY = "1";
+    assert.equal(codexProfileEnvForTest(profile, "/fake/ChatGPT").MIWU_CODEX_ISOLATED_IDENTITY, "0", "global mode resets an inherited profile identity");
   } finally {
-    if (previous === undefined) delete process.env.CCR_CODEX_ISOLATED_IDENTITY; else process.env.CCR_CODEX_ISOLATED_IDENTITY = previous;
+    if (previous === undefined) delete process.env.MIWU_CODEX_ISOLATED_IDENTITY; else process.env.MIWU_CODEX_ISOLATED_IDENTITY = previous;
     rmSync(dir, { recursive: true, force: true });
   }
 });

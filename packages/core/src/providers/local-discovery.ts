@@ -5,11 +5,11 @@ import type {
   GatewayProviderConfig,
   GatewayProviderProtocol,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
-import { providerPresets } from "@ccr/core/providers/presets/index";
-import { primaryProviderPresetEndpoint } from "@ccr/core/providers/presets/utils";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { applyRegistryDefaultsToProvider } from "@ccr/core/providers/capability-registry";
+} from "@miwu/core/contracts/app";
+import { providerPresets } from "@miwu/core/providers/presets/index";
+import { primaryProviderPresetEndpoint } from "@miwu/core/providers/presets/utils";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { applyRegistryDefaultsToProvider } from "@miwu/core/providers/capability-registry";
 
 export type DiscoveredProviderSourceKind = "local-server" | "shell-env" | "external-tool";
 
@@ -294,11 +294,11 @@ export function scanExternalToolProviders(options: {
   for (const source of envSources) {
     for (const mapping of knownEnvMappings) {
       const apiKey = source.entries[mapping.keyEnv]?.trim();
-      if (!apiKey || apiKey.length < 8 || apiKey === "ccr-local-agent-login") continue;
+      if (!apiKey || apiKey.length < 8 || apiKey === "miwu-local-agent-login") continue;
       const preset = providerPresets.find((p) => p.id === mapping.presetId);
       const endpoint = preset ? primaryProviderPresetEndpoint(preset) : undefined;
       const customBaseUrl = mapping.baseUrlEnv ? source.entries[mapping.baseUrlEnv]?.trim() : undefined;
-      // Skip if baseUrl already points to local CCR gateway itself
+      // Skip if baseUrl already points to local MIWU gateway itself
       if (customBaseUrl && /^https?:\/\/(127\.0\.0\.1|localhost):3456\b/i.test(customBaseUrl)) {
         continue;
       }

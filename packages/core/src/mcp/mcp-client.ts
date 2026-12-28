@@ -63,7 +63,7 @@ type PendingRequest = {
 };
 
 export const protocolVersion = "2024-11-05";
-export const toolHubServerName = "ccr-toolhub";
+export const toolHubServerName = "miwu-toolhub";
 export const defaultRequestTimeoutMs = 60_000;
 export function createMcpClient(value: unknown): McpClient | undefined {
   const server = normalizeServerConfig(value);
@@ -439,7 +439,7 @@ class StdioMcpClient implements McpClient {
     // Discovery credentials and the other servers' configurations belong to
     // the parent process, never to a child MCP server.
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      !key.startsWith("TOOLHUB_") && key !== "CCR_DIRECT_MCP_SERVER"
+      !key.startsWith("TOOLHUB_") && key !== "MIWU_DIRECT_MCP_SERVER"
     ));
     const child = spawn(this.server.command, this.server.args ?? [], {
       cwd: this.server.cwd || undefined,

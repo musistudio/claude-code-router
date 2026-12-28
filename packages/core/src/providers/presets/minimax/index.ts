@@ -1,6 +1,6 @@
-import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
-import { standardProviderAccountConfig } from "@ccr/core/providers/presets/types";
+import type { ProviderAccountConfig, ProviderAccountMappingConfig } from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
+import { standardProviderAccountConfig } from "@miwu/core/providers/presets/types";
 
 // MiniMax M Plan exposes both quota windows (rolling 5 h + weekly) as REMAINING
 // percentages through a documented endpoint.

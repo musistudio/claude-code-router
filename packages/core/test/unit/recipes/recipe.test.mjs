@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { loadAppConfig, saveAppConfig, saveAppThemePreference, saveRecipeConfig } from "@ccr/core/config/config.ts";
-import { exportRecipe, planRecipe, parseRecipe } from "@ccr/core/recipes/engine.ts";
-import { recipeActivation, recipeCommand, simulate } from "@ccr/core/recipes/service.ts";
-import { catalog, readCatalog } from "@ccr/core/recipes/catalog.ts";
-import { encodeProviderRecipeLink } from "@ccr/core/providers/quick-import.ts";
-import { requestLogRuntime } from "@ccr/core/observability/request-log-store.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { loadAppConfig, saveAppConfig, saveAppThemePreference, saveRecipeConfig } from "@miwu/core/config/config.ts";
+import { exportRecipe, planRecipe, parseRecipe } from "@miwu/core/recipes/engine.ts";
+import { recipeActivation, recipeCommand, simulate } from "@miwu/core/recipes/service.ts";
+import { catalog, readCatalog } from "@miwu/core/recipes/catalog.ts";
+import { encodeProviderRecipeLink } from "@miwu/core/providers/quick-import.ts";
+import { requestLogRuntime } from "@miwu/core/observability/request-log-store.ts";
 
 const provider = { name:"Local", baseUrl:"https://example.org/v1", api_key:"private", models:["one","two"], type:"openai_chat_completions" };
 const config = () => ({...createDefaultAppConfig(), Providers:[provider]});
@@ -19,7 +19,7 @@ test("each bundled recipe compiles without modifying the input configuration", (
     assert.deepEqual(copy,before);
     assert.ok(result.preview.changes.length);
     assert.ok(!JSON.stringify(result.preview).includes("private"));
-    if (item.kind === "profile") assert.equal(result.next.profile.profiles.at(-1).scope,"ccr");
+    if (item.kind === "profile") assert.equal(result.next.profile.profiles.at(-1).scope,"miwu");
   }
 });
 test("legacy provider links and account mappings round trip without credentials", () => {
@@ -195,12 +195,12 @@ test("history simulation restores routing headers without replaying credentials 
   const rules = [
     rule("authorization", "[redacted]", "Local/one"),
     rule("x-access-token", "forbidden", "Local/one"),
-    rule("x-ccr-peer", "internal", "Local/one"),
+    rule("x-miwu-peer", "internal", "Local/one"),
     rule("x-task", "heavy", "Local/two")
   ];
   const saved = await saveAppConfig({ ...before, Providers: [provider], Router: { ...before.Router, rules } });
   const body = { model: "Local/one", messages: [] };
-  const requestHeaders = { "X-Task": ["heavy", "light"], authorization: "[redacted]", "x-access-token": "forbidden", "x-ccr-peer": "internal" };
+  const requestHeaders = { "X-Task": ["heavy", "light"], authorization: "[redacted]", "x-access-token": "forbidden", "x-miwu-peer": "internal" };
   t.mock.method(requestLogRuntime, "getDetail", async () => ({
     id: 17, path: "/v1/chat/completions", requestHeaders,
     requestBody: { text: JSON.stringify(body), encoding: "utf8" }

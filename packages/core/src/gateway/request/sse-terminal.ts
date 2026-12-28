@@ -1,5 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
-import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
+import type { GatewayProviderProtocol } from "@miwu/core/contracts/app";
 
 /**
  * SSE event boundaries and protocol-native terminal error frames.

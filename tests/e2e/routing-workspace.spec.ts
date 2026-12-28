@@ -11,10 +11,10 @@ test("provider changes require review and can be undone in the routing workspace
         readText: async () => { document.body.dataset.clipboardRead = "true"; return ""; }
       } });
     });
-    await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
-    await page.waitForFunction(() => Boolean(window.ccr?.getConfig));
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
+    await page.waitForFunction(() => Boolean(window.miwu?.getConfig));
     await page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       config.gateway.enabled = false;
       config.Providers = [
         { name: "Primary", models: ["one"], api_base_url: "http://127.0.0.1:9/v1", type: "openai_chat_completions" },
@@ -22,7 +22,7 @@ test("provider changes require review and can be undone in the routing workspace
       ];
       config.preferredProvider = "Primary";
       config.Router.fallback = { ...config.Router.fallback, mode: "model-chain", models: ["Primary/one"], retryCount: 1 };
-      await window.ccr!.saveConfig(config, { applyProfile: false });
+      await window.miwu!.saveConfig(config, { applyProfile: false });
     });
     await page.reload();
     const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -33,7 +33,7 @@ test("provider changes require review and can be undone in the routing workspace
       if (method) calls.push(method[0]);
     });
     // Keep discovery local to the fixture and make sure the web client never scans credentials.
-    await page.route("**/api/ccr/rpc", route => {
+    await page.route("**/api/miwu/rpc", route => {
       const { method, args } = route.request().postDataJSON();
       if (method === "scanDiscoveredProviders") {
         expect(args).toEqual(["services"]);
@@ -62,7 +62,7 @@ test("provider changes require review and can be undone in the routing workspace
     await button("Discard changes").click();
     await expect(add).toBeHidden();
     const state = () => page.evaluate(async () => {
-      const config = await window.ccr!.getConfig();
+      const config = await window.miwu!.getConfig();
       return [config.Providers.length, config.Providers[0].enabled !== false, config.Router.fallback.models[0]];
     });
     await page.locator('[data-provider-name="Primary"]').hover();

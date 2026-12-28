@@ -62,7 +62,7 @@ impl Overrides {
                     | "x-api-key"
                     | "x-goog-api-key"
             ) || k.starts_with("sec-websocket-")
-                || k.starts_with("x-ccr-")
+                || k.starts_with("x-miwu-")
             {
                 continue;
             }
@@ -77,7 +77,7 @@ impl Overrides {
                 _ => continue,
             };
             out.insert(
-                http::HeaderName::try_from(format!("x-ccr-field-{k}"))
+                http::HeaderName::try_from(format!("x-miwu-field-{k}"))
                     .map_err(|_| "Invalid provider header")?,
                 HeaderValue::try_from(value).map_err(|_| "Invalid provider header")?,
             );

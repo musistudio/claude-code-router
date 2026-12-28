@@ -113,7 +113,7 @@ async function handleJsonRpcRequest(payload: unknown): Promise<JsonRpcResponse |
           },
           protocolVersion,
           serverInfo: {
-            name: "ccr-fusion-tool-fallback",
+            name: "miwu-fusion-tool-fallback",
             title: "miwu Fusion Tool Fallback",
             version: "1.0.0"
           }

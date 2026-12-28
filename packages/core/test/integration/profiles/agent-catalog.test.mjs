@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config.ts";
-import { CONFIGDIR } from "@ccr/core/config/constants.ts";
-import { agentCatalog } from "@ccr/core/contracts/agent-catalog.ts";
-import { catalogProfileDir, catalogSettings } from "@ccr/core/agents/catalog/profile-config.ts";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key.ts";
-import { applyProfileConfig } from "@ccr/core/profiles/service.ts";
+import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config.ts";
+import { CONFIGDIR } from "@miwu/core/config/constants.ts";
+import { agentCatalog } from "@miwu/core/contracts/agent-catalog.ts";
+import { catalogProfileDir, catalogSettings } from "@miwu/core/agents/catalog/profile-config.ts";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key.ts";
+import { applyProfileConfig } from "@miwu/core/profiles/service.ts";
 
 test("isolated client profiles persist and apply without writing global client settings", async () => {
   const config = await loadAppConfig();
@@ -16,7 +16,7 @@ test("isolated client profiles persist and apply without writing global client s
   const launchable = Object.keys(agentCatalog).filter(id => agentCatalog[id].mode === "launch");
   config.profile.profiles = launchable.map(agent => ({
     id: "catalog-" + agent, agent, enabled: true, name: "Test " + agent, model: "test/first",
-    availableModels: ["test/first", "test/second"], env: { TEST: "1" }, scope: "ccr", surface: "auto"
+    availableModels: ["test/first", "test/second"], env: { TEST: "1" }, scope: "miwu", surface: "auto"
   }));
   await saveAppConfig(config);
   const saved = await loadAppConfig();
@@ -26,7 +26,7 @@ test("isolated client profiles persist and apply without writing global client s
     const status = result.clients.find(c => c.profileId === p.id);
     assert.equal(status?.ok, true, p.agent + " " + status?.message);
     assert.equal(p.surface, agentCatalog[p.agent].surface);
-    assert.equal(p.scope, "ccr");
+    assert.equal(p.scope, "miwu");
     assert.equal(p.configFile, undefined);
     assert.equal(p.env.TEST, "1");
     const home = catalogProfileDir(CONFIGDIR, p);

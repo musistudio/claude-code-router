@@ -34,7 +34,7 @@ Grok CLI supports **Open from miwu** and **Modify global settings**. Global sett
 | Field | How to set it | Effect |
 | --- | --- | --- |
 | Agent | Choose **Grok CLI** | Creates a Grok CLI launch entry in miwu. |
-| Config name | Free text, e.g. `Grok - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
+| Config name | Free text, e.g. `Grok - Work` | Identifies the profile. Desktop commands use `miwu-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Model | A provider model or Fusion model | The model Grok CLI uses at startup. |
 | Environment variables | Key/value rows | Optional advanced overrides; leave empty for normal use. |
@@ -44,7 +44,7 @@ Grok CLI supports **Open from miwu** and **Modify global settings**. Global sett
 Desktop command copied from the profile card:
 
 ```text
-ccr-app "Grok - Work"
+miwu-app "Grok - Work"
 ```
 
 For CLI, run:
@@ -61,7 +61,7 @@ Create separate Grok CLI profiles when you want separate launch entries with dif
 
 ## Verify
 
-1. Run the desktop `ccr-app` command copied from the profile card, or the CLI `ccr` command.
+1. Run the desktop `miwu-app` command copied from the profile card, or the CLI `miwu` command.
 2. Send one message in Grok CLI and confirm it replies.
 3. Open **Workspace → Diagnostics → Requests** in miwu and confirm the request passed through the gateway.
 4. Run `/model` and confirm the miwu-exposed models appear.

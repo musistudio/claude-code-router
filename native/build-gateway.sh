@@ -12,10 +12,10 @@ if ! printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
     echo "Expected a full commit SHA in native/RESTAI_REV." >&2
     exit 1
 fi
-source_dir=${CCR_RESTAI_DIR:-../../restai}
+source_dir=${MIWU_RESTAI_DIR:-../../restai}
 if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
-    if [ -n "${CCR_RESTAI_DIR:-}" ]; then
-        echo "CCR_RESTAI_DIR does not contain RestAI revision $revision" >&2
+    if [ -n "${MIWU_RESTAI_DIR:-}" ]; then
+        echo "MIWU_RESTAI_DIR does not contain RestAI revision $revision" >&2
         exit 1
     fi
     source_dir=".tmp/restai-$revision"
@@ -40,10 +40,10 @@ fi
 
 # Build with the distribution lockfile, even when the sibling working tree
 # has uncommitted changes to its manifest or dependencies.
-mkdir -p "$stage/ccr"
-if [ ! -e "$stage/ccr/src" ]; then
-    ln -s ../../../native/src "$stage/ccr/src"
+mkdir -p "$stage/miwu"
+if [ ! -e "$stage/miwu/src" ]; then
+    ln -s ../../../native/src "$stage/miwu/src"
 fi
-sed 's|../../../restai/|../|' native/Cargo.toml > "$stage/ccr/Cargo.toml"
-cp native/Cargo.lock "$stage/ccr/Cargo.lock"
-cargo "$action" --locked --release --manifest-path "$stage/ccr/Cargo.toml" --target-dir native/target
+sed 's|../../../restai/|../|' native/Cargo.toml > "$stage/miwu/Cargo.toml"
+cp native/Cargo.lock "$stage/miwu/Cargo.lock"
+cargo "$action" --locked --release --manifest-path "$stage/miwu/Cargo.toml" --target-dir native/target

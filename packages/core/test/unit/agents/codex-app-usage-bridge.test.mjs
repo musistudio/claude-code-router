@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectCodexAppUsageWindow } from "@ccr/core/agents/codex/app-usage-bridge.ts";
+import { selectCodexAppUsageWindow } from "@miwu/core/agents/codex/app-usage-bridge.ts";
 
 const page = (id, extra = {}) => ({ id, type: "page", url: "app://-/index.html", webSocketDebuggerUrl: `ws://localhost/${id}`, ...extra });
 

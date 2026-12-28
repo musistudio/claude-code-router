@@ -1,27 +1,38 @@
-import { dotSubscription, type DotPage } from "@ccr/core/agents/codex/app-dot-stream";
+import { dotSubscription, type DotPage } from "@miwu/core/agents/codex/app-dot-stream";
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import type { AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { codexGatewayBinding, readGatewayJson } from "@ccr/core/agents/codex/app-gateway-status";
+import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
+import { codexGatewayBinding, readGatewayJson, registerGatewayClient, type GatewayClient } from "@miwu/core/agents/codex/app-gateway-status";
 
 type Read = (route: "messages" | "subscribe" | "activity" | "environment" | "slack-status" | "threads" | "room" | "onboarding" | "access" | "dots" | "primary" | "bootstrap", before?: string) => Promise<unknown>;
-const readers = new Map<string, Read>();
+const readers = new Map<string, { read: Read; identify: (client: GatewayClient) => void }>();
+
+// Relay only the native product/version for this launch. The rest of the
+// user-agent can contain local system information and client-specific suffixes.
+function desktopClient(headers: IncomingHttpHeaders, product: unknown): GatewayClient | undefined {
+  const originator = headers.originator;
+  if (typeof originator !== "string" || !/^(Codex Desktop|codex_desktop|codex_chatgpt_desktop)$/.test(originator)) return;
+  if (typeof product !== "string" || product.length > 128 || !product.startsWith(originator + "/")) return;
+  if (/^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?$/.test(product.slice(originator.length + 1))) return { originator, userAgent: product };
+}
 
 // The shared localhost listener cannot authenticate a profile by name or account ID.
 // Only the virtual token generated for this launch carries its random capability.
 export function registerNativeGateway(profile: ProfileConfig, readConfig: () => Promise<AppConfig>) {
   const target = codexGatewayBinding(profile);
-  if (!target || profile.env?.CCR_CODEX_GATEWAY_NATIVE !== "1") return;
+  if (!target || profile.env?.MIWU_CODEX_GATEWAY_NATIVE !== "1") return;
   const { url, file } = target;
   const key = randomBytes(32).toString("base64url");
   const lifetime = new AbortController();
-  const history = profile.env.CCR_CODEX_GATEWAY_MESSAGES === "1";
+  const identify = registerGatewayClient(profile, lifetime.signal);
+  let client: GatewayClient | undefined;
+  const history = profile.env.MIWU_CODEX_GATEWAY_MESSAGES === "1";
   async function active() {
     const { profile: config } = await readConfig();
     const current = config.profiles.find(item => item.id === profile.id);
     const selected = current && codexGatewayBinding(current);
-    return readers.has(key) && config.enabled !== false && current?.env?.CCR_CODEX_GATEWAY_NATIVE === "1" &&
-      (!history || current.env?.CCR_CODEX_GATEWAY_MESSAGES === "1") && selected?.url === url && selected.file === file;
+    return readers.has(key) && config.enabled !== false && current?.env?.MIWU_CODEX_GATEWAY_NATIVE === "1" &&
+      (!history || current.env?.MIWU_CODEX_GATEWAY_MESSAGES === "1") && selected?.url === url && selected.file === file;
   }
   const pending = new Map<string, Promise<unknown>>();
   let ticket: string | undefined;
@@ -40,7 +51,7 @@ export function registerNativeGateway(profile: ProfileConfig, readConfig: () => 
     const pageKey = JSON.stringify([route, before]);
     let request = pending.get(pageKey);
     if (!request) {
-      request = readGatewayJson(url, file, new URL("/v1/skydive/" + route, url).href, 8 << 20, 9500, before)
+      request = readGatewayJson(url, file, new URL("/v1/skydive/" + route, url).href, 8 << 20, 9500, before, client)
         .finally(() => pending.delete(pageKey));
       pending.set(pageKey, request);
     }
@@ -53,7 +64,10 @@ export function registerNativeGateway(profile: ProfileConfig, readConfig: () => 
     }
     return data;
   };
-  readers.set(key, read);
+  readers.set(key, { read, identify(value) {
+    client ??= value;
+    identify(client);
+  } });
   return { key, dispose: () => { readers.delete(key); lifetime.abort(); } };
 }
 
@@ -91,14 +105,16 @@ export async function nativeGatewayRequest(url: URL, method: string | undefined,
     if ([...url.searchParams].some(([k,v]) => !(k === "limit" && v === "100" || k === "include_hidden" && v === "false"))) return denied;
   } else if (route !== "access" && url.search && (route !== "dots" || [...url.searchParams].some(([k, v]) =>
     !(k === "limit" && v === "10" || k === "include_room_preview" && v === "false")))) return denied;
-  const token = headers.authorization?.match(/^Bearer [\w-]+\.([\w-]+)\.ccr-virtual$/i);
-  if (!token || (headers["chatgpt-account-id"] && headers["chatgpt-account-id"] !== "ccr-virtual-account")) return denied;
+  const token = headers.authorization?.match(/^Bearer [\w-]+\.([\w-]+)\.miwu-virtual$/i);
+  if (!token || (headers["chatgpt-account-id"] && headers["chatgpt-account-id"] !== "miwu-virtual-account")) return denied;
   try {
     const claims = JSON.parse(Buffer.from(token[1], "base64url").toString());
-    const read = readers.get(claims.ccr_binding);
+    const reader = readers.get(claims.miwu_binding);
     const auth = claims["https://api.openai.com/auth"];
-    if (!read || auth?.chatgpt_account_id !== "ccr-virtual-account" || auth.chatgpt_user_id !== "ccr-virtual-user") return denied;
-    const data = await read(route, route === "messages" ? url.searchParams.get("before") ?? undefined : undefined);
+    if (!reader || auth?.chatgpt_account_id !== "miwu-virtual-account" || auth.chatgpt_user_id !== "miwu-virtual-user") return denied;
+    const client = desktopClient(headers, claims.miwu_client);
+    if (client) reader.identify(client);
+    const data = await reader.read(route, route === "messages" ? url.searchParams.get("before") ?? undefined : undefined);
     if (!object(data)) return denied;
     if (route === "subscribe" && typeof data.ticket === "string") return { status: 200, data: { ticket: data.ticket } };
     if (route === "messages" && room && data.roomId === room[1] && Array.isArray(data.items)) {

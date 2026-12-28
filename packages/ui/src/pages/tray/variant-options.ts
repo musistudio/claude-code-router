@@ -1,4 +1,4 @@
-import type { TrayWidgetType, TrayWidgetVariant } from "@ccr/core/contracts/app";
+import type { TrayWidgetType, TrayWidgetVariant } from "@miwu/core/contracts/app";
 
 export function trayWidgetVariantOptions(type: TrayWidgetType): Array<{ label: string; value: TrayWidgetVariant }> {
   if (type === "account") {

@@ -7,11 +7,11 @@ lead: 介绍 miwu 的核心能力、架构与工作台结构、文档组织方�
 
 ## miwu 能帮你做什么
 
-miwu 是面向编程 Agent 的本地模型网关与控制平面，由 **RestAI 原生网关内核（`ccr-restai`）** 与 **Node.js 管理平面（内置 `node:sqlite`）** 组成。它为 Claude Code、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo CLI、OpenCode、Pi、ZCode、WorkBuddy、Claude Design 以及兼容 OpenAI / Anthropic / Gemini 协议的客户端提供统一入口，让你在一个地方完成连接、路由、工具增强与诊断：
+miwu 是面向编程 Agent 的本地模型网关与控制平面，由 **RestAI 原生网关内核（`miwu-restai`）** 与 **Node.js 管理平面（内置 `node:sqlite`）** 组成。它为 Claude Code、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo CLI、OpenCode、Pi、ZCode、WorkBuddy、Claude Design 以及兼容 OpenAI / Anthropic / Gemini 协议的客户端提供统一入口，让你在一个地方完成连接、路由、工具增强与诊断：
 
-- **可视化连线与供应商管理**：在 **配置** 页面的五列关系图（Agents → Routes → Providers → Models → Tools）中拖拽连线，支持智能粘贴（API Key / cURL / JSON / `.env` / URL / `ccr://recipe`）、本机服务与凭据扫描、30+ 预设供应商、多 Key 凭据池及账号余额读取。
+- **可视化连线与供应商管理**：在 **配置** 页面的五列关系图（Agents → Routes → Providers → Models → Tools）中拖拽连线，支持智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）、本机服务与凭据扫描、30+ 预设供应商、多 Key 凭据池及账号余额读取。
 - **智能路由与路由预演**：支持条件规则、模型前缀、Node.js 路由脚本、请求改写、重试与有序回退；可通过 **路由预演** 与 `miwu routing explain` 本地静态模拟命中结果，且支持 **撤销上次编辑**。
-- **配置方案（Recipes）与分享**：通过可校验、可预览、可撤销的 JSON 方案或无密钥 `ccr://recipe` 链接复用和分享供应商、路由、虚拟模型与档案配置。
+- **配置方案（Recipes）与分享**：通过可校验、可预览、可撤销的 JSON 方案或无密钥 `miwu://recipe` 链接复用和分享供应商、路由、虚拟模型与档案配置。
 - **miwu Cloud 云端能力**：支持云端模型接入、基于 AES-256-GCM 的端到端加密配置同步，以及通过出站加密隧道将本机直连模型共享给其他设备的 **设备组网**。
 - **Fusion 组合模型与 MCP 工具**：为任意基础模型挂载内置视觉、联网搜索、生图、生视频或自定义 MCP 工具。为每个 MCP 服务选择直连或按需发现。
 - **概览分析与诊断观测**：在 **概览** 查看请求热区、模型构成、延迟/成本散点与路由流向桑基图；在 **诊断** 按需开启 **请求** 日志与 **会话** 链路分析。
@@ -29,9 +29,9 @@ miwu 是面向编程 Agent 的本地模型网关与控制平面，由 **RestAI �
 | [Fusion](fusion/) | 把基础模型与视觉、联网搜索、生图、生视频或自定义 MCP 工具组合成虚拟模型 |
 | [MCP 工具](toolhub/) | 统一管理直连服务、按需发现和浏览器自动化 |
 | [智能路由](routing/) | 通过可视化连线、路由预演、条件规则、脚本规则、请求改写与失败回退控制每次请求 |
-| [一键导入](provider-import/) | 通过 `ccr://provider`、Manifest、`ccr://recipe` 链接或浏览器扩展导入供应商与方案 |
+| [一键导入](provider-import/) | 通过 `miwu://provider`、Manifest、`miwu://recipe` 链接或浏览器扩展导入供应商与方案 |
 | [扩展](extensions/) | 安装与开发 `application-v1` 可信应用、wrapper 插件、core gateway 插件及市场清单 |
-| [AgentClaw](agentclaw/) | 可选构建特性（`CCR_FEATURES=agentclaw`），把本机 Agent 接入微信、企业微信、飞书、钉钉、Slack、Discord、Telegram、LINE 等 IM 平台 |
+| [AgentClaw](agentclaw/) | 可选构建特性（`MIWU_FEATURES=agentclaw`），把本机 Agent 接入微信、企业微信、飞书、钉钉、Slack、Discord、Telegram、LINE 等 IM 平台 |
 
 ## 阅读路径
 

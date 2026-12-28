@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 
 const model = "z-ai/glm-5.3";
 
@@ -56,7 +56,7 @@ test("#1793 coalesces OpenAI reasoning for non-streaming Anthropic clients", { t
     for (const provider of ["OpenRouter"]) {
       const response = await fetch(`${origin}/v1/messages`, {
         method: "POST",
-        headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+        headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
         signal: AbortSignal.timeout(5000),
         body: JSON.stringify({
           model: `${provider}/${model}`,

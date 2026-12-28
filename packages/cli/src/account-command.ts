@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { SchedulerVendor } from "@ccr/core/contracts/app";
-import { checkConnection } from "@ccr/core/accounts/connection";
-import { chooseDirect, runDirect, systemLoginClient } from "@ccr/core/accounts/direct";
-import { directSelection, saveSelection } from "@ccr/core/accounts/state";
-import { accounts } from "@ccr/core/accounts/account-home";
-import { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
+import type { SchedulerVendor } from "@miwu/core/contracts/app";
+import { checkConnection } from "@miwu/core/accounts/connection";
+import { chooseDirect, runDirect, systemLoginClient } from "@miwu/core/accounts/direct";
+import { directSelection, saveSelection } from "@miwu/core/accounts/state";
+import { accounts } from "@miwu/core/accounts/account-home";
+import { manageSchedulerAccounts } from "@miwu/core/accounts/manager";
 import { runProfileChild } from "./profile-command";
 import { systemWorkspaces } from "./account-workspaces";
 import { accountShell } from "./account-shell";

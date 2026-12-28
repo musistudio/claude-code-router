@@ -54,7 +54,7 @@ jobs:
         if: github.event.pull_request.head.repo.fork != true
       - name: Test the same pinned native sources built by the core suite
         if: github.event.pull_request.head.repo.fork != true
-        run: cargo test --release --locked --manifest-path .tmp/ccr-restai/Cargo.toml --target-dir native/target
+        run: cargo test --release --locked --manifest-path .tmp/miwu-restai/Cargo.toml --target-dir native/target
       - run: node build/build.mjs --use-local-catalogs
         if: github.event.pull_request.head.repo.fork != true
       - name: Run Web end-to-end tests

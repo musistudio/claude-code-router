@@ -1,7 +1,7 @@
 import { parse as parseToml } from "smol-toml";
-import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native";
-import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { readString } from "@ccr/core/agents/local-providers/shared";
+import { createSqliteDatabase } from "@miwu/core/storage/sqlite-native";
+import type { GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { readString } from "@miwu/core/agents/local-providers/shared";
 import { record, type ImportedConnection } from "./sources";
 
 type Row = Record<string, unknown>;

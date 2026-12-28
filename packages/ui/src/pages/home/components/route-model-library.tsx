@@ -1,6 +1,6 @@
 import { drawerHeader, RightDrawer } from "./right-drawer";
-import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
-import type { AppConfig } from "@ccr/core/contracts/app";
+import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import type { AppConfig } from "@miwu/core/contracts/app";
 import {
   Button, Check, cn, DialogHeader, DialogTitle, Input, Plus, Search, SelectControl, X,
   profileModelMatchesQuery, profileModelOptionDisplayName, profileModelProviderOptions, useAppText, useMemo,

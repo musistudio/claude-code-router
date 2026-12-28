@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { applyEdits, modify } from "jsonc-parser/lib/esm/main.js";
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { agentToolsName, agentToolsPath, agentToolsServer } from "@ccr/core/mcp/agent-tools-config";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { agentToolsName, agentToolsPath, agentToolsServer } from "@miwu/core/mcp/agent-tools-config";
 import { atomicWrite, checkPrivatePath, readJson, record } from "../catalog/managed/files";
 
 const managedHeader = "X-Miwu-Managed";

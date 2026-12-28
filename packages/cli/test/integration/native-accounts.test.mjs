@@ -49,11 +49,11 @@ else {
 `;
 
 test("native selection, isolated launch, conflicts and reversible shell integration work offline", {skip:process.platform==="win32", timeout:60000}, t => {
-  const dir=mkdtempSync(path.join(tmpdir(),"ccr native "));
+  const dir=mkdtempSync(path.join(tmpdir(),"miwu native "));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const cwd=path.join(dir,"project");
   mkdirSync(cwd);
-  const env={HOME:dir,CCR_INTERNAL_HOME_DIR:dir,CCR_INTERNAL_USER_DATA_DIR:dir,PATH:[dir,path.dirname(process.execPath),"/usr/bin","/bin"].join(":"),USER:"fixture",SHELL:"/bin/zsh",ZDOTDIR:dir};
+  const env={HOME:dir,MIWU_INTERNAL_HOME_DIR:dir,MIWU_INTERNAL_USER_DATA_DIR:dir,PATH:[dir,path.dirname(process.execPath),"/usr/bin","/bin"].join(":"),USER:"fixture",SHELL:"/bin/zsh",ZDOTDIR:dir};
   for (const name of ["claude","codex"]) writeFileSync(path.join(dir,name),client,{mode:0o700});
   const execute=(exe,args,expected=0,delta={})=>{
     const r=spawnSync(exe,args,{env:{...env,...delta},cwd,encoding:"utf8",timeout:10000});
@@ -122,7 +122,7 @@ test("native selection, isolated launch, conflicts and reversible shell integrat
     assert.equal(readFileSync(file,"utf8"),marker);
     cli(["shell","install",shell,"--confirm"]);
     cli(["shell","install",shell,"--confirm"]);
-    assert.equal(readFileSync(file,"utf8").split(">>> CCR native accounts >>>").length,2);
+    assert.equal(readFileSync(file,"utf8").split(">>> MIWU native accounts >>>").length,2);
     const output=execute(exe,["-ic",'claude "test one" && codex --version']);
     const lines=output.split("\n").map(l=>JSON.parse(l));
     assert.deepEqual(lines.map(l=>l.dir),[a,c]);

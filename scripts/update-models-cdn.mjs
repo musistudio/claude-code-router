@@ -23,9 +23,9 @@ async function main() {
   }
   const dryRun = args.includes("--dry-run");
   const bucket = process.env.CLOUDFLARE_R2_BUCKET?.trim() || (dryRun ? "local-preview" : "");
-  const key = process.env.CCR_MODEL_CATALOG_R2_KEY?.trim() || "models.json";
+  const key = process.env.MIWU_MODEL_CATALOG_R2_KEY?.trim() || "models.json";
   if (!bucket || !/^[a-z0-9][a-z0-9-]*$/.test(bucket)) throw new Error("Set CLOUDFLARE_R2_BUCKET to your R2 bucket name.");
-  if (key.startsWith("/") || key.includes("\\") || key.split("/").includes("..")) throw new Error("CCR_MODEL_CATALOG_R2_KEY must be a relative R2 object key.");
+  if (key.startsWith("/") || key.includes("\\") || key.split("/").includes("..")) throw new Error("MIWU_MODEL_CATALOG_R2_KEY must be a relative R2 object key.");
   if (!args.includes("--upload-only") && !args.includes("--dry-run")) {
     run(process.execPath, ["scripts/generate-models-json.mjs", "--strict"]);
   }

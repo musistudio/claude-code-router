@@ -1,5 +1,5 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { claudeOverrides, selectClaude } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { claudeOverrides, selectClaude } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account";
 import { runProfileChild } from "./profile-command";
 
 // Backward-compatible direct launch only. Profile traffic always uses the

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadPersistedAppConfig, replacePersistedAppConfig, replacePersistedAppSetting } from "@ccr/core/config/config-repository.ts";
-import { loadAppearance, saveAppearance } from "@ccr/core/theme/repository.ts";
-import { installThemePlugin, setThemePluginEnabled, themePluginCatalog, uninstallThemePlugin } from "@ccr/core/theme/plugins.ts";
-import { appearanceSettingKey, defaultAppearance } from "@ccr/core/theme/contracts.ts";
-import { loadAppConfig, saveAppConfig, saveAppThemePreference } from "@ccr/core/config/config.ts";
+import { loadPersistedAppConfig, replacePersistedAppConfig, replacePersistedAppSetting } from "@miwu/core/config/config-repository.ts";
+import { loadAppearance, saveAppearance } from "@miwu/core/theme/repository.ts";
+import { installThemePlugin, setThemePluginEnabled, themePluginCatalog, uninstallThemePlugin } from "@miwu/core/theme/plugins.ts";
+import { appearanceSettingKey, defaultAppearance } from "@miwu/core/theme/contracts.ts";
+import { loadAppConfig, saveAppConfig, saveAppThemePreference } from "@miwu/core/config/config.ts";
 
 test("theme preference persistence changes only the theme field", async () => {
   const current = await loadAppConfig();

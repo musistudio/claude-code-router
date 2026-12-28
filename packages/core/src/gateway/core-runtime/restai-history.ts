@@ -1,4 +1,4 @@
-import { isRecord } from "@ccr/core/gateway/internal/value";
+import { isRecord } from "@miwu/core/gateway/internal/value";
 import { GatewayHookError } from "./restai-lifecycle";
 
 type Json = Record<string, unknown>;

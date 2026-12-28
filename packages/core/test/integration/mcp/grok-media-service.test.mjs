@@ -4,26 +4,26 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { GatewayMediaExecutor } from "@ccr/core/media/executors.ts";
-import { MediaService, mediaServiceForTest, resolveProviderMediaTarget } from "@ccr/core/media/service.ts";
-import { mediaMcpToolDefinition } from "@ccr/core/media/tools.ts";
-import { MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@ccr/core/mcp/grok-media-mcp.ts";
+import { normalizeGrokProviderMediaCapabilities } from "@miwu/core/agents/local-providers/grok.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { GatewayMediaExecutor } from "@miwu/core/media/executors.ts";
+import { MediaService, mediaServiceForTest, resolveProviderMediaTarget } from "@miwu/core/media/service.ts";
+import { mediaMcpToolDefinition } from "@miwu/core/media/tools.ts";
+import { MEDIA_ARTIFACT_PATH_PREFIX, handleMediaArtifactRequest, handleMediaToolsMcpRequest } from "@miwu/core/mcp/grok-media-mcp.ts";
 import { waitForTcpListener } from "../../support/loopback-listener.mjs";
 
 const png = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  Buffer.from("ccr-grok-media-test")
+  Buffer.from("miwu-grok-media-test")
 ]);
 const mp4 = Buffer.concat([
   Buffer.from([0x00, 0x00, 0x00, 0x18]),
   Buffer.from("ftyp"),
-  Buffer.from("mp42ccr-grok-media-test")
+  Buffer.from("mp42miwu-grok-media-test")
 ]);
 
 test("media tools bind profile-specific runtime names to gateway media models", async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-media-bindings-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-media-bindings-"));
   const config = mediaConfig("https://media.example");
   const service = new MediaService(root);
   service.start(config, "http://127.0.0.1:3456");
@@ -49,7 +49,7 @@ test("media tools bind profile-specific runtime names to gateway media models", 
 });
 
 test("media tools bind fallback and retry settings to generation tools", async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-media-fallback-bindings-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-media-fallback-bindings-"));
   const config = mediaConfig("https://media.example");
   config.Providers[0].models.push("grok-imagine-image-backup", "grok-imagine-video-backup");
   config.virtualModelProfiles[0].metadata.fusionMedia.imageFallbackModelSelectors = ["Media Provider/grok-imagine-image-backup"];
@@ -92,7 +92,7 @@ test("media tools bind fallback and retry settings to generation tools", async (
 });
 
 test("video fallback models must use the same media protocol as the primary model", async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-media-video-protocol-fallback-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-media-video-protocol-fallback-"));
   const config = mediaConfig("https://media.example");
   config.Providers.push({
     apikey: "openai-video-key",
@@ -256,11 +256,11 @@ test("OpenAI video bindings expose the exact cross-protocol parameter subset", (
 });
 
 test("an imported Grok Agent supplies OAuth-backed Grok API media models without an API key", async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-grok-agent-media-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-grok-agent-media-"));
   const config = createDefaultAppConfig();
   config.mediaTools.enabled = true;
   config.Providers = [normalizeGrokProviderMediaCapabilities({
-    apiKey: "ccr-local-agent-login",
+    apiKey: "miwu-local-agent-login",
     baseUrl: "https://cli-chat-proxy.grok.com/v1",
     models: ["grok-4.5"],
     name: "Imported Grok"
@@ -306,7 +306,7 @@ test("provider image jobs use the internal media gateway, persist artifacts, and
   let service;
   const server = createServer(async (request, response) => {
     requests.push({
-      coreAuth: request.headers["x-ccr-core-auth"],
+      coreAuth: request.headers["x-miwu-core-auth"],
       method: request.method,
       targetProvider: request.headers["x-target-provider"],
       url: request.url
@@ -341,7 +341,7 @@ test("provider image jobs use the internal media gateway, persist artifacts, and
   await waitForTcpListener(server);
   t.after(() => server.close());
 
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-grok-media-image-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-grok-media-image-"));
   service = new MediaService(root);
   t.after(async () => {
     await service.stop();
@@ -349,7 +349,7 @@ test("provider image jobs use the internal media gateway, persist artifacts, and
   });
   const config = mediaConfig(baseUrl(server));
   service.start(config, baseUrl(server), {
-    authHeader: "x-ccr-core-auth",
+    authHeader: "x-miwu-core-auth",
     authToken: "core-test-token",
     baseUrl: baseUrl(server)
   });
@@ -478,7 +478,7 @@ test("provider media jobs retry and fall back between configured generation mode
   await waitForTcpListener(server);
   t.after(() => server.close());
 
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-grok-media-fallback-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-grok-media-fallback-"));
   service = new MediaService(root);
   t.after(async () => {
     await service.stop();
@@ -564,7 +564,7 @@ test("provider video jobs return immediately and finish through asynchronous pol
   await waitForTcpListener(server);
   t.after(() => server.close());
 
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-grok-media-video-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-grok-media-video-"));
   const service = new MediaService(root);
   t.after(async () => {
     await service.stop();

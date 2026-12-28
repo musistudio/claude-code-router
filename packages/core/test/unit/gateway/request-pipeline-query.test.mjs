@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { Readable, Writable } from "node:stream";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { GatewayRequestPipeline } from "@ccr/core/gateway/request/pipeline.ts";
-import { ClaudeCodeRouterPlugin } from "@ccr/core/gateway/claude-code-router-plugin.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { GatewayRequestPipeline } from "@miwu/core/gateway/request/pipeline.ts";
+import { MiwuPlugin } from "@miwu/core/gateway/miwu-plugin.ts";
 
 test("#1819 client-visible fallback error includes 429 and 404 before final model_resolution 400", async () => {
   const config = createDefaultAppConfig();
@@ -11,7 +11,7 @@ test("#1819 client-visible fallback error includes 429 and 404 before final mode
   config.contextArchive.enabled = false;
   config.Providers = ["Primary", "Secondary", "Final"].map(name => ({ name, models: ["model"], type: "openai_chat_completions", api_base_url: "http://127.0.0.1:9/v1" }));
   config.Router.fallback = { mode: "model-chain", models: ["Secondary/model", "Final/model"], retryCount: 0 };
-  const router = new ClaudeCodeRouterPlugin(config);
+  const router = new MiwuPlugin(config);
   const pipeline = new GatewayRequestPipeline({
     getBrowserWebSearchMcpIntegration: () => undefined, getConfig: () => config, getCoreAuthToken: () => "test", getPlugin: () => router,
     getStatus: () => ({ coreEndpoint: "http://127.0.0.1:3457", endpoint: "http://127.0.0.1:3456" })
@@ -20,7 +20,7 @@ test("#1819 client-visible fallback error includes 429 and 404 before final mode
   const statuses = [429, 404, 400];
   let calls = 0;
   globalThis.fetch = async (url) => {
-    if (new URL(url).pathname.startsWith("/__ccr/")) return new Response(null, { status: 404 });
+    if (new URL(url).pathname.startsWith("/__miwu/")) return new Response(null, { status: 404 });
     const status = statuses[calls++];
     const body = JSON.stringify({ error: { message: "All target providers failed.", attempts: [{ stage: status === 400 ? "model_resolution" : "upstream_response", status, message: status === 400 ? "Unknown final model" : "upstream rejected" }] } });
     return new Response(body, { status, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), "retry-after": "0.001" } });

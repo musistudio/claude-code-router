@@ -1,7 +1,7 @@
 import type {
   GatewayProviderConfig,
   ProviderAccountBrowserCredentialsMode
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 export type ProviderAccountWebContentFetchRequest = {
   body?: unknown;

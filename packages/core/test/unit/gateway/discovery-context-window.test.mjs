@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { createGatewayModelsResponse } from "@ccr/core/gateway/features/model-discovery.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { createGatewayModelsResponse } from "@miwu/core/gateway/features/model-discovery.ts";
 
 test("#1911 both discovery formats expose the configured context window", () => {
   const config = createDefaultAppConfig();

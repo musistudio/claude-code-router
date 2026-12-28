@@ -3,16 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import test, { before } from "node:test";
 
-const root = path.join(process.env.CCR_INTERNAL_HOME_DIR || os.tmpdir(), `opencode-go-usage-${process.pid}`);
-process.env.CCR_INTERNAL_HOME_DIR = path.join(root, "home");
-process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(root, "app-data");
-process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(root, "user-data");
+const root = path.join(process.env.MIWU_INTERNAL_HOME_DIR || os.tmpdir(), `opencode-go-usage-${process.pid}`);
+process.env.MIWU_INTERNAL_HOME_DIR = path.join(root, "home");
+process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(root, "app-data");
+process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(root, "user-data");
 
 let configApi;
 let accountApi;
 before(async () => {
-  configApi = await import("@ccr/core/config/config.ts");
-  accountApi = await import("@ccr/core/providers/account-service.ts");
+  configApi = await import("@miwu/core/config/config.ts");
+  accountApi = await import("@miwu/core/providers/account-service.ts");
 });
 
 test("OpenCode Go standard usage mode resolves the official usage endpoint", async (t) => {
@@ -90,7 +90,7 @@ test("OpenCode Go usage mode feeds the imported local agent key to the usage req
       {
         account: { connectors: [{ auth: "provider-api-key", type: "standard" }], enabled: true },
         api_base_url: "https://opencode.ai/zen/go/v1",
-        api_key: "ccr-local-agent-login",
+        api_key: "miwu-local-agent-login",
         models: ["minimax-m3"],
         name: providerName,
         type: "anthropic_messages"
@@ -100,7 +100,7 @@ test("OpenCode Go usage mode feeds the imported local agent key to the usage req
       ...(config.providerPlugins ?? []),
       {
         auth: { headers: { "x-api-key": "opencode-go-live-key" }, removeHeaders: ["authorization"], strict: true },
-        key: "ccr-local-agent-opencode-go-anthropic-messages-opencode-go-anthropic-messages-api-key",
+        key: "miwu-local-agent-opencode-go-anthropic-messages-opencode-go-anthropic-messages-api-key",
         providerName: `${providerName}::anthropic_messages`
       }
     ]

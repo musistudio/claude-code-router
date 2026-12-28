@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseProvidersForTest } from "@ccr/core/config/config.ts";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology.ts";
-import { createGatewayPlugin } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer.ts";
+import { parseProvidersForTest } from "@miwu/core/config/config.ts";
+import { toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology.ts";
+import { createGatewayPlugin } from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer.ts";
 
 test("#1780 provider headers aliases reach the compiled upstream configuration", () => {
   for (const field of ["headers", "extra_headers", "extraHeaders"]) {
@@ -64,7 +64,7 @@ test("#1780 official opencode-go requests use a stable fallback without overridi
   assert.equal(second.headers["x-opencode-session"], first.headers["x-opencode-session"]);
 
   const anonymous = hook.transformRequest({ request: { headers: {}, id: "request-3" }, upstreamRequest }).value;
-  assert.ok(anonymous.headers["x-opencode-session"]?.startsWith("ccr-"));
+  assert.ok(anonymous.headers["x-opencode-session"]?.startsWith("miwu-"));
   assert.equal(
     hook.transformRequest({ request: { headers: {}, id: "request-4" }, upstreamRequest }).value.headers["x-opencode-session"],
     anonymous.headers["x-opencode-session"]
@@ -74,13 +74,13 @@ test("#1780 official opencode-go requests use a stable fallback without overridi
     request: { body: { metadata: { user_id: "bad\nvalue" } }, headers: {}, id: "request-5" },
     upstreamRequest
   }).value;
-  assert.ok(unsafeMetadata.headers["x-opencode-session"]?.startsWith("ccr-"));
+  assert.ok(unsafeMetadata.headers["x-opencode-session"]?.startsWith("miwu-"));
 
   const unicodeMetadata = hook.transformRequest({
     request: { body: { metadata: { user_id: "会话-1" } }, headers: {}, id: "request-8" },
     upstreamRequest
   }).value;
-  assert.ok(unicodeMetadata.headers["x-opencode-session"]?.startsWith("ccr-"));
+  assert.ok(unicodeMetadata.headers["x-opencode-session"]?.startsWith("miwu-"));
 
   const longMetadata = hook.transformRequest({
     request: { body: { metadata: { user_id: "a".repeat(400) } }, headers: {}, id: "request-9" },

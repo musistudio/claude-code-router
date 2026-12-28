@@ -11,7 +11,7 @@ import {
 import { memo, useRef } from "react";
 import { preserveEqualPollingSnapshot, startVisiblePolling } from "../home/shared/polling";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import { useWindowAppearance } from "@/theme/session";
 import { readTrayUsage, type TrayUsageRevision } from "./usage-polling";
 
@@ -25,7 +25,7 @@ export function TrayApp() {
   const t = useTrayText();
   const formatError = useTrayErrorText();
   useTrayThemePreference();
-  useWindowAppearance(window.ccr, "tray");
+  useWindowAppearance(window.miwu, "tray");
   useEffect(() => {
     document.title = `miwu · ${t("Usage Overview")}`;
   }, [t]);
@@ -62,18 +62,18 @@ export function TrayApp() {
   // Configuration and account connectors can be slow. Neither should delay
   // the active chart when the user opens the tray or changes the range.
   useEffect(() => {
-    const ccr = window.ccr;
-    if (!ccr) return;
+    const miwu = window.miwu;
+    if (!miwu) return;
     let cancelled = false;
     const poll = startVisiblePolling(async () => {
       try {
-        const config = await ccr.getConfig();
+        const config = await miwu.getConfig();
         if (cancelled) return;
         const providers = config.Providers.filter((provider) => isGatewayProviderEnabled(provider) && provider.name.trim());
         const widgets = normalizeTrayWidgets(config.trayWidgets, config.trayWindowModules, config.trayComponentVariants);
         setConfiguredProviders((current) => preserveEqualPollingSnapshot(current, providers));
         setTrayWidgets((current) => preserveEqualPollingSnapshot(current, widgets));
-        if (!ccr.getAppearance) applyTrayThemePreference(config.theme);
+        if (!miwu.getAppearance) applyTrayThemePreference(config.theme);
         setConfigError("");
       } catch (reason) {
         if (!cancelled) setConfigError(formatError(reason));
@@ -86,8 +86,8 @@ export function TrayApp() {
   }, [formatError]);
 
   useEffect(() => {
-    const ccr = window.ccr;
-    if (!ccr) return;
+    const miwu = window.miwu;
+    if (!miwu) return;
     let cancelled = false;
     const allProvidersMonth = !selectedProvider && selectedRange === "30d";
     const poll = startVisiblePolling(async (foreground) => {
@@ -96,7 +96,7 @@ export function TrayApp() {
         const previous = usageRevisions.current[selectedRange];
         // A combined read may skip its payload only if both views already have it.
         const canReuse = !allProvidersMonth || previous?.revision === monthRevision.current?.revision;
-        const result = await readTrayUsage(ccr, selectedRange, selectedProvider, canReuse ? previous : undefined);
+        const result = await readTrayUsage(miwu, selectedRange, selectedProvider, canReuse ? previous : undefined);
         if (cancelled) return;
         usageRevisions.current[selectedRange] = result.cursor;
         const stats = result.snapshot;
@@ -110,7 +110,7 @@ export function TrayApp() {
           monthRevision.current = result.cursor;
           if (stats) setMonthlyModels((current) => preserveEqualPollingSnapshot(current, stats.models));
         } else if (hasProviderSwitcher) {
-          const month = await readTrayUsage(ccr, "30d", undefined, monthRevision.current);
+          const month = await readTrayUsage(miwu, "30d", undefined, monthRevision.current);
           if (cancelled) return;
           monthRevision.current = month.cursor;
           const models = month.snapshot?.models;
@@ -130,11 +130,11 @@ export function TrayApp() {
   }, [formatError, hasProviderSwitcher, selectedProvider, selectedRange]);
 
   const loadAccounts = useCallback(async (forceRefresh: boolean) => {
-    if (!window.ccr) return;
+    if (!window.miwu) return;
     const id = ++accountRequest.current;
     if (forceRefresh) setAccountRefreshing(true);
     try {
-      const accounts = await window.ccr.getProviderAccountSnapshots(selectedProvider, forceRefresh ? { forceRefresh } : undefined);
+      const accounts = await window.miwu.getProviderAccountSnapshots(selectedProvider, forceRefresh ? { forceRefresh } : undefined);
       if (id === accountRequest.current) {
         setAccountSnapshots((current) => preserveEqualPollingSnapshot(current, accounts));
         setAccountError("");
@@ -156,16 +156,16 @@ export function TrayApp() {
   }, [hasAccountWidget, loadAccounts]);
 
   useEffect(() => {
-    if (!hasLiveRateWidget || !window.ccr) return;
+    if (!hasLiveRateWidget || !window.miwu) return;
     let cancelled = false;
     const recordSample = (snapshot: TrayLiveTokenRate) => {
       if (cancelled) return;
       setLiveRate(snapshot);
       setLiveRateSamples((current) => [...current.slice(-23), Math.max(0, snapshot.tokensPerSecond)]);
     };
-    const unsubscribe = window.ccr.onLiveTokenRateChanged?.(recordSample);
+    const unsubscribe = window.miwu.onLiveTokenRateChanged?.(recordSample);
     const poll = startVisiblePolling(async () => {
-      const snapshot = await window.ccr?.getLiveTokenRate?.();
+      const snapshot = await window.miwu?.getLiveTokenRate?.();
       if (snapshot) {
         recordSample(snapshot);
       }
@@ -181,7 +181,7 @@ export function TrayApp() {
     document.body.classList.add("tray-window");
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        void window.ccr?.closeTray();
+        void window.miwu?.closeTray();
       }
     };
     // Prevent Chromium from auto-focusing the first button (showing a blue focus ring)
@@ -229,7 +229,7 @@ export function TrayApp() {
       const desiredHeight = Math.ceil(strip.getBoundingClientRect().height + content.getBoundingClientRect().height + 2);
       if (desiredHeight > 0 && desiredHeight !== reportedHeight) {
         reportedHeight = desiredHeight;
-        void window.ccr?.resizeTray?.(desiredHeight);
+        void window.miwu?.resizeTray?.(desiredHeight);
       }
       syncScrollFade();
     };

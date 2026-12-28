@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PassThrough, Readable } from "node:stream";
 import test from "node:test";
-import { createHostedWebSearchProtocolContext } from "@ccr/core/gateway/features/hosted-web-search/index.ts";
+import { createHostedWebSearchProtocolContext } from "@miwu/core/gateway/features/hosted-web-search/index.ts";
 import {
   fusionFallbackToolDefinitions,
   fusionWebSearchToolNameForRequest,
@@ -23,7 +23,7 @@ import {
   transformOpenAiResponsesHostedWebSearchResponseValue,
   transformOpenAiResponsesHostedWebSearchSseText,
   normalizeCoreGatewayVirtualModelProfiles
-} from "@ccr/core/gateway/service.ts";
+} from "@miwu/core/gateway/service.ts";
 
 test("gateway config rewrites Fusion fixed base and vision models to core provider selectors", () => {
   const providerName = "Zhipu AI (China) - Coding Plan";
@@ -223,8 +223,8 @@ test("issue 1480 Fusion vision config injects core auth token into MCP gateway r
     undefined,
     undefined,
     {
-      endpoint: "http://127.0.0.1:3456/__ccr/billing-usage-sync",
-      header: "x-ccr-billing-usage-token",
+      endpoint: "http://127.0.0.1:3456/__miwu/billing-usage-sync",
+      header: "x-miwu-billing-usage-token",
       token: "usage-token"
     }
   );
@@ -234,9 +234,9 @@ test("issue 1480 Fusion vision config injects core auth token into MCP gateway r
   assert.equal(server.env.VISION_GATEWAY_BASE_URL, "http://127.0.0.1:3457/v1");
   assert.equal(server.env.VISION_GATEWAY_API_KEY, "core-token");
   assert.equal(server.env.VISION_API_KEY, undefined);
-  assert.equal(server.env.CCR_FUSION_USAGE_SYNC_ENDPOINT, "http://127.0.0.1:3456/__ccr/billing-usage-sync");
-  assert.equal(server.env.CCR_FUSION_USAGE_SYNC_HEADER, "x-ccr-billing-usage-token");
-  assert.equal(server.env.CCR_FUSION_USAGE_SYNC_TOKEN, "usage-token");
+  assert.equal(server.env.MIWU_FUSION_USAGE_SYNC_ENDPOINT, "http://127.0.0.1:3456/__miwu/billing-usage-sync");
+  assert.equal(server.env.MIWU_FUSION_USAGE_SYNC_HEADER, "x-miwu-billing-usage-token");
+  assert.equal(server.env.MIWU_FUSION_USAGE_SYNC_TOKEN, "usage-token");
   assert.match(
     server.env.VISION_MODEL,
     /^provider-zhipu-ai-china---coding-plan-[a-f0-9]{10}::openai_chat_completions::cred:test-1\/glm-5v-turbo$/
@@ -331,8 +331,8 @@ test("gateway config passes proxy preload to Fusion built-in MCP runtimes", asyn
   ];
   const proxyPreloadFile = "/tmp/gateway-proxy-preload.cjs";
   const proxyEnv = {
-    CCR_UNDICI_MODULE: "/tmp/undici.js",
-    CCR_UPSTREAM_PROXY_URL: "http://127.0.0.1:8888"
+    MIWU_UNDICI_MODULE: "/tmp/undici.js",
+    MIWU_UPSTREAM_PROXY_URL: "http://127.0.0.1:8888"
   };
 
   const artifacts = await fusionBuiltinToolArtifactsForTest(
@@ -343,8 +343,8 @@ test("gateway config passes proxy preload to Fusion built-in MCP runtimes", asyn
     proxyPreloadFile,
     proxyEnv,
     {
-      endpoint: "http://127.0.0.1:3456/__ccr/billing-usage-sync",
-      header: "x-ccr-billing-usage-token",
+      endpoint: "http://127.0.0.1:3456/__miwu/billing-usage-sync",
+      header: "x-miwu-billing-usage-token",
       token: "usage-token"
     }
   );
@@ -353,9 +353,9 @@ test("gateway config passes proxy preload to Fusion built-in MCP runtimes", asyn
   assert.ok(server);
   assert.deepEqual(server.args.slice(0, 2), ["--require", proxyPreloadFile]);
   assert.equal(server.args[2].endsWith("fusion-vision-mcp.js"), true);
-  assert.equal(server.env.CCR_UPSTREAM_PROXY_URL, proxyEnv.CCR_UPSTREAM_PROXY_URL);
-  assert.equal(server.env.CCR_UNDICI_MODULE, proxyEnv.CCR_UNDICI_MODULE);
-  assert.equal(server.env.CCR_FUSION_USAGE_SYNC_ENDPOINT, undefined);
+  assert.equal(server.env.MIWU_UPSTREAM_PROXY_URL, proxyEnv.MIWU_UPSTREAM_PROXY_URL);
+  assert.equal(server.env.MIWU_UNDICI_MODULE, proxyEnv.MIWU_UNDICI_MODULE);
+  assert.equal(server.env.MIWU_FUSION_USAGE_SYNC_ENDPOINT, undefined);
   assert.equal(server.env.TAVILY_API_KEY, "tavily-key");
 });
 

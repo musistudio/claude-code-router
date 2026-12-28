@@ -1,14 +1,14 @@
-import { appearanceSettingKey, type Appearance } from "@ccr/core/theme/contracts";
-import { normalizeTrayText } from "@ccr/core/contracts/tray-text";
-import { migrateClaudePool } from "@ccr/core/contracts/account-pools";
-import { providerCredentialRuntimeId, providerCredentialSlug } from "@ccr/core/providers/runtime-topology";
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
-import { browserGrant } from "@ccr/core/contracts/plugin-browser";
-import { trayWidgetVariantValues } from "@ccr/core/contracts/tray";
-import { normalizeOverviewSettings } from "@ccr/core/contracts/overview";
-import { bundledProductApps } from "@ccr/core/runtime/features";
-import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
-import { codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
+import { appearanceSettingKey, type Appearance } from "@miwu/core/theme/contracts";
+import { normalizeTrayText } from "@miwu/core/contracts/tray-text";
+import { migrateClaudePool } from "@miwu/core/contracts/account-pools";
+import { providerCredentialRuntimeId, providerCredentialSlug } from "@miwu/core/providers/runtime-topology";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
+import { browserGrant } from "@miwu/core/contracts/plugin-browser";
+import { trayWidgetVariantValues } from "@miwu/core/contracts/tray";
+import { normalizeOverviewSettings } from "@miwu/core/contracts/overview";
+import { bundledProductApps } from "@miwu/core/runtime/features";
+import { reconcileProfileModelSelections } from "@miwu/core/profiles/model-selection";
+import { codexRemoteProfileFields } from "@miwu/core/contracts/codex-remote";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,17 +23,17 @@ import {
   updatePersistedApiKeys,
   updatePersistedAppConfig,
   replacePersistedConfigSnapshot
-} from "@ccr/core/config/config-repository";
-import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE } from "@ccr/core/config/constants";
-import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
-import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
-import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { catalogScope, catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
-import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, parseProfileAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { maxRequestLogBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
-import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
-import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
+} from "@miwu/core/config/config-repository";
+import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE } from "@miwu/core/config/constants";
+import { normalizeCodexProviderAccountConfig } from "@miwu/core/agents/local-providers/codex";
+import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@miwu/core/agents/local-providers/grok";
+import { removeOpenCodeProviderAccountConfig } from "@miwu/core/agents/local-providers/opencode";
+import { catalogScope, catalogClient, isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
+import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, parseProfileAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@miwu/core/contracts/app";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { maxRequestLogBodyBytes, resolveRequestLogRetentionDays } from "@miwu/core/observability/request-log-limits";
+import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@miwu/core/providers/presets/index";
+import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
 import type {
   AppConfig,
   ApiKeyConfig,
@@ -88,7 +88,7 @@ import type {
   TrayWidgetType,
   TrayWidgetVariant,
   TrayWindowModuleId
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type LoadedProfileConfig = Partial<Omit<ProfileRuntimeConfig, "claudeCode" | "codex" | "profiles">> & {
   claudeCode?: Partial<ClaudeCodeProfileConfig>;
@@ -401,7 +401,7 @@ export async function disableGlobalAgentProfile(profileId: string): Promise<AppC
       }
       const profiles = current.profile.profiles as ProfileConfig[];
       const target = profiles.find(profile => profile.id === profileId);
-      if (!target || !["claude-code", "codex"].includes(target.agent) || target.scope === "ccr" || target.scope === "custom") {
+      if (!target || !["claude-code", "codex"].includes(target.agent) || target.scope === "miwu" || target.scope === "custom") {
         throw new Error("Select a system-default Claude Code or Codex profile to restore.");
       }
       return { ...current, profile: synchronizeLegacyProfileConfig({
@@ -2674,7 +2674,7 @@ type GatewayPluginMigrationResult = {
   plugins: GatewayPluginConfig[];
 };
 
-const CCR_EXTENSIONS_PLUGIN_IDS = new Set([CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, "cursor-proxy"]);
+const MIWU_EXTENSIONS_PLUGIN_IDS = new Set([CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, "cursor-proxy"]);
 
 function migrateKnownGatewayPluginConfigs(plugins: GatewayPluginConfig[] | undefined): GatewayPluginMigrationResult {
   const sourcePlugins = plugins ?? [];
@@ -2995,7 +2995,7 @@ function withClaudeProductRuntimePluginConfig(config: AppConfig, pluginId: strin
   }
   const plugin = claudeProductRuntimePluginConfig(pluginId);
   if (!plugin) {
-    throw new Error(`${productName} runtime module was not found. Install the trusted app from Settings → Extensions or build with CCR_FEATURES=product-apps so the bundled ${productName} plugin is copied into the Electron dist.`);
+    throw new Error(`${productName} runtime module was not found. Install the trusted app from Settings → Extensions or build with MIWU_FEATURES=product-apps so the bundled ${productName} plugin is copied into the Electron dist.`);
   }
   if (existingIndex >= 0) {
     const existing = config.plugins[existingIndex];
@@ -3060,7 +3060,7 @@ function resolveBundledOrExternalizedPluginModule(pluginId: string, previousModu
   if (bundledModule) {
     return bundledModule;
   }
-  for (const root of ccrExtensionsRootCandidates(previousModule)) {
+  for (const root of miwuExtensionsRootCandidates(previousModule)) {
     const candidate = path.join(root, "plugins", pluginId, "index.cjs");
     if (existsSync(candidate)) {
       return candidate;
@@ -3108,7 +3108,7 @@ function isLegacyClaudeDesignModule(modulePath: string | undefined): boolean {
 }
 
 function isLegacyExternalizedPluginModule(pluginId: string, modulePath: string | undefined): boolean {
-  if (!CCR_EXTENSIONS_PLUGIN_IDS.has(pluginId)) {
+  if (!MIWU_EXTENSIONS_PLUGIN_IDS.has(pluginId)) {
     return false;
   }
   const normalized = modulePath?.replace(/\\/g, "/").toLowerCase() || "";
@@ -3118,27 +3118,27 @@ function isLegacyExternalizedPluginModule(pluginId: string, modulePath: string |
     normalized.endsWith(`/examples/plugins/${pluginId}/index.cjs`);
 }
 
-function ccrExtensionsRootCandidates(previousModule: string | undefined): string[] {
+function miwuExtensionsRootCandidates(previousModule: string | undefined): string[] {
   const candidates = [
-    process.env.CCR_EXTENSIONS_DIR,
-    ccrExtensionsRootFromLegacyModule(previousModule),
-    path.resolve(process.cwd(), "..", "ccr-extensions"),
-    path.resolve(process.cwd(), "ccr-extensions")
+    process.env.MIWU_EXTENSIONS_DIR,
+    miwuExtensionsRootFromLegacyModule(previousModule),
+    path.resolve(process.cwd(), "..", "miwu-extensions"),
+    path.resolve(process.cwd(), "miwu-extensions")
   ];
   return uniqueStrings(candidates.filter((candidate): candidate is string => Boolean(candidate?.trim())));
 }
 
-function ccrExtensionsRootFromLegacyModule(modulePath: string | undefined): string {
+function miwuExtensionsRootFromLegacyModule(modulePath: string | undefined): string {
   if (!modulePath) {
     return "";
   }
   const resolved = path.resolve(modulePath);
   const segments = resolved.split(path.sep);
-  const index = segments.lastIndexOf("claude-code-router");
+  const index = segments.lastIndexOf("miwu");
   if (index <= 0) {
     return "";
   }
-  return path.join(path.sep, ...segments.slice(1, index), "ccr-extensions");
+  return path.join(path.sep, ...segments.slice(1, index), "miwu-extensions");
 }
 
 export function migrateKnownGatewayPluginConfigsForTest(plugins: GatewayPluginConfig[] | undefined): GatewayPluginMigrationResult {
@@ -3637,7 +3637,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
           model: "",
           name,
           ...(routing ? { routing } : {}),
-          scope: "ccr",
+          scope: "miwu",
           surface: "app"
         };
       }
@@ -3669,7 +3669,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         ...(availableModels ? { availableModels } : {}),
         model,
         name,
-        providerId: readString(item.providerId) || readString(item.provider) || "claude-code-router",
+        providerId: readString(item.providerId) || readString(item.provider) || "miwu",
         providerName: readString(item.providerName) || "miwu",
         remoteFrontendMode: parseCodexRemoteFrontendMode(readString(item.remoteFrontendMode) || readString(item.frontendMode) || readString(item.coreMode)) || "app",
         ...(routing ? { routing } : {}),
@@ -3738,7 +3738,7 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
         : agent === "pi"
           ? "~/.pi/agent"
           : agent === CLAUDE_DESIGN_PLUGIN_ID
-            ? "~/.claude-code-router/claude-design"
+            ? "~/.miwu/claude-design"
             : "~/.codex/config.toml";
 }
 
@@ -3812,8 +3812,9 @@ function parseProfileScope(value: string | undefined): ProfileConfig["scope"] | 
     return undefined;
   }
   const normalized = value.trim().toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
-  if (normalized === "ccr" || normalized === "managed" || normalized === "local" || normalized === "ccr-only" || normalized === "only-ccr") {
-    return "ccr";
+  if (["ccr", "ccr-only", "only-ccr"].includes(normalized)) return "miwu";
+  if (normalized === "miwu" || normalized === "managed" || normalized === "local" || normalized === "miwu-only" || normalized === "only-miwu") {
+    return "miwu";
   }
   if (normalized === "global" || normalized === "system" || normalized === "system-default" || normalized === "default") {
     return "global";
@@ -3960,7 +3961,7 @@ function createGeneratedGatewayApiKey(): ApiKeyConfig {
   return {
     createdAt: new Date().toISOString(),
     id: GENERATED_GATEWAY_API_KEY_ID,
-    key: `sk-ccr-${randomBytes(32).toString("base64url")}`,
+    key: `sk-miwu-${randomBytes(32).toString("base64url")}`,
     name: "Local Gateway"
   };
 }

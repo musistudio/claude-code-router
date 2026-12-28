@@ -3,18 +3,18 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
-import type { AppConfig, GatewayMediaProtocol, MediaToolsConfig } from "@ccr/core/contracts/app";
-import type { ImageEditRequest, ImageGenerateRequest, MediaArtifact, MediaExecutionContext, MediaExecutionResult, MediaJob, MediaJobError, MediaOperation, MediaRequest, PublicMediaArtifact, PublicMediaJob, VideoGenerateRequest } from "@ccr/core/media/contracts";
-import { GatewayMediaExecutor, mediaError } from "@ccr/core/media/executors";
-import type { GatewayMediaTarget, GatewayMediaTransport } from "@ccr/core/media/executors";
-import { grokMediaModelKind, isImportedGrokAgentProvider, migrateLegacyGrokMediaModelSelector, providerSupportsMediaKind, videoGenerationConstraints } from "@ccr/core/media/models";
-import { detectMediaType, MediaArtifactStore, MediaJobStore } from "@ccr/core/media/storage";
-import { mediaToolBindingsForConfig } from "@ccr/core/media/tools";
-import type { MediaToolBinding } from "@ccr/core/media/tools";
-import { activeProviderCredentials, inferProtocol, providerCapabilityInternalName, providerCredentialInternalName, sortProviderCredentialsForConfig } from "@ccr/core/providers/runtime-topology";
-import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@miwu/core/contracts/app";
+import type { AppConfig, GatewayMediaProtocol, MediaToolsConfig } from "@miwu/core/contracts/app";
+import type { ImageEditRequest, ImageGenerateRequest, MediaArtifact, MediaExecutionContext, MediaExecutionResult, MediaJob, MediaJobError, MediaOperation, MediaRequest, PublicMediaArtifact, PublicMediaJob, VideoGenerateRequest } from "@miwu/core/media/contracts";
+import { GatewayMediaExecutor, mediaError } from "@miwu/core/media/executors";
+import type { GatewayMediaTarget, GatewayMediaTransport } from "@miwu/core/media/executors";
+import { grokMediaModelKind, isImportedGrokAgentProvider, migrateLegacyGrokMediaModelSelector, providerSupportsMediaKind, videoGenerationConstraints } from "@miwu/core/media/models";
+import { detectMediaType, MediaArtifactStore, MediaJobStore } from "@miwu/core/media/storage";
+import { mediaToolBindingsForConfig } from "@miwu/core/media/tools";
+import type { MediaToolBinding } from "@miwu/core/media/tools";
+import { activeProviderCredentials, inferProtocol, providerCapabilityInternalName, providerCredentialInternalName, sortProviderCredentialsForConfig } from "@miwu/core/providers/runtime-topology";
+import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
 
 type QueueItem = {
   jobId: string;
@@ -45,7 +45,7 @@ const mediaRoot = path.join(CONFIGDIR, "grok-media");
 const maxInputBytes = 25 * 1024 * 1024;
 const jobRetentionDays = 30;
 
-export type { MediaToolBinding } from "@ccr/core/media/tools";
+export type { MediaToolBinding } from "@miwu/core/media/tools";
 
 export class MediaService {
   private readonly active = new Map<string, AbortController>();
@@ -574,7 +574,7 @@ export class MediaService {
 
   private publicArtifact(artifact: NonNullable<MediaJob["artifact"]>): PublicMediaArtifact {
     const { accessToken, ...rest } = artifact;
-    const url = `${this.endpoint}/__ccr/media/artifacts/${encodeURIComponent(artifact.id)}?token=${encodeURIComponent(accessToken)}`;
+    const url = `${this.endpoint}/__miwu/media/artifacts/${encodeURIComponent(artifact.id)}?token=${encodeURIComponent(accessToken)}`;
     return {
       ...rest,
       url

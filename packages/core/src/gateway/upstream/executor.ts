@@ -1,35 +1,35 @@
-import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
-import { findVirtualModelMatch, resolveVirtualTargetSelector } from "@ccr/core/usage/model-attribution";
-import { fetchRestai, type RestaiDispatch } from "@ccr/core/gateway/core-runtime/restai";
+import { isModelAllowedForProfile } from "@miwu/core/profiles/model-allowlist";
+import { findVirtualModelMatch, resolveVirtualTargetSelector } from "@miwu/core/usage/model-attribution";
+import { fetchRestai, type RestaiDispatch } from "@miwu/core/gateway/core-runtime/restai";
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import { Readable } from "node:stream";
-import { effectiveProviderModelForwardThinkingParameters, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProviderCredentialConfig, type RequestRouteTraceChange, type RouterFallbackConfig } from "@ccr/core/contracts/app";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
-import { createRouteExecutionPlan } from "@ccr/core/routing/execution-plan";
-import { rewriteRouteModelInUrl } from "@ccr/core/routing/protocol-adapter";
-import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { requestProtocolForPath } from "@ccr/core/routing/protocol-endpoints";
-import { resolveConfiguredProviderModelSelector, resolveUniqueConfiguredProviderModelSelector } from "@ccr/core/routing/model-resolution";
-import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
-import { providerCredentialLimitState, readProviderCredentialCooldown, recordProviderCredentialOutcome } from "@ccr/core/providers/credential-pool";
-import { isRecord, stringValue } from "@ccr/core/gateway/internal/value";
-import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@ccr/core/providers/oauth-plugin";
-import { abortSignalMessage, formatError, omitLocalObservabilityHeaders, shouldSendBody, withCoreGatewayAuthHeader } from "@ccr/core/gateway/http/io";
-import { parseJsonObjectSafe, releaseJsonObject, serializeJsonBody, serializeJsonBodyWithModel } from "@ccr/core/gateway/http/body";
-import { resolveGatewayPublicModelId } from "@ccr/core/gateway/features/model-discovery";
-import { ccrRoutedModelHeader } from "@ccr/core/gateway/core-runtime/router-plugin-contract";
-import { activeProviderCredentials, findProviderByPublicOrInternalName, findProviderCredentialBySlug, normalizedProviderCapabilities, parseProviderCredentialInternalName, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerCredentialPriority, providerCredentialRuntimeId, providerCredentialSlug, providerProtocolForClientProtocol, sanitizeHeaderValue } from "@ccr/core/providers/runtime-topology";
-import { delay } from "@ccr/core/gateway/internal/clock";
-import { retryDelayAfterNetworkError, retryDelayAfterStatus, shouldFallbackAfterStatus } from "@ccr/core/gateway/upstream/retry-policy";
-import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
-import type { ApiKeyLimitUsage, ProviderCredentialRoutingTarget, UpstreamAttempt, UpstreamFailedAttempt, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
-import type { RouteTraceObserver } from "@ccr/core/observability/route-trace";
-import { monotonicNowMs } from "@ccr/core/observability/stream-experience";
+import { effectiveProviderModelForwardThinkingParameters, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol, type ProviderCredentialConfig, type RequestRouteTraceChange, type RouterFallbackConfig } from "@miwu/core/contracts/app";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { createRouteExecutionPlan } from "@miwu/core/routing/execution-plan";
+import { rewriteRouteModelInUrl } from "@miwu/core/routing/protocol-adapter";
+import { modelRegistryForConfig, normalizeRouteSelector, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { requestProtocolForPath } from "@miwu/core/routing/protocol-endpoints";
+import { resolveConfiguredProviderModelSelector, resolveUniqueConfiguredProviderModelSelector } from "@miwu/core/routing/model-resolution";
+import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
+import { providerCredentialLimitState, readProviderCredentialCooldown, recordProviderCredentialOutcome } from "@miwu/core/providers/credential-pool";
+import { isRecord, stringValue } from "@miwu/core/gateway/internal/value";
+import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
+import { abortSignalMessage, formatError, omitLocalObservabilityHeaders, shouldSendBody, withCoreGatewayAuthHeader } from "@miwu/core/gateway/http/io";
+import { parseJsonObjectSafe, releaseJsonObject, serializeJsonBody, serializeJsonBodyWithModel } from "@miwu/core/gateway/http/body";
+import { resolveGatewayPublicModelId } from "@miwu/core/gateway/features/model-discovery";
+import { miwuRoutedModelHeader } from "@miwu/core/gateway/core-runtime/router-plugin-contract";
+import { activeProviderCredentials, findProviderByPublicOrInternalName, findProviderCredentialBySlug, normalizedProviderCapabilities, parseProviderCredentialInternalName, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerCredentialPriority, providerCredentialRuntimeId, providerCredentialSlug, providerProtocolForClientProtocol, sanitizeHeaderValue } from "@miwu/core/providers/runtime-topology";
+import { delay } from "@miwu/core/gateway/internal/clock";
+import { retryDelayAfterNetworkError, retryDelayAfterStatus, shouldFallbackAfterStatus } from "@miwu/core/gateway/upstream/retry-policy";
+import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequestError } from "@miwu/core/gateway/internal/shared";
+import type { ApiKeyLimitUsage, ProviderCredentialRoutingTarget, UpstreamAttempt, UpstreamFailedAttempt, UpstreamFetchResult } from "@miwu/core/gateway/internal/shared";
+import type { RouteTraceObserver } from "@miwu/core/observability/route-trace";
+import { monotonicNowMs } from "@miwu/core/observability/stream-experience";
 const providerCredentialSpilloverThreshold = 0.8;
-const openRouterDiscountModelHeader = "x-ccr-openrouter-discount-model";
-const openRouterDiscountProviderHeader = "x-ccr-openrouter-discount-provider-id";
+const openRouterDiscountModelHeader = "x-miwu-openrouter-discount-model";
+const openRouterDiscountProviderHeader = "x-miwu-openrouter-discount-provider-id";
 
 
 export function applyProviderCapabilityRouting(input: {
@@ -265,9 +265,9 @@ export function rewriteCapabilityResponseHeaders(headers: Headers, config: AppCo
     const credential = findProviderCredentialBySlug(provider, credentialInternalName.credentialSlug);
     const rewritten = new Headers(headers);
     rewritten.set("x-gateway-target-provider-name", providerRuntimeId(provider));
-    rewritten.set("x-ccr-provider-protocol", credentialInternalName.protocol);
-    rewritten.set("x-ccr-provider-credential-provider", providerRuntimeId(provider));
-    rewritten.set("x-ccr-provider-credential-id", providerCredentialSlug(credential ? providerCredentialRuntimeId(provider, credential) : credentialInternalName.credentialSlug));
+    rewritten.set("x-miwu-provider-protocol", credentialInternalName.protocol);
+    rewritten.set("x-miwu-provider-credential-provider", providerRuntimeId(provider));
+    rewritten.set("x-miwu-provider-credential-id", providerCredentialSlug(credential ? providerCredentialRuntimeId(provider, credential) : credentialInternalName.credentialSlug));
     return rewritten;
   }
   const provider = findProviderByPublicOrInternalName(config, providerName);
@@ -280,7 +280,7 @@ export function rewriteCapabilityResponseHeaders(headers: Headers, config: AppCo
   const rewritten = new Headers(headers);
   rewritten.set("x-gateway-target-provider-name", providerRuntimeId(provider));
   if (capability) {
-    rewritten.set("x-ccr-provider-protocol", capability.type);
+    rewritten.set("x-miwu-provider-protocol", capability.type);
   }
   return rewritten;
 }
@@ -303,7 +303,7 @@ export async function fetchUpstreamWithFallback(input: {
   headers: Record<string, string>;
   method: string;
   path: string;
-  profile?: import("@ccr/core/contracts/app").ProfileConfig;
+  profile?: import("@miwu/core/contracts/app").ProfileConfig;
   sessionId?: string;
   preparationChanges?: readonly RequestRouteTraceChange[];
   routedModel?: string;
@@ -490,9 +490,9 @@ export async function fetchUpstreamWithFallback(input: {
       const headers = { ...attempt.headers };
       const attemptRoutedModel = routedModelHeaderForAttempt(attempt);
       if (attemptRoutedModel) {
-        headers[ccrRoutedModelHeader] = sanitizeHeaderValue(attemptRoutedModel);
+        headers[miwuRoutedModelHeader] = sanitizeHeaderValue(attemptRoutedModel);
       } else {
-        delete headers[ccrRoutedModelHeader];
+        delete headers[miwuRoutedModelHeader];
       }
       attempt.headers = headers;
     }
@@ -506,7 +506,7 @@ export async function fetchUpstreamWithFallback(input: {
       // Core raw traces use a unique request id for every fallback attempt,
       // while turnKey identifies the outer gateway request. Keep both and mark
       // the attempt so only the final response may refine the stored outcome.
-      "x-ccr-route-attempt": String(attemptNumber)
+      "x-miwu-route-attempt": String(attemptNumber)
     };
     const attemptProvider = attempt.logicalProvider ?? (
       attempt.target?.kind === "provider" ? attempt.target.provider.name : undefined
@@ -529,7 +529,7 @@ export async function fetchUpstreamWithFallback(input: {
         ...(attemptUrl !== input.upstreamUrl
           ? [{ after: attemptUrl, before: input.upstreamUrl, operation: "replace" as const, path: "/url", scope: "url" as const }]
           : []),
-        routeTraceChange("headers", `/headers/${ccrRoutedModelHeader}`, input.headers[ccrRoutedModelHeader], attempt.headers?.[ccrRoutedModelHeader])
+        routeTraceChange("headers", `/headers/${miwuRoutedModelHeader}`, input.headers[miwuRoutedModelHeader], attempt.headers?.[miwuRoutedModelHeader])
       ].filter(isRouteTraceChange),
       durationMs: attemptStartedAt - attemptPreparationStartedAt,
       kind: "attempt",
@@ -757,12 +757,12 @@ export function prepareUpstreamCredentialAttempt(input: {
   const headers: Record<string, string> = {
     ...attemptHeaders,
     "x-target-providers": selection.credentials.map((candidate) => candidate.internalName).join(","),
-    "x-ccr-logical-provider": providerRuntimeId(target.provider),
-    "x-ccr-provider-credential-chain": selection.credentials.map((candidate) => candidate.credentialId).join(",")
+    "x-miwu-logical-provider": providerRuntimeId(target.provider),
+    "x-miwu-provider-credential-chain": selection.credentials.map((candidate) => candidate.credentialId).join(",")
   };
   delete headers["x-target-provider"];
   if (selection.saturated) {
-    headers["x-ccr-provider-credential-saturated"] = "true";
+    headers["x-miwu-provider-credential-saturated"] = "true";
   }
 
   return {
@@ -1331,27 +1331,27 @@ export function destroyResponseStreams(streams: Readable[]): void {
 
 export function mergeFallbackResponseHeaders(headers: Headers, result: UpstreamFetchResult): Headers {
   const credentialIds = result.attempt.credentialIds ?? [];
-  const credentialSaturated = result.attempt.headers?.["x-ccr-provider-credential-saturated"] === "true";
+  const credentialSaturated = result.attempt.headers?.["x-miwu-provider-credential-saturated"] === "true";
   if (result.failedAttempts.length === 0 && credentialIds.length === 0 && !credentialSaturated) {
     return headers;
   }
 
   const merged = new Headers(headers);
   if (result.failedAttempts.length > 0) {
-    merged.set("x-ccr-fallback-attempts", String(result.failedAttempts.length + 1));
-    merged.set("x-ccr-fallback-failures", formatFallbackFailures(result.failedAttempts));
+    merged.set("x-miwu-fallback-attempts", String(result.failedAttempts.length + 1));
+    merged.set("x-miwu-fallback-failures", formatFallbackFailures(result.failedAttempts));
     if (result.failedAttempts.some((attempt) => (attempt.delayMs ?? 0) > 0)) {
-      merged.set("x-ccr-fallback-delays-ms", formatFallbackDelays(result.failedAttempts));
+      merged.set("x-miwu-fallback-delays-ms", formatFallbackDelays(result.failedAttempts));
     }
     if (result.attempt.model) {
-      merged.set("x-ccr-fallback-model", sanitizeHeaderValue(result.attempt.model));
+      merged.set("x-miwu-fallback-model", sanitizeHeaderValue(result.attempt.model));
     }
   }
   if (credentialIds.length) {
-    merged.set("x-ccr-provider-credential-chain", credentialIds.join(","));
+    merged.set("x-miwu-provider-credential-chain", credentialIds.join(","));
   }
   if (credentialSaturated) {
-    merged.set("x-ccr-provider-credential-saturated", "true");
+    merged.set("x-miwu-provider-credential-saturated", "true");
   }
   return merged;
 }

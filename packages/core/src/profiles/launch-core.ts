@@ -1,16 +1,16 @@
 import { protectedMacLaunch } from "../agents/catalog/managed/mac-private";
-import { supportedProfileSurfaces, fixedProfileSurface } from "@ccr/core/contracts/app";
-import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
-import { catalogLaunchPlan, catalogProfileDir } from "@ccr/core/agents/catalog/profile-config";
+import { supportedProfileSurfaces, fixedProfileSurface } from "@miwu/core/contracts/app";
+import { isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
+import { catalogLaunchPlan, catalogProfileDir } from "@miwu/core/agents/catalog/profile-config";
 import path from "node:path";
-import { antigravityLaunchPlan } from "@ccr/core/agents/antigravity/launch";
-import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
-import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride } from "@ccr/core/agents/claude-code/environment";
-import { claudeCodeConfigDirEnv } from "@ccr/core/agents/claude-code/config-home";
-import { resolveKiloConfigFile as resolveKiloProfileConfigFile } from "@ccr/core/agents/kilo/profile-config";
-import { resolveOpenCodeConfigFile as resolveOpenCodeProfileConfigFile } from "@ccr/core/agents/opencode/profile-config";
-import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/core/agents/pi/profile-config";
-import { resolveZcodeConfigFile } from "@ccr/core/agents/zcode/profile-config";
+import { antigravityLaunchPlan } from "@miwu/core/agents/antigravity/launch";
+import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@miwu/core/contracts/app";
+import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride } from "@miwu/core/agents/claude-code/environment";
+import { claudeCodeConfigDirEnv } from "@miwu/core/agents/claude-code/config-home";
+import { resolveKiloConfigFile as resolveKiloProfileConfigFile } from "@miwu/core/agents/kilo/profile-config";
+import { resolveOpenCodeConfigFile as resolveOpenCodeProfileConfigFile } from "@miwu/core/agents/opencode/profile-config";
+import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@miwu/core/agents/pi/profile-config";
+import { resolveZcodeConfigFile } from "@miwu/core/agents/zcode/profile-config";
 
 export type ProfileLaunchPlan = {
   cwd?: string;
@@ -84,7 +84,7 @@ export function shouldAutoStartProfileGateway(
 export function profileOpenCommand(
   profile: ProfileConfig,
   surface: ProfileOpenSurface = defaultProfileOpenSurface(profile),
-  command = "ccr",
+  command = "miwu",
   profileRef = profile.name?.trim() || profile.id
 ): string {
   const quote = process.platform === "win32" ? windowsCommandQuote : shellQuote;
@@ -123,8 +123,8 @@ export function buildProfileLaunchPlan(
     throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
   if (profile.scope === "global" && ["grok", "kimi", "pi"].includes(profile.agent)) {
-    const command = profile.env?.["CCR_" + profile.agent.toUpperCase() + "_BIN"]?.trim() || profile.agent;
-    return { command, args: extraArgs, env: { ...profile.env, CCR_PROFILE_SURFACE: "cli" }, profile, surface: resolvedSurface };
+    const command = profile.env?.["MIWU_" + profile.agent.toUpperCase() + "_BIN"]?.trim() || profile.agent;
+    return { command, args: extraArgs, env: { ...profile.env, MIWU_PROFILE_SURFACE: "cli" }, profile, surface: resolvedSurface };
   }
   if (profile.agent === "grok") {
     return buildGrokLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
@@ -160,7 +160,7 @@ function buildOpenCodeLaunchPlan(
     args: extraArgs,
     command: path.join(configDir, "bin", openCodeWrapperFilename(profile)),
     env: {
-      CCR_PROFILE_SURFACE: "cli",
+      MIWU_PROFILE_SURFACE: "cli",
       OPENCODE_CONFIG: resolveOpenCodeProfileConfigFile(configDir, profile)
     },
     profile,
@@ -181,7 +181,7 @@ function buildKiloLaunchPlan(
     args: extraArgs,
     command: path.join(configDir, "bin", kiloWrapperFilename(profile)),
     env: {
-      CCR_PROFILE_SURFACE: "cli",
+      MIWU_PROFILE_SURFACE: "cli",
       KILO_CONFIG: resolveKiloProfileConfigFile(configDir, profile)
     },
     profile,
@@ -202,7 +202,7 @@ function buildGrokLaunchPlan(
     args: extraArgs,
     command: path.join(configDir, "bin", grokWrapperFilename(profile)),
     env: {
-      CCR_PROFILE_SURFACE: "cli"
+      MIWU_PROFILE_SURFACE: "cli"
     },
     profile,
     surface
@@ -222,7 +222,7 @@ function buildKimiLaunchPlan(
     args: extraArgs,
     command: path.join(configDir, "bin", kimiWrapperFilename(profile)),
     env: {
-      CCR_PROFILE_SURFACE: "cli"
+      MIWU_PROFILE_SURFACE: "cli"
     },
     profile,
     surface
@@ -242,7 +242,7 @@ function buildPiLaunchPlan(
     args: extraArgs,
     command: path.join(configDir, "bin", piWrapperFilename(profile)),
     env: {
-      CCR_PROFILE_SURFACE: "cli",
+      MIWU_PROFILE_SURFACE: "cli",
       PI_CODING_AGENT_DIR: resolvePiAgentDir(configDir, profile),
       PI_CODING_AGENT_SESSION_DIR: resolvePiSessionDir(configDir, profile)
     },
@@ -269,7 +269,7 @@ export function profileLaunchSpawnCommand(plan: Pick<ProfileLaunchPlan, "args" |
   };
 }
 
-export function ccrManagedProfileDir(configDir: string, profile: ProfileConfig): string {
+export function miwuManagedProfileDir(configDir: string, profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent);
   const baseDir = path.join(configDir, "profiles", slug || "profile");
   return profile.scope === "custom" ? path.join(baseDir, "custom") : baseDir;
@@ -278,19 +278,19 @@ export function ccrManagedProfileDir(configDir: string, profile: ProfileConfig):
 export function resolveClaudeCodeSettingsFile(configDir: string, profile: ProfileConfig): string {
   if (profile.agent === "claude-desktop") return path.join(catalogProfileDir(configDir, profile), "settings.json");
   if (isGeneratedProfileScope(profile.scope)) {
-    return path.join(ccrManagedProfileDir(configDir, profile), "claude", "settings.json");
+    return path.join(miwuManagedProfileDir(configDir, profile), "claude", "settings.json");
   }
   return resolveUserPath(profile.settingsFile || "~/.claude/settings.json");
 }
 
 export function resolveCodexConfigFile(configDir: string, profile: ProfileConfig): string {
   if (profile.agent === "zcode") {
-    return profile.scope === "ccr"
-      ? path.join(ccrManagedProfileDir(configDir, profile), "zcode", "cli", "config.json")
+    return profile.scope === "miwu"
+      ? path.join(miwuManagedProfileDir(configDir, profile), "zcode", "cli", "config.json")
       : resolveZcodeConfigFile(profile);
   }
   if (isGeneratedProfileScope(profile.scope)) {
-    return path.join(ccrManagedProfileDir(configDir, profile), codexConfigSubdir(profile.agent), "config.toml");
+    return path.join(miwuManagedProfileDir(configDir, profile), codexConfigSubdir(profile.agent), "config.toml");
   }
   const codexHome = profile.codexHome?.trim();
   if (codexHome) {
@@ -313,7 +313,7 @@ function buildCodexLaunchPlan(
   surface: ProfileOpenSurface,
   extraArgs: string[]
 ): ProfileLaunchPlan {
-  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "claude-code-router";
+  const providerId = sanitizeCodexProviderId(profile.providerId || "") || "miwu";
   const launcher = path.join(configDir, "bin", codexMiddlewareFilename(profile, providerId));
   return {
     args: surface === "app" && extraArgs.length === 0 ? ["app"] : extraArgs,
@@ -321,8 +321,8 @@ function buildCodexLaunchPlan(
     env: {
       // A desktop app starts before its CLI middleware. Give it the public profile variables too.
       ...(surface === "app" ? Object.fromEntries(Object.entries(profile.env ?? {}).filter(([key]) =>
-        /^[a-z_][a-z0-9_]*$/i.test(key) && !/^(CCR|CODEXL|ELECTRON|NODE)_/i.test(key))) : {}),
-      CCR_PROFILE_SURFACE: surface
+        /^[a-z_][a-z0-9_]*$/i.test(key) && !/^(MIWU|CODEXL|ELECTRON|NODE)_/i.test(key))) : {}),
+      MIWU_PROFILE_SURFACE: surface
     },
     profile,
     surface
@@ -345,7 +345,7 @@ function buildClaudeCodeLaunchPlan(
     command: launcher,
     env: {
       ...claudeCodeConfigDirEnv(path.dirname(settingsFile), homeDir()),
-      CCR_PROFILE_SURFACE: surface,
+      MIWU_PROFILE_SURFACE: surface,
       ...claudeCodeProfileModelEnv(profile),
       ...claudeCodeUtcTimezoneEnvOverride()
     },
@@ -366,7 +366,7 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
     : agent === "pi"
       ? "~/.pi/agent"
       : agent === "claude-design"
-        ? "~/.claude-code-router/claude-design"
+        ? "~/.miwu/claude-design"
         : "~/.codex/config.toml";
 }
 
@@ -377,47 +377,47 @@ function codexConfigSubdir(agent: ProfileConfig["agent"]): string {
 function claudeCodeWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-wrapper-${slug}.cmd`
-    : `ccr-claude-code-wrapper-${slug}`;
+    ? `miwu-claude-code-wrapper-${slug}.cmd`
+    : `miwu-claude-code-wrapper-${slug}`;
 }
 
 function grokWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "grok";
   return process.platform === "win32"
-    ? `ccr-grok-cli-wrapper-${slug}.cmd`
-    : `ccr-grok-cli-wrapper-${slug}`;
+    ? `miwu-grok-cli-wrapper-${slug}.cmd`
+    : `miwu-grok-cli-wrapper-${slug}`;
 }
 
 function kimiWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "kimi";
   return process.platform === "win32"
-    ? `ccr-kimi-cli-wrapper-${slug}.cmd`
-    : `ccr-kimi-cli-wrapper-${slug}`;
+    ? `miwu-kimi-cli-wrapper-${slug}.cmd`
+    : `miwu-kimi-cli-wrapper-${slug}`;
 }
 
 function openCodeWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "opencode";
   return process.platform === "win32"
-    ? `ccr-opencode-wrapper-${slug}.cmd`
-    : `ccr-opencode-wrapper-${slug}`;
+    ? `miwu-opencode-wrapper-${slug}.cmd`
+    : `miwu-opencode-wrapper-${slug}`;
 }
 
 function kiloWrapperFilename(profile: ProfileConfig): string {
   const slug = sanitizePathSegment(profile.id || profile.name || profile.agent) || "kilo";
   return process.platform === "win32"
-    ? `ccr-kilo-wrapper-${slug}.cmd`
-    : `ccr-kilo-wrapper-${slug}`;
+    ? `miwu-kilo-wrapper-${slug}.cmd`
+    : `miwu-kilo-wrapper-${slug}`;
 }
 
 function codexMiddlewareFilename(profile: ProfileConfig, providerId: string): string {
   const slug = sanitizeCodexProviderId(profile.id || profile.name || providerId) || "codex";
   return process.platform === "win32"
-    ? `ccr-codex-cli-stdio-${slug}.cmd`
-    : `ccr-codex-cli-stdio-${slug}`;
+    ? `miwu-codex-cli-stdio-${slug}.cmd`
+    : `miwu-codex-cli-stdio-${slug}`;
 }
 
 function isGeneratedProfileScope(value: ProfileConfig["scope"]): boolean {
-  return value === "ccr" || value === "custom";
+  return value === "miwu" || value === "custom";
 }
 
 function resolveUserPath(value: string): string {

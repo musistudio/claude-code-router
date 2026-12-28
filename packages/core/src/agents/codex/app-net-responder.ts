@@ -1,4 +1,4 @@
-import type { nativeGatewayRequest } from "@ccr/core/agents/codex/app-native-gateway";
+import type { nativeGatewayRequest } from "@miwu/core/agents/codex/app-native-gateway";
 import { appendFile, mkdir } from "node:fs/promises";
 import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
@@ -16,7 +16,7 @@ export type CodexVirtualRoute = {
   body?: unknown;
 };
 
-const VIRTUAL_ACCOUNT_ID = "ccr-virtual-account";
+const VIRTUAL_ACCOUNT_ID = "miwu-virtual-account";
 
 /**
  * Responses served by the local net responder instead of the ChatGPT backend.
@@ -89,7 +89,7 @@ export function codexVirtualAccountRoutes(usageFor?: CodexVirtualRoute["bodyFor"
       // poisons every request that carries a device token (including the
       // account inventory) with devicecheck_registration_http_failed.
       prefix: "/devicecheck",
-      headers: { "set-cookie": "_devicecheck=ccr-virtual-device; Path=/; SameSite=Lax" },
+      headers: { "set-cookie": "_devicecheck=miwu-virtual-device; Path=/; SameSite=Lax" },
       body: {}
     }
   ];
@@ -200,7 +200,7 @@ export function ensureCodexAppNetResponder(options: {
 }
 
 /**
- * Loopback HTTP(S) responder for the CCR-launched ChatGPT app. Pointed at via
+ * Loopback HTTP(S) responder for the MIWU-launched ChatGPT app. Pointed at via
  * the CODEX_API_BASE_URL environment variable (honored by the app's desktop
  * API URL builder), it serves the virtual-account routes locally and records
  * every other request for further route discovery.
@@ -225,7 +225,7 @@ export async function startCodexAppNetResponder(options: {
         await appendResponderLog(logPath, { event: "native-read", method: request.method, url: url.pathname.replace(/(tbo(?:\/by-thread)?|messaging\/rooms)\/[\w~-]+(\/threads|\/messages|\/activity\/topics|\/environment\/status|\/channels\/slack)?$/, "$1/[redacted]$2"), status });
         response.writeHead(status, { "content-type": "application/json", "cache-control": "private, no-store" });
         if ("ticket" in data && typeof data.ticket === "string") {
-          response.end(JSON.stringify({ websocket_url: "ccr-dot://local/" + data.ticket }));
+          response.end(JSON.stringify({ websocket_url: "miwu-dot://local/" + data.ticket }));
         } else response.end(JSON.stringify(data));
         return;
       }
@@ -268,7 +268,7 @@ export async function startCodexAppNetResponder(options: {
         });
         response.end(body);
       } else {
-        const body = JSON.stringify({ error: "ccr-net-responder", path: url.pathname });
+        const body = JSON.stringify({ error: "miwu-net-responder", path: url.pathname });
         response.writeHead(404, { "content-type": "application/json" });
         response.end(body);
       }

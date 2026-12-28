@@ -1,4 +1,4 @@
-const SEND_SELECTION_MENU_ID = "ccr-send-selection-provider";
+const SEND_SELECTION_MENU_ID = "miwu-send-selection-provider";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus?.removeAll(() => {
@@ -56,11 +56,11 @@ function buildProviderDeepLinkFromSelection(text, pageUrl) {
   if (protocol) params.set("protocol", protocol);
   if (modelMatch?.[1]) params.set("models", modelMatch[1]);
   if (pageUrl) params.set("source", pageUrl);
-  return `ccr://provider/import?${params.toString()}`;
+  return `miwu://provider/import?${params.toString()}`;
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.type !== "ccr-login-import-confirm") {
+  if (!message || message.type !== "miwu-login-import-confirm") {
     return false;
   }
 
@@ -96,7 +96,7 @@ async function runImport(importUrl) {
 async function fetchImportJob(importUrl) {
   const response = await fetch(importUrl, {
     headers: {
-      "x-ccr-login-import": "chrome-extension"
+      "x-miwu-login-import": "chrome-extension"
     }
   });
   const body = await response.json().catch(() => ({}));
@@ -122,7 +122,7 @@ async function submitLoginState(importUrl, cookies, localStorage, domains) {
     }),
     headers: {
       "content-type": "application/json",
-      "x-ccr-login-import": "chrome-extension"
+      "x-miwu-login-import": "chrome-extension"
     },
     method: "POST"
   });

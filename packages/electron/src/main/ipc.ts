@@ -1,25 +1,25 @@
-import { setPluginBrowserFactory } from "@ccr/core/plugins/browser";
+import { setPluginBrowserFactory } from "@miwu/core/plugins/browser";
 import { debugBrowser, desktopPluginBrowser } from "./plugin-browser";
-import { startCliBridge } from "@ccr/core/runtime/cli-bridge";
-import type { CliMethod, ProviderImportSelection, ProviderImportSource } from "@ccr/core/contracts/management";
-import { defaultImportFile, planProviderImport } from "@ccr/core/providers/import";
-import type { ProfileFilePreviewRequest, ProfileRuntimeEntry, RequestLogDetailRequest, RequestLogBodyChunkRequest, LocalAgentProviderProbeRequest } from "@ccr/core/contracts/app";
+import { startCliBridge } from "@miwu/core/runtime/cli-bridge";
+import type { CliMethod, ProviderImportSelection, ProviderImportSource } from "@miwu/core/contracts/management";
+import { defaultImportFile, detectProviderImportSources, planProviderImport } from "@miwu/core/providers/import";
+import type { ProfileFilePreviewRequest, ProfileRuntimeEntry, RequestLogDetailRequest, RequestLogBodyChunkRequest, LocalAgentProviderProbeRequest } from "@miwu/core/contracts/app";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell, WebContentsView, type OpenDialogOptions, type Rectangle, type SaveDialogOptions } from "electron";
 import { desktopCloud } from "./cloud";
-import type { CloudRequest } from "@ccr/core/contracts/cloud";
+import type { CloudRequest } from "@miwu/core/contracts/cloud";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
-import { loadOnboardingFinished } from "@ccr/core/config/onboarding-state";
+import { loadOnboardingFinished } from "@miwu/core/config/onboarding-state";
 import { builtInBrowserService } from "./built-in-browser";
-import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@ccr/core/agents/bot-gateway/handoff-scan-service";
-import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@ccr/core/agents/bot-gateway/qr-login-service";
+import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@miwu/core/agents/bot-gateway/handoff-scan-service";
+import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@miwu/core/agents/bot-gateway/qr-login-service";
 import { closeBotGatewayQrWindow, openBotGatewayQrWindow } from "./bot-gateway-qr-window-service";
 import { setDesktopLanguagePreference, tr } from "./locale";
-import { syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
-import { getAppInfoPaths } from "@ccr/core/agents/app-info-paths";
-import { loadAppConfig, saveApiKeysConfig, saveAppConfig, saveAppThemePreference, withClaudeDesignRuntimePluginConfig } from "@ccr/core/config/config";
+import { syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
+import { getAppInfoPaths } from "@miwu/core/agents/app-info-paths";
+import { loadAppConfig, saveApiKeysConfig, saveAppConfig, saveAppThemePreference, withClaudeDesignRuntimePluginConfig } from "@miwu/core/config/config";
 import {
   APP_CONFIG_DB_FILE,
   APP_NAME,
@@ -33,47 +33,47 @@ import {
   LEGACY_WINDOWS_CONFIG_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
-} from "@ccr/core/config/constants";
+} from "@miwu/core/config/constants";
 import { deepLinkService } from "./deep-link";
 import { chromeLoginImportService } from "./chrome-login-import";
-import { gatewayService } from "@ccr/core/gateway/service";
-import { shouldRestartGatewayForRuntimeConfigChange } from "@ccr/core/gateway/runtime-change";
-import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@ccr/core/providers/account-service";
-import { detectProviderIcon } from "@ccr/core/providers/icons";
-import { fetchProviderManifest } from "@ccr/core/providers/manifest-service";
-import { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
-import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@ccr/core/agents/local-providers/service";
-import { previewDiscoveredProviders, resolveDiscoveredProvider, type DiscoverySource } from "@ccr/core/providers/local-discovery";
-import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
+import { gatewayService } from "@miwu/core/gateway/service";
+import { shouldRestartGatewayForRuntimeConfigChange } from "@miwu/core/gateway/runtime-change";
+import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@miwu/core/providers/account-service";
+import { detectProviderIcon } from "@miwu/core/providers/icons";
+import { fetchProviderManifest } from "@miwu/core/providers/manifest-service";
+import { manageSchedulerAccounts } from "@miwu/core/accounts/manager";
+import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@miwu/core/agents/local-providers/service";
+import { previewDiscoveredProviders, resolveDiscoveredProvider, type DiscoverySource } from "@miwu/core/providers/local-discovery";
+import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@miwu/core/providers/openrouter-oauth";
 import { isLaunchAtLoginSupported, syncLaunchAtLogin } from "./launch-at-login";
 import { getDesktopProviderCatalogModels } from "./model-catalog";
-import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-provider-catalog";
-import { getProviderPresets } from "@ccr/core/providers/presets/index";
-import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
-import { syncProviderModelAutoRefreshService } from "@ccr/core/providers/model-auto-refresh";
-import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@ccr/core/profiles/service";
-import { launchProfileTerminal } from "@ccr/core/profiles/terminal";
-import { desktopCliCommandName, getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromCcr, stopProfileFromCcr } from "@ccr/core/profiles/launch-service";
-import { queryCodexRemoteCli } from "@ccr/core/agents/codex/remote-cli";
-import { findProfileForOpen, resolveProfileOpenSurface } from "@ccr/core/profiles/launch-core";
-import { recipeActivation, recipeCommand, type RecipeRequest } from "@ccr/core/recipes/service";
-import { getPluginMarketplace } from "@ccr/core/plugins/marketplace";
-import { pluginService } from "@ccr/core/plugins/service";
-import { listMcpServerTools } from "@ccr/core/mcp/tool-discovery";
-import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
-import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@ccr/core/observability/request-log-store";
-import { getLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
+import { getOpenRouterProviderCatalog } from "@miwu/core/providers/openrouter-provider-catalog";
+import { getProviderPresets } from "@miwu/core/providers/presets/index";
+import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@miwu/core/providers/probe";
+import { syncProviderModelAutoRefreshService } from "@miwu/core/providers/model-auto-refresh";
+import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@miwu/core/profiles/service";
+import { launchProfileTerminal } from "@miwu/core/profiles/terminal";
+import { desktopCliCommandName, getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromMiwu, stopProfileFromMiwu } from "@miwu/core/profiles/launch-service";
+import { queryCodexRemoteCli } from "@miwu/core/agents/codex/remote-cli";
+import { findProfileForOpen, resolveProfileOpenSurface } from "@miwu/core/profiles/launch-core";
+import { recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
+import { getPluginMarketplace } from "@miwu/core/plugins/marketplace";
+import { pluginService } from "@miwu/core/plugins/service";
+import { listMcpServerTools } from "@miwu/core/mcp/tool-discovery";
+import { mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
+import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@miwu/core/observability/request-log-store";
+import { getLiveTokenRateSnapshot } from "@miwu/core/observability/stream-experience";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
-import { getUsageStats, pollUsageStats, resetOverviewStatistics } from "@ccr/core/usage/store";
-import { getThemeMarketplace } from "@ccr/core/plugins/marketplace";
-import { loadAppearance, saveAppearance } from "@ccr/core/theme/repository";
-import { validateAppearance } from "@ccr/core/theme/resolver";
-import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
+import { getUsageStats, pollUsageStats, resetOverviewStatistics } from "@miwu/core/usage/store";
+import { getThemeMarketplace } from "@miwu/core/plugins/marketplace";
+import { loadAppearance, saveAppearance } from "@miwu/core/theme/repository";
+import { validateAppearance } from "@miwu/core/theme/resolver";
+import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
 import { applyNativeThemePreference } from "./native-theme";
 import { registerProviderAccountWebContentFetchHandler } from "./provider-account-webcontent";
 import windowsManager from "./windows";
-import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppInfo, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayMcpServerConfig, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@ccr/core/contracts/app";
+import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppInfo, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayMcpServerConfig, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@miwu/core/contracts/app";
 const imageExportTargets = new Map<string, string>();
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
@@ -253,6 +253,7 @@ registerAction("resolveDiscoveredProvider", IPC_CHANNELS.appResolveDiscoveredPro
 // Only the native picker can supply a custom path. Keep the path and reviewed
 // IDs in the main process, never the parsed credentials between actions.
 let lastImport: { source: ProviderImportSource; file: string; ids: Set<string> } | undefined;
+ipcMain.handle(IPC_CHANNELS.appDetectProviderImportSources, () => detectProviderImportSources());
 registerAction("previewProviderImport", IPC_CHANNELS.appPreviewProviderImport, async (source: ProviderImportSource, chooseFile?: boolean) => {
   if (source !== "cc-switch" && source !== "magpie") throw new Error("Unknown provider import source.");
   let file = defaultImportFile(source);
@@ -319,7 +320,7 @@ registerAction("getUsageStats", IPC_CHANNELS.appGetUsageStats, (range?: UsageSta
 ipcMain.handle(IPC_CHANNELS.appPollUsageStats, (_event, range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
   pollUsageStats(range, filter, previousRevision));
 registerAction("fetchProviderManifest", IPC_CHANNELS.appFetchProviderManifest, (request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
-registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, (request: import("@ccr/core/contracts/app").SchedulerAccountRequest) => manageSchedulerAccounts(request, loadAppConfig, {
+registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => manageSchedulerAccounts(request, loadAppConfig, {
   command: desktopCliCommandName,
   launch: args => launchProfileTerminal({
     command: process.execPath,
@@ -417,7 +418,7 @@ registerAction("openProfile", IPC_CHANNELS.appOpenProfile, async (request: Profi
       surface
     } satisfies ProfileOpenResult;
   }
-  return openProfileFromCcr(config, request);
+  return openProfileFromMiwu(config, request);
 });
 registerAction("applyClaudeAppGateway", IPC_CHANNELS.appApplyClaudeAppGateway, async (config?: AppConfig) => {
   const previousConfig = await loadAppConfig();
@@ -607,7 +608,7 @@ registerAction("stopProfile", IPC_CHANNELS.appStopProfile, async (request: Profi
       message: stopped ? `Stopped ${entry.profileName}.` : `Stop requested for ${entry.profileName}. It may take a moment to close.`
     };
   }
-  return stopProfileFromCcr(await loadAppConfig(), request);
+  return stopProfileFromMiwu(await loadAppConfig(), request);
 });
 registerAction("setTrayDetailOpen", IPC_CHANNELS.appSetTrayDetailOpen, (open: boolean, provider?: string) => {
   trayController.setDetailOpen(Boolean(open), provider);
@@ -675,7 +676,7 @@ async function exportAppData(window: BrowserWindow | null, destination?: string)
     config,
     exportedAt,
     files: readDataExportFiles(),
-    kind: "claude-code-router-data-export",
+    kind: "miwu-data-export",
     version: 1
   };
 
@@ -743,7 +744,7 @@ async function renderHtmlPng(window: BrowserWindow | null, request: AppRenderHtm
     width: size.width
   });
 
-  const tempDir = mkdtempSync(path.join(app.getPath("temp"), "ccr-export-"));
+  const tempDir = mkdtempSync(path.join(app.getPath("temp"), "miwu-export-"));
   const tempHtmlFile = path.join(tempDir, "export.html");
   writeFileSync(tempHtmlFile, html, { encoding: "utf8", mode: 0o600 });
 
@@ -1241,8 +1242,8 @@ function uniqueStrings(values: string[]): string[] {
 function inspectPluginDirectory(directory: string): PluginDirectorySelection {
   const manifest = readFirstJson([
     path.join(directory, "plugin.json"),
-    path.join(directory, "ccr-plugin.json"),
-    path.join(directory, ".ccr-plugin", "plugin.json"),
+    path.join(directory, "miwu-plugin.json"),
+    path.join(directory, ".miwu-plugin", "plugin.json"),
     path.join(directory, ".codex-plugin", "plugin.json")
   ]);
   const packageJson = readFirstJson([path.join(directory, "package.json")]);
@@ -1250,8 +1251,8 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
     readString(manifest?.module) ||
     readString(manifest?.main) ||
     readString(manifest?.path) ||
-    readString(readRecord(packageJson?.ccr)?.module) ||
-    readString(readRecord(packageJson?.ccrPlugin)?.module) ||
+    readString(readRecord(packageJson?.miwu)?.module) ||
+    readString(readRecord(packageJson?.miwuPlugin)?.module) ||
     readString(packageJson?.main);
   const id =
     pluginIdValue(readString(manifest?.id) || readString(manifest?.key) || readString(packageJson?.name)) ||
@@ -1287,10 +1288,10 @@ function readPluginApps(
 ): GatewayPluginAppConfig[] {
   const values = [
     manifest?.apps,
-    readRecord(manifest?.ccr)?.apps,
-    readRecord(manifest?.ccrPlugin)?.apps,
-    readRecord(packageJson?.ccr)?.apps,
-    readRecord(packageJson?.ccrPlugin)?.apps
+    readRecord(manifest?.miwu)?.apps,
+    readRecord(manifest?.miwuPlugin)?.apps,
+    readRecord(packageJson?.miwu)?.apps,
+    readRecord(packageJson?.miwuPlugin)?.apps
   ];
   const apps = values.flatMap(parsePluginApps);
   const byId = new Map<string, GatewayPluginAppConfig>();
@@ -1357,10 +1358,10 @@ function readPluginPermissions(
 ): GatewayPluginPermission[] | undefined {
   const values = [
     manifest?.permissions,
-    readRecord(manifest?.ccr)?.permissions,
-    readRecord(manifest?.ccrPlugin)?.permissions,
-    readRecord(packageJson?.ccr)?.permissions,
-    readRecord(packageJson?.ccrPlugin)?.permissions
+    readRecord(manifest?.miwu)?.permissions,
+    readRecord(manifest?.miwuPlugin)?.permissions,
+    readRecord(packageJson?.miwu)?.permissions,
+    readRecord(packageJson?.miwuPlugin)?.permissions
   ];
   const parsedValues = values.map(parsePluginPermissions).filter((value): value is GatewayPluginPermission[] => Boolean(value));
   return parsedValues.length > 0 ? uniquePluginPermissions(parsedValues.flat()) : undefined;
@@ -1413,14 +1414,14 @@ function readPluginSurfaces(
   const values = [
     manifest?.surfaces,
     manifest?.surface,
-    readRecord(manifest?.ccr)?.surfaces,
-    readRecord(manifest?.ccr)?.surface,
-    readRecord(manifest?.ccrPlugin)?.surfaces,
-    readRecord(manifest?.ccrPlugin)?.surface,
-    readRecord(packageJson?.ccr)?.surfaces,
-    readRecord(packageJson?.ccr)?.surface,
-    readRecord(packageJson?.ccrPlugin)?.surfaces,
-    readRecord(packageJson?.ccrPlugin)?.surface
+    readRecord(manifest?.miwu)?.surfaces,
+    readRecord(manifest?.miwu)?.surface,
+    readRecord(manifest?.miwuPlugin)?.surfaces,
+    readRecord(manifest?.miwuPlugin)?.surface,
+    readRecord(packageJson?.miwu)?.surfaces,
+    readRecord(packageJson?.miwu)?.surface,
+    readRecord(packageJson?.miwuPlugin)?.surfaces,
+    readRecord(packageJson?.miwuPlugin)?.surface
   ];
   const parsedValues = values.map(parsePluginSurfaces).filter((value): value is PluginDirectorySelection["surfaces"] => Boolean(value));
   return parsedValues.length > 0 ? Object.assign({}, ...parsedValues) as PluginDirectorySelection["surfaces"] : undefined;
@@ -1622,10 +1623,10 @@ function readPluginDependencies(
   const values = [
     manifest?.dependencies,
     manifest?.pluginDependencies,
-    readRecord(manifest?.ccr)?.dependencies,
-    readRecord(manifest?.ccrPlugin)?.dependencies,
-    readRecord(packageJson?.ccr)?.dependencies,
-    readRecord(packageJson?.ccrPlugin)?.dependencies
+    readRecord(manifest?.miwu)?.dependencies,
+    readRecord(manifest?.miwuPlugin)?.dependencies,
+    readRecord(packageJson?.miwu)?.dependencies,
+    readRecord(packageJson?.miwuPlugin)?.dependencies
   ];
   const dependencies = values.flatMap((value) => parsePluginDependencies(value, directory));
   const byId = new Map<string, PluginDependency>();

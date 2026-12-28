@@ -280,7 +280,7 @@ export function createNativeCodexReader({ url, markets, plugins, timeoutMs, auth
       ws.onmessage = event => receive(connection, event.data);
       ws.onopen = () => {
         if (current === connection) send(connection, { id: 0, method: "initialize", params: {
-          clientInfo: { name: "ccr_remote_reader", version: "1.0.0" }, capabilities: { experimentalApi: true }
+          clientInfo: { name: "miwu_remote_reader", version: "1.0.0" }, capabilities: { experimentalApi: true }
         } });
       };
     } catch {

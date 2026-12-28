@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AppConfig, GatewayMcpRemoteServerConfig } from "@ccr/core/contracts/app";
-import { hostedMcpServers } from "@ccr/core/contracts/mcp";
-import { createMcpClient, type McpClient, type ToolDefinition } from "@ccr/core/mcp/mcp-client";
+import type { AppConfig, GatewayMcpRemoteServerConfig } from "@miwu/core/contracts/app";
+import { hostedMcpServers } from "@miwu/core/contracts/mcp";
+import { createMcpClient, type McpClient, type ToolDefinition } from "@miwu/core/mcp/mcp-client";
 import { GatewayHookError } from "../core-runtime/restai-lifecycle";
 import { isRecord, stringValue } from "../internal/value";
 import type { ServerToolTranscript } from "./server-tool-results";

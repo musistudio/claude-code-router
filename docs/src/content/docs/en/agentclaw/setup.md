@@ -7,7 +7,7 @@ lead: "The full setup flow: create an IM bot, bind it to an Agent Config, and ch
 
 ## Prerequisites
 
-1. A miwu Desktop build compiled with `agentclaw` (`npm run build:full` or `CCR_FEATURES=agentclaw`) is running and the gateway is available.
+1. A miwu Desktop build compiled with `agentclaw` (`npm run build:full` or `MIWU_FEATURES=agentclaw`) is running and the gateway is available.
 2. A usable model is configured under **Workspace → Configuration**, or your Fusion model is ready.
 3. An **Agent profile** exists whose **entry mode** includes App. Full AgentClaw relay currently supports Claude App, Codex/ChatGPT App, OpenCode App, ZCode App, and WorkBuddy App; CLI-only agents do not forward Bot messages.
 4. The target IM platform has Bot credentials, app permissions, or QR login ready.

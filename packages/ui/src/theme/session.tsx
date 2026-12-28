@@ -1,7 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { defaultAppearance, type Appearance, type Scheme } from "@ccr/core/theme/contracts";
-import { themeProvider } from "@ccr/core/theme/plugins";
-import { themeSource, validateAppearance } from "@ccr/core/theme/resolver";
+import { defaultAppearance, type Appearance, type Scheme } from "@miwu/core/theme/contracts";
+import { themeProvider } from "@miwu/core/theme/plugins";
+import { themeSource, validateAppearance } from "@miwu/core/theme/resolver";
 import { applyAppearance } from "./runtime";
 
 type Preference = Scheme | "system";
@@ -24,7 +24,7 @@ export function useAppearanceSession(
     const load = async () => {
       const id = ++request.current;
       try {
-        const current = await window.ccr?.getAppearance?.();
+        const current = await window.miwu?.getAppearance?.();
         if (!cancelled && id === request.current && current) setValue(validateAppearance(current));
       } catch (err) {
         if (!cancelled) onError(String(err));
@@ -33,10 +33,10 @@ export function useAppearanceSession(
       }
     };
     void load();
-    const cancelPreview = () => window.ccr?.previewAppearance?.(null);
+    const cancelPreview = () => window.miwu?.previewAppearance?.(null);
     window.addEventListener("pagehide", cancelPreview);
     const channel =
-      typeof BroadcastChannel !== "undefined" && !window.ccr?.previewAppearance
+      typeof BroadcastChannel !== "undefined" && !window.miwu?.previewAppearance
         ? new BroadcastChannel("miwu-appearance")
         : undefined;
     if (channel)
@@ -57,9 +57,9 @@ export function useAppearanceSession(
   const iconSidebar = !!themeProvider(shown, themeSource(shown, shown[scheme]).base)?.renderer.iconSidebar;
   useEffect(() => applyAppearance(document, shown, scheme, "home"), [shown, scheme]);
   useEffect(() => {
-    if (!preview || !window.ccr?.previewAppearance) return;
+    if (!preview || !window.miwu?.previewAppearance) return;
     const timer = setTimeout(() => {
-      if (!pendingSaves.current) window.ccr?.previewAppearance?.(preview.value, scheme);
+      if (!pendingSaves.current) window.miwu?.previewAppearance?.(preview.value, scheme);
     }, 60);
     return () => clearTimeout(timer);
   }, [preview, scheme]);
@@ -68,22 +68,22 @@ export function useAppearanceSession(
     // selected renderer mounted so the sidebar does not lose keyboard focus.
     if (pendingSaves.current) return;
     setPreview(undefined);
-    window.ccr?.previewAppearance?.(null);
+    window.miwu?.previewAppearance?.(null);
   }, []);
   const commit = useCallback(
     async (next: Preview) => {
       pendingSaves.current++;
       try {
-        if (!window.ccr?.saveAppearance) throw Error("Appearance service unavailable");
+        if (!window.miwu?.saveAppearance) throw Error("Appearance service unavailable");
         request.current++;
-        const saved = await window.ccr.saveAppearance(
+        const saved = await window.miwu.saveAppearance(
           validateAppearance(next.value),
           preference === next.mode ? undefined : next.mode
         );
         setValue(saved);
         if (preference !== next.mode) changeMode.current(next.mode);
         setPreview(undefined);
-        if (!window.ccr.previewAppearance && typeof BroadcastChannel !== "undefined") {
+        if (!window.miwu.previewAppearance && typeof BroadcastChannel !== "undefined") {
           const c = new BroadcastChannel("miwu-appearance");
           c.postMessage(next.mode);
           c.close();
@@ -91,7 +91,7 @@ export function useAppearanceSession(
         return true;
       } catch (error) {
         setPreview(undefined);
-        window.ccr?.previewAppearance?.(null);
+        window.miwu?.previewAppearance?.(null);
         onError(String(error));
         return false;
       } finally {
@@ -107,7 +107,7 @@ export function useAppearanceSession(
 }
 export const ThemeContext = createContext<ReturnType<typeof useAppearanceSession> | null>(null);
 
-type Bridge = Pick<NonNullable<Window["ccr"]>, "getAppearance" | "onAppearanceChanged">;
+type Bridge = Pick<NonNullable<Window["miwu"]>, "getAppearance" | "onAppearanceChanged">;
 export function useWindowAppearance(bridge: Bridge | undefined, surface: "browser" | "tray") {
   useEffect(() => {
     if (!bridge?.getAppearance) return;

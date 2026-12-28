@@ -12,7 +12,7 @@ test("#1819 verified endpoints outrank synthesized presets while explicit choice
 });
 import {
   normalizeProviderPresetCapabilitiesForTest
-} from "@ccr/core/config/config.ts";
+} from "@miwu/core/config/config.ts";
 import {
   findProviderPresetByBaseUrlInList,
   findProviderPresetByIdentityInList,
@@ -20,42 +20,42 @@ import {
   providerEndpointCanReceiveProviderApiKeyInList,
   providerIdentitySafetyIssueInList,
   providerPresetMatchesBaseUrl
-} from "@ccr/core/providers/presets/utils.ts";
+} from "@miwu/core/providers/presets/utils.ts";
 import {
   fennoProviderPreset
-} from "@ccr/core/providers/presets/fenno/index.ts";
+} from "@miwu/core/providers/presets/fenno/index.ts";
 import {
   infistarAiProviderPreset
-} from "@ccr/core/providers/presets/infistar-ai/index.ts";
+} from "@miwu/core/providers/presets/infistar-ai/index.ts";
 import {
   moonshotChinaProviderPreset,
   moonshotGlobalProviderPreset
-} from "@ccr/core/providers/presets/moonshot/index.ts";
+} from "@miwu/core/providers/presets/moonshot/index.ts";
 import {
   nvidiaProviderPreset
-} from "@ccr/core/providers/presets/nvidia/index.ts";
+} from "@miwu/core/providers/presets/nvidia/index.ts";
 import {
   openCodeGoProviderPreset
-} from "@ccr/core/providers/presets/opencode-go/index.ts";
+} from "@miwu/core/providers/presets/opencode-go/index.ts";
 import {
   providerPresets
-} from "@ccr/core/providers/presets/index.ts";
+} from "@miwu/core/providers/presets/index.ts";
 import {
   normalizedProviderCapabilities,
   providerCapabilityForClientProtocol
-} from "@ccr/core/providers/runtime-topology.ts";
+} from "@miwu/core/providers/runtime-topology.ts";
 import {
   qiniuAiProviderPreset
-} from "@ccr/core/providers/presets/qiniu-ai/index.ts";
+} from "@miwu/core/providers/presets/qiniu-ai/index.ts";
 import {
   unity2ProviderPreset
-} from "@ccr/core/providers/presets/unity2/index.ts";
+} from "@miwu/core/providers/presets/unity2/index.ts";
 import {
   xiaomiMimoProviderPreset,
   xiaomiMimoTokenPlanChinaProviderPreset,
   xiaomiMimoTokenPlanEuropeProviderPreset,
   xiaomiMimoTokenPlanSingaporeProviderPreset
-} from "@ccr/core/providers/presets/xiaomi/index.ts";
+} from "@miwu/core/providers/presets/xiaomi/index.ts";
 
 const openAiPreset = {
   aliases: ["OpenAI", "ChatGPT"],
@@ -157,7 +157,7 @@ test("sponsor provider presets expose requested endpoints and protocols", () => 
     "openai_chat_completions"
   ]);
 
-  assert.equal(unity2ProviderPreset.websiteUrl, "https://unity2.ai/register?source=claudecoderouter");
+  assert.equal(unity2ProviderPreset.websiteUrl, "https://unity2.ai/register?source=miwu");
   assert.equal(providerPresetMatchesBaseUrl(unity2ProviderPreset, "https://unity2.ai/v1/chat/completions"), true);
   assert.equal(providerPresetMatchesBaseUrl(unity2ProviderPreset, "https://api.unity2.ai/v1"), false);
   assert.deepEqual(unity2ProviderPreset.endpoints[0]?.protocols, [

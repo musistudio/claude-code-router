@@ -32,7 +32,7 @@ Slack 适合团队把 Agent 消息接入已有的频道、私聊或工作区应�
 1. 在应用左侧打开 `Socket Mode`。
 2. 打开 `Enable Socket Mode`。
 3. 页面提示需要 App-Level Token 时，点创建 token。
-4. Token 名字随便填，比如 `ccr-socket`。
+4. Token 名字随便填，比如 `miwu-socket`。
 5. Scope 选 `connections:write`。
 6. 创建后复制 `xapp-...` 开头的 App-Level Token，待会儿填到 miwu 的 App Token。
 

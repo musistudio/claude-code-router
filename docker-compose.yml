@@ -1,15 +1,15 @@
 services:
-  ccr:
+  miwu:
     build:
       context: .
       dockerfile: Dockerfile
-    image: claude-code-router:local
+    image: miwu:local
     ports:
       # Publish only Nginx. Internal web/gateway listeners stay inside the container.
       - "127.0.0.1:3458:8080"
     volumes:
-      - ccr-data:/data
+      - miwu-data:/data
     restart: unless-stopped
 
 volumes:
-  ccr-data:
+  miwu-data:

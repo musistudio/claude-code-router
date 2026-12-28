@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ApiKeyConfig, ProfileConfig, RequestRouteSelection } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, ProfileConfig, RequestRouteSelection } from "@miwu/core/contracts/app";
 import type { UpstreamFailedAttempt } from "../internal/shared";
 
 // Only acceptGatewayBridge can associate a request with an authenticated
@@ -8,7 +8,7 @@ export const nativeObservations = new WeakMap<IncomingMessage, string>();
 
 // Only a negotiated private bridge may receive diagnostics. An older binary
 // would otherwise forward an unknown response header to the public client.
-export const routeCaptureHeader = "x-ccr-route-capture";
+export const routeCaptureHeader = "x-miwu-route-capture";
 export const routeCaptures = new WeakSet<IncomingMessage>();
 
 export function routeSelection(profile?: ProfileConfig, decision?: RequestRouteSelection): RequestRouteSelection {
@@ -41,8 +41,8 @@ export function attachObservation(
 ) {
   const { id, client, requested } = observation;
   const target = [provider, model, protocol, credential, client ?? "", requested ?? ""];
-  headers.set("x-ccr-observation", id);
-  headers.set("x-ccr-observation-target", Buffer.from(JSON.stringify(target)).toString("base64url"));
+  headers.set("x-miwu-observation", id);
+  headers.set("x-miwu-observation-target", Buffer.from(JSON.stringify(target)).toString("base64url"));
 }
 
 // In-process providers don't make a native upstream call. Report the result
@@ -55,7 +55,7 @@ export async function recordLocalAttempt(
   const headers = new Headers({ authorization: "Bearer " + input.token });
   attachObservation(headers, input.observation, provider, model, protocol, credential);
   try {
-    const result = await fetch(new URL("/ccr-resource/local-attempt/" + status, input.endpoint), {
+    const result = await fetch(new URL("/miwu-resource/local-attempt/" + status, input.endpoint), {
       method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(1000)
     });
     await result.body?.cancel();

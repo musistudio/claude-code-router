@@ -35,10 +35,10 @@ ZCode 固定为 **仅 App**，入口模式不可编辑。可配置的字段为�
 | 字段 | 如何配置 | 效果 |
 | --- | --- | --- |
 | Agent | 选择 **ZCode** | 在 miwu 中创建 ZCode App 启动入口。 |
-| 配置名称 | 自由文本，例如 `ZCode - Work` | 标识该配置。桌面端命令使用 `ccr-app "<名称>" app`，CLI 命令使用 `miwu "<名称>" app`。 |
+| 配置名称 | 自由文本，例如 `ZCode - Work` | 标识该配置。桌面端命令使用 `miwu-app "<名称>" app`，CLI 命令使用 `miwu "<名称>" app`。 |
 | 启用 | 开关 | 关闭的配置不会被应用，也不会出现在启动入口。 |
 | 生效范围 | `仅从 miwu 打开时生效` / `系统默认` | 仅影响从 miwu 打开的 ZCode，或作为系统默认 ZCode 配置。同一 Agent 只允许一个启用的系统默认配置。 |
-| 供应商 ID | 默认 `claude-code-router` | 当前 ZCode 配置使用的供应商引用。 |
+| 供应商 ID | 默认 `miwu` | 当前 ZCode 配置使用的供应商引用。 |
 | 供应商名称 | 自由文本；默认 `miwu` | 在 ZCode 中显示的名称。 |
 | ZCode 模型 | 供应商模型或 Fusion 模型 | ZCode App 打开时的默认模型。 |
 | 配置文件 | 路径 | 用于系统默认 ZCode 配置。 |
@@ -52,7 +52,7 @@ ZCode 固定为 **仅 App**，入口模式不可编辑。可配置的字段为�
 桌面端配置卡片复制出的 App 命令：
 
 ```text
-ccr-app "ZCode - Work" app
+miwu-app "ZCode - Work" app
 ```
 
 CLI请执行：

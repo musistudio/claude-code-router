@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import type { GatewayPluginConfig } from "@ccr/core/contracts/app";
-import { browserGrant, type BrowserEvent, type BrowserRequest } from "@ccr/core/contracts/plugin-browser";
+import type { GatewayPluginConfig } from "@miwu/core/contracts/app";
+import { browserGrant, type BrowserEvent, type BrowserRequest } from "@miwu/core/contracts/plugin-browser";
 import { pluginBrowserDebug, owner } from "./management-client";
 import { isObject, readJson } from "./inputs";
 import type { Options } from "./edits";

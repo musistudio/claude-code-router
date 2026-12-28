@@ -244,7 +244,7 @@ async fn connect(s: &Server, b: &Binding, event: &Value) -> Result<Upstream, Fai
     req.headers_mut()
         .insert("authorization", format!("Bearer {}", gw.token).parse()?);
     req.headers_mut().insert(
-        "x-ccr-field-authorization",
+        "x-miwu-field-authorization",
         format!(
             "Bearer {}",
             gw.secrets[b.secret.as_ref().ok_or("missing credential")?]

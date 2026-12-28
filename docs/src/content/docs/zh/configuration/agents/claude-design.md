@@ -16,7 +16,7 @@ Claude Design 是 Anthropic 的设计 Agent，以桌面应用形态运行。在 
 ## 前置条件
 
 1. miwu Desktop 正在运行，且已配置至少一个供应商与模型（Web 管理端不提供 Claude Design 入口）。
-2. 使用包含 `product-apps` 特性（`npm run build:full` 或 `CCR_FEATURES=product-apps`）的构建，或已在 **高级 → 扩展** 安装对应插件。
+2. 使用包含 `product-apps` 特性（`npm run build:full` 或 `MIWU_FEATURES=product-apps`）的构建，或已在 **高级 → 扩展** 安装对应插件。
 3. 进入左侧 **工作台 → 配置**，在 **Agents** 列点击新增按钮。
 
 ## 创建配置

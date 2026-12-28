@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { browserClient, browserGrant, browserOrigin } from "@ccr/core/contracts/plugin-browser.ts";
-import { createPluginBrowser, setPluginBrowserFactory } from "@ccr/core/plugins/browser.ts";
+import { browserClient, browserGrant, browserOrigin } from "@miwu/core/contracts/plugin-browser.ts";
+import { createPluginBrowser, setPluginBrowserFactory } from "@miwu/core/plugins/browser.ts";
 
 test("browser grants are explicit, fail closed and use exact, canonical origins", () => {
   assert.deepEqual(browserGrant({ origins: ["https://Example.org:443", "https://example.org/"] }),

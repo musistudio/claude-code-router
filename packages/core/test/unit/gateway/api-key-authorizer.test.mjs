@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { authorize, exchangeClaudeCodeWifToken } from "@ccr/core/gateway/auth/api-key-authorizer.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { authorize, exchangeClaudeCodeWifToken } from "@miwu/core/gateway/auth/api-key-authorizer.ts";
 
 const authorizerSourceFile = path.join(
   process.cwd(),
@@ -14,7 +14,7 @@ const authorizerSourceFile = path.join(
   "auth",
   "api-key-authorizer.ts"
 );
-const gatewayApiKey = "ccr-3f8a1c7d9e2b4056a1c7d9e2b4056f8a";
+const gatewayApiKey = "miwu-3f8a1c7d9e2b4056a1c7d9e2b4056f8a";
 
 function configWithApiKeys(apiKeys) {
   const config = createDefaultAppConfig();
@@ -54,7 +54,7 @@ test("gateway authorization accepts the configured API key on every supported ca
     { headers: { "x-goog-api-key": gatewayApiKey } },
     { headers: { "x-mcp-key": gatewayApiKey } },
     { headers: { "x-codex-access-token": gatewayApiKey } },
-    { url: `/__ccr/remote/status?api_key=${gatewayApiKey}` }
+    { url: `/__miwu/remote/status?api_key=${gatewayApiKey}` }
   ]) {
     const { response, result } = await authorizeRequest(config, request);
 
@@ -116,9 +116,9 @@ test("Claude Code WIF token exchange returns a bearer token for a configured pro
 
   const result = await exchangeClaudeCodeWifToken(config, Buffer.from(JSON.stringify({
     assertion: gatewayApiKey,
-    federation_rule_id: "ccr-local",
+    federation_rule_id: "miwu-local",
     grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-    organization_id: "ccr-local"
+    organization_id: "miwu-local"
   })));
 
   assert.equal(result.statusCode, 200);

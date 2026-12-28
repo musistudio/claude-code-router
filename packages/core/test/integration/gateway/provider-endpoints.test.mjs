@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { parseProvidersForTest } from "@ccr/core/config/config";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config";
-import { compileRestaiRuntime } from "@ccr/core/gateway/core-runtime/restai";
-import { providerEndpointCandidates } from "@ccr/core/providers/endpoints";
-import { providerPresets } from "@ccr/core/providers/presets/index";
-import { checkGatewayProviderConnectivity } from "@ccr/core/providers/probe";
+import { parseProvidersForTest } from "@miwu/core/config/config";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config";
+import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai";
+import { providerEndpointCandidates } from "@miwu/core/providers/endpoints";
+import { providerPresets } from "@miwu/core/providers/presets/index";
+import { checkGatewayProviderConnectivity } from "@miwu/core/providers/probe";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone } from "./restai-standalone-fixture.mjs";
 
@@ -131,7 +131,7 @@ test("probed addresses survive reload and are used on the wire by managed and st
     ]) {
       const body = path.endsWith("responses") ? { input: "ping" } : { max_tokens: 16, messages: [{ role: "user", content: "ping" }] };
       const response = await fetch(url + path, { method: "POST", signal: AbortSignal.timeout(5000),
-        headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+        headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
         body: JSON.stringify({ ...body, model: "vendor/" + model }) });
       assert.equal(response.status, 200, await response.text());
       assert.deepEqual(calls.at(-1), [expected, model]);
@@ -143,7 +143,7 @@ test("probed addresses survive reload and are used on the wire by managed and st
         { contents: [{ role: "user", parts: [{ text: "ping" }] }] }, "/google/v1beta/models/flash~demo:generateContent"]
     ]) {
       const response = await fetch(url + path, { method: "POST", signal: AbortSignal.timeout(5000),
-        headers: { authorization: "Bearer test-ccr", "content-type": "application/json" }, body: JSON.stringify(body) });
+        headers: { authorization: "Bearer test-miwu", "content-type": "application/json" }, body: JSON.stringify(body) });
       assert.equal(response.status, 200, await response.text());
       assert.equal(calls.at(-1)[0], expected);
     }

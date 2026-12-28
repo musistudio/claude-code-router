@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import path from "node:path";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import { isManagementMethod, type CliHandler } from "@ccr/core/contracts/management";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import { isManagementMethod, type CliHandler } from "@miwu/core/contracts/management";
 
 type Host = "desktop" | "service";
 type Endpoint = { pid: number; socketPath: string; token: string };
@@ -33,8 +33,8 @@ function readEndpoint(host: Host): Endpoint | undefined {
 // and an unguessable named pipe on Windows. Never export this file in backups.
 export async function startCliBridge(host: Host, handle: CliHandler): Promise<() => void> {
   mkdirSync(CONFIGDIR, { recursive: true, mode: 0o700 });
-  const dir = process.platform === "win32" ? undefined : mkdtempSync("/tmp/ccr-");
-  const socketPath = dir ? path.join(dir, "cli.sock") : "\\\\.\\pipe\\ccr-" + randomBytes(24).toString("hex");
+  const dir = process.platform === "win32" ? undefined : mkdtempSync("/tmp/miwu-");
+  const socketPath = dir ? path.join(dir, "cli.sock") : "\\\\.\\pipe\\miwu-" + randomBytes(24).toString("hex");
   const token = randomBytes(32).toString("hex");
   const server = createServer({ requestTimeout: 15_000 }, async (req, res) => {
     if (req.method !== "POST" || req.url !== "/" || req.headers.authorization !== "Bearer " + token) {

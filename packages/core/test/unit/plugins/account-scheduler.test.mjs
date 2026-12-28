@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AccountScheduler } from "@ccr/core/plugins/built-ins/account-scheduler/index.ts";
-import { classify } from "@ccr/core/plugins/built-ins/account-scheduler/outcome.ts";
-import { configuredScheduler, parseSchedulerConfig } from "@ccr/core/contracts/account-scheduler.ts";
+import { AccountScheduler } from "@miwu/core/plugins/built-ins/account-scheduler/index.ts";
+import { classify } from "@miwu/core/plugins/built-ins/account-scheduler/outcome.ts";
+import { configuredScheduler, parseSchedulerConfig } from "@miwu/core/contracts/account-scheduler.ts";
 
 const account = (id, extra) => ({ id, api_key: "test-" + id, ...extra });
 function fixture(credentials, policy = {}, extra = {}) {
@@ -211,8 +211,8 @@ test("disabled and wrong-origin OAuth references never get a transport slot",()=
   const {scheduler,provider,request}=fixture([{id:"a",authRef:"login"}]);
   assert.equal(scheduler.preview(request()).available,false);
   const source={...provider,id:"login",name:"Login",api_base_url:"https://api.kimi.com/coding/v1",
-    api_key:"ccr-local-agent-login",credentials:undefined};
-  const plugin={providerName:"Login",key:"ccr-local-agent-one-kimi-cli-oauth",kimiOauth:{key:"oauth/one"}};
+    api_key:"miwu-local-agent-login",credentials:undefined};
+  const plugin={providerName:"Login",key:"miwu-local-agent-one-kimi-cli-oauth",kimiOauth:{key:"oauth/one"}};
   assert.throws(()=>scheduler.start({Providers:[source,provider],providerPlugins:[plugin]},async()=>[]),/matching endpoint/);
   assert.throws(()=>scheduler.start({Providers:[{...source,enabled:false},{...provider,api_base_url:source.api_base_url}],
     providerPlugins:[plugin]},async()=>[]),/enabled Kimi/);

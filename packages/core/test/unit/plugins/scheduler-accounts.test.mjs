@@ -5,16 +5,16 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { reserveLogin } from "@ccr/core/accounts/state.ts";
-import { manageSchedulerAccounts } from "@ccr/core/plugins/built-ins/account-scheduler/accounts.ts";
-import { home, readFile, saveFile } from "@ccr/core/plugins/built-ins/account-scheduler/account-home.ts";
-import { claudeStatus, selectClaude } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account.ts";
-import { readCodexQuota, resolveCodex } from "@ccr/core/plugins/built-ins/account-scheduler/codex-account.ts";
-import { classifyResponse, Meter } from "@ccr/core/plugins/built-ins/account-scheduler/outcome.ts";
-import { AccountScheduler } from "@ccr/core/plugins/built-ins/account-scheduler/index.ts";
-import { codexAccountBase, parseSchedulerConfig } from "@ccr/core/contracts/account-scheduler.ts";
-import { getProviderAccountSnapshots } from "@ccr/core/providers/account-service.ts";
-import { portable } from "@ccr/core/cloud/snapshot.ts";
+import { reserveLogin } from "@miwu/core/accounts/state.ts";
+import { manageSchedulerAccounts } from "@miwu/core/plugins/built-ins/account-scheduler/accounts.ts";
+import { home, readFile, saveFile } from "@miwu/core/plugins/built-ins/account-scheduler/account-home.ts";
+import { claudeStatus, selectClaude } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account.ts";
+import { readCodexQuota, resolveCodex } from "@miwu/core/plugins/built-ins/account-scheduler/codex-account.ts";
+import { classifyResponse, Meter } from "@miwu/core/plugins/built-ins/account-scheduler/outcome.ts";
+import { AccountScheduler } from "@miwu/core/plugins/built-ins/account-scheduler/index.ts";
+import { codexAccountBase, parseSchedulerConfig } from "@miwu/core/contracts/account-scheduler.ts";
+import { getProviderAccountSnapshots } from "@miwu/core/providers/account-service.ts";
+import { portable } from "@miwu/core/cloud/snapshot.ts";
 
 test("Codex reset timestamps apply to HTTP and late streaming rate-limit events", async () => {
   const now = Date.now();

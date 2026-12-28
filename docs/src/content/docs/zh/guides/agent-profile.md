@@ -12,7 +12,7 @@ lead: 在配置工作台为本机 Agent 绑定供应商与模型，从 miwu 启�
 - 每个 Agent 仅允许一个已启用的全局默认档案。
 - 支持多形态的 Agent（Claude Code、Codex、Antigravity、OpenCode）可选择入口模式（自动 / CLI / App）；Grok CLI、Kimi CLI、Kilo CLI、Pi 仅支持 CLI；ZCode、WorkBuddy、Claude Design 仅支持 App。
 - 可直接在画布上将 Agent / Route 节点连线到目标供应商模型，或在 **Agent 检查器** / 右侧 **模型库** 中挑选模型。
-- 启动命令按发行版区分：桌面端卡片复制的命令为 `ccr-app <配置名称>`，npm CLI 使用 `miwu <配置名称>`（配置名含空格时请加引号）。
+- 启动命令按发行版区分：桌面端卡片复制的命令为 `miwu-app <配置名称>`，npm CLI 使用 `miwu <配置名称>`（配置名含空格时请加引号）。
 
 ## Claude Code
 
@@ -41,7 +41,7 @@ lead: 在配置工作台为本机 Agent 绑定供应商与模型，从 miwu 启�
 支持 **CLI（`agy`）** 与 **Antigravity 桌面应用**，仅支持 **miwu 隔离** 范围，且要求网关监听本机回环地址。
 
 1. 新增 **Antigravity** 档案并绑定默认模型（miwu 会在启动时注入网关环境变量并将 Pro / Flash / Flash Lite 档位映射至所选模型）。
-2. 保存后从卡片启动桌面应用，或在终端运行 `miwu "<配置名称>"` / `ccr-app "<配置名称>"`（CLI 模式会自动拉起临时受管网关）。
+2. 保存后从卡片启动桌面应用，或在终端运行 `miwu "<配置名称>"` / `miwu-app "<配置名称>"`（CLI 模式会自动拉起临时受管网关）。
 3. 启动桌面应用前请先完全退出本机已有 Antigravity 进程。
 
 详见 [Antigravity 接入与配置](../../configuration/agents/antigravity/)。
@@ -51,7 +51,7 @@ lead: 在配置工作台为本机 Agent 绑定供应商与模型，从 miwu 启�
 仅支持 **CLI** 与 **miwu 隔离** 范围，不会修改全局 Grok 配置。
 
 1. 新增 **Grok CLI** 档案并选择默认模型。
-2. 保存后运行 `ccr-app "<配置名称>"`（桌面版）或 `miwu "<配置名称>"`（CLI）。网关未运行时会自动拉起临时共享服务并在最后会话退出后关闭。
+2. 保存后运行 `miwu-app "<配置名称>"`（桌面版）或 `miwu "<配置名称>"`（CLI）。网关未运行时会自动拉起临时共享服务并在最后会话退出后关闭。
 3. 进入 Grok 后可使用 `/model` 切换 miwu 暴露的模型。
 
 详见 [Grok CLI 接入与配置](../../configuration/agents/grok/)。
@@ -61,7 +61,7 @@ lead: 在配置工作台为本机 Agent 绑定供应商与模型，从 miwu 启�
 仅支持 **CLI** 与 **miwu 隔离** 范围。
 
 1. 新增 **Kimi CLI** 档案，设置默认模型并勾选一个或多个允许模型。
-2. 保存后运行 `ccr-app "<配置名称>"` 或 `miwu "<配置名称>"`（支持自动拉起临时网关）。
+2. 保存后运行 `miwu-app "<配置名称>"` 或 `miwu "<配置名称>"`（支持自动拉起临时网关）。
 3. 在 Kimi CLI 中使用 `/model` 切换已授权的模型。
 
 详见 [Kimi CLI 接入与配置](../../configuration/agents/kimi/)。
@@ -89,7 +89,7 @@ lead: 在配置工作台为本机 Agent 绑定供应商与模型，从 miwu 启�
 仅支持 **CLI** 与 **miwu 隔离** 范围（使用 OpenAI Responses 协议，写入隔离的 `models.json`）。
 
 1. 新增 **Pi** 档案并选择默认模型。
-2. 保存后运行 `ccr-app "<配置名称>"` 或 `miwu "<配置名称>"`（支持自动拉起临时网关）。
+2. 保存后运行 `miwu-app "<配置名称>"` 或 `miwu "<配置名称>"`（支持自动拉起临时网关）。
 
 详见 [Pi 接入与配置](../../configuration/agents/pi/)。
 

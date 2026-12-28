@@ -14,8 +14,8 @@ import {
   X
 } from "../shared/index";
 import { PopoverPortal } from "@/components/ui/popover";
-import { createGrokMediaModelOptions } from "@ccr/core/media/models";
-import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@ccr/core/contracts/app";
+import { createGrokMediaModelOptions } from "@miwu/core/media/models";
+import { ROUTER_FALLBACK_MAX_RETRY_COUNT } from "@miwu/core/contracts/app";
 import { ThemePluginInstaller } from "@/theme/ThemePlugins";
 import { useResolvedAppLanguage } from "../shared/i18n";
 import { ModelSelector } from "./model-selector";
@@ -301,7 +301,7 @@ export function VirtualModelDialog({
   }
 
   async function discoverMcpServerTools(server: GatewayMcpServerConfig, force = false): Promise<GatewayMcpToolInfo[]> {
-    if (!window.ccr?.listMcpServerTools) {
+    if (!window.miwu?.listMcpServerTools) {
       const message = "MCP tool discovery is unavailable.";
       setMcpToolStateByServer((current) => ({
         ...current,
@@ -321,7 +321,7 @@ export function VirtualModelDialog({
       [server.name]: { ...current[server.name], error: "", loading: true }
     }));
     try {
-      const tools = await window.ccr.listMcpServerTools(server);
+      const tools = await window.miwu.listMcpServerTools(server);
       setMcpToolStateByServer((current) => ({
         ...current,
         [server.name]: { loading: false, tools }
@@ -1348,7 +1348,7 @@ export function InstallExtensionDialog({
   draft: ExtensionInstallDraft;
   error: string;
   marketplace: PluginMarketplaceEntry[];
-  installed?: import("@ccr/core/contracts/app").GatewayPluginConfig[];
+  installed?: import("@miwu/core/contracts/app").GatewayPluginConfig[];
   onChange: (patch: Partial<ExtensionInstallDraft>) => void;
   onChooseLocal: () => void;
   onClose: () => void;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
 // The provider knows only ordinary Chat Completions function calls.
@@ -45,7 +45,7 @@ export async function fixture(t, choose, servers = [], serverTools, discovery = 
     baseUrl: "http://127.0.0.1:" + server.address().port + "/v1", models: ["third", "gpt-5.4", "claude-sonnet-4-6"], supportsDeferredTools: false }, ...extraProviders], config);
   async function post(path, body) {
     const response = await fetch(url + "/v1/" + path, { method: "POST", signal: AbortSignal.timeout(10000),
-      headers: { authorization: "Bearer test-ccr", "content-type": "application/json" },
+      headers: { authorization: "Bearer test-miwu", "content-type": "application/json" },
       body: JSON.stringify({ model: "mock/third", ...body }) });
     const text = await response.text();
     assert.equal(response.status, 200, text);

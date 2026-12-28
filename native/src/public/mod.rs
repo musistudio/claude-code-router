@@ -1,4 +1,4 @@
-//! Public CCR ingress. The public URL is never interpreted as a private RestAI
+//! Public MIWU ingress. The public URL is never interpreted as a private RestAI
 //! path. The trusted table selects both the upstream and its credentials.
 mod access;
 mod bridge;
@@ -269,7 +269,7 @@ impl Gateway {
             limits: Default::default(),
             history: Default::default(),
             routes: startup.routes.clone(),
-            token: startup.secrets["CCR_INTERNAL"].clone(),
+            token: startup.secrets["MIWU_INTERNAL"].clone(),
             secrets: startup.secrets.clone(),
             id: startup.runtime_id.clone(),
             usage: None,
@@ -398,10 +398,10 @@ impl Server {
             && req.headers().contains_key("upgrade")
             && gw.table.contains_key("openai-responses-ws")
             && ![
-                "x-ccr-profile",
+                "x-miwu-profile",
                 "x-target-provider",
                 "x-gateway-target-provider",
-                "x-ccr-proxy-mode",
+                "x-miwu-proxy-mode",
             ]
             .iter()
             .any(|k| req.headers().contains_key(*k));
@@ -417,10 +417,10 @@ impl Server {
                 || !gw.table.contains_key(client.unwrap())
                 || (plan.dynamic
                     && [
-                        "x-ccr-profile",
+                        "x-miwu-profile",
                         "x-target-provider",
                         "x-gateway-target-provider",
-                        "x-ccr-proxy-mode",
+                        "x-miwu-proxy-mode",
                     ]
                     .iter()
                     .any(|h| req.headers().contains_key(*h))))
@@ -474,7 +474,7 @@ impl Server {
             }
             return reply(
                 200,
-                json!({"object":"list","data":names.into_iter().map(|name|json!({"id":name,"object":"model","owned_by":"ccr"})).collect::<Vec<_>>() }),
+                json!({"object":"list","data":names.into_iter().map(|name|json!({"id":name,"object":"model","owned_by":"miwu"})).collect::<Vec<_>>() }),
             );
         }
         if path == "/v1/responses" && req.headers().contains_key("upgrade") {

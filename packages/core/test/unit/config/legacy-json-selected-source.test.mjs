@@ -5,17 +5,17 @@ import test from "node:test";
 
 test("only the successfully parsed legacy JSON source is archived", async () => {
   const testRoot = path.join(
-    process.env.CCR_INTERNAL_HOME_DIR,
+    process.env.MIWU_INTERNAL_HOME_DIR,
     `legacy-json-selected-source-${process.pid}`
   );
-  process.env.CCR_INTERNAL_HOME_DIR = path.join(testRoot, "home");
-  process.env.CCR_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
-  process.env.CCR_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
+  process.env.MIWU_INTERNAL_HOME_DIR = path.join(testRoot, "home");
+  process.env.MIWU_INTERNAL_APP_DATA_DIR = path.join(testRoot, "app-data");
+  process.env.MIWU_INTERNAL_USER_DATA_DIR = path.join(testRoot, "user-data");
 
   const {
     LEGACY_ACTIVE_CONFIG_FILE,
     LEGACY_WINDOWS_CONFIG_FILE
-  } = await import("@ccr/core/config/constants.ts");
+  } = await import("@miwu/core/config/constants.ts");
   mkdirSync(path.dirname(LEGACY_ACTIVE_CONFIG_FILE), { recursive: true });
   mkdirSync(path.dirname(LEGACY_WINDOWS_CONFIG_FILE), { recursive: true });
 
@@ -23,7 +23,7 @@ test("only the successfully parsed legacy JSON source is archived", async () => 
   writeFileSync(LEGACY_ACTIVE_CONFIG_FILE, malformedConfig, "utf8");
   writeFileSync(LEGACY_WINDOWS_CONFIG_FILE, JSON.stringify({ PORT: 4567 }), "utf8");
 
-  const { loadAppConfig } = await import("@ccr/core/config/config.ts");
+  const { loadAppConfig } = await import("@miwu/core/config/config.ts");
   const config = await loadAppConfig();
 
   assert.equal(config.PORT, 4567);

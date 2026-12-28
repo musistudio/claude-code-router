@@ -1,1 +1,1 @@
-export { manageSchedulerAccounts } from "@ccr/core/accounts/manager";
+export { manageSchedulerAccounts } from "@miwu/core/accounts/manager";

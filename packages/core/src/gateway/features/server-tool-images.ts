@@ -1,4 +1,4 @@
-import { mediaService, validInlineImage } from "@ccr/core/media/service";
+import { mediaService, validInlineImage } from "@miwu/core/media/service";
 import { GatewayHookError } from "../core-runtime/restai-lifecycle";
 import { isRecord, stringValue } from "../internal/value";
 import type { ServerToolTranscript } from "./server-tool-results";

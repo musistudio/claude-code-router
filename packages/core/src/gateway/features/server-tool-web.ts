@@ -1,6 +1,6 @@
-import { supportsImageSearch } from "@ccr/core/contracts/mcp";
+import { supportsImageSearch } from "@miwu/core/contracts/mcp";
 import { findInPage, pageLimit, readableUrl, readPublicPage } from "./server-tool-page";
-import type { ToolHubServerTools } from "@ccr/core/contracts/app";
+import type { ToolHubServerTools } from "@miwu/core/contracts/app";
 import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolResult as Result } from "../internal/shared";
 import { isRecord, stringValue } from "../internal/value";
 import { fetchJson, runConfiguredWebSearch } from "./hosted-web-search/discovery";

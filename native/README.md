@@ -1,6 +1,6 @@
 # miwu 4.0 的 RestAI 原生网关
 
-网关程序 `ccr-restai` 直接链接 RestAI 的 Rust 原生库。支持独立运行和由现有应用托管两种方式。
+网关程序 `miwu-restai` 直接链接 RestAI 的 Rust 原生库。支持独立运行和由现有应用托管两种方式。
 
 ## 独立网关
 
@@ -9,7 +9,7 @@
 ```sh
 ./native/build-gateway.sh
 ./native/build-gateway.sh test
-./native/target/release/ccr-restai --config /path/to/gateway.json
+./native/target/release/miwu-restai --config /path/to/gateway.json
 ```
 
 下面是独立配置的最小示例。替换两处密钥、供应商地址和模型名，并将配置文件权限设为仅当前用户可读。请使用专用网关配置，进程只读取指定的 JSON，在同一目录写入观测数据库，不会读取或写入任何 Agent 配置文件。
@@ -90,7 +90,7 @@ Rust 网关始终将已转发请求的用量写入 `usage.sqlite`。在网关 JS
 
 ## 应用托管模式
 
-现有应用通过标准输入给 Rust 传递私有启动消息。常规 IP 地址的公开网关端口由 Rust 监听。静态文本请求以及满足直接转发条件的路由规则、声明式供应商插件和 Fusion/MCP 请求由 Rust 处理，响应头包含 `x-ccr-engine: restai`。
+现有应用通过标准输入给 Rust 传递私有启动消息。常规 IP 地址的公开网关端口由 Rust 监听。静态文本请求以及满足直接转发条件的路由规则、声明式供应商插件和 Fusion/MCP 请求由 Rust 处理，响应头包含 `x-miwu-engine: restai`。
 
 托管应用中的扩展模块、本地 OAuth、浏览器工具、Profile 权限等仍保留应用宿主路径。Rust 监听公开端口时，转交宿主路由的推理请求也由 Rust 关联原始报文和用量。网关只给已筛选的密钥和供应商启用直接转发，避免同一请求重复执行规则和工具。启用入站代理、抓包或使用主机名监听时，原宿主仍持有公开端口。独立网关不管理 Agent 或 Profile 配置。
 
@@ -107,8 +107,8 @@ npm run test:core
 ```
 
 - [构建脚本](../build/restai.mjs) 默认从 `../../restai` 或 `.tmp/restai-<完整 SHA>` 的 Git 仓库导出 [RESTAI_REV](./RESTAI_REV) 锁定的提交，按 [Cargo.lock](./Cargo.lock) 使用 `--locked` 编译。两处都缺少该提交时，脚本从 GitHub 获取，构建机需要仓库读取权限。若提交尚未推送，可将包含该提交的 Git 仓库预置到上述缓存目录。
-- 用 npm 联调本地 RestAI 时，设置 `CCR_RESTAI_DIR` 可直接使用指定工作树及未提交的修改。联调使用 `.tmp/ccr-restai-local` 下的临时清单、锁文件和编译目录。独立构建和 Docker 构建始终使用锁定提交，`CCR_RESTAI_DIR` 只指定包含该提交的 Git 仓库。
-- `npm run build:restai` 只重建并安装原生程序。构建或运行时可以用 `CCR_RESTAI_BIN` 指向同平台的 `ccr-restai`。该程序通过标准输入接收 miwu 专用启动消息，普通 RestAI CLI 无法直接代替。
+- 用 npm 联调本地 RestAI 时，设置 `MIWU_RESTAI_DIR` 可直接使用指定工作树及未提交的修改。联调使用 `.tmp/miwu-restai-local` 下的临时清单、锁文件和编译目录。独立构建和 Docker 构建始终使用锁定提交，`MIWU_RESTAI_DIR` 只指定包含该提交的 Git 仓库。
+- `npm run build:restai` 只重建并安装原生程序。构建或运行时可以用 `MIWU_RESTAI_BIN` 指向同平台的 `miwu-restai`。该程序通过标准输入接收 miwu 专用启动消息，普通 RestAI CLI 无法直接代替。
 - 启动后访问公共端口的 `GET /health`。正常时返回 `engine=restai`、`status=ok` 和本次启动的 `runtimeId`。供应商密钥及内部随机令牌通过标准输入传入。内部推理端点只接受内部令牌。父进程退出后子进程通过标准输入 EOF 退出。
 - [观测回归测试](../packages/core/test/integration/gateway/restai-observability.test.mjs) 通过本机模拟上游验证原始报文、计价、流式状态、WebSocket 并发、旧库升级和桌面查询。
 - [原生集成测试](../packages/core/test/integration/gateway/restai-native.test.mjs) 在回环地址模拟供应商和代理，可验证原生进程、协议转换、失败切换、流中断、代理认证及密钥隔离。
@@ -117,9 +117,9 @@ GitHub Actions 在构建前按 `native/RESTAI_REV` 检出 RestAI。若上游仓�
 
 ## CLI 跨平台打包
 
-[CLI package 工作流](../.github/workflows/cli-package.yml) 可手动运行，也会在推送 `v*` 标签时运行。它使用同一份源码分别编译 macOS 和 Linux 的 x64、arm64 版本，以及 Windows x64 版本。Linux 使用 Ubuntu 22.04 的 glibc 环境。工作流生成一个 npm 压缩包，保存在 `cli-package` 构件中，不执行发布。标签构建需配置 HTTPS 源站 `CCR_CLOUD_RELEASE_URL`。
+[CLI package 工作流](../.github/workflows/cli-package.yml) 可手动运行，也会在推送 `v*` 标签时运行。它使用同一份源码分别编译 macOS 和 Linux 的 x64、arm64 版本，以及 Windows x64 版本。Linux 使用 Ubuntu 22.04 的 glibc 环境。工作流生成一个 npm 压缩包，保存在 `cli-package` 构件中，不执行发布。标签构建需配置 HTTPS 源站 `MIWU_CLOUD_RELEASE_URL`。
 
-本地复现时，在已安装依赖的工作区将各平台的 `npm run build:restai` 产物从 `packages/cli/dist/main` 复制到 `.tmp/cli-native/<平台>-<架构>/`。需准备 `darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64` 下的 `ccr-restai` 和 `win32-x64` 下的 `ccr-restai.exe`。在其中一个支持的平台执行 `npm run pack:cli`。[打包脚本](../build/pack-cli.mjs) 会校验每个文件的格式和架构，使用仓库内已有的模型目录构建 CLI，再将原生程序放入包内的 `dist/main/native/<平台>-<架构>/`。如有缺失或架构不符，打包会失败。开发和桌面端构建仍可只编译本机版本。
+本地复现时，在已安装依赖的工作区将各平台的 `npm run build:restai` 产物从 `packages/cli/dist/main` 复制到 `.tmp/cli-native/<平台>-<架构>/`。需准备 `darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64` 下的 `miwu-restai` 和 `win32-x64` 下的 `miwu-restai.exe`。在其中一个支持的平台执行 `npm run pack:cli`。[打包脚本](../build/pack-cli.mjs) 会校验每个文件的格式和架构，使用仓库内已有的模型目录构建 CLI，再将原生程序放入包内的 `dist/main/native/<平台>-<架构>/`。如有缺失或架构不符，打包会失败。开发和桌面端构建仍可只编译本机版本。
 
 ## 3.x 请求兼容性
 

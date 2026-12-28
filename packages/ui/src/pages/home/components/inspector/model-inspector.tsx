@@ -3,7 +3,7 @@ import type {
   GatewayProviderConfig,
   GatewayProviderProtocol,
   ProviderModelMetadata
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -161,7 +161,7 @@ export function ModelInspector({
   }
 
   async function probeSingleModelProtocols() {
-    if (!window.ccr?.checkProviderConnectivity) {
+    if (!window.miwu?.checkProviderConnectivity) {
       setProbeError(t("Request failed."));
       return;
     }
@@ -171,7 +171,7 @@ export function ModelInspector({
     setProbing(true);
     setProbeError("");
     try {
-      const report = await window.ccr.checkProviderConnectivity({
+      const report = await window.miwu.checkProviderConnectivity({
         apiKey,
         candidates: providerProbeCandidates({ ...draft, model }),
         extraBody: provider.extraBody,

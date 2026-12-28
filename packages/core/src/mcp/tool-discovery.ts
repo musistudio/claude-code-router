@@ -1,11 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 import type {
   GatewayMcpRemoteServerConfig,
   GatewayMcpServerConfig,
   GatewayMcpStdioServerConfig,
   GatewayMcpToolInfo
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 type JsonRpcMessage = {
   error?: unknown;

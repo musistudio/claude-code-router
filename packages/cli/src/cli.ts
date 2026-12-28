@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-import { startClientBridge } from "@ccr/core/agents/catalog/local-bridge";
+import { startClientBridge } from "@miwu/core/agents/catalog/local-bridge";
 import { runCloudCommand } from "./cloud-command";
 import { runRecipeCommand } from "./recipe-command";
 import { runManagementCommand } from "./management-command";
 import { runPluginDebugChild } from "./plugin-debug";
 import { pluginGuide } from "./plugin-guide";
 import { cliCommandName, printCommandHelp } from "./help";
-import { cliCommandGroups, managementGroups as management } from "@ccr/core/contracts/management";
-import { closeRequestLogRuntime } from "@ccr/core/observability/request-log-store";
-import { startCliBridge } from "@ccr/core/runtime/cli-bridge";
+import { cliCommandGroups, managementGroups as management } from "@miwu/core/contracts/management";
+import { closeRequestLogRuntime } from "@miwu/core/observability/request-log-store";
+import { startCliBridge } from "@miwu/core/runtime/cli-bridge";
 import { invoke, loadSettings, owner } from "./management-client";
 import { redact } from "./inputs";
 import { runAddProviderCommand, runImportCurlCommand, runScanProvidersCommand } from "./provider-command";
@@ -19,20 +19,20 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
-import { applyClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
-import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@ccr/core/agents/claude-app/launch";
-import { codexDesktopAppName, launchZcodeAppProfile } from "@ccr/core/agents/codex/app-launch";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import { APP_NAME, LEGACY_APP_NAME } from "@ccr/core/runtime/app-paths";
-import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
-import { refreshModelCatalog, resolveModelCatalogPath } from "@ccr/core/models/catalog-file";
-import { isManagedAgent } from "@ccr/core/contracts/agent-catalog";
-import { prepareProfileLaunch, applyProfileRuntimeConfig, prepareManagedProfile } from "@ccr/core/profiles/service";
-import { ensureProfileGateway, ProfileGatewayUnavailableError } from "@ccr/core/profiles/launch-service";
-import { guardPrivateLaunch, buildProfileLaunchPlan, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
-import { openSystemExternal, startWebManagementServer, runLocalManagementAction } from "@ccr/core/web/management-server";
-import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult } from "@ccr/core/contracts/app";
+import { botGatewayProfileEnv } from "@miwu/core/agents/bot-gateway/env";
+import { applyClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
+import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@miwu/core/agents/claude-app/launch";
+import { codexDesktopAppName, launchZcodeAppProfile } from "@miwu/core/agents/codex/app-launch";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import { APP_NAME, LEGACY_APP_NAME } from "@miwu/core/runtime/app-paths";
+import { installSocketTypeOfServiceCompat } from "@miwu/core/platform/socket-compat";
+import { refreshModelCatalog, resolveModelCatalogPath } from "@miwu/core/models/catalog-file";
+import { isManagedAgent } from "@miwu/core/contracts/agent-catalog";
+import { prepareProfileLaunch, applyProfileRuntimeConfig, prepareManagedProfile } from "@miwu/core/profiles/service";
+import { ensureProfileGateway, ProfileGatewayUnavailableError } from "@miwu/core/profiles/launch-service";
+import { guardPrivateLaunch, buildProfileLaunchPlan, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@miwu/core/profiles/launch-core";
+import { openSystemExternal, startWebManagementServer, runLocalManagementAction } from "@miwu/core/web/management-server";
+import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult } from "@miwu/core/contracts/app";
 
 installSocketTypeOfServiceCompat();
 
@@ -70,15 +70,15 @@ type ServiceState = {
 const serviceStateFileName = "service.json";
 const serviceStartLockFileName = "service-start.lock";
 const profileGatewayLeaseDirName = "profile-gateway-leases";
-const serviceInstanceTokenEnv = "CCR_SERVICE_INSTANCE_TOKEN";
+const serviceInstanceTokenEnv = "MIWU_SERVICE_INSTANCE_TOKEN";
 const serviceRpcTimeoutMs = 2_000;
 const serviceStartTimeoutMs = 30_000;
 const serviceStopTimeoutMs = 10_000;
 const profileGatewayIdleGraceMs = 2_000;
 const profileGatewayLeasePollMs = 500;
-const webAuthHeader = "x-ccr-web-auth";
-const webAuthQueryParam = "ccr_web_token";
-const prepareProfileOnlyEnv = "CCR_CLI_PREPARE_PROFILE_ONLY";
+const webAuthHeader = "x-miwu-web-auth";
+const webAuthQueryParam = "miwu_web_token";
+const prepareProfileOnlyEnv = "MIWU_CLI_PREPARE_PROFILE_ONLY";
 
 const argv = process.argv.slice(2);
 if (argv[0] === "--json" && (management.includes(argv[1]) || argv[1] === "help")) {
@@ -88,7 +88,7 @@ if (argv[0] === "--json" && (management.includes(argv[1]) || argv[1] === "help")
 const [group, action, ...rest] = management.includes(argv[0]) ? argv.filter(arg => arg !== "--json") : argv;
 
 async function main(): Promise<void> {
-  if (process.send && process.env.CCR_INTERNAL_PLUGIN_DEBUG_CHILD === "1") return runPluginDebugChild();
+  if (process.send && process.env.MIWU_INTERNAL_PLUGIN_DEBUG_CHILD === "1") return runPluginDebugChild();
   const ownArgs = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv;
   if (group === "plugin" && action === "docs") {
     const topics = rest.filter(value => value !== "--help" && value !== "-h");
@@ -533,7 +533,7 @@ function serviceChildEnv(serviceToken: string): NodeJS.ProcessEnv {
   env[serviceInstanceTokenEnv] = serviceToken;
   const modelCatalogPath = resolveModelCatalogPath();
   if (modelCatalogPath) {
-    env.CCR_MODEL_CATALOG_PATH = modelCatalogPath;
+    env.MIWU_MODEL_CATALOG_PATH = modelCatalogPath;
   }
   if (process.versions.electron) {
     env.ELECTRON_RUN_AS_NODE = "1";
@@ -646,17 +646,17 @@ function printStartHelp(exitCode: number): void {
     "",
     "Options:",
     "  --daemon         Run the management server in the background (default for start).",
-    "  --host <host>    Management server host. Defaults to CCR_WEB_HOST or 127.0.0.1.",
-    "  --port <port>    Management server port. Defaults to CCR_WEB_PORT or 3458.",
+    "  --host <host>    Management server host. Defaults to MIWU_WEB_HOST or 127.0.0.1.",
+    "  --port <port>    Management server port. Defaults to MIWU_WEB_PORT or 3458.",
     "  --open           Open the management page in the default browser.",
     "  --no-open        Do not open the management page.",
     "  --gateway        Start the configured model gateway (default).",
     "  --no-gateway     Start only the web management server.",
     "",
     "Environment:",
-    "  CCR_WEB_HOST        Default management server host.",
-    "  CCR_WEB_PORT        Default management server port.",
-    "  CCR_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
+    "  MIWU_WEB_HOST        Default management server host.",
+    "  MIWU_WEB_PORT        Default management server port.",
+    "  MIWU_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
   ].join("\n");
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);
@@ -673,17 +673,17 @@ function printUiHelp(exitCode: number): void {
     "",
     "Options:",
     "  --daemon         Run the management server in the background (default for ui).",
-    "  --host <host>    Management server host. Defaults to CCR_WEB_HOST or 127.0.0.1.",
-    "  --port <port>    Management server port. Defaults to CCR_WEB_PORT or 3458.",
+    "  --host <host>    Management server host. Defaults to MIWU_WEB_HOST or 127.0.0.1.",
+    "  --port <port>    Management server port. Defaults to MIWU_WEB_PORT or 3458.",
     "  --open           Open the management page (default).",
     "  --no-open        Start or find the service and print the management URL without opening a browser.",
     "  --gateway        Start the configured model gateway (default).",
     "  --no-gateway     Start only the web management server when the service is not already running.",
     "",
     "Environment:",
-    "  CCR_WEB_HOST        Default management server host.",
-    "  CCR_WEB_PORT        Default management server port.",
-    "  CCR_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
+    "  MIWU_WEB_HOST        Default management server host.",
+    "  MIWU_WEB_PORT        Default management server port.",
+    "  MIWU_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
   ].join("\n");
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);
@@ -713,17 +713,17 @@ function printWebHelp(exitCode: number): void {
     "",
     "Options:",
     "  --daemon         Start the management server in the background instead of the foreground.",
-    "  --host <host>    Management server host. Defaults to CCR_WEB_HOST or 127.0.0.1.",
-    "  --port <port>    Management server port. Defaults to CCR_WEB_PORT or 3458.",
+    "  --host <host>    Management server host. Defaults to MIWU_WEB_HOST or 127.0.0.1.",
+    "  --port <port>    Management server port. Defaults to MIWU_WEB_PORT or 3458.",
     "  --open           Open the management page in the default browser.",
     "  --no-open        Do not open the management page (default).",
     "  --gateway        Start the configured model gateway (default).",
     "  --no-gateway     Start only the web management server.",
     "",
     "Environment:",
-    "  CCR_WEB_HOST        Default management server host.",
-    "  CCR_WEB_PORT        Default management server port.",
-    "  CCR_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
+    "  MIWU_WEB_HOST        Default management server host.",
+    "  MIWU_WEB_PORT        Default management server port.",
+    "  MIWU_WEB_AUTH_TOKEN  Use this token for management UI and RPC authentication."
   ].join("\n");
   const stream = exitCode === 0 ? process.stdout : process.stderr;
   stream.write(`${output}\n`);
@@ -1020,7 +1020,7 @@ async function callServiceRpc<T>(state: ServiceState, method: string, args: unkn
 function serviceRpcEndpoint(url: string): string | undefined {
   try {
     const parsed = new URL(url);
-    return `${parsed.origin}/api/ccr/rpc`;
+    return `${parsed.origin}/api/miwu/rpc`;
   } catch {
     return undefined;
   }

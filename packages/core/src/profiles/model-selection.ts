@@ -1,6 +1,6 @@
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
-import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@ccr/core/contracts/app";
-import { ModelRegistry, parseProviderModelSelector } from "@ccr/core/routing/model-registry";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
+import { isGatewayProviderEnabled, type AppConfig, type ProfileConfig } from "@miwu/core/contracts/app";
+import { ModelRegistry, parseProviderModelSelector } from "@miwu/core/routing/model-registry";
 
 /** Reconcile saved allowlists without turning a restrictive list into allow-all. */
 export function reconcileProfileModelSelections(config: AppConfig): AppConfig {

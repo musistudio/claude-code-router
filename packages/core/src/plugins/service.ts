@@ -1,4 +1,4 @@
-import { browserClient, type PluginBrowser } from "@ccr/core/contracts/plugin-browser";
+import { browserClient, type PluginBrowser } from "@miwu/core/contracts/plugin-browser";
 import { createPluginBrowser } from "./browser";
 import { startApplication } from "./application";
 import { assertPublishedDigest, normalizeSha256Integrity, verifySha256 } from "./marketplace";
@@ -25,14 +25,14 @@ import {
   GATEWAY_PLUGIN_PERMISSION_IDS,
   knownGatewayPluginDefaultPermissions,
   knownGatewayPluginDefaultSurfaces
-} from "@ccr/core/contracts/app";
-import { backendService, type RegisteredHttpBackend, type SqliteStore, type SqliteStoreOptions } from "@ccr/core/plugins/backend-service";
-import { configuredScheduler, schedulerId } from "@ccr/core/contracts/account-scheduler";
+} from "@miwu/core/contracts/app";
+import { backendService, type RegisteredHttpBackend, type SqliteStore, type SqliteStoreOptions } from "@miwu/core/plugins/backend-service";
+import { configuredScheduler, schedulerId } from "@miwu/core/contracts/account-scheduler";
 import { AccountScheduler } from "./built-ins/account-scheduler";
-import { openRouterDiscountProviderRouterTransform } from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
-import { CONFIGDIR, DATADIR } from "@ccr/core/config/constants";
-import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
-import type { ProviderAccountWebContentFetchRequest } from "@ccr/core/providers/account-webcontent";
+import { openRouterDiscountProviderRouterTransform } from "@miwu/core/plugins/built-ins/openrouter-discount-provider-router";
+import { CONFIGDIR, DATADIR } from "@miwu/core/config/constants";
+import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
+import type { ProviderAccountWebContentFetchRequest } from "@miwu/core/providers/account-webcontent";
 
 type MaybePromise<T> = T | Promise<T>;
 type PluginLogger = {

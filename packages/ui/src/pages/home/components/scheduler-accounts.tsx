@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@ccr/core/contracts/app";
+import type { SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@miwu/core/contracts/app";
 import { Button, Input, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, X, copyTextToClipboard } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";
 import type { AccountSelection } from "./scheduler-pool";
 
 type Props = { selected: string[]; change?: (selection: AccountSelection) => void };
 
-export function DirectAccountsButton({ config }: { config: import("@ccr/core/contracts/app").AppConfig }) {
+export function DirectAccountsButton({ config }: { config: import("@miwu/core/contracts/app").AppConfig }) {
   const [open, setOpen] = useState(false);
   const zh = useResolvedAppLanguage() === "zh";
   const selected = (config.Providers ?? []).flatMap(p => p.credentials?.flatMap(c =>
@@ -52,7 +52,7 @@ export function SchedulerAccounts({ selected, change }: Props) {
   const [notice, setNotice] = useState("");
   const [check, setCheck] = useState<SchedulerAccountResult["check"]>();
   const direct = !change;
-  const command = data?.shellCommand || "ccr";
+  const command = data?.shellCommand || "miwu";
   async function copy(text: string) {
     try { await copyTextToClipboard(text); setNotice(tr("已复制命令，请在本机终端运行。", "Command copied. Run it in your local shell.")); }
     catch { setError(text); }
@@ -80,8 +80,8 @@ export function SchedulerAccounts({ selected, change }: Props) {
     const seq = ++sequence.current;
     if (request.action !== "list") { setBusy(true); setError(""); setNotice(""); setCheck(undefined); }
     try {
-      if (!window.ccr) throw Error("miwu unavailable");
-      const result = await window.ccr.manageSchedulerAccounts(request);
+      if (!window.miwu) throw Error("miwu unavailable");
+      const result = await window.miwu.manageSchedulerAccounts(request);
       if (sequence.current !== seq) return;
       setData(result);
       if (request.action === "login") setAlias("");

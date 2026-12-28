@@ -1,7 +1,7 @@
 import {
   isGatewayProviderEnabled, type AppConfig, type ProfileConfig, type RouterFallbackConfig, type RouterRule, type VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
-import { configuredScheduler } from "@ccr/core/contracts/account-scheduler";
+} from "@miwu/core/contracts/app";
+import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
 import { normalizeProviderModelSelector } from "./common";
 import { profileAgentLabel, profileModelMatchesQuery } from "./profiles";
 import { rewriteModelTargets } from "./provider-references";

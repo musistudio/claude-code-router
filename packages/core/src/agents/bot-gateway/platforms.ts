@@ -181,10 +181,10 @@ export function isBotGatewayIntegrationConfigField(platform: string, key: string
 }
 
 export function createBotGatewayTenantId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "ccr";
+  return value.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "miwu";
 }
 
 export function createBotGatewayStateDir(configId: string): string {
   const safe = configId.replace(/[^a-zA-Z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "default";
-  return `~/.claude-code-router/bot-gateway/${safe}`;
+  return `~/.miwu/bot-gateway/${safe}`;
 }

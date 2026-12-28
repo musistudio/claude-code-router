@@ -5,11 +5,11 @@ import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import type { CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
-import { readRequestBody, sendJson } from "@ccr/core/gateway/http/io";
-import { requestProtocolForPath } from "@ccr/core/routing/protocol-endpoints";
-import { extractUsageFromBody, type UsageCaptureInput } from "@ccr/core/usage/store";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import type { CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
+import { readRequestBody, sendJson } from "@miwu/core/gateway/http/io";
+import { requestProtocolForPath } from "@miwu/core/routing/protocol-endpoints";
+import { extractUsageFromBody, type UsageCaptureInput } from "@miwu/core/usage/store";
 
 type Json = Record<string, unknown>;
 // Keep plugin mutations separate from client-supplied headers. Symbol keys
@@ -22,7 +22,7 @@ export function applyPluginHeaders(target: Fields, source: Fields) {
 const obj = (value: unknown): Json => isRecord(value) ? value : {};
 const rows = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : [];
 const timeout = (value: unknown, fallback = 30000) => Number(value) > 0 ? Math.min(Number(value), 2147483647) : fallback;
-const protectedHeader = /^(?:authorization|api-key|x-api-key|x-goog-api-key|host|connection|upgrade|content-length|transfer-encoding|proxy-.*|sec-websocket-.*|x-(?:auth|ccr|target|gateway)-.*)$/i;
+const protectedHeader = /^(?:authorization|api-key|x-api-key|x-goog-api-key|host|connection|upgrade|content-length|transfer-encoding|proxy-.*|sec-websocket-.*|x-(?:auth|miwu|target|gateway)-.*)$/i;
 
 export class GatewayHookError extends Error {
   constructor(message: string, readonly status = 403) { super(message); }
@@ -133,7 +133,7 @@ export class RestaiLifecycle {
     // was cleared. Resolve symlinks just as Node does for cache keys.
     for (const f of files) delete require.cache[realpathSync(f)];
     const mod = file.endsWith(".cjs") ? { default: require(file) }
-      : await import(pathToFileURL(file).href + "?ccr=" + stamp);
+      : await import(pathToFileURL(file).href + "?miwu=" + stamp);
     const factory = mod.createGatewayPlugin ?? mod.default?.createGatewayPlugin ?? mod.default;
     const logger = console;
     const ctx = { config, plugin, logger };

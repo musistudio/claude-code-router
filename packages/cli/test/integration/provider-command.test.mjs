@@ -5,10 +5,10 @@ import path from "node:path";
 import test from "node:test";
 
 test("add validates flags before writing and preserves explicit credentials and URL overrides", async () => {
-  const home = mkdtempSync(path.join(process.env.CCR_INTERNAL_HOME_DIR, "add-cli-"));
-  Object.assign(process.env, { HOME: home, CCR_INTERNAL_HOME_DIR: home,
-    CCR_INTERNAL_USER_DATA_DIR: path.join(home, "user"), CCR_INTERNAL_APP_DATA_DIR: path.join(home, "app") });
-  const { loadAppConfig } = await import("@ccr/core/config/config");
+  const home = mkdtempSync(path.join(process.env.MIWU_INTERNAL_HOME_DIR, "add-cli-"));
+  Object.assign(process.env, { HOME: home, MIWU_INTERNAL_HOME_DIR: home,
+    MIWU_INTERNAL_USER_DATA_DIR: path.join(home, "user"), MIWU_INTERNAL_APP_DATA_DIR: path.join(home, "app") });
+  const { loadAppConfig } = await import("@miwu/core/config/config");
   const run = (args, input = "") => spawnSync(process.execPath, [".test-dist/cli/runtime/cli.js", ...args],
     { input, encoding: "utf8", env: process.env });
   const initial = await loadAppConfig();

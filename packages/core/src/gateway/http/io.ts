@@ -2,14 +2,14 @@
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
-import type { ApiKeyConfig } from "@ccr/core/contracts/app";
-import { ccrRemoteControlPathPrefix } from "@ccr/core/gateway/remote-control-service";
-import { coreGatewayAuthHeader, localObservabilityHeaderNames, proxyHeaderDenyList, responseHeaderDenyList, sdkCompatibleTokenHeaderNames } from "@ccr/core/gateway/internal/shared";
+import type { ApiKeyConfig } from "@miwu/core/contracts/app";
+import { miwuRemoteControlPathPrefix } from "@miwu/core/gateway/remote-control-service";
+import { coreGatewayAuthHeader, localObservabilityHeaderNames, proxyHeaderDenyList, responseHeaderDenyList, sdkCompatibleTokenHeaderNames } from "@miwu/core/gateway/internal/shared";
 
 
 export function inferGatewayClient(apiKey: ApiKeyConfig | undefined, headers: IncomingHttpHeaders): string | undefined {
   const explicit =
-    readHeader(headers["x-ccr-client"]) ??
+    readHeader(headers["x-miwu-client"]) ??
     readHeader(headers["x-client-name"]) ??
     readHeader(headers["x-forwarded-client-cert"]);
   if (explicit) {
@@ -18,7 +18,7 @@ export function inferGatewayClient(apiKey: ApiKeyConfig | undefined, headers: In
 
   const apiKeyClient = apiKey?.name?.trim() || apiKey?.id?.trim();
   const userAgentClient = inferClientFromUserAgent(headers);
-  if (readHeader(headers["x-ccr-proxy-mode"]) === "gateway") {
+  if (readHeader(headers["x-miwu-proxy-mode"]) === "gateway") {
     return userAgentClient ?? apiKeyClient;
   }
   return apiKeyClient ?? userAgentClient;
@@ -73,7 +73,7 @@ export function readAuthToken(headers: IncomingHttpHeaders): string | undefined 
 
 export function readRemoteControlQueryAuthToken(request: IncomingMessage): string | undefined {
   const url = new URL(request.url || "/", "http://127.0.0.1");
-  if (url.pathname !== ccrRemoteControlPathPrefix && !url.pathname.startsWith(`${ccrRemoteControlPathPrefix}/`)) {
+  if (url.pathname !== miwuRemoteControlPathPrefix && !url.pathname.startsWith(`${miwuRemoteControlPathPrefix}/`)) {
     return undefined;
   }
   return url.searchParams.get("api_key")?.trim() || url.searchParams.get("key")?.trim() || undefined;

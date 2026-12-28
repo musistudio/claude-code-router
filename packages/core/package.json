@@ -1,11 +1,11 @@
 {
-  "name": "@claude-code-router/core",
+  "name": "@miwu/core",
   "version": "4.0.0",
   "private": true,
   "description": "miwu core gateway, routing, provider, and storage services.",
   "main": "dist/main/server.js",
   "bin": {
-    "ccr-core-server": "dist/main/server.js"
+    "miwu-core-server": "dist/main/server.js"
   },
   "engines": {
     "node": "^22.16.0 || >=24.0.0"

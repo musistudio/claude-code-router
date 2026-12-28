@@ -155,7 +155,7 @@ export function catalogAgentId(value: string): CatalogAgent | undefined {
 }
 
 export function catalogBinaryKey(agent: string) {
-  return "CCR_" + agent.replaceAll("-", "_").toUpperCase() + "_BIN";
+  return "MIWU_" + agent.replaceAll("-", "_").toUpperCase() + "_BIN";
 }
 
 // These editors accept a private user-data directory, including extension settings.
@@ -217,13 +217,13 @@ export function hasGlobalCatalogHome(agent: string): agent is keyof typeof globa
 
 export function profileScopeSupport(agent: string) {
   const client = catalogClient(agent);
-  if (client?.mode === "managed") return { ccr: supportsPrivateEditorData(agent) || !!privateHomeKey(agent), global: true };
-  if (client) return { ccr: true, global: agent === "claude-desktop" || agent === "claude-science" || (agent === "dim" && /^(darwin|mac|linux)/i.test(agentHost)) || hasGlobalCatalogHome(agent) };
-  return { ccr: true, global: agent !== "claude-design" };
+  if (client?.mode === "managed") return { miwu: supportsPrivateEditorData(agent) || !!privateHomeKey(agent), global: true };
+  if (client) return { miwu: true, global: agent === "claude-desktop" || agent === "claude-science" || (agent === "dim" && /^(darwin|mac|linux)/i.test(agentHost)) || hasGlobalCatalogHome(agent) };
+  return { miwu: true, global: agent !== "claude-design" };
 }
 
 export function catalogScope(agent: string, value?: unknown) {
   const support = profileScopeSupport(agent);
-  if (value === "ccr") return "ccr"; // Never turn an explicit private launch into a global write.
-  return !support.ccr || (support.global && value === "global") ? "global" : "ccr";
+  if (value === "miwu") return "miwu"; // Never turn an explicit private launch into a global write.
+  return !support.miwu || (support.global && value === "global") ? "global" : "miwu";
 }

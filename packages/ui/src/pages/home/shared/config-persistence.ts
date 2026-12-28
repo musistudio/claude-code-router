@@ -1,5 +1,5 @@
-import type { AppConfig } from "@ccr/core/contracts/app";
-import { undoSettings, undoValuesEqual } from "@ccr/core/contracts/undo";
+import type { AppConfig } from "@miwu/core/contracts/app";
+import { undoSettings, undoValuesEqual } from "@miwu/core/contracts/undo";
 
 /** The commit belongs to the write, so the next request sees its saved state. */
 export function createConfigSaveQueue() {

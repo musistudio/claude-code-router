@@ -1,37 +1,37 @@
-import { claudePoolId } from "@ccr/core/contracts/account-scheduler";
-import { dispatchClaude } from "@ccr/core/plugins/built-ins/account-scheduler/claude-session";
-import type { Lease, RequestBudget } from "@ccr/core/plugins/built-ins/account-scheduler";
-import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
+import { claudePoolId } from "@miwu/core/contracts/account-scheduler";
+import { dispatchClaude } from "@miwu/core/plugins/built-ins/account-scheduler/claude-session";
+import type { Lease, RequestBudget } from "@miwu/core/plugins/built-ins/account-scheduler";
+import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
 import { attachObservation, recordLocalAttempt, type NativeObservation } from "./restai-observation";
 import { GatewayHookError, hookContext } from "./restai-lifecycle";
-import { applyMetaTokenFloor } from "@ccr/core/gateway/core-runtime/meta-token-floor";
-import { applyResponsesSessionAffinity } from "@ccr/core/gateway/core-runtime/responses-session-affinity";
-import { clientExtensionHeaders, openCodeSessionHeader } from "@ccr/core/gateway/core-runtime/upstream-header-sanitizer";
-import { effectiveProviderModelSupportsDeferredTools, isGatewayProviderEnabled, type AppConfig, type GatewayProviderProtocol } from "@ccr/core/contracts/app";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider, type ProviderCredentialRoutingTarget, type UpstreamAttempt } from "@ccr/core/gateway/internal/shared";
-import { isRecord } from "@ccr/core/gateway/internal/value";
-import { parseJsonObjectSafe } from "@ccr/core/gateway/http/body";
-import { hoistAnthropicToolResultImages } from "@ccr/core/gateway/features/anthropic-tool-result-images";
-import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
-import { createProviderProtocolResolver, hasModelScopedProtocols, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
-import { inferenceEndpoint } from "@ccr/core/providers/endpoints";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { recordProviderCredentialOutcome } from "@ccr/core/providers/credential-pool";
-import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
+import { applyMetaTokenFloor } from "@miwu/core/gateway/core-runtime/meta-token-floor";
+import { applyResponsesSessionAffinity } from "@miwu/core/gateway/core-runtime/responses-session-affinity";
+import { clientExtensionHeaders, openCodeSessionHeader } from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer";
+import { effectiveProviderModelSupportsDeferredTools, isGatewayProviderEnabled, type AppConfig, type GatewayProviderProtocol } from "@miwu/core/contracts/app";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider, type ProviderCredentialRoutingTarget, type UpstreamAttempt } from "@miwu/core/gateway/internal/shared";
+import { isRecord } from "@miwu/core/gateway/internal/value";
+import { parseJsonObjectSafe } from "@miwu/core/gateway/http/body";
+import { hoistAnthropicToolResultImages } from "@miwu/core/gateway/features/anthropic-tool-result-images";
+import { withoutDeferredToolFlags } from "@miwu/core/gateway/features/deferred-tools";
+import { createProviderProtocolResolver, hasModelScopedProtocols, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
+import { inferenceEndpoint } from "@miwu/core/providers/endpoints";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { recordProviderCredentialOutcome } from "@miwu/core/providers/credential-pool";
+import { requestProtocolForPath, shouldApplyGatewayRouting } from "@miwu/core/routing/protocol-endpoints";
 import type { RestaiPlugins } from "./restai-plugins";
 import { normalizeAnthropicHistory, adaptRestaiResponse } from "./restai-response";
 import type { RestaiUpload } from "./restai-upload";
 import { fetchResource } from "./restai-resources";
-import { codexJson } from "@ccr/core/plugins/built-ins/account-scheduler/codex-response";
+import { codexJson } from "@miwu/core/plugins/built-ins/account-scheduler/codex-response";
 import { dispatchTargetAdapter, nativeCodec, targetAdapter } from "./restai-adapters";
-import type { VirtualModelProfileConfig } from "@ccr/core/contracts/app";
+import type { VirtualModelProfileConfig } from "@miwu/core/contracts/app";
 import { prepareToolSearch } from "../features/tool-search";
 import { antigravitySearchResponse, withAntigravityImageHint } from "../features/antigravity-search";
 import { prepareHostedTools } from "../features/hosted-tools";
 import type { ServerToolPlan } from "../features/server-tools";
 import { runGatewayTools, runVirtualModel } from "./restai-virtual";
-import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
+import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
 
 const protocols: Record<GatewayProviderProtocol, string> = {
   anthropic_messages: "anthropic",
@@ -150,8 +150,8 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
             if (paths.has(key)) throw new Error("Duplicate RestAI provider route");
             // Keep one flat path string per route instead of retaining intermediate prefixes and suffixes.
             const path = encodedModel !== undefined
-              ? ["/ccr/", routes.length, "/models/", encodedModel, stream ? ":streamGenerateContent" : ":generateContent"].join("")
-              : "/ccr/" + routes.length;
+              ? ["/miwu/", routes.length, "/models/", encodedModel, stream ? ":streamGenerateContent" : ":generateContent"].join("")
+              : "/miwu/" + routes.length;
             const route = {
               path, client_protocol: protocols[client], upstream_protocol: protocols[target],
               upstream_url: upstreamUrl, api_key_env: apiKey ? secret : undefined
@@ -179,7 +179,7 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
         socketUrl = url.href;
         socketUrls.set(httpUrl, socketUrl);
       }
-      const route = { path: "/ccr/" + routes.length, client_protocol: "openai-responses-ws",
+      const route = { path: "/miwu/" + routes.length, client_protocol: "openai-responses-ws",
         upstream_protocol: "openai-responses-ws", upstream_model: model, upstream_url: socketUrl };
       routes.push(route);
       paths.set(socketKey(core.name, model), route);
@@ -223,7 +223,7 @@ export async function fetchRestai(input: RestaiRequest): Promise<Response> {
   }
 }
 
-// Apply CCR's cross-protocol defaults only to the private RestAI wire. Hooks,
+// Apply MIWU's cross-protocol defaults only to the private RestAI wire. Hooks,
 // adapters and history still see the request in the client's protocol.
 function encodeRestaiRequest(client: GatewayProviderProtocol, upstream: GatewayProviderProtocol, source: unknown) {
   let body = source;
@@ -325,8 +325,8 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
       return scheduler.dispatch(plan, lease => {
         const selected: Record<string, string> = { ...headers, "x-target-provider": lease.name };
         delete selected["x-target-providers"];
-        delete selected["x-ccr-provider-credential-saturated"];
-        delete selected["x-ccr-provider-credential-chain"];
+        delete selected["x-miwu-provider-credential-saturated"];
+        delete selected["x-miwu-provider-credential-chain"];
         attempt.credentialChain = [lease.name];
         attempt.credentialIds = lease.id ? [lease.id] : undefined;
         attempt.headers = selected;
@@ -344,7 +344,7 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
       body.messages = body.messages.flatMap(separateChatToolResults);
     }
   }
-  // Accept CCR clients using the Chat alias on the Responses endpoint.
+  // Accept MIWU clients using the Chat alias on the Responses endpoint.
   if (client === "openai_responses" && body.max_tokens !== undefined) {
     body.max_output_tokens ??= body.max_tokens;
     delete body.max_tokens;
@@ -408,7 +408,7 @@ async function sendTurn(input: RestaiRequest, context: {
   let defaultRequest: ReturnType<typeof encodeRestaiRequest> | undefined;
   const requestHeaders = new Headers({ authorization: "Bearer " + input.token, "content-type": "application/json" });
   for (const [name, value] of Object.entries(clientExtensionHeaders(headers))) {
-    requestHeaders.set("x-ccr-field-" + name, value);
+    requestHeaders.set("x-miwu-field-" + name, value);
   }
   for (const name of ["anthropic-beta", "anthropic-version", "openai-beta", "openai-organization", "openai-project", "user-agent", "session_id", "x-opencode-session"]) {
     const value = affinity?.headers?.[name] ?? headers[name];
@@ -416,7 +416,7 @@ async function sendTurn(input: RestaiRequest, context: {
   }
   if (session) requestHeaders.set("x-opencode-session", session);
   for (const [index, name] of names.entries()) {
-    requestHeaders.delete("x-ccr-web-search-limit");
+    requestHeaders.delete("x-miwu-web-search-limit");
     const route = input.paths.get(key(name));
     if (!route) throw new Error("RestAI route unavailable for selected provider");
     const timeout = Number(config.API_TIMEOUT_MS);
@@ -440,8 +440,8 @@ async function sendTurn(input: RestaiRequest, context: {
         request: { headers: attemptHeaders, body: before ?? parsed }, model, path, sourceAdapterKey: client, targetProviderConfig: core,
         upstreamRequest: { body: encoded, url: route.upstream_url, method }
       });
-      if (collect && requestHeaders.has("x-ccr-web-search-limit") && isRecord(prepared.body)) {
-        const limit = Number(requestHeaders.get("x-ccr-web-search-limit"));
+      if (collect && requestHeaders.has("x-miwu-web-search-limit") && isRecord(prepared.body)) {
+        const limit = Number(requestHeaders.get("x-miwu-web-search-limit"));
         prepared.body.max_tool_calls = Math.min(limit, Number(prepared.body.max_tool_calls) || limit);
       }
       if (input.lease?.authorize) {
@@ -452,10 +452,10 @@ async function sendTurn(input: RestaiRequest, context: {
       return prepared;
     }) : undefined;
     const query = core && input.plugins?.query(core, model, method, path).toString();
-    if (query) requestHeaders.set("x-ccr-query", query);
-    else requestHeaders.delete("x-ccr-query");
-    if (callback) requestHeaders.set("x-ccr-prepare", callback.id);
-    else requestHeaders.delete("x-ccr-prepare");
+    if (query) requestHeaders.set("x-miwu-query", query);
+    else requestHeaders.delete("x-miwu-query");
+    if (callback) requestHeaders.set("x-miwu-prepare", callback.id);
+    else requestHeaders.delete("x-miwu-prepare");
     try {
       if (claude) {
         const lease = input.lease;
@@ -483,7 +483,7 @@ async function sendTurn(input: RestaiRequest, context: {
         const outgoing = before != null
           ? encodeRestaiRequest(client, target.protocol, before)
           : (defaultRequest ??= encodeRestaiRequest(client, target.protocol, affinity?.body ?? body));
-        if (outgoing.searchLimit) requestHeaders.set("x-ccr-web-search-limit", outgoing.searchLimit);
+        if (outgoing.searchLimit) requestHeaders.set("x-miwu-web-search-limit", outgoing.searchLimit);
         if (!callback) input.lease?.markSent();
         let payload = outgoing.payload;
         let wire = route;
@@ -504,7 +504,7 @@ async function sendTurn(input: RestaiRequest, context: {
     } catch (error) {
       if (error instanceof GatewayHookError || input.signal?.aborted || index + 1 >= names.length) throw error;
       const failedHeaders = new Headers({ "x-gateway-target-provider-name": name });
-      if (attempt.credentialIds?.[index]) failedHeaders.set("x-ccr-provider-credential-id", attempt.credentialIds[index]);
+      if (attempt.credentialIds?.[index]) failedHeaders.set("x-miwu-provider-credential-id", attempt.credentialIds[index]);
       recordProviderCredentialOutcome(config, method, attempt, signal?.aborted ? 504 : 502, failedHeaders);
       continue;
     } finally {
@@ -517,9 +517,9 @@ async function sendTurn(input: RestaiRequest, context: {
     }
     const resultHeaders = new Headers(response.headers);
     resultHeaders.set("x-gateway-target-provider-name", name);
-    resultHeaders.set("x-ccr-provider-protocol", target.protocol);
+    resultHeaders.set("x-miwu-provider-protocol", target.protocol);
     const credential = attempt.credentialIds?.[index];
-    if (credential) resultHeaders.set("x-ccr-provider-credential-id", credential);
+    if (credential) resultHeaders.set("x-miwu-provider-credential-id", credential);
     if (index + 1 < names.length && ([401, 403, 429].includes(response.status) || response.status >= 500)) {
       recordProviderCredentialOutcome(config, method, attempt, response.status, resultHeaders);
       void response.body?.cancel().catch(() => undefined);

@@ -2,7 +2,7 @@ import type {
   OpenRouterProviderCatalogItem,
   OpenRouterProviderCatalogRequest,
   OpenRouterProviderCatalogResult
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 const providerCache = new Map<string, { fetchedAt: number; providers: OpenRouterProviderCatalogItem[] }>();
 const providerCacheTtlMs = 10 * 60_000;
@@ -10,7 +10,7 @@ const activityCache = new Map<string, { fetchedAt: number; totals: Map<string, n
 const defaultProviderCatalogTimeoutMs = 8_000;
 
 function providerCatalogTimeoutMs(): number {
-  const raw = process.env.CCR_OPENROUTER_CATALOG_TIMEOUT_MS;
+  const raw = process.env.MIWU_OPENROUTER_CATALOG_TIMEOUT_MS;
   if (raw) {
     const parsed = Number(raw);
     if (Number.isFinite(parsed) && parsed > 0) {

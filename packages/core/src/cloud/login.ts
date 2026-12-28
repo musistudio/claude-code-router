@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { CloudClient } from "./client";
 import { CloudError } from "./error";
-import type { CloudProvider } from "@ccr/core/contracts/cloud";
+import type { CloudProvider } from "@miwu/core/contracts/cloud";
 
 type OpenBrowser = (url: string) => Promise<void>;
 
@@ -31,7 +31,7 @@ export async function loginInBrowser(client: CloudClient, provider: CloudProvide
         response.setHeader("Content-Type", "text/plain; charset=utf-8");
         const url = URL.parse(request.url || "/", "http://" + host);
         if (!url || request.method !== "GET" || request.headers.host !== host || url.host !== host ||
-            url.pathname !== "/ccr/oauth" || url.searchParams.get("state") !== nonce) {
+            url.pathname !== "/miwu/oauth" || url.searchParams.get("state") !== nonce) {
           response.writeHead(404).end();
           return;
         }

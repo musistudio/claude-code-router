@@ -11,14 +11,14 @@ import {
   ensureCodexAppNetResponder,
   matchCodexVirtualRoute,
   startCodexAppNetResponder
-} from "@ccr/core/agents/codex/app-net-responder.ts";
-import { codexAppNetResponderEnv, codexElectronArgsForTest } from "@ccr/core/agents/codex/app-launch.ts";
-import { codexAppApiCertificate } from "@ccr/core/agents/codex/app-api-certificate.ts";
+} from "@miwu/core/agents/codex/app-net-responder.ts";
+import { codexAppNetResponderEnv, codexElectronArgsForTest } from "@miwu/core/agents/codex/app-launch.ts";
+import { codexAppApiCertificate } from "@miwu/core/agents/codex/app-api-certificate.ts";
 
 test("virtual account routes match the gated Codex desktop endpoints", () => {
   const routes = codexVirtualAccountRoutes();
   assert.equal(matchCodexVirtualRoute("/wham/accounts/check", routes)?.prefix, "/wham/accounts/check");
-  assert.equal(matchCodexVirtualRoute("/accounts/ccr-virtual-account/settings", routes)?.pattern, "^/accounts/[^/]+/settings$");
+  assert.equal(matchCodexVirtualRoute("/accounts/miwu-virtual-account/settings", routes)?.pattern, "^/accounts/[^/]+/settings$");
   assert.equal(matchCodexVirtualRoute("/accounts/optimized/check", routes)?.prefix, "/accounts/optimized/check");
   assert.equal(matchCodexVirtualRoute("/accounts/check/v4-2023-04-27", routes)?.prefix, "/accounts/check/");
   assert.equal(matchCodexVirtualRoute("/backend-api/accounts/check/v4-2023-04-27", routes)?.prefix, "/backend-api/accounts/check/");
@@ -56,7 +56,7 @@ test("optimized account check returns the single account detail consumed by the 
 });
 
 test("concurrent profile opens share a ready responder and recover after a port conflict", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-net-responder-lifecycle-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-net-responder-lifecycle-"));
   const logPath = path.join(dir, "responder.log");
   const occupied = await startCodexAppNetResponder({ listenPort: 0, logPath });
   const port = occupied.port;
@@ -95,7 +95,7 @@ test("virtual account responses keep the workspace policy machinery hidden", () 
 });
 
 test("responder serves virtual routes over loopback HTTP and records misses", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-net-responder-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-net-responder-"));
   const logPath = path.join(dir, "responder.log");
   const responder = await startCodexAppNetResponder({ listenPort: 0, logPath });
   try {
@@ -106,7 +106,7 @@ test("responder serves virtual routes over loopback HTTP and records misses", as
     const accountsBody = await accounts.json();
     assert.equal(accountsBody.accounts[0].id, "acct-9");
 
-    const settings = await fetch(`${responder.baseUrl}/accounts/ccr-virtual-account/settings`);
+    const settings = await fetch(`${responder.baseUrl}/accounts/miwu-virtual-account/settings`);
     assert.equal(settings.status, 200);
     assert.deepEqual((await settings.json()).beta_settings, []);
 
@@ -115,7 +115,7 @@ test("responder serves virtual routes over loopback HTTP and records misses", as
 
     const devicecheck = await fetch(`${responder.baseUrl}/devicecheck`, { method: "POST", body: "{}" });
     assert.equal(devicecheck.status, 200);
-    assert.match(devicecheck.headers.get("set-cookie") || "", /_devicecheck=ccr-virtual-device/);
+    assert.match(devicecheck.headers.get("set-cookie") || "", /_devicecheck=miwu-virtual-device/);
   } finally {
     responder.close();
   }
@@ -131,14 +131,14 @@ test("codex app env points the desktop API base at the loopback responder", () =
   assert.equal(codexAppApiBaseUrl(8000), "https://localhost:8000");
   assert.deepEqual(codexAppNetResponderEnv("codex", 8000), {
     CODEX_API_BASE_URL: "https://localhost:8000",
-    CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000"
+    MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000"
   });
   assert.deepEqual(codexAppNetResponderEnv("codex", undefined), {});
   assert.deepEqual(codexAppNetResponderEnv("zcode", 8000), {});
 });
 
 test("official usage endpoint awaits provider data and keeps request identity", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-native-usage-api-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-native-usage-api-"));
   const received = [];
   const routes = codexVirtualAccountRoutes(async context => {
     received.push(context);
@@ -166,7 +166,7 @@ test("codex electron args never carry debug injection switches", () => {
 });
 
 test("desktop workspace API uses HTTPS and trusts only its persistent loopback key", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-api-tls-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-api-tls-"));
   let responder;
   try {
     const certificate = codexAppApiCertificate(dir);
@@ -179,7 +179,7 @@ test("desktop workspace API uses HTTPS and trusts only its persistent loopback k
       httpsRequest(`${responder.baseUrl}/accounts/check/v4-2023-04-27`, {
         rejectUnauthorized: false,
         agent: false,
-        headers: { "chatgpt-account-id": "ccr-virtual-account" }
+        headers: { "chatgpt-account-id": "miwu-virtual-account" }
       }, (response) => {
         const socket = response.socket;
         const served = new X509Certificate(socket.getPeerCertificate().raw);
@@ -196,7 +196,7 @@ test("desktop workspace API uses HTTPS and trusts only its persistent loopback k
       }).on("error", reject).end();
     });
     assert.equal(result.status, 200);
-    assert.equal(result.body.accounts["ccr-virtual-account"].account.account_id, "ccr-virtual-account");
+    assert.equal(result.body.accounts["miwu-virtual-account"].account.account_id, "miwu-virtual-account");
     assert.equal(result.spki, certificate.spki);
     assert.equal(result.authorized, false);
     const args = codexElectronArgsForTest(dir, certificate.spki);

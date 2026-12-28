@@ -14,7 +14,7 @@ test("#1835 generated Nginx config forwards browser sources without forging them
   const entrypoint = readFileSync("docker/entrypoint.sh", "utf8");
   const template = entrypoint.split("cat > /etc/nginx/conf.d/default.conf <<EOF\n")[1].split("\nEOF")[0];
   const rendered = spawnSync("sh", ["-c", `cat <<EOF\n${template}\nEOF`], {
-    encoding: "utf8", env: { CCR_WEB_HOST: "127.0.0.1", CCR_WEB_PORT: "3459", CCR_NGINX_PORT: "8080", CCR_GATEWAY_HOST: "127.0.0.1", CCR_GATEWAY_PORT: "3456", CCR_WEB_AUTH_TOKEN_QUERY: "private-token" }
+    encoding: "utf8", env: { MIWU_WEB_HOST: "127.0.0.1", MIWU_WEB_PORT: "3459", MIWU_NGINX_PORT: "8080", MIWU_GATEWAY_HOST: "127.0.0.1", MIWU_GATEWAY_PORT: "3456", MIWU_WEB_AUTH_TOKEN_QUERY: "private-token" }
   });
   assert.equal(rendered.status, 0, rendered.stderr);
   assert.match(rendered.stdout, /proxy_set_header Origin \$http_origin;/);

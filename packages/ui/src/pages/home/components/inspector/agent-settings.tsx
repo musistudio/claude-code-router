@@ -1,5 +1,5 @@
-import { catalogBinaryKey, catalogClient, type CatalogAgent } from "@ccr/core/contracts/agent-catalog";
-import type { ProfileConfig } from "@ccr/core/contracts/app";
+import { catalogBinaryKey, catalogClient, type CatalogAgent } from "@miwu/core/contracts/agent-catalog";
+import type { ProfileConfig } from "@miwu/core/contracts/app";
 import {
   type AddProfileDraft, Field, Input, Select, Textarea, profileAgentLabel, useAppText
 } from "../../shared/index";
@@ -16,24 +16,24 @@ type EnvironmentField = {
 const binary = (key: string): EnvironmentField => ({ key, label: "CLI executable", surface: "cli" });
 const flag = ["1", "0"];
 
-// CCR_* entries configure the launcher. The other keys go to the corresponding client.
+// MIWU_* entries configure the launcher. The other keys go to the corresponding client.
 const environmentFields: Record<Exclude<ProfileConfig["agent"], CatalogAgent>, EnvironmentField[]> = {
   "claude-code": [
-    binary("CCR_CLAUDE_CODE_BIN"),
-    { key: "CCR_CLAUDE_CODE_AUTH_MODE", label: "Gateway authentication", values: ["auto", "api-key-helper", "wif"], surface: "cli" }
+    binary("MIWU_CLAUDE_CODE_BIN"),
+    { key: "MIWU_CLAUDE_CODE_AUTH_MODE", label: "Gateway authentication", values: ["auto", "api-key-helper", "wif"], surface: "cli" }
   ],
   codex: [
-    { key: "CCR_CODEX_REMOTE_CLI_AUTH_FILE", label: "Remote CLI auth file", surface: "app" },
-    { key: "CCR_CODEX_REMOTE_CLI_TIMEOUT_MS", label: "Remote CLI timeout (ms)", surface: "app" }
+    { key: "MIWU_CODEX_REMOTE_CLI_AUTH_FILE", label: "Remote CLI auth file", surface: "app" },
+    { key: "MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS", label: "Remote CLI timeout (ms)", surface: "app" }
   ],
   antigravity: [
-    binary("CCR_AGY_BIN"),
+    binary("MIWU_AGY_BIN"),
     { key: "AGY_LLM_GATEWAY_TIER_PRO", label: "Pro" },
     { key: "AGY_LLM_GATEWAY_TIER_FLASH", label: "Flash" },
     { key: "AGY_LLM_GATEWAY_TIER_FLASH_LITE", label: "Flash Lite" }
   ],
   grok: [
-    binary("CCR_GROK_BIN"),
+    binary("MIWU_GROK_BIN"),
     { key: "GROK_HOME", label: "Source configuration directory" },
     { key: "GROK_AGENT", label: "Agent name or path" },
     { key: "GROK_SANDBOX", label: "Sandbox profile" },
@@ -42,24 +42,24 @@ const environmentFields: Record<Exclude<ProfileConfig["agent"], CatalogAgent>, E
     { key: "GROK_RESPECT_GITIGNORE", label: "Respect .gitignore", values: flag }
   ],
   kimi: [
-    binary("CCR_KIMI_BIN"),
-    { key: "CCR_KIMI_SOURCE_HOME", label: "Source configuration directory" },
+    binary("MIWU_KIMI_BIN"),
+    { key: "MIWU_KIMI_SOURCE_HOME", label: "Source configuration directory" },
     { key: "KIMI_DISABLE_TELEMETRY", label: "Disable telemetry", values: ["1"] },
     { key: "KIMI_CODE_CUSTOM_HEADERS", label: "Custom headers (one per line)", multiline: true }
   ],
   pi: [
-    binary("CCR_PI_BIN"),
+    binary("MIWU_PI_BIN"),
     { key: "PI_OFFLINE", label: "Skip startup network requests", values: ["1"] },
     { key: "PI_CACHE_RETENTION", label: "Prompt cache retention", values: ["long"] },
     { key: "PI_HYPERLINKS", label: "Terminal hyperlinks", values: ["auto", "1", "0"] },
     { key: "PI_IMAGE_PROTOCOL", label: "Terminal image protocol", values: ["auto", "kitty", "iterm2", "none"] }
   ],
   opencode: [
-    binary("CCR_OPENCODE_BIN"),
+    binary("MIWU_OPENCODE_BIN"),
     { key: "OPENCODE_DB", label: "OpenCode database path" }
   ],
   kilo: [
-    binary("CCR_KILO_BIN"),
+    binary("MIWU_KILO_BIN"),
     { key: "KILO_TELEMETRY_LEVEL", label: "Telemetry level", values: ["off"] },
     { key: "KILO_DISABLE_MOUSE", label: "Disable terminal mouse", values: ["1"] }
   ],

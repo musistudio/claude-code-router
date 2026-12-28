@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo } from "react";
-import { translateErrorMessage } from "@ccr/core/contracts/i18n";
+import { translateErrorMessage } from "@miwu/core/contracts/i18n";
 
 import type { NavigationId } from "./types";
 type ResolvedLanguage = "en" | "zh";
@@ -100,7 +100,7 @@ export type AppCopy = {
   text: Record<string, string>;
 };
 
-export const languagePreferenceStorageKey = "ccr.ui.language";
+export const languagePreferenceStorageKey = "miwu.ui.language";
 
 export const appCopy: Record<ResolvedLanguage, AppCopy> = {
   en: {
@@ -285,6 +285,13 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Extra request body": "Extra request body",
       "Merged into every upstream request for this provider. Use \"default\" for all models, or a model name as the key to target one.": "Merged into every upstream request for this provider. Use \"default\" for all models, or a model name as the key to target one.",
       "Extra request headers": "Extra request headers",
+      "Enter a request header value.": "Enter a request header value.",
+      "Duplicate request header name.": "Duplicate request header name.",
+      "Invalid request header name.": "Invalid request header name.",
+      "Remove request header": "Remove request header",
+      "Header value": "Header value",
+      "Header name": "Header name",
+      "Add custom request header": "Add custom request header",
       "Sent with every upstream request for this provider, alongside the API key header.": "Sent with every upstream request for this provider, alongside the API key header.",
       "Extra request body JSON is invalid.": "Extra request body JSON is invalid.",
       "Extra request body must be a JSON object.": "Extra request body must be a JSON object.",
@@ -910,7 +917,7 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Allowed models, app path, routing, and environment variables": "允许的模型、应用路径、路由和环境变量",
       "Allowed models, routing, and environment variables": "允许的模型、路由和环境变量",
       "If Antigravity is already open, quit it before starting it from miwu.": "如果 Antigravity 已打开，请先完全退出，再从 miwu 启动。",
-      "To use a custom agy executable, set CCR_AGY_BIN to its full path.": "如需指定 agy 的位置，请将 CCR_AGY_BIN 设为可执行文件的完整路径。",
+      "To use a custom agy executable, set MIWU_AGY_BIN to its full path.": "如需指定 agy 的位置，请将 MIWU_AGY_BIN 设为可执行文件的完整路径。",
       "Restore original settings": "恢复原始设置",
       "Original settings restored. This profile is disabled. Reopen the agent.": "已恢复原始设置并停用此配置。请重新打开 Agent。",
       "All agents": "全部 Agent",
@@ -1043,6 +1050,13 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Extra request body": "附加请求体",
       "Merged into every upstream request for this provider. Use \"default\" for all models, or a model name as the key to target one.": "合并进发往该供应商的每个上游请求。\"default\" 对所有模型生效，用模型名作键可指定单个模型。",
       "Extra request headers": "附加请求头",
+      "Enter a request header value.": "请填写请求头值。",
+      "Duplicate request header name.": "请求头名称重复。",
+      "Invalid request header name.": "请求头名称无效。",
+      "Remove request header": "删除请求头",
+      "Header value": "请求头值",
+      "Header name": "请求头名称",
+      "Add custom request header": "添加自定义请求头",
       "Sent with every upstream request for this provider, alongside the API key header.": "随发往该供应商的每个上游请求一起发送，与 API Key 请求头并存。",
       "Extra request body JSON is invalid.": "附加请求体不是合法的 JSON。",
       "Extra request body must be a JSON object.": "附加请求体必须是一个 JSON 对象。",
@@ -1990,7 +2004,7 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "ChatGPT reads remote limits and private catalogs": "已启用 ChatGPT 远端额度和私有插件目录查询",
       "Reopen ChatGPT from miwu to view Usage and Plugins. Private searches send the search term to the remote CLI. Failed reads fall back locally.": "保存后从 miwu 重新启动 ChatGPT，在用量和插件页查看。私有目录搜索会将关键词发送给远端 CLI。查询失败时自动回退到本机。",
       "Choose an entry mode that includes App to enable forwarding.": "请先选择包含 App 的入口模式，再启用转发。",
-      "For authenticated connections, set CCR_CODEX_REMOTE_CLI_AUTH_FILE. The preview token is separate.": "如需认证，请设置环境变量 CCR_CODEX_REMOTE_CLI_AUTH_FILE。下方令牌仅用于预览。",
+      "For authenticated connections, set MIWU_CODEX_REMOTE_CLI_AUTH_FILE. The preview token is separate.": "如需认证，请设置环境变量 MIWU_CODEX_REMOTE_CLI_AUTH_FILE。下方令牌仅用于预览。",
       "Read account limits and private plugins on demand. Files and model routing stay local.": "按需查询远端账号额度和私有插件。文件操作和模型路由保留在本机。",
       "Use wss:// or a local ws:// tunnel. Omit credentials, query parameters and fragments.": "使用 wss:// 或本机 ws:// 隧道。地址中请勿包含凭据、查询参数或片段。",
       "WebSocket token (optional, not saved)": "WebSocket 令牌（选填，不保存）",
@@ -3140,7 +3154,7 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Drop to bind primary model": "松开以绑定主模型",
       "Click to tune · Drag to connect": "点击微调 · 拖拽连线绑定",
       "Search provider or paste curl / API key / URL / .env / recipe": "搜索厂商或粘贴 curl / API Key / URL / .env / 配方链接",
-      "Search provider, or paste curl / API key / .env / ccr://recipe...": "搜索厂商，或直接粘贴 curl / API Key / .env / ccr://recipe...",
+      "Search provider, or paste curl / API key / .env / miwu://recipe...": "搜索厂商，或直接粘贴 curl / API Key / .env / miwu://recipe...",
       "Detected curl command": "已识别 curl 命令",
       "Detected shareable recipe": "已识别分享配方链接",
       "Local LLM Radar & External Tools": "本机模型服务雷达与工具凭据发现",

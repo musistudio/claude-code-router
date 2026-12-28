@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
 async function fixture(t, responder) {
@@ -30,7 +30,7 @@ async function fixture(t, responder) {
 
 async function post(url, body, headers = {}) {
   const response = await fetch(url, { method: "POST", headers: {
-    "content-type": "application/json", authorization: "Bearer test-ccr", ...headers
+    "content-type": "application/json", authorization: "Bearer test-miwu", ...headers
   }, body: JSON.stringify(body) });
   const text = await response.text();
   assert.equal(response.status, 200, text);
@@ -48,10 +48,10 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "c
     extraHeaders: { "x-provider": "yes", "content-length": "1" }, extraBody: { vendor_option: true } }];
   const url = native ? (await standalone(t, providers, {providerPlugins: config.providerPlugins})).endpoint : await startRestai(providers, config);
   await post(url + "/v1/messages", { ...input, model: "Test/model", tools: [{ name: "foo", input_schema: { type: "object", properties: {} } }] },
-    { "x-claude-code-session-id": "test-session", "x-ccr-prepare": "forged" });
+    { "x-claude-code-session-id": "test-session", "x-miwu-prepare": "forged" });
   const { headers, body } = calls[0];
   assert.equal(headers.authorization, "Bearer private");
-  assert.equal(headers["x-ccr-prepare"], undefined);
+  assert.equal(headers["x-miwu-prepare"], undefined);
   assert.equal(headers["x-extra"], "plugin");
   assert.equal(headers["x-provider"], "yes");
   assert.equal(body.vendor_option, true);
@@ -100,7 +100,7 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "F
     virtualModelProfiles: config.virtualModelProfiles
   })).endpoint : await startRestai(providers, config);
   if (native) {
-    const denied = await fetch(url + "/v1/messages", {method:"POST", headers: {authorization:"Bearer test-ccr"},
+    const denied = await fetch(url + "/v1/messages", {method:"POST", headers: {authorization:"Bearer test-miwu"},
       body:JSON.stringify({...input, model:"Fusion/a", safeguards:{}})});
     assert.equal(denied.status,400);
     assert.equal(calls.length,0);
@@ -113,7 +113,7 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "F
   assert.equal(calls[0].body.tools[0].name, "echo");
   assert.equal(calls[1].body.messages.at(-1).content[0].content, "echo example");
   const response = await fetch(url + "/v1/messages", { method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer test-ccr" },
+    headers: { "content-type": "application/json", authorization: "Bearer test-miwu" },
     body: JSON.stringify({ ...input, model: "Fusion/a", stream: true }) });
   const stream = await response.text();
   assert.equal(calls.length, 4, stream);
@@ -131,7 +131,7 @@ test("Interactions retrieval, cancellation and deletion use the original provide
   const url = await startRestai(["other", "google"].map(name => ({ name, type: "gemini_interactions", baseUrl: baseUrl + "/" + name, api_key: name + "-key", models: [name + "-model"] })));
   await post(url + "/v1beta/interactions", { model: "google/google-model", input: "hi" });
   for (const [method, suffix] of [["GET", "?include_input=true"], ["POST", "/cancel"], ["DELETE", ""]]) {
-    const response = await fetch(url + "/v1beta/interactions/interaction_1" + suffix, { method, headers: { authorization: "Bearer test-ccr" } });
+    const response = await fetch(url + "/v1beta/interactions/interaction_1" + suffix, { method, headers: { authorization: "Bearer test-miwu" } });
     assert.equal(response.status, 200, await response.text());
     const call = calls.at(-1);
     assert.equal(call.method, method);
@@ -151,7 +151,7 @@ test("media-only gateway creates and polls a video on its selected credential", 
   await post(url + "/v1/videos/generations", { model: "beta/video", prompt: "mock" });
   assert.equal(calls[0].body.model, "video");
   assert.equal(calls[0].body.option, "enabled");
-  const status = await fetch(url + "/v1/videos/job_1", { headers: { authorization: "Bearer test-ccr" } });
+  const status = await fetch(url + "/v1/videos/job_1", { headers: { authorization: "Bearer test-miwu" } });
   assert.equal(status.status, 200, await status.text());
   assert.equal(calls.at(-1).path, "/beta/v1/videos/job_1");
   assert.equal(calls.at(-1).headers.authorization, "Bearer beta-secret");
@@ -207,9 +207,9 @@ test("Managed ingress selects the Rust script and provider plugins before forwar
   config.providerPlugins = [{key:"header",providerName:"A",request:{headers:{"x-route":"rust"}}}];
   const endpoint = await startRestai([{name:"A",type:"openai_chat_completions",api_key:"vendor",models:["one"],baseUrl}],config);
   const res = await fetch(endpoint+"/v1/chat/completions",{method:"POST",
-    headers:{authorization:"Bearer test-ccr","content-type":"application/json"},body:JSON.stringify({...input,model:"alias"})});
+    headers:{authorization:"Bearer test-miwu","content-type":"application/json"},body:JSON.stringify({...input,model:"alias"})});
   assert.equal(res.status,200,await res.text());
-  assert.equal(res.headers.get("x-ccr-engine"),"restai");
+  assert.equal(res.headers.get("x-miwu-engine"),"restai");
   assert.equal(calls.length,1);
   assert.equal(calls[0].headers["x-route"],"rust");
   assert.equal(calls[0].body.model,"one");
@@ -234,7 +234,7 @@ test("Standalone Rust Fusion uses a stdio MCP peer without a JavaScript runtime 
     {gateway:{port:0,mcpServers:[{name:"echo",transport:"stdio",command:"/bin/sh",args:["-c",code],startupTimeoutMs:1000,requestTimeoutMs:1000}]},
       virtualModelProfiles:[profile],APIKEYS:[{id:"limited",key:"denied",availableModels:["other"]}]});
   const list = async key => (await (await fetch(endpoint+"/v1/models",{headers:{authorization:"Bearer "+key}})).json()).data.map(m => m.id);
-  assert.ok((await list("test-ccr")).includes("Fusion/local"));
+  assert.ok((await list("test-miwu")).includes("Fusion/local"));
   assert.deepEqual(await list("denied"),[]);
   const result = await post(endpoint+"/v1/chat/completions",{...input,model:"alias"});
   assert.equal(result.choices[0].message.content,"ok");
@@ -242,7 +242,7 @@ test("Standalone Rust Fusion uses a stdio MCP peer without a JavaScript runtime 
 });
 
 test("Standalone Rust reloads router files and replaces the vendor credential on matched routes only", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "ccr-router-"));
+  const dir = await mkdtemp(join(tmpdir(), "miwu-router-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const custom = join(dir, "route.mjs");
   const script = join(dir, "select.js");
@@ -300,7 +300,7 @@ test("Fusion optimistic SSE forwards text before a split tool call and shifts co
     virtualModelProfiles:[{key:"visible",baseModel:{mode:"fixed",fixedModel:"A/one"},
       execution:{mode:"tool_loop",streamMode:"optimistic"},tools:[{name:"echo",visibility:"internal"}]}]
   });
-  const res=await fetch(endpoint+"/v1/messages",{method:"POST",headers:{authorization:"Bearer test-ccr","content-type":"application/json"},
+  const res=await fetch(endpoint+"/v1/messages",{method:"POST",headers:{authorization:"Bearer test-miwu","content-type":"application/json"},
     body:JSON.stringify({...input,model:"Fusion/visible",stream:true}), signal:AbortSignal.timeout(6000)});
   const decoder=new TextDecoder();
   let text="";

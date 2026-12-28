@@ -1,12 +1,12 @@
 import { statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { availableGatewayModelIds, type AppConfig, type ProfileConfig, type ProfileOpenSurface } from "@ccr/core/contracts/app";
-import { endpoint } from "@ccr/core/gateway/core-runtime/supervisor";
-import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@ccr/core/platform/windows-app-discovery";
-import { profileAllowedModels } from "@ccr/core/profiles/model-allowlist";
-import type { ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
-import { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
+import { availableGatewayModelIds, type AppConfig, type ProfileConfig, type ProfileOpenSurface } from "@miwu/core/contracts/app";
+import { endpoint } from "@miwu/core/gateway/core-runtime/supervisor";
+import { normalizeWindowsDesktopAppCandidate, windowsDesktopAppCandidates } from "@miwu/core/platform/windows-app-discovery";
+import { profileAllowedModels } from "@miwu/core/profiles/model-allowlist";
+import type { ProfileLaunchPlan } from "@miwu/core/profiles/launch-core";
+import { normalizeRouteSelector } from "@miwu/core/routing/model-registry";
 
 const windowsApp = {
   appDirs: ["Antigravity", "Google Antigravity"],
@@ -44,7 +44,7 @@ function isFile(file: string): boolean {
 }
 
 export function findInstalledAntigravityAppExecutable(appPath?: string): string | undefined {
-  const override = appPath?.trim() || process.env.CCR_ANTIGRAVITY_APP_PATH?.trim() || process.env.ANTIGRAVITY_APP_PATH?.trim();
+  const override = appPath?.trim() || process.env.MIWU_ANTIGRAVITY_APP_PATH?.trim() || process.env.ANTIGRAVITY_APP_PATH?.trim();
   for (const candidate of override ? [override] : appCandidates()) {
     const file = path.resolve(expandHome(candidate));
     if (process.platform === "win32") {
@@ -59,13 +59,13 @@ export function findInstalledAntigravityAppExecutable(appPath?: string): string 
 }
 
 function cliExecutable(profile: ProfileConfig): string {
-  const override = profile.env?.CCR_AGY_BIN?.trim() || process.env.CCR_AGY_BIN?.trim();
+  const override = profile.env?.MIWU_AGY_BIN?.trim() || process.env.MIWU_AGY_BIN?.trim();
   if (override) return expandHome(override);
   // Desktop launches on macOS may not inherit the shell's ~/.local/bin.
   const name = process.platform === "win32" ? "agy.exe" : "agy";
   const dirs = [...(profile.env?.PATH || process.env.PATH || "").split(path.delimiter), path.join(os.homedir(), ".local", "bin")];
   const file = dirs.filter(Boolean).map(dir => path.join(dir, name)).find(isFile);
-  if (!file) throw new Error("Antigravity CLI was not found. Install agy or set CCR_AGY_BIN in the profile.");
+  if (!file) throw new Error("Antigravity CLI was not found. Install agy or set MIWU_AGY_BIN in the profile.");
   return file;
 }
 
@@ -97,7 +97,7 @@ export function antigravityGatewayEnv(config: AppConfig, profile: ProfileConfig,
     AGY_LLM_GATEWAY_URL: url,
     AGY_LLM_GATEWAY_API_KEY: token,
     AGY_LLM_GATEWAY_WIRE_PROTOCOL: "openai",
-    AGY_LLM_GATEWAY_HEADERS: JSON.stringify({ "x-ccr-client": "antigravity", "x-ccr-profile": profile.id }),
+    AGY_LLM_GATEWAY_HEADERS: JSON.stringify({ "x-miwu-client": "antigravity", "x-miwu-profile": profile.id }),
     AGY_LLM_GATEWAY_MODELS: models.join(","),
     AGY_LLM_GATEWAY_TIER_PRO: tierModel("AGY_LLM_GATEWAY_TIER_PRO"),
     AGY_LLM_GATEWAY_TIER_FLASH: tierModel("AGY_LLM_GATEWAY_TIER_FLASH"),
@@ -119,7 +119,7 @@ export function antigravityLaunchPlan(
       XDG_CONFIG_HOME: path.join(home, ".config"), APPDATA: path.join(home, "roaming"),
       LOCALAPPDATA: path.join(home, "local"), GEMINI_CLI_HOME: home }),
     ...antigravityGatewayEnv(config, profile, config.APIKEY),
-    CCR_PROFILE_SURFACE: surface
+    MIWU_PROFILE_SURFACE: surface
   };
   if (surface === "app") {
     if (extraArgs.length) throw new Error("Antigravity App profiles do not support agent arguments.");

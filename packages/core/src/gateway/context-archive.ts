@@ -2,14 +2,14 @@ import packageJson from "../../package.json";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
-import { CONTEXT_ARCHIVE_DB_FILE } from "@ccr/core/config/constants";
+import { CONTEXT_ARCHIVE_DB_FILE } from "@miwu/core/config/constants";
 import type {
   ApiKeyConfig,
   AppConfig,
   ContextArchiveConfig,
   GatewayProviderProtocol,
   ProfileConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   appendArchiveTask,
   appendCompactHandoffTask,
@@ -27,12 +27,12 @@ import {
   renderCodexCompactArchiveResponse,
   replayableArchiveProtocols,
   type ContextArchiveResponseMode
-} from "@ccr/core/gateway/context-archive/protocol";
+} from "@miwu/core/gateway/context-archive/protocol";
 import {
   ContextArchiveStore,
   type ArchiveRoute,
   type ArchiveSnapshot
-} from "@ccr/core/gateway/context-archive/store";
+} from "@miwu/core/gateway/context-archive/store";
 
 type JsonPrimitive = boolean | null | number | string;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
@@ -99,12 +99,12 @@ export type ContextArchiveAskOutput = {
 
 const protocolVersion = "2024-11-05";
 const maxMcpRequestBytes = 2 * 1024 * 1024;
-const defaultToolName = "ccr_history_ask";
+const defaultToolName = "miwu_history_ask";
 const maxUpstreamErrorCharacters = 4000;
 const maxLineageReplayDepth = 32;
 
-export const CONTEXT_ARCHIVE_MCP_SERVER_NAME = "ccr-context-archive";
-export const CONTEXT_ARCHIVE_MCP_PATH = "/__ccr/context-archive/mcp";
+export const CONTEXT_ARCHIVE_MCP_SERVER_NAME = "miwu-context-archive";
+export const CONTEXT_ARCHIVE_MCP_PATH = "/__miwu/context-archive/mcp";
 
 export class ContextArchiveService {
   private readonly stores = new Map<string, ContextArchiveStore>();
@@ -678,7 +678,7 @@ function replaySafeHeaders(
     "openai-organization",
     "openai-project",
     "user-agent",
-    "x-ccr-client",
+    "x-miwu-client",
     "x-client-name"
   ]);
   const output: Record<string, string> = {};

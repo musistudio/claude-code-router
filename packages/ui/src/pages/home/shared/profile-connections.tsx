@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import type { ProfileConnectionStatus } from "@ccr/core/contracts/app";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import type { ProfileConnectionStatus } from "@miwu/core/contracts/app";
 import { cn } from "@/lib/utils";
 import { useAppText, useResolvedAppLanguage } from "./i18n";
 

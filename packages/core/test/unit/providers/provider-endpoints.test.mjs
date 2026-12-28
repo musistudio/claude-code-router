@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { providerPresets } from "@ccr/core/providers/presets/index";
-import { parseUniversalProviderInput } from "@ccr/core/providers/quick-import";
-import { providerEndpointCandidates, rebaseProviderCapabilities, resolveProviderEndpoints } from "@ccr/core/providers/endpoints";
-import { probeGatewayProvider } from "@ccr/core/providers/probe";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
+import { providerPresets } from "@miwu/core/providers/presets/index";
+import { parseUniversalProviderInput } from "@miwu/core/providers/quick-import";
+import { providerEndpointCandidates, rebaseProviderCapabilities, resolveProviderEndpoints } from "@miwu/core/providers/endpoints";
+import { probeGatewayProvider } from "@miwu/core/providers/probe";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
 
 const chat = "openai_chat_completions";
 const messages = "anthropic_messages";

@@ -1,12 +1,12 @@
-import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
+import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-const providerNamePlaceholder = "__CCR_PROVIDER_NAME__";
-const providerNameSlugPlaceholder = "__CCR_PROVIDER_NAME_SLUG__";
-const providerInternalNamePlaceholder = "__CCR_PROVIDER_INTERNAL_NAME__";
+const providerNamePlaceholder = "__MIWU_PROVIDER_NAME__";
+const providerNameSlugPlaceholder = "__MIWU_PROVIDER_NAME_SLUG__";
+const providerInternalNamePlaceholder = "__MIWU_PROVIDER_INTERNAL_NAME__";
 
 export function materializeProviderPluginTemplates(
   templates: unknown[],

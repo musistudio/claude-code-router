@@ -1,6 +1,6 @@
 import { WebSocket } from "ws";
-import { fields, overlay } from "@ccr/core/providers/request-fields";
-import { localCodexOauthConfig } from "@ccr/core/agents/local-providers/codex-scopes";
+import { fields, overlay } from "@miwu/core/providers/request-fields";
+import { localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   GatewayProviderConnectivityCheckReport,
@@ -14,28 +14,28 @@ import type {
   GatewayProviderProbeResult,
   GatewayProviderCapabilityProtocol,
   GatewayProviderProtocol
-} from "@ccr/core/contracts/app";
-import { codexDefaultBaseUrl, readCodexAuth } from "@ccr/core/agents/local-providers/codex";
-import { opencodeCatalogProtocolModelMap } from "@ccr/core/agents/local-providers/opencode";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { readClaudeCodeOauth } from "@ccr/core/agents/local-providers/service";
-import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@ccr/core/providers/oauth-plugin";
-import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue, providerPresets } from "@ccr/core/providers/presets/index";
+} from "@miwu/core/contracts/app";
+import { codexDefaultBaseUrl, readCodexAuth } from "@miwu/core/agents/local-providers/codex";
+import { opencodeCatalogProtocolModelMap } from "@miwu/core/agents/local-providers/opencode";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { readClaudeCodeOauth } from "@miwu/core/agents/local-providers/service";
+import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
+import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue, providerPresets } from "@miwu/core/providers/presets/index";
 import { inferenceEndpoint, openCodeCatalogBase, providerEndpointCandidates } from "./endpoints";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
+import { getProviderCatalogModels } from "@miwu/core/providers/model-catalog";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 import {
   compactProviderUrl,
   parseProviderBaseUrl,
   type ParsedProviderBaseUrl
-} from "@ccr/core/providers/url";
+} from "@miwu/core/providers/url";
 import {
   detectedProviderFromHeaders,
   newApiKeyUsageAccountConfig,
   type DetectedProviderKind
-} from "@ccr/core/providers/new-api";
-import { recordGatewayRequestLog } from "@ccr/core/observability/request-log-store";
-import { requestLogSampled } from "@ccr/core/observability/raw-trace-sync";
+} from "@miwu/core/providers/new-api";
+import { recordGatewayRequestLog } from "@miwu/core/observability/request-log-store";
+import { requestLogSampled } from "@miwu/core/observability/raw-trace-sync";
 
 type ModelSource = NonNullable<GatewayProviderProbeResult["modelSource"]>;
 
@@ -51,15 +51,10 @@ type FetchJsonResult = {
   text: string;
 };
 
-type ModelProbeResult = {
-  detectedProvider?: DetectedProviderKind;
-  baseUrl?: string;
-  modelDisplayNames?: Record<string, string>;
-  models: string[];
-  source?: ModelSource;
-};
+type ModelProbeResult = ModelFetchResult & { source?: ModelSource };
 
 type ModelFetchResult = {
+  modelDiscoveryError?: string;
   detectedProvider?: DetectedProviderKind;
   baseUrl?: string;
   modelDisplayNames?: Record<string, string>;
@@ -401,7 +396,7 @@ function recordProviderConnectivityRequestLog(
     maxBodyBytes: options.maxBodyBytes,
     method: "POST",
     model: check.model,
-    path: "/__ccr/provider-connectivity",
+    path: "/__miwu/provider-connectivity",
     providerName: providerProbeCandidateName(candidate),
     providerProtocol: protocol?.protocol as GatewayProviderProtocol | undefined,
     requestedModel: check.model,
@@ -443,7 +438,7 @@ async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<
   const parsed = parseProviderUrl(request.baseUrl);
   const protocols = providerProbeProtocolsForBaseUrl(request.baseUrl, request.protocols ?? []);
   const typedModels = uniqueStrings(request.models ?? []);
-  const modelProbe = mode !== "models" || request.skipModelDiscovery
+  const modelProbe: ModelProbeResult = mode !== "models" || request.skipModelDiscovery
     ? { models: [] }
     : await probeModels(parsed, request.apiKey, protocols, request.providerPlugins ?? [], request.extraHeaders);
   const openCodeProtocolModelMap = modelProbe.models.length > 0
@@ -484,6 +479,7 @@ async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<
     ...(detectedProvider ? { detectedProvider } : {}),
     detectedProtocol,
     modelDisplayNames: resolvedModelProbe.modelDisplayNames,
+    ...(resolvedModelProbe.modelDiscoveryError ? { modelDiscoveryError: resolvedModelProbe.modelDiscoveryError } : {}),
     modelSource: resolvedModelProbe.source,
     models: resolvedModelProbe.models,
     normalizedBaseUrl,
@@ -634,22 +630,13 @@ async function probeModels(
   providerPlugins: unknown[] = [],
   extraHeaders?: unknown
 ): Promise<ModelProbeResult> {
+  let firstFailure: ModelFetchResult | undefined;
   for (const source of orderedModelSources(parsed, allowedProtocols)) {
     const result = await fetchModelsForSource(parsed, source, apiKey, providerPlugins, extraHeaders);
-    if (result.models.length > 0) {
-      return {
-        baseUrl: result.baseUrl,
-        detectedProvider: result.detectedProvider,
-        modelDisplayNames: result.modelDisplayNames,
-        models: result.models,
-        source
-      };
-    }
+    if (result.models.length) return { ...result, source };
+    firstFailure ??= result;
   }
-
-  return {
-    models: []
-  };
+  return firstFailure ?? { models: [] };
 }
 
 async function fetchModelsForSource(
@@ -662,80 +649,32 @@ async function fetchModelsForSource(
   const headers = source === "openai" ? openAiHeaders(apiKey) :
     source === "anthropic" ? anthropicHeaders(apiKey) : geminiHeaders(apiKey);
   overlay(headers, fields(extraHeaders, ""));
-  if (source === "openai") {
-    for (const baseUrl of parsed.openaiBaseUrlCandidates) {
-      const request = await applyProviderRequestPlugin(
-        `${baseUrl}/models`,
-        {
-          headers,
-          method: "GET"
-        },
-        providerPlugins,
-        apiKey,
-        { model: "" }
-      );
-      const result = await requestJson(request.url, request.init);
-      if (!result.status || result.status < 200 || result.status >= 300) continue;
-      const modelList = parseModelList(result.payload, "openai");
-      if (modelList.models.length > 0) {
-        return {
-          baseUrl,
-          detectedProvider: result.detectedProvider,
-          ...modelList
-        };
-      }
+  const bases = source === "openai" ? parsed.openaiBaseUrlCandidates
+    : source === "anthropic" ? parsed.anthropicBaseUrlCandidates : [parsed.geminiBaseUrl];
+  let modelDiscoveryError: string | undefined;
+  for (const baseUrl of bases) {
+    const url = source === "openai" ? baseUrl + "/models"
+      : source === "anthropic" ? baseUrl + "/v1/models"
+      : withGeminiKey(geminiApiEndpoint(baseUrl, "models"), apiKey);
+    const request = await applyProviderRequestPlugin(url, { headers, method: "GET" }, providerPlugins, apiKey, { model: "" });
+    const result = await requestJson(request.url, request.init);
+    if (result.status && result.status >= 200 && result.status < 300) {
+      const list = parseModelList(result.payload, source);
+      if (list.models.length) return { baseUrl, detectedProvider: result.detectedProvider, ...list };
     }
-
-    return {
-      models: []
-    };
-  }
-
-  if (source === "anthropic") {
-    for (const baseUrl of parsed.anthropicBaseUrlCandidates) {
-      const request = await applyProviderRequestPlugin(
-        `${baseUrl}/v1/models`,
-        {
-          headers,
-          method: "GET"
-        },
-        providerPlugins,
-        apiKey,
-        { model: "" }
-      );
-      const result = await requestJson(request.url, request.init);
-      if (!result.status || result.status < 200 || result.status >= 300) continue;
-      const modelList = parseModelList(result.payload, "anthropic");
-      if (modelList.models.length > 0) {
-        return {
-          baseUrl,
-          detectedProvider: result.detectedProvider,
-          ...modelList
-        };
+    // Keep the preferred endpoint's failure when fallback paths also fail.
+    // Never expose query strings, response bodies or echoed credentials.
+    if (!modelDiscoveryError) {
+      const path = new URL(url).pathname;
+      const status = result.status ? "HTTP " + result.status : "Network error";
+      let detail = readPayloadMessage(result.payload) ?? "";
+      for (const secret of [apiKey, ...Object.values(headers)]) {
+        if (secret) detail = detail.replaceAll(secret, "[redacted]");
       }
+      modelDiscoveryError = ("GET " + path + " · " + status + (detail ? " · " + detail : "")).slice(0, 320);
     }
-
-    return {
-      models: []
-    };
   }
-
-  const request = await applyProviderRequestPlugin(
-    withGeminiKey(geminiApiEndpoint(parsed.geminiBaseUrl, "models"), apiKey),
-    {
-      headers,
-      method: "GET"
-    },
-    providerPlugins,
-    apiKey,
-    { model: "" }
-  );
-  const result = await requestJson(request.url, request.init);
-  return {
-    baseUrl: parsed.geminiBaseUrl,
-    detectedProvider: result.detectedProvider,
-    ...parseModelList(result.status && result.status >= 200 && result.status < 300 ? result.payload : undefined, "gemini")
-  };
+  return { models: [], modelDiscoveryError };
 }
 
 type CodexWsResult = NonNullable<GatewayProviderProbeProtocolResult["codexWs"]>;
@@ -1581,7 +1520,7 @@ function readModelId(value: unknown, source: ModelSource): string | undefined {
     return undefined;
   }
 
-  const rawId = readString(value.id) || readString(value.name) || readString(value.model);
+  const rawId = readString(value.id) || (source === "openai" && readString(value.slug)) || readString(value.name) || readString(value.model);
   if (!rawId) {
     return undefined;
   }

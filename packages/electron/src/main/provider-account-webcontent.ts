@@ -2,7 +2,7 @@ import {
   setProviderAccountWebContentFetchHandler,
   type ProviderAccountWebContentFetchHandler,
   type ProviderAccountWebContentFetchRequest
-} from "@ccr/core/providers/account-webcontent";
+} from "@miwu/core/providers/account-webcontent";
 
 type WebContentBrowserWindow = {
   close: () => void;
@@ -43,7 +43,7 @@ type WebContentFetchResult = {
   text?: string;
 };
 
-const browserPartition = "persist:ccr-built-in-browser";
+const browserPartition = "persist:miwu-built-in-browser";
 const defaultTimeoutMs = 15_000;
 const maxTimeoutMs = 60_000;
 const maxResponseBytes = 2 * 1024 * 1024;

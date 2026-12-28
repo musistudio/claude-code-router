@@ -12,7 +12,7 @@ lead: Bind providers and models to your local agents in Configuration, launch th
 - Only one enabled **Global** profile is allowed per agent.
 - Multi-surface agents (Claude Code, Codex, Antigravity, OpenCode) support `Auto` / `CLI` / `App`; Grok CLI, Kimi CLI, Kilo CLI, and Pi are CLI-only; ZCode, WorkBuddy, and Claude Design are App-only.
 - Bind models either by dragging a wire on the routing canvas or picking them in **Agent Inspector** / **Model Library**.
-- Launch commands depend on your distribution: Desktop copies `ccr-app <profile>`, while the npm CLI uses `miwu <profile>` (quote names containing spaces).
+- Launch commands depend on your distribution: Desktop copies `miwu-app <profile>`, while the npm CLI uses `miwu <profile>` (quote names containing spaces).
 
 ## Claude Code
 
@@ -41,7 +41,7 @@ See [Codex setup and configuration](../../configuration/agents/codex/) for all f
 Supports **`agy` CLI** and **Antigravity Desktop App** in **miwu-scoped** mode only, and requires a loopback gateway binding.
 
 1. Add an **Antigravity** profile and bind a default model (miwu injects gateway environment variables at launch and maps Pro / Flash / Flash Lite tiers to the selected model).
-2. Save and launch the Desktop App from the card, or run `miwu "<profile>"` / `ccr-app "<profile>"` (CLI mode auto-starts a temporary managed gateway).
+2. Save and launch the Desktop App from the card, or run `miwu "<profile>"` / `miwu-app "<profile>"` (CLI mode auto-starts a temporary managed gateway).
 3. Fully quit any existing unmanaged Antigravity desktop instance before launching the App from miwu.
 
 See [Antigravity setup and configuration](../../configuration/agents/antigravity/).
@@ -51,7 +51,7 @@ See [Antigravity setup and configuration](../../configuration/agents/antigravity
 **CLI-only** and **miwu-scoped** only; never modifies global Grok settings.
 
 1. Add a **Grok CLI** profile and pick a default model.
-2. Save and run `ccr-app "<profile>"` (Desktop) or `miwu "<profile>"` (CLI). If the gateway is not running, miwu auto-starts a temporary shared gateway until the last session exits.
+2. Save and run `miwu-app "<profile>"` (Desktop) or `miwu "<profile>"` (CLI). If the gateway is not running, miwu auto-starts a temporary shared gateway until the last session exits.
 3. Use `/model` inside Grok CLI to switch among miwu-exposed models.
 
 See [Grok CLI setup and configuration](../../configuration/agents/grok/).
@@ -61,7 +61,7 @@ See [Grok CLI setup and configuration](../../configuration/agents/grok/).
 **CLI-only** and **miwu-scoped** only.
 
 1. Add a **Kimi CLI** profile, select a default model, and select one or more allowed models.
-2. Save and run `ccr-app "<profile>"` or `miwu "<profile>"` (auto-starts a temporary gateway if needed).
+2. Save and run `miwu-app "<profile>"` or `miwu "<profile>"` (auto-starts a temporary gateway if needed).
 3. Use `/model` inside Kimi CLI to switch between allowed models.
 
 See [Kimi CLI setup and configuration](../../configuration/agents/kimi/).
@@ -89,7 +89,7 @@ See [OpenCode setup and configuration](../../configuration/agents/opencode/).
 **CLI-only** and **miwu-scoped** only (uses OpenAI Responses wire format via a scoped `models.json`).
 
 1. Add a **Pi** profile and select a default model.
-2. Save and run `ccr-app "<profile>"` or `miwu "<profile>"` (auto-starts a temporary gateway if needed).
+2. Save and run `miwu-app "<profile>"` or `miwu "<profile>"` (auto-starts a temporary gateway if needed).
 
 See [Pi setup and configuration](../../configuration/agents/pi/).
 

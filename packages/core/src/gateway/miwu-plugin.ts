@@ -2,29 +2,29 @@ import { createRequire } from "node:module";
 import { EventEmitter } from "node:events";
 import os from "node:os";
 import path from "node:path";
-import { isGatewayProviderEnabled, type AppConfig, type ProfileClientKind, type ProfileConfig, type RequestRouteTraceChange, type RouterFallbackConfig, type RouterRule, type RouterRuleCondition } from "@ccr/core/contracts/app";
-import { CONFIGDIR } from "@ccr/core/config/constants";
-import { resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes";
-import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
-import { compileRouterConfig, type CompiledProfileRoutingConfig, type CompiledRouterConfig, type CompiledRouterRule } from "@ccr/core/routing/config-compiler";
-import type { RouteDecision, RouteDiagnostic, RouteModelRef, RouteRequest, RouteSource } from "@ccr/core/routing/contracts";
-import { ModelRegistry, normalizeRouteSelector } from "@ccr/core/routing/model-registry";
-import { RoutePolicyEngine, type RoutePolicy } from "@ccr/core/routing/policy-engine";
-import type { RouteTraceObserver } from "@ccr/core/observability/route-trace";
-import { applyCompiledRouteRewrite, isBodyModelCompiledRewrite, type CompiledRouteRewrite } from "@ccr/core/routing/rewrite";
-import { buildRouteScriptInput } from "@ccr/core/routing/route-script-context";
-import { normalizeRouteScriptResult } from "@ccr/core/routing/route-script-result";
-import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
-import type { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key";
+import { isGatewayProviderEnabled, type AppConfig, type ProfileClientKind, type ProfileConfig, type RequestRouteTraceChange, type RouterFallbackConfig, type RouterRule, type RouterRuleCondition } from "@miwu/core/contracts/app";
+import { CONFIGDIR } from "@miwu/core/config/constants";
+import { resolveClaudeAppGatewayRouteModel } from "@miwu/core/agents/claude-app/gateway-routes";
+import { claudeAppGatewayModelRouteOptions } from "@miwu/core/gateway/internal/shared";
+import { compileRouterConfig, type CompiledProfileRoutingConfig, type CompiledRouterConfig, type CompiledRouterRule } from "@miwu/core/routing/config-compiler";
+import type { RouteDecision, RouteDiagnostic, RouteModelRef, RouteRequest, RouteSource } from "@miwu/core/routing/contracts";
+import { ModelRegistry, normalizeRouteSelector } from "@miwu/core/routing/model-registry";
+import { RoutePolicyEngine, type RoutePolicy } from "@miwu/core/routing/policy-engine";
+import type { RouteTraceObserver } from "@miwu/core/observability/route-trace";
+import { applyCompiledRouteRewrite, isBodyModelCompiledRewrite, type CompiledRouteRewrite } from "@miwu/core/routing/rewrite";
+import { buildRouteScriptInput } from "@miwu/core/routing/route-script-context";
+import { normalizeRouteScriptResult } from "@miwu/core/routing/route-script-result";
+import { calculateTokenCount } from "@miwu/core/routing/token-estimator";
+import type { RouteScriptRuntime } from "@miwu/core/routing/route-script-runtime";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key";
 
-export { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
+export { normalizeRouteSelector } from "@miwu/core/routing/model-registry";
 
 type HeaderValue = string | string[] | undefined;
 
 export type MutableRequestLike = RouteRequest;
 
-export type ClaudeCodeRouterPluginOptions = {
+export type MiwuPluginOptions = {
   scriptRuntime?: RouteScriptRuntime;
   scriptValidationErrors?: ReadonlyMap<string, string>;
 };
@@ -51,13 +51,13 @@ type ResolvedConfiguredRouteDecision = ConfiguredRouteDecision & {
 
 const requireFromHere = createRequire(__filename);
 
-export class ClaudeCodeRouterPlugin {
+export class MiwuPlugin {
   private readonly compiled: CompiledRouterConfig;
   private readonly event = new EventEmitter();
   private readonly requiresProviderTokenCount: boolean;
   private readonly scriptRuntime?: RouteScriptRuntime;
 
-  constructor(private readonly config: AppConfig, options: ClaudeCodeRouterPluginOptions = {}) {
+  constructor(private readonly config: AppConfig, options: MiwuPluginOptions = {}) {
     this.compiled = compileRouterConfig(config, { scriptValidationErrors: options.scriptValidationErrors });
     this.scriptRuntime = options.scriptRuntime;
     // Provider selection consumes a plain token value after routing, including

@@ -8,9 +8,9 @@ lead: Locate the SQLite configuration database maintained by the miwu desktop ap
 ## Default locations
 
 - **Configuration database (settings, client API keys, and recipe undo state)**:
-  - macOS / Linux: `~/.claude-code-router/config.sqlite`
-  - Windows: `%APPDATA%\claude-code-router\config.sqlite`
-  - Docker: `/data/.claude-code-router/config.sqlite` (`HOME=/data`; persist the entire `/data` directory)
+  - macOS / Linux: `~/.miwu/config.sqlite`
+  - Windows: `%APPDATA%\miwu\config.sqlite`
+  - Docker: `/data/.miwu/config.sqlite` (`HOME=/data`; persist the entire `/data` directory)
 - **Runtime databases** (under `<configDir>/app-data/`, or directly in `<configDir>` on Windows):
   - `usage.sqlite`: usage and billing records written directly by the native RestAI gateway
   - `request-logs.sqlite` & `request-log-bodies/`: request logs and sidecar files for payloads over 160 KiB

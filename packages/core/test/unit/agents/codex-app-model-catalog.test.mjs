@@ -11,34 +11,34 @@ import {
   findInstalledWorkbuddyAppExecutable,
   removeLegacyCodexVirtualAuthMarker,
   writeCodexCompatibleAppModelCatalog
-} from "@ccr/core/agents/codex/app-launch.ts";
+} from "@miwu/core/agents/codex/app-launch.ts";
 
 test("ChatGPT app launch shares explicit or default Codex login when available", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-chatgpt-shared-auth-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-chatgpt-shared-auth-"));
   const defaultAuthDir = path.join(root, ".codex");
   const defaultAuthFile = path.join(defaultAuthDir, "auth.json");
   const authFile = path.join(root, "auth.json");
-  const previousCcr = process.env.CCR_CODEX_CHATGPT_AUTH_FILE;
+  const previousMiwu = process.env.MIWU_CODEX_CHATGPT_AUTH_FILE;
   const previousCodexl = process.env.CODEXL_CODEX_CHATGPT_AUTH_FILE;
   try {
     writeFileSync(authFile, JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: "token" } }));
     mkdirSync(defaultAuthDir, { recursive: true });
     writeFileSync(defaultAuthFile, JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: "default-token" } }));
-    delete process.env.CCR_CODEX_CHATGPT_AUTH_FILE;
+    delete process.env.MIWU_CODEX_CHATGPT_AUTH_FILE;
     delete process.env.CODEXL_CODEX_CHATGPT_AUTH_FILE;
     assert.deepEqual(codexSharedChatGptAuthEnvForTest(root), {
-      CCR_CODEX_CHATGPT_AUTH_FILE: defaultAuthFile,
+      MIWU_CODEX_CHATGPT_AUTH_FILE: defaultAuthFile,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: defaultAuthFile
     });
 
-    process.env.CCR_CODEX_CHATGPT_AUTH_FILE = authFile;
+    process.env.MIWU_CODEX_CHATGPT_AUTH_FILE = authFile;
     assert.deepEqual(codexSharedChatGptAuthEnvForTest(root), {
-      CCR_CODEX_CHATGPT_AUTH_FILE: authFile,
+      MIWU_CODEX_CHATGPT_AUTH_FILE: authFile,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: authFile
     });
   } finally {
-    if (previousCcr === undefined) delete process.env.CCR_CODEX_CHATGPT_AUTH_FILE;
-    else process.env.CCR_CODEX_CHATGPT_AUTH_FILE = previousCcr;
+    if (previousMiwu === undefined) delete process.env.MIWU_CODEX_CHATGPT_AUTH_FILE;
+    else process.env.MIWU_CODEX_CHATGPT_AUTH_FILE = previousMiwu;
     if (previousCodexl === undefined) delete process.env.CODEXL_CODEX_CHATGPT_AUTH_FILE;
     else process.env.CODEXL_CODEX_CHATGPT_AUTH_FILE = previousCodexl;
     rmSync(root, { force: true, recursive: true });
@@ -46,7 +46,7 @@ test("ChatGPT app launch shares explicit or default Codex login when available",
 });
 
 test("ChatGPT model catalog write includes patch bridge capabilities", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-app-catalog-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-app-catalog-"));
   try {
     const config = {
       Providers: [
@@ -64,17 +64,17 @@ test("ChatGPT model catalog write includes patch bridge capabilities", () => {
       model: "DeepSeek/deepseek-v4-flash",
       name: "Codex Main",
       providerId: "openai-codex",
-      scope: "ccr",
+      scope: "miwu",
       surface: "app"
     };
 
     const result = writeCodexCompatibleAppModelCatalog(configDir, profile, config);
     assert.equal(codexAppProfileUserDataDir(configDir, profile), result.userDataDir);
     assert.equal(result.changed, true);
-    assert.equal(path.basename(result.file), "ccr-codex-model-catalog.json");
+    assert.equal(path.basename(result.file), "miwu-codex-model-catalog.json");
     assert.equal(
       result.userDataDir,
-      path.join(configDir, "profiles", "codex-main", "codex", ".claude-code-router", "codex-app-user-data", "codex-main")
+      path.join(configDir, "profiles", "codex-main", "codex", ".miwu", "codex-app-user-data", "codex-main")
     );
 
     const catalog = JSON.parse(readFileSync(result.file, "utf8"));
@@ -102,7 +102,7 @@ test("ChatGPT model catalog write includes patch bridge capabilities", () => {
 });
 
 test("ChatGPT model catalog write includes latest reasoning effort aliases", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-app-catalog-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-app-catalog-"));
   try {
     const config = {
       Providers: [
@@ -130,7 +130,7 @@ test("ChatGPT model catalog write includes latest reasoning effort aliases", () 
       model: "Codex API/gpt-5-codex",
       name: "Codex Main",
       providerId: "openai-codex",
-      scope: "ccr",
+      scope: "miwu",
       surface: "app"
     };
 
@@ -150,7 +150,7 @@ test("ChatGPT model catalog write includes latest reasoning effort aliases", () 
 });
 
 test("ChatGPT model catalog write gives gateway GPT models reasoning effort fallbacks", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-app-catalog-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-app-catalog-"));
   try {
     const config = {
       Providers: [
@@ -168,7 +168,7 @@ test("ChatGPT model catalog write gives gateway GPT models reasoning effort fall
       model: "uuroute/gpt-5.6",
       name: "Codex Main",
       providerId: "openai-codex",
-      scope: "ccr",
+      scope: "miwu",
       surface: "app"
     };
 
@@ -191,7 +191,7 @@ test("ChatGPT model catalog write gives gateway GPT models reasoning effort fall
 });
 
 test("ZCode app model catalog uses the public model context window", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-zcode-app-catalog-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-zcode-app-catalog-"));
   try {
     const config = {
       Providers: [{
@@ -220,7 +220,7 @@ test("ZCode app model catalog uses the public model context window", () => {
       id: "zcode-main",
       model: "Codex API/gpt-5.6-sol",
       name: "ZCode Main",
-      providerId: "claude-code-router",
+      providerId: "miwu",
       scope: "global",
       surface: "app"
     };
@@ -230,7 +230,7 @@ test("ZCode app model catalog uses the public model context window", () => {
     const fusionModel = catalog.models.find((item) => item.slug === "Fusion/catalog-context");
     const model = catalog.models.find((item) => item.slug === "Codex API/gpt-5.6-sol");
 
-    assert.equal(path.basename(result.file), "ccr-zcode-model-catalog.json");
+    assert.equal(path.basename(result.file), "miwu-zcode-model-catalog.json");
     assert.equal(fusionModel.context_window, 1_050_000);
     assert.equal(fusionModel.max_context_window, 1_050_000);
     assert.equal(model.context_window, 1_050_000);
@@ -241,7 +241,7 @@ test("ZCode app model catalog uses the public model context window", () => {
 });
 
 test("ChatGPT desktop app path override discovers the renamed executable", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-chatgpt-app-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-chatgpt-app-"));
   const previous = process.env.CHATGPT_APP_PATH;
   try {
     let configuredPath;
@@ -278,7 +278,7 @@ test("ChatGPT desktop app path override discovers the renamed executable", () =>
 });
 
 test("ChatGPT profile appPath overrides process env discovery", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-chatgpt-profile-app-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-chatgpt-profile-app-"));
   const previous = process.env.CHATGPT_APP_PATH;
   try {
     const envExecutable = path.join(root, "env", "ChatGPT");
@@ -306,7 +306,7 @@ test("ChatGPT profile appPath overrides process env discovery", () => {
 });
 
 test("WorkBuddy AI app path override discovers the Electron executable", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-workbuddy-app-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-workbuddy-app-"));
   try {
     let configuredPath;
     let expectedExecutable;
@@ -335,7 +335,7 @@ test("WorkBuddy AI app path override discovers the Electron executable", () => {
 });
 
 test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-workbuddy-app-auth-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-workbuddy-app-auth-"));
   try {
     const profile = {
       agent: "workbuddy",
@@ -343,8 +343,8 @@ test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
       id: "workbuddy-main",
       model: "Codex API/gpt-5-codex",
       name: "WorkBuddy Main",
-      providerId: "claude-code-router",
-      scope: "ccr",
+      providerId: "miwu",
+      scope: "miwu",
       surface: "app"
     };
 
@@ -374,7 +374,7 @@ test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
     };
     const result = writeCodexCompatibleAppModelCatalog(configDir, profile, workbuddyConfig);
 
-    assert.equal(path.basename(result.file), "ccr-workbuddy-model-catalog.json");
+    assert.equal(path.basename(result.file), "miwu-workbuddy-model-catalog.json");
     assert.ok(result.workbuddyModelsConfig);
     assert.equal(path.basename(result.workbuddyModelsConfig.file), "models.json");
     assert.equal(result.workbuddyModelsConfig.model, "Codex API/gpt-5-codex");
@@ -384,7 +384,7 @@ test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
     assert.equal(modelsConfig.models[0].id, "Codex API/gpt-5-codex");
     assert.equal(modelsConfig.models[0].vendor, "Codex API");
     assert.equal(modelsConfig.models[0].url, "http://127.0.0.1:48765/v1");
-    assert.equal(modelsConfig.models[0].apiKey, "${CCR_PROFILE_API_KEY}");
+    assert.equal(modelsConfig.models[0].apiKey, "${MIWU_PROFILE_API_KEY}");
     assert.equal(modelsConfig.models[0].supportsToolCall, true);
     assert.equal(modelsConfig.models[0].supportsReasoning, true);
     assert.equal(modelsConfig.models[0].maxInputTokens, 272_000);
@@ -396,11 +396,11 @@ test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
     assert.equal(existsSync(result.workbuddyVirtualAuth.authFile), true);
 
     const session = JSON.parse(readFileSync(result.workbuddyVirtualAuth.authFile, "utf8"));
-    assert.equal(session.auth.accessToken, "ccr-local-profile");
+    assert.equal(session.auth.accessToken, "miwu-local-profile");
     assert.equal(session.auth.domain, "www.workbuddy.ai");
     assert.equal(session.auth.refreshToken, "");
     assert.ok(Date.now() - session.auth.lastRefreshTime < 5_000);
-    assert.equal(session.account.uid, "ccr-local-profile");
+    assert.equal(session.account.uid, "miwu-local-profile");
     assert.equal(session.account.nickname, "WorkBuddy Main");
     assert.equal(session.account.type, "personal");
     assert.deepEqual(session.accounts, [session.account]);
@@ -414,7 +414,7 @@ test("WorkBuddy AI app profile writes the virtual desktop auth session", () => {
 });
 
 test("WorkBuddy AI app profile writes every allowed model to models.json", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-workbuddy-app-models-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-workbuddy-app-models-"));
   try {
     const profile = {
       agent: "workbuddy",
@@ -423,8 +423,8 @@ test("WorkBuddy AI app profile writes every allowed model to models.json", () =>
       id: "workbuddy-main",
       model: "Codex API/gpt-5-codex",
       name: "WorkBuddy Main",
-      providerId: "claude-code-router",
-      scope: "ccr",
+      providerId: "miwu",
+      scope: "miwu",
       surface: "app"
     };
 
@@ -447,7 +447,7 @@ test("WorkBuddy AI app profile writes every allowed model to models.json", () =>
 });
 
 test("WorkBuddy AI app profile writes every catalog model when the allowlist is unrestricted", () => {
-  const configDir = mkdtempSync(path.join(os.tmpdir(), "ccr-workbuddy-app-unrestricted-models-"));
+  const configDir = mkdtempSync(path.join(os.tmpdir(), "miwu-workbuddy-app-unrestricted-models-"));
   try {
     const profile = {
       agent: "workbuddy",
@@ -455,8 +455,8 @@ test("WorkBuddy AI app profile writes every catalog model when the allowlist is 
       id: "workbuddy-main",
       model: "Codex API/gpt-5-codex",
       name: "WorkBuddy Main",
-      providerId: "claude-code-router",
-      scope: "ccr",
+      providerId: "miwu",
+      scope: "miwu",
       surface: "app"
     };
 
@@ -489,13 +489,13 @@ function withPlatform(platform, callback) {
   }
 }
 
-test("ChatGPT migration removes only the exact legacy CCR auth marker", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-chatgpt-auth-migration-"));
+test("ChatGPT migration removes only the exact legacy MIWU auth marker", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-chatgpt-auth-migration-"));
   const authFile = path.join(root, "auth.json");
   try {
     writeFileSync(authFile, JSON.stringify({
       auth_mode: "apikey",
-      OPENAI_API_KEY: "ccr-local-profile"
+      OPENAI_API_KEY: "miwu-local-profile"
     }));
     assert.equal(removeLegacyCodexVirtualAuthMarker(root), true);
     assert.equal(existsSync(authFile), false);

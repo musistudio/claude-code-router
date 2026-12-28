@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { preserveEqualPollingSnapshot, preserveEqualViewSnapshot, startVisiblePolling } from "@ccr/ui/pages/home/shared/polling.ts";
+import { preserveEqualPollingSnapshot, preserveEqualViewSnapshot, startVisiblePolling } from "@miwu/ui/pages/home/shared/polling.ts";
 
 test("polling snapshots preserve the current reference when nested content is unchanged", () => {
   const current = {
@@ -100,7 +100,7 @@ test("native hide and restore pause polling even if Chromium still reports a vis
   const page = Object.assign(new EventTarget(), { hidden: false });
   let notify!: (visible: boolean) => void;
   let subscribed = false;
-  const ccr = {
+  const miwu = {
     onWindowVisibilityChanged(callback: typeof notify) {
       subscribed = true;
       notify = callback;
@@ -110,7 +110,7 @@ test("native hide and restore pause polling even if Chromium still reports a vis
   };
   t.mock.timers.enable({ apis: ["setTimeout"] });
   Object.defineProperty(globalThis, "document", { configurable: true, value: page });
-  Object.defineProperty(globalThis, "window", { configurable: true, value: { ccr, setTimeout, clearTimeout } });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { miwu, setTimeout, clearTimeout } });
   t.after(() => {
     Reflect.deleteProperty(globalThis, "document");
     Reflect.deleteProperty(globalThis, "window");

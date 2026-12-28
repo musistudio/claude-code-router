@@ -1,7 +1,7 @@
 import { CloudError } from "./error";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import type { AppConfig, ProfileConfig, RouterConfig, RouterRule } from "@ccr/core/contracts/app";
-import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
+import type { AppConfig, ProfileConfig, RouterConfig, RouterRule } from "@miwu/core/contracts/app";
+import { reconcileProfileModelSelections } from "@miwu/core/profiles/model-selection";
 
 const limit = 2 * 1024 * 1024;
 const algorithm = "aes-256-gcm";
@@ -45,7 +45,7 @@ export function portable(config: AppConfig) {
       // A local login ID is meaningful only on the source machine.
       p = { ...p, credentials, enabled: false };
     }
-    if (p.name.toLowerCase() !== "ccr-cloud") return p;
+    if (!["miwu-cloud", "ccr-cloud"].includes(p.name.toLowerCase())) return p;
     const copy = { ...p };
     for (const field of ["api_key", "apiKey", "apikey"] as const) {
       if (/^rk_[1-9]\d*\./.test(copy[field] ?? "")) delete copy[field];

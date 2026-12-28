@@ -7,29 +7,29 @@ import {
   effectiveProviderModelSupportsDeferredTools,
   type GatewayProviderConfig,
   type RequestLogEntry
-} from "@ccr/core/contracts/app";
-import { createProviderDeepLinkRequest } from "@ccr/core/contracts/deep-link";
+} from "@miwu/core/contracts/app";
+import { createProviderDeepLinkRequest } from "@miwu/core/contracts/deep-link";
 import {
   applyRegistryDefaultsToProvider,
   lookupProviderModelCapabilityProfile
-} from "@ccr/core/providers/capability-registry";
-import { scanExternalToolProviders } from "@ccr/core/providers/local-discovery";
-import { createPkceChallenge } from "@ccr/core/providers/openrouter-oauth";
-import { providerPresets } from "@ccr/core/providers/presets/index";
+} from "@miwu/core/providers/capability-registry";
+import { scanExternalToolProviders } from "@miwu/core/providers/local-discovery";
+import { createPkceChallenge } from "@miwu/core/providers/openrouter-oauth";
+import { providerPresets } from "@miwu/core/providers/presets/index";
 import {
   decodeProviderRecipeLink,
   encodeProviderRecipeLink,
   parseCurlProviderCommand
-} from "@ccr/core/providers/quick-import";
-import { ProviderSankeyCanvas } from "@ccr/ui/pages/home/components/provider-sankey.tsx";
-import { ProviderPipelineWorkspace } from "@ccr/ui/pages/home/components/provider-pipeline.tsx";
+} from "@miwu/core/providers/quick-import";
+import { ProviderSankeyCanvas } from "@miwu/ui/pages/home/components/provider-sankey.tsx";
+import { ProviderPipelineWorkspace } from "@miwu/ui/pages/home/components/provider-pipeline.tsx";
 import {
   buildProviderFromQuickConnect,
   ConnectProviderPanel,
   inferProtocolFromUrl,
   parseBulkModelIds
-} from "@ccr/ui/pages/home/components/quick-connect/connect-provider-sheet.tsx";
-import { AppI18nContext, appCopy } from "@ccr/ui/pages/home/shared/i18n.tsx";
+} from "@miwu/ui/pages/home/components/quick-connect/connect-provider-sheet.tsx";
+import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
 import {
   applyModelDiagnosticFix,
   applyOpenSourceModelTemplate,
@@ -49,7 +49,7 @@ import {
   setProviderModelProtocols,
   setProviderPresets,
   writeProviderModelExtraBody
-} from "@ccr/ui/pages/home/shared/index.tsx";
+} from "@miwu/ui/pages/home/shared/index.tsx";
 import { appConfigFixture, installBrowserGlobals } from "../fixtures/index.ts";
 
 installBrowserGlobals();
@@ -259,7 +259,7 @@ test("ProviderPipelineWorkspace and ConnectProviderPanel render in Chinese witho
       id: "profile-1",
       model: "SiliconFlow/deepseek-r1",
       name: "Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -303,17 +303,15 @@ test("ProviderPipelineWorkspace and ConnectProviderPanel render in Chinese witho
   assert.doesNotMatch(connectHtml, /type="password"/);
 });
 
-test("manager import is available only with both desktop operations and starts on explicit selection", () => {
+test("manager import stays hidden until local configuration is detected", () => {
   const panel = () => renderToStaticMarkup(<ConnectProviderPanel onConnect={async () => true} providers={[]} />);
-  const api = window.ccr!;
+  const api = window.miwu!;
   assert.doesNotMatch(panel(), /CC Switch|Magpie/);
   try {
     api.previewProviderImport = async () => { throw Error("Unexpected scan"); };
     assert.doesNotMatch(panel(), /CC Switch|Magpie/);
     api.resolveProviderImport = async () => [];
-    const html = panel();
-    assert.match(html, /CC Switch/);
-    assert.match(html, /Magpie/);
+    assert.doesNotMatch(panel(), /Import providers from|CC Switch|Magpie/);
   } finally {
     delete api.previewProviderImport;
     delete api.resolveProviderImport;
@@ -352,7 +350,7 @@ test("buildPipelineBindingGraph resolves slash-containing providers/models and o
       id: "bs-1",
       model: "uuroute/gpt-5.6-sol",
       name: "BS",
-      scope: "ccr",
+      scope: "miwu",
       surface: "auto"
     },
     {
@@ -361,7 +359,7 @@ test("buildPipelineBindingGraph resolves slash-containing providers/models and o
       id: "cc-1",
       model: "local/qwen-win/Qwen/Qwen3.8-Flash-Next",
       name: "Claude Code",
-      scope: "ccr",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -441,7 +439,7 @@ test("shared models keep independent, localized primary and Opus route handles",
       model: "local/Qwen/Qwen3.8-Flash-Next",
       name: "Claude Code",
       opusModel: "local/Qwen/Qwen3.8-Flash-Next",
-      scope: "ccr",
+      scope: "miwu",
       surface: "cli"
     }
   ];
@@ -507,7 +505,7 @@ test("routing map separates conditions and fallback targets without making unuse
     fallback: { mode: "model-chain" as const, models: ["Local/c"], retryCount: 2 }
   };
   config.profile.profiles = [{
-    agent: "codex", enabled: true, id: "cc", model: "Local/a", name: "CC", scope: "ccr",
+    agent: "codex", enabled: true, id: "cc", model: "Local/a", name: "CC", scope: "miwu",
     availableModels: ["Local/unused"], codexNativeImageGeneration: false, codexNativeImageModel: "Local/unused",
     routing: { enabled: true, rules: [rule, { ...rule, id: "disabled", enabled: false, target: "Local/unused" }] }
   }];
@@ -555,7 +553,7 @@ test("parseCurlProviderCommand extracts URL, protocol, API key, model, extraHead
   assert.equal(universal?.apiKey, "sk-ant-relay-99887766");
 });
 
-test("shareable ccr://recipe links strip secrets and round-trip model tuning + deep link parsing", () => {
+test("shareable miwu://recipe links strip secrets and round-trip model tuning + deep link parsing", () => {
   const secretProvider: GatewayProviderConfig = {
     api_base_url: "https://api.siliconflow.cn/v1",
     api_key: "sk-super-secret-must-never-leak-123456",
@@ -575,7 +573,7 @@ test("shareable ccr://recipe links strip secrets and round-trip model tuning + d
   };
 
   const recipeUrl = encodeProviderRecipeLink(secretProvider, { model: "deepseek-r1" });
-  assert.ok(recipeUrl.startsWith("ccr://recipe?payload="));
+  assert.ok(recipeUrl.startsWith("miwu://recipe?payload="));
   assert.ok(!recipeUrl.includes("sk-super-secret"), "recipe link must never contain API key");
 
   const decoded = decodeProviderRecipeLink(recipeUrl);
@@ -624,12 +622,12 @@ test("capability registry matches (provider host, open-source model) and preserv
 
 test("explicit provider discovery and PKCE", () => {
   const discovered = scanExternalToolProviders({
-    cwd: "/nonexistent-ccr-test-dir",
+    cwd: "/nonexistent-miwu-test-dir",
     env: {
       DEEPSEEK_API_KEY: "sk-ds-mock-key-1234567890",
       OPENROUTER_API_KEY: "sk-or-v1-mock-key-1234567890"
     },
-    homeDir: "/nonexistent-ccr-test-dir"
+    homeDir: "/nonexistent-miwu-test-dir"
   });
   assert.ok(discovered.some((c) => c.presetId === "deepseek"));
   assert.ok(discovered.some((c) => c.presetId === "openrouter"));

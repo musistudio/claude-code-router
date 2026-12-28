@@ -1,18 +1,18 @@
-import { gatewayServerTools, supportsImageSearch } from "@ccr/core/contracts/mcp";
-import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProviderModelMetadata, ProviderReasoningLevel, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
+import { gatewayServerTools, supportsImageSearch } from "@miwu/core/contracts/mcp";
+import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProviderModelMetadata, ProviderReasoningLevel, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
 import {
   findModelCatalogEntry,
   modelCatalogMaxInputTokens,
   readCatalogCapability,
   type ModelCatalogEntry
-} from "@ccr/core/gateway/model-catalog";
-import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@ccr/core/agents/local-providers/codex";
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { filterModelIdsByAllowedModels } from "@ccr/core/profiles/model-allowlist";
-import { codexBaseInstructions } from "@ccr/core/agents/codex/base-instructions";
+} from "@miwu/core/gateway/model-catalog";
+import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
+import { filterModelIdsByAllowedModels } from "@miwu/core/profiles/model-allowlist";
+import { codexBaseInstructions } from "@miwu/core/agents/codex/base-instructions";
 
 const fusionModelProviderName = "Fusion";
 const codexDefaultContextWindow = 128_000;

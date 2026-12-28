@@ -101,7 +101,7 @@ export function WorkspaceLayout({
     document.documentElement.dataset.sidebarAnimating = "true";
     const timer = window.setTimeout(() => {
       delete document.documentElement.dataset.sidebarAnimating;
-      window.dispatchEvent(new Event("ccr:sidebar-settled"));
+      window.dispatchEvent(new Event("miwu:sidebar-settled"));
     }, shouldReduceMotion || compactLayout ? 0 : motionMs.panel + interaction.settleBuffer);
     return () => {
       window.clearTimeout(timer);
@@ -111,14 +111,6 @@ export function WorkspaceLayout({
 
   return (
     <div data-ui-shell="" data-mac={isMac} data-reserve-end={reserveTitleBarEnd} className="flex min-h-0 w-full min-w-0 flex-1 bg-sidebar pt-12 max-[720px]:flex-col max-[620px]:pt-[88px]">
-      <div
-        className={cn(
-          "app-no-drag app-window-controls pointer-events-auto absolute top-2 z-[90] flex items-center gap-1.5",
-          reserveTitleBarEnd ? "right-16" : "right-3"
-        )}
-      >
-        {controls}
-      </div>
       <div data-ui-page-title="" aria-hidden="true" className="app-drag hidden">
         <img src={miwuLogo} alt="" draggable={false} className="dark:invert" />
         <span>{activeView === "logs" || activeView === "observability"
@@ -130,6 +122,16 @@ export function WorkspaceLayout({
         className="app-drag absolute left-0 top-0 z-40 flex h-12 items-center justify-center px-3 max-[620px]:top-11 max-[620px]:h-10"
       >
         {titleBar}
+      </div>
+
+      {/* Electron applies overlapping drag regions in DOM order. Exclude controls last. */}
+      <div
+        className={cn(
+          "app-no-drag app-window-controls pointer-events-auto absolute top-2 z-[90] flex items-center gap-1.5",
+          reserveTitleBarEnd ? "right-16" : "right-3"
+        )}
+      >
+        {controls}
       </div>
 
       <aside

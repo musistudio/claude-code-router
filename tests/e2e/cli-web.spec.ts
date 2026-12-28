@@ -17,14 +17,14 @@ test.afterAll(async () => {
   runtime = undefined;
 });
 
-test("uses CCR_WEB_AUTH_TOKEN for CLI web authentication", async () => {
+test("uses MIWU_WEB_AUTH_TOKEN for CLI web authentication", async () => {
   const current = requireRuntime();
   expect(current.token).toBe(cliWebAuthToken);
 });
 
 test("serves the management UI in a browser", async ({ page }) => {
   const current = requireRuntime();
-  await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);
+  await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
   await expect(page).toHaveTitle("miwu");
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "../../assets/miwu.png");
   const logo = page.getByRole("img", { name: "miwu", exact: true });
@@ -35,9 +35,9 @@ test("serves the management UI in a browser", async ({ page }) => {
   await expect(configuration).toBeVisible();
   await page.reload();
   await expect(configuration).toBeVisible();
-  await expect(page.evaluate(() => Boolean(window.ccr?.getAppInfo))).resolves.toBe(true);
+  await expect(page.evaluate(() => Boolean(window.miwu?.getAppInfo))).resolves.toBe(true);
   await expect(page.evaluate(async () => {
-    const presets = await window.ccr?.getProviderPresets?.();
+    const presets = await window.miwu?.getProviderPresets?.();
     return presets?.map((preset) => preset.id) ?? [];
   })).resolves.toContain("openai");
 
@@ -55,10 +55,10 @@ test("serves static assets used by the web UI", async ({ request }) => {
 
 test("handles authenticated web RPC requests", async ({ request }) => {
   const current = requireRuntime();
-  const response = await request.post(`${current.baseUrl}/api/ccr/rpc`, {
+  const response = await request.post(`${current.baseUrl}/api/miwu/rpc`, {
     data: { args: [], method: "getAppInfo" },
     headers: {
-      "x-ccr-web-auth": current.token
+      "x-miwu-web-auth": current.token
     }
   });
   const payload = await response.json();
@@ -73,7 +73,7 @@ test("handles authenticated web RPC requests", async ({ request }) => {
 
 test("rejects RPC requests without the web auth token", async ({ request }) => {
   const current = requireRuntime();
-  const response = await request.post(`${current.baseUrl}/api/ccr/rpc`, {
+  const response = await request.post(`${current.baseUrl}/api/miwu/rpc`, {
     data: { args: [], method: "getAppInfo" }
   });
   const payload = await response.json();

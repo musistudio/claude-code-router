@@ -26,7 +26,7 @@
 
 <br />
 
-<img src="blog/images/claude-code-router.png" width="820" alt="miwu 桌面端控制台" />
+<img src="blog/images/miwu.png" width="820" alt="miwu 桌面端控制台" />
 
 </div>
 
@@ -155,28 +155,28 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
    <table width="100%">
      <tr>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6.exe">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/windows.png" width="44" height="44" alt="Windows 图标" />
            <br />
            <strong>Windows</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6.AppImage">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/linux.png" width="44" height="44" alt="Linux 图标" />
            <br />
            <strong>Linux</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6-mac-Apple-Silicon-arm64.dmg">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS 图标" />
            <br />
            <strong>macOS (Apple Silicon)</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/download/v3.1.6/Claude-Code-Router_3.1.6-mac-Intel-x64.dmg">
+         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS 图标" />
            <br />
            <strong>macOS (Intel)</strong>
@@ -189,7 +189,7 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
    </details>
 
-2. 启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过智能粘贴（API Key / cURL / JSON / `.env` / URL / `ccr://recipe`）、本机自动发现或 30+ 预设接入供应商，核对地址、协议和模型后保存。Web 端扫描对象为网关所在主机。
+2. 启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）、本机自动发现或 30+ 预设接入供应商，核对地址、协议和模型后保存。Web 端扫描对象为网关所在主机。
 3. 在 **Agents** 列点击档案打开右侧 **Agent 检查器**（或直接在五列关系图拖拽连线）绑定模型并选择 **miwu 隔离** 或 **全局默认** 范围；应用全局默认前请先核对主要客户端文件预览。
 4. 点击顶部标题栏居中的 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **工作台 → 诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对命中的供应商、模型、状态和耗时。新配置默认关闭请求日志与正文采集；会话分析在 **诊断 → 会话** 单独启用。
 5. 使用 **工作台 → 配置 → 路由预演**（或 `miwu routing explain`）本地静态模拟命中与回退顺序，使用 **配置方案（Recipes）** 复用与导出配置，或用 **撤销上次编辑** 回滚最近一次路由修改。主动发起的真实连通性测试可能产生费用。
@@ -198,11 +198,11 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
 ### 让 AI 管理 miwu
 
-打开桌面端的 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `ccr-app`，无需另装 Node.js 或 npm 包。用 `ccr-app help --json` 查询命令，`ccr-app provider list` 查看供应商，`ccr-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
+打开桌面端的 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `miwu-app`，无需另装 Node.js 或 npm 包。用 `miwu-app help --json` 查询命令，`miwu-app provider list` 查看供应商，`miwu-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
 
 ### miwu Cloud（CLI）
 
-用 `miwu cloud server` 核对服务地址。自建部署可用 `miwu cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`CCR_CLOUD_URL` 优先于保存的配置，`miwu cloud server --default` 恢复打包默认值。
+用 `miwu cloud server` 核对服务地址。自建部署可用 `miwu cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`MIWU_CLOUD_URL` 优先于保存的配置，`miwu cloud server --default` 恢复打包默认值。
 
 ```sh
 miwu cloud login
@@ -231,15 +231,15 @@ miwu cloud network start my-provider/my-model
 
 `miwu cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `miwu cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
 
-正式发布时通过构建变量 `CCR_CLOUD_RELEASE_URL` 指定官方 HTTPS 地址。
+正式发布时通过构建变量 `MIWU_CLOUD_RELEASE_URL` 指定官方 HTTPS 地址。
 
 ### miwu Cloud（桌面端）
 
-点击右上角头像打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `CCR_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
+点击右上角头像打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
 
 1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 miwu。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
 2. 点击「兑换充值码」，输入管理员发放的同币种充值码。首页显示可用余额，点右上角账户可查看总额与冻结金额。
-3. 在「云端模型」勾选模型，点击「接入 miwu」。随后可在 Agent 配置档案中使用 `ccr-cloud` 供应商。扩大授权范围时会生成新密钥，旧密钥可在「账户 → 模型密钥」中撤销。退出登录不会自动撤销网关密钥。
+3. 在「云端模型」勾选模型，点击「接入 miwu」。随后可在 Agent 配置档案中使用 `miwu-cloud` 供应商。扩大授权范围时会生成新密钥，旧密钥可在「账户 → 模型密钥」中撤销。退出登录不会自动撤销网关密钥。
 4. 首台设备点击「设置同步」，生成独立同步密钥并存入密码管理器，确认保存后上传。新设备登录同一账户后，首次设置会提示恢复已有的云端配置。输入原同步密钥，点击「下载配置」并确认。也可稍后通过头像打开「同步」。后续手动点击「立即同步」，双端都有改动时选择保留的版本。下载前会在本机加密备份原配置，可在「更多操作」中恢复。
 
 端到端加密覆盖供应商及凭据、路由、首选供应商、超时和虚拟模型。只向可信设备同步。同步密钥不会上传或自动保存，账户密码无法找回它。网关仍会处理模型请求。桌面端与同一配置目录中的 `miwu cloud` 命令共享会话、同步记录和加密格式。
@@ -249,11 +249,13 @@ miwu cloud network start my-provider/my-model
 npm CLI 要求 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+。无需 Electron，也能启动相同的模型网关与浏览器管理界面：
 
 ```sh
-npm install -g @musistudio/claude-code-router@latest
+npm install -g @musistudio/miwu@latest
 miwu ui
 ```
 
-npm 包同时提供 `miwu` 和 `ccr` 两个命令。已有脚本、`ccr://` 链接和本地配置可继续使用。
+npm 包提供 `miwu` 命令。桌面版提供 `miwu-app` 命令并处理 `miwu://` 链接。
+
+升级前请备份原配置目录。新版默认读取 `~/.miwu`（Windows 为 `%APPDATA%\miwu`），不会自动移动原目录。请同步更新启动脚本、以 `MIWU_` 开头的环境变量和 Docker 卷挂载。
 
 打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://ccrdesk.top/guides/cli/)。
 
@@ -408,14 +410,14 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://code0.ai/agent/register/9n9jOsSnYQoemIVL?utm_source=claudecoderouter&amp;utm_medium=partner&amp;utm_campaign=claudecoderouter_2026&amp;utm_content=default">
+      <a href="https://code0.ai/agent/register/9n9jOsSnYQoemIVL?utm_source=miwu&amp;utm_medium=partner&amp;utm_campaign=miwu_2026&amp;utm_content=default">
         <img src="/docs/public/provider-icons/code0.png" width="42" height="42" alt="code0.ai 图标" />
         <br />
         <strong>code0.ai</strong>
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=claudecoderouter&amp;utm_medium=partner&amp;utm_campaign=claudecoderouter_2026&amp;utm_content=default">
+      <a href="https://console.claudeapi.com/agent/register/LbmB7Y9kPloyzhwF?utm_source=miwu&amp;utm_medium=partner&amp;utm_campaign=miwu_2026&amp;utm_content=default">
         <img src="/docs/public/provider-icons/claudeapi.png" width="42" height="42" alt="claudeapi 图标" />
         <br />
         <strong>claudeapi</strong>
@@ -438,7 +440,7 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://unity2.ai/register?source=claudecoderouter">
+      <a href="https://unity2.ai/register?source=miwu">
         <img src="/docs/public/provider-icons/unity2.jpg" width="42" height="42" alt="Unity2.Ai 图标" />
         <br />
         <strong>Unity2.Ai</strong>

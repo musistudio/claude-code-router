@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTokenActivity, activityDateKey } from "@ccr/ui/lib/usage-activity.ts";
+import { buildTokenActivity, activityDateKey } from "@miwu/ui/lib/usage-activity.ts";
 
 test("buildTokenActivity summarizes observed token days and streaks", () => {
   withTimezone("America/New_York", () => {

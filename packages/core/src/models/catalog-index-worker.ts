@@ -3,11 +3,11 @@ import { readFileSync, renameSync, rmSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 import { dirname, join } from "node:path";
 import { catalogDigest, catalogIndexName, createCatalogTables } from "./catalog-database";
-import { createModelCatalogIndexer } from "@ccr/core/gateway/model-catalog";
+import { createModelCatalogIndexer } from "@miwu/core/gateway/model-catalog";
 import {
   addProviderCatalogModel, createProviderCatalogBuilder, createProviderCatalogDetails, finishProviderCatalogDetails
-} from "@ccr/core/providers/model-catalog";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
+} from "@miwu/core/providers/model-catalog";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
 import { isModelCatalogPayload } from "./catalog-file";
 import { buildCatalogPack } from "./catalog-pack";
 import { readCatalogModels } from "./catalog-stream";

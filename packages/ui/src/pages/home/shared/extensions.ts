@@ -1,8 +1,8 @@
-import { browserGrant } from "@ccr/core/contracts/plugin-browser";
+import { browserGrant } from "@miwu/core/contracts/plugin-browser";
 import {
   GATEWAY_PLUGIN_PERMISSION_IDS,
   GATEWAY_PLUGIN_SURFACE_IDS
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AppConfig,
   GatewayProviderConfig,
@@ -11,7 +11,7 @@ import type {
   GatewayPluginPermission,
   GatewayPluginSurfacesConfig,
   PluginDependency
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 
 import { isPlainRecord, stringValue } from "./common";
 import { isClaudeDesignPluginConfig, isCursorProxyPluginConfig, readClaudeDesignRoutingConfig } from "./routing";
@@ -398,7 +398,7 @@ function localAgentInternalProviderPluginBaseKey(item: unknown): string | undefi
   }
 
   const key = stringValue(item.key);
-  if (!key?.startsWith("ccr-local-agent-") || !key.endsWith("-internal")) {
+  if (!key?.startsWith("miwu-local-agent-") || !key.endsWith("-internal")) {
     return undefined;
   }
 
@@ -418,7 +418,7 @@ function uniqueIndexes(indexes: number[]): number[] {
   return [...new Set(indexes.filter((index) => Number.isInteger(index) && index >= 0))];
 }
 
-export { resolvePluginInstallPlan, pluginDependencyCandidate, replacePinnedExtension, restorePinnedExtension } from "@ccr/core/plugins/install";
+export { resolvePluginInstallPlan, pluginDependencyCandidate, replacePinnedExtension, restorePinnedExtension } from "@miwu/core/plugins/install";
 
 export function formatPluginDependencies(dependencies: PluginDependency[]): string {
   return dependencies.map((dependency) => dependency.name || dependency.id).join(", ");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets, webSecretPlaceholder } from "@ccr/core/web/provider-secrets.ts";
+import { redactWebConfig, restoreWebConfigSecrets, restoreWebProbeSecrets, webSecretPlaceholder } from "@miwu/core/web/provider-secrets.ts";
 
 test("masked provider probes use only unambiguous saved endpoint credentials", () => {
   const provider = { id: "first", name: "First", api_base_url: "https://provider.example/v1", api_key: "stored-secret", models: [] };

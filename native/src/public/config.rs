@@ -1,4 +1,4 @@
-//! Standalone gateway input. Only consumes the gateway subset of CCR JSON.
+//! Standalone gateway input. Only consumes the gateway subset of MIWU JSON.
 //! No agent files are discovered or modified.
 use super::{Binding, Key, Plan};
 use crate::{Route, Startup};
@@ -103,7 +103,7 @@ pub async fn load(path: &Path) -> Result<Startup, Failure> {
         listen: "127.0.0.1:0".parse()?,
         public: None,
         runtime_id: id(),
-        secrets: HashMap::from([("CCR_INTERNAL".to_string(), id())]),
+        secrets: HashMap::from([("MIWU_INTERNAL".to_string(), id())]),
         routes: vec![],
         resources: vec![],
         callback: None,
@@ -267,10 +267,10 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                     .or(credential["apikey"].as_str())
                     .filter(|s| !s.is_empty())
                     .ok_or("missing provider API key")?;
-                if secret == "ccr-local-agent-login" {
+                if secret == "miwu-local-agent-login" {
                     return Err("Local account refresh requires the managed gateway".into());
                 }
-                let key = format!("CCR_PUBLIC_PROVIDER_{}", startup.resources.len());
+                let key = format!("MIWU_PUBLIC_PROVIDER_{}", startup.resources.len());
                 startup.secrets.insert(key.clone(), secret.to_owned());
                 let resource = startup.resources.len();
                 startup.resources.push(base.into());
@@ -387,7 +387,7 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                                 *index
                             } else {
                                 let index = startup.routes.len();
-                                let mut path = format!("/ccr/{index}");
+                                let mut path = format!("/miwu/{index}");
                                 if client == "gemini" {
                                     let op = if streaming {
                                         "streamGenerateContent"

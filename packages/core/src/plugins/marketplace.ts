@@ -3,9 +3,9 @@ import type { Theme } from "../theme/contracts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { DATADIR } from "@ccr/core/config/constants";
-import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type PluginDependency, type PluginMarketplaceEntry } from "@ccr/core/contracts/app";
-import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
+import { DATADIR } from "@miwu/core/config/constants";
+import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type PluginDependency, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
+import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 
 type MarketplaceCache = {
   entries: PluginMarketplaceEntry[];
@@ -86,7 +86,7 @@ export async function getThemeMarketplace(): Promise<Record<string,Theme>> {
 }
 
 function marketplaceUrl(): string {
-  return process.env.CCR_PLUGIN_MARKETPLACE_URL?.trim() || defaultMarketplaceUrl;
+  return process.env.MIWU_PLUGIN_MARKETPLACE_URL?.trim() || defaultMarketplaceUrl;
 }
 
 async function fetchPluginMarketplace(url: string): Promise<PluginMarketplaceEntry[]> {
@@ -315,7 +315,7 @@ async function fetchText(url: string, maxBytes: number): Promise<string> {
       cache: "no-store",
       headers: {
         accept: "application/json,text/plain,*/*",
-        "user-agent": "ClaudeCodeRouter Plugin Marketplace"
+        "user-agent": "Miwu Plugin Marketplace"
       },
       signal: controller.signal
     });

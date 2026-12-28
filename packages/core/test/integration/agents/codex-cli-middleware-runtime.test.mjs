@@ -6,18 +6,18 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime.ts";
-import { buildCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog.ts";
+import { codexCliMiddlewareRuntimeScript } from "@miwu/core/agents/codex/cli-middleware-runtime.ts";
+import { buildCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog.ts";
 
 test("generated Codex CLI middleware runtime is valid JavaScript", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-check-"));
-  const file = path.join(dir, "ccr-codex-cli-middleware.js");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-check-"));
+  const file = path.join(dir, "miwu-codex-cli-middleware.js");
   writeFileSync(file, codexCliMiddlewareRuntimeScript());
   execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
 });
 
 test("Codex App middleware displays a native image preview only once", { skip: process.platform === "win32" }, (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ccr-codex-image-preview-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-codex-image-preview-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const runtime = writeRuntimeScript(root);
   const previewPath = path.join(root, "native image.png");
@@ -35,17 +35,17 @@ test("Codex App middleware displays a native image preview only once", { skip: p
     { id: 5, result: { data: [{ id: "turn", items: [preview, final] }] } }
   ];
   const fakeCli = path.join(root, "codex");
-  writeFileSync(fakeCli, `#!/bin/sh\ncat <<'CCR_TEST_EVENTS'\n${messages.map(item => JSON.stringify(item)).join("\n")}\nCCR_TEST_EVENTS\n`, { mode: 0o700 });
+  writeFileSync(fakeCli, `#!/bin/sh\ncat <<'MIWU_TEST_EVENTS'\n${messages.map(item => JSON.stringify(item)).join("\n")}\nMIWU_TEST_EVENTS\n`, { mode: 0o700 });
   for (const enabled of ["1", "0"]) {
     const result = spawnSync(process.execPath, [runtime, "app-server"], {
       encoding: "utf8",
       timeout: 10000,
       env: {
         ...process.env,
-        CCR_REAL_CODEX_CLI_PATH: fakeCli,
-        CCR_PROFILE_SURFACE: "app",
-        CCR_PROFILE_SCOPE: "global",
-        CCR_CODEX_NATIVE_IMAGE_GENERATION: enabled
+        MIWU_REAL_CODEX_CLI_PATH: fakeCli,
+        MIWU_PROFILE_SURFACE: "app",
+        MIWU_PROFILE_SCOPE: "global",
+        MIWU_CODEX_NATIVE_IMAGE_GENERATION: enabled
       }
     });
     assert.equal(result.status, 0, result.stderr);
@@ -66,13 +66,13 @@ test("Codex App middleware displays a native image preview only once", { skip: p
 });
 
 test("#1851 Pi dispatch consumes only the profile selector and preserves the prompt", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-pi-dispatch-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-pi-dispatch-"));
   try {
     const runtime = writeRuntimeScript(dir);
     const output = path.join(dir, "args.json");
     const capture = path.join(dir, "capture.js");
     const fakePi = path.join(dir, process.platform === "win32" ? "pi.cmd" : "pi");
-    writeFileSync(capture, 'require("node:fs").writeFileSync(process.env.CCR_PI_TEST_OUTPUT, JSON.stringify({ args: process.argv.slice(2), marker: process.env.CCR_CLI_DIRECT_PROFILE_DISPATCH }));');
+    writeFileSync(capture, 'require("node:fs").writeFileSync(process.env.MIWU_PI_TEST_OUTPUT, JSON.stringify({ args: process.argv.slice(2), marker: process.env.MIWU_CLI_DIRECT_PROFILE_DISPATCH }));');
     if (process.platform === "win32") writeFileSync(fakePi, `@echo off\r\n"${process.execPath}" "${capture}" %*\r\n`);
     else {
       writeFileSync(fakePi, `#!/bin/sh\nexec "${process.execPath}" "${capture}" "$@"\n`);
@@ -87,13 +87,13 @@ test("#1851 Pi dispatch consumes only the profile selector and preserves the pro
     ]) {
       const result = spawnSync(process.execPath, [runtime, ...args], {
         encoding: "utf8", timeout: 10000,
-        env: { ...process.env, CCR_PI_WRAPPER: "1", CCR_REAL_PI_BIN: fakePi,
-          CCR_REAL_CODEX_CLI_PATH: fakePi, CCR_PI_PROVIDER: "ccr", CCR_PI_MODEL: "Provider/model",
-          CCR_PI_TEST_OUTPUT: output, CCR_CLI_DIRECT_PROFILE_DISPATCH: direct ? "1" : "", CCR_CODEX_DEFAULT_ARGS: "--version" },
+        env: { ...process.env, MIWU_PI_WRAPPER: "1", MIWU_REAL_PI_BIN: fakePi,
+          MIWU_REAL_CODEX_CLI_PATH: fakePi, MIWU_PI_PROVIDER: "miwu", MIWU_PI_MODEL: "Provider/model",
+          MIWU_PI_TEST_OUTPUT: output, MIWU_CLI_DIRECT_PROFILE_DISPATCH: direct ? "1" : "", MIWU_CODEX_DEFAULT_ARGS: "--version" },
       });
       assert.equal(result.status, 0, result.stderr);
       const captured = JSON.parse(readFileSync(output, "utf8"));
-      assert.deepEqual(captured.args, ["--provider", "ccr", "--model", "Provider/model", ...expected]);
+      assert.deepEqual(captured.args, ["--provider", "miwu", "--model", "Provider/model", ...expected]);
       assert.equal(captured.marker, undefined);
     }
   } finally { rmSync(dir, { force: true, recursive: true }); }
@@ -118,18 +118,18 @@ test("generated Codex middleware fallback retains the catalog's tool commentary 
 
 test("generated Codex CLI middleware converts Windows SDK paths before URL scheme detection", () => {
   const fn = evaluateRuntimeFunction("botGatewaySdkImportSpecifier");
-  const windowsPath = "C:\\Users\\macao\\AppData\\Local\\Programs\\Claude Code Router\\resources\\app.asar\\dist\\main\\bot-gateway-sdk\\dist\\index.js";
+  const windowsPath = "C:\\Users\\macao\\AppData\\Local\\Programs\\miwu Desktop\\resources\\app.asar\\dist\\main\\bot-gateway-sdk\\dist\\index.js";
 
   assert.equal(
     fn(windowsPath),
-    "file:///C:/Users/macao/AppData/Local/Programs/Claude%20Code%20Router/resources/app.asar/dist/main/bot-gateway-sdk/dist/index.js"
+    "file:///C:/Users/macao/AppData/Local/Programs/miwu%20Desktop/resources/app.asar/dist/main/bot-gateway-sdk/dist/index.js"
   );
   assert.equal(fn("file:///tmp/sdk/index.js"), "file:///tmp/sdk/index.js");
   assert.equal(fn("@the-next-ai/bot-gateway-sdk"), "@the-next-ai/bot-gateway-sdk");
 });
 
 test("generated Codex CLI middleware materializes bundled Bot Gateway stdio runner", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-bot-runner-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-bot-runner-"));
   const source = path.join(dir, "resources", "app.asar", "dist", "main", "bot-gateway-sdk", "bin", "bot-gateway-stdio.mjs");
   const configDir = path.join(dir, "config");
   mkdirSync(path.dirname(source), { recursive: true });
@@ -151,7 +151,7 @@ test("generated Codex CLI middleware materializes bundled Bot Gateway stdio runn
 });
 
 test("Codex app-server uses ChatGPT's bundled Node across macOS app layouts", { skip: process.platform !== "darwin" }, (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-signed-supervisor-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-signed-supervisor-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runtimeFile = writeRuntimeScript(dir);
   const resourcesDir = path.join(dir, "ChatGPT.app", "Contents", "Resources");
@@ -160,8 +160,8 @@ test("Codex app-server uses ChatGPT's bundled Node across macOS app layouts", { 
   mkdirSync(path.dirname(bundledNode), { recursive: true });
   writeFileSync(bundledNode, [
     "#!/bin/sh",
-    "printf '%s\\n' \"$@\" > \"$CCR_FAKE_SUPERVISOR_ARGS\"",
-    "exec \"$CCR_TEST_NODE\" \"$@\"",
+    "printf '%s\\n' \"$@\" > \"$MIWU_FAKE_SUPERVISOR_ARGS\"",
+    "exec \"$MIWU_TEST_NODE\" \"$@\"",
     ""
   ].join("\n"), { mode: 0o700 });
 
@@ -181,13 +181,13 @@ test("Codex app-server uses ChatGPT's bundled Node across macOS app layouts", { 
       timeout: 10_000,
       env: {
         ...process.env,
-        CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-        CCR_FAKE_SUPERVISOR_ARGS: observedFile,
-        CCR_PROFILE_SCOPE: "global",
-        CCR_REAL_CODEX_CLI_PATH: fakeCodex,
-        CCR_SIGNED_CODEX_SUPERVISOR_NODE_PATH: "",
+        MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+        MIWU_FAKE_SUPERVISOR_ARGS: observedFile,
+        MIWU_PROFILE_SCOPE: "global",
+        MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
+        MIWU_SIGNED_CODEX_SUPERVISOR_NODE_PATH: "",
         CODEXL_SIGNED_CODEX_SUPERVISOR_NODE_PATH: "",
-        CCR_TEST_NODE: process.execPath
+        MIWU_TEST_NODE: process.execPath
       },
       input: JSON.stringify({ id: 1, method: "probe/supervisor", params: {} }) + "\n"
     });
@@ -203,7 +203,7 @@ test("Codex app-server uses ChatGPT's bundled Node across macOS app layouts", { 
 });
 
 test("Codex runtime ignores middleware recursion and uses the bundled real CLI fallback", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-real-cli-fallback-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-real-cli-fallback-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "real-codex");
   writeFileSync(fakeCodex, "#!/bin/sh\nprintf 'real-codex\\n'\n");
@@ -213,11 +213,11 @@ test("Codex runtime ignores middleware recursion and uses the bundled real CLI f
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_BUNDLED_CODEX_CLI_PATH: fakeCodex,
-      CCR_CODEX_PROFILE: "claude-code-router",
-      CCR_REAL_CODEX_CLI_PATH: "",
+      MIWU_BUNDLED_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_PROFILE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: "",
       CODEXL_REAL_CODEX_CLI_PATH: "",
-      CODEX_CLI_PATH: path.join(dir, "ccr-codex-cli-stdio-profile")
+      CODEX_CLI_PATH: path.join(dir, "miwu-codex-cli-stdio-profile")
     }
   });
 
@@ -226,7 +226,7 @@ test("Codex runtime ignores middleware recursion and uses the bundled real CLI f
 });
 
 test("Codex CLI middleware launches Windows cmd shims", { skip: process.platform !== "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-windows-cmd-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-windows-cmd-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCliScript = path.join(dir, "fake-codex.js");
   const fakeCli = path.join(dir, "fake-codex.cmd");
@@ -242,20 +242,20 @@ test("Codex CLI middleware launches Windows cmd shims", { skip: process.platform
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_MODEL_PROVIDER: "claude-code-router",
-      CCR_CODEX_PROFILE: "claude-code-router",
-      CCR_REAL_CODEX_CLI_PATH: fakeCli
+      MIWU_CODEX_MODEL_PROVIDER: "miwu",
+      MIWU_CODEX_PROFILE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCli
     }
   });
 
   assert.equal(result.status, 0, result.stderr);
   const forwardedArgs = JSON.parse(result.stdout);
   assert.equal(forwardedArgs.at(-1), "--version");
-  assert.equal(forwardedArgs.includes("claude-code-router"), true);
+  assert.equal(forwardedArgs.includes("miwu"), true);
 });
 
 test("Windows direct profile dispatch strips the profile command arguments", { skip: process.platform !== "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-windows-dispatch-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-windows-dispatch-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCliScript = path.join(dir, "fake-claude.js");
   const fakeCli = path.join(dir, "fake-claude.cmd");
@@ -271,10 +271,10 @@ test("Windows direct profile dispatch strips the profile command arguments", { s
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CLAUDE_CODE_WRAPPER: "1",
-      CCR_CLI_DIRECT_PROFILE_DISPATCH: "1",
-      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
-      CCR_REMOTE_SYNC_ENABLED: "0"
+      MIWU_CLAUDE_CODE_WRAPPER: "1",
+      MIWU_CLI_DIRECT_PROFILE_DISPATCH: "1",
+      MIWU_REAL_CLAUDE_CODE_BIN: fakeCli,
+      MIWU_REMOTE_SYNC_ENABLED: "0"
     }
   });
 
@@ -283,7 +283,7 @@ test("Windows direct profile dispatch strips the profile command arguments", { s
 });
 
 test("Codex app-server keeps a ChatGPT-shaped account for workspace routing without credentials", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-virtual-auth-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-virtual-auth-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -314,10 +314,10 @@ test("Codex app-server keeps a ChatGPT-shaped account for workspace routing with
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_CODEX_CHATGPT_AUTH_FILE: "",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_CODEX_CHATGPT_AUTH_FILE: "",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: "",
       CODEXL_CODEX_WORKSPACE_NAME: "miwu Workspace",
@@ -339,9 +339,9 @@ test("Codex app-server keeps a ChatGPT-shaped account for workspace routing with
   assert.equal(responses[1].result.authMethod, "chatgpt");
   assert.equal(responses[1].result.requiresOpenaiAuth, true);
   assert.deepEqual(virtualClaims(responses[1].result.authToken)["https://api.openai.com/auth"], {
-    chatgpt_account_id: "ccr-virtual-account",
-    chatgpt_user_id: "ccr-virtual-user",
-    user_id: "ccr-virtual-user",
+    chatgpt_account_id: "miwu-virtual-account",
+    chatgpt_user_id: "miwu-virtual-user",
+    user_id: "miwu-virtual-user",
     chatgpt_plan_type: "plus"
   });
   assert.deepEqual(responses[2].result, {
@@ -350,14 +350,14 @@ test("Codex app-server keeps a ChatGPT-shaped account for workspace routing with
     requiresOpenaiAuth: true
   });
   assert.deepEqual(responses[3].result, {
-    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "miwu Workspace", planType: "plus" },
+    account: { type: "chatgpt", account_id: "miwu-virtual-account", id: "miwu-virtual-account", email: "miwu Workspace", planType: "plus" },
     requiresOpenaiAuth: true
   });
   assert.equal(existsSync(path.join(codexHome, "auth.json")), false);
 });
 
 test("Codex app-server reads but never overwrites an existing ChatGPT auth file", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-preserve-auth-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-preserve-auth-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -388,9 +388,9 @@ test("Codex app-server reads but never overwrites an existing ChatGPT auth file"
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome
     },
     input: [
@@ -415,7 +415,7 @@ test("Codex app-server reads but never overwrites an existing ChatGPT auth file"
 });
 
 test("Codex app-server bridges shared ChatGPT auth into an isolated profile without copying it", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-shared-auth-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-shared-auth-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -443,10 +443,10 @@ test("Codex app-server bridges shared ChatGPT auth into an isolated profile with
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_CHATGPT_AUTH_FILE: sharedAuthFile,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_CHATGPT_AUTH_FILE: sharedAuthFile,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: ""
     },
@@ -473,7 +473,7 @@ test("Codex app-server bridges shared ChatGPT auth into an isolated profile with
 });
 
 test("Codex app-server bridges the default codex ChatGPT login only with explicit opt-in", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-default-auth-bridge-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-default-auth-bridge-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -505,10 +505,10 @@ test("Codex app-server bridges the default codex ChatGPT login only with explici
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_CODEX_SHARE_CHATGPT_AUTH: "1",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_CODEX_SHARE_CHATGPT_AUTH: "1",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       HOME: isolatedHome
     },
@@ -533,19 +533,19 @@ test("Codex app-server bridges the default codex ChatGPT login only with explici
   const unshared = spawnSync(process.execPath, [runtimeFile, "app-server"], {
     encoding: "utf8", timeout: 10000,
     env: { ...process.env, HOME: isolatedHome, CODEX_HOME: codexHome,
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_PROFILE_SCOPE: "ccr", CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_CODEX_SHARE_CHATGPT_AUTH: "0", CODEXL_CODEX_SHARE_CHATGPT_AUTH: "0",
-      CCR_CODEX_CHATGPT_AUTH_FILE: "", CODEXL_CODEX_CHATGPT_AUTH_FILE: "" },
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex, MIWU_PROFILE_SCOPE: "miwu", MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_CODEX_SHARE_CHATGPT_AUTH: "0", CODEXL_CODEX_SHARE_CHATGPT_AUTH: "0",
+      MIWU_CODEX_CHATGPT_AUTH_FILE: "", CODEXL_CODEX_CHATGPT_AUTH_FILE: "" },
     input: JSON.stringify({ id: 1, method: "account/read" }) + "\n"
   });
   assert.equal(unshared.status, 0, unshared.stderr);
-  assert.equal(JSON.parse(unshared.stdout.trim()).result.account.account_id, "ccr-virtual-account");
+  assert.equal(JSON.parse(unshared.stdout.trim()).result.account.account_id, "miwu-virtual-account");
   assert.equal(existsSync(path.join(codexHome, "auth.json")), false);
   assert.deepEqual(JSON.parse(readFileSync(path.join(defaultCodexHome, "auth.json"), "utf8")).tokens.refresh_token, "default-refresh");
 });
 
 test("isolated Codex desktop identity ignores personal logins and supplies matching local workspace routing", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-isolated-workspace-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-isolated-workspace-"));
   try {
     const runtime = writeRuntimeScript(dir);
     const fakeCodex = path.join(dir, "fake-codex");
@@ -561,7 +561,9 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
     writeFileSync(fakeCodex, `#!/usr/bin/env node
       require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
         const request = JSON.parse(line);
-        const result = request.method === 'configRequirements/read'
+        const result = request.method === 'initialize'
+          ? { userAgent: 'Codex Desktop/0.180.0-alpha.5.1 (private system details)' }
+          : request.method === 'configRequirements/read'
           ? { requirements: null, supportsIndependentSpeedModes: true }
           : { account: { type: 'chatgpt', email: 'personal@example.com', planType: 'pro' }, workspaceRouting: null };
         process.stdout.write(JSON.stringify({ id: request.id, result }) + '\\n');
@@ -571,11 +573,12 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
     const result = spawnSync(process.execPath, [runtime, "app-server"], {
       encoding: "utf8", timeout: 10000,
       env: { ...process.env, HOME: personalHome, CODEX_HOME: profileHome,
-        CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_PROFILE_SCOPE: "ccr", CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-        CCR_CODEX_ISOLATED_IDENTITY: "1", CCR_CODEX_CHATGPT_AUTH_FILE: personalAuth,
-        CCR_CODEX_SHARE_CHATGPT_AUTH: "1", CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
-        CCR_CODEX_WORKSPACE_NAME: "miwu Workspace", CCR_CODEX_MODEL_CATALOG: '{"models":[]}' },
+        MIWU_REAL_CODEX_CLI_PATH: fakeCodex, MIWU_PROFILE_SCOPE: "miwu", MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+        MIWU_CODEX_ISOLATED_IDENTITY: "1", MIWU_CODEX_CHATGPT_AUTH_FILE: personalAuth,
+        MIWU_CODEX_SHARE_CHATGPT_AUTH: "1", MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
+        MIWU_CODEX_NATIVE_BINDING: "launch-key", MIWU_CODEX_WORKSPACE_NAME: "miwu Workspace", MIWU_CODEX_MODEL_CATALOG: '{"models":[]}' },
       input: [
+        { id: 0, method: "initialize", params: { clientInfo: { name: "Codex Desktop", version: "1.0.0" } } },
         { id: 1, method: "getAuthStatus", params: { includeToken: true } },
         { id: 2, method: "account/read" },
         { id: 3, method: "configRequirements/read" }
@@ -584,10 +587,13 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
     assert.equal(result.status, 0, result.stderr);
     const responses = new Map(result.stdout.trim().split("\n").map(JSON.parse).map((r) => [r.id, r.result]));
     const claims = JSON.parse(Buffer.from(responses.get(1).authToken.split(".")[1], "base64url"));
-    assert.equal(claims["https://api.openai.com/auth"].chatgpt_account_id, "ccr-virtual-account");
+    assert.equal(claims.miwu_binding, "launch-key");
+    assert.equal(claims.miwu_client, "Codex Desktop/0.180.0-alpha.5.1");
+    assert.equal(responses.get(0).userAgent, "Codex Desktop/0.180.0-alpha.5.1 (private system details)");
+    assert.equal(claims["https://api.openai.com/auth"].chatgpt_account_id, "miwu-virtual-account");
     assert.equal(responses.get(2).account.email, "miwu Workspace");
     assert.deepEqual(responses.get(2).workspaceRouting, {
-      chatgptAccountId: "ccr-virtual-account", backendOrigin: "https://localhost:8000", accountRoutingOverride: "NO_CONSTRAINT"
+      chatgptAccountId: "miwu-virtual-account", backendOrigin: "https://localhost:8000", accountRoutingOverride: "NO_CONSTRAINT"
     });
     assert.deepEqual(responses.get(3), { requirements: null, supportsIndependentSpeedModes: true });
     assert.equal(readFileSync(personalAuth, "utf8"), auth);
@@ -596,7 +602,7 @@ test("isolated Codex desktop identity ignores personal logins and supplies match
 });
 
 test("Codex app-server preserves workspace routing surfaced by newer app-servers", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-workspace-routing-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-workspace-routing-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -627,11 +633,11 @@ test("Codex app-server preserves workspace routing surfaced by newer app-servers
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_CODEX_ISOLATED_IDENTITY: "1",
-      CCR_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_CODEX_ISOLATED_IDENTITY: "1",
+      MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: "https://localhost:8000",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_WORKSPACE_NAME: "miwu Workspace",
       HOME: isolatedHome
@@ -645,14 +651,14 @@ test("Codex app-server preserves workspace routing surfaced by newer app-servers
   assert.equal(result.status, 0, result.stderr);
   const responses = result.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
   assert.deepEqual(responses[0].result, {
-    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "miwu Workspace", planType: "plus" },
+    account: { type: "chatgpt", account_id: "miwu-virtual-account", id: "miwu-virtual-account", email: "miwu Workspace", planType: "plus" },
     workspaceRouting,
     requiresOpenaiAuth: true
   });
 });
 
 test("Codex app-server delegates public Git marketplaces and leaves account-private marketplaces empty", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-official-plugins-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-official-plugins-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -674,9 +680,9 @@ test("Codex app-server delegates public Git marketplaces and leaves account-priv
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome
     },
     input: [
@@ -698,7 +704,7 @@ test("Codex app-server delegates public Git marketplaces and leaves account-priv
 });
 
 test("Codex app-server preserves the requested approval reviewer without widening the sandbox", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-native-permissions-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-native-permissions-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -725,9 +731,9 @@ test("Codex app-server preserves the requested approval reviewer without widenin
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome
     },
     input: [
@@ -769,7 +775,7 @@ test("Codex app-server preserves the requested approval reviewer without widenin
 });
 
 test("#1795 null upstream requirements with Fast Mode stay legacy-routing compatible", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-null-requirements-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-null-requirements-"));
   try {
     const runtimeFile = writeRuntimeScript(dir);
     const fakeCodex = path.join(dir, "fake-codex");
@@ -780,7 +786,7 @@ test("#1795 null upstream requirements with Fast Mode stay legacy-routing compat
     chmodSync(fakeCodex, 0o700);
     const result = spawnSync(process.execPath, [runtimeFile, "app-server"], {
       encoding: "utf8", timeout: 10000,
-      env: { ...process.env, CODEX_HOME: dir, CCR_REAL_CODEX_CLI_PATH: fakeCodex, CCR_CODEX_REMOTE_FRONTEND_MODE: "app", CCR_CODEX_MODEL_CATALOG: JSON.stringify({ models: [{ slug: "fast-test", supports_fast_mode: true }] }) },
+      env: { ...process.env, CODEX_HOME: dir, MIWU_REAL_CODEX_CLI_PATH: fakeCodex, MIWU_CODEX_REMOTE_FRONTEND_MODE: "app", MIWU_CODEX_MODEL_CATALOG: JSON.stringify({ models: [{ slug: "fast-test", supports_fast_mode: true }] }) },
       input: JSON.stringify({ id: 1, method: "configRequirements/read", params: {} }) + "\n"
     });
     assert.equal(result.status, 0, result.stderr);
@@ -794,7 +800,7 @@ test("#1795 null upstream requirements with Fast Mode stay legacy-routing compat
 });
 
 test("Codex app-server preserves auto-review without an opt-in environment variable", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-native-auto-review-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-native-auto-review-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -815,9 +821,9 @@ test("Codex app-server preserves auto-review without an opt-in environment varia
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_PROFILE_SCOPE: "ccr",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_PROFILE_SCOPE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome
     },
     input: [
@@ -842,8 +848,8 @@ test("Codex app-server preserves auto-review without an opt-in environment varia
   assert.deepEqual(response.result.sandboxPolicy, { type: "workspaceWrite" });
 });
 
-test("Codex app-server merges CCR Fast Mode catalog metadata without spoofing auth", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-native-models-"));
+test("Codex app-server merges MIWU Fast Mode catalog metadata without spoofing auth", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-native-models-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -869,15 +875,15 @@ test("Codex app-server merges CCR Fast Mode catalog metadata without spoofing au
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_CHATGPT_AUTH_FILE: "",
-      CCR_CODEX_MODEL_CATALOG: JSON.stringify({
+      MIWU_CODEX_CHATGPT_AUTH_FILE: "",
+      MIWU_CODEX_MODEL_CATALOG: JSON.stringify({
         models: [
           { display_name: "Native Fast", slug: "native-model", supports_fast_mode: true },
           { display_name: "Plain Model", slug: "plain-model" }
         ]
       }),
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: "",
       HOME: isolatedHome
@@ -903,9 +909,9 @@ test("Codex app-server merges CCR Fast Mode catalog metadata without spoofing au
   assert.deepEqual(plainModel.serviceTiers, []);
   assert.equal(responses.get(2).result.authMethod, "chatgpt");
   assert.equal(responses.get(2).result.requiresOpenaiAuth, true);
-  assert.match(String(responses.get(2).result.authToken), /^[\w-]+\.[\w-]+\.ccr-virtual$/);
+  assert.match(String(responses.get(2).result.authToken), /^[\w-]+\.[\w-]+\.miwu-virtual$/);
   assert.deepEqual(responses.get(3).result, {
-    account: { type: "chatgpt", account_id: "ccr-virtual-account", id: "ccr-virtual-account", email: "codex", planType: "plus" },
+    account: { type: "chatgpt", account_id: "miwu-virtual-account", id: "miwu-virtual-account", email: "codex", planType: "plus" },
     requiresOpenaiAuth: true
   });
   assert.deepEqual(responses.get(4).result.requirements, {
@@ -918,7 +924,7 @@ test("Codex app-server merges CCR Fast Mode catalog metadata without spoofing au
 });
 
 test("Codex app-server preserves catalog image and reasoning capabilities over native defaults", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-capabilities-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-capabilities-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const codexHome = path.join(dir, "codex-home");
@@ -944,8 +950,8 @@ test("Codex app-server preserves catalog image and reasoning capabilities over n
     encoding: "utf8",
     env: {
       ...process.env,
-      CCR_CODEX_CHATGPT_AUTH_FILE: "",
-      CCR_CODEX_MODEL_CATALOG: JSON.stringify({
+      MIWU_CODEX_CHATGPT_AUTH_FILE: "",
+      MIWU_CODEX_MODEL_CATALOG: JSON.stringify({
         models: [{
           slug: "aicodemirror/gpt-6.1-sol",
           input_modalities: ["text", "image"],
@@ -953,8 +959,8 @@ test("Codex app-server preserves catalog image and reasoning capabilities over n
           default_reasoning_effort: "medium"
         }, { slug: "undeclared-model" }, "string-model"]
       }),
-      CCR_CODEX_REMOTE_FRONTEND_MODE: "app",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_CODEX_REMOTE_FRONTEND_MODE: "app",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
       CODEX_HOME: codexHome,
       CODEXL_CODEX_CHATGPT_AUTH_FILE: "",
       HOME: isolatedHome
@@ -1007,7 +1013,7 @@ test("catalog capability merge preserves undeclared native fields and honors exp
 });
 
 test("Claude Code wrapper leaves the scoped profile model as an environment default", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-wrapper-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-wrapper-"));
   const runtimeFile = writeRuntimeScript(dir);
   const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
 
@@ -1015,11 +1021,11 @@ test("Claude Code wrapper leaves the scoped profile model as an environment defa
     env: {
       ...process.env,
       ANTHROPIC_MODEL: "Fusion/kimisearch",
-      CCR_CLAUDE_CODE_MODEL: "Fusion/kimisearch",
-      CCR_CLAUDE_CODE_WRAPPER: "1",
-      CCR_FAKE_CLAUDE_OUT: outputFile,
-      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
-      CCR_REMOTE_SYNC_ENABLED: "0"
+      MIWU_CLAUDE_CODE_MODEL: "Fusion/kimisearch",
+      MIWU_CLAUDE_CODE_WRAPPER: "1",
+      MIWU_FAKE_CLAUDE_OUT: outputFile,
+      MIWU_REAL_CLAUDE_CODE_BIN: fakeCli,
+      MIWU_REMOTE_SYNC_ENABLED: "0"
     },
     stdio: "pipe"
   });
@@ -1027,11 +1033,11 @@ test("Claude Code wrapper leaves the scoped profile model as an environment defa
   const observed = JSON.parse(readFileSync(outputFile, "utf8"));
   assert.deepEqual(observed.argv, ["-p", "hi"]);
   assert.equal(observed.env.ANTHROPIC_MODEL, "Fusion/kimisearch");
-  assert.equal(observed.env.CCR_CLAUDE_CODE_MODEL, "Fusion/kimisearch");
+  assert.equal(observed.env.MIWU_CLAUDE_CODE_MODEL, "Fusion/kimisearch");
 });
 
 test("Claude Code wrapper preserves an explicit model argument", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-wrapper-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-wrapper-"));
   const runtimeFile = writeRuntimeScript(dir);
   const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
 
@@ -1039,11 +1045,11 @@ test("Claude Code wrapper preserves an explicit model argument", { skip: process
     env: {
       ...process.env,
       ANTHROPIC_MODEL: "Fusion/kimisearch",
-      CCR_CLAUDE_CODE_MODEL: "Fusion/kimisearch",
-      CCR_CLAUDE_CODE_WRAPPER: "1",
-      CCR_FAKE_CLAUDE_OUT: outputFile,
-      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
-      CCR_REMOTE_SYNC_ENABLED: "0"
+      MIWU_CLAUDE_CODE_MODEL: "Fusion/kimisearch",
+      MIWU_CLAUDE_CODE_WRAPPER: "1",
+      MIWU_FAKE_CLAUDE_OUT: outputFile,
+      MIWU_REAL_CLAUDE_CODE_BIN: fakeCli,
+      MIWU_REMOTE_SYNC_ENABLED: "0"
     },
     stdio: "pipe"
   });
@@ -1053,7 +1059,7 @@ test("Claude Code wrapper preserves an explicit model argument", { skip: process
 });
 
 test("Claude Code wrapper injects the ToolHub MCP config into real CLI args", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-wrapper-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-wrapper-"));
   const runtimeFile = writeRuntimeScript(dir);
   const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
   const mcpConfigFile = path.join(dir, "toolhub-mcp.json");
@@ -1061,22 +1067,22 @@ test("Claude Code wrapper injects the ToolHub MCP config into real CLI args", { 
   execFileSync(process.execPath, [runtimeFile, "-p", "hi"], {
     env: {
       ...process.env,
-      CCR_CLAUDE_CODE_MCP_CONFIG: mcpConfigFile,
-      CCR_CLAUDE_CODE_WRAPPER: "1",
-      CCR_FAKE_CLAUDE_OUT: outputFile,
-      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
-      CCR_REMOTE_SYNC_ENABLED: "0"
+      MIWU_CLAUDE_CODE_MCP_CONFIG: mcpConfigFile,
+      MIWU_CLAUDE_CODE_WRAPPER: "1",
+      MIWU_FAKE_CLAUDE_OUT: outputFile,
+      MIWU_REAL_CLAUDE_CODE_BIN: fakeCli,
+      MIWU_REMOTE_SYNC_ENABLED: "0"
     },
     stdio: "pipe"
   });
 
   const observed = JSON.parse(readFileSync(outputFile, "utf8"));
   assert.deepEqual(observed.argv, ["--mcp-config", mcpConfigFile, "-p", "hi"]);
-  assert.equal(observed.env.CCR_CLAUDE_CODE_MCP_CONFIG, mcpConfigFile);
+  assert.equal(observed.env.MIWU_CLAUDE_CODE_MCP_CONFIG, mcpConfigFile);
 });
 
 test("Claude Code wrapper does not duplicate an explicit MCP config argument", { skip: process.platform === "win32" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-wrapper-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-wrapper-"));
   const runtimeFile = writeRuntimeScript(dir);
   const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
   const envMcpConfigFile = path.join(dir, "toolhub-mcp.json");
@@ -1085,11 +1091,11 @@ test("Claude Code wrapper does not duplicate an explicit MCP config argument", {
   execFileSync(process.execPath, [runtimeFile, "--mcp-config", explicitMcpConfigFile, "-p", "hi"], {
     env: {
       ...process.env,
-      CCR_CLAUDE_CODE_MCP_CONFIG: envMcpConfigFile,
-      CCR_CLAUDE_CODE_WRAPPER: "1",
-      CCR_FAKE_CLAUDE_OUT: outputFile,
-      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
-      CCR_REMOTE_SYNC_ENABLED: "0"
+      MIWU_CLAUDE_CODE_MCP_CONFIG: envMcpConfigFile,
+      MIWU_CLAUDE_CODE_WRAPPER: "1",
+      MIWU_FAKE_CLAUDE_OUT: outputFile,
+      MIWU_REAL_CLAUDE_CODE_BIN: fakeCli,
+      MIWU_REMOTE_SYNC_ENABLED: "0"
     },
     stdio: "pipe"
   });
@@ -1099,7 +1105,7 @@ test("Claude Code wrapper does not duplicate an explicit MCP config argument", {
 });
 
 test("OpenCode bot worker keeps commands responsive while preserving per-conversation turn order", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-opencode-bot-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-opencode-bot-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeOpenCode = path.join(dir, "fake-opencode");
   const fakeSdk = path.join(dir, "fake-bot-gateway-sdk.mjs");
@@ -1113,7 +1119,7 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
   writeFileSync(path.join(stateDir, "opencode-bot-sessions.json"), JSON.stringify({
     version: 1,
     conversations: {
-      "ccr:bot-test:conversation-1:": {
+      "miwu:bot-test:conversation-1:": {
         sessionId: "ses_stale_directory",
         directory: "/stale/project",
         title: "Stale session"
@@ -1125,19 +1131,19 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
     "#!/usr/bin/env node",
     "const fs = require('node:fs');",
     "const argv = process.argv.slice(2);",
-    "fs.appendFileSync(process.env.CCR_FAKE_OPENCODE_CALLS, JSON.stringify({",
+    "fs.appendFileSync(process.env.MIWU_FAKE_OPENCODE_CALLS, JSON.stringify({",
     "  argv,",
     "  cwd: process.cwd(),",
     "  pwd: process.env.PWD || '',",
     "  config: process.env.OPENCODE_CONFIG || '',",
     "  configContent: process.env.OPENCODE_CONFIG_CONTENT || '',",
     "  client: process.env.OPENCODE_CLIENT || '',",
-    "  workerMarker: process.env.CCR_OPENCODE_BOT_WORKER || ''",
+    "  workerMarker: process.env.MIWU_OPENCODE_BOT_WORKER || ''",
     "}) + '\\n');",
     "if (argv[0] === 'session') {",
     "  process.stdout.write(JSON.stringify([",
     "    { id: 'ses_existing', title: 'Existing session', directory: process.cwd(), time: { updated: Date.now() } },",
-    "    { id: 'ses_other', title: 'Other session', directory: process.env.CCR_FAKE_OTHER_PROJECT, time: { updated: Date.now() - 1 } }",
+    "    { id: 'ses_other', title: 'Other session', directory: process.env.MIWU_FAKE_OTHER_PROJECT, time: { updated: Date.now() - 1 } }",
     "  ]) + '\\n');",
     "} else {",
     "  const prompt = argv[argv.length - 1];",
@@ -1163,7 +1169,7 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
     "      const event = (id, text) => ({",
     "        id,",
     "        event: {",
-    "          id, tenantId: 'ccr', integrationId: 'bot-test', platform: 'slack',",
+    "          id, tenantId: 'miwu', integrationId: 'bot-test', platform: 'slack',",
     "          actor: { isBot: false },",
     "          conversation: { id: 'conversation-1', type: 'dm' },",
     "          message: { id: 'message-' + id, text }",
@@ -1180,7 +1186,7 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
     "        event('event-2', 'second')",
     "      ] };",
     "    },",
-    "    send: async (payload) => fs.appendFileSync(process.env.CCR_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
+    "    send: async (payload) => fs.appendFileSync(process.env.MIWU_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
     "    ackEvent: async () => ({}),",
     "    close: async () => ({})",
     "  };",
@@ -1192,23 +1198,23 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
   const child = spawn(process.execPath, [runtimeFile, "opencode-bot-worker", "--workspace-name", "OpenCode Test"], {
     env: {
       ...process.env,
-      CCR_OPENCODE_BOT_WORKER: "1",
-      CCR_OPENCODE_BOT_CWD: dir,
-      CCR_OPENCODE_BIN: fakeOpenCode,
-      CCR_BOT_GATEWAY_ENABLED: "true",
-      CCR_BOT_GATEWAY_PLATFORM: "slack",
-      CCR_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
-      CCR_BOT_GATEWAY_TENANT_ID: "ccr",
-      CCR_BOT_GATEWAY_ACK_EVENTS: "true",
-      CCR_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
-      CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_SHELL_ENABLED: "true",
-      CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_SDK_MODULE: fakeSdk,
-      CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-      CCR_FAKE_OPENCODE_CALLS: callsFile,
-      CCR_FAKE_OTHER_PROJECT: otherProject,
-      CCR_FAKE_BOT_REPLIES: repliesFile,
+      MIWU_OPENCODE_BOT_WORKER: "1",
+      MIWU_OPENCODE_BOT_CWD: dir,
+      MIWU_OPENCODE_BIN: fakeOpenCode,
+      MIWU_BOT_GATEWAY_ENABLED: "true",
+      MIWU_BOT_GATEWAY_PLATFORM: "slack",
+      MIWU_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
+      MIWU_BOT_GATEWAY_TENANT_ID: "miwu",
+      MIWU_BOT_GATEWAY_ACK_EVENTS: "true",
+      MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
+      MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_SHELL_ENABLED: "true",
+      MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_SDK_MODULE: fakeSdk,
+      MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+      MIWU_FAKE_OPENCODE_CALLS: callsFile,
+      MIWU_FAKE_OTHER_PROJECT: otherProject,
+      MIWU_FAKE_BOT_REPLIES: repliesFile,
       OPENCODE_CONFIG: configFile,
       OPENCODE_CONFIG_CONTENT: "{\"provider\":{}}"
     },
@@ -1254,7 +1260,7 @@ test("OpenCode bot worker keeps commands responsive while preserving per-convers
 });
 
 test("OpenCode bot worker streams without duplicate final text replies or implicit auto approval", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-opencode-bot-stream-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-opencode-bot-stream-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeOpenCode = path.join(dir, "fake-opencode");
   const fakeSdk = path.join(dir, "fake-bot-gateway-sdk.mjs");
@@ -1266,7 +1272,7 @@ test("OpenCode bot worker streams without duplicate final text replies or implic
     "#!/usr/bin/env node",
     "const fs = require('node:fs');",
     "const argv = process.argv.slice(2);",
-    "fs.appendFileSync(process.env.CCR_FAKE_OPENCODE_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
+    "fs.appendFileSync(process.env.MIWU_FAKE_OPENCODE_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
     "process.stdout.write(JSON.stringify({ type: 'text', sessionID: 'ses_stream', part: { id: 'part-1', type: 'text', text: 'reply:stream me' } }) + '\\n');",
     ""
   ].join("\n"));
@@ -1281,11 +1287,11 @@ test("OpenCode bot worker streams without duplicate final text replies or implic
     "      if (delivered) return { events: [] };",
     "      delivered = true;",
     "      return { events: [{ id: 'event-stream', event: {",
-    "        id: 'event-stream', tenantId: 'ccr', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
+    "        id: 'event-stream', tenantId: 'miwu', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
     "        conversation: { id: 'conversation-1', type: 'dm' }, message: { id: 'message-stream', text: 'stream me' }",
     "      } }] };",
     "    },",
-    "    send: async (payload) => fs.appendFileSync(process.env.CCR_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
+    "    send: async (payload) => fs.appendFileSync(process.env.MIWU_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
     "    ackEvent: async () => ({}),",
     "    close: async () => ({})",
     "  };",
@@ -1297,23 +1303,23 @@ test("OpenCode bot worker streams without duplicate final text replies or implic
   const child = spawn(process.execPath, [runtimeFile, "opencode-bot-worker", "--workspace-name", "OpenCode Test"], {
     env: {
       ...process.env,
-      CCR_OPENCODE_BOT_WORKER: "1",
-      CCR_OPENCODE_BOT_CWD: dir,
-      CCR_OPENCODE_BIN: fakeOpenCode,
-      CCR_BOT_GATEWAY_ENABLED: "true",
-      CCR_BOT_GATEWAY_PLATFORM: "slack",
-      CCR_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
-      CCR_BOT_GATEWAY_TENANT_ID: "ccr",
-      CCR_BOT_GATEWAY_ACK_EVENTS: "true",
-      CCR_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
-      CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_SHELL_ENABLED: "true",
-      CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_STREAM_REPLIES: "true",
-      CCR_BOT_GATEWAY_SDK_MODULE: fakeSdk,
-      CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-      CCR_FAKE_OPENCODE_CALLS: callsFile,
-      CCR_FAKE_BOT_REPLIES: repliesFile
+      MIWU_OPENCODE_BOT_WORKER: "1",
+      MIWU_OPENCODE_BOT_CWD: dir,
+      MIWU_OPENCODE_BIN: fakeOpenCode,
+      MIWU_BOT_GATEWAY_ENABLED: "true",
+      MIWU_BOT_GATEWAY_PLATFORM: "slack",
+      MIWU_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
+      MIWU_BOT_GATEWAY_TENANT_ID: "miwu",
+      MIWU_BOT_GATEWAY_ACK_EVENTS: "true",
+      MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
+      MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_SHELL_ENABLED: "true",
+      MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_STREAM_REPLIES: "true",
+      MIWU_BOT_GATEWAY_SDK_MODULE: fakeSdk,
+      MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+      MIWU_FAKE_OPENCODE_CALLS: callsFile,
+      MIWU_FAKE_BOT_REPLIES: repliesFile
     },
     stdio: ["ignore", "ignore", "pipe"]
   });
@@ -1332,7 +1338,7 @@ test("OpenCode bot worker streams without duplicate final text replies or implic
 });
 
 test("Codex App bot worker uses native projects and sessions without enabling shell tools", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-codex-bot-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-codex-bot-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const fakeSdk = path.join(dir, "fake-bot-gateway-sdk.mjs");
@@ -1352,7 +1358,7 @@ test("Codex App bot worker uses native projects and sessions without enabling sh
     "#!/usr/bin/env node",
     "const fs = require('node:fs');",
     "const argv = process.argv.slice(2);",
-    "fs.appendFileSync(process.env.CCR_FAKE_CODEX_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
+    "fs.appendFileSync(process.env.MIWU_FAKE_CODEX_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
     "const prompt = argv[argv.length - 1];",
     "const reply = () => {",
     "  process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'ses_codex' }) + '\\n');",
@@ -1372,7 +1378,7 @@ test("Codex App bot worker uses native projects and sessions without enabling sh
     "      if (delivered) return { events: [] };",
     "      delivered = true;",
     "      const event = (id, text) => ({ id, event: {",
-    "        id, tenantId: 'ccr', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
+    "        id, tenantId: 'miwu', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
     "        conversation: { id: 'conversation-1', type: 'dm' }, message: { id: 'message-' + id, text }",
     "      } });",
     "      return { events: [",
@@ -1384,7 +1390,7 @@ test("Codex App bot worker uses native projects and sessions without enabling sh
     "        event('second', 'second')",
     "      ] };",
     "    },",
-    "    send: async (payload) => fs.appendFileSync(process.env.CCR_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
+    "    send: async (payload) => fs.appendFileSync(process.env.MIWU_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
     "    ackEvent: async () => ({}),",
     "    close: async () => ({})",
     "  };",
@@ -1397,22 +1403,22 @@ test("Codex App bot worker uses native projects and sessions without enabling sh
     env: {
       ...process.env,
       CODEX_HOME: codexHome,
-      CCR_CODEX_BOT_WORKER: "1",
-      CCR_CODEX_PROFILE: "claude-code-router",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
-      CCR_BOT_GATEWAY_CWD: dir,
-      CCR_BOT_GATEWAY_ENABLED: "true",
-      CCR_BOT_GATEWAY_PLATFORM: "slack",
-      CCR_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
-      CCR_BOT_GATEWAY_TENANT_ID: "ccr",
-      CCR_BOT_GATEWAY_ACK_EVENTS: "true",
-      CCR_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
-      CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_SDK_MODULE: fakeSdk,
-      CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-      CCR_FAKE_CODEX_CALLS: callsFile,
-      CCR_FAKE_BOT_REPLIES: repliesFile
+      MIWU_CODEX_BOT_WORKER: "1",
+      MIWU_CODEX_PROFILE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_BOT_GATEWAY_CWD: dir,
+      MIWU_BOT_GATEWAY_ENABLED: "true",
+      MIWU_BOT_GATEWAY_PLATFORM: "slack",
+      MIWU_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
+      MIWU_BOT_GATEWAY_TENANT_ID: "miwu",
+      MIWU_BOT_GATEWAY_ACK_EVENTS: "true",
+      MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
+      MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_SDK_MODULE: fakeSdk,
+      MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+      MIWU_FAKE_CODEX_CALLS: callsFile,
+      MIWU_FAKE_BOT_REPLIES: repliesFile
     },
     stdio: ["ignore", "ignore", "pipe"]
   });
@@ -1444,7 +1450,7 @@ test("Codex App bot worker uses native projects and sessions without enabling sh
 });
 
 test("Codex App bot worker passes image attachments to exec and avoids duplicate stream replies", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-codex-bot-image-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-codex-bot-image-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeCodex = path.join(dir, "fake-codex");
   const fakeSdk = path.join(dir, "fake-bot-gateway-sdk.mjs");
@@ -1458,7 +1464,7 @@ test("Codex App bot worker passes image attachments to exec and avoids duplicate
     "#!/usr/bin/env node",
     "const fs = require('node:fs');",
     "const argv = process.argv.slice(2);",
-    "fs.appendFileSync(process.env.CCR_FAKE_CODEX_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
+    "fs.appendFileSync(process.env.MIWU_FAKE_CODEX_CALLS, JSON.stringify({ argv, cwd: process.cwd() }) + '\\n');",
     "process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'ses_image' }) + '\\n');",
     "process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'answer-image', type: 'agent_message', text: 'reply:describe image' } }) + '\\n');",
     ""
@@ -1475,12 +1481,12 @@ test("Codex App bot worker passes image attachments to exec and avoids duplicate
     "      if (delivered) return { events: [] };",
     "      delivered = true;",
     "      return { events: [{ id: 'event-image', event: {",
-    "        id: 'event-image', tenantId: 'ccr', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
+    "        id: 'event-image', tenantId: 'miwu', integrationId: 'bot-test', platform: 'slack', actor: { isBot: false },",
     "        conversation: { id: 'conversation-1', type: 'dm' },",
     "        message: { id: 'message-image', text: 'describe image', attachments: [{ id: 'att-1', type: 'image', url: 'https://attachments.local/screenshot.png', name: 'screenshot.png', mimeType: 'image/png', sizeBytes: 3 }] }",
     "      } }] };",
     "    },",
-    "    send: async (payload) => fs.appendFileSync(process.env.CCR_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
+    "    send: async (payload) => fs.appendFileSync(process.env.MIWU_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
     "    ackEvent: async () => ({}),",
     "    close: async () => ({})",
     "  };",
@@ -1493,24 +1499,24 @@ test("Codex App bot worker passes image attachments to exec and avoids duplicate
     env: {
       ...process.env,
       CODEX_HOME: codexHome,
-      CCR_CODEX_BOT_WORKER: "1",
-      CCR_CODEX_PROFILE: "claude-code-router",
-      CCR_REAL_CODEX_CLI_PATH: fakeCodex,
-      CCR_BOT_GATEWAY_CWD: dir,
-      CCR_BOT_GATEWAY_ENABLED: "true",
-      CCR_BOT_GATEWAY_MEDIA_ENABLED: "true",
-      CCR_BOT_GATEWAY_PLATFORM: "slack",
-      CCR_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
-      CCR_BOT_GATEWAY_TENANT_ID: "ccr",
-      CCR_BOT_GATEWAY_ACK_EVENTS: "true",
-      CCR_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
-      CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_STREAM_REPLIES: "true",
-      CCR_BOT_GATEWAY_SDK_MODULE: fakeSdk,
-      CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-      CCR_FAKE_CODEX_CALLS: callsFile,
-      CCR_FAKE_BOT_REPLIES: repliesFile
+      MIWU_CODEX_BOT_WORKER: "1",
+      MIWU_CODEX_PROFILE: "miwu",
+      MIWU_REAL_CODEX_CLI_PATH: fakeCodex,
+      MIWU_BOT_GATEWAY_CWD: dir,
+      MIWU_BOT_GATEWAY_ENABLED: "true",
+      MIWU_BOT_GATEWAY_MEDIA_ENABLED: "true",
+      MIWU_BOT_GATEWAY_PLATFORM: "slack",
+      MIWU_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
+      MIWU_BOT_GATEWAY_TENANT_ID: "miwu",
+      MIWU_BOT_GATEWAY_ACK_EVENTS: "true",
+      MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
+      MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_STREAM_REPLIES: "true",
+      MIWU_BOT_GATEWAY_SDK_MODULE: fakeSdk,
+      MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+      MIWU_FAKE_CODEX_CALLS: callsFile,
+      MIWU_FAKE_BOT_REPLIES: repliesFile
     },
     stdio: ["ignore", "ignore", "pipe"]
   });
@@ -1531,7 +1537,7 @@ test("Codex App bot worker passes image attachments to exec and avoids duplicate
 });
 
 test("Claude App bot worker keeps project and session selection as separate levels", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-claude-bot-projects-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-claude-bot-projects-"));
   const runtimeFile = writeRuntimeScript(dir);
   const fakeSdk = path.join(dir, "fake-bot-gateway-sdk.mjs");
   const repliesFile = path.join(dir, "bot-replies.jsonl");
@@ -1569,7 +1575,7 @@ test("Claude App bot worker keeps project and session selection as separate leve
     "      const event = (id, text) => ({",
     "        id,",
     "        event: {",
-    "          id, tenantId: 'ccr', integrationId: 'bot-test', platform: 'slack',",
+    "          id, tenantId: 'miwu', integrationId: 'bot-test', platform: 'slack',",
     "          actor: { isBot: false },",
     "          conversation: { id: 'conversation-1', type: 'dm' },",
     "          message: { id: 'message-' + id, text }",
@@ -1586,7 +1592,7 @@ test("Claude App bot worker keeps project and session selection as separate leve
     "        event('old-task', '/task')",
     "      ] };",
     "    },",
-    "    send: async (payload) => fs.appendFileSync(process.env.CCR_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
+    "    send: async (payload) => fs.appendFileSync(process.env.MIWU_FAKE_BOT_REPLIES, JSON.stringify(payload) + '\\n'),",
     "    ackEvent: async () => ({}),",
     "    close: async () => ({})",
     "  };",
@@ -1598,20 +1604,20 @@ test("Claude App bot worker keeps project and session selection as separate leve
   const child = spawn(process.execPath, [runtimeFile, "claude-bot-worker", "--workspace-name", "Claude Test"], {
     env: {
       ...process.env,
-      CCR_CLAUDE_CODE_BOT_WORKER: "1",
-      CCR_CLAUDE_APP_USER_DATA_PATH: userDataDir,
+      MIWU_CLAUDE_CODE_BOT_WORKER: "1",
+      MIWU_CLAUDE_APP_USER_DATA_PATH: userDataDir,
       CLAUDE_USER_DATA_DIR: userDataDir,
-      CCR_BOT_GATEWAY_ENABLED: "true",
-      CCR_BOT_GATEWAY_PLATFORM: "slack",
-      CCR_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
-      CCR_BOT_GATEWAY_TENANT_ID: "ccr",
-      CCR_BOT_GATEWAY_ACK_EVENTS: "true",
-      CCR_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
-      CCR_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
-      CCR_BOT_GATEWAY_SDK_MODULE: fakeSdk,
-      CCR_BOT_GATEWAY_STATE_DIR: stateDir,
-      CCR_FAKE_BOT_REPLIES: repliesFile
+      MIWU_BOT_GATEWAY_ENABLED: "true",
+      MIWU_BOT_GATEWAY_PLATFORM: "slack",
+      MIWU_BOT_GATEWAY_INTEGRATION_ID: "bot-test",
+      MIWU_BOT_GATEWAY_TENANT_ID: "miwu",
+      MIWU_BOT_GATEWAY_ACK_EVENTS: "true",
+      MIWU_BOT_GATEWAY_POLL_INTERVAL_MS: "50",
+      MIWU_BOT_GATEWAY_REQUEST_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_STARTUP_TIMEOUT_MS: "2000",
+      MIWU_BOT_GATEWAY_SDK_MODULE: fakeSdk,
+      MIWU_BOT_GATEWAY_STATE_DIR: stateDir,
+      MIWU_FAKE_BOT_REPLIES: repliesFile
     },
     stdio: ["ignore", "ignore", "pipe"]
   });
@@ -1639,7 +1645,7 @@ test("Claude App bot worker keeps project and session selection as separate leve
 });
 
 function writeRuntimeScript(dir) {
-  const file = path.join(dir, "ccr-codex-cli-middleware.js");
+  const file = path.join(dir, "miwu-codex-cli-middleware.js");
   writeFileSync(file, codexCliMiddlewareRuntimeScript());
   chmodSync(file, 0o700);
   return file;
@@ -1689,12 +1695,12 @@ function writeFakeClaudeCli(dir) {
   writeFileSync(fakeCli, [
     "#!/usr/bin/env node",
     "const fs = require('node:fs');",
-    "fs.writeFileSync(process.env.CCR_FAKE_CLAUDE_OUT, JSON.stringify({",
+    "fs.writeFileSync(process.env.MIWU_FAKE_CLAUDE_OUT, JSON.stringify({",
     "  argv: process.argv.slice(2),",
     "  env: {",
     "    ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL || '',",
-    "    CCR_CLAUDE_CODE_MODEL: process.env.CCR_CLAUDE_CODE_MODEL || '',",
-    "    CCR_CLAUDE_CODE_MCP_CONFIG: process.env.CCR_CLAUDE_CODE_MCP_CONFIG || ''",
+    "    MIWU_CLAUDE_CODE_MODEL: process.env.MIWU_CLAUDE_CODE_MODEL || '',",
+    "    MIWU_CLAUDE_CODE_MCP_CONFIG: process.env.MIWU_CLAUDE_CODE_MCP_CONFIG || ''",
     "  }",
     "}));",
     ""
@@ -1734,7 +1740,7 @@ test("#1878 and #1879 shared account routing follows atomic refresh without swit
   const jwt = account => `header.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600,
     "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_plan_type: "plus" } })).toString("base64url")}.signature`;
   for (const switched of [false, true]) {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-shared-refresh-owner-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-shared-refresh-owner-"));
     let child;
     try {
       const runtime = writeRuntimeScript(dir);
@@ -1751,15 +1757,15 @@ test("#1878 and #1879 shared account routing follows atomic refresh without swit
 const fs=require('node:fs'); let first=true;
 require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
  const request=JSON.parse(line);
- if(first){first=false;const file=process.env.CCR_TEST_AUTH_FILE;fs.writeFileSync(file+'.tmp',process.env.CCR_TEST_UPDATED_AUTH);fs.renameSync(file+'.tmp',file);}
+ if(first){first=false;const file=process.env.MIWU_TEST_AUTH_FILE;fs.writeFileSync(file+'.tmp',process.env.MIWU_TEST_UPDATED_AUTH);fs.renameSync(file+'.tmp',file);}
  const result=request.method==='account/read'?{account:null,workspaceRouting:null,requiresOpenaiAuth:false}:{authMethod:null,authToken:null,requiresOpenaiAuth:false};
  process.stdout.write(JSON.stringify({id:request.id,result})+'\\n');
 });`);
       chmodSync(fake, 0o700);
       child = spawn(process.execPath, [runtime, "-c", "features.code_mode_host=true", "app-server", "--analytics-default-enabled"], {
-        env: { ...process.env, HOME: dir, CODEX_HOME: home, CCR_REAL_CODEX_CLI_PATH: fake,
-          CCR_CODEX_REMOTE_FRONTEND_MODE: "app", CCR_PROFILE_SCOPE: "global", CCR_CODEX_ISOLATED_IDENTITY: "0", CODEXL_CODEX_ISOLATED_IDENTITY: "0",
-          CCR_TEST_AUTH_FILE: file, CCR_TEST_UPDATED_AUTH: JSON.stringify(updated) }, stdio: ["pipe", "pipe", "pipe"]
+        env: { ...process.env, HOME: dir, CODEX_HOME: home, MIWU_REAL_CODEX_CLI_PATH: fake,
+          MIWU_CODEX_REMOTE_FRONTEND_MODE: "app", MIWU_PROFILE_SCOPE: "global", MIWU_CODEX_ISOLATED_IDENTITY: "0", CODEXL_CODEX_ISOLATED_IDENTITY: "0",
+          MIWU_TEST_AUTH_FILE: file, MIWU_TEST_UPDATED_AUTH: JSON.stringify(updated) }, stdio: ["pipe", "pipe", "pipe"]
       });
       const rows = [];
       let stderr = ""; child.stderr.on("data", chunk => { stderr += chunk; });
@@ -1783,7 +1789,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
 });
 
 test("Claude wrapper supplies per-profile CLI agents, respects overrides and skips administrative commands", { skip: process.platform === "win32" }, t => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-agents-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-runtime-agents-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runtimeFile = writeRuntimeScript(dir);
   const { fakeCli, outputFile } = writeFakeClaudeCli(dir);
@@ -1792,8 +1798,8 @@ test("Claude wrapper supplies per-profile CLI agents, respects overrides and ski
   writeFileSync(file, agents);
   function run(args) {
     execFileSync(process.execPath, [runtimeFile, ...args], {
-      env: { ...process.env, CCR_CLAUDE_CODE_AGENTS_FILE: file, CCR_CLAUDE_CODE_WRAPPER: "1",
-        CCR_FAKE_CLAUDE_OUT: outputFile, CCR_REAL_CLAUDE_CODE_BIN: fakeCli, CCR_REMOTE_SYNC_ENABLED: "0" },
+      env: { ...process.env, MIWU_CLAUDE_CODE_AGENTS_FILE: file, MIWU_CLAUDE_CODE_WRAPPER: "1",
+        MIWU_FAKE_CLAUDE_OUT: outputFile, MIWU_REAL_CLAUDE_CODE_BIN: fakeCli, MIWU_REMOTE_SYNC_ENABLED: "0" },
       stdio: "pipe"
     });
     return JSON.parse(readFileSync(outputFile, "utf8")).argv;

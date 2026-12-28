@@ -1,23 +1,23 @@
-import { setPluginBrowserFactory } from "@ccr/core/plugins/browser.ts";
+import { setPluginBrowserFactory } from "@miwu/core/plugins/browser.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { DATADIR } from "@ccr/core/config/constants.ts";
+import { DATADIR } from "@miwu/core/config/constants.ts";
 import { mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { pluginService } from "@ccr/core/plugins/service.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
 
 test("application-v1 runs in a child without the host context, with per-app persistent storage and revocable access", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-app-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-app-test-"));
   const file = path.join(dir, "app.mjs");
   const src = `export default async function handle(req, ctx) {
     const n = Number(await ctx.storage.get("count")) + 1;
     await ctx.storage.set("count",String(n));
-    return {type:"json",body: JSON.stringify({n, path:req.path, pid:process.pid, config:ctx.config, env:process.env.CCR_INTERNAL_HOME_DIR})};
+    return {type:"json",body: JSON.stringify({n, path:req.path, pid:process.pid, config:ctx.config, env:process.env.MIWU_INTERNAL_HOME_DIR})};
   }`;
   writeFileSync(file,src);
   const config=createDefaultAppConfig();
@@ -46,7 +46,7 @@ test("application-v1 runs in a child without the host context, with per-app pers
   assert.equal(pluginService.getApps().length,0);
 });
 test("pinned legacy module fails closed on checksum mismatch",async t=>{
-  const dir=mkdtempSync(path.join(tmpdir(),"ccr-trusted-test-"));
+  const dir=mkdtempSync(path.join(tmpdir(),"miwu-trusted-test-"));
   const file=path.join(dir,"trusted.cjs");
   writeFileSync(file,'module.exports = ctx => ctx.registerApp({name:"Unexpected",url:"/app"})');
   const config=createDefaultAppConfig();
@@ -70,7 +70,7 @@ test("applications require grants for chat, cannot access other models and stop 
     await pluginService.stop();
     server.close();
   });
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "ccr-grant-")), "app.mjs");
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "miwu-grant-")), "app.mjs");
   const source = `export default async function handle(req, ctx) {
     try {
       const reply = await ctx.gateway.chat(req.path.slice(1), [{role:"user", content:"test", extra:"unused"}]);
@@ -94,8 +94,8 @@ test("applications require grants for chat, cannot access other models and stop 
   assert.equal(await call("one"), "ok");
   assert.deepEqual(requests, [{path: "/v1/chat/completions", auth: "Bearer local-only",
     body: {model: "one", messages: [{role:"user", content:"test"}], stream: false}}]);
-  assert.equal(DATADIR, process.env.CCR_INTERNAL_USER_DATA_DIR);
-  const previous = process.env.CCR_PLUGIN_MARKETPLACE_URL;
+  assert.equal(DATADIR, process.env.MIWU_INTERNAL_USER_DATA_DIR);
+  const previous = process.env.MIWU_PLUGIN_MARKETPLACE_URL;
   const url = "https://example.invalid/test-" + process.pid;
   const dir = path.join(DATADIR, "plugin-marketplace");
   mkdirSync(dir, {recursive:true});
@@ -103,16 +103,16 @@ test("applications require grants for chat, cannot access other models and stop 
   writeFileSync(cache, JSON.stringify({ revokedSha256: [integrity] }), {flag:"wx"});
   t.after(() => {
     unlinkSync(cache);
-    if (previous === undefined) delete process.env.CCR_PLUGIN_MARKETPLACE_URL;
-    else process.env.CCR_PLUGIN_MARKETPLACE_URL = previous;
+    if (previous === undefined) delete process.env.MIWU_PLUGIN_MARKETPLACE_URL;
+    else process.env.MIWU_PLUGIN_MARKETPLACE_URL = previous;
   });
-  process.env.CCR_PLUGIN_MARKETPLACE_URL = url;
+  process.env.MIWU_PLUGIN_MARKETPLACE_URL = url;
   await pluginService.start(config);
   assert.deepEqual(pluginService.getApps(), []);
 });
 
 test("application browser RPC is scoped to the grant and disposed on revocation", async t => {
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-browser-app-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-browser-app-"));
   const file = path.join(dir, "app.mjs");
   writeFileSync(file, `export default async function handle(req, { browser }) {
     if (!browser.available) return { type: "json", body: "false" };

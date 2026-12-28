@@ -45,4 +45,4 @@ lead: 在诊断页按需开启请求日志与 Agent 会话分析，精细控制�
   2. **会话轨迹（Session Trajectory）**：可搜索、可折叠的对话轮次树，点击节点在右侧面板切换 `预览 / 原始` 内容。
   3. **会话记录（Session Records）**：按时间顺序展示该会话的全部请求列表，并支持直达完整请求详情。
 
-上下文归档数据库（`app-data/context-archive.sqlite`）默认保留 `30` 天（`contextArchive.retentionDays`）；如需禁用底层原始追踪落盘，可设置环境变量 `CCR_RAW_TRACE_ENABLED=0`。
+上下文归档数据库（`app-data/context-archive.sqlite`）默认保留 `30` 天（`contextArchive.retentionDays`）；如需禁用底层原始追踪落盘，可设置环境变量 `MIWU_RAW_TRACE_ENABLED=0`。

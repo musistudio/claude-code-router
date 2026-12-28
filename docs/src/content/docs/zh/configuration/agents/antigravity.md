@@ -14,7 +14,7 @@ lead: "用一个 miwu 档案启动 Antigravity 桌面应用和 agy 命令行客�
 
 ## 从终端启动
 
-以下示例使用名为 `Antigravity` 的档案。使用桌面版时将 `ccr` 换为 `ccr-app`。
+以下示例使用名为 `Antigravity` 的档案。使用桌面版时将 `miwu` 换为 `miwu-app`。
 
 ```sh
 miwu Antigravity app
@@ -32,7 +32,7 @@ miwu Antigravity cli -- --model provider/model -p "你好"
 ## 启动与排查
 
 - **桌面应用**。切换档案前请完全退出已有实例。macOS 可在高级设置的 `APP_PATH` 中填写 `/Applications/Antigravity.app` 或可执行文件路径。已由 miwu 启动的实例可以从档案卡片停止。
-- **CLI**。miwu 在 `PATH` 和 `~/.local/bin` 中查找 `agy`。如需自定义路径，在档案环境变量中设置 `CCR_AGY_BIN`。miwu 传入 `--no-server`，防止共享服务复用其他档案的密钥。不要同时传入 `--server`。
+- **CLI**。miwu 在 `PATH` 和 `~/.local/bin` 中查找 `agy`。如需自定义路径，在档案环境变量中设置 `MIWU_AGY_BIN`。miwu 传入 `--no-server`，防止共享服务复用其他档案的密钥。不要同时传入 `--server`。
 - **网关**。miwu 使用 `AGY_LLM_GATEWAY_*` 环境变量传入本地网关地址、档案密钥和模型列表，使用 OpenAI Chat Completions 协议。建议让 miwu 监听 `127.0.0.1`。管理员配置的网关可能优先于这些变量。
 - **从 miwu 打开** 使用独立用户目录和应用数据目录，不改写全局配置。首次启动时可能需要重新登录。
 - **修改全局配置** 会把网关、档案密钥和模型列表写入 `~/.gemini/config/config.json`，同时影响直接启动的新版 App 和 CLI。请重启已有实例。停用时，miwu 恢复未被其他程序修改的网关和模型字段，并保留新增的插件设置。

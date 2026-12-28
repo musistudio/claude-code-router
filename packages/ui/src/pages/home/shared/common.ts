@@ -1,4 +1,4 @@
-import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@ccr/core/contracts/app";
+import { defaultTrayWidgetVariant, trayWidgetsFromModules } from "@miwu/core/contracts/app";
 import { trayWidgetVariantOptions } from "../../tray/variant-options";
 import {
   DEFAULT_OVERVIEW_WIDGETS,
@@ -9,7 +9,7 @@ import {
   TRAY_SINGLETON_WIDGET_TYPES,
   TRAY_TOP_WIDGET_TYPES,
   TRAY_WINDOW_MODULE_IDS
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import type {
   AppConfig,
   OverviewAccountCardSize,
@@ -23,7 +23,7 @@ import type {
   TrayWidgetType,
   TrayWidgetVariant,
   TrayWindowModuleId
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import {
   languagePreferenceStorageKey,
   type AppCopy
@@ -56,7 +56,7 @@ function overviewAccountProviderListValue(value: unknown): string[] {
   return [];
 }
 
-export { normalizeProviderModelSelector } from "@ccr/core/routing/provider-references";
+export { normalizeProviderModelSelector } from "@miwu/core/routing/provider-references";
 
 export function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelMultiSelector } from "@ccr/ui/pages/home/components/model-selector.tsx";
-import { computePipelineSankeyLayout } from "@ccr/ui/pages/home/shared/route-map.ts";
+import { ModelMultiSelector } from "@miwu/ui/pages/home/components/model-selector.tsx";
+import { computePipelineSankeyLayout } from "@miwu/ui/pages/home/shared/route-map.ts";
 import { appConfigFixture } from "../fixtures/index.ts";
 
 const models = Array.from({ length: 1000 }, (_, index) => `model-${String(index).padStart(3, "0")}`);

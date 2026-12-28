@@ -1,8 +1,8 @@
-import { browserToolsEnabled } from "@ccr/core/runtime/features";
-import type { AppConfig, GatewayMcpServerConfig } from "@ccr/core/contracts/app";
+import { browserToolsEnabled } from "@miwu/core/runtime/features";
+import type { AppConfig, GatewayMcpServerConfig } from "@miwu/core/contracts/app";
 
-export const BROWSER_AUTOMATION_MCP_SERVER_NAME = "ccr-browser-automation";
-export const BROWSER_AUTOMATION_MCP_PATH = "/__ccr/browser-automation/mcp";
+export const BROWSER_AUTOMATION_MCP_SERVER_NAME = "miwu-browser-automation";
+export const BROWSER_AUTOMATION_MCP_PATH = "/__miwu/browser-automation/mcp";
 export const BROWSER_AUTOMATION_HANDOFF_TIMEOUT_MS = 600000;
 
 export function browserAutomationServers(

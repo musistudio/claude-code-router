@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { pluginService } from "@ccr/core/plugins/service.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { pluginService } from "@miwu/core/plugins/service.ts";
 
 test("Electron can launch the example application and reopen its private store", async t => {
   const dir = path.resolve("examples/applications/counter");

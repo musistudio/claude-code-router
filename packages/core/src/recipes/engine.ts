@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import {
   availableGatewayModelIds, type AppConfig, type GatewayProviderConfig, type ProfileConfig,
   type RouterRule, type RouterFallbackConfig, type VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
-import { compileRouterConfig } from "@ccr/core/routing/config-compiler";
-import { ModelRegistry } from "@ccr/core/routing/model-registry";
-import { validateRemoteManifestProvider } from "@ccr/core/providers/manifest-service";
-import { providerIdentitySafetyIssue } from "@ccr/core/providers/presets/index";
-import { decodeProviderRecipeLink } from "@ccr/core/providers/quick-import";
+} from "@miwu/core/contracts/app";
+import { compileRouterConfig } from "@miwu/core/routing/config-compiler";
+import { ModelRegistry } from "@miwu/core/routing/model-registry";
+import { validateRemoteManifestProvider } from "@miwu/core/providers/manifest-service";
+import { providerIdentitySafetyIssue } from "@miwu/core/providers/presets/index";
+import { decodeProviderRecipeLink } from "@miwu/core/providers/quick-import";
 import { recipeKinds, validateDocument } from "./schema";
 
 type Inputs = Record<string, { title: string; type: "model" | "tool" }>;
@@ -46,7 +46,7 @@ export function parseRecipe(input: unknown): Recipe {
   let value = input;
   if (typeof value === "string") {
     if (Buffer.byteLength(value) > 524288) throw new Error("Recipe exceeds 512 KiB.");
-    if (/^ccr:\/\/recipe\b/i.test(value.trim())) {
+    if (/^miwu:\/\/recipe\b/i.test(value.trim())) {
       value = decodeProviderRecipeLink(value);
       if (!value) throw new Error("Invalid provider link.");
     } else {
@@ -234,7 +234,7 @@ export function planRecipe(config: AppConfig, input: unknown, bindings: Bindings
     requireModel(p.model);
     p.availableModels?.forEach(requireModel);
     checkRules(p.routing?.rules ?? [], []);
-    next.profile.profiles.push({ ...p, scope: "ccr", enabled: true });
+    next.profile.profiles.push({ ...p, scope: "miwu", enabled: true });
     if (!next.profile.enabled) warnings.push("Profiles are disabled locally. Enable profiles separately to use this profile.");
     changes.push("+ miwu profile " + p.name + " → " + p.model);
   }

@@ -8,10 +8,10 @@ import test from "node:test";
 
 test("Claude Science owns only its foreground daemon and isolates private launches", { skip: process.platform === "win32" }, async t => {
   const home = mkdtempSync(join(tmpdir(), "science-"));
-  Object.assign(process.env, { HOME: home, CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
-    CCR_INTERNAL_USER_DATA_DIR: join(home, "user") });
-  const { syncScienceDaemon } = await import("@ccr/core/agents/catalog/science.ts");
-  const { buildProfileLaunchPlan } = await import("@ccr/core/profiles/launch-core.ts");
+  Object.assign(process.env, { HOME: home, MIWU_INTERNAL_HOME_DIR: home, MIWU_INTERNAL_APP_DATA_DIR: join(home, "app"),
+    MIWU_INTERNAL_USER_DATA_DIR: join(home, "user") });
+  const { syncScienceDaemon } = await import("@miwu/core/agents/catalog/science.ts");
+  const { buildProfileLaunchPlan } = await import("@miwu/core/profiles/launch-core.ts");
   const bin = join(home, ".local", "bin", "claude-science");
   mkdirSync(join(home, ".local", "bin"), { recursive: true });
   const lock = join(home, "daemon.json");
@@ -53,7 +53,7 @@ else if (process.argv.slice(2).join(" ") === "serve --no-browser") {
     body: JSON.stringify({ model: models.data[0].id, messages: [] }) });
   assert.equal(reply.status, 200);
   assert.deepEqual(requests, [["/v1/messages", "Bearer rotated", "two"]]);
-  const profile = { agent: "claude-science", id: "private", model: "one", scope: "ccr", env: { HOME: home } };
+  const profile = { agent: "claude-science", id: "private", model: "one", scope: "miwu", env: { HOME: home } };
   const plan = buildProfileLaunchPlan(home, profile, "cli", [], { gateway: { host: "127.0.0.1", port }, Providers: [], APIKEY: "secret" });
   assert.equal(plan.env.HOME, plan.bridge.home);
   assert.notEqual(plan.env.HOME, home);

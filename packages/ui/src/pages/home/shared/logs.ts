@@ -1,7 +1,7 @@
 import type {
   RequestLogBody,
   RequestLogEntry
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import { formatCompactNumber } from "./number-format";
 import { isPlainRecord, stringValue } from "./values";
 

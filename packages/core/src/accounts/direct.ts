@@ -3,9 +3,9 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { existsSync, realpathSync } from "node:fs";
 import { promisify } from "node:util";
-import type { SchedulerVendor } from "@ccr/core/contracts/app";
-import { claudeStatusIdentity } from "@ccr/core/plugins/built-ins/account-scheduler/claude-account";
-import { codexIdentity } from "@ccr/core/plugins/built-ins/account-scheduler/codex-account";
+import type { SchedulerVendor } from "@miwu/core/contracts/app";
+import { claudeStatusIdentity } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account";
+import { codexIdentity } from "@miwu/core/plugins/built-ins/account-scheduler/codex-account";
 import { assertSystemHome, home, nativeClient, readFile } from "./account-home";
 import { checkConnection, requireDirect } from "./connection";
 import { directSelection, enrolled, reserveLogin, saveSelection } from "./state";
@@ -15,7 +15,7 @@ export const fileStore = ["-c", 'cli_auth_credentials_store="file"'];
 export function systemClient(vendor: SchedulerVendor) {
   const { command, env: resolved } = nativeClient(vendor);
   // Resolve binaries directly, never through a shell function. In particular
-  // don't recursively run CCR if it was symlinked as the native command.
+  // don't recursively run MIWU if it was symlinked as the native command.
   const actual = realpathSync(command);
   if (process.argv[1] && path.isAbsolute(process.argv[1]) && existsSync(process.argv[1]) && actual === realpathSync(process.argv[1]))
     throw Error("recursive_launcher");

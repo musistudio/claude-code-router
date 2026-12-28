@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { replacePersistedAppConfig } from "@ccr/core/config/config-repository.ts";
-import { loadAppConfig, saveAppConfig } from "@ccr/core/config/config.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
+import { replacePersistedAppConfig } from "@miwu/core/config/config-repository.ts";
+import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 
 test("legacy overview configs get five charts, while empty and custom layouts survive reloads", async () => {
   const { overviewCharts, overviewLayout, ...legacy } = createDefaultAppConfig();

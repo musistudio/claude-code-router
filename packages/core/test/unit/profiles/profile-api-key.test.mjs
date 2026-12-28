@@ -5,7 +5,7 @@ import {
   profileApiKeyId,
   profileIdFromApiKeyId,
   syncProfileApiKeys
-} from "@ccr/core/profiles/api-key.ts";
+} from "@miwu/core/profiles/api-key.ts";
 
 test("profile API key ids are stable, sanitized, and profile-scoped", () => {
   assert.equal(
@@ -43,7 +43,7 @@ test("profile API key sync creates stable independent keys per enabled profile",
     id: "profile-a",
     model: "Provider/model",
     name: "Profile A",
-    scope: "ccr"
+    scope: "miwu"
   };
   const profileB = {
     agent: "codex",
@@ -51,7 +51,7 @@ test("profile API key sync creates stable independent keys per enabled profile",
     id: "profile-b",
     model: "Provider/model",
     name: "Profile B",
-    scope: "ccr"
+    scope: "miwu"
   };
   let generated = 0;
 

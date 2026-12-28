@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import test from "node:test";
 
-test("media tools stdio proxy exposes its compiled catalog and forwards calls with CCR auth", async (t) => {
+test("media tools stdio proxy exposes its compiled catalog and forwards calls with MIWU auth", async (t) => {
   const seen = { authorization: "", payload: undefined };
   const server = createServer(async (request, response) => {
     seen.authorization = request.headers.authorization ?? "";
@@ -33,14 +33,14 @@ test("media tools stdio proxy exposes its compiled catalog and forwards calls wi
   const child = spawn(process.execPath, [runtime], {
     env: {
       ...process.env,
-      CCR_MEDIA_MCP_API_KEY: "ccr-profile-test",
-      CCR_MEDIA_MCP_REQUEST_TIMEOUT_MS: "5000",
-      CCR_MEDIA_MCP_TOOLS_JSON: JSON.stringify([{
+      MIWU_MEDIA_MCP_API_KEY: "miwu-profile-test",
+      MIWU_MEDIA_MCP_REQUEST_TIMEOUT_MS: "5000",
+      MIWU_MEDIA_MCP_TOOLS_JSON: JSON.stringify([{
         description: "Generate an image.",
         inputSchema: { properties: { prompt: { type: "string" } }, required: ["prompt"], type: "object" },
         name: "image_generate_glm_5_2v"
       }]),
-      CCR_MEDIA_MCP_URL: `http://127.0.0.1:${address.port}/mcp`,
+      MIWU_MEDIA_MCP_URL: `http://127.0.0.1:${address.port}/mcp`,
       ELECTRON_RUN_AS_NODE: "1"
     },
     stdio: ["pipe", "pipe", "pipe"]
@@ -62,7 +62,7 @@ test("media tools stdio proxy exposes its compiled catalog and forwards calls wi
     }
   });
   assert.equal(called.result.content[0].text, "generated");
-  assert.equal(seen.authorization, "Bearer ccr-profile-test");
+  assert.equal(seen.authorization, "Bearer miwu-profile-test");
   assert.equal(seen.payload.method, "tools/call");
   assert.equal(seen.payload.params.name, "image_generate_glm_5_2v");
 });

@@ -3,7 +3,7 @@ ARG RUNTIME_NODE_IMAGE=node:22-bookworm-slim
 
 FROM rust:1.95.0-bookworm AS rust-base
 FROM rust-base AS restai
-WORKDIR /src/CCR/router/native
+WORKDIR /src/MIWU/router/native
 COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/restai-source.tar* ./
 COPY native/src/ src/
 RUN set -eu; \
@@ -39,8 +39,8 @@ RUN --mount=type=cache,target=/root/.npm \
   done; exit 1
 
 COPY . .
-COPY --from=restai /src/CCR/router/native/target/release/ccr-restai /usr/local/bin/ccr-restai
-RUN CCR_RESTAI_BIN=/usr/local/bin/ccr-restai npm run build:docker
+COPY --from=restai /src/MIWU/router/native/target/release/miwu-restai /usr/local/bin/miwu-restai
+RUN MIWU_RESTAI_BIN=/usr/local/bin/miwu-restai npm run build:docker
 
 FROM ${NODE_IMAGE} AS production-deps
 WORKDIR /app
@@ -49,18 +49,18 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/package.json
 COPY --from=rust-base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace=@claude-code-router/core --include-workspace-root=false --no-audit --no-fund --prefer-offline
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace=@miwu/core --include-workspace-root=false --no-audit --no-fund --prefer-offline
 
 FROM ${RUNTIME_NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
-    CCR_DATA_DIR=/data \
-    CCR_WEB_HOST=127.0.0.1 \
-    CCR_WEB_PORT=3459 \
-    CCR_NGINX_PORT=8080 \
-    CCR_GATEWAY_HOST=127.0.0.1 \
-    CCR_GATEWAY_PORT=3456 \
-    CCR_PUBLIC_HOST=127.0.0.1 \
-    CCR_PUBLIC_PORT=3458
+    MIWU_DATA_DIR=/data \
+    MIWU_WEB_HOST=127.0.0.1 \
+    MIWU_WEB_PORT=3459 \
+    MIWU_NGINX_PORT=8080 \
+    MIWU_GATEWAY_HOST=127.0.0.1 \
+    MIWU_GATEWAY_PORT=3456 \
+    MIWU_PUBLIC_HOST=127.0.0.1 \
+    MIWU_PUBLIC_PORT=3458
 
 WORKDIR /app
 
@@ -89,19 +89,19 @@ COPY --from=production-deps /app/node_modules node_modules
 
 COPY --from=build /app/packages/core/dist packages/core/dist
 COPY --from=build /app/packages/ui/dist/renderer /usr/share/nginx/html
-COPY docker/entrypoint.sh /usr/local/bin/ccr-docker-entrypoint
+COPY docker/entrypoint.sh /usr/local/bin/miwu-docker-entrypoint
 COPY docker/pm2.config.cjs docker/pm2.config.cjs
 
-RUN chmod +x /usr/local/bin/ccr-docker-entrypoint \
+RUN chmod +x /usr/local/bin/miwu-docker-entrypoint \
   && mkdir -p /data /run/nginx /var/lib/nginx /var/log/nginx \
   && sed -i -e 's#^pid .*#pid /run/nginx/nginx.pid;#' -e '/^user /d' /etc/nginx/nginx.conf \
-  && groupadd --system --gid 10001 ccr \
-  && useradd --system --uid 10001 --gid ccr --home-dir /data --no-create-home --shell /usr/sbin/nologin ccr
+  && groupadd --system --gid 10001 miwu \
+  && useradd --system --uid 10001 --gid miwu --home-dir /data --no-create-home --shell /usr/sbin/nologin miwu
 
 VOLUME ["/data"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.CCR_NGINX_PORT || '8080') + '/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.MIWU_NGINX_PORT || '8080') + '/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-ENTRYPOINT ["ccr-docker-entrypoint"]
+ENTRYPOINT ["miwu-docker-entrypoint"]

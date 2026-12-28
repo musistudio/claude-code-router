@@ -13,7 +13,7 @@ miwu Desktop and the `miwu cloud` CLI share the same Cloud server setting (`clou
   - Check current origin: `miwu cloud server`
   - Point to a private deployment (bare HTTPS or loopback HTTP origin only): `miwu cloud server https://your-host.example`
   - Restore packaged default: `miwu cloud server --default`
-  - Temporary override: set `CCR_CLOUD_URL` before launching (takes precedence over `cloud/server.json`; dev builds default to `http://127.0.0.1:3480`, while release builds inject an HTTPS origin via `CCR_CLOUD_RELEASE_URL`).
+  - Temporary override: set `MIWU_CLOUD_URL` before launching (takes precedence over `cloud/server.json`; dev builds default to `http://127.0.0.1:3480`, while release builds inject an HTTPS origin via `MIWU_CLOUD_RELEASE_URL`).
 
 ## Sign-in, 2FA, and device management
 
@@ -45,13 +45,13 @@ miwu cloud remove-device <device-id>
 miwu cloud logout
 ```
 
-> For non-interactive environments, credentials can be provided via `CCR_CLOUD_ADMIN_PASSWORD`, `CCR_CLOUD_LOGIN_CODE`, `CCR_CLOUD_MFA_CODE`, `CCR_CLOUD_VOUCHER`, and `CCR_CLOUD_SYNC_KEY`.
+> For non-interactive environments, credentials can be provided via `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_VOUCHER`, and `MIWU_CLOUD_SYNC_KEY`.
 
 ## Vouchers and Cloud models
 
 1. **Redeem a voucher**: Click **Redeem code** on Desktop or run `miwu cloud redeem` with an `rc-...` code. Vouchers credit the personal wallet in its configured currency; verify whether inference is billed to your personal wallet or an organization shared quota before redeeming.
 2. **Connect Cloud models**:
-   - **Desktop**: Select 1–256 models under **Cloud models** and click **Add to miwu** to create or update the `ccr-cloud` provider with a device-bound key.
+   - **Desktop**: Select 1–256 models under **Cloud models** and click **Add to miwu** to create or update the `miwu-cloud` provider with a device-bound key.
    - **CLI**:
      ```sh
      miwu cloud models
@@ -66,7 +66,7 @@ miwu cloud logout
 
 miwu Cloud encrypts portable settings on-device with **AES-256-GCM**. Your private sync key (`ccre_...`) is never uploaded or stored automatically, and resetting your account password cannot recover it.
 
-- **Synced scope**: Providers and credentials (excluding device-bound `ccr-cloud` `rk_*` keys), Router rules, preferred provider, request timeout, and Fusion virtual models.
+- **Synced scope**: Providers and credentials (excluding device-bound `miwu-cloud` `rk_*` keys), Router rules, preferred provider, request timeout, and Fusion virtual models.
 - **Kept local**: Listener ports, plugins and local paths, request logs, Agent profiles and sessions, sync keys, and Portal cookies.
 
 File-backed rules stay on the device. Inline scripts can sync. If a download removes models from a profile’s allowed list, restoring the backup also restores that list unless you have since edited it. Failed downloads or saves leave the previous backup intact.
@@ -92,7 +92,7 @@ miwu cloud reset-sync --confirm
 
 ## Personal Device Network
 
-Personal Device Network opens an outbound-only encrypted tunnel (`ccr-restai --cloud-edge`) so your other devices can call local models without exposing your machine or uploading provider keys. Cloud relays requests without debiting your Cloud balance (your upstream provider may still bill you).
+Personal Device Network opens an outbound-only encrypted tunnel (`miwu-restai --cloud-edge`) so your other devices can call local models without exposing your machine or uploading provider keys. Cloud relays requests without debiting your Cloud balance (your upstream provider may still bill you).
 
 ### Starting and calling shared models
 
@@ -116,4 +116,4 @@ On Desktop, select local models under **miwu Cloud → Device Network** and clic
 ### Current limitations
 
 - Exposes OpenAI-compatible **`/v1/chat/completions`** only (streaming supported). Offline devices fail cleanly and never fall back to paid Cloud models.
-- Requires a direct RestAI HTTPS or loopback HTTP provider: re-sharing `ccr-cloud` / network keys, wildcard `*` models, account plugin connectors, custom headers, custom bodies, and request transformers are not supported.
+- Requires a direct RestAI HTTPS or loopback HTTP provider: re-sharing `miwu-cloud` / network keys, wildcard `*` models, account plugin connectors, custom headers, custom bodies, and request transformers are not supported.

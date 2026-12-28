@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { RemoteMcpRuntime, remoteDeclaration } from "@ccr/core/gateway/features/server-tool-mcp.ts";
-import { parseSseEvents } from "@ccr/core/gateway/features/hosted-web-search/sse.ts";
+import { RemoteMcpRuntime, remoteDeclaration } from "@miwu/core/gateway/features/server-tool-mcp.ts";
+import { parseSseEvents } from "@miwu/core/gateway/features/hosted-web-search/sse.ts";
 import { hosted, png, invoke, names, methods } from "./hosted-tools-fixture.mjs";
-import { createMcpClient } from "@ccr/core/mcp/mcp-client.ts";
-import { agentToolsServer } from "@ccr/core/mcp/agent-tools-config.ts";
+import { createMcpClient } from "@miwu/core/mcp/mcp-client.ts";
+import { agentToolsServer } from "@miwu/core/mcp/agent-tools-config.ts";
 
 const call = ["miwu_mcp_lab_lookup", { id: "57" }];
 const events = result => parseSseEvents(result).map(e => e.data).filter(Boolean);
@@ -121,7 +121,7 @@ test("profile MCP exposes image tools and Antigravity remote tools only with val
   }
   assert.equal(media.length, 2);
   assert.equal(methods(remote).length, 1);
-  assert.equal((await invoke(url, {}, "test-ccr", "/__ccr/toolhub/mcp")).status, 403);
+  assert.equal((await invoke(url, {}, "test-miwu", "/__miwu/toolhub/mcp")).status, 403);
 });
 
 
@@ -179,7 +179,7 @@ test("Hosted image edits refuse non-inline images and model-supplied paths", asy
 
 test("Codex image turn uses ToolHub's default model, but a native profile override takes precedence", async t => {
   const { media, url } = await hosted(t, () => [], c => {
-    c.profile.profiles.push({ agent: "codex", id: "pinned", name: "Pinned", model: "mock/third", enabled: true, scope: "ccr",
+    c.profile.profiles.push({ agent: "codex", id: "pinned", name: "Pinned", model: "mock/third", enabled: true, scope: "miwu",
       codexNativeImageGeneration: true, codexNativeImageModel: "paint/gpt-image-1" });
     c.APIKEYS.push({ id: "profile:pinned", key: "pinned-secret", createdAt: new Date().toISOString() });
   });

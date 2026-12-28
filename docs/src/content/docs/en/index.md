@@ -7,11 +7,11 @@ lead: Covers miwu's core capabilities, runtime and workspace structure, document
 
 ## What miwu can do
 
-miwu is a local model gateway and control plane for coding agents built on a **native RestAI gateway engine (`ccr-restai`)** and a **Node.js management plane (using built-in `node:sqlite`)**. It gives Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo CLI, OpenCode, Pi, ZCode, WorkBuddy, Claude Design, and OpenAI / Anthropic / Gemini compatible clients a single stable endpoint to manage connections, routing, tool augmentation, and diagnostics in one place:
+miwu is a local model gateway and control plane for coding agents built on a **native RestAI gateway engine (`miwu-restai`)** and a **Node.js management plane (using built-in `node:sqlite`)**. It gives Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo CLI, OpenCode, Pi, ZCode, WorkBuddy, Claude Design, and OpenAI / Anthropic / Gemini compatible clients a single stable endpoint to manage connections, routing, tool augmentation, and diagnostics in one place:
 
-- **Visual routing map & provider management**: Connect nodes directly in **Configuration** across a 5-column pipeline (`Agents → Routes → Providers → Models → Tools`), with smart paste (API key / cURL / JSON / `.env` / URL / `ccr://recipe`), local service & credential discovery, 30+ presets, multi-key credential pools, and account usage tracking.
+- **Visual routing map & provider management**: Connect nodes directly in **Configuration** across a 5-column pipeline (`Agents → Routes → Providers → Models → Tools`), with smart paste (API key / cURL / JSON / `.env` / URL / `miwu://recipe`), local service & credential discovery, 30+ presets, multi-key credential pools, and account usage tracking.
 - **Smart routing & route preview**: Control requests with condition rules, model prefixes, Node.js route scripts, parameter rewrites, retries, and ordered fallbacks; simulate matches locally with **Route preview** and `miwu routing explain`, and roll back changes with **Undo last edit**.
-- **Recipes & sharing**: Reuse and share providers, routing rules, virtual models, and profiles through validated, previewable, undoable JSON recipes or secret-free `ccr://recipe` links.
+- **Recipes & sharing**: Reuse and share providers, routing rules, virtual models, and profiles through validated, previewable, undoable JSON recipes or secret-free `miwu://recipe` links.
 - **miwu Cloud**: Connect hosted Cloud models, sync portable settings across trusted devices with AES-256-GCM end-to-end encryption, or share direct local models through the outbound **Personal Device Network**.
 - **Fusion virtual models & MCP tools**: Attach built-in vision, web search, image generation, video generation, or custom MCP tools to any base model. Choose direct or on-demand access for each MCP server.
 - **Overview analytics & diagnostics**: Monitor traffic in **Overview** with request heatmaps, model mix, latency/cost scatter plots, and route flow Sankey diagrams; opt in to **Requests** logs and **Sessions** trace analysis in **Diagnostics**.
@@ -29,9 +29,9 @@ The top navigation bar covers Guides and featured capabilities (Fusion, MCP tool
 | [Fusion](fusion/) | Combine a base model with vision, web search, image/video generation, or custom MCP tools |
 | [MCP tools](toolhub/) | Manage direct access, on-demand discovery and browser automation |
 | [Routing](routing/) | Visual wiring, Route preview, condition & script rules, request rewrites, retries, and fallback chains |
-| [One-click import](provider-import/) | Import providers and recipes via `ccr://provider`, HTTPS manifests, `ccr://recipe` links, or the Chrome extension |
+| [One-click import](provider-import/) | Import providers and recipes via `miwu://provider`, HTTPS manifests, `miwu://recipe` links, or the Chrome extension |
 | [Extensions](extensions/) | Install and build `application-v1` trusted apps, wrapper plugins, core gateway plugins, and marketplace manifests |
-| [AgentClaw](agentclaw/) | Optional build feature (`CCR_FEATURES=agentclaw`) relaying local agents over Weixin, WeCom, Feishu, DingTalk, Slack, Discord, Telegram, and LINE |
+| [AgentClaw](agentclaw/) | Optional build feature (`MIWU_FEATURES=agentclaw`) relaying local agents over Weixin, WeCom, Feishu, DingTalk, Slack, Discord, Telegram, and LINE |
 
 ## Reading path
 

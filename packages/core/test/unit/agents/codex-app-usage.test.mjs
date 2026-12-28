@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexAppUsageInjectionScript, codexNativeUsageData, codexUsageMeterMath, readCodexAppUsage } from "@ccr/core/agents/codex/app-usage.ts";
+import { codexAppUsageInjectionScript, codexNativeUsageData, codexUsageMeterMath, readCodexAppUsage } from "@miwu/core/agents/codex/app-usage.ts";
 
 const profile = { id: "codex", agent: "codex", enabled: true, model: "DeepSeek/chat", name: "Codex" };
 const config = {

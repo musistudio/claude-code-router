@@ -3,11 +3,11 @@ import { codexAppRemoteCacheScript } from "../../packages/core/src/agents/codex/
 import type { CodexRemotePluginDetail, CodexRemoteResult, CodexRemoteSnapshot } from "../../packages/core/src/contracts/codex-remote";
 import { codexAppUsageInjectionScript, codexNativeUsageData, type CodexAppUsage } from "../../packages/core/src/agents/codex/app-usage";
 
-test.use({ ...(process.env.CCR_TEST_BROWSER_CHANNEL ? { channel: process.env.CCR_TEST_BROWSER_CHANNEL } : {}) });
+test.use({ ...(process.env.MIWU_TEST_BROWSER_CHANNEL ? { channel: process.env.MIWU_TEST_BROWSER_CHANNEL } : {}) });
 type UsageRequest = { id: number; model: string; kind?: string; ref?: number };
 type UsageWindow = Window & {
-  __ccrProviderUsage: { receive(id: number, usage: CodexAppUsage, native: ReturnType<typeof codexNativeUsageData>): void; dispose(): void };
-  __ccrRemoteDirectory: {
+  __miwuProviderUsage: { receive(id: number, usage: CodexAppUsage, native: ReturnType<typeof codexNativeUsageData>): void; dispose(): void };
+  __miwuRemoteDirectory: {
     receive(id: number, data: CodexRemoteResult<CodexRemoteSnapshot> | null): void;
     receiveDetail(id: number, data: CodexRemoteResult<CodexRemotePluginDetail> | null): void;
   };
@@ -19,7 +19,7 @@ const script = codexAppUsageInjectionScript(initial);
 
 async function setup(page: Page, contextDependency = false, appShell = false): Promise<UsageRequest[]> {
   const requests: UsageRequest[] = [];
-  await page.exposeFunction("__ccrProviderUsageRequest", (payload: string) => { const value = JSON.parse(payload); if (value.kind !== "diagnostic") requests.push(value); });
+  await page.exposeFunction("__miwuProviderUsageRequest", (payload: string) => { const value = JSON.parse(payload); if (value.kind !== "diagnostic") requests.push(value); });
   await page.setContent(`<html lang="zh"><nav ${appShell ? 'id="app-shell-sidebar"' : 'data-app-navigation-rail'}></nav><main><button id="model" aria-haspopup="menu"><span>DeepSeek/chat</span><span> Medium</span></button></main></html>`);
   await page.evaluate(contextDependency => {
     const initial = { user_id: "user-9", account_id: "account-9", plan_type: "pro", credits: { balance: "10" }, ambient_usage: { default: { source: { heading: "Your Pro plan" } } } };
@@ -57,7 +57,7 @@ function usage(model = initial.model, remaining = 0): CodexAppUsage {
   return { enabled: true, model, models: initial.models, provider: model.split("/")[0], snapshots: [{ provider: model.split("/")[0], source: "http-json", status: "ok", updatedAt: "2026-11-17T00:00:00Z", meters: [{ id: "balance", kind: "balance", label: "账户余额", remaining, unit: "CNY" }] }] };
 }
 async function receive(page: Page, request: UsageRequest, value: CodexAppUsage): Promise<void> {
-  await page.evaluate(({ id, value, native }) => (window as unknown as UsageWindow).__ccrProviderUsage.receive(id, value, native), { id: request.id, value, native: codexNativeUsageData(value) });
+  await page.evaluate(({ id, value, native }) => (window as unknown as UsageWindow).__miwuProviderUsage.receive(id, value, native), { id: request.id, value, native: codexNativeUsageData(value) });
 }
 
 test("feeds the official query cache, preserves the component and opens its native menu on hover", async ({ page }) => {
@@ -77,7 +77,7 @@ test("feeds the official query cache, preserves the component and opens its nati
   expect(native.account_id).toBe("account-9");
   await page.getByRole("button", { name: "Usage", exact: true }).hover();
   await expect(page.getByRole("button", { name: "Usage", exact: true })).toHaveAttribute("aria-expanded", "true");
-  expect(await page.locator("[data-ccr-provider-usage],#ccr-provider-usage-details").count()).toBe(0);
+  expect(await page.locator("[data-miwu-provider-usage],#miwu-provider-usage-details").count()).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -130,7 +130,7 @@ test("adapts the existing native indicator for a single 5h quota without changin
   expect((await readIndicator()).hook.memoizedState.current.remaining).toEqual({ fiveHour: 99, weekly: null });
   const native = await page.evaluate(() => (window as unknown as UsageWindow).nativeUsage.data);
   expect(native.rate_limit).toMatchObject({ primary_window: { used_percent: 1, limit_window_seconds: 18000 }, secondary_window: null });
-  await page.evaluate(() => (window as unknown as UsageWindow).__ccrProviderUsage.dispose());
+  await page.evaluate(() => (window as unknown as UsageWindow).__miwuProviderUsage.dispose());
   expect((await readIndicator()).props.remaining).toBeNull();
   expect((await readIndicator()).props.interactive).toBe(true);
 });
@@ -147,7 +147,7 @@ test("unknown data does not become zero, and disabling or disposing restores the
   await receive(page, requests.at(-1)!, { ...value, enabled: false });
   expect(await page.evaluate(() => (window as unknown as UsageWindow).nativeUsage.data)).toEqual(await page.evaluate(() => (window as unknown as UsageWindow).nativeUsage.initial));
   await receive(page, requests.at(-1)!, value);
-  await page.evaluate(() => (window as unknown as UsageWindow).__ccrProviderUsage.dispose());
+  await page.evaluate(() => (window as unknown as UsageWindow).__miwuProviderUsage.dispose());
   expect(await page.evaluate(() => (window as unknown as UsageWindow).nativeUsage.data)).toEqual(await page.evaluate(() => (window as unknown as UsageWindow).nativeUsage.initial));
   await expect(page.getByRole("button", { name: "Usage", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as UsageWindow).__STATSIG__.firstInstance.getFeatureGate("3538455134").value)).toBe(false);
@@ -178,11 +178,11 @@ const remoteData: CodexRemoteResult<CodexRemoteSnapshot> = { data: {
 } };
 
 async function deliverRemote(page: Page, id: number, data: CodexRemoteResult<CodexRemoteSnapshot> | null) {
-  await page.evaluate(({ id, data }) => (window as unknown as UsageWindow).__ccrRemoteDirectory.receive(id, data), { id, data });
+  await page.evaluate(({ id, data }) => (window as unknown as UsageWindow).__miwuRemoteDirectory.receive(id, data), { id, data });
 }
 
 async function detail(page: Page, id: number, data: CodexRemoteResult<CodexRemotePluginDetail>) {
-  await page.evaluate(({ id, data }) => (window as unknown as UsageWindow).__ccrRemoteDirectory.receiveDetail(id, data), { id, data });
+  await page.evaluate(({ id, data }) => (window as unknown as UsageWindow).__miwuRemoteDirectory.receiveDetail(id, data), { id, data });
 }
 
 async function nextSnapshot(page: Page, requests: UsageRequest[], result: CodexRemoteResult<CodexRemoteSnapshot> | null) {
@@ -248,7 +248,7 @@ test("native usage windows and menu follow polls, preserve local credits and res
   expect(restored.rate_limit).toEqual(original.rate_limit);
   expect(restored.credits).toMatchObject({ balance: "3" });
   expect(JSON.stringify(restored)).not.toContain("远端 Codex");
-  await page.evaluate(() => (window as unknown as UsageWindow).__ccrProviderUsage.dispose());
+  await page.evaluate(() => (window as unknown as UsageWindow).__miwuProviderUsage.dispose());
   expect(await native()).toMatchObject({ latestPoll: true, credits: { balance: "10" } });
 });
 
@@ -269,7 +269,7 @@ const empty = { pages: [{ plugins: [], nextCursor: null }], pageParams: [null] }
 async function setupPluginCache(page: Page) {
   const requests: UsageRequest[] = [];
   await page.clock.install();
-  await page.exposeFunction("__ccrProviderUsageRequest", (payload: string) => {
+  await page.exposeFunction("__miwuProviderUsageRequest", (payload: string) => {
     const req = JSON.parse(payload);
     if (req.kind?.startsWith("remote-")) requests.push(req);
   });
@@ -385,9 +385,9 @@ test("native search and detail observers receive typed cards and details without
   expect(selected[0]).toMatchObject({ marketplacePath: null, summary: { name: "notes", enabled: false },
     description: "Long text\n\nWiki", skills: [{ name: "Outline", enabled: false, path: null }],
     apps: [], mcpServers: ["Notes"], hooks: [] });
-  await page.evaluate(() => (window as unknown as CacheWindow).__ccrProviderUsage.dispose());
+  await page.evaluate(() => (window as unknown as CacheWindow).__miwuProviderUsage.dispose());
   expect(await page.evaluate(() => (window as unknown as CacheWindow).testQueries.selected.state)).toMatchObject({ status: "pending" });
-  await expect(page.locator("[data-ccr-remote-directory]")).toHaveCount(0);
+  await expect(page.locator("[data-miwu-remote-directory]")).toHaveCount(0);
 });
 
 test("local inventory, other hosts, inactive queries, unrelated details and forbidden responses stay untouched", async ({ page }) => {

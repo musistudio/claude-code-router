@@ -37,11 +37,11 @@ Use this page to route OpenCode to any miwu provider or Fusion model, or to atta
 | Field | How to set it | Effect |
 | --- | --- | --- |
 | Agent | Choose **OpenCode** | Creates OpenCode launch entries in miwu. |
-| Config name | Free text, e.g. `OpenCode - Work` | Identifies the profile. Desktop commands use `ccr-app "<name>"`; CLI commands use `miwu "<name>"`. |
+| Config name | Free text, e.g. `OpenCode - Work` | Identifies the profile. Desktop commands use `miwu-app "<name>"`; CLI commands use `miwu "<name>"`. |
 | Enabled | Toggle on/off | Disabled profiles are not applied and not offered as launch entries. |
 | Effect scope | `Only opened from miwu` / `System default` | Keeps changes limited to miwu launches, or makes this the system-default OpenCode profile. Only one enabled system-default OpenCode profile is allowed. |
 | Entry mode | `CLI & APP` / `CLI only` / `App only` | Which launch entries (terminal command and/or App) are exposed. |
-| Provider ID | Default `claude-code-router` | Provider reference for this OpenCode profile. |
+| Provider ID | Default `miwu` | Provider reference for this OpenCode profile. |
 | Provider name | Free text; default `miwu` | Display name shown in OpenCode. |
 | OpenCode model | A provider model or Fusion model | Default model OpenCode uses through miwu. |
 | Config file | Path | Used for the system-default OpenCode profile. |
@@ -52,7 +52,7 @@ Use this page to route OpenCode to any miwu provider or Fusion model, or to atta
 
 - **CLI:** click the terminal button in the desktop app and run the copied command:
   ```text
-  ccr-app "OpenCode - Work"
+  miwu-app "OpenCode - Work"
   ```
   For CLI, run:
   ```text

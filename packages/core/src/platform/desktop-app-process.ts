@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { windowsSystemCommand } from "@ccr/core/platform/windows-system";
+import { windowsSystemCommand } from "@miwu/core/platform/windows-system";
 
 export function findRunningDesktopAppPid(executable: string): number | undefined {
   return process.platform === "win32"

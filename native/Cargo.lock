@@ -121,7 +121,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccr-restai"
+name = "miwu-restai"
 version = "0.1.0"
 dependencies = [
  "base64",

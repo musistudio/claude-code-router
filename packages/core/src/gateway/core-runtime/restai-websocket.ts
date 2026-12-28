@@ -4,22 +4,22 @@ import { once } from "node:events";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
-import type { ApiKeyConfig, AppConfig, ProfileGatewayRequest, RequestRouteSelection } from "@ccr/core/contracts/app";
-import { effectiveProviderModelSupportsDeferredTools } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, AppConfig, ProfileGatewayRequest, RequestRouteSelection } from "@miwu/core/contracts/app";
+import { effectiveProviderModelSupportsDeferredTools } from "@miwu/core/contracts/app";
 import { prepareHostedTools } from "../features/hosted-tools";
 import type { ServerToolPlan } from "../features/server-tools";
 import { SocketToolTurn } from "./restai-socket-tools";
 import { prepareToolSearch, type ToolSearchPlan } from "../features/tool-search";
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
-import { profileConnections } from "@ccr/core/profiles/connection-status";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
+import { profileConnections } from "@miwu/core/profiles/connection-status";
 import { resolveApiKeyFromHeaders, reserveApiKeyUsage } from "../auth/api-key-authorizer";
-import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
-import { streamLimit } from "@ccr/core/plugins/built-ins/account-scheduler/outcome";
-import type { Lease } from "@ccr/core/plugins/built-ins/account-scheduler";
-import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { recordGatewayUsageCapture } from "@ccr/core/usage/store";
-import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
-import type { ClaudeCodeRouterPlugin } from "../claude-code-router-plugin";
+import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
+import { streamLimit } from "@miwu/core/plugins/built-ins/account-scheduler/outcome";
+import type { Lease } from "@miwu/core/plugins/built-ins/account-scheduler";
+import { isModelAllowedForProfile, profileForApiKey } from "@miwu/core/profiles/model-allowlist";
+import { recordGatewayUsageCapture } from "@miwu/core/usage/store";
+import { toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
+import type { MiwuPlugin } from "../miwu-plugin";
 import { prepareUpstreamCredentialAttempt } from "../upstream/executor";
 import { isRecord } from "../internal/value";
 import { forwardHeaders, inferGatewayClient, stripLocalGatewayAuthHeaders } from "../http/io";
@@ -29,7 +29,7 @@ import { socketKey, type RestaiDispatch } from "./restai";
 
 type Json = Record<string, unknown>;
 type TurnObservation = { observed?: ProfileGatewayRequest; selection?: RequestRouteSelection };
-type Runtime = { config: AppConfig; dispatch: RestaiDispatch; token: string; router: ClaudeCodeRouterPlugin };
+type Runtime = { config: AppConfig; dispatch: RestaiDispatch; token: string; router: MiwuPlugin };
 const path = "/v1/responses";
 const maxPayload = 8 * 1024 * 1024;
 
@@ -218,7 +218,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     const headers = forwardHeaders(request.headers);
     stripLocalGatewayAuthHeaders(headers);
     for (const key of Object.keys(headers)) {
-      if (/^(?:sec-websocket-|x-ccr-|x-auth-|x-target-|x-gateway-|cookie|proxy-)/.test(key)) delete headers[key];
+      if (/^(?:sec-websocket-|x-miwu-|x-auth-|x-target-|x-gateway-|cookie|proxy-)/.test(key)) delete headers[key];
     }
     headers["x-auth-api-key-id"] = headers["x-auth-sub"] = apiKey.id;
     headers["x-client-request-id"] = requestId;
@@ -260,7 +260,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     let candidates = active ? [active.provider] : names;
     let body: Json = { ...routed.body, model };
     if (adapter) {
-      const converted = await fetch(new URL("/ccr-resource/convert/" + adapter, dispatch.endpoint), {
+      const converted = await fetch(new URL("/miwu-resource/convert/" + adapter, dispatch.endpoint), {
         method: "POST", headers: { authorization: "Bearer " + token }, body: JSON.stringify(body), signal: controller.signal
       });
       if (!converted.ok) { await converted.body?.cancel(); invalid("Unsupported WebSocket source request"); }
@@ -310,7 +310,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
         }
         if (!active) {
           const fields: Record<string, string> = { authorization: "Bearer " + token };
-          for (const [key, value] of Object.entries(prepared.headers ?? {})) fields["x-ccr-field-" + key] = value;
+          for (const [key, value] of Object.entries(prepared.headers ?? {})) fields["x-miwu-field-" + key] = value;
           if (observation) {
             const metadata = new Headers();
             attachObservation(metadata, { id: observation, client: clientName, requested: selector },

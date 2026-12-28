@@ -10,7 +10,7 @@ const targets = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win3
 export function cliPackageHosts(source) {
   return targets.map(target => {
     const [platform, arch] = target.split("-");
-    const name = platform === "win32" ? "ccr-restai.exe" : "ccr-restai";
+    const name = platform === "win32" ? "miwu-restai.exe" : "miwu-restai";
     const file = path.join(source, target, name);
     verifyRestaiHost(file, platform, arch);
     return { target, name, file };
@@ -39,7 +39,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const local = hosts.find(host => host.target === `${process.platform}-${process.arch}`);
   if (!local) throw new Error("Run CLI packaging on a supported target.");
   execFileSync(process.execPath, ["build/build.mjs", "--use-local-catalogs"], {
-    cwd: root, stdio: "inherit", env: { ...process.env, CCR_RESTAI_BIN: local.file }
+    cwd: root, stdio: "inherit", env: { ...process.env, MIWU_RESTAI_BIN: local.file }
   });
   installCliHosts(hosts, path.join(root, "packages/cli/dist/main"));
 }

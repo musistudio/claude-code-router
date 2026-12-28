@@ -109,10 +109,17 @@
   background: color-mix(in srgb, var(--heat-accent) 8%, transparent);
   border-radius: var(--radius-sm);
 }
-.oa-histogram button[aria-pressed="true"] {
+.oa-histogram button::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 var(--oa-label-space);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+}
+.oa-histogram button[aria-pressed="true"]::before {
   background: linear-gradient(transparent, color-mix(in srgb, var(--accent-dot, #38d6c7) 14%, transparent));
   box-shadow: inset 0 0 0 1px var(--border);
-  border-radius: var(--radius-sm);
 }
 .oa-column button {
   display: flex;
@@ -198,7 +205,16 @@
 .oa-fail { color: var(--destructive); }
 .oa-detail .oa-fail { margin-left: 14px; }
 .oa-histogram { touch-action: pan-y; position: relative; display: flex; flex: 1; min-height: 180px; gap: --spacing(0.5); }
-.oa-histogram button { flex: 1; position: relative; min-width: 0; padding: --spacing(1) 1px --spacing(6); display: flex; flex-direction: column; }
+.oa-histogram button {
+  --oa-label-space: --spacing(6);
+  flex: 1;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: --spacing(1) 1px var(--oa-label-space);
+  display: flex;
+  flex-direction: column;
+}
 .oa-histogram span, .oa-histogram em { width: 100%; display: flex; background: color-mix(in srgb, var(--foreground) 4%, transparent); border-radius: 4px; }
 .oa-histogram span { flex: 4; flex-direction: column-reverse; }
 .oa-histogram i { border-radius: 3px; width: 100%; box-shadow: inset 0 -1px var(--card); }
@@ -289,7 +305,7 @@
   .oa-performance .oa-focus { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent-dot) 45%, transparent)); }
   .oa-histogram i, .oa-column i { transition: scale var(--ui-duration-morph) var(--ui-ease-out), opacity var(--oa-fade), height var(--oa-fade), background-color var(--oa-fade); }
   .oa-column, .oa-column button, .oa-column em { transition: background-color var(--oa-follow); }
-  .oa-histogram button { transition: box-shadow var(--oa-follow); }
+  .oa-histogram button::before { transition: box-shadow var(--oa-follow); }
   .oa-meter svg > g { transition: opacity var(--oa-fade); }
   .oa-tick-in { animation: oa-light-tick var(--ui-duration-panel) ease-out backwards; }
   .oa-tick-in rect {

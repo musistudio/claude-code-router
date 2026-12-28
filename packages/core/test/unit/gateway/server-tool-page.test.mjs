@@ -4,10 +4,10 @@ import https from "node:https";
 import dns from "node:dns";
 import { Readable } from "node:stream";
 import { syncBuiltinESMExports } from "node:module";
-import { extractPage, findInPage, publicAddress, readableUrl, readPublicPage } from "@ccr/core/gateway/features/server-tool-page.ts";
-import { prepareServerTools } from "@ccr/core/gateway/features/server-tools.ts";
-import { ServerToolWeb, webPolicy } from "@ccr/core/gateway/features/server-tool-web.ts";
-import { buildCodexModelCatalog } from "@ccr/core/agents/codex/model-catalog.ts";
+import { extractPage, findInPage, publicAddress, readableUrl, readPublicPage } from "@miwu/core/gateway/features/server-tool-page.ts";
+import { prepareServerTools } from "@miwu/core/gateway/features/server-tools.ts";
+import { ServerToolWeb, webPolicy } from "@miwu/core/gateway/features/server-tool-web.ts";
+import { buildCodexModelCatalog } from "@miwu/core/agents/codex/model-catalog.ts";
 
 const page = "https://news.example.org/";
 const webSearch = { provider: "browser" };

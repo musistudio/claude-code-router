@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { cssEase, motionMs } from "../../packages/ui/src/motion/tokens";
 import { disposeCliWebRuntime, startCliWebServer } from "./cli-web-runtime";
 
-test.use(process.env.CCR_TEST_BROWSER_CHANNEL ? { channel: process.env.CCR_TEST_BROWSER_CHANNEL } : {});
+test.use(process.env.MIWU_TEST_BROWSER_CHANNEL ? { channel: process.env.MIWU_TEST_BROWSER_CHANNEL } : {});
 
 test("sidebar hover follows rows without changing selection or blinking in gaps", async ({ page }) => {
   const runtime = await startCliWebServer("sidebar-hover-test");
   try {
-    await page.goto(`${runtime.baseUrl}/?ccr_web_token=${runtime.token}`);
+    await page.goto(`${runtime.baseUrl}/?miwu_web_token=${runtime.token}`);
     const nav = page.locator("#primary-sidebar nav");
     const layer = nav.locator(".sidebar-highlight");
     const rows = nav.locator('[data-sliding-item]:not([aria-current])');

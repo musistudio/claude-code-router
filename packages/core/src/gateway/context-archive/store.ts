@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@ccr/core/storage/sqlite-native";
-import type { GatewayProviderProtocol } from "@ccr/core/contracts/app";
+import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
+import type { GatewayProviderProtocol } from "@miwu/core/contracts/app";
 
 type SqlValue = bigint | Buffer | number | string | null;
 

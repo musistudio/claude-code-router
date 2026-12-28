@@ -4,7 +4,7 @@ import {
   fetchUpstreamWithFallback,
   prepareGatewayUpstreamAttemptForTest,
   stripUnsupportedOpenAiRequestParameters
-} from "@ccr/core/gateway/upstream/executor.ts";
+} from "@miwu/core/gateway/upstream/executor.ts";
 
 const thinkingBody = () => ({
   messages: [{ content: "hi", role: "user" }],
@@ -147,7 +147,7 @@ test("a fallback leg to a provider without the flag still strips", async () => {
 });
 
 test("provider config parses the opt-in flag from camel and snake case", async () => {
-  const { parseProvidersForTest } = await import("@ccr/core/config/config.ts");
+  const { parseProvidersForTest } = await import("@miwu/core/config/config.ts");
   const providers = parseProvidersForTest([
     { baseUrl: "https://ark.example/api/v3", forwardThinkingParameters: true, models: ["a"], name: "Camel" },
     { baseUrl: "https://ark.example/api/v3", forward_thinking_parameters: true, models: ["a"], name: "Snake" },

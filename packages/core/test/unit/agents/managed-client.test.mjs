@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import test from "node:test";
-import { installClient, restoreInactiveClients } from "@ccr/core/agents/catalog/managed/index.ts";
-import { localRequest } from "@ccr/core/agents/catalog/managed/api.ts";
-import { clientPaths } from "@ccr/core/agents/catalog/managed/paths.ts";
-import { localAddress, normalizeLocalAddress } from "@ccr/core/agents/catalog/managed/endpoint.ts";
-import { enforceSingleEnabledGlobalProfilePerAgent } from "@ccr/core/contracts/app.ts";
-import { ProfileConnectionSession } from "@ccr/core/profiles/connection-status.ts";
+import { installClient, restoreInactiveClients } from "@miwu/core/agents/catalog/managed/index.ts";
+import { localRequest } from "@miwu/core/agents/catalog/managed/api.ts";
+import { clientPaths } from "@miwu/core/agents/catalog/managed/paths.ts";
+import { localAddress, normalizeLocalAddress } from "@miwu/core/agents/catalog/managed/endpoint.ts";
+import { enforceSingleEnabledGlobalProfilePerAgent } from "@miwu/core/contracts/app.ts";
+import { ProfileConnectionSession } from "@miwu/core/profiles/connection-status.ts";
 
 const c = { root: "http://127.0.0.1:4433", apiKey: "test-key", ids: ["demo/one"], model: "demo/one" };
 function fixture(t) {
@@ -57,7 +57,7 @@ test("a local-only address cannot authorize a different agent, disabled profile,
   assert.equal(check("::1", [{ ...profile, enabled: false }], [key]), false);
   assert.equal(check("::1", [profile], [{ ...key, key: "rotated" }]), false);
   assert.equal(check("::1", [profile], []), false);
-  assert.equal(check("::1", [profile], [key], "/api/ccr/rpc"), false);
+  assert.equal(check("::1", [profile], [key], "/api/miwu/rpc"), false);
   assert.throws(() => localAddress("http://example.org", "oi", c.apiKey));
 });
 
@@ -136,11 +136,11 @@ test("an updated VSCodium extension replaces legacy authentication for each edit
 
 test("private editors write only under their launch directory and shared clients refuse isolated writes", async t => {
   const { paths } = fixture(t);
-  const { applyManagedClient } = await import("@ccr/core/agents/catalog/managed/index.ts");
-  const { catalogProfileDir } = await import("@ccr/core/agents/catalog/profile-config.ts");
+  const { applyManagedClient } = await import("@miwu/core/agents/catalog/managed/index.ts");
+  const { catalogProfileDir } = await import("@miwu/core/agents/catalog/profile-config.ts");
   const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
   for (const agent of ["vscode", "vscode-insiders", "vscodium", "zoo-code", "cursor-local", "zed", "raycast"]) {
-    const profile = { agent, id: agent, model: "demo/one", scope: "ccr", enabled: true };
+    const profile = { agent, id: agent, model: "demo/one", scope: "miwu", enabled: true };
     const result = await applyManagedClient(paths.home, config, profile, agent, c.apiKey);
     if (agent === "raycast") {
       assert.equal(result.ok, false);
@@ -155,9 +155,9 @@ test("private editors write only under their launch directory and shared clients
 
 test("global catalog writes preserve other providers and restore on switch to private scope", async t => {
   const { paths } = fixture(t);
-  const { globalCatalogFiles, writeGlobalCatalogFiles } = await import("@ccr/core/agents/catalog/global-settings.ts");
-  const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
-  const { globalCatalogHomes } = await import("@ccr/core/contracts/agent-catalog.ts");
+  const { globalCatalogFiles, writeGlobalCatalogFiles } = await import("@miwu/core/agents/catalog/global-settings.ts");
+  const { catalogSettings } = await import("@miwu/core/agents/catalog/profile-config.ts");
+  const { globalCatalogHomes } = await import("@miwu/core/contracts/agent-catalog.ts");
   const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
   for (const agent of Object.keys(globalCatalogHomes)) {
     await t.test(agent, () => {
@@ -177,7 +177,7 @@ test("global catalog writes preserve other providers and restore on switch to pr
       for (const text of content) assert.match(text, /keep/);
       assert.ok(content.some(text => text.includes(["ante", "fx", "muse"].includes(agent) ? "/miwu-client/" : c.apiKey)), agent);
       assert.ok(content.some(text => text.includes(c.model)), agent);
-      assert.deepEqual(restoreInactiveClients(paths.home, [{ ...profile, scope: "ccr" }]), []);
+      assert.deepEqual(restoreInactiveClients(paths.home, [{ ...profile, scope: "miwu" }]), []);
       for (const target of targets) assert.equal(readFileSync(target, "utf8"), original(target));
     });
   }
@@ -192,8 +192,8 @@ test("Claude Auto claims both CLI and Desktop global settings", () => {
 
 test("Antigravity restores gateway and models after agy updates plugins and miwu rotates keys", async t => {
   const { paths } = fixture(t);
-  const { writeGlobalCatalogFiles } = await import("@ccr/core/agents/catalog/global-settings.ts");
-  const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
+  const { writeGlobalCatalogFiles } = await import("@miwu/core/agents/catalog/global-settings.ts");
+  const { catalogSettings } = await import("@miwu/core/agents/catalog/profile-config.ts");
   const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
   const profile = { id: "ag", scope: "global", agent: "antigravity", model: "demo/one", availableModels: ["demo/one", "demo/two"] };
   const target = paths.h(".gemini", "config", "config.json");

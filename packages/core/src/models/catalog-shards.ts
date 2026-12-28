@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CatalogProviderSummary } from "@ccr/core/providers/model-catalog";
+import type { CatalogProviderSummary } from "@miwu/core/providers/model-catalog";
 
 // Exact aliases and their ambiguous/unambiguous short forms travel together.
 // Hash only the final segment so a miss can be resolved without sending the

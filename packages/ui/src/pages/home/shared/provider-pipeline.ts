@@ -1,4 +1,4 @@
-import { resolveProviderModelSelector } from "@ccr/core/routing/provider-references";
+import { resolveProviderModelSelector } from "@miwu/core/routing/provider-references";
 export { resolveProviderModelSelector };
 import {
   effectiveProviderModelForwardThinkingParameters,
@@ -12,10 +12,10 @@ import {
   type RequestLogEntry,
   type RouterRule,
   type VirtualModelProfileConfig
-} from "@ccr/core/contracts/app";
-import type { ProviderPreset } from "@ccr/core/providers/presets/types";
-import { normalizeProviderBaseUrl } from "@ccr/core/providers/url";
-import { providerProtocolBase } from "@ccr/core/providers/endpoints";
+} from "@miwu/core/contracts/app";
+import type { ProviderPreset } from "@miwu/core/providers/presets/types";
+import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
+import { providerProtocolBase } from "@miwu/core/providers/endpoints";
 import { getProviderPresets } from "./external";
 import {
   decodeProviderRecipeLink,
@@ -23,12 +23,12 @@ import {
   parseCurlProviderCommand,
   parseUniversalProviderInput,
   type QuickProviderImportResult
-} from "@ccr/core/providers/quick-import";
+} from "@miwu/core/providers/quick-import";
 import {
   applyRegistryDefaultsToProvider,
   lookupProviderModelCapabilityProfile,
   type ProviderModelCapabilityProfile
-} from "@ccr/core/providers/capability-registry";
+} from "@miwu/core/providers/capability-registry";
 import { isPlainRecord, normalizeProviderModelSelector } from "./common";
 import { providerProtocolOptions } from "./options";
 import { providerBaseUrl, routerRuleRewritesFromRule, uniqueProviderProtocols } from "./providers";

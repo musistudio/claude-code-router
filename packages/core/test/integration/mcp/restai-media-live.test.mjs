@@ -5,26 +5,26 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { grokCandidate, importGrokProvider } from "@ccr/core/agents/local-providers/grok.ts";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { RestaiPlugins } from "@ccr/core/gateway/core-runtime/restai-plugins.ts";
-import { compileRestaiRuntime, fetchRestai } from "@ccr/core/gateway/core-runtime/restai.ts";
-import { compileCoreGatewayConfig } from "@ccr/core/gateway/core-runtime/config-compiler.ts";
-import { isCoreGatewayHealthy, spawnRestaiProcess } from "@ccr/core/gateway/core-runtime/supervisor.ts";
-import { coreGatewayAuthHeader } from "@ccr/core/gateway/internal/shared.ts";
-import { MediaService } from "@ccr/core/media/service.ts";
+import { grokCandidate, importGrokProvider } from "@miwu/core/agents/local-providers/grok.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { RestaiPlugins } from "@miwu/core/gateway/core-runtime/restai-plugins.ts";
+import { compileRestaiRuntime, fetchRestai } from "@miwu/core/gateway/core-runtime/restai.ts";
+import { compileCoreGatewayConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
+import { isCoreGatewayHealthy, spawnRestaiProcess } from "@miwu/core/gateway/core-runtime/supervisor.ts";
+import { coreGatewayAuthHeader } from "@miwu/core/gateway/internal/shared.ts";
+import { MediaService } from "@miwu/core/media/service.ts";
 import {
   MEDIA_ARTIFACT_PATH_PREFIX,
   handleMediaArtifactRequest,
   handleMediaToolsMcpRequest
-} from "@ccr/core/mcp/grok-media-mcp.ts";
-import { getSystemProxyUrlForProtocol } from "@ccr/core/proxy/system-proxy-fetch.ts";
+} from "@miwu/core/mcp/grok-media-mcp.ts";
+import { getSystemProxyUrlForProtocol } from "@miwu/core/proxy/system-proxy-fetch.ts";
 
-const localGatewayEntry = process.env.CCR_RESTAI_BIN;
-const liveEnabled = process.env.CCR_LIVE_GROK_MEDIA === "1";
+const localGatewayEntry = process.env.MIWU_RESTAI_BIN;
+const liveEnabled = process.env.MIWU_LIVE_GROK_MEDIA === "1";
 
 test("Fusion generates image and video through the native RestAI gateway", { skip: !liveEnabled }, async () => {
-  assert.ok(localGatewayEntry, "CCR_RESTAI_BIN is required");
+  assert.ok(localGatewayEntry, "MIWU_RESTAI_BIN is required");
   assert.ok(existsSync(localGatewayEntry), `Native RestAI gateway entry does not exist: ${localGatewayEntry}`);
 
   const candidate = grokCandidate();
@@ -38,8 +38,8 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
   assert.ok(imported.provider.models.includes(imageModel));
   assert.ok(imported.provider.models.includes(videoModel));
 
-  const configRoot = mkdtempSync(path.join(os.tmpdir(), "ccr-fusion-live-config-"));
-  const artifactRoot = path.join(os.tmpdir(), `ccr-fusion-live-artifacts-${Date.now()}`);
+  const configRoot = mkdtempSync(path.join(os.tmpdir(), "miwu-fusion-live-config-"));
+  const artifactRoot = path.join(os.tmpdir(), `miwu-fusion-live-artifacts-${Date.now()}`);
   const config = createDefaultAppConfig({});
   const corePort = await availablePort();
   const coreEndpoint = `http://127.0.0.1:${corePort}`;
@@ -160,7 +160,7 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
     const imageJob = parseToolResult(await mcpRequest(mcpServer, "tools/call", {
       arguments: {
         aspect_ratio: "1:1",
-        idempotency_key: `ccr-live-image-${randomUUID()}`,
+        idempotency_key: `miwu-live-image-${randomUUID()}`,
         prompt: "A clean integration-test illustration: one glossy teal sphere floating over a soft white background, subtle studio shadow, no text, square composition."
       },
       name: toolNames.imageGenerate
@@ -172,7 +172,7 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
     let videoJob = parseToolResult(await mcpRequest(mcpServer, "tools/call", {
       arguments: {
         duration: 6,
-        idempotency_key: `ccr-live-video-${randomUUID()}`,
+        idempotency_key: `miwu-live-video-${randomUUID()}`,
         prompt: "A glossy teal sphere slowly rotates while floating over a soft white studio background, fixed camera, gentle shadow movement, no text.",
         resolution: "480p"
       },
@@ -185,7 +185,7 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
     await assertArtifactUrl(videoJob.artifact.url, videoJob.artifact.sizeBytes);
     console.log(`LIVE_PHASE video_succeeded id=${videoJob.id} bytes=${videoJob.artifact.sizeBytes} mime=${videoJob.artifact.mimeType}`);
 
-    console.log(`CCR_FUSION_LIVE_RESULT=${JSON.stringify({
+    console.log(`MIWU_FUSION_LIVE_RESULT=${JSON.stringify({
       aiGatewayEntry: localGatewayEntry,
       artifactRoot,
       image: publicArtifactSummary(imageJob),
@@ -196,7 +196,7 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
   } catch (error) {
     const diagnostics = sanitizeGatewayOutput(gatewayOutput.join(""));
     if (diagnostics) console.error(`LOCAL_AI_GATEWAY_DIAGNOSTICS\n${diagnostics}`);
-    if (process.env.CCR_LIVE_KEEP_CONFIG === "1") console.error(`LIVE_CONFIG_ROOT=${configRoot}`);
+    if (process.env.MIWU_LIVE_KEEP_CONFIG === "1") console.error(`LIVE_CONFIG_ROOT=${configRoot}`);
     throw error;
   } finally {
     await service.stop();
@@ -204,7 +204,7 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
     if (mcpServer) await close(mcpServer);
     if (child && child.exitCode === null && !child.killed) child.kill();
     if (child && child.exitCode === null) await waitForExit(child, 5000);
-    if (completed || process.env.CCR_LIVE_KEEP_CONFIG !== "1") {
+    if (completed || process.env.MIWU_LIVE_KEEP_CONFIG !== "1") {
       rmSync(configRoot, { force: true, recursive: true });
     }
   }
@@ -213,9 +213,9 @@ test("Fusion generates image and video through the native RestAI gateway", { ski
 function materializeProviderPlugins(templates, providerName, providerId, protocol) {
   const slug = providerName.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "provider";
   const replacements = {
-    __CCR_PROVIDER_INTERNAL_NAME__: `${providerId}::${protocol}`,
-    __CCR_PROVIDER_NAME__: providerName,
-    __CCR_PROVIDER_NAME_SLUG__: slug
+    __MIWU_PROVIDER_INTERNAL_NAME__: `${providerId}::${protocol}`,
+    __MIWU_PROVIDER_NAME__: providerName,
+    __MIWU_PROVIDER_NAME_SLUG__: slug
   };
   return templates.map((template) => replacePlaceholders(template, replacements));
 }
@@ -224,12 +224,12 @@ function enableGatewayDiagnostics(generated) {
   generated.logging = { accessLog: false, enabled: true, level: "info" };
   const runtimeRoot = path.join(process.cwd(), ".test-dist", "core", "runtime");
   for (const plugin of generated.plugins ?? []) {
-    if (plugin.key === "ccr-upstream-header-sanitizer") {
+    if (plugin.key === "miwu-upstream-header-sanitizer") {
       plugin.modulePath = path.join(runtimeRoot, "upstream-header-sanitizer.js");
     }
   }
   for (const server of generated.agent?.mcpServers ?? []) {
-    if (server.name === "ccr-media-tools") {
+    if (server.name === "miwu-media-tools") {
       server.args = [path.join(runtimeRoot, "media-tools-proxy-mcp.js")];
     }
   }

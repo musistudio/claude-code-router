@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDefaultAppConfig } from "@ccr/core/config/default-config.ts";
-import { compileRestaiRuntime, fetchRestai } from "@ccr/core/gateway/core-runtime/restai.ts";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { compileRestaiRuntime, fetchRestai } from "@miwu/core/gateway/core-runtime/restai.ts";
 
 test("the managed bridge projects only built-in cross-protocol attempts and preserves search limits", async t => {
   const config = createDefaultAppConfig();
@@ -11,7 +11,7 @@ test("the managed bridge projects only built-in cross-protocol attempts and pres
   const runtime = compileRestaiRuntime(config);
   const calls = [];
   t.mock.method(globalThis, "fetch", async (_, init) => {
-    calls.push({ body: JSON.parse(init.body), limit: init.headers.get("x-ccr-web-search-limit") });
+    calls.push({ body: JSON.parse(init.body), limit: init.headers.get("x-miwu-web-search-limit") });
     return Response.json({ ok: true });
   });
   async function send(path, protocol, fields) {

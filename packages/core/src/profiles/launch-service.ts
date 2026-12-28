@@ -2,49 +2,49 @@ import { guardPrivateLaunch } from "./launch-core";
 import { checkPrivateMacClient, importDatabase, importIntoPrivateInstance, protectedMacLaunch } from "../agents/catalog/managed/mac-private";
 import { catalogConnection } from "../agents/catalog/profile-config";
 import { clientImportUrl } from "../contracts/agent-setup";
-import { startClientBridge } from "@ccr/core/agents/catalog/local-bridge";
-import { isCatalogAgent, isManagedAgent, type ManagedAgent } from "@ccr/core/contracts/agent-catalog";
-import { cliCommandGroups } from "@ccr/core/contracts/management";
+import { startClientBridge } from "@miwu/core/agents/catalog/local-bridge";
+import { isCatalogAgent, isManagedAgent, type ManagedAgent } from "@miwu/core/contracts/agent-catalog";
+import { cliCommandGroups } from "@miwu/core/contracts/management";
 import { launchProfileTerminal } from "./terminal";
-import { distribution } from "@ccr/core/runtime/distribution";
-import { bundledRestaiPath, restaiBinaryName } from "@ccr/core/runtime/restai-binary";
+import { distribution } from "@miwu/core/runtime/distribution";
+import { bundledRestaiPath, restaiBinaryName } from "@miwu/core/runtime/restai-binary";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { assertAvailableGatewayModels, type AppConfig, type ProfileConfig, type ProfileOpenCommandResult, type ProfileOpenRequest, type ProfileOpenResult, type ProfileRuntimeEntry, type ProfileRuntimeStatus, type ProfileStopResult } from "@ccr/core/contracts/app";
-import { botGatewayProfileEnv } from "@ccr/core/agents/bot-gateway/env";
-import { applyClaudeAppGatewayConfig, readClaudeAppGatewayApiKeyCandidates } from "@ccr/core/agents/claude-app/gateway-service";
-import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@ccr/core/agents/claude-app/launch";
-import { resolveClaudeCodeGatewayAuthMode } from "@ccr/core/agents/claude-code/auth-mode";
-import { claudeCodeUtcTimezoneEnvOverride } from "@ccr/core/agents/claude-code/environment";
-import { codexAppProfileUserDataDir, codexDesktopAppName, launchCodexAppProfile, launchWorkbuddyAppProfile, launchZcodeAppProfile, prepareCodexAppNetResponder, refreshCodexCompatibleAppProfileFiles, workbuddyDesktopAppName } from "@ccr/core/agents/codex/app-launch";
-import { CodexAppMediaPreviewBridge, shouldEnableCodexMediaPreviewBridge } from "@ccr/core/agents/codex/media-preview-bridge";
-import { CodexAppUsageBridge } from "@ccr/core/agents/codex/app-usage-bridge";
-import { findRunningOpenCodeAppPid, launchOpenCodeAppProfile, openCodeAppLaunchSignature } from "@ccr/core/agents/opencode/app-launch";
-import { writeOpenCodeGatewayConfig } from "@ccr/core/agents/opencode/profile-config";
-import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime";
-import { APP_STORAGE_NAME, CONFIGDIR } from "@ccr/core/config/constants";
-import { endpoint } from "@ccr/core/gateway/core-runtime/supervisor";
-import { gatewayService } from "@ccr/core/gateway/service";
-import { TOOL_HUB_MCP_RUNTIME_FILE_NAME } from "@ccr/core/mcp/toolhub-config";
-import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
-import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface, type ProfileLaunchPlan } from "@ccr/core/profiles/launch-core";
-import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { prepareProfileLaunch, cleanupGeneratedBinBackups, prepareManagedProfile, ensureToolHubMcpRuntimeFile } from "@ccr/core/profiles/service";
-import { isDesktopAppRuntime } from "@ccr/core/runtime/desktop-app";
-import { findRunningDesktopAppPid } from "@ccr/core/platform/desktop-app-process";
-import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "@ccr/core/platform/windows-system";
+import { assertAvailableGatewayModels, type AppConfig, type ProfileConfig, type ProfileOpenCommandResult, type ProfileOpenRequest, type ProfileOpenResult, type ProfileRuntimeEntry, type ProfileRuntimeStatus, type ProfileStopResult } from "@miwu/core/contracts/app";
+import { botGatewayProfileEnv } from "@miwu/core/agents/bot-gateway/env";
+import { applyClaudeAppGatewayConfig, readClaudeAppGatewayApiKeyCandidates } from "@miwu/core/agents/claude-app/gateway-service";
+import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@miwu/core/agents/claude-app/launch";
+import { resolveClaudeCodeGatewayAuthMode } from "@miwu/core/agents/claude-code/auth-mode";
+import { claudeCodeUtcTimezoneEnvOverride } from "@miwu/core/agents/claude-code/environment";
+import { codexAppProfileUserDataDir, codexDesktopAppName, launchCodexAppProfile, launchWorkbuddyAppProfile, launchZcodeAppProfile, prepareCodexAppNetResponder, refreshCodexCompatibleAppProfileFiles, workbuddyDesktopAppName } from "@miwu/core/agents/codex/app-launch";
+import { CodexAppMediaPreviewBridge, shouldEnableCodexMediaPreviewBridge } from "@miwu/core/agents/codex/media-preview-bridge";
+import { CodexAppUsageBridge } from "@miwu/core/agents/codex/app-usage-bridge";
+import { findRunningOpenCodeAppPid, launchOpenCodeAppProfile, openCodeAppLaunchSignature } from "@miwu/core/agents/opencode/app-launch";
+import { writeOpenCodeGatewayConfig } from "@miwu/core/agents/opencode/profile-config";
+import { codexCliMiddlewareRuntimeScript } from "@miwu/core/agents/codex/cli-middleware-runtime";
+import { APP_STORAGE_NAME, CONFIGDIR } from "@miwu/core/config/constants";
+import { endpoint } from "@miwu/core/gateway/core-runtime/supervisor";
+import { gatewayService } from "@miwu/core/gateway/service";
+import { TOOL_HUB_MCP_RUNTIME_FILE_NAME } from "@miwu/core/mcp/toolhub-config";
+import { mediaToolsGatewayEndpoint } from "@miwu/core/mcp/grok-media-config";
+import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface, type ProfileLaunchPlan } from "@miwu/core/profiles/launch-core";
+import { profileApiKeyId } from "@miwu/core/profiles/api-key";
+import { prepareProfileLaunch, cleanupGeneratedBinBackups, prepareManagedProfile, ensureToolHubMcpRuntimeFile } from "@miwu/core/profiles/service";
+import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
+import { findRunningDesktopAppPid } from "@miwu/core/platform/desktop-app-process";
+import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "@miwu/core/platform/windows-system";
 
 // Keep the original shell block delimiters so updates replace existing entries.
-const pathLabel = distribution ? APP_STORAGE_NAME : "Claude Code Router";
-const ccrPathBlockStart = "# >>> " + pathLabel + " CLI >>>";
-const ccrPathBlockEnd = "# <<< " + pathLabel + " CLI <<<";
-export const desktopCliCommandName = distribution?.cliCommand ?? "ccr-app";
-const desktopCliRuntimeFileName = "ccr-cli.js";
-const desktopCliCommandNameEnv = "CCR_CLI_COMMAND_NAME";
-export const CCR_CLI_COMPANION_RUNTIME_FILE_NAMES = [
+const pathLabel = distribution ? APP_STORAGE_NAME : "miwu";
+const miwuPathBlockStart = "# >>> " + pathLabel + " CLI >>>";
+const miwuPathBlockEnd = "# <<< " + pathLabel + " CLI <<<";
+export const desktopCliCommandName = distribution?.cliCommand ?? "miwu-app";
+const desktopCliRuntimeFileName = "miwu-cli.js";
+const desktopCliCommandNameEnv = "MIWU_CLI_COMMAND_NAME";
+export const MIWU_CLI_COMPANION_RUNTIME_FILE_NAMES = [
   "browser-web-search-proxy-mcp.js",
   restaiBinaryName,
   "RESTAI-LICENSE",
@@ -81,13 +81,13 @@ export class ProfileGatewayUnavailableError extends Error {
   }
 }
 
-export type CcrCliLauncherPreparation = {
+export type MiwuCliLauncherPreparation = {
   binDir: string;
   persistentPathRequired: boolean;
 };
 
-type EnsureCcrCliLauncherOptions = {
-  preparation?: CcrCliLauncherPreparation;
+type EnsureMiwuCliLauncherOptions = {
+  preparation?: MiwuCliLauncherPreparation;
   persistPath?: boolean;
 };
 
@@ -130,17 +130,17 @@ export async function getProfileOpenCommand(config: AppConfig, request: ProfileO
     throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
   if (options.ensureLauncher) {
-    ensureCcrCliLauncher(config);
+    ensureMiwuCliLauncher(config);
   }
   return {
-    command: profileOpenCommand(profile, surface, options.commandName ?? "ccr", commandProfileRef(config, profile)),
+    command: profileOpenCommand(profile, surface, options.commandName ?? "miwu", commandProfileRef(config, profile)),
     profileId: profile.id,
     profileName: profile.name,
     surface
   };
 }
 
-export async function openProfileFromCcr(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileOpenResult> {
+export async function openProfileFromMiwu(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileOpenResult> {
   assertAvailableGatewayModels(config);
   const profile = findProfileForOpen(config, request.profileId);
   const surface = resolveProfileOpenSurface(profile, request.surface);
@@ -229,8 +229,8 @@ async function launchManagedProfile(config: AppConfig, profile: ProfileConfig, a
   const install = await prepareManagedProfile(config, profile.id);
   const launchConfig = profileGatewayConfigFor(config, profile);
   const plan = buildProfileLaunchPlan(CONFIGDIR, profile, surface, [], launchConfig);
-  if (profile.scope !== "global" && profile.scope !== "ccr") throw new Error("Choose a supported configuration scope before launching.");
-  const privateData = profile.scope === "ccr" ? plan.env.HOME : undefined;
+  if (profile.scope !== "global" && profile.scope !== "miwu") throw new Error("Choose a supported configuration scope before launching.");
+  const privateData = profile.scope === "miwu" ? plan.env.HOME : undefined;
   const database = privateData && importDatabase(agent, privateData);
   const gateway = await gatewayService.ensureStarted(config);
   if (gateway.state !== "running") throw new Error(gateway.lastError || "miwu gateway did not start.");
@@ -247,7 +247,7 @@ async function launchManagedProfile(config: AppConfig, profile: ProfileConfig, a
   if (existing && surface === "app" && existing.launchSignature !== launchSignature) {
     throw new Error("Quit the running client before switching configuration scope or application.");
   }
-  if (!existing && profile.scope === "ccr" && ["nextai-translator", "wox", "cindy", "nowledge-mem", "air", "air-ide", "copilot-jetbrains"].includes(agent) &&
+  if (!existing && profile.scope === "miwu" && ["nextai-translator", "wox", "cindy", "nowledge-mem", "air", "air-ide", "copilot-jetbrains"].includes(agent) &&
       findRunningDesktopAppPid(plan.command)) {
     throw new Error("Quit " + name + " before opening a separate profile.");
   }
@@ -633,7 +633,7 @@ async function ensureGatewayConfigRunning(
 type ExistingProfileGatewayProbe =
   | { endpoint: string; reason?: string; state: "unavailable" }
   | { endpoint: string; message: string; state: "incompatible" }
-  | { endpoint: string; status?: number; state: "not-ccr" }
+  | { endpoint: string; status?: number; state: "not-miwu" }
   | { endpoint: string; message?: string; status: number; state: "unauthorized" }
   | { endpoint: string; status: number; state: "unusable" }
   | { apiKey?: string; endpoint: string; state: "usable" };
@@ -653,17 +653,17 @@ async function probeExistingProfileGateway(
 ): Promise<ExistingProfileGatewayProbe> {
   const endpoint = profileGatewayEndpoint(config);
   const health = await fetchExistingGateway(endpoint, "/health");
-  let ccrGateway = isCcrGatewayHealth(health.payload);
+  let miwuGateway = isMiwuGatewayHealth(health.payload);
   let root: ExistingGatewayHttpProbe | undefined;
-  if (!ccrGateway) {
+  if (!miwuGateway) {
     root = await fetchExistingGateway(endpoint, "/");
-    ccrGateway = isCcrGatewayRoot(root.payload);
+    miwuGateway = isMiwuGatewayRoot(root.payload);
   }
-  if (!ccrGateway) {
+  if (!miwuGateway) {
     if (health.status === undefined && root?.status === undefined) {
       return { endpoint, reason: health.reason || root?.reason, state: "unavailable" };
     }
-    return { endpoint, status: health.status ?? root?.status, state: "not-ccr" };
+    return { endpoint, status: health.status ?? root?.status, state: "not-miwu" };
   }
 
   let lastUnauthorized: ExistingGatewayHttpProbe | undefined;
@@ -745,14 +745,14 @@ async function readResponseJson(response: Response): Promise<unknown> {
   }
 }
 
-function isCcrGatewayRoot(value: unknown): boolean {
+function isMiwuGatewayRoot(value: unknown): boolean {
   if (!isRecord(value)) {
     return false;
   }
-  return value.name === "claude-code-router" || value.plugin === "claude-code-router";
+  return value.name === "miwu" || value.plugin === "miwu";
 }
 
-function isCcrGatewayHealth(value: unknown): boolean {
+function isMiwuGatewayHealth(value: unknown): boolean {
   if (!isRecord(value)) {
     return false;
   }
@@ -826,8 +826,8 @@ function readClaudeCodeWifTokenCandidates(profile: ReturnType<typeof findProfile
 function claudeCodeWifIdentityTokenFilename(profile: ReturnType<typeof findProfileForOpen>): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent) || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-wif-token-${slug}.txt`
-    : `ccr-claude-code-wif-token-${slug}`;
+    ? `miwu-claude-code-wif-token-${slug}.txt`
+    : `miwu-claude-code-wif-token-${slug}`;
 }
 
 function readClaudeCodeLegacyApiKeyHelperCandidates(profile: ReturnType<typeof findProfileForOpen>): string[] {
@@ -842,13 +842,13 @@ function readClaudeCodeLegacyApiKeyHelperCandidates(profile: ReturnType<typeof f
 function claudeCodeLegacyApiKeyHelperFilename(profile: ReturnType<typeof findProfileForOpen>): string {
   const slug = sanitizeProfilePathSegment(profile.id || profile.name || profile.agent) || "claude-code";
   return process.platform === "win32"
-    ? `ccr-claude-code-api-key-${slug}.cmd`
-    : `ccr-claude-code-api-key-${slug}`;
+    ? `miwu-claude-code-api-key-${slug}.cmd`
+    : `miwu-claude-code-api-key-${slug}`;
 }
 
 function readBackupFiles(file: string): string[] {
   const dir = path.dirname(file);
-  const prefix = `${path.basename(file)}.ccr-backup-`;
+  const prefix = `${path.basename(file)}.miwu-backup-`;
   try {
     return readdirSync(dir)
       .filter((entry) => entry.startsWith(prefix))
@@ -922,7 +922,7 @@ function existingGatewayConflictMessage(probe: ExistingProfileGatewayProbe, appN
   if (probe.state === "incompatible") {
     return `miwu gateway is already running at ${probe.endpoint}, but it is not compatible with ${appName}. ${probe.message}`;
   }
-  if (probe.state === "not-ccr") {
+  if (probe.state === "not-miwu") {
     return `Port ${probe.endpoint} is already in use by a non-miwu service. Stop that process or change the miwu gateway port.`;
   }
   if (probe.state === "unavailable") {
@@ -1028,7 +1028,7 @@ export function getProfileRuntimeStatus(): ProfileRuntimeStatus {
   };
 }
 
-export async function stopProfileFromCcr(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileStopResult> {
+export async function stopProfileFromMiwu(config: AppConfig, request: ProfileOpenRequest): Promise<ProfileStopResult> {
   const surface = request.surface;
   // A running session can outlive changes to the profile's enabled surfaces.
   const profile = config.profile.profiles.find(item => item.id === request.profileId)
@@ -1490,11 +1490,11 @@ function nodeErrorCode(error: unknown): string | undefined {
 function startClaudeAppBotWorker(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): void {
   const botEnv = botGatewayProfileEnv(config, profile, "app");
   stopClaudeAppBotWorker();
-  if (botEnv.CCR_BOT_GATEWAY_ENABLED !== "true") {
+  if (botEnv.MIWU_BOT_GATEWAY_ENABLED !== "true") {
     return;
   }
 
-  const runtimeFile = path.join(CONFIGDIR, "bin", "ccr-codex-cli-middleware.js");
+  const runtimeFile = path.join(CONFIGDIR, "bin", "miwu-codex-cli-middleware.js");
   ensureBotWorkerRuntime(runtimeFile);
 
   const settingsFile = resolveClaudeCodeSettingsFile(CONFIGDIR, profile);
@@ -1507,15 +1507,15 @@ function startClaudeAppBotWorker(config: AppConfig, profile: ReturnType<typeof f
     ...settingsEnv,
     ...botEnv,
     ...(nodeLaunch.electronRunAsNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-    CCR_CLAUDE_BASE_CONFIG_DIR: path.dirname(settingsFile),
+    MIWU_CLAUDE_BASE_CONFIG_DIR: path.dirname(settingsFile),
     CLAUDE_CONFIG_DIR: path.dirname(settingsFile),
     CLAUDE_USER_DATA_DIR: claudeAppUserDataDir,
-    CCR_CLAUDE_APP_USER_DATA_PATH: claudeAppUserDataDir,
-    CCR_CLAUDE_CODE_BOT_WORKER: "1",
-    CCR_CLAUDE_CODE_MODEL: profile.model.trim(),
-    CCR_CODEX_MODEL: profile.model.trim(),
-    CCR_CODEX_WORKSPACE_NAME: profile.name || profile.id,
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_CLAUDE_APP_USER_DATA_PATH: claudeAppUserDataDir,
+    MIWU_CLAUDE_CODE_BOT_WORKER: "1",
+    MIWU_CLAUDE_CODE_MODEL: profile.model.trim(),
+    MIWU_CODEX_MODEL: profile.model.trim(),
+    MIWU_CODEX_WORKSPACE_NAME: profile.name || profile.id,
+    MIWU_PROFILE_SURFACE: "app",
     CODEXL_CODEX_WORKSPACE_NAME: profile.name || profile.id,
     CODEXL_PROFILE_SURFACE: "app",
     ...claudeCodeUtcTimezoneEnvOverride()
@@ -1530,7 +1530,7 @@ function startClaudeAppBotWorker(config: AppConfig, profile: ReturnType<typeof f
   });
   claudeAppBotWorker = child;
   claudeAppBotWorkerProfileId = profile.id;
-  claudeAppBotWorkerStateDir = botEnv.CCR_BOT_GATEWAY_STATE_DIR;
+  claudeAppBotWorkerStateDir = botEnv.MIWU_BOT_GATEWAY_STATE_DIR;
   child.stderr?.on("data", (chunk) => {
     console.warn(`[profile] Claude App bot worker stderr: ${chunk.toString("utf8").trim()}`);
   });
@@ -1562,7 +1562,7 @@ function startOpenCodeAppBotWorker(
   launchSignature: string
 ): void {
   const botEnv = botGatewayProfileEnv(config, profile, "app");
-  if (botEnv.CCR_BOT_GATEWAY_ENABLED !== "true") {
+  if (botEnv.MIWU_BOT_GATEWAY_ENABLED !== "true") {
     stopOpenCodeAppBotWorker(profile.id);
     return;
   }
@@ -1577,7 +1577,7 @@ function startOpenCodeAppBotWorker(
   }
 
   stopOpenCodeAppBotWorker();
-  const runtimeFile = path.join(CONFIGDIR, "bin", "ccr-codex-cli-middleware.js");
+  const runtimeFile = path.join(CONFIGDIR, "bin", "miwu-codex-cli-middleware.js");
   ensureBotWorkerRuntime(runtimeFile);
   const nodeLaunch = nodeRuntimeLaunch();
   const env: NodeJS.ProcessEnv = {
@@ -1585,9 +1585,9 @@ function startOpenCodeAppBotWorker(
     ...stringRecord(profile.env),
     ...botEnv,
     ...(nodeLaunch.electronRunAsNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-    CCR_OPENCODE_BOT_WORKER: "1",
-    CCR_OPENCODE_WORKSPACE_NAME: profile.name || profile.id,
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_OPENCODE_BOT_WORKER: "1",
+    MIWU_OPENCODE_WORKSPACE_NAME: profile.name || profile.id,
+    MIWU_PROFILE_SURFACE: "app",
     OPENCODE_CLIENT: "cli",
     OPENCODE_CONFIG: configFile,
     OPENCODE_CONFIG_CONTENT: inlineConfig
@@ -1603,7 +1603,7 @@ function startOpenCodeAppBotWorker(
   openCodeAppBotWorker = child;
   openCodeAppBotWorkerProfileId = profile.id;
   openCodeAppBotWorkerSignature = launchSignature;
-  openCodeAppBotWorkerStateDir = botEnv.CCR_BOT_GATEWAY_STATE_DIR;
+  openCodeAppBotWorkerStateDir = botEnv.MIWU_BOT_GATEWAY_STATE_DIR;
   child.stderr?.on("data", (chunk) => {
     console.warn(`[profile] OpenCode App bot worker stderr: ${chunk.toString("utf8").trim()}`);
   });
@@ -1631,7 +1631,7 @@ function startOpenCodeAppBotWorker(
 
 function startCodexAppBotWorker(config: AppConfig, profile: ReturnType<typeof findProfileForOpen>): void {
   const botEnv = botGatewayProfileEnv(config, profile, "app");
-  if (botEnv.CCR_BOT_GATEWAY_ENABLED !== "true") {
+  if (botEnv.MIWU_BOT_GATEWAY_ENABLED !== "true") {
     stopCodexAppBotWorker(profile.id);
     return;
   }
@@ -1646,8 +1646,8 @@ function startCodexAppBotWorker(config: AppConfig, profile: ReturnType<typeof fi
     ...process.env,
     ...plan.env,
     ...botEnv,
-    CCR_CODEX_BOT_WORKER: "1",
-    CCR_PROFILE_SURFACE: "app",
+    MIWU_CODEX_BOT_WORKER: "1",
+    MIWU_PROFILE_SURFACE: "app",
     CODEXL_PROFILE_SURFACE: "app"
   };
   delete env.ELECTRON_NO_ATTACH_CONSOLE;
@@ -1658,7 +1658,7 @@ function startCodexAppBotWorker(config: AppConfig, profile: ReturnType<typeof fi
     windowsHide: true,
     windowsVerbatimArguments: launch.windowsVerbatimArguments
   });
-  codexAppBotWorkers.set(profile.id, { agent: profile.agent, child, stateDir: botEnv.CCR_BOT_GATEWAY_STATE_DIR });
+  codexAppBotWorkers.set(profile.id, { agent: profile.agent, child, stateDir: botEnv.MIWU_BOT_GATEWAY_STATE_DIR });
   child.stderr?.on("data", (chunk) => {
     console.warn(`[profile] ${profile.agent === "zcode" ? "ZCode" : "Codex"} App bot worker stderr: ${chunk.toString("utf8").trim()}`);
   });
@@ -1768,11 +1768,11 @@ function ensureBotWorkerRuntime(runtimeFile: string): void {
     }
   }
   if (
-    !content.includes("CCR_CLAUDE_CODE_BOT_WORKER") ||
+    !content.includes("MIWU_CLAUDE_CODE_BOT_WORKER") ||
     !content.includes("claude-bot-worker") ||
-    !content.includes("CCR_OPENCODE_BOT_WORKER") ||
+    !content.includes("MIWU_OPENCODE_BOT_WORKER") ||
     !content.includes("opencode-bot-worker") ||
-    !content.includes("CCR_CODEX_BOT_WORKER") ||
+    !content.includes("MIWU_CODEX_BOT_WORKER") ||
     !content.includes("codex-bot-worker")
   ) {
     throw new Error("Bot worker runtime does not contain all required entrypoints.");
@@ -1844,7 +1844,7 @@ function stopCodexAppMediaPreviewBridge(profileId?: string): void {
 }
 
 function nodeRuntimeLaunch(): { command: string; electronRunAsNode: boolean } {
-  const configured = process.env.CCR_NODE_BIN?.trim();
+  const configured = process.env.MIWU_NODE_BIN?.trim();
   if (configured) {
     return { command: configured, electronRunAsNode: false };
   }
@@ -1868,20 +1868,20 @@ function commandProfileRef(config: AppConfig, profile: ReturnType<typeof findPro
   return duplicateName || cliCommandGroups.includes(normalizedName) ? profile.id : name;
 }
 
-export function prepareCcrCliLauncherRuntime(): CcrCliLauncherPreparation {
+export function prepareMiwuCliLauncherRuntime(): MiwuCliLauncherPreparation {
   const binDir = path.join(CONFIGDIR, "bin");
   const persistentPathRequired = !processPathIncludes(binDir);
   mkdirSync(binDir, { recursive: true });
   cleanupGeneratedBinBackups();
-  cleanupLegacyCcrCliLauncher(binDir);
+  cleanupLegacyMiwuCliLauncher(binDir);
 
   const runtimeFile = path.join(binDir, desktopCliRuntimeFileName);
-  const runtimeSource = findBundledCcrCliSource();
+  const runtimeSource = findBundledMiwuCliSource();
   syncRuntimeFile(runtimeSource, runtimeFile);
   chmodSafe(runtimeFile);
   if (distribution?.bundleCliTools !== false) {
-    syncCcrCliCompanionRuntimes(runtimeSource, binDir);
-    syncCcrCliModelCatalog(runtimeSource, binDir);
+    syncMiwuCliCompanionRuntimes(runtimeSource, binDir);
+    syncMiwuCliModelCatalog(runtimeSource, binDir);
     ensureToolHubMcpRuntimeFile(path.join(binDir, TOOL_HUB_MCP_RUNTIME_FILE_NAME), false);
   }
   prependProcessPath(binDir);
@@ -1889,10 +1889,10 @@ export function prepareCcrCliLauncherRuntime(): CcrCliLauncherPreparation {
   return { binDir, persistentPathRequired };
 }
 
-export function syncCcrCliCompanionRuntimes(runtimeSource: string, binDir: string): string[] {
+export function syncMiwuCliCompanionRuntimes(runtimeSource: string, binDir: string): string[] {
   const sourceDir = path.dirname(runtimeSource);
   const synced: string[] = [];
-  for (const fileName of CCR_CLI_COMPANION_RUNTIME_FILE_NAMES) {
+  for (const fileName of MIWU_CLI_COMPANION_RUNTIME_FILE_NAMES) {
     const source = fileName === restaiBinaryName ? bundledRestaiPath(sourceDir) : path.join(sourceDir, fileName);
     if (!existsSync(source)) continue;
     const destination = path.join(binDir, fileName);
@@ -1903,7 +1903,7 @@ export function syncCcrCliCompanionRuntimes(runtimeSource: string, binDir: strin
   return synced;
 }
 
-export function syncCcrCliModelCatalog(runtimeSource: string, binDir: string): string | undefined {
+export function syncMiwuCliModelCatalog(runtimeSource: string, binDir: string): string | undefined {
   const sourceDir = path.dirname(runtimeSource);
   const unpacked = sourceDir.replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
   const source = [
@@ -1919,55 +1919,55 @@ export function syncCcrCliModelCatalog(runtimeSource: string, binDir: string): s
   return destination;
 }
 
-export function persistPreparedCcrCliPath(preparation: CcrCliLauncherPreparation): void {
+export function persistPreparedMiwuCliPath(preparation: MiwuCliLauncherPreparation): void {
   if (!preparation.persistentPathRequired) {
     return;
   }
-  persistCcrBinOnPath(preparation.binDir);
+  persistMiwuBinOnPath(preparation.binDir);
 }
 
-export function ensureCcrCliLauncher(config?: AppConfig, options: EnsureCcrCliLauncherOptions = {}): string {
-  const preparation = options.preparation ?? prepareCcrCliLauncherRuntime();
+export function ensureMiwuCliLauncher(config?: AppConfig, options: EnsureMiwuCliLauncherOptions = {}): string {
+  const preparation = options.preparation ?? prepareMiwuCliLauncherRuntime();
   const { binDir } = preparation;
   const runtimeFile = path.join(binDir, desktopCliRuntimeFileName);
 
   const launcherFile = path.join(binDir, process.platform === "win32" ? `${desktopCliCommandName}.cmd` : desktopCliCommandName);
   const launcherContent = process.platform === "win32"
-    ? windowsCcrLauncher(runtimeFile, config)
-    : posixCcrLauncher(runtimeFile);
+    ? windowsMiwuLauncher(runtimeFile, config)
+    : posixMiwuLauncher(runtimeFile);
   writeFileIfChanged(launcherFile, launcherContent);
   chmodSafe(launcherFile);
   if (options.persistPath !== false) {
-    persistPreparedCcrCliPath(preparation);
+    persistPreparedMiwuCliPath(preparation);
   }
 
   return launcherFile;
 }
 
-function cleanupLegacyCcrCliLauncher(binDir: string): void {
-  const legacyLauncherFile = path.join(binDir, process.platform === "win32" ? "ccr.cmd" : "ccr");
+function cleanupLegacyMiwuCliLauncher(binDir: string): void {
+  const legacyLauncherFile = path.join(binDir, process.platform === "win32" ? "miwu.cmd" : "miwu");
   if (!existsSync(legacyLauncherFile)) {
     return;
   }
   try {
     const source = readFileSync(legacyLauncherFile, "utf8");
-    if (!isLegacyManagedCcrCliLauncher(source)) {
+    if (!isLegacyManagedMiwuCliLauncher(source)) {
       return;
     }
     rmSync(legacyLauncherFile, { force: true });
   } catch (error) {
-    console.warn(`[profile] Failed to remove legacy ccr launcher: ${formatError(error)}`);
+    console.warn(`[profile] Failed to remove legacy miwu launcher: ${formatError(error)}`);
   }
 }
 
-function isLegacyManagedCcrCliLauncher(source: string): boolean {
-  return source.includes("CCR_CLI_NODE_PATH") &&
+function isLegacyManagedMiwuCliLauncher(source: string): boolean {
+  return source.includes("MIWU_CLI_NODE_PATH") &&
     source.includes(desktopCliRuntimeFileName) &&
     source.includes("ELECTRON_RUN_AS_NODE=1") &&
-    source.includes("CCR_NODE_BIN");
+    source.includes("MIWU_NODE_BIN");
 }
 
-function findBundledCcrCliSource(): string {
+function findBundledMiwuCliSource(): string {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
   const candidates = [
     path.join(__dirname, "cli.js"),
@@ -1986,63 +1986,63 @@ function findBundledCcrCliSource(): string {
   return source;
 }
 
-function posixCcrLauncher(runtimeFile: string): string {
+function posixMiwuLauncher(runtimeFile: string): string {
   const nodePath = bundledNodePath();
   return [
     "#!/bin/sh",
     `${desktopCliCommandNameEnv}=${shQuote(desktopCliCommandName)}`,
     `export ${desktopCliCommandNameEnv}`,
-    `CCR_CLI_NODE_PATH=${shQuote(nodePath)}`,
+    `MIWU_CLI_NODE_PATH=${shQuote(nodePath)}`,
     'if [ -n "$NODE_PATH" ]; then',
-    '  export NODE_PATH="$CCR_CLI_NODE_PATH:$NODE_PATH"',
+    '  export NODE_PATH="$MIWU_CLI_NODE_PATH:$NODE_PATH"',
     "else",
-    '  export NODE_PATH="$CCR_CLI_NODE_PATH"',
+    '  export NODE_PATH="$MIWU_CLI_NODE_PATH"',
     "fi",
-    'if [ -n "$CCR_NODE_BIN" ]; then',
-    `  exec "$CCR_NODE_BIN" ${shQuote(runtimeFile)} "$@"`,
+    'if [ -n "$MIWU_NODE_BIN" ]; then',
+    `  exec "$MIWU_NODE_BIN" ${shQuote(runtimeFile)} "$@"`,
     "fi",
     `ELECTRON_RUN_AS_NODE=1 exec ${shQuote(process.execPath)} ${shQuote(runtimeFile)} "$@"`
   ].join("\n") + "\n";
 }
 
-export function windowsCcrLauncher(runtimeFile: string, config?: AppConfig): string {
+export function windowsMiwuLauncher(runtimeFile: string, config?: AppConfig): string {
   const nodePath = bundledNodePath();
   const dispatches = config ? windowsProfileCliDispatches(config) : [];
   return [
     "@echo off",
     "setlocal",
     `set "${desktopCliCommandNameEnv}=${desktopCliCommandName}"`,
-    `set "CCR_CLI_RUNTIME=${cmdEnvValue(runtimeFile)}"`,
-    `set "CCR_CLI_NODE_PATH=${cmdEnvValue(nodePath)}"`,
+    `set "MIWU_CLI_RUNTIME=${cmdEnvValue(runtimeFile)}"`,
+    `set "MIWU_CLI_NODE_PATH=${cmdEnvValue(nodePath)}"`,
     "if defined NODE_PATH (",
-    "  set \"NODE_PATH=%CCR_CLI_NODE_PATH%;%NODE_PATH%\"",
+    "  set \"NODE_PATH=%MIWU_CLI_NODE_PATH%;%NODE_PATH%\"",
     ") else (",
-    "  set \"NODE_PATH=%CCR_CLI_NODE_PATH%\"",
+    "  set \"NODE_PATH=%MIWU_CLI_NODE_PATH%\"",
     ")",
     ...(dispatches.length > 0
       ? [
-          "if /I \"%~2\"==\"app\" goto ccr_run_cli",
-          "if /I \"%~2\"==\"--app\" goto ccr_run_cli",
-          ...dispatches.map((dispatch, index) => `if /I \"%~1\"==\"${cmdValue(dispatch.profileRef)}\" goto ccr_profile_${index}`),
-          ":ccr_run_cli"
+          "if /I \"%~2\"==\"app\" goto miwu_run_cli",
+          "if /I \"%~2\"==\"--app\" goto miwu_run_cli",
+          ...dispatches.map((dispatch, index) => `if /I \"%~1\"==\"${cmdValue(dispatch.profileRef)}\" goto miwu_profile_${index}`),
+          ":miwu_run_cli"
         ]
       : []),
-    "if defined CCR_NODE_BIN (",
-    '  "%CCR_NODE_BIN%" "%CCR_CLI_RUNTIME%" %*',
+    "if defined MIWU_NODE_BIN (",
+    '  "%MIWU_NODE_BIN%" "%MIWU_CLI_RUNTIME%" %*',
     "  exit /b %ERRORLEVEL%",
     ")",
     "set \"ELECTRON_RUN_AS_NODE=1\"",
-    `${cmdQuote(process.execPath)} "%CCR_CLI_RUNTIME%" %*`,
+    `${cmdQuote(process.execPath)} "%MIWU_CLI_RUNTIME%" %*`,
     "exit /b %ERRORLEVEL%",
     ...dispatches.flatMap((dispatch, index) => [
-      `:ccr_profile_${index}`,
-      "set \"CCR_CLI_PREPARE_PROFILE_ONLY=1\"",
+      `:miwu_profile_${index}`,
+      "set \"MIWU_CLI_PREPARE_PROFILE_ONLY=1\"",
       "set \"ELECTRON_RUN_AS_NODE=1\"",
-      `${cmdQuote(process.execPath)} "%CCR_CLI_RUNTIME%" %*`,
+      `${cmdQuote(process.execPath)} "%MIWU_CLI_RUNTIME%" %*`,
       "if errorlevel 1 exit /b %ERRORLEVEL%",
-      "set \"CCR_CLI_PREPARE_PROFILE_ONLY=\"",
+      "set \"MIWU_CLI_PREPARE_PROFILE_ONLY=\"",
       "set \"ELECTRON_RUN_AS_NODE=\"",
-      "set \"CCR_CLI_DIRECT_PROFILE_DISPATCH=1\"",
+      "set \"MIWU_CLI_DIRECT_PROFILE_DISPATCH=1\"",
       `call ${cmdQuote(dispatch.launcher)} %*`,
       "exit /b %ERRORLEVEL%"
     ])
@@ -2151,7 +2151,7 @@ function writeFileIfChanged(file: string, content: string): void {
   writeFileSync(file, content, "utf8");
 }
 
-function persistCcrBinOnPath(binDir: string): void {
+function persistMiwuBinOnPath(binDir: string): void {
   try {
     if (process.platform === "win32") {
       ensureWindowsUserPath(binDir);
@@ -2159,7 +2159,7 @@ function persistCcrBinOnPath(binDir: string): void {
     }
     ensurePosixShellPath(binDir);
   } catch (error) {
-    console.warn(`[profile] Failed to persist ccr PATH: ${formatError(error)}`);
+    console.warn(`[profile] Failed to persist miwu PATH: ${formatError(error)}`);
   }
 }
 
@@ -2226,7 +2226,7 @@ function ensureWindowsUserPath(binDir: string): boolean {
 function ensurePosixShellPath(binDir: string): void {
   const shellName = path.basename(process.env.SHELL || "").toLowerCase();
   if (shellName.includes("fish")) {
-    ensureFishPathBlock(path.join(os.homedir(), ".config", "fish", "conf.d", distribution ? pathLabel + ".fish" : "ccr.fish"), binDir);
+    ensureFishPathBlock(path.join(os.homedir(), ".config", "fish", "conf.d", distribution ? pathLabel + ".fish" : "miwu.fish"), binDir);
     return;
   }
   ensureShellRcPathBlock(preferredShellRcFile(shellName), binDir);
@@ -2264,7 +2264,7 @@ function ensureShellRcPathBlock(rcFile: string, binDir: string): void {
   const source = existsSync(rcFile) ? readFileSync(rcFile, "utf8") : "";
   const block = shellRcPathBlock();
   const managedPattern = new RegExp(
-    `\\n?${escapeRegExp(ccrPathBlockStart)}[\\s\\S]*?${escapeRegExp(ccrPathBlockEnd)}\\n?`,
+    `\\n?${escapeRegExp(miwuPathBlockStart)}[\\s\\S]*?${escapeRegExp(miwuPathBlockEnd)}\\n?`,
     "m"
   );
   if (managedPattern.test(source)) {
@@ -2272,7 +2272,7 @@ function ensureShellRcPathBlock(rcFile: string, binDir: string): void {
     writeFileIfChanged(rcFile, next);
     return;
   }
-  if (shellRcAlreadyAddsCcrBin(source, binDir)) {
+  if (shellRcAlreadyAddsMiwuBin(source, binDir)) {
     return;
   }
 
@@ -2283,13 +2283,13 @@ function ensureShellRcPathBlock(rcFile: string, binDir: string): void {
 function shellRcPathBlock(): string {
   const binDir = `$HOME/.${APP_STORAGE_NAME}/bin`;
   return [
-    ccrPathBlockStart,
+    miwuPathBlockStart,
     `# Added by ${pathLabel}. Enables the ${desktopCliCommandName} command in new shells.`,
     'case ":$PATH:" in',
     `  *":${binDir}:"*) ;;`,
     `  *) export PATH="${binDir}:$PATH" ;;`,
     "esac",
-    ccrPathBlockEnd
+    miwuPathBlockEnd
   ].join("\n");
 }
 
@@ -2298,7 +2298,7 @@ function ensureFishPathBlock(file: string, binDir: string): void {
   const source = existsSync(file) ? readFileSync(file, "utf8") : "";
   const block = fishPathBlock();
   const managedPattern = new RegExp(
-    `\\n?${escapeRegExp(ccrPathBlockStart)}[\\s\\S]*?${escapeRegExp(ccrPathBlockEnd)}\\n?`,
+    `\\n?${escapeRegExp(miwuPathBlockStart)}[\\s\\S]*?${escapeRegExp(miwuPathBlockEnd)}\\n?`,
     "m"
   );
   if (managedPattern.test(source)) {
@@ -2306,7 +2306,7 @@ function ensureFishPathBlock(file: string, binDir: string): void {
     writeFileIfChanged(file, next);
     return;
   }
-  if (shellRcAlreadyAddsCcrBin(source, binDir)) {
+  if (shellRcAlreadyAddsMiwuBin(source, binDir)) {
     return;
   }
 
@@ -2316,17 +2316,17 @@ function ensureFishPathBlock(file: string, binDir: string): void {
 
 function fishPathBlock(): string {
   return [
-    ccrPathBlockStart,
+    miwuPathBlockStart,
     `# Added by ${pathLabel}. Enables the ${desktopCliCommandName} command in new shells.`,
-    `set -l ccr_bin "$HOME/.${APP_STORAGE_NAME}/bin"`,
-    "if not contains $ccr_bin $PATH",
-    "    set -gx PATH $ccr_bin $PATH",
+    `set -l miwu_bin "$HOME/.${APP_STORAGE_NAME}/bin"`,
+    "if not contains $miwu_bin $PATH",
+    "    set -gx PATH $miwu_bin $PATH",
     "end",
-    ccrPathBlockEnd
+    miwuPathBlockEnd
   ].join("\n");
 }
 
-function shellRcAlreadyAddsCcrBin(source: string, binDir: string): boolean {
+function shellRcAlreadyAddsMiwuBin(source: string, binDir: string): boolean {
   return source.includes(`$HOME/.${APP_STORAGE_NAME}/bin`) ||
     source.includes(`~/.${APP_STORAGE_NAME}/bin`) ||
     source.includes(binDir);

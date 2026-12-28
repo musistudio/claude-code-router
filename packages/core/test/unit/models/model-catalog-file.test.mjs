@@ -3,43 +3,43 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { loadModelCatalogPayload, modelCatalogPathCandidates, resolveModelCatalogPath } from "@ccr/core/models/catalog-file.ts";
+import { loadModelCatalogPayload, modelCatalogPathCandidates, resolveModelCatalogPath } from "@miwu/core/models/catalog-file.ts";
 
 test("modelCatalogPathCandidates prefers env paths and removes duplicates", () => {
-  const previousCatalogPath = process.env.CCR_MODEL_CATALOG_PATH;
-  const previousModelsPath = process.env.CCR_MODELS_JSON_PATH;
+  const previousCatalogPath = process.env.MIWU_MODEL_CATALOG_PATH;
+  const previousModelsPath = process.env.MIWU_MODELS_JSON_PATH;
   try {
-    process.env.CCR_MODEL_CATALOG_PATH = "/tmp/ccr-models.json";
-    process.env.CCR_MODELS_JSON_PATH = "/tmp/ccr-models.json";
+    process.env.MIWU_MODEL_CATALOG_PATH = "/tmp/miwu-models.json";
+    process.env.MIWU_MODELS_JSON_PATH = "/tmp/miwu-models.json";
 
     const candidates = modelCatalogPathCandidates();
 
-    assert.equal(candidates[0], "/tmp/ccr-models.json");
-    assert.equal(candidates.filter((candidate) => candidate === "/tmp/ccr-models.json").length, 1);
+    assert.equal(candidates[0], "/tmp/miwu-models.json");
+    assert.equal(candidates.filter((candidate) => candidate === "/tmp/miwu-models.json").length, 1);
     assert.ok(candidates.some((candidate) => candidate.endsWith("models.json")));
   } finally {
     if (previousCatalogPath === undefined) {
-      delete process.env.CCR_MODEL_CATALOG_PATH;
+      delete process.env.MIWU_MODEL_CATALOG_PATH;
     } else {
-      process.env.CCR_MODEL_CATALOG_PATH = previousCatalogPath;
+      process.env.MIWU_MODEL_CATALOG_PATH = previousCatalogPath;
     }
     if (previousModelsPath === undefined) {
-      delete process.env.CCR_MODELS_JSON_PATH;
+      delete process.env.MIWU_MODELS_JSON_PATH;
     } else {
-      process.env.CCR_MODELS_JSON_PATH = previousModelsPath;
+      process.env.MIWU_MODELS_JSON_PATH = previousModelsPath;
     }
   }
 });
 
 test("loadModelCatalogPayload reads the first configured existing catalog", () => {
-  const previousCatalogPath = process.env.CCR_MODEL_CATALOG_PATH;
-  const previousModelsPath = process.env.CCR_MODELS_JSON_PATH;
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-model-catalog-test-"));
+  const previousCatalogPath = process.env.MIWU_MODEL_CATALOG_PATH;
+  const previousModelsPath = process.env.MIWU_MODELS_JSON_PATH;
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-model-catalog-test-"));
   try {
     const catalogFile = path.join(dir, "models.json");
     writeFileSync(catalogFile, JSON.stringify({ models: [{ id: "test-model" }] }), "utf8");
-    process.env.CCR_MODEL_CATALOG_PATH = path.join(dir, "missing.json");
-    process.env.CCR_MODELS_JSON_PATH = catalogFile;
+    process.env.MIWU_MODEL_CATALOG_PATH = path.join(dir, "missing.json");
+    process.env.MIWU_MODELS_JSON_PATH = catalogFile;
 
     const loaded = loadModelCatalogPayload();
 
@@ -49,24 +49,24 @@ test("loadModelCatalogPayload reads the first configured existing catalog", () =
   } finally {
     rmSync(dir, { force: true, recursive: true });
     if (previousCatalogPath === undefined) {
-      delete process.env.CCR_MODEL_CATALOG_PATH;
+      delete process.env.MIWU_MODEL_CATALOG_PATH;
     } else {
-      process.env.CCR_MODEL_CATALOG_PATH = previousCatalogPath;
+      process.env.MIWU_MODEL_CATALOG_PATH = previousCatalogPath;
     }
     if (previousModelsPath === undefined) {
-      delete process.env.CCR_MODELS_JSON_PATH;
+      delete process.env.MIWU_MODELS_JSON_PATH;
     } else {
-      process.env.CCR_MODELS_JSON_PATH = previousModelsPath;
+      process.env.MIWU_MODELS_JSON_PATH = previousModelsPath;
     }
   }
 });
 
 test("index builders share a synchronous catalog read but do not pin the payload or reuse replaced files", async () => {
-  const previous = process.env.CCR_MODEL_CATALOG_PATH;
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-catalog-index-test-"));
+  const previous = process.env.MIWU_MODEL_CATALOG_PATH;
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-catalog-index-test-"));
   const file = path.join(dir, "models.json");
   try {
-    process.env.CCR_MODEL_CATALOG_PATH = file;
+    process.env.MIWU_MODEL_CATALOG_PATH = file;
     writeFileSync(file, JSON.stringify({ models: [{ id: "first" }] }));
     const initial = loadModelCatalogPayload();
     assert.equal(loadModelCatalogPayload().payload, initial.payload);
@@ -76,20 +76,20 @@ test("index builders share a synchronous catalog read but do not pin the payload
     await Promise.resolve();
     assert.notEqual(loadModelCatalogPayload().payload, changed.payload);
   } finally {
-    if (previous === undefined) delete process.env.CCR_MODEL_CATALOG_PATH;
-    else process.env.CCR_MODEL_CATALOG_PATH = previous;
+    if (previous === undefined) delete process.env.MIWU_MODEL_CATALOG_PATH;
+    else process.env.MIWU_MODEL_CATALOG_PATH = previous;
     rmSync(dir, { force: true, recursive: true });
   }
 });
 
 test("a fresh offline install resolves the bundled catalog without a CDN cache", () => {
-  const keys = ["CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH", "CCR_INTERNAL_USER_DATA_DIR"];
+  const keys = ["MIWU_MODEL_CATALOG_PATH", "MIWU_MODELS_JSON_PATH", "MIWU_INTERNAL_USER_DATA_DIR"];
   const previous = keys.map((key) => process.env[key]);
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-catalog-offline-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-catalog-offline-test-"));
   try {
-    delete process.env.CCR_MODEL_CATALOG_PATH;
-    delete process.env.CCR_MODELS_JSON_PATH;
-    process.env.CCR_INTERNAL_USER_DATA_DIR = dir;
+    delete process.env.MIWU_MODEL_CATALOG_PATH;
+    delete process.env.MIWU_MODELS_JSON_PATH;
+    process.env.MIWU_INTERNAL_USER_DATA_DIR = dir;
     const loaded = loadModelCatalogPayload();
     assert.ok(loaded);
     assert.notEqual(loaded.loadedFrom, path.join(dir, "cache", "models.json"));
@@ -106,11 +106,11 @@ test("a fresh offline install resolves the bundled catalog without a CDN cache",
 
 test("CDN catalog refresh deduplicates requests, updates indexes and preserves cache on failure", async () => {
   const { readFileSync, readdirSync } = await import("node:fs");
-  const { refreshModelCatalog, modelCatalogCachePath, modelCatalogRevision } = await import("@ccr/core/models/catalog-file.ts");
-  const { findModelCatalogEntry } = await import("@ccr/core/gateway/model-catalog.ts");
-  const { getProviderCatalogModels } = await import("@ccr/core/providers/model-catalog.ts");
-  const dir = mkdtempSync(path.join(tmpdir(), "ccr-cdn-catalog-test-"));
-  const keys = ["CCR_MODEL_CATALOG_PATH", "CCR_MODELS_JSON_PATH", "CCR_MODEL_CATALOG_URL", "CCR_INTERNAL_USER_DATA_DIR"];
+  const { refreshModelCatalog, modelCatalogCachePath, modelCatalogRevision } = await import("@miwu/core/models/catalog-file.ts");
+  const { findModelCatalogEntry } = await import("@miwu/core/gateway/model-catalog.ts");
+  const { getProviderCatalogModels } = await import("@miwu/core/providers/model-catalog.ts");
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-cdn-catalog-test-"));
+  const keys = ["MIWU_MODEL_CATALOG_PATH", "MIWU_MODELS_JSON_PATH", "MIWU_MODEL_CATALOG_URL", "MIWU_INTERNAL_USER_DATA_DIR"];
   const previous = keys.map((key) => process.env[key]);
   const originalFetch = globalThis.fetch;
   const originalNow = Date.now;
@@ -122,15 +122,15 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
     sourceRecords: [{ provider: "cdn-test", model: id, modalities: { input: ["text"], output: ["text"] } }] });
   const payload = { schemaVersion: 2, models: [model("cdn-first")] };
   try {
-    delete process.env.CCR_MODEL_CATALOG_PATH;
-    delete process.env.CCR_MODELS_JSON_PATH;
-    process.env.CCR_INTERNAL_USER_DATA_DIR = dir;
-    process.env.CCR_MODEL_CATALOG_URL = "https://test.invalid/models.json";
+    delete process.env.MIWU_MODEL_CATALOG_PATH;
+    delete process.env.MIWU_MODELS_JSON_PATH;
+    process.env.MIWU_INTERNAL_USER_DATA_DIR = dir;
+    process.env.MIWU_MODEL_CATALOG_URL = "https://test.invalid/models.json";
     Date.now = () => time;
     console.warn = () => {};
     globalThis.fetch = async (url, options) => {
       calls += 1;
-      assert.equal(url, process.env.CCR_MODEL_CATALOG_URL);
+      assert.equal(url, process.env.MIWU_MODEL_CATALOG_URL);
       assert.ok(options.signal);
       return new Response(JSON.stringify(payload));
     };
@@ -160,8 +160,8 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
       assert.ok(findModelCatalogEntry("cdn-second"));
     }
     assert.deepEqual(readdirSync(path.dirname(modelCatalogCachePath())).sort(), ["models.json", "models.json.refresh.json"]);
-    process.env.CCR_MODEL_CATALOG_PATH = path.join(dir, "override.json");
-    writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, JSON.stringify({ models: [{ id: "override" }] }));
+    process.env.MIWU_MODEL_CATALOG_PATH = path.join(dir, "override.json");
+    writeFileSync(process.env.MIWU_MODEL_CATALOG_PATH, JSON.stringify({ models: [{ id: "override" }] }));
     time += 60 * 60 * 1000 + 1;
     globalThis.fetch = async () => { assert.fail("Local overrides must not fetch CDN"); };
     await refreshModelCatalog();

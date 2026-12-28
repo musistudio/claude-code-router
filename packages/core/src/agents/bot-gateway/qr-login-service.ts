@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CONFIGDIR } from "@ccr/core/config/constants";
+import { CONFIGDIR } from "@miwu/core/config/constants";
 import type {
   BotGatewayQrLoginCancelRequest,
   BotGatewayQrLoginCancelResult,
@@ -10,7 +10,7 @@ import type {
   BotGatewayQrLoginWaitRequest,
   BotGatewayQrLoginWaitResult,
   BotGatewayRuntimeConfig
-} from "@ccr/core/contracts/app";
+} from "@miwu/core/contracts/app";
 import { botGatewaySdkImportSpecifier } from "./sdk-import";
 
 type BotGatewayClientWithRequest = {
@@ -290,7 +290,7 @@ async function loadBotGatewaySdk(): Promise<BotGatewaySdkModule> {
 
 async function importBotGatewaySdk(): Promise<BotGatewaySdkModule> {
   const candidates = [
-    process.env.CCR_BOT_GATEWAY_SDK_MODULE,
+    process.env.MIWU_BOT_GATEWAY_SDK_MODULE,
     resolveBundledBotGatewaySdkModule(),
     "@the-next-ai/bot-gateway-sdk"
   ].filter((value): value is string => Boolean(value?.trim()));
@@ -357,7 +357,7 @@ async function resolveWeixinQrIntegrationId(
     if (id) return id;
   }
 
-  return requested || safePathSegment(`weixin-ilink-${tenant || "ccr"}`);
+  return requested || safePathSegment(`weixin-ilink-${tenant || "miwu"}`);
 }
 
 function normalizeBotGatewayForQr(bot: BotGatewayRuntimeConfig): BotGatewayRuntimeConfig {
@@ -369,7 +369,7 @@ function normalizeBotGatewayForQr(bot: BotGatewayRuntimeConfig): BotGatewayRunti
     credentials: sanitizeBotGatewayRecord(bot.credentials),
     integrationConfig: websocketBotGatewayIntegrationConfig(platform, bot.integrationConfig),
     platform,
-    tenantId: bot.tenantId.trim() || "ccr"
+    tenantId: bot.tenantId.trim() || "miwu"
   };
 }
 

@@ -102,7 +102,7 @@ return {
 | `input.summary.toolNames` | `string[]` | 从 `body.tools` 提取的工具名，最多 128 个。 |
 | `input.summary.hasImage` | `boolean` | 请求体中是否检测到图片内容。 |
 
-序列化后超过 2 MiB 的请求体会在脚本的 `input.body` 中替换为 `{ __ccrBodyTruncated: true, model }`，以保护隔离 Worker 的内存。`input.summary` 和 `input.tokenCount` 仍根据原始请求计算，实际转发的请求体保持完整。直接读取消息前请先检查 `input.body.__ccrBodyTruncated`。
+序列化后超过 2 MiB 的请求体会在脚本的 `input.body` 中替换为 `{ __miwuBodyTruncated: true, model }`，以保护隔离 Worker 的内存。`input.summary` 和 `input.tokenCount` 仍根据原始请求计算，实际转发的请求体保持完整。直接读取消息前请先检查 `input.body.__miwuBodyTruncated`。
 
 Header 名通常应按小写读取。值可能是字符串数组，可按下面的方式兼容：
 
@@ -243,7 +243,7 @@ const response = await api.fetch(url, {
 | `array-remove` | `value` | 删除与 `value` 匹配的数组元素。 |
 | `array-replace` | `match`、`value` | 把与 `match` 匹配的数组元素替换为 `value`。 |
 
-改写的 `value` 和 `match` 必须是 JSON 值。`__proto__`、`constructor`、`prototype` 等不安全路径会被拒绝。脚本不能改写鉴权、Cookie、Host、Content-Length、连接控制 Header、`x-auth-*` 或 `x-ccr-*` 等受保护 Header。
+改写的 `value` 和 `match` 必须是 JSON 值。`__proto__`、`constructor`、`prototype` 等不安全路径会被拒绝。脚本不能改写鉴权、Cookie、Host、Content-Length、连接控制 Header、`x-auth-*` 或 `x-miwu-*` 等受保护 Header。
 
 ##### 回退结构
 
@@ -277,8 +277,8 @@ if (!tenant) {
 }
 
 // 本地文件示例：{ "enterprise": { "model": "供应商/主模型" } }
-const policyFile = api.env("CCR_ROUTING_POLICY_FILE")
-  ?? "~/.config/ccr/routing-policy.json";
+const policyFile = api.env("MIWU_ROUTING_POLICY_FILE")
+  ?? "~/.config/miwu/routing-policy.json";
 let policy = {};
 if (await api.fs.exists(policyFile)) {
   const policies = await api.fs.readJson(policyFile);
@@ -286,13 +286,13 @@ if (await api.fs.exists(policyFile)) {
 }
 
 // 如果配置了策略服务，用远程结果覆盖本地策略。
-const policyUrl = api.env("CCR_ROUTING_POLICY_URL");
+const policyUrl = api.env("MIWU_ROUTING_POLICY_URL");
 if (policyUrl) {
   const response = await api.fetch(policyUrl, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${api.env("CCR_ROUTING_POLICY_TOKEN") ?? ""}`
+      authorization: `Bearer ${api.env("MIWU_ROUTING_POLICY_TOKEN") ?? ""}`
     },
     body: JSON.stringify({
       tenant,
@@ -359,7 +359,7 @@ return {
   "type": "script",
   "script": {
     "apiVersion": 1,
-    "file": "/Users/example/.config/ccr/enterprise-route.js",
+    "file": "/Users/example/.config/miwu/enterprise-route.js",
     "language": "javascript",
     "timeoutMs": 2000
   }
@@ -494,18 +494,18 @@ Header 名不区分大小写。Body 字段按点号路径读取，数字片段�
 - `resolved model`：最终请求的模型。
 - 状态码和错误信息。
 
-如果发生了回退，响应头里会带有 `x-ccr-fallback-attempts`、`x-ccr-fallback-failures`、延迟尝试的 `x-ccr-fallback-delays-ms`，以及最终命中的 `x-ccr-fallback-model`。请求日志详情里也会显示关联的重试尝试列表。
+如果发生了回退，响应头里会带有 `x-miwu-fallback-attempts`、`x-miwu-fallback-failures`、延迟尝试的 `x-miwu-fallback-delays-ms`，以及最终命中的 `x-miwu-fallback-model`。请求日志详情里也会显示关联的重试尝试列表。
 
 ### 可选：Jev 语义路由示例
 
 仓库的 [`examples/routing/jev.js`](https://github.com/musistudio/claude-code-router/blob/main/examples/routing/jev.js) 可直接作为 Node.js 脚本规则加载。它使用 [TypeSafe HTTP API](https://docs.typesafe.ai/api) 的 [Choice](https://docs.typesafe.ai/primitives/choice) 在两个已配置模型之间选择；也可连接实现相同接口的本地服务。
 
-1. 在 miwu 的启动环境中设置 `CCR_JEV_ROUTING_ENABLED=1`、`CCR_JEV_FAST_MODEL=供应商/快速模型`、`CCR_JEV_REASONING_MODEL=供应商/推理模型` 和 `TYPESAFE_API_KEY`。桌面应用需从能继承这些环境变量的启动环境运行。
+1. 在 miwu 的启动环境中设置 `MIWU_JEV_ROUTING_ENABLED=1`、`MIWU_JEV_FAST_MODEL=供应商/快速模型`、`MIWU_JEV_REASONING_MODEL=供应商/推理模型` 和 `TYPESAFE_API_KEY`。桌面应用需从能继承这些环境变量的启动环境运行。
 2. 添加 Node.js 脚本规则并选择该文件。建议先使用 1500 ms 总超时进行测试，把规则放在处理 `auto` 的静态回退规则之前。
 3. 客户端模型设为 `auto` 时才参与分类。明确指定模型、图片请求、未配置服务、低置信度、网络错误或超时都会继续后续规则。
-4. `CCR_JEV_ENDPOINT` 可指定完整接口地址，`CCR_JEV_MODEL` 可指定分类模型。兼容的本地服务不强制要求密钥。
+4. `MIWU_JEV_ENDPOINT` 可指定完整接口地址，`MIWU_JEV_MODEL` 可指定分类模型。兼容的本地服务不强制要求密钥。
 
-启用后会把最后一条用户文本的前 8192 个字符、输入 Token 数和工具数量发给所配置的分类服务；云端调用会产生该服务的费用。不会发送请求鉴权 Header 或 System 内容。`CCR_JEV_MIN_CONFIDENCE` 默认 `0.75`，这是待按实际任务评估的示例阈值，不代表已验证的路由准确率。示例测试覆盖协议与失败回退，未测量真实模型准确率或延迟。
+启用后会把最后一条用户文本的前 8192 个字符、输入 Token 数和工具数量发给所配置的分类服务；云端调用会产生该服务的费用。不会发送请求鉴权 Header 或 System 内容。`MIWU_JEV_MIN_CONFIDENCE` 默认 `0.75`，这是待按实际任务评估的示例阈值，不代表已验证的路由准确率。示例测试覆盖协议与失败回退，未测量真实模型准确率或延迟。
 
 ### 脚本预过滤与条件透传
 

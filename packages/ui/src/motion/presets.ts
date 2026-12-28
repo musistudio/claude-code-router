@@ -28,7 +28,7 @@ export const backdropMotion = (reduced: Reduced) => ({
 export const popoverMotion = (reduced: Reduced, placement: "above" | "below") =>
   surface(reduced, placement === "above" ? motionOffset.popover : -motionOffset.popover, "popover", "feedback");
 
-// Toasts are anchored to the top edge in CCR.
+// Toasts are anchored to the top edge in MIWU.
 export const toastMotion = (reduced: Reduced) => surface(reduced, -motionOffset.panel, "panel", "panel");
 
 export function fadeMotion(reduced: Reduced, role: "feedback" | "popover" = "feedback", visible = false) {

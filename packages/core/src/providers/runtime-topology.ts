@@ -1,14 +1,14 @@
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
-import { localAgentProviderApiKey } from "@ccr/core/agents/local-providers/shared";
-import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
-import type { AppConfig, GatewayProviderCapability, GatewayProviderCapabilityProtocol, GatewayProviderConfig, GatewayProviderProtocol, ProviderCredentialConfig } from "@ccr/core/contracts/app";
-import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue } from "@ccr/core/providers/presets/index";
-import { normalizeProviderBaseUrl as normalizeProviderBaseUrlInput } from "@ccr/core/providers/url";
+import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
+import type { AppConfig, GatewayProviderCapability, GatewayProviderCapabilityProtocol, GatewayProviderConfig, GatewayProviderProtocol, ProviderCredentialConfig } from "@miwu/core/contracts/app";
+import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue } from "@miwu/core/providers/presets/index";
+import { normalizeProviderBaseUrl as normalizeProviderBaseUrlInput } from "@miwu/core/providers/url";
 import { providerCapabilityPriority } from "./endpoints";
-import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@ccr/core/routing/model-registry";
-import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider } from "@ccr/core/gateway/internal/shared";
+import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
+import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 
 export function providerCapabilityForClientProtocol(
   provider: GatewayProviderConfig,
@@ -446,9 +446,9 @@ export function inferProtocol(provider: GatewayProviderConfig): GatewayProviderP
 }
 
 export function resolveResponseProviderProtocol(headers: Headers, config: AppConfig | undefined): GatewayProviderProtocol | undefined {
-  const ccrProtocol = normalizeProviderProtocol(headers.get("x-ccr-provider-protocol"));
-  if (ccrProtocol) {
-    return ccrProtocol;
+  const miwuProtocol = normalizeProviderProtocol(headers.get("x-miwu-provider-protocol"));
+  if (miwuProtocol) {
+    return miwuProtocol;
   }
   const providerName =
     headers.get("x-gateway-target-provider-name")?.trim() ||
