@@ -93,6 +93,7 @@ export function rewriteModelTargets(
   }
   location = "ToolHub";
   fields(next.toolHub?.llm, ["model"]);
+  fields(next.toolHub?.serverTools, ["imageModel"]);
   for (const plugin of next.plugins ?? []) {
     if (plugin.id !== "claude-design" && plugin.id !== "cursor-proxy") continue;
     if (!isRecord(plugin.config)) continue;

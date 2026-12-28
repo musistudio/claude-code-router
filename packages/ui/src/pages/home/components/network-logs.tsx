@@ -24,7 +24,7 @@ import {
   RequestLogPage, requestLogPageSizeOptions, RequestLogStatusFilter, requestLogStatusOptions, Select,
   Tabs, TabsList, TabsTrigger,
   translateOptions, useAppNumberLocale, useAppText, useCallback, useEffect, useMemo, useRef,
-  useState
+  useResolvedAppLanguage, useState
 } from "../shared/index";
 import {
   DiagnosticsAlertBanner,
@@ -53,7 +53,13 @@ const hiddenLegacyRouteHopNames = new Set([
   "enrichment.claude-code-request"
 ]);
 
-const logColumns = "grid grid-cols-[76px_76px_minmax(150px,1fr)_84px_96px_minmax(196px,0.58fr)_76px_84px_90px] items-center gap-2 px-3";
+const logColumns = "grid grid-cols-[76px_76px_minmax(150px,1fr)_minmax(104px,0.45fr)_108px_minmax(196px,0.58fr)_64px_64px_66px] items-center gap-2 px-3";
+
+function LogProtocol({ item }: { item: RequestLogEntry }) {
+  const t = useAppText();
+  const separator = useResolvedAppLanguage() === "zh" ? "" : " ";
+  return <span>{requestLogProtocol(item)}{separator}{t(item.isStream ? "Streaming" : "Non-streaming")}</span>;
+}
 
 function logTtft(item: RequestLogEntry) {
   return item.timeToFirstSignalMs === undefined ? "—" : formatDuration(item.timeToFirstSignalMs);
@@ -288,12 +294,12 @@ export function LogsView({
                     <div className="truncate">{t("时间")}</div>
                     <div className="truncate">{t("状态")}</div>
                     <div className="truncate">{t("模型")}</div>
+                    <div className="truncate">{t("API Key / Profile")}</div>
                     <div className="truncate">{t("Protocol")}</div>
-                    <div className="truncate">{t("Mode")}</div>
                     <div className="truncate text-right">{t("Token")}</div>
                     <div className="truncate text-right">TTFT</div>
-                    <div className="truncate text-right">{t("持续时间")}</div>
-                    <div className="truncate text-right">{t("成本")}</div>
+                    <div className="truncate text-right">{t("耗时")}</div>
+                    <div className="truncate text-right">{t("花费")}</div>
                   </div>
                 ) : null}
 
@@ -494,7 +500,7 @@ const LogTableRow = memo(function LogTableRow({
   const rerouted = requestModel !== resolvedModel && requestModel !== "unknown";
   const metaParts = [
     item.provider || undefined,
-    item.client || undefined,
+    item.client === item.apiKeyName ? undefined : item.client,
     logCredentialSummary(item)
   ].filter(Boolean);
 
@@ -560,8 +566,8 @@ const LogTableRow = memo(function LogTableRow({
         ) : null}
       </div>
 
-      <div className="text-[11px] text-muted-foreground">{requestLogProtocol(item)}</div>
-      <div className="text-[11px] text-muted-foreground">{t(item.isStream ? "Streaming" : "Non-streaming")}</div>
+      <div className="truncate" title={item.apiKeyName}>{item.apiKeyName || "—"}</div>
+      <div className="text-[11px] text-muted-foreground"><LogProtocol item={item} /></div>
 
       <LogTokenBreakdown item={item} />
 
@@ -615,15 +621,15 @@ const LogCompactItem = memo(function LogCompactItem({
       </div>
       <div className="mt-1 flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="min-w-0 truncate">
-          {[item.provider, item.client].filter(Boolean).join(" · ") || `${item.method} ${item.path}`}
+          {[item.provider, item.client === item.apiKeyName ? undefined : item.client].filter(Boolean).join(" · ") || `${item.method} ${item.path}`}
         </span>
         <span className="shrink-0 font-mono text-[10px] tabular-nums">
           {compactTime}
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span>{requestLogProtocol(item)}</span>
-        <span>{t(item.isStream ? "Streaming" : "Non-streaming")}</span>
+        <span className="max-w-full truncate" title={item.apiKeyName}>API Key / Profile · {item.apiKeyName || "—"}</span>
+        <LogProtocol item={item} />
         <span className="tabular-nums">TTFT {logTtft(item)}</span>
         <span className="ml-auto font-mono tabular-nums">{formatUsdCost(item.costUsd)}</span>
       </div>
@@ -760,7 +766,7 @@ export const LogExpandedDetails = memo(function LogExpandedDetails({
       {/* Level 2: Compact 4-Cell KPI Strip */}
       <DiagnosticsKpiStrip columns={4}>
         <DiagnosticsKpiCell
-          label={t("持续时间")}
+          label={t("耗时")}
           size="compact"
           sub={durationSubtext}
           value={formatDuration(entry.durationMs)}
@@ -772,7 +778,7 @@ export const LogExpandedDetails = memo(function LogExpandedDetails({
           value={formatCompactNumber(entry.totalTokens, numberLocale)}
         />
         <DiagnosticsKpiCell
-          label={t("Cost")}
+          label={t("花费")}
           size="compact"
           value={formatUsdCost(entry.costUsd ?? 0)}
         />
@@ -862,11 +868,11 @@ function LogTechnicalMetrics({ entry }: { entry: RequestLogEntry }) {
     ...(entry.reasoningTokens > 0 ? [[t("Thinking"), formatCompactNumber(entry.reasoningTokens, numberLocale)] as [string, string]] : []),
     ...(entry.cacheReadTokens > 0 ? [[t("缓存读取"), formatCompactNumber(entry.cacheReadTokens, numberLocale)] as [string, string]] : []),
     ...(entry.cacheWriteTokens > 0 ? [[t("缓存写入"), formatCompactNumber(entry.cacheWriteTokens, numberLocale)] as [string, string]] : []),
-    [t("Cost"), formatUsdCost(entry.costUsd ?? 0)]
+    [t("花费"), formatUsdCost(entry.costUsd ?? 0)]
   ];
 
   const timingRows: Array<[string, string]> = [
-    [t("持续时间"), formatDuration(entry.durationMs)],
+    [t("耗时"), formatDuration(entry.durationMs)],
     ...(entry.outputTokensPerSecond !== undefined ? [[t("Output speed"), formatTokenRate(entry.outputTokensPerSecond)] as [string, string]] : []),
     ...(entry.responseHeadersMs !== undefined ? [[t("Headers ready"), formatDuration(entry.responseHeadersMs)] as [string, string]] : []),
     ...(entry.timeToFirstSignalMs !== undefined ? [[t("First signal"), formatDuration(entry.timeToFirstSignalMs)] as [string, string]] : []),

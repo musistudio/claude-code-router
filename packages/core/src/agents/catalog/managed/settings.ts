@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, isAbsolute as pathIsAbsolute } from "node:path";
-import { randomUUID } from "node:crypto";
 import type { ManagedAgent } from "../../../contracts/agent-catalog";
 import { editorProvider, setupFiles, type ClientConnection } from "../../../contracts/agent-setup";
-import { ClientFiles, list, readJson, record, subdirectories, upsert, type Dict } from "./files";
+import { ClientFiles, list, readJson, record, subdirectories, upsert } from "./files";
 import type { Paths } from "./paths";
 
 // Marketplace Copilot Chat on VSCodium predates Custom Endpoint and
@@ -23,7 +22,7 @@ function legacyChatProvider(agent: string, p: Paths) {
 
 // JSONC edits target the native field rather than replacing the whole
 // document. Arrays are keyed by the provider's actual identity in each app.
-export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: ClientFiles, p: Paths) {
+export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: ClientFiles, p: Paths, zedConfig?: string) {
   const { h, app, from, config, data, pointer, local, win, mac } = p;
   const { root, model, ids, apiKey } = c;
   const selected = "miwu/" + model;
@@ -60,7 +59,7 @@ export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: 
       return;
     }
     case "zed": {
-      const settings = join(win ? app("Zed") : join(config, "zed"), "settings.json");
+      const settings = join(zedConfig ?? (win ? app("Zed") : join(config, "zed")), "settings.json");
       const cfg = file("settings.json");
       set(settings, ["language_models", "openai_compatible", "miwu"], record(record(cfg.language_models).openai_compatible).miwu);
       set(settings, ["agent", "default_model"], record(cfg.agent).default_model);
@@ -266,18 +265,6 @@ export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: 
       set(target, ["defaultLlmConnection"], "miwu");
       return;
     }
-    case "obsidian": {
-      const dir = firstDir(app("obsidian"), h(".var", "app", "md.obsidian.Obsidian", "config", "obsidian"));
-      for (const item of Object.values(record(record(readJson(join(dir, "obsidian.json"))).vaults))) {
-        const vault = record(item).path;
-        if (typeof vault !== "string" || !pathIsAbsolute(vault)) continue;
-        const dir = join(vault, ".obsidian", "plugins", "copilot");
-        if (!existsSync(dir)) continue;
-        writeObsidian(files, join(dir, "data.json"), c);
-      }
-      if (!files.paths.length) throw new Error("No Obsidian vault with Copilot 4 was found.");
-      return;
-    }
     case "tuanjie-cowork": {
       const path = h(".codely", "settings.json");
       const cfg = file("settings.json");
@@ -305,10 +292,10 @@ export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: 
       return;
     }
     case "nextai-translator":
-      files.fields(join(firstDir(app("xyz.yetone.apps.nextai-translator"), app("xyz.yetone.apps.openai-translator")), "config.json"), file("config.json"));
+      files.fields(join(firstDir(app("xyz.yetone.apps.openai-translator"), app("xyz.yetone.apps.nextai-translator")), "config.json"), file("config.json"));
       return;
     case "deeptutor": {
-      const target = join(win ? local : app(), "Open DeepTutor", "workspace", "data", "user", "settings", "model_catalog.json");
+      const target = join(from("OPEN_DEEPTUTOR_TEST_HOME", join(win ? local : app(), "Open DeepTutor")), "workspace", "data", "user", "settings", "model_catalog.json");
       const llm = record(record(file("model_catalog.json").services).llm);
       files.json(target, current => [
         [["services", "llm", "active_profile_id"], llm.active_profile_id],
@@ -335,26 +322,4 @@ export function configureFiles(agent: ManagedAgent, c: ClientConnection, files: 
     }
     default: throw new Error("Unknown native client settings.");
   }
-}
-
-function writeObsidian(files: ClientFiles, target: string, { ids, root }: ClientConnection) {
-  const prev = record(readJson(target));
-  if (!(Number(prev.settingsVersion) >= 4)) throw new Error("Copilot 4 or later is required.");
-  const old = record(record(prev.providers).miwu);
-  const owned = list(prev.configuredModels).map(record).filter(m => m.providerId === "miwu");
-  const now = Date.now();
-  const models = ids.map(id => {
-    const previous = owned.find(m => record(m.info).id === id);
-    return { configuredModelId: previous?.configuredModelId ?? randomUUID(), providerId: "miwu",
-      configuredAt: previous?.configuredAt ?? now, info: { id, displayName: id, modalities: { input: ["text"], output: ["text"] } } };
-  });
-  const enabled = list(record(record(prev.backends).chat).enabledModels).filter(id => !owned.some(m => m.configuredModelId === id));
-  const provider: Dict = { providerId: "miwu", providerType: "openai-compatible", displayName: "miwu", baseUrl: root + "/v1",
-    requiresApiKey: false, apiKeyKeychainId: null, enableCors: false, origin: { kind: "byok" }, addedAt: old.addedAt ?? now };
-  files.json(target, () => [
-    [["providers", "miwu"], provider],
-    [["configuredModels"], upsert(prev.configuredModels, models, row => row.providerId === "miwu")],
-    [["backends", "chat", "enabledModels"], [...enabled, ...models.map(m => m.configuredModelId)]],
-    [["defaultModelKey"], models[0].configuredModelId]
-  ]);
 }

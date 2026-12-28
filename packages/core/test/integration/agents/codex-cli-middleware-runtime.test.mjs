@@ -101,7 +101,13 @@ test("#1851 Pi dispatch consumes only the profile selector and preserves the pro
 
 test("generated Codex middleware fallback retains the catalog's tool commentary instructions", () => {
   const model = "uuroute/gpt-5.5";
-  const fallback = evaluateRuntimeFunction("modelCatalogConfigItem")(model, 0);
+  const catalogItem = evaluateRuntimeFunction("modelCatalogConfigItem");
+  const fallback = catalogItem(model, 0);
+  assert.equal(fallback.supports_search_tool, false);
+  assert.equal(catalogItem(model, 0, true).supports_search_tool, true);
+  assert.equal(catalogItem(model, 0, true).web_search_tool_type, "text");
+  assert.equal(catalogItem(model, 0, true, true).web_search_tool_type, "text_and_image");
+  assert.equal(catalogItem(model, 0, false, true).web_search_tool_type, "text");
   const catalog = buildCodexModelCatalog(undefined, model);
 
   assert.match(fallback.base_instructions, /before.*tool call/i);

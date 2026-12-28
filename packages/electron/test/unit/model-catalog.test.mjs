@@ -3,11 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog.ts";
+import { findModelCatalogEntry, modelCatalogReasoningEffortConfig } from "@ccr/core/gateway/model-catalog.ts";
 import {
   discardModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase, modelCatalogRevision, refreshModelCatalog
 } from "@ccr/core/models/catalog-file.ts";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
+import { getProviderCatalogModels, getProviderCatalogModelMetadata } from "@ccr/core/providers/model-catalog.ts";
 import { installDesktopModelCatalog } from "@ccr/electron/main/model-catalog.ts";
 
 test("desktop CDN refresh revalidates the actual file and publishes only complete indexes", async t => {
@@ -40,7 +40,9 @@ test("desktop CDN refresh revalidates the actual file and publishes only complet
     const body = JSON.stringify({ schemaVersion: 2, models: [{
       id, model: id, limits: { contextTokens: 555 },
       modalities: { input: ["text"], output: ["text"] },
-      sourceRecords: [{ provider: "fixture", model: id }]
+      sourceRecords: [{ provider: "fixture", model: id, metadata: {
+        reasoningOptions: [{ type: "effort", values: ["low", id === "first" ? "high" : "max"] }]
+      } }]
     }] });
     return new Response(body, { headers: { etag: '"' + id + '"' } });
   };
@@ -61,9 +63,23 @@ test("desktop CDN refresh revalidates the actual file and publishes only complet
   await refresh();
   assert.deepEqual(requests.slice(-2), ['"first"', undefined]);
   assert.equal(JSON.parse(readFileSync(file, "utf8")).models[0].id, "first");
+  const snapshot = findModelCatalogEntry("first");
+  const provider = { name: "fixture" };
+  assert.equal(getProviderCatalogModelMetadata(provider, "first").contextWindow, 555);
   id = "second";
   await refresh();
   assert.equal(findModelCatalogEntry("first"), undefined);
+  assert.equal(getProviderCatalogModelMetadata(provider, "first"), undefined);
+  assert.deepEqual(modelCatalogReasoningEffortConfig(snapshot, "fixture").efforts, ["low", "high"]);
+  const current = findModelCatalogEntry("second");
+  // The gateway normalizes max to xhigh. The provider and original records
+  // expose the provider's spelling.
+  assert.deepEqual(modelCatalogReasoningEffortConfig(current, "fixture").efforts, ["low", "xhigh"]);
+  assert.deepEqual(current.sourceRecords[0].metadata.reasoningOptions[0].values, ["low", "max"]);
+  assert.deepEqual(getProviderCatalogModelMetadata(provider, "second").supportedReasoningLevels.map(x => x.effort),
+    ["low", "max"]);
+  assert.deepEqual(structuredClone(getProviderCatalogModels(provider)).modelMetadata.second,
+    getProviderCatalogModelMetadata(provider, "second"));
   assert.deepEqual(getProviderCatalogModels({ name: "fixture" }).models, ["second"]);
   const good = readFileSync(file, "utf8");
   const goodRevision = modelCatalogRevision();

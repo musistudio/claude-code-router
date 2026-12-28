@@ -1,4 +1,5 @@
-import { agentMcpMode, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
+import { agentToolsName, agentToolsServer } from "./agent-tools-config";
+import { agentMcpMode, clientOwnsDiscovery, mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
 import { browserAutomationServers, BROWSER_AUTOMATION_MCP_SERVER_NAME } from "./browser-automation-config";
 import { join as pathJoin } from "node:path";
 import { CONFIGDIR } from "@ccr/core/config/constants";
@@ -36,7 +37,7 @@ function managedServers(config: AppConfig | undefined) {
 }
 
 function toolHubBackendServers(config: AppConfig | undefined) {
-  return managedServers(config).filter(server => agentMcpMode(server, !!config?.toolHub?.enabled) === "deferred");
+  return managedServers(config).filter(server => agentMcpMode(server, !!config?.toolHub?.enabled) === "deferred" && !clientOwnsDiscovery(config, server));
 }
 
 export function toolHubMcpRuntimeConfig(
@@ -89,9 +90,15 @@ export function toolHubRequestTimeoutMs(config: AppConfig | undefined, backendSe
 }
 
 export function directMcpServers(config: AppConfig | undefined, apiKey?: string) {
+  const servers = managedServers(config);
+  const hosted = !servers.some(server => server.name.toLowerCase() === agentToolsName) && agentToolsServer(config, apiKey);
   return [
+    ...(hosted ? [hosted] : []),
     ...browserAutomationServers(config, { apiKey }),
-    ...managedServers(config).filter(server => agentMcpMode(server, !!config?.toolHub?.enabled) === "direct")
+    ...servers.filter(server => {
+      const mode = agentMcpMode(server, !!config?.toolHub?.enabled);
+      return mode === "direct" || (mode === "deferred" && clientOwnsDiscovery(config, server));
+    })
   ];
 }
 

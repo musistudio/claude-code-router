@@ -1,3 +1,5 @@
+import { registerNativeGateway, nativeGatewayRequest } from "@ccr/core/agents/codex/app-native-gateway";
+import { loadAppConfig } from "@ccr/core/config/config";
 import { quarantineLegacyCodexAuth } from "@ccr/core/agents/codex/legacy-auth";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -280,7 +282,7 @@ export function refreshCodexCompatibleAppProfileFiles(
 } {
   const spec = codexCompatibleAppSpecForProfile(profile);
   if (spec.kind === "zcode" && config?.APIKEY) {
-    writeZcodeGatewayConfig(config, profile, config.APIKEY, { backup: false });
+    writeZcodeGatewayConfig(config, profile, config.APIKEY, { backup: false, configFile: resolveCodexConfigFile(configDir, profile) });
   }
   const modelCatalog = writeCodexCompatibleAppModelCatalog(configDir, profile, config);
   return {
@@ -621,12 +623,19 @@ async function launchCodexCompatibleAppProfile(
   delete env.CODEXL_ZCODE_MODEL_CATALOG_B64;
   sanitizeCodexCompatibleAppEnv(env, spec.kind);
 
+  const native = spec.kind === "codex" && localApi ? registerNativeGateway(profile, loadAppConfig) : undefined;
+  if (native) env.CCR_CODEX_NATIVE_BINDING = native.key;
+  else delete env.CCR_CODEX_NATIVE_BINDING;
   const launch = codexAppLaunchCommand(lookup.executable, userDataDir, localApi?.certificateSpki);
   const child = spawn(launch.command, launch.args, {
     detached: true,
     env,
     stdio: "ignore"
   });
+  if (native) {
+    child.once("exit", native.dispose);
+    child.once("error", native.dispose);
+  }
   child.unref();
 
   return {
@@ -1057,7 +1066,7 @@ export async function prepareCodexAppNetResponder(configDir: string, profile?: P
   const logPath = path.join(configDir, "codex-app-inspector.log");
   try {
     const certificate = codexAppApiCertificate(configDir);
-    await ensureCodexAppNetResponder({ listenPort: port, logPath, tls: certificate, routes: codexVirtualAccountRoutes(codexAppAccountUsage) });
+    await ensureCodexAppNetResponder({ listenPort: port, logPath, tls: certificate, nativeGatewayRequest, routes: codexVirtualAccountRoutes(codexAppAccountUsage) });
     return { certificateSpki: certificate.spki };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

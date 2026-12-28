@@ -1,4 +1,5 @@
-import { catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { ProfileScopePicker } from "../profile-scope";
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
 import { fixedProfileSurface } from "@ccr/core/contracts/app";
 import { ClientSetup } from "./client-setup";
 import { drawerHeader, DrawerTabs, InspectorDrawer } from "../right-drawer";
@@ -38,12 +39,10 @@ import {
   Input,
   isClaudeSettingsDraftValid,
   KeyValueRowsControl,
-  normalizeProfileScope,
   normalizeProfileSurface,
   normalizeProviderModelSelector,
   profileConfigFromDraft,
   profileModelProviderOptions,
-  profileScopeOptions,
   profileSurfaceOptions,
   resolveProviderModelSelector,
   Toggle,
@@ -158,16 +157,6 @@ export function AgentInspector({
   const validation = profileDraftValidation(draft, botConfigs, availableModelCount);
   const primaryBinding = bindings.find((b) => b.role === "primary")
     ?? (profile.model ? resolveProviderModelSelector(profile.model, providers) : undefined);
-
-  const scopeChoices = useMemo(() => {
-    const restricted = isCatalogAgent(draft.agent) ||
-      draft.agent === "grok" ||
-      draft.agent === "kimi" ||
-      draft.agent === "pi" ||
-      draft.agent === "claude-design" ||
-      draft.agent === "antigravity";
-    return restricted ? profileScopeOptions.filter((o) => o.value === "ccr") : profileScopeOptions;
-  }, [draft.agent]);
 
   const surfaceChoices = useMemo(() => {
     const surface = fixedProfileSurface(draft.agent);
@@ -290,7 +279,7 @@ export function AgentInspector({
         {tab === "general" ? (
           <>
             <ProfileConnectionDetails id={profile.id} />
-            {config && client?.mode === "managed" && <ClientSetup profile={profile} />}
+            {config && draft.scope === "global" && client?.mode === "managed" && <ClientSetup profile={profile} />}
             {/* Primary model */}
             {!isClaudeDesign ? (
               <section className="space-y-2.5 rounded-lg border bg-muted/15 p-3">
@@ -386,72 +375,47 @@ export function AgentInspector({
               </section>
             ) : null}
 
-            {/* Scope & Surface segmented controls (only when >1 option exists) */}
-            {scopeChoices.length > 1 ? (
-              <section className="space-y-2 rounded-lg border bg-muted/15 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-foreground">{t("Effect scope")}</span>
-                  {draft.scope === "global" && ["claude-code", "codex"].includes(draft.agent) && onRecoverGlobal ? (
-                    <Button className="h-6 px-2 text-[11px]" disabled={!!profileActionBusy} onClick={onRecoverGlobal} size="sm" type="button" variant="ghost">
-                      {t("Restore original settings")}
-                    </Button>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-2 gap-1 rounded-lg border bg-background p-0.5">
-                  {translateOptions(scopeChoices, t).map((option) => (
-                    <button
-                      className={cn(
-                        "rounded-md px-2.5 py-1.5 text-[11.5px] font-medium transition-colors",
-                        draft.scope === option.value
-                          ? "bg-primary/12 text-primary shadow-keycap"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                      key={option.value}
-                      aria-pressed={draft.scope === option.value}
-                      onClick={() => {
-                        const scope = normalizeProfileScope(option.value);
-                        if (scope === draft.scope) return;
-                        if (scope === "global") setPendingGlobalProfile(profile.id);
-                        else patchDraft({ scope });
-                      }}
-                      type="button"
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                {pendingGlobalProfile === profile.id && draft.scope !== "global" ? (
-                  <Dialog onOpenChange={open => !open && setPendingGlobalProfile(undefined)}>
-                    <DialogContent size="md">
-                      <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                          <AlertTriangle className="size-4 text-warning" />
-                          {t("Overwrite global settings?")}
-                        </DialogTitle>
-                      </DialogHeader>
-                      <DialogBody className="space-y-3">
-                        <p className="text-[13px] leading-relaxed">
-                          {t("Switching to System default will overwrite the client’s global settings. This also affects launches outside miwu.")}
-                        </p>
-                        <GlobalProfileFiles draft={draft} />
-                      </DialogBody>
-                      <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setPendingGlobalProfile(undefined)}>
-                          {t("Cancel")}
-                        </Button>
-                        <Button type="button" variant="destructive" onClick={() => {
-                          setPendingGlobalProfile(undefined);
-                          patchDraft({ scope: "global" });
-                        }}>
-                          {t("Confirm overwrite")}
-                        </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
+            <section className="space-y-2 rounded-lg border bg-muted/15 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-semibold text-foreground">{t("Effect scope")}</span>
+                {draft.scope === "global" && ["claude-code", "codex"].includes(draft.agent) && onRecoverGlobal ? (
+                  <Button className="h-6 px-2 text-[11px]" disabled={!!profileActionBusy} onClick={onRecoverGlobal} size="sm" type="button" variant="ghost">
+                    {t("Restore original settings")}
+                  </Button>
                 ) : null}
-                {draft.scope === "global" ? <GlobalProfileFiles draft={draft} /> : null}
-              </section>
-            ) : null}
+              </div>
+              <ProfileScopePicker agent={draft.agent} scope={draft.scope} onChange={scope => {
+                if (scope === "global") setPendingGlobalProfile(profile.id);
+                else patchDraft({ scope });
+              }} />
+              {pendingGlobalProfile === profile.id && draft.scope !== "global" ? (
+                <Dialog onOpenChange={open => !open && setPendingGlobalProfile(undefined)}>
+                  <DialogContent size="md">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2">
+                        <AlertTriangle className="size-4 text-warning" />
+                        {t("Overwrite global settings?")}
+                      </DialogTitle>
+                    </DialogHeader>
+                    <DialogBody className="space-y-3">
+                      <GlobalProfileFiles draft={draft} />
+                    </DialogBody>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setPendingGlobalProfile(undefined)}>
+                        {t("Cancel")}
+                      </Button>
+                      <Button type="button" variant="destructive" onClick={() => {
+                        setPendingGlobalProfile(undefined);
+                        patchDraft({ scope: "global" });
+                      }}>
+                        {t("Confirm overwrite")}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              ) : null}
+              {draft.scope === "global" ? <GlobalProfileFiles draft={draft} /> : null}
+            </section>
 
             {surfaceChoices.length > 1 ? (
               <section className="space-y-2 rounded-lg border bg-muted/15 p-3">

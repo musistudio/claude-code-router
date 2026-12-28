@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ProfileConfig, RequestRouteSelection } from "@ccr/core/contracts/app";
+import type { ApiKeyConfig, ProfileConfig, RequestRouteSelection } from "@ccr/core/contracts/app";
 import type { UpstreamFailedAttempt } from "../internal/shared";
 
 // Only acceptGatewayBridge can associate a request with an authenticated
@@ -20,12 +20,17 @@ export function routeSelection(profile?: ProfileConfig, decision?: RequestRouteS
   };
 }
 
+export function logApiKeyName(key?: ApiKeyConfig) {
+  const name = key?.name?.trim() || key?.id;
+  return name && name !== key?.key ? name.slice(0, 256) : undefined;
+}
+
 export function reportRoute(request: IncomingMessage, response: ServerResponse, selection: RequestRouteSelection,
-  failures?: UpstreamFailedAttempt[]) {
+  apiKeyName: string | undefined, failures?: UpstreamFailedAttempt[]) {
   if (!routeCaptures.has(request) || response.headersSent) return;
   // Never include diagnostics, upstream messages, request bodies or credentials.
   const retries = failures?.slice(-64).map(f => [f.statusCode ?? 0, f.delayMs ?? 0]);
-  const encoded = Buffer.from(JSON.stringify({ selection, retries })).toString("base64url");
+  const encoded = Buffer.from(JSON.stringify({ selection, apiKeyName, retries })).toString("base64url");
   if (encoded.length <= 8192) response.setHeader(routeCaptureHeader, encoded);
 }
 

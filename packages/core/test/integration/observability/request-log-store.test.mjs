@@ -288,6 +288,7 @@ test("RequestLogStore keeps list rows lightweight and detail rows complete", asy
       providerName: "test-provider",
       requestBody: Buffer.from(body, "utf8"),
       requestHeaders: { "content-type": "application/json" },
+      apiKeyName: "team-dev",
       requestId: "request-log-test",
       responseBodyText: response,
       responseHeaders: { "content-type": "application/json" },
@@ -301,6 +302,7 @@ test("RequestLogStore keeps list rows lightweight and detail rows complete", asy
     assert.equal(page.items[0].requestedModel, "request-model");
     assert.equal(page.items[0].resolvedModel, "request-model");
     assert.equal(page.items[0].responseModel, "response-model");
+    assert.equal(page.items[0].apiKeyName, "team-dev");
     assert.equal(page.items[0].requestBody.text, "");
     assert.equal(page.items[0].responseBody?.text, "");
     assert.equal(page.items[0].requestBody.sizeBytes, Buffer.byteLength(body));
@@ -308,6 +310,7 @@ test("RequestLogStore keeps list rows lightweight and detail rows complete", asy
 
     const detail = await store.getDetail({ id: page.items[0].id });
     assert.ok(detail);
+    assert.equal(detail.apiKeyName, "team-dev");
     assert.equal(detail.requestedModel, "request-model");
     assert.equal(detail.resolvedModel, "request-model");
     assert.equal(detail.responseModel, "response-model");
@@ -588,13 +591,22 @@ test("RequestLogStore persists actively reported route hops without synthesizing
       requestId: "route-trace-request",
       responseBodyText: "{}",
       responseHeaders: { "content-type": "application/json" },
-      routeTrace: recorder.finish(),
+      routeTrace: recorder.finish({ selection: { profile: { id: "dev", name: "开发", agent: "codex" } } }),
       startedAt,
       statusCode: 200,
       url: "http://127.0.0.1:3456/v1/messages"
     });
 
     const pageBeforeRawTrace = await store.list({ pageSize: 25 });
+    assert.equal(pageBeforeRawTrace.items[0].apiKeyName, "开发");
+    // Older logs only carry the authenticated profile in the route trace.
+    const db = createSqliteDatabase(path.join(dir, "request-logs.sqlite"));
+    try {
+      db.exec("UPDATE request_logs SET api_key_name = NULL");
+    } finally {
+      db.close();
+    }
+    assert.equal((await store.list()).items[0].apiKeyName, "开发");
     assert.equal(pageBeforeRawTrace.items[0].routeHopCount, 2);
     assert.equal(pageBeforeRawTrace.items[0].routeAttemptCount, 0);
     assert.equal(pageBeforeRawTrace.items[0].routeTrace, undefined);

@@ -71,9 +71,39 @@ type ProtocolEndpoint = {
   endpoint: string;
 };
 
+// Cached probes contain only the endpoints, never the providers' catalogs.
+// Background discovery reads the network results without touching metadata.
+type Probe = GatewayProviderProbeResult & { catalogUrls?: string | string[] };
+type CandidateResult = GatewayProviderProbeCandidateResult & { probe: Probe };
+
+function exposeProbe({ catalogUrls, ...probe }: Probe): GatewayProviderProbeResult {
+  if (!catalogUrls) return probe;
+  // Only the returned view may retain a materialized result. Repeated probes
+  // get a fresh view so a catalog update is visible even on a probe cache hit.
+  let loaded = false;
+  let value: GatewayProviderProbeResult["catalogModelMetadata"];
+  return {
+    ...probe,
+    get catalogModelMetadata() {
+      if (loaded) return value;
+      const metadata = (baseUrl: string) => getProviderCatalogModels({ baseUrl }).modelMetadata;
+      if (typeof catalogUrls === "string") {
+        value = metadata(catalogUrls);
+      } else {
+        value = {};
+        // Keep the last occurrence of each endpoint in merge order.
+        const urls = new Set([...catalogUrls].reverse());
+        for (const url of [...urls].reverse()) Object.assign(value, metadata(url));
+      }
+      loaded = true;
+      return value;
+    }
+  };
+}
+
 type ProbeCacheEntry = {
   expiresAt: number;
-  result: GatewayProviderProbeResult;
+  result: Probe;
 };
 
 type GatewayProviderConnectivityCheckOptions = {
@@ -108,7 +138,7 @@ const codexOauthDefaultTimeoutMs = 8_000;
 const codexProbeOauthCache = new Map<string, CodexProbeOauthRefreshResult>();
 const inFlightCodexProbeOauthRefreshes = new Map<string, Promise<CodexProbeOauthRefreshResult>>();
 const probeCache = new Map<string, ProbeCacheEntry>();
-const inFlightProbes = new Map<string, Promise<GatewayProviderProbeResult>>();
+const inFlightProbes = new Map<string, Promise<Probe>>();
 
 type CodexProbeOauthRefreshResult = {
   accessToken?: string;
@@ -118,9 +148,13 @@ type CodexProbeOauthRefreshResult = {
 };
 
 export async function probeGatewayProvider(request: GatewayProviderProbeRequest): Promise<GatewayProviderProbeResult> {
+  return exposeProbe(await runProbe(request));
+}
+
+async function runProbe(request: GatewayProviderProbeRequest): Promise<Probe> {
   const models = uniqueStrings(request.models ?? []);
   if (request.mode !== "models" && models.length > 1 && request.capabilities?.some(cap => cap.models)) {
-    const probes = await mapProbeModels(models, model => probeGatewayProvider({ ...request, models: [model] }));
+    const probes = await mapProbeModels(models, model => runProbe({ ...request, models: [model] }));
     return mergeProbes(probes)!;
   }
   const candidates = providerEndpointCandidates(providerPresets, {
@@ -131,7 +165,7 @@ export async function probeGatewayProvider(request: GatewayProviderProbeRequest)
       (candidates.length === 1 && candidates[0].source === "custom" && !request.capabilities?.length)) {
     return probeSingleBase(request);
   }
-  const result = await probeGatewayProviderCandidates({ ...request, candidates });
+  const result = await probeCandidates({ ...request, candidates });
   // A protocol filter may exclude every route (e.g. Chat on a shared GLM base).
   // Never fall back to guessing a new endpoint from the original address.
   return result?.probe ?? {
@@ -141,7 +175,7 @@ export async function probeGatewayProvider(request: GatewayProviderProbeRequest)
 
 type SingleBaseRequest = GatewayProviderProbeRequest & { checkCodexWs?: boolean; preferredEndpoint?: string };
 
-async function probeSingleBase(request: SingleBaseRequest): Promise<GatewayProviderProbeResult> {
+async function probeSingleBase(request: SingleBaseRequest): Promise<Probe> {
   pruneProbeCache();
   const cacheKey = providerProbeCacheKey(request);
   const cached = probeCache.get(cacheKey);
@@ -180,7 +214,12 @@ async function probeSingleBase(request: SingleBaseRequest): Promise<GatewayProvi
 export async function probeGatewayProviderCandidates(
   request: GatewayProviderProbeCandidatesRequest
 ): Promise<GatewayProviderProbeCandidateResult | undefined> {
-  const results: GatewayProviderProbeCandidateResult[] = [];
+  const result = await probeCandidates(request);
+  return result && { candidate: result.candidate, probe: exposeProbe(result.probe) };
+}
+
+async function probeCandidates(request: GatewayProviderProbeCandidatesRequest): Promise<CandidateResult | undefined> {
+  const results: CandidateResult[] = [];
   const mode = request.mode ?? "protocols";
   const catalogs = new Set<string>();
 
@@ -245,7 +284,7 @@ export async function checkGatewayProviderConnectivity(
     const startedAtMs = Date.now();
     const startedAt = new Date(startedAtMs).toISOString();
     try {
-      const result = await probeGatewayProviderCandidates({
+      const result = await probeCandidates({
         apiKey: request.apiKey,
         candidates: request.candidates,
         checkCodexWs: request.checkCodexWs,
@@ -306,10 +345,11 @@ export async function checkGatewayProviderConnectivity(
     recordProviderConnectivityRequestLog(request, check, options.requestLog);
   }
   const reports = checks.map((check) => check.report);
+  const probe = mergeProbes(checks.flatMap((check) => check.probe ? [check.probe] : []));
   return {
     failed: reports.filter((item) => !item.supported),
     passed: reports.filter((item) => item.supported),
-    probe: mergeProbes(checks.flatMap((check) => check.probe ? [check.probe] : [])),
+    probe: probe && exposeProbe(probe),
     results: reports
   };
 }
@@ -390,7 +430,7 @@ function providerProbeCandidateName(candidate: GatewayProviderProbeCandidate | u
   return isRecord(value) ? readString(value.name) : undefined;
 }
 
-async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<GatewayProviderProbeResult> {
+async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<Probe> {
   const mode = request.mode ?? "protocols";
   const safetyIssue = providerApiKeySafetyIssue({
     apiKey: request.apiKey,
@@ -436,12 +476,11 @@ async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<
   const normalizedBaseUrl = supported?.baseUrl ?? resolvedModelProbe.baseUrl ?? parsed.normalizedInputBaseUrl;
   const detectedProvider = detectProvider(protocolResults) ?? resolvedModelProbe.detectedProvider;
   const account = detectedProvider === "new-api" ? newApiKeyUsageAccountConfig(normalizedBaseUrl) : undefined;
-  const catalog = getProviderCatalogModels({ baseUrl: normalizedBaseUrl });
 
   return {
     ...(account ? { account } : {}),
     capabilities: capabilitiesFromProtocolResults(protocolResults),
-    catalogModelMetadata: catalog.modelMetadata,
+    catalogUrls: normalizedBaseUrl,
     ...(detectedProvider ? { detectedProvider } : {}),
     detectedProtocol,
     modelDisplayNames: resolvedModelProbe.modelDisplayNames,
@@ -521,8 +560,8 @@ function providerProbeHasSupportedProtocol(probe: GatewayProviderProbeResult): b
 }
 
 function mergeProviderProbeCandidateResults(
-  results: GatewayProviderProbeCandidateResult[]
-): GatewayProviderProbeCandidateResult | undefined {
+  results: CandidateResult[]
+): CandidateResult | undefined {
   if (results.length === 0) {
     return undefined;
   }
@@ -532,7 +571,7 @@ function mergeProviderProbeCandidateResults(
   return { candidate: usable.candidate, probe: mergeProbes(results.map(({ probe }) => probe))! };
 }
 
-function mergeProbes(probes: GatewayProviderProbeResult[]): GatewayProviderProbeResult | undefined {
+function mergeProbes(probes: Probe[]): Probe | undefined {
   if (!probes.length) return undefined;
   const primary = probes.find(providerProbeHasSupportedProtocol) ?? probes.find(p => p.models.length) ?? probes[0];
   const protocols = probes.flatMap(p => p.protocols);
@@ -544,7 +583,7 @@ function mergeProbes(probes: GatewayProviderProbeResult[]): GatewayProviderProbe
     capabilities: capabilitiesFromProtocolResults(protocols),
     protocolModels: verifiedProtocolModels(protocols) ?? primary.protocolModels,
     modelDisplayNames: Object.assign({}, ...probes.map(p => p.modelDisplayNames)),
-    catalogModelMetadata: Object.assign({}, ...probes.map(p => p.catalogModelMetadata))
+    catalogUrls: probes.flatMap(p => p.catalogUrls ?? [])
   };
 }
 

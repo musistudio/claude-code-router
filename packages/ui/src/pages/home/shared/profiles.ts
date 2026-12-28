@@ -1,7 +1,7 @@
 import { botGatewayPlatformSpecs, isBotGatewayIntegrationConfigField, createBotGatewayTenantId, createBotGatewayStateDir, type BotGatewayAuthSpec, type BotGatewayAuthFieldSpec } from "@ccr/core/agents/bot-gateway/platforms";
 export type { BotGatewayAuthInputType, BotGatewayAuthSpec, BotGatewayAuthFieldSpec, BotGatewayPlatformSpec } from "@ccr/core/agents/bot-gateway/platforms";
 import { catalogIcons } from "./agent-icons";
-import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { catalogScope, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
 import antigravityLogoUrl from "@/assets/agent-logos/antigravity.svg";
 import { codexRemoteCliUrl, codexRemoteProfileFields } from "@ccr/core/contracts/codex-remote";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
@@ -390,7 +390,7 @@ export function createProfileDraft(agent: ProfileConfig["agent"] = "claude-code"
     providerId: "claude-code-router",
     providerName: "miwu",
     ...createProfileRoutingDraft(),
-    scope: "ccr",
+    scope: catalogScope(agent),
     settingsFile: "~/.claude/settings.json",
     showAllSessions: false,
     sonnetModel: "",
@@ -452,7 +452,7 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       availableModels: profileDraftAvailableModels(profile),
       envRows: keyValueRowsFromRecord(codexCompatibleProfileEnv(profile.env ?? {})),
       model: profile.model,
-      scope: "ccr",
+      scope: catalogScope(profile.agent, profile.scope),
       surface: normalizeProfileSurfaceForAgent(profile.agent, profile.surface)
     };
   }
@@ -1251,7 +1251,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       model,
       name,
       ...(routing ? { routing } : {}),
-      scope: "ccr",
+      scope: catalogScope(agent, profile.scope),
       surface
     };
   }
@@ -1402,7 +1402,7 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     providerId: typeof value.providerId === "string" ? value.providerId : undefined,
     providerName: typeof value.providerName === "string" ? value.providerName : undefined,
     routing: normalizeProfileRoutingConfig(value.routing ?? value.route),
-    scope: typeof value.scope === "string" ? normalizeProfileScope(value.scope) : "global",
+    scope: typeof value.scope === "string" ? normalizeProfileScope(value.scope) : isCatalogAgent(agent) || ["pi", "kimi", "grok", "antigravity"].includes(agent) ? catalogScope(agent) : "global",
     settingsFile: typeof value.settingsFile === "string" ? value.settingsFile : undefined,
     showAllSessions: typeof value.showAllSessions === "boolean"
       ? value.showAllSessions
@@ -1476,12 +1476,12 @@ export function profileAgentLabel(agent: ProfileConfig["agent"]): string {
 
 export function profileScopeLabel(scope: ProfileScope): string {
   if (scope === "global") {
-    return "System default";
+    return "Modify global settings";
   }
   if (scope === "custom") {
     return "Custom config path";
   }
-  return "Only opened from miwu";
+  return "Open from miwu";
 }
 
 export function profileSurfaceLabel(surface: ProfileSurface): string {

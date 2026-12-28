@@ -1,28 +1,37 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { Appearance, Scheme } from "@ccr/core/theme/contracts";
 import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
+import { browserErrorI18nLanguage, formatLocalizedErrorMessage } from "@ccr/core/contracts/i18n";
 import type { BuiltInBrowserState, ChromeLoginImportJob, ChromeLoginImportRequest } from "@ccr/core/contracts/app";
 
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  try {
+    return await ipcRenderer.invoke(channel, ...args) as T;
+  } catch (error) {
+    throw new Error(formatLocalizedErrorMessage(browserErrorI18nLanguage(), error));
+  }
+}
+
 contextBridge.exposeInMainWorld("ccrBrowser", {
-  getAppearance: () => ipcRenderer.invoke(IPC_CHANNELS.appearanceGet) as Promise<Appearance>,
+  getAppearance: () => invoke<Appearance>(IPC_CHANNELS.appearanceGet),
   onAppearanceChanged: (callback: (value: Appearance, scheme?: Scheme) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: Appearance, scheme?: Scheme) => callback(value, scheme);
     ipcRenderer.on(IPC_CHANNELS.appearanceChanged, handler);
     ipcRenderer.send(IPC_CHANNELS.appearanceSubscribe);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.appearanceChanged, handler);
   },
-  back: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserBack, tabId) as Promise<BuiltInBrowserState>,
-  closeTab: (tabId: string) => ipcRenderer.invoke(IPC_CHANNELS.browserCloseTab, tabId) as Promise<BuiltInBrowserState>,
-  forward: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserForward, tabId) as Promise<BuiltInBrowserState>,
-  getChromeLoginImport: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.browserGetChromeLoginImport, id) as Promise<ChromeLoginImportJob | undefined>,
-  getState: () => ipcRenderer.invoke(IPC_CHANNELS.browserGetState) as Promise<BuiltInBrowserState>,
-  navigate: (url: string, tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserNavigate, url, tabId) as Promise<BuiltInBrowserState>,
-  newTab: (url?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserNewTab, url) as Promise<BuiltInBrowserState>,
-  reload: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.browserReload, tabId) as Promise<BuiltInBrowserState>,
-  resolveAutomationHandoff: (status: "completed" | "dismissed") => ipcRenderer.invoke(IPC_CHANNELS.browserResolveAutomationHandoff, status) as Promise<BuiltInBrowserState>,
-  selectTab: (tabId: string) => ipcRenderer.invoke(IPC_CHANNELS.browserSelectTab, tabId) as Promise<BuiltInBrowserState>,
-  setOverlayOpen: (open: boolean) => ipcRenderer.invoke(IPC_CHANNELS.browserSetOverlayOpen, open) as Promise<void>,
-  startChromeLoginImport: (request: ChromeLoginImportRequest) => ipcRenderer.invoke(IPC_CHANNELS.browserStartChromeLoginImport, request) as Promise<ChromeLoginImportJob>,
+  back: (tabId?: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserBack, tabId),
+  closeTab: (tabId: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserCloseTab, tabId),
+  forward: (tabId?: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserForward, tabId),
+  getChromeLoginImport: (id: string) => invoke<ChromeLoginImportJob | undefined>(IPC_CHANNELS.browserGetChromeLoginImport, id),
+  getState: () => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserGetState),
+  navigate: (url: string, tabId?: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserNavigate, url, tabId),
+  newTab: (url?: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserNewTab, url),
+  reload: (tabId?: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserReload, tabId),
+  resolveAutomationHandoff: (status: "completed" | "dismissed") => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserResolveAutomationHandoff, status),
+  selectTab: (tabId: string) => invoke<BuiltInBrowserState>(IPC_CHANNELS.browserSelectTab, tabId),
+  setOverlayOpen: (open: boolean) => invoke<void>(IPC_CHANNELS.browserSetOverlayOpen, open),
+  startChromeLoginImport: (request: ChromeLoginImportRequest) => invoke<ChromeLoginImportJob>(IPC_CHANNELS.browserStartChromeLoginImport, request),
   onStateChanged: (callback: (state: BuiltInBrowserState) => void) => {
     const handler = (_event: IpcRendererEvent, state: BuiltInBrowserState) => callback(state);
     ipcRenderer.on(IPC_CHANNELS.browserStateChanged, handler);

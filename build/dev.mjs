@@ -421,14 +421,14 @@ async function stopElectron(child) {
 }
 
 logDev(`starting dev build target=${devTarget} ui=${enabled.ui ? "on" : "off"} cli=${enabled.cli ? "on" : "off"} electron=${enabled.electron ? "on" : "off"}`);
-cleanDist();
+cleanDist(devTarget);
 if (enabled.electron) {
   copyAppAssets();
   copyBundledClaudeRuntimePlugins();
   buildTrayGlassAddon();
 }
 if (enabled.cli || enabled.electron) {
-  installRestai();
+  installRestai(enabled.electron ? ["cli", "electron"] : ["cli"]);
   copyModelCatalog();
 }
 copyBrowserRendererHtml();

@@ -1,3 +1,4 @@
+import { protectedMacLaunch } from "../agents/catalog/managed/mac-private";
 import { supportedProfileSurfaces, fixedProfileSurface } from "@ccr/core/contracts/app";
 import { isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
 import { catalogLaunchPlan, catalogProfileDir } from "@ccr/core/agents/catalog/profile-config";
@@ -12,6 +13,7 @@ import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/
 import { resolveZcodeConfigFile } from "@ccr/core/agents/zcode/profile-config";
 
 export type ProfileLaunchPlan = {
+  cwd?: string;
   bridge?: import("../agents/catalog/local-bridge").BridgeConfig;
   args: string[];
   command: string;
@@ -93,6 +95,15 @@ export function profileOpenCommand(
   return parts.join(" ");
 }
 
+// Apply the OS guard at execution, after the private home has been checked
+// and created. Keep the original executable for process detection.
+export function guardPrivateLaunch(plan: ProfileLaunchPlan): ProfileLaunchPlan {
+  const { agent, scope } = plan.profile;
+  if (scope === "global" || (agent !== "antigravity" && agent !== "claude-science")) return plan;
+  if (!plan.env.HOME) throw new Error("Missing isolated client directory.");
+  return { ...plan, ...protectedMacLaunch(agent, plan.command, plan.args, plan.env.HOME) };
+}
+
 export function buildProfileLaunchPlan(
   configDir: string,
   profile: ProfileConfig,
@@ -106,10 +117,14 @@ export function buildProfileLaunchPlan(
   }
   if (profile.agent === "antigravity") {
     if (!gatewayConfig) throw new Error("Antigravity requires a running miwu gateway.");
-    return antigravityLaunchPlan(gatewayConfig, profile, resolvedSurface, extraArgs);
+    return antigravityLaunchPlan(gatewayConfig, profile, resolvedSurface, extraArgs, catalogProfileDir(configDir, profile));
   }
   if (profile.agent === "claude-design") {
     throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
+  }
+  if (profile.scope === "global" && ["grok", "kimi", "pi"].includes(profile.agent)) {
+    const command = profile.env?.["CCR_" + profile.agent.toUpperCase() + "_BIN"]?.trim() || profile.agent;
+    return { command, args: extraArgs, env: { ...profile.env, CCR_PROFILE_SURFACE: "cli" }, profile, surface: resolvedSurface };
   }
   if (profile.agent === "grok") {
     return buildGrokLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
@@ -270,7 +285,9 @@ export function resolveClaudeCodeSettingsFile(configDir: string, profile: Profil
 
 export function resolveCodexConfigFile(configDir: string, profile: ProfileConfig): string {
   if (profile.agent === "zcode") {
-    return resolveZcodeConfigFile(profile);
+    return profile.scope === "ccr"
+      ? path.join(ccrManagedProfileDir(configDir, profile), "zcode", "cli", "config.json")
+      : resolveZcodeConfigFile(profile);
   }
   if (isGeneratedProfileScope(profile.scope)) {
     return path.join(ccrManagedProfileDir(configDir, profile), codexConfigSubdir(profile.agent), "config.toml");

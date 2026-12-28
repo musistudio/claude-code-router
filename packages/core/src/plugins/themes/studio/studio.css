@@ -21,7 +21,7 @@
   [data-testid=cloud-avatar][aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); }
   [data-ui-settings] aside button:not([aria-current]):hover { background: var(--sidebar-hover); }
   .app-window-controls { gap: 10px; }
-  .app-window-controls [data-quick-jump] { --mw-shadow-soft: var(--mw-shadow-inset); }
+  .app-window-controls [data-quick-jump] { height: 34px; box-shadow: var(--mw-shadow-inset); }
   .app-window-controls > button {
     border-radius: 50%;
     box-shadow: var(--mw-shadow-soft);
@@ -251,18 +251,6 @@
     }
     [data-ui-shell] [data-ui-workspace] { margin: 0; }
     [data-ui-page] { padding: 16px 28px 24px; }
-  }
-  @media (min-width:1020px) {
-    .app-window-controls [data-quick-jump] {
-      width: clamp(158px, 16vw, 260px);
-      gap: 9px;
-      justify-content: start;
-      padding-inline: 15px;
-      border-radius: 24px;
-      color: var(--muted-foreground);
-      box-shadow: var(--mw-shadow-inset);
-    }
-    .app-window-controls [data-quick-jump]::after { content: attr(aria-label); font-size: 12px; font-weight: 450; }
   }
   @media (min-width:721px) and (max-width:1019px) {
     [data-ui-page-title] { font-size: 17px; }
@@ -556,8 +544,12 @@
     border-bottom: none;
   }
   :is([data-ui-page=extensions],[data-ui-page=api-keys]) [data-ui-card-content] .divide-y > div { padding-inline: 14px; }
-  [data-view=toolhub] > .grid > .grid > .border:not(.border-dashed),
-  [data-view=toolhub] > .grid > .border,
+  [data-view=toolhub] [data-toolhub-section] {
+    background: var(--card);
+    border: 0;
+    border-radius: 19px;
+    box-shadow: var(--mw-shadow-soft);
+  }
   [data-ui-settings] .ui-view-enter > .grid > .border:not(.border-dashed),
   [data-ui-settings] .ui-view-enter > .grid > .grid > .border:not(.border-dashed) {
     background: var(--card);
@@ -567,12 +559,6 @@
     padding: 17px;
   }
   [data-view=toolhub] .border-dashed { border-radius: 14px; border: none; box-shadow: var(--studio-recess); }
-  @media (min-width: 721px) {
-    [data-view=toolhub] > .grid > div:first-child h3 {
-      position: absolute;
-      clip-path: inset(50%);
-    }
-  }
   .network-toolbar { padding: 14px; gap: 12px; }
   .network-shell > .text-center > div:first-child { box-shadow: var(--mw-shadow-soft); border-radius: 50%; border: none; }
   .network-shell > .text-center > div:nth-child(2) { font-size: 18px; }
@@ -686,14 +672,6 @@
     [data-ui-page-title] img { display: none; }
     [data-ui-shell] > .app-window-controls { left: auto; right: 16px; }
     [data-ui-shell][data-reserve-end=true] > .app-window-controls { right: 68px; }
-    .app-window-controls [data-quick-jump] {
-      padding-inline: 13px;
-      gap: 7px;
-      border-radius: 20px;
-      box-shadow: var(--studio-recess);
-      width: auto;
-    }
-    .app-window-controls [data-quick-jump]::after { content: attr(aria-label); font-size: 12px; }
   }
   @container (max-width: 459px) {
     [data-usage-summary], [data-usage-summary]:has(> :nth-child(7)) {

@@ -2,12 +2,12 @@
 title: Kimi CLI setup and configuration
 pageTitle: Kimi CLI
 eyebrow: Detailed configuration
-lead: "Connect Kimi CLI to miwu. Kimi CLI is CLI-only and always scoped to miwu-launched sessions."
+lead: "Connect Kimi CLI to miwu. Kimi CLI is CLI-only and supports isolated and global settings."
 ---
 
 ## Who this is for
 
-Kimi CLI is Moonshot's coding agent. In miwu it is **CLI only** and always uses **Only opened from miwu**.
+Kimi CLI is Moonshot's coding agent. In miwu it is **CLI only** and defaults to **Open from miwu**.
 
 Use this page to route Kimi CLI to any miwu provider or Fusion model, expose several switchable models, or run separate Kimi CLI sessions.
 
@@ -29,7 +29,7 @@ Use this page to route Kimi CLI to any miwu provider or Fusion model, expose sev
 
 ## Configuration reference
 
-Kimi CLI is fixed to **Only opened from miwu** and **CLI only**, so those two fields are not editable. The fields you configure are:
+Kimi CLI supports **Open from miwu** and **Modify global settings**. Global settings also apply when launching from a terminal.
 
 | Field | How to set it | Effect |
 | --- | --- | --- |

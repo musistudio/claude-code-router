@@ -325,6 +325,44 @@
 }
 
 @layer components {
+  /* Leave room for the expanded endpoint panel and the account avatar. */
+  [data-ui-shell] {
+    --title-offset: 0px;
+    --account-space: 0px;
+  }
+
+  [data-reserve-end="true"] {
+    --account-space: 52px;
+  }
+
+  [data-ui-titlebar] {
+    right: var(--title-offset);
+  }
+
+  .app-window-controls {
+    max-width: calc(50vw + var(--title-offset) / 2 - 210px - var(--account-space));
+  }
+
+  .app-window-controls [data-quick-jump] {
+    width: clamp(144px, 16vw, 240px);
+  }
+
+  @media (621px <= width <= 900px) {
+    [data-ui-shell] {
+      --title-offset: clamp(0px, 900px - 100vw, 144px);
+    }
+  }
+
+  @media (width <= 620px) {
+    .app-window-controls {
+      max-width: calc(100vw - 100px - var(--account-space));
+    }
+
+    .app-window-controls [data-quick-jump] {
+      width: clamp(96px, 30vw, 144px);
+    }
+  }
+
   .gateway-capsule {
     --edge-start: light-dark(#707582, #e4e6ed);
     --edge-end: transparent;
@@ -399,6 +437,34 @@
     pointer-events: none;
     opacity: var(--edge-opacity);
     transition: opacity var(--ui-duration-panel) var(--ui-ease-out);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .gateway-capsule:has([data-state="starting"]) {
+      --sheen-duration: 1.45s;
+      --sheen-strength: 32%;
+    }
+
+    .gateway-capsule:has([data-state="running"]) {
+      --sheen-duration: 5s;
+      --sheen-strength: 15%;
+    }
+
+    .gateway-capsule:has([data-state="starting"], [data-state="running"]) .gateway-glass[data-open="false"] .gateway-sheen {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 60%;
+      pointer-events: none;
+      background: linear-gradient(110deg, transparent 10%,
+        color-mix(in srgb, var(--edge-start) var(--sheen-strength), transparent),
+        transparent 90%);
+      animation: gateway-sweep var(--sheen-duration) ease-in-out infinite;
+    }
+  }
+
+  @keyframes gateway-sweep {
+    from { transform: translateX(-100%); }
+    75%, to { transform: translateX(170%); }
   }
 
   .gateway-glass::before {

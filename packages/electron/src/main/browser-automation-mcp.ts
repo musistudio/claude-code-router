@@ -2557,7 +2557,7 @@ function detectPageHandoff(snapshot: unknown, fallback: { title?: string; url?: 
   if ((loginUrl || loginTitle) && credentialFields) {
     return {
       kind: "login_required",
-      message: "Please sign in in this browser window, then click Done.",
+      message: "Please sign in to this browser window, then click Done.",
       reason: `The page appears to require a human login: ${title || url || "current page"}.`
     };
   }

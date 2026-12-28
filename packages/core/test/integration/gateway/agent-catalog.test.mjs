@@ -14,7 +14,7 @@ async function port(server) {
 
 test("generated agent settings route authenticated inference through the gateway to the selected provider", { timeout: 30000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), "miwu-agent-"));
-  Object.assign(process.env, { HOME: home, CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
+  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), CCR_INTERNAL_HOME_DIR: home, CCR_INTERNAL_APP_DATA_DIR: join(home, "app"),
     CCR_INTERNAL_USER_DATA_DIR: join(home, "user"), CCR_MODEL_CATALOG_PATH: join(home, "models.json") });
   writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, "{}");
   const { loadAppConfig, saveAppConfig } = await import("@ccr/core/config/config.ts");
@@ -42,9 +42,12 @@ test("generated agent settings route authenticated inference through the gateway
   const config = await loadAppConfig();
   config.Providers = [{ name: "Lab", baseUrl: "http://127.0.0.1:" + await port(upstream) + "/v1/chat/completions",
     api_key: "upstream-only", type: "openai_chat_completions", models: ["one"] }];
-  config.profile.profiles = ["openclaw", "vscode", "vscodium", "openbot", "minimax-code", "morph", "gemini", "copilot", "claude-science", "fx", "muse"].map(agent => ({
+  config.profile.profiles = ["openclaw", "vscode", "vscodium", "openbot", "minimax-code", "morph", "gemini", "copilot", "claude-science", "fx", "muse", ...(process.platform === "darwin" ? ["nowledge-mem"] : [])].map(agent => ({
     id: agent, agent, name: agent, model: "Lab/one", availableModels: ["Lab/one"], scope: "ccr", enabled: true
   }));
+  for (const agent of ["fx", "muse"]) {
+    config.profile.profiles.push({ ...config.profile.profiles.find(p => p.agent === agent), id: agent + "-global", scope: "global" });
+  }
   await saveAppConfig(config);
   const saved = await loadAppConfig();
   await startRestai(saved.Providers, saved);
@@ -60,11 +63,16 @@ test("generated agent settings route authenticated inference through the gateway
     assert.equal(response.status, 200, agent + " " + text);
     assert.match(text, /via-miwu/, agent);
     assert.deepEqual(requests.slice(count), [{ model: "one", auth: "Bearer upstream-only" }], agent);
-    const row = status().find(s => s.agent === agent);
+    const row = status().find(s => s.profileId === agent);
     assert.equal(row.requestState, "received", agent);
     assert.equal(row.lastRequest.provider, "Lab");
   };
   const messages = [{ role: "user", content: "hello" }];
+  if (process.platform === "darwin") {
+    const mem = settings("nowledge-mem").providers.magpie;
+    await send("nowledge-mem", mem.api_base + "/chat/completions",
+      { authorization: "Bearer magpie-nowledge-mem" }, { messages, model: mem.model });
+  }
   const claw = settings("openclaw");
   const provider = claw.models.providers.miwu;
   await send("openclaw", provider.baseUrl + "/chat/completions", { authorization: "Bearer " + provider.apiKey },
@@ -139,5 +147,20 @@ test("generated agent settings route authenticated inference through the gateway
     } finally {
       local.close();
     }
+  }
+  for (const agent of ["fx", "muse"]) {
+    const global = started.find(s => s.profileId === agent + "-global");
+    const settings = JSON.parse(readFileSync(global.path, "utf8"));
+    const base = agent === "fx" ? settings.providers.miwu.base_url : settings.endpoint_transport.base_url;
+    if (agent === "muse") {
+      const discovery = new URL("/muse-code/models", base);
+      assert.equal((await fetch(discovery, { headers: { origin: "https://example.org" } })).status, 404);
+      const models = await (await fetch(discovery)).json();
+      assert.equal(models.data[0].id, settings.model);
+    }
+    const route = agent === "fx" ? "/chat/completions" : "/responses";
+    const body = agent === "fx" ? { messages, model: settings.models.miwu } : { input: "hello", model: settings.model };
+    await send(global.profileId, base + route, {}, body);
+    assert.equal(status().find(s => s.profileId === global.profileId).requestState, "received");
   }
 });

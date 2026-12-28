@@ -232,7 +232,7 @@ function loadModelCatalogIndex(): ModelCatalogIndex {
     if (database) {
       const lookup = (key: string, short: boolean) => {
         try {
-          return database.lookup(key, short, parseModelCatalogEntry);
+          return database.lookup(key, short, parseIndexedModel);
         } catch {
           discardModelCatalogIndex();
           const fallback = loadModelCatalogIndex();
@@ -306,6 +306,31 @@ export function createModelCatalogIndexer<T>(
       if (short) addShort(short, value);
     }
   };
+}
+
+// Keep the selected model's source snapshot encoded until a consumer needs it.
+// A retained entry must still work after the database is replaced on refresh.
+function parseIndexedModel(value: unknown, sources?: string): ModelCatalogEntry | undefined {
+  const entry = parseModelCatalogEntry(value);
+  if (entry && sources) {
+    let records: ModelCatalogSourceRecord[] | undefined;
+    Object.defineProperty(entry, "sourceRecords", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (sources) {
+          records = parseModelCatalogSourceRecords(JSON.parse(sources));
+          sources = undefined;
+        }
+        return records;
+      },
+      set(value: ModelCatalogSourceRecord[] | undefined) {
+        records = value;
+        sources = undefined;
+      }
+    });
+  }
+  return entry;
 }
 
 function parseModelCatalogEntry(value: unknown): ModelCatalogEntry | undefined {

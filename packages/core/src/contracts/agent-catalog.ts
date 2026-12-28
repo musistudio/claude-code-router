@@ -97,15 +97,12 @@ export const agentCatalog = {
   openpencil: managed("OpenPencil", "openpencil/settings.json → providers", "OpenAI Chat", "openpencil-desktop"),
   openbot: managed("OpenBot", "OpenBot → Custom Providers"),
   "craft-agents": managed("Craft Agents", "~/.craft-agent/config.json → pi_compat"),
-  obsidian: managed("Obsidian", "Copilot → Custom Model → OpenAI Compatible"),
   "tuanjie-cowork": managed("Tuanjie Cowork", "~/.codely/settings.json → customModelProviders"),
   newmax: managed("NewMax", "NewMax → Providers", "Anthropic Messages", "newmax-ai"),
-  popagent: managed("PopAgent", "PopAgent → Custom Provider", "OpenAI Chat", "popagent-ai"),
   "pi-desktop": managed("PI-Desktop", "PI-Desktop → Providers"),
   "pi-roam": managedCli("pi-roam", [], "Pi Roam", "Pi Roam → Pi → models.json"),
   liveagent: managed("LiveAgent", "~/.liveagent/config.json → providers", "OpenAI Chat", "k-brain"),
   raycast: managed("Raycast", "~/.config/raycast/ai/providers.yaml"),
-  tinycast: managed("Tinycast", "Tinycast → AI Connections → OpenAI Compatible"),
   wox: managed("Wox", "Wox → AI Providers"),
   juggler: managed("Juggler", "Juggler → accounts.json + credentials.json"),
   "nextai-translator": managed("NextAI Translator", "NextAI Translator → config.json → OpenAI"),
@@ -119,12 +116,10 @@ export const agentCatalog = {
   "nowledge-mem": managed("Nowledge Mem", "Nowledge Mem → Remote LLM"),
   hanako: managed("OpenHanako", "OpenHanako → Providers · v0.x ~/.hanako/provider-catalog.json", "OpenAI Chat", "hanaagent"),
   "open-code-review": managedCli("ocr", [], "Open Code Review", "~/.opencodereview/config.json", "OpenAI Chat", "ocr"),
-  alma: managed("Alma", "Alma → Providers"),
   shelley: managedCli("shelley", ["serve"], "Shelley", "Shelley → Models · POST /api/custom-models"),
   cindy: managed("Cindy", "cindy://provider/import"),
   aionui: managed("AionUi", "aionui://add-provider"),
   cherrystudio: managed("Cherry Studio", "cherrystudio://providers/api-keys"),
-  lody: managed("Lody", "lody://provider/import", "Anthropic Messages")
 } satisfies Record<string, CatalogClient>;
 
 export type CatalogAgent = keyof typeof agentCatalog;
@@ -161,4 +156,74 @@ export function catalogAgentId(value: string): CatalogAgent | undefined {
 
 export function catalogBinaryKey(agent: string) {
   return "CCR_" + agent.replaceAll("-", "_").toUpperCase() + "_BIN";
+}
+
+// These editors accept a private user-data directory, including extension settings.
+export function supportsPrivateEditorData(agent: string) {
+  return ["vscode", "vscode-insiders", "vscodium", "zoo-code", "cursor-local"].includes(agent);
+}
+
+// Only opt in when both the writer and the launcher use the same private root.
+export const privateClientHomes = {
+  cindy: "HOME", "nowledge-mem": "NMEM_APP_CONFIG_DIR", aionui: "AIONUI_E2E_USER_DATA_DIR", cherrystudio: "HOME",
+  air: "XDG_CONFIG_HOME", "copilot-jetbrains": "XDG_CONFIG_HOME", "air-ide": "HOME", "pi-roam": "HOME",
+  openpencil: "HOME", "nextai-translator": "HOME", wox: "WOX_TEST_USER_DIR", orca: "ORCA_USER_DATA_PATH",
+  dsh: "DSH_HOME", "ds-bot": "DS_BOT_HOME", astrbot: "ASTRBOT_ROOT",
+  qwenpaw: "QWENPAW_WORKING_DIR", "grok-app": "GROK_APP_HOME", paseo: "PASEO_HOME",
+  "craft-agents": "CRAFT_CONFIG_DIR", liveagent: "LIVEAGENT_HOME", juggler: "JUGGLER_CONFIG_DIR",
+  t3code: "T3CODE_HOME", openmausbot: "OMB_DATA_DIR", newmax: "NEWMAX_USER_DATA_DIR",
+  hanako: "HANA_HOME", avibe: "AVIBE_HOME", infinitary: "INFINITARY_USER_DATA_DIR",
+  openchamber: "OPENCHAMBER_DATA_DIR", kirocrew: "KIROCREW_HOME", "copilot-app": "COPILOT_HOME",
+  aside: "HOME", commandcode: "HOME", oi: "XDG_CONFIG_HOME", empryo: "HOME", "open-code-review": "HOME",
+  pencil: "HOME", "workbuddy-ai": "HOME", "tuanjie-cowork": "HOME",
+  "dsh-desktop": "DSH_HOME", openbot: "HOME", zed: "HOME", shelley: "XDG_CONFIG_HOME",
+  kun: "KUN_DATA_DIR", "pi-desktop": "PI_DESKTOP_DATA_DIR", deeptutor: "OPEN_DEEPTUTOR_TEST_HOME"
+} as const satisfies Partial<Record<ManagedAgent, string>>;
+
+let agentHost = typeof process !== "undefined" && process.platform ||
+  (typeof navigator === "undefined" ? "" : navigator.platform);
+
+// Web clients must use the gateway host OS, which can differ from their browser.
+export function setAgentHostPlatform(platform: string) {
+  agentHost = platform;
+}
+
+export function privateHomeKey(agent: string, platform = agentHost): string | undefined {
+  const mac = /^(darwin|mac)/i.test(platform);
+  if (agent === "air" && !mac && !/^linux/i.test(platform)) return undefined;
+  if (["cindy", "aionui", "cherrystudio", "nowledge-mem"].includes(agent) && !mac) return undefined;
+  // Rust's config folder on Windows can ignore HOME and APPDATA.
+  if (/^win/i.test(platform) && (agent === "openpencil" || agent === "nextai-translator")) return undefined;
+  return Object.hasOwn(privateClientHomes, agent) ? privateClientHomes[agent as keyof typeof privateClientHomes] : undefined;
+}
+
+// Native configuration roots. Platform-specific and environment overrides
+// are resolved by globalCatalogFiles for both preview and actual writes.
+export const globalCatalogHomes = {
+  antigravity: ".gemini/config", muse: ".config/muse", fx: ".fx", grok: ".grok", kimi: ".kimi-code", pi: ".pi/agent",
+  gemini: ".", "cc-haha": ".claude", ante: ".ante", reasonix: ".reasonix", goose: ".config/goose",
+  cline: ".cline", vibe: ".vibe", omp: ".omp/agent", mimocode: ".config/mimocode", deveco: ".config/deveco",
+  stepcode: ".stepcode", mothx: ".mothx", penguin: ".penguin/data", omo: ".omo/agent",
+  "prime-agent": ".prime/agent", mu: ".mu/agent", feynman: ".", qoder: ".qoder", "qoder-cn": ".qoder-cn",
+  kigi: ".kigi", miniq: ".local/share/miniq", paimon: ".config/paimon", codebuddy: ".codebuddy",
+  jcode: ".jcode", bub: ".bub", "minimax-code": ".minimax", snow: ".snow", morph: ".morph", atomcode: ".atomcode",
+  qwen: ".qwen", copilot: ".copilot", droid: ".", openclaw: ".openclaw",
+  hermes: ".hermes", crush: ".config", nanobot: ".nanobot"
+} as const;
+
+export function hasGlobalCatalogHome(agent: string): agent is keyof typeof globalCatalogHomes {
+  return Object.prototype.hasOwnProperty.call(globalCatalogHomes, agent);
+}
+
+export function profileScopeSupport(agent: string) {
+  const client = catalogClient(agent);
+  if (client?.mode === "managed") return { ccr: supportsPrivateEditorData(agent) || !!privateHomeKey(agent), global: true };
+  if (client) return { ccr: true, global: agent === "claude-desktop" || agent === "claude-science" || (agent === "dim" && /^(darwin|mac|linux)/i.test(agentHost)) || hasGlobalCatalogHome(agent) };
+  return { ccr: true, global: agent !== "claude-design" };
+}
+
+export function catalogScope(agent: string, value?: unknown) {
+  const support = profileScopeSupport(agent);
+  if (value === "ccr") return "ccr"; // Never turn an explicit private launch into a global write.
+  return !support.ccr || (support.global && value === "global") ? "global" : "ccr";
 }

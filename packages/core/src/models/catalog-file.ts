@@ -1,17 +1,16 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { dirname, resolve as pathResolve } from "node:path";
+import { resolve as pathResolve } from "node:path";
 import { resolveRuntimeDataDir } from "@ccr/core/runtime/app-paths";
+import { refreshCatalogFile, refreshIntervalMs } from "./catalog-refresh";
 import type { CatalogDatabase } from "./catalog-database";
 
 export const DEFAULT_MODEL_CATALOG_URL = "https://models.ccrdesk.top/models.json";
-const refreshIntervalMs = 60 * 60 * 1000;
 let revision = 0;
 let refreshStarted = false;
-let lastAttempt = 0;
+let nextAttempt = 0;
+let lastUrl: string | undefined;
 let pendingRefresh: Promise<void> | undefined;
-let remoteCatalog: LoadedModelCatalogPayload | undefined;
+let cachedFingerprint: string | undefined;
 let cachedUrl: string | undefined;
 let desktopIndex: {
   open: (source: string, loadedFrom: string) => CatalogDatabase | undefined;
@@ -55,6 +54,10 @@ export function scheduleModelCatalogRefresh(): void {
   if (refreshStarted) void refreshModelCatalog();
 }
 
+export function catalogPartsChanged(owner: CatalogDatabase): void {
+  if (database === owner) revision += 1;
+}
+
 export function modelCatalogRevision(): number {
   return revision;
 }
@@ -71,23 +74,25 @@ function catalogOrigin(file: string): string {
   return !hasLocalOverride() && cachedUrl ? cachedUrl : file;
 }
 
-/** Download once at startup and at most hourly thereafter. Local overrides stay offline. */
+/** CLI processes share freshness on disk. Desktop manages its own shard validators. */
 export function refreshModelCatalog(): Promise<void> {
   refreshStarted = true;
   if (hasLocalOverride()) return Promise.resolve();
   if (pendingRefresh) return pendingRefresh;
-  if (Date.now() - lastAttempt < refreshIntervalMs) return Promise.resolve();
-  lastAttempt = Date.now();
-  pendingRefresh = downloadModelCatalog().finally(() => { pendingRefresh = undefined; });
+  const url = process.env.CCR_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
+  if (lastUrl === url && Date.now() < nextAttempt) return Promise.resolve();
+  lastUrl = url;
+  nextAttempt = Date.now() + refreshIntervalMs;
+  pendingRefresh = downloadModelCatalog(url).finally(() => { pendingRefresh = undefined; });
   return pendingRefresh;
 }
 
-async function downloadModelCatalog(): Promise<void> {
-  const url = process.env.CCR_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
+async function downloadModelCatalog(url: string): Promise<void> {
   try {
     const file = modelCatalogCachePath();
     if (desktopIndex) {
       const refreshed = await desktopIndex.refresh(url, file);
+      if (database === refreshed) return;
       if (database?.digest === refreshed.digest && database.loadedFrom === url) {
         refreshed.close();
         return;
@@ -98,22 +103,12 @@ async function downloadModelCatalog(): Promise<void> {
       revision += 1;
       return;
     }
-    const response = await fetch(url, {
-      headers: { accept: "application/json", "cache-control": "no-cache" },
-      signal: AbortSignal.timeout(10_000)
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload: unknown = await response.json();
-    if (!isModelCatalogPayload(payload)) throw new Error("Invalid model catalog (expected schemaVersion 2 and non-empty model records)");
-    remoteCatalog = { loadedFrom: url, payload };
-    revision += 1;
-    const temporaryFile = `${file}.${randomUUID()}.tmp`;
-    try {
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(temporaryFile, JSON.stringify(payload), "utf8");
-      await rename(temporaryFile, file);
-    } finally {
-      await rm(temporaryFile, { force: true });
+    const { current, next } = await refreshCatalogFile(file, url, isModelCatalogPayload);
+    nextAttempt = next;
+    if (current !== cachedFingerprint) {
+      cachedFingerprint = current;
+      cachedUrl = current ? url : undefined;
+      revision += 1;
     }
   } catch (error) {
     console.warn(`[models] CDN refresh failed; using available local catalog: ${error instanceof Error ? error.message : String(error)}`);
@@ -138,16 +133,27 @@ export type LoadedModelCatalogPayload = {
 let localCatalog: { key: string; loaded: LoadedModelCatalogPayload } | undefined;
 
 export function loadModelCatalogPayload(): LoadedModelCatalogPayload | undefined {
-  if (!hasLocalOverride() && remoteCatalog) return remoteCatalog;
-  const candidate = resolveModelCatalogPath();
-  if (!candidate) return undefined;
-  const stat = statSync(candidate, { bigint: true });
-  const key = `${candidate}:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
-  if (localCatalog?.key === key) return localCatalog.loaded;
-  const loaded = { loadedFrom: catalogOrigin(candidate), payload: JSON.parse(readFileSync(candidate, "utf8").replace(/^\uFEFF/, "")) as unknown };
-  if (!localCatalog) queueMicrotask(() => { localCatalog = undefined; });
-  localCatalog = { key, loaded };
-  return loaded;
+  const cache = !hasLocalOverride() && modelCatalogCachePath();
+  for (const candidate of modelCatalogPathCandidates()) {
+    const stat = statSync(candidate, { bigint: true, throwIfNoEntry: false });
+    if (!stat) continue;
+    const key = `${candidate}:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+    if (localCatalog?.key === key) return localCatalog.loaded;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(readFileSync(candidate, "utf8").replace(/^\uFEFF/, ""));
+      if (candidate === cache && !isModelCatalogPayload(payload)) continue;
+    } catch (error) {
+      // A damaged shared cache must not hide the bundled offline catalog.
+      if (candidate === cache) continue;
+      throw error;
+    }
+    const loaded = { loadedFrom: candidate === cache ? catalogOrigin(candidate) : candidate, payload };
+    if (!localCatalog) queueMicrotask(() => { localCatalog = undefined; });
+    localCatalog = { key, loaded };
+    return loaded;
+  }
+  return undefined;
 }
 
 export function resolveModelCatalogPath(): string | undefined {

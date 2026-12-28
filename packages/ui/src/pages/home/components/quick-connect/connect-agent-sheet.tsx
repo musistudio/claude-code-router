@@ -1,4 +1,6 @@
-import { catalogClient } from "@ccr/core/contracts/agent-catalog";
+import { ProfileScopePicker } from "../profile-scope";
+import { GlobalProfileFiles } from "../profiles";
+import { catalogScope, catalogClient } from "@ccr/core/contracts/agent-catalog";
 import { fixedProfileSurface, parseProfileAgent } from "@ccr/core/contracts/app";
 import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
 import type { AgentAppPaths, AppConfig, ProfileConfig, ProfileSurface } from "@ccr/core/contracts/app";
@@ -35,6 +37,7 @@ export type QuickConnectAgentSelection = {
   agent: ProfileConfig["agent"];
   model: string;
   name?: string;
+  scope?: ProfileConfig["scope"];
 };
 
 export function detectedInstalledAgents(appInfo?: AgentAppPaths): Set<ProfileConfig["agent"]> {
@@ -48,8 +51,6 @@ export function detectedInstalledAgents(appInfo?: AgentAppPaths): Set<ProfileCon
 }
 
 export function agentSupportedSurfaceBadges(agent: ProfileConfig["agent"]): string[] {
-  const client = catalogClient(agent);
-  if (client?.mode === "managed") return [client.surface === "cli" ? "CLI" : "App", "Automatic setup"];
   const surface = fixedProfileSurface(agent);
   return surface === "app" ? ["App"] : surface === "cli" ? ["CLI"] : ["CLI", "App"];
 }
@@ -87,6 +88,7 @@ export function buildQuickAgentProfile(
   appInfo?: AgentAppPaths,
   options?: {
     existingProfile?: ProfileConfig;
+    scope?: ProfileConfig["scope"];
     model?: string;
     name?: string;
   }
@@ -99,7 +101,7 @@ export function buildQuickAgentProfile(
     {
       ...baseDraft,
       model,
-      scope: "ccr",
+      scope: options?.scope ?? existingProfile?.scope ?? baseDraft.scope,
       surface: optimalSurfaceForAgent(agent)
     },
     appInfo ?? {}
@@ -126,6 +128,7 @@ export function ConnectAgentPicker({
   const [step, setStep] = useState<"agent" | "model" | "new-provider">("agent");
   const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<ProfileConfig["agent"]>();
+  const [scope, setScope] = useState<NonNullable<ProfileConfig["scope"]>>("ccr");
   const [agentName, setAgentName] = useState("");
   const [selectedProviderName, setSelectedProviderName] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
@@ -133,14 +136,6 @@ export function ConnectAgentPicker({
   const [submitting, setSubmitting] = useState(false);
 
   const installed = useMemo(() => detectedInstalledAgents(appInfo), [appInfo]);
-  const existingCounts = useMemo(() => {
-    const map = new Map<ProfileConfig["agent"], number>();
-    for (const profile of config.profile.profiles) {
-      map.set(profile.agent, (map.get(profile.agent) ?? 0) + 1);
-    }
-    return map;
-  }, [config.profile.profiles]);
-
   const orderedOptions = useMemo(() => {
     return [...filterAgentOptions(agentOptions, agentQuery)].sort((a, b) => {
       const aInstalled = installed.has(a.value) ? 1 : 0;
@@ -187,7 +182,7 @@ export function ConnectAgentPicker({
     if (submitting) return;
     setSubmitting(true);
     try {
-      await onSelectAgent({ agent, model, name });
+      await onSelectAgent({ agent, model, name, scope: agent === "claude-design" ? "ccr" : scope });
     } finally {
       setSubmitting(false);
     }
@@ -199,6 +194,7 @@ export function ConnectAgentPicker({
       void submitSelection(agent, "", uniqueQuickAgentName(agent, config.profile.profiles));
       return;
     }
+    setScope(catalogScope(agent));
     setSelectedAgent(agent);
     setAgentName(uniqueQuickAgentName(agent, config.profile.profiles));
     setSelectedModel("");
@@ -239,7 +235,6 @@ export function ConnectAgentPicker({
         <div className="grid max-h-[min(54vh,510px)] grid-cols-1 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
           {orderedOptions.map(({ label, value }) => {
             const isInstalled = installed.has(value);
-            const count = existingCounts.get(value) ?? 0;
             const surfaces = agentSupportedSurfaceBadges(value);
 
             return (
@@ -272,12 +267,6 @@ export function ConnectAgentPicker({
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <span>{surfaces.map(label => t(label)).join(" · ")}</span>
-                    {count > 0 ? (
-                      <>
-                        <span>·</span>
-                        <span>{t("Profiles")} ×{count}</span>
-                      </>
-                    ) : null}
                   </div>
                 </div>
               </button>
@@ -332,7 +321,6 @@ export function ConnectAgentPicker({
   }
 
   // ==================== STEP 2A: PICK PROVIDER & MODEL ====================
-  const selectedClient = catalogClient(selectedAgent);
   const canSubmit = Boolean(agentName.trim() && selectedModel.trim());
 
   return (
@@ -363,9 +351,8 @@ export function ConnectAgentPicker({
         </Badge>
       </div>
 
-      {selectedClient?.mode === "managed" && <p className="text-xs text-muted-foreground">
-        {t("miwu will configure this client automatically. Some clients ask for approval.")}
-      </p>}
+      <ProfileScopePicker agent={selectedAgent} scope={scope} onChange={setScope} />
+      {scope === "global" && <GlobalProfileFiles draft={createProfileDraft(selectedAgent, agentName)} />}
       {/* Provider selector strip + inline Add new provider CTA */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -472,7 +459,7 @@ export function ConnectAgentPicker({
                     key={row.key}
                     onClick={() => setSelectedModel(row.key)}
                     onDoubleClick={() => {
-                      if (agentName.trim()) {
+                      if (scope !== "global" && agentName.trim()) {
                         void submitSelection(selectedAgent, row.key, agentName);
                       }
                     }}
@@ -513,7 +500,7 @@ export function ConnectAgentPicker({
           type="button"
         >
           {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          {t("Add agent")}
+          {t(scope === "global" ? "Confirm global changes and add" : "Add agent")}
         </Button>
       </div>
     </div>

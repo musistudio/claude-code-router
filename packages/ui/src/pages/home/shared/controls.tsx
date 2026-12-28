@@ -425,6 +425,7 @@ export function EndpointTitleBar({
       </Button>
 
       <div className="gateway-glass" data-open={open}>
+        <span aria-hidden="true" className="gateway-sheen" />
         <AnimatePresence initial={false}>
           {open && (
             <motion.div

@@ -41,6 +41,7 @@ type GatewayMcpRemoteServerConfig = GatewayMcpServerBaseConfig & {
 export type GatewayMcpServerConfig = GatewayMcpStdioServerConfig | GatewayMcpRemoteServerConfig;
 
 export type ToolDefinition = {
+  annotations?: { readOnlyHint?: boolean };
   description?: string;
   inputSchema?: Record<string, unknown>;
   name: string;
@@ -84,8 +85,7 @@ class SseMcpClient implements McpClient {
 
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensureInitialized();
-    const result = await this.request("tools/list", {});
-    return normalizeToolList(result);
+    return listToolPages(params => this.request("tools/list", params));
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -101,6 +101,7 @@ class SseMcpClient implements McpClient {
     this.endpointUrl = "";
     this.streamAbort?.abort();
     this.streamAbort = undefined;
+    this.streamBuffer = "";
     this.rejectAll(new Error(`MCP SSE client closed: ${this.server.name}`));
   }
 
@@ -133,11 +134,13 @@ class SseMcpClient implements McpClient {
   private async openStream(): Promise<void> {
     const controller = new AbortController();
     this.streamAbort = controller;
+    const opening = setTimeout(() => controller.abort(), this.server.startupTimeoutMs ?? defaultRequestTimeoutMs);
     const response = await fetch(this.server.url, {
+      redirect: "error",
       headers: this.headers(false),
       method: "GET",
       signal: controller.signal
-    });
+    }).finally(() => clearTimeout(opening));
     if (!response.ok || !response.body) {
       throw new Error(`MCP SSE stream failed (${this.server.name}): ${response.status}`);
     }
@@ -163,7 +166,10 @@ class SseMcpClient implements McpClient {
           this.streamBuffer += decoder.decode(value, { stream: true });
           this.streamBuffer = consumeSseEvents(this.streamBuffer, (event) => {
             if (event.event === "endpoint") {
-              this.endpointUrl = new URL(event.data.trim(), this.server.url).toString();
+              const endpoint = new URL(event.data.trim(), this.server.url);
+              if (endpoint.origin !== new URL(this.server.url).origin || endpoint.username || endpoint.password)
+                throw new Error("MCP message endpoint must use the configured origin.");
+              this.endpointUrl = endpoint.href;
               clearTimeout(timeout);
               resolveEndpoint();
               return;
@@ -171,11 +177,17 @@ class SseMcpClient implements McpClient {
             this.routeSseMessage(event.data);
           });
         }
-        this.rejectAll(new Error(`MCP SSE stream closed (${this.server.name}).`));
+        throw new Error("MCP SSE stream closed: " + this.server.name);
       } catch (error) {
         clearTimeout(timeout);
         rejectEndpoint(toError(error));
-        this.rejectAll(toError(error));
+        controller.abort();
+        if (controller === this.streamAbort) {
+          this.endpointUrl = "";
+          this.initialized = false;
+          this.streamBuffer = "";
+          this.rejectAll(toError(error));
+        }
       }
     })();
 
@@ -183,7 +195,7 @@ class SseMcpClient implements McpClient {
   }
 
   private request(method: string, params: Record<string, unknown>, timeoutMs = this.server.requestTimeoutMs): Promise<unknown> {
-    return this.ensureStream().then(() => {
+    return this.ensureStream().then(async () => {
       const id = this.nextId++;
       const message = {
         id,
@@ -208,7 +220,12 @@ class SseMcpClient implements McpClient {
           timer
         });
       });
-      return this.post(message).then(() => pending);
+      try {
+        return await Promise.all([this.post(message), pending]).then(([, result]) => result);
+      } finally {
+        clearTimeout(this.pending.get(String(id))?.timer);
+        this.pending.delete(String(id));
+      }
     });
   }
 
@@ -220,6 +237,8 @@ class SseMcpClient implements McpClient {
   private async post(message: Record<string, unknown>): Promise<void> {
     const response = await fetch(this.endpointUrl, {
       body: JSON.stringify(message),
+      redirect: "error",
+      signal: AbortSignal.timeout(this.server.requestTimeoutMs ?? defaultRequestTimeoutMs),
       headers: this.headers(true),
       method: "POST"
     });
@@ -274,8 +293,7 @@ class HttpMcpClient implements McpClient {
 
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensureInitialized();
-    const result = await this.request("tools/list", {});
-    return normalizeToolList(result);
+    return listToolPages(params => this.request("tools/list", params));
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -342,6 +360,7 @@ class HttpMcpClient implements McpClient {
       }
       const response = await fetch(this.server.url, {
         body: JSON.stringify(request),
+        redirect: "error",
         headers,
         method: "POST",
         signal: controller.signal
@@ -375,8 +394,7 @@ class StdioMcpClient implements McpClient {
 
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensureInitialized();
-    const result = await this.request("tools/list", {}, this.server.requestTimeoutMs);
-    return normalizeToolList(result);
+    return listToolPages(params => this.request("tools/list", params, this.server.requestTimeoutMs));
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -610,6 +628,21 @@ export function normalizeServerConfig(value: unknown): GatewayMcpServerConfig | 
   };
 }
 
+async function listToolPages(request: (params: Record<string, unknown>) => Promise<unknown>) {
+  const cursors = new Set<string>();
+  const tools: ToolDefinition[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await request(cursor === undefined ? {} : { cursor });
+    tools.push(...normalizeToolList(page));
+    if (!isRecord(page) || page.nextCursor == null || page.nextCursor === "") return tools;
+    if (typeof page.nextCursor !== "string" || cursors.has(page.nextCursor) || cursors.size >= 31 || tools.length >= 4096)
+      throw new Error("Invalid or excessive MCP tool pagination.");
+    cursor = page.nextCursor;
+    cursors.add(cursor);
+  }
+}
+
 function normalizeToolList(value: unknown): ToolDefinition[] {
   const tools = isRecord(value) && Array.isArray(value.tools) ? value.tools : [];
   const result: ToolDefinition[] = [];
@@ -618,6 +651,8 @@ function normalizeToolList(value: unknown): ToolDefinition[] {
       continue;
     }
     result.push({
+      ...(isRecord(tool.annotations) && typeof tool.annotations.readOnlyHint === "boolean" &&
+        { annotations: { readOnlyHint: tool.annotations.readOnlyHint } }),
       description: typeof tool.description === "string" ? tool.description : "",
       inputSchema: normalizeInputSchema(tool.inputSchema ?? tool.input_schema),
       name: tool.name.trim(),

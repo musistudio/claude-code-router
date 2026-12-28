@@ -1,4 +1,5 @@
 import { ThemeContext } from "@/theme/session";
+import { catalogClient } from "@ccr/core/contracts/agent-catalog";
 import { availableThemes } from "@ccr/core/theme/plugins";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,13 +18,14 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import type { AppConfig, AppCopy, GatewayProviderConfig, GatewayStatus, NavigationId } from "../shared/index";
-import { useAppText } from "../shared/index";
+import type { AppConfig, AppCopy, GatewayProviderConfig, GatewayStatus, NavigationId, ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus } from "../shared/index";
+import { AgentLogo, profileAgentLabel, profileOpenSurfaces, useAppText } from "../shared/index";
 import type { MainNavigationItem } from "./workspace-layout";
 
 type CommandItem = {
-  group: "actions" | "navigation" | "providers" | "theme";
-  icon: typeof Search;
+  agentNames?: string[];
+  group: "actions" | "agents" | "navigation" | "providers" | "theme";
+  icon: typeof Search | ProfileConfig["agent"];
   id: string;
   keywords?: string;
   label: string;
@@ -32,10 +34,78 @@ type CommandItem = {
   shortcut?: string;
 };
 
+type AgentCommands = {
+  profiles: ProfileConfig[];
+  runtime: ProfileRuntimeStatus;
+  busy: boolean;
+  onLaunch: (index: number, surface: ProfileOpenSurface) => void;
+  onInspect: (index: number) => void;
+};
+
+export function buildAgentCommands(
+  { profiles, runtime, busy, onLaunch, onInspect }: AgentCommands,
+  t: ReturnType<typeof useAppText>
+): CommandItem[] {
+  const commands: CommandItem[] = [];
+  profiles.forEach((profile, index) => {
+    const agent = profileAgentLabel(profile.agent);
+    const name = profile.name.trim() || profile.id;
+    const label = name === agent ? name : `${name} · ${agent}`;
+    const client = catalogClient(profile.agent);
+    const agentNames = [name, agent, profile.agent, profile.id, client?.command ?? "", ...(client?.aliases ?? [])];
+    const keywords = `agent ${agentNames.join(" ")}`;
+    if (profile.enabled && !busy) {
+      for (const surface of profileOpenSurfaces(profile)) {
+        if (runtime.profiles.some(entry => entry.profileId === profile.id && entry.surface === surface && entry.state === "running")) continue;
+        commands.push({
+          agentNames,
+          group: "agents",
+          icon: profile.agent,
+          id: `agent:${index}:${surface}`,
+          keywords: `${keywords} open launch 启动 打开 ${surface}`,
+          label,
+          meta: t(surface === "app" ? "Launch App" : "Launch CLI"),
+          onSelect: () => onLaunch(index, surface)
+        });
+      }
+    }
+    commands.push({
+      agentNames,
+      group: "agents",
+      icon: profile.agent,
+      id: `agent:${index}:settings`,
+      keywords: `${keywords} settings config 配置 设置`,
+      label,
+      meta: t("Settings"),
+      onSelect: () => onInspect(index)
+    });
+  });
+  return commands;
+}
+
+export function filterCommands(items: CommandItem[], normalizedQuery: string) {
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  const matches = items.filter((item) => {
+    const haystack = `${item.label} ${item.keywords ?? ""} ${item.meta ?? ""}`.toLowerCase();
+    return tokens.every((token) => haystack.includes(token));
+  });
+  // A short agent name such as Pi can also match unrelated actions like API key.
+  function rank(item: CommandItem) {
+    if (item.group !== "agents") return 0;
+    return item.agentNames?.some(name => name.toLowerCase() === normalizedQuery) ? 2 : 1;
+  }
+  if (matches.some(item => rank(item) === 2)) {
+    matches.sort((a, b) => rank(b) - rank(a));
+  }
+  return matches;
+}
+
 export function CommandPaletteDialog({
   activeView,
+  agents,
   copy,
   gatewayState,
+  initialQuery = "",
   isMac,
   navigationItems,
   onAddApiKey,
@@ -55,8 +125,10 @@ export function CommandPaletteDialog({
   themePreference
 }: {
   activeView: string;
+  agents: AgentCommands;
   copy: AppCopy;
   gatewayState: GatewayStatus["state"];
+  initialQuery?: string;
   isMac: boolean;
   navigationItems: MainNavigationItem[];
   onAddApiKey: () => void;
@@ -86,11 +158,9 @@ export function CommandPaletteDialog({
 
   // Reopening the palette must never expose the previous selection for a frame.
   useLayoutEffect(() => {
-    if (!open) {
-      setQuery("");
-      setActiveIndex(0);
-    }
-  }, [open]);
+    setQuery(initialQuery);
+    setActiveIndex(0);
+  }, [initialQuery, open]);
 
   const items = useMemo<CommandItem[]>(() => {
     if (!open) return [];
@@ -220,9 +290,10 @@ export function CommandPaletteDialog({
         });
       }
     }
-    return [...navItems, ...actionItems, ...providerItems, ...themeItems];
+    return [...navItems, ...actionItems, ...buildAgentCommands(agents, t), ...providerItems, ...themeItems];
   }, [
     activeView,
+    agents,
     themes, onOpenAppearance, copy.settings.appearance,
     copy.navigation,
     copy.settings.title,
@@ -251,11 +322,7 @@ export function CommandPaletteDialog({
     if (!normalizedQuery) {
       return items;
     }
-    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
-    return items.filter((item) => {
-      const haystack = `${item.label} ${item.keywords ?? ""} ${item.meta ?? ""}`.toLowerCase();
-      return tokens.every((token) => haystack.includes(token));
-    });
+    return filterCommands(items, normalizedQuery);
   }, [items, normalizedQuery]);
 
   useEffect(() => {
@@ -294,18 +361,18 @@ export function CommandPaletteDialog({
 
   const groupLabels: Record<CommandItem["group"], string> = {
     actions: t("Quick actions"),
+    agents: t("Open Agent"),
     navigation: t("Navigation"),
     providers: t("Providers"),
     theme: t("Appearance")
   };
 
   let runningFlatIndex = 0;
-  const grouped = (["navigation", "actions", "providers", "theme"] as const)
+  const grouped = [...new Set(filteredItems.map(item => item.group))]
     .map((group) => ({
       group,
       items: filteredItems.filter((item) => item.group === group)
-    }))
-    .filter((entry) => entry.items.length > 0);
+    }));
 
   return (
     <Dialog
@@ -327,10 +394,11 @@ export function CommandPaletteDialog({
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             autoFocus
-            aria-label={t("Search commands, pages, or providers")}
+            aria-label={t("Search commands, pages, agents, or providers")}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/75"
             onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === "ArrowDown") {
                 event.preventDefault();
                 setActiveIndex((current) => (filteredItems.length === 0 ? 0 : (current + 1) % filteredItems.length));
@@ -344,7 +412,7 @@ export function CommandPaletteDialog({
                 runItem(filteredItems[activeIndex]);
               }
             }}
-            placeholder={t("Type a command or search...")}
+            placeholder={t("Search commands, pages, agents, or providers...")}
             ref={inputRef}
             type="text"
             value={query}
@@ -386,12 +454,17 @@ export function CommandPaletteDialog({
                         type="button"
                       >
                         <span
+                          aria-hidden="true"
                           className={cn(
                             "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm",
                             active ? "bg-primary/12 text-primary" : "bg-muted/80 text-muted-foreground"
                           )}
                         >
-                          <Icon className="h-3.5 w-3.5" />
+                          {typeof Icon === "string" ? (
+                            <AgentLogo agent={Icon} className="h-5 w-5" />
+                          ) : (
+                            <Icon className="h-3.5 w-3.5" />
+                          )}
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
                         {item.meta ? (

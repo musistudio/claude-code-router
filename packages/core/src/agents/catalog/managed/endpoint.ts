@@ -8,7 +8,7 @@ import { sdkCompatibleTokenHeaderNames } from "../../../gateway/internal/shared"
 // field. Scope its credential to local inference for one enabled profile.
 // A new profile key invalidates existing addresses immediately.
 const prefix = "/miwu-client/";
-const clients = new Set(["openbot", "craft-agents", "obsidian", "popagent", "tinycast", "infinitary", "empryo", "oi", "commandcode"]);
+const clients = new Set(["dim", "muse", "fx", "ante", "openbot", "craft-agents", "infinitary", "empryo", "oi", "commandcode"]);
 export function needsLocalAddress(agent: string) {
   return clients.has(agent);
 }
@@ -35,7 +35,9 @@ export function normalizeLocalAddress(req: IncomingMessage, config: AppConfig): 
   const match = /^([A-Za-z0-9_-]{43})(\/v1(?:\/(?:models|chat\/completions|responses))?)\/?(?:\?[^#]*)?$/.exec(url.slice(prefix.length));
   if (!match || req.method !== ((match[2] === "/v1" || match[2] === "/v1/models") ? "GET" : "POST")) return false;
   for (const profile of config.profile.profiles) {
-    if (!profile.enabled || !clients.has(profile.agent)) continue;
+    if (!profile.enabled || !(clients.has(profile.agent) ||
+      (profile.agent === "nowledge-mem" && profile.scope === "ccr"))) continue;
+    if (["dim", "muse", "fx"].includes(profile.agent) && profile.scope !== "global") continue;
     const key = config.APIKEYS.find(item => item.id === profileApiKeyId(profile))?.key;
     if (!key || !timingSafeEqual(Buffer.from(match[1]), Buffer.from(credential(profile.agent, key)))) continue;
     req.url = match[2] === "/v1" ? "/v1/models" : match[2];

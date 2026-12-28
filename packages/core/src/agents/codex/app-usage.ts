@@ -1,3 +1,4 @@
+import type { CodexGatewayStatus } from "@ccr/core/agents/codex/app-gateway-status";
 import type { AppConfig, ProfileConfig, ProviderAccountMeter, ProviderAccountSnapshot } from "@ccr/core/contracts/app";
 import type { CodexRemoteLimit } from "@ccr/core/contracts/codex-remote";
 import { buildCodexModelCatalogIds } from "@ccr/core/agents/codex/model-catalog";
@@ -187,6 +188,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     __ccrProviderUsage?: {
       dispose(): void;
       receive(id: number, usage: CodexAppUsage, native: CodexNativeUsageData): void;
+      gatewayStatus(id: number, status: CodexGatewayStatus | null): void;
       remoteLimits(limits: CodexRemoteLimit[]): void;
       rescan(): void;
     };
@@ -203,6 +205,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
   let unsubscribe: (() => void) | undefined;
   let projection: CodexNativeUsageData | undefined;
   let providerData: CodexNativeUsageData | undefined;
+  let gateway: CodexGatewayStatus | null = null;
   let remote: CodexRemoteLimit[] = [];
   const railSelector = '#app-shell-sidebar,[data-app-navigation-rail],[class~="group/sidebar-rail"]';
   let displayClient: NativeUsageDisplayClient | undefined;
@@ -337,7 +340,7 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
     return primary ? { primary_window: primary, secondary_window: windowFor(account?.windows[1]) } : undefined;
   }
   function accountUsage(provider: CodexNativeUsageData): CodexNativeUsageData {
-    if (!remote.length) return provider;
+    if (!remote.length && !gateway) return provider;
     const zh = (document.documentElement?.lang || navigator.language).toLowerCase().startsWith("zh");
     const title = zh ? "远端 Codex" : "Remote Codex";
     const rows: CodexUsageRows = [];
@@ -356,6 +359,33 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
         label: prefix + (zh ? "信用余额" : "Credits"),
         value: { text: limit.unlimited ? (zh ? "无限制" : "Unlimited") : limit.balance!, tone: "neutral" }
       });
+    }
+    if (gateway) {
+      const unknown = zh ? "未知" : "Unknown";
+      const available = (value: boolean | null) => value === null ? unknown :
+        value ? (zh ? "可用" : "Available") : (zh ? "不可用" : "Unavailable");
+      const toggle = (value: boolean | null) => value === null ? unknown :
+        value ? (zh ? "已开启" : "On") : (zh ? "已关闭" : "Off");
+      const add = (name: string, text: string, hover?: string) => rows.push({
+        label: title + " · " + name, value: { text, tone: "neutral" }, hover: hover ? { text: hover } : undefined
+      });
+      add(zh ? "主 Dot" : "Primary Dot", available(gateway.primaryDotAvailable));
+      add(zh ? "Skydive 功能开关" : "Skydive feature flag", toggle(gateway.enabled),
+        zh ? "来自网关。独立窗口会另外检查 ChatGPT 登录状态。" :
+          "Reported by the gateway. The separate window checks ChatGPT sign-in independently.");
+      add(zh ? "Skydive 节日活动" : "Skydive holiday promo", toggle(gateway.holidayPromoEnabled));
+      const quota = gateway.dedicatedQuota;
+      add(zh ? "Skydive 独立额度" : "Skydive quota", quota
+        ? quota.limitReached ? (zh ? "已达上限" : "Limit reached") : available(quota.allowed)
+        : gateway.usageAvailable ? (zh ? "未提供" : "Not reported") : unknown);
+      for (const item of [quota?.primaryWindow, quota?.secondaryWindow]) {
+        if (!item) continue;
+        const hours = item.limitWindowSeconds / 3600;
+        const duration = Number.isInteger(hours) ? hours + (zh ? " 小时" : "h") : item.limitWindowSeconds + "s";
+        const left = Math.max(0, 100 - item.usedPercent);
+        add("Skydive · " + duration, zh ? "剩余 " + left + "%" : left + "% remaining",
+          (zh ? "重置 " : "Resets ") + new Date(item.resetAt * 1000).toLocaleString());
+      }
     }
     // The overview reads the two primary windows directly. Leave spending,
     // provider credits, account identity and model eligibility with the host.
@@ -562,6 +592,11 @@ function codexAppUsageBootstrap(initial: Pick<CodexAppUsage, "model" | "models" 
       scheduleScan();
     },
     rescan: scheduleScan,
+    gatewayStatus(id, status) {
+      if (disposed || id !== sequence) return;
+      gateway = status;
+      apply();
+    },
     remoteLimits(limits) {
       if (disposed) return;
       remote = limits;

@@ -2,12 +2,12 @@
 title: Grok CLI setup and configuration
 pageTitle: Grok CLI
 eyebrow: Detailed configuration
-lead: "Connect Grok CLI to miwu. Grok CLI is CLI-only and always scoped to miwu-launched sessions."
+lead: "Connect Grok CLI to miwu. Grok CLI is CLI-only and supports isolated and global settings."
 ---
 
 ## Who this is for
 
-Grok CLI is xAI's coding agent. In miwu it is **CLI only** and always uses **Only opened from miwu**.
+Grok CLI is xAI's coding agent. In miwu it is **CLI only** and defaults to **Open from miwu**.
 
 Use this page to route Grok CLI to any miwu provider or Fusion model, or to run several separate Grok CLI sessions.
 
@@ -29,7 +29,7 @@ Use this page to route Grok CLI to any miwu provider or Fusion model, or to run 
 
 ## Configuration reference
 
-Grok CLI is fixed to **Only opened from miwu** and **CLI only**, so those two fields are not editable. The fields you configure are:
+Grok CLI supports **Open from miwu** and **Modify global settings**. Global settings also apply when launching from a terminal.
 
 | Field | How to set it | Effect |
 | --- | --- | --- |

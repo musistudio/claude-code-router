@@ -34,24 +34,32 @@ export class GatewayMediaExecutor {
     private readonly transport: GatewayMediaTransport
   ) {}
 
+  private imageOptions(aspect?: string) {
+    if (!/^gpt-image(?:-|$)/i.test(this.target.model)) return { aspect_ratio: aspect, response_format: "url" };
+    // GPT Image returns base64 directly and uses size instead of aspect_ratio.
+    const sizes: Record<string, string> = { "1:1": "1024x1024", "3:2": "1536x1024", "2:3": "1024x1536" };
+    if (aspect && !Object.hasOwn(sizes, aspect)) throw mediaError("invalid_input_media", "Supported GPT Image ratios: 1:1, 3:2, 2:3.", false);
+    return { size: aspect ? sizes[aspect] : "auto" };
+  }
+
   async imageGenerate(request: ImageGenerateRequest, context: MediaExecutionContext): Promise<MediaExecutionResult> {
     const payload = await this.requestJson("images/generations", {
-      aspect_ratio: request.aspectRatio,
+      ...this.imageOptions(request.aspectRatio),
       model: this.target.model,
-      prompt: request.prompt,
-      response_format: "url"
+      prompt: request.prompt
     }, context.signal, context.job.id);
     return parseImageResponse(payload);
   }
 
   async imageEdit(request: ImageEditRequest, context: MediaExecutionContext): Promise<MediaExecutionResult> {
-    const images = request.images.map((url) => ({ type: "image_url", url: localImageDataUrl(url) }));
+    const images = request.images.map((url) => ({ type: "image_url", url: url.startsWith("data:image/") ? url : localImageDataUrl(url) }));
+    const options = this.imageOptions(request.aspectRatio);
     const payload = await this.requestJson("images/edits", {
-      aspect_ratio: request.aspectRatio,
-      ...(images.length === 1 ? { image: images[0] } : { images }),
+      ...options,
+      ...(options.size ? { images: images.map(({ url }) => ({ image_url: url })) } :
+        images.length === 1 ? { image: images[0] } : { images }),
       model: this.target.model,
-      prompt: request.prompt,
-      response_format: "url"
+      prompt: request.prompt
     }, context.signal, context.job.id);
     return parseImageResponse(payload);
   }

@@ -6,6 +6,8 @@ import {
   normalizeMcpServers,
   validateMcpServerDraft
 } from "@ccr/ui/pages/home/shared/virtual-models.ts";
+import { replaceGlobalMcpServers } from "@ccr/ui/pages/home/shared/config.ts";
+import { fallbackConfig } from "@ccr/ui/pages/home/shared/fallbacks.ts";
 
 test("MCP server drafts accept streamablehttp type alias", () => {
   const draft = createMcpServerDraftFromUnknown({
@@ -35,4 +37,16 @@ test("MCP settings preserve modes and ordered stdio arguments across edits", () 
     assert.deepEqual(server.args, args);
     assert.deepEqual(normalizeMcpServers([server]), [server]);
   }
+});
+
+test("replaceGlobalMcpServers auto-enables discovery when deferred servers exist", () => {
+  const withDeferred = replaceGlobalMcpServers(fallbackConfig, [
+    { name: "mcd-mcp", transport: "streamable-http", url: "https://mcp.mcd.cn", mode: "deferred" }
+  ]);
+  assert.equal(withDeferred.toolHub.enabled, true);
+
+  const onlyDirect = replaceGlobalMcpServers(fallbackConfig, [
+    { name: "local", transport: "stdio", command: "node", mode: "direct" }
+  ]);
+  assert.equal(onlyDirect.toolHub.enabled, false);
 });

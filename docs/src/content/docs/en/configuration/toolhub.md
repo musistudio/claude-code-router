@@ -12,16 +12,93 @@ Open **Advanced → MCP tools** and add a server or import JSON. Every server is
 | Access | Config value | Agent behavior |
 | --- | --- | --- |
 | Direct | `direct` | Lists the server's tools independently of discovery. |
-| On demand | `deferred` | Uses `ccr-toolhub` when **On-demand discovery** is on. Otherwise only Fusion can use the server. |
+| On demand | `deferred` | Uses the selected Tool Search mode when **On-demand discovery** is on. Otherwise only Fusion can use the server. |
 | Fusion only | `fusion` | Leaves this server out of agent MCP configurations. |
 
 Discovery defaults to off. New servers in MCP tools, JSON imports and `ccr mcp add` default to direct access when discovery is off and on-demand access when it is on. Servers created in Fusion default to Fusion only. Save and reopen your agent from miwu. Only add trusted servers. Direct connections let agents start local commands.
 
-## On-demand discovery
+## Tool Search mode
 
-When discovery is on and at least one server uses it, the agent can search by task, tool or server with `tool_hub.resolve` and call a selected tool in the same session with `tool_hub.invoke`. The agent chooses the order of calls. The first lookup may connect to backends to populate the local catalog.
+In **Advanced → MCP tools**, enable **On-demand discovery**, mark occasional servers **On demand**, save and reopen the agent from miwu. Start with **Automatic**. Third-party models need ordinary function calling.
 
-Leave the optional model empty to search locally. For weak, ambiguous or missing matches, a configured model receives the task, supplied context and candidate tool names and descriptions. Each search returns up to 10 tools by default, configurable from 1 to 20.
+| Mode | `toolHub.searchMode` | Behavior |
+| --- | --- | --- |
+| Automatic | `auto` | Keeps native search for matching protocols with deferred tool support. Translates across protocols or for incompatible models. Legacy servers with no access mode keep the MCP proxy. |
+| Client native | `native` | Registers servers by name and delegates discovery to the client. |
+| Gateway compatibility | `gateway` | Translates search to ordinary function calls even when the provider advertises support. |
+| MCP proxy | `mcp` | Exposes `tool_hub.resolve` and `tool_hub.invoke` through `ccr-toolhub` for agents without client search. |
+
+If a provider rejects `defer_loading` or `tool_search` on a compatible endpoint, set `supportsDeferredTools` to `false` on the provider or model, or select **Gateway compatibility**. Automatic mode uses protocol and configuration information without probing the upstream.
+
+The gateway loads tools referenced by Claude Code or returned by Codex into subsequent requests. The client retains original tool names, namespaces, execution and approval prompts. Named servers may connect at client startup. Deferral controls when the model receives tool definitions.
+
+When an HTTP client sends a deferred catalog without its own search tool, the gateway offers local BM25 search. Each request permits up to four searches, each of which may add another model request. The gateway can only discover tools the client supplies. WebSocket requests and requests with `safeguards` send definitions upfront when the client has no search tool.
+
+Gateway and MCP proxy searches return up to 10 matches by default, configurable from 1 to 20. Clients set their own search limits. Only the MCP proxy uses the optional fallback model. For weak, ambiguous or missing matches, it sends the task, supplied context and candidate names and descriptions to that model. Leave the model empty for local search only.
+
+## Server tools
+
+In **Advanced → MCP tools → Server tools**, set **Web search fallback** to **Prefer native search**. Choose a search provider, save, and reopen your agent. This setting defaults to off and works independently of **On-demand discovery**. The model needs ordinary function calling.
+
+Supported declarations include Claude Messages `web_search`, Codex Responses `web_search` and `web_search_preview`, Chat Completions `web_search_options` and Gemini `generateContent` with `googleSearch` or `google_search`. Client tools retain their existing permission checks.
+
+- On desktop, **In-app Browser** works without an extra search API key. For the CLI or web gateway, choose Brave, Bing, Google CSE, Serper, SerpAPI, Serply, Tavily or Exa. Empty credentials default to gateway environment variables.
+- Enable **Codex live search** to set `web_search = "live"` in managed Codex profiles with no existing preference. Explicit `"disabled"` and `"cached"` preferences remain in place. Cache-only requests can use matching results from the past 15 minutes for the same gateway API key. A miss reports failure without a live lookup.
+- **Antigravity** runs `search_web` with its existing permission checks. For authenticated profiles, ToolHub handles the dedicated search subrequest. The selected service receives the query and optional `site:` filter, and returns snippets and sources. In OpenAI mode the model can request images with a query such as `images: Mount Fuji`.
+- **Image search** works with Brave, Tavily and Bing in the desktop browser. Codex advertises image support through `search_content_types`. Responses clients can request structured results by including `web_search_call.results` in `include`. Gemini supports `searchTypes.imageSearch` and Antigravity’s `enhancedContent.imageSearch`. Results contain image links and any available sources, thumbnails and descriptions. ToolHub leaves original images on their host. A mixed request may run two searches.
+- **Read web pages** enables hosted Claude `web_fetch` and Codex `open_page` and `find_in_page`. Find returns up to ten excerpts using case-insensitive literal matching. Reads reuse page text within a request. Cache-only searches disable page reads.
+- **Built-in reader** works with any search provider. The gateway connects directly to public HTTP(S) URLs from user messages or this request’s search results. It checks domains, DNS answers and redirects, sends no cookies and runs no page scripts. Static HTML, plain text and Markdown are limited to 2 MiB and 256,000 extracted characters. With Tavily search, choosing **Tavily Extract** sends URLs to Tavily. Existing Tavily page reading settings keep this behavior.
+- **Always use ToolHub** forces translation of supported declarations. Automatic mode checks the routed protocol, the model’s `capabilities.webSearch` setting and known first-party endpoints. Explicit Fusion search configurations retain priority.
+
+Search and third-party extraction may incur fees. The gateway allows up to four calls per tool and six total per request, subject to lower requested limits. Tool calls may add model requests. The gateway buffers Responses and Gemini tool turns before forwarding them, which can delay the first token.
+
+Example for the desktop gateway
+
+```json
+{
+  "toolHub": {
+    "serverTools": {
+      "mode": "auto",
+      "webSearch": { "provider": "browser", "resultCount": 5, "timeoutMs": 30000 },
+      "webFetch": true,
+      "pageReader": "builtin",
+      "codexLive": true
+    }
+  }
+}
+```
+
+### Image generation and editing
+
+Select a configured Images API model under **Server tools → Image generation and editing**. Save and reopen your agent. Selecting a model enables the media service. Image tools and remote MCP are off by default. Both work independently of web search and on-demand discovery.
+
+- **Claude Code, Codex and Antigravity** can call `generate_image` and `edit_image` through the local `miwu-tools` MCP server. The tools return a local path. Editing accepts one to three images in directories permitted by the media service. Keep the agent’s tool approval prompts enabled.
+- **Codex** native image requests use the profile’s enabled image model first, then the shared model. A dedicated model suppresses the duplicate MCP image tools.
+- **Responses API** clients can declare `{"type":"image_generation","action":"auto"}` or choose `generate` or `edit`. Each turn can return one Base64 image in `image_generation_call.result`. Edits accept inline PNG, JPEG or WebP. When converting protocols, you can also reference a stored result with the same gateway key. Local history has size and time limits. Resend large images inline. Masks, transparent backgrounds and partial previews are unsupported.
+
+The image provider receives prompts and edit images. Calls may incur charges.
+
+### Remote MCP
+
+Register a trusted Streamable HTTP or SSE server under **MCP tools**, then grant access under **Remote MCP access**. Gateway clients can invoke selected servers with their configured credentials. Each declaration must match the registered name and URL. Only enable services you intend to share with gateway clients. Stdio servers, custom request headers and hosted connector IDs are unsupported here.
+
+- **Claude Messages** accepts `mcp_servers` and a matching `mcp_toolset`. Use `default_config` and `configs` to enable and defer tools. Calls and results appear as `mcp_tool_use` and `mcp_tool_result`.
+- **Responses** accepts `type: "mcp"`, `server_label`, `server_url` and optional `allowed_tools`. By default, the client receives an `mcp_approval_request` before execution. Resend the same server declaration and credentials with an `mcp_approval_response` containing `approval_request_id` and a boolean `approve`. Each approval is bound to the gateway key, server and original arguments, expires after ten minutes and can be used once. Only relax `require_approval` for trusted tools.
+- **Antigravity** lists authorized tools under `miwu-tools` as `server__tool` and manages approvals locally. The server-side adapters support text and structured results.
+
+Merge these settings into your configuration after registering the image model `paint/gpt-image-1` and remote server `lab`.
+
+```json
+{
+  "mediaTools": { "enabled": true },
+  "toolHub": {
+    "serverTools": {
+      "imageModel": "paint/gpt-image-1",
+      "remoteMcpServers": ["lab"]
+    }
+  }
+}
+```
 
 ## Existing configurations
 
@@ -116,6 +193,7 @@ Leave **API key**, **API key env** and **Headers** empty for anonymous access. S
 {
   "toolHub": {
     "enabled": true,
+    "searchMode": "auto",
     "browserAutomation": false,
     "maxTools": 10,
     "requestTimeoutMs": 60000
@@ -155,7 +233,7 @@ The import dialog also accepts common MCP JSON:
 
 ## Troubleshooting
 
-- If `ccr-toolhub` is missing, check that discovery is enabled and at least one server uses it. Enabling the browser alone does not add this entry.
+- Only proxied servers require `ccr-toolhub`. Check for the original server name when using client discovery.
 - If a tool is missing, check that the server can list tools. Try an exact name or choose a model for cross-language searches.
 - If Chrome login import stalls, load `extension/chrome` and grant access to the target domains.
 - miwu preserves an existing Codex server with the same name. Choose a different name to avoid a conflict.

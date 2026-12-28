@@ -13,13 +13,12 @@ export function clientImportUrl(agent: CatalogAgent, root: string, apiKey: strin
       return scheme + "?" + new URLSearchParams({ api_key: apiKey, base_url: v1, name: "miwu", platform: "custom" });
     case "cherrystudio":
       return scheme + "?v=1&data=" + encodeURIComponent(encode({ id: "miwu", baseUrl: v1, apiKey, name: "miwu", type: "openai" }));
-    case "lody":
     case "cindy": {
       const modelsUrl = v1 + "/models";
       const data = encode({ kind: "custom", name: "miwu", id: "miwu", auth: { method: "apiKey", apiKey }, endpoints: [
         { protocol: "anthropic-messages", baseUrl: root, targets: ["claude-code"], modelsUrl },
         { protocol: "openai-responses", baseUrl: v1, targets: ["codex"], modelsUrl },
-        { protocol: "openai-chat", baseUrl: v1, targets: agent === "lody" ? ["pi", "dsh", "kimi-code", "grok", "bub"] : ["pi"], modelsUrl }
+        { protocol: "openai-chat", baseUrl: v1, targets: ["pi"], modelsUrl }
       ] });
       return scheme + "?v=1&data=" + data.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     }

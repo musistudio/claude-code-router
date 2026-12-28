@@ -23,9 +23,16 @@ miwu Antigravity cli -- models
 miwu Antigravity cli -- --model provider/model -p "你好"
 ```
 
+## 网页和图片搜索
+
+在 **高级 → MCP 工具 → 服务端工具** 开启 **联网搜索补齐**，选择搜索服务并重新启动档案。即使上游只支持函数调用，`search_web` 也能返回网页摘要和来源。可用“搜索富士山的图片并附上来源”验证图片查询。图片搜索支持 Brave、Tavily 或使用 Bing 的桌面内置浏览器。
+
+在同一页面选择图片模型后，重新打开档案即可通过 `miwu-tools` 使用 `generate_image` 和 `edit_image`。启用网页正文读取可使用 `read_url_content`。授权的远程工具按 `服务名__工具名` 列出。详情见 [ToolHub 服务端工具](../../toolhub/)。
+
 ## 启动与排查
 
 - **桌面应用**。切换档案前请完全退出已有实例。macOS 可在高级设置的 `APP_PATH` 中填写 `/Applications/Antigravity.app` 或可执行文件路径。已由 miwu 启动的实例可以从档案卡片停止。
 - **CLI**。miwu 在 `PATH` 和 `~/.local/bin` 中查找 `agy`。如需自定义路径，在档案环境变量中设置 `CCR_AGY_BIN`。miwu 传入 `--no-server`，防止共享服务复用其他档案的密钥。不要同时传入 `--server`。
 - **网关**。miwu 使用 `AGY_LLM_GATEWAY_*` 环境变量传入本地网关地址、档案密钥和模型列表，使用 OpenAI Chat Completions 协议。建议让 miwu 监听 `127.0.0.1`。管理员配置的网关可能优先于这些变量。
-- **生效范围**。设置仅对从 miwu 启动的进程生效。miwu 不改写 `~/.gemini/config/config.json`。直接从 Dock 启动或在终端运行 `agy` 会继续使用原有配置。
+- **从 miwu 打开** 使用独立用户目录和应用数据目录，不改写全局配置。首次启动时可能需要重新登录。
+- **修改全局配置** 会把网关、档案密钥和模型列表写入 `~/.gemini/config/config.json`，同时影响直接启动的新版 App 和 CLI。请重启已有实例。停用时，miwu 恢复未被其他程序修改的网关和模型字段，并保留新增的插件设置。

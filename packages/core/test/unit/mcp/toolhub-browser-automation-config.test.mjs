@@ -161,6 +161,14 @@ test("managed Agents mix direct and deferred servers while Fusion keeps actual b
   config.toolHub.mcpServers = [{ ...stdio, name: "FAST" }, { ...stdio, name: "legacy" }];
   assert.deepEqual(Object.keys(toolHubClaudeCodeMcpConfig(config).mcpServers), ["fast"]);
   config.toolHub.enabled = true;
+  const auto = toolHubClaudeCodeMcpConfig(config).mcpServers;
+  assert.deepEqual(Object.keys(auto), ["fast", "rare", "ccr-toolhub"]);
+  assert.deepEqual(JSON.parse(auto["ccr-toolhub"].env.TOOLHUB_MCP_SERVERS_JSON).map(s => s.name), ["legacy"]);
+  for (const mode of ["native", "gateway"]) {
+    config.toolHub.searchMode = mode;
+    assert.deepEqual(Object.keys(toolHubClaudeCodeMcpConfig(config).mcpServers), ["fast", "rare", "legacy"]);
+  }
+  config.toolHub.searchMode = "mcp";
   const { mcpServers } = toolHubClaudeCodeMcpConfig(config);
   assert.deepEqual(Object.keys(mcpServers), ["fast", "ccr-toolhub"]);
   assert.deepEqual(mcpServers.fast, { command: stdio.command, args: stdio.args, env: stdio.env });
@@ -180,4 +188,15 @@ test("ToolHub runtime skips built-in browser automation until enabled", () => {
 
   assert.equal(browserAutomationMcpEnabled(config), false);
   assert.equal(toolHubMcpRuntimeConfig(config), undefined);
+});
+
+test("remote MCP grants do not follow a server to a changed endpoint", async () => {
+  const { retainHostedMcpAccess } = await import("@ccr/core/contracts/mcp.ts");
+  const server = { name: "lab", transport: "streamable-http", url: "https://example.test/mcp" };
+  const config = { agent: { mcpServers: [server] }, toolHub: { serverTools: { remoteMcpServers: ["lab"] } } };
+  const grants = servers => retainHostedMcpAccess(config, servers).remoteMcpServers;
+  assert.deepEqual(grants([server]), ["lab"]);
+  assert.deepEqual(grants([]), []);
+  assert.deepEqual(grants([{ ...server, url: server.url + "/new" }]), []);
+  assert.deepEqual(grants([{ ...server, transport: "sse" }]), []);
 });

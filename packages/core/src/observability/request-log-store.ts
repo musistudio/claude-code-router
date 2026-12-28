@@ -121,6 +121,7 @@ type RawTraceBodyCaptureResolution = {
 };
 
 export type RequestLogRecordInput = {
+  apiKeyName?: string;
   agentAnalysis?: boolean;
   bodyCapturePolicy?: "all" | "errors" | "none";
   captureBody?: boolean;
@@ -229,6 +230,7 @@ export type RequestLogStoreWriteResult = {
 };
 
 type StoredRequestLogEntry = {
+  apiKeyName?: string;
   activeOutputMs?: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
@@ -719,6 +721,7 @@ export class RequestLogStore {
           request_id,
           event_id,
           client,
+          api_key_name,
           method,
           path,
           url,
@@ -762,7 +765,7 @@ export class RequestLogStore {
           response_body_ref,
           stream_metrics_json,
           error
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       let inserted = false;
@@ -773,6 +776,7 @@ export class RequestLogStore {
           input.requestId ?? "",
           input.eventId ?? "",
           normalizeLabel(input.client, "unknown"),
+          input.routeTrace?.selection?.profile?.name || input.apiKeyName || "",
           input.method,
           input.path,
           input.url,
@@ -1145,6 +1149,10 @@ export class RequestLogStore {
             completed_at,
             request_id,
             client,
+            COALESCE(api_key_name, (
+              SELECT CASE WHEN json_valid(trace_json) THEN json_extract(trace_json, '$.selection.profile.name') END
+              FROM request_route_traces WHERE request_log_id = request_logs.rowid
+            )) AS api_key_name,
             method,
             path,
             url,
@@ -1445,6 +1453,7 @@ export class RequestLogStore {
         request_id TEXT NOT NULL DEFAULT '',
         event_id TEXT NOT NULL DEFAULT '',
         client TEXT NOT NULL DEFAULT 'unknown',
+        api_key_name TEXT,
         method TEXT NOT NULL,
         path TEXT NOT NULL,
         url TEXT NOT NULL DEFAULT '',
@@ -4397,6 +4406,7 @@ function ensureRequestLogSchema(database: SqlDatabase): void {
   addColumn("completed_at", "TEXT NOT NULL DEFAULT ''");
   addColumn("request_id", "TEXT NOT NULL DEFAULT ''");
   addColumn("event_id", "TEXT NOT NULL DEFAULT ''");
+  addColumn("api_key_name", "TEXT");
   addColumn("client", "TEXT NOT NULL DEFAULT 'unknown'");
   addColumn("method", "TEXT NOT NULL DEFAULT ''");
   addColumn("path", "TEXT NOT NULL DEFAULT ''");
@@ -5042,6 +5052,7 @@ function readRequestLogById(database: SqlDatabase, id: number): StoredRequestLog
         completed_at,
         request_id,
         client,
+        api_key_name,
         method,
         path,
         url,
@@ -5117,6 +5128,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     ...(streamMetrics?.activeOutputMs !== undefined ? { activeOutputMs: streamMetrics.activeOutputMs } : {}),
     cacheReadTokens: normalizeCount(row.cache_read_tokens),
     cacheWriteTokens: normalizeCount(row.cache_write_tokens),
+    apiKeyName: String(row.api_key_name ?? "").trim() || undefined,
     client: normalizeLabel(String(row.client ?? ""), "unknown"),
     completedAt: String(row.completed_at ?? ""),
     costUsd,

@@ -5,6 +5,7 @@ import { resolveRawTraceBodyLimit } from "@ccr/core/observability/request-log-li
 import type { AppConfig, GatewayProviderConfig } from "@ccr/core/contracts/app";
 import { toCoreGatewayProviders } from "@ccr/core/providers/runtime-topology";
 import { adaptRestaiResponse } from "./restai-response";
+import { RemoteMcpRuntime } from "../features/server-tool-mcp";
 import { createMcpClient } from "@ccr/core/mcp/mcp-client";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -23,6 +24,7 @@ import { applyMetaTokenFloor } from "./meta-token-floor";
 import { applyResponsesSessionAffinity } from "./responses-session-affinity";
 import { applyResponsesToolStrictness } from "./responses-tool-strictness";
 import { clientExtensionHeaders, openCodeSessionHeader } from "./upstream-header-sanitizer";
+import { ServerToolWeb } from "../features/server-tool-web";
 import { RestaiHistory } from "./restai-history";
 
 type Json = Record<string, unknown>;
@@ -69,6 +71,8 @@ export class RestaiPlugins {
   readonly resources = new Map<string, { name: string; owner: string }>();
   readonly lifecycle = new RestaiLifecycle();
   readonly history = new RestaiHistory();
+  readonly serverWeb = new ServerToolWeb();
+  readonly remoteMcp = new RemoteMcpRuntime();
   private readonly providers: GatewayProviderConfig[] = [];
   private effective?: AppConfig;
 
@@ -191,6 +195,7 @@ export class RestaiPlugins {
 
   async close() {
     this.history.clear();
+    await this.remoteMcp.close();
     await this.lifecycle.close();
     this.pending.clear();
     for (const finish of this.admissions.values()) finish(false);

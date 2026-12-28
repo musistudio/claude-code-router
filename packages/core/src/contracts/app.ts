@@ -1044,7 +1044,19 @@ export type ToolHubLlmConfig = {
   model: string;
 };
 
+export type ToolHubServerTools = {
+  mode: "off" | "auto" | "gateway";
+  webSearch: Omit<VirtualModelFusionWebSearchConfig, "toolName" | "provider"> & { provider: VirtualModelFusionWebSearchProvider };
+  webFetch?: boolean;
+  pageReader?: "builtin" | "tavily";
+  imageModel?: string;
+  remoteMcpServers?: string[];
+  codexLive?: boolean;
+};
+
 export type ToolHubConfig = {
+  serverTools?: ToolHubServerTools;
+  searchMode?: "auto" | "native" | "gateway" | "mcp";
   browserAutomation: boolean;
   enabled: boolean;
   llm: ToolHubLlmConfig;
@@ -1756,28 +1768,24 @@ export function enforceSingleEnabledGlobalProfilePerAgent(
   profiles: ProfileConfig[],
   preferredIndex?: number
 ): ProfileConfig[] {
-  const exclusive = (p: ProfileConfig) => isEnabledGlobalProfile(p) || (p.enabled && catalogClient(p.agent)?.mode === "managed");
-  const activeGlobalProfileByAgent = new Map<ProfileClientKind, number>();
-  const preferredProfileIndex = typeof preferredIndex === "number" ? preferredIndex : undefined;
-  const preferredProfile = preferredProfileIndex !== undefined ? profiles[preferredProfileIndex] : undefined;
-  if (preferredProfileIndex !== undefined && preferredProfile && exclusive(preferredProfile)) {
-    activeGlobalProfileByAgent.set(preferredProfile.agent, preferredProfileIndex);
+  // Both entries can target the same Claude Desktop installation.
+  const claimed = new Set<ProfileClientKind>();
+  const result = profiles.slice();
+  function claim(index: number) {
+    const profile = profiles[index];
+    if (!profile || !isEnabledGlobalProfile(profile)) return;
+    const targets: ProfileClientKind[] = profile.agent === "claude-code" && profile.surface !== "cli"
+      ? ["claude-code", "claude-desktop"] : [profile.agent];
+    if (targets.some(target => claimed.has(target))) result[index] = { ...profile, enabled: false };
+    else targets.forEach(target => claimed.add(target));
   }
-
-  return profiles.map((profile, index) => {
-    if (!exclusive(profile)) {
-      return profile;
-    }
-    const activeIndex = activeGlobalProfileByAgent.get(profile.agent);
-    if (activeIndex === undefined) {
-      activeGlobalProfileByAgent.set(profile.agent, index);
-      return profile;
-    }
-    return activeIndex === index ? profile : { ...profile, enabled: false };
-  });
+  if (preferredIndex !== undefined) claim(preferredIndex);
+  profiles.forEach((_, index) => { if (index !== preferredIndex) claim(index); });
+  return result;
 }
 
 export type ProfileClientApplyStatus = {
+  launchBlocked?: boolean;
   awaitingApproval?: boolean;
   appliedAt?: string;
   backupFile?: string;
@@ -2391,6 +2399,7 @@ export function requestLogOutcome(entry: { error?: string; ok: boolean; statusCo
 }
 
 export type RequestLogEntry = {
+  apiKeyName?: string;
   activeOutputMs?: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;

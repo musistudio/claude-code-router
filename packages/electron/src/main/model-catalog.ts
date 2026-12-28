@@ -5,7 +5,11 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
-import { installModelCatalogIndex, modelCatalogCachePath } from "@ccr/core/models/catalog-file";
+import type { ProviderCatalogModelsRequest } from "@ccr/core/contracts/app";
+import { getCatalogProviderId, getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import { DesktopCatalogParts } from "./catalog-parts";
+import { sha256 } from "@ccr/core/models/catalog-shards";
+import { DEFAULT_MODEL_CATALOG_URL, installModelCatalogIndex, modelCatalogCachePath, modelCatalogDatabase } from "@ccr/core/models/catalog-file";
 import {
   bundledCatalogDirectory, catalogDigest, catalogIndexName, openCatalogDatabase, type CatalogDatabase
 } from "@ccr/core/models/catalog-database";
@@ -22,14 +26,44 @@ function candidates(digest: string): string[] {
 
 export function installDesktopModelCatalog(worker = join(__dirname, "catalog-index-worker.js")): void {
   if (!existsSync(worker)) return;
+  const url = process.env.CCR_MODEL_CATALOG_URL?.trim() || DEFAULT_MODEL_CATALOG_URL;
+  // Standalone files and explicit local overrides retain their existing semantics.
+  const index = process.env.CCR_MODEL_CATALOG_INDEX_URL?.trim() ||
+    (/^https?:\/\/.+\/models\.json$/.test(url) ? url.replace(/models\.json$/, "catalog-v1/index.json") : undefined);
+  function attach(db: CatalogDatabase | undefined) {
+    if (db && index && !process.env.CCR_MODEL_CATALOG_PATH?.trim() && !process.env.CCR_MODELS_JSON_PATH?.trim()) {
+      try {
+        db.updates = new DesktopCatalogParts(db, index, join(cacheDirectory(), "parts-" + sha256(index) + ".sqlite"));
+      } catch (error) {
+        console.warn("[models] Cannot open local shard cache", error);
+      }
+    }
+    return db;
+  }
   installModelCatalogIndex({
     open(source, loadedFrom) {
       const unpacked = source.replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
       const digest = catalogDigest(existsSync(unpacked) ? unpacked : source);
-      return openCatalogDatabase(candidates(digest), digest, loadedFrom);
+      const legacy = join(dirname(modelCatalogCachePath()), "models-v1.sqlite.d", digest + ".sqlite");
+      return attach(openCatalogDatabase([...candidates(digest), legacy], digest, loadedFrom));
     },
-    refresh: (url, file) => refreshDesktopCatalog(url, file, worker)
+    async refresh(endpoint, file) {
+      const current = index && endpoint === url ? modelCatalogDatabase() : undefined;
+      if (current?.updates instanceof DesktopCatalogParts && await current.updates.refresh()) return current;
+      return attach(await refreshDesktopCatalog(endpoint, file, worker))!;
+    }
   });
+}
+
+export async function getDesktopProviderCatalogModels(request: ProviderCatalogModelsRequest) {
+  const local = getProviderCatalogModels(request);
+  if (local.models.length) return local;
+  const updates = modelCatalogDatabase()?.updates;
+  if (!(updates instanceof DesktopCatalogParts)) return local;
+  const provider = getCatalogProviderId(request);
+  if (!provider) return local;
+  await updates.waitForProvider(provider);
+  return getProviderCatalogModels(request);
 }
 
 type Validator = { endpoint: string; digest: string; etag: string };

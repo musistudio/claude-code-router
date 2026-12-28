@@ -28,6 +28,7 @@ import type {
 } from "@ccr/core/contracts/app";
 import { IPC_CHANNELS } from "@ccr/core/contracts/ipc-channels";
 import { APP_NAME } from "@ccr/core/config/constants";
+import { tr } from "./locale";
 import { pluginService } from "@ccr/core/plugins/service";
 import { chromeLoginImportService } from "./chrome-login-import";
 
@@ -435,7 +436,7 @@ class BuiltInBrowserService {
       minHeight,
       minWidth,
       show: false,
-      title: `${APP_NAME} APPs`,
+      title: tr(`${APP_NAME} Browser`, `${APP_NAME} 浏览器`),
       ...(process.platform === "darwin"
         ? {
             titleBarStyle: "hiddenInset" as const,
@@ -676,16 +677,16 @@ class BuiltInBrowserService {
       {
         click: () => navigationHistory.goBack(),
         enabled: navigationHistory.canGoBack(),
-        label: "Back"
+        label: tr("Back", "后退")
       },
       {
         click: () => navigationHistory.goForward(),
         enabled: navigationHistory.canGoForward(),
-        label: "Forward"
+        label: tr("Forward", "前进")
       },
       {
         click: () => webContents.reload(),
-        label: "Reload"
+        label: tr("Reload", "重新加载")
       },
       { type: "separator" }
     ];
@@ -694,17 +695,17 @@ class BuiltInBrowserService {
       template.push(
         {
           click: () => this.createTab(params.linkURL),
-          label: "Open Link in New Tab"
+          label: tr("Open Link in New Tab", "在新标签页中打开链接")
         },
         {
           click: () => {
             void shell.openExternal(params.linkURL);
           },
-          label: "Open Link in System Browser"
+          label: tr("Open Link in System Browser", "在系统浏览器中打开链接")
         },
         {
           click: () => clipboard.writeText(params.linkURL),
-          label: "Copy Link"
+          label: tr("Copy Link", "复制链接")
         },
         { type: "separator" }
       );
@@ -715,22 +716,22 @@ class BuiltInBrowserService {
         {
           click: () => webContents.cut(),
           enabled: params.editFlags.canCut,
-          label: "Cut"
+          label: tr("Cut", "剪切")
         },
         {
           click: () => webContents.copy(),
           enabled: params.editFlags.canCopy,
-          label: "Copy"
+          label: tr("Copy", "复制")
         },
         {
           click: () => webContents.paste(),
           enabled: params.editFlags.canPaste,
-          label: "Paste"
+          label: tr("Paste", "粘贴")
         },
         {
           click: () => webContents.selectAll(),
           enabled: params.editFlags.canSelectAll,
-          label: "Select All"
+          label: tr("Select All", "全选")
         },
         { type: "separator" }
       );
@@ -738,7 +739,7 @@ class BuiltInBrowserService {
       template.push(
         {
           click: () => webContents.copy(),
-          label: "Copy"
+          label: tr("Copy", "复制")
         },
         { type: "separator" }
       );
@@ -748,11 +749,11 @@ class BuiltInBrowserService {
       {
         click: () => webContents.openDevTools({ mode: "detach" }),
         enabled: !webContents.isDevToolsOpened(),
-        label: "Open DevTools"
+        label: tr("Open DevTools", "打开开发者工具")
       },
       {
         click: () => webContents.inspectElement(params.x, params.y),
-        label: "Inspect Element"
+        label: tr("Inspect Element", "检查元素")
       }
     );
 
@@ -1060,26 +1061,26 @@ function isBrowserHomeUrl(value: string): boolean {
 
 function titleFromUrl(value: string): string {
   try {
-    return new URL(value).hostname || "New Tab";
+    return new URL(value).hostname || tr("New Tab", "新标签页");
   } catch {
-    return "New Tab";
+    return tr("New Tab", "新标签页");
   }
 }
 
 function defaultAutomationHandoffMessage(kind?: BuiltInBrowserAutomationHandoffKind): string {
   if (kind === "login_required") {
-    return "Please sign in on this page, then click Done.";
+    return tr("Please sign in on this page, then click Done.", "请在此页面完成登录，然后点击「完成」。");
   }
   if (kind === "verification_code") {
-    return "Please enter the verification code, then click Done.";
+    return tr("Please enter the verification code, then click Done.", "请输入验证码，然后点击「完成」。");
   }
   if (kind === "human_verification") {
-    return "Please complete the human verification, then click Done.";
+    return tr("Please complete the human verification, then click Done.", "请完成人机验证，然后点击「完成」。");
   }
   if (kind === "blocked") {
-    return "Please resolve the blocker on this page, then click Done.";
+    return tr("Please resolve the blocker on this page, then click Done.", "请处理当前页面的拦截步骤，然后点击「完成」。");
   }
-  return "Please complete the requested browser step, then click Done.";
+  return tr("Please complete the requested browser step, then click Done.", "请完成所需的网页操作，然后点击「完成」。");
 }
 
 function formatError(error: unknown): string {

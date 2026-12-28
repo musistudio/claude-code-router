@@ -311,6 +311,9 @@ export function GlobalProfileFiles({ draft }: { draft: AddProfileDraft }) {
       .catch(() => { if (active) setFiles([]); });
     return () => { active = false; };
   }, [agent, codexHome, configFile, settingsFile]);
+  if (agent === "claude-science") return <div className="rounded-md border border-warning/25 p-3 text-xs">
+    {t("Quit the existing Claude Science daemon first. miwu starts a shared daemon and stops it on exit or when disabled.")}
+  </div>;
   return <div className="space-y-1 rounded-md border border-warning/25 p-3 text-xs sm:col-span-2">
     <p>{t("Global profile changes the default client configuration.")}</p>
     {files?.map(file => <div className="break-all font-mono" key={file}>{file}</div>)}

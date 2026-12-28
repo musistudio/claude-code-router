@@ -1,4 +1,5 @@
 import { BrowserWindow, shell } from "electron";
+import { tr } from "./locale";
 import type {
   BotGatewayQrWindowCloseRequest,
   BotGatewayQrWindowCloseResult,
@@ -35,7 +36,7 @@ export async function openBotGatewayQrWindow(
     minHeight: 560,
     minWidth: 380,
     show: true,
-    title: request.title?.trim() || "Weixin Login",
+    title: request.title?.trim() || tr("WeChat Login", "微信登录"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

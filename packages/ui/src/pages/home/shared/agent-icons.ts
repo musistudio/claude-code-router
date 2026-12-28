@@ -60,15 +60,12 @@ import iconPaseo from "@/assets/agent-logos/paseo.svg";
 import iconOpenpencil from "@/assets/agent-logos/openpencil.svg";
 import iconOpenbot from "@/assets/agent-logos/openbot.png";
 import iconCraftAgentsColor from "@/assets/agent-logos/craft-agents-color.svg";
-import iconObsidian from "@/assets/agent-logos/obsidian.svg";
 import iconTuanjieCoworkColor from "@/assets/agent-logos/tuanjie-cowork-color.svg";
 import iconNewmax from "@/assets/agent-logos/newmax.svg";
-import iconPopagent from "@/assets/agent-logos/popagent.png";
 import iconPiDesktop from "@/assets/agent-logos/pi-desktop.png";
 import iconPiRoamColor from "@/assets/agent-logos/pi-roam-color.svg";
 import iconLiveagentColor from "@/assets/agent-logos/liveagent-color.svg";
 import iconRaycast from "@/assets/agent-logos/raycast.svg";
-import iconTinycast from "@/assets/agent-logos/tinycast.svg";
 import iconWox from "@/assets/agent-logos/wox.svg";
 import iconJuggler from "@/assets/agent-logos/juggler.svg";
 import iconNextaiTranslator from "@/assets/agent-logos/nextai-translator.svg";
@@ -82,12 +79,10 @@ import iconKun from "@/assets/agent-logos/kun.png";
 import iconNowledgeMem from "@/assets/agent-logos/nowledge-mem.png";
 import iconHanako from "@/assets/agent-logos/hanako.png";
 import iconOpenCodeReview from "@/assets/agent-logos/open-code-review.svg";
-import iconAlma from "@/assets/agent-logos/alma.png";
 import iconShelleyColor from "@/assets/agent-logos/shelley-color.svg";
 import iconCindy from "@/assets/agent-logos/cindy.png";
 import iconAionui from "@/assets/agent-logos/aionui.svg";
 import iconCherrystudioColor from "@/assets/agent-logos/cherrystudio-color.svg";
-import iconLody from "@/assets/agent-logos/lody.png";
 import iconClaudeDesign from "@/assets/agent-logos/claude-design.svg";
 
 export const catalogIcons = {
@@ -160,15 +155,12 @@ export const catalogIcons = {
   "openpencil": iconOpenpencil,
   "openbot": iconOpenbot,
   "craft-agents": iconCraftAgentsColor,
-  "obsidian": iconObsidian,
   "tuanjie-cowork": iconTuanjieCoworkColor,
   "newmax": iconNewmax,
-  "popagent": iconPopagent,
   "pi-desktop": iconPiDesktop,
   "pi-roam": iconPiRoamColor,
   "liveagent": iconLiveagentColor,
   "raycast": iconRaycast,
-  "tinycast": iconTinycast,
   "wox": iconWox,
   "juggler": iconJuggler,
   "nextai-translator": iconNextaiTranslator,
@@ -182,11 +174,9 @@ export const catalogIcons = {
   "nowledge-mem": iconNowledgeMem,
   "hanako": iconHanako,
   "open-code-review": iconOpenCodeReview,
-  "alma": iconAlma,
   "shelley": iconShelleyColor,
   "cindy": iconCindy,
   "aionui": iconAionui,
   "cherrystudio": iconCherrystudioColor,
-  "lody": iconLody,
   "claude-design": iconClaudeDesign
 } satisfies Record<CatalogAgent | "claude-design", string>;

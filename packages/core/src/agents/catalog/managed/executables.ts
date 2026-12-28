@@ -40,14 +40,11 @@ export const desktopTargets: Record<ManagedApp, DesktopTarget> = {
   openpencil: app("OpenPencil", "openpencil"),
   openbot: app("OpenBot", "openbot"),
   "craft-agents": app("Craft Agents", "craft-agents", ["@craft-agentelectron"], ["Craft Agents"]),
-  obsidian: app("Obsidian", "obsidian"),
   "tuanjie-cowork": app("Tuanjie Cowork", "cowork", [], ["cowork"]),
   newmax: app("NewMax", "newmax"),
-  popagent: app("PopAgent", "popagent"),
   "pi-desktop": app("PI-Desktop", "pi-desktop"),
   liveagent: app("LiveAgent", "liveagent"),
   raycast: app("Raycast", "raycast"),
-  tinycast: app("Tinycast", "tinycast"),
   wox: app("Wox", "wox"),
   juggler: app("Juggler", "juggler"),
   "nextai-translator": app("NextAI Translator", "nextai-translator", ["OpenAI Translator"]),
@@ -59,11 +56,9 @@ export const desktopTargets: Record<ManagedApp, DesktopTarget> = {
   kun: app("Kun", "kun"),
   "nowledge-mem": app("Nowledge Mem", "nowledge-mem"),
   hanako: app("HanaAgent", "hanaagent", ["OpenHanako"]),
-  alma: app("Alma", "alma"),
   cindy: app("Cindy", "cindy"),
   aionui: app("AionUi", "aionui"),
   cherrystudio: app("Cherry Studio", "cherry-studio"),
-  lody: app("Lody", "lody", ["Lody OSS", "Lody Nightly"])
 };
 
 function executable(file: string) {

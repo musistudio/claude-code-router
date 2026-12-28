@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientConnection } from "../../../contracts/agent-setup";
-import { ClientFiles, list, record, upsert } from "./files";
+import { ClientFiles, record } from "./files";
 import type { Paths } from "./paths";
 
 function execute(program: string, args: string[], input = "") {
@@ -72,39 +72,12 @@ export const nativeTools = {
     } else if (p.win) windows(writeCredential, JSON.stringify({ url, key }));
     else execute("secret-tool", ["store", "--label=zed-github-account", "url", url, "username", "Bearer"], key);
   },
-  preference(domain: string, field: string, next?: string): string {
-    const store = "const prefs=$.NSUserDefaults.alloc.initWithSuiteName(" + JSON.stringify(domain) + ");const key=" + JSON.stringify(field) + ";";
-    if (next !== undefined) return apple(store + "prefs.setObjectForKey(data,key);if (!prefs.synchronize) throw Error('Write failed');", next);
-    return apple(store + "const item=prefs.objectForKey(key);item.isNil() ? '' : ObjC.unwrap($.NSString.alloc.initWithDataEncoding(item,4))");
-  },
   cursor(p: Paths, env: Record<string, string>) {
     if (p.win) windows("foreach ($item in $data.psobject.Properties){[Environment]::SetEnvironmentVariable($item.Name,$item.Value,'User')}", JSON.stringify(env));
     if (p.mac) for (const [name, value] of Object.entries(env)) execute("/bin/launchctl", ["setenv", name, value]);
   }
 };
 export type NativeTools = typeof nativeTools;
-
-export function configurePreferences(agent: "tinycast" | "popagent", c: ClientConnection, p: Paths, native: NativeTools) {
-  if (!p.mac) throw new Error("Requires macOS.");
-  const pop = agent === "popagent";
-  const domain = pop ? "ai.popagent.app" : "com.abueammar.tinycast";
-  const field = pop ? "providerSettings.document" : "aiConnections";
-  const raw = native.preference(domain, field);
-  const current = raw ? JSON.parse(raw) : undefined;
-  const entries = pop ? record(current).instances : current;
-  const id = "4D495755-4D49-4755-8055-4D4957554D49";
-  const existing = list(entries).map(record).find(item => item.id === id);
-  const baseURL = c.root + "/v1";
-  const provider = pop ? { sourceID: "custom", modelAliases: {}, supportsThinking: false,
-    thinkingSupport: "automatic", imageSupport: "automatic", createdAt: Date.now() / 1000 - 978307200,
-    ...existing, id, displayName: "miwu", baseURL, authKind: "none", modelIDs: c.ids, isEnabled: true }
-    : { visionModels: [], ...existing, id, name: "miwu", provider: "openAICompatible", baseURL, models: c.ids };
-  const updated = upsert(entries, [provider], item => item.id === id);
-  const next = JSON.stringify(pop ? { version: 1, ...record(current), instances: updated } : updated);
-  if (next === raw) return false;
-  native.preference(domain, field, next);
-  return true;
-}
 
 export function cursorEnvironment(c: ClientConnection, p: Paths) {
   const path = p.from("CURSOR_PRIVATE_INFERENCE_CONFIG", join(p.home, ".cursor", "miwu-private-inference.toml"));
@@ -115,14 +88,18 @@ export function configureCursor(c: ClientConnection, p: Paths, files: ClientFile
   const dir = join(p.config, "environment.d");
   const env = cursorEnvironment(c, p);
   const path = env.CURSOR_PRIVATE_INFERENCE_CONFIG;
+  writeCursorSettings(c, path, files);
+  if (!p.mac && !p.win) for (const [name, value] of Object.entries(env)) files.env(join(dir, "80-miwu-cursor.conf"), name, value);
+  const changed = files.commit();
+  native.cursor(p, env);
+  return changed;
+}
+
+export function writeCursorSettings(c: ClientConnection, path: string, files: ClientFiles) {
   files.toml(path, doc => {
     doc.model_providers = { ...record(doc.model_providers), miwu: { name: "miwu", base_url: c.root + "/v1",
       env_key: "CURSOR_LOCAL_AGENT_API_KEY", api_backend: "chat_completions", show_listed_models: true } };
     doc.model_provider = "miwu";
     doc.model = c.model;
   });
-  if (!p.mac && !p.win) for (const [name, value] of Object.entries(env)) files.env(join(dir, "80-miwu-cursor.conf"), name, value);
-  const changed = files.commit();
-  native.cursor(p, env);
-  return changed;
 }

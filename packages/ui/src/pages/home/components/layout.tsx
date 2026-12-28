@@ -81,7 +81,7 @@ export const MainLayout = memo(function MainLayout({
   gatewayStatus: GatewayStatus;
   gatewayTargetActive?: boolean;
   isMac: boolean;
-  onOpenCommandPalette?: () => void;
+  onOpenCommandPalette?: (query?: string) => void;
   onOpenUpdate: () => void;
   onOpenServerSettings: () => void;
   onOpenSettings: () => void;
@@ -98,8 +98,7 @@ export const MainLayout = memo(function MainLayout({
   const showUpdateButton = updateStatus.supported;
   const hasCloudAvatar = (compactLayout || !sidebarOpen) && typeof window !== "undefined" && !!window.ccr?.cloud;
   const quickJump = copy.text["Quick jump"] ?? "Quick jump";
-  const controlCount = 1 + Number(!!onOpenCommandPalette) + Number(showUpdateButton);
-  const windowControlSafeAreaWidth = isMac ? 84 + controlCount * 34 : 12 + controlCount * 36;
+  const shortcut = isMac ? "⌘K" : "Ctrl+K";
   return (
     <WorkspaceLayout
       activeView={activeView}
@@ -111,7 +110,6 @@ export const MainLayout = memo(function MainLayout({
       sidebarAccount={sidebarAccount}
       sidebarOpen={sidebarOpen}
       visibleNavigation={visibleNavigation}
-      windowControlSafeAreaWidth={windowControlSafeAreaWidth}
       controls={
         <>
           {showUpdateButton ? (
@@ -123,16 +121,27 @@ export const MainLayout = memo(function MainLayout({
             />
           ) : null}
           {onOpenCommandPalette ? (
-            <Button
-              aria-label={quickJump}
+            <label
               data-quick-jump=""
-              onClick={onOpenCommandPalette}
-              size="icon"
-              title={`${quickJump} (${isMac ? "⌘K" : "Ctrl+K"})`}
-              variant="ghost"
+              className="flex h-[30px] min-w-0 cursor-text items-center gap-2 rounded-full border border-border/70 bg-background/70 px-2.5 text-xs text-muted-foreground transition-colors hover:border-border focus-within:ring-2 focus-within:ring-ring/30"
+              title={`${quickJump} (${shortcut})`}
             >
-              <Search aria-hidden="true" className="h-4 w-4" />
-            </Button>
+              <Search aria-hidden="true" className="size-3.5 shrink-0" />
+              <input
+                aria-label={quickJump}
+                aria-haspopup="dialog"
+                className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+                onClick={() => onOpenCommandPalette()}
+                onChange={(event) => onOpenCommandPalette(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") onOpenCommandPalette();
+                }}
+                placeholder={copy.text["Search"] ?? "Search"}
+                type="search"
+                value=""
+              />
+              <kbd aria-hidden="true" className="shrink-0 font-sans text-[10px] max-[900px]:hidden">{shortcut}</kbd>
+            </label>
           ) : null}
           <Button
             aria-label={copy.settings.button}

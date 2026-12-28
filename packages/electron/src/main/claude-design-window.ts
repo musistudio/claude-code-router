@@ -96,7 +96,7 @@ export async function loadClaudeDesignWindowCdpOptions(
 export function claudeDesignCdpOptionsFromStatus(status: ClaudeDesignPluginStatus): ClaudeDesignWindowCdpOptions {
   const backendUrl = normalizeHttpUrl(status.backend);
   if (!backendUrl) {
-    throw new Error("Claude Design plugin did not report a local backend URL.");
+    throw new Error("Claude browser plugin did not report a local backend URL.");
   }
 
   const hosts = normalizeHostList([
@@ -109,12 +109,12 @@ export function claudeDesignCdpOptionsFromStatus(status: ClaudeDesignPluginStatu
     ...(Array.isArray(status.proxy?.fallbackHosts) ? status.proxy.fallbackHosts : [])
   ]);
   if (!hosts.length) {
-    throw new Error("Claude Design plugin did not report any route hosts.");
+    throw new Error("Claude browser plugin did not report any route hosts.");
   }
 
   const paths = normalizePathList(Array.isArray(status.proxy?.paths) ? status.proxy.paths : []);
   if (!paths.length) {
-    throw new Error("Claude Design plugin did not report any route paths.");
+    throw new Error("Claude browser plugin did not report any route paths.");
   }
 
   return {

@@ -124,7 +124,11 @@ export const tasks = {
     steps: [
       "ccr mcp list", 'ccr mcp add local --data \'{"command":"my-mcp","args":[]}\' --dry-run',
       "ccr mcp tools local", 'ccr config patch \'{"toolHub":{"browserAutomation":true}}\' --dry-run',
-      "Enable toolHub.enabled for deferred servers. Set optional toolHub.llm fields through config patch - using stdin for secrets. Verify via config get toolHub."
+      "Set toolHub.serverTools.mode to auto or gateway and choose toolHub.serverTools.webSearch.provider for hosted web search. The browser provider requires the desktop gateway. Set codexLive inside serverTools to opt into live search for managed Codex profiles without an existing setting.",
+      "Set mediaTools.enabled and choose an Images API model in toolHub.serverTools.imageModel for Claude Code, Codex and Antigravity image generation and editing. Reopen the agent after saving.",
+      "Grant access to trusted HTTP or SSE servers by name in toolHub.serverTools.remoteMcpServers. This shares their credentials for gateway calls via Claude mcp_toolset, Responses mcp or Antigravity. Responses requires approval by default.",
+      "ToolHub handles search_web for managed Antigravity profiles. Choose Brave, Tavily or the desktop browser with Bing for image search. Set toolHub.serverTools.webFetch to true and pageReader to builtin for Claude web_fetch and Codex open_page and find_in_page.",
+      "Enable toolHub.enabled for deferred servers. Choose auto, native, gateway or mcp with toolHub.searchMode. The MCP proxy accepts optional toolHub.llm settings. Use stdin for secrets and verify via config get toolHub."
     ]
   },
   bots: {

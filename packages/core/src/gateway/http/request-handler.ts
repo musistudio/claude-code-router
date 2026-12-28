@@ -1,3 +1,7 @@
+import { agentToolsPath } from "@ccr/core/mcp/agent-tools-config";
+import { handleAgentTools } from "@ccr/core/mcp/agent-tools";
+import type { RestaiPlugins } from "../core-runtime/restai-plugins";
+import { globalMuseModels } from "../../agents/catalog/muse";
 import { normalizeLocalAddress } from "../../agents/catalog/managed/endpoint";
 import { GatewayHookError, type RestaiLifecycle } from "../core-runtime/restai-lifecycle";
 import { isGatewayProviderEnabled } from "@ccr/core/contracts/app";
@@ -29,6 +33,7 @@ import type { BrowserAutomationMcpIntegration } from "@ccr/core/gateway/internal
 export type GatewayHttpRequestHandlerDependencies = {
   getBrowserAutomationMcpIntegration: () => BrowserAutomationMcpIntegration | undefined;
   getConfig: () => AppConfig | undefined;
+  getPlugins?: () => RestaiPlugins | undefined;
   getLifecycle?: () => RestaiLifecycle | undefined;
   getPlugin: () => ClaudeCodeRouterPlugin | undefined;
   getRuntimeConfigControlStatus: () => { lastError?: string; revision?: string };
@@ -74,6 +79,11 @@ export class GatewayHttpRequestHandler {
       }
       const requestUrl = new URL(request.url ?? "/", this.status.endpoint || "http://127.0.0.1");
       const path = requestUrl.pathname;
+      if (path === "/muse-code/models") {
+        const models = globalMuseModels(request, this.config);
+        sendJson(response, models ? 200 : 404, models ?? { error: "Not found" });
+        return;
+      }
       if (path === billingUsageSyncPath) {
         await this.handleBillingUsageSync(request, response);
         return;
@@ -140,6 +150,14 @@ export class GatewayHttpRequestHandler {
           response,
           sendJson
         });
+        return;
+      }
+
+      if (path === agentToolsPath || path === agentToolsPath + "/") {
+        const authorization = await authorize(request, response, this.config);
+        if (!authorization.ok) return;
+        await handleAgentTools(request, response, this.config, profileForApiKey(this.config, authorization.apiKey),
+          this.dependencies.getPlugins?.());
         return;
       }
 

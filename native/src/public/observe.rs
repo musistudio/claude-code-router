@@ -276,6 +276,7 @@ pub struct Event {
 }
 #[derive(Default)]
 pub struct Detail {
+    pub api_key_name: String,
     pub request_headers: Value,
     pub selection: Value,
     pub gateway_status: u16,
@@ -369,6 +370,9 @@ impl Context {
         let Some(log) = &mut live.current.log else {
             return;
         };
+        if let Some(name) = report["apiKeyName"].as_str() {
+            log.api_key_name = name.to_owned();
+        }
         if report["selection"].is_object() {
             log.selection = report["selection"].take();
         }
@@ -471,7 +475,19 @@ impl Context {
         } else {
             tag
         };
-        self.0.lock().unwrap().current.client = source.chars().take(256).collect()
+        let mut live = self.0.lock().unwrap();
+        live.current.client = source.chars().take(256).collect();
+        if let Some(log) = &mut live.current.log {
+            let name = key
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(&key.id);
+            if name != key.key {
+                log.api_key_name = name.chars().take(256).collect();
+            }
+        }
     }
     pub fn input(&self, selector: &str, data: &[u8]) {
         let mut live = self.0.lock().unwrap();

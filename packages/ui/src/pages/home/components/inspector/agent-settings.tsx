@@ -87,7 +87,7 @@ export function AgentSpecificSettings({ draft, modelValues, onChange, onCommit }
   const provider = ["codex", "kilo", "opencode", "workbuddy", "zcode"].includes(agent);
   const codexClient = ["codex", "workbuddy", "zcode"].includes(agent);
   const hasHome = (agent === "codex" || agent === "workbuddy") && scope === "global";
-  const showConfig = (provider && scope === "global" && !(hasHome && draft.codexHome?.trim())) || agent === "zcode";
+  const showConfig = provider && scope === "global" && !(hasHome && draft.codexHome?.trim());
   const showSettings = agent === "claude-code" && scope === "global";
   if (!fields.length && !provider && !showSettings) return null;
 

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { agentCatalog, catalogClient } from "@ccr/core/contracts/agent-catalog.ts";
+import { profileScopeSupport, agentCatalog, catalogClient } from "@ccr/core/contracts/agent-catalog.ts";
 import { PROFILE_AGENT_LABELS, parseProfileAgent } from "@ccr/core/contracts/app.ts";
 import { AgentLogo, createProfileDraftFromProfile, normalizeUnknownProfileItem, profileAgentLogoUrl, profileAgentOptions,
   profileConfigFromDraft, profileOpenSurfaces } from "@ccr/ui/pages/home/shared/index.tsx";
 import { buildQuickAgentProfile, ConnectAgentPicker, filterAgentOptions } from "@ccr/ui/pages/home/components/quick-connect/connect-agent-sheet.tsx";
+import { ProfileScopePicker } from "@ccr/ui/pages/home/components/profile-scope.tsx";
 import { ProfileLaunchActions } from "@ccr/ui/pages/home/components/profiles.tsx";
 import { ClientSetup } from "@ccr/ui/pages/home/components/inspector/client-setup.tsx";
 import { agentEnvironmentFields } from "@ccr/ui/pages/home/components/inspector/agent-settings.tsx";
@@ -14,6 +15,7 @@ import { appConfigFixture } from "../fixtures/index.ts";
 test("each registered client has a bundled logo and survives quick connect, editing and reload", () => {
   const config = appConfigFixture();
   const html = renderToStaticMarkup(<ConnectAgentPicker config={config} onSelectAgent={() => true} />);
+  assert.doesNotMatch(html, /Automatic setup|自动接入/);
   assert.equal(profileAgentOptions.length, Object.keys(PROFILE_AGENT_LABELS).length);
   assert.equal((html.match(/<img /g) ?? []).length, profileAgentOptions.length);
   for (const { value: agent, label } of profileAgentOptions) {
@@ -34,11 +36,19 @@ test("each registered client has a bundled logo and survives quick connect, edit
       assert.match(actions, /aria-label="Launch (App|CLI)"/, agent);
       assert.doesNotMatch(actions, /disabled=""/, agent);
     }
+    const picker = renderToStaticMarkup(<ProfileScopePicker agent={agent} scope={draft.scope} onChange={() => {}} />);
+    assert.equal((picker.match(/<button/g) ?? []).length, 2, agent);
+    const modes = profileScopeSupport(agent);
+    assert.equal(picker.includes("disabled=\"\""), !modes.ccr || !modes.global, agent);
+    assert.equal(picker.includes("<p "), !modes.ccr || !modes.global, agent);
     const client = catalogClient(agent);
     if (!client) continue;
     assert.equal(parseProfileAgent(label), agent);
     assert.equal(reloaded.configFile, undefined);
-    assert.equal(reloaded.scope, "ccr");
+    const support = profileScopeSupport(agent);
+    assert.equal(reloaded.scope, support.ccr ? "ccr" : "global", agent);
+    const global = profileConfigFromDraft({ ...draft, scope: "global" }, [profile], profile);
+    assert.equal(normalizeUnknownProfileItem(global, 0)?.scope, support.global ? "global" : "ccr", agent);
     if (client.surface === "app") assert.equal(reloaded.appPath, profile.appPath, agent);
     assert.deepEqual(profileOpenSurfaces(reloaded), [client.surface]);
     assert.equal(agentEnvironmentFields(draft).length, client.command ? 1 : 0);
@@ -60,4 +70,19 @@ test("agent search resolves aliases and commands, setup never renders secrets", 
     assert.doesNotMatch(html, /secret-value/);
     assert.doesNotMatch(html, /Copy API key|Copy settings|Copy import link/);
   }
+});
+
+test("Antigravity and Claude Science default to isolated profiles and retain explicit global changes", () => {
+  const config = appConfigFixture();
+  for (const agent of ["antigravity", "claude-science"] as const) {
+    const profile = buildQuickAgentProfile(agent, config, undefined, { model: "provider/test" });
+    assert.equal(profile.scope, "ccr");
+    assert.equal(normalizeUnknownProfileItem({ ...profile, scope: undefined }, 0)?.scope, "ccr");
+    const draft = createProfileDraftFromProfile(profile);
+    const updated = profileConfigFromDraft({ ...draft, scope: "global" }, [profile], profile);
+    assert.equal(normalizeUnknownProfileItem(updated, 0)?.scope, "global");
+  }
+  const raycast = renderToStaticMarkup(<ProfileScopePicker agent="raycast" scope="global" onChange={() => {}} />);
+  assert.match(raycast, /providers\.yaml/);
+  assert.match(raycast, /aria-pressed="false" disabled=""/);
 });

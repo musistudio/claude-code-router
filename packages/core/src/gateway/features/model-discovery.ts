@@ -18,7 +18,7 @@ import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
 import { contextArchiveConfigForApiKey, contextArchiveMcpEnabled } from "@ccr/core/gateway/context-archive";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
 import { filterModelIdsForProfile, isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import { getProviderCatalogModelMetadata } from "@ccr/core/providers/model-catalog";
 
 
 export function shouldServeGatewayModelsResponse(method: string, path: string): boolean {
@@ -467,10 +467,10 @@ function providerModelMetadataForResolvedModel(
   }
   const normalizedModel = resolved.model.toLowerCase();
   return Object.entries(metadata).find(([model]) => model.trim().toLowerCase() === normalizedModel)?.[1] ??
-    getProviderCatalogModels({
+    getProviderCatalogModelMetadata({
       baseUrl: resolved.provider.api_base_url,
       name: resolved.provider.name
-    }).modelMetadata?.[resolved.model];
+    }, resolved.model);
 }
 
 

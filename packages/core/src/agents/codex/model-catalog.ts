@@ -1,3 +1,4 @@
+import { gatewayServerTools, supportsImageSearch } from "@ccr/core/contracts/mcp";
 import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@ccr/core/contracts/app";
 import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProviderModelMetadata, ProviderReasoningLevel, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
 import {
@@ -66,13 +67,14 @@ export type CodexModelCatalogItem = {
 };
 
 export function buildCodexModelCatalog(
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>,
+  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles" | "toolHub">>,
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): CodexModelCatalog {
   // The registry is keyed by config identity. Share it across this entire catalog.
   const attributionConfig = config
     ? {
+        toolHub: config.toolHub,
         Providers: config.Providers ?? [],
         virtualModelProfiles: config.virtualModelProfiles ?? []
       }
@@ -83,7 +85,7 @@ export function buildCodexModelCatalog(
 }
 
 export function buildCodexModelCatalogIds(
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>,
+  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles" | "toolHub">>,
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): string[] {
@@ -140,7 +142,7 @@ export function buildCodexModelCatalogIds(
 }
 
 export function codexModelCatalogJson(
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>,
+  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles" | "toolHub">>,
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): string {
@@ -152,7 +154,7 @@ export function serializeCodexModelCatalog(catalog: CodexModelCatalog): string {
 }
 
 export function codexModelCatalogBase64(
-  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles">>,
+  config?: Partial<Pick<AppConfig, "Providers" | "Router" | "virtualModelProfiles" | "toolHub">>,
   selectedModel?: string,
   options: CodexModelCatalogOptions = {}
 ): string {
@@ -163,9 +165,10 @@ export function codexModelCatalogBase64(
 function codexModelCatalogItem(
   model: string,
   priority: number,
-  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles">
+  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles"> & Partial<Pick<AppConfig, "toolHub">>
 ): CodexModelCatalogItem {
   const profile = codexModelCapabilityProfile(model, config);
+  const serverTools = gatewayServerTools(config);
   const contextWindow = positiveInteger(profile.contextWindow) ?? positiveInteger(profile.maxContextWindow) ?? codexModelContextWindow(model, profile.catalogEntry);
   const maxContextWindow = Math.max(contextWindow, positiveInteger(profile.maxContextWindow) ?? contextWindow);
   const effectiveContextWindowPercent = effectiveContextWindowPercentFor({
@@ -207,7 +210,9 @@ function codexModelCatalogItem(
     truncation_policy: { mode: "tokens", limit: 10_000 },
     upgrade: null,
     visibility: "list",
-    web_search_tool_type: profile.supportsSearchTool && profile.supportsImageInput ? "text_and_image" : "text"
+    // ToolHub supplies URLs and captions to the model, including text-only backends.
+    web_search_tool_type: profile.supportsSearchTool &&
+      (serverTools ? supportsImageSearch(serverTools.webSearch) : profile.supportsImageInput) ? "text_and_image" : "text"
   };
 }
 
@@ -241,7 +246,7 @@ type CodexCapabilityProfile = {
 
 function codexModelCapabilityProfile(
   model: string,
-  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles">
+  config?: Pick<AppConfig, "Providers" | "virtualModelProfiles"> & Partial<Pick<AppConfig, "toolHub">>
 ): CodexCapabilityProfile {
   const selector = parseModelSelector(model);
   const attribution = resolveUsageModelAttribution(config, model);
@@ -276,7 +281,7 @@ function codexModelCapabilityProfile(
   // that the gateway converts through the compatibility bridge.
   const applyPatchToolType = "freeform";
   const supportsSearchTool =
-    supportsFusionWebSearch ||
+    supportsFusionWebSearch || !!gatewayServerTools(config) ||
     (
       (configuredCapabilities?.webSearch ?? readCatalogCapability(capabilities, "webSearch")) &&
       (

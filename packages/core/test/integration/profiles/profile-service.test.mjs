@@ -768,7 +768,7 @@ test("profile service overwrites generated bin files without creating backups", 
   assert.deepEqual(backupEntries, []);
 });
 
-test("profile service refreshes CCR-managed global Claude gateway env for generated profiles", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+test("isolated Claude profiles leave the shared gateway environment unchanged", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), "ccr-generated-claude-global-env-"));
   const previousHome = process.env.HOME;
   const takeoverFile = path.join(CONFIGDIR, "global-profile-takeover.json");
@@ -789,6 +789,7 @@ test("profile service refreshes CCR-managed global Claude gateway env for genera
       }
     }, null, 2)}\n`);
 
+    const original = readFileSync(settingsFile, "utf8");
     const config = createDefaultAppConfig();
     config.APIKEY = "ccr-generated-global-env-test";
     config.APIKEYS = [{
@@ -820,15 +821,7 @@ test("profile service refreshes CCR-managed global Claude gateway env for genera
 
     const result = await applyProfileFixture(config);
     assert.equal(result.clients.some((client) => client.client === "claude-code" && client.ok), true);
-    const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
-    assert.equal(settings.alwaysThinkingEnabled, true);
-    assert.equal(settings.env.USER_VALUE, "kept");
-    assert.equal(settings.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:3456");
-    assert.equal(settings.env.ANTHROPIC_API_BASE_URL, "http://127.0.0.1:3456");
-    assert.equal(settings.env.CLAUDE_AGENT_API_BASE_URL, "http://127.0.0.1:3456");
-    assert.equal(settings.env.NO_PROXY, "127.0.0.1,localhost,::1");
-    assert.equal(settings.env.no_proxy, "127.0.0.1,localhost,::1");
-    assert.equal(settings.env.CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT, "1");
+    assert.equal(readFileSync(settingsFile, "utf8"), original);
   } finally {
     restoreGlobalProfileConfigsOnExit([], { manageMarker: true });
     rmSync(takeoverFile, { force: true });
@@ -1173,6 +1166,8 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
     name: "project", mode: "direct", transport: "stdio", command: "node", args: ["project.js"],
     env: { TEST: "ok" }, requestTimeoutMs: 60000, startupTimeoutMs: 30000
   }];
+  config.toolHub.serverTools = { mode: "auto", codexLive: true,
+    webSearch: { provider: "brave", env: { BRAVE_SEARCH_API_KEY: "private-search-key" } } };
   config.APIKEY = "ccr-codex-profile-test";
   config.APIKEYS = [
     {
@@ -1209,6 +1204,8 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
 
   const configFile = path.join(CONFIGDIR, "profiles", profileId, "codex", "config.toml");
   const content = readFileSync(configFile, "utf8");
+  assert.match(content, /web_search = "live" # managed by ToolHub/);
+  assert.doesNotMatch(content, /private-search-key/);
   assert.match(content, /# BEGIN CCR managed ToolHub MCP/);
   assert.match(content, /# CCR configured model = "Provider\/model"/);
   assert.match(content, /\[mcp_servers\.ccr-toolhub\]/);
@@ -1224,6 +1221,7 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   assert.equal(initialSeparateProfile.includes("model_reasoning_effort"), false);
 
   const codexEditedConfig = content
+    .replace('web_search = "live" # managed by ToolHub', 'web_search = "disabled"')
     .replace(
       'model = "Provider/model"',
       'model = "User/selected-in-codex"\nmodel_reasoning_effort = "max"'
@@ -1260,6 +1258,8 @@ test("profile service injects ToolHub MCP into Codex config", { skip: !process.e
   await applyProfileFixture(config);
 
   const preservedConfig = readFileSync(configFile, "utf8");
+  assert.match(preservedConfig, /web_search = "disabled"/);
+  assert.equal(preservedConfig.match(/web_search =/g).length, 1);
   assert.match(preservedConfig, /model = "User\/selected-in-codex"/);
   assert.match(preservedConfig, /model_reasoning_effort = "max"/);
   assert.match(preservedConfig, /\[desktop\]\nfollowUpQueueMode = "steer"/);
@@ -2404,6 +2404,8 @@ test("Antigravity configuration uses a profile key and leaves the shared Gemini 
     id: "agy-work", agent: "Antigravity.app", enabled: true, model: "test/main", available_models: ["test/other"],
     surface: "auto", antigravityAppPath: "/Applications/Antigravity.app", env: { CCR_AGY_BIN: "/custom/agy" }
   }];
+  config.mediaTools.enabled = true;
+  config.toolHub.serverTools = { imageModel: "test/main", remoteMcpServers: ["example"] };
   const file = path.join(process.env.CCR_INTERNAL_HOME_DIR, ".gemini", "config", "config.json");
   mkdirSync(path.dirname(file), { recursive: true });
   const source = '{"userSettings":{"example":true}}';
@@ -2421,11 +2423,48 @@ test("Antigravity configuration uses a profile key and leaves the shared Gemini 
   const applied = await applyProfileFixture(loaded);
   assert.equal(applied.clients[0].client, "antigravity");
   assert.equal(applied.clients[0].ok, true, applied.clients[0].message);
-  assert.ok(loaded.APIKEYS.find(key => key.id === "profile:agy-work")?.key);
+  const apiKey = loaded.APIKEYS.find(key => key.id === "profile:agy-work")?.key;
+  assert.ok(apiKey);
+  assert.deepEqual(loaded.toolHub.serverTools.remoteMcpServers, ["example"]);
+  const managed = path.join(applied.clients[0].path, ".gemini/config/mcp_config.json");
+  const auth = file => JSON.parse(readFileSync(file, "utf8")).mcpServers["miwu-tools"]?.headers.Authorization;
+  assert.equal(auth(managed), "Bearer " + apiKey);
+  assert.equal(readFileSync(file, "utf8"), source);
   profile.enabled = false;
   const disabled = await applyProfileConfig(loaded);
   assert.equal(disabled.clients[0].client, "antigravity");
   assert.equal(disabled.clients[0].enabled, false);
   assert.equal(loaded.APIKEYS.some(key => key.id === "profile:agy-work"), false);
+  assert.equal(auth(managed), undefined);
   assert.equal(readFileSync(file, "utf8"), source);
+  profile.scope = "global";
+  profile.enabled = true;
+  const global = await applyProfileFixture(loaded);
+  assert.ok(global.clients.every(status => status.ok), JSON.stringify(global.clients));
+  const shared = path.join(path.dirname(file), "mcp_config.json");
+  assert.equal(auth(shared), "Bearer " + loaded.APIKEYS.find(key => key.id === "profile:agy-work").key);
+  profile.enabled = false;
+  await applyProfileConfig(loaded);
+  assert.equal(auth(shared), undefined);
+});
+
+test("opening an isolated profile leaves an enabled global profile for the same app untouched", async t => {
+  const { prepareProfileLaunch } = await import("@ccr/core/profiles/service.ts");
+  const shared = mkdtempSync(path.join(os.tmpdir(), "miwu-shared-"));
+  const previous = process.env.QWEN_HOME;
+  process.env.QWEN_HOME = shared;
+  t.after(() => {
+    if (previous === undefined) delete process.env.QWEN_HOME;
+    else process.env.QWEN_HOME = previous;
+    rmSync(shared, { recursive: true, force: true });
+  });
+  const file = path.join(shared, "settings.json");
+  writeFileSync(file, '{"theme":"personal"}');
+  const config = createDefaultAppConfig();
+  config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
+  config.profile.profiles = ["global", "ccr"].map(scope => ({
+    id: "qwen-" + scope, agent: "qwen", name: scope, model: "Provider/one", enabled: true, surface: "cli", scope
+  }));
+  await prepareProfileLaunch(config, config.profile.profiles[1]);
+  assert.equal(readFileSync(file, "utf8"), '{"theme":"personal"}');
 });

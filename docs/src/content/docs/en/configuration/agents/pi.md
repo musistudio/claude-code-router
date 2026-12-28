@@ -2,12 +2,12 @@
 title: Pi setup and configuration
 pageTitle: Pi
 eyebrow: Detailed configuration
-lead: "Connect Pi to miwu. Pi is CLI-only and always scoped to miwu-launched sessions."
+lead: "Connect Pi to miwu. Pi is CLI-only and supports isolated and global settings."
 ---
 
 ## Who this is for
 
-Pi is a coding agent that selects its provider and model from the command line. In miwu it is **CLI only** and always uses **Only opened from miwu**.
+Pi is a coding agent that selects its provider and model from the command line. In miwu it is **CLI only** and defaults to **Open from miwu**.
 
 Use this page to route Pi to any miwu provider or Fusion model, or to run separate Pi sessions.
 
@@ -29,7 +29,7 @@ Use this page to route Pi to any miwu provider or Fusion model, or to run separa
 
 ## Configuration reference
 
-Pi is fixed to **Only opened from miwu** and **CLI only**, so those two fields are not editable. The fields you configure are:
+Pi supports **Open from miwu** and **Modify global settings**. Global settings also apply when launching from a terminal.
 
 | Field | How to set it | Effect |
 | --- | --- | --- |

@@ -26,6 +26,9 @@ export function TrayApp() {
   const formatError = useTrayErrorText();
   useTrayThemePreference();
   useWindowAppearance(window.ccr, "tray");
+  useEffect(() => {
+    document.title = `miwu · ${t("Usage Overview")}`;
+  }, [t]);
   const [monthlyModels, setMonthlyModels] = useState(emptySnapshots["30d"].models);
   const [configuredProviders, setConfiguredProviders] = useState<AppConfig["Providers"]>([]);
   const [usageError, setUsageError] = useState("");

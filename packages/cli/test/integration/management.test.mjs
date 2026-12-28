@@ -35,18 +35,43 @@ function fixture() {
   return { home, run, ok, fail, env };
 }
 
-test("text and JSON help use the desktop name and describe every RPC without loading config", () => {
+test("progressive help exposes groups, actions and schemas without loading config", () => {
   const { ok, home, run } = fixture();
-  const catalog = ok(["help", "--json"]);
+  const index = ok(["help", "--json"]);
+  const catalog = ok(["help", "--full", "--json"]);
+  assert.deepEqual(Object.keys(index.groups).sort(), Object.keys(catalog.groups).sort());
+  assert.equal(typeof index.groups.agent, "string");
+  assert.equal(index.methods, undefined);
+  assert.equal(index.desktop, undefined);
+  assert.ok(JSON.stringify(index).length < 3000);
+  assert.deepEqual(ok(["help", "desktop", "--json"]).desktop, catalog.desktop);
+  assert.equal(ok(["help", "rpc", "--json"]).methods, undefined);
+  assert.deepEqual(ok(["help", "rpc", "list", "--json"]).methods, managementActions);
+  const add = ok(["help", "agent", "add", "--json"]);
+  assert.ok(add.usage.some(line => line.startsWith("ccr-app agent add ")));
+  assert.ok(!add.usage.some(line => line.startsWith("ccr-app agent update ")));
   assert.equal(catalog.command, "ccr-app");
   assert.deepEqual(catalog.methods, managementActions);
   assert.match(run(["model", "add", "--help"]).stdout, /ccr-app model add/);
   assert.match(run(["help", "agent", "update"]).stdout, /ccr-app agent update/);
-  assert.equal(ok(["help", "agent", "add", "--json"]).data.schema.properties.model.type, "string");
+  assert.equal(add.data.schema.properties.model.type, "string");
   assert.equal(ok(["rpc", "describe", "getRequestLogs"]).schemas[0].properties.page.type, "number");
   assert.equal(ok(["help", "rpc", "getUsageStats", "--json"]).method.requires, "local");
   assert.equal(ok(["config", "schema", "ProfileConfig"]).properties.model.type, "string");
   assert.equal(existsSync(path.join(home, ".claude-code-router/config.sqlite")), false);
+  assert.equal(ok(["help", "desktop", "diagnostics", "--json"]).methods.getRequestLogs.requires, "local");
+  assert.equal(ok(["help", "config", "schema", "RouterRule", "--json"]).schema.properties.name.type, "string");
+  assert.equal(ok(["help", "rpc", "showDesktopPage", "--json"]).method.schemas[0].enum.includes("settings.general"), true);
+  const usage = ok(["--json", "help", "desktop", "logs"]).methods.getRequestLogs;
+  assert.deepEqual(usage.argv.slice(0, 3), ["rpc", "call", "getRequestLogs"]);
+  for (const group of ["rule", "mcp", "plugin", "bot", "fusion"]) {
+    assert.ok(ok(["help", group, "add", "--json"]).data.schema, group);
+  }
+});
+
+test("full help covers desktop actions and every RPC", () => {
+  const { ok } = fixture();
+  const catalog = ok(["help", "--full", "--json"]);
   const ipc = readFileSync("packages/electron/src/main/ipc.ts", "utf8");
   const registered = new Set(Array.from(ipc.matchAll(/(?:registerAction|actions\.set)\("(\w+)"/g), match => match[1]));
   const preload = readFileSync("packages/electron/src/main/preload.ts", "utf8");
@@ -80,15 +105,6 @@ test("text and JSON help use the desktop name and describe every RPC without loa
       }
     }
   }
-  assert.equal(ok(["help", "desktop", "diagnostics", "--json"]).methods.getRequestLogs.requires, "local");
-  assert.equal(ok(["help", "config", "schema", "RouterRule", "--json"]).schema.properties.name.type, "string");
-  assert.equal(ok(["help", "rpc", "showDesktopPage", "--json"]).method.schemas[0].enum.includes("settings.general"), true);
-  const usage = ok(["--json", "help", "desktop", "logs"]).methods.getRequestLogs;
-  assert.deepEqual(usage.argv.slice(0, 3), ["rpc", "call", "getRequestLogs"]);
-  for (const group of ["rule", "mcp", "plugin", "bot", "fusion"]) {
-    assert.ok(ok(["help", group, "add", "--json"]).data.schema, group);
-  }
-  assert.equal(existsSync(path.join(home, ".claude-code-router/config.sqlite")), false);
 });
 
 test("provider add selects the protocol address and updating the URL retires old preset paths", () => {
@@ -116,6 +132,15 @@ test("agent commands distinguish launchable profiles, managed clients and unsupp
   ok(["provider", "add", "--url", "https://lab.example/v1", "--name", "lab", "--model", "one", "--stdin"], "upstream");
   const profile = ok(["agent", "add", "qwen-code", "--name", "Qwen", "--model", "lab/one"]).result;
   assert.equal(profile.agent, "qwen");
+  assert.equal(profile.scope, "ccr");
+  assert.equal(ok(["agent", "update", profile.id, "--scope", "global"]).result.scope, "global");
+  assert.equal(ok(["agent", "get", profile.id]).scope, "global");
+  assert.equal(ok(["agent", "add", "zed", "--name", "zed", "--model", "lab/one", "--scope", "ccr"]).result.scope, "ccr");
+  fail(["agent", "add", "raycast", "--name", "raycast", "--model", "lab/one", "--scope", "ccr"], /cannot isolate/);
+  assert.equal(ok(["agent", "add", "fx", "--name", "fx", "--model", "lab/one", "--scope", "global"]).result.scope, "global");
+  for (const agent of ["claude-science", "antigravity"]) {
+    assert.equal(ok(["agent", "add", agent, "--name", agent, "--model", "lab/one", "--scope", "global"]).result.scope, "global");
+  }
   assert.equal(profile.surface, "cli");
   fail(["agent", "add", "vscode", "--name", "VS Code", "--model", "lab/missing"], /model/);
 });
@@ -298,6 +323,11 @@ test("MCP edits consolidate legacy services and preserve access modes", () => {
   assert.equal(ok(["mcp", "get", "older"]).mode, undefined);
   ok(["mcp", "update", "older", "--data", '{"mode":"fusion"}']);
   assert.equal(ok(["mcp", "get", "older"]).mode, "fusion");
+  ok(["config", "patch", JSON.stringify({ toolHub: { serverTools: {
+    mode: "off", webSearch: { provider: "brave" }, remoteMcpServers: ["rare"] } } })]);
+  assert.deepEqual(ok(["config", "get", "toolHub.serverTools.remoteMcpServers"]), ["rare"]);
+  ok(["mcp", "update", "rare", "--data", '{"url":"https://changed.test/mcp"}']);
+  assert.deepEqual(ok(["config", "get", "toolHub.serverTools.remoteMcpServers"]), []);
 });
 
 test("routing and Fusion edits rewrite actual targets across the desktop and survive provider changes", () => {
@@ -393,7 +423,9 @@ test("offline plugin docs lead to a working project and a reversible local insta
   assert.ok(docs.usage.includes("ccr-app plugin init ./hello --template route"));
   fail(["plugin", "docs", "missing"], /Unknown plugin docs topic/);
   for (const topic of ["manifest", "permissions", "wrapper", "app", "transform", "install", "debug"]) {
-    assert.ok(ok(["help", "plugin", topic, "--json"]).usage.length > 15);
+    const { usage } = ok(["help", "plugin", topic, "--json"]);
+    assert.ok(usage.length > 0);
+    assert.ok(!usage.some(line => line.startsWith("ccr plugin docs [")));
   }
   assert.match(run(["plugin", "debug", "--help"]).stdout, /--timeout/);
   assert.equal(ok(["plugin", "init", ref, "--dry-run"]).dryRun, true);

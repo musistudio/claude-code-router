@@ -1,4 +1,4 @@
-import { catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { catalogScope, profileScopeSupport, catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
 import { managedClientFiles } from "@ccr/core/agents/catalog/managed/index";
 import { catalogProfileDir } from "@ccr/core/agents/catalog/profile-config";
 import { CONFIGDIR } from "@ccr/core/config/constants";
@@ -303,17 +303,17 @@ async function agentCommand(action: string, args: string[]) {
     const agent = parseProfileAgent(ref);
     if (!agent) throw new Error("Unknown agent. See agent types.");
     if (!options.has("--name")) throw new Error("Provide a unique --name.");
-    profile = { agent, enabled: true, id: randomUUID(), model: "", name: options.get("--name")!, scope: "ccr", surface: "auto" };
+    profile = { agent, enabled: true, id: randomUUID(), model: "", name: options.get("--name")!, scope: catalogScope(agent), surface: "auto" };
     items.push(profile);
   } else {
     profile = lookup(items, ref, "profile");
     if (action === "get") return profile;
     if (action === "recover") return invoke("recoverGlobalProfile", [profile.id], options.has("--confirm"));
     if (action === "files") {
-      if (catalogClient(profile.agent)?.mode === "managed") {
+      if (catalogClient(profile.agent)?.mode === "managed" && profile.scope === "global") {
         return managedClientFiles(CONFIGDIR, profile.agent);
       }
-      if (isCatalogAgent(profile.agent)) return [catalogProfileDir(CONFIGDIR, profile)];
+      if ((isCatalogAgent(profile.agent) || profile.agent === "antigravity") && profile.scope !== "global") return [catalogProfileDir(CONFIGDIR, profile)];
       const { agent, settingsFile, configFile, codexHome } = profile;
       return invoke("previewGlobalProfileFiles", [{ agent, settingsFile, configFile, codexHome }]);
     }
@@ -345,7 +345,9 @@ async function agentCommand(action: string, args: string[]) {
     throw new Error("Use a unique, nonempty profile name.");
   }
   if (profile.agent === "claude-design" && profile.model) throw new Error("Claude Design does not accept a default model.");
-  if ((isCatalogAgent(profile.agent) || ["antigravity", "grok", "kimi", "pi", "claude-design"].includes(profile.agent)) && profile.scope !== "ccr") {
+  const support = profileScopeSupport(profile.agent);
+  if (!support.ccr && profile.scope !== "global") throw new Error("This client cannot isolate settings. Use --scope global.");
+  if (!support.global && profile.scope !== "ccr") {
     throw new Error("This agent requires scope ccr.");
   }
   const client = catalogClient(profile.agent);

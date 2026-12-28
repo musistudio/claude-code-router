@@ -18,7 +18,7 @@ import {
 
 const mode = process.argv.includes("--dev") ? "development" : "production";
 
-cleanDist();
+cleanDist("core");
 installRestai(["core"]);
 copyModelCatalog();
 copyBrowserRendererHtml();

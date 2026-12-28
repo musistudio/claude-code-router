@@ -23,9 +23,16 @@ miwu Antigravity cli -- models
 miwu Antigravity cli -- --model provider/model -p "Hello"
 ```
 
+## Web and image search
+
+Enable **Web search fallback** in **Advanced → MCP tools → Server tools**, select a provider and reopen the profile. With a function-calling model, `search_web` can return web snippets and sources. Try “Find images of Mount Fuji and cite their sources” with Brave, Tavily or Bing in the desktop browser.
+
+Select an image model on the same page and reopen the profile to use `generate_image` and `edit_image` through `miwu-tools`. Enabling page reading adds `read_url_content`. Authorized remote tools appear as `server__tool`. See [ToolHub server tools](../../toolhub/).
+
 ## Troubleshooting
 
 - Quit any running instance before switching app profiles. On macOS, the advanced `APP_PATH` field accepts `/Applications/Antigravity.app` or its executable. You can stop a miwu-launched instance from its profile card.
 - miwu searches `PATH` and `~/.local/bin` for `agy`. Set `CCR_AGY_BIN` in the profile environment to override the executable. miwu passes `--no-server` to keep the CLI from reusing another profile's key. Omit `--server`.
 - miwu sets `AGY_LLM_GATEWAY_*` variables for the local endpoint, profile key and models, using OpenAI Chat Completions. Bind the miwu gateway to `127.0.0.1`. Administrator settings can take precedence over these variables.
-- Only processes started by miwu receive these settings. miwu leaves `~/.gemini/config/config.json` unchanged. Launching from the Dock or running `agy` directly keeps your existing configuration.
+- **Open from miwu** uses a private home and app data directory. You may need to sign in again.
+- **Modify global settings** writes the gateway, profile key and models to `~/.gemini/config/config.json` for both the current app and CLI. Restart existing instances. When disabled, miwu restores the gateway and models if they still match its settings and preserves new plugin settings.

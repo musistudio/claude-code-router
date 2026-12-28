@@ -145,3 +145,15 @@ test("ZCode model catalog resolves physical models for materialized Fusion selec
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("ZCode private app refresh writes only in its profile home", async t => {
+  const { refreshCodexCompatibleAppProfileFiles } = await import("@ccr/core/agents/codex/app-launch.ts");
+  const { existsSync } = await import("node:fs");
+  const root = mkdtempSync(path.join(os.tmpdir(), "zcode-private-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const global = path.join(root, "global");
+  const profile = { ...testProfile(global), scope: "ccr" };
+  refreshCodexCompatibleAppProfileFiles(root, profile, { ...testConfig(root), APIKEY: "test-key" });
+  assert.equal(existsSync(global), false);
+  assert.ok(existsSync(path.join(root, "profiles", profile.id, "zcode", "cli", "config.json")));
+});

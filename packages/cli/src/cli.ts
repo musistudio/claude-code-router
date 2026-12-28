@@ -28,9 +28,9 @@ import { APP_NAME, LEGACY_APP_NAME } from "@ccr/core/runtime/app-paths";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { refreshModelCatalog, resolveModelCatalogPath } from "@ccr/core/models/catalog-file";
 import { isManagedAgent } from "@ccr/core/contracts/agent-catalog";
-import { applyProfileConfig, applyProfileRuntimeConfig, prepareManagedProfile } from "@ccr/core/profiles/service";
+import { prepareProfileLaunch, applyProfileRuntimeConfig, prepareManagedProfile } from "@ccr/core/profiles/service";
 import { ensureProfileGateway, ProfileGatewayUnavailableError } from "@ccr/core/profiles/launch-service";
-import { buildProfileLaunchPlan, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
+import { guardPrivateLaunch, buildProfileLaunchPlan, findProfileForOpen, resolveProfileOpenSurface, shouldAutoStartProfileGateway } from "@ccr/core/profiles/launch-core";
 import { openSystemExternal, startWebManagementServer, runLocalManagementAction } from "@ccr/core/web/management-server";
 import { assertAvailableGatewayModels, type AppConfig, type GatewayStatus, type ProfileConfig, type ProfileOpenResult } from "@ccr/core/contracts/app";
 
@@ -100,7 +100,7 @@ async function main(): Promise<void> {
   if (group === "help" || (help && (!service || ownArgs.includes("--json"))) ||
       (management.includes(group) && (!action || action === "help"))) {
     const topics = ownArgs.filter(value => !value.startsWith("-") && value !== "help");
-    printCommandHelp(group !== "help" && !cliCommandGroups.includes(group) ? [] : topics, ownArgs.includes("--json"));
+    printCommandHelp(group !== "help" && !cliCommandGroups.includes(group) ? [] : topics, ownArgs.includes("--json"), 0, ownArgs.includes("--full"));
     return;
   }
   if (group === "account") {
@@ -202,7 +202,8 @@ async function main(): Promise<void> {
   const profile = findProfileForOpen(config, profileOptions.profileRef);
   const resolvedSurface = resolveProfileOpenSurface(profile, profileOptions.surface);
   const managed = isManagedAgent(profile.agent);
-  const liveClient = managed && ["shelley", "avibe", "pi-roam"].includes(profile.agent) &&
+  const sharedScience = profile.agent === "claude-science" && profile.scope === "global";
+  const liveClient = (sharedScience || (managed && ["shelley", "avibe", "pi-roam"].includes(profile.agent))) &&
     !profileOptions.agentArgs.length && process.env[prepareProfileOnlyEnv] !== "1";
   if (managed && resolvedSurface === "app" && profileOptions.agentArgs.length) {
     throw new Error("Managed desktop profiles do not accept command line arguments.");
@@ -212,7 +213,7 @@ async function main(): Promise<void> {
     process.stdout.write(result.message + "\n");
     return;
   }
-  if (!managed) await applyProfileConfig(config);
+  if (!managed && !liveClient) await prepareProfileLaunch(config, profile);
   if (profile.agent === "zcode" && profileOptions.agentArgs.length > 0) {
     throw new Error("ZCode profiles can only open the app; agent arguments are not supported.");
   }
@@ -234,7 +235,7 @@ async function main(): Promise<void> {
       help: false,
       open: false,
       profileManaged: false,
-      startGateway: true
+      startGateway: false
     });
     const opened = await callServiceRpc<ProfileOpenResult>(state, "openProfile", [{ profileId: profile.id, surface: resolvedSurface }], 30_000);
     process.stdout.write(`${opened.message}\n`);
@@ -275,7 +276,7 @@ async function main(): Promise<void> {
     }
 
     if (resolvedSurface === "cli") {
-      const runtimeResult = installManaged ? await installManaged() : applyProfileRuntimeConfig(launchConfig, profile, launchConfig.APIKEY);
+      const runtimeResult = installManaged ? await installManaged() : await applyProfileRuntimeConfig(launchConfig, profile, launchConfig.APIKEY);
       if (!runtimeResult.ok) {
         throw new Error(runtimeResult.message);
       }
@@ -284,7 +285,7 @@ async function main(): Promise<void> {
       return;
     }
     if ((profile.agent === "claude-code" || profile.agent === "claude-desktop") && resolvedSurface === "app") {
-      if (profile.agent === "claude-code") applyClaudeAppGatewayConfig(launchConfig);
+      if (profile.scope === "global") applyClaudeAppGatewayConfig(launchConfig);
       applyClaudeAppGatewayConfig(launchConfig, {
         ...(profile.agent === "claude-desktop" && { defaultModel: profile.model }),
         backup: false,
@@ -312,7 +313,7 @@ async function main(): Promise<void> {
     const plan = buildProfileLaunchPlan(configDir, profile, resolvedSurface, profileOptions.agentArgs, launchConfig);
     const bridge = plan.bridge && await startClientBridge(plan.bridge);
     try {
-      process.exitCode = await runProfileChild(plan, {
+      process.exitCode = await runProfileChild(guardPrivateLaunch(plan), {
         ...process.env,
         ...plan.env,
         ...bridge?.env,
@@ -491,7 +492,7 @@ async function startService(options: WebCliOptions): Promise<ServiceState> {
 async function reuseRunningService(current: ServiceState, options: WebCliOptions): Promise<ServiceState> {
   let state = current;
   if (options.startGateway && (!state.startGateway || options.ensureGatewayRunning)) {
-    const gatewayStatus = await callServiceRpc<GatewayStatus>(state, "startGateway");
+    const gatewayStatus = await callServiceRpc<GatewayStatus>(state, "startGateway", options.profileManaged ? ["gateway-only"] : []);
     if (gatewayStatus.state !== "running") {
       throw new Error(gatewayStatus.lastError || "miwu service did not start the gateway.");
     }
@@ -547,7 +548,8 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     host: options.host,
     open: options.open,
     port: options.port,
-    startGateway: options.startGateway
+    startGateway: options.startGateway,
+    gatewayOnly: options.profileManaged
   });
   const closeBridge = await startCliBridge("service", runLocalManagementAction).catch(async error => {
     await runtime.close();

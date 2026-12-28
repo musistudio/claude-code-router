@@ -71,6 +71,7 @@ class GatewayService {
     getBrowserAutomationMcpIntegration: () => this.browserAutomationMcpIntegration,
     getConfig: () => this.plugins?.runtimeConfig ?? this.config,
     getPlugin: () => this.plugin,
+    getPlugins: () => this.plugins,
     getLifecycle: () => this.plugins?.lifecycle,
     getRuntimeConfigControlStatus: () => ({
       ...(this.runtimeConfigReloadError ? { lastError: this.runtimeConfigReloadError } : {}),
@@ -178,6 +179,7 @@ class GatewayService {
       await pluginService.start(config);
       const shouldRunGateway = shouldRunGatewayRuntime(config);
       const plugins = shouldRunGateway ? new RestaiPlugins(coreAuthToken, pluginService.scheduler) : undefined;
+      if (plugins) plugins.serverWeb.browserSearch = this.browserWebSearchMcpIntegration?.searchForToolHub?.bind(this.browserWebSearchMcpIntegration);
       this.plugins = plugins;
       await plugins?.listen();
       const compiled = plugins && await compileCoreGatewayConfig(

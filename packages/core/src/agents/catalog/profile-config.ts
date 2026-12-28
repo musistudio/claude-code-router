@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { privateClientLaunch } from "./managed/private";
+import { antigravityGatewayEnv } from "../antigravity/launch";
+import { scienceExecutable } from "./science";
+import { fxSettings } from "./fx";
+import { localAddress } from "./managed/endpoint";
 import { managedExecutable } from "./managed/executables";
 import { cursorEnvironment } from "./managed/system";
 import { clientPaths } from "./managed/paths";
-import { catalogBinaryKey, catalogClient, isCatalogAgent, isManagedAgent } from "../../contracts/agent-catalog";
+import { supportsPrivateEditorData, hasGlobalCatalogHome, catalogBinaryKey, catalogClient, isCatalogAgent, isManagedAgent } from "../../contracts/agent-catalog";
 import { availableGatewayModelIds, type AppConfig, type ProfileConfig } from "../../contracts/app";
 import { endpoint } from "../../gateway/core-runtime/supervisor";
 import type { ProfileLaunchPlan } from "../../profiles/launch-core";
@@ -14,6 +19,8 @@ export function catalogProfileDir(configDir: string, profile: ProfileConfig) {
   // IDs can contain slashes, dots and non-ASCII characters. Keep each home
   // distinct even if two IDs have the same filesystem-safe representation.
   const key = createHash("sha256").update(profile.id).digest("hex").slice(0, 24);
+  // Leave room for Avibe’s Unix socket name under the platform path limit.
+  if (profile.agent === "avibe" || profile.agent === "shelley") return path.join(configDir, profile.agent === "avibe" ? "av" : "sh", key.slice(0, 18));
   return path.join(configDir, "profiles", key, profile.agent);
 }
 
@@ -26,26 +33,27 @@ type ClientSettings = {
 
 export function catalogConnection(config: AppConfig, profile: ProfileConfig, token: string): ClientConnection {
   const client = catalogClient(profile.agent);
-  if (!client) throw new Error("Unknown catalog agent.");
+  if (!client && !hasGlobalCatalogHome(profile.agent)) throw new Error("Unknown catalog agent.");
+  const label = client?.name ?? profile.agent;
   const root = endpoint(config.gateway.host, config.gateway.port);
   const allowed = profileAllowedModels(profile) ?? availableGatewayModelIds(config);
   const model = profile.model.trim() || allowed.find(id => id.startsWith(config.preferredProvider + "/")) || allowed[0];
-  if (!model) throw new Error(client.name + " needs a model.");
+  if (!model) throw new Error(label + " needs a model.");
   const ids = Array.from(new Set([model, ...allowed]));
-  if (!token.trim()) throw new Error(client.name + " requires a profile API key.");
+  if (!token.trim()) throw new Error(label + " requires a profile API key.");
   return { root, model, ids, apiKey: token };
 }
 
 export function catalogSettings(configDir: string, config: AppConfig, profile: ProfileConfig, token: string): ClientSettings {
   const { agent } = profile;
   const client = catalogClient(agent);
-  if (!client || !isCatalogAgent(agent)) throw new Error("Unknown catalog agent.");
+  if (!isCatalogAgent(agent) && !(profile.scope === "global" && hasGlobalCatalogHome(agent))) throw new Error("Unknown catalog agent.");
   const home = catalogProfileDir(configDir, profile);
   const dir = (...parts: string[]) => path.join(home, ...parts);
   const connection = catalogConnection(config, profile, token);
   const { root, model, ids } = connection;
   const v1 = root + "/v1";
-  if (client.mode === "managed") throw new Error("This client uses managed settings.");
+  if (client?.mode === "managed") throw new Error("This client uses managed settings.");
 
   const models = ids.map(id => ({ id, name: id }));
   const selected = "miwu/" + model;
@@ -56,15 +64,58 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
   const defaults = { defaultProvider: "miwu", defaultModel: model };
   const toml = (value: string) => JSON.stringify(value);
   const single = (env: Record<string, string>, file: string, content: unknown): ClientSettings => ({ env, files: { [file]: content } });
+  if (profile.scope === "global") {
+    switch (agent) {
+      case "antigravity": {
+        const env = antigravityGatewayEnv(config, profile, token);
+        const models = env.AGY_LLM_GATEWAY_MODELS.split(",");
+        return single({}, "config.json", {
+          gateway: { enabled: true, url: env.AGY_LLM_GATEWAY_URL, apiKey: token, wireProtocol: "openai",
+            customHeaders: JSON.parse(env.AGY_LLM_GATEWAY_HEADERS) },
+          models: { defaultModelId: models[0], list: models.map(modelId => ({ modelId })) }
+        });
+      }
+      case "muse": return single({}, "settings.json", {
+        schema_version: 1, model, endpoint_transport: { base_url: localAddress(root, agent, token) + "/v1", auth: "none" }
+      });
+      case "fx": return single({}, "settings.json", fxSettings(localAddress(root, agent, token), model, ids));
+      case "pi": return { env: {}, files: {
+        "models.json": { providers: { miwu: { ...common, api: "openai-responses", authHeader: true, models } } },
+        "settings.json": defaults
+      } };
+      case "kimi": return single({}, "config.toml", {
+        default_model: selected, providers: { miwu: { type: "openai", base_url: v1, api_key: token } },
+        models: Object.fromEntries(ids.map(id => ["miwu/" + id, { provider: "miwu", model: id, max_context_size: 128000 }]))
+      });
+      case "grok": return single({}, "config.toml", {
+        models: { default: selected }, features: { campaigns: false },
+        model: Object.fromEntries(ids.map(id => ["miwu/" + id, { model: id, name: id, base_url: v1, api_key: token, api_backend: "chat_completions" }]))
+      });
+      case "goose": return { env: {}, files: {
+        "custom_providers/miwu.json": { name: "miwu", display_name: "miwu", engine: "openai", api_key_env: "",
+          base_url: v1, headers: { Authorization: "Bearer " + token }, requires_auth: false, dynamic_models: false,
+          models: ids.map(name => ({ name, context_limit: 128000 })) },
+        "config.yaml": { GOOSE_PROVIDER: "miwu", GOOSE_MODEL: model, active_provider: "miwu", providers: { miwu: { configured: true, model } } }
+      } };
+      case "ante": return { env: {}, files: {
+        "catalog.json": { providers: { miwu: { display_name: "miwu", base_url: localAddress(root, agent, token) + "/v1",
+          wire_style: "OpenAiCompatible", preferred_models: ids.map(id => ({ id, display_name: id, context_limit: 128000, max_tokens: 8192 })) } } },
+        "settings.json": { provider: "miwu", model }
+      } };
+    }
+  }
   switch (agent) {
     case "claude-desktop":
       return single({}, "settings.json", { env: { ANTHROPIC_BASE_URL: root, ANTHROPIC_AUTH_TOKEN: token }, model });
     case "claude-science":
+      if (profile.scope === "global") return { env: {} };
+      return { env: { HOME: home, USERPROFILE: home, CFFIXED_USER_HOME: home, XDG_CONFIG_HOME: dir(".config"),
+        APPDATA: dir("roaming"), LOCALAPPDATA: dir("local") }, args: ["serve"], bridge: { ...connection, agent, home } };
     case "fx":
     case "muse":
-      return { env: {}, args: agent === "claude-science" ? ["serve"] : [], bridge: { ...connection, agent, home } };
+      return { env: {}, bridge: { ...connection, agent, home } };
     case "dim":
-      return { env: { DIM_BASE_URL: v1, DIM_API_FORMAT: "openai-compatible", DIM_API_KEY: token, DIM_MODEL: model,
+      return { env: { DIMCODE_HOME: home, DIM_BASE_URL: v1, DIM_API_FORMAT: "openai-compatible", DIM_API_KEY: token, DIM_MODEL: model,
         DIM_MAX_CONTEXT_TOKENS: "128000", DIM_MAX_OUTPUT_TOKENS: "8192" } };
     case "atomcode":
       return single({ ATOMCODE_HOME: home }, "config.toml", [
@@ -109,7 +160,7 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
     case "cline": {
       const provider = "openai-compatible";
       const settings = { ...common, provider, model, headers: { "User-Agent": "cline" } };
-      return { env: { CLINE_DIR: home }, files: {
+      return { env: { CLINE_DIR: home, CLINE_DATA_DIR: dir("data") }, files: {
         "data/settings/providers.json": { version: 1, lastUsedProvider: provider, modes: {},
           providers: { [provider]: { settings, tokenSource: "manual" } } },
         "data/settings/models.json": { [provider]: { provider: { name: "miwu", baseUrl: v1, defaultModelId: model },
@@ -147,12 +198,12 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
       ].join("\n"));
     case "mimocode":
     case "deveco": {
-      const env: Record<string, string> = agent === "mimocode" ? { MIMOCODE_HOME: home } : { DEVECO_CONFIG_DIR: home };
-      const file = agent === "mimocode" ? "config/mimocode.json" : "deveco.json";
+      const env: Record<string, string> = agent === "mimocode" ? { MIMOCODE_HOME: home } : { DEVECO_CONFIG_DIR: dir("deveco"), XDG_CONFIG_HOME: home };
+      const file = agent === "mimocode" ? "config/mimocode.json" : "deveco/deveco.json";
       return single(env, file, setupFiles("openchamber", connection)["opencode.json"]);
     }
     case "stepcode":
-      return { env: { STEP_CODING_AGENT_DIR: home, STEPCODE_CONFIG_DIR: home }, files: {
+      return { env: { STEP_CODING_AGENT_DIR: dir("agent"), STEPCODE_CONFIG_DIR: home }, files: {
         "models.json": pi, "config.toml": 'defaultProvider = "miwu"\ndefaultModel = ' + toml(model)
       } };
     case "mothx":
@@ -221,7 +272,7 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
       return single({ MISTER_MORPH_CONFIG: dir("config.yaml") }, "config.yaml", {
         llm: { inference_provider: "openai_response_compatible", endpoint: v1, api_key: token, model }
       });
-    default: throw new Error("Missing client settings for " + client.name);
+    default: throw new Error("Missing client settings for " + agent);
   }
 }
 
@@ -235,12 +286,31 @@ export function catalogLaunchPlan(configDir: string, profile: ProfileConfig, arg
     const env: Record<string, string> = { ...profile.env, CCR_PROFILE_SURFACE: client.surface };
     delete env[catalogBinaryKey(profile.agent)];
     if (profile.agent === "cursor-local") Object.assign(env, cursorEnvironment(conn, clientPaths()));
+    if (profile.scope === "ccr" && supportsPrivateEditorData(profile.agent)) {
+      const home = catalogProfileDir(configDir, profile);
+      if (profile.agent === "cursor-local") env.CURSOR_PRIVATE_INFERENCE_CONFIG = path.join(home, "private-inference.toml");
+      return { command, profile, surface: client.surface, args: ["--user-data-dir", home, ...args], env };
+    }
+    if (profile.scope === "ccr") {
+      if (profile.agent === "pi-roam" && args.some(arg => /^--(dir|pi)(=|$)/.test(arg))) {
+        throw new Error("The Pi Roam directory is managed by miwu.");
+      }
+      const isolated = privateClientLaunch(profile.agent, catalogProfileDir(configDir, profile));
+      if (profile.agent === "zed") isolated.env.MIWU_API_KEY = conn.apiKey;
+      return { command, profile, surface: client.surface, cwd: isolated.cwd,
+        args: [...isolated.args, ...(client.launchArgs ?? []), ...args], env: { ...env, ...isolated.env } };
+    }
     return { command, profile, surface: client.surface, args: [...(client.launchArgs ?? []), ...args], env };
   }
   if (!client.command) throw new Error("Open this profile through the desktop app.");
   const settings = catalogSettings(configDir, config, profile, config.APIKEY);
   const binary = catalogBinaryKey(profile.agent);
-  const command = profile.env?.[binary]?.trim() || process.env[binary]?.trim() || client.command;
+  const command = profile.env?.[binary]?.trim() || process.env[binary]?.trim() ||
+    (profile.agent === "claude-science" && scienceExecutable()) || client.command;
+  if (profile.scope === "global" && (hasGlobalCatalogHome(profile.agent) || profile.agent === "dim")) {
+    const env = { ...profile.env, CCR_PROFILE_SURFACE: "cli" };
+    return { command, args, profile, surface: "cli", env };
+  }
   return { command, args: [...(settings.args ?? []), ...args], profile, surface: "cli", bridge: settings.bridge,
     env: { ...profile.env, ...settings.env, CCR_PROFILE_SURFACE: "cli" } };
 }

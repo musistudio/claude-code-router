@@ -1,4 +1,5 @@
 import { app, BaseWindow, WebContentsView, session, type Session } from "electron";
+import { isZhLocale, tr } from "./locale";
 import { createHash, randomUUID } from "node:crypto";
 import type { GatewayPluginConfig, PluginBrowserGrant } from "@ccr/core/contracts/app";
 import {
@@ -165,8 +166,8 @@ function loginControls(page: Page) {
 }
 
 function loginBarHtml() {
-  const zh = app.getLocale().startsWith("zh");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>miwu · Plugin login</title>
+  const zh = isZhLocale();
+  return `<!doctype html><html lang="${zh ? "zh-CN" : "en"}"><head><meta charset="utf-8"><title>${tr("miwu · Plugin login", "miwu · 插件登录")}</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <style>
       body{font:14px system-ui;margin:0;padding:0 16px;display:flex;align-items:center;gap:12px;height:51px;
@@ -196,7 +197,7 @@ async function login(page: Page, pluginId: string, options: { url?: string; time
     const url = view.webContents.getURL();
     if (allowed(page, url)) {
       const shortcut = process.platform === "darwin" ? "⌘ Enter" : "Ctrl+Enter";
-      const hint = app.getLocale().startsWith("zh")
+      const hint = isZhLocale()
         ? "登录后按 " + shortcut + " 或关闭窗口继续，按 Esc 取消"
         : "Sign in, then " + shortcut + " or close to continue · Esc to cancel";
       window.setTitle(new URL(url).origin + " · " + hint + " · " + pluginId);

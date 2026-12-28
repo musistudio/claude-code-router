@@ -99,6 +99,8 @@ export type BrowserWebSearchMcpRegistration = {
 
 
 export type BrowserWebSearchProtocolResult = {
+  imageUrl?: string;
+  thumbnailUrl?: string;
   content?: string;
   diagnostics?: string[];
   snippet?: string;
@@ -118,6 +120,7 @@ export type BrowserWebSearchProtocolRecord = {
 
 
 export type BrowserWebSearchMcpIntegration = {
+  searchForToolHub?: (options: BrowserWebSearchMcpRegistration & { query: string }) => Promise<BrowserWebSearchProtocolRecord>;
   registerBrowserWebSearchMcpServer: (options: BrowserWebSearchMcpRegistration) => Promise<GatewayMcpServerConfig | undefined>;
   recentBrowserWebSearchResults?: (options: { sinceMs: number; toolName?: string }) => BrowserWebSearchProtocolRecord[];
   runBrowserWebSearch?: (options: { count?: number; prompt: string; timeoutMs?: number; toolName?: string }) => Promise<BrowserWebSearchProtocolRecord | undefined>;

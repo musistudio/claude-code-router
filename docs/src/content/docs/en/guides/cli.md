@@ -16,7 +16,7 @@ Both distributions share the same local configuration directory (`config.sqlite`
 
 ## Use the desktop CLI with an AI assistant
 
-Launch miwu Desktop once. In **Settings → General → CLI for AI assistants**, select **Copy command** and give it to an assistant with local terminal access. The command uses the full launcher path, so it also works in shells that did not inherit the new PATH. The desktop launcher runs on the bundled Electron runtime. No separate Node.js or npm installation is required.
+Launch miwu Desktop once. In **Settings → General → Let AI use miwu**, select **Copy prompt** and give it to an assistant with local terminal access. The prompt guides the assistant through task-specific help and includes the full launcher path, so it also works in shells that did not inherit the new PATH. The desktop launcher runs on the bundled Electron runtime. No separate Node.js or npm installation is required.
 
 On macOS and Linux, run:
 
@@ -34,7 +34,7 @@ Example instruction for an assistant:
 
 > Use the command above to discover the available actions. Inspect providers, models and agents, then create an isolated Codex profile called Review. Preview with --dry-run, save and verify with agent get. Keep credentials hidden and leave global profiles unchanged.
 
-Read `executable` from `help --json` for the command path and `data.schema` from `help agent add --json` for the fields accepted by `--data`.
+Start with `help --json`. Use `executable` for subsequent calls and choose a group from `groups`. For example, `help agent --json` lists profile commands and `help agent add --json` includes accepted fields in `data.schema`. For desktop tasks, start with `help desktop --json`. Use `help rpc list --json` to list methods or `help rpc <method> --json` for one signature. Scripts that need the previous complete catalog can use `help --full --json`.
 
 Replace `miwu` in the examples below with `ccr-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
 

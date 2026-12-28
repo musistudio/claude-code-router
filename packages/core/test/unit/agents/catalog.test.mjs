@@ -67,7 +67,7 @@ test("gateway-authenticated Gemini, Qwen, Copilot and OpenClaw configurations pr
 
 test("client import links round-trip profile credentials without URL delimiter confusion", () => {
   const token = "a&b=/+?%";
-  for (const agent of ["cherrystudio", "cindy", "lody", "aionui"]) {
+  for (const agent of ["cherrystudio", "cindy", "aionui"]) {
     const link = new URL(clientImportUrl(agent, root, token));
     assert.equal(link.protocol, agent + ":");
     if (agent === "aionui") assert.equal(link.searchParams.get("api_key"), token);

@@ -19,6 +19,9 @@ type FusionWebSearchToolCandidate = {
 };
 
 type WebSearchProviderInput = {
+  images?: boolean;
+  signal?: AbortSignal;
+  requireCredentials?: boolean;
   count: number;
   env?: Record<string, string>;
   provider: Exclude<VirtualModelFusionWebSearchProvider, "browser">;
@@ -517,7 +520,7 @@ async function selectConfiguredWebSearchProtocolRecords(
   }
 }
 
-async function runConfiguredWebSearch(input: WebSearchProviderInput): Promise<WebSearchProviderResult[]> {
+export async function runConfiguredWebSearch(input: WebSearchProviderInput): Promise<WebSearchProviderResult[]> {
   switch (input.provider) {
     case "brave":
       return searchBrave(input);
@@ -544,12 +547,25 @@ async function searchBrave(input: WebSearchProviderInput): Promise<WebSearchProv
     console.warn("[gateway] Brave web search API key is not configured.");
     return [];
   }
+  if (input.images) {
+    const url = new URL(searchEnv(input, "BRAVE_IMAGE_SEARCH_ENDPOINT") || "https://api.search.brave.com/res/v1/images/search");
+    url.searchParams.set("q", input.query);
+    url.searchParams.set("count", String(input.count));
+    url.searchParams.set("safesearch", "strict");
+    const raw = await fetchJson(url.href, { headers: { "x-subscription-token": apiKey }, signal: input.signal });
+    if (!isRecord(raw) || !Array.isArray(raw.results)) return [];
+    return raw.results.filter(isRecord).map(item => ({
+      title: stringValue(item.title) || "", url: stringValue(item.url) || "",
+      imageUrl: isRecord(item.properties) ? stringValue(item.properties.url) : undefined,
+      thumbnailUrl: isRecord(item.thumbnail) ? stringValue(item.thumbnail.src) : undefined
+    }));
+  }
   const url = new URL(searchEnv(input, "BRAVE_SEARCH_ENDPOINT") || "https://api.search.brave.com/res/v1/web/search");
   url.searchParams.set("q", input.query);
   url.searchParams.set("count", String(input.count));
   const raw = await fetchJson(url.toString(), {
     headers: { "x-subscription-token": apiKey },
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
   const items = isRecord(raw) && isRecord(raw.web) && Array.isArray(raw.web.results) ? raw.web.results : [];
   return items.map((item) => webSearchResult(item, "title", "url", "description")).filter(isWebSearchProviderResult);
@@ -567,7 +583,7 @@ async function searchBing(input: WebSearchProviderInput): Promise<WebSearchProvi
   url.searchParams.set("mkt", "en-US");
   const raw = await fetchJson(url.toString(), {
     headers: { "ocp-apim-subscription-key": apiKey },
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
   const items = isRecord(raw) && isRecord(raw.webPages) && Array.isArray(raw.webPages.value) ? raw.webPages.value : [];
   return items.map((item) => webSearchResult(item, "name", "url", "snippet")).filter(isWebSearchProviderResult);
@@ -585,7 +601,7 @@ async function searchGoogleCse(input: WebSearchProviderInput): Promise<WebSearch
   url.searchParams.set("cx", cx);
   url.searchParams.set("q", input.query);
   url.searchParams.set("num", String(Math.min(input.count, 10)));
-  const raw = await fetchJson(url.toString(), { signal: AbortSignal.timeout(input.timeoutMs) });
+  const raw = await fetchJson(url.toString(), { signal: input.signal ?? AbortSignal.timeout(input.timeoutMs) });
   const items = isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
   return items.map((item) => webSearchResult(item, "title", "link", "snippet")).filter(isWebSearchProviderResult);
 }
@@ -603,7 +619,7 @@ async function searchSerper(input: WebSearchProviderInput): Promise<WebSearchPro
       "x-api-key": apiKey
     },
     method: "POST",
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
   const items = isRecord(raw) && Array.isArray(raw.organic) ? raw.organic : [];
   return items.map((item) => webSearchResult(item, "title", "link", "snippet")).filter(isWebSearchProviderResult);
@@ -620,7 +636,7 @@ async function searchSerpApi(input: WebSearchProviderInput): Promise<WebSearchPr
   url.searchParams.set("engine", "google");
   url.searchParams.set("q", input.query);
   url.searchParams.set("num", String(input.count));
-  const raw = await fetchJson(url.toString(), { signal: AbortSignal.timeout(input.timeoutMs) });
+  const raw = await fetchJson(url.toString(), { signal: input.signal ?? AbortSignal.timeout(input.timeoutMs) });
   const items = isRecord(raw) && Array.isArray(raw.organic_results) ? raw.organic_results : [];
   return items.map((item) => webSearchResult(item, "title", "link", "snippet")).filter(isWebSearchProviderResult);
 }
@@ -639,7 +655,7 @@ async function searchSerply(input: WebSearchProviderInput): Promise<WebSearchPro
       "user-agent": "claude-code-router",
       "x-api-key": apiKey
     },
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
   const items = isRecord(raw) && Array.isArray(raw.results) ? raw.results.slice(0, input.count) : [];
   return items.map((item) => webSearchResult(item, "title", "link", "description")).filter(isWebSearchProviderResult);
@@ -656,12 +672,21 @@ async function searchTavily(input: WebSearchProviderInput): Promise<WebSearchPro
       api_key: apiKey,
       max_results: input.count,
       query: input.query,
+      ...(input.images && { include_images: true, include_image_descriptions: true }),
       search_depth: "basic"
     }),
     headers: { "content-type": "application/json" },
     method: "POST",
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
+  if (input.images) {
+    if (!isRecord(raw) || !Array.isArray(raw.images)) return [];
+    return raw.images.map(item => {
+      const image: Record<string, unknown> = isRecord(item) ? item : { url: item };
+      const imageUrl = stringValue(image.url);
+      return { imageUrl, url: stringValue(image.source_url) || imageUrl || "", title: stringValue(image.description) || "" };
+    });
+  }
   const items = isRecord(raw) && Array.isArray(raw.results) ? raw.results : [];
   return items.map((item) => webSearchResult(item, "title", "url", "content")).filter(isWebSearchProviderResult);
 }
@@ -682,14 +707,14 @@ async function searchExa(input: WebSearchProviderInput): Promise<WebSearchProvid
       "content-type": "application/json"
     },
     method: "POST",
-    signal: AbortSignal.timeout(input.timeoutMs)
+    signal: input.signal ?? AbortSignal.timeout(input.timeoutMs)
   });
   const items = isRecord(raw) && Array.isArray(raw.results) ? raw.results : [];
   return items.map((item) => webSearchResult(item, "title", "url", "text")).filter(isWebSearchProviderResult);
 }
 
-async function fetchJson(input: string, init: RequestInit): Promise<unknown> {
-  const response = await fetchWithSystemProxy(input, init);
+export async function fetchJson(input: string, init: RequestInit): Promise<unknown> {
+  const response = await fetchWithSystemProxy(input, { ...init, redirect: "error" });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -697,7 +722,9 @@ async function fetchJson(input: string, init: RequestInit): Promise<unknown> {
 }
 
 function searchEnv(input: WebSearchProviderInput, key: string): string | undefined {
-  return input.env?.[key]?.trim() || process.env[key]?.trim() || undefined;
+  const value = input.env?.[key]?.trim() || process.env[key]?.trim() || undefined;
+  if (!value && input.requireCredentials && !key.endsWith("_ENDPOINT")) throw new Error("Missing search provider credentials");
+  return value;
 }
 
 function webSearchResult(item: unknown, titleKey: string, urlKey: string, snippetKey: string): WebSearchProviderResult | undefined {

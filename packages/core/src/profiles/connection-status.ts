@@ -5,6 +5,7 @@ import { profileApiKeyId } from "./api-key";
 // The gateway and the profile writers run in the same host process. Keep only
 // the last authenticated inference per profile, independent of log capture.
 export class ProfileConnectionSession {
+  private readonly globalIds = new Set<string>();
   private readonly rows = new Map<string, ProfileConnectionStatus>();
 
   constructor(config: AppConfig, external = false) {
@@ -18,6 +19,7 @@ export class ProfileConnectionSession {
     }
     for (const profile of config.profile.profiles) {
       const enabled = config.profile.enabled !== false && profile.enabled;
+      if (profile.scope === "global") this.globalIds.add(profile.id);
       this.rows.set(profile.id, {
         agent: profile.agent, profileId: profile.id, profileName: profile.name,
         writeState: enabled ? "pending" : "disabled",
@@ -44,7 +46,7 @@ export class ProfileConnectionSession {
     row.appliedAt = status.appliedAt;
     row.writeState = !status.ok ? "failed" : !status.enabled ? "disabled"
       : status.awaitingApproval && row.requestState !== "received" ? "approval"
-      : ["antigravity", "claude-desktop", "claude-science", "goose", "fx", "muse", "dim"].includes(row.agent) ? "on-launch" : row.agent === "claude-design" ? "managed"
+      : !this.globalIds.has(row.profileId) && ["antigravity", "claude-desktop", "claude-science", "goose", "fx", "muse", "dim"].includes(row.agent) ? "on-launch" : row.agent === "claude-design" ? "managed"
       : status.changed === false ? "unchanged" : "written";
     row.path = row.writeState === "on-launch" || row.writeState === "managed" ? undefined : status.path;
     row.error = status.ok ? undefined : status.message;

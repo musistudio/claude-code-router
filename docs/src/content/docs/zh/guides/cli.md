@@ -16,7 +16,7 @@ lead: 面向终端与无桌面环境：通过 npm 安装 `@musistudio/claude-cod
 
 ## 让 AI 使用桌面端自带的 CLI
 
-首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用命令行**，点击 **复制命令**，交给能访问本机终端的 AI。命令包含完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `ccr-app`，无需安装 Node.js 或 npm 包。
+首次启动桌面端后，打开 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。提示词会引导 AI 按需查阅帮助，并包含命令的完整路径，即使 AI 没有继承新终端的 PATH 也能运行。桌面版用内置 Electron 执行 `ccr-app`，无需安装 Node.js 或 npm 包。
 
 macOS 和 Linux 可以直接运行：
 
@@ -34,9 +34,9 @@ Windows PowerShell 使用：
 
 > 先用上面的命令查看可用操作。检查已有供应商、模型和 Agent，创建名为 Review 的 miwu 隔离 Codex 档案。先用 --dry-run 检查，再保存并用 agent get 验证。不要显示密钥或改动全局配置。
 
-`help --json` 的 `executable` 字段给出后续调用路径，`help agent add --json` 的 `data.schema` 描述 `--data` 可用字段。
+先运行 `help --json`，从 `groups` 选择命令组，后续调用使用 `executable` 给出的路径。例如，`help agent --json` 列出配置档相关命令，`help agent add --json` 的 `data.schema` 给出 `--data` 可用字段。按桌面任务查找时，从 `help desktop --json` 开始。用 `help rpc list --json` 列出方法，或用 `help rpc <method> --json` 查看单个方法的参数。依赖原完整目录的脚本可改用 `help --full --json`。
 
-下文使用 `miwu`。仅安装桌面端时，把它替换为 `ccr-app` 或复制命令中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
+下文使用 `miwu`。仅安装桌面端时，把它替换为 `ccr-app` 或提示词中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
 
 ## 用命令配置供应商、模型和 Agent
 

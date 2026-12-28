@@ -17,10 +17,11 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 
 ## 选择接入方式
 
-快速接入支持按名称、命令或别名搜索。运行 `miwu agent types` 可查看全部类型和可用入口。
+快速接入支持按名称、命令或别名搜索。列表中的 App 和 CLI 表示启动入口。选择客户端后设置生效范围，不可用的选项会显示原因。运行 `miwu agent types` 可查看全部类型和可用入口。
 
-- **CLI 或 App** 档案由 miwu 启动。以 Copilot CLI 为例，先用 `miwu agent add copilot --name review --model lab/one` 创建档案，再运行 `miwu review`。请将 `lab/one` 换成 `miwu model list` 中的模型。Claude Desktop 使用单独的数据目录。
-- **自动接入** 会更新客户端的本机配置，或通过客户端的本地服务添加 miwu 供应商。每个客户端同时只能启用一个自动接入档案。需要运行后才能配置的客户端会先启动，再由 miwu 重试接入。插件会打开所属的 IDE。未找到程序时，可在档案中指定应用路径或命令行程序。AionUi、Cherry Studio、Cindy、Lody 和 Infinitary 需要在客户端确认。Grok App 需点击 miwu 旁的启用按钮，以保留原有登录状态。使用 CLI 时，运行 `miwu agent apply --confirm` 可重新应用启用的档案。
+- **从 miwu 打开** 使用独立配置或启动参数，不修改客户端的全局配置。支持隔离时默认选用此方式。以 Copilot CLI 为例，先用 `miwu agent add copilot --name review --model lab/one` 创建档案，再运行 `miwu review`。请将 `lab/one` 换成 `miwu model list` 中的模型。Claude Desktop 使用单独的数据目录。
+- **修改全局配置** 会更新客户端的本机配置，或通过客户端的本地服务添加 miwu 供应商。每个客户端同时只能启用一个全局档案，外部启动也会受到影响。需要运行后才能配置的客户端会先启动，再由 miwu 重试接入。插件会打开所属的 IDE。未找到程序时，可在档案中指定应用路径或命令行程序。AionUi、Cherry Studio、Cindy 和 Infinitary 需要在客户端确认。Grok App 需点击 miwu 旁的启用按钮，以保留原有登录状态。使用 CLI 时，运行 `miwu agent apply --confirm` 可重新应用启用的档案。
+- **Claude Science** 的隔离档案使用独立用户目录，可能需要重新登录。全局档案由 miwu 在运行期间启动共享守护进程，外部窗口可以连接。请先退出已有服务。停用档案或退出 miwu 会停止该服务。
 - **Cursor Private Inference** 需要支持私有推理的版本，miwu 会设置它的启动环境。普通 Cursor CLI 和 Devin 的原生模型切换无法把请求转给 miwu，因此没有接入入口。
 
 ## 验证首次接入
@@ -37,12 +38,12 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 | --- | --- | --- | --- |
 | **Claude Code** | CLI & App | miwu 隔离 / 全局默认 | [Claude Code 接入与配置](../agents/claude-code/) |
 | **Codex** | CLI & App | miwu 隔离 / 全局默认 | [Codex 接入与配置](../agents/codex/) |
-| **Antigravity** | CLI & App | 仅 miwu 隔离 | [Antigravity 接入与配置](../agents/antigravity/) |
-| **Grok CLI** | 仅 CLI | 仅 miwu 隔离 | [Grok CLI 接入与配置](../agents/grok/) |
-| **Kimi CLI** | 仅 CLI | 仅 miwu 隔离 | [Kimi CLI 接入与配置](../agents/kimi/) |
+| **Antigravity** | CLI & App | 隔离 / 全局 | [Antigravity 接入与配置](../agents/antigravity/) |
+| **Grok CLI** | 仅 CLI | miwu 隔离 / 全局默认 | [Grok CLI 接入与配置](../agents/grok/) |
+| **Kimi CLI** | 仅 CLI | miwu 隔离 / 全局默认 | [Kimi CLI 接入与配置](../agents/kimi/) |
 | **Kilo CLI** | 仅 CLI | miwu 隔离 / 全局默认 | [Kilo Code 接入与配置](../agents/kilo/) |
 | **OpenCode** | CLI & App | miwu 隔离 / 全局默认 | [OpenCode 接入与配置](../agents/opencode/) |
-| **Pi** | 仅 CLI | 仅 miwu 隔离 | [Pi 接入与配置](../agents/pi/) |
+| **Pi** | 仅 CLI | miwu 隔离 / 全局默认 | [Pi 接入与配置](../agents/pi/) |
 | **ZCode** | 仅 App | miwu 隔离 / 全局默认 | [ZCode 接入与配置](../agents/zcode/) |
 | **WorkBuddy** | 仅 App | miwu 隔离 / 全局默认 | [WorkBuddy 接入与配置](../agents/workbuddy/) |
 | **Claude Design** | 仅桌面端 App | 仅 miwu 隔离 | [Claude Design 接入与配置](../agents/claude-design/) |
@@ -68,7 +69,7 @@ lead: 通过 miwu 启动 Agent 或自动配置本机客户端，管理可用模�
 
 ## 各 Agent 的专用设置
 
-选中档案后打开 **高级**。可用字段随入口模式和生效范围变化。例如，选择 **系统默认** 后可以指定 Claude Code 的设置文件或 Codex 的配置目录。`CCR_*` 变量控制 miwu 的启动行为。清空专用字段即可移除该档案的覆盖值。
+选中档案后打开 **高级**。可用字段随入口模式和生效范围变化。例如，选择 **修改全局配置** 后可以指定 Claude Code 的设置文件或 Codex 的配置目录。`CCR_*` 变量控制 miwu 的启动行为。清空专用字段即可移除该档案的覆盖值。
 
 | Agent | 可配置项 |
 | --- | --- |

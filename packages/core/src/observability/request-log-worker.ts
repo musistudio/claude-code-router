@@ -14,6 +14,7 @@ import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-
 import { preloadUsagePriceCatalog } from "@ccr/core/models/pricing-service";
 
 type RevivedRawTraceBody = RequestLogRawTraceFile & {
+  redacted?: boolean;
   text: string;
   textTruncated: boolean;
 };
@@ -171,7 +172,7 @@ function reviveCommand(command: RequestLogStoreWriteCommand): RequestLogStoreWri
     if (command.rawTraceFiles?.requestBody) {
       const body = readRawTraceBody(command.rawTraceFiles.requestBody, maxBodyBytes);
       if (body) {
-        if (rawTraceFiles) rawTraceFiles.requestBody = fileMetadataFromRawTraceBody(body);
+        if (rawTraceFiles && !body.redacted) rawTraceFiles.requestBody = fileMetadataFromRawTraceBody(body);
         input.requestBodyContentType = body.contentType ?? input.requestBodyContentType;
         input.requestBodySizeBytes = body.sizeBytes;
         input.requestBodyTruncated = body.truncated;
@@ -181,7 +182,7 @@ function reviveCommand(command: RequestLogStoreWriteCommand): RequestLogStoreWri
     if (command.rawTraceFiles?.responseBody) {
       const body = readRawTraceBody(command.rawTraceFiles.responseBody, maxBodyBytes);
       if (body) {
-        if (rawTraceFiles) rawTraceFiles.responseBody = fileMetadataFromRawTraceBody(body);
+        if (rawTraceFiles && !body.redacted) rawTraceFiles.responseBody = fileMetadataFromRawTraceBody(body);
         input.responseBodyContentType = body.contentType ?? input.responseBodyContentType;
         input.responseBodySizeBytes = body.sizeBytes;
         input.responseBodyTruncated = body.truncated;
@@ -240,6 +241,7 @@ function readRawTraceBody(
       ...file,
       filePath,
       sizeBytes: sourceSizeBytes,
+      redacted: compacted.redacted,
       text: new StringDecoder("utf8").write(compacted.buffer),
       textTruncated: offset < storedBytes,
       truncated: Boolean(file.truncated) || storedBytes < sourceSizeBytes

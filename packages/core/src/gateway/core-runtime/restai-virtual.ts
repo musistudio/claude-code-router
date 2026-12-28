@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@ccr/core/contracts/app";
 import { isRecord } from "@ccr/core/gateway/internal/value";
 import type { RestaiPlugins } from "./restai-plugins";
+import type { ServerToolPlan } from "../features/server-tools";
+import type { ServerToolTranscript } from "../features/server-tool-results";
 import { renderMixedTurn } from "./restai-mixed-tools";
 
 type Json = Record<string, unknown>;
@@ -113,7 +115,10 @@ function streamCalls(text: string, protocol: GatewayProviderProtocol): Call[] {
     }
     if (protocol === "openai_responses" && event.type === "response.completed") {
       const response = object(event.response);
-      if (Array.isArray(response.output)) return parseCalls(response);
+      if (Array.isArray(response.output)) {
+        const completedCalls = parseCalls(response);
+        return completedCalls.length ? completedCalls : calls;
+      }
       completed = true;
     }
     if (event.type === "response.output_item.done") calls.push(...parseCalls({ output: [event.item] }));
@@ -160,7 +165,8 @@ function appendResults(body: Json, protocol: GatewayProviderProtocol, calls: Cal
 // until the full arguments arrive, and expose only the final turn's stop.
 async function* optimisticTurns(
   first: Response, protocol: GatewayProviderProtocol, internal: Set<string>,
-  execute: (calls: Call[], text: string, stream: boolean) => Promise<string | undefined>, next: () => Promise<Response>
+  execute: (calls: Call[], text: string, stream: boolean) => Promise<string | undefined>, next: () => Promise<Response>,
+  transcript?: ServerToolTranscript
 ): AsyncGenerator<Uint8Array> {
   let response = first;
   let started = false;
@@ -197,7 +203,8 @@ async function* optimisticTurns(
           const chatCalls = objects(object(objects(data.choices)[0]?.delta).tool_calls);
           const tool = block.type === "tool_use" || chatCalls.length;
           if (!held && !tool && typeof data.index === "number") nextIndex = Math.max(nextIndex, offset + data.index + 1);
-          const shifted = offset && typeof data.index === "number" ? serializeSseEvent(shiftSseContentBlockIndex(event, 0, offset)) : raw;
+          const usage = data.type === "message_delta" && transcript?.updateUsage(data);
+          const shifted = usage || offset && typeof data.index === "number" ? serializeSseEvent(shiftSseContentBlockIndex(event, 0, offset)) : raw;
           const packet = shifted + "\n\n";
           if (held || tool) {
             held += packet;
@@ -213,8 +220,20 @@ async function* optimisticTurns(
         return;
       }
       if (pending.trim()) throw new Error("Incomplete tool turn");
-      const mixed = await execute(calls, held, true);
+      let mixed = await execute(calls, held, true);
+      const blocks = transcript?.takeClaudeEvents(nextIndex);
+      if (blocks?.count) {
+        yield Buffer.from(blocks.text);
+        nextIndex += blocks.count;
+      }
       if (mixed !== undefined) {
+        if (blocks?.count) {
+          mixed = mixed.split(/\r?\n\r?\n/).filter(Boolean).map(raw => {
+            const event = parseSseEventBlock(raw);
+            if (isRecord(event.data) && event.data.type === "message_delta") transcript?.updateUsage(event.data);
+            return serializeSseEvent(shiftSseContentBlockIndex(event, 0, blocks.count)) + "\n\n";
+          }).join("");
+        }
         yield Buffer.from(mixed);
         return;
       }
@@ -295,13 +314,58 @@ export async function runVirtualModel(plugins: RestaiPlugins, profile: VirtualMo
     appendResults(body, protocol, calls, outputs);
   }
 
+  signal?.throwIfAborted();
+  if (!internal.size || profile.execution?.mode !== "tool_loop") return dispatch(body);
+  return runToolLoop(body, protocol, signal, dispatch, internal, execute, profile.execution.streamMode === "optimistic");
+}
+
+export function runGatewayTools(body: Json, protocol: GatewayProviderProtocol, signal: AbortSignal,
+  dispatch: (body: Json) => Promise<Response>, search?: { name: string; resolve: (args: Json) => string }, server?: ServerToolPlan) {
+  const handlers = new Map(server?.handlers);
+  if (search) handlers.set(search.name, { remaining: 4, run: async args => search.resolve(args) });
+  const internal = new Set(handlers.keys());
+  let remaining = server?.maxCalls ?? 0;
+  return runToolLoop(body, protocol, signal, dispatch, internal, async (calls, text, stream) => {
+    const owned = calls.filter(call => internal.has(call.name));
+    // A guessed name must not execute a deferred or previously depleted tool.
+    const visible = new Set(objects(body.tools).flatMap(t =>
+      [t.name, object(t.function).name, ...objects(t.functionDeclarations).map(fn => fn.name)]));
+    if (owned.some(call => !visible.has(call.name))) throw new Error("Tool was not available in this turn");
+    const results = [];
+    for (const call of owned) {
+      signal.throwIfAborted();
+      const handler = handlers.get(call.name)!;
+      if (!handler.remaining || (call.name !== search?.name && remaining <= 0)) throw new Error("Tool call limit exceeded");
+      handler.remaining--;
+      if (call.name !== search?.name) remaining--;
+      const output = await handler.run(call.args, signal);
+      results.push({ ...call, text: output });
+    }
+    if (server?.transcript.waitingForApproval) return server.transcript.approvalTurn(text, stream);
+    if (calls.length !== owned.length) return renderMixedTurn(text, stream, results.map(result =>
+      result.name === search?.name ? result : { ...result, text: "See the server tool result." }));
+    appendResults(body, protocol, owned, results.map(result => result.text));
+    // Discovery can repopulate the tool list. Reapply depleted limits after
+    // each turn so it cannot re-enable a previously exhausted server tool.
+    body.tools = objects(body.tools).filter(t => {
+      const name = t.name ?? object(t.function).name ?? objects(t.functionDeclarations)[0]?.name;
+      const entry = handlers.get(String(name));
+      return !entry || (entry.remaining > 0 && (name === search?.name || remaining > 0));
+    });
+    if (!objects(body.tools).length) delete body.tools;
+  }, true, server?.transcript);
+}
+
+async function runToolLoop(body: Json, protocol: GatewayProviderProtocol, signal: AbortSignal | undefined,
+  dispatch: (body: Json) => Promise<Response>, internal: Set<string>,
+  execute: (calls: Call[], text: string, stream: boolean) => Promise<string | undefined>, optimistic: boolean, transcript?: ServerToolTranscript) {
   for (;;) {
     signal?.throwIfAborted();
     const response = await dispatch(body);
-    if (!response.ok || !internal.size || profile.execution?.mode !== "tool_loop") return response;
+    if (!response.ok) return response;
     const stream = response.headers.get("content-type")?.includes("text/event-stream");
-    if (stream && profile.execution.streamMode === "optimistic" && (protocol === "anthropic_messages" || protocol === "openai_chat_completions")) {
-      const turns = optimisticTurns(response, protocol, internal, execute, () => dispatch(body));
+    if (stream && optimistic && (protocol === "anthropic_messages" || protocol === "openai_chat_completions")) {
+      const turns = optimisticTurns(response, protocol, internal, execute, () => dispatch(body), transcript);
       const output = Readable.toWeb(Readable.from(turns, { objectMode: false }));
       return new Response(output as ReadableStream<Uint8Array>, { status: response.status, headers: response.headers });
     }
@@ -313,16 +377,15 @@ export async function runVirtualModel(plugins: RestaiPlugins, profile: VirtualMo
     } catch {
       return Response.json({ error: { message: "Invalid or incomplete tool turn" } }, { status: 502 });
     }
-    if (!calls.some(c => internal.has(c.name))) return new Response(text, { status: response.status, headers: response.headers });
     try {
-      const mixed = await execute(calls, text, Boolean(stream));
-      if (mixed !== undefined) {
+      const final = calls.some(c => internal.has(c.name)) ? await execute(calls, text, Boolean(stream)) : text;
+      if (final !== undefined) {
         const headers = new Headers(response.headers);
         headers.delete("content-length");
-        return new Response(mixed, { status: response.status, headers });
+        return new Response(transcript?.render(final, Boolean(stream)) ?? final, { status: response.status, headers });
       }
     } catch {
-      return Response.json({ error: { message: "Failed to execute internal MCP tool" } }, { status: 502 });
+      return Response.json({ error: { message: "Failed to execute internal tool" } }, { status: 502 });
     }
   }
 }

@@ -17,17 +17,12 @@ function write(file, value) {
 }
 function clientRuntime(paths) {
   const output = [];
-  let pref;
   const native = {
     credential(_p, url, key) { output.push(url, key); },
     open(_p, input) {
       const url = new URL(input);
       const data = url.searchParams.get("data");
       output.push(data ? Buffer.from(data, "base64url").toString() : decodeURIComponent(url.search));
-    },
-    preference(_domain, _key, next) {
-      if (next) output.push(pref = next);
-      return pref || "";
     },
     cursor(_p, env) { output.push(JSON.stringify(env)); }
   };
@@ -47,7 +42,6 @@ function clientRuntime(paths) {
     if (path === "/api/profiles") return [{ name: "default", default: true }];
     if (path === "/api/custom-models" && method === "POST") return { model_id: "local" };
     if (path === "/remote-llm/config") return { providers: {} };
-    if (path === "/api/settings") return { chat: {} };
     return method === "GET" ? [] : {};
   };
   return { paths, native, send, output };
@@ -72,10 +66,6 @@ function seed(agent, p, path) {
     if (agent === "pi-desktop") write(join(dirname(path), "secrets", ".machine-key"), randomBytes(32));
   }
   if (agent === "pi-roam") mkdirSync(p.h(".config/pi/server/local"), { recursive: true });
-  if (agent === "obsidian") {
-    write(p.app("obsidian/obsidian.json"), JSON.stringify({ vaults: { abc: { path: p.h("notes") } } }));
-    write(p.h("notes/.obsidian/plugins/copilot/data.json"), '{"settingsVersion":4}');
-  }
   if (agent === "hanako") {
     mkdirSync(p.h(".hanako/agents/one"), { recursive: true });
     write(p.h(".hanako/server-info.json"), '{"token":"hana-local","port":13566}');
@@ -115,7 +105,7 @@ test("every managed client installs a gateway route and authenticates a real inf
   const { startRestai, stopRestai } = await import("./restai-fixture.mjs");
   const { gatewayService } = await import("@ccr/core/gateway/service.ts");
   const agents = Object.keys(agentCatalog).filter(agent => agentCatalog[agent].mode === "managed");
-  assert.equal(agents.length, 56);
+  assert.equal(agents.length, 51);
   let received = 0;
   const server = createServer(async (req, res) => {
     let raw = "";
@@ -138,9 +128,9 @@ test("every managed client installs a gateway route and authenticates a real inf
     api_key: "upstream-only", type: "openai_chat_completions", models: ["one"] }];
   const model = "Lab/one";
   config.profile.enabled = true;
-  config.profile.profiles = agents.map(agent => ({ id: agent, agent, name: agent, model, scope: "ccr", enabled: true }));
+  config.profile.profiles = agents.map(agent => ({ id: agent, agent, name: agent, model, scope: "global", enabled: true }));
 
-  const extra = { id: "expired", agent: "oi", name: "expired", model, scope: "ccr", enabled: true };
+  const extra = { id: "expired", agent: "oi", name: "expired", model, scope: "global", enabled: true };
   const synced = syncProfileApiKeys(config.APIKEYS, [...config.profile.profiles, extra]);
   synced.apiKeys.find(item => item.id === "profile:expired").expiresAt = new Date(0).toISOString();
   config.APIKEYS = synced.apiKeys;
@@ -182,7 +172,7 @@ test("every managed client installs a gateway route and authenticates a real inf
     const connection = { root, model, ids: [model], apiKey };
     const installed = await installClient(home, agent, connection, runtime);
     assert.equal(installed.changed, true);
-    const approval = ["aionui", "cherrystudio", "cindy", "lody", "infinitary", "grok-app"].includes(agent);
+    const approval = ["aionui", "cherrystudio", "cindy", "infinitary", "grok-app"].includes(agent);
     assert.equal(Boolean(installed.awaitingApproval), approval);
     const journal = new ClientFiles(join(home, "managed-clients", agent, "originals.json"));
     const output = [...runtime.output, databaseOutput(agent, path), ...journal.installedPaths().filter(f => !f.endsWith(".bin"))

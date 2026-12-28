@@ -15,10 +15,13 @@ import { legacyProfileItemsFromProfileConfig, normalizeBotGatewayRuntimeConfig, 
 import { normalizeRouterConfig } from "./routing";
 import { normalizeMcpServers } from "./virtual-models";
 
+import { retainHostedMcpAccess } from "@ccr/core/contracts/mcp";
 export { mergeGlobalMcpServers as mergedGlobalMcpServers } from "@ccr/core/contracts/mcp";
 
 export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpServerConfig[]): AppConfig {
   const normalized = normalizeMcpServers(servers);
+  const serverTools = retainHostedMcpAccess(config, normalized);
+  const hasDeferred = normalized.some((server) => server.mode === "deferred");
   return {
     ...config,
     agent: {
@@ -27,6 +30,8 @@ export function replaceGlobalMcpServers(config: AppConfig, servers: GatewayMcpSe
     },
     toolHub: {
       ...(config.toolHub ?? fallbackConfig.toolHub),
+      ...(hasDeferred ? { enabled: true } : {}),
+      ...(serverTools && { serverTools }),
       mcpServers: []
     }
   };

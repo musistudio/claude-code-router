@@ -1,4 +1,5 @@
 import { directAccountMenu } from "./direct-account-menu";
+import { isZhLocale, tr } from "./locale";
 import { accounts } from "@ccr/core/accounts/account-home";
 import { directSelection, saveSelection } from "@ccr/core/accounts/state";
 import { chooseDirect } from "@ccr/core/accounts/direct";
@@ -341,7 +342,7 @@ class TrayController {
       resizable: false,
       show: false,
       skipTaskbar: true,
-      title: `${APP_NAME} Usage`,
+      title: tr(`${APP_NAME} Usage`, `${APP_NAME} 用量`),
       ...trayWindowMaterialOptions(),
       webPreferences: {
         contextIsolation: true,
@@ -380,7 +381,7 @@ class TrayController {
   }
 
   private directMenu(): Electron.MenuItemConstructorOptions[] {
-    const zh = app.getLocale?.()?.startsWith("zh");
+    const zh = isZhLocale();
     return directAccountMenu(zh, accounts(), directSelection(), async (vendor, id, revision) => {
       try {
         if (id) await chooseDirect(vendor, id, revision);
@@ -403,20 +404,20 @@ class TrayController {
       { type: "separator" },
       {
         click: () => this.showMainWindow(),
-        label: `Open ${APP_NAME}`
+        label: tr(`Open ${APP_NAME}`, `打开 ${APP_NAME}`)
       },
       {
         click: () => this.showPopover(),
-        label: "Show Usage"
+        label: tr("Show Usage", "查看用量")
       },
       ...(direct.length ? [{
-        label: app.getLocale?.()?.startsWith("zh") ? "直连账号 · 新会话" : "Direct accounts · New sessions",
+        label: tr("Direct accounts · New sessions", "直连账号 · 新会话"),
         submenu: direct
       }] : []),
       { type: "separator" },
       {
         click: () => app.quit(),
-        label: `Quit ${APP_NAME}`
+        label: tr(`Quit ${APP_NAME}`, `退出 ${APP_NAME}`)
       }
     ]);
 
@@ -470,7 +471,13 @@ class TrayController {
       ? (snapshot.activeRequests > 0 ? snapshot.tokensPerSecond : 0)
       : undefined;
     const title = formatTrayText(this.trayText, this.todayTokens, speed, this.balanceMeter);
-    const detail = snapshot ? `\n${snapshot.activeRequests} active streams · estimated` : "";
+    const activeCount = snapshot?.activeRequests ?? 0;
+    const detail = snapshot
+      ? tr(
+          `\n${activeCount} active ${activeCount === 1 ? "stream" : "streams"} · estimated`,
+          `\n${activeCount} 个活跃流 · 估算`
+        )
+      : "";
     this.applyTrayTitle(title, detail);
   }
 
@@ -488,7 +495,7 @@ class TrayController {
     const titleChanged = this.trayTitle !== title;
     this.trayTitle = title;
     if (titleChanged) this.syncNativeTitle();
-    const tooltip = title ? `${APP_NAME} Usage\n${title}${detail}` : APP_NAME;
+    const tooltip = title ? `${tr(`${APP_NAME} Usage`, `${APP_NAME} 用量`)}\n${title}${detail}` : APP_NAME;
     if (this.trayTooltip !== tooltip) {
       this.tray.setToolTip(tooltip);
       this.trayTooltip = tooltip;

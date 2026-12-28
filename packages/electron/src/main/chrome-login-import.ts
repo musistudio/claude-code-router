@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { desktopLanguage, tr } from "./locale";
 import http, { type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BrowserWindow, session, shell } from "electron";
 import type {
@@ -503,11 +504,11 @@ function sendHtml(response: ServerResponse, statusCode: number, body: string): v
 function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
   const domains = job.domains.map((domain) => `<li>${escapeHtml(domain)}</li>`).join("");
   return `<!doctype html>
-<html lang="en">
+<html lang="${desktopLanguage() === "zh" ? "zh-CN" : "en"}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>miwu Chrome Login Import</title>
+    <title>${tr("miwu Chrome Login Import", "miwu Chrome 登录态导入")}</title>
     <style>
       :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       * { box-sizing: border-box; }
@@ -532,11 +533,11 @@ function confirmationPageHtml(job: StoredChromeLoginImportJob): string {
       data-job-id="${escapeHtml(job.id)}"
       data-domains="${escapeHtml(job.domains.join(","))}"
     >
-      <h1>Import Chrome Login State into miwu</h1>
-      <p>miwu is requesting permission to import cookies and localStorage for these domains into the in-app browser.</p>
+      <h1>${tr("Import Chrome Login State into miwu", "导入 Chrome 登录态到 miwu")}</h1>
+      <p>${tr("miwu is requesting permission to import cookies and site storage for these domains into the built-in browser.", "miwu 请求将这些域名的 Cookie 和站点登录状态导入到内置浏览器中。")}</p>
       <ul>${domains}</ul>
-      <button id="ccr-confirm-import" disabled type="button">Waiting for miwu Chrome extension</button>
-      <div id="ccr-import-status" class="status" role="status">Install or enable the miwu Login Import extension in Chrome to continue.</div>
+      <button id="ccr-confirm-import" disabled type="button">${tr("Waiting for miwu Login Import extension", "正在等待 miwu Login Import 扩展响应")}</button>
+      <div id="ccr-import-status" class="status" role="status">${tr("Install or enable the miwu Login Import extension in Chrome to continue.", "请在 Chrome 中安装或启用 miwu Login Import 扩展以继续。")}</div>
     </main>
   </body>
 </html>`;

@@ -7,7 +7,7 @@ import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog.ts";
 import { catalogDigest, openCatalogDatabase } from "@ccr/core/models/catalog-database.ts";
 import { discardModelCatalogIndex, installModelCatalogIndex, modelCatalogDatabase } from "@ccr/core/models/catalog-file.ts";
 import { buildCatalogDatabase } from "@ccr/core/models/catalog-index-worker.ts";
-import { getCatalogProviderId, getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
+import { getCatalogProviderId, getProviderCatalogModelMetadata, getProviderCatalogModels } from "@ccr/core/providers/model-catalog.ts";
 import { createSqliteDatabase } from "@ccr/core/storage/sqlite-native.ts";
 
 function fixture(t) {
@@ -90,3 +90,65 @@ for (const table of ["models", "providers"]) {
     assert.equal(findModelCatalogEntry("two/shared")?.limits.contextTokens, 12345);
   });
 }
+
+test("a name list and one model never deserialize other capabilities", t => {
+  const { index } = fixture(t);
+  const db = createSqliteDatabase(index);
+  db.exec("UPDATE capabilities SET body = 'bad-json' WHERE provider = 'one' AND model = 'shared'");
+  db.close();
+  const provider = { providerIds: ["one"] };
+  const database = modelCatalogDatabase();
+  assert.ok(database);
+  const list = getProviderCatalogModels(provider);
+  assert.deepEqual(list.models, ["shared", "unique"]);
+  assert.equal(getProviderCatalogModelMetadata(provider, "unique").contextWindow, 12345);
+  assert.equal(getProviderCatalogModelMetadata(provider, "absent"), undefined);
+  assert.equal(getProviderCatalogModelMetadata({ providerIds: ["two"] }, "shared").contextWindow, 12345);
+  assert.equal(modelCatalogDatabase(), database);
+  // Only an explicit full export touches the broken row, then JSON fallback
+  // supplies the same public result without partial rows.
+  assert.equal(structuredClone(list).modelMetadata.shared.contextWindow, 12345);
+  assert.equal(modelCatalogDatabase(), undefined);
+});
+
+test("per-model and bulk reads preserve distinct prices, reasoning and provider limits", t => {
+  const { source, index, payload } = fixture(t);
+  for (const [i, item] of payload.models.entries()) {
+    item.limits = { contextTokens: 40000 + i, outputTokens: 2000 + i };
+    item.capabilities = { imageInput: true, reasoning: true, webSearch: false };
+    const record = item.sourceRecords[0];
+    record.metadata = { reasoningOptions: [{ type: "effort", values: ["low", i ? "max" : "high"] }] };
+    item.pricing = { offers: [{ provider: record.provider, model: record.model, per1MTokens: { input: i + 1 } }] };
+  }
+  writeFileSync(source, JSON.stringify(payload));
+  buildCatalogDatabase(source, index);
+  for (const [i, name] of ["one", "two"].entries()) {
+    const query = { providerIds: [name] };
+    const metadata = getProviderCatalogModelMetadata(query, "shared");
+    assert.equal(metadata.contextWindow, 40000 + i);
+    assert.equal(metadata.maxOutputTokens, 2000 + i);
+    assert.equal(metadata.pricing.inputUsdPerMillionTokens, i + 1);
+    assert.deepEqual(metadata.capabilities, { imageInput: true, webSearch: false });
+    assert.deepEqual(metadata.supportedReasoningLevels.map(item => item.effort), ["low", i ? "max" : "high"]);
+    const list = getProviderCatalogModels(query);
+    assert.deepEqual(structuredClone(list).modelMetadata.shared, metadata);
+    assert.deepEqual(JSON.parse(JSON.stringify(list)).modelMetadata.shared, metadata);
+  }
+  assert.ok(modelCatalogDatabase());
+});
+
+test("previous desktop indexes support individual lookups while offline", t => {
+  const { index } = fixture(t);
+  const db = createSqliteDatabase(index);
+  db.exec(`
+    UPDATE providers SET body = json_set(body, '$.modelMetadata',
+      (SELECT json_group_object(model, json(body)) FROM capabilities WHERE provider = providers.name));
+    DROP TABLE capabilities;
+    PRAGMA user_version = 0;
+  `);
+  db.close();
+  const request = { providerIds: ["one"] };
+  assert.equal(getProviderCatalogModelMetadata(request, "shared").contextWindow, 12345);
+  assert.equal(getProviderCatalogModels(request).modelMetadata.unique.contextWindow, 12345);
+  assert.ok(modelCatalogDatabase());
+});

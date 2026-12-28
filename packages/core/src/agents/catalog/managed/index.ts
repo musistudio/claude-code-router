@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { agentCatalog, isManagedAgent, type ManagedAgent } from "../../../contracts/agent-catalog";
+import { UnsafePrivatePathError } from "./files";
+import { installPrivateClient } from "./private";
+import { hasGlobalCatalogHome, supportsPrivateEditorData, isCatalogAgent, agentCatalog, isManagedAgent, type ManagedAgent } from "../../../contracts/agent-catalog";
 import { clientImportUrl, type ClientConnection } from "../../../contracts/agent-setup";
 import type { AppConfig, ProfileConfig, ProfileClientApplyStatus } from "../../../contracts/app";
-import { catalogConnection } from "../profile-config";
+import { catalogProfileDir, catalogConnection } from "../profile-config";
 import { configureService, localRequest, type ClientRequest } from "./api";
 import { configureDatabase, databasePath } from "./databases";
 import { localAddress, needsLocalAddress } from "./endpoint";
-import { ClientFiles, atomicWrite, readJson, record } from "./files";
+import { checkPrivatePath, ClientFiles, atomicWrite, readJson, record } from "./files";
 import { clientPaths, type Paths } from "./paths";
 import { configureFiles } from "./settings";
-import { configureCursor, configurePreferences, nativeTools, type NativeTools } from "./system";
+import { writeCursorSettings, configureCursor, nativeTools, type NativeTools } from "./system";
 
 type Runtime = { paths: Paths; native: NativeTools; send: ClientRequest };
 type Installation = { changed: boolean; source?: string; awaitingApproval?: boolean; path?: string };
@@ -37,8 +39,6 @@ export async function installClient(configDir: string, agent: ManagedAgent, conn
   } else if (database) {
     result = { changed: configureDatabase(agent, database, c, files, fresh), path: database,
       awaitingApproval: agent === "infinitary" };
-  } else if (agent === "popagent" || agent === "tinycast") {
-    result = { changed: configurePreferences(agent, c, paths, native) };
   } else if (agent === "cursor-local") {
     result = { changed: configureCursor(c, paths, files, native) };
   } else {
@@ -60,10 +60,25 @@ export async function applyManagedClient(configDir: string, config: AppConfig, p
   agent: ManagedAgent, token: string, retryApproval = false): Promise<ProfileClientApplyStatus> {
   const status = { client: agent, enabled: true, path: "" };
   try {
-    const result = await installClient(configDir, agent, catalogConnection(config, profile, token), undefined, retryApproval);
+    const connection = catalogConnection(config, profile, token);
+    if (profile.scope !== "global") {
+      const home = catalogProfileDir(configDir, profile);
+      checkPrivatePath(configDir, home);
+      if (!supportsPrivateEditorData(agent)) {
+        const result = await installPrivateClient(agent, home, connection);
+        return { ...status, ...result, ok: true, message: "Isolated configuration ready." };
+      }
+      const files = new ClientFiles(join(home, "originals.json"), home);
+      if (agent === "cursor-local") writeCursorSettings(connection, join(home, "private-inference.toml"), files);
+      else configureFiles(agent, connection, files, { ...clientPaths(), app: (_app, ...parts) => join(home, ...parts) });
+      return { ...status, ok: true, changed: files.commit(), path: files.paths[0], message: "Isolated configuration ready." };
+    }
+    const result = await installClient(configDir, agent, connection, undefined, retryApproval);
     return { ...status, changed: result.changed, path: result.path ?? "", awaitingApproval: result.awaitingApproval, ok: true, message: result.awaitingApproval
       ? "Waiting for approval in the client." : "Client configured. Waiting for a gateway request." };
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsafePrivatePathError) return { ...status, ok: false, launchBlocked: true, message: error.message };
+    if (profile.scope !== "global") return { ...status, ok: false, message: "Could not prepare isolated client settings. No shared settings were used." };
     // Parser failures, native tools and HTTP errors may contain credentials.
     const name = agentCatalog[agent].name;
     return { ...status, ok: false, message: "Could not configure " + name + ". Start the client and retry." };
@@ -76,7 +91,7 @@ export function restoreInactiveClients(configDir: string, profiles: ProfileConfi
   const failures: ProfileClientApplyStatus[] = [];
   for (const dir of readdirSync(root, { withFileTypes: true })) {
     const agent = dir.name;
-    if (!dir.isDirectory() || !isManagedAgent(agent) || profiles.some(p => p.agent === agent && p.enabled)) continue;
+    if (!dir.isDirectory() || (!isCatalogAgent(agent) && !hasGlobalCatalogHome(agent)) || profiles.some(p => p.agent === agent && p.enabled && p.scope === "global")) continue;
     try {
       new ClientFiles(join(root, agent, "originals.json")).disconnect();
       rmSync(join(root, agent, "receipt.json"), { force: true });

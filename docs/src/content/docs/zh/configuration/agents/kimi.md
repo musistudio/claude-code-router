@@ -2,12 +2,12 @@
 title: Kimi CLI 接入与配置
 pageTitle: Kimi CLI
 eyebrow: 详细配置
-lead: "把 Kimi CLI 接入 miwu。Kimi CLI 仅支持 CLI，且始终限定为从 miwu 打开的会话。"
+lead: "把 Kimi CLI 接入 miwu。Kimi CLI 仅支持 CLI，可选择隔离或全局配置。"
 ---
 
 ## 适用场景
 
-Kimi CLI 是 Moonshot 的编码 Agent。在 miwu 中它 **仅支持 CLI**，且始终使用 **仅从 miwu 打开时生效**。
+Kimi CLI 是 Moonshot 的编码 Agent。在 miwu 中它 **仅支持 CLI**，默认选择 **从 miwu 打开**。
 
 当你想让 Kimi CLI 走任意 miwu 供应商或 Fusion 模型、暴露多个可切换模型，或运行独立的 Kimi CLI 会话时，使用本页。
 
@@ -29,7 +29,7 @@ Kimi CLI 是 Moonshot 的编码 Agent。在 miwu 中它 **仅支持 CLI**，且�
 
 ## 配置项详解
 
-Kimi CLI 固定为 **仅从 miwu 打开时生效** 和 **仅 CLI**，这两项不可编辑。可配置的字段为：
+Kimi CLI 支持 **从 miwu 打开** 和 **修改全局配置**。选择全局后，直接在终端启动也会使用更新后的配置。
 
 | 字段 | 如何配置 | 效果 |
 | --- | --- | --- |

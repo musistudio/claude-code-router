@@ -16,6 +16,7 @@ import { builtInBrowserService } from "./built-in-browser";
 import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@ccr/core/agents/bot-gateway/handoff-scan-service";
 import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@ccr/core/agents/bot-gateway/qr-login-service";
 import { closeBotGatewayQrWindow, openBotGatewayQrWindow } from "./bot-gateway-qr-window-service";
+import { setDesktopLanguagePreference, tr } from "./locale";
 import { syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { getAppInfoPaths } from "@ccr/core/agents/app-info-paths";
 import { loadAppConfig, saveApiKeysConfig, saveAppConfig, saveAppThemePreference, withClaudeDesignRuntimePluginConfig } from "@ccr/core/config/config";
@@ -45,7 +46,7 @@ import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAg
 import { previewDiscoveredProviders, resolveDiscoveredProvider, type DiscoverySource } from "@ccr/core/providers/local-discovery";
 import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@ccr/core/providers/openrouter-oauth";
 import { isLaunchAtLoginSupported, syncLaunchAtLogin } from "./launch-at-login";
-import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
+import { getDesktopProviderCatalogModels } from "./model-catalog";
 import { getOpenRouterProviderCatalog } from "@ccr/core/providers/openrouter-provider-catalog";
 import { getProviderPresets } from "@ccr/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@ccr/core/providers/probe";
@@ -117,6 +118,7 @@ export function startDesktopCliBridge() {
   ipcMain.on(IPC_CHANNELS.appCliViewState, (event, page, language) => {
     if (windowsManager.isMainRenderer(event.sender, event.senderFrame) && typeof page === "string" && typeof language === "string") {
       views.set(event.sender, { page, language });
+      setDesktopLanguagePreference(language);
     }
   });
   actions.set("getDesktopState", () => {
@@ -300,7 +302,7 @@ registerAction("getProfileRuntimeStatus", IPC_CHANNELS.appGetProfileRuntimeStatu
   return status;
 });
 registerAction("getProviderAccountSnapshots", IPC_CHANNELS.appGetProviderAccountSnapshots, (provider?: string, options?: ProviderAccountSnapshotRequestOptions) => getProviderAccountSnapshots(provider, options));
-registerAction("getProviderCatalogModels", IPC_CHANNELS.appGetProviderCatalogModels, (request: ProviderCatalogModelsRequest) => getProviderCatalogModels(request));
+registerAction("getProviderCatalogModels", IPC_CHANNELS.appGetProviderCatalogModels, (request: ProviderCatalogModelsRequest) => getDesktopProviderCatalogModels(request));
 registerAction("getOpenRouterProviderCatalog", IPC_CHANNELS.appGetOpenRouterProviderCatalog, (request: OpenRouterProviderCatalogRequest) => getOpenRouterProviderCatalog(request));
 registerAction("getProviderPresets", IPC_CHANNELS.appGetProviderPresets, () => getProviderPresets());
 registerAction("getAgentAnalysis", IPC_CHANNELS.appGetAgentAnalysis, (filter?: AgentAnalysisFilter) => getAgentAnalysis(filter));
@@ -370,9 +372,9 @@ registerAction("detectProviderIcon", IPC_CHANNELS.appDetectProviderIcon, (reques
 ipcMain.handle(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const options: OpenDialogOptions = {
-    buttonLabel: "Select plugin",
+    buttonLabel: tr("Select plugin", "选择插件"),
     properties: ["openDirectory"],
-    title: "Select plugin directory"
+    title: tr("Select plugin directory", "选择插件目录")
   };
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   if (result.canceled || result.filePaths.length === 0) {
@@ -388,18 +390,17 @@ registerAction("openExternal", IPC_CHANNELS.appOpenExternal, async (url: string)
   await shell.openExternal(parsed.toString());
 });
 registerAction("openProfile", IPC_CHANNELS.appOpenProfile, async (request: ProfileOpenRequest) => {
-  const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
-  const profile = findProfileForOpen(syncedClaudeAppConfig.config, request.profileId);
+  const saved = await loadAppConfig();
+  const profile = findProfileForOpen(saved, request.profileId);
   const surface = resolveProfileOpenSurface(profile, request.surface);
   const config = profile.agent === CLAUDE_DESIGN_PLUGIN_ID
-    ? withClaudeDesignRuntimePluginConfig(syncedClaudeAppConfig.config)
-    : syncedClaudeAppConfig.config;
+    ? withClaudeDesignRuntimePluginConfig(saved)
+    : saved;
   if (profile.agent === CLAUDE_DESIGN_PLUGIN_ID) {
     const status = await gatewayService.ensureStarted(config);
     if (status.state !== "running") {
       throw new Error(status.lastError || "miwu gateway did not start.");
     }
-    logProfileApplyResult(await applyProfileConfig(config));
     await deepLinkService.openPluginApp(CLAUDE_DESIGN_PLUGIN_ID);
     const design = config.plugins.find(plugin => plugin.id === CLAUDE_DESIGN_PLUGIN_ID);
     const app = design?.apps?.[0];
@@ -533,7 +534,8 @@ registerAction("saveConfig", IPC_CHANNELS.appSaveConfig, async (config: AppConfi
 });
 
 async function applySavedConfig(previousConfig: AppConfig, savedConfig: AppConfig, options?: AppSaveConfigOptions) {
-  const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
+  const syncedClaudeAppConfig = options?.applyProfile === false
+    ? { config: savedConfig, configChanged: false } : await syncClaudeAppGatewayConfig(savedConfig);
   savedConfig = syncedClaudeAppConfig.config;
   let runtimeStatus = gatewayService.getStatus();
   const restartRequired = syncedClaudeAppConfig.configChanged ||
@@ -793,23 +795,23 @@ async function imageExportFile(window: BrowserWindow | null, fileName: string, e
 
 function dataExportSaveDialogOptions(exportedAt: string): SaveDialogOptions {
   return {
-    buttonLabel: "Export",
+    buttonLabel: tr("Export", "导出"),
     defaultPath: path.join(app.getPath("downloads"), `miwu-data-${fileSafeTimestamp(exportedAt)}.json`),
     filters: [
-      { extensions: ["json"], name: "miwu data export" }
+      { extensions: ["json"], name: tr("miwu data export", "miwu 数据备份") }
     ],
-    title: "Export miwu data"
+    title: tr("Export miwu data", "导出 miwu 数据")
   };
 }
 
 function shareCardSaveDialogOptions(fileName: string): SaveDialogOptions {
   return {
-    buttonLabel: "Save image",
+    buttonLabel: tr("Save image", "保存图片"),
     defaultPath: path.join(app.getPath("downloads"), safePngFileName(fileName)),
     filters: [
-      { extensions: ["png"], name: "PNG image" }
+      { extensions: ["png"], name: tr("PNG image", "PNG 图片") }
     ],
-    title: "Save image"
+    title: tr("Save image", "保存图片")
   };
 }
 
@@ -861,7 +863,7 @@ function finiteNumber(value: unknown, label: string): number {
 
 function safePngFileName(value: string): string {
   const raw = typeof value === "string" ? value : "";
-  const safe = path.basename(raw).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").trim() || "ccr-share-card.png";
+  const safe = path.basename(raw).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").trim() || "miwu-share-card.png";
   return safe.toLowerCase().endsWith(".png") ? safe : `${safe}.png`;
 }
 

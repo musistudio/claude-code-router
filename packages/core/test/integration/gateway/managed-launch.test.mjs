@@ -26,7 +26,7 @@ if (agent === "oi") {
   const settings = read(join(home, ".config/oi/config.json"));
   ask(settings.providers.miwu.base_url + "/chat/completions", {}, settings.model.slice("miwu/".length));
 } else if (agent === "vscode") {
-  const settings = join(home, process.platform === "darwin" ? "Library/Application Support" : ".config", "Code/User/chatLanguageModels.json");
+  const settings = join(process.argv[process.argv.indexOf("--user-data-dir") + 1], "User/chatLanguageModels.json");
   const model = read(settings)[0].models[0];
   ask(model.url, model.requestHeaders, model.id);
   setInterval(() => {}, 5000);
@@ -42,7 +42,7 @@ if (agent === "oi") {
     res.end(JSON.stringify({ revision: 1 }));
   });
   setTimeout(() => api.listen(0, "127.0.0.1", () => {
-    const dir = join(home, ".kun/data");
+    const dir = process.env.KUN_DATA_DIR;
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(join(dir, "runtime.json"), JSON.stringify({ runtimeToken: "local-client", baseUrl: "http://127.0.0.1:" + api.address().port }));
   }), 750);
@@ -61,7 +61,7 @@ test("one-click launch starts the gateway, configures file and live clients, tra
     const { gatewayService } = await import("@ccr/core/gateway/service.ts");
     const appPath = join(home, "test client");
     writeFileSync(join(home, "client.cjs"), childProgram);
-    writeFileSync(appPath, '#!/bin/sh\nexec "$TEST_NODE" "$CCR_INTERNAL_HOME_DIR/client.cjs"\n', { mode: 0o700 });
+    writeFileSync(appPath, '#!/bin/sh\nexec "$TEST_NODE" "$CCR_INTERNAL_HOME_DIR/client.cjs" "$@"\n', { mode: 0o700 });
     let requests = 0;
     const upstream = createServer(async (req, res) => {
       let body = "";
@@ -89,7 +89,7 @@ test("one-click launch starts the gateway, configures file and live clients, tra
       id: agent, agent, appPath, surface: "app", name: agent, model: "Lab/one", scope: "ccr", enabled: true,
       env: { TEST_MANAGED_CLIENT: agent, TEST_NODE: process.execPath }
     }));
-    config.profile.profiles.push({ id: "oi", agent: "oi", surface: "cli", name: "oi", model: "Lab/one", scope: "ccr",
+    config.profile.profiles.push({ id: "oi", agent: "oi", surface: "cli", name: "oi", model: "Lab/one", scope: "global",
       enabled: true, env: { CCR_OI_BIN: appPath, TEST_MANAGED_CLIENT: "oi", TEST_NODE: process.execPath } });
     const saved = await saveAppConfig(config);
     const listeners = [createServer(), createServer()];
@@ -102,6 +102,8 @@ test("one-click launch starts the gateway, configures file and live clients, tra
       assert.equal(saved.profile.profiles.find(p => p.id === agent).appPath, appPath);
       const [first, second] = await Promise.all([openProfileFromCcr(saved, request), openProfileFromCcr(saved, request)]);
       assert.deepEqual(first, second);
+      assert.equal(existsSync(join(home, ".kun/data/runtime.json")), false);
+      assert.equal(existsSync(join(home, ".config/oi/config.json")), false);
       assert.equal(gatewayService.getStatus().state, "running");
       const result = join(home, agent + ".response");
       for (let i = 0; !existsSync(result) && i < 60; i++) await delay(100);

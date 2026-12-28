@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { buildModelCatalogAssets } from "./build-models-cdn.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +12,7 @@ const args = process.argv.slice(2);
 
 async function main() {
   if (args.includes("--help")) {
-    console.log("Usage: npm run models:update -- [--upload-only] [--dry-run]\nGenerates models.json and uploads it to Cloudflare R2.\nRequired: CLOUDFLARE_R2_BUCKET; authenticate Wrangler or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.\n--upload-only: upload the existing catalog without regenerating.\n--dry-run: validate configuration/catalog and print the upload command without generating or uploading.");
+    console.log("Usage: npm run models:update -- [--upload-only] [--dry-run]\nGenerates the desktop shard pack, compatibility models.json and index on Cloudflare R2.\nRequired: CLOUDFLARE_R2_BUCKET; authenticate Wrangler or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.\n--upload-only: upload the existing catalog without regenerating.\n--dry-run: validate configuration/catalog and print the upload commands without generating or uploading.");
     return;
   }
   for (const arg of args) {
@@ -19,32 +21,42 @@ async function main() {
   try { process.loadEnvFile(path.join(projectRoot, ".env")); } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const bucket = process.env.CLOUDFLARE_R2_BUCKET?.trim();
+  const dryRun = args.includes("--dry-run");
+  const bucket = process.env.CLOUDFLARE_R2_BUCKET?.trim() || (dryRun ? "local-preview" : "");
   const key = process.env.CCR_MODEL_CATALOG_R2_KEY?.trim() || "models.json";
   if (!bucket || !/^[a-z0-9][a-z0-9-]*$/.test(bucket)) throw new Error("Set CLOUDFLARE_R2_BUCKET to your R2 bucket name.");
   if (key.startsWith("/") || key.includes("\\") || key.split("/").includes("..")) throw new Error("CCR_MODEL_CATALOG_R2_KEY must be a relative R2 object key.");
   if (!args.includes("--upload-only") && !args.includes("--dry-run")) {
     run(process.execPath, ["scripts/generate-models-json.mjs", "--strict"]);
   }
-  const catalog = JSON.parse(await readFile(catalogFile, "utf8"));
-  if (catalog.schemaVersion !== 2 || !Array.isArray(catalog.models) || !catalog.models.length ||
-      !catalog.models.every((model) => model && typeof model.id === "string")) {
-    throw new Error("Invalid models.json; run npm run models:build first.");
+  const directory = await mkdtemp(path.join(tmpdir(), "miwu-catalog-"));
+  try {
+    const { index, pack, manifest } = await buildModelCatalogAssets(catalogFile, directory);
+    const prefix = path.posix.join(path.posix.dirname(key), "catalog-v1");
+    const mutable = "public, max-age=300, must-revalidate";
+    // Publish the pointer last. Old indexes still reference immutable packs,
+    // including when an upload fails partway through a release.
+    put(path.posix.join(prefix, path.basename(pack)), pack, "application/octet-stream",
+      "public, max-age=31536000, immutable, no-transform");
+    put(key, catalogFile, "application/json", mutable);
+    put(path.posix.join(prefix, "index.json"), index, "application/json", mutable);
+    console.log(`${Object.keys(manifest.parts).length} shards, ${manifest.bytes} bytes. ${dryRun ? "No upload performed." : "Published."}`);
+  } finally {
+    await rm(directory, { force: true, recursive: true });
   }
-  const command = ["--yes", "wrangler@4", "r2", "object", "put", `${bucket}/${key}`, "--remote",
-    "--file", catalogFile, "--content-type", "application/json", "--cache-control", "public, max-age=300, must-revalidate"];
-  if (args.includes("--dry-run")) {
-    console.log(command.map((arg) => JSON.stringify(arg)).join(" "));
-    console.log(`Validated ${catalog.models.length} models. No upload performed.`);
-    return;
+
+  function put(object, file, type, cache) {
+    const command = ["--yes", "wrangler@4", "r2", "object", "put", `${bucket}/${object}`, "--remote",
+      "--file", file, "--content-type", type, "--cache-control", cache];
+    if (dryRun) {
+      console.log(command.map(arg => JSON.stringify(arg)).join(" "));
+    } else if (process.platform === "win32") {
+      if (!process.env.npm_execpath) throw new Error("Run this command through npm run models:update on Windows.");
+      run(process.execPath, [path.join(path.dirname(process.env.npm_execpath), "npx-cli.js"), ...command]);
+    } else {
+      run("npx", command);
+    }
   }
-  if (process.platform === "win32") {
-    if (!process.env.npm_execpath) throw new Error("Run this command through npm run models:update on Windows.");
-    run(process.execPath, [path.join(path.dirname(process.env.npm_execpath), "npx-cli.js"), ...command]);
-  } else {
-    run("npx", command);
-  }
-  console.log(`Updated R2 object ${bucket}/${key} (${catalog.models.length} models).`);
 }
 
 function run(command, commandArgs) {

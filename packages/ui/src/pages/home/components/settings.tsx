@@ -1,4 +1,4 @@
-import { GripVertical } from "lucide-react";
+import { ChevronRight, GripVertical } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
 import miwuMark from "../../../../../../brand/miwu/mark.svg";
 import { formatTrayText, remainingBalance, trayBalanceMeter, type TrayTextItem } from "@ccr/core/contracts/tray-text";
@@ -11,7 +11,7 @@ import {
   Checkbox, ChevronDown, cn, compareProviderAccountSnapshots, Database, DEFAULT_TRAY_WIDGETS, Dialog, DialogBody, DialogContent,
   DialogFooter, DialogHeader, DialogTitle, endpointFromHostPort, Field, formatAppError, formatSystemOption, Gauge,
   copyTextToClipboard, createBotGatewayConfigDraft, Input, isBotGatewayConfigDraftSubmittable, languageDisplayName, LoaderCircle,
-  normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProxyUpstreamConfig, Palette, Power, ProfileConfig, profileAgentLabel,
+  normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProxyUpstreamConfig, Palette, Power, ProfileConfig, profileAgentLabel, profileAgentLogoUrl,
   ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
   Settings, SettingsPageId, themeDisplayName,
   TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
@@ -390,25 +390,48 @@ function DesktopCliSettings({ cliPath, windows }: { cliPath: string; windows: bo
   const t = useAppText();
   const [copied, setCopied] = useState(false);
   const command = windows ? "& '" + cliPath.replaceAll("'", "''") + "'" : "'" + cliPath.replaceAll("'", "'\\''") + "'";
-  const help = command + " help --json";
+  const prompt = [
+    t("Use miwu on this computer. Start by running this command to discover available command groups:"),
+    windows ? "PowerShell:" : "",
+    command + " help --json",
+    "",
+    t("1. If I haven’t specified a task, briefly summarize what miwu can do and ask what I need. Leave settings unchanged."),
+    t("2. Reuse the executable path above. Choose only the relevant group from groups. Replace help --json with help <group> --json, then help <group> <action> --json to check arguments and data.schema. For example, use help agent --json, then help agent add --json. Skip the full catalog."),
+    t("3. For desktop tasks, start with help desktop --json, then help desktop <topic> --json. Check help rpc <method> --json only if you need that method."),
+    t("4. Inspect relevant state, then perform only the requested task. Preview changes with --dry-run when supported. Keep secrets hidden. Read back the result and report what changed."),
+  ].join("\n");
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 2000);
     return () => window.clearTimeout(timer);
   }, [copied]);
   return (
-    <section className="grid min-w-0 gap-2 rounded-md border bg-background p-3">
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="text-[13px] font-semibold text-foreground">{t("CLI for AI assistants")}</h4>
-        <Button onClick={() => void copyTextToClipboard(help).then(() => setCopied(true))} size="sm" type="button">
-          {t(copied ? "Copied" : "Copy command")}
-        </Button>
-      </div>
-      <p className="text-[12px] text-muted-foreground">
-        {t("Give this command to an assistant with terminal access to discover and manage miwu. No separate CLI or Node.js installation is needed.")}
-      </p>
-      <code className="select-text break-all rounded bg-muted px-2 py-1.5 text-[11px]">{help}</code>
-      {windows && <span className="text-[11px] text-muted-foreground">PowerShell</span>}
+    <section className="min-w-0 rounded-md border bg-background px-5 py-5">
+      <h4 className="text-base font-semibold tracking-tight text-foreground">{t("Let AI use miwu")}</h4>
+      <Button
+        className="mt-4 h-9 gap-2.5 rounded-full border border-input bg-transparent pl-3 pr-4 shadow-none hover:bg-muted"
+        onClick={() => void copyTextToClipboard(prompt).then(() => setCopied(true))}
+        variant="outline"
+      >
+        <span aria-hidden="true" className="flex items-center gap-1">
+          {(["claude-desktop", "codex", "cursor-local", "copilot"] as const).map(agent => (
+            <img
+              key={agent}
+              alt=""
+              className={cn("size-[18px] object-contain", (agent === "cursor-local" || agent === "copilot") && "dark:invert")}
+              src={profileAgentLogoUrl(agent)}
+            />
+          ))}
+        </span>
+        <span aria-live="polite">{t(copied ? "Copied" : "Copy prompt")}</span>
+      </Button>
+      <details className="group mt-3">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm text-[12px] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          {t("Preview prompt")}
+          <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
+        </summary>
+        <pre className="mt-2 select-text whitespace-pre-wrap rounded bg-muted p-3 font-sans text-[12px] leading-5 text-foreground [overflow-wrap:anywhere]">{prompt}</pre>
+      </details>
     </section>
   );
 }

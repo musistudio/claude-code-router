@@ -46,6 +46,16 @@ const providerNotes = [
   "A duplicate provider name gets a numeric suffix. Use the returned name in selectors."
 ];
 
+const rpcCallUsage = [
+  "ccr rpc call <method> [JSON-array] [--confirm] [--show-secrets]",
+  "Arguments are positional. Supply [] for no arguments. A trailing ? marks an optional argument."
+];
+
+const rpcRuntimeNotes = [
+  "local works offline, runtime needs Desktop or a running service, desktop requires the open desktop app.",
+  "Logs, traces and backups may contain private content. Browser sign-in and native file dialogs can require interaction."
+];
+
 const groups = {
   overview: overviewUsage,
   tray: trayUsage,
@@ -185,12 +195,10 @@ const groups = {
   rpc: [
     "ccr rpc list",
     "ccr rpc describe <method>  (argument types, JSON schemas, runtime and confirmation requirements)",
-    "ccr rpc call <method> [JSON-array] [--confirm] [--show-secrets]",
-    "Arguments are positional. Supply [] for no arguments. A trailing ? marks an optional argument.",
+    ...rpcCallUsage,
     "resolveDiscoveredProvider takes [id,url,preview]. selectPluginDirectory takes [absolutePath].",
     "browserNavigate takes [url,tabId?], browserNewTab takes [url?]. Select, close, reload and history actions use a tab ID.",
-    "local works offline, runtime needs Desktop or a running service, desktop requires the open desktop app.",
-    "Logs, traces and backups may contain private content. Browser sign-in and native file dialogs can require interaction.",
+    ...rpcRuntimeNotes,
     "ccr rpc call getUsageStats '[\"24h\"]'",
     "ccr rpc call getRequestLogs '[{\"page\":1,\"pageSize\":10}]'",
     "ccr rpc call listMcpServerTools '[\"local\"]'"
@@ -271,13 +279,76 @@ function describePatch(group: string, action: string) {
   return { type, schema: { ...schema, properties, required: [] } };
 }
 
-export function printCommandHelp(topics: string[], json: boolean, exitCode = 0) {
+const summaries = {
+  desktop: "Find tasks by desktop page, including settings and diagnostics",
+  provider: "Import, configure and probe upstream providers",
+  model: "Manage models and metadata",
+  agent: "Configure, apply and launch profiles (alias: profile)",
+  run: "Launch a profile by name or ID",
+  account: "Manage native Claude Code and Codex logins",
+  gateway: "Check status, start, restart or stop the gateway",
+  key: "Manage gateway keys, expiry and quotas",
+  rule: "Edit global or per-profile routing rules",
+  fusion: "Configure virtual models and tool bindings",
+  mcp: "Manage shared MCP servers and discover tools",
+  plugin: "Develop, debug and install extensions",
+  bot: "Configure bots and pair accounts",
+  balance: "Test and query balances and quotas",
+  overview: "Arrange charts and inspect usage",
+  tray: "Choose menu bar widgets and layouts",
+  config: "Read settings, inspect schemas and patch configuration",
+  recipe: "Recipes, rollback, capabilities, schema and routing simulation",
+  cloud: "Cloud accounts, models, network and sync",
+  rpc: "Discover and call desktop methods",
+  add: "Add a provider",
+  "import-curl": "Import a provider from curl",
+  scan: "Discover local services and credentials",
+  start: "Start the background service",
+  serve: "Run the service in the foreground (alias: web)",
+  ui: "Open the web interface",
+  stop: "Stop the background service"
+} satisfies Record<keyof typeof groups, string>;
+
+// Keep shared notes and combined forms such as "add|update" and "types | list".
+function actionUsage(group: string, action: string, usage: string[]) {
+  const prefix = "ccr " + group + " ";
+  let found = false;
+  const lines = usage.filter(line => {
+    if (!line.startsWith(prefix)) return true;
+    const names = line.slice(prefix.length).replace(/\s*\|\s*/g, "|").split(" ")[0];
+    if (!names.split("|").includes(action)) return false;
+    found = true;
+    return true;
+  });
+  return found ? lines : usage;
+}
+
+export function printCommandHelp(topics: string[], json: boolean, exitCode = 0, full = false) {
   const command = cliCommandName();
   const executable = path.basename(process.argv[1] ?? "") === "ccr-cli.js"
     ? path.join(path.dirname(process.argv[1]), command + (process.platform === "win32" ? ".cmd" : ""))
     : command;
   const format = (line: string) => line.replace(/^([ \t]*)ccr(?= )/g, "$1" + command);
   const [topic, rawAction] = topics;
+  if (!topic && !full) {
+    const notes = [
+      "Use help <group> [action] to narrow the result. Add --json at any level.",
+      "Use help desktop <topic> for task steps or help rpc <method> for argument schemas.",
+      "Use help --full --json for the complete catalog. Use stdin for secrets and preview edits with --dry-run."
+    ];
+    const examples = ["ccr help desktop --json", "ccr help agent --json", "ccr help agent add --json"].map(format);
+    const output = json ? JSON.stringify({ command, executable, features, notes, groups: summaries, examples }, null, 2) : [
+      "Usage:",
+      "  " + command + " help [group] [action] [--json] [--full]",
+      "  " + command + " <profile-name-or-id> [cli|app] [-- <agent args>]",
+      "",
+      ...Object.entries(summaries).map(([name, description]) => "  " + command + " " + name.padEnd(14) + description),
+      "", ...notes
+    ].join("\n");
+    (exitCode ? process.stderr : process.stdout).write(output + "\n");
+    process.exitCode = exitCode;
+    return;
+  }
   const desktopAliases: Record<string, Topic> = {
     logs: "diagnostics", observability: "diagnostics", "api-keys": "keys", config: "providers",
     "settings.general": "general", "settings.appearance": "general", "settings.tray": "tray", "settings.bots": "bots",
@@ -291,19 +362,29 @@ export function printCommandHelp(topics: string[], json: boolean, exitCode = 0) 
   if (desktop && action && !Object.hasOwn(tasks, action)) throw new Error("Unknown desktop topic. Run help desktop.");
   const selected = desktop && action ? taskGuide(action as Topic) : undefined;
   const plugin = group === "plugin" && pluginGuide(action === "docs" ? topics[2] ?? "develop" : action);
-  const lines = selected ? [
+  const pluginLines = plugin && (full ? pluginUsage : pluginUsage.filter(line => line.startsWith("ccr plugin " + action + " ")));
+  const usage = selected ? [
     selected.title, ...selected.steps,
     ...new Set(selected.fields.map(field => ["APIKEY", "APIKEYS"].includes(field) ? "ccr key list" : "ccr config get " + field)),
     ...selected.methods.map(name => "ccr help rpc " + name + "   " + actionDocs[name][1])
-  ] : plugin ? [...plugin, "", ...pluginUsage] : group ? groups[group as keyof typeof groups] : undefined;
+  ] : plugin && pluginLines ? [...plugin, ...pluginLines] : group ? groups[group as keyof typeof groups] : undefined;
   const rpcName = group === "rpc" && (action === "call" || action === "describe" ? topics[2] : action === "list" ? undefined : action);
   const method = rpcName ? describeMethod(rpcName) : undefined;
+  const lines = method && !full ? [...rpcCallUsage, ...rpcRuntimeNotes]
+    : usage && action && !plugin && !selected && !full ? actionUsage(group, action, usage) : usage;
+  const listMethods = group === "rpc" && !method && (full || action === "list");
   const taskIndex = Object.fromEntries(Object.entries(tasks).map(([key, item]) => [key, item.title]));
   const configSchema = group === "config" && action === "schema" ? describeInput(topics[2] ?? "AppConfig") : undefined;
   const includeTasks = !group || desktop && !action;
   const guide = {
     command, executable, features, notes: [
-      ...basics.map(format),
+      ...(full ? basics : [
+        "Pass JSON inline, via @file.json or - (stdin). Use stdin for secrets. Logs and custom fields may contain private content.",
+        "Preview edits with --dry-run. Use --revision from config get where supported. Objects merge and arrays replace.",
+        "Starting the gateway, opening agents or saving keys may sync agent files. Review changes before --confirm."
+      ]),
+      ...(group === "rpc" && !method ? ["Use help rpc list for all methods or help rpc <method> for one method."] : []),
+      ...(group === "desktop" && !action ? ["Use help desktop <topic> for steps and related methods."] : []),
       ...(executable === command ? [] : ["Reuse the full executable path in place of " + command + " in every example."])
     ],
     ...(includeTasks ? { desktop: taskIndex } : {}),
@@ -312,45 +393,23 @@ export function printCommandHelp(topics: string[], json: boolean, exitCode = 0) 
       return [name, { ...managementActions[name], purpose, argv }];
     })) } : {}),
     ...(configSchema ? { schema: configSchema } : {}),
-    ...(group === "bot" ? { platforms: botGatewayPlatformSpecs } : {}),
-    ...(group === "plugin" ? { plugin: pluginReference() } : {}),
-    ...(group === "overview" || group === "tray" ? { catalog: panelCatalog[group] } : {}),
+    ...(group === "bot" && (!action || full || ["add", "platforms", "update"].includes(action)) ? { platforms: botGatewayPlatformSpecs } : {}),
+    ...(group === "plugin" && (full || !action || ["browser", "grant-browser", "revoke-browser", "login"].includes(action)) ? { plugin: pluginReference() } : {}),
+    ...((group === "overview" || group === "tray") && (!action || full) ? { catalog: panelCatalog[group] } : {}),
     data: json && group ? describePatch(group, action) : undefined,
-    ...(lines ? { topic, usage: lines.map(format), ...(method ? { method } : group === "rpc" ? { methods: managementActions } : {}) }
+    ...(lines ? { topic, usage: lines.map(format), ...(method ? { method } : listMethods ? { methods: managementActions } : {}) }
       : { commands: cliCommandGroups, examples: workflow.map(format), groups: Object.fromEntries(
         Object.entries(groups).map(([key, usage]) => [key, usage.map(format)])), methods: managementActions })
   };
   const output = json ? JSON.stringify(guide, null, 2) : [
     "Usage:",
     ...(lines ?? [
-      "ccr help [group] [action] [--json]",
-      "ccr help desktop [topic]   Task index by desktop page with commands, settings and checks",
-      "ccr help rpc <method>      Purpose, argument schemas and argv ready for a subprocess",
-      "ccr provider --help   Add, import, edit, probe or remove providers",
-      "ccr balance --help    Configure, test and query provider balances and quotas",
-      "ccr overview --help   Arrange charts and balances in one grid, resize cards and read usage statistics",
-      "ccr tray --help       Choose widgets, layout presets and menu bar display",
-      "ccr model --help      List, add, edit and remove models and metadata",
-      "ccr account --help    Select native Claude Code and Codex logins without the gateway",
-      "ccr agent --help      Configure, apply, open and stop agent profiles",
-      "ccr rule --help       Manage global and per-agent routing rules",
-      "ccr fusion --help     Configure virtual models and tool bindings",
-      "ccr help plugin browser    Develop and debug Electron plugins, grant or revoke site access",
-      "ccr plugin --help     Develop, check, debug, install and manage extensions",
-      "ccr mcp --help        Configure shared MCP servers and discover tools",
-      "ccr bot --help        Discover authentication fields, configure bots and pair accounts",
-      "ccr key --help        Manage gateway keys, expiry and quotas",
-      "ccr config --help     Inspect schemas and edit routing, MCP, plugins, bots, logs and settings",
-      "ccr gateway --help    Check, start, restart or stop the active gateway",
-      "ccr rpc list          Discover desktop actions, usage, traces, browser, updates and more",
-      "ccr recipe --help     Recipes, schema, capabilities, config rollback and routing simulation",
-      "ccr cloud --help      Cloud accounts, models, network and sync",
-      "ccr add | import-curl | scan [--credentials | --from cc-switch|magpie] [--import]",
-      "ccr start | ui | stop", "ccr serve " + serviceUsage,
+      "ccr help [group] [action] [--json] [--full]",
+      ...Object.entries(summaries).map(([name, description]) => "ccr " + name.padEnd(14) + description),
       ...groups.run, "", "Example workflow (pipe the upstream key to provider add):", ...workflow
     ]).map(line => "  " + format(line)),
     ...(method ? [JSON.stringify(method, null, 2)] : []),
-    ...(group === "rpc" && !method ? Object.entries(actionDocs).map(([name, [section, purpose]]) =>
+    ...(listMethods ? Object.entries(actionDocs).map(([name, [section, purpose]]) =>
       "  " + name + " (" + section + ")  " + purpose) : []),
     ...(configSchema ? [JSON.stringify(configSchema, null, 2)] : []),
     ...(group === "bot" && action === "platforms" ? [JSON.stringify(botGatewayPlatformSpecs, null, 2)] : []),

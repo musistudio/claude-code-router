@@ -109,10 +109,15 @@ export function antigravityLaunchPlan(
   config: AppConfig,
   profile: ProfileConfig,
   surface: ProfileOpenSurface,
-  extraArgs: string[]
+  extraArgs: string[],
+  home: string
 ): ProfileLaunchPlan {
+  const isolated = profile.scope !== "global";
   const env = {
     ...profile.env,
+    ...(isolated && { HOME: home, USERPROFILE: home, CFFIXED_USER_HOME: home,
+      XDG_CONFIG_HOME: path.join(home, ".config"), APPDATA: path.join(home, "roaming"),
+      LOCALAPPDATA: path.join(home, "local"), GEMINI_CLI_HOME: home }),
     ...antigravityGatewayEnv(config, profile, config.APIKEY),
     CCR_PROFILE_SURFACE: surface
   };
@@ -120,7 +125,7 @@ export function antigravityLaunchPlan(
     if (extraArgs.length) throw new Error("Antigravity App profiles do not support agent arguments.");
     const command = findInstalledAntigravityAppExecutable(profile.appPath);
     if (!command) throw new Error("Antigravity App was not found. Install it or set APP_PATH in the profile.");
-    return { args: [], command, env, profile, surface };
+    return { args: isolated ? ["--user-data-dir=" + path.join(home, "app")] : [], command, env, profile, surface };
   }
 
   // A shared agy server can retain a different profile's gateway and token.

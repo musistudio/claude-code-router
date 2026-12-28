@@ -72,6 +72,55 @@ Codex 是 OpenAI 的编码 Agent。miwu 同时支持两种形态：
 
 供应商需要支持或配置额度查询。没有数据时，官方详情菜单会说明暂无额度数据或查询失败，不会把未知余额当作 0；多个凭据的余额分别展示，不合并计算。miwu 重启后会自动接入仍在运行的受管窗口；未开启调试连接的旧窗口需要从 miwu 重新打开一次。
 
+## 通过 Gateway 查看 Dot 和 Skydive
+
+在远端 Codex Gateway 为当前用户启用 `skydive` 服务绑定。使用 miwu 管理的独立 Codex App 供应商配置，在**环境变量**中增加以下两项，然后完全退出并重新打开该实例。
+
+```ini
+CCR_CODEX_GATEWAY_URL=https://gateway.example.com
+CCR_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
+```
+
+在本机创建仅本人可读的凭证文件，地址须与配置完全一致。使用 Gateway 为该用户签发的下游令牌。请勿填入 CLI 登录凭证、WebSocket 令牌或供应商密钥。
+
+```json
+{"url":"https://gateway.example.com","token":"<gateway-user-token>"}
+```
+
+远端地址须使用 HTTPS，填写源地址即可，不带路径、查询参数或片段。回环地址也支持 HTTP。该功能独立于远端 CLI 开关，默认关闭，不用于全局账号或纯 CLI 配置。
+
+打开原生用量菜单可查看主 Dot 是否可用、Skydive 开关、节日活动和独立额度。每分钟随用量刷新，只读请求固定为 `GET /v1/skydive/status`。独立额度未提供时不会用通用额度推算。网关不可用时菜单移除相应条目。该查询不读取 Dot 详情、启动 Skydive 或改变模型路由。
+
+### 将真实数据接入原生 Dot 和 Skydive
+
+更新 Gateway 和 Edge，在服务端 `[users.alice.skydive.desktop]` 下加入 `native_reads = true`，将 alice 替换为实际用户。该用户的所有 Gateway 令牌都将获得 Dot 资料读取权限，请为每个账号使用独立的 Gateway 用户。
+
+在上述供应商配置的环境变量中另加 `CCR_CODEX_GATEWAY_NATIVE=1`，重新应用配置以更新 CLI 中间件，完全退出并从 miwu 重新打开该 App。每次启动单独授权，miwu 进程重启后也需要重开受管实例。关闭任一侧的开关可停止原生转发。
+
+| App 请求 | Gateway 只读接口 |
+| --- | --- |
+| 账号清单中的 Dot 权限 | `GET /v1/skydive/access` |
+| `POST /wham/statsig/bootstrap` | `GET /v1/skydive/bootstrap` |
+| `GET /tbo` | `GET /v1/skydive/dots` |
+| `GET /tbo/primary` | `GET /v1/skydive/primary` |
+| `GET /wham/onboarding/context` | `GET /v1/skydive/onboarding` |
+| `GET /tbo/{id}` | `GET /v1/skydive/primary` |
+| `GET /tbo/by-thread/{id}` | `GET /v1/skydive/primary` |
+| `GET /tbo/{id}/threads` | `GET /v1/skydive/threads` |
+| `GET /messaging/rooms/{id}` | `GET /v1/skydive/room` |
+| `GET /messaging/rooms/{id}/messages` | `GET /v1/skydive/messages` |
+| `GET /tbo/{id}/activity/topics` | `GET /v1/skydive/activity` |
+| `GET /tbo/{id}/environment/status` | `GET /v1/skydive/environment` |
+| `GET /tbo/{id}/channels/slack` | `GET /v1/skydive/slack-status` |
+
+App 使用本地虚拟身份和服务端实际评估的开关。展示首批最多十个 Dot。关联资源仅限主 Dot，包括线程 ID、房间成员资料、最近 25 项活动的标题和状态、环境状态及 Slack 连接状态。桌面引导使用远端真实完成状态，Skydive 独立窗口会自行检查 ChatGPT 登录状态。网关提供功能开关和额度，无法代替登录。活动标题和成员资料可能包含隐私信息。不会转发写操作或 Skydive 执行请求。模型继续使用原供应商。桌面开关标识基于 26.1218.51550，升级后可能需要重新核对。
+
+### 只读查看主 Dot 历史消息
+
+默认关闭。保留上面的原生读取设置，在同一服务端配置段增加 `native_messages = true`，在供应商环境变量中增加 `CCR_CODEX_GATEWAY_MESSAGES=1`。重新加载网关配置，重新应用供应商配置并重开受管实例。**该 Gateway 用户的所有密钥都能读取主 Dot 的私密消息正文**，仅向可信客户端开放。
+
+每页最多读取 32 条记录，过滤已删除消息、非文本内容和附件。可用 `before` 向前翻页。打开 Dot 时，本地订阅每 15 秒轮询最新一页，不发送消息、在线状态或已读回执。
+
 ## 查询远端 Codex 账号和私有插件
 
 在已用 ChatGPT 登录 Codex 的服务器上，以同一用户启动 [Codex App Server](https://learn.chatgpt.com/docs/app-server)。以下示例只监听服务器本机的回环地址。

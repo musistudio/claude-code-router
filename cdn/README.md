@@ -64,14 +64,35 @@ CLOUDFLARE_ACCOUNT_ID
 
 ## Model catalog on Cloudflare R2
 
-The model catalog is hosted separately from the Pages assets. Builds and releases
-still generate and bundle `models.json` as the offline baseline. CDN downloads
-provide updates without requiring a new app release. CLI and Electron download it at startup
-from `https://models.ccrdesk.top/models.json`, then check for updates at most hourly
-when model metadata is used. A failed download preserves the last local cache at
-`<runtime data directory>/cache/models.json`; without a cache the bundled catalog
-is used, including on a fresh offline install. Existing explicit file overrides
-(`CCR_MODEL_CATALOG_PATH` / `CCR_MODELS_JSON_PATH`) disable CDN downloads.
+The CLI shares `https://models.ccrdesk.top/models.json` across processes using
+the same runtime data directory. A validated copy stays fresh for one hour.
+After that, one process revalidates it using the saved ETag when available.
+A 304 leaves the JSON untouched. On failure the CLI keeps the last good copy
+or uses the bundled catalog, with retries on demand after 1, 2, 4, 8, 16, 32
+and then 60 minutes. Changing the source URL or replacing the file invalidates
+the saved validator. The shared state stores a hash of the URL.
+
+Desktop builds ship
+the full JSON and a read-only SQLite index so a fresh installation can work
+offline. Desktop checks `https://models.ccrdesk.top/catalog-v1/index.json` at
+startup and at most hourly on subsequent use. Local file overrides
+(`CCR_MODEL_CATALOG_PATH` or `CCR_MODELS_JSON_PATH`) disable CDN access.
+
+The desktop manifest lists provider summaries and the byte ranges and SHA-256
+hashes of independently gzipped JSON shards. Each provider has one shard for
+its ordered list, display names, prices and capabilities. Model records,
+source metadata and selectors are grouped into 128 buckets by the last
+normalized name segment. The generator resolves aliases and ambiguous short
+names against the complete catalog before partitioning.
+
+Lookups return local data synchronously. A lookup schedules a background
+range request only when its shard differs from both the installed and bundled
+versions. At most two requests run concurrently. The client verifies the
+range, length, digest and structure before replacing that shard in a SQLite
+transaction under the runtime cache. The next lookup sees the update.
+Offline, the app uses installed shards and the bundled catalog for everything
+else. Legacy servers without a manifest (HTTP 404 or 410) still support the
+full-file update path. CLI and older desktop releases continue to use the JSON.
 
 Create an R2 bucket and connect `models.ccrdesk.top` as its public custom domain
 in the Cloudflare dashboard. This domain is independent of `cdn.ccrdesk.top`, which
@@ -88,10 +109,10 @@ npm run models:build
 export CLOUDFLARE_R2_BUCKET=claude-code-router-models
 npx wrangler@4 login
 
-# Generate fresh data and update the remote R2 object.
+# Generate fresh data and publish the pack, legacy JSON and manifest in order.
 npm run models:update
 
-# Upload the existing catalog or validate without uploading.
+# Publish the existing catalog or build and validate locally without uploading.
 npm run models:update -- --upload-only
 npm run models:update -- --dry-run
 ```
@@ -99,10 +120,31 @@ npm run models:update -- --dry-run
 The update command also loads the root `.env`. For CI, configure
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (with R2 write permission), and
 `CLOUDFLARE_R2_BUCKET`. No upload credentials are needed by the app.
-`CCR_MODEL_CATALOG_R2_KEY` optionally changes the object key (default `models.json`);
-set the runtime URL to match it. Generation failures abort the update so stale data
-is not published. Uploaded objects use `application/json` and a five-minute cache
-TTL; do not configure Cloudflare cache rules that override this TTL.
+`CCR_MODEL_CATALOG_R2_KEY` changes the compatibility object key (default
+`models.json`). The publisher creates `catalog-v1/` in the same directory.
+When using a filename other than `models.json`, set
+`CCR_MODEL_CATALOG_INDEX_URL` to the complete manifest URL to enable shards.
+The dry run builds the same assets in a temporary directory and needs no
+Cloudflare credentials.
+
+### Publishing and checking ranges
+
+The uploader writes `catalog-v1/<sha256>.pack` first, then `models.json`,
+then `catalog-v1/index.json`. Keep older immutable packs available for
+clients with cached manifests. The manifest and legacy JSON have five-minute
+cache lifetimes. Preserve ETags, byte ranges, Content-Length and the pack's
+`application/octet-stream` type. Disable automatic compression or other
+transformations on `*.pack`. After publication, verify the public CDN
+returns HTTP 206 and the matching Content-Range for a single byte.
+
+```sh
+base=https://models.ccrdesk.top/catalog-v1
+hash=$(curl -fsS "$base/index.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0,"utf8")).pack')
+curl -fsS -D - -o /dev/null -H 'Accept-Encoding: identity' --range 0-0 "$base/$hash.pack"
+```
+
+If a release is interrupted, rerun the upload. To roll back, republish the
+previous catalog with `--upload-only`. No client cache deletion is required.
 
 R2 setup and upload reference: [public custom domains](https://developers.cloudflare.com/r2/buckets/public-buckets/)
 and [Wrangler R2 commands](https://developers.cloudflare.com/workers/wrangler/commands/r2/).

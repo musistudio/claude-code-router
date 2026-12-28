@@ -51,24 +51,12 @@ export const localRequest: ClientRequest = async ({ base, socketPath, token }, m
 };
 
 export async function configureService(agent: ManagedAgent, c: ClientConnection, p: Paths, files: ClientFiles,
-  send: ClientRequest, previous: { source?: string }, fresh: boolean) {
+  send: ClientRequest, previous: { source?: string }, fresh: boolean, privateFiles = false) {
   const { root, apiKey, model, ids } = c;
   const v1 = root + "/v1";
   const socket = (socketPath: string) => ({ base: "http://127.0.0.1", socketPath });
   const call = (service: Service) => (path: string, data?: Dict, method = data ? "POST" : "GET") => send(service, method, path, data);
   switch (agent) {
-    case "alma": {
-      const api = call({ base: "http://127.0.0.1:23001" });
-      const providers = "/api/providers";
-      const current = array(await api(providers)).find(item => item.id === "miwu");
-      const settings = record(await api("/api/settings"));
-      const provider = { name: "miwu", type: "openai", apiKey, baseURL: v1, enabled: true };
-      if (current) await api(providers + "/miwu", provider, "PUT");
-      else await api(providers, { ...provider, id: "miwu" });
-      await api(providers + "/miwu/models", { models: ids, availableModels: ids.map(id => ({ id, name: id })) }, "PUT");
-      await api("/api/settings", { ...settings, chat: { ...record(settings.chat), defaultModel: "miwu:" + model } }, "PUT");
-      break;
-    }
     case "shelley": {
       const api = call(socket(p.from("SHELLEY_SOCKET", join(p.config, "shelley", "shelley.sock"))));
       const models = "/api/custom-models";
@@ -116,7 +104,7 @@ export async function configureService(agent: ManagedAgent, c: ClientConnection,
       const id = field(agentDirs.find(d => d === pref) || agentDirs[0]);
       const provider = record(setupFiles(agent, c)["provider-catalog.json"]).providers;
       const chat = { id: model, provider: "miwu" };
-      if (info.port) {
+      if (info.port && !privateFiles) {
         const api = call({ base: "http://127.0.0.1:" + Number(info.port), token: field(info.token) });
         field(record(await api("/api/server/identity")).serverId);
         await api("/api/config", { providers: provider }, "PUT");
@@ -124,7 +112,7 @@ export async function configureService(agent: ManagedAgent, c: ClientConnection,
       } else {
         files.json(join(dir, "provider-catalog.json"), () => [[["providers", "miwu"], record(provider).miwu]], { catalogVersion: 2 });
         files.yaml(join(dir, "agents", id, "config.yaml"), "{}", () => [[["models", "chat"], chat]]);
-        return { changed: files.commit() };
+        return { changed: privateFiles ? false : files.commit() };
       }
       break;
     }

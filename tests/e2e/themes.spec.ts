@@ -223,9 +223,9 @@ test("keyboard preview restores labels on cancel and Studio Night exposes keyboa
   try {
     await page.goto(runtime.baseUrl + "/?ccr_web_token=" + runtime.token);
     await installStudio(page);
-    const quick = page.locator(".app-window-controls").getByRole("button", { name: "Quick jump" });
+    const quick = page.locator(".app-window-controls").getByRole("searchbox", { name: "Quick jump" });
     const html = page.locator("html");
-    const input = page.getByLabel("Search commands, pages, or providers");
+    const input = page.getByLabel("Search commands, pages, agents, or providers");
     const overview = page.locator('#primary-sidebar [data-nav-id="overview"]');
     await quick.click();
     await input.fill("miwu Light");

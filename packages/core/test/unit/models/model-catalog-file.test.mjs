@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -95,6 +95,9 @@ test("a fresh offline install resolves the bundled catalog without a CDN cache",
     assert.notEqual(loaded.loadedFrom, path.join(dir, "cache", "models.json"));
     assert.equal(loaded.payload.schemaVersion, 2);
     assert.ok(loaded.payload.models.length > 0);
+    mkdirSync(path.join(dir, "cache"));
+    writeFileSync(path.join(dir, "cache", "models.json"), '{"schemaVersion":');
+    assert.equal(loadModelCatalogPayload()?.loadedFrom, loaded.loadedFrom);
   } finally {
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
     rmSync(dir, { recursive: true, force: true });
@@ -156,7 +159,7 @@ test("CDN catalog refresh deduplicates requests, updates indexes and preserves c
       assert.deepEqual(JSON.parse(readFileSync(modelCatalogCachePath(), "utf8")), payload);
       assert.ok(findModelCatalogEntry("cdn-second"));
     }
-    assert.deepEqual(readdirSync(path.dirname(modelCatalogCachePath())), ["models.json"]);
+    assert.deepEqual(readdirSync(path.dirname(modelCatalogCachePath())).sort(), ["models.json", "models.json.refresh.json"]);
     process.env.CCR_MODEL_CATALOG_PATH = path.join(dir, "override.json");
     writeFileSync(process.env.CCR_MODEL_CATALOG_PATH, JSON.stringify({ models: [{ id: "override" }] }));
     time += 60 * 60 * 1000 + 1;

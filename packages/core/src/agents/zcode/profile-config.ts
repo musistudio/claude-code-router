@@ -49,9 +49,9 @@ export function writeZcodeGatewayConfig(
   config: AppConfig,
   profile: ProfileConfig,
   token: string,
-  options: { backup?: boolean } = {}
+  options: { backup?: boolean; configFile?: string } = {}
 ): ZcodeProfileConfigWriteResult {
-  const file = resolveZcodeConfigFile(profile);
+  const file = options.configFile ?? resolveZcodeConfigFile(profile);
   const model = normalizeClientModel(profile.model) || defaultClientModel(config);
   const providerId = sanitizeZcodeProviderId(profile.providerId || "") || "claude-code-router";
   const modelCatalog = buildZcodeModelCatalog(config, model, { allowedModels: profileAllowedModels({ ...profile, model }) });

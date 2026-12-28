@@ -111,6 +111,7 @@ export type WebManagementServerOptions = {
   open?: boolean;
   port?: number;
   startGateway?: boolean;
+  gatewayOnly?: boolean;
 };
 
 export type WebManagementServerRuntime = {
@@ -168,7 +169,8 @@ export async function startWebManagementServer(options: WebManagementServerOptio
   security = createWebManagementSecurityContext(host, port, authToken);
 
   if (options.startGateway !== false) {
-    await startConfiguredServices("web startup");
+    if (options.gatewayOnly) await gatewayService.ensureStarted(await loadAppConfig());
+    else await startConfiguredServices("web startup");
   }
   if (options.open) {
     await openSystemExternal(url).catch((error) => {
@@ -179,7 +181,7 @@ export async function startWebManagementServer(options: WebManagementServerOptio
   return {
     close: async () => {
       await closeServer(server);
-      await stopConfiguredServices();
+      await stopConfiguredServices(options.gatewayOnly || options.startGateway === false);
       await closeRequestLogRuntime();
     },
     server,
@@ -433,8 +435,7 @@ const rpcHandlers: Record<string, RpcHandler> = {
     await openSystemExternal(appUrl);
   },
   openProfile: async (request) => {
-    const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
-    const config = syncedClaudeAppConfig.config;
+    const config = await loadAppConfig();
     const status = await gatewayService.ensureStarted(config);
     if (status.state !== "running") {
       throw new Error(status.lastError || "miwu gateway did not start.");
@@ -474,7 +475,8 @@ const rpcHandlers: Record<string, RpcHandler> = {
   scanBotHandoffWifiTargets: () => scanBotHandoffWifiTargets(),
   selectPluginDirectory: (directory) => inspectPluginDirectory(readRequiredString(directory, "Plugin directory path is required.")),
   startBotGatewayQrLogin: (request) => startBotGatewayQrLogin(request as BotGatewayQrLoginStartRequest),
-  startGateway: async () => {
+  startGateway: async (mode) => {
+    if (mode === "gateway-only") return gatewayService.ensureStarted(await loadAppConfig());
     const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(await loadAppConfig());
     const config = syncedClaudeAppConfig.config;
     const status = await gatewayService.ensureStarted(config);
@@ -526,11 +528,12 @@ async function startConfiguredServices(reason: string): Promise<void> {
   }
 }
 
-async function stopConfiguredServices(): Promise<void> {
+async function stopConfiguredServices(gatewayOnly = false): Promise<void> {
   stopProviderModelAutoRefreshService();
   await gatewayService.stop().catch((error) => {
     console.error(`Failed to stop gateway: ${formatError(error)}`);
   });
+  if (gatewayOnly) return;
   try {
     restoreClaudeAppGatewayConfig();
   } catch (error) {
@@ -1591,7 +1594,8 @@ function formatError(error: unknown): string {
 }
 
 async function applyWebConfig(previousConfig: AppConfig, savedConfig: AppConfig, applyProfile: boolean) {
-  const syncedClaudeAppConfig = await syncClaudeAppGatewayConfig(savedConfig);
+  const syncedClaudeAppConfig = applyProfile ? await syncClaudeAppGatewayConfig(savedConfig)
+    : { config: savedConfig, configChanged: false };
   savedConfig = syncedClaudeAppConfig.config;
   let runtimeStatus = gatewayService.getStatus();
   const restartRequired = syncedClaudeAppConfig.configChanged ||

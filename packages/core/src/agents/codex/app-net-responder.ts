@@ -1,3 +1,4 @@
+import type { nativeGatewayRequest } from "@ccr/core/agents/codex/app-native-gateway";
 import { appendFile, mkdir } from "node:fs/promises";
 import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
@@ -179,6 +180,7 @@ export function ensureCodexAppNetResponder(options: {
   listenPort: number;
   logPath: string;
   routes?: CodexVirtualRoute[];
+  nativeGatewayRequest?: typeof nativeGatewayRequest;
   tls?: { cert: string; key: string };
 }): Promise<CodexAppNetResponder> {
   const existing = responders.get(options.listenPort);
@@ -207,6 +209,7 @@ export async function startCodexAppNetResponder(options: {
   listenPort: number;
   logPath: string;
   routes?: CodexVirtualRoute[];
+  nativeGatewayRequest?: typeof nativeGatewayRequest;
   tls?: { cert: string; key: string };
 }): Promise<CodexAppNetResponder> {
   const routes = options.routes ?? codexVirtualAccountRoutes();
@@ -216,6 +219,16 @@ export async function startCodexAppNetResponder(options: {
     void (async () => {
       const url = new URL(request.url || "/", "http://localhost");
       const route = matchCodexVirtualRoute(url.pathname, routes);
+      if (options.nativeGatewayRequest && /^\/(?:backend-api\/)?(?:celsius\/ws\/user|tbo(?:\/[\w~-]+|\/by-thread\/[\w~-]+|\/[\w~-]+\/(?:threads|activity\/topics|environment\/status|channels\/slack))?|messaging\/rooms\/[\w~-]+(?:\/messages)?|wham\/onboarding\/context|wham\/statsig\/bootstrap)$/.test(url.pathname)) {
+        request.resume();
+        const { status, data } = await options.nativeGatewayRequest(url, request.method, request.headers);
+        await appendResponderLog(logPath, { event: "native-read", method: request.method, url: url.pathname.replace(/(tbo(?:\/by-thread)?|messaging\/rooms)\/[\w~-]+(\/threads|\/messages|\/activity\/topics|\/environment\/status|\/channels\/slack)?$/, "$1/[redacted]$2"), status });
+        response.writeHead(status, { "content-type": "application/json", "cache-control": "private, no-store" });
+        if ("ticket" in data && typeof data.ticket === "string") {
+          response.end(JSON.stringify({ websocket_url: "ccr-dot://local/" + data.ticket }));
+        } else response.end(JSON.stringify(data));
+        return;
+      }
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const chunk of request) {
@@ -225,17 +238,29 @@ export async function startCodexAppNetResponder(options: {
         chunks.push(buffer);
       }
       const requestBody = Buffer.concat(chunks).toString("utf8");
+      const privatePath = /^\/(?:backend-api\/)?(tbo|messaging\/rooms)\//.exec(url.pathname);
       const accountId = String(request.headers["chatgpt-account-id"] || VIRTUAL_ACCOUNT_ID);
       await appendResponderLog(logPath, {
         event: route ? "virtual-response" : "not-found",
         method: request.method,
         host: request.headers.host,
-        url: url.pathname,
+        url: privatePath ? "/" + privatePath[1] + "/[redacted]" : url.pathname,
         accountId,
-        body: requestBody ? requestBody.slice(0, 4096) : undefined
+        body: requestBody && !privatePath ? requestBody.slice(0, 4096) : undefined
       });
       if (route) {
-        const body = JSON.stringify(route.bodyFor ? await route.bodyFor({ accountId, authorization: request.headers.authorization }) : route.body);
+        let value = route.bodyFor ? await route.bodyFor({ accountId, authorization: request.headers.authorization }) : route.body;
+        if (options.nativeGatewayRequest && route.bodyFor === virtualAccountInventory && accountId === VIRTUAL_ACCOUNT_ID) {
+          const { status, data } = await options.nativeGatewayRequest(url, request.method, request.headers);
+          if (status === 200 && "available" in data && "policy" in data && typeof data.available === "boolean") {
+            const detail = virtualAccountDetails({ accountId });
+            value = { ...virtualAccountInventory({ accountId }), accounts: { [accountId]: {
+              ...detail, account: { ...detail.account, tbo_config: { tbo_available: data.available } },
+              features: data.policy ? ["dot_account_access_policy"] : []
+            } } };
+          }
+        }
+        const body = JSON.stringify(value);
         response.writeHead(200, {
           "content-type": "application/json",
           "content-length": String(Buffer.byteLength(body)),

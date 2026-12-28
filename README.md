@@ -196,7 +196,7 @@ The default build omits AgentClaw messaging, browser automation, and the bundled
 
 ### Manage miwu with an AI assistant
 
-In **Settings → General → CLI for AI assistants**, copy the command for an assistant with terminal access. Desktop bundles `ccr-app` and its runtime. Run `ccr-app help --json` to discover commands, `ccr-app provider list` to list providers and `ccr-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
+In **Settings → General → Let AI use miwu**, copy the prompt for an assistant with terminal access. Desktop bundles `ccr-app` and its runtime. Run `ccr-app help --json` to discover commands, `ccr-app provider list` to list providers and `ccr-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
 
 ### miwu Cloud CLI
 

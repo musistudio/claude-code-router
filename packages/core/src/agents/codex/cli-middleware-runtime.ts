@@ -665,6 +665,8 @@ function rewriteCodexStdoutLine(line, requestMap) {
     value.result = codexAppAuthStatus(chatGptAuth, request.includeToken, value.result);
   } else if (request.method === "thread/list") {
     value = mergeForeignThreadList(value, request.params);
+  } else if (request.method === "modelProvider/capabilities/read" && boolEnv("CCR_TOOLHUB_WEB_SEARCH") && isPlainObject(value.result)) {
+    value.result.webSearch = true;
   } else if (request.method === "model/list") {
     value.result = modelList(request.params, value.result);
     log("app_server_model_list_response", {
@@ -1172,7 +1174,7 @@ function trackRequestLine(line, requestMap, current) {
   if (!id || !method) return;
   const cwd = requestWorkspaceCwd(value, method);
   if (cwd) current.cwd = cwd;
-  if (!["account/read", "getAuthStatus", "thread/list", "config/read", "model/list", "plugin/list", "configRequirements/read"].includes(method)) return;
+  if (!["account/read", "getAuthStatus", "thread/list", "config/read", "model/list", "modelProvider/capabilities/read", "plugin/list", "configRequirements/read"].includes(method)) return;
   const params = clone(value.params || {});
   if (method === "thread/list" && current.cwd && !params.codexlWorkspaceCwd) {
     params.codexlWorkspaceCwd = current.cwd;
@@ -1851,7 +1853,7 @@ class ClaudeCodeAppServer {
         writeResponse(id, modelList(params));
         return undefined;
       case "modelProvider/capabilities/read":
-        writeResponse(id, { namespaceTools: false, imageGeneration: false, webSearch: false });
+        writeResponse(id, { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("CCR_TOOLHUB_WEB_SEARCH") });
         return undefined;
       case "account/read":
         writeResponse(id, mockAccountRead());
@@ -3252,7 +3254,7 @@ function standaloneCodexAppResult(method, params) {
   if (method === "hooks/list") return { data: [] };
   if (method === "collaborationMode/list") return collaborationModes();
   if (method === "model/list") return modelList(params);
-  if (method === "modelProvider/capabilities/read") return { namespaceTools: false, imageGeneration: false, webSearch: false };
+  if (method === "modelProvider/capabilities/read") return { namespaceTools: false, imageGeneration: false, webSearch: boolEnv("CCR_TOOLHUB_WEB_SEARCH") };
   if (method === "configRequirements/read") return { requirements: null };
   if (method === "remoteControl/status/read") return { enabled: false, status: "unavailable" };
   if (method === "config/value/write" || method === "config/batchWrite") return configWriteResponse(params);
@@ -3754,7 +3756,9 @@ function modelCatalogConfigValue() {
       log("model_catalog_parse_error", { source: "base64-config", error: formatError(error) });
     }
   }
-  return { models: catalogModelIds().map((model, index) => modelCatalogConfigItem(model, index)) };
+  const webSearch = boolEnv("CCR_TOOLHUB_WEB_SEARCH");
+  const imageSearch = boolEnv("CCR_TOOLHUB_IMAGE_SEARCH");
+  return { models: catalogModelIds().map((model, index) => modelCatalogConfigItem(model, index, webSearch, imageSearch)) };
 }
 
 function modelCatalogFileEnv() {
@@ -3763,7 +3767,7 @@ function modelCatalogFileEnv() {
     agentEnv(runtimeAgent, "MODEL_CATALOG_PATH");
 }
 
-function modelCatalogConfigItem(model, priority) {
+function modelCatalogConfigItem(model, priority, webSearch = false, imageSearch = false) {
   return {
     slug: model,
     display_name: model,
@@ -3784,7 +3788,7 @@ function modelCatalogConfigItem(model, priority) {
     support_verbosity: true,
     default_verbosity: "low",
     apply_patch_tool_type: null,
-    web_search_tool_type: "text",
+    web_search_tool_type: webSearch && imageSearch ? "text_and_image" : "text",
     truncation_policy: { mode: "tokens", limit: 10000 },
     supports_parallel_tool_calls: false,
     supports_image_detail_original: false,
@@ -3793,7 +3797,7 @@ function modelCatalogConfigItem(model, priority) {
     effective_context_window_percent: 95,
     experimental_supported_tools: [],
     input_modalities: ["text"],
-    supports_search_tool: false
+    supports_search_tool: webSearch
   };
 }
 
@@ -3850,6 +3854,7 @@ function virtualChatGptAuth(workspaceName) {
   // the local account inventory; otherwise Home cannot resolve account access.
   const encode = (value) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
   const claims = {
+    ...(process.env.CCR_CODEX_NATIVE_BINDING ? { ccr_binding: process.env.CCR_CODEX_NATIVE_BINDING } : {}),
     exp: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60,
     "https://api.openai.com/auth": {
       chatgpt_account_id: "ccr-virtual-account",

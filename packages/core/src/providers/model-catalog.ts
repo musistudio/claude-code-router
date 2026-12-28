@@ -25,6 +25,7 @@ export type CatalogProviderDetails = {
 type CatalogIndex = {
   loadedFrom?: string;
   providers: CatalogProviderSummary[];
+  metadata: (provider: string, model: string) => ProviderModelMetadata | undefined;
   details: (provider: string) => CatalogProviderDetails | undefined;
 };
 
@@ -105,6 +106,19 @@ export function getCatalogProviderId(request: ProviderCatalogModelsRequest): str
   return override?.provider ?? match?.entry.provider;
 }
 
+export function getProviderCatalogModelMetadata(
+  request: ProviderCatalogModelsRequest,
+  model: string
+): ProviderModelMetadata | undefined {
+  const index = loadCatalogIndex();
+  const { override, match } = selectProvider(index, request);
+  if (override) {
+    if (!override.provider || !override.models.includes(model)) return undefined;
+    return index.metadata(override.provider, override.metadataModelAliases?.[model] ?? model);
+  }
+  return match && index.metadata(match.entry.provider, model);
+}
+
 export function getProviderCatalogModels(request: ProviderCatalogModelsRequest): ProviderCatalogModelsResult {
   const index = loadCatalogIndex();
   const { override: modelOverride, match } = selectProvider(index, request);
@@ -129,7 +143,7 @@ export function getProviderCatalogModels(request: ProviderCatalogModelsRequest):
     loadedFrom: index.loadedFrom,
     matchedBy: match.matchedBy,
     modelDisplayNames: nonEmptyRecord(details.modelDisplayNames),
-    modelMetadata: nonEmptyRecord(details.modelMetadata),
+    get modelMetadata() { return nonEmptyRecord(details.modelMetadata); },
     models: details.models,
     provider: match.entry.provider,
     providerName: match.entry.providerName
@@ -171,13 +185,12 @@ function catalogOverrideModelMetadata(
   override: CatalogProviderModelOverride,
   aliases: Record<string, string> | undefined
 ): Record<string, ProviderModelMetadata> | undefined {
-  const entry = override.provider && index.details(override.provider);
-  if (!entry) {
+  if (!override.provider) {
     return undefined;
   }
   const result: Record<string, ProviderModelMetadata> = {};
   for (const model of override.models) {
-    const metadata = entry.modelMetadata[aliases?.[model] ?? model];
+    const metadata = index.metadata(override.provider, aliases?.[model] ?? model);
     if (metadata) {
       result[model] = metadata;
     }
@@ -203,9 +216,22 @@ function loadCatalogIndex(): CatalogIndex {
       catalogIndex = {
         loadedFrom: database.loadedFrom,
         providers: database.providers,
+        metadata(provider, model) {
+          try {
+            return database.providerMetadata(provider, model);
+          } catch {
+            discardModelCatalogIndex();
+            return loadCatalogIndex().metadata(provider, model);
+          }
+        },
         details(provider) {
           try {
-            return database.providerDetails(provider);
+            return database.providerDetails(provider, () => {
+              // A retained result may outlive its revision. Never discard the
+              // replacement index when an old statement has already closed.
+              if (currentRevision === modelCatalogRevision()) discardModelCatalogIndex();
+              return loadCatalogIndex().details(provider);
+            });
           } catch {
             discardModelCatalogIndex();
             return loadCatalogIndex().details(provider);
@@ -225,6 +251,7 @@ function loadCatalogIndex(): CatalogIndex {
 
   catalogIndex = {
     providers: [],
+    metadata: () => undefined,
     details: () => undefined
   };
   return catalogIndex;
@@ -245,6 +272,7 @@ export function buildProviderCatalogIndex(payload: unknown, loadedFrom: string):
   for (const entry of details.values()) finishProviderCatalogDetails(entry);
   return {
     loadedFrom,
+    metadata: (provider, model) => details.get(provider)?.modelMetadata[model],
     details: provider => details.get(provider),
     providers: builder.summaries()
   };

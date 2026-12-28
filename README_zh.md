@@ -198,7 +198,7 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
 ### 让 AI 管理 miwu
 
-打开桌面端的 **设置 → 通用 → 让 AI 使用命令行**，复制完整命令交给能访问本机终端的 AI。桌面版已内置 `ccr-app`，无需另装 Node.js 或 npm 包。用 `ccr-app help --json` 查询命令，`ccr-app provider list` 查看供应商，`ccr-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
+打开桌面端的 **设置 → 通用 → 让 AI 使用miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `ccr-app`，无需另装 Node.js 或 npm 包。用 `ccr-app help --json` 查询命令，`ccr-app provider list` 查看供应商，`ccr-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
 
 ### miwu Cloud（CLI）
 

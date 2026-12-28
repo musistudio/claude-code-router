@@ -1,8 +1,19 @@
 import { app, dialog, Menu, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
 import { APP_NAME, IPC_CHANNELS } from "@ccr/core/config/constants";
+import { onDesktopLanguageChange, tr } from "./locale";
 import windowsManager from "./windows";
 
+let menuListenerRegistered = false;
+
 export function setupApplicationMenu(): void {
+  if (!menuListenerRegistered) {
+    menuListenerRegistered = true;
+    onDesktopLanguageChange(() => {
+      if (app.isReady()) {
+        Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate()));
+      }
+    });
+  }
   Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate()));
 }
 
@@ -13,10 +24,10 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
     template.push({
       label: APP_NAME,
       submenu: [
-        { label: `About ${APP_NAME}`, click: showAboutPanel },
+        { label: tr(`About ${APP_NAME}`, `关于 ${APP_NAME}`), click: showAboutPanel },
         { type: "separator" },
-        { label: "Settings...", accelerator: "CmdOrCtrl+,", click: openSettings },
-        { label: "Check for Updates...", click: checkForUpdatesFromMenu },
+        { label: tr("Settings...", "设置..."), accelerator: "CmdOrCtrl+,", click: openSettings },
+        { label: tr("Check for Updates...", "检查更新..."), click: checkForUpdatesFromMenu },
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
@@ -29,9 +40,9 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
     });
   } else {
     template.push({
-      label: "File",
+      label: tr("File", "文件"),
       submenu: [
-        { label: "Settings...", accelerator: "Ctrl+,", click: openSettings },
+        { label: tr("Settings...", "设置..."), accelerator: "Ctrl+,", click: openSettings },
         { type: "separator" },
         { role: "quit" }
       ]
@@ -40,7 +51,7 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
 
   template.push(
     {
-      label: "Edit",
+      label: tr("Edit", "编辑"),
       submenu: [
         { role: "undo" },
         { role: "redo" },
@@ -55,7 +66,7 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
               { role: "selectAll" as const },
               { type: "separator" as const },
               {
-                label: "Speech",
+                label: tr("Speech", "语音"),
                 submenu: [
                   { role: "startSpeaking" as const },
                   { role: "stopSpeaking" as const }
@@ -70,7 +81,7 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
       ]
     },
     {
-      label: "View",
+      label: tr("View", "视图"),
       submenu: [
         { role: "reload" },
         { role: "forceReload" },
@@ -84,7 +95,7 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
       ]
     },
     {
-      label: "Window",
+      label: tr("Window", "窗口"),
       submenu: process.platform === "darwin"
         ? [
             { role: "minimize" },
@@ -101,11 +112,11 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
 
   if (process.platform !== "darwin") {
     template.push({
-      label: "Help",
+      label: tr("Help", "帮助"),
       submenu: [
-        { label: "Check for Updates...", click: checkForUpdatesFromMenu },
+        { label: tr("Check for Updates...", "检查更新..."), click: checkForUpdatesFromMenu },
         { type: "separator" },
-        { label: `About ${APP_NAME}`, click: showAboutPanel }
+        { label: tr(`About ${APP_NAME}`, `关于 ${APP_NAME}`), click: showAboutPanel }
       ]
     });
   }
@@ -121,9 +132,9 @@ function openSettings(): void {
 function showAboutPanel(): void {
   const window = windowsManager.getWindow("main");
   const options = {
-    detail: `Version ${app.getVersion()}`,
+    detail: tr(`Version ${app.getVersion()}`, `版本 ${app.getVersion()}`),
     message: APP_NAME,
-    title: `About ${APP_NAME}`,
+    title: tr(`About ${APP_NAME}`, `关于 ${APP_NAME}`),
     type: "info"
   } as const;
   void (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));

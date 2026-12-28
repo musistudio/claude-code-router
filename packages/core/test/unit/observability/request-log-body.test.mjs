@@ -63,3 +63,18 @@ test("request log body compaction does not borrow image context from an adjacent
   assert.equal(compacted.compacted, false);
   assert.equal(JSON.parse(compacted.buffer.toString("utf8"))[1].data, audioBase64);
 });
+
+test("MCP bearer credentials and headers are redacted without changing the original request", () => {
+  const input = Buffer.from(JSON.stringify({
+    tools: [{ type: "mcp", server_label: "lab", authorization: "caller-secret", headers: { token: "secret" } }],
+    mcp_servers: [{ name: "lab", authorization_token: "claude-secret" }],
+    input: [{ type: "image_generation_call", result: largeBase64 }]
+  }));
+  const compacted = compactBase64ImagePayloads(input);
+  assert.equal(compacted.redacted, true);
+  assert.equal(compacted.imageCount, 1);
+  assert.doesNotMatch(compacted.buffer.toString(), /secret|AAAAA/);
+  assert.match(input.toString(), /caller-secret/);
+  assert.equal(JSON.parse(compacted.buffer.toString()).tools[0].server_label, "lab");
+  assert.doesNotMatch(compactBase64ImagePayloads(input.subarray(0, 90)).buffer.toString(), /secret/);
+});

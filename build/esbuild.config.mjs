@@ -90,11 +90,18 @@ const nodeExternals = [
   ...builtinModules.map((moduleName) => `node:${moduleName}`)
 ];
 
-export function cleanDist() {
-  rmSync(legacyDistDir, { force: true, recursive: true });
-  rmSync(cliDistDir, { force: true, recursive: true });
-  rmSync(coreDistDir, { force: true, recursive: true });
-  rmSync(electronDistDir, { force: true, recursive: true });
+export function cleanDist(target = "all") {
+  // Partial builds share the renderer, but must leave other running hosts intact.
+  const outputs = {
+    all: [legacyDistDir, cliDistDir, coreDistDir, electronDistDir],
+    electron: [cliDistDir, electronDistDir],
+    cli: [cliDistDir],
+    core: [coreDistDir],
+    ui: []
+  };
+  for (const dir of outputs[target]) {
+    rmSync(dir, { force: true, recursive: true });
+  }
   rmSync(uiDistDir, { force: true, recursive: true });
   ensureDist();
 }

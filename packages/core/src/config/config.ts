@@ -28,7 +28,7 @@ import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGA
 import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
+import { catalogScope, catalogClient, isCatalogAgent } from "@ccr/core/contracts/agent-catalog";
 import { defaultTrayWidgetVariant, trayWidgetsFromModules, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, PROFILE_AGENT_LABELS, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, parseProfileAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { maxRequestLogBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
@@ -1079,6 +1079,34 @@ function parseToolHub(value: unknown): Partial<ToolHubConfig> | undefined {
   }
 
   const toolHub: Partial<ToolHubConfig> = {};
+  const serverTools = value.serverTools ?? value.server_tools;
+  if (isObject(serverTools)) {
+    const mode = serverTools.mode ?? "off";
+    const webSearch = isObject(serverTools.webSearch) ? serverTools.webSearch : { provider: "brave" };
+    const provider = webSearch.provider;
+    if ((mode === "off" || mode === "auto" || mode === "gateway") &&
+        (provider === "browser" || provider === "brave" || provider === "bing" || provider === "google_cse" ||
+         provider === "serper" || provider === "serpapi" || provider === "serply" || provider === "tavily" || provider === "exa")) {
+      toolHub.serverTools = {
+        mode,
+        webSearch: {
+          provider,
+          env: parseStringRecord(webSearch.env),
+          resultCount: Math.trunc(clampNumber(readNumber(webSearch.resultCount) ?? 5, 1, 10)),
+          timeoutMs: Math.trunc(clampNumber(readNumber(webSearch.timeoutMs) ?? 30000, 1000, 60000))
+        },
+        webFetch: serverTools.webFetch === true,
+        pageReader: provider === "tavily" && serverTools.pageReader !== "builtin" ? "tavily" : "builtin",
+        codexLive: serverTools.codexLive === true,
+        ...(typeof serverTools.imageModel === "string" && serverTools.imageModel.trim() && { imageModel: serverTools.imageModel.trim() }),
+        ...(Array.isArray(serverTools.remoteMcpServers) && { remoteMcpServers: parseStringArray(serverTools.remoteMcpServers) ?? [] })
+      };
+    }
+  }
+  const mode = value.searchMode ?? value.search_mode;
+  if (mode === "auto" || mode === "gateway" || mode === "native" || mode === "mcp") {
+    toolHub.searchMode = mode;
+  }
   if (typeof value.enabled === "boolean") {
     toolHub.enabled = value.enabled;
   }
@@ -3595,7 +3623,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
           model,
           name,
           ...(routing ? { routing } : {}),
-          scope: "ccr",
+          scope: catalogScope(agent, readString(item.scope) || readString(item.applyScope) || readString(item.effectScope)),
           surface: agent === "antigravity" ? surface : catalogClient(agent)?.surface ?? "cli"
         };
       }

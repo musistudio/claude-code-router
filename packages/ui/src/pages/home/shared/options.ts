@@ -102,8 +102,8 @@ export function profileAgentOptionsForRuntime(desktop: boolean): ProfileAgentOpt
 }
 
 export const profileScopeOptions: Array<{ label: string; value: ProfileScope }> = [
-  { label: "Only opened from miwu", value: "ccr" },
-  { label: "System default", value: "global" }
+  { label: "Open from miwu", value: "ccr" },
+  { label: "Modify global settings", value: "global" }
 ];
 
 export const profileSurfaceOptions: Array<{ label: string; value: ProfileSurface }> = [

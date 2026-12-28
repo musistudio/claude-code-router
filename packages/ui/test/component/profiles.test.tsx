@@ -154,7 +154,7 @@ test("ConnectAgentPicker renders zero-form brand cards, highlights installed age
   assert.equal(second.name, "Claude Code 2");
 });
 
-test("AgentInspector renders clean tabbed settings and hides single-option scope/surface controls", () => {
+test("AgentInspector renders clean tabbed settings and explains unavailable scopes and hides single-option surfaces", () => {
   const config = appConfigFixture();
   const piProfile: ProfileConfig = {
     agent: "pi",
@@ -184,7 +184,8 @@ test("AgentInspector renders clean tabbed settings and hides single-option scope
   assert.match(piHtml, /General/);
   assert.match(piHtml, /Routing &amp; features/);
   assert.match(piHtml, /Advanced/);
-  assert.doesNotMatch(piHtml, /Effect scope/);
+  assert.match(piHtml, /Effect scope/);
+  assert.match(piHtml, /Modify global settings/);
   assert.doesNotMatch(piHtml, /Entry mode/);
   assert.match(piHtml, /<header[^>]*>.*aria-label="Launch CLI".*<\/header>/);
   assert.doesNotMatch(piHtml, /Launch App|Copy CLI/);
@@ -396,7 +397,7 @@ test("Grok CLI profile defaults to a CCR-scoped CLI entry", () => {
   assert.equal(draft.surface, "cli");
 });
 
-test("persisted Grok profiles are normalized to the supported launch scope", () => {
+test("persisted Grok profiles retain an explicit global scope", () => {
   const profile = normalizeUnknownProfileItem({
     agent: "grok-cli",
     enabled: true,
@@ -408,7 +409,7 @@ test("persisted Grok profiles are normalized to the supported launch scope", () 
   }, 0);
 
   assert.equal(profile?.agent, "grok");
-  assert.equal(profile?.scope, "ccr");
+  assert.equal(profile?.scope, "global");
   assert.equal(profile?.surface, "cli");
 });
 

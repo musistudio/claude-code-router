@@ -1,3 +1,4 @@
+import { codexImageModel } from "@ccr/core/contracts/mcp";
 import { estimateLimitUsage } from "@ccr/core/gateway/limits/window-limiter";
 import { attachObservation } from "./restai-observation";
 import { hookContext } from "./restai-lifecycle";
@@ -38,7 +39,7 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
   const registry = modelRegistryForConfig(config);
   const profile = profileForApiKey(config, config.APIKEYS.find(item => item.id === headers["x-auth-api-key-id"]));
   const codex = method === "POST" && path.startsWith("images/") && headers["x-codex-image-turn-id"] &&
-    profile?.agent === "codex" && profile.codexNativeImageGeneration && profile.codexNativeImageModel?.trim();
+    codexImageModel(config, profile);
   let body: Record<string, unknown> = {};
   if (attempt.body?.length) {
     try { body = JSON.parse(attempt.body.toString()); } catch { return failure("Invalid resource JSON"); }

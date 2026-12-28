@@ -62,7 +62,6 @@ export function WorkspaceLayout({
   sidebarAccount,
   sidebarOpen,
   visibleNavigation,
-  windowControlSafeAreaWidth,
   controls,
   titleBar,
   reserveTitleBarEnd,
@@ -78,7 +77,6 @@ export function WorkspaceLayout({
   sidebarAccount?: ReactNode;
   sidebarOpen: boolean;
   visibleNavigation: MainNavigationItem[];
-  windowControlSafeAreaWidth: number;
   controls?: ReactNode;
   titleBar: ReactNode;
   reserveTitleBarEnd?: boolean;
@@ -115,8 +113,8 @@ export function WorkspaceLayout({
     <div data-ui-shell="" data-mac={isMac} data-reserve-end={reserveTitleBarEnd} className="flex min-h-0 w-full min-w-0 flex-1 bg-sidebar pt-12 max-[720px]:flex-col max-[620px]:pt-[88px]">
       <div
         className={cn(
-          "app-no-drag app-window-controls pointer-events-auto absolute top-2 z-[90] flex items-center",
-          isMac ? "left-[84px] gap-0.5" : "left-3 gap-1"
+          "app-no-drag app-window-controls pointer-events-auto absolute top-2 z-[90] flex items-center gap-1.5",
+          reserveTitleBarEnd ? "right-16" : "right-3"
         )}
       >
         {controls}
@@ -129,16 +127,9 @@ export function WorkspaceLayout({
 
       <div
         data-ui-titlebar=""
-        className="absolute inset-x-0 top-0 z-40 flex h-12 items-center justify-center px-[var(--title-inset)] max-[620px]:top-11 max-[620px]:h-10 max-[620px]:px-3"
-        style={{ "--title-inset": `${windowControlSafeAreaWidth + 12}px` } as React.CSSProperties}
+        className="app-drag absolute left-0 top-0 z-40 flex h-12 items-center justify-center px-3 max-[620px]:top-11 max-[620px]:h-10"
       >
-        <div className="app-drag h-full flex-1" />
         {titleBar}
-        <div className="app-drag h-full flex-1" />
-        <div
-          className="app-drag absolute inset-y-0 right-0 max-[620px]:hidden"
-          style={{ width: windowControlSafeAreaWidth + 12 - (reserveTitleBarEnd ? 64 : 0), right: reserveTitleBarEnd ? 64 : 0 }}
-        />
       </div>
 
       <aside

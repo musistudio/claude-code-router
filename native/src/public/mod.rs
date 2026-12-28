@@ -56,6 +56,8 @@ pub struct Plan {
     gateway_config: Option<Value>,
     #[serde(skip)]
     dynamic: bool,
+    #[serde(default)]
+    tool_search: bool,
     listen: SocketAddr,
     bridge: Option<SocketAddr>,
     keys: Vec<Key>,
@@ -389,6 +391,7 @@ impl Server {
         let client = protocol(&path);
         let key = access::authorize(req.headers(), &plan.keys);
         let native_socket = plan.dynamic
+            && !plan.tool_search
             && key.is_some()
             && path == "/v1/responses"
             && req.method() == Method::GET
@@ -514,6 +517,39 @@ impl Server {
         };
         let bytes = collected.to_bytes();
         let mut payload = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+        // ToolHub runs in the host. Keep ordinary text on the native fast path.
+        if plan.tool_search
+            && match client {
+                "anthropic" | "openai-responses" => {
+                    payload["tools"].is_array()
+                        || payload["previous_response_id"].is_string()
+                        || payload["input"].as_array().is_some_and(|items| {
+                            items.iter().any(|i| {
+                                matches!(
+                                    i["type"].as_str(),
+                                    Some("tool_search_output" | "web_search_call")
+                                )
+                            })
+                        })
+                }
+                "openai" => payload.get("web_search_options").is_some(),
+                "gemini" => payload["tools"].as_array().is_some_and(|tools| {
+                    tools.iter().any(|tool| {
+                        tool.get("googleSearch").is_some() || tool.get("google_search").is_some()
+                    })
+                }),
+                _ => false,
+            }
+            && let Some(addr) = plan.bridge
+        {
+            return bridge::forward(
+                addr,
+                Request::from_parts(parts, Full::new(bytes)),
+                peer,
+                &self,
+            )
+            .await;
+        }
         if let Some(source) = &adapter {
             payload = match source.request(&path, &parts.headers, &payload).await {
                 Ok(v) => v,

@@ -2,7 +2,9 @@ import { app, dialog } from "electron";
 import path from "node:path";
 import { appDeepLinkProtocol, createProviderDeepLinkRequest as createSharedProviderDeepLinkRequest, isAppDeepLinkUrl } from "@ccr/core/contracts/deep-link";
 import { CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, knownGatewayPluginDefaultApps, type AppConfig, type GatewayPluginAppConfig, type ProviderDeepLinkRequest } from "@ccr/core/contracts/app";
-import { IPC_CHANNELS } from "@ccr/core/config/constants";
+import { IPC_CHANNELS, APP_NAME } from "@ccr/core/config/constants";
+import { translateErrorMessage } from "@ccr/core/contracts/i18n";
+import { desktopLanguage, tr } from "./locale";
 import { loadAppConfig } from "@ccr/core/config/config";
 import { syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
 import { pluginService } from "@ccr/core/plugins/service";
@@ -62,7 +64,10 @@ class DeepLinkService {
       console.error(`[deep-link] Invalid plugin link ${url}: ${detail}`);
       if (app.isReady()) {
         try {
-          dialog.showErrorBox("Invalid miwu plugin link", detail);
+          dialog.showErrorBox(
+            tr(`Invalid ${APP_NAME} plugin link`, `无效的 ${APP_NAME} 插件链接`),
+            translateErrorMessage(desktopLanguage(), detail)
+          );
         } catch {
           // The console error above remains available when the dialog API is unavailable.
         }
@@ -165,7 +170,10 @@ class DeepLinkService {
       const detail = formatError(error);
       console.error(`[deep-link] Failed to open plugin app from ${request.rawUrl}: ${detail}`);
       try {
-        dialog.showErrorBox("Failed to open miwu plugin app", detail);
+        dialog.showErrorBox(
+          tr(`Failed to open ${APP_NAME} plugin app`, `无法打开 ${APP_NAME} 插件应用`),
+          translateErrorMessage(desktopLanguage(), detail)
+        );
       } catch {
         // The console error above remains available when the dialog API is unavailable.
       }

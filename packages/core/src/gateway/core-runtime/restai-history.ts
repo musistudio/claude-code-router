@@ -28,7 +28,7 @@ function conversationId(value: unknown) {
   if (typeof id === "string" && id.length && id.length <= 512) return id;
 }
 
-function unpack(entry: Entry): { input: unknown[]; response: Json & { output: unknown[] } } {
+function unpack(entry: Entry): { discovered?: Json[]; input: unknown[]; response: Json & { output: unknown[] } } {
   return JSON.parse(entry.data);
 }
 
@@ -87,7 +87,8 @@ export class RestaiHistory {
     }
     let expanded = parent?.bytes ?? 0;
     for (const item of items(request.input)) {
-      if (!isRecord(item) || item.type !== "item_reference") {
+      const generated = isRecord(item) && item.type === "image_generation_call" && item.result == null && item.status == null;
+      if (!isRecord(item) || (!generated && item.type !== "item_reference")) {
         history.push(item);
         continue;
       }
@@ -101,13 +102,19 @@ export class RestaiHistory {
       const referenced = [...input, ...response.output].find(
         (v) => isRecord(v) && v.id === id && v.type !== "item_reference",
       );
-      if (!referenced) throw missing();
+      if (!referenced || (generated && (!isRecord(referenced) || referenced.type !== "image_generation_call"))) throw missing();
       history.push(referenced);
     }
     return { ...request, input: history };
   }
 
-  remember(owner: string, original: Json, sent: Json, response: Json, local: boolean) {
+  discoveredTools(owner: string, id: unknown): Json[] {
+    if (!owner || typeof id !== "string") return [];
+    const entry = this.find(owner, record => record.id === id);
+    return entry ? unpack(entry).discovered ?? [] : [];
+  }
+
+  remember(owner: string, original: Json, sent: Json, response: Json, local: boolean, discovered?: Json[]) {
     const id = response.id;
     if (
       !owner ||
@@ -125,7 +132,7 @@ export class RestaiHistory {
     const input = items(sent.input);
     // A stateless adapter reports store:false for the vendor. Only the host
     // knows whether its own bounded copy was admitted.
-    const data = JSON.stringify({ input, response: local ? { ...response, store: true } : response });
+    const data = JSON.stringify({ input, discovered, response: local ? { ...response, store: true } : response });
     const bytes = Buffer.byteLength(data);
     if (bytes > maxEntryBytes) return;
     const existing = this.find(owner, (entry) => entry.id === id);

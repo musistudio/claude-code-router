@@ -965,6 +965,7 @@ function ShareChart({ rows, total, variant, active }: {
   variant: "donut" | "pie";
   active?: number;
 }) {
+  const t = useTrayText();
   if (variant === "donut") {
     const tickCount = 48;
     const stops: number[] = [];
@@ -976,7 +977,7 @@ function ShareChart({ rows, total, variant, active }: {
 
     return (
       <div className="relative h-[72px] w-[72px] shrink-0">
-        <svg aria-label="Share chart" className="h-full w-full overflow-visible" role="img" viewBox="0 0 80 80">
+        <svg aria-label={t("Share chart")} className="h-full w-full overflow-visible" role="img" viewBox="0 0 80 80">
           {Array.from({ length: tickCount }, (_, index) => {
             const owner = stops.findIndex(value => value > total * (index + .5) / tickCount);
             const color = rows[owner]?.color ?? "var(--tray-track)";
@@ -1013,7 +1014,7 @@ function ShareChart({ rows, total, variant, active }: {
   let cursor = 0;
   return (
     <div className="relative h-[72px] w-[72px] shrink-0">
-      <svg aria-label="Share chart" className="h-full w-full overflow-visible" role="img" viewBox="0 0 44 44">
+      <svg aria-label={t("Share chart")} className="h-full w-full overflow-visible" role="img" viewBox="0 0 44 44">
         <circle cx="22" cy="22" r="22" fill="var(--tray-track)" />
         {rows.map((row, index) => {
           if (total <= 0 || row.value <= 0) return null;

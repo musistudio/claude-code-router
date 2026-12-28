@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import os from "node:os";
 import path from "node:path";
 import OpenAI from "openai";
+import { rankTools } from "./tool-search";
 import { legacyBrowserBundle } from "./legacy-browser-discovery";
 
 type JsonPrimitive = boolean | null | number | string;
@@ -344,18 +345,18 @@ class ToolHubRuntime {
     timeoutMs?: number;
   }): Promise<ResolveOutput> {
     const { catalog, task, context, maxTools } = input;
-    const tokens = new Set(tokenizeLocalSearchText(task + " " + JSON.stringify(context ?? {})));
-    const ranked = catalog.map(tool => ({ tool, score: scoreLocalCatalogMatch(task, tokens, tool) }))
-      .filter(item => item.score > 0)
-      .sort((a, b) => b.score - a.score);
-    const exact = ranked.filter(item => item.score >= 1000);
+    const ranked = rankTools(catalog, task, tool => ({
+      names: [tool.toolName, tool.alias, tool.canonicalName, tool.remoteToolName, tool.serverName],
+      title: [tool.title, ...tool.tags].join(" "), description: tool.description
+    }), JSON.stringify(context ?? {}));
+    const exact = ranked.filter(item => item.exact);
     // A generic word such as “browser” or “查询” alone shouldn't pull unrelated
     // tools into a much more specific match.
     const strong = ranked.filter(item => item.score >= ranked[0].score * 0.6);
     let selected = (exact.length ? exact : strong).slice(0, maxTools).map(item => item.tool);
     let usedLlm = false;
     // Respect explicitly named tools. Only ask a configured model about weak or ambiguous matches.
-    const ambiguous = !ranked.length || ranked[0].score < 5 || ranked[1]?.score === ranked[0].score;
+    const ambiguous = !ranked.length || ranked[0].score < 0.5 || ranked[1]?.score === ranked[0].score;
     if (!exact.length && ambiguous && env("TOOLHUB_OPENAI_MODEL") && env("TOOLHUB_OPENAI_API_KEY")) {
       const candidates = ranked.length ? ranked.slice(0, Math.max(24, maxTools * 2)).map(item => item.tool) : catalog;
       try {
@@ -914,30 +915,6 @@ function toTypeName(value: string): string {
   const name = words.map((word) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`).join("");
   return name || "Tool";
 }
-
-function scoreLocalCatalogMatch(task: string, tokens: Set<string>, tool: CatalogEntry): number {
-  const query = task.toLowerCase();
-  const names = [tool.toolName, tool.alias, tool.canonicalName, tool.remoteToolName, tool.serverName];
-  if (names.some(name => name && query === name.toLowerCase())) return 1000;
-  const nameTokens = tokenizeLocalSearchText([tool.remoteToolName, tool.serverName, tool.title, ...tool.tags].join(" "));
-  const description = tokenizeLocalSearchText(tool.description);
-  const score = nameTokens.filter(word => tokens.has(word)).length * 6 +
-    description.filter(word => tokens.has(word)).length * 2;
-  return Math.min(999, score);
-}
-
-function tokenizeLocalSearchText(text: string): string[] {
-  const spaced = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  const words = spaced.replace(/(\p{Script=Han}+)/gu, " $1 ").match(/[\p{L}\p{N}]+/gu) ?? [];
-  return uniqueStrings(words.flatMap(word => {
-    if (/\p{Script=Han}/u.test(word)) {
-      return Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2));
-    }
-    return word.length > 1 && !localSearchStopWords.has(word) ? [word] : [];
-  }));
-}
-
-const localSearchStopWords = new Set(["a", "an", "and", "are", "as", "be", "by", "for", "from", "in", "is", "it", "need", "of", "or", "the", "then", "to", "with"]);
 
 function uniqueToolEntries(entries: CatalogEntry[]): CatalogEntry[] {
   const seen = new Set<string>();

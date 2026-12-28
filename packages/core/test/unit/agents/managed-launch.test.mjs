@@ -23,7 +23,7 @@ test("all managed profiles have launch plans with native binaries or IDE hosts",
   const product = join(home, "Custom App", "resources", "app", "product.json");
   createFile(product, JSON.stringify({ nameShort: "Cursor Private Inference" }));
   const managed = Object.entries(agentCatalog).filter(([, agent]) => agent.mode === "managed");
-  assert.equal(managed.length, 56);
+  assert.equal(managed.length, 51);
   for (const [agent, client] of managed) {
     const profile = { id: agent, name: agent, agent, model: "p/model", enabled: true, surface: "app",
       ...(client.surface === "app" ? { appPath: executable } : { env: { [catalogBinaryKey(agent)]: executable } }) };

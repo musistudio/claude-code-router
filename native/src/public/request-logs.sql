@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS logs.request_logs (
   completed_at TEXT NOT NULL DEFAULT '',
   request_id TEXT NOT NULL DEFAULT '',
   event_id TEXT NOT NULL DEFAULT '',
+  api_key_name TEXT,
   client TEXT NOT NULL DEFAULT 'unknown',
   method TEXT NOT NULL,
   path TEXT NOT NULL,

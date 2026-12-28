@@ -1,4 +1,4 @@
-import { nativeObservations, reportRoute, routeSelection } from "../core-runtime/restai-observation";
+import { logApiKeyName, nativeObservations, reportRoute, routeSelection } from "../core-runtime/restai-observation";
 import { catalogClient } from "@ccr/core/contracts/agent-catalog";
 import { profileConnections } from "@ccr/core/profiles/connection-status";
 import { hookContext } from "../core-runtime/restai-lifecycle";
@@ -152,6 +152,7 @@ export class GatewayRequestPipeline {
       // The gateway bridge restores the authenticated original peer. A
       // forwarded header or caller-supplied route flag must not grant access.
       const authenticatedProfile = profileForApiKey(activeConfig, apiKey);
+      if (restai && authenticatedProfile?.agent === "antigravity") restai = { ...restai, antigravity: true };
       const connectionSession = profileConnections;
       const peer = request.socket?.remoteAddress;
       if (restai && apiKey && (!authenticatedProfile || authenticatedProfile.agent === "claude-code") &&
@@ -163,8 +164,9 @@ export class GatewayRequestPipeline {
       const startedAt = Date.now();
       const startedAtIso = new Date(startedAt).toISOString();
       const observationId = restai && nativeObservations.get(request);
+      const apiKeyName = authenticatedProfile?.name?.trim() || logApiKeyName(apiKey);
       let selection = routeSelection(authenticatedProfile);
-      if (authenticatedProfile) reportRoute(request, response, selection);
+      if (apiKey) reportRoute(request, response, selection, apiKeyName);
       const requestId = observationId ?? randomUUID();
       try {
         const upload = restai && await RestaiUpload.read(request, path);
@@ -372,6 +374,7 @@ export class GatewayRequestPipeline {
         const bodyCapture = config.observability.requestLogBodyCapture ?? "none";
         const captureBody = bodyCapture === "all" || (bodyCapture === "errors" && !successful);
         const admission = recordGatewayRequestLog({
+          apiKeyName,
           agentAnalysis: config.observability.requestLogs,
           bodyCapturePolicy: bodyCapture,
           captureBody,
@@ -461,7 +464,7 @@ export class GatewayRequestPipeline {
           url: request.url ?? path
         });
         selection = routeSelection(authenticatedProfile, routed.decision);
-        reportRoute(request, response, selection);
+        reportRoute(request, response, selection, apiKeyName);
         const serialized = serializeJsonBody(restoreRouteRequestBody(routed.body, adaptation));
         headers["content-type"] = "application/json";
         headers[ccrRouteReasonHeader] = sanitizeHeaderValue(routed.decision.reason);
@@ -864,7 +867,7 @@ export class GatewayRequestPipeline {
         failContextArchiveRequest(contextArchiveRecord, contextArchiveRequestConfig);
         const failedAttempts = error instanceof UpstreamRequestError ? error.failedAttempts : [];
         // A terminal network failure has no following retry.
-        if (failedAttempts.length > 1) reportRoute(request, response, selection, failedAttempts.slice(0, -1));
+        if (failedAttempts.length > 1) reportRoute(request, response, selection, apiKeyName, failedAttempts.slice(0, -1));
         const message = formatUpstreamErrorForLog(error, {
           attempts: Math.max(1, failedAttempts.length),
           elapsedMs: Date.now() - startedAt,
@@ -924,7 +927,7 @@ export class GatewayRequestPipeline {
       }
       if (sourceAdapter) upstreamResult.response = await sourceAdapter.encode(upstreamResult.response);
       openRouterDiscountUsedCcrFallback = upstreamResult.failedAttempts.length > 0;
-      if (openRouterDiscountUsedCcrFallback) reportRoute(request, response, selection, upstreamResult.failedAttempts);
+      if (openRouterDiscountUsedCcrFallback) reportRoute(request, response, selection, apiKeyName, upstreamResult.failedAttempts);
       const responseHeaders = rewriteCapabilityResponseHeaders(
         // Copy into a mutable Headers instance: upstream fetch Response.headers
         // can be immutable (TypeError: immutable on .delete/.set), and

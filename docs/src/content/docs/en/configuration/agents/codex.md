@@ -72,6 +72,55 @@ Desktop apps opened from miwu use the official sidebar usage component to show t
 
 The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. miwu automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from miwu once.
 
+## View Dot and Skydive status through a gateway
+
+Enable the named user's `skydive` binding on the remote Codex Gateway. In an isolated, provider-backed Codex App profile managed by miwu, add these **Environment variables** and restart that instance.
+
+```ini
+CCR_CODEX_GATEWAY_URL=https://gateway.example.com
+CCR_CODEX_GATEWAY_AUTH_FILE=/absolute/path/to/codex-gateway.json
+```
+
+Create a local file readable only by your user. Use the exact configured origin and a downstream user token issued by the gateway. Keep CLI login credentials, WebSocket tokens and provider keys out of this file.
+
+```json
+{"url":"https://gateway.example.com","token":"<gateway-user-token>"}
+```
+
+Use an HTTPS origin without a path, query or fragment. Loopback also accepts HTTP. This option is independent of the remote CLI switch, off by default and unavailable for global accounts and CLI-only profiles.
+
+The native usage menu shows primary Dot availability, the Skydive feature and holiday promo flags, and any dedicated quota. The app reads only `GET /v1/skydive/status` during its minute-by-minute usage refresh. Missing quotas stay unknown. Gateway rows disappear on failure. This check leaves provider routing intact and does not fetch Dot details or start Skydive.
+
+### Connect native Dot and Skydive reads
+
+Update the gateway and edge. Set `native_reads = true` under the named user's `[users.alice.skydive.desktop]` section, replacing alice with the actual user. All keys for that user will gain access to private Dot profiles. Use separate gateway users for different upstream accounts.
+
+Add `CCR_CODEX_GATEWAY_NATIVE=1` to the provider profile above. Reapply the profile to regenerate the CLI middleware, quit the instance and reopen it from miwu. Authorization lasts for the lifetime of the launching process. Reopen the managed instance after restarting miwu. Turn either switch off to disable native forwarding.
+
+| App request | Read-only gateway route |
+| --- | --- |
+| Dot access in account inventory | `GET /v1/skydive/access` |
+| `POST /wham/statsig/bootstrap` | `GET /v1/skydive/bootstrap` |
+| `GET /tbo` | `GET /v1/skydive/dots` |
+| `GET /tbo/primary` | `GET /v1/skydive/primary` |
+| `GET /wham/onboarding/context` | `GET /v1/skydive/onboarding` |
+| `GET /tbo/{id}` | `GET /v1/skydive/primary` |
+| `GET /tbo/by-thread/{id}` | `GET /v1/skydive/primary` |
+| `GET /tbo/{id}/threads` | `GET /v1/skydive/threads` |
+| `GET /messaging/rooms/{id}` | `GET /v1/skydive/room` |
+| `GET /messaging/rooms/{id}/messages` | `GET /v1/skydive/messages` |
+| `GET /tbo/{id}/activity/topics` | `GET /v1/skydive/activity` |
+| `GET /tbo/{id}/environment/status` | `GET /v1/skydive/environment` |
+| `GET /tbo/{id}/channels/slack` | `GET /v1/skydive/slack-status` |
+
+The app uses its local virtual identity with server-evaluated flags. Reads cover the first ten Dot profiles. Related data is limited to the primary Dot, including thread IDs, room members, up to 25 activity titles and statuses, environment status and Slack connection presence. Member details and activity titles can contain personal data. The desktop uses the remote onboarding state. The separate Skydive window checks ChatGPT sign-in independently. Gateway flags and quotas cannot sign it in. These routes exclude writes and Skydive execution. Model traffic keeps its original provider. Gate IDs were checked with desktop 26.1218.51550 and may change in later releases.
+
+### Read primary Dot history
+
+History is off by default. Keep native reads enabled, add `native_messages = true` to the same server section and set `CCR_CODEX_GATEWAY_MESSAGES=1` in the provider environment. Reload the gateway configuration, reapply the provider profile and reopen the managed instance. **Every key for this gateway user gains access to private primary Dot message text.** Use trusted clients only.
+
+Each page reads up to 32 records and excludes deleted messages, non-text content and attachments. Use `before` for older pages. While subscribed, the app polls the latest page every 15 seconds. It sends no messages, presence updates or read receipts.
+
 ## Check remote Codex limits and private plugins
 
 On the server, start [Codex App Server](https://learn.chatgpt.com/docs/app-server) as the user who signed in to Codex with ChatGPT. This example listens on loopback only.

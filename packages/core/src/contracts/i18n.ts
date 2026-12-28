@@ -8,46 +8,59 @@ type PatternTranslator = {
 };
 
 const zhExactErrorMessages: Record<string, string> = {
-  "Account endpoint returned a non-object payload.": "账户端点返回的内容不是对象。",
-  "Account endpoint returned malformed JSON.": "账户端点返回了格式错误的 JSON。",
+  "Account endpoint returned a non-object payload.": "账号端点返回的内容不是对象。",
+  "Account endpoint returned malformed JSON.": "账号端点返回了格式错误的 JSON。",
   "Antigravity App was not found. Install it or set APP_PATH in the profile.": "找不到 Antigravity 应用。请安装应用，或在配置档案的高级设置中填写 APP_PATH。",
   "Antigravity CLI was not found. Install agy or set CCR_AGY_BIN in the profile.": "找不到 Antigravity CLI。请安装 agy，或在配置档案中设置 CCR_AGY_BIN。",
-  "Antigravity requires a loopback address for an HTTP gateway. Bind miwu to 127.0.0.1 or all interfaces.": "Antigravity 需要通过回环地址连接 HTTP 网关。请将 miwu 的监听地址设置为 127.0.0.1。",
+  "Antigravity requires a loopback address for an HTTP gateway. Bind miwu to 127.0.0.1 or all interfaces.": "Antigravity 需要通过回环地址连接 HTTP 网关。请将 miwu 的监听地址设置为 127.0.0.1 或所有网卡（0.0.0.0）。",
   "Antigravity model IDs cannot contain commas or line breaks.": "Antigravity 的模型 ID 不能包含逗号或换行符。",
   "Quit the running Antigravity App before opening this profile.": "请先完全退出正在运行的 Antigravity，再打开此配置档案。",
   "Failed to open Antigravity App. Quit any running instance and try again.": "无法打开 Antigravity。请完全退出正在运行的实例后重试。",
+  "Application backend unavailable.": "应用后端不可用。",
+  "At least one Chrome import domain is required.": "请至少输入一个需要导入的域名。",
   "Base URL is required.": "Base URL 不能为空。",
   "Browser controls are only available from the built-in browser window.": "浏览器控制仅可在内置浏览器窗口中使用。",
-  "Bot Gateway QR start response missing qrCodeUrl.": "Bot Gateway 扫码登录启动响应缺少 qrCodeUrl。",
-  "Bot Gateway QR start response missing sessionId.": "Bot Gateway 扫码登录启动响应缺少 sessionId。",
-  "Bot Gateway SDK client does not expose request().": "Bot Gateway SDK client 未暴露 request()。",
+  "Bot Gateway QR start response missing qrCodeUrl.": "扫码登录响应缺少二维码链接。",
+  "Bot Gateway QR start response missing sessionId.": "扫码登录响应缺少会话标识。",
+  "Bot Gateway SDK client does not expose request().": "Bot 网关客户端不支持当前请求接口。",
+  "Choose a different export path. Internal miwu data files cannot be overwritten.": "请选择其他导出路径，不能覆盖 miwu 内部数据文件。",
+  "Chrome login import job was not found.": "未找到 Chrome 登录态导入任务。",
+  "Claude Design window could not be opened.": "无法打开 Claude Design 窗口。",
   "miwu gateway did not start.": "miwu 网关未能启动。",
+  "miwu gateway did not restart.": "miwu 网关未能重启。",
+  "miwu gateway is running.": "miwu 网关正在运行。",
   "Claude App opening is available from the miwu desktop app.": "Claude App 打开功能仅可在 miwu 桌面端使用。",
   "Claude Code access token was not found.": "未找到 Claude Code access token。",
   "Codex login token was not found.": "未找到 Codex 登录 token。",
   "CONNECT target is missing.": "缺少 CONNECT 目标。",
   "Core gateway auth token is not initialized.": "核心网关认证 token 尚未初始化。",
+  "Downloaded update failed code-signature validation. Download the latest installer manually, or try again after the package is re-signed.": "已下载的更新包未通过签名校验。请手动下载最新安装包，或在重新签名后重试。",
   "Failed to start proxy mode.": "未能启动代理模式。",
   "Gateway plugin service is not configured.": "网关插件服务尚未配置。",
-  "Local agent account credential was not found. Sign in again, then re-import the local login provider.": "未找到本机 Agent 账户凭据。请重新登录，然后重新导入本机登录供应商。",
+  "Generated a Claude App API key.": "已生成 Claude App API Key。",
+  "Local agent account credential was not found. Sign in again, then re-import the local login provider.": "未找到本机 Agent 账号凭据。请重新登录，然后重新导入本机登录供应商。",
   "Local agent login is not importable.": "本机 Agent 登录态不可导入。",
   "Local agent provider was not found.": "未找到本机 Agent 供应商。",
-  "MCP server must be saved before tool discovery.": "需要先保存 MCP 服务器后才能发现工具。",
-  "MCP server name is required.": "MCP 服务器名称不能为空。",
+  "MCP server must be saved before tool discovery.": "需要先保存 MCP 服务后才能发现工具。",
+  "MCP server name is required.": "MCP 服务名称不能为空。",
   "Missing vision API key. Set VISION_API_KEY.": "缺少视觉 API Key。请设置 VISION_API_KEY。",
   "Model name is too long.": "模型名称过长。",
   "Network capture MCP is disabled.": "网络捕获 MCP 已禁用。",
   "No available models": "没有可用模型",
   "No available models. Configure at least one provider with a model before starting miwu Gateway or opening an agent through miwu.": "没有可用模型。请先配置至少一个包含模型的供应商，再启动 miwu 网关或通过 miwu 打开 Agent。",
-  "OpenCode CLI API key was not found.": "未找到 OpenCode CLI API key。",
+  "No downloaded update is ready to install.": "当前没有可安装的已下载更新。",
+  "OpenCode CLI API key was not found.": "未找到 OpenCode CLI API Key。",
   "OpenCode CLI public models were not found.": "未找到 OpenCode CLI 公共模型。",
-  "No Bot Gateway conversationRef is available for inbound bot response.": "没有可用于入站 Bot 响应的 Bot Gateway conversationRef。",
-  "No Bot Gateway conversationRef is configured and no inbound bot event context is available.": "未配置 Bot Gateway conversationRef，且没有可用的入站 Bot 事件上下文。",
+  "No Bot Gateway conversationRef is available for inbound bot response.": "缺少当前 Bot 会话上下文，无法发送回复。",
+  "No Bot Gateway conversationRef is configured and no inbound bot event context is available.": "未配置默认会话目标，且缺少可用的入站 Bot 事件上下文。",
   "No endpoint candidates available.": "没有可用的端点候选项。",
   "No search provider configured. Set SEARCH_PROVIDER and its API key.": "未配置搜索供应商。请设置 SEARCH_PROVIDER 及其 API Key。",
   "No Wi-Fi/LAN targets found.": "未找到 Wi-Fi/LAN 目标。",
   "Only http and https QR login URLs can be opened.": "只能打开 http 或 https 的扫码登录 URL。",
   "Only http and https URLs can be opened.": "只能打开 http 或 https URL。",
+  "Plugin app URL cannot be protocol-relative.": "插件应用地址不能省略协议（如 //example.com）。",
+  "Plugin app URL must be an http(s) URL or a miwu gateway path.": "插件应用地址必须是 http(s) 链接或 miwu 网关路径。",
+  "Plugin id is required.": "插件 ID 不能为空。",
   "Plugin module must export a function, default plugin, or plugin object.": "插件模块必须导出函数、默认插件或插件对象。",
   "Provider Base URL is invalid.": "供应商 Base URL 无效。",
   "Provider Base URL must use http or https.": "供应商 Base URL 必须使用 http 或 https。",
@@ -57,23 +70,34 @@ const zhExactErrorMessages: Record<string, string> = {
   "Provider manifest URL is invalid.": "供应商 manifest URL 无效。",
   "Provider manifest URL must use https.": "供应商 manifest URL 必须使用 https。",
   "Provider payload must be a JSON object.": "供应商载荷必须是 JSON 对象。",
+  "Provider selection changed. Preview again.": "已选供应商发生变更，请重新预览。",
   "Proxy mode is not running.": "代理模式未运行。",
   "Proxy request is missing Host header.": "代理请求缺少 Host 头。",
   "Proxy service failed to start.": "代理服务未能启动。",
-  "QR window sessionId is required.": "二维码窗口 sessionId 不能为空。",
+  "QR window sessionId is required.": "二维码窗口缺少会话标识。",
   "Remote provider manifests cannot define sensitive Fetch usage headers.": "远程供应商 manifest 不能定义敏感的 Fetch 用量请求头。",
   "Request body must be a JSON object.": "请求体必须是 JSON 对象。",
+  "Reused an existing miwu API key.": "已复用现有的 miwu API Key。",
   "Service did not start.": "服务未能启动。",
   "Service paused.": "服务已暂停。",
   "Service started.": "服务已启动。",
   "Proxy is stopped.": "代理已停止。",
   "Proxy restarted.": "代理已重启。",
+  "Timed out loading browser session request origin.": "加载浏览器会话请求来源超时。",
+  "Timed out running browser session account request.": "在浏览器会话中查询账号信息超时。",
   "Too many models in provider link.": "供应商链接中的模型数量过多。",
-  "tools/call params must include a tool name.": "tools/call 参数必须包含工具名称。",
-  "This app build does not expose API key persistence. Rebuild and restart the Electron app.": "当前应用构建未暴露 API Key 持久化能力。请重新构建并重启 Electron App。",
-  "Unable to load @the-next-ai/bot-gateway-sdk.": "无法加载 @the-next-ai/bot-gateway-sdk。",
+  "tools/call params must include a tool name.": "工具调用参数缺少工具名称。",
+  "This app build does not expose API key persistence. Rebuild and restart the Electron app.": "当前客户端版本不支持保存 API Key，请更新或重启桌面应用后重试。",
+  "Unable to load @the-next-ai/bot-gateway-sdk.": "未能加载 Bot 网关运行组件。",
+  "Unknown provider import source.": "未知的供应商导入来源。",
+  "Unsupported desktop operation. Update miwu Desktop.": "当前桌面端不支持此操作，请更新 miwu 桌面端。",
+  "Unsupported extension runtime.": "不支持的扩展运行时类型。",
   "Unsupported miwu link target.": "不支持的 miwu 链接目标。",
   "Unsupported link protocol.": "不支持的链接协议。",
+  "Unsupported OAuth provider.": "不支持的 OAuth 供应商。",
+  "Update download was cancelled.": "已取消更新下载。",
+  "Updates are only available in packaged builds.": "在线更新仅在正式安装包中可用。",
+  "Applications must ship as standalone bundles.": "应用型扩展必须以独立包形式提供。",
   "Unknown error": "未知错误",
   "ZCode profiles can only open the app; agent arguments are not supported.": "ZCode 配置档案只能打开 App，不支持 Agent 参数。",
   "ZCode provider API key was not found in ZCode config.": "未在 ZCode 配置中找到供应商 API Key。"
@@ -133,12 +157,40 @@ const zhPatternErrorMessages: PatternTranslator[] = [
     translate: (appName, profile) => `${appName} 已使用 ${profile} 运行。`
   },
   {
-    pattern: /^Opened (.+ App) with (.+)\.$/,
+    pattern: /^Opened (.+ App|Claude Design) with (.+)\.$/,
     translate: (appName, profile) => `已使用 ${profile} 打开 ${appName}。`
   },
   {
     pattern: /^Opened (.+)\.$/,
     translate: (profile) => `已打开 ${profile}。`
+  },
+  {
+    pattern: /^Stopped (.+)\.$/,
+    translate: (profile) => `已停止 ${profile}。`
+  },
+  {
+    pattern: /^Stop requested for (.+)\. It may take a moment to close\.$/,
+    translate: (profile) => `已请求停止 ${profile}，可能需要片刻才能关闭。`
+  },
+  {
+    pattern: /^miwu gateway did not start: ([\s\S]+)$/,
+    translate: (detail) => `miwu 网关未能启动：${translateErrorMessage("zh", detail)}`
+  },
+  {
+    pattern: /^Plugin app is not configured or enabled: (.+)$/,
+    translate: (pluginId) => `插件应用未配置或未启用：${pluginId}`
+  },
+  {
+    pattern: /^Plugin app did not become available at (.+)$/,
+    translate: (url) => `插件应用未能就绪：${url}`
+  },
+  {
+    pattern: /^Chrome login import job is (.+)\.$/,
+    translate: (status) => `Chrome 登录态导入任务当前状态为：${status}。`
+  },
+  {
+    pattern: /^Browser session account request failed: ([\s\S]+)$/,
+    translate: (detail) => `浏览器会话账号查询失败：${translateErrorMessage("zh", detail)}`
   },
   {
     pattern: /^miwu gateway did not start for (.+)\.$/,
@@ -162,15 +214,15 @@ const zhPatternErrorMessages: PatternTranslator[] = [
   },
   {
     pattern: /^Account endpoint returned HTTP ([0-9]+)(?:: ([\s\S]+))?\.$/,
-    translate: (status, detail = "") => `账户端点返回 HTTP ${status}${detail ? `：${detail}` : ""}。`
+    translate: (status, detail = "") => `账号端点返回 HTTP ${status}${detail ? `：${detail}` : ""}。`
   },
   {
     pattern: /^Account endpoint returned non-JSON response(?: \((.+)\))?\.$/,
-    translate: (contentType = "") => `账户端点返回了非 JSON 响应${contentType ? `（${contentType}）` : ""}。`
+    translate: (contentType = "") => `账号端点返回了非 JSON 响应${contentType ? `（${contentType}）` : ""}。`
   },
   {
     pattern: /^Account connectors JSON is invalid: ([\s\S]+)$/,
-    translate: (detail) => `账户连接器 JSON 无效：${detail}`
+    translate: (detail) => `账号连接器 JSON 无效：${detail}`
   },
   {
     pattern: /^Usage request body JSON is invalid: ([\s\S]+)$/,
@@ -281,8 +333,8 @@ const zhPatternErrorMessages: PatternTranslator[] = [
     translate: (endpoint, status) => `CDP ${endpoint} 返回 HTTP ${status}`
   },
   {
-    pattern: /^Timed out waiting for (?:ChatGPT|Codex App) response: (.+)$/,
-    translate: (requestId) => `等待 ChatGPT 响应超时：${requestId}`
+    pattern: /^Timed out waiting for (ChatGPT|Codex App) response: (.+)$/,
+    translate: (target, requestId) => `等待 ${target} 响应超时：${requestId}`
   },
   {
     pattern: /^No active turn for thread (.+)$/,
@@ -373,7 +425,7 @@ export function translateErrorMessage(language: ErrorI18nLanguage, message: stri
     }
   }
 
-  return message;
+  return trimmed;
 }
 
 function readBrowserLanguagePreference(): string | undefined {

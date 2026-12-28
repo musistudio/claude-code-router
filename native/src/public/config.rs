@@ -35,6 +35,7 @@ pub async fn load(path: &Path) -> Result<Startup, Failure> {
         pricing: vec![],
         observers: Default::default(),
         dynamic: false,
+        tool_search: false,
         listen,
         bridge: None,
         keys: vec![],

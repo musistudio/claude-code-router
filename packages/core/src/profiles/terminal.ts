@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { windowsSystemCommand } from "@ccr/core/platform/windows-system";
 import type { ProfileLaunchPlan } from "./launch-core";
 
-type TerminalPlan = Pick<ProfileLaunchPlan, "command" | "args" | "env"> & { unset?: string[] };
+type TerminalPlan = Pick<ProfileLaunchPlan, "command" | "args" | "env" | "cwd"> & { unset?: string[] };
 
 function quote(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
@@ -32,6 +32,7 @@ export async function launchPosixTerminal(plan: TerminalPlan, open: (file: strin
     // and removed immediately after handoff, including on launch failure.
     writeFileSync(script, [
       "#!/bin/sh", "set -e", "{", ...unset, ...exports,
+      ...(plan.cwd ? ["cd " + quote(plan.cwd)] : []),
       'echo "$$" > ' + quote(pidFile),
       "exec " + [plan.command, ...plan.args].map(quote).join(" "),
       "}", ""
@@ -64,7 +65,7 @@ export async function launchProfileTerminal(plan: TerminalPlan): Promise<number>
     });
     const command = '"' + args.join(" ") + ' <CONIN$ >CONOUT$ 2>&1"';
     const child = spawn(windowsSystemCommand("cmd.exe"), ["/d", "/v:off", "/s", "/c", command], {
-      detached: true, cwd: os.homedir(), env, windowsVerbatimArguments: true, stdio: "ignore"
+      detached: true, cwd: plan.cwd ?? os.homedir(), env, windowsVerbatimArguments: true, stdio: "ignore"
     });
     await once(child, "spawn");
     child.unref();

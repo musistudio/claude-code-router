@@ -1,3 +1,5 @@
+import { dotStreamScript, readDotSubscription } from "@ccr/core/agents/codex/app-dot-stream";
+import { createCodexGatewayReader } from "@ccr/core/agents/codex/app-gateway-status";
 import { CdpClient } from "@ccr/core/agents/cdp-client";
 import { waitForCodexDevToolsPort, waitForCodexPageTarget } from "@ccr/core/agents/codex/media-preview-bridge";
 import { codexAppUsageInjectionScript, codexNativeUsageData, type CodexAppUsage } from "@ccr/core/agents/codex/app-usage";
@@ -42,9 +44,11 @@ export class CodexAppUsageBridge {
   private scriptId?: string;
   private diagnosticSignature?: string;
 
+  private readonly readGateway: ReturnType<typeof createCodexGatewayReader>;
   private readonly readRemote: ReturnType<typeof createCodexAppRemoteSource>;
 
   constructor(private readonly options: { profile: ProfileConfig; userDataDir: string; logger?: Pick<Console, "warn"> }) {
+    this.readGateway = createCodexGatewayReader(options.profile, loadAppConfig);
     this.readRemote = createCodexAppRemoteSource(options.profile, loadAppConfig);
   }
 
@@ -63,7 +67,7 @@ export class CodexAppUsageBridge {
       const timeout = setTimeout(() => client.close(), 1_000);
       timeout.unref();
       try {
-        await client.send("Runtime.evaluate", { expression: "globalThis.__ccrProviderUsage?.dispose()" });
+        await client.send("Runtime.evaluate", { expression: "globalThis.__ccrDotStream?.dispose();globalThis.__ccrProviderUsage?.dispose()" });
         if (this.scriptId) await client.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: this.scriptId });
         await client.send("Runtime.removeBinding", { name: bindingName });
       } catch {
@@ -114,7 +118,10 @@ export class CodexAppUsageBridge {
             else mountRemoteDirectory();
           }
         ` : "";
-        const script = codexAppUsageInjectionScript(initial) + remoteScript;
+        const dotScript = this.readGateway && this.options.profile.env?.CCR_CODEX_GATEWAY_NATIVE === "1" &&
+          this.options.profile.env.CCR_CODEX_GATEWAY_MESSAGES === "1" && initial.enabled !== false
+          ? `if (${managedAppPage}) { ${dotStreamScript()} }` : "";
+        const script = dotScript + codexAppUsageInjectionScript(initial) + remoteScript;
         client.on("Runtime.bindingCalled", params => { void this.handleBinding(client!, params).catch(() => undefined); });
         await client.send("Page.enable");
         await client.send("Runtime.enable");
@@ -148,7 +155,7 @@ export class CodexAppUsageBridge {
   private async handleBinding(client: CdpClient, value: unknown): Promise<void> {
     const params = value as { name?: string; payload?: string; executionContextId?: number };
     if (this.stopped || params.name !== bindingName || !params.payload || params.payload.length > 4096) return;
-    let request: { kind?: string; id?: number; ref?: unknown; model?: string; diagnostics?: Record<string, unknown> };
+    let request: { kind?: string; ticket?: unknown; id?: number; ref?: unknown; model?: string; diagnostics?: Record<string, unknown> };
     try { request = JSON.parse(params.payload); } catch { return; }
     if (request.diagnostics) {
       const diagnostics = Object.fromEntries(Object.entries(request.diagnostics).filter(([key, value]) =>
@@ -159,6 +166,15 @@ export class CodexAppUsageBridge {
       if (signature !== this.diagnosticSignature) { this.diagnosticSignature = signature; this.log("native-state", diagnostics); }
     }
     if (request.kind === "diagnostic") return;
+    if (request.kind === "dot-read") {
+      if (!this.readGateway || this.client !== client || !Number.isSafeInteger(request.id)) return;
+      const result = await readDotSubscription(this.options.profile.id, request.ticket);
+      if (this.stopped || this.client !== client) return;
+      await client.send("Runtime.evaluate", {
+        expression: `if (${managedAppPage}) globalThis.__ccrDotStream?.receive(${request.id}, ${JSON.stringify(result)})`
+      });
+      return;
+    }
     if (request.kind === "remote-read" || request.kind === "remote-detail") {
       if (!this.readRemote || this.client !== client || !Number.isSafeInteger(request.id)) return;
       const detail = request.kind === "remote-detail";
@@ -172,6 +188,15 @@ export class CodexAppUsageBridge {
       return;
     }
     if (!Number.isSafeInteger(request.id) || typeof request.model !== "string") return;
+    // Keep the provider display responsive even when the private gateway is offline.
+    if (this.readGateway && this.client === client) {
+      void this.readGateway().then(status => {
+        if (this.stopped || this.client !== client) return;
+        return client.send("Runtime.evaluate", {
+          expression: `if (${managedAppPage}) globalThis.__ccrProviderUsage?.gatewayStatus(${request.id}, ${JSON.stringify(status)})`
+        });
+      }).catch(() => undefined);
+    }
     let usage: CodexAppUsage;
     try {
       usage = await this.readUsage(request.model);

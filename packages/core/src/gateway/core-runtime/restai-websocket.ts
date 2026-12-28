@@ -1,10 +1,15 @@
-import { attachObservation, nativeObservations, routeCaptures, routeSelection } from "./restai-observation";
+import { attachObservation, logApiKeyName, nativeObservations, routeCaptures, routeSelection } from "./restai-observation";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import type { ApiKeyConfig, AppConfig, ProfileGatewayRequest, RequestRouteSelection } from "@ccr/core/contracts/app";
+import { effectiveProviderModelSupportsDeferredTools } from "@ccr/core/contracts/app";
+import { prepareHostedTools } from "../features/hosted-tools";
+import type { ServerToolPlan } from "../features/server-tools";
+import { SocketToolTurn } from "./restai-socket-tools";
+import { prepareToolSearch, type ToolSearchPlan } from "../features/tool-search";
 import { catalogClient } from "@ccr/core/contracts/agent-catalog";
 import { profileConnections } from "@ccr/core/profiles/connection-status";
 import { resolveApiKeyFromHeaders, reserveApiKeyUsage } from "../auth/api-key-authorizer";
@@ -105,17 +110,22 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
   const observation = nativeObservations.get(request);
   let active: { socket: WebSocket; provider: string; model: string; selector: string } | undefined;
   let connecting: WebSocket | undefined;
+  let webTurn: SocketToolTurn | undefined;
   const controller = new AbortController();
   const agent = profileForApiKey(config, apiKey)?.agent;
   const clientName = (agent && catalogClient(agent)?.name) ?? inferGatewayClient(apiKey, request.headers);
   const connectionSession = profileConnections;
-  const turns: (TurnObservation & { requestId: string; started: number; frame: Json; lease?: Lease; detach?: () => void })[] = [];
+  let lastDiscovery: { id: string; tools: Json[] } | undefined;
+  const turns: (TurnObservation & {
+    requestId: string; started: number; frame: Json; lease?: Lease; detach?: () => void;
+    restore?: ToolSearchPlan["restore"]; discovered?: Json[]; web?: ServerToolPlan;
+  })[] = [];
   const capture = observation && routeCaptures.has(request);
   // The public socket is owned by native. This private frame is consumed
   // there before forwarding the first response event, once per turn.
   function reportTurn(turn?: TurnObservation) {
     if (!capture || !turn?.selection) return;
-    send(client, `miwu-route-${observation}:${JSON.stringify({ selection: turn.selection })}`, true);
+    send(client, `miwu-route-${observation}:${JSON.stringify({ selection: turn.selection, apiKeyName: logApiKeyName(apiKey) })}`, true);
     delete turn.selection;
   }
   const stop = () => {
@@ -134,11 +144,15 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
   client.on("close", () => clearTimeout(idle));
 
   function downstream(raw: RawData, binary: boolean) {
-    const data = raw.toString();
+    let data = raw.toString();
     if (!active) return;
     try {
       const event = JSON.parse(data);
+      if (webTurn) return webTurn.receive(event);
       reportTurn(turns[0]);
+      const restored = turns[0]?.restore?.(event);
+      if (restored === null) return;
+      if (turns[0]?.web?.transcript.restoreDeclarations(event) || restored) data = JSON.stringify(event);
       if (["response.completed", "response.failed", "response.incomplete", "response.cancelled", "error"].includes(event.type)) {
         const turn = turns.shift();
         if (turn) {
@@ -153,7 +167,10 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
             tokens: Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : undefined
           });
           if (event.type === "response.completed" && isRecord(event.response)) {
-            plugins.history.remember(apiKey.id, turn.frame, turn.frame, event.response, false);
+            plugins.history.remember(apiKey.id, turn.frame, turn.frame, event.response, false, turn.discovered);
+            // Codex can continue an unstored response on this socket only.
+            lastDiscovery = turn.discovered && typeof event.response.id === "string" && Buffer.byteLength(JSON.stringify(turn.discovered)) <= maxPayload
+              ? { id: event.response.id, tools: turn.discovered } : undefined;
           }
           const capture = { requestId: turn.requestId, durationMs: Date.now() - turn.started,
             bodyText: JSON.stringify(event.response ?? event), responseHeaders: new Headers(),
@@ -184,6 +201,10 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
         invalid("A WebSocket session cannot change its model or provider");
       }
       if (parsed.model !== undefined) parsed.model = active.model;
+      if (webTurn) {
+        if (parsed.type !== "response.cancel") invalid("A web tool turn is still in progress", 409);
+        webTurn.abort();
+      }
       if (parsed.type === "response.append") {
         if (!isModelAllowedForProfile(config, profile, active.selector)) invalid("Model not allowed for this profile", 403);
         if (reserveApiKeyUsage(currentKey, "POST", Buffer.from(JSON.stringify(parsed)))) invalid("API key limit exceeded", 429);
@@ -191,6 +212,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
       send(active.socket, JSON.stringify(parsed));
       return;
     }
+    if (webTurn) invalid("A web tool turn is still in progress", 409);
     if (turns.length >= 16) invalid("Too many outstanding turns", 429);
     const requestId = randomUUID();
     const headers = forwardHeaders(request.headers);
@@ -244,6 +266,17 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
       if (!converted.ok) { await converted.body?.cancel(); invalid("Unsupported WebSocket source request"); }
       body = await converted.json() as Json;
     }
+    const original = body;
+    const web = await prepareHostedTools(config, "openai_responses", target, body, plugins, apiKey.id, controller.signal);
+    if (web?.handlers.size && turns.length) invalid("Finish the preceding response before starting a web tool turn", 409);
+    if (web) body = web.body;
+    const plan = prepareToolSearch(config, "openai_responses", target.protocol,
+      effectiveProviderModelSupportsDeferredTools(target.provider, model), body, {
+        socket: true, handlers: web?.handlers,
+        previous: () => lastDiscovery && lastDiscovery.id === original.previous_response_id
+          ? lastDiscovery.tools : plugins.history.discoveredTools(apiKey.id, original.previous_response_id)
+      });
+    if (plan) body = plan.body;
     let lease: Lease | undefined;
     if (scheduler && budget) {
       if (typeof initial.previous_response_id === "string" && !previous && !active) invalid("Unknown response owner", 404);
@@ -305,10 +338,23 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
           turn.observed.provider = core.publicName ?? core.name;
           turn.observed.model = model;
         }
-        turns.push({ requestId, started: Date.now(), frame, lease, ...turn,
+        turns.push({ requestId, started: Date.now(), frame: plan || web ? original : frame, restore: plan?.restore,
+          discovered: plan?.discovered, web, lease, ...turn,
           detach: () => budget?.signal.removeEventListener("abort", expire) });
         lease = undefined;
-        send(active.socket, JSON.stringify(frame));
+        if (web?.handlers.size) {
+          const session = active;
+          webTurn = new SocketToolTurn(data => send(session.socket, data));
+          void webTurn.run(frame, web, controller.signal, Number(config.API_TIMEOUT_MS) || 600000).then(events => {
+            webTurn = undefined;
+            if (!controller.signal.aborted) {
+              for (const event of events) downstream(Buffer.from(JSON.stringify(event)), false);
+            }
+          }).catch(() => {
+            webTurn = undefined;
+            if (!controller.signal.aborted) client.close(1011, "Web tool turn interrupted");
+          });
+        } else send(active.socket, JSON.stringify(frame));
         return;
       }
       invalid("Unable to open native Responses session", 502);

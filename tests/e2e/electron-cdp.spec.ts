@@ -207,8 +207,29 @@ test("bundled ccr-app manages the running desktop without Node on PATH", async (
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.locator(".app-window-controls").getByRole("button", { name: "Settings" }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
-    await expect(settings.getByText("CLI for AI assistants")).toBeVisible();
-    await expect(settings.locator("code").filter({ hasText: "ccr-app" })).toContainText("help --json");
+    const card = settings.locator("section").filter({ has: page.getByRole("heading", { name: "Let AI use miwu" }) }).last();
+    const preview = card.locator("pre");
+    await expect(preview).toBeHidden();
+    await card.getByText("Preview prompt").click();
+    await expect(preview).toBeVisible();
+    const copied = await card.getByRole("button", { name: "Copy prompt" }).evaluate(button => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error("Expected a copy button");
+      // Capture the write without replacing the user's clipboard.
+      const clipboard = navigator.clipboard;
+      let text = "";
+      clipboard.writeText = async value => { text = value; };
+      try {
+        button.click();
+        return text;
+      } finally {
+        Reflect.deleteProperty(clipboard, "writeText");
+      }
+    });
+    expect(copied).toBe(await preview.textContent());
+    expect(copied).toContain(launcher);
+    for (const step of ["help --json", "help <group> --json", "help <group> <action> --json", "--dry-run"]) {
+      expect(copied).toContain(step);
+    }
     const desktop = cli(["help", "desktop", "window", "--json"]);
     expect(desktop.methods.showDesktopPage.requires).toBe("desktop");
     const state = cli(["help", "rpc", "getDesktopState", "--json"]).method.argv;

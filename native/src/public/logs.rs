@@ -181,14 +181,15 @@ impl Store {
             is_stream,status_code,ok,gateway_status_code,gateway_ok,gateway_error,gateway_body_capture_policy,gateway_body_capture_max_bytes,
             duration_ms,input_tokens,output_tokens,reasoning_tokens,cache_read_tokens,cache_write_tokens,total_tokens,cost_usd,pricing_json,
             request_headers,response_headers,request_body_text,request_body_content_type,request_body_size_bytes,request_body_truncated,request_body_ref,
-            response_body_text,response_body_content_type,response_body_size_bytes,response_body_truncated,response_body_ref,stream_metrics_json,error,agent_analysis)
+            response_body_text,response_body_content_type,response_body_size_bytes,response_body_truncated,response_body_ref,stream_metrics_json,error,agent_analysis,api_key_name)
             VALUES(?1,?2,?3,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?10,?12,2,?13,?14,?15,?16,?17,?18,?19,?18,?20,?21,?22,
-            ?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,?40,?41,?42,?43,?44,?20,?45)")?
+            ?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,?40,?41,?42,?43,?44,?20,?45,?46)")?
             .execute(params![e.created,e.completed,e.id,e.client,e.method,e.path,e.provider,e.credential,
                 hops.iter().filter_map(|v|v["target"]["credentialId"].as_str().filter(|s|!s.is_empty())).collect::<Vec<_>>().join(","),
                 e.model,e.logical,sig.response_model,hops.len() as i64,log.attempts as i64,truncated,sig.stream,e.status,ok,log.gateway_status,sig.error,self.policy.capture,self.policy.limit as i64,
                 e.ms as i64,input,output,sig.reasoning,read,write,total,cost,pricing,log.request_headers.to_string(),w.headers.to_string(),
-                preview(req),req.mime,req.size as i64,req.size>req.bytes.len(),req.file,preview(res),res.mime,res.size as i64,res.size>res.bytes.len(),res.file,log.metrics,self.policy.enabled])?;
+                preview(req),req.mime,req.size as i64,req.size>req.bytes.len(),req.file,preview(res),res.mime,res.size as i64,res.size>res.bytes.len(),res.file,log.metrics,self.policy.enabled,
+                log.selection["profile"]["name"].as_str().unwrap_or(&log.api_key_name)])?;
         let id = db.last_insert_rowid();
         db.prepare_cached("INSERT INTO logs.request_route_traces(request_log_id,request_id,version,ingress_snapshot_json,final_snapshot_json,hop_count,attempt_count,truncated,trace_json)
             VALUES(?,?,2,?,?,?,?,?,?)")?.execute(params![id,e.id,log.ingress.to_string(),final_snapshot.to_string(),hops.len() as i64,log.attempts as i64,truncated,trace.to_string()])?;

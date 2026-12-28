@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -144,6 +144,28 @@ export class MediaService {
     };
     const modelPlan = this.mediaModelPlan("image-edit", modelInput);
     return this.submitAndWait("image-edit", request, modelPlan, optionalString(args.idempotency_key));
+  }
+
+  // Hosted edits accept only validated inline image data from the user turn.
+  // Local paths always go through imageEdit and its allowed-root checks.
+  async hostedImage(prompt: string, images: string[], selector: string, aspectRatio: string | undefined, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (images.length > 3 || images.some(image => !validInlineImage(image))) throw new Error("Invalid inline images");
+    const operation = images.length ? "image-edit" : "image-generate";
+    const request = { prompt: requiredPrompt(prompt), aspectRatio, images };
+    const job = this.submit(operation, request, this.mediaModelPlan(operation, selector));
+    const abort = () => this.cancelJob(job.id);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const result = await this.completions.get(job.id)?.promise ?? this.jobStore.get(job.id);
+      signal.throwIfAborted();
+      const file = result?.artifact;
+      if (result?.status !== "succeeded" || !file || !file.mimeType.startsWith("image/") || file.sizeBytes > maxInputBytes)
+        throw new Error("Image unavailable");
+      return { data: readFileSync(file.localPath).toString("base64"), mime: file.mimeType };
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
   }
 
   videoStart(args: Record<string, unknown>, modelInput: MediaModelInput): PublicMediaJob {
@@ -668,6 +690,17 @@ function expandHome(value: string): string {
 function isPathInside(candidate: string, root: string): boolean {
   const relative = path.relative(path.resolve(root), path.resolve(candidate));
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+export function validInlineImage(image: string) {
+  if (typeof image !== "string" || image.length > maxInputBytes * 4 / 3 + 64) return false;
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+  if (!match) return false;
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length < 12 || bytes.length > maxInputBytes) return false;
+  if (match[1] === "png") return bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  if (match[1] === "jpeg") return bytes.subarray(0, 3).toString("hex") === "ffd8ff";
+  return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
 }
 
 function mediaInputRoots(allowedInputRoots: string[]): string[] {

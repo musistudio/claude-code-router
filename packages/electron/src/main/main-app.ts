@@ -2,6 +2,9 @@ import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { refreshModelCatalog } from "@ccr/core/models/catalog-file";
 import { installDesktopModelCatalog } from "./model-catalog";
 import { app, dialog } from "electron";
+import { APP_NAME } from "@ccr/core/config/constants";
+import { translateErrorMessage } from "@ccr/core/contracts/i18n";
+import { desktopLanguage, tr } from "./locale";
 import { setupApplicationMenu } from "./app-menu";
 import { AppConfigLoadError, loadAppConfig } from "@ccr/core/config/config";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@ccr/core/agents/claude-app/gateway-service";
@@ -93,13 +96,15 @@ function startPrimaryInstance(): void {
     console.error(`Failed to initialize ${app.name || "application"}: ${detail}`);
     try {
       if (error instanceof AppConfigLoadError) {
-        const chinese = app.getLocale().startsWith("zh");
         dialog.showErrorBox(
-          chinese ? "miwu 配置读取失败" : "miwu configuration could not be loaded",
-          error.message
+          tr(`${APP_NAME} configuration could not be loaded`, `${APP_NAME} 配置读取失败`),
+          translateErrorMessage(desktopLanguage(), error.message)
         );
       } else {
-        dialog.showErrorBox("miwu failed to start", detail);
+        dialog.showErrorBox(
+          tr(`${APP_NAME} failed to start`, `${APP_NAME} 启动失败`),
+          translateErrorMessage(desktopLanguage(), detail)
+        );
       }
     } catch {
       // Keep the console log as the fallback diagnostic channel.

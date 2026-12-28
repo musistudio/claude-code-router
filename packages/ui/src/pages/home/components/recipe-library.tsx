@@ -196,7 +196,7 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
     </label>
     {!historyId && !recipe && <label className="flex items-center gap-2"><input type="checkbox" checked={live}
       onChange={e => setLive(e.target.checked)} />{zh ? "读取当前网关调度快照" : "Read the running scheduler snapshot"}</label>}
-    <textarea disabled={!!historyId} className={control} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label="Sample request JSON" />
+    <textarea disabled={!!historyId} className={control} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label={zh ? "示例请求 JSON" : "Sample request JSON"} />
     <Button type="button" onClick={() => void explain()}>{zh ? "模拟路由" : "Simulate"}</Button>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {result && !disabled && <div role="status" className="grid gap-2 break-words text-xs">

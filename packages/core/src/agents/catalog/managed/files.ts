@@ -55,11 +55,28 @@ export function atomicWrite(file: string, data: Buffer | string) {
   }
 }
 
-type Original = { file: string; before?: string; mode?: number; written: string };
+type Original = { owned?: Record<string, string>; file: string; before?: string; mode?: number; written: string };
 type Staged = { before?: Buffer; after: Buffer; mode?: number };
 function hash(bytes: Buffer) {
   return createHash("sha256").update(bytes).digest("hex");
 }
+function sectionHash(value: unknown): string {
+  const sorted = (_key: string, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item;
+  return hash(Buffer.from(JSON.stringify(value, sorted) ?? "undefined"));
+}
+
+function restoreSections(entry: Original, bytes: Buffer) {
+  const before = record(decodeJson(entry.before ? Buffer.from(entry.before, "base64") : undefined, {}));
+  const current = record(decodeJson(bytes, {}));
+  let text = bytes.toString("utf8");
+  for (const [key, expected] of Object.entries(entry.owned ?? {})) {
+    if (sectionHash(current[key]) !== expected) continue;
+    text = applyEdits(text, modify(text, [key], before[key], {}));
+  }
+  return Buffer.from(text);
+}
+
 function restore(entry: Original) {
   if (entry.before === undefined) rmSync(entry.file, { force: true });
   else {
@@ -68,12 +85,31 @@ function restore(entry: Original) {
   }
 }
 
+// Check existing components even when the final file does not exist. A client
+// can store an absolute workspace path or a link inside its private directory.
+export class UnsafePrivatePathError extends Error {}
+
+export function checkPrivatePath(root: string, target: string) {
+  const rel = path.relative(root, target);
+  if (path.isAbsolute(rel) || rel === ".." || rel.startsWith(".." + path.sep)) throw new UnsafePrivatePathError("Outside the private profile.");
+  let current = root;
+  for (const part of ["", ...rel.split(path.sep)]) {
+    current = path.join(current, part);
+    const stat = lstatSync(current, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink() || (stat?.isFile() && stat.nlink > 1)) throw new UnsafePrivatePathError("Linked private settings are not supported.");
+  }
+}
+
 export class ClientFiles {
+  private readonly owned = new Map<string, Record<string, string>>();
   private readonly changes = new Map<string, Staged>();
-  constructor(readonly journal: string) {}
+  constructor(readonly journal: string, private readonly root?: string) {
+    if (root) checkPrivatePath(root, journal);
+  }
 
   private stage(file: string, edit: (value?: Buffer) => Buffer) {
     if (!path.isAbsolute(file)) throw new Error("Missing absolute client path.");
+    if (this.root) checkPrivatePath(this.root, file);
     const previous = this.changes.get(file);
     const before = previous ? previous.before : read(file);
     const mode = before && (lstatSync(file).mode & 0o777);
@@ -103,6 +139,12 @@ export class ClientFiles {
       decodeJson(after, initial);
       return after;
     });
+  }
+  // Some clients routinely reformat the file and add unrelated settings.
+  // Keep hashes of the sections we own so that these edits survive disconnect.
+  ownedJson(file: string, fields: Dict) {
+    this.fields(file, fields);
+    this.owned.set(file, Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, sectionHash(v)])));
   }
   fields(file: string, fields: Dict) {
     this.json(file, () => Object.entries(fields).map(([key, value]) => [[key], value]));
@@ -136,7 +178,16 @@ export class ClientFiles {
       if (before?.equals(after) && (process.platform === "win32" || mode === 0o600)) continue;
       const rollback = { file, before: before?.toString("base64"), mode, written: hash(after) };
       const last = originals.get(file);
-      originals.set(file, last && before && last.written === hash(before) ? { ...last, written: rollback.written } : rollback);
+      const owned = this.owned.get(file);
+      let original: Original = rollback;
+      if (last && before) {
+        if (last.written === hash(before)) original = { ...last, written: rollback.written };
+        else if (owned && last.owned) {
+          const base = restoreSections(last, before);
+          original = { ...rollback, before: base.toString("base64") };
+        }
+      }
+      originals.set(file, owned ? { ...original, owned } : original);
       pending.push(rollback);
     }
     if (!pending.length) return false;
@@ -145,6 +196,7 @@ export class ClientFiles {
       for (const entry of pending) {
         const { before, after } = this.changes.get(entry.file)!;
         if (!isDeepStrictEqual(read(entry.file), before)) throw new Error("Client settings changed. Retry the connection.");
+        if (this.root) checkPrivatePath(this.root, entry.file);
         atomicWrite(entry.file, after);
         applied.push(entry);
       }
@@ -164,6 +216,10 @@ export class ClientFiles {
     for (const original of this.originals()) {
       const bytes = read(original.file);
       if (bytes && hash(bytes) === original.written) restore(original);
+      else if (bytes && original.owned) {
+        const restored = restoreSections(original, bytes);
+        if (!restored.equals(bytes)) atomicWrite(original.file, restored);
+      }
     }
     rmSync(this.journal, { force: true });
   }

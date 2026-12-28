@@ -62,7 +62,7 @@ export function providerSupportsMediaKind(provider: GatewayProviderConfig, kind:
   const capabilities = kind === "image"
     ? ["openai_image_generations"]
     : ["xai_video_generations", "openai_video_generations"];
-  return isImportedGrokAgentProvider(provider) ||
+  return isImportedGrokAgentProvider(provider) || capabilities.includes(provider.type ?? "") ||
     (provider.capabilities ?? []).some((item) => capabilities.includes(item.type)) ||
     (provider.models ?? []).some((model) => grokMediaModelKind(model) === kind);
 }

@@ -120,7 +120,7 @@ test("sync applies the gateway config for auto, app, and unset surfaces", async 
   }
 });
 
-test("sync applies the gateway config regardless of profile scope", async () => {
+test("only global profiles sync the shared Claude App configuration", async () => {
   const { BACKUP_FILE, hasClaudeAppEntryProfile, syncClaudeAppGatewayConfig } = await loadModules();
   for (const scope of ["ccr", "global", "custom"]) {
     const synced = await syncClaudeAppGatewayConfig(createConfig({
@@ -129,9 +129,12 @@ test("sync applies the gateway config regardless of profile scope", async () => 
       }
     }));
 
-    assert.equal(hasClaudeAppEntryProfile(synced.config), true);
-    const libraryConfig = JSON.parse(readFileSync(claudeAppPaths().configLibraryFile, "utf8"));
-    assert.equal(libraryConfig.inferenceProvider, "gateway");
+    assert.equal(hasClaudeAppEntryProfile(synced.config), scope === "global");
+    assert.equal(existsSync(claudeAppPaths().configLibraryFile), scope === "global");
+    if (scope === "global") {
+      const libraryConfig = JSON.parse(readFileSync(claudeAppPaths().configLibraryFile, "utf8"));
+      assert.equal(libraryConfig.inferenceProvider, "gateway");
+    }
     cleanup(BACKUP_FILE);
   }
 });

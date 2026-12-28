@@ -2,6 +2,7 @@ export type RequestLogBodyCompaction = {
   buffer: Buffer;
   compacted: boolean;
   imageCount: number;
+  redacted?: boolean;
   omittedBytes: number;
 };
 
@@ -29,6 +30,37 @@ type Base64Range = {
  * not create another full JavaScript string/object graph on the request path.
  */
 export function compactBase64ImagePayloads(input: Buffer): RequestLogBodyCompaction {
+  const images = compactImages(input);
+  const buffer = redactMcpCredentials(images.buffer);
+  return buffer === images.buffer ? images : { ...images, buffer, compacted: true, redacted: true };
+}
+
+// Caller-provided MCP credentials live in the JSON body, outside the
+// gateway's usual HTTP header redaction. Do not persist them in raw traces.
+function redactMcpCredentials(buffer: Buffer) {
+  if (!buffer.includes('"mcp_servers"') && !buffer.includes('"mcp"')) return buffer;
+  if (!buffer.includes('"authorization') && !buffer.includes('"headers"')) return buffer;
+  try {
+    const body = JSON.parse(buffer.toString("utf8"));
+    let changed = false;
+    const redact = (item: unknown) => {
+      if (!item || typeof item !== "object") return;
+      for (const key of ["authorization", "authorization_token", "headers"]) {
+        if (!Object.hasOwn(item, key)) continue;
+        (item as Record<string, unknown>)[key] = "[redacted]";
+        changed = true;
+      }
+    };
+    if (Array.isArray(body?.mcp_servers)) body.mcp_servers.forEach(redact);
+    if (Array.isArray(body?.tools)) for (const tool of body.tools) if (tool?.type === "mcp") redact(tool);
+    return changed ? Buffer.from(JSON.stringify(body)) : buffer;
+  } catch {
+    // A truncated trace can include a partial bearer token.
+    return Buffer.from("[incomplete MCP payload omitted]");
+  }
+}
+
+function compactImages(input: Buffer): RequestLogBodyCompaction {
   const ranges = findBase64ImageRanges(input);
   if (ranges.length === 0) {
     return { buffer: input, compacted: false, imageCount: 0, omittedBytes: 0 };
@@ -65,6 +97,7 @@ function findBase64ImageRanges(input: Buffer): Base64Range[] {
   const candidates = [
     ...findDataImageUrlRanges(input),
     ...imageDataKeys.flatMap((key) => findJsonStringValueRanges(input, key, false)),
+    ...(input.includes('"image_generation_call"') ? findJsonStringValueRanges(input, Buffer.from('"result"'), false) : []),
     ...findJsonStringValueRanges(input, genericDataKey, true)
   ].sort((left, right) => left.start - right.start || left.end - right.end);
   const ranges: Base64Range[] = [];

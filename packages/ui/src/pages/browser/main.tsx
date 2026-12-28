@@ -1,4 +1,5 @@
 import { useWindowAppearance } from "@/theme/session";
+import { browserErrorI18nLanguage } from "@ccr/core/contracts/i18n";
 import { browserToolsEnabled } from "@ccr/core/runtime/features";
 import { browserMotionCss } from "@/motion/browser";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -34,7 +35,14 @@ const browserHomeUrl = "about:blank";
 
 function BrowserChrome() {
   useWindowAppearance(window.ccrBrowser, "browser");
+  const zh = browserErrorI18nLanguage() === "zh";
+  const tr = (en: string, cn: string) => (zh ? cn : en);
   const [state, setState] = useState<BuiltInBrowserState>(emptyState);
+
+  useEffect(() => {
+    document.documentElement.lang = zh ? "zh-CN" : "en";
+    document.title = tr("miwu Browser", "miwu 浏览器");
+  }, [zh]);
   const [addressDraft, setAddressDraft] = useState("");
   const [chromeImportDialogOpen, setChromeImportDialogOpen] = useState(false);
   const [chromeImportDomainsDraft, setChromeImportDomainsDraft] = useState("");
@@ -124,7 +132,7 @@ function BrowserChrome() {
     event.preventDefault();
     const domains = parseImportDomains(chromeImportDomainsDraft);
     if (domains.length === 0) {
-      setChromeImportError("Enter at least one domain.");
+      setChromeImportError(tr("Enter at least one domain.", "请至少输入一个域名。"));
       return;
     }
     setChromeImportError("");
@@ -133,11 +141,14 @@ function BrowserChrome() {
     try {
       const job = await window.ccrBrowser?.startChromeLoginImport({ domains, openConfirmationPage: true });
       if (!job) {
-        throw new Error("Chrome login import is unavailable.");
+        throw new Error(tr("Chrome login import is unavailable.", "Chrome 登录态导入不可用。"));
       }
       setChromeImportJob(job);
       setChromeImportDomainsDraft(job.domains.join(", "));
-      setChromeImportMessage("Confirmation page opened. If it did not open in Chrome, copy the extension import URL into the Chrome extension popup.");
+      setChromeImportMessage(tr(
+        "Confirmation page opened. If it did not open in Chrome, copy the extension import URL into the Chrome extension popup.",
+        "已打开确认页。如果未在 Chrome 中打开，请复制扩展导入链接并粘贴到 Chrome 扩展弹窗中。"
+      ));
     } catch (error) {
       setChromeImportError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -147,25 +158,28 @@ function BrowserChrome() {
 
   function chromeImportTitle(): string {
     if (!chromeImportJob) {
-      return "Import login from Chrome";
+      return tr("Import login from Chrome", "从 Chrome 导入登录态");
     }
     if (chromeImportJob.status === "completed") {
-      return `Chrome import complete: ${chromeImportJob.result?.imported ?? 0} imported, ${chromeImportJob.result?.skipped ?? 0} skipped`;
+      return tr(
+        `Chrome import complete: ${chromeImportJob.result?.imported ?? 0} imported, ${chromeImportJob.result?.skipped ?? 0} skipped`,
+        `Chrome 导入完成：已导入 ${chromeImportJob.result?.imported ?? 0} 项，跳过 ${chromeImportJob.result?.skipped ?? 0} 项`
+      );
     }
     if (chromeImportJob.status === "expired") {
-      return "Chrome import expired";
+      return tr("Chrome import expired", "Chrome 导入已过期");
     }
     if (chromeImportJob.status === "failed") {
-      return "Chrome import failed";
+      return tr("Chrome import failed", "Chrome 导入失败");
     }
-    return "Chrome import pending. Confirm it in the browser window.";
+    return tr("Chrome import pending. Confirm it in the browser window.", "Chrome 导入等待确认，请在浏览器窗口中确认。");
   }
 
   async function handleChromeImportButton() {
     if (chromeImportJob?.status === "pending") {
       setChromeImportDialogOpen(true);
       setChromeImportError("");
-      setChromeImportMessage("Chrome import is pending.");
+      setChromeImportMessage(tr("Chrome import is pending.", "Chrome 导入正在等待确认。"));
       return;
     }
     setChromeImportDomainsDraft(activeTabDomain(activeTab?.url));
@@ -182,7 +196,11 @@ function BrowserChrome() {
     try {
       await navigator.clipboard.writeText(url);
       setChromeImportError("");
-      setChromeImportMessage(kind === "confirm" ? "Confirmation page URL copied." : "Extension import URL copied.");
+      setChromeImportMessage(
+        kind === "confirm"
+          ? tr("Confirmation page URL copied.", "已复制确认页链接。")
+          : tr("Extension import URL copied.", "已复制扩展导入链接。")
+      );
     } catch (error) {
       setChromeImportMessage("");
       setChromeImportError(error instanceof Error ? error.message : String(error));
@@ -205,20 +223,20 @@ function BrowserChrome() {
                 title={tab.title || tab.url}
                 type="button"
               >
-                <span className="tab-title">{tab.isLoading ? "Loading" : tab.title || tab.url || "New Tab"}</span>
+                <span className="tab-title">{tab.isLoading ? tr("Loading", "加载中") : tab.title || tab.url || tr("New Tab", "新标签页")}</span>
               </button>
               <button
-                aria-label={`Close ${tab.title || tab.url || "tab"}`}
+                aria-label={tr(`Close ${tab.title || tab.url || "tab"}`, `关闭 ${tab.title || tab.url || "标签页"}`)}
                 className="tab-close"
                 onClick={() => void run(window.ccrBrowser?.closeTab(tab.id))}
-                title="Close tab"
+                title={tr("Close tab", "关闭标签页")}
                 type="button"
               >
                 <X size={13} strokeWidth={2.2} />
               </button>
             </div>
           ))}
-          <button className="new-tab-button" onClick={() => void run(window.ccrBrowser?.newTab())} title="New tab" type="button">
+          <button className="new-tab-button" onClick={() => void run(window.ccrBrowser?.newTab())} title={tr("New Tab", "新建标签页")} type="button">
             <Plus size={15} strokeWidth={2.2} />
           </button>
         </div>
@@ -229,7 +247,7 @@ function BrowserChrome() {
           className="icon-button"
           disabled={!activeTab?.canGoBack}
           onClick={() => void run(window.ccrBrowser?.back(activeTab?.id))}
-          title="Back"
+          title={tr("Back", "后退")}
           type="button"
         >
           <ArrowLeft size={17} strokeWidth={2.2} />
@@ -238,7 +256,7 @@ function BrowserChrome() {
           className="icon-button"
           disabled={!activeTab?.canGoForward}
           onClick={() => void run(window.ccrBrowser?.forward(activeTab?.id))}
-          title="Forward"
+          title={tr("Forward", "前进")}
           type="button"
         >
           <ArrowRight size={17} strokeWidth={2.2} />
@@ -247,13 +265,13 @@ function BrowserChrome() {
           className="icon-button"
           disabled={!activeTab}
           onClick={() => void run(window.ccrBrowser?.reload(activeTab?.id))}
-          title="Refresh"
+          title={tr("Reload", "重新加载")}
           type="button"
         >
           {activeTab?.isLoading ? <LoaderCircle className="spin" size={17} strokeWidth={2.2} /> : <RotateCw size={16} strokeWidth={2.2} />}
         </button>
         <input
-          aria-label="Address"
+          aria-label={tr("Address", "地址栏")}
           autoComplete="off"
           disabled={!activeTab}
           onChange={(event) => setAddressDraft(event.target.value)}
@@ -285,7 +303,7 @@ function BrowserChrome() {
               type="button"
             >
               <Check size={15} strokeWidth={2.4} />
-              <span>Done</span>
+              <span>{tr("Done", "完成")}</span>
             </button>
             <button
               className="handoff-button"
@@ -293,7 +311,7 @@ function BrowserChrome() {
               type="button"
             >
               <X size={14} strokeWidth={2.3} />
-              <span>Hide</span>
+              <span>{tr("Hide", "隐藏")}</span>
             </button>
           </div>
         </div>
@@ -310,25 +328,25 @@ function BrowserChrome() {
           role="presentation"
         >
           <form
-            aria-label="Import login from Chrome"
+            aria-label={tr("Import login from Chrome", "从 Chrome 导入登录态")}
             aria-modal="true"
             className="chrome-import-dialog"
             onSubmit={submitChromeLoginImport}
             role="dialog"
           >
             <div className="chrome-import-header">
-              <div className="chrome-import-title">Import login from Chrome</div>
+              <div className="chrome-import-title">{tr("Import login from Chrome", "从 Chrome 导入登录态")}</div>
               <button
                 className="icon-button"
                 onClick={() => setChromeImportDialogOpen(false)}
-                title="Close"
+                title={tr("Close", "关闭")}
                 type="button"
               >
                 <X size={14} strokeWidth={2.3} />
               </button>
             </div>
             <label className="chrome-import-field">
-              <span>Domains</span>
+              <span>{tr("Domains", "域名")}</span>
               <input
                 autoFocus
                 disabled={chromeImportStarting || chromeImportJob?.status === "pending"}
@@ -341,11 +359,11 @@ function BrowserChrome() {
             {chromeImportJob?.status === "pending" ? (
               <>
                 <label className="chrome-import-field">
-                  <span>Extension import URL</span>
+                  <span>{tr("Extension import URL", "扩展导入链接")}</span>
                   <input readOnly value={chromeImportJob.importUrl} />
                 </label>
                 <label className="chrome-import-field">
-                  <span>Confirmation page URL</span>
+                  <span>{tr("Confirmation page URL", "确认页链接")}</span>
                   <input readOnly value={chromeImportJob.confirmUrl} />
                 </label>
               </>
@@ -356,19 +374,19 @@ function BrowserChrome() {
               {chromeImportJob?.status === "pending" ? (
                 <>
                   <button className="chrome-import-button primary" onClick={() => void copyChromeImportUrl("import")} type="button">
-                    Copy import URL
+                    {tr("Copy import URL", "复制导入链接")}
                   </button>
                   <button className="chrome-import-button" onClick={() => void copyChromeImportUrl("confirm")} type="button">
-                    Copy page URL
+                    {tr("Copy page URL", "复制确认页链接")}
                   </button>
                 </>
               ) : (
                 <button className="chrome-import-button primary" disabled={chromeImportStarting} type="submit">
-                  {chromeImportStarting ? "Starting" : "Start import"}
+                  {chromeImportStarting ? tr("Starting", "正在启动") : tr("Start import", "开始导入")}
                 </button>
               )}
               <button className="chrome-import-button" onClick={() => setChromeImportDialogOpen(false)} type="button">
-                Close
+                {tr("Close", "关闭")}
               </button>
             </div>
           </form>

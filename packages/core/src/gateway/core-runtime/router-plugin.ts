@@ -1,3 +1,4 @@
+import { codexImageModel } from "@ccr/core/contracts/mcp";
 import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -391,8 +392,8 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
 
         if (!request || !headers || !isCodexNativeImageRequest(request)) return undefined;
         const profile = profileForApiKey(config, apiKey);
-        const selector = profile?.codexNativeImageModel?.trim();
-        if (profile?.agent !== "codex" || !profile.codexNativeImageGeneration || !selector) return undefined;
+        const selector = codexImageModel(config, profile);
+        if (!selector) return undefined;
 
         const selected = parseProviderModelSelector(selector) && modelRegistryForConfig(config).resolveProviderModel(selector);
         const targets = selected ? toCoreGatewayProviders(selected.provider).filter((provider) =>

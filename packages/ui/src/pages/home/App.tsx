@@ -1,4 +1,4 @@
-import { isManagedAgent } from "@ccr/core/contracts/agent-catalog";
+import { isManagedAgent, setAgentHostPlatform } from "@ccr/core/contracts/agent-catalog";
 import { claudeAccountId, codexAccountId } from "@ccr/core/contracts/account-scheduler";
 import { applyScheduler } from "./components/scheduler-pool";
 import { schedulerModelOptions } from "@ccr/core/contracts/account-scheduler";
@@ -170,7 +170,8 @@ function App() {
   const [routingRuleDraft, setRoutingRuleDraft] = useState<AddRoutingRuleDraft>(() => createRoutingRuleDraft());
   const [savedConfig, setSavedConfig] = useState<AppConfig>(fallbackConfig);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandSearch, setCommandSearch] = useState<string | null>(null);
+  const commandPaletteOpen = commandSearch !== null;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialPage, setSettingsInitialPage] = useState<SettingsPageId>("general");
   const [settingsBotAddRequestKey, setSettingsBotAddRequestKey] = useState(0);
@@ -243,6 +244,7 @@ function App() {
       .finally(() => setProviderPresetsLoaded(true));
     void Promise.all([window.ccr.getAppInfo().catch(() => fallbackInfo), window.ccr.getConfig()])
       .then(([info, config]) => {
+        setAgentHostPlatform(info.platform);
         setAppInfo(info);
         syncConfigState(config);
         // A provider deep link may have selected Configuration while loading.
@@ -1255,7 +1257,7 @@ function App() {
         values[virtualModelEditIndex] = profile;
       }
       config.virtualModelProfiles = values;
-      config.mediaTools.enabled = virtualModelProfilesUseMediaTools(values);
+      config.mediaTools.enabled = !!config.toolHub.serverTools?.imageModel || virtualModelProfilesUseMediaTools(values);
       const existingMcpServers = mergedGlobalMcpServers(config);
       // Existing servers are shared resources. Switching a route to a different
       // server only changes its reference, never the old server's definition.
@@ -1271,7 +1273,7 @@ function App() {
   function removeVirtualModel(index: number) {
     updateConfig((config) => {
       detachModelTools(config, index, toolMount.selected);
-      config.mediaTools.enabled = virtualModelProfilesUseMediaTools(config.virtualModelProfiles ?? []);
+      config.mediaTools.enabled = !!config.toolHub.serverTools?.imageModel || virtualModelProfilesUseMediaTools(config.virtualModelProfiles ?? []);
       return config;
     });
     setVirtualModelDialogOpen(false);
@@ -1629,6 +1631,9 @@ function App() {
   function changeToolHubConfig(patch: Partial<AppConfig["toolHub"]>) {
     updateConfig((config) => ({
       ...config,
+      ...(patch.serverTools && patch.serverTools.imageModel !== config.toolHub.serverTools?.imageModel && {
+        mediaTools: { ...config.mediaTools, enabled: !!patch.serverTools.imageModel || virtualModelProfilesUseMediaTools(config.virtualModelProfiles ?? []) }
+      }),
       toolHub: normalizeToolHubConfig({
         ...config.toolHub,
         ...patch,
@@ -1723,7 +1728,7 @@ function App() {
     try {
       if (action === "launch") {
         let saveError = "";
-        if (!(await persistConfig(draftConfig, message => { saveError = message; }, isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
+        if (!(await persistConfig(draftConfig, message => { saveError = message; }, profile.scope === "ccr" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
           showToast(saveError || t("Failed to save profile before opening."));
           return;
         }
@@ -1753,7 +1758,7 @@ function App() {
       saveError = message;
       setProfileActionError(message);
     };
-    if (!(await persistConfig(draftConfig, setSaveError, isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
+    if (!(await persistConfig(draftConfig, setSaveError, profile.scope === "ccr" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
       setProfileOpenDialog((current) => current?.profile.id === profile.id
         ? { ...current, busy: "", error: saveError || t("Failed to save profile before opening.") }
         : current);
@@ -1822,6 +1827,7 @@ function App() {
   async function quickConnectAgent(selection: QuickConnectAgentSelection): Promise<boolean> {
     const { agent, model, name } = selection;
     const profile = buildQuickAgentProfile(agent, draftConfig, appInfo, {
+      scope: selection.scope,
       model,
       name
     });
@@ -1839,14 +1845,14 @@ function App() {
         }
       };
     });
-    if (!(await persistConfig(next, setProfileActionError, { applyProfile: true }, "form"))) {
+    if (!(await persistConfig(next, setProfileActionError, { applyProfile: profile.scope === "global" }, "form"))) {
       return false;
     }
     setProfileAddOpen(false);
     setProfileActionError("");
     setActiveView("providers");
     setExternalInspect({ key: Date.now(), target: { kind: "agent", profileIndex: insertedIndex } });
-    if (isManagedAgent(profile.agent)) {
+    if (isManagedAgent(profile.agent) && profile.scope === "global") {
       if (window.ccr && gatewayStatus.state !== "running" && gatewayStatus.state !== "starting") {
         try {
           const status = await window.ccr.startGateway();
@@ -2001,7 +2007,7 @@ function App() {
   const virtualModelAddAction = usePageAction(openAddVirtualModelDialog);
   const virtualModelEditAction = usePageAction(openEditVirtualModelDialog);
 
-  const stableOpenCommandPalette = usePageAction(() => setCommandPaletteOpen(true));
+  const stableOpenCommandPalette = usePageAction((query?: string) => setCommandSearch(query ?? ""));
   const stableOpenUpdate = usePageAction(openSidebarUpdateDialog);
   const stableOpenServerSettings = usePageAction(openGeneralSettingsDialog);
   const stableOpenSettings = usePageAction(openSettingsDialog);
@@ -2247,7 +2253,7 @@ function App() {
       }
     },
     onToggleCommandPalette: () => {
-      setCommandPaletteOpen((current) => !current);
+      setCommandSearch((current) => current === null ? "" : null);
     },
     onToggleSettings: () => {
       if (settingsOpen) {
@@ -2519,6 +2525,16 @@ function App() {
           />
           <CommandPaletteDialog
             activeView={activeView}
+            agents={{
+              profiles: draftConfig.profile.profiles,
+              runtime: profileRuntimeStatus,
+              busy: !!profileActionBusy,
+              onLaunch: (index, surface) => void runProfileAction(index, surface, "launch"),
+              onInspect: (profileIndex) => {
+                setActiveView("providers");
+                setExternalInspect({ key: Date.now(), target: { kind: "agent", profileIndex } });
+              }
+            }}
             copy={copy}
             gatewayState={gatewayStatus.state}
             isMac={isMac}
@@ -2540,7 +2556,7 @@ function App() {
               openAddRoutingRuleDialog();
             }}
             onChangeTheme={(theme) => changeThemePreference(theme ?? "system")}
-            onClose={() => setCommandPaletteOpen(false)}
+            onClose={() => setCommandSearch(null)}
             onEditProvider={(index) => {
               openInspectProvider(index);
             }}
@@ -2549,6 +2565,7 @@ function App() {
             onSelectNavigation={selectNavigationItem}
             onToggleGateway={toggleGatewayService}
             onToggleSidebar={() => setSidebarOpen((current) => !current)}
+            initialQuery={commandSearch ?? ""}
             open={commandPaletteOpen}
             providers={providers}
             themePreference={themePreference}

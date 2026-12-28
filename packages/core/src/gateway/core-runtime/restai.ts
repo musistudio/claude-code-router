@@ -26,7 +26,11 @@ import { fetchResource } from "./restai-resources";
 import { codexJson } from "@ccr/core/plugins/built-ins/account-scheduler/codex-response";
 import { dispatchTargetAdapter, nativeCodec, targetAdapter } from "./restai-adapters";
 import type { VirtualModelProfileConfig } from "@ccr/core/contracts/app";
-import { runVirtualModel } from "./restai-virtual";
+import { prepareToolSearch } from "../features/tool-search";
+import { antigravitySearchResponse, withAntigravityImageHint } from "../features/antigravity-search";
+import { prepareHostedTools } from "../features/hosted-tools";
+import type { ServerToolPlan } from "../features/server-tools";
+import { runGatewayTools, runVirtualModel } from "./restai-virtual";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 
 const protocols: Record<GatewayProviderProtocol, string> = {
@@ -55,7 +59,7 @@ export type RestaiRuntime = {
   paths: Map<string, Route>;
 };
 
-export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; localClaude?: boolean; observation?: NativeObservation; upload?: RestaiUpload };
+export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; antigravity?: boolean; localClaude?: boolean; observation?: NativeObservation; upload?: RestaiUpload };
 
 function endpoint(provider: CoreGatewayProvider, model: string, verifiedEndpoint?: string): string {
   if (!(provider.type in protocols)) throw new Error("Unsupported RestAI endpoint");
@@ -185,6 +189,7 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
 }
 
 export type RestaiRequest = {
+  antigravity?: boolean;
   localClaude?: boolean;
   budget?: RequestBudget;
   lease?: Lease;
@@ -330,9 +335,6 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     }
     return scheduler.shadow(plan, attempt.credentialIds?.[0], () => dispatchRestai({ ...input, shadowed: true }));
   }
-  const names = attempt.credentialChain ?? [providerName];
-  const gemini = target.protocol === "gemini_generate_content";
-  const stream = client === "gemini_generate_content" && /:streamGenerateContent$/i.test(path);
   let body = client === "anthropic_messages" ? structuredClone(parsed) : { ...parsed };
   if (client !== "gemini_generate_content") body.model = model;
   if (client === "anthropic_messages") normalizeAnthropicHistory(body);
@@ -350,7 +352,49 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
   if (convertedResponse && input.plugins) body = input.plugins.history.resolve(owner, body);
   // stream_options belongs to Chat, including when the client is Messages.
   if (client !== "openai_chat_completions" && target.protocol === "openai_chat_completions") delete body.stream_options;
-  if (!effectiveProviderModelSupportsDeferredTools(target.provider, model)) body = withoutDeferredToolFlags(body);
+  if (input.antigravity && input.plugins && !input.internal && !/:streamGenerateContent$/i.test(path)) {
+    const response = await antigravitySearchResponse(config, client, target, body, input.plugins.serverWeb, owner, providerName, input.signal);
+    if (response) return response;
+    if (client === "openai_chat_completions") body = withAntigravityImageHint(config, body);
+  }
+  const originalBody = body;
+  const timeout = AbortSignal.timeout(Number(config.API_TIMEOUT_MS) || 600000);
+  const signal = input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
+  const serverPlan = input.plugins && await prepareHostedTools(config, client, target, body, input.plugins, owner, signal, parsed);
+  if (serverPlan && convertedResponse && input.plugins) {
+    serverPlan.transcript.onApproval = snapshot => {
+      input.plugins!.history.remember(owner, parsed, originalBody, snapshot, true);
+    };
+  }
+  if (serverPlan) body = serverPlan.body;
+  const supportsDeferred = effectiveProviderModelSupportsDeferredTools(target.provider, model);
+  const searchPlan = prepareToolSearch(config, client, target.protocol, supportsDeferred, body, {
+    handlers: serverPlan?.handlers,
+    previous: () => input.plugins?.history.discoveredTools(owner, parsed.previous_response_id) ?? []
+  });
+  const context = { client, providerName, target, model, parsed, searchPlan, originalBody, serverPlan };
+  if (searchPlan) body = searchPlan.body;
+  else if (!supportsDeferred) body = withoutDeferredToolFlags(body);
+  if (searchPlan?.local || serverPlan?.handlers.size) {
+    return runGatewayTools(body, client, signal, turn => sendTurn({ ...input, signal }, context, turn), searchPlan?.local, serverPlan);
+  }
+  return sendTurn(input, context, body);
+}
+
+async function sendTurn(input: RestaiRequest, context: {
+  client: GatewayProviderProtocol; providerName: string; target: ProviderCredentialRoutingTarget; model: string;
+  serverPlan?: ServerToolPlan;
+  parsed: Record<string, unknown>; originalBody: Record<string, unknown>; searchPlan?: ReturnType<typeof prepareToolSearch>;
+}, body: Record<string, unknown>): Promise<Response> {
+  const { client, providerName, target, model, parsed, searchPlan, originalBody } = context;
+  const { attempt, config, path, method } = input;
+  const headers = attempt.headers ?? {};
+  const owner = headers["x-auth-api-key-id"] ?? "";
+  const convertedResponse = client === "openai_responses" && target.protocol !== client;
+  const claude = target.provider.id === claudePoolId;
+  const names = attempt.credentialChain ?? [providerName];
+  const gemini = target.protocol === "gemini_generate_content";
+  const stream = client === "gemini_generate_content" && /:streamGenerateContent$/i.test(path);
   const scoped = hasModelScopedProtocols(target.provider);
   const key = (name: string) => routeKey(name, client, scoped || gemini || client === "gemini_generate_content" ? model : "", stream);
   const url = input.paths.get(key(names[0]))?.upstream_url;
@@ -492,10 +536,19 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     }) : forwarded;
     return adaptRestaiResponse(transformed, {
       anthropic: client === "anthropic_messages",
+      restore: context.serverPlan?.handlers.size && client === "openai_responses" ? event => {
+        const changed = searchPlan?.restore?.(event);
+        if (changed === null) return null;
+        return context.serverPlan!.transcript.restoreDeclarations(event) || !!changed;
+      } : searchPlan?.restore,
       remember: resource && input.plugins ? (id, value) => {
         input.plugins!.remember(resource + "/" + id, headers, name);
         if (resource === "responses" && (convertedResponse || !isRecord(sent) || sent.store !== false)) {
-          const stored = input.plugins!.history.remember(owner, parsed, before ?? body, value, convertedResponse);
+          if (Array.isArray(value.output) && value.output.some(item => isRecord(item) && item.type === "function_call" &&
+            (context.serverPlan?.handlers.has(String(item.name)) || searchPlan?.local?.name === item.name))) return;
+          const snapshot = context.serverPlan?.transcript.responseSnapshot(value) ?? value;
+          const stored = input.plugins!.history.remember(owner, parsed, searchPlan || context.serverPlan ? originalBody : before ?? body, snapshot, convertedResponse,
+            convertedResponse ? undefined : searchPlan?.discovered);
           if (convertedResponse && Array.isArray(value.output) && ["completed", "incomplete"].includes(String(value.status))) {
             value.store = stored === true;
             return true;

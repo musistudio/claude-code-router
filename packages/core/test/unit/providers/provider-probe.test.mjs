@@ -60,6 +60,24 @@ test("catalog discovery only sends GETs, even when refreshing configured models"
   assert.deepEqual(requests, [["GET", "/v1/models"], ["GET", "/v1/models"]]);
 });
 
+test("cached probe results defer capabilities until serialization and keep the public shape", async t => {
+  let requests = 0;
+  mockProbeFetch(t, async () => {
+    requests++;
+    return Response.json({ data: [{ id: "available" }] });
+  });
+  const request = { baseUrl: "https://integrate.api.nvidia.com/v1", mode: "models", protocols: [chat] };
+  const first = await probeGatewayProvider({ ...request, forceRefresh: true });
+  assert.equal("catalogUrls" in first, false);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(first, "catalogModelMetadata").get, "function");
+  const snapshot = structuredClone(first);
+  const second = await probeGatewayProvider(request);
+  assert.equal(requests, 1);
+  assert.equal(snapshot.catalogModelMetadata["qwen/qwen2.5-coder-32b-instruct"].contextWindow, 131072);
+  assert.deepEqual(structuredClone(second), snapshot);
+  assert.notEqual(first.catalogModelMetadata, second.catalogModelMetadata);
+});
+
 test("inference rejects auth errors, validation, rate limits, bad responses and preset fallbacks", async t => {
   for (const [status, body] of [
     [400, { message: "input required" }], [401, {}], [403, {}], [404, {}],

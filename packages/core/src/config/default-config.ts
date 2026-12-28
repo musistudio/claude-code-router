@@ -193,6 +193,7 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     trayWidgets: DEFAULT_TRAY_WIDGETS,
     trayWindowModules: DEFAULT_TRAY_WINDOW_MODULES,
     toolHub: {
+      searchMode: "auto",
       browserAutomation: false,
       enabled: false,
       llm: {

@@ -44,6 +44,7 @@ type BrowserSearchEngine = "bing" | "duckduckgo" | "google";
 type BrowserSearchFreshness = "day" | "month" | "week" | "year";
 
 type BrowserSearchInput = {
+  images?: boolean;
   after?: string;
   anyTerms: string[];
   before?: string;
@@ -69,6 +70,8 @@ type BrowserSearchRequest = BrowserSearchInput & {
 };
 
 type BrowserSearchResult = {
+  imageUrl?: string;
+  thumbnailUrl?: string;
   content?: string;
   diagnostics?: string[];
   snippet?: string;
@@ -145,6 +148,14 @@ class BrowserWebSearchMcpService implements BrowserWebSearchMcpIntegration {
       }
       return !options.toolName || record.toolName === options.toolName;
     });
+  }
+
+  // Keep request-scoped results out of Fusion's recent-result pool. This
+  // private invocation does not register a new MCP endpoint or client tool.
+  async searchForToolHub(options: BrowserWebSearchMcpRegistration & { query: string }): Promise<BrowserWebSearchProtocolRecord> {
+    await app.whenReady();
+    const search = new BrowserWebSearchToolServer(options, this.searchPool, () => {});
+    return search.searchForProtocolResult({ prompt: options.query, images: options.toolName === "image_search", count: options.resultCount, timeoutMs: options.timeoutMs }, false);
   }
 
   async runBrowserWebSearch(options: { count?: number; prompt: string; timeoutMs?: number; toolName?: string }): Promise<BrowserWebSearchProtocolRecord | undefined> {
@@ -368,16 +379,18 @@ class BrowserWebSearchToolServer {
     }
   }
 
-  async searchForProtocolResult(options: { count?: number; prompt: string; timeoutMs?: number }): Promise<BrowserWebSearchProtocolRecord> {
-    return await this.search(this.readSearchInput({
-      count: options.count,
-      prompt: options.prompt,
-      timeoutMs: options.timeoutMs
-    }));
+  async searchForProtocolResult(options: { count?: number; prompt: string; timeoutMs?: number; images?: boolean }, enrich = true): Promise<BrowserWebSearchProtocolRecord> {
+    const input = this.readSearchInput(options);
+    if (options.images) {
+      if (input.engine !== "bing") throw new Error("Browser image search requires Bing.");
+      input.images = true;
+      input.safeSearch = "strict";
+    }
+    return this.search(input, enrich);
   }
 
-  private async search(input: BrowserSearchInput): Promise<BrowserWebSearchProtocolRecord> {
-    const response = await this.searchPool.search(input);
+  private async search(input: BrowserSearchInput, enrich = true): Promise<BrowserWebSearchProtocolRecord> {
+    const response = await this.searchPool.search(input, enrich);
     const record = {
       completedAtMs: Date.now(),
       engine: response.engine,
@@ -440,7 +453,7 @@ class HiddenBrowserSearchPool {
   private window?: BrowserWindow;
   private workers: BrowserSearchWorker[] = [];
 
-  async search(input: BrowserSearchInput): Promise<BrowserSearchResponse> {
+  async search(input: BrowserSearchInput, enrich = true): Promise<BrowserSearchResponse> {
     const request = buildBrowserSearchRequest(input);
     const worker = await this.acquire(request.timeoutMs);
     let page: BrowserSearchPageResult;
@@ -456,7 +469,7 @@ class HiddenBrowserSearchPool {
     return {
       engine: request.engine,
       query: request.query,
-      results: await this.enrichResults(results, request),
+      results: enrich ? await this.enrichResults(results, request) : results,
       searchUrl: request.searchUrl
     };
   }
@@ -621,7 +634,17 @@ async function runSearchInWorker(worker: BrowserSearchWorker, request: BrowserSe
     throw new Error("Browser search view is unavailable.");
   }
 
-  await loadSearchUrl(webContents, request.searchUrl, request.timeoutMs);
+  try {
+    await loadSearchUrl(webContents, request.searchUrl, request.timeoutMs);
+  } catch (error) {
+    // Bing Images replaces its initial navigation to add viewport parameters.
+    // Only accept that specific same-query reload, then poll the replacement.
+    if (!request.images || !isRecord(error) || error.code !== "ERR_ABORTED" || typeof error.url !== "string") throw error;
+    const next = new URL(error.url);
+    const expected = new URL(request.searchUrl);
+    if (next.origin !== expected.origin || next.pathname !== expected.pathname ||
+        next.searchParams.get("q") !== request.query) throw error;
+  }
   return await pollSearchResults(webContents, request);
 }
 
@@ -642,7 +665,7 @@ async function pollSearchResults(webContents: WebContents, request: BrowserSearc
   while (Date.now() < deadline) {
     try {
       last = await withTimeout(
-        webContents.executeJavaScript(searchResultExtractionScript(request.engine, request.count), true) as Promise<BrowserSearchPageResult>,
+        webContents.executeJavaScript(searchResultExtractionScript(request.engine, request.count, request.images), true) as Promise<BrowserSearchPageResult>,
         Math.max(100, Math.min(1000, deadline - Date.now())),
         "Browser search result extraction timed out."
       );
@@ -695,7 +718,7 @@ function searchUrlForEngine(input: BrowserSearchInput, query: string): string {
     return url.toString();
   }
 
-  const url = new URL("https://www.bing.com/search");
+  const url = new URL(input.images ? "https://www.bing.com/images/search" : "https://www.bing.com/search");
   url.searchParams.set("q", query);
   url.searchParams.set("count", String(input.count));
   url.searchParams.set("qs", "n");
@@ -786,7 +809,7 @@ function dateToGoogleDate(value: string): string {
   return `${month}/${day}/${year}`;
 }
 
-function searchResultExtractionScript(engine: BrowserSearchEngine, count: number): string {
+function searchResultExtractionScript(engine: BrowserSearchEngine, count: number, images = false): string {
   return `(() => {
     const engine = ${JSON.stringify(engine)};
     const maxResults = ${JSON.stringify(count)};
@@ -954,6 +977,18 @@ function searchResultExtractionScript(engine: BrowserSearchEngine, count: number
     function collectGenericHeadings() {
       collect("main h1 a[href], main h2 a[href], main h3 a[href], #search h3, #b_results h2 a[href], #rso h3, article h2 a[href], article h3 a[href]");
     }
+    if (${images}) {
+      for (const link of document.querySelectorAll("a.iusc[m]")) {
+        try {
+          const { murl, purl, turl, t } = JSON.parse(link.getAttribute("m"));
+          if (!murl || !purl || seen.has(murl)) continue;
+          seen.add(murl);
+          results.push({ imageUrl: murl, url: purl, thumbnailUrl: turl, title: compact(t || link.title) });
+          if (results.length >= maxResults) break;
+        } catch (_) { /* ignore malformed metadata */ }
+      }
+      return { results, title: document.title || "" };
+    }
     if (engine === "google") collectGoogle();
     if (engine === "bing") collectBing();
     if (engine === "duckduckgo") collectDuckDuckGo();
@@ -1056,10 +1091,11 @@ function uniqueSearchResults(results: BrowserSearchResult[]): BrowserSearchResul
   const seen = new Set<string>();
   const unique: BrowserSearchResult[] = [];
   for (const result of results) {
-    if (!result.url || seen.has(result.url)) {
+    const key = result.imageUrl || result.url;
+    if (!result.url || seen.has(key)) {
       continue;
     }
-    seen.add(result.url);
+    seen.add(key);
     unique.push(result);
   }
   return unique;

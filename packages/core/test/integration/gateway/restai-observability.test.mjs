@@ -246,7 +246,7 @@ for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" W
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
   config.observability.requestLogBodyCapture="all";
-  config.APIKEYS=[{id:"ws-limited",key:"ws-limited",limits:{maxRequests:4,windowMs:86400000}}];
+  config.APIKEYS=[{id:"ws-test-id",key:"ws-limited",limits:{maxRequests:4,windowMs:86400000}}];
   const {dir,endpoint,stop}=managed
     ? {dir:dirname(REQUEST_LOGS_DB_FILE),endpoint:await startRestai(providers,config),stop:stopRestai}
     : await standalone(t,providers,{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
@@ -261,6 +261,7 @@ for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" W
   await stop();
   const logs=rows(dir,"request-logs","request_logs").filter(r=>r.provider==="A"&&r.model==="one");
   assert.equal(logs.length,1);
+  if (managed) assert.equal(logs[0].api_key_name, "ws-test-id");
   assert.equal(logs[0].total_tokens,8);
   assert.match(logs[0].response_body_text,/response.output_text.delta/);
   assert.match(logs[0].response_body_text,/response.completed/);
@@ -310,7 +311,7 @@ test("host-routed requests use the same Rust observer without a second desktop l
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
   config.observability.requestLogBodyCapture="all";
-  config.APIKEYS=[{id:"constrained",key:"limited",limits:{maxRequests:3,windowMs:86400000}}];
+  config.APIKEYS=[{id:"constrained",name:"Test key",key:"limited",limits:{maxRequests:3,windowMs:86400000}}];
   const p=await mock(t);
   const endpoint=await startRestai([p],config);
   t.after(stopRestai);
@@ -330,6 +331,7 @@ test("host-routed requests use the same Rust observer without a second desktop l
     const records=page.items.filter(r=>!state.items.some(old=>old.id===r.id));
     assert.ok(records.every(r=>r.requestId.startsWith("native-")));
     assert.ok(records.some(r=>r.statusCode===401));
+    assert.ok(records.every(r=>r.apiKeyName===(r.statusCode===401 ? undefined : "Test key")));
     assert.equal(records.find(r=>r.model==="cut").statusCode,502);
     assert.equal(records.find(r=>r.model==="embed").totalTokens,5);
     const d=await store.getDetail({id:records.find(r=>r.model==="json").id});
@@ -512,6 +514,7 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
   peer.terminate();
   await waitFor(async () => (await store.list()).total >= before + 5);
   const entries = (await store.list()).items.slice(0, 5);
+  assert.ok(entries.every(entry => entry.apiKeyName === "开发"));
   const details = await Promise.all(entries.map(({ id }) => store.getDetail({ id })));
   const selections = details.map(d => d.routeTrace.selection);
   assert.doesNotMatch(JSON.stringify(selections), /secret-|private-|forged/);

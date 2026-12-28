@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { resolveRuntimeAppPath } from "@ccr/core/runtime/app-paths";
+import { profileApiKeyId } from "../../contracts/profile-key";
 import { saveAppConfig } from "@ccr/core/config/config";
 import { updatePersistedApiKeys } from "@ccr/core/config/config-repository";
 import { CONFIGDIR } from "@ccr/core/config/constants";
@@ -11,7 +12,7 @@ import {
   type ClaudeAppGatewayInferenceModel,
   type ClaudeAppGatewayModelRouteOptions
 } from "@ccr/core/agents/claude-app/gateway-routes";
-import { NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels, type ApiKeyConfig, type AppConfig, type ClaudeAppGatewayApplyResult } from "@ccr/core/contracts/app";
+import { isEnabledGlobalProfile, NO_AVAILABLE_GATEWAY_MODELS_MESSAGE, hasAvailableGatewayModels, type ApiKeyConfig, type AppConfig, type ClaudeAppGatewayApplyResult } from "@ccr/core/contracts/app";
 import { findModelCatalogEntry } from "@ccr/core/gateway/model-catalog";
 
 const CLAUDE_APP_CONFIG_ID = "8f69f2f1-3275-4ad8-9317-4aa7e972f311";
@@ -26,7 +27,7 @@ const claudeAppGatewayModelRouteOptions: ClaudeAppGatewayModelRouteOptions = {
 };
 
 export const NO_CLAUDE_APP_ENTRY_PROFILE_MESSAGE =
-  "No enabled claude-code profile can open the Claude App. Set a profile's Entry mode to App or Auto to configure the Claude App for miwu.";
+  "No enabled global Claude Code profile uses the App or Auto entry mode.";
 
 type ClaudeAppGatewayConfig = {
   bootstrapEnabled: false;
@@ -67,6 +68,7 @@ type ClaudeAppGatewayBackup = {
 };
 
 type ClaudeAppGatewayApplyOptions = {
+  apiKey?: string;
   backup?: boolean;
   dataDir?: string;
   defaultModel?: string;
@@ -79,12 +81,19 @@ export type ClaudeAppGatewaySyncResult = {
   result: ClaudeAppGatewayApplyResult;
 };
 
+function globalAppProfile(config: Pick<AppConfig, "profile">) {
+  if (config.profile.enabled === false) return undefined;
+  return config.profile.profiles.find((profile) =>
+    isEnabledGlobalProfile(profile) && (profile.agent === "claude-desktop" || (profile.agent === "claude-code" && profile.surface !== "cli")));
+}
+
 export function hasClaudeAppEntryProfile(config: Pick<AppConfig, "profile">): boolean {
-  return config.profile.profiles.some((profile) => profile.enabled && profile.agent === "claude-code" && profile.surface !== "cli");
+  return !!globalAppProfile(config);
 }
 
 export async function syncClaudeAppGatewayConfig(config: AppConfig): Promise<ClaudeAppGatewaySyncResult> {
-  if (!hasClaudeAppEntryProfile(config)) {
+  const profile = globalAppProfile(config);
+  if (!profile) {
     restoreClaudeAppGatewayConfig();
     return {
       config,
@@ -100,7 +109,8 @@ export async function syncClaudeAppGatewayConfig(config: AppConfig): Promise<Cla
     };
   }
 
-  const applied = applyClaudeAppGatewayConfig(config);
+  const apiKey = config.APIKEYS?.find(key => key.id === profileApiKeyId(profile))?.key;
+  const applied = applyClaudeAppGatewayConfig(config, { apiKey, defaultModel: profile.model });
   if (applied.config === config) {
     return {
       config,
@@ -145,7 +155,7 @@ export function applyClaudeAppGatewayConfig(config: AppConfig, options: ClaudeAp
     throw new Error(NO_AVAILABLE_GATEWAY_MODELS_MESSAGE);
   }
 
-  const state = ensureClaudeAppGatewayState(config);
+  const state = ensureClaudeAppGatewayState(config, options.apiKey);
   const paths = getClaudeAppGatewayPaths(options.dataDir);
   const activePaths = getClaudeAppActiveGatewayPaths(options.dataDir, paths);
   const endpoint = gatewayEndpoint(state.config);
@@ -248,8 +258,8 @@ function uniqueStrings(values: string[]): string[] {
   return result;
 }
 
-function ensureClaudeAppGatewayState(config: AppConfig): ClaudeAppApplyState {
-  const currentApiKey = findReusableApiKey(config);
+function ensureClaudeAppGatewayState(config: AppConfig, profileKey?: string): ClaudeAppApplyState {
+  const currentApiKey = profileKey || findReusableApiKey(config);
   const gatewayEnabledConfig = config.gateway.enabled
     ? config
     : {
@@ -297,7 +307,7 @@ function findReusableApiKey(config: AppConfig): string {
   return config.APIKEY.trim();
 }
 
-function getClaudeAppGatewayPaths(dataDir = getClaudeApp3pDataDir()): ClaudeAppGatewayPaths {
+export function getClaudeAppGatewayPaths(dataDir = getClaudeApp3pDataDir()): ClaudeAppGatewayPaths {
   const libraryDir = path.join(dataDir, CLAUDE_APP_CONFIG_LIBRARY_DIR);
   return {
     configLibraryFile: path.join(libraryDir, `${CLAUDE_APP_CONFIG_ID}.json`),

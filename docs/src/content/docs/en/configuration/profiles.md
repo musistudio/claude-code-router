@@ -19,8 +19,9 @@ Open **Workspace → Configuration** and manage profiles in the leftmost **Agent
 
 Search by name, command, or alias in quick connect. Run `miwu agent types` for the full list of clients and launch options.
 
-- For **CLI or App** profiles, launch the client from miwu. For example, create a Copilot CLI profile with `miwu agent add copilot --name review --model lab/one`, replacing `lab/one` with a selector from `miwu model list`. Then run `miwu review`. Claude Desktop uses its own data directory.
-- **Automatic setup** updates the client's local settings or registers miwu through its local service. One managed profile can be active per client. miwu starts the gateway and opens the client, retrying setup during startup for clients with a local API. Editor extensions open their host IDE. If discovery fails, set the executable path in the profile. AionUi, Cherry Studio, Cindy, Lody and Infinitary require confirmation in the client. For Grok App, click **Use** next to miwu to keep the existing sign-in intact. Run `miwu agent apply --confirm` to reapply enabled profiles.
+- **Open from miwu** uses isolated settings or launch arguments and leaves global settings unchanged. For example, create a Copilot CLI profile with `miwu agent add copilot --name review --model lab/one`, replacing `lab/one` with a selector from `miwu model list`. Then run `miwu review`. Claude Desktop uses its own data directory.
+- **Modify global settings** updates the client's local settings or registers miwu through its local service. One global profile can be active per client. miwu starts the gateway and opens the client, retrying setup during startup for clients with a local API. Editor extensions open their host IDE. If discovery fails, set the executable path in the profile. AionUi, Cherry Studio, Cindy and Infinitary require confirmation in the client. For Grok App, click **Use** next to miwu to keep the existing sign-in intact. Run `miwu agent apply --confirm` to reapply enabled profiles.
+- **Claude Science** uses a private home for isolated launches. You may need to sign in again. For a global profile, quit any existing daemon first. miwu starts a shared daemon for external windows and stops it when you disable the profile or quit miwu.
 - **Cursor Private Inference** requires a build with private inference support. miwu sets up its launch environment. The standard Cursor CLI and Devin model switches do not route requests through miwu and are excluded.
 
 ## Verify the first connection
@@ -37,12 +38,12 @@ In the CLI, run `miwu gateway status` and inspect `profileConnections` for the s
 | --- | --- | --- | --- |
 | **Claude Code** | CLI & App | miwu-scoped / Global | [Claude Code setup](../agents/claude-code/) |
 | **Codex** | CLI & App | miwu-scoped / Global | [Codex setup](../agents/codex/) |
-| **Antigravity** | CLI & App | miwu-scoped only | [Antigravity setup](../agents/antigravity/) |
-| **Grok CLI** | CLI only | miwu-scoped only | [Grok CLI setup](../agents/grok/) |
-| **Kimi CLI** | CLI only | miwu-scoped only | [Kimi CLI setup](../agents/kimi/) |
+| **Antigravity** | CLI & App | Isolated / global | [Antigravity setup](../agents/antigravity/) |
+| **Grok CLI** | CLI only | miwu-scoped / Global | [Grok CLI setup](../agents/grok/) |
+| **Kimi CLI** | CLI only | miwu-scoped / Global | [Kimi CLI setup](../agents/kimi/) |
 | **Kilo CLI** | CLI only | miwu-scoped / Global | [Kilo Code setup](../agents/kilo/) |
 | **OpenCode** | CLI & App | miwu-scoped / Global | [OpenCode setup](../agents/opencode/) |
-| **Pi** | CLI only | miwu-scoped only | [Pi setup](../agents/pi/) |
+| **Pi** | CLI only | miwu-scoped / Global | [Pi setup](../agents/pi/) |
 | **ZCode** | App only | miwu-scoped / Global | [ZCode setup](../agents/zcode/) |
 | **WorkBuddy** | App only | miwu-scoped / Global | [WorkBuddy setup](../agents/workbuddy/) |
 | **Claude Design** | Desktop App only | miwu-scoped only | [Claude Design setup](../agents/claude-design/) |

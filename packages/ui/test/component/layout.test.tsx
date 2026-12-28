@@ -18,7 +18,7 @@ test("sidebar navigation groups pages", () => {
   assert.deepEqual(sidebarNavigation.map(item => item.id), groups.flat());
 });
 
-test("sidebar scrolls independently with icon-only search and settings in the window controls", () => {
+test("sidebar scrolls independently with a search field and settings on the right", () => {
   const html = renderToStaticMarkup(
     <MainLayout
       activeView="observability"
@@ -48,9 +48,10 @@ test("sidebar scrolls independently with icon-only search and settings in the wi
 
   assert.match(html, /<nav class="[^"]*overflow-y-auto[^"]*max-\[720px\]:overflow-y-hidden[^"]*"/);
   const controls = html.slice(0, html.indexOf("<aside"));
-  assert.match(controls, /aria-label="Quick jump"[^>]*><svg/);
+  assert.match(controls, /app-window-controls[^"]*right-3/);
+  assert.match(controls, /<input[^>]*aria-label="Quick jump"[^>]*type="search"/);
   assert.match(controls, /aria-label="Settings"[^>]*><svg/);
-  assert.doesNotMatch(controls, /<kbd|<\/svg>[^<]|<\/svg><span/);
+  assert.match(controls, /<kbd[^>]*>Ctrl\+K<\/kbd>/);
   assert.doesNotMatch(html, /aria-controls="primary-sidebar"/);
   assert.match(html, /id="primary-sidebar" style="width:var\(--mw-sidebar-width, 160px\)/);
 });

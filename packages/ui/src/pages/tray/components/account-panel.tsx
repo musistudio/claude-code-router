@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import {
   accountMetersForDisplay, accountSnapshotKey, accountSnapshotLabel, calculateMeterPace, compareAccountSnapshots, formatAccountMeterTitle, formatAccountMeterValue,
   inferQuotaWindowDurationMs, isAccountManualResetMeter, remainingResetCount, LoaderCircle, meterProgress, meterRemainingRatio, meterValidityProgress, ProviderAccountMeter, ProviderAccountSnapshot, RefreshCw, resolveTrayProviderIcon, TrayComponentVariants,
-  useTrayText
+  useTrayErrorText, useTrayText
 } from "../shared";
 import type { GatewayProviderConfig } from "@ccr/core/contracts/app";
 import { RadialMetric } from "./widgets";
@@ -181,6 +181,7 @@ export function AccountSnapshotBlock({
   variant: TrayComponentVariants["account"];
 }) {
   const t = useTrayText();
+  const formatError = useTrayErrorText();
   const paired = meters.length >= 2 && inferQuotaWindowDurationMs(meters[0]) === 168 * 3_600_000
     && inferQuotaWindowDurationMs(meters[1]) === 5 * 3_600_000;
 
@@ -210,7 +211,9 @@ export function AccountSnapshotBlock({
           <AccountMeters meters={meters} variant={variant} />
         ) : (
           <div className="tray-text-muted truncate text-[11px]">
-            {snapshot.message || snapshot.errors?.[0]?.message || t("Unavailable")}
+            {snapshot.message || snapshot.errors?.[0]?.message
+              ? formatError(snapshot.message || snapshot.errors?.[0]?.message)
+              : t("Unavailable")}
           </div>
         )}
       </div>

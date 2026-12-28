@@ -105,22 +105,37 @@ test("LogsView explains filtered empty results and translates page sizes", () =>
   assert.doesNotMatch(html, /\/ 页/);
 });
 
-test("LogsView keeps Chinese token column copy as Token", () => {
+test("LogsView shows Chinese log headers and combines protocol and streaming mode", () => {
   const html = renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.zh}>
       <LogsView
         error=""
         filter={{ page: 1, pageSize: 25, status: "all" }}
         loading={false}
-        page={{ ...emptyLogPage, items: [sampleRequestLogEntry], total: 1 }}
+        page={{ ...emptyLogPage, items: [{ ...sampleRequestLogEntry, apiKeyName: "开发" }], total: 1 }}
         refreshLogs={() => undefined}
         updateFilter={() => undefined}
       />
     </AppI18nContext.Provider>
   );
 
-  assert.match(html, /Token/);
-  assert.doesNotMatch(html, /令牌/);
+  for (const label of ["Token", "API Key / 档案", "开发", "协议", "HTTP流式", "耗时", "花费"]) {
+    assert.ok(html.includes(">" + label + "<"), label);
+  }
+  assert.doesNotMatch(html, />(令牌|模式|持续时间|成本)</);
+});
+
+test("compact logs show the key name and combined non-streaming protocol", () => {
+  const entry = { ...sampleRequestLogEntry, apiKeyName: "团队测试", isStream: false };
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <LogsView compact error="" filter={{}} loading={false}
+        page={{ ...emptyLogPage, items: [entry], total: 1 }}
+        refreshLogs={() => undefined} updateFilter={() => undefined} />
+    </AppI18nContext.Provider>
+  );
+  assert.match(html, /API Key \/ Profile · 团队测试/);
+  assert.match(html, />HTTP非流式</);
 });
 
 test("AgentAnalysisView keeps session headings horizontal and shows cache rate and cost", () => {
@@ -449,7 +464,7 @@ test("LogsView shows only input, output and cache counts in both list layouts", 
   }
 });
 
-test("LogsView deduplicates identical route models, shows provider context, and separates protocol, mode, TTFT and cost", () => {
+test("LogsView deduplicates identical route models, shows provider context, and combines protocol and mode", () => {
   const reroutedEntry: RequestLogEntry = {
     ...sampleRequestLogEntry,
     id: 2,
@@ -471,7 +486,7 @@ test("LogsView deduplicates identical route models, shows provider context, and 
     </AppI18nContext.Provider>
   );
 
-  for (const label of ["Protocol", "HTTP", "WebSocket", "Streaming", "Non-streaming", "TTFT", "42 ms", "Cost", "$0.01"]) {
+  for (const label of ["Protocol", "HTTP Non-streaming", "WebSocket Streaming", "TTFT", "42 ms", "Cost", "$0.01"]) {
     assert.ok(html.includes(">" + label + "<"), label);
   }
   assert.doesNotMatch(html, /network-column-resize-handle/);

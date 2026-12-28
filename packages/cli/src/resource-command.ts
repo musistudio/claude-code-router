@@ -1,4 +1,4 @@
-import { mergeGlobalMcpServers } from "@ccr/core/contracts/mcp";
+import { mergeGlobalMcpServers, retainHostedMcpAccess } from "@ccr/core/contracts/mcp";
 import { browserGrant } from "@ccr/core/contracts/plugin-browser";
 import { randomUUID } from "node:crypto";
 import type { pluginService } from "@ccr/core/plugins/service";
@@ -162,7 +162,7 @@ async function plugin(config: AppConfig, action: string, ref: string, options: O
 }
 
 function mcp(config: AppConfig, action: string, ref: string, options: Options) {
-  const items = mergeGlobalMcpServers(config);
+  const items = structuredClone(mergeGlobalMcpServers(config));
   if (action === "list") return items;
   if (action === "add") {
     if (items.some(item => item.name.toLowerCase() === ref.toLowerCase())) throw new Error("Duplicate MCP server.");
@@ -193,6 +193,7 @@ function mcp(config: AppConfig, action: string, ref: string, options: Options) {
       throw new Error("Provide a command for stdio or HTTP(S) URL for remote MCP.");
     }
   }
+  config.toolHub.serverTools = retainHostedMcpAccess(config, items);
   config.agent.mcpServers = items;
   config.toolHub.mcpServers = [];
   return persist(config, options, saved => action === "remove" ? { removed: server.name } : lookup(saved.agent.mcpServers, ref, "MCP server"));
@@ -422,6 +423,6 @@ function fusion(config: AppConfig, action: string, ref: string, options: Options
     }
   }
   const usesMedia = virtualModelProfilesUseMediaTools(items);
-  if (hadMedia || usesMedia) config.mediaTools.enabled = usesMedia;
+  if (hadMedia || usesMedia) config.mediaTools.enabled = usesMedia || !!config.toolHub.serverTools?.imageModel;
   return persist(config, options, saved => action === "remove" ? { removed: item.id } : lookup(saved.virtualModelProfiles ?? [], item.id, "Fusion profile"));
 }

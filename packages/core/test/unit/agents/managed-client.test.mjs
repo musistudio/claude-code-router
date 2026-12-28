@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { installClient, restoreInactiveClients } from "@ccr/core/agents/catalog/managed/index.ts";
 import { localRequest } from "@ccr/core/agents/catalog/managed/api.ts";
@@ -68,15 +68,15 @@ test("client service writes stay on loopback and an unrecognized server never ge
   const runtime = fixture(t);
   const requests = [];
   runtime.send = async (_server, method, path, data) => { requests.push([method, path, data]); return {}; };
-  await assert.rejects(installClient(runtime.paths.home, "alma", c, runtime));
-  assert.deepEqual(requests, [["GET", "/api/providers", undefined]]);
+  await assert.rejects(installClient(runtime.paths.home, "shelley", c, runtime));
+  assert.deepEqual(requests, [["GET", "/api/custom-models", undefined]]);
 });
 
 test("one active profile per native client and approval is cleared only after a real request", async t => {
   const runtime = fixture(t);
   let opened = 0;
   runtime.native.open = () => { opened++; };
-  const profile = { id: "one", name: "first", agent: "cindy", enabled: true, scope: "ccr" };
+  const profile = { id: "one", name: "first", agent: "cindy", enabled: true, scope: "global" };
   const profiles = enforceSingleEnabledGlobalProfilePerAgent([profile, { ...profile, id: "two" }], 1);
   assert.deepEqual(profiles.map(p => p.enabled), [false, true]);
   const session = new ProfileConnectionSession({ profile: { profiles: [profile] } });
@@ -132,4 +132,87 @@ test("an updated VSCodium extension replaces legacy authentication for each edit
     assert.equal(groups[0].vendor, "customendpoint");
     assert.equal(groups[0].models[0].requestHeaders.Authorization, "Bearer " + c.apiKey);
   }
+});
+
+test("private editors write only under their launch directory and shared clients refuse isolated writes", async t => {
+  const { paths } = fixture(t);
+  const { applyManagedClient } = await import("@ccr/core/agents/catalog/managed/index.ts");
+  const { catalogProfileDir } = await import("@ccr/core/agents/catalog/profile-config.ts");
+  const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
+  for (const agent of ["vscode", "vscode-insiders", "vscodium", "zoo-code", "cursor-local", "zed", "raycast"]) {
+    const profile = { agent, id: agent, model: "demo/one", scope: "ccr", enabled: true };
+    const result = await applyManagedClient(paths.home, config, profile, agent, c.apiKey);
+    if (agent === "raycast") {
+      assert.equal(result.ok, false);
+      continue;
+    }
+    assert.equal(result.ok, true, agent);
+    assert.ok(result.path.startsWith(catalogProfileDir(paths.home, profile) + sep));
+    assert.ok(readFileSync(result.path, "utf8").includes("demo/one"), agent);
+    assert.equal(existsSync(paths.h("managed-clients")), false);
+  }
+});
+
+test("global catalog writes preserve other providers and restore on switch to private scope", async t => {
+  const { paths } = fixture(t);
+  const { globalCatalogFiles, writeGlobalCatalogFiles } = await import("@ccr/core/agents/catalog/global-settings.ts");
+  const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
+  const { globalCatalogHomes } = await import("@ccr/core/contracts/agent-catalog.ts");
+  const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
+  for (const agent of Object.keys(globalCatalogHomes)) {
+    await t.test(agent, () => {
+      const profile = { agent, id: agent, model: "demo/one", scope: "global", enabled: true };
+      const { files } = catalogSettings(paths.home, config, profile, c.apiKey);
+      const targets = globalCatalogFiles(agent, paths);
+      const original = target => /\.ya?ml$/.test(target) ? "other: keep\n"
+        : /\.(toml|env)$/.test(target) ? 'other="keep"\n' : '{"other":"keep"}';
+      for (const target of targets) {
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, original(target));
+      }
+      const apply = () => writeGlobalCatalogFiles(paths.home, agent, files, paths, c.apiKey, c.root);
+      assert.equal(apply().changed, true);
+      assert.equal(apply().changed, false);
+      const content = targets.map(file => readFileSync(file, "utf8"));
+      for (const text of content) assert.match(text, /keep/);
+      assert.ok(content.some(text => text.includes(["ante", "fx", "muse"].includes(agent) ? "/miwu-client/" : c.apiKey)), agent);
+      assert.ok(content.some(text => text.includes(c.model)), agent);
+      assert.deepEqual(restoreInactiveClients(paths.home, [{ ...profile, scope: "ccr" }]), []);
+      for (const target of targets) assert.equal(readFileSync(target, "utf8"), original(target));
+    });
+  }
+});
+
+test("Claude Auto claims both CLI and Desktop global settings", () => {
+  const profiles = [["claude-code", "cli"], ["claude-desktop", "app"], ["claude-code", "auto"]]
+    .map(([agent, surface]) => ({ agent, surface, enabled: true, scope: "global" }));
+  assert.deepEqual(enforceSingleEnabledGlobalProfilePerAgent(profiles).map(p => p.enabled), [true, true, false]);
+  assert.deepEqual(enforceSingleEnabledGlobalProfilePerAgent(profiles, 2).map(p => p.enabled), [false, false, true]);
+});
+
+test("Antigravity restores gateway and models after agy updates plugins and miwu rotates keys", async t => {
+  const { paths } = fixture(t);
+  const { writeGlobalCatalogFiles } = await import("@ccr/core/agents/catalog/global-settings.ts");
+  const { catalogSettings } = await import("@ccr/core/agents/catalog/profile-config.ts");
+  const config = { gateway: { host: "127.0.0.1", port: 4433 }, Providers: [] };
+  const profile = { id: "ag", scope: "global", agent: "antigravity", model: "demo/one", availableModels: ["demo/one", "demo/two"] };
+  const target = paths.h(".gemini", "config", "config.json");
+  const original = { gateway: { apiKey: "previous", customHeaders: { secret: "old" } }, models: { listSource: "old" } };
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, JSON.stringify(original));
+  const apply = token => writeGlobalCatalogFiles(paths.home, profile.agent, catalogSettings(paths.home, config, profile, token).files, paths);
+  const read = () => JSON.parse(readFileSync(target, "utf8"));
+  apply("first");
+  const first = read();
+  assert.equal(first.gateway.customHeaders.secret, undefined);
+  assert.equal(first.gateway.apiKey, "first");
+  assert.equal(first.gateway.wireProtocol, "openai");
+  assert.equal(first.models.defaultModelId, "demo/one");
+  assert.deepEqual(first.models.list.map(x => x.modelId), ["demo/one", "demo/two"]);
+  writeFileSync(target, JSON.stringify({ ...first, plugins: ["local"] }));
+  apply("second");
+  assert.equal(read().gateway.apiKey, "second");
+  writeFileSync(target, JSON.stringify({ ...read(), plugins: ["later"] }));
+  assert.deepEqual(restoreInactiveClients(paths.home, []), []);
+  assert.deepEqual(read(), { ...original, plugins: ["later"] });
 });
