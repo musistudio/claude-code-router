@@ -604,29 +604,38 @@ test("raw trace isolates incomplete source bundles under the same bounded retent
   }
 });
 
-test("raw trace keeps an over-capacity streaming source while its files are active", async () => {
+test("raw trace keeps an over-capacity streaming source while its files are active", async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-raw-trace-active-source-test-"));
   const spoolDirectory = path.join(dir, "spool");
   const bundleDirectory = path.join(spoolDirectory, "active-stream");
   const bodyFile = path.join(bundleDirectory, "upstream_response.sse");
   mkdirSync(bundleDirectory, { recursive: true });
   writeFileSync(bodyFile, "data: start\n\n");
+  // The test owns the clock: a stalled machine must not look like a quiet stream.
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const synchronizer = new RawTraceSynchronizer({
     getConfig: createConfig,
     inboxMaxBytes: 1,
-    replayIntervalMs: 5,
-    sourceBundleGraceMs: 30,
-    sourceScanIntervalMs: 5,
+    replayIntervalMs: 60_000,
+    sourceBundleGraceMs: 30_000,
+    sourceScanIntervalMs: 1,
     spoolDirectory
   });
-  try {
+  // Stop drains the startup pass, so this is exactly one source scan.
+  const scanAfter = async (elapsedMs) => {
+    now += elapsedMs;
     await synchronizer.start();
+    await synchronizer.stop();
+  };
+  try {
     for (let index = 0; index < 4; index += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 15));
       appendFileSync(bodyFile, `data: ${index}\n\n`);
+      await scanAfter(20_000);
+      assert.equal(existsSync(bundleDirectory), true);
     }
-    assert.equal(existsSync(bundleDirectory), true);
-    await waitFor(() => !existsSync(bundleDirectory));
+    await scanAfter(30_000);
+    assert.equal(existsSync(bundleDirectory), false);
     assert.equal(readdirSync(path.join(spoolDirectory, ".ccr-dead-letter")).length, 1);
   } finally {
     await synchronizer.stop();
@@ -662,8 +671,10 @@ test("raw trace ACK measures only the newly admitted bundle after startup indexi
     spoolDirectory
   });
   try {
+    // Stop drains the startup pass, whose own scan could otherwise measure the
+    // new bundle a second time while the upload is still being admitted.
     await synchronizer.start();
-    await waitFor(() => measuredDirectories.length === 40);
+    await synchronizer.stop();
     assert.equal(measuredDirectories.length, 40);
     measuredDirectories.length = 0;
 
@@ -671,18 +682,11 @@ test("raw trace ACK measures only the newly admitted bundle after startup indexi
     const bodyFile = path.join(producerDirectory, "upstream_request.json");
     mkdirSync(producerDirectory, { recursive: true });
     writeFileSync(bodyFile, '{"message":"incremental"}');
-    let result;
-    const deadline = Date.now() + 2_000;
-    do {
-      result = await sendRawTrace(synchronizer, {
-        parts: [{ filePath: bodyFile, partType: "upstream_request" }],
-        requestId: "incremental-capacity-bundle",
-        turnKey: "incremental-capacity-request"
-      });
-      if (result.statusCode !== 503) break;
-      assert.equal(result.body.reason, "initializing");
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    } while (Date.now() < deadline);
+    const result = await sendRawTrace(synchronizer, {
+      parts: [{ filePath: bodyFile, partType: "upstream_request" }],
+      requestId: "incremental-capacity-bundle",
+      turnKey: "incremental-capacity-request"
+    });
     assert.equal(result.statusCode, 202);
     assert.equal(measuredDirectories.length, 1);
     assert.equal(measuredDirectories[0].includes("new-producer-bundle"), false);
@@ -772,6 +776,47 @@ test("raw trace persists the delivery budget across record-pending retries", asy
   }
 });
 
+test("raw trace does not start a second delivery of a bundle while the first is running", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-raw-trace-overlap-test-"));
+  const spoolDirectory = path.join(dir, "spool");
+  const bundleDirectory = path.join(spoolDirectory, "slow-delivery-bundle");
+  const bodyFile = path.join(bundleDirectory, "upstream_request.json");
+  mkdirSync(bundleDirectory, { recursive: true });
+  writeFileSync(bodyFile, '{"message":"slow"}');
+  let active = 0;
+  let deliveries = 0;
+  let mostActive = 0;
+  const synchronizer = new RawTraceSynchronizer({
+    enqueueUpdate: async () => {
+      active += 1;
+      deliveries += 1;
+      mostActive = Math.max(mostActive, active);
+      // Far longer than the retry cooldown and the replay interval.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      active -= 1;
+      return { accepted: false, degraded: false, reason: "queue_full" };
+    },
+    getConfig: createConfig,
+    replayIntervalMs: 5,
+    retryCooldownMs: 1,
+    spoolDirectory
+  });
+  try {
+    const result = await sendRawTrace(synchronizer, {
+      parts: [{ filePath: bodyFile, partType: "upstream_request" }],
+      requestId: "slow-delivery-bundle-id",
+      turnKey: "slow-delivery-request"
+    });
+    assert.equal(result.statusCode, 202);
+    await synchronizer.start();
+    await waitFor(() => deliveries >= 2);
+    assert.equal(mostActive, 1);
+  } finally {
+    await synchronizer.stop();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("raw trace replay rotates through a bounded number of bundles per pass", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-raw-trace-replay-budget-test-"));
   const spoolDirectory = path.join(dir, "spool");
@@ -798,7 +843,7 @@ test("raw trace replay rotates through a bounded number of bundles per pass", as
     getConfig: createConfig,
     replayIntervalMs: 60_000,
     replayMaxBundlesPerPass: 2,
-    replayTimeBudgetMs: 1_000,
+    replayTimeBudgetMs: 60_000,
     retryCooldownMs: 60_000,
     spoolDirectory
   });
@@ -843,16 +888,16 @@ test("raw trace replay stops when its time budget is exhausted", async () => {
       return { accepted: false, degraded: false, reason: "record_pending" };
     },
     getConfig: createConfig,
-    replayIntervalMs: 200,
+    replayIntervalMs: 60_000,
     replayMaxBundlesPerPass: 100,
     replayTimeBudgetMs: 5,
     retryCooldownMs: 60_000,
     spoolDirectory
   });
   try {
+    // Stop drains the startup pass, so every delivery of that pass is counted.
     await synchronizer.start();
-    await waitFor(() => attempts >= 1);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await synchronizer.stop();
     assert.equal(attempts, 1);
   } finally {
     await synchronizer.stop();
@@ -884,11 +929,13 @@ test("raw trace replay isolates a failing bundle and continues with later bundle
     },
     getConfig: createConfig,
     replayIntervalMs: 10_000,
+    // Both bundles must fit into one pass, also on a slow disk.
+    replayTimeBudgetMs: 60_000,
     spoolDirectory
   });
   try {
     await synchronizer.start();
-    await waitFor(() => goodApplied);
+    await synchronizer.stop();
     assert.equal(goodApplied, true);
     assert.equal(readdirSync(path.join(spoolDirectory, ".ccr-inbox")).length, 1);
   } finally {
@@ -1033,8 +1080,8 @@ test("#1867 broken source bundles expire even below inbox capacity", async () =>
   });
   try {
     await synchronizer.start();
-    await waitFor(() => !existsSync(source), 250);
-    await waitFor(() => readdirSync(path.join(spoolDirectory, ".ccr-dead-letter")).length === 1, 250);
+    await waitFor(() => !existsSync(source));
+    await waitFor(() => readdirSync(path.join(spoolDirectory, ".ccr-dead-letter")).length === 1);
     assert.equal(readdirSync(path.join(spoolDirectory, ".ccr-inbox")).length, 0);
   } finally {
     await synchronizer.stop();
@@ -1050,7 +1097,9 @@ function createConfig() {
   return config;
 }
 
-async function waitFor(predicate, timeoutMs = 2_000) {
+// The limit only ends a test that is stuck. It is long because most callers
+// wait for work that syncs to disk, which can take seconds on a busy machine.
+async function waitFor(predicate, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   while (!predicate()) {
     if (Date.now() >= deadline) assert.fail("Timed out waiting for raw trace state.");

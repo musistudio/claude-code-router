@@ -139,6 +139,7 @@ export class RawTraceSynchronizer {
   readonly token = randomUUID();
   private deadLetterPruneDirty = false;
   private deadLetterPrunePromise?: Promise<void>;
+  private readonly deliveringBundleIds = new Set<string>();
   private inboxIndex?: RawTraceInboxIndex;
   private lastDeadLetterPrunedAt = 0;
   private lastSourceScanAt = 0;
@@ -353,6 +354,18 @@ export class RawTraceSynchronizer {
   }
 
   private async processStoredBundle(stored: StoredRawTraceBundle): Promise<boolean> {
+    // A slow disk can outlast the retry cooldown. A second delivery of the same
+    // bundle would then race the first one's delivery-state writes.
+    if (this.deliveringBundleIds.has(stored.bundleId)) return false;
+    this.deliveringBundleIds.add(stored.bundleId);
+    try {
+      return await this.deliverStoredBundle(stored);
+    } finally {
+      this.deliveringBundleIds.delete(stored.bundleId);
+    }
+  }
+
+  private async deliverStoredBundle(stored: StoredRawTraceBundle): Promise<boolean> {
     const now = Date.now();
     const retryCooldownMs = positiveInterval(this.dependencies.retryCooldownMs, defaultRawTraceRetryCooldownMs);
     const retryState = this.retryStates.get(stored.bundleId) ?? {
@@ -360,8 +373,8 @@ export class RawTraceSynchronizer {
       pendingAttempts: stored.delivery.lastError === "record_pending" ? 1 : 0
     };
     if (now < retryState.nextAttemptAt) return false;
-    // Reserve the base cooldown before entering user/runtime code so an
-    // overlapping replay cannot deliver this bundle concurrently.
+    // Reserve the base cooldown before entering user/runtime code so a replay
+    // right after this delivery does not repeat it.
     this.retryStates.set(stored.bundleId, {
       ...retryState,
       nextAttemptAt: now + retryCooldownMs
