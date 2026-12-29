@@ -44,6 +44,7 @@ import { coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtim
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { clientClosedRequestStatusCode, clientDisconnectMessage, coreGatewayAuthHeader, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
+import { readArchiveBodyBeforeDeadline, upstreamResponseHeaderBudget, UpstreamResponseHeadersTimeout, type UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
 import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
 import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
@@ -780,13 +781,17 @@ export class GatewayRequestPipeline {
       const upstreamRequestUrl = new URL(upstreamPath, this.status.coreEndpoint);
       upstreamRequestUrl.search = new URL(requestUrl).search;
       const upstreamUrl = upstreamRequestUrl.toString();
-      let upstreamResult: UpstreamFetchResult;
+      const headerBudget = method === "POST" && requestProtocolForPath(path) === "anthropic_messages"
+        ? upstreamResponseHeaderBudget(requestStartedAtMonoMs) : undefined;
+      let upstreamResult: UpstreamFetchResult | undefined;
+      let clientVisibleResponseModel: string | undefined;
 
       try {
         upstreamResult = await fetchUpstreamWithFallback({
           body: bodyToForward,
           config: this.config,
           fallback: routeFallback,
+          headerBudget,
           headers,
           method,
           path: upstreamPath,
@@ -797,7 +802,34 @@ export class GatewayRequestPipeline {
           trace: routeTrace,
           upstreamUrl
         });
+
+        clientVisibleResponseModel = requestedModel ?? routedModel;
+        bodyToForward = upstreamResult.attempt.body ?? bodyToForward;
+        routedModel = upstreamResult.attempt.model ?? routedModel;
+        if (contextArchiveToolContinuation && upstreamResult.response.ok) {
+          upstreamResult = await resolveContextArchiveToolContinuation({
+            context: contextArchiveToolContinuation,
+            coreAuthToken: this.coreAuthToken,
+            executor: (input) => this.replayContextArchive({
+              ...input,
+              signal: AbortSignal.any([input.signal, upstreamAbortController.signal])
+            }, headerBudget),
+            fallback: routeFallback,
+            headerBudget,
+            headers,
+            method,
+            path: upstreamPath,
+            routedModel,
+            signal: upstreamAbortController.signal,
+            upstreamResult,
+            upstreamUrl
+          });
+          bodyToForward = upstreamResult.attempt.body ?? bodyToForward;
+          routedModel = upstreamResult.attempt.model ?? routedModel;
+        }
       } catch (error) {
+        const headerTimeout = error instanceof UpstreamRequestError && error.cause instanceof UpstreamResponseHeadersTimeout;
+        if (upstreamResult && !headerTimeout) throw error;
         finalizeOpenRouterDiscountSelection(false);
         failContextArchiveRequest(contextArchiveRecord, contextArchiveRequestConfig);
         const failedAttempts = error instanceof UpstreamRequestError ? error.failedAttempts : [];
@@ -809,15 +841,23 @@ export class GatewayRequestPipeline {
           responseStarted: false,
           retryDelayMs: failedAttempts.reduce((total, attempt) => total + Math.max(0, attempt.delayMs ?? 0), 0)
         });
-        if (error instanceof UpstreamRequestError) {
-          bodyToForward = error.attempt?.body ?? bodyToForward;
-          routedModel = error.attempt?.model ?? routedModel;
+        const failedAttempt = error instanceof UpstreamRequestError ? error.attempt : undefined;
+        if (failedAttempt) {
+          bodyToForward = failedAttempt.body ?? bodyToForward;
+          routedModel = failedAttempt.model ?? routedModel;
         }
         if (clientDisconnected || upstreamAbortController.signal.aborted) {
           writeRequestLog(clientClosedRequestStatusCode, new Headers(pluginResponseHeaders), "", false, clientDisconnectMessage);
           return;
         }
+        const statusCode = headerTimeout ? 504 : 502;
         const errorResponseHeaders = new Headers(pluginResponseHeaders);
+        if (failedAttempt?.logicalProvider) {
+          errorResponseHeaders.set("x-gateway-target-provider-name", sanitizeHeaderValue(failedAttempt.logicalProvider));
+        }
+        if (failedAttempt?.credentialProtocol) {
+          errorResponseHeaders.set("x-ccr-provider-protocol", failedAttempt.credentialProtocol);
+        }
         if (shouldCaptureUsage) {
           recordUsage({
             bodyText: "",
@@ -830,33 +870,17 @@ export class GatewayRequestPipeline {
             providerProtocol: resolveResponseProviderProtocol(errorResponseHeaders, this.config),
             requestId,
             responseHeaders: errorResponseHeaders,
-            statusCode: 502
+            statusCode
           });
         }
-        writeRequestLog(502, errorResponseHeaders, "", false, message);
+        writeRequestLog(statusCode, errorResponseHeaders, "", false, message);
+        if (headerTimeout) {
+          sendJson(response, statusCode, { type: "error", error: { type: "api_error", message: "Upstream response timed out before it started. Please retry." } });
+          return;
+        }
         throw error;
       }
 
-      const clientVisibleResponseModel = requestedModel ?? routedModel;
-      bodyToForward = upstreamResult.attempt.body ?? bodyToForward;
-      routedModel = upstreamResult.attempt.model ?? routedModel;
-      if (contextArchiveToolContinuation && upstreamResult.response.ok) {
-        upstreamResult = await resolveContextArchiveToolContinuation({
-          context: contextArchiveToolContinuation,
-          coreAuthToken: this.coreAuthToken,
-          executor: (input: ContextArchiveReplayInput) => this.replayContextArchive(input),
-          fallback: routeFallback,
-          headers,
-          method,
-          path: upstreamPath,
-          routedModel,
-          signal: upstreamAbortController.signal,
-          upstreamResult,
-          upstreamUrl
-        });
-        bodyToForward = upstreamResult.attempt.body ?? bodyToForward;
-        routedModel = upstreamResult.attempt.model ?? routedModel;
-      }
       openRouterDiscountUsedCcrFallback = upstreamResult.failedAttempts.length > 0;
       const responseHeaders = rewriteCapabilityResponseHeaders(
         // Copy into a mutable Headers instance: upstream fetch Response.headers
@@ -1233,7 +1257,7 @@ export class GatewayRequestPipeline {
       meteredClientResponseBody.pipe(response);
     }
 
-  async replayContextArchive(input: ContextArchiveReplayInput): Promise<ContextArchiveReplayResult> {
+  async replayContextArchive(input: ContextArchiveReplayInput, headerBudget?: UpstreamResponseHeaderBudget): Promise<ContextArchiveReplayResult> {
     const config = this.config;
     if (!config || !this.coreAuthToken || !this.status.coreEndpoint) {
       throw new Error("ARCHIVE_REPLAY_UNAVAILABLE: Gateway runtime is not ready.");
@@ -1260,6 +1284,7 @@ export class GatewayRequestPipeline {
       body: input.body,
       config,
       fallback: { mode: "off", models: [], retryCount: 1 },
+      headerBudget,
       headers,
       method: input.snapshot.method,
       path: input.snapshot.path,
@@ -1270,7 +1295,7 @@ export class GatewayRequestPipeline {
     });
     const responseHeaders = upstreamResponseHeaders(result);
     return {
-      body: Buffer.from(await result.response.arrayBuffer()),
+      body: await readArchiveBodyBeforeDeadline(result.response, input.signal, headerBudget),
       contentType: responseHeaders.get("content-type") ?? undefined,
       statusCode: result.response.status
     };

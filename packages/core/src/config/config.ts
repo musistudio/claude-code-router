@@ -1,3 +1,4 @@
+import { validateDesktopBootstrapPolicy } from "@ccr/core/contracts/desktop-bootstrap-policy";
 import { reconcileProfileModelSelections } from "@ccr/core/profiles/model-selection";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -16,7 +17,7 @@ import { LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FI
 import { normalizeCodexProviderAccountConfig } from "@ccr/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@ccr/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@ccr/core/agents/local-providers/opencode";
-import { CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
+import { CLAUDE_DESKTOP_EFFORT_LEVELS, DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS, CLAUDE_CODE_DEFAULT_ENV, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY_ENV, CLAUDE_DESIGN_PLUGIN_ID, CLAUDE_SHIP_PLUGIN_ID, DEFAULT_TRAY_COMPONENT_VARIANTS, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, OVERVIEW_WIDGET_SIZE_VALUES, ROUTER_FALLBACK_MAX_RETRY_COUNT, ROUTER_SCRIPT_API_VERSION, ROUTER_SCRIPT_DEFAULT_TIMEOUT_MS, ROUTER_SCRIPT_MAX_TIMEOUT_MS, TRAY_SINGLETON_WIDGET_TYPES, TRAY_TOP_WIDGET_TYPES, TRAY_WINDOW_MODULE_IDS, enforceSingleEnabledGlobalProfilePerAgent, isEnabledGlobalProfile, knownGatewayPluginDefaultApps, knownGatewayPluginDefaultPermissions, knownGatewayPluginDefaultSurfaces } from "@ccr/core/contracts/app";
 import { createDefaultAppConfig } from "@ccr/core/config/default-config";
 import { maxRequestLogBodyBytes } from "@ccr/core/observability/request-log-limits";
 import { findProviderPresetByBaseUrl, primaryProviderPresetEndpoint, providerApiKeySafetyIssue, providerEndpointCanReceiveProviderApiKey } from "@ccr/core/providers/presets/index";
@@ -416,6 +417,7 @@ export async function saveAppThemePreference(theme: unknown): Promise<AppConfig[
 }
 
 async function saveAppConfigNow(config: AppConfig): Promise<AppConfig> {
+  if (config.desktopBootstrap?.policy !== undefined) validateDesktopBootstrapPolicy(config.desktopBootstrap.policy);
   const normalizedConfig = reconcileProfileModelSelections(withSingleEnabledGlobalProfiles(config));
   assertProviderApiKeysAreSafe(normalizedConfig);
   const pluginMigration = migrateKnownGatewayPluginConfigs(normalizedConfig.plugins);
@@ -886,6 +888,22 @@ function pickConfig(value: Partial<AppConfig>): LoadedAppConfig {
   const observability = parseObservability((value as Record<string, unknown>).observability);
   if (observability) {
     config.observability = observability;
+  }
+  const desktopBootstrap = value.desktopBootstrap;
+  if (isObject(desktopBootstrap)) {
+    const effort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === desktopBootstrap.defaultEffort);
+    config.desktopBootstrap = effort ? { defaultEffort: effort } : {};
+    if (desktopBootstrap.policy !== undefined) {
+      try {
+        config.desktopBootstrap.policy = validateDesktopBootstrapPolicy(desktopBootstrap.policy);
+      } catch (error) {
+        console.warn("[config] Ignoring invalid Desktop bootstrap policy:", error);
+      }
+    }
+    for (const key of DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS) {
+      const checked = desktopBootstrap[key];
+      if (typeof checked === "boolean") config.desktopBootstrap[key] = checked;
+    }
   }
   const mediaTools = parseMediaTools((value as Record<string, unknown>).mediaTools ?? (value as Record<string, unknown>).media_tools ?? (value as Record<string, unknown>).grokMedia ?? (value as Record<string, unknown>).grok_media);
   if (mediaTools) {
@@ -1570,10 +1588,14 @@ function parseProviderModelMetadata(value: unknown): ProviderModelMetadata | und
   const pricing = parseProviderModelPricing(value.pricing);
   const reasoningEffortMap = parseStringRecord(value.reasoningEffortMap ?? value.reasoning_effort_map);
   const reasoningRequired = value.reasoningRequired ?? value.reasoning_required;
+  const desktopBehavesAs = readString(value.desktopBehavesAs);
+  const desktopMaxEffort = CLAUDE_DESKTOP_EFFORT_LEVELS.find((level) => level === value.desktopMaxEffort);
   const metadata: ProviderModelMetadata = {
     ...(Array.isArray(value.additionalSpeedTiers) ? { additionalSpeedTiers: value.additionalSpeedTiers } : {}),
     ...(Array.isArray(value.additional_speed_tiers) ? { additionalSpeedTiers: value.additional_speed_tiers } : {}),
     ...(capabilities ? { capabilities } : {}),
+    ...(desktopBehavesAs && desktopBehavesAs.length <= 255 ? { desktopBehavesAs } : {}),
+    ...(desktopMaxEffort ? { desktopMaxEffort } : {}),
     ...(contextWindow ? { contextWindow } : {}),
     ...(value.contextWindowPinned === true || value.context_window_pinned === true ? { contextWindowPinned: true } : {}),
     ...(value.defaultReasoningLevel === null ? { defaultReasoningLevel: null } : {}),

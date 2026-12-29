@@ -9,6 +9,12 @@ import { profileApiKeyId } from "@ccr/core/profiles/api-key.ts";
 import { waitForTcpListener } from "../../support/loopback-listener.mjs";
 
 test("gateway HTTP model discovery and request access honor profile model allowlists", async (t) => {
+  const oldDesktopGatewayUrl = process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL;
+  process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = "https://gateway.example.test";
+  t.after(() => {
+    if (oldDesktopGatewayUrl === undefined) delete process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL;
+    else process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = oldDesktopGatewayUrl;
+  });
   const config = createProfileAllowlistHttpTestConfig();
   const plugin = new ClaudeCodeRouterPlugin(config);
   const runtimeConfigRevision = "a".repeat(64);
@@ -106,7 +112,7 @@ test("gateway HTTP model discovery and request access honor profile model allowl
         "user-agent": "claude-cli/1.0"
       }
     });
-    assert.deepEqual(claudeModels.data.map((model) => model.display_name), ["Provider/alpha"]);
+    assert.deepEqual(claudeModels.data.map((model) => model.display_name), ["Provider/Alpha"]);
 
     const claudeAppModels = await fetchJson(`${endpoint}/v1/models`, {
       headers: authHeaders("profile-alpha-claude-app-key")
@@ -119,8 +125,23 @@ test("gateway HTTP model discovery and request access honor profile model allowl
     const bootstrap = await fetchJson(`${endpoint}/api/claude_cli/bootstrap`, {
       headers: authHeaders("profile-alpha-key")
     });
-    assert.deepEqual(bootstrap.additional_model_options.map((model) => model.display_name), ["Provider/alpha"]);
+    assert.deepEqual(bootstrap.additional_model_options.map((model) => model.display_name), ["Provider/Alpha"]);
     assert.deepEqual(Object.values(bootstrap.auto_compact_windows), []);
+
+    const desktopUrl = `${endpoint}/api/ccr/desktop/bootstrap`;
+    const anonymous = await fetch(`${desktopUrl}?api_key=profile-alpha-key`);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers.get("cache-control"), "no-store");
+    for (const token of ["gateway-key", "profile-beta-key"]) {
+      assert.equal((await fetch(desktopUrl, { headers: authHeaders(token) })).status, 403);
+    }
+    const desktop = await fetch(desktopUrl, { headers: authHeaders("profile-alpha-key") });
+    assert.equal(desktop.status, 200);
+    assert.equal(desktop.headers.get("cache-control"), "no-store");
+    const desktopBody = await desktop.json();
+    assert.equal(desktopBody.inferenceGatewayApiKey, "profile-alpha-key");
+    assert.deepEqual(desktopBody.inferenceModels.map((model) => model.name), [alphaClaudeAppRouteId]);
+    assert.equal((await fetch(desktopUrl, { method: "POST" })).status, 405);
 
     const denied = await fetch(`${endpoint}/v1/messages`, {
       body: JSON.stringify({

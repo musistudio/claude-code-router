@@ -3069,3 +3069,54 @@ test("built-in Claude Code subagent route ignores tags outside the first two mes
   assert.match(result.body.messages[2].content, /Provider\/claude-opus/);
   assert.equal(result.decision.reason, "builtin:claude-code");
 });
+
+test("authenticated Claude subagents preserve all four tier choices and do not guess an unassigned model", async () => {
+  const tiers = { sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6", fable: "claude-fable-5-2", haiku: "claude-haiku-5-5" };
+  const qualified = (id) => `A6API/${id}`;
+  const profile = { agent: "claude-code", enabled: true, id: "a6", name: "A6", scope: "ccr",
+    model: qualified(tiers.opus), availableModels: [...Object.values(tiers), "claude-opus-5-5"].map(qualified),
+    ...Object.fromEntries(Object.entries(tiers).map(([tier, id]) => [`${tier}Model`, qualified(id)])) };
+  const plugin = createRouterPlugin({ profiles: [profile], providers: [
+    { name: "A6API", models: [...Object.values(tiers), "claude-opus-5-5"], type: "anthropic_messages" }
+  ] });
+  const route = (model, tag, subagent = true) => plugin.routeRequest({
+    body: { model, messages: tag ? [{ role: "user", content: `<CCR-SUBAGENT-MODEL>${tag}</CCR-SUBAGENT-MODEL>\nTask` }] : [], system: claudeCodeBillingSystem(subagent) },
+    headers: { "user-agent": "claude-cli/2.1.358" }, method: "POST", url: "/v1/messages"
+  });
+  for (const [tier, id] of Object.entries(tiers)) {
+    assert.equal((await route(tier)).body.model, qualified(id));
+    assert.equal((await route(qualified(id))).body.model, qualified(id));
+    const tagged = await route(profile.model, tier);
+    assert.equal(tagged.body.model, qualified(id));
+    assert.doesNotMatch(tagged.body.messages[0].content, /CCR-SUBAGENT-MODEL/);
+  }
+  assert.equal((await route(profile.model)).body.model, profile.model);
+  assert.equal((await route(qualified("claude-opus-5-5"))).body.model, qualified("claude-opus-5-5"));
+  assert.equal((await route(qualified("claude-opus-5-5"), undefined, false)).body.model, qualified("claude-opus-5-5"));
+});
+
+test("Claude subagent instructions list only available, allowed profile tier targets", async () => {
+  const plugin = createRouterPlugin({
+    profiles: [{
+      agent: "claude-code", enabled: true, id: "desktop", model: "A/main", name: "Desktop", scope: "global",
+      sonnetModel: "B/child", opusModel: "anthropic/claude-ccr-h412f6d61696e"
+    }],
+    providers: [
+      { name: "A", models: ["main"], type: "anthropic_messages" },
+      { name: "B", models: ["child"], enabled: false, type: "anthropic_messages" }
+    ]
+  });
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "A/main", tools: [
+      { name: "Agent", description: "Agent description" },
+      { name: "Workflow", description: "Workflow description" }
+    ] },
+    headers: { "user-agent": "claude-code/1.0" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+  for (const tool of result.body.tools) {
+    assert.match(tool.description, /opus -> A\/main/);
+    assert.doesNotMatch(tool.description, /sonnet ->|B\/child/);
+  }
+});

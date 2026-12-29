@@ -23,8 +23,54 @@ Nginx routes:
 | --- | --- |
 | `/` and `/pages/home/index.html` | Browser management UI. `/` redirects to the page and keeps a `ccr_web_token` query parameter if the request has one. The token is never added by Nginx. |
 | `/api/ccr/rpc` | Authenticated management RPC. |
+| `/api/ccr/desktop/bootstrap` | Optional, authenticated Claude Desktop managed configuration. |
 | `/health` | Gateway health, not container/UI health. It can return `502` until a provider and model are configured and the gateway starts. |
 | `/v1/*`, `/v1beta/*`, `/messages`, `/chat/completions`, `/responses`, `/interactions`, `/mcp/*` | Supported model and MCP gateway requests. |
+
+## Claude Desktop managed configuration (experimental)
+
+Set `CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL` to the **public HTTPS URL of this CCR gateway** in the container environment. Without it, CCR does not serve a bootstrap configuration. Do not set it to an upstream provider URL: Desktop sends the returned CCR key there.
+
+In Claude Desktop, import this bootstrap configuration into a separate test profile via **Developer → Configure Third-Party Inference… → Import configuration**:
+
+```json
+{
+  "bootstrapUrl": "https://gateway.example.com/api/ccr/desktop/bootstrap",
+  "bootstrapHeaders": { "Authorization": "Bearer YOUR_DESKTOP_PROFILE_KEY" }
+}
+```
+
+Use a CCR key assigned to an enabled Desktop-capable Claude Code profile (App or Auto entry mode). The response contains that same caller key for inference and the full model list allowed by the profile; it does not return provider keys or the management token. Keep the import private and do not cache bootstrap responses at a reverse proxy or CDN. The import is a one-time setup: subsequent model lists come from CCR. See [Anthropic's Desktop bootstrap documentation](https://claude.com/docs/third-party/claude-desktop/bootstrap).
+
+Optional server settings that affect only the managed Desktop response:
+
+- `CCR_DESKTOP_BOOTSTRAP_FEATURED_MODELS`: comma-separated full CCR model selectors. When set, the profile default appears first, followed by matching allowed models in the specified order. Unlisted models remain routable according to the profile's existing permissions and stay in ordinary discovery.
+- `CCR_DESKTOP_BOOTSTRAP_DEFAULT_EFFORT`: `low`, `medium`, `high`, `xhigh`, or `max`, setting Desktop's starting effort for the default model. Desktop can retain a user's own choice according to its settings; this isn't a server-enforced effort.
+
+- `CCR_DESKTOP_BOOTSTRAP_ESTIMATED_COST=1`: enable estimated USD cost in Desktop Usage, using CCR's per-model input/output rates and cache overrides. Set rates under **Providers → Edit Provider → Added models → Pricing**. Entries without both input and output pricing are omitted from the overrides; Desktop may use its own list rates for native Claude IDs. Missing cache prices use the input rate, as in CCR. Desktop only accepts one cache-write rate, so it uses the 5-minute rate when available. Estimates are not bills and cannot capture provider-side tiers or fallbacks precisely.
+
+Model labels in Claude discovery and the managed picker are automatically formatted, including provider aliases and custom labels that match a known naming pattern. For example, `gpt-6.2-sol` and `GPT-6.2 Sol` both display as `GPT Sol 6.2`. Provider prefixes, route IDs, and routing remain unchanged.
+
+Bootstrap-delivered settings are read-only in Desktop. To change models or their price overrides, edit the provider or profile in CCR. Under **Settings → General → Claude Desktop bootstrap**, configure installed extensions, signed-extension requirements, estimated cost, and default effort. These settings take priority over environment defaults. The **Advanced bootstrap policy and JSON preview** section supports a validated JSON overlay for Desktop policy fields. Apply the JSON to the draft, then save CCR settings. The saved-profile preview is read-only, includes the actual generated model list and price table, and redacts the gateway key. Gateway credentials, routing, and model lists remain CCR-managed. For example, `{"allowedEgressHosts":["registry.npmjs.org"]}` enables npm registry access; `{"allowedEgressHosts":["*"]}` removes the managed hostname restriction. Neither setting grants Git credentials nor changes operating-system policy. The bootstrap gateway URL and featured-model selector remain server environment settings. Quit and reopen Desktop to pick up changes.
+
+Optionally declare Desktop effort hints in a provider's `modelMetadata` entry (use the actual upstream model ID as the key):
+
+```json
+{
+  "modelMetadata": {
+    "my-sonnet-alias": {
+      "desktopBehavesAs": "claude-sonnet-5",
+      "desktopMaxEffort": "xhigh"
+    }
+  }
+}
+```
+
+These hints affect only the managed list, not request routing or `/v1/models`. `desktopBehavesAs` makes the client inherit the named Claude model's capabilities and limits; use it for an equivalent deployment, and verify both context size and effort forwarding in a new Desktop session. Do not use it to imply 1M context for a smaller deployment. The managed bootstrap schema has no exact numeric context field: `/v1/models` and the existing CLI bootstrap still publish CCR's configured values, but some Desktop builds use their own 200K default for custom gateway IDs. Verify with `/context` in a fresh session. For an unrecognized gateway model ID without `[1m]`, a Desktop **saved local environment** with `CLAUDE_CODE_MAX_CONTEXT_TOKENS` set to the provider's limit is a client-side workaround. Scope that environment to the model you tested: the variable is not a per-model map and can overstate a smaller model's capacity. The per-model list still comes from CCR. See [setting environment variables for Desktop sessions](https://code.claude.com/docs/en/desktop#set-environment-variables-for-local-sessions).
+
+## Behind a reverse proxy with a response deadline
+
+For Anthropic Messages requests, set both `CCR_ANTHROPIC_HEADER_TIMEOUT_MS=50000` and `CCR_ANTHROPIC_HEADER_BUDGET_MS=105000` on CCR when the reverse proxy stops waiting for a response after 125 seconds. This allows roughly 50 seconds per attempt and a 105-second overall window for CCR routing and fallback to receive upstream headers. A stalled attempt can move to a configured model-chain fallback; if the last attempt times out, CCR returns a JSON 504. Once headers arrive, these timers no longer apply to the response stream. Keep reverse-proxy SSE buffering disabled. This does not change request-upload limits or an edge proxy's own idle timeout, and applies to requests handled by CCR's HTTP wrapper.
 
 ## Quick Start With Compose
 

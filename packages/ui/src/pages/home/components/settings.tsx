@@ -1,3 +1,4 @@
+import { desktopBootstrapPolicyFields, validateDesktopBootstrapPolicy } from "@ccr/core/contracts/desktop-bootstrap-policy";
 import {
   Activity, AppConfig, AppCopy, AppInfo, AppLanguagePreference, Boxes, BotGatewayConfigDraft, botGatewayAuthSpecsForPlatform,
   botGatewayDefaultAuthType, botGatewayFieldsForAuth, botGatewayPickAuthFields, botGatewayPlatformLabel, botGatewayPlatformOptions,
@@ -393,6 +394,7 @@ function GeneralSettingsPage({
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
       <ServerSettingsSection config={config} copy={copy} updateConfig={updateConfig} />
+      <DesktopBootstrapSettingsSection config={config} copy={copy} updateConfig={updateConfig} />
       {launchAtLoginSupported ? (
         <SettingsSwitchRow
           checked={launchAtLogin}
@@ -454,6 +456,131 @@ function ServerSettingsSection({
         </Field>
       </div>
     </section>
+  );
+}
+
+function DesktopBootstrapSettingsSection({ config, copy, updateConfig }: {
+  config: AppConfig;
+  copy: AppCopy;
+  updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
+}) {
+  const t = (value: string) => copy.text[value] ?? value;
+  const settings = config.desktopBootstrap ?? {};
+  const update = (patch: Partial<NonNullable<AppConfig["desktopBootstrap"]>>) =>
+    updateConfig((next) => ({ ...next, desktopBootstrap: { ...next.desktopBootstrap, ...patch } }));
+  const boolOptions = [
+    { label: t("Use default"), value: "default" },
+    { label: t("On"), value: "on" },
+    { label: t("Off"), value: "off" }
+  ];
+  const boolValue = (value: boolean | undefined) => value === undefined ? "default" : value ? "on" : "off";
+  const parseBool = (value: string) => value === "default" ? undefined : value === "on";
+  const managedToggles = [
+    ["allowExtensions", "Allow desktop extensions"],
+    ["requireSignedExtensions", "Require signed extensions"],
+    ["showEstimatedCost", "Show estimated cost"],
+    ["prefer1m", "Use 1M wherever available"],
+    ["allowSkipApprovals", "Allow Skip all approvals mode"],
+    ["scanUserSkills", "Scan user-created skills"],
+    ["allowProjects", "Allow projects"],
+    ["projectCoordinator", "Project coordinator"],
+    ["allowBrowser", "Allow the built-in browser (default allow sites)"],
+    ["allowArtifacts", "Allow Artifacts"],
+    ["allowArtifactDevices", "Allow Artifacts to request device access"],
+    ["allowImport", "Enable Claude data import"],
+    ["automaticThirdPartyImport", "Automatically import earlier third-party sessions"],
+    ["allowExport", "Enable export for import on another device"],
+    ["officialPluginMarketplace", "Offer Anthropic’s official plugin marketplace"]
+  ] as const;
+  return (
+    <section className="grid grid-cols-1 gap-3">
+      <h4 className="text-[13px] font-semibold text-foreground">{t("Claude Desktop bootstrap")}</h4>
+      <p className="text-xs text-muted-foreground">{t("Applies to profiles using this CCR server's managed bootstrap. Quit and reopen Claude Desktop after saving.")}</p>
+      <div className="grid grid-cols-1 gap-3 rounded-md border border-border/70 bg-card/70 p-3 md:grid-cols-2">
+        {managedToggles.map(([key, label]) => (
+          <Field key={key} label={t(label)}>
+            <SelectControl options={boolOptions} value={boolValue(settings[key])} onChange={(value) => update({ [key]: parseBool(value) })} />
+          </Field>
+        ))}
+        <Field label={t("Default model effort")}>
+          <SelectControl
+            options={[{ label: t("Use default"), value: "default" }, ...["low", "medium", "high", "xhigh", "max"].map((value) => ({ label: t(({ low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Record<string, string>)[value]), value }))]}
+            value={settings.defaultEffort ?? "default"}
+            onChange={(value) => update({ defaultEffort: value === "default" ? undefined : value as NonNullable<AppConfig["desktopBootstrap"]>["defaultEffort"] })}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("Extensions can run locally and access data permitted by Claude Desktop. In third-party mode, enabling this loads already-installed extensions only. Skip all approvals only makes that mode selectable; it does not turn off network policy. Browser access does not grant use of client certificates.")}</p>
+      <DesktopBootstrapPolicyEditor config={config} copy={copy} onChange={(policy) => update({ policy })} />
+    </section>
+  );
+}
+
+function DesktopBootstrapPolicyEditor({ config, copy, onChange }: {
+  config: AppConfig;
+  copy: AppCopy;
+  onChange: (policy: Record<string, unknown>) => void;
+}) {
+  const t = (value: string) => copy.text[value] ?? value;
+  const savedJson = JSON.stringify(config.desktopBootstrap?.policy ?? {}, null, 2);
+  const [json, setJson] = useState(savedJson);
+  const [error, setError] = useState("");
+  const profiles = config.profile.profiles.filter((profile) => profile.enabled && profile.agent === "claude-code" && profile.surface !== "cli");
+  const [profileId, setProfileId] = useState("");
+  const selected = profiles.find((profile) => profile.id === profileId)?.id ?? profiles[0]?.id ?? "";
+  useEffect(() => { setJson(savedJson); setError(""); }, [savedJson]);
+  function applyPolicy() {
+    try {
+      const policy = validateDesktopBootstrapPolicy(JSON.parse(json));
+      const hosts = (policy.allowedEgressHosts ?? policy.coworkEgressAllowedHosts) as string[] | undefined;
+      if (hosts?.some((host) => host.trim() === "*") && !window.confirm(t("Allow all outbound hosts in managed Claude Desktop sessions? This removes the managed hostname restriction."))) return;
+      setJson(JSON.stringify(policy, null, 2));
+      onChange(policy);
+      setError("");
+    } catch (e) { setError(formatAppError(copy, e)); }
+  }
+  return (
+    <details className="rounded-md border border-border/70 bg-card/70 p-3">
+      <summary className="cursor-pointer text-[13px] font-medium">{t("Advanced bootstrap policy and JSON preview")}</summary>
+      <div className="mt-3 grid gap-3">
+        <p className="text-xs text-muted-foreground">{t("Policy JSON takes precedence over the controls above. Gateway authentication, URLs, model IDs and price tables are generated by CCR. Do not paste credentials into this editor.")}</p>
+        <Field label={t("Desktop bootstrap policy JSON")}>
+          <Textarea rows={9} value={json} onChange={(event) => { setJson(event.target.value); setError(""); }} className="font-mono text-xs" spellCheck={false} />
+        </Field>
+        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        <div><Button type="button" variant="outline" onClick={applyPolicy} disabled={json === savedJson}>{t("Apply JSON to draft")}</Button></div>
+        <p className="text-xs text-muted-foreground">{t("Save the CCR settings after applying the JSON. The preview reads the saved server configuration, not this draft.")}</p>
+        <details>
+          <summary className="cursor-pointer text-xs">{t("Editable bootstrap fields")}</summary>
+          <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{desktopBootstrapPolicyFields.join(", ")}</p>
+        </details>
+        <Field label={t("Preview profile")}>
+          <SelectControl value={selected} onChange={setProfileId} options={profiles.map((profile) => ({ label: profile.name, value: profile.id }))} />
+        </Field>
+        <DesktopBootstrapPreview key={selected} selected={selected} copy={copy} />
+      </div>
+    </details>
+  );
+}
+
+function DesktopBootstrapPreview({ selected, copy }: { selected: string; copy: AppCopy }) {
+  const t = (value: string) => copy.text[value] ?? value;
+  const [preview, setPreview] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  async function loadPreview() {
+    const load = window.ccr?.previewDesktopBootstrap;
+    if (!load || !selected) return;
+    setPreviewLoading(true);
+    setPreview("");
+    try { setPreview(JSON.stringify(await load(selected), null, 2)); }
+    catch (e) { setPreview(formatAppError(copy, e)); }
+    finally { setPreviewLoading(false); }
+  }
+  return (
+    <>
+      <div><Button type="button" variant="outline" onClick={() => void loadPreview()} disabled={!selected || !window.ccr?.previewDesktopBootstrap || previewLoading}>{t(previewLoading ? "Loading…" : "Preview saved bootstrap (redacted)")}</Button></div>
+      {preview ? <Textarea aria-label={t("Effective bootstrap JSON (redacted)")} readOnly rows={12} value={preview} className="font-mono text-xs" /> : null}
+    </>
   );
 }
 

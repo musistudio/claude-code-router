@@ -109,6 +109,8 @@ declare global {
       getAppInfo: () => Promise<AppInfo>;
       getChromeLoginImport?: (id: string) => Promise<ChromeLoginImportJob | undefined>;
       getConfig: () => Promise<AppConfig>;
+      previewDesktopBootstrap?: (profileId: string) => Promise<Record<string, unknown>>;
+
       getFilePath?: (file: File) => string;
       getGatewayStatus: () => Promise<GatewayStatus>;
       getLocalAgentProviderCandidates: () => Promise<LocalAgentProviderCandidate[]>;

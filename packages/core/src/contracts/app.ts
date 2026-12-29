@@ -235,6 +235,9 @@ export type ProviderModelOpenRouterDiscountRoutingConfig = {
   respectExistingProviderOrder?: boolean;
 };
 
+export const CLAUDE_DESKTOP_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type ClaudeDesktopEffortLevel = typeof CLAUDE_DESKTOP_EFFORT_LEVELS[number];
+
 export type ProviderModelMetadata = {
   additionalSpeedTiers?: unknown[];
   capabilities?: ProviderModelCapabilities;
@@ -242,6 +245,9 @@ export type ProviderModelMetadata = {
   contextWindow?: number;
   defaultReasoningLevel?: string | null;
   defaultReasoningSummary?: string;
+  /** Opt-in Desktop identity hint; does not change the model CCR routes to. */
+  desktopBehavesAs?: string;
+  desktopMaxEffort?: ClaudeDesktopEffortLevel;
   effectiveContextWindowPercent?: number;
   maxContextWindow?: number;
   maxOutputTokens?: number;
@@ -1847,6 +1853,18 @@ export type BotGatewayQrWindowCloseResult = {
   closed: boolean;
 };
 
+export const DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS = [
+  "allowExtensions", "requireSignedExtensions", "showEstimatedCost",
+  "allowSkipApprovals", "scanUserSkills", "allowProjects", "projectCoordinator",
+  "allowBrowser", "allowArtifacts", "allowArtifactDevices", "prefer1m",
+  "allowImport", "automaticThirdPartyImport", "allowExport", "officialPluginMarketplace"
+] as const;
+
+export type DesktopBootstrapSettings = Partial<Record<typeof DESKTOP_BOOTSTRAP_BOOLEAN_SETTINGS[number], boolean>> & {
+  defaultEffort?: ClaudeDesktopEffortLevel;
+  policy?: Record<string, unknown>;
+};
+
 export type AppConfig = {
   /** Revision returned by getConfig; required when replacing existing settings. */
   configRevision?: string;
@@ -1863,6 +1881,7 @@ export type AppConfig = {
   botConfigs: BotGatewaySavedConfig[];
   botGateway: BotGatewayRuntimeConfig;
   contextArchive: ContextArchiveConfig;
+  desktopBootstrap?: DesktopBootstrapSettings;
   gateway: GatewayRuntimeConfig;
   mediaTools: MediaToolsConfig;
   launchAtLogin: boolean;

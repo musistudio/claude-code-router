@@ -467,10 +467,11 @@ function applyClaudeCodeProfile(config: AppConfig, profile: ProfileConfig, token
   }
 
   try {
-    if (claudeProfileModelDiscoveryChanged(config, profile)) {
+    const fingerprint = claudeProfileModelDiscoveryFingerprint(config, profile);
+    if (fingerprint !== claudeProfileModelDiscoveryFingerprintState(profile.id)) {
       invalidateClaudeCodeGatewayModelCache(settingsFile);
       invalidateClaudeAppModelDiscoveryCache(profile);
-      rememberClaudeProfileModelDiscoveryFingerprint(config, profile);
+      rememberClaudeProfileModelDiscoveryFingerprint(profile.id, fingerprint);
     }
 
     const endpoint = gatewayEndpoint(config);
@@ -580,14 +581,6 @@ function invalidateClaudeAppModelDiscoveryCache(profile: ProfileConfig): void {
   refreshClaudeAppModelDiscoveryCache(resolveClaudeAppProfileUserDataDir(CONFIGDIR, profile));
 }
 
-function claudeProfileModelDiscoveryChanged(config: AppConfig, profile: ProfileConfig): boolean {
-  const fingerprint = claudeProfileModelDiscoveryFingerprint(config, profile);
-  if (fingerprint === claudeProfileModelDiscoveryFingerprintState(profile.id)) {
-    return false;
-  }
-  return true;
-}
-
 function claudeProfileModelDiscoveryFingerprint(config: AppConfig, profile: ProfileConfig): string {
   const contextArchiveConfig = contextArchiveConfigForProfile(config, profile);
   const payloads = claudeClientDiscoveryPayloads(config, {
@@ -604,11 +597,11 @@ function claudeProfileModelDiscoveryFingerprintState(profileId: string): string 
   return isRecord(state) && typeof state[profileId] === "string" ? state[profileId] : undefined;
 }
 
-function rememberClaudeProfileModelDiscoveryFingerprint(config: AppConfig, profile: ProfileConfig): void {
+function rememberClaudeProfileModelDiscoveryFingerprint(profileId: string, fingerprint: string): void {
   const state = readClaudeModelDiscoveryFingerprintState();
   const next = {
     ...(isRecord(state) ? state : {}),
-    [profile.id]: claudeProfileModelDiscoveryFingerprint(config, profile)
+    [profileId]: fingerprint
   };
   writeClaudeModelDiscoveryFingerprintState(next);
 }

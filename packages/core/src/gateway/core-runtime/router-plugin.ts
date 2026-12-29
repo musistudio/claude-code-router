@@ -1,3 +1,8 @@
+import {
+  createDesktopManagedBootstrapResponse,
+  desktopManagedBootstrapHeaders,
+  desktopManagedBootstrapPath
+} from "@ccr/core/agents/claude-app/managed-bootstrap";
 import { withoutDeferredToolFlags } from "@ccr/core/gateway/features/deferred-tools";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -107,6 +112,7 @@ type GatewayPluginHttpRequest = {
   url?: string;
 };
 type GatewayPluginHttpReply = {
+  header(name: string, value: string): unknown;
   code(statusCode: number): {
     send(payload: unknown): unknown;
   };
@@ -343,6 +349,17 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
       priority: "pre",
       handler: async ({ request }: { request: GatewayPluginHttpRequest }) =>
         createClaudeCliBootstrapResponse(config, await resolveApiKey(config, request.headers))
+    }, {
+      auth: "gateway",
+      key: "ccr-public-desktop-managed-bootstrap",
+      method: "GET",
+      path: desktopManagedBootstrapPath,
+      priority: "pre",
+      handler: async ({ request, reply }: { request: GatewayPluginHttpRequest; reply: GatewayPluginHttpReply }) => {
+        for (const [name, value] of Object.entries(desktopManagedBootstrapHeaders)) reply.header(name, value);
+        const result = createDesktopManagedBootstrapResponse(config, await resolveApiKey(config, request.headers));
+        return reply.code(result.status).send(result.body);
+      }
     }, {
       auth: "gateway",
       key: "ccr-public-count-tokens",

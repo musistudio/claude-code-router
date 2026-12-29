@@ -164,6 +164,12 @@ server {
     proxy_pass http://${CCR_WEB_HOST}:${CCR_WEB_PORT};
   }
 
+  location = /api/ccr/desktop/bootstrap {
+    proxy_http_version 1.1;
+    proxy_set_header Host ${CCR_GATEWAY_HOST}:${CCR_GATEWAY_PORT};
+    proxy_pass http://${CCR_GATEWAY_HOST}:${CCR_GATEWAY_PORT};
+  }
+
   location = /health {
     proxy_http_version 1.1;
     proxy_set_header Host ${CCR_GATEWAY_HOST}:${CCR_GATEWAY_PORT};

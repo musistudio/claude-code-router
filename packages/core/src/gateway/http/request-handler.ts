@@ -1,3 +1,8 @@
+import {
+  createDesktopManagedBootstrapResponse,
+  desktopManagedBootstrapHeaders,
+  desktopManagedBootstrapPath
+} from "@ccr/core/agents/claude-app/managed-bootstrap";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiKeyConfig, AppConfig } from "@ccr/core/contracts/app";
 import { handleNetworkCaptureMcpRequest, isNetworkCaptureMcpPath } from "@ccr/core/mcp/network-capture-mcp";
@@ -249,6 +254,20 @@ export class GatewayHttpRequestHandler {
 
       if (request.method === "POST" && (path === claudeCodeWifTokenPath || path === `${claudeCodeWifTokenPath}/`)) {
         await handleClaudeCodeWifTokenRequest(request, response, this.config);
+        return;
+      }
+
+      if (path === desktopManagedBootstrapPath) {
+        for (const [name, value] of Object.entries(desktopManagedBootstrapHeaders)) response.setHeader(name, value);
+        if (request.method !== "GET") {
+          response.setHeader("Allow", "GET");
+          sendJson(response, 405, { error: { message: "Method not allowed." } });
+          return;
+        }
+        const authorization = await authorize(request, response, this.config);
+        if (!authorization.ok) return;
+        const result = createDesktopManagedBootstrapResponse(this.config, authorization.apiKey);
+        sendJson(response, result.status, result.body);
         return;
       }
 

@@ -893,6 +893,33 @@ test("CCR router core plugin serves public model discovery before built-in gatew
   assert.deepEqual(payload.data.map((model) => model.id), ["Primary/alpha"]);
 });
 
+test("CCR native gateway serves Desktop bootstrap only to an authenticated profile", async (t) => {
+  const old = process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL;
+  process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = "https://gateway.example.test";
+  t.after(() => {
+    if (old === undefined) delete process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL;
+    else process.env.CCR_DESKTOP_BOOTSTRAP_GATEWAY_URL = old;
+  });
+  const config = createDefaultAppConfig();
+  config.Providers = [{ models: ["alpha"], name: "Primary", type: "openai_chat_completions" }];
+  config.APIKEYS = [{ createdAt: new Date(0).toISOString(), id: "profile:desktop", key: "desktop-key" }];
+  config.profile.profiles = [{ ...config.profile.profiles[0], agent: "claude-code", enabled: true, id: "desktop", model: "Primary/alpha", surface: "app" }];
+  const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
+  const route = plugin.httpRoutes.find((item) => item.path === "/api/ccr/desktop/bootstrap");
+  assert.equal(route.auth, "gateway");
+  const call = async (headers) => {
+    const reply = createReply({ headers: {}, header(name, value) { this.headers[name] = value; } });
+    await route.handler({ request: { headers }, reply });
+    assert.equal(reply.headers["Cache-Control"], "no-store");
+    return reply;
+  };
+  assert.equal((await call({ "x-auth-api-key-id": "profile:desktop" })).statusCode, 401);
+  const allowed = await call({ authorization: "Bearer desktop-key", host: "untrusted.example.test" });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.payload.inferenceGatewayBaseUrl, "https://gateway.example.test");
+  assert.equal(allowed.payload.inferenceGatewayApiKey, "desktop-key");
+});
+
 test("CCR router core plugin rejects profile-disallowed routed models", async () => {
   const config = createDefaultAppConfig();
   config.Providers = [{

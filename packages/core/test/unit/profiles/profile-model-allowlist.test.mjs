@@ -193,3 +193,18 @@ test("Claude CLI bootstrap options are filtered by profile allowlist", () => {
   const response = createClaudeCliBootstrapResponse(config, apiKey);
   assert.equal(response.additional_model_options.length, 1);
 });
+
+test("large Desktop discovery keeps model and legacy alias restrictions across a batched allowlist check", () => {
+  const config = testConfig({ agent: "claude-code", availableModels: ["Provider/alpha"], model: "Provider/alpha" });
+  config.Providers[1].models.push(...Array.from({ length: 720 }, (_, i) => `catalog-model-${i}`));
+  const profile = config.profile.profiles[0];
+  const key = { id: profileApiKeyId(profile), name: "Profile: Work" };
+  const result = createGatewayModelsResponse(config, { "user-agent": "Claude/2.1.358" }, key);
+  assert.deepEqual(result.data.map((model) => model.display_name), ["Provider/Alpha"]);
+  const bootstrap = createClaudeCliBootstrapResponse(config, key);
+  assert.deepEqual(bootstrap.additional_model_options.map((model) => model.display_name), ["Provider/Alpha"]);
+  const routes = buildClaudeAppGatewayModelRoutes(config);
+  const alpha = routes.find((route) => route.targetModel === "Provider/alpha");
+  const beta = routes.find((route) => route.targetModel === "Provider/beta");
+  assert.deepEqual(filterModelIdsForProfile(config, [alpha.id + "[1m]", beta.id, "claude-Provider/alpha"], profile), [alpha.id + "[1m]", "claude-Provider/alpha"]);
+});

@@ -363,7 +363,7 @@ test("Claude Code exposes a configured 1M context window as a visible model vari
   const discoveredModel = createClaudeCodeModelsResponse(config).data[0];
 
   assert.match(discoveredModel.id, /\[1m\]$/);
-  assert.equal(discoveredModel.display_name, "Zhipu AI (China) - Coding Plan/aaa (1M context)");
+  assert.equal(discoveredModel.display_name, "Zhipu AI (China) - Coding Plan/Aaa (1M context)");
   assert.equal(discoveredModel.max_input_tokens, 1_000_000);
   assert.equal(discoveredModel.capabilities.context_window.one_million_context_variant, true);
 
@@ -371,11 +371,11 @@ test("Claude Code exposes a configured 1M context window as a visible model vari
   assert.equal(bootstrap.auto_compact_windows[discoveredModel.id], 1_000_000);
   assert.equal(bootstrap.client_data.rowan_thicket[discoveredModel.id], 1_000_000);
   assert.equal(bootstrap.additional_model_options[0].description, "1M context window");
-  assert.equal(bootstrap.additional_model_options[0].display_name, "Zhipu AI (China) - Coding Plan/aaa (1M context)");
+  assert.equal(bootstrap.additional_model_options[0].display_name, "Zhipu AI (China) - Coding Plan/Aaa (1M context)");
   assert.equal(bootstrap.additional_model_options[0].id, discoveredModel.id);
   assert.equal(bootstrap.additional_model_options[0].max_input_tokens, 1_000_000);
   assert.equal(bootstrap.additional_model_options[0].model, discoveredModel.id);
-  assert.equal(bootstrap.additional_model_options[0].name, "Zhipu AI (China) - Coding Plan/aaa (1M context)");
+  assert.equal(bootstrap.additional_model_options[0].name, "Zhipu AI (China) - Coding Plan/Aaa (1M context)");
   assert.equal(bootstrap.additional_model_options[0].type, "model");
   assert.equal(bootstrap.additional_model_options[0].capabilities.context_window.max_input_tokens, 1_000_000);
   assert.equal(bootstrap.additional_model_options[0].capabilities.context_window.one_million_context_variant, true);
@@ -423,7 +423,7 @@ test("issue 1632 Claude discovery inherits Fusion fixed model provider context",
   const inferenceModel = buildClaudeAppGatewayInferenceModels(config).find((item) => item.name === route?.id);
   const appModel = createClaudeModelsResponse(config).data.find((item) => item.id === route?.id);
   const codeModel = createClaudeCodeModelsResponse(config).data.find((item) =>
-    item.display_name === "Fusion/glm-5.2-fusion (1M context)"
+    item.display_name === "Fusion/GLM 5.2 Fusion (1M context)"
   );
 
   assert.ok(route);
@@ -484,10 +484,10 @@ test("Claude Code discovery marks Fusion vision aliases as image capable", () =>
   });
 
   const response = createClaudeCodeModelsResponse(config);
-  const baseModel = response.data.find((item) => item.display_name === "Text/base-model");
-  const fusionModel = response.data.find((item) => item.display_name === "Fusion/vision");
+  const baseModel = response.data.find((item) => item.display_name === "Text/Base Model");
+  const fusionModel = response.data.find((item) => item.display_name === "Fusion/Vision");
   const bootstrap = createClaudeCliBootstrapResponse(config);
-  const fusionOption = bootstrap.additional_model_options.find((item) => item.display_name === "Fusion/vision");
+  const fusionOption = bootstrap.additional_model_options.find((item) => item.display_name === "Fusion/Vision");
 
   assert.ok(baseModel);
   assert.equal(baseModel.capabilities.image_input.supported, false);
@@ -561,10 +561,10 @@ test("Claude Code discovery only marks valid prefixed and suffixed Fusion vision
   const response = createClaudeCodeModelsResponse(config);
   const byDisplayName = new Map(response.data.map((item) => [item.display_name, item]));
 
-  assert.equal(byDisplayName.get("Text/fast-model")?.capabilities.image_input.supported, false);
-  assert.equal(byDisplayName.get("Text/model-fast")?.capabilities.image_input.supported, false);
-  assert.equal(byDisplayName.get("Text/fast-fast-model")?.capabilities.image_input.supported, true);
-  assert.equal(byDisplayName.get("Text/model-fast-fast")?.capabilities.image_input.supported, true);
+  assert.equal(byDisplayName.get("Text/Fast Model")?.capabilities.image_input.supported, false);
+  assert.equal(byDisplayName.get("Text/Model Fast")?.capabilities.image_input.supported, false);
+  assert.equal(byDisplayName.get("Text/Fast Fast Model")?.capabilities.image_input.supported, true);
+  assert.equal(byDisplayName.get("Text/Model Fast Fast")?.capabilities.image_input.supported, true);
 });
 
 test("Claude App discovery publishes the effective provider context for uncatalogued models", () => {
@@ -805,4 +805,54 @@ test("Claude App discovery prefers provider context metadata over the static cat
   assert.equal(model.max_input_tokens, 244800);
   assert.equal(model.capabilities.context_management.max_input_tokens, 244800);
   assert.equal(model.capabilities.context_window.max_input_tokens, 244800);
+});
+
+test("explicit provider labels override discovery labels without renaming route IDs", () => {
+  const config = createConfig({
+    profileModel: "Provider/primary/gpt-6.2-sol",
+    providers: [{ name: "Provider", models: ["primary/gpt-6.2-sol", "alternate/gpt-6.2-sol", "unlabeled"] }]
+  });
+  const before = buildClaudeAppGatewayModelRoutes(config);
+  const updated = createConfig({
+    profileModel: "Provider/primary/gpt-6.2-sol",
+    providers: [{ ...config.Providers[0], modelDisplayNames: {
+      "primary/gpt-6.2-sol": " GPT Sol 6.2 ",
+      "alternate/gpt-6.2-sol": "Provider/GPT Sol 6.2 (360)"
+    } }]
+  });
+  const routes = buildClaudeAppGatewayModelRoutes(updated, { displayName: () => "Catalog name" });
+  assert.deepEqual(routes.map(route => route.displayName), ["Provider/GPT Sol 6.2", "Provider/GPT Sol 6.2 (360)", "Provider/Catalog name"]);
+  assert.deepEqual(routes.map(route => route.id), before.map(route => route.id));
+  assertPublishedRoutesResolveUniquely(updated);
+});
+
+test("configured, catalog, raw, and alias labels use the same formatting across providers", () => {
+  const config = createConfig({
+    providers: [
+      { name: "ArvanCloud", models: ["r1/gpt-6.2-sol"], modelDisplayNames: { "r1/gpt-6.2-sol": "GPT Sol 6.2" } },
+      { name: "Wallgold API Console", models: ["gpt-6.2-sol"], modelDisplayNames: { "gpt-6.2-sol": "GPT-6.2 Sol" } },
+      { name: "Eden-AI", models: ["~gpt-sol-latest"], modelDisplayNames: { "~gpt-sol-latest": "GPT 6.2 Sol (Alias)" } },
+      { name: "A6API", models: ["gpt-6.2-sol"] }
+    ]
+  });
+  const routes = buildClaudeAppGatewayModelRoutes(config, { displayName: () => "gpt-6.2-sol" });
+  assert.deepEqual(routes.map(route => route.displayName), ["ArvanCloud/GPT Sol 6.2", "Wallgold API Console/GPT Sol 6.2", "Eden-AI/GPT Sol 6.2 (Alias)", "A6API/GPT Sol 6.2"]);
+  assertPublishedRoutesResolveUniquely(config);
+});
+
+test("discovery reserves configured labels when numbering duplicates", () => {
+  const config = createConfig({
+    providers: [{
+      name: "P",
+      models: ["first", "second", "third"],
+      modelDisplayNames: { first: "a-a", second: "a_a", third: "A A #1" }
+    }]
+  });
+  const labels = Object.fromEntries(buildClaudeAppGatewayModelRoutes(config)
+    .map(({ targetModel, displayName }) => [targetModel, displayName]));
+  assert.deepEqual(labels, {
+    "P/first": "P/A A #2",
+    "P/second": "P/A A #3",
+    "P/third": "P/A A #1"
+  });
 });
