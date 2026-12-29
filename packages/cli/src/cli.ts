@@ -66,7 +66,10 @@ const serviceInstanceTokenEnv = "CCR_SERVICE_INSTANCE_TOKEN";
 const serviceRpcTimeoutMs = 30_000;
 const serviceStartTimeoutMs = 30_000;
 const serviceStopTimeoutMs = 10_000;
+// Leaves room for the 30 s a proxy restore may take.
+const serviceShutdownLimitMs = 50_000;
 // A service that died while stopping leaves its mark behind, and its pid may be reused; past this age the mark is stale.
+// Longer than the shutdown limit, so a service that is still stopping does not outlast its own mark.
 const serviceStoppingMarkMaxAgeMs = 60_000;
 const profileGatewayIdleGraceMs = 2_000;
 const profileGatewayLeasePollMs = 500;
@@ -531,12 +534,15 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     if (options.daemonChild) {
       markServiceStopping();
     }
-    void runtime.close().finally(() => {
+    const exit = () => {
       if (options.daemonChild) {
         clearServiceState(process.pid);
       }
       process.exit(signal === "SIGINT" ? 130 : 143);
-    });
+    };
+    // A step that hangs must not hold the gateway port for good.
+    setTimeout(exit, serviceShutdownLimitMs);
+    void runtime.close().finally(exit);
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
