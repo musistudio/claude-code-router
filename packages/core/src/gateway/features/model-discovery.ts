@@ -16,7 +16,7 @@ import { parseJsonObjectSafe, serializeJsonBodyWithModel } from "@ccr/core/gatew
 import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
 import { contextArchiveConfigForApiKey, contextArchiveMcpEnabled } from "@ccr/core/gateway/context-archive";
 import { resolveUsageModelAttribution } from "@ccr/core/usage/model-attribution";
-import { filterModelIdsForProfile, isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
+import { createProfileModelMatcher, filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { getProviderCatalogModels } from "@ccr/core/providers/model-catalog";
 
 
@@ -163,8 +163,9 @@ function createClaudeCliAdditionalModelOptions(config: AppConfig, profile?: Prof
   const options: ClaudeCliAdditionalModelOption[] = [];
   const seen = new Set<string>();
   const routes = buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions);
+  const isModelAllowed = createProfileModelMatcher(config, profile);
   for (const route of routes) {
-    if (!isModelAllowedForProfile(config, profile, route.targetModel)) {
+    if (!isModelAllowed(route.targetModel)) {
       continue;
     }
     const id = route.oneMillionContext ? claudeCodeOneMillionContextModelId(route.id) : route.id;
@@ -257,8 +258,9 @@ function createOpenAICompatibleGatewayModelsResponse(config: AppConfig, profile?
 export function createClaudeCliAutoCompactWindows(config: AppConfig, profile?: ProfileConfig): Record<string, number> {
   const windows: Record<string, number> = {};
   const routes = buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions);
+  const isModelAllowed = createProfileModelMatcher(config, profile);
   for (const route of routes) {
-    if (!isModelAllowedForProfile(config, profile, route.targetModel)) {
+    if (!isModelAllowed(route.targetModel)) {
       continue;
     }
     const catalogId = stripClaudeCodeOneMillionContextSuffix(route.targetModel);
@@ -313,11 +315,12 @@ function createClaudeAppGatewayModelsResponse(
   config: AppConfig,
   options: { claudeCode?: boolean; contextArchiveCompact?: boolean; profile?: ProfileConfig } = {}
 ): Record<string, unknown> {
+  const isModelAllowed = createProfileModelMatcher(config, options.profile);
   const routes = buildClaudeAppGatewayModelRoutes(config, {
     ...claudeAppGatewayModelRouteOptions,
     defaultTargetModel: options.profile?.model
   })
-    .filter((route) => isModelAllowedForProfile(config, options.profile, route.targetModel));
+    .filter((route) => isModelAllowed(route.targetModel));
   const data = routes.map((route) => {
     const catalogId = stripClaudeCodeOneMillionContextSuffix(route.targetModel);
     const modelDiscovery = providerModelDiscoveryForSelector(config, catalogId);

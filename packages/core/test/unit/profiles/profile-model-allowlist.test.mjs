@@ -176,6 +176,40 @@ test("gateway model discovery uses the authenticated profile allowlist", () => {
   assert.deepEqual(unrestricted.data.map((model) => model.id), ["Provider/alpha", "Provider/beta", "Other/gamma"]);
 });
 
+test("profile allowlist filtering scales linearly with the configured models", () => {
+  const availableModels = ["Provider/model-0", "Provider/model-1", "Provider/model-2"];
+  const modelListReads = (modelCount) => {
+    const models = Array.from({ length: modelCount }, (_, index) => `model-${index}`);
+    const config = testConfig({
+      agent: "claude-code",
+      availableModels,
+      model: availableModels[0],
+      scope: "global"
+    });
+    let reads = 0;
+    config.Providers = [{
+      get models() {
+        reads += 1;
+        return models;
+      },
+      name: "Provider",
+      type: "openai_responses"
+    }];
+    const profile = config.profile.profiles[0];
+    const response = createClaudeCliBootstrapResponse(config, {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: profileApiKeyId(profile),
+      key: "profile-key",
+      name: "Profile: Work"
+    });
+    assert.equal(response.additional_model_options.length, availableModels.length);
+    return reads;
+  };
+
+  // Four times the models may cost about four times the work; rebuilding the route table per model costs sixteen.
+  assert.ok(modelListReads(64) < modelListReads(16) * 6);
+});
+
 test("Claude CLI bootstrap options are filtered by profile allowlist", () => {
   const config = testConfig({
     agent: "claude-code",
