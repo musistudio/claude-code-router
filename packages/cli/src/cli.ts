@@ -54,6 +54,8 @@ type ServiceState = {
   serviceToken?: string;
   startedAt: string;
   startGateway: boolean;
+  /** When shutdown began: the web port is closed, but the process may still hold the gateway port. */
+  stoppingAt?: string;
   url: string;
 };
 
@@ -61,9 +63,14 @@ const serviceStateFileName = "service.json";
 const serviceStartLockFileName = "service-start.lock";
 const profileGatewayLeaseDirName = "profile-gateway-leases";
 const serviceInstanceTokenEnv = "CCR_SERVICE_INSTANCE_TOKEN";
-const serviceRpcTimeoutMs = 2_000;
+const serviceRpcTimeoutMs = 30_000;
 const serviceStartTimeoutMs = 30_000;
 const serviceStopTimeoutMs = 10_000;
+// Leaves room for the 30 s a proxy restore may take.
+const serviceShutdownLimitMs = 50_000;
+// A service that died while stopping leaves its mark behind, and its pid may be reused; past this age the mark is stale.
+// Longer than the shutdown limit, so a service that is still stopping does not outlast its own mark.
+const serviceStoppingMarkMaxAgeMs = 60_000;
 const profileGatewayIdleGraceMs = 2_000;
 const profileGatewayLeasePollMs = 500;
 const webAuthHeader = "x-ccr-web-auth";
@@ -524,12 +531,18 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     if (profileLeaseMonitor) {
       clearInterval(profileLeaseMonitor);
     }
-    void runtime.close().finally(() => {
+    if (options.daemonChild) {
+      markServiceStopping();
+    }
+    const exit = () => {
       if (options.daemonChild) {
         clearServiceState(process.pid);
       }
       process.exit(signal === "SIGINT" ? 130 : 143);
-    });
+    };
+    // A step that hangs must not hold the gateway port for good.
+    setTimeout(exit, serviceShutdownLimitMs);
+    void runtime.close().finally(exit);
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
@@ -727,6 +740,7 @@ function readServiceState(): ServiceState | undefined {
       serviceToken: typeof parsed.serviceToken === "string" && parsed.serviceToken.trim() ? parsed.serviceToken.trim() : undefined,
       startedAt: parsed.startedAt || "",
       startGateway: parsed.startGateway !== false,
+      ...(typeof parsed.stoppingAt === "string" ? { stoppingAt: parsed.stoppingAt } : {}),
       url: parsed.url
     };
   } catch {
@@ -738,6 +752,18 @@ function writeServiceState(state: ServiceState): void {
   const file = serviceStateFile();
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
+function markServiceStopping(): void {
+  const state = readServiceState();
+  if (state?.pid !== process.pid) {
+    return;
+  }
+  try {
+    writeServiceState({ ...state, stoppingAt: new Date().toISOString() });
+  } catch {
+    // A full disk must not keep the service from shutting down.
+  }
 }
 
 function clearServiceState(pid?: number): void {
@@ -888,10 +914,10 @@ function currentCliScript(): string {
 }
 
 async function waitForServiceState(pid: number | undefined, timeoutMs: number): Promise<ServiceState | undefined> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
     const state = readServiceState();
-    if (state && (!pid || state.pid === pid) && (await verifyServiceState(state)).ok) {
+    if (state && (!pid || state.pid === pid) && (await verifyServiceState(state, deadline - Date.now())).ok) {
       return state;
     }
     await delay(150);
@@ -933,36 +959,57 @@ type ServiceIdentity = {
   serviceTokenMatches?: unknown;
 };
 
-async function verifyServiceState(state: ServiceState): Promise<ServiceStateVerification> {
+/** The service accepted the call but stayed silent. It may only be busy, so this never means "not running". */
+class ServiceTimeoutError extends Error {
+  constructor(pid: number) {
+    super(`CCR service (pid ${pid}) is running but did not answer in time. Try again later, or end that process yourself.`);
+    this.name = "ServiceTimeoutError";
+  }
+}
+
+function undefinedUnlessTimeout(error: unknown): undefined {
+  if (error instanceof ServiceTimeoutError) {
+    throw error;
+  }
+  return undefined;
+}
+
+async function verifyServiceState(state: ServiceState, timeoutMs = serviceRpcTimeoutMs): Promise<ServiceStateVerification> {
   if (!isProcessRunning(state.pid)) {
+    return { ok: false };
+  }
+  if (state.stoppingAt) {
+    const markIsFresh = Date.now() - Date.parse(state.stoppingAt) < serviceStoppingMarkMaxAgeMs;
+    if (markIsFresh && !(await waitForProcessExit(state.pid, serviceStopTimeoutMs))) {
+      throw new Error(`CCR service (pid ${state.pid}) is still shutting down. Try again later, or end that process yourself.`);
+    }
     return { ok: false };
   }
 
   if (state.serviceToken) {
-    const identity = await callServiceRpc<ServiceIdentity>(state, "getServiceIdentity", [state.serviceToken]).catch(() => undefined);
+    const identity = await callServiceRpc<ServiceIdentity>(state, "getServiceIdentity", [state.serviceToken], timeoutMs).catch(undefinedUnlessTimeout);
     if (identity?.serviceTokenMatches === true && Number(identity.pid) === state.pid) {
       return { ok: true, trustedPid: true };
     }
     return { ok: false };
   }
 
-  const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
+  const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo", [], timeoutMs).catch(undefinedUnlessTimeout);
   return appInfo?.name === "Claude Code Router"
     ? { ok: true, trustedPid: false }
     : { ok: false };
 }
 
 async function waitForServiceUnavailable(state: ServiceState, timeoutMs: number): Promise<boolean> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo", [], deadline - Date.now()).catch(undefinedUnlessTimeout);
     if (appInfo?.name !== "Claude Code Router") {
       return true;
     }
     await delay(150);
   }
-  const appInfo = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
-  return appInfo?.name !== "Claude Code Router";
+  return false;
 }
 
 async function callServiceRpc<T>(state: ServiceState, method: string, args: unknown[] = [], timeoutMs = serviceRpcTimeoutMs): Promise<T> {
@@ -989,6 +1036,11 @@ async function callServiceRpc<T>(state: ServiceState, method: string, args: unkn
       throw new Error(`CCR service RPC ${method} failed with HTTP ${response.status}`);
     }
     return payload.value as T;
+  } catch (error) {
+    if (controller.signal.aborted || (error instanceof Error && errorCode(error.cause) === "UND_ERR_CONNECT_TIMEOUT")) {
+      throw new ServiceTimeoutError(state.pid);
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }

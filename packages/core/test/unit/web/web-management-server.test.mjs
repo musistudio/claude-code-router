@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 const previousRuntimeEnv = {
   appData: process.env.CCR_INTERNAL_APP_DATA_DIR,
@@ -63,6 +65,40 @@ test("web RPC accepts loopback tools with a valid auth token", async () => {
     assert.equal(payload.value.name, "Claude Code Router");
   } finally {
     await runtime.close();
+  }
+});
+
+test("an unfinished request does not keep the web server from closing", async () => {
+  const { startWebManagementServer } = await import("@ccr/core/web/management-server.ts");
+  const authToken = "test-web-auth-token";
+  const runtime = await startWebManagementServer({
+    authToken,
+    host: "127.0.0.1",
+    port: 0,
+    startGateway: false
+  });
+  const { host, port } = new URL(runtime.url);
+  const socket = net.connect(Number(port), "127.0.0.1");
+  socket.on("error", () => undefined);
+  try {
+    const received = once(runtime.server, "request");
+    socket.write([
+      "POST /api/ccr/rpc HTTP/1.1",
+      `host: ${host}`,
+      `x-ccr-web-auth: ${authToken}`,
+      "content-type: application/json",
+      "content-length: 100",
+      "",
+      ""
+    ].join("\r\n"));
+    await received;
+    const closed = await Promise.race([
+      runtime.close().then(() => true),
+      delay(5_000, false, { ref: false })
+    ]);
+    assert.equal(closed, true);
+  } finally {
+    socket.destroy();
   }
 });
 
