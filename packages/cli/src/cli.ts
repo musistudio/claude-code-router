@@ -54,6 +54,8 @@ type ServiceState = {
   serviceToken?: string;
   startedAt: string;
   startGateway: boolean;
+  /** When shutdown began: the web port is closed, but the process may still hold the gateway port. */
+  stoppingAt?: string;
   url: string;
 };
 
@@ -64,6 +66,8 @@ const serviceInstanceTokenEnv = "CCR_SERVICE_INSTANCE_TOKEN";
 const serviceRpcTimeoutMs = 30_000;
 const serviceStartTimeoutMs = 30_000;
 const serviceStopTimeoutMs = 10_000;
+// A service that died while stopping leaves its mark behind, and its pid may be reused; past this age the mark is stale.
+const serviceStoppingMarkMaxAgeMs = 60_000;
 const profileGatewayIdleGraceMs = 2_000;
 const profileGatewayLeasePollMs = 500;
 const webAuthHeader = "x-ccr-web-auth";
@@ -524,6 +528,9 @@ async function runWebServer(options: WebCliOptions): Promise<void> {
     if (profileLeaseMonitor) {
       clearInterval(profileLeaseMonitor);
     }
+    if (options.daemonChild) {
+      markServiceStopping();
+    }
     void runtime.close().finally(() => {
       if (options.daemonChild) {
         clearServiceState(process.pid);
@@ -727,6 +734,7 @@ function readServiceState(): ServiceState | undefined {
       serviceToken: typeof parsed.serviceToken === "string" && parsed.serviceToken.trim() ? parsed.serviceToken.trim() : undefined,
       startedAt: parsed.startedAt || "",
       startGateway: parsed.startGateway !== false,
+      ...(typeof parsed.stoppingAt === "string" ? { stoppingAt: parsed.stoppingAt } : {}),
       url: parsed.url
     };
   } catch {
@@ -738,6 +746,18 @@ function writeServiceState(state: ServiceState): void {
   const file = serviceStateFile();
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
+function markServiceStopping(): void {
+  const state = readServiceState();
+  if (state?.pid !== process.pid) {
+    return;
+  }
+  try {
+    writeServiceState({ ...state, stoppingAt: new Date().toISOString() });
+  } catch {
+    // A full disk must not keep the service from shutting down.
+  }
 }
 
 function clearServiceState(pid?: number): void {
@@ -950,6 +970,13 @@ function undefinedUnlessTimeout(error: unknown): undefined {
 
 async function verifyServiceState(state: ServiceState, timeoutMs = serviceRpcTimeoutMs): Promise<ServiceStateVerification> {
   if (!isProcessRunning(state.pid)) {
+    return { ok: false };
+  }
+  if (state.stoppingAt) {
+    const markIsFresh = Date.now() - Date.parse(state.stoppingAt) < serviceStoppingMarkMaxAgeMs;
+    if (markIsFresh && !(await waitForProcessExit(state.pid, serviceStopTimeoutMs))) {
+      throw new Error(`CCR service (pid ${state.pid}) is still shutting down. Try again later, or end that process yourself.`);
+    }
     return { ok: false };
   }
 

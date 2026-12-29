@@ -31,8 +31,17 @@ const busyServiceScript = `
   server.listen(0, "127.0.0.1", () => process.stdout.write(String(server.address().port)));
 `;
 
+// A service that is shutting down: its web port is closed, the process lives a little longer.
+const stoppingServiceScript = `
+  const server = require("node:http").createServer().listen(0, "127.0.0.1", () => {
+    process.stdout.write(String(server.address().port));
+    server.close();
+    setTimeout(() => process.exit(0), 4_000);
+  });
+`;
+
 test("start reuses a running service that is slow to answer", async () => {
-  await withBusyService(async ({ home, service, stateFile }) => {
+  await withService(busyServiceScript, {}, async ({ home, service, stateFile }) => {
     const result = await runCli(home, ["start", "--no-open", "--no-gateway"]);
 
     assert.equal(result.status, 0, result.stderr);
@@ -42,7 +51,7 @@ test("start reuses a running service that is slow to answer", async () => {
 });
 
 test("stop reaches a running service that is slow to answer", async () => {
-  await withBusyService(async ({ home, service, stateFile }) => {
+  await withService(busyServiceScript, {}, async ({ home, service, stateFile }) => {
     const result = await runCli(home, ["stop"]);
 
     assert.equal(result.status, 0, result.stderr);
@@ -52,10 +61,32 @@ test("stop reaches a running service that is slow to answer", async () => {
   });
 });
 
-async function withBusyService(run) {
+test("start waits until a stopping service is gone", async () => {
+  await withService(stoppingServiceScript, { stoppingAt: new Date().toISOString() }, async ({ home, service, stateFile }) => {
+    const exited = once(service, "exit").then(() => Date.now());
+    const result = await runCli(home, ["start", "--no-open", "--no-gateway"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    const replacement = JSON.parse(readFileSync(stateFile, "utf8"));
+    assert.notEqual(replacement.pid, service.pid);
+    assert.ok(Date.parse(replacement.startedAt) >= await exited, "the replacement started before the old service was gone");
+  });
+});
+
+test("stop waits until a stopping service is gone", async () => {
+  await withService(stoppingServiceScript, { stoppingAt: new Date().toISOString() }, async ({ home, service, stateFile }) => {
+    const result = await runCli(home, ["stop"]);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(service.exitCode, 0);
+    assert.equal(existsSync(stateFile), false);
+  });
+});
+
+async function withService(script, state, run) {
   const home = mkdtempSync(path.join(os.tmpdir(), "ccr-busy-service-"));
   const stateFile = path.join(configDir(home), "service.json");
-  const service = spawn(process.execPath, ["-e", busyServiceScript], { stdio: ["ignore", "pipe", "inherit"] });
+  const service = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
   try {
     const [port] = await once(service.stdout, "data");
     mkdirSync(path.dirname(stateFile), { recursive: true });
@@ -65,7 +96,8 @@ async function withBusyService(run) {
       serviceToken: "service-token",
       startedAt: new Date().toISOString(),
       startGateway: false,
-      url: `http://127.0.0.1:${port}/?ccr_web_token=web-token`
+      url: `http://127.0.0.1:${port}/?ccr_web_token=web-token`,
+      ...state
     }));
     await run({ home, service, stateFile });
   } finally {
