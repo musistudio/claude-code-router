@@ -21,7 +21,7 @@ if (args.includes("status")) {
   if(codex) {
     const jwt="fake."+Buffer.from(JSON.stringify({email:user,sub:user,exp:4102444800})).toString("base64url")+".dummy";
     fs.writeFileSync(path.join(dir,"auth.json"),JSON.stringify({tokens:{account_id:"workspace",id_token:jwt,access_token:jwt}}));
-  }
+  } else fs.writeFileSync(path.join(dir,".credentials.json"),JSON.stringify({claudeAiOauth:{accessToken:"fixture"}}));
 } else if (args[0]==="app-server") {
   if(!process.env.WORKSPACES)process.exit(1);
   const session=(selected)=>({activeSessionId:"private-session",sessions:[
@@ -109,6 +109,15 @@ test("native selection, isolated launch, conflicts and reversible shell integrat
   assert.equal(list().defaults.codex,c);
   cli(["login","codex"],1,delta);
   assert.ok(!existsSync(path.join(system,"auth.json")));
+  cli(["switch-auth","codex",c],1,delta);
+  assert.equal(existsSync(path.join(system,"auth.json")),false);
+  const switched=cli(["switch-auth","codex",c,"--confirm"],0,delta);
+  assert.doesNotMatch(switched,/access_token|dummy/);
+  assert.equal(JSON.parse(readFileSync(path.join(system,"auth.json"),"utf8")).tokens.account_id,"workspace");
+  assert.deepEqual(list().defaults,{codex:c,"claude-code":a});
+  const claudeDir=path.join(dir,"claude-system");
+  cli(["switch-auth","claude",a,"--confirm"],process.platform==="darwin"?1:0,{CLAUDE_CONFIG_DIR:claudeDir});
+  assert.equal(existsSync(path.join(claudeDir,".credentials.json")),process.platform!=="darwin");
   cli(["login","codex","--confirm"],1,{CODEX_HOME:path.join(dir,"account-scheduler",c)});
   cli(["login","codex","--confirm"],0,delta);
   assert.ok(existsSync(path.join(system,"auth.json")));

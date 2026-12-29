@@ -3,7 +3,7 @@
 
   var VERSION = "0.2.0";
   var STYLE_ID = "miwu-provider-buttons-style";
-  var OFFICIAL_MIWU_ICON_URL = "https://cdn.ccrdesk.top/miwu-icon.png?v=miwu";
+  var OFFICIAL_MIWU_ICON_URL = "https://cdn.miwudesk.top/miwu-icon.png?v=miwu";
 
   var LINK_PARAMS = [
     "name",

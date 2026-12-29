@@ -1,3 +1,5 @@
+import { AccountFolderPicker } from "../account-folder";
+import { SchedulerAccounts } from "../scheduler-accounts";
 import { ProfileScopePicker } from "../profile-scope";
 import { GlobalProfileFiles } from "../profiles";
 import { catalogScope, catalogClient } from "@miwu/core/contracts/agent-catalog";
@@ -61,9 +63,13 @@ export function optimalSurfaceForAgent(agent: ProfileConfig["agent"]): ProfileSu
 
 export function filterAgentOptions(options: ProfileAgentOption[], query: string) {
   const normalized = query.trim().toLowerCase();
-  if (!normalized) return options;
-  const exact = parseProfileAgent(normalized);
+  const exact = normalized ? parseProfileAgent(normalized) : undefined;
   return options.filter(({ label, value }) => {
+    // Hide redundant choices here while preserving existing profile IDs.
+    if (value === "workbuddy-ai" || value === "claude-desktop") return false;
+    if (!normalized) return true;
+    if (value === "workbuddy" && exact === "workbuddy-ai") return true;
+    if (value === "claude-code" && exact === "claude-desktop") return true;
     const client = catalogClient(value);
     return value === exact || [label, value, client?.command, ...(client?.aliases ?? [])]
       .some(name => name?.toLowerCase().includes(normalized));
@@ -118,7 +124,7 @@ export function ConnectAgentPicker({
   onSelectAgent
 }: {
   agentOptions?: ProfileAgentOption[];
-  appInfo?: AgentAppPaths;
+  appInfo?: AgentAppPaths & { platform?: string; desktop?: boolean };
   config: AppConfig;
   error?: string;
   onConnectProvider?: (result: QuickConnectProviderResult) => Promise<boolean>;
@@ -126,6 +132,9 @@ export function ConnectAgentPicker({
 }) {
   const t = useAppText();
   const [step, setStep] = useState<"agent" | "model" | "new-provider">("agent");
+  const [authOnly, setAuthOnly] = useState(false);
+  const supportsAuthOnly = (agent: ProfileConfig["agent"]) =>
+    agent === "codex" || (agent === "claude-code" && appInfo?.platform !== "darwin");
   const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<ProfileConfig["agent"]>();
   const [scope, setScope] = useState<NonNullable<ProfileConfig["scope"]>>("miwu");
@@ -194,6 +203,7 @@ export function ConnectAgentPicker({
       void submitSelection(agent, "", uniqueQuickAgentName(agent, config.profile.profiles));
       return;
     }
+    setAuthOnly(false);
     setScope(catalogScope(agent));
     setSelectedAgent(agent);
     setAgentName(uniqueQuickAgentName(agent, config.profile.profiles));
@@ -283,6 +293,34 @@ export function ConnectAgentPicker({
     );
   }
 
+  const modePicker = supportsAuthOnly(selectedAgent) && (
+    <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+      {[false, true].map(only => (
+        <button key={String(only)} type="button" aria-pressed={authOnly === only} disabled={submitting}
+          className={cn("rounded-md px-3 py-2 text-xs font-medium", authOnly === only
+            ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+          onClick={() => setAuthOnly(only)}>
+          {t(only ? "Account pool" : "Gateway & model")}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (authOnly && (selectedAgent === "codex" || selectedAgent === "claude-code")) {
+    return <div className="space-y-3.5">
+      {modePicker}
+      <div className="flex items-center gap-2">
+        <Button aria-label={t("Back")} type="button" size="iconSm" variant="ghost" onClick={() => setStep("agent")}>
+          <ArrowLeft className="size-4" />
+        </Button>
+        <AgentLogo agent={selectedAgent} className="size-6 rounded-md" />
+        <strong className="text-sm">{t(profileAgentLabel(selectedAgent))}</strong>
+      </div>
+      {appInfo?.desktop !== false && <AccountFolderPicker key={selectedAgent} vendor={selectedAgent} />}
+      <SchedulerAccounts selected={[]} authOnlyVendor={selectedAgent} />
+    </div>;
+  }
+
   // ==================== STEP 2B: INLINE ADD NEW PROVIDER ====================
   if (step === "new-provider" && onConnectProvider) {
     const pickerHeader = (
@@ -313,7 +351,7 @@ export function ConnectAgentPicker({
     return (
       <ConnectProviderPanel
         onConnect={handleInlineProviderConnect}
-        pickerHeader={pickerHeader}
+        pickerHeader={<>{modePicker}{pickerHeader}</>}
         providerPlugins={config.providerPlugins ?? []}
         providers={schedulerModelOptions(config)}
       />
@@ -325,6 +363,7 @@ export function ConnectAgentPicker({
 
   return (
     <div className="space-y-3.5">
+      {modePicker}
       {/* Selected agent header with inline-editable name */}
       <div className="flex items-center gap-2.5 rounded-xl border bg-muted/20 px-3 py-2">
         <Button
@@ -517,7 +556,7 @@ export function ConnectAgentDialog({
   onSelectAgent
 }: {
   agentOptions?: ProfileAgentOption[];
-  appInfo?: AgentAppPaths;
+  appInfo?: AgentAppPaths & { platform?: string; desktop?: boolean };
   config: AppConfig;
   error?: string;
   onClose: () => void;
@@ -549,7 +588,7 @@ export function ConnectAgentDialog({
           <div className="min-w-0">
             <DialogTitle>{t("Add agent")}</DialogTitle>
             <p className="mt-0.5 text-[12px] text-muted-foreground">
-              {t("Pick an agent and bind a model from an existing or new provider.")}
+              {t("Choose an agent to configure.")}
             </p>
           </div>
           <Button

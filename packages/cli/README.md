@@ -1,6 +1,6 @@
 # miwu CLI
 
-[中文](README_zh.md) · [Documentation](https://ccrdesk.top/en/) · [GitHub](https://github.com/musistudio/claude-code-router)
+[中文](README_zh.md) · [Documentation](https://miwudesk.top/en/) · [GitHub](https://github.com/musistudio/miwu)
 
 `@musistudio/miwu` is the Node.js distribution of miwu. It provides the `miwu` command, the browser-based management UI, the native RestAI model gateway, provider/recipe/routing/Cloud commands, and profile launch commands without requiring Electron.
 
@@ -367,7 +367,7 @@ Key files: `config.sqlite`, `app-data/` (`usage.sqlite`, `request-logs.sqlite`, 
 
 ## Docker
 
-For container deployments, see [docker/README.md](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md) and the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/).
+For container deployments, see [docker/README.md](https://github.com/musistudio/miwu/blob/main/docker/README.md) and the [Docker deployment guide](https://miwudesk.top/en/guides/docker/).
 
 ## License
 

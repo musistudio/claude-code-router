@@ -102,7 +102,7 @@ lead: 通过预设按钮、`miwu://provider` 深度链接、Manifest、`miwu://r
     <span class="provider-import-icon-shell"><img src="../../provider-icons/fenno.jpg" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">Fenno.ai</span><span class="provider-import-meta">Chat / Responses / Anthropic</span></span>
   </a>
-  <a class="provider-import-button provider-infistar-ai" href="miwu://provider?name=%E6%97%A0%E9%99%90%E6%98%9F%E6%B2%B3&amp;base_url=https%3A%2F%2Finfistar.ai%2Fv1&amp;protocol=openai_chat_completions&amp;models=gpt-4o&amp;source=https%3A%2F%2Finfistar.ai%2Fregister%3Faff%3DCCRCCR%26ref_source%3Dlink" aria-label="导入无限星河供应商">
+  <a class="provider-import-button provider-infistar-ai" href="miwu://provider?name=%E6%97%A0%E9%99%90%E6%98%9F%E6%B2%B3&amp;base_url=https%3A%2F%2Finfistar.ai%2Fv1&amp;protocol=openai_chat_completions&amp;models=gpt-4o&amp;source=https%3A%2F%2Finfistar.ai%2Fregister%3Faff%3DMIWUMIWU%26ref_source%3Dlink" aria-label="导入无限星河供应商">
     <span class="provider-import-icon-shell"><img src="../../provider-icons/infistar-ai.jpg" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">无限星河</span><span class="provider-import-meta">OpenAI 兼容网关</span></span>
   </a>
@@ -123,7 +123,7 @@ miwu 也提供了一个无框架的按钮脚本，供应商可以嵌入到自己
 ### HTML 写法
 
 ```html
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js" defer></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js" defer></script>
 
 <miwu-provider-button
   name="Example AI"
@@ -138,7 +138,7 @@ miwu 也提供了一个无框架的按钮脚本，供应商可以嵌入到自己
 如果配置较大，可以只传 manifest：
 
 ```html
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js" defer></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js" defer></script>
 
 <miwu-provider-button
   name="Example AI"
@@ -150,7 +150,7 @@ miwu 也提供了一个无框架的按钮脚本，供应商可以嵌入到自己
 
 ```html
 <div id="miwu-buttons"></div>
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js"></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js"></script>
 <script>
   MIWUProviderButtons.render("#miwu-buttons", {
     name: "Example AI",

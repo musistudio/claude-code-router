@@ -27,10 +27,8 @@ import {
   DATADIR,
   IPC_CHANNELS,
   LEGACY_ACTIVE_CONFIG_FILE,
-  LEGACY_APP_CONFIG_DB_FILES,
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
-  LEGACY_WINDOWS_CONFIG_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
 } from "@miwu/core/config/constants";
@@ -66,7 +64,6 @@ import { getLiveTokenRateSnapshot } from "@miwu/core/observability/stream-experi
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
 import { getUsageStats, pollUsageStats, resetOverviewStatistics } from "@miwu/core/usage/store";
-import { getThemeMarketplace } from "@miwu/core/plugins/marketplace";
 import { loadAppearance, saveAppearance } from "@miwu/core/theme/repository";
 import { validateAppearance } from "@miwu/core/theme/resolver";
 import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
@@ -169,7 +166,6 @@ ipcMain.handle(IPC_CHANNELS.appearanceOpenTray, event => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return false;
   return trayController.openThemePreview();
 });
-ipcMain.handle(IPC_CHANNELS.themeMarketplace, () => getThemeMarketplace());
 ipcMain.handle(IPC_CHANNELS.appearanceGet, () => loadAppearance());
 ipcMain.handle(IPC_CHANNELS.appearanceSave, async (event, value: unknown, preference?: AppConfig["theme"]) => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) throw new Error("Invalid theme sender");
@@ -322,6 +318,15 @@ ipcMain.handle(IPC_CHANNELS.appPollUsageStats, (_event, range: UsageStatsRange, 
 registerAction("fetchProviderManifest", IPC_CHANNELS.appFetchProviderManifest, (request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
 registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => manageSchedulerAccounts(request, loadAppConfig, {
   command: desktopCliCommandName,
+  pickAccountFolder: async () => {
+    const window = BrowserWindow.getFocusedWindow();
+    const options: OpenDialogOptions = {
+      properties: ["openDirectory"],
+      title: tr("Choose account pool folder", "选择号池文件夹")
+    };
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? undefined : result.filePaths[0];
+  },
   launch: args => launchProfileTerminal({
     command: process.execPath,
     args: [path.join(__dirname, "cli.js"), ...args],
@@ -1198,7 +1203,6 @@ function readDataExportFiles(): Array<{ base64: string; name: string; path: stri
 function dataExportCandidateFiles(): string[] {
   return uniqueStrings([
     ...sqliteDataFiles(APP_CONFIG_DB_FILE),
-    ...LEGACY_APP_CONFIG_DB_FILES.flatMap(sqliteDataFiles),
     ...LEGACY_API_KEYS_DB_FILES.flatMap(sqliteDataFiles),
     ...sqliteDataFiles(REQUEST_LOGS_DB_FILE),
     ...sqliteDataFiles(USAGE_DB_FILE)
@@ -1213,7 +1217,6 @@ function assertExportTargetIsNotInternalDataFile(file: string): void {
   const target = path.resolve(file);
   const reserved = new Set([
     LEGACY_ACTIVE_CONFIG_FILE,
-    LEGACY_WINDOWS_CONFIG_FILE,
     LEGACY_CONFIG_FILE,
     ...dataExportCandidateFiles()
   ].map((item) => path.resolve(item)));

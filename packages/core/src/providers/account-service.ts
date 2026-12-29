@@ -1416,7 +1416,7 @@ function mappedMeterFromPayload(
   }, source);
 }
 
-function mappedMetersFromPayload(
+export function mappedMetersFromPayload(
   connector: ProviderAccountHttpJsonConnectorConfig | ProviderAccountWebContentJsonConnectorConfig,
   payload: unknown,
   source: ProviderAccountConnectorSource = "http-json"

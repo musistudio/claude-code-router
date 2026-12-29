@@ -102,7 +102,7 @@ Choose a provider below to get started. miwu shows what will be added before sav
     <span class="provider-import-icon-shell"><img src="../../../provider-icons/fenno.jpg" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">Fenno.ai</span><span class="provider-import-meta">Chat / Responses / Anthropic</span></span>
   </a>
-  <a class="provider-import-button provider-infistar-ai" href="miwu://provider?name=%E6%97%A0%E9%99%90%E6%98%9F%E6%B2%B3&amp;base_url=https%3A%2F%2Finfistar.ai%2Fv1&amp;protocol=openai_chat_completions&amp;models=gpt-4o&amp;source=https%3A%2F%2Finfistar.ai%2Fregister%3Faff%3DCCRCCR%26ref_source%3Dlink" aria-label="Import 无限星河 provider">
+  <a class="provider-import-button provider-infistar-ai" href="miwu://provider?name=%E6%97%A0%E9%99%90%E6%98%9F%E6%B2%B3&amp;base_url=https%3A%2F%2Finfistar.ai%2Fv1&amp;protocol=openai_chat_completions&amp;models=gpt-4o&amp;source=https%3A%2F%2Finfistar.ai%2Fregister%3Faff%3DMIWUMIWU%26ref_source%3Dlink" aria-label="Import 无限星河 provider">
     <span class="provider-import-icon-shell"><img src="../../../provider-icons/infistar-ai.jpg" alt="" loading="lazy" /></span>
     <span class="provider-import-copy"><span class="provider-import-name">无限星河</span><span class="provider-import-meta">OpenAI compatible gateway</span></span>
   </a>
@@ -123,7 +123,7 @@ miwu also ships a framework-free button script that providers can embed on their
 ### HTML
 
 ```html
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js" defer></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js" defer></script>
 
 <miwu-provider-button
   name="Example AI"
@@ -138,7 +138,7 @@ miwu also ships a framework-free button script that providers can embed on their
 For larger configs, pass a manifest:
 
 ```html
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js" defer></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js" defer></script>
 
 <miwu-provider-button
   name="Example AI"
@@ -150,7 +150,7 @@ For larger configs, pass a manifest:
 
 ```html
 <div id="miwu-buttons"></div>
-<script src="https://cdn.ccrdesk.top/miwu-provider-buttons.js"></script>
+<script src="https://cdn.miwudesk.top/miwu-provider-buttons.js"></script>
 <script>
   MIWUProviderButtons.render("#miwu-buttons", {
     name: "Example AI",

@@ -1,5 +1,4 @@
 import { ThemePluginRow, useInstalledThemePlugins } from "@/theme/ThemePlugins";
-import { DirectAccountsButton } from "./scheduler-accounts";
 import { SchedulerExtension, type SaveScheduler } from "./account-scheduler";
 import { schedulerId } from "@miwu/core/contracts/account-scheduler";
 import { parsePluginPermissionsSettingsText } from "../shared/extensions";
@@ -59,7 +58,6 @@ export function ExtensionsView({
               value={query}
             />
           </div>
-          <DirectAccountsButton config={config} />
           <Button aria-label={t("Install extension")} onClick={installExtension} title={t("Install extension")} type="button">
             <Plus className="h-4 w-4" />
             {t("Install")}

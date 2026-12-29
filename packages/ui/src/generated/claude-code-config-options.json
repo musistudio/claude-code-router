@@ -4726,7 +4726,7 @@
       }
     },
     {
-      "key": "CCR_FORCE_BUNDLE",
+      "key": "MIWU_FORCE_BUNDLE",
       "example": "1",
       "valueKind": "boolean-string",
       "description": {

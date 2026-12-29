@@ -164,7 +164,6 @@ declare global {
       /** Saves settings while preserving the credentials managed by saveApiKeys. */
       saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => Promise<AppConfig>;
       selectPluginDirectory: () => Promise<PluginDirectorySelection | undefined>;
-      getThemeMarketplace?: () => Promise<Record<string,import("@miwu/core/theme/contracts").Theme>>;
       getAppearance?: () => Promise<import("@miwu/core/theme/contracts").Appearance>;
       saveAppearance?: (appearance: import("@miwu/core/theme/contracts").Appearance, preference?: "system" | "dark" | "light") => Promise<import("@miwu/core/theme/contracts").Appearance>;
       openThemeTray?: () => Promise<boolean>;

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { zipSync, strToU8 } from "fflate";
 import { builtins } from "@miwu/core/theme/builtin";
 import { defaultAppearance } from "@miwu/core/theme/contracts";
 import { parseTarget, themePaths } from "@miwu/core/theme/registry";
@@ -22,7 +21,6 @@ import {
 } from "@miwu/core/theme/resolver";
 import { DEFAULT_TRAY_WIDGETS } from "@miwu/core/contracts/app";
 import { selectorFor, themeCSS } from "@miwu/ui/theme/runtime";
-import { importTheme, exportTheme } from "@miwu/ui/theme/package";
 
 const studio = validateThemePlugin(themePluginCatalog.studio.manifest);
 const installed = installThemePlugin(defaultAppearance, studio);
@@ -218,9 +216,8 @@ test("import rejects CSS and invalid manifest data before it can reach a rendere
   ])
     assert.throws(() => validateTheme({ ...valid, ...bad }));
   assert.throws(() => validateAppearance({ ...defaultAppearance, light: "nord.dark" }));
-  assert.throws(() => importTheme(zipSync({ "../a": strToU8("x") })));
 });
-test("theme ZIP and plain JSON round trip, including a bundled PNG", () => {
+test("previously installed themes with bundled icons remain available", () => {
   const theme = {
     name: "自定义",
     base: "studio.light",
@@ -231,6 +228,7 @@ test("theme ZIP and plain JSON round trip, including a bundled PNG", () => {
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLNrwAAAABJRU5ErkJggg=="
     }
   };
-  assert.deepEqual(importTheme(exportTheme(theme)), theme);
-  assert.deepEqual(importTheme(strToU8(JSON.stringify(theme))), theme);
+  const saved = validateAppearance({ ...defaultAppearance, installed: { "user-example": theme },
+    themePlugins: { studio: { enabled: true, manifest: studio } }, light: "user-example" });
+  assert.deepEqual(saved.installed["user-example"], theme);
 });

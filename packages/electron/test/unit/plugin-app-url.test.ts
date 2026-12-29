@@ -22,7 +22,7 @@ const configWithIgnoredSavedDesignHtml = {
 test("Claude Design app URLs classify legacy Claude Design entries as legacy", () => {
   assert.equal(isLegacyClaudeDesignUrl("https://claude.ai/discover/design"), true);
   assert.equal(isLegacyClaudeDesignUrl("https://claude.ai/design"), true);
-  assert.equal(isLegacyClaudeDesignUrl("https://claude-design.ccrdesk.top/design"), false);
+  assert.equal(isLegacyClaudeDesignUrl("https://claude-design.miwudesk.top/design"), false);
   assert.equal(isLegacyClaudeDesignUrl("https://example.com/discover/design"), false);
 });
 
@@ -33,7 +33,7 @@ test("Claude Design app opening migrates legacy Design URLs to the current shell
       "claude-design",
       "https://claude.ai/discover/design"
     ),
-    "https://claude-design.ccrdesk.top/design"
+    "https://claude-design.miwudesk.top/design"
   );
 });
 
@@ -42,9 +42,9 @@ test("Claude Design app opening keeps current and non-Design app URLs unchanged"
     pluginAppUrlForOpen(
       configWithIgnoredSavedDesignHtml,
       "claude-design",
-      "https://claude-design.ccrdesk.top/design"
+      "https://claude-design.miwudesk.top/design"
     ),
-    "https://claude-design.ccrdesk.top/design"
+    "https://claude-design.miwudesk.top/design"
   );
   assert.equal(
     pluginAppUrlForOpen(
@@ -71,7 +71,7 @@ test("Claude Design app opening uses configured local frontend URL", () => {
     pluginAppUrlForOpen(
       config,
       CLAUDE_DESIGN_PLUGIN_ID,
-      "https://claude-design.ccrdesk.top/design"
+      "https://claude-design.miwudesk.top/design"
     ),
     "http://127.0.0.1:6173/design"
   );
@@ -92,7 +92,7 @@ test("Claude Design app opening derives local frontend URL from configured asset
     pluginAppUrlForOpen(
       config,
       CLAUDE_DESIGN_PLUGIN_ID,
-      "https://claude-design.ccrdesk.top/design"
+      "https://claude-design.miwudesk.top/design"
     ),
     "http://127.0.0.1:6173/design"
   );
@@ -104,7 +104,7 @@ test("Claude Design app opening uses local frontend URL from environment", () =>
       pluginAppUrlForOpen(
         configWithIgnoredSavedDesignHtml,
         CLAUDE_DESIGN_PLUGIN_ID,
-        "https://claude-design.ccrdesk.top/design"
+        "https://claude-design.miwudesk.top/design"
       ),
       "http://127.0.0.1:6173/design"
     );
@@ -129,7 +129,7 @@ test("Claude Design resolves to the built-in app without installed plugin config
 
   assert.equal(pluginApp?.id, "claude-design");
   assert.equal(pluginApp?.name, "Claude Design");
-  assert.equal(pluginApp?.url, "https://claude-design.ccrdesk.top/design");
+  assert.equal(pluginApp?.url, "https://claude-design.miwudesk.top/design");
   assert.equal(builtInPluginAppForOpen("unknown-plugin"), undefined);
   assert.equal(builtInPluginAppForOpen(CLAUDE_DESIGN_PLUGIN_ID, "missing"), undefined);
 });

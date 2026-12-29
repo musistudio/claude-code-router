@@ -85,7 +85,7 @@ export async function desktopCloud(request: CloudRequest, applyConfig: ApplyConf
     client.requireUser(request.uid);
     switch (request.action) {
       case "networkPortal":
-        await openBrowser(client.host + "/ccr-cloud/network");
+        await openBrowser(client.host + "/miwu-cloud/network");
         return { ok: true };
       case "networkStop":
         await stopSharing();

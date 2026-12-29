@@ -13,7 +13,7 @@ miwu 桌面端与 `miwu cloud` CLI 在同一配置目录下共享 Cloud 服务�
   - 查看当前地址：`miwu cloud server`
   - 指向自建部署（仅接受 HTTPS 或回环 HTTP Origin）：`miwu cloud server https://your-host.example`
   - 恢复打包默认地址：`miwu cloud server --default`
-  - 临时覆盖：启动前设置环境变量 `MIWU_CLOUD_URL`（优先级高于 `cloud/server.json`；开发环境默认 `http://127.0.0.1:3480`，正式构建可通过 `MIWU_CLOUD_RELEASE_URL` 注入官方 HTTPS 地址）。
+  - 临时覆盖：启动前设置环境变量 `MIWU_CLOUD_URL`（优先级高于 `cloud/server.json`；桌面端、CLI 和 Docker 默认使用 `https://usemiwu.dev`，正式构建可通过 `MIWU_CLOUD_RELEASE_URL` 注入官方 HTTPS 地址）。
 
 ## 登录、双因素认证与设备管理
 
@@ -64,7 +64,7 @@ miwu cloud logout
 
 ## 端到端加密配置同步（E2EE Sync）
 
-miwu Cloud 使用本机 **AES-256-GCM** 加密同步可移植配置，同步密钥（`ccre_...`）仅保存在你的密码管理器中，**永远不会上传或由 miwu 自动存储**，重置账户密码也无法找回。
+miwu Cloud 使用本机 **AES-256-GCM** 加密同步可移植配置，同步密钥（`miwue_...`）仅保存在你的密码管理器中，**永远不会上传或由 miwu 自动存储**，重置账户密码也无法找回。
 
 - **同步范围**：供应商及凭据（自动剔除设备绑定的 `miwu-cloud` `rk_*` 密钥）、路由规则、首选供应商、请求超时与 Fusion 虚拟模型。
 - **保留在本机的内容**：网关监听端口、插件与本地路径、请求日志、Agent 档案与会话、同步密钥及 Portal 登录态。

@@ -45,7 +45,6 @@ export function portable(config: AppConfig) {
       // A local login ID is meaningful only on the source machine.
       p = { ...p, credentials, enabled: false };
     }
-    if (!["miwu-cloud", "ccr-cloud"].includes(p.name.toLowerCase())) return p;
     const copy = { ...p };
     for (const field of ["api_key", "apiKey", "apikey"] as const) {
       if (/^rk_[1-9]\d*\./.test(copy[field] ?? "")) delete copy[field];
@@ -89,7 +88,7 @@ export function restoreBackup(config: AppConfig, backup: Backup): AppConfig {
 }
 
 export function newSyncKey(): string {
-  return "ccre_" + randomBytes(32).toString("base64url");
+  return "miwue_" + randomBytes(32).toString("base64url");
 }
 
 function bytes(value: string, size?: number): Buffer {
@@ -100,13 +99,13 @@ function bytes(value: string, size?: number): Buffer {
 }
 
 function decodeKey(value: string): Buffer {
-  if (!/^ccre_[\w-]{43}$/.test(value)) throw new CloudError("invalidKey", "Expected a sync key from miwu cloud keygen.");
-  return bytes(value.slice(5), 32);
+  if (!/^miwue_[\w-]{43}$/.test(value)) throw new CloudError("invalidKey", "Expected a sync key from miwu cloud keygen.");
+  return bytes(value.slice("miwue_".length), 32);
 }
 
 function aad(uid: string, revision: number): Buffer {
   if (!uid || !Number.isSafeInteger(revision) || revision <= 0) throw new CloudError("unknownSnapshot", "Invalid snapshot identity.");
-  return Buffer.from(JSON.stringify(["ccr-cloud", 1, uid, revision]));
+  return Buffer.from(JSON.stringify(["miwu-cloud", 1, uid, revision]));
 }
 
 export function seal(settings: Settings, key: string, uid: string, revision: number): Envelope {

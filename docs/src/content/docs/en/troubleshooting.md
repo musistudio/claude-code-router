@@ -72,7 +72,7 @@ Both actions preserve your latest overview and tray layouts, theme and gateway k
 
 #### Q: What if I lost my miwu Cloud sync key?
 
-A: The sync key (`ccre_...`) encrypts data locally with AES-256-GCM, is never uploaded, and cannot be recovered by resetting your account password. Confirm a trusted local configuration exists, sign in again within 5 minutes, generate a new key with `miwu cloud keygen` (or Desktop's reset flow), and run `miwu cloud reset-sync --confirm` to replace the encrypted cloud snapshot.
+A: The sync key (`miwue_...`) encrypts data locally with AES-256-GCM, is never uploaded, and cannot be recovered by resetting your account password. Confirm a trusted local configuration exists, sign in again within 5 minutes, generate a new key with `miwu cloud keygen` (or Desktop's reset flow), and run `miwu cloud reset-sync --confirm` to replace the encrypted cloud snapshot.
 
 #### Q: Why does Personal Device Network reject a model or fail requests?
 

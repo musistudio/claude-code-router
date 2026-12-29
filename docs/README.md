@@ -18,10 +18,10 @@ Run these commands from the `docs` directory.
 Docs are deployed from `.github/workflows/docs.yml` on pushes to `main` that change `docs/**` or the workflow itself. The default public URL is:
 
 ```text
-https://ccrdesk.top/
+https://miwudesk.top/
 ```
 
-The Astro build reads `ASTRO_SITE` and `ASTRO_BASE`, defaulting to `https://ccrdesk.top` and `/`.
+The Astro build reads `ASTRO_SITE` and `ASTRO_BASE`, defaulting to `https://miwudesk.top` and `/`.
 
 ## Content
 

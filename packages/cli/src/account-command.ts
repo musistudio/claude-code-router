@@ -7,6 +7,7 @@ import { accounts } from "@miwu/core/accounts/account-home";
 import { manageSchedulerAccounts } from "@miwu/core/accounts/manager";
 import { runProfileChild } from "./profile-command";
 import { systemWorkspaces } from "./account-workspaces";
+import { switchSystemAuth } from "@miwu/core/accounts/auth-only";
 import { accountShell } from "./account-shell";
 
 function vendorFor(name: string): SchedulerVendor {
@@ -17,6 +18,8 @@ function vendorFor(name: string): SchedulerVendor {
 
 function userMessage(error: unknown) {
   const messages: Record<string, string> = {
+    file_auth_required: "This client uses a system credential store. Use account login instead.",
+    unsafe_auth_path: "Cannot safely replace the system credentials. Check file ownership and permissions.",
     reauth: "Login expired or identity changed. Reauthorize the selected account in Direct accounts.",
     account_missing: "Account unavailable for this client. Check account list or use account reset.",
     account_busy: "This account is busy. Wait for active calls or sign-in to finish.",
@@ -77,6 +80,16 @@ export async function accountCommand(argv: string[]): Promise<number> {
       return 0;
     }
     const vendor = vendorFor(client);
+    if (action === "switch-auth" && rest[0] && (rest.length === 1 || (rest.length === 2 && rest[1] === "--confirm"))) {
+      if (!rest[1]) {
+        console.error("Close active sessions. This replaces the native " + (vendor === "codex" ? "auth.json" : ".credentials.json") +
+          " and keeps one .miwu-previous backup. Repeat with --confirm.");
+        return 1;
+      }
+      await switchSystemAuth(vendor, rest[0]);
+      console.log("System credentials updated. Restart the native client. Direct defaults are unchanged.");
+      return 0;
+    }
     if (action === "run") {
       const separator = rest.indexOf("--");
       const options = separator === -1 ? rest : rest.slice(0, separator);

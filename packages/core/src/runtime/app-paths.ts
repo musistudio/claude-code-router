@@ -4,8 +4,6 @@ import path from "node:path";
 import { distribution } from "@miwu/core/runtime/distribution";
 
 export const APP_NAME = distribution?.name ?? "miwu";
-// Older desktop builds used their display name for app data and service discovery.
-export const LEGACY_APP_NAME = "Claude Code Router";
 export const APP_STORAGE_NAME = distribution?.storageName ?? "miwu";
 
 const homeDirEnv = "MIWU_INTERNAL_HOME_DIR";

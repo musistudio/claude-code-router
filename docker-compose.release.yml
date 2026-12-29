@@ -1,0 +1,12 @@
+services:
+  miwu:
+    image: musistudio/miwu:${MIWU_VERSION:-4.0.0}
+    ports:
+      - "127.0.0.1:3458:8080"
+    volumes:
+      - miwu-data:/data
+    restart: unless-stopped
+
+volumes:
+  miwu-data:
+    name: miwu-data

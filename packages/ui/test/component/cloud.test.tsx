@@ -38,17 +38,16 @@ test("Cloud sign-in offers only branded GitHub and Google buttons in both langua
   for (const [lang, title] of [["zh", "登录 miwu Cloud"], ["en", "Sign in to miwu Cloud"]] as const) {
     const html = renderToStaticMarkup(
       <AppI18nContext.Provider value={appCopy[lang]}>
-        <CloudSignIn origin="https://cloud.test" onBack={() => {}} run={async () => ({ ok: true })} />
+        <CloudSignIn onBack={() => {}} run={async () => ({ ok: true })} />
       </AppI18nContext.Provider>
     );
     assert.ok(html.includes(title));
     assert.doesNotMatch(html, /<input|<form|type="password"|type="email"|创建账户|Create account/);
     assert.equal(html.match(/<img /g)?.length, 3);
-    assert.match(html, lang === "zh" ? /订阅套餐.*同步配置/ : /Subscribe to a plan.*sync your settings across devices/);
+    assert.match(html, lang === "zh" ? />登录后可在多台设备间同步配置</ : />Sign in to sync your settings across devices\.</);
     assert.match(html, /GitHub/);
     assert.match(html, /Google/);
-    assert.match(html, /https:\/\/cloud.test/);
-    assert.doesNotMatch(html, /ccre_|cloud-sync-key|让 miwu 随你切换设备|Take miwu to your next device/);
+    assert.doesNotMatch(html, /miwue_|cloud-sync-key|让 miwu 随你切换设备|Take miwu to your next device/);
   }
 });
 

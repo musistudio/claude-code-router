@@ -67,7 +67,7 @@ export class CloudClient {
 
   constructor(root = CONFIGDIR) {
     this.host = origin(process.env.MIWU_CLOUD_URL || read<string>(join(root, "cloud", "server.json")) ||
-      (typeof __MIWU_CLOUD_ORIGIN__ === "string" ? __MIWU_CLOUD_ORIGIN__ : "http://127.0.0.1:3480"));
+      (typeof __MIWU_CLOUD_ORIGIN__ === "string" && __MIWU_CLOUD_ORIGIN__) || "https://usemiwu.dev");
     this.directory = join(root, "cloud", fingerprint(this.host));
     this.sessionPath = join(this.directory, "portal-session.json");
     this.session = read<Session>(this.sessionPath);
@@ -107,14 +107,14 @@ export class CloudClient {
     if (res.status === 429) throw new CloudError("rateLimit", "Too many requests. Try again later.");
     if (res.status >= 500) throw new CloudError("unavailable", "miwu Cloud is unavailable.");
     if (res.status === 401 && !anonymous) throw new CloudError("expired", "Portal session expired. Run miwu cloud login.");
-    if (res.status === 404 && (path.startsWith("session/device") || path === "session/cli" || path === "ccr-sync/snapshot/reset")) {
+    if (res.status === 404 && (path.startsWith("session/device") || path === "session/cli" || path === "miwu-sync/snapshot/reset")) {
       throw new CloudError("upgrade", "Update miwu Cloud and apply migrations to enable device sign-in, key binding and sync reset.");
     }
     if (path === "session" && anonymous) throw new CloudError("invalidLogin", "Administrator login failed. Members use miwu cloud login.");
     if (path === "session/device" && res.status === 403) throw new CloudError("expired", "Device removed. Sign in again.");
     if (path === "session/cli") throw new CloudError("invalidLogin", "Invalid, expired or already used CLI code. Generate another code in the web console.");
-    if (path === "ccr-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with miwu cloud login and reset within five minutes.");
-    if (res.status === 409 && path.startsWith("ccr-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
+    if (path === "miwu-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with miwu cloud login and reset within five minutes.");
+    if (res.status === 409 && path.startsWith("miwu-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
     if (path.startsWith("redemption-code/")) throw new CloudError("voucher", "Check the voucher, currency and redemption status.");
     throw new CloudError("failed", `miwu Cloud HTTP ${res.status} · Request rejected`);
   }
@@ -124,7 +124,7 @@ export class CloudClient {
   }
 
   async loginAdmin(email: string, password: string) {
-    if (!email.includes("@") || !password || /^(ccre_|ccrl_|rk_)/.test(password.trim())) {
+    if (!email.includes("@") || !password || /^(miwue_|miwul_|rk_)/.test(password.trim())) {
       throw new CloudError("invalidLogin", "Use an administrator email and password. Members sign in via OAuth.");
     }
     return this.saveSession(await this.request("session", "POST", { email, password }, true));
@@ -154,7 +154,7 @@ export class CloudClient {
   }
 
   async exchangeCliCode(code: string) {
-    if (!/^ccrl_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the miwu Cloud console.");
+    if (!/^miwul_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the miwu Cloud console.");
     return this.saveSession(await this.request("session/cli", "POST", {code}, true));
   }
 
@@ -281,22 +281,22 @@ export class CloudClient {
   }
 
   async networkStatus() {
-    return this.api<import("./network").NetworkStatus>("ccr-cloud/network");
+    return this.api<import("./network").NetworkStatus>("miwu-cloud/network");
   }
 
   async networkKey(create: boolean) {
-    return this.api<{baseUrl: string; key?: string}>("ccr-cloud/network/key", create ? "POST" : "DELETE", {});
+    return this.api<{baseUrl: string; key?: string}>("miwu-cloud/network/key", create ? "POST" : "DELETE", {});
   }
 
   async joinNetwork(models: import("./network").NetworkModel[]) {
     const device = await this.ensureDevice();
-    const grant = await this.api<import("./network").NetworkGrant>("ccr-cloud/network/join", "POST", { models });
+    const grant = await this.api<import("./network").NetworkGrant>("miwu-cloud/network/join", "POST", { models });
     if (grant.node !== device) throw new CloudError("failed", "Device mismatch.");
     return grant;
   }
 
   async networkLease(lease: string, leave = false) {
-    return this.api<{ online: boolean }>(leave ? "ccr-cloud/network/leave" : "ccr-cloud/network/renew", "POST", { lease });
+    return this.api<{ online: boolean }>(leave ? "miwu-cloud/network/leave" : "miwu-cloud/network/renew", "POST", { lease });
   }
 
   async catalog() {
@@ -328,7 +328,7 @@ export class CloudClient {
     const [account, offers, sync, devices] = await Promise.all([
       optional(this.personalAccount()),
       optional(this.catalog()),
-      optional(this.api<{revision: number; updatedAt: string | null}>("ccr-sync/status")),
+      optional(this.api<{revision: number; updatedAt: string | null}>("miwu-sync/status")),
       optional(this.devices())
     ]);
     const keys = account && await optional(this.keys(account.id));
@@ -459,7 +459,7 @@ export class CloudClient {
 
   async sync(config: AppConfig, save: Save, action: CloudSyncMode, key: string, replace = false, expectedRevision?: number): Promise<{ outcome: "push" | "pull" | "restore" | "same"; revision: number }> {
     const { uid } = this.requireUser();
-    if (!/^ccre_[\w-]{43}$/.test(key)) throw new CloudError("invalidKey", "Expected a sync key from miwu cloud keygen.");
+    if (!/^miwue_[\w-]{43}$/.test(key)) throw new CloudError("invalidKey", "Expected a sync key from miwu cloud keygen.");
     const cursorPath = this.cursorPath;
     const backupPath = cursorPath + ".backup";
     const backupUid = "local-backup/" + uid;
@@ -473,12 +473,12 @@ export class CloudClient {
     if (action === "reset") {
       if (!expectedRevision || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new CloudError("conflict", "Refresh the snapshot before resetting.");
       const next = seal(local, key, uid, expectedRevision + 1);
-      const result = await this.api<{revision: number}>("ccr-sync/snapshot/reset", "POST", {confirm: "REPLACE", snapshot: next});
+      const result = await this.api<{revision: number}>("miwu-sync/snapshot/reset", "POST", {confirm: "REPLACE", snapshot: next});
       if (result.revision !== next.revision) throw new Error("Invalid cloud revision.");
       write(cursorPath, {revision: next.revision, local: fingerprint(local), remote: remoteId(next)});
       return {outcome:"push", revision:next.revision};
     }
-    const result = await this.api<{ uid: string; envelope: Envelope | null }>("ccr-sync/snapshot");
+    const result = await this.api<{ uid: string; envelope: Envelope | null }>("miwu-sync/snapshot");
     const envelope = result.envelope;
     if (result.uid !== uid || envelope === undefined) throw new CloudError("unknownSnapshot", "Unexpected cloud account or snapshot.");
     // Authenticate existing ciphertext before allowing any overwrite.
@@ -487,7 +487,7 @@ export class CloudClient {
     if (direction === "same") return { outcome: direction, revision: envelope?.revision ?? 0 };
     if (direction === "push") {
       const next = seal(local, key, uid, (envelope?.revision ?? 0) + 1);
-      const saved = await this.api<{ revision: number }>("ccr-sync/snapshot", "PUT", next);
+      const saved = await this.api<{ revision: number }>("miwu-sync/snapshot", "PUT", next);
       if (saved.revision !== next.revision) throw new Error("Invalid cloud revision.");
       write(cursorPath, { revision: next.revision, local: fingerprint(local), remote: remoteId(next) });
       return { outcome: direction, revision: next.revision };

@@ -305,20 +305,18 @@ export async function applyProfileConfig(
       const cleanupResult = profile.agent === "claude-code"
         ? cleanupClaudeCodeUnavailableProfileArtifacts(profile)
         : { ok: true };
-      const status = profile.enabled
-        ? unavailableModelStatus(profile, profilePath(profile))
-        : disabledProfileStatus(profile);
       const cleanupMessage = [managedCleanupResult, cleanupResult]
         .filter((item) => !item.ok)
         .map((item) => item.message)
         .filter(Boolean)
         .join("; ");
-      return record(profile, cleanupMessage
-        ? {
-            ...status,
-            message: `${status.message} Failed to clean stale ToolHub config: ${cleanupMessage}`
-          }
-        : status);
+      const status = profile.enabled
+        ? unavailableModelStatus(profile, profilePath(profile))
+        : disabledProfileStatus(profile);
+      if (cleanupMessage) {
+        return record(profile, { ...status, ok: false, message: `Failed to clean stale ToolHub config: ${cleanupMessage}` });
+      }
+      return record(profile, profile.enabled ? { ...status, ok: true, skipped: true, changed: false } : status);
     }));
     result.clients.push(...takeoverStatuses);
     result.clients.push(...restoreInactiveGlobalProfileConfigs(profiles));

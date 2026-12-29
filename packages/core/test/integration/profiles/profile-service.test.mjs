@@ -8,6 +8,7 @@ import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config.ts";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { loadPersistedAppConfig, replacePersistedApiKeys, replacePersistedAppConfig } from "@miwu/core/config/config-repository.ts";
 import { CONFIGDIR } from "@miwu/core/config/constants.ts";
+import { profileConnections, startProfileConnections, stopProfileConnections } from "@miwu/core/profiles/connection-status.ts";
 import { applyProfileConfig, cleanupGeneratedBinBackups, resolveGrokSourceHome, resolveKimiSourceHome, restoreInactiveGlobalProfileConfigs, restoreGlobalProfileConfigsOnExit } from "@miwu/core/profiles/service.ts";
 
 test("Grok profile source home follows profile and process environment overrides", () => {
@@ -1871,7 +1872,8 @@ test("profile service clears stale Claude Code ToolHub artifacts when no gateway
 
   const result = await applyProfileFixture(config);
   assert.equal(result.clients.length, 1);
-  assert.equal(result.clients[0].ok, false);
+  assert.equal(result.clients[0].ok, true);
+  assert.equal(result.clients[0].skipped, true);
   assert.equal(existsSync(toolHubMcpConfigFile), false);
   assert.equal(existsSync(staleToolHubMcpConfigFile), false);
   const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
@@ -2230,6 +2232,23 @@ async function applyProfileFixture(config, options) {
   await replacePersistedApiKeys(config.APIKEYS ?? []);
   return applyProfileConfig(config, options);
 }
+
+test("default profiles skip writes without models and resume when a provider is added", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async t => {
+  const config = createDefaultAppConfig();
+  config.Providers = [];
+  startProfileConnections(config);
+  t.after(stopProfileConnections);
+  const result = await applyProfileFixture(config);
+  assert.ok(result.clients.every(client => client.ok));
+  assert.deepEqual(profileConnections.snapshot().map(row => [row.agent, row.writeState, row.error]), [
+    ["claude-code", "skipped", undefined],
+    ["codex", "skipped", undefined]
+  ]);
+
+  config.Providers = [{ name: "Provider", models: ["one"], api_base_url: "https://example.test/v1", api_key: "dummy" }];
+  await applyProfileFixture(config);
+  assert.ok(profileConnections.snapshot().every(row => ["written", "unchanged"].includes(row.writeState)));
+});
 
 test("fresh profiles only write isolated files when the first provider is added", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const previous = process.env.HOME;

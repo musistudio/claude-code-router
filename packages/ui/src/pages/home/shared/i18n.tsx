@@ -9,7 +9,6 @@ export type AppCopy = {
   settings: {
     requestLogRetention: string;
     retentionDays: (days: number) => string;
-    appearance: string;
     bots: string;
     button: string;
     close: string;
@@ -117,7 +116,6 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
     settings: {
       requestLogRetention: "Log retention",
       retentionDays: (days) => days === 1 ? "1 day" : days + " days",
-      appearance: "Appearance",
       bots: "Bots",
       button: "Settings",
       close: "Close",
@@ -758,7 +756,6 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
     settings: {
       requestLogRetention: "日志保存时间",
       retentionDays: (days) => days + " 天",
-      appearance: "外观",
       bots: "Bot 管理",
       button: "设置",
       close: "关闭",
@@ -3245,7 +3242,9 @@ export const appCopy: Record<ResolvedLanguage, AppCopy> = {
       "Saved connection settings": "已保存连接配置",
       "Saved usage settings": "已保存用量配置",
       "Saved advanced settings": "已保存高级配置",
-      "Pick an agent and bind a model from an existing or new provider.": "选择要接入的 Agent，并从已有或新建供应商中选择绑定模型。",
+      "Account pool": "号池",
+      "Gateway & model": "网关接入",
+      "Choose an agent to configure.": "选择要配置的 Agent。",
       "After connecting, choose a model for": "接入完成后，将继续选择绑定模型：",
       "No providers configured yet.": "当前尚未配置任何供应商。",
       "Choose a model to bind": "请选择要绑定的模型",

@@ -32,7 +32,7 @@ test("Cloud model credentials stay on this device, including on legacy imports",
   const provider = { name: "miwu-cloud", models: ["mini"], api_key: privateKey };
   const local = { ...config, Providers: [...config.Providers, provider] };
   const safe = portable(local);
-  assert.equal(portable({ ...config, Providers: [{ ...provider, name: "ccr-cloud" }] }).Providers[0].api_key, undefined);
+  assert.equal(portable({ ...config, Providers: [{ ...provider, name: "legacy-cloud" }] }).Providers[0].api_key, undefined);
   assert.equal(safe.Providers.at(-1).api_key, undefined);
   assert.equal(provider.api_key, privateKey);
   const old = { ...safe, Providers: local.Providers };

@@ -467,16 +467,40 @@ export type ProviderAccountSnapshot = {
 export type SchedulerVendor = "codex" | "claude-code";
 export type DirectSelection = { revision: number; defaults: Partial<Record<SchedulerVendor, string>> };
 export type DirectCheck = { vendor: SchedulerVendor; id?: string; conflicts: string[] };
+export type PoolAutoStatus = {
+  enabled: boolean;
+  state: "idle" | "checking" | "available" | "outside" | "unknown" | "empty" | "switched" | "failed";
+  switchedAt?: string;
+};
+export type AccountQuota = {
+  state: "ready" | "unavailable" | "reauth" | "unsupported";
+  meters: ProviderAccountMeter[];
+};
+export type AccountFolder = {
+  directory: string;
+  files: { name: string; id: string; email?: string; current?: boolean; apiKeyOnly?: boolean }[];
+  skipped: number;
+  unavailable?: boolean;
+};
 export type SchedulerAccountRequest =
+  | { action: "auto-status"; vendor: SchedulerVendor }
+  | { action: "auto-switch"; vendor: SchedulerVendor; enabled: boolean }
+  | { action: "pool-pick" | "pool-list" | "pool-clear"; vendor: SchedulerVendor }
+  | { action: "pool-quota"; vendor: SchedulerVendor; id: string; name: string }
+  | { action: "login-quota"; vendor: SchedulerVendor; id: string }
+  | { action: "pool-switch"; vendor: SchedulerVendor; id: string; confirm: true }
+  | { action: "switch-auth"; vendor: SchedulerVendor; id: string; confirm: true }
   | { action: "use"; vendor: SchedulerVendor; id: string; revision: number }
   | { action: "reset"; vendor: SchedulerVendor; revision: number }
   | { action: "check"; vendor: SchedulerVendor; id?: string }
   | { action: "direct"; vendor: SchedulerVendor; id: string; usage?: boolean }
-  | { action: "list" }
+  | { action: "list"; poolVendor?: SchedulerVendor }
   | { action: "login"; vendor: SchedulerVendor; label?: string; id?: string; directOnly?: boolean }
   | { action: "cancel" | "refresh" | "logout" | "claude-usage"; id: string };
 
 export type SchedulerAccount = {
+  current?: boolean;
+  email?: string;
   id: string;
   vendor: SchedulerVendor;
   label: string;
@@ -485,6 +509,10 @@ export type SchedulerAccount = {
   retryAt?: string;
 };
 export type SchedulerAccountResult = {
+  folder?: AccountFolder;
+  auto?: PoolAutoStatus;
+  quota?: AccountQuota;
+  fileAuthVendors?: SchedulerVendor[];
   direct?: DirectSelection;
   check?: DirectCheck;
   shellCommand?: string;
@@ -924,7 +952,7 @@ export const DEFAULT_CLAUDE_DESIGN_APP: GatewayPluginAppConfig = {
   icon: "palette",
   id: "claude-design",
   name: "Claude Design",
-  url: "https://claude-design.ccrdesk.top/design"
+  url: "https://claude-design.miwudesk.top/design"
 };
 export const DEFAULT_CLAUDE_SHIP_APP: GatewayPluginAppConfig = {
   description: "Open Claude Ship in a dedicated miwu Electron window.",
@@ -1209,7 +1237,7 @@ export type VirtualModelProfileConfig = {
 };
 
 export const NO_AVAILABLE_GATEWAY_MODELS_MESSAGE =
-  "No available models. Configure at least one provider with a model before starting miwu Gateway or opening an agent through miwu.";
+  "No available models. Configure at least one provider with a model before opening an agent through miwu.";
 
 export function assertAvailableGatewayModels(config: Pick<AppConfig, "Providers" | "virtualModelProfiles">): void {
   if (!hasAvailableGatewayModels(config)) {
@@ -1758,7 +1786,6 @@ export type ProfileRuntimeConfig = {
 };
 
 export function normalizeProfileScopeValue(value: unknown): ProfileScope {
-  if (value === "ccr") return "miwu";
   return value === "miwu" || value === "custom" ? value : "global";
 }
 
@@ -1787,6 +1814,7 @@ export function enforceSingleEnabledGlobalProfilePerAgent(
 }
 
 export type ProfileClientApplyStatus = {
+  skipped?: boolean;
   launchBlocked?: boolean;
   awaitingApproval?: boolean;
   appliedAt?: string;

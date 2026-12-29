@@ -35,7 +35,7 @@ test("Network exports contain selected models and price snapshots only", async (
   assert.doesNotMatch(JSON.stringify(models), /private|example|api_key/);
   for (const list of [[], [target, target], ["my-provider/*"], ["my-provider/invalid"]])
     await assert.rejects(prepareNetwork(config, host, list));
-  for (const override of [{enabled:false}, {api_key:"ccrn_personal"}, {api_key:"rk_1.cloud"},
+  for (const override of [{enabled:false}, {api_key:"miwun_personal"}, {api_key:"rk_1.cloud"},
     {extraHeaders: {"X-Private": "secret"}}, {transformer: {name: "requires-hook"}}])
     await assert.rejects(prepareNetwork({...config, Providers:[{...provider, ...override}]}, host, [target]));
   await assert.rejects(prepareNetwork(config, "https://selected.example", [target]));
@@ -171,9 +171,9 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
     if (name === "POST /api/session/device") return Response.json({ id: "dev-1" });
     if (name === "GET /api/session/devices") return Response.json({ devices: [] });
     if (name === "GET /api/session") return Response.json({ principal: user });
-    if (name === "GET /api/ccr-sync/status") return Response.json({ revision: snapshot?.revision ?? 0, updatedAt: null });
-    if (name === "GET /api/ccr-sync/snapshot") return Response.json({ uid: user.id, envelope: snapshot });
-    if (name === "PUT /api/ccr-sync/snapshot") {
+    if (name === "GET /api/miwu-sync/status") return Response.json({ revision: snapshot?.revision ?? 0, updatedAt: null });
+    if (name === "GET /api/miwu-sync/snapshot") return Response.json({ uid: user.id, envelope: snapshot });
+    if (name === "PUT /api/miwu-sync/snapshot") {
       snapshot = JSON.parse(String(init?.body)) as Envelope;
       assert.deepEqual(Object.keys(snapshot).sort(), ["ciphertext", "nonce", "revision", "tag", "version"]);
       return Response.json({ revision: snapshot.revision });
@@ -198,6 +198,7 @@ test("Cloud session and E2EE boundaries are shared across desktop and CLI", asyn
     assert.throws(() => new CloudClient(root));
   }
   delete process.env.MIWU_CLOUD_URL;
+  assert.equal(new CloudClient(root).host, "https://usemiwu.dev");
   assert.throws(() => CloudClient.setServer("http://cloud.example.test", root));
   CloudClient.setServer(host, root);
   assert.equal(new CloudClient(root).host, host);

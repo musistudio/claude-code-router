@@ -5,12 +5,12 @@
   "description": "Local miwu gateway with CLI and web management UI.",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/musistudio/claude-code-router.git"
+    "url": "git+ssh://git@github.com/musistudio/miwu.git"
   },
   "bugs": {
-    "url": "https://github.com/musistudio/claude-code-router/issues"
+    "url": "https://github.com/musistudio/miwu/issues"
   },
-  "homepage": "https://github.com/musistudio/claude-code-router#readme",
+  "homepage": "https://github.com/musistudio/miwu#readme",
   "keywords": [
     "claude-code",
     "codex",

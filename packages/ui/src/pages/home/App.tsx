@@ -105,7 +105,6 @@ import { ThemeContext, useAppearanceSession } from "@/theme/session";
 
 function App() {
   const [cloudUser, setCloudUser] = useState<CloudUser>();
-  const [cloudOrigin, setCloudOrigin] = useState<string>();
   const cloudReturnView = useRef<ViewId>("providers");
   const [activeView = "providers", setActiveView] = useState<ViewId>();
   const [appInfo, setAppInfo] = useState<AppInfo>(fallbackInfo);
@@ -536,7 +535,6 @@ function App() {
         if (!current) return;
         if (result.ok) {
           setCloudUser(current => preserveEqualPollingSnapshot(current, result.dashboard?.user));
-          setCloudOrigin(result.dashboard?.origin);
         } else if (result.error === "expired") setCloudUser(undefined);
       } catch { /* Offline startup must not block local setup. */ }
       finally { loading = false; }
@@ -2286,7 +2284,7 @@ function App() {
   if (showingSignIn) {
     return (
       <AppI18nContext.Provider value={copy}>
-        <CloudSignIn origin={cloudOrigin} run={stableRequestCloud} onBack={closeCloudAccount} />
+        <CloudSignIn run={stableRequestCloud} onBack={closeCloudAccount} />
       </AppI18nContext.Provider>
     );
   }
@@ -2463,7 +2461,6 @@ function App() {
               onChangeLanguage: changeLanguagePreference,
               onChangeObservability: changeObservabilityConfig,
               onChangeProxy: changeProxyConfig,
-              onChangeTheme: changeThemePreference,
               onChangeTrayText: changeTrayText,
               onChangeTrayShowTokenRate: changeTrayShowTokenRate,
               onChangeTrayWidgets: changeTrayWidgets,
@@ -2472,8 +2469,6 @@ function App() {
               profiles: draftConfig.profile.profiles,
               proxy: draftConfig.proxy,
               systemLanguage,
-              systemTheme,
-              themePreference,
               providerAccountSnapshots,
               trayText: draftConfig.trayText,
               trayShowTokenRate: Boolean(draftConfig.trayShowTokenRate),
@@ -2560,7 +2555,6 @@ function App() {
             onEditProvider={(index) => {
               openInspectProvider(index);
             }}
-            onOpenAppearance={() => { setSettingsInitialPage("appearance"); setSettingsOpen(true); }}
             onOpenSettings={openSettingsDialog}
             onSelectNavigation={selectNavigationItem}
             onToggleGateway={toggleGatewayService}

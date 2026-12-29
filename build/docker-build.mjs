@@ -1,5 +1,5 @@
+import esbuild from "esbuild";
 import { installRestai } from "./restai.mjs";
-import "../scripts/generate-models-json.mjs";
 import {
   buildBrowserRenderer,
   buildCoreServer,
@@ -9,6 +9,8 @@ import {
   buildTrayRenderer,
   buildWebClientBridge,
   cleanDist,
+  coreMainOutDir,
+  createCliBuildOptions,
   copyBrowserRendererHtml,
   copyModelCatalog,
   copyRendererHtml,
@@ -18,6 +20,9 @@ import {
 
 const mode = process.argv.includes("--dev") ? "development" : "production";
 
+if (!process.argv.includes("--use-local-catalogs")) {
+  await import("../scripts/generate-models-json.mjs");
+}
 cleanDist("core");
 installRestai(["core"]);
 copyModelCatalog();
@@ -27,6 +32,7 @@ copyTrayRendererHtml();
 
 await Promise.all([
   buildCoreServer({ mode }),
+  esbuild.build({ ...createCliBuildOptions({ mode }), entryPoints: ["docker/cloud.ts"], outdir: coreMainOutDir }),
   buildBrowserRenderer({ mode }),
   buildRenderer({ mode }),
   buildRequestLogBodyWorker({ mode }),

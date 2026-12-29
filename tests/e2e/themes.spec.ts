@@ -22,7 +22,7 @@ async function installStudio(page: Page) {
   await expect(page.locator("#primary-sidebar")).toHaveCSS("width", "76px");
 }
 
-test("Studio uses an icon rail, persists tray preferences and round-trips imported themes", async ({
+test("General selects themes and Tray independently persists tray preferences", async ({
   page
 }, testInfo) => {
   test.setTimeout(80000);
@@ -70,26 +70,49 @@ test("Studio uses an icon rail, persists tray preferences and round-trips import
     const appearance = page.locator("[data-theme-settings]");
     const open = async () => {
       await settings.click();
-      await page.getByRole("button", { name: "Appearance", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Appearance", exact: true })).toHaveCount(0);
       await expect(appearance).toBeVisible();
       await expect(appearance.locator("iframe,textarea,input[type=color]")).toHaveCount(0);
     };
     await open();
-    const picker = appearance.getByRole("combobox", { name: "Light theme", exact: true });
-    await appearance.getByRole("button", { name: "Light theme", exact: true }).click();
-    await page.getByRole("listbox").getByRole("option", { name: "Studio", exact: true }).click();
+    const picker = appearance.getByRole("combobox", { name: "Theme", exact: true });
+    for (const id of ["miwu.light", "miwu.dark", "paper.light", "nord.dark", "midnight.dark", "contrast.dark", "studio.light", "studio.dark"]) {
+      await expect(picker.locator(`option[value="${id}"]`)).toHaveCount(1);
+    }
+    for (const id of ["nord.dark", "paper.light", "system"]) {
+      await picker.selectOption(id);
+      await expect(picker).toHaveValue(id);
+      if (id !== "system") await expect(page.locator("html")).toHaveAttribute("data-color-theme", id);
+    }
+    await appearance.getByRole("button", { name: "Theme", exact: true }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "Studio · Light", exact: true }).click();
     await expect(picker).toHaveValue("studio.light");
     await expect(sidebar).toHaveCSS("background-color", "rgb(229, 229, 235)");
     await expect(sidebar).not.toHaveCSS("box-shadow", "none");
     await expect(sidebar).toHaveCSS("width", "76px");
-    await appearance.locator("summary").click();
-    const trayPicker = appearance.getByRole("combobox", { name: "Dark tray theme" });
+    await expect(appearance.locator("summary,input[type=file]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Import theme|Export theme|Marketplace/ })).toHaveCount(0);
+    const tray = page.locator("[data-tray-theme-settings]");
+    const openTray = async () => {
+      await expect(tray).toHaveCount(0);
+      await page.getByRole("dialog").getByRole("button", { name: "Tray", exact: true }).click();
+      await expect(appearance).toHaveCount(0);
+      await expect(tray).toBeVisible();
+    };
+    await openTray();
+    const mode = tray.getByRole("combobox", { name: "Tray mode" });
+    const light = tray.getByRole("combobox", { name: "Light tray theme" });
+    const trayPicker = tray.getByRole("combobox", { name: "Dark tray theme" });
+    await mode.selectOption("dark");
+    await expect(mode).toHaveValue("dark");
+    await light.selectOption("paper.light");
+    await expect(light).toHaveValue("paper.light");
     await trayPicker.selectOption("studio.dark");
     await expect(trayPicker).toHaveValue("studio.dark");
     await expect(trayPicker).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("appearance.png") });
     await page.keyboard.press("Escape");
-    await expect(appearance).toBeHidden();
+    await expect(tray).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath("studio.png") });
     const icons = sidebar.locator("[data-nav-id]");
     expect(await icons.count()).toBeGreaterThan(2);
@@ -177,36 +200,12 @@ test("Studio uses an icon rail, persists tray preferences and round-trips import
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-color-theme", "studio.light");
     await open();
-    await appearance.locator("summary").click();
+    await expect(picker).toHaveValue("studio.light");
+    await openTray();
+    await expect(mode).toHaveValue("dark");
+    await expect(light).toHaveValue("paper.light");
     await expect(trayPicker).toHaveValue("studio.dark");
-    const upload = appearance.locator("input[type=file]");
-    await upload.setInputFiles({
-      name: "rose.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          name: "Rose",
-          base: "studio.light",
-          styles: {
-            "sidebar.item.selected": { background: "#743f68" },
-            "tray.account.meter": { fill: "#EC4E67" }
-          }
-        })
-      )
-    });
-    await expect(picker).toHaveValue(/^user-/);
-    await expect(indicator).toHaveCSS("background-color", "rgb(116, 63, 104)");
-    const imported = await picker.inputValue();
-    const download = page.waitForEvent("download");
-    await appearance.getByRole("button", { name: "Export theme", exact: true }).click();
-    const file = await download;
-    await upload.setInputFiles(await file.path());
-    await expect(picker).not.toHaveValue(imported);
-    await expect(picker).toHaveValue(/^user-/);
-    await expect(indicator).toHaveCSS("background-color", "rgb(116, 63, 104)");
-    const id = await picker.inputValue();
-    const saved = await page.evaluate(() => window.miwu!.getAppearance!());
-    expect(saved.installed[id].styles?.["tray.account.meter"].fill).toBe("#EC4E67");
+    await expect(page.locator("html")).toHaveAttribute("data-color-theme", "studio.light");
     await page.keyboard.press("Escape");
     await expect(overviewButton).toHaveText("");
     expect(errors).toEqual([]);
@@ -309,8 +308,10 @@ test("offline installation, disable and uninstall gate the Studio themes and sty
     const config = await page.evaluate(() => window.miwu!.getConfig());
     async function checkOptions(available: boolean) {
       await page.locator(".app-window-controls").getByRole("button", { name: "Settings" }).click();
-      await page.getByRole("button", { name: "Appearance", exact: true }).click();
-      await expect(page.locator('[data-theme-settings] option[value^="studio."]')).toHaveCount(available ? 4 : 0);
+      await expect(page.getByRole("button", { name: "Appearance", exact: true })).toHaveCount(0);
+      const themes = page.locator("[data-theme-settings]").getByRole("combobox", { name: "Theme", exact: true });
+      await expect(themes).toBeVisible();
+      await expect(themes.locator('option[value^="studio."]')).toHaveCount(available ? 2 : 0);
       await page.keyboard.press("Escape");
     }
     await checkOptions(false);

@@ -1,4 +1,8 @@
+import { autoStatus, configureAutoSwitch } from "./auto-switch";
+import { digest } from "@miwu/core/plugins/built-ins/account-scheduler/strategies";
 import { directSelection, enrolled, reserveLogin, saveSelection } from "./state";
+import { manageAccountFolder, nativeLoginIdentity, readFolderQuota, readLoginQuota } from "./account-folder";
+import { switchSystemAuth, validateFileAuth } from "./auth-only";
 import { chooseDirect } from "./direct";
 import { checkConnection } from "./connection";
 import { readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
@@ -17,10 +21,29 @@ let login: Login | undefined;
 let controller: AbortController | undefined;
 const invalidClaude = new Set<string>();
 
-function list(): SchedulerAccount[] {
-  return accounts().map(({ id, vendor, label }) => {
+async function list(poolVendor?: SchedulerAccount["vendor"]): Promise<SchedulerAccount[]> {
+  const active = poolVendor && await nativeLoginIdentity(poolVendor);
+  return accounts().map(({ id, vendor, label, subject }) => {
+    let email: string | undefined;
+    let current = false;
+    if (poolVendor === vendor) {
+      try {
+        if (vendor === "codex") {
+          const identity = codexIdentity(id);
+          if (identity.subject === subject) {
+            email = identity.email;
+            current = subject === active;
+          }
+        } else {
+          const auth = readFile(id, ".credentials.json");
+          current = digest(vendor, auth.claudeAiOauth.accessToken) === active;
+          const saved = readFile(id, "account.json").email;
+          if (typeof saved === "string" && saved.includes("@")) email = saved;
+        }
+      } catch { /* Missing credentials remain visible for reauthorization. */ }
+    }
     const status = vendor === "codex" ? codexStatus(id) : claudeStatus(id);
-    return { id, vendor, label, ...status,
+    return { id, vendor, label, email, current, ...status,
       ...(invalidClaude.has(id) ? { state: "reauth" as const } : {}) };
   }).sort((a,b) => a.label.localeCompare(b.label));
 }
@@ -61,7 +84,7 @@ async function completeLogin(job: Login, request: Extract<SchedulerAccountReques
       if (target && account(key).subject !== identity.subject) throw Error("different_account");
       if (codex && key !== id) saveFile(key, "auth.json", readFile(id, "auth.json"));
       const label = labelFor(request.label || target?.label, identity.email, vendor);
-      saveFile(key, "account.json", { vendor, label, subject: identity.subject });
+      saveFile(key, "account.json", { vendor, label, email: identity.email, subject: identity.subject });
       if (reuse) rmSync(path.join(dir, "failure.json"), { force: true });
       invalidClaude.delete(key);
       clearCodexStatus(key);
@@ -100,12 +123,38 @@ function beginLogin(request: Extract<SchedulerAccountRequest, { action: "login" 
 }
 
 export async function manageSchedulerAccounts(request: SchedulerAccountRequest, readConfig: () => Promise<AppConfig>,
-  desktop?: { command: string; launch: (args: string[]) => Promise<unknown> }): Promise<SchedulerAccountResult> {
+  desktop?: { command: string; pickAccountFolder?: () => Promise<string | undefined>; launch: (args: string[]) => Promise<unknown> }): Promise<SchedulerAccountResult> {
   let launched: string | undefined;
   let check: SchedulerAccountResult["check"];
   switch (request?.action) {
+    case "auto-status":
+    case "auto-switch":
+      if (!desktop?.pickAccountFolder) throw Error("desktop_required");
+      return { accounts: [], auto: request.action === "auto-status"
+        ? autoStatus(request.vendor) : configureAutoSwitch(request.vendor, request.enabled) };
+    case "login-quota": {
+      const entry = enrolled(request.vendor, request.id);
+      const auth = readFile(entry.id, entry.vendor === "codex" ? "auth.json" : ".credentials.json");
+      const subject = validateFileAuth(entry.vendor, auth);
+      if (entry.vendor === "codex" && subject !== entry.subject) throw Error("reauth");
+      return { accounts: [], quota: await readLoginQuota(entry.vendor, auth) };
+    }
+    case "pool-quota":
+      if (!desktop?.pickAccountFolder) throw Error("desktop_required");
+      return { accounts: [], quota: await readFolderQuota(request) };
+    case "pool-pick":
+    case "pool-clear":
+    case "pool-list":
+    case "pool-switch":
+      if (!desktop?.pickAccountFolder) throw Error("desktop_required");
+      return { accounts: [], folder: await manageAccountFolder(request, desktop.pickAccountFolder) };
     case "list": break;
     case "check": check = checkConnection(request.vendor, request.id, [], process.env.HOME || process.cwd()); break;
+    case "switch-auth":
+      if (request.confirm !== true) throw Error("confirmation_required");
+      if (login?.state === "pending") throw Error("login_pending");
+      await switchSystemAuth(request.vendor, request.id);
+      break;
     case "use":
       if (!Number.isSafeInteger(request.revision)) throw Error("selection_changed");
       await chooseDirect(request.vendor, request.id, request.revision);
@@ -161,7 +210,8 @@ export async function manageSchedulerAccounts(request: SchedulerAccountRequest, 
     }
     default: throw Error("Invalid account action");
   }
-  return { accounts: list(), login: login && { ...login }, launched, check,
+  return { fileAuthVendors: process.platform === "darwin" ? ["codex"] : ["codex", "claude-code"],
+    accounts: await list(request.action === "list" ? request.poolVendor : request.action === "switch-auth" ? request.vendor : undefined), login: login && { ...login }, launched, check,
     direct: directSelection(), shellCommand: desktop?.command,
     codexModels: readCodexLocalModelCatalog().models.slice(0, 24) };
 }

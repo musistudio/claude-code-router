@@ -206,6 +206,7 @@ const groups = {
   account: [
     "miwu account list [--json]",
     "miwu account add <claude|codex> [label]   Sign in to an isolated account",
+    "miwu account switch-auth <claude|codex> <id> [--confirm]   Replace only native file credentials",
     "miwu account use <claude|codex> <id>      Select for future direct launches",
     "miwu account reset <claude|codex>         Follow the system client configuration",
     "miwu account run <claude|codex> [--account <id>] [-- <native args>]",

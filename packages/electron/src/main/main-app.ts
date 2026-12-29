@@ -10,6 +10,7 @@ import { AppConfigLoadError, loadAppConfig } from "@miwu/core/config/config";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
 import { gatewayService } from "@miwu/core/gateway/service";
+import { startAutoSwitch, stopAutoSwitch } from "@miwu/core/accounts/auto-switch";
 import { startDesktopCliBridge } from "./ipc";
 import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@miwu/core/profiles/service";
 import { ensureMiwuCliLauncher, persistPreparedMiwuCliPath, prepareMiwuCliLauncherRuntime, syncRunningCodexAppUsageBridges, type MiwuCliLauncherPreparation } from "@miwu/core/profiles/launch-service";
@@ -81,6 +82,7 @@ function startPrimaryInstance(): void {
     }
     trayController.setAppearance(await loadAppearance());
     trayController.start();
+    startAutoSwitch();
     appUpdateService.start();
     appUpdateService.setInstallPreparation(prepareForUpdateInstall);
     void startConfiguredServices("startup", miwuLauncherPreparation);
@@ -172,6 +174,7 @@ function handleTerminationSignal(signal: NodeJS.Signals): void {
 
 function stopServicesForQuit(): Promise<void> {
   if (!stopForQuitPromise) {
+    stopAutoSwitch();
     closeCliBridge?.();
     stopProviderModelAutoRefreshService();
     stopForQuitPromise = gatewayService

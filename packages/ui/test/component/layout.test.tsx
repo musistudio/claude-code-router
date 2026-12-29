@@ -177,7 +177,7 @@ test("UpdateDialog shows a compact action set and sanitized release notes", () =
         releaseNotes: `3.0.17
 <h2>What's Changed</h2>
 <ul>
-<li>fix(zcode): 保证模型同步正确的上下文长度 by <a class="user-mention" href="https://github.com/jesieleo">@jesieleo</a> in <a href="https://github.com/musistudio/claude-code-router/pull/437">#437</a></li>
+<li>fix(zcode): 保证模型同步正确的上下文长度 by <a class="user-mention" href="https://github.com/jesieleo">@jesieleo</a> in <a href="https://github.com/musistudio/miwu/pull/437">#437</a></li>
 </ul>`,
         state: "available",
         supported: true
@@ -195,9 +195,9 @@ test("formatUpdateReleaseNotes converts GitHub release HTML to concise text", ()
   assert.equal(formatUpdateReleaseNotes(`3.0.17
 <h2>What's Changed</h2>
 <ul>
-<li>feat: add &amp; verify update notes by <a class="user-mention" href="https://github.com/a">@author</a> in <a href="https://github.com/musistudio/claude-code-router/pull/1">#1</a></li>
+<li>feat: add &amp; verify update notes by <a class="user-mention" href="https://github.com/a">@author</a> in <a href="https://github.com/musistudio/miwu/pull/1">#1</a></li>
 </ul>
-<p>Full Changelog: <a href="https://github.com/musistudio/claude-code-router/compare/v3.0.13...v3.0.17">v3.0.13...v3.0.17</a></p>`), "- feat: add & verify update notes");
+<p>Full Changelog: <a href="https://github.com/musistudio/miwu/compare/v3.0.13...v3.0.17">v3.0.13...v3.0.17</a></p>`), "- feat: add & verify update notes");
 });
 
 test("opening the update entry only checks when the status is not already actionable", () => {

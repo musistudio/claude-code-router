@@ -1,10 +1,23 @@
 # Docker Deployment
 
-[中文说明](#中文说明) · [Project documentation](https://ccrdesk.top/en/) · [GitHub](https://github.com/musistudio/claude-code-router)
+[中文说明](#中文说明) · [Project documentation](https://miwudesk.top/en/) · [GitHub](https://github.com/musistudio/miwu)
 
 The Docker image runs the miwu core server under PM2 and serves the built management UI through Nginx. Nginx is the only public container entrypoint: the browser UI, management RPC, gateway API, and health route all share one published port.
 
 The image is intended for a persistent gateway and browser-based administration. It does not include Electron, the npm `miwu` command, system tray features, desktop Agent/App launching, automatic desktop updates, or desktop-only browser integrations.
+
+## Run a published image
+
+Once the version is available on Docker Hub, run these commands from the repository root.
+
+```sh
+docker compose -f docker-compose.release.yml up -d
+docker compose -f docker-compose.release.yml logs -f miwu
+```
+
+The release file pulls a pinned image and stores data in the named volume `miwu-data`.
+Set `MIWU_VERSION` to select another published version. Use the same `-f` option
+for later Compose commands. The default Compose file builds from source.
 
 ## Architecture And Ports
 
@@ -78,6 +91,10 @@ npm run docker:run
 ```
 
 `npm run docker:run` uses port `3458` and the `miwu-data` volume, but runs an ephemeral container without a fixed name or restart policy.
+
+## miwu Cloud sign-in
+
+Run `docker compose exec --user miwu miwu miwu-cloud login --device` and get a one-time code from `https://usemiwu.dev/console`. This leaves the management UI token unchanged. Set `MIWU_CLOUD_URL` in the container environment for a private deployment.
 
 ## Authentication And Network Security
 
@@ -272,7 +289,19 @@ Docker 镜像通过 PM2 运行 miwu Core，并由 Nginx 同时提供管理 UI、
 
 这个镜像面向常驻网关和浏览器管理，不包含 Electron、npm 的 `miwu` 命令、系统托盘、桌面 Agent/App 启动、桌面自动更新和桌面专属浏览器集成。
 
-### 快速启动
+### 使用已发布的镜像
+
+版本在 Docker Hub 上架后，可在仓库根目录运行以下命令。
+
+```sh
+docker compose -f docker-compose.release.yml up -d
+docker compose -f docker-compose.release.yml logs -f miwu
+```
+
+发布版使用固定版本和独立的 `miwu-data` 数据卷。可通过 `MIWU_VERSION` 选择其他已发布版本。
+后续管理该实例时请继续使用同一个 `-f` 参数。
+
+### 从源码启动
 
 ```sh
 npm run docker:compose:up
@@ -282,6 +311,8 @@ docker compose logs -f miwu
 打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?miwu_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `MIWU_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。首次启动时管理 UI 可以立即访问；添加供应商和模型、在 **API 密钥** 页面创建 miwu 客户端 Key，然后从 **服务** 页面启动网关。
 
 npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `MIWU_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
+
+登录 miwu Cloud 时，运行 `docker compose exec --user miwu miwu miwu-cloud login --device`，从 `https://usemiwu.dev/console` 获取一次性登录码。管理界面仍使用本地令牌。自建部署可在容器环境中设置 `MIWU_CLOUD_URL`。
 
 仓库默认映射是 `127.0.0.1:3458:8080`，仅允许本机访问：
 

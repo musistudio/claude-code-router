@@ -190,7 +190,6 @@ contextBridge.exposeInMainWorld("miwu", {
   saveApiKeys: (apiKeys: ApiKeyConfig[]) => invoke(IPC_CHANNELS.appSaveApiKeys, apiKeys) as Promise<AppConfig>,
   saveConfig: (config: AppConfig, options?: AppSaveConfigOptions) => invoke(IPC_CHANNELS.appSaveConfig, config, options) as Promise<AppConfig>,
   selectPluginDirectory: () => invoke(IPC_CHANNELS.appSelectPluginDirectory) as Promise<PluginDirectorySelection | undefined>,
-  getThemeMarketplace: () => invoke(IPC_CHANNELS.themeMarketplace),
   getAppearance: () => ipcRenderer.invoke(IPC_CHANNELS.appearanceGet) as Promise<Appearance>,
   onAppearanceChanged: (callback: (value: Appearance, scheme?: Scheme) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: Appearance, scheme?: Scheme) => callback(value, scheme);

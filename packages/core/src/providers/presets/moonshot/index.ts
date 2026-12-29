@@ -81,7 +81,7 @@ export const moonshotChinaProviderPreset: ProviderPreset = {
     {
       baseUrl: "https://api.moonshot.cn/v1",
       protocols: ["openai_chat_completions"],
-      websiteUrl: "https://platform.kimi.com/?aff=ccr"
+      websiteUrl: "https://platform.kimi.com/?aff=miwu"
     }
   ],
   probeEndpoints: [
@@ -90,7 +90,7 @@ export const moonshotChinaProviderPreset: ProviderPreset = {
   ],
   id: "moonshot",
   name: "Kimi API (China)",
-  websiteUrl: "https://platform.kimi.com/?aff=ccr"
+  websiteUrl: "https://platform.kimi.com/?aff=miwu"
 };
 
 export const moonshotGlobalProviderPreset: ProviderPreset = {
@@ -101,7 +101,7 @@ export const moonshotGlobalProviderPreset: ProviderPreset = {
     {
       baseUrl: "https://api.moonshot.ai/v1",
       protocols: ["openai_chat_completions"],
-      websiteUrl: "https://platform.kimi.ai/?aff=ccr"
+      websiteUrl: "https://platform.kimi.ai/?aff=miwu"
     }
   ],
   probeEndpoints: [
@@ -110,5 +110,5 @@ export const moonshotGlobalProviderPreset: ProviderPreset = {
   ],
   id: "moonshot-global",
   name: "Kimi API (Global)",
-  websiteUrl: "https://platform.kimi.ai/?aff=ccr"
+  websiteUrl: "https://platform.kimi.ai/?aff=miwu"
 };

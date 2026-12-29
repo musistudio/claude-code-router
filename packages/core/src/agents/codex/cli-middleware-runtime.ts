@@ -80,9 +80,7 @@ function resolveConfigDir() {
   }
   if (process.platform === "win32") {
     const appData = process.env.APPDATA || process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Roaming");
-    const current = path.join(appData, "miwu");
-    const legacy = path.join(appData, "Claude Code Router");
-    return fs.existsSync(current) || !fs.existsSync(legacy) ? current : legacy;
+    return path.join(appData, "miwu");
   }
   return path.join(os.homedir(), ".miwu");
 }

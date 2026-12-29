@@ -7,6 +7,17 @@ import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { gatewayService } from "@miwu/core/gateway/service.ts";
 import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai.ts";
 import { getSystemProxyUrlForProtocol, readEnvProxyUrl } from "@miwu/core/proxy/system-proxy-fetch.ts";
+import { startRestai, stopRestai } from "./restai-fixture.mjs";
+
+test("gateway starts without providers and returns an empty model list", async (t) => {
+  t.after(stopRestai);
+  const endpoint = await startRestai([]);
+  const response = await fetch(endpoint + "/v1/models", {
+    headers: { Authorization: "Bearer test-miwu" }
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data, []);
+});
 
 test("proxy selection respects the destination protocol and explicit direct mode", async () => {
   const previous = { HTTP_PROXY: process.env.HTTP_PROXY, HTTPS_PROXY: process.env.HTTPS_PROXY };

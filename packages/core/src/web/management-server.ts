@@ -1,6 +1,5 @@
 import type { CliHandler } from "@miwu/core/contracts/management";
 import { getLiveTokenRateSnapshot } from "@miwu/core/observability/stream-experience";
-import { getThemeMarketplace } from "../plugins/marketplace";
 import { loadAppearance, saveAppearance } from "../theme/repository";
 import { saveAppThemePreference } from "@miwu/core/config/config";
 import type { ProfileFilePreviewRequest } from "@miwu/core/contracts/app";
@@ -26,10 +25,8 @@ import {
   CONFIGDIR,
   DATADIR,
   LEGACY_ACTIVE_CONFIG_FILE,
-  LEGACY_APP_CONFIG_DB_FILES,
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
-  LEGACY_WINDOWS_CONFIG_FILE,
   REQUEST_LOGS_DB_FILE,
   USAGE_DB_FILE
 } from "@miwu/core/config/constants";
@@ -297,7 +294,6 @@ const unsupportedUpdateStatus: AppUpdateStatus = {
 };
 
 const rpcHandlers: Record<string, RpcHandler> = {
-  getThemeMarketplace: () => getThemeMarketplace(),
   getAppearance: () => loadAppearance(),
   saveAppearance: (value, preference) => saveAppearance(value, preference),
   setThemePreference: theme => saveAppThemePreference(theme),
@@ -891,7 +887,6 @@ function readDataExportFiles(): Array<{ base64: string; name: string; path: stri
 function dataExportCandidateFiles(): string[] {
   return uniqueStrings([
     ...sqliteDataFiles(APP_CONFIG_DB_FILE),
-    ...LEGACY_APP_CONFIG_DB_FILES.flatMap(sqliteDataFiles),
     ...LEGACY_API_KEYS_DB_FILES.flatMap(sqliteDataFiles),
     ...sqliteDataFiles(REQUEST_LOGS_DB_FILE),
     ...sqliteDataFiles(USAGE_DB_FILE)
@@ -906,7 +901,6 @@ function assertExportTargetIsNotInternalDataFile(file: string): void {
   const target = path.resolve(file);
   const reserved = new Set([
     LEGACY_ACTIVE_CONFIG_FILE,
-    LEGACY_WINDOWS_CONFIG_FILE,
     LEGACY_CONFIG_FILE,
     ...dataExportCandidateFiles()
   ].map((item) => path.resolve(item)));

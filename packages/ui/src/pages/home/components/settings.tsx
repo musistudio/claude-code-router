@@ -11,14 +11,14 @@ import {
   Checkbox, ChevronDown, cn, compareProviderAccountSnapshots, Database, DEFAULT_TRAY_WIDGETS, Dialog, DialogBody, DialogContent,
   DialogFooter, DialogHeader, DialogTitle, endpointFromHostPort, Field, formatAppError, formatSystemOption, Gauge,
   copyTextToClipboard, createBotGatewayConfigDraft, Input, isBotGatewayConfigDraftSubmittable, languageDisplayName, LoaderCircle,
-  normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProxyUpstreamConfig, Palette, Power, ProfileConfig, profileAgentLabel, profileAgentLogoUrl,
-  ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, ResolvedTheme, Select, SelectControl,
-  Settings, SettingsPageId, themeDisplayName,
+  normalizeBotGatewayAuthType, normalizeBotGatewayPlatform, normalizeProxyUpstreamConfig, Power, ProfileConfig, profileAgentLabel, profileAgentLogoUrl,
+  ProviderAccountSnapshot, ReactNode, RefreshCw, ResolvedLanguage, Select, SelectControl,
+  Settings, SettingsPageId,
   TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant,
   defaultTrayWidgetVariant, normalizeTrayWidgets, trayWidgetVariantOptions, Switch, Trash2, useAppText, useEffect, useMemo, useRef, useState,
   providerAccountSnapshotKey, providerAccountSnapshotLabel, uniqueStrings, X
 } from "../shared/index";
-import { AppearanceSettings } from "@/theme/AppearanceSettings";
+import { ThemeSelector, TrayThemeSettings } from "@/theme/AppearanceSettings";
 import { SettingsSwitchRow } from "./settings-switch-row";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
 
@@ -39,7 +39,6 @@ export function AppSettingsDialog({
   onChangeObservability,
   onChangeProxy,
   onChangeLanguage,
-  onChangeTheme,
   onChangeTrayText,
   onChangeTrayShowTokenRate,
   onChangeTrayWidgets,
@@ -49,8 +48,6 @@ export function AppSettingsDialog({
   proxy,
   providerAccountSnapshots,
   systemLanguage,
-  systemTheme,
-  themePreference,
   traySupported,
   trayText,
   trayShowTokenRate,
@@ -71,7 +68,6 @@ export function AppSettingsDialog({
   onChangeObservability: (patch: Partial<AppConfig["observability"]>) => void;
   onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
   onChangeLanguage: (value: string) => void;
-  onChangeTheme: (value: string) => void;
   onChangeTrayText: (value: AppConfig["trayText"]) => void;
   onChangeTrayShowTokenRate: (checked: boolean) => void;
   onChangeTrayWidgets: (widgets: TrayWidgetConfig[]) => void;
@@ -81,8 +77,6 @@ export function AppSettingsDialog({
   proxy: AppConfig["proxy"];
   providerAccountSnapshots: ProviderAccountSnapshot[];
   systemLanguage: ResolvedLanguage;
-  systemTheme: ResolvedTheme;
-  themePreference: AppConfig["theme"];
   traySupported: boolean;
   trayText: AppConfig["trayText"];
   trayShowTokenRate: boolean;
@@ -96,7 +90,6 @@ export function AppSettingsDialog({
       onPageChange={onPageChange}
       onClose={onClose}
       renderPage={(activePage) => {
-        if (activePage === "appearance") return <AppearanceSettings />;
         if (activePage === "general") {
           return (
             <GeneralSettingsPage
@@ -109,11 +102,8 @@ export function AppSettingsDialog({
               onChangeLanguage={onChangeLanguage}
               onChangeLaunchAtLogin={onChangeLaunchAtLogin}
               onChangeProxy={onChangeProxy}
-              onChangeTheme={onChangeTheme}
               proxy={proxy}
               systemLanguage={systemLanguage}
-              systemTheme={systemTheme}
-              themePreference={themePreference}
               updateConfig={updateConfig}
             />
           );
@@ -205,7 +195,6 @@ function SettingsLayout({
               onChange={(event) => setActivePage(event.target.value as SettingsPageId)}
               options={[
                 { label: copy.settings.general, value: "general" },
-                { label: copy.settings.appearance, value: "appearance" },
                 { label: copy.settings.observability, value: "observability" },
                 ...(agentClawEnabled ? [{ label: copy.settings.bots, value: "bots" }] : []),
                 ...(traySupported ? [{ label: copy.settings.tray, value: "tray" }] : [])
@@ -231,13 +220,6 @@ function SettingsLayout({
               icon={Settings}
               label={copy.settings.general}
               onClick={() => setActivePage("general")}
-            />
-            <SettingsPageButton
-              active={visiblePage === "appearance"}
-              className="mt-1"
-              icon={Palette}
-              label={copy.settings.appearance}
-              onClick={() => setActivePage("appearance")}
             />
             <SettingsPageButton
               active={visiblePage === "observability"}
@@ -284,7 +266,7 @@ function SettingsPageButton({
 }: {
   active: boolean;
   className?: string;
-  icon: typeof Palette;
+  icon: typeof Settings;
   label: string;
   onClick: () => void;
 }) {
@@ -324,11 +306,8 @@ function GeneralSettingsPage({
   onChangeLanguage,
   onChangeLaunchAtLogin,
   onChangeProxy,
-  onChangeTheme,
   proxy,
   systemLanguage,
-  systemTheme,
-  themePreference,
   updateConfig
 }: {
   appInfo: AppInfo;
@@ -340,18 +319,10 @@ function GeneralSettingsPage({
   onChangeLanguage: (value: string) => void;
   onChangeLaunchAtLogin: (checked: boolean) => void;
   onChangeProxy: (patch: Partial<AppConfig["proxy"]>) => void;
-  onChangeTheme: (value: string) => void;
   proxy: AppConfig["proxy"];
   systemLanguage: ResolvedLanguage;
-  systemTheme: ResolvedTheme;
-  themePreference: AppConfig["theme"];
   updateConfig: (mutator: (config: AppConfig) => AppConfig) => void;
 }) {
-  const themeOptions = [
-    { label: formatSystemOption(copy.settings.themeSystem, themeDisplayName(systemTheme, copy)), value: "system" },
-    { label: copy.settings.themeLight, value: "light" },
-    { label: copy.settings.themeDark, value: "dark" }
-  ];
   const languageOptions = [
     { label: formatSystemOption(copy.settings.languageSystem, languageDisplayName(systemLanguage, copy)), value: "system" },
     { label: copy.settings.languageChinese, value: "zh" },
@@ -361,10 +332,8 @@ function GeneralSettingsPage({
   return (
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.general}</h3>
-      <div className="grid grid-cols-1 gap-3 rounded-md border bg-background p-4 sm:grid-cols-2">
-        <Field label={copy.settings.theme}>
-          <SelectControl onChange={onChangeTheme} options={themeOptions} value={themePreference} />
-        </Field>
+      <div data-theme-settings="" className="grid min-w-0 gap-3 rounded-md border bg-background p-4 sm:grid-cols-2">
+        <ThemeSelector />
         <Field label={copy.settings.language}>
           <SelectControl onChange={onChangeLanguage} options={languageOptions} value={languagePreference} />
         </Field>
@@ -1626,6 +1595,7 @@ function TraySettingsPage({
   return (
     <div className={cn(settingsPageContentWidthClassName, "grid grid-cols-1 gap-5")}>
       <h3 className="text-[15px] font-semibold text-foreground">{copy.settings.tray}</h3>
+      <TrayThemeSettings />
 
       {isMac ? (
         <div className="space-y-4 rounded-md border bg-background p-4">

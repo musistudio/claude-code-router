@@ -43,7 +43,7 @@ const problems: Record<CloudProblem, [string, string]> = {
   closed: ["管理员尚未开放注册。", "Registration is disabled by the administrator."],
   rateLimit: ["操作过于频繁，请稍后再试。", "Too many requests. Please try again later."],
   voucher: ["兑换失败，请检查充值码是否有效、已使用或币种不符。", "Check that the code is valid, unused and matches your account currency."],
-  invalidKey: ["请输入以 ccre_ 开头的完整同步密钥。", "Enter the complete sync key starting with ccre_."],
+  invalidKey: ["请输入以 miwue_ 开头的完整同步密钥。", "Enter the complete sync key starting with miwue_."],
   authentication: ["解密验证失败。请检查账户和同步密钥，配置未被修改。", "Authentication failed. Check the account and sync key. No changes made."],
   tooLarge: ["同步配置超过 2 MiB 上限。", "Settings exceed the 2 MiB limit."],
   unknownSnapshot: ["无法识别此配置快照，请检查客户端版本。", "Unsupported snapshot. Check your client version."],
@@ -277,8 +277,8 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
   );
 }
 
-export function CloudSignIn({ run, origin, onBack }: {
-  run: CloudRun; origin?: string; onBack: () => void;
+export function CloudSignIn({ run, onBack }: {
+  run: CloudRun; onBack: () => void;
 }) {
   const l = useCloudLabel();
   const [provider, setProvider] = useState<CloudProvider>();
@@ -349,7 +349,7 @@ export function CloudSignIn({ run, origin, onBack }: {
             {l("登录 miwu Cloud", "Sign in to miwu Cloud")}
           </h1>
           <p className="mb-7 mt-2 text-balance text-sm leading-6 text-muted-foreground">
-            {l("登录后可订阅套餐，在多台设备间同步配置。", "Subscribe to a plan and sync your settings across devices.")}
+            {l("登录后可在多台设备间同步配置", "Sign in to sync your settings across devices.")}
           </p>
           {problem === "mfaRequired" ? (
             <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void verify(); }}>
@@ -375,8 +375,6 @@ export function CloudSignIn({ run, origin, onBack }: {
               );
             })}
           </div>}
-          {origin &&
-            <p className="mt-4 break-all text-xs text-muted-foreground">{origin}</p>}
           {provider && <div className="mt-4 flex items-center justify-center gap-2 text-[13px]">
             <span role="status">{l("请在浏览器中完成授权", "Finish in your browser")}</span>
             <Button variant="outline" size="sm" onClick={cancel}>{l("取消", "Cancel")}</Button>

@@ -14,14 +14,14 @@
 <p>
   <a href="#桌面端推荐"><img alt="下载桌面端" src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD-%E6%A1%8C%E9%9D%A2%E5%AE%A2%E6%88%B7%E7%AB%AF-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
   <a href="#快速开始"><img alt="快速开始" src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%BD%BF%E7%94%A8-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-16A34A?style=for-the-badge&logo=rocket&logoColor=white" /></a>
-  <a href="https://ccrdesk.top/"><img alt="查看文档" src="https://img.shields.io/badge/%E6%B7%B1%E5%85%A5%E4%BA%86%E8%A7%A3-%E5%AE%8C%E6%95%B4%E6%96%87%E6%A1%A3-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
+  <a href="https://miwudesk.top/"><img alt="查看文档" src="https://img.shields.io/badge/%E6%B7%B1%E5%85%A5%E4%BA%86%E8%A7%A3-%E5%AE%8C%E6%95%B4%E6%96%87%E6%A1%A3-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
 </p>
 
 <p>
   <a href="README.md"><img alt="English README" src="https://img.shields.io/badge/%F0%9F%87%AC%F0%9F%87%A7-English-000aff?style=flat" /></a>
   <a href="https://discord.gg/rdftVMaUcS"><img alt="Discord" src="https://img.shields.io/badge/Discord-%235865F2.svg?&logo=discord&logoColor=white" /></a>
   <a href="https://x.com/musistudio2026"><img alt="X" src="https://img.shields.io/badge/X-@musistudio2026-000000?logo=x&logoColor=white" /></a>
-  <a href="https://github.com/musistudio/claude-code-router/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/musistudio/claude-code-router" /></a>
+  <a href="https://github.com/musistudio/miwu/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/musistudio/miwu" /></a>
 </p>
 
 <br />
@@ -143,7 +143,7 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
 ## 快速开始
 
-**v3.1.6** 支持在 Codex 桌面应用中查看当前模型供应商的余额和用量，也可以为 Codex 配置档案指定原生生图和图片编辑所用的供应商与模型。 [发行说明](https://github.com/musistudio/claude-code-router/releases/tag/v3.1.6) · [Codex 配置指南](https://ccrdesk.top/configuration/agents/codex/)
+**v3.1.6** 支持在 Codex 桌面应用中查看当前模型供应商的余额和用量，也可以为 Codex 配置档案指定原生生图和图片编辑所用的供应商与模型。 [发行说明](https://github.com/musistudio/miwu/releases/tag/v3.1.6) · [Codex 配置指南](https://miwudesk.top/configuration/agents/codex/)
 
 ### 桌面端（推荐）
 
@@ -155,28 +155,28 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
    <table width="100%">
      <tr>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/windows.png" width="44" height="44" alt="Windows 图标" />
            <br />
            <strong>Windows</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/linux.png" width="44" height="44" alt="Linux 图标" />
            <br />
            <strong>Linux</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS 图标" />
            <br />
            <strong>macOS (Apple Silicon)</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS 图标" />
            <br />
            <strong>macOS (Intel)</strong>
@@ -235,7 +235,7 @@ miwu cloud network start my-provider/my-model
 
 ### miwu Cloud（桌面端）
 
-点击左下角侧边栏头像（侧边栏收起或窄屏时位于右上角）打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。开发环境默认连接 `http://127.0.0.1:3480`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
+点击左下角侧边栏头像（侧边栏收起或窄屏时位于右上角）打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。桌面端、CLI 和 Docker 默认连接 `https://usemiwu.dev`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
 
 1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 miwu。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
 2. 点击「兑换充值码」，输入管理员发放的同币种充值码。首页显示可用余额，点右上角账户可查看总额与冻结金额。
@@ -257,7 +257,7 @@ npm 包提供 `miwu` 命令。桌面版提供 `miwu-app` 命令并处理 `miwu:/
 
 升级前请备份原配置目录。新版默认读取 `~/.miwu`（Windows 为 `%APPDATA%\miwu`），不会自动移动原目录。请同步更新启动脚本、以 `MIWU_` 开头的环境变量和 Docker 卷挂载。
 
-打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://ccrdesk.top/guides/cli/)。
+打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://miwudesk.top/guides/cli/)。
 
 ### Docker
 
@@ -265,7 +265,7 @@ npm 包提供 `miwu` 命令。桌面版提供 `miwu-app` 命令并处理 `miwu:/
 npm run docker:compose:up
 ```
 
-Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 miwu 前，请先阅读 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
+Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 miwu 前，请先阅读 [Docker 部署指南](https://miwudesk.top/guides/docker/)。
 
 ## 构建桌面应用
 
@@ -305,15 +305,15 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 
 ## 准备好后，继续深入
 
-完整文档位于 **[ccrdesk.top](https://ccrdesk.top/)**。
+完整文档位于 **[miwudesk.top](https://miwudesk.top/)**。
 
-- [安装并启动 miwu](https://ccrdesk.top/guides/install/)
-- [配置供应商](https://ccrdesk.top/guides/provider/)
-- [了解路由与完整配置](https://ccrdesk.top/configuration/overview/)
-- [配置方案](https://ccrdesk.top/configuration/recipes/) 与 [miwu Cloud](https://ccrdesk.top/configuration/cloud/)
-- [使用 CLI](https://ccrdesk.top/guides/cli/)
-- [通过 Docker 部署](https://ccrdesk.top/guides/docker/)
-- [排查常见问题](https://ccrdesk.top/troubleshooting/)
+- [安装并启动 miwu](https://miwudesk.top/guides/install/)
+- [配置供应商](https://miwudesk.top/guides/provider/)
+- [了解路由与完整配置](https://miwudesk.top/configuration/overview/)
+- [配置方案](https://miwudesk.top/configuration/recipes/) 与 [miwu Cloud](https://miwudesk.top/configuration/cloud/)
+- [使用 CLI](https://miwudesk.top/guides/cli/)
+- [通过 Docker 部署](https://miwudesk.top/guides/docker/)
+- [排查常见问题](https://miwudesk.top/troubleshooting/)
 
 ## 支持与赞助
 
@@ -447,7 +447,7 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://www.infistar.cc/register?aff=CCRCCR&ref_source=link">
+      <a href="https://www.infistar.cc/register?aff=MIWUMIWU&ref_source=link">
         <img src="/docs/public/provider-icons/infistar-ai.jpg" width="42" height="42" alt="无限星河图标" />
         <br />
         <strong>无限星河</strong>

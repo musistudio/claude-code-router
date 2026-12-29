@@ -13,7 +13,7 @@ miwu Desktop and the `miwu cloud` CLI share the same Cloud server setting (`clou
   - Check current origin: `miwu cloud server`
   - Point to a private deployment (bare HTTPS or loopback HTTP origin only): `miwu cloud server https://your-host.example`
   - Restore packaged default: `miwu cloud server --default`
-  - Temporary override: set `MIWU_CLOUD_URL` before launching (takes precedence over `cloud/server.json`; dev builds default to `http://127.0.0.1:3480`, while release builds inject an HTTPS origin via `MIWU_CLOUD_RELEASE_URL`).
+  - Temporary override: set `MIWU_CLOUD_URL` before launching (takes precedence over `cloud/server.json`; Desktop, CLI and Docker default to `https://usemiwu.dev`, while release builds inject an HTTPS origin via `MIWU_CLOUD_RELEASE_URL`).
 
 ## Sign-in, 2FA, and device management
 
@@ -64,7 +64,7 @@ miwu cloud logout
 
 ## End-to-end encrypted sync (E2EE)
 
-miwu Cloud encrypts portable settings on-device with **AES-256-GCM**. Your private sync key (`ccre_...`) is never uploaded or stored automatically, and resetting your account password cannot recover it.
+miwu Cloud encrypts portable settings on-device with **AES-256-GCM**. Your private sync key (`miwue_...`) is never uploaded or stored automatically, and resetting your account password cannot recover it.
 
 - **Synced scope**: Providers and credentials (excluding device-bound `miwu-cloud` `rk_*` keys), Router rules, preferred provider, request timeout, and Fusion virtual models.
 - **Kept local**: Listener ports, plugins and local paths, request logs, Agent profiles and sessions, sync keys, and Portal cookies.

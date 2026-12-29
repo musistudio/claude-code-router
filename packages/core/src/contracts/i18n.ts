@@ -47,7 +47,7 @@ const zhExactErrorMessages: Record<string, string> = {
   "Model name is too long.": "模型名称过长。",
   "Network capture MCP is disabled.": "网络捕获 MCP 已禁用。",
   "No available models": "没有可用模型",
-  "No available models. Configure at least one provider with a model before starting miwu Gateway or opening an agent through miwu.": "没有可用模型。请先配置至少一个包含模型的供应商，再启动 miwu 网关或通过 miwu 打开 Agent。",
+  "No available models. Configure at least one provider with a model before opening an agent through miwu.": "没有可用模型。请先配置至少一个包含模型的供应商，再通过 miwu 打开 Agent。",
   "No downloaded update is ready to install.": "当前没有可安装的已下载更新。",
   "OpenCode CLI API key was not found.": "未找到 OpenCode CLI API Key。",
   "OpenCode CLI public models were not found.": "未找到 OpenCode CLI 公共模型。",

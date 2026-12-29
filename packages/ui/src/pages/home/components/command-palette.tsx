@@ -115,7 +115,6 @@ export function CommandPaletteDialog({
   onChangeTheme,
   onClose,
   onEditProvider,
-  onOpenAppearance,
   onOpenSettings,
   onSelectNavigation,
   onToggleGateway,
@@ -138,7 +137,6 @@ export function CommandPaletteDialog({
   onChangeTheme: (theme: AppConfig["theme"]) => void;
   onClose: () => void;
   onEditProvider: (index: number) => void;
-  onOpenAppearance?: () => void;
   onOpenSettings: () => void;
   onSelectNavigation: (id: NavigationId) => void;
   onToggleGateway: () => void;
@@ -276,9 +274,9 @@ export function CommandPaletteDialog({
       }
     ];
 
-    if (onOpenAppearance) actionItems.push({
-      group:"actions", icon:Palette, id:"appearance", label:copy.settings.appearance,
-      keywords:"appearance color theme 颜色主题 外观", onSelect:onOpenAppearance
+    actionItems.push({
+      group:"actions", icon:Palette, id:"theme-settings", label:copy.settings.theme,
+      keywords:"appearance color theme 颜色主题 外观", onSelect:onOpenSettings
     });
     if (themes?.ready) {
       for (const [id, theme] of Object.entries(availableThemes(themes.value))) {
@@ -294,7 +292,7 @@ export function CommandPaletteDialog({
   }, [
     activeView,
     agents,
-    themes, onOpenAppearance, copy.settings.appearance,
+    themes, copy.settings.theme,
     copy.navigation,
     copy.settings.title,
     copy.sidebar.collapse,

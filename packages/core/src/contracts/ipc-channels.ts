@@ -79,7 +79,6 @@ export const IPC_CHANNELS = {
   appStopProfile: "miwu:app:stop-profile",
   appSaveConfig: "miwu:app:save-config",
   appSetTrayDetailOpen: "miwu:app:set-tray-detail-open",
-  themeMarketplace: "miwu:appearance:marketplace",
   appearanceSubscribe: "miwu:appearance:subscribe",
   appearanceOpenTray: "miwu:appearance:open-tray",
   appearanceGet: "miwu:appearance:get",

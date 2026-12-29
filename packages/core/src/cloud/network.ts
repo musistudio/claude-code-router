@@ -42,7 +42,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
     const model = name.slice(slash + 1);
     const provider = config.Providers.find(p => p.name === name.slice(0, slash));
     if (slash < 1 || !provider || !isGatewayProviderEnabled(provider) || !provider.models.includes(model) ||
-      model === "*" || ["miwu-cloud", "ccr-cloud"].includes(provider.name.toLowerCase()) || /[\s\x00-\x1f\x7f]/.test(name) ||
+      model === "*" || provider.name.toLowerCase() === "miwu-cloud" || /[\s\x00-\x1f\x7f]/.test(name) ||
       name.length > 200 || Buffer.byteLength(name) > 256) throw new Error("Select an enabled local provider/model. Cloud routes cannot be shared.");
     const protocol = providerProtocolForClientProtocol(provider, "openai_chat_completions", model);
     const runtime = compileRestaiRuntime({ ...config, Providers: [{...provider, models: [model]}] });
@@ -53,7 +53,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
       throw new Error("Sharing requires a direct RestAI provider without account hooks or custom transformations.");
     }
     const url = new URL(route.upstream_url);
-    if (url.origin === host || url.username || url.password || url.hash || /^(?:rk_\d+\.|ccrn_|rd_|rds_)/.test(key ?? "") ||
+    if (url.origin === host || url.username || url.password || url.hash || /^(?:rk_\d+\.|miwun_|rd_|rds_)/.test(key ?? "") ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)))) {
       throw new Error("Select a direct HTTPS or loopback provider outside miwu Cloud.");
     }

@@ -17,7 +17,7 @@ On Desktop and CLI, the management UI and model gateway use separate ports: CLI 
 
 ## Install the desktop app
 
-1. Open the [latest Desktop release page](https://github.com/musistudio/claude-code-router/releases/latest).
+1. Open the [latest Desktop release page](https://github.com/musistudio/miwu/releases/latest).
 2. Download the installer for your platform: macOS (Apple Silicon `.dmg` / Intel `.dmg`), Windows (`.exe`), or Linux (`.AppImage`).
 3. Install and launch **miwu**. The app opens directly on **Workspace → Configuration**.
 4. Add at least one provider and model. If external API clients need gateway auth, create a client key under **Advanced → API KEY**.

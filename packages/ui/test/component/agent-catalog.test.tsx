@@ -17,7 +17,17 @@ test("each registered client has a bundled logo and survives quick connect, edit
   const html = renderToStaticMarkup(<ConnectAgentPicker config={config} onSelectAgent={() => true} />);
   assert.doesNotMatch(html, /Automatic setup|自动接入/);
   assert.equal(profileAgentOptions.length, Object.keys(PROFILE_AGENT_LABELS).length);
-  assert.equal((html.match(/<img /g) ?? []).length, profileAgentOptions.length);
+  assert.equal((html.match(/<img /g) ?? []).length, profileAgentOptions.length - 2);
+  assert.match(html, /aria-label="Claude Code"/);
+  assert.doesNotMatch(html, /Claude Desktop/i);
+  for (const query of ["Claude Desktop", "claude-desktop", "claude-app"]) {
+    assert.deepEqual(filterAgentOptions(profileAgentOptions, query).map(o => o.value), ["claude-code"]);
+  }
+  assert.match(html, /aria-label="Workbuddy"/);
+  assert.doesNotMatch(html, /WorkBuddy AI/i);
+  for (const query of ["workbuddy", "WorkBuddy AI", "workbuddy-ai"]) {
+    assert.deepEqual(filterAgentOptions(profileAgentOptions, query).map(o => o.value), ["workbuddy"]);
+  }
   for (const { value: agent, label } of profileAgentOptions) {
     const logo = profileAgentLogoUrl(agent);
     assert.match(logo, /\.(svg|png)$/, label);

@@ -756,5 +756,5 @@ function routeScriptDocsUrl(language: "en" | "zh"): string {
   const section = language === "zh"
     ? "#nodejs-%E8%84%9A%E6%9C%AC%E8%A7%84%E5%88%99"
     : "#nodejs-script-rules";
-  return `https://ccrdesk.top${path}${section}`;
+  return `https://miwudesk.top${path}${section}`;
 }

@@ -45,6 +45,7 @@ export class ProfileConnectionSession {
     }
     row.appliedAt = status.appliedAt;
     row.writeState = !status.ok ? "failed" : !status.enabled ? "disabled"
+      : status.skipped ? "skipped"
       : status.awaitingApproval && row.requestState !== "received" ? "approval"
       : !this.globalIds.has(row.profileId) && ["antigravity", "claude-desktop", "claude-science", "goose", "fx", "muse", "dim"].includes(row.agent) ? "on-launch" : row.agent === "claude-design" ? "managed"
       : status.changed === false ? "unchanged" : "written";

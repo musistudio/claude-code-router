@@ -1,3 +1,5 @@
+import { AccountFolderPicker, FolderQuota } from "@miwu/ui/pages/home/components/account-folder.tsx";
+import { SchedulerAccounts } from "@miwu/ui/pages/home/components/scheduler-accounts.tsx";
 import { ModelMultiSelector } from "@miwu/ui/pages/home/components/model-selector.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -116,6 +118,44 @@ test("#1951 global Claude and Codex inspectors expose recovery even when already
     />
   );
   assert.match(html, /Restore original settings/);
+});
+
+test("account pool distinguishes exhausted windows from unavailable readings", () => {
+  const render = quota => renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.zh}>
+    <FolderQuota quota={quota} />
+  </AppI18nContext.Provider>);
+  const html = render({ state: "ready", meters: [
+    { id: "p", window: "5h", remaining: 12.5, resetAt: "2030-01-01T12:00:00Z" },
+    { id: "s", window: "weekly", remaining: 0 }
+  ] });
+  assert.match(html, /5 小时/);
+  assert.match(html, /剩余 12.5%/);
+  assert.match(html, /重置于/);
+  assert.match(html, /7 天/);
+  assert.match(html, /剩余 0%/);
+  assert.match(html, /重置时间未知/);
+  assert.doesNotMatch(render({ state: "unavailable", meters: [] }), /0%/);
+});
+
+test("Agent cards hide account pool labels and the Codex account picker stays scoped", () => {
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <ConnectAgentPicker appInfo={{ platform: "darwin" }} config={appConfigFixture()} onSelectAgent={() => undefined} />
+    </AppI18nContext.Provider>
+  );
+  assert.doesNotMatch(html, /号池|Account pool/);
+  const accounts = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <AccountFolderPicker vendor="codex" />
+      <SchedulerAccounts authOnlyVendor="codex" selected={[]} />
+    </AppI18nContext.Provider>
+  );
+  assert.match(accounts, /auth\.json/);
+  assert.match(accounts, /额度耗尽时自动切号/);
+  assert.match(accounts, /选择文件夹/);
+  assert.match(accounts, /account1\.json/);
+  assert.match(accounts, /添加 Codex/);
+  assert.doesNotMatch(accounts, /Claude Code|设为默认|接入新供应商/);
 });
 
 test("ConnectAgentPicker renders zero-form brand cards, highlights installed agents, and leaves model unbound", () => {

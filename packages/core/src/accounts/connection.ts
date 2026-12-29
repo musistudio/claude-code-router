@@ -16,7 +16,7 @@ const configKeys = ["gateway", "openai_base_url", "chatgpt_base_url", "model_pro
 // Never execute config helpers. Only report the location category and conflicting
 // key, never the value, a command-line argument, or a credential.
 export function checkConnection(vendor: SchedulerVendor, id?: string, args: string[] = [],
-  cwd = process.cwd(), env: NodeJS.ProcessEnv = process.env): DirectCheck {
+  cwd = process.cwd(), env: NodeJS.ProcessEnv = process.env, requireFileStore = false): DirectCheck {
   vendorOf(vendor);
   if (id !== undefined) enrolled(vendor, id);
   const claude = vendor === "claude-code";
@@ -72,7 +72,7 @@ export function checkConnection(vendor: SchedulerVendor, id?: string, args: stri
       for (const name of configKeys) {
         const value = obj[name];
         if (value === undefined || (name === "model_provider" && value === "openai") ||
-            (name === "cli_auth_credentials_store" && (!id || value === "file")) ||
+            (name === "cli_auth_credentials_store" && ((!id && !requireFileStore) || value === "file")) ||
             (name === "forced_login_method" && value === "chatgpt")) continue;
         add(from, name);
       }

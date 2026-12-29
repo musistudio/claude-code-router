@@ -117,7 +117,7 @@ GitHub Actions 在构建前按 `native/RESTAI_REV` 检出 RestAI。若上游仓�
 
 ## CLI 跨平台打包
 
-[CLI package 工作流](../.github/workflows/cli-package.yml) 可手动运行，也会在推送 `v*` 标签时运行。它使用同一份源码分别编译 macOS 和 Linux 的 x64、arm64 版本，以及 Windows x64 版本。Linux 使用 Ubuntu 22.04 的 glibc 环境。工作流生成一个 npm 压缩包，保存在 `cli-package` 构件中，不执行发布。标签构建需配置 HTTPS 源站 `MIWU_CLOUD_RELEASE_URL`。
+[CLI package 工作流](../.github/workflows/cli-package.yml) 可手动运行，也会在推送 `v*` 标签时运行。它使用同一份源码分别编译 macOS 和 Linux 的 x64、arm64 版本，以及 Windows x64 版本。Linux 使用 Ubuntu 22.04 的 glibc 环境。工作流生成一个 npm 压缩包，保存在 `cli-package` 构件中，不执行发布。标签构建使用 `https://usemiwu.dev` 作为 Cloud 登录地址。
 
 本地复现时，在已安装依赖的工作区将各平台的 `npm run build:restai` 产物从 `packages/cli/dist/main` 复制到 `.tmp/cli-native/<平台>-<架构>/`。需准备 `darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64` 下的 `miwu-restai` 和 `win32-x64` 下的 `miwu-restai.exe`。在其中一个支持的平台执行 `npm run pack:cli`。[打包脚本](../build/pack-cli.mjs) 会校验每个文件的格式和架构，使用仓库内已有的模型目录构建 CLI，再将原生程序放入包内的 `dist/main/native/<平台>-<架构>/`。如有缺失或架构不符，打包会失败。开发和桌面端构建仍可只编译本机版本。
 

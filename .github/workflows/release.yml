@@ -6,7 +6,7 @@ on:
       - "v*"
 
 env:
-  MIWU_CLOUD_RELEASE_URL: ${{ vars.MIWU_CLOUD_RELEASE_URL }}
+  MIWU_CLOUD_RELEASE_URL: https://usemiwu.dev
 
 permissions:
   contents: write

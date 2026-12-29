@@ -21,9 +21,32 @@ function db() {
   const sql = createSqliteDatabase(file);
   if (process.platform !== "win32") chmodSync(file, 0o600);
   sql.exec(`CREATE TABLE IF NOT EXISTS selection (vendor TEXT PRIMARY KEY, account TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS auto_switch (vendor TEXT PRIMARY KEY, generation TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS account_folders (vendor TEXT PRIMARY KEY, directory TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS activity (key TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, pid INTEGER NOT NULL);`);
   connection = sql;
   return sql;
+}
+
+export function autoSwitchGeneration(vendor: SchedulerVendor) {
+  if (!connection && !existsSync(file)) return undefined;
+  const value = db().prepare("SELECT generation FROM auto_switch WHERE vendor=?").get(vendorOf(vendor))?.generation;
+  return typeof value === "string" ? value : undefined;
+}
+
+export function setAutoSwitch(vendor: SchedulerVendor, enabled: boolean) {
+  if (enabled) db().prepare("INSERT OR REPLACE INTO auto_switch VALUES(?,?)").run(vendorOf(vendor), randomUUID());
+  else db().prepare("DELETE FROM auto_switch WHERE vendor=?").run(vendorOf(vendor));
+}
+
+export function accountFolder(vendor: SchedulerVendor) {
+  const value = db().prepare("SELECT directory FROM account_folders WHERE vendor=?").get(vendorOf(vendor))?.directory;
+  return typeof value === "string" ? value : undefined;
+}
+
+export function setAccountFolder(vendor: SchedulerVendor, directory?: string) {
+  if (directory) db().prepare("INSERT OR REPLACE INTO account_folders VALUES(?,?)").run(vendorOf(vendor), directory);
+  else db().prepare("DELETE FROM account_folders WHERE vendor=?").run(vendorOf(vendor));
 }
 
 export function vendorOf(value: unknown): SchedulerVendor {

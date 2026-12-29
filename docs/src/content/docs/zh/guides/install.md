@@ -17,7 +17,7 @@ lead: 按运行场景在桌面应用、npm CLI 和 Docker 三种发行方式中�
 
 ## 安装桌面应用
 
-1. 打开 [最新桌面版发布页](https://github.com/musistudio/claude-code-router/releases/latest)。
+1. 打开 [最新桌面版发布页](https://github.com/musistudio/miwu/releases/latest)。
 2. 按系统下载对应安装包：macOS（Apple Silicon `.dmg` / Intel `.dmg`）、Windows（`.exe`）、Linux（`.AppImage`）。
 3. 安装并启动 **miwu**。应用启动后默认进入 **工作台 → 配置** 页面。
 4. 添加至少一个供应商和模型；如需要为外部客户端鉴权，可在左侧 **高级 → API KEY** 创建客户端 Key。

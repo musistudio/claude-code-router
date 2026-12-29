@@ -5,7 +5,7 @@ import type { ProviderAccountSnapshot, SchedulerAccount } from "@miwu/core/contr
 import { account, appServer, home, readFile, snapshot, windowMeter } from "@miwu/core/accounts/account-home";
 import { digest } from "./strategies";
 
-function claims(token: string) {
+function claims(token = "") {
   try { return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()); }
   catch { return {}; }
 }
@@ -13,7 +13,11 @@ function claims(token: string) {
 // Account identity includes both workspace and member. Do not alias two
 // different seats in one organization, or a personal and a work subscription.
 export function codexIdentity(id: string) {
-  const { tokens } = readFile(id, "auth.json");
+  return codexAuthIdentity(readFile(id, "auth.json"));
+}
+
+export function codexAuthIdentity(authFile: { tokens?: { access_token?: string; id_token?: string; account_id?: string } }) {
+  const tokens = authFile?.tokens;
   const token = tokens?.access_token;
   const info = claims(tokens?.id_token);
   const access = claims(token);
@@ -24,7 +28,8 @@ export function codexIdentity(id: string) {
       !/^[\w.-]+$/.test(workspace) || !member || (auth?.chatgpt_account_id && auth.chatgpt_account_id !== workspace))
     throw Error("reauth");
   return { token, workspace, subject: digest("codex", workspace, member), expires: Number(access?.exp) * 1000,
-    fedramp: auth?.chatgpt_account_is_fedramp === true, email: typeof info?.email === "string" ? info.email : "" };
+    fedramp: auth?.chatgpt_account_is_fedramp === true, email: [info?.email, access?.["https://api.openai.com/profile"]?.email, access?.email]
+      .find(value => typeof value === "string" && value.includes("@")) ?? "" };
 }
 
 function credentials(id: string) {

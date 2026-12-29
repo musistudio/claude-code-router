@@ -24,7 +24,7 @@ import {
   updatePersistedAppConfig,
   replacePersistedConfigSnapshot
 } from "@miwu/core/config/config-repository";
-import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE } from "@miwu/core/config/constants";
+import { APP_CONFIG_DB_FILE, LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE } from "@miwu/core/config/constants";
 import { normalizeCodexProviderAccountConfig } from "@miwu/core/agents/local-providers/codex";
 import { normalizeGrokProviderAccountConfig, normalizeGrokProviderMediaCapabilities } from "@miwu/core/agents/local-providers/grok";
 import { removeOpenCodeProviderAccountConfig } from "@miwu/core/agents/local-providers/opencode";
@@ -772,7 +772,7 @@ async function loadRawAppConfig(): Promise<RawAppConfigLoadResult> {
 }
 
 function readLegacyJsonConfig(): LegacyJsonConfigLoadResult | undefined {
-  const files = uniqueStrings([LEGACY_ACTIVE_CONFIG_FILE, LEGACY_WINDOWS_CONFIG_FILE, LEGACY_CONFIG_FILE]);
+  const files = uniqueStrings([LEGACY_ACTIVE_CONFIG_FILE, LEGACY_CONFIG_FILE]);
   let failure: AppConfigLoadError | undefined;
   for (const file of files) {
     try {
@@ -3812,7 +3812,6 @@ function parseProfileScope(value: string | undefined): ProfileConfig["scope"] | 
     return undefined;
   }
   const normalized = value.trim().toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
-  if (["ccr", "ccr-only", "only-ccr"].includes(normalized)) return "miwu";
   if (normalized === "miwu" || normalized === "managed" || normalized === "local" || normalized === "miwu-only" || normalized === "only-miwu") {
     return "miwu";
   }

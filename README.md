@@ -12,16 +12,16 @@
 Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients to the providers you choose—then route, fail over, extend, and observe every request from one app.
 
 <p>
-  <a href="https://github.com/musistudio/claude-code-router/releases"><img alt="Download Desktop" src="https://img.shields.io/badge/Download-Desktop_App-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
+  <a href="https://github.com/musistudio/miwu/releases"><img alt="Download Desktop" src="https://img.shields.io/badge/Download-Desktop_App-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
   <a href="#quick-start"><img alt="Quick Start" src="https://img.shields.io/badge/Get_Started-Quick_Start-16A34A?style=for-the-badge&logo=rocket&logoColor=white" /></a>
-  <a href="https://ccrdesk.top/"><img alt="Read the Docs" src="https://img.shields.io/badge/Explore-Documentation-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
+  <a href="https://miwudesk.top/"><img alt="Read the Docs" src="https://img.shields.io/badge/Explore-Documentation-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
 </p>
 
 <p>
   <a href="README_zh.md"><img alt="Chinese README" src="https://img.shields.io/badge/%F0%9F%87%A8%F0%9F%87%B3-%E4%B8%AD%E6%96%87%E7%89%88-ff0000?style=flat" /></a>
   <a href="https://discord.gg/rdftVMaUcS"><img alt="Discord" src="https://img.shields.io/badge/Discord-%235865F2.svg?&logo=discord&logoColor=white" /></a>
   <a href="https://x.com/musistudio2026"><img alt="X" src="https://img.shields.io/badge/X-@musistudio2026-000000?logo=x&logoColor=white" /></a>
-  <a href="https://github.com/musistudio/claude-code-router/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/musistudio/claude-code-router" /></a>
+  <a href="https://github.com/musistudio/miwu/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/musistudio/miwu" /></a>
 </p>
 
 <br />
@@ -141,7 +141,7 @@ miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Conte
 
 ## Quick Start
 
-In **v3.1.6**, the Codex desktop app shows the current model provider's balance and usage. Codex profiles can route native image generation and editing through a configured Images API provider. [Release notes](https://github.com/musistudio/claude-code-router/releases/tag/v3.1.6) · [Codex setup](https://ccrdesk.top/en/configuration/agents/codex/)
+In **v3.1.6**, the Codex desktop app shows the current model provider's balance and usage. Codex profiles can route native image generation and editing through a configured Images API provider. [Release notes](https://github.com/musistudio/miwu/releases/tag/v3.1.6) · [Codex setup](https://miwudesk.top/en/configuration/agents/codex/)
 
 ### Desktop app (recommended)
 
@@ -153,28 +153,28 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
    <table width="100%">
      <tr>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/windows.png" width="44" height="44" alt="Windows logo" />
            <br />
            <strong>Windows</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/linux.png" width="44" height="44" alt="Linux logo" />
            <br />
            <strong>Linux</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS logo" />
            <br />
            <strong>macOS (Apple Silicon)</strong>
          </a>
        </td>
        <td align="center" width="330">
-         <a href="https://github.com/musistudio/claude-code-router/releases/latest">
+         <a href="https://github.com/musistudio/miwu/releases/latest">
            <img src="/docs/public/platform-icons/macos.png" width="44" height="44" alt="macOS logo" />
            <br />
            <strong>macOS (Intel)</strong>
@@ -233,7 +233,7 @@ Official builds use `MIWU_CLOUD_RELEASE_URL` set to an HTTPS origin at build tim
 
 ### miwu Cloud on desktop
 
-Click your avatar in the sidebar footer (or upper-right corner when the sidebar is collapsed) to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Development builds default to `http://127.0.0.1:3480`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
+Click your avatar in the sidebar footer (or upper-right corner when the sidebar is collapsed) to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Desktop, CLI and Docker default to `https://usemiwu.dev`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
 
 1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
 2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.
@@ -255,7 +255,7 @@ The npm package installs the `miwu` command. Desktop uses `miwu-app` and handles
 
 Back up your configuration before upgrading. The new default directory is `~/.miwu` (`%APPDATA%\miwu` on Windows). The app leaves the previous directory in place. Update launch scripts, environment variables to use the `MIWU_` prefix, and Docker volume mounts.
 
-Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://ccrdesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
+Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://miwudesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
 
 ### Docker
 
@@ -263,7 +263,7 @@ Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind a
 npm run docker:compose:up
 ```
 
-Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://ccrdesk.top/en/guides/docker/) before exposing miwu remotely.
+Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://miwudesk.top/en/guides/docker/) before exposing miwu remotely.
 
 ## Build desktop apps
 
@@ -303,15 +303,15 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 
 ## Go deeper when you are ready
 
-The complete documentation lives at **[ccrdesk.top](https://ccrdesk.top/)**.
+The complete documentation lives at **[miwudesk.top](https://miwudesk.top/)**.
 
-- [Install and launch miwu](https://ccrdesk.top/en/guides/install/)
-- [Configure providers](https://ccrdesk.top/en/guides/provider/)
-- [Explore routing and configuration](https://ccrdesk.top/en/configuration/overview/)
-- [Recipes](https://ccrdesk.top/en/configuration/recipes/) and [miwu Cloud](https://ccrdesk.top/en/configuration/cloud/)
-- [Use the CLI](https://ccrdesk.top/en/guides/cli/)
-- [Deploy with Docker](https://ccrdesk.top/en/guides/docker/)
-- [Troubleshoot common issues](https://ccrdesk.top/en/troubleshooting/)
+- [Install and launch miwu](https://miwudesk.top/en/guides/install/)
+- [Configure providers](https://miwudesk.top/en/guides/provider/)
+- [Explore routing and configuration](https://miwudesk.top/en/configuration/overview/)
+- [Recipes](https://miwudesk.top/en/configuration/recipes/) and [miwu Cloud](https://miwudesk.top/en/configuration/cloud/)
+- [Use the CLI](https://miwudesk.top/en/guides/cli/)
+- [Deploy with Docker](https://miwudesk.top/en/guides/docker/)
+- [Troubleshoot common issues](https://miwudesk.top/en/troubleshooting/)
 
 ## Support & Sponsoring
 
@@ -445,7 +445,7 @@ The complete documentation lives at **[ccrdesk.top](https://ccrdesk.top/)**.
       </a>
     </td>
     <td align="center" width="330">
-      <a href="https://www.infistar.cc/register?aff=CCRCCR&ref_source=link">
+      <a href="https://www.infistar.cc/register?aff=MIWUMIWU&ref_source=link">
         <img src="/docs/public/provider-icons/infistar-ai.jpg" width="42" height="42" alt="无限星河 icon" />
         <br />
         <strong>无限星河</strong>

@@ -74,7 +74,7 @@ test("Cloud rollback restores the last successful pre-pull allowlist even after 
         return Response.json({ principal: { id: uid, email: "user@example.test" } },
           { headers: { "set-cookie": "restai_portal_session=" + "a".repeat(64) } });
       case "/api/session/device": return Response.json({ id: "device" });
-      case "/api/ccr-sync/snapshot": return Response.json({ uid, envelope });
+      case "/api/miwu-sync/snapshot": return Response.json({ uid, envelope });
       default: throw new Error("Unexpected route");
     }
   });

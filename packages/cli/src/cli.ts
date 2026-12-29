@@ -24,7 +24,7 @@ import { applyClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gatewa
 import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@miwu/core/agents/claude-app/launch";
 import { codexDesktopAppName, launchZcodeAppProfile } from "@miwu/core/agents/codex/app-launch";
 import { CONFIGDIR } from "@miwu/core/config/constants";
-import { APP_NAME, LEGACY_APP_NAME } from "@miwu/core/runtime/app-paths";
+import { APP_NAME } from "@miwu/core/runtime/app-paths";
 import { installSocketTypeOfServiceCompat } from "@miwu/core/platform/socket-compat";
 import { refreshModelCatalog, resolveModelCatalogPath } from "@miwu/core/models/catalog-file";
 import { isManagedAgent } from "@miwu/core/contracts/agent-catalog";
@@ -956,7 +956,7 @@ type ServiceIdentity = {
 
 async function recognizesService(state: ServiceState): Promise<boolean> {
   const info = await callServiceRpc<{ name?: unknown }>(state, "getAppInfo").catch(() => undefined);
-  return info?.name === APP_NAME || info?.name === LEGACY_APP_NAME;
+  return info?.name === APP_NAME;
 }
 
 async function verifyServiceState(state: ServiceState): Promise<ServiceStateVerification> {

@@ -2,6 +2,11 @@ name: CLI package
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified package to npm from the matching release tag
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -43,33 +48,70 @@ jobs:
 
   package:
     needs: native
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     runs-on: ubuntu-22.04
     env:
-      MIWU_CLOUD_RELEASE_URL: ${{ vars.MIWU_CLOUD_RELEASE_URL }}
+      MIWU_CLOUD_RELEASE_URL: https://usemiwu.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Verify release settings
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Check package identity and release tag
+        id: release
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/cli/package.json').version")"
-          node -e 'if (new URL(process.env.MIWU_CLOUD_RELEASE_URL).protocol !== "https:") throw Error("Set MIWU_CLOUD_RELEASE_URL")'
+          set -eu
+          version=$(node build/release-version.mjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci --ignore-scripts
+      - run: npm run typecheck
       - uses: actions/download-artifact@v4
         with:
           path: .tmp/cli-native
       - run: npm run pack:cli
       - name: Check packaged hosts and CLI
         run: |
-          tar -xzf musistudio-miwu-*.tgz -C .tmp
+          file="musistudio-miwu-${{ steps.release.outputs.version }}.tgz"
+          tar -xzf "$file" -C .tmp
+          node -e '
+            const p = require("./.tmp/package/package.json");
+            const expected = require("./packages/cli/package.json");
+            for (const key of ["name", "version", "bin"]) require("node:assert/strict").deepEqual(p[key], expected[key]);'
           node --input-type=module -e 'import { cliPackageHosts } from "./build/pack-cli.mjs"; cliPackageHosts(".tmp/package/dist/main/native")'
           .tmp/package/dist/main/native/linux-x64/miwu-restai --help
-          node .tmp/package/dist/main/cli.js --help
+          npm install --global --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "./$file"
+          "$RUNNER_TEMP/cli/bin/miwu" --help
+          npm publish "./$file" --access public --ignore-scripts --dry-run
+          sha256sum "$file" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: cli-package
-          path: musistudio-miwu-*.tgz
+          path: |
+            musistudio-miwu-${{ steps.release.outputs.version }}.tgz
+            SHA256SUMS
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: miwu-npm-publish
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-package
+      - name: Publish the tested tarball via npm trusted publishing
+        run: |
+          sha256sum -c SHA256SUMS
+          npm publish "./musistudio-miwu-${{ needs.package.outputs.version }}.tgz" --access public --ignore-scripts --registry=https://registry.npmjs.org/

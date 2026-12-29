@@ -98,7 +98,7 @@ export function CloudSync({ sync, uid, run, busy, config, dirty }: CloudPanelPro
       </div>
       <div className="relative">
         <Input id="cloud-sync-key" autoComplete="off" spellCheck={false} className="h-10 rounded-lg pr-10 font-mono text-xs"
-          type={reveal ? "text" : "password"} placeholder="ccre_…" maxLength={64} value={key} readOnly={generated} disabled={busy}
+          type={reveal ? "text" : "password"} placeholder="miwue_…" maxLength={64} value={key} readOnly={generated} disabled={busy}
           onChange={e => { setKey(e.target.value); setConfirm(undefined); setConflict(false); }} />
         <Button size="icon" className="absolute right-1 top-1" variant="ghost" disabled={!key} aria-label={reveal ? l("隐藏密钥", "Hide key") : l("显示密钥", "Show key")}
           onClick={() => setReveal(!reveal)}>{reveal ? <EyeOff size={15} /> : <Eye size={15} />}</Button>

@@ -1,10 +1,11 @@
+import { FolderQuota } from "./account-folder";
 import { useEffect, useRef, useState } from "react";
-import type { SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@miwu/core/contracts/app";
+import type { AccountQuota, SchedulerAccount, SchedulerAccountRequest, SchedulerAccountResult } from "@miwu/core/contracts/app";
 import { Button, Input, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, X, copyTextToClipboard } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";
 import type { AccountSelection } from "./scheduler-pool";
 
-type Props = { selected: string[]; change?: (selection: AccountSelection) => void };
+type Props = { authOnlyVendor?: SchedulerAccount["vendor"]; selected: string[]; change?: (selection: AccountSelection) => void };
 
 export function DirectAccountsButton({ config }: { config: import("@miwu/core/contracts/app").AppConfig }) {
   const [open, setOpen] = useState(false);
@@ -44,7 +45,23 @@ export function AccountMeters({ account }: { account: SchedulerAccount }) {
   </div>;
 }
 
-export function SchedulerAccounts({ selected, change }: Props) {
+function LoginQuota({ account }: { account: SchedulerAccount }) {
+  const [quota, setQuota] = useState<AccountQuota>();
+  useEffect(() => {
+    let active = true;
+    const unavailable: AccountQuota = { state: "unavailable", meters: [] };
+    window.miwu?.manageSchedulerAccounts({ action: "login-quota", vendor: account.vendor, id: account.id })
+      .then(result => { if (active) setQuota(result.quota ?? unavailable); })
+      .catch(() => { if (active) setQuota(unavailable); });
+    return () => { active = false; };
+  }, [account.id, account.vendor, account.snapshot?.updatedAt]);
+  return <div className="mt-2">
+    {quota?.state === "unavailable" && account.snapshot?.meters.length
+      ? <AccountMeters account={account} /> : <FolderQuota quota={quota} />}
+  </div>;
+}
+
+export function SchedulerAccounts({ selected, change, authOnlyVendor }: Props) {
   const zh = useResolvedAppLanguage() === "zh";
   const tr = (a: string, b: string) => zh ? a : b;
   const [data, setData] = useState<SchedulerAccountResult>();
@@ -52,6 +69,7 @@ export function SchedulerAccounts({ selected, change }: Props) {
   const [notice, setNotice] = useState("");
   const [check, setCheck] = useState<SchedulerAccountResult["check"]>();
   const direct = !change;
+  const vendors: SchedulerAccount["vendor"][] = authOnlyVendor ? [authOnlyVendor] : ["codex", "claude-code"];
   const command = data?.shellCommand || "miwu";
   async function copy(text: string) {
     try { await copyTextToClipboard(text); setNotice(tr("已复制命令，请在本机终端运行。", "Command copied. Run it in your local shell.")); }
@@ -63,6 +81,9 @@ export function SchedulerAccounts({ selected, change }: Props) {
   const sequence = useRef(0);
   const pending = data?.login?.state === "pending";
   const messages: Record<string, string> = {
+    file_auth_required: tr("此账号未使用文件存储，请通过官方客户端切换登录。", "This account requires sign-in through the native client."),
+    unsafe_auth_path: tr("无法安全替换鉴权文件，请检查文件类型和权限。", "Check the credential file type and permissions."),
+    use_account_manager: tr("当前目录是独立账号目录，请改用系统目录。", "Select the native system directory instead of an isolated login."),
     account_busy: tr("该账号正在使用中，请稍后重试。", "Account in use. Try again later."),
     reset_first: tr("请先为此客户端选择跟随系统。", "Select Follow system before signing out."),
     account_missing: tr("找不到已保存的登录，请重新选择。", "Saved login unavailable. Choose another."),
@@ -86,6 +107,8 @@ export function SchedulerAccounts({ selected, change }: Props) {
       setData(result);
       if (request.action === "login") setAlias("");
       if (result.check) setCheck(result.check);
+      if (request.action === "switch-auth") window.dispatchEvent(new Event("miwu-login-switched"));
+      if (request.action === "switch-auth") setNotice(tr("已更新系统鉴权。请重新打开原生客户端。直连默认账号未变。", "System credentials updated. Reopen the native client. Direct defaults are unchanged."));
       if (request.action === "use") setNotice(tr("已设为直连默认账号，下次启动生效。", "Selected for new direct sessions."));
       if (request.action === "reset") setNotice(tr("已跟随系统，原有系统配置可能使用网关。", "Following system settings, which may use a gateway."));
       if (result.launched) setNotice(tr("已启动 ", "Started ") + result.launched);
@@ -97,16 +120,25 @@ export function SchedulerAccounts({ selected, change }: Props) {
   }
   useEffect(() => {
     if (busy) return;
-    if (!data) void run({ action: "list" });
-    const timer = window.setInterval(() => void run({ action: "list" }), pending ? 1200 : 10000);
-    return () => window.clearInterval(timer);
-  }, [busy, pending]);
+    const reload = () => { void run({ action: "list", poolVendor: authOnlyVendor }); };
+    if (!data || authOnlyVendor) reload();
+    const timer = window.setInterval(reload, pending ? 1200 : 10000);
+    if (authOnlyVendor) window.addEventListener("miwu-folder-switched", reload);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("miwu-folder-switched", reload);
+    };
+  }, [busy, pending, authOnlyVendor]);
   const status = {
     ready: tr("已登录", "Signed in"), limited: tr("限流中", "Limited"), reauth: tr("需重新登录", "Sign in again"),
     unavailable: tr("查询失败", "Check failed"), login: tr("登录中", "Signing in")
   };
   return <div className="space-y-3">
-    {direct ? <>
+    {authOnlyVendor ? <p className="text-xs leading-5 text-muted-foreground">
+      {tr("也可通过浏览器授权添加账号。切换时仅更新系统目录中的", "You can also sign in with your browser. Switching updates only")}{" "}
+      <code>{authOnlyVendor === "codex" ? "auth.json" : ".credentials.json"}</code>
+      {tr("，保留原有配置和会话历史。", " while keeping settings and history.")}
+    </p> : direct ? <>
       <p className="text-sm leading-5">{tr("使用官方 CLI 直连，无需运行网关。每个账号有独立的配置和历史，切换只影响新会话。",
         "Use the official CLI without the gateway. Each login has its own settings and history. Changes affect new sessions only.")}</p>
       <details className="rounded-md border p-2.5 text-muted-foreground">
@@ -122,7 +154,7 @@ export function SchedulerAccounts({ selected, change }: Props) {
       "Sign in with the local CLI. Each login is isolated from your default. Select accounts and save to start scheduling.")}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Input className="max-w-48" placeholder={tr("备注名（可选）", "Optional nickname")} maxLength={64} value={alias} onChange={e => setAlias(e.target.value)} />
-      {(["codex", "claude-code"] as const).map(vendor => <Button key={vendor} disabled={busy || pending} variant="outline"
+      {vendors.map(vendor => <Button key={vendor} disabled={busy || pending} variant="outline"
         onClick={() => void run({ action: "login", vendor, label: alias, directOnly: direct })}>
         {tr("添加 ", "Add ")}{vendor === "codex" ? "Codex" : "Claude Code"}</Button>)}
     </div>
@@ -135,16 +167,18 @@ export function SchedulerAccounts({ selected, change }: Props) {
         tr("所查目录未发现路由覆盖。启动时还会检查项目和参数。", "No routing override found in this home. Projects and flags are checked at launch.")}
     </p>}
     {(error || data?.login?.error) && <p role="status" className="text-xs">{error || messages[data!.login!.error!]}</p>}
-    {(["codex", "claude-code"] as const).map(vendor => {
+    {vendors.map(vendor => {
       const codex = vendor === "codex";
       const rows = data?.accounts.filter(a => a.vendor === vendor) ?? [];
       const current = data?.direct?.defaults[vendor];
+      const fileAuth = data?.fileAuthVendors?.includes(vendor);
+      const authFile = codex ? "auth.json" : ".credentials.json";
       const client = codex ? "codex" : "claude";
       const revision = data?.direct?.revision ?? 0;
       return <section key={vendor} className="rounded-lg border">
         <div className="flex items-center gap-2 bg-muted/30 px-3 py-2">
           <div className="flex-1">
-            {direct ? <div className="flex flex-wrap items-center gap-2">
+            {authOnlyVendor ? <strong>{tr("浏览器授权账号", "Browser logins")}</strong> : direct ? <div className="flex flex-wrap items-center gap-2">
               <strong className="text-sm">{codex ? "Codex" : "Claude Code"}</strong>
               <span className="mr-auto text-muted-foreground">{current ? rows.find(a => a.id === current)?.label || tr("登录不可用", "Unavailable") : tr("跟随系统", "Follow system")}</span>
               <Button size="sm" variant="ghost" disabled={!current || busy} onClick={() => void run({ action: "reset", vendor, revision })}>{tr("跟随系统", "Follow system")}</Button>
@@ -162,6 +196,12 @@ export function SchedulerAccounts({ selected, change }: Props) {
           {rows.filter(a => selected.includes(a.id)).length === 1 &&
             <p className="text-warning">{tr("再勾选一个账号即可在限流时自动切换。", "Select another account to enable automatic failover.")}</p>}
         </div>}
+        {authOnlyVendor && data && !fileAuth && <p role="alert" className="border-t px-3 py-2">
+          {tr("当前服务不支持此客户端的号池，请检查服务版本和凭据存储方式。", "Check the service version and credential store. Switching is unavailable.")}
+        </p>}
+        {authOnlyVendor && fileAuth && !rows.length && <p className="border-t px-3 py-3 text-muted-foreground">
+          {tr("暂无浏览器授权账号。", "Add an account and complete sign-in in your browser.")}
+        </p>}
         {rows.map(a => {
           const checked = selected.includes(a.id);
           return <div key={a.id} className="border-t px-3 py-2">
@@ -173,9 +213,15 @@ export function SchedulerAccounts({ selected, change }: Props) {
                 {tr("调度", "Use")}
               </label>}
               <span className="max-w-52 truncate font-medium" title={a.label}>{a.label}</span>
+              {authOnlyVendor && a.email && a.email !== a.label && <span className="truncate text-muted-foreground">{a.email}</span>}
+              {authOnlyVendor && a.current && <span className="font-medium text-success">{tr("当前使用", "In use")}</span>}
               <span className={"mr-auto " + (a.state === "ready" ? "text-muted-foreground" : "text-warning")}>{status[a.state]}</span>
               {direct && <>
                 {checked && <span className="text-muted-foreground">{tr("已加入调度池", "In gateway pool")}</span>}
+                {fileAuth && <Button size="sm" variant="outline" disabled={busy || pending || a.state === "reauth"}
+                  onClick={() => setConfirm("auth:" + a.id)}>{tr("仅切换鉴权", "Switch credentials only")}</Button>}
+              </>}
+              {direct && !authOnlyVendor && <>
                 {a.id === current ? <span className="font-medium text-primary">{tr("✓ 直连默认", "✓ Default")}</span> :
                   <Button size="sm" variant="outline" disabled={busy || pending} onClick={() => void run({ action: "use", id: a.id, vendor, revision })}>{tr("设为默认", "Set default")}</Button>}
                 <Button size="sm" variant="outline" disabled={busy || pending} onClick={() => data?.shellCommand
@@ -183,7 +229,7 @@ export function SchedulerAccounts({ selected, change }: Props) {
                   : void copy(command + " account run " + client + " --account " + a.id)}>
                   {data?.shellCommand ? tr("本次使用 ↗", "Use once ↗") : tr("复制启动命令", "Copy launch command")}</Button>
               </>}
-              {!codex && <Button variant="ghost" disabled={busy || pending}
+              {!authOnlyVendor && !codex && <Button variant="ghost" disabled={busy || pending}
                 title={tr("在官方 Claude Code 中打开 /usage", "Open /usage in Claude Code")}
                 onClick={() => {
                   if (!direct) void run({ action: "claude-usage", id: a.id });
@@ -193,15 +239,24 @@ export function SchedulerAccounts({ selected, change }: Props) {
               <Button variant="ghost" disabled={busy || pending} onClick={() => void run({ action: "refresh", id: a.id })}>
                 {codex ? tr("查额度", "Check quota") : tr("同步状态", "Sync status")}</Button>
               <Button variant="ghost" disabled={busy || pending} onClick={() => void run({ action: "login", vendor, id: a.id, directOnly: direct })}>{tr("重新登录", "Sign in again")}</Button>
-              {!checked && a.id !== current && <Button variant="ghost" disabled={busy || pending} onClick={() => {
+              {!authOnlyVendor && !checked && a.id !== current && <Button variant="ghost" disabled={busy || pending} onClick={() => {
                 if (confirm === a.id) { setConfirm(""); void run({ action: "logout", id: a.id }); }
                 else setConfirm(a.id);
               }}>{confirm === a.id ? tr("确认退出", "Confirm logout") : tr("退出", "Sign out")}</Button>}
             </div>
-            <AccountMeters account={a} />
+            {direct && fileAuth && confirm === "auth:" + a.id && <div className="mt-2 space-y-2 rounded-md bg-muted p-2">
+              <p>{tr(`请先关闭客户端。将用「${a.label}」替换系统目录的 ${authFile} 鉴权，保留配置、历史和直连默认值。原文件备份为 ${authFile}.miwu-previous，仅保留上一份。`,
+                `Close the client first. Use ${a.label} in the system ${authFile}. Settings, history and direct defaults stay unchanged. Only the last backup (${authFile}.miwu-previous) is kept.`)}</p>
+              <Button size="sm" variant="outline" disabled={busy || pending} onClick={() => {
+                setConfirm("");
+                void run({ action: "switch-auth", vendor, id: a.id, confirm: true });
+              }}>{tr("确认切换", "Confirm switch")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm("")}>{tr("取消", "Cancel")}</Button>
+            </div>}
+            {authOnlyVendor ? <LoginQuota account={a} /> : <AccountMeters account={a} />}
           </div>;
         })}
-        {direct && <details className="border-t px-3 py-2 text-muted-foreground">
+        {direct && !authOnlyVendor && <details className="border-t px-3 py-2 text-muted-foreground">
           <summary className="cursor-pointer">{tr("在系统目录更换登录", "Change the system login")}</summary>
           <p className="my-2">{codex ? tr("Codex 可能先撤销原登录。取消授权也可能需要重新登录。", "Codex may revoke the original login even if you cancel.") :
             tr("保留系统目录，在官方 CLI 中重新授权。", "Reauthenticate in the official CLI using the system directory.")}</p>

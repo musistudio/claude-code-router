@@ -1,7 +1,7 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 
-const site = process.env.ASTRO_SITE ?? "https://ccrdesk.top";
+const site = process.env.ASTRO_SITE ?? "https://miwudesk.top";
 const base = process.env.ASTRO_BASE ?? "/";
 
 const agentClawPlatforms = [

@@ -3,88 +3,122 @@ name: Docker Release
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: Git ref to build, usually a release tag.
-        required: true
-        default: v4.0.0
-      version:
-        description: Docker version tag without leading v.
-        required: true
-        default: 4.0.0
+      publish:
+        description: Push the tested images to Docker Hub from the matching release tag
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: docker-release-${{ inputs.version }}
-  cancel-in-progress: false
 
 env:
   IMAGE_NAME: musistudio/miwu
 
 jobs:
-  docker:
-    name: Build and Push
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
-      - name: Check out release ref
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          ref: ${{ inputs.ref }}
-
-      - name: Prepare metadata
-        id: meta
-        shell: bash
+          node-version: 24
+      - id: release
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
-          version="${{ inputs.version }}"
-          ref="${{ inputs.ref }}"
-          package_version="$(node -p "require('./package.json').version")"
-
-          if [[ "$version" != "$package_version" ]]; then
-            echo "Input version $version does not match package.json version $package_version"
-            exit 1
-          fi
-
-          if [[ "$ref" == v* && "${ref#v}" != "$version" ]]; then
-            echo "Input ref $ref does not match version $version"
-            exit 1
-          fi
-
+          version=$(node build/release-version.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "major_minor=${version%.*}" >> "$GITHUB_OUTPUT"
+          test "$(docker compose -f docker-compose.release.yml config --images)" = "$IMAGE_NAME:$version"
 
-
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MIWU_DOCKER_TEST_IMAGE: miwu:test-${{ matrix.arch }}
+      MIWU_DOCKER_TEST_SKIP_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: ./.github/actions/checkout-restai
         with:
           token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
       - run: node build/docker-local-gateway.mjs prepare
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.MIWU_DOCKER_TEST_IMAGE }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=miwu-${{ matrix.arch }}
+          cache-to: type=gha,scope=miwu-${{ matrix.arch }},mode=max
+      - name: Test the loaded image
+        run: |
+          test "$(docker image inspect -f '{{.Architecture}}' "$MIWU_DOCKER_TEST_IMAGE")" = "${{ matrix.arch }}"
+          npm run test:docker
+      - name: Save the tested image
+        if: inputs.publish
+        run: |
+          docker save "$MIWU_DOCKER_TEST_IMAGE" -o "${{ matrix.arch }}.tar"
+          sha256sum "${{ matrix.arch }}.tar" > "${{ matrix.arch }}.sha256"
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            ${{ matrix.arch }}.tar
+            ${{ matrix.arch }}.sha256
+          retention-days: 1
+          if-no-files-found: error
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
+    needs: [verify, build]
+    environment: docker
+    runs-on: ubuntu-24.04
+    concurrency: miwu-docker-publish
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - name: Check both image archives before login
+        run: |
+          for arch in amd64 arm64; do
+            sha256sum -c "$arch.sha256"
+            docker load -i "$arch.tar"
+            test "$(docker image inspect -f '{{.Architecture}}' "miwu:test-$arch")" = "$arch"
+          done
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
-            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.major_minor }}
-            ${{ env.IMAGE_NAME }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Inspect pushed image
-        run: docker buildx imagetools inspect "${IMAGE_NAME}:${{ steps.meta.outputs.version }}"
+      - name: Publish and verify the version before updating rolling tags
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          for arch in amd64 arm64; do
+            docker tag "miwu:test-$arch" "$IMAGE_NAME:$VERSION-$arch"
+            docker push "$IMAGE_NAME:$VERSION-$arch"
+          done
+          docker buildx imagetools create -t "$IMAGE_NAME:$VERSION" \
+            "$IMAGE_NAME:$VERSION-amd64" "$IMAGE_NAME:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE_NAME:$VERSION" --raw |
+            jq -e '([.manifests[].platform | select(.os == "linux") | .architecture] | sort) == ["amd64","arm64"]'
+          docker buildx imagetools create -t "$IMAGE_NAME:${VERSION%.*}" -t "$IMAGE_NAME:latest" "$IMAGE_NAME:$VERSION"

@@ -40,7 +40,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 COPY --from=restai /src/MIWU/router/native/target/release/miwu-restai /usr/local/bin/miwu-restai
-RUN MIWU_RESTAI_BIN=/usr/local/bin/miwu-restai npm run build:docker
+RUN MIWU_RESTAI_BIN=/usr/local/bin/miwu-restai npm run build:docker -- --use-local-catalogs
 
 FROM ${NODE_IMAGE} AS production-deps
 WORKDIR /app
@@ -92,7 +92,8 @@ COPY --from=build /app/packages/ui/dist/renderer /usr/share/nginx/html
 COPY docker/entrypoint.sh /usr/local/bin/miwu-docker-entrypoint
 COPY docker/pm2.config.cjs docker/pm2.config.cjs
 
-RUN chmod +x /usr/local/bin/miwu-docker-entrypoint \
+RUN ln -s /app/packages/core/dist/main/cloud.js /usr/local/bin/miwu-cloud \
+  && chmod +x /usr/local/bin/miwu-cloud /usr/local/bin/miwu-docker-entrypoint \
   && mkdir -p /data /run/nginx /var/lib/nginx /var/log/nginx \
   && sed -i -e 's#^pid .*#pid /run/nginx/nginx.pid;#' -e '/^user /d' /etc/nginx/nginx.conf \
   && groupadd --system --gid 10001 miwu \

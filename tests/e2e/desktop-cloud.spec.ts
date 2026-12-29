@@ -67,7 +67,8 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
       await expect(page.locator("#primary-sidebar")).toHaveCount(0);
       await expect(avatar).toHaveCount(0);
       await expect.poll(() => login.evaluate(el => el.clientWidth === innerWidth && el.clientHeight === innerHeight)).toBe(true);
-      await expect(login.getByText(/订阅套餐.*同步配置/)).toBeVisible();
+      await expect(login.getByText("登录后可在多台设备间同步配置", { exact: true })).toBeVisible();
+      await expect(login).not.toContainText("http://127.0.0.1:1");
       await expect.poll(() => login.evaluate(el => [...el.querySelectorAll("img")].filter(img => img.naturalWidth).length)).toBe(3);
     };
     await expect(page.locator('[data-view="providers"]')).toBeVisible();
@@ -282,7 +283,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await button("生成密钥").click();
     const secret = cloud.getByLabel("同步密钥", {exact: true});
     await expect(secret).toHaveAttribute("type", "password");
-    await expect(secret).toHaveValue(/^ccre_/);
+    await expect(secret).toHaveValue(/^miwue_/);
     const key = await secret.inputValue();
     await expect(button("上传配置")).toBeDisabled();
     await page.getByRole("dialog").getByRole("checkbox").check();

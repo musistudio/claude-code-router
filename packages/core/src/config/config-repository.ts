@@ -5,10 +5,8 @@ import { dirname, resolve } from "node:path";
 import {
   APP_CONFIG_DB_FILE,
   LEGACY_ACTIVE_CONFIG_FILE,
-  LEGACY_APP_CONFIG_DB_FILES,
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
-  LEGACY_WINDOWS_CONFIG_FILE,
   ONBOARDING_FINISHED_AT_SETTING_KEY,
   ONBOARDING_FINISHED_FILE
 } from "@miwu/core/config/constants";
@@ -38,7 +36,6 @@ const cleanupQueueBackfillMigrationId = "legacy-storage-cleanup-queue-v1";
 const unifiedConfigMigrationId = "unified-config-store-v1";
 const legacyJsonConfigFiles = [
   LEGACY_ACTIVE_CONFIG_FILE,
-  LEGACY_WINDOWS_CONFIG_FILE,
   LEGACY_CONFIG_FILE
 ];
 
@@ -446,32 +443,19 @@ function createSchema(database: SqlDatabase): void {
 }
 
 function migrateLegacySqliteStores(database: SqlDatabase, removeFile: (file: string) => void): void {
-  const legacyAppConfig = readLegacyAppConfigRows();
   const legacyApiKeys = readLegacyApiKeyRows();
-  const appConfigRows = legacyAppConfig.rows;
   const apiKeyRows = legacyApiKeys.rows;
   // A failed first import must not seed defaults that would win over the
   // original rows on the next attempt (ON CONFLICT DO NOTHING).
-  if (legacyAppConfig.failure && !appConfigRows.some(row => row.key === appConfigKey) &&
-      !database.prepare("SELECT 1 FROM app_config WHERE key = ?").get(appConfigKey)) {
-    throw legacyAppConfig.failure;
-  }
   if (legacyApiKeys.failure && !apiKeyRows.length && !database.prepare("SELECT 1 FROM api_keys LIMIT 1").get()) {
     throw legacyApiKeys.failure;
   }
-  const failedFiles = uniquePaths([...legacyAppConfig.failedFiles, ...legacyApiKeys.failedFiles]);
-  const readableFiles = uniquePaths([...legacyAppConfig.readableFiles, ...legacyApiKeys.readableFiles])
+  const failedFiles = uniquePaths(legacyApiKeys.failedFiles);
+  const readableFiles = uniquePaths(legacyApiKeys.readableFiles)
     .filter((file) => !failedFiles.some((failedFile) => samePath(file, failedFile)));
   const backups = collectFileBackups(readableFiles.flatMap(sqliteDataFiles), "legacy-sqlite-config");
 
   runTransaction(database, () => {
-    for (const row of appConfigRows) {
-      database.prepare(`
-        INSERT INTO app_config (key, value_json, updated_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(key) DO NOTHING
-      `).run(row.key, row.valueJson, row.updatedAt);
-    }
     insertRawApiKeyRows(database, apiKeyRows);
     insertLegacyBackups(database, backups);
   });
@@ -493,7 +477,6 @@ function migrateLegacySqliteStores(database: SqlDatabase, removeFile: (file: str
       unifiedConfigMigrationId,
       new Date().toISOString(),
       JSON.stringify({
-        appConfigRows: appConfigRows.length,
         apiKeyRows: apiKeyRows.length,
         archivedFiles: backups.length
       })
@@ -671,58 +654,12 @@ function deleteLegacyCleanupRow(database: SqlDatabase, file: string): void {
   database.prepare("DELETE FROM legacy_storage_cleanup WHERE source_path = ?").run(file);
 }
 
-type LegacyAppConfigRow = {
-  key: string;
-  updatedAt: string;
-  valueJson: string;
-};
-
 type LegacySqliteReadResult<Row> = {
   failure?: Error;
   failedFiles: string[];
   readableFiles: string[];
   rows: Row[];
 };
-
-function readLegacyAppConfigRows(): LegacySqliteReadResult<LegacyAppConfigRow> {
-  const result: LegacySqliteReadResult<LegacyAppConfigRow> = {
-    failedFiles: [],
-    readableFiles: [],
-    rows: []
-  };
-  for (const dbFile of LEGACY_APP_CONFIG_DB_FILES) {
-    if (!existsSync(dbFile) || samePath(dbFile, APP_CONFIG_DB_FILE)) {
-      continue;
-    }
-    let database: SqlDatabase | undefined;
-    try {
-      database = createSqliteDatabase(dbFile, { readOnly: true });
-      const rows = queryRows(database, "SELECT key, value_json, updated_at FROM app_config");
-      const settings = rows.flatMap((row): LegacyAppConfigRow[] => {
-        const key = readString(row.key);
-        const valueJson = readString(row.value_json);
-        if (key === appConfigKey) parseAppConfigJson(valueJson ?? "");
-        if (!key || !valueJson) {
-          return [];
-        }
-        return [{
-          key,
-          updatedAt: readString(row.updated_at) || new Date(0).toISOString(),
-          valueJson
-        }];
-      });
-      result.rows.push(...settings);
-      result.readableFiles.push(dbFile);
-    } catch (error) {
-      result.failedFiles.push(dbFile);
-      result.failure ??= new Error(`Failed to read legacy app config database ${dbFile}: ${formatError(error)}`, { cause: error });
-      console.warn(`[config] ${result.failure.message}`);
-    } finally {
-      database?.close();
-    }
-  }
-  return result;
-}
 
 function readLegacyApiKeyRows(): LegacySqliteReadResult<Record<string, SqlValue>> {
   const result: LegacySqliteReadResult<Record<string, SqlValue>> = {

@@ -240,8 +240,9 @@ function cloudDefines(mode) {
     if (url.protocol !== "https:" || url.origin !== endpoint.replace(/\/$/, "")) {
       throw new Error("MIWU_CLOUD_RELEASE_URL must be a bare HTTPS origin");
     }
+    return { __MIWU_CLOUD_ORIGIN__: JSON.stringify(endpoint) };
   }
-  return { __MIWU_CLOUD_ORIGIN__: JSON.stringify(endpoint || "http://127.0.0.1:3480") };
+  return {};
 }
 
 // The desktop distribution and its installed CLI runtime already ship this

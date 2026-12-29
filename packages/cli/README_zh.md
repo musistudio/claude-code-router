@@ -1,6 +1,6 @@
 # miwu CLI
 
-[English](README.md) · [完整文档](https://ccrdesk.top/) · [GitHub](https://github.com/musistudio/claude-code-router)
+[English](README.md) · [完整文档](https://miwudesk.top/) · [GitHub](https://github.com/musistudio/miwu)
 
 `@musistudio/miwu` 是 miwu 的 Node.js 发行版，无需 Electron 即可通过 `miwu` 命令提供浏览器管理界面、原生 RestAI 模型网关、供应商/配置方案/路由/miwu Cloud 管理以及本机 Agent 启动能力。
 
@@ -367,7 +367,7 @@ miwu <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 
 ## Docker
 
-容器部署请参阅 [docker/README.md](https://github.com/musistudio/claude-code-router/blob/main/docker/README.md) 与 [Docker 部署指南](https://ccrdesk.top/guides/docker/)。
+容器部署请参阅 [docker/README.md](https://github.com/musistudio/miwu/blob/main/docker/README.md) 与 [Docker 部署指南](https://miwudesk.top/guides/docker/)。
 
 ## 许可证
 

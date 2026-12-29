@@ -160,7 +160,6 @@ const webClientBridge: MiwuApi = {
   restartGateway: () => rpc("restartGateway") as ReturnType<MiwuApi["restartGateway"]>,
   resetCodexRateLimitCredit: (request) => rpc("resetCodexRateLimitCredit", [request]) as ReturnType<MiwuApi["resetCodexRateLimitCredit"]>,
   resetOverviewStatistics: () => rpc("resetOverviewStatistics") as ReturnType<MiwuApi["resetOverviewStatistics"]>,
-  getThemeMarketplace: () => rpc("getThemeMarketplace") as Promise<Record<string,import("@miwu/core/theme/contracts").Theme>>,
   getAppearance: () => rpc("getAppearance") as Promise<import("@miwu/core/theme/contracts").Appearance>,
   saveAppearance: (value, preference) => rpc("saveAppearance", [value, preference]) as Promise<import("@miwu/core/theme/contracts").Appearance>,
   setThemePreference: value => rpc("setThemePreference", [value]) as Promise<typeof value>,

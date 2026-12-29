@@ -1,5 +1,3 @@
-import { validateTheme } from "../theme/resolver";
-import type { Theme } from "../theme/contracts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +11,7 @@ type MarketplaceCache = {
   url: string;
 };
 
-const defaultMarketplaceUrl = "https://raw.githubusercontent.com/musistudio/ccr-extensions/main/marketplace/plugins.json";
+const defaultMarketplaceUrl = "https://raw.githubusercontent.com/musistudio/miwu-extensions/main/marketplace/plugins.json";
 const marketplaceCacheDir = path.join(DATADIR, "plugin-marketplace");
 const marketplaceModuleCacheDir = path.join(marketplaceCacheDir, "modules");
 function cacheFile(url: string) {
@@ -66,23 +64,6 @@ export async function getPluginMarketplace(): Promise<PluginMarketplaceEntry[]> 
 
   const entries = await marketplaceRequest;
   return entries.map(cloneMarketplaceEntry);
-}
-
-// Themes are data-only entries in the same catalog. Never load extension modules as themes.
-export async function getThemeMarketplace(): Promise<Record<string,Theme>> {
-  await getPluginMarketplace();
-  const result:Record<string,Theme> = {};
-  const file=cacheFile(marketplaceUrl());
-  if (!existsSync(file)) return result;
-  try {
-    const manifest=JSON.parse(readFileSync(file,"utf8"));
-    if (!isRecord(manifest?.themes)) return result;
-    for (const [id,theme] of Object.entries(manifest.themes)) {
-      if (!/^[a-z0-9-]{1,55}$/.test(id)) continue;
-      try { result["user-market-"+id]=validateTheme(theme); } catch { /* Ignore invalid listings. */ }
-    }
-  } catch { /* No usable catalog while offline. */ }
-  return result;
 }
 
 function marketplaceUrl(): string {
