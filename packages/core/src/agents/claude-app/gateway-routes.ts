@@ -89,25 +89,48 @@ export function resolveClaudeAppGatewayRouteModel(
   config: Pick<AppConfig, "Providers" | "profile" | "virtualModelProfiles">,
   options: ClaudeAppGatewayModelRouteOptions = {}
 ): string | undefined {
-  const normalized = model.trim().toLowerCase();
-  const decodedRouteModel = decodeClaudeAppGatewayRouteId(normalized);
-  if (decodedRouteModel) {
-    const decodedTarget = claudeAppGatewayTargetModels(config, options).find((targetModel) =>
-      stripClaudeAppGatewayOneMillionContextSuffix(targetModel).toLowerCase() === decodedRouteModel.toLowerCase()
-    );
-    if (decodedTarget) {
-      return stripClaudeAppGatewayOneMillionContextSuffix(decodedTarget);
+  return createClaudeAppGatewayRouteModelResolver(config, options)(model);
+}
+
+/**
+ * Resolves many models against one config snapshot. Building the route table runs catalog lookups for every
+ * configured model, so callers that resolve in a loop must share one resolver instead of rebuilding it per model.
+ */
+export function createClaudeAppGatewayRouteModelResolver(
+  config: Pick<AppConfig, "Providers" | "profile" | "virtualModelProfiles">,
+  options: ClaudeAppGatewayModelRouteOptions = {}
+): (model: string) => string | undefined {
+  let decodedTargets: Map<string, string> | undefined;
+  let routeTargets: Map<string, string> | undefined;
+  return (model) => {
+    const normalized = model.trim().toLowerCase();
+    const decodedRouteModel = decodeClaudeAppGatewayRouteId(normalized);
+    if (decodedRouteModel) {
+      decodedTargets ??= firstTargetByBaseId(claudeAppGatewayTargetModels(config, options).map((targetModel) =>
+        [targetModel, stripClaudeAppGatewayOneMillionContextSuffix(targetModel)]
+      ));
+      const decodedTarget = decodedTargets.get(decodedRouteModel.toLowerCase());
+      if (decodedTarget) {
+        return decodedTarget;
+      }
+    }
+
+    routeTargets ??= firstTargetByBaseId(buildClaudeAppGatewayModelRoutes(config, options).flatMap((route) =>
+      claudeAppGatewayRouteMatchIds(route).map((id): [string, string] => [id, route.targetModel])
+    ));
+    return routeTargets.get(stripClaudeAppGatewayOneMillionContextSuffix(normalized));
+  };
+}
+
+function firstTargetByBaseId(entries: string[][]): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const [id, target] of entries) {
+    const key = stripClaudeAppGatewayOneMillionContextSuffix(id).toLowerCase();
+    if (!targets.has(key)) {
+      targets.set(key, target);
     }
   }
-
-  return buildClaudeAppGatewayModelRoutes(config, options).find((route) => {
-    const normalizedBase = stripClaudeAppGatewayOneMillionContextSuffix(normalized).toLowerCase();
-    return claudeAppGatewayRouteMatchIds(route).some((id) => {
-      const routeId = id.toLowerCase();
-      const routeBaseId = stripClaudeAppGatewayOneMillionContextSuffix(routeId).toLowerCase();
-      return routeId === normalized || routeBaseId === normalizedBase;
-    });
-  })?.targetModel;
+  return targets;
 }
 
 export function buildClaudeAppGatewayInferenceModels(

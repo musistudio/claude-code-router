@@ -1,7 +1,7 @@
 import type { ApiKeyConfig, AppConfig, ProfileConfig } from "@ccr/core/contracts/app";
-import { resolveClaudeAppGatewayRouteModel } from "@ccr/core/agents/claude-app/gateway-routes";
+import { createClaudeAppGatewayRouteModelResolver } from "@ccr/core/agents/claude-app/gateway-routes";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { modelRegistryForConfig, normalizeRouteSelector } from "@ccr/core/routing/model-registry";
+import { modelRegistryForConfig, normalizeRouteSelector, type ModelRegistry } from "@ccr/core/routing/model-registry";
 
 export type ProfileModelAllowlistConfig = Pick<AppConfig, "Providers" | "profile" | "virtualModelProfiles">;
 export type ModelAllowlistResolutionConfig = Pick<AppConfig, "Providers" | "virtualModelProfiles"> & Partial<Pick<AppConfig, "profile">>;
@@ -46,12 +46,13 @@ export function filterModelIdsByAllowedModels(
   ids: string[],
   allowedModels: string[] | undefined
 ): string[] {
-  const allowed = modelAllowlistKeys(config, allowedModels);
+  const modelKeys = createModelKeyResolver(config);
+  const allowed = modelAllowlistKeys(modelKeys, allowedModels);
   if (!allowed) {
     return uniqueModels(ids);
   }
   return uniqueModels(ids).filter((id) =>
-    modelKeys(config, id).some((key) => allowed.has(key))
+    modelKeys(id).some((key) => allowed.has(key))
   );
 }
 
@@ -60,16 +61,27 @@ export function isModelAllowedForProfile(
   profile: ProfileConfig | undefined,
   model: string | undefined
 ): boolean {
-  const allowed = modelAllowlistKeys(config, profileAllowedModels(profile));
+  return createProfileModelMatcher(config, profile)(model);
+}
+
+/** `isModelAllowedForProfile` for many models: the allowlist and the route table are resolved once. */
+export function createProfileModelMatcher(
+  config: ModelAllowlistResolutionConfig,
+  profile: ProfileConfig | undefined
+): (model: string | undefined) => boolean {
+  const modelKeys = createModelKeyResolver(config);
+  const allowed = modelAllowlistKeys(modelKeys, profileAllowedModels(profile));
   if (!allowed) {
-    return true;
+    return () => true;
   }
-  const modelKeysToCheck = modelKeys(config, model);
-  return modelKeysToCheck.length === 0 || modelKeysToCheck.some((key) => allowed.has(key));
+  return (model) => {
+    const modelKeysToCheck = modelKeys(model);
+    return modelKeysToCheck.length === 0 || modelKeysToCheck.some((key) => allowed.has(key));
+  };
 }
 
 function modelAllowlistKeys(
-  config: ModelAllowlistResolutionConfig | undefined,
+  modelKeys: ModelKeyResolver,
   allowedModels: string[] | undefined
 ): Set<string> | undefined {
   const normalized = uniqueModels((allowedModels ?? []).map(normalizeAllowlistModel));
@@ -78,24 +90,38 @@ function modelAllowlistKeys(
   }
   const keys = new Set<string>();
   for (const model of normalized) {
-    for (const key of modelKeys(config, model)) {
+    for (const key of modelKeys(model)) {
       keys.add(key);
     }
   }
   return keys;
 }
 
-function modelKeys(
-  config: ModelAllowlistResolutionConfig | undefined,
-  model: string | undefined
+type ModelKeyResolver = (model: string | undefined) => string[];
+
+function createModelKeyResolver(config: ModelAllowlistResolutionConfig | undefined): ModelKeyResolver {
+  const registry = config ? modelRegistryForConfig(config) : undefined;
+  const resolveClaudeAppTarget = config?.profile
+    ? createClaudeAppGatewayRouteModelResolver({
+        Providers: config.Providers,
+        profile: config.profile,
+        virtualModelProfiles: config.virtualModelProfiles
+      })
+    : undefined;
+  return (model) => resolveModelKeys(model, registry, resolveClaudeAppTarget);
+}
+
+function resolveModelKeys(
+  model: string | undefined,
+  registry: ModelRegistry | undefined,
+  resolveClaudeAppTarget: ((model: string) => string | undefined) | undefined
 ): string[] {
   const normalized = normalizeAllowlistModel(model);
   if (!normalized) {
     return [];
   }
-  const registry = config ? modelRegistryForConfig(config) : undefined;
   const rawModelIsConfigured = Boolean(registry?.resolve(normalized));
-  const claudeAppTarget = resolveClaudeAppRouteTarget(config, normalized);
+  const claudeAppTarget = resolveClaudeAppTarget?.(normalized);
   const seeds = uniqueModels([
     ...modelKeySeeds(normalized, { includeDiscoveryAliases: !rawModelIsConfigured }),
     ...(claudeAppTarget ? [claudeAppTarget] : [])
@@ -104,7 +130,7 @@ function modelKeys(
   for (const seed of seeds) {
     addKey(keys, seed);
   }
-  if (!config || !registry) {
+  if (!registry) {
     return [...keys];
   }
 
@@ -121,20 +147,6 @@ function modelKeys(
     }
   }
   return [...keys];
-}
-
-function resolveClaudeAppRouteTarget(
-  config: ModelAllowlistResolutionConfig | undefined,
-  model: string
-): string | undefined {
-  if (!config?.profile) {
-    return undefined;
-  }
-  return resolveClaudeAppGatewayRouteModel(model, {
-    Providers: config.Providers,
-    profile: config.profile,
-    virtualModelProfiles: config.virtualModelProfiles
-  });
 }
 
 function modelKeySeeds(

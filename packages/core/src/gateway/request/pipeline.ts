@@ -50,7 +50,7 @@ import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
 import { requestProtocolForPath, shouldApplyGatewayRouting } from "@ccr/core/routing/protocol-endpoints";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
 import { createClaudeCodeWebSearchContinuationContext, createHostedWebSearchProtocolContext, hostedWebSearchProtocolResponseStream, hostedWebSearchUnavailableMessage, prepareClaudeCodeWebSearchContinuationRequestBody, prepareHostedWebSearchProtocolRequestBody, selectClaudeCodeWebSearchContinuationRecords, selectHostedWebSearchProtocolRecords } from "@ccr/core/gateway/features/hosted-web-search/index";
-import { isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
+import { createProfileModelMatcher, isModelAllowedForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { pluginService } from "@ccr/core/plugins/service";
 import { finalizeOpenRouterDiscountProviderRouterSelection } from "@ccr/core/plugins/built-ins/openrouter-discount-provider-router";
 import {
@@ -1392,9 +1392,8 @@ function profileAllowedRouteFallback(
   if (fallback.mode !== "model-chain") {
     return fallback;
   }
-  const models = fallback.models.filter((model) =>
-    isModelAllowedForProfile(config, profile, model)
-  );
+  const isModelAllowed = createProfileModelMatcher(config, profile);
+  const models = fallback.models.filter((model) => isModelAllowed(model));
   return models.length === fallback.models.length
     ? fallback
     : { ...fallback, models };

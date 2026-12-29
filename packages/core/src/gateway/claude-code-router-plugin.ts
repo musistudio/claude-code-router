@@ -18,7 +18,7 @@ import { normalizeRouteScriptResult } from "@ccr/core/routing/route-script-resul
 import { calculateTokenCount } from "@ccr/core/routing/token-estimator";
 import type { RouteScriptRuntime } from "@ccr/core/routing/route-script-runtime";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
-import { isModelAllowedForProfile } from "@ccr/core/profiles/model-allowlist";
+import { createProfileModelMatcher } from "@ccr/core/profiles/model-allowlist";
 
 export { normalizeRouteSelector } from "@ccr/core/routing/model-registry";
 
@@ -998,8 +998,9 @@ function claudeCodeAgentToolInstructions(config: AppConfig, profile?: ProfileCon
 
 function configuredSubagentModelDescriptionRows(config: AppConfig, profile?: ProfileConfig): string[] {
   const routeByTarget = new Map<string, ClaudeAppGatewayModelRoute>();
+  const isModelAllowed = createProfileModelMatcher(config, profile);
   for (const route of buildClaudeAppGatewayModelRoutes(config, claudeAppGatewayModelRouteOptions)) {
-    if (!isModelAllowedForProfile(config, profile, route.targetModel)) {
+    if (!isModelAllowed(route.targetModel)) {
       continue;
     }
     const key = route.targetModel.toLowerCase();
