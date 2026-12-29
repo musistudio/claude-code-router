@@ -44,7 +44,7 @@ import { coreGatewayUsageAttributionConfig } from "@ccr/core/gateway/core-runtim
 import { providerModelPricingForUsage } from "@ccr/core/models/pricing-service";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import { clientClosedRequestStatusCode, clientDisconnectMessage, coreGatewayAuthHeader, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@ccr/core/gateway/internal/shared";
-import { upstreamResponseHeaderBudget, UpstreamResponseHeadersTimeout, type UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
+import { readArchiveBodyBeforeDeadline, upstreamResponseHeaderBudget, UpstreamResponseHeadersTimeout, type UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
 import type { BrowserWebSearchMcpIntegration, BrowserWebSearchProtocolRecord, UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { cancelResponseBody, destroyResponseStreams, fetchUpstreamWithFallback, mergeFallbackResponseHeaders, rewriteCapabilityResponseHeaders, uniqueStreams, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
 import { terminalErrorFrame } from "@ccr/core/gateway/request/sse-terminal";
@@ -841,9 +841,10 @@ export class GatewayRequestPipeline {
           responseStarted: false,
           retryDelayMs: failedAttempts.reduce((total, attempt) => total + Math.max(0, attempt.delayMs ?? 0), 0)
         });
-        if (!upstreamResult && error instanceof UpstreamRequestError) {
-          bodyToForward = error.attempt?.body ?? bodyToForward;
-          routedModel = error.attempt?.model ?? routedModel;
+        const failedAttempt = error instanceof UpstreamRequestError ? error.attempt : undefined;
+        if (failedAttempt) {
+          bodyToForward = failedAttempt.body ?? bodyToForward;
+          routedModel = failedAttempt.model ?? routedModel;
         }
         if (clientDisconnected || upstreamAbortController.signal.aborted) {
           writeRequestLog(clientClosedRequestStatusCode, new Headers(pluginResponseHeaders), "", false, clientDisconnectMessage);
@@ -851,6 +852,12 @@ export class GatewayRequestPipeline {
         }
         const statusCode = headerTimeout ? 504 : 502;
         const errorResponseHeaders = new Headers(pluginResponseHeaders);
+        if (failedAttempt?.logicalProvider) {
+          errorResponseHeaders.set("x-gateway-target-provider-name", sanitizeHeaderValue(failedAttempt.logicalProvider));
+        }
+        if (failedAttempt?.credentialProtocol) {
+          errorResponseHeaders.set("x-ccr-provider-protocol", failedAttempt.credentialProtocol);
+        }
         if (shouldCaptureUsage) {
           recordUsage({
             bodyText: "",
@@ -1288,7 +1295,7 @@ export class GatewayRequestPipeline {
     });
     const responseHeaders = upstreamResponseHeaders(result);
     return {
-      body: Buffer.from(await result.response.arrayBuffer()),
+      body: await readArchiveBodyBeforeDeadline(result.response, input.signal, headerBudget),
       contentType: responseHeaders.get("content-type") ?? undefined,
       statusCode: result.response.status
     };

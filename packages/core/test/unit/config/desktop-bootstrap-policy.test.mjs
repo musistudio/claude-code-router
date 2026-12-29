@@ -18,3 +18,12 @@ test("rejects malformed, conflicting, protected and prototype keys", () => {
     assert.throws(() => validateDesktopBootstrapPolicy(input));
   }
 });
+
+test("Claude import policy flags accept only booleans", () => {
+  const policy = { claudeAiImport: { enabled: false, automatic3pImport: true, exportEnabled: false } };
+  assert.deepEqual(validateDesktopBootstrapPolicy(policy), policy);
+  for (const flag of Object.keys(policy.claudeAiImport)) {
+    assert.throws(() => validateDesktopBootstrapPolicy({ claudeAiImport: { [flag]: "false" } }),
+      new RegExp(`claudeAiImport\.${flag}`));
+  }
+});

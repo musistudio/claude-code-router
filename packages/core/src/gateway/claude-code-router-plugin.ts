@@ -85,7 +85,7 @@ export class ClaudeCodeRouterPlugin {
     applyAgentRequestEnrichers(request, [{
       enrich: (matchedRequest) => {
         const profile = resolveBuiltInAgentProfile(matchedRequest, this.config, "claude-code");
-        injectClaudeCodeAgentToolDescription(matchedRequest.body, this.config, profile);
+        injectClaudeCodeAgentToolDescription(matchedRequest.body, this.config, this.compiled.modelRegistry, profile);
         injectClaudeCodeToolHubInstructions(matchedRequest.body, this.config);
         matchedRequest.builtInClaudeCodeSubagent = removeClaudeCodeBillingSystemHeader(matchedRequest.body);
         matchedRequest.builtInSubagentModel = extractAndRemoveClaudeCodeSubagentModelTag(matchedRequest.body);
@@ -906,7 +906,7 @@ function systemContainsInstruction(system: unknown, marker: string): boolean {
     : isRecord(block) && typeof block.text === "string" && block.text.includes(marker));
 }
 
-function injectClaudeCodeAgentToolDescription(body: Record<string, unknown>, config: AppConfig, profile?: ProfileConfig): void {
+function injectClaudeCodeAgentToolDescription(body: Record<string, unknown>, config: AppConfig, registry: ModelRegistry, profile?: ProfileConfig): void {
   if (!Array.isArray(body.tools)) {
     return;
   }
@@ -914,7 +914,7 @@ function injectClaudeCodeAgentToolDescription(body: Record<string, unknown>, con
   if (!body.tools.some((tool) => isRecord(tool) && claudeCodeSubagentToolKind(tool))) {
     return;
   }
-  const instructions = claudeCodeAgentToolInstructions(config, profile);
+  const instructions = claudeCodeAgentToolInstructions(config, registry, profile);
   if (!instructions) {
     return;
   }
@@ -981,10 +981,13 @@ function appendDescriptionInstruction(description: string | undefined, instructi
   return existing ? `${existing}\n\n${instruction}` : instruction;
 }
 
-function claudeCodeAgentToolInstructions(config: AppConfig, profile?: ProfileConfig): { prompt: string; tool: string; workflow: string } | undefined {
+function claudeCodeAgentToolInstructions(config: AppConfig, registry: ModelRegistry, profile?: ProfileConfig): { prompt: string; tool: string; workflow: string } | undefined {
   const modelRows = configuredSubagentModelDescriptionRows(config, profile);
   for (const tier of claudeProfileTiers) {
-    const target = claudeProfileTierSelector(profile, tier);
+    const selector = claudeProfileTierSelector(profile, tier);
+    if (!selector) continue;
+    const target = (registry.resolve(selector) ??
+      registry.resolve(resolveClaudeAppGatewayRouteModel(selector, config, claudeAppGatewayModelRouteOptions)))?.canonicalSelector;
     if (target && isModelAllowedForProfile(config, profile, target)) modelRows.push(`- ${tier} -> ${target} (profile tier; use ${tier} in the CCR tag)`);
   }
   if (modelRows.length === 0) {

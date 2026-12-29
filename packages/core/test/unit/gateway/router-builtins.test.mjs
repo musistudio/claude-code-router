@@ -3094,3 +3094,29 @@ test("authenticated Claude subagents preserve all four tier choices and do not g
   assert.equal((await route(qualified("claude-opus-5-5"))).body.model, qualified("claude-opus-5-5"));
   assert.equal((await route(qualified("claude-opus-5-5"), undefined, false)).body.model, qualified("claude-opus-5-5"));
 });
+
+test("Claude subagent instructions list only available, allowed profile tier targets", async () => {
+  const plugin = createRouterPlugin({
+    profiles: [{
+      agent: "claude-code", enabled: true, id: "desktop", model: "A/main", name: "Desktop", scope: "global",
+      sonnetModel: "B/child", opusModel: "anthropic/claude-ccr-h412f6d61696e"
+    }],
+    providers: [
+      { name: "A", models: ["main"], type: "anthropic_messages" },
+      { name: "B", models: ["child"], enabled: false, type: "anthropic_messages" }
+    ]
+  });
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "A/main", tools: [
+      { name: "Agent", description: "Agent description" },
+      { name: "Workflow", description: "Workflow description" }
+    ] },
+    headers: { "user-agent": "claude-code/1.0" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+  for (const tool of result.body.tools) {
+    assert.match(tool.description, /opus -> A\/main/);
+    assert.doesNotMatch(tool.description, /sonnet ->|B\/child/);
+  }
+});

@@ -525,8 +525,6 @@ function DesktopBootstrapPolicyEditor({ config, copy, onChange }: {
   const savedJson = JSON.stringify(config.desktopBootstrap?.policy ?? {}, null, 2);
   const [json, setJson] = useState(savedJson);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState("");
-  const [previewLoading, setPreviewLoading] = useState(false);
   const profiles = config.profile.profiles.filter((profile) => profile.enabled && profile.agent === "claude-code" && profile.surface !== "cli");
   const [profileId, setProfileId] = useState("");
   const selected = profiles.find((profile) => profile.id === profileId)?.id ?? profiles[0]?.id ?? "";
@@ -540,15 +538,6 @@ function DesktopBootstrapPolicyEditor({ config, copy, onChange }: {
       onChange(policy);
       setError("");
     } catch (e) { setError(formatAppError(copy, e)); }
-  }
-  async function loadPreview() {
-    const load = window.ccr?.previewDesktopBootstrap;
-    if (!load || !selected) return;
-    setPreviewLoading(true);
-    setPreview("");
-    try { setPreview(JSON.stringify(await load(selected), null, 2)); }
-    catch (e) { setPreview(formatAppError(copy, e)); }
-    finally { setPreviewLoading(false); }
   }
   return (
     <details className="rounded-md border border-border/70 bg-card/70 p-3">
@@ -566,12 +555,32 @@ function DesktopBootstrapPolicyEditor({ config, copy, onChange }: {
           <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{desktopBootstrapPolicyFields.join(", ")}</p>
         </details>
         <Field label={t("Preview profile")}>
-          <SelectControl value={selected} onChange={(value) => { setProfileId(value); setPreview(""); }} options={profiles.map((profile) => ({ label: profile.name, value: profile.id }))} />
+          <SelectControl value={selected} onChange={setProfileId} options={profiles.map((profile) => ({ label: profile.name, value: profile.id }))} />
         </Field>
-        <div><Button type="button" variant="outline" onClick={() => void loadPreview()} disabled={!selected || !window.ccr?.previewDesktopBootstrap || previewLoading}>{t(previewLoading ? "Loading…" : "Preview saved bootstrap (redacted)")}</Button></div>
-        {preview ? <Textarea aria-label={t("Effective bootstrap JSON (redacted)")} readOnly rows={12} value={preview} className="font-mono text-xs" /> : null}
+        <DesktopBootstrapPreview key={selected} selected={selected} copy={copy} />
       </div>
     </details>
+  );
+}
+
+function DesktopBootstrapPreview({ selected, copy }: { selected: string; copy: AppCopy }) {
+  const t = (value: string) => copy.text[value] ?? value;
+  const [preview, setPreview] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  async function loadPreview() {
+    const load = window.ccr?.previewDesktopBootstrap;
+    if (!load || !selected) return;
+    setPreviewLoading(true);
+    setPreview("");
+    try { setPreview(JSON.stringify(await load(selected), null, 2)); }
+    catch (e) { setPreview(formatAppError(copy, e)); }
+    finally { setPreviewLoading(false); }
+  }
+  return (
+    <>
+      <div><Button type="button" variant="outline" onClick={() => void loadPreview()} disabled={!selected || !window.ccr?.previewDesktopBootstrap || previewLoading}>{t(previewLoading ? "Loading…" : "Preview saved bootstrap (redacted)")}</Button></div>
+      {preview ? <Textarea aria-label={t("Effective bootstrap JSON (redacted)")} readOnly rows={12} value={preview} className="font-mono text-xs" /> : null}
+    </>
   );
 }
 

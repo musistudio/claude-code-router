@@ -211,7 +211,9 @@ test("Desktop exposes profile-specific Claude tiers and can start at the managed
   assert.equal(body.defaultModelEffort, "medium");
   assert.equal(body.alwaysStartWithDefaultModel, true);
   assert.deepEqual(body.inferenceModels.map(m => [m.anthropicFamilyTier, m.isFamilyDefault]), [["opus", true], ["sonnet", true]]);
-  profile.fableModel = profile.opusModel;
+  profile.sonnetModel = body.inferenceModels[1].name;
+  assert.equal(buildDesktopManagedInferenceModels(config, profile)[1].anthropicFamilyTier, "sonnet");
+  profile.fableModel = body.inferenceModels[0].name;
   const shared = buildDesktopManagedInferenceModels(config, profile);
   assert.equal(shared[0].anthropicFamilyTier, undefined);
   assert.equal(shared[1].anthropicFamilyTier, "sonnet");

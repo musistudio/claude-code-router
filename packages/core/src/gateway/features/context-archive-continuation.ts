@@ -16,11 +16,11 @@ import {
 } from "@ccr/core/gateway/context-archive/protocol";
 import { parseJsonObjectSafe, serializeJsonBody } from "@ccr/core/gateway/http/body";
 import { uniqueStrings } from "@ccr/core/gateway/internal/collections";
-import type { UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
+import { UpstreamRequestError, type UpstreamFetchResult } from "@ccr/core/gateway/internal/shared";
 import { isRecord, numberValue, rawStringValue, stringValue } from "@ccr/core/gateway/internal/value";
 import { parseSseEvents, type ParsedSseEvent } from "@ccr/core/gateway/features/hosted-web-search/sse";
 import { fetchUpstreamWithFallback, upstreamResponseHeaders } from "@ccr/core/gateway/upstream/executor";
-import type { UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
+import { readArchiveBodyBeforeDeadline, UpstreamResponseHeadersTimeout, type UpstreamResponseHeaderBudget } from "@ccr/core/gateway/upstream/response-header-deadline";
 
 type ContextArchiveToolContinuationProtocol = "anthropic_messages" | "openai_responses";
 
@@ -154,7 +154,8 @@ export async function resolveContextArchiveToolContinuation(input: {
     if (!contentType.includes("application/json") && !contentType.includes("text/event-stream")) {
       return result;
     }
-    const responseBody = Buffer.from(await result.response.arrayBuffer());
+    const responseBody = await withOuterAttemptOnArchiveTimeout(result, () =>
+      readArchiveBodyBeforeDeadline(result.response, input.signal, input.headerBudget));
     const parsedResponse = parseContextArchiveToolResponseBody(responseBody, contentType, input.context.protocol);
     if (!parsedResponse) {
       return withBufferedResponse(result, responseBody);
@@ -170,7 +171,8 @@ export async function resolveContextArchiveToolContinuation(input: {
 
     const toolOutputs: Record<string, unknown>[] = [];
     for (const call of archiveCalls) {
-      const output = await executeContextArchiveFunctionCall(input.context, call, input.executor);
+      const output = await withOuterAttemptOnArchiveTimeout(result, () =>
+        executeContextArchiveFunctionCall(input.context, call, input.executor));
       toolOutputs.push({
         call_id: call.callId,
         output: JSON.stringify(output),
@@ -206,6 +208,21 @@ export async function resolveContextArchiveToolContinuation(input: {
     });
   }
   return result;
+}
+
+async function withOuterAttemptOnArchiveTimeout<T>(result: UpstreamFetchResult, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const cause = error instanceof UpstreamRequestError ? error.cause : error;
+    if (!(cause instanceof UpstreamResponseHeadersTimeout)) throw error;
+    // Attribute internal replay failures to the outer request without logging the replay body.
+    throw new UpstreamRequestError(cause.message, {
+      attempt: result.attempt,
+      cause,
+      failedAttempts: error instanceof UpstreamRequestError ? error.failedAttempts : result.failedAttempts
+    });
+  }
 }
 
 export function prepareContextArchiveToolContinuationRequestForTest(

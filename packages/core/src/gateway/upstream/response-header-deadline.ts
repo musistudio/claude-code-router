@@ -48,3 +48,42 @@ export async function fetchBeforeResponseDeadline(
     clearTimeout(timer);
   }
 }
+
+/** Buffer an internal archive response while downstream headers are pending. */
+export async function readArchiveBodyBeforeDeadline(
+  response: Response,
+  signal: AbortSignal,
+  budget: UpstreamResponseHeaderBudget | undefined
+): Promise<Buffer> {
+  if (!budget || !response.body) return Buffer.from(await response.arrayBuffer());
+
+  const reason = new UpstreamResponseHeadersTimeout("Gateway response-header budget exhausted while reading an archive response.");
+  const wait = remainingHeaderBudgetMs(budget);
+  const deadline = new AbortController();
+  if (wait <= 0) deadline.abort(reason);
+  const combined = AbortSignal.any([signal, deadline.signal]);
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel(combined.reason).catch(() => {}); };
+  const timer = wait > 0 ? setTimeout(() => deadline.abort(reason), wait) : undefined;
+  timer?.unref();
+  combined.addEventListener("abort", cancel, { once: true });
+  try {
+    if (combined.aborted) cancel();
+    combined.throwIfAborted();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      combined.throwIfAborted();
+      if (remainingHeaderBudgetMs(budget) <= 0) {
+        deadline.abort(reason);
+        throw reason;
+      }
+      if (done) return Buffer.concat(chunks);
+      chunks.push(value);
+    }
+  } finally {
+    clearTimeout(timer);
+    combined.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}

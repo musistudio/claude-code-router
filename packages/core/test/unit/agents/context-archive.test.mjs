@@ -1162,7 +1162,7 @@ test("the Anthropic header deadline covers archive replay and continuation fetch
   const keys = ["CCR_ANTHROPIC_HEADER_TIMEOUT_MS", "CCR_ANTHROPIC_HEADER_BUDGET_MS"];
   const env = keys.map((key) => [key, process.env[key]]);
   process.env.CCR_ANTHROPIC_HEADER_TIMEOUT_MS = "250";
-  process.env.CCR_ANTHROPIC_HEADER_BUDGET_MS = "2000";
+  process.env.CCR_ANTHROPIC_HEADER_BUDGET_MS = "800";
   t.after(() => {
     for (const [key, value] of env) {
       if (value === undefined) delete process.env[key];
@@ -1201,8 +1201,10 @@ Archive session token: ${sessionToken}`;
   await once(server, "listening");
 
   const clientFetch = globalThis.fetch;
-  for (const stalledPhase of ["replay", "continuation"]) {
-    await t.test(stalledPhase, async (subtest) => {
+  for (const [stalledPhase, stallBody] of [
+    ["replay", false], ["continuation", false], ["initial", true], ["replay", true], ["continuation", true]
+  ]) {
+    await t.test(`${stalledPhase} ${stallBody ? "body" : "headers"}`, async (subtest) => {
       const phases = [];
       let abortReason;
       subtest.mock.method(globalThis, "fetch", async (url, init) => {
@@ -1212,6 +1214,11 @@ Archive session token: ${sessionToken}`;
           : headers.get("x-ccr-context-archive-tool") === "continuation" ? "continuation" : "initial";
         phases.push(phase);
         if (phase === stalledPhase) {
+          if (stallBody) {
+            return new Response(new ReadableStream({
+              cancel(reason) { abortReason = reason; }
+            }), { headers: { "content-type": "application/json" } });
+          }
           return new Promise((_resolve, reject) => {
             const guard = setTimeout(() => reject(new Error("missing header deadline")), 1500);
             init.signal.addEventListener("abort", () => {
@@ -1234,7 +1241,7 @@ Archive session token: ${sessionToken}`;
       assert.equal(response.status, 504, phases.join(", ") + ": " + await response.clone().text());
       assert.match((await response.json()).error.message, /timed out before it started/);
       assert.equal(abortReason?.name, "UpstreamResponseHeadersTimeout");
-      assert.deepEqual(phases, stalledPhase === "replay" ? ["initial", "replay"] : ["initial", "replay", "continuation"]);
+      assert.deepEqual(phases, ["initial", "replay", "continuation"].slice(0, ["initial", "replay", "continuation"].indexOf(stalledPhase) + 1));
     });
   }
 });

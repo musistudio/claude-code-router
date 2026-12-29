@@ -1,7 +1,7 @@
 import { claudeProfileTiers, claudeProfileTierSelector, type ClaudeProfileTier } from "@ccr/core/agents/claude-app/profile-tiers";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
 import { CLAUDE_DESKTOP_EFFORT_LEVELS, type ApiKeyConfig, type AppConfig, type DesktopBootstrapSettings, type ClaudeDesktopEffortLevel, type ProfileConfig, type ProviderModelPricing } from "@ccr/core/contracts/app";
-import { buildClaudeAppGatewayModelRoutes, claudeAppGatewayProviderSupportsOneMillionContext, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
+import { buildClaudeAppGatewayModelRoutes, claudeAppGatewayProviderSupportsOneMillionContext, resolveClaudeAppGatewayRouteModel, type ClaudeAppGatewayInferenceModel } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { filterModelIdsForProfile, profileForApiKey } from "@ccr/core/profiles/model-allowlist";
 import { modelRegistryForConfig } from "@ccr/core/routing/model-registry";
@@ -113,16 +113,20 @@ function desktopManagedModelPrice(name: string, pricing: ProviderModelPricing | 
 }
 
 function buildDesktopManagedModels(config: AppConfig, profile: ProfileConfig, options: DesktopManagedPickerOptions): DesktopManagedModel[] {
-  const routes = buildClaudeAppGatewayModelRoutes(config, {
+  const routeOptions = {
     ...claudeAppGatewayModelRouteOptions,
     defaultTargetModel: profile.model
-  });
+  };
+  const routes = buildClaudeAppGatewayModelRoutes(config, routeOptions);
   const allowed = new Set(filterModelIdsForProfile(config, routes.map((route) => route.targetModel), profile));
   const registry = modelRegistryForConfig(config);
   const familyDefaults = new Map<string, ClaudeProfileTier>();
   const ambiguous = new Set<string>();
   for (const tier of claudeProfileTiers) {
-    const target = registry.resolve(claudeProfileTierSelector(profile, tier)?.replace(/\[1m\]$/i, ""))?.canonicalSelector.toLowerCase();
+    const selector = claudeProfileTierSelector(profile, tier);
+    if (!selector) continue;
+    const routeTarget = resolveClaudeAppGatewayRouteModel(selector, config, routeOptions, routes);
+    const target = registry.resolve(routeTarget ?? selector.replace(/\[1m\]$/i, ""))?.canonicalSelector.toLowerCase();
     if (!target || ambiguous.has(target)) continue;
     // Desktop can assign only one tier per picker row. Do not mislabel a
     // shared deployment as one of several configured tiers.

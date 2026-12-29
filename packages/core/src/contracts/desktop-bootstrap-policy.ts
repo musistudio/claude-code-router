@@ -164,6 +164,14 @@ export function validateDesktopBootstrapPolicy(input: unknown): Record<string, u
       throw new Error(`${key} must be of type ${expected.type}.`);
     }
     if (expected.values && !expected.values.includes(value)) throw new Error(`${key} must be one of: ${expected.values.join(", ")}.`);
+    if (key === "claudeAiImport") {
+      const options = value as Record<string, unknown>;
+      for (const option of ["enabled", "automatic3pImport", "exportEnabled"]) {
+        if (Object.hasOwn(options, option) && typeof options[option] !== "boolean") {
+          throw new Error(`claudeAiImport.${option} must be of type boolean.`);
+        }
+      }
+    }
     if ((key === "allowedEgressHosts" || key === "coworkEgressAllowedHosts") &&
         !(value as unknown[]).every((host) => typeof host === "string" && host.trim().length > 0)) {
       throw new Error(`${key} must contain only non-empty hostname strings.`);
