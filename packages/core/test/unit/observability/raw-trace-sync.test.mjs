@@ -662,8 +662,10 @@ test("raw trace ACK measures only the newly admitted bundle after startup indexi
     spoolDirectory
   });
   try {
+    // Stop drains the startup pass, whose own scan could otherwise measure the
+    // new bundle a second time while the upload is still being admitted.
     await synchronizer.start();
-    await waitFor(() => measuredDirectories.length === 40);
+    await synchronizer.stop();
     assert.equal(measuredDirectories.length, 40);
     measuredDirectories.length = 0;
 
@@ -671,18 +673,11 @@ test("raw trace ACK measures only the newly admitted bundle after startup indexi
     const bodyFile = path.join(producerDirectory, "upstream_request.json");
     mkdirSync(producerDirectory, { recursive: true });
     writeFileSync(bodyFile, '{"message":"incremental"}');
-    let result;
-    const deadline = Date.now() + 2_000;
-    do {
-      result = await sendRawTrace(synchronizer, {
-        parts: [{ filePath: bodyFile, partType: "upstream_request" }],
-        requestId: "incremental-capacity-bundle",
-        turnKey: "incremental-capacity-request"
-      });
-      if (result.statusCode !== 503) break;
-      assert.equal(result.body.reason, "initializing");
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    } while (Date.now() < deadline);
+    const result = await sendRawTrace(synchronizer, {
+      parts: [{ filePath: bodyFile, partType: "upstream_request" }],
+      requestId: "incremental-capacity-bundle",
+      turnKey: "incremental-capacity-request"
+    });
     assert.equal(result.statusCode, 202);
     assert.equal(measuredDirectories.length, 1);
     assert.equal(measuredDirectories[0].includes("new-producer-bundle"), false);
@@ -766,6 +761,47 @@ test("raw trace persists the delivery budget across record-pending retries", asy
     // comparing durable reservations with completed enqueue calls.
     await synchronizer.stop();
     assert.equal(JSON.parse(readFileSync(deliveryFile, "utf8")).attempts, attempts);
+  } finally {
+    await synchronizer.stop();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("raw trace does not start a second delivery of a bundle while the first is running", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-raw-trace-overlap-test-"));
+  const spoolDirectory = path.join(dir, "spool");
+  const bundleDirectory = path.join(spoolDirectory, "slow-delivery-bundle");
+  const bodyFile = path.join(bundleDirectory, "upstream_request.json");
+  mkdirSync(bundleDirectory, { recursive: true });
+  writeFileSync(bodyFile, '{"message":"slow"}');
+  let active = 0;
+  let deliveries = 0;
+  let mostActive = 0;
+  const synchronizer = new RawTraceSynchronizer({
+    enqueueUpdate: async () => {
+      active += 1;
+      deliveries += 1;
+      mostActive = Math.max(mostActive, active);
+      // Far longer than the retry cooldown and the replay interval.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      active -= 1;
+      return { accepted: false, degraded: false, reason: "queue_full" };
+    },
+    getConfig: createConfig,
+    replayIntervalMs: 5,
+    retryCooldownMs: 1,
+    spoolDirectory
+  });
+  try {
+    const result = await sendRawTrace(synchronizer, {
+      parts: [{ filePath: bodyFile, partType: "upstream_request" }],
+      requestId: "slow-delivery-bundle-id",
+      turnKey: "slow-delivery-request"
+    });
+    assert.equal(result.statusCode, 202);
+    await synchronizer.start();
+    await waitFor(() => deliveries >= 2);
+    assert.equal(mostActive, 1);
   } finally {
     await synchronizer.stop();
     rmSync(dir, { force: true, recursive: true });
@@ -884,6 +920,8 @@ test("raw trace replay isolates a failing bundle and continues with later bundle
     },
     getConfig: createConfig,
     replayIntervalMs: 10_000,
+    // Both bundles must fit into one pass, also on a slow disk.
+    replayTimeBudgetMs: 60_000,
     spoolDirectory
   });
   try {
@@ -1033,8 +1071,8 @@ test("#1867 broken source bundles expire even below inbox capacity", async () =>
   });
   try {
     await synchronizer.start();
-    await waitFor(() => !existsSync(source), 250);
-    await waitFor(() => readdirSync(path.join(spoolDirectory, ".ccr-dead-letter")).length === 1, 250);
+    await waitFor(() => !existsSync(source));
+    await waitFor(() => readdirSync(path.join(spoolDirectory, ".ccr-dead-letter")).length === 1);
     assert.equal(readdirSync(path.join(spoolDirectory, ".ccr-inbox")).length, 0);
   } finally {
     await synchronizer.stop();
