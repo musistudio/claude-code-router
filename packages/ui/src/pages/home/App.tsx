@@ -3390,7 +3390,11 @@ function App() {
                     config.Router.fallback = normalizeRouterFallbackConfig(fallback);
                     return config;
                   }),
-                  updateRule: updateRoutingRule
+                  updateRule: updateRoutingRule,
+                  updateUnknownModel: (unknownModel) => updateConfig((config) => {
+                    config.Router.unknownModel = unknownModel;
+                    return config;
+                  })
                 },
                 virtualModels: {
                   addVirtualModel: openAddVirtualModelDialog,

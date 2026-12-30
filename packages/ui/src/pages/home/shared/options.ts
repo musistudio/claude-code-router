@@ -35,6 +35,7 @@ import type {
   RequestLogStatusFilter,
   RouterFallbackMode,
   RouterRuleOperator,
+  RouterUnknownModelMode,
   RouterRuleRewriteOperation,
   RouterRuleType,
   UsageStatsRange,
@@ -263,6 +264,11 @@ export const routerFallbackModeOptions: Array<{ label: string; value: RouterFall
   { label: "Off", value: "off" },
   { label: "Retry", value: "retry" },
   { label: "Fallback targets", value: "model-chain" }
+];
+
+export const routerUnknownModelOptions: Array<{ label: string; value: RouterUnknownModelMode }> = [
+  { label: "Use default routing", value: "fallback" },
+  { label: "Return an error", value: "error" }
 ];
 
 export const removedLegacyRouterRuleIds = new Set([

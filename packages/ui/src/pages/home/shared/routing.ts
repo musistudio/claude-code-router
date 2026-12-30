@@ -16,7 +16,8 @@ import type {
   RouterRuleOperator,
   RouterRuleRewrite,
   RouterRuleRewriteOperation,
-  RouterRuleType
+  RouterRuleType,
+  RouterUnknownModelMode
 } from "@ccr/core/contracts/app";
 import {
   fallbackConfig
@@ -43,14 +44,24 @@ export function normalizeRouterConfig(value: Partial<RouterConfig> | undefined):
     ...fallbackConfig.Router,
     ...(value || {})
   } as RouterConfig & { default?: unknown };
-  const { default: _legacyDefault, ...routerWithoutLegacyDefault } = router;
+  const { default: _legacyDefault, unknownModel: rawUnknownModel, ...routerWithoutLegacyDefault } = router;
   const rules = normalizeRouterRules((value as Record<string, unknown> | undefined)?.rules) ?? [];
+  const unknownModel = parseRouterUnknownModel(rawUnknownModel);
   return {
     ...routerWithoutLegacyDefault,
     builtInRules: normalizeRouterBuiltInRules((value as Record<string, unknown> | undefined)?.builtInRules),
     fallback: normalizeRouterFallbackConfig((value as Record<string, unknown> | undefined)?.fallback),
-    rules
+    rules,
+    ...(unknownModel ? { unknownModel } : {})
   };
+}
+
+function parseRouterUnknownModel(value: unknown): RouterUnknownModelMode | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized === "fallback" || normalized === "error" ? normalized as RouterUnknownModelMode : undefined;
 }
 
 export function normalizeRouterBuiltInRules(value: unknown): RouterBuiltInRulesConfig {

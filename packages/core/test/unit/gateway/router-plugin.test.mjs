@@ -1016,3 +1016,79 @@ test("#1923 the core route preserves the host's eligible credential order and ex
     assert.deepEqual(result.targetProviders.map(target => target.providerName), eligible);
   }
 });
+
+test("CCR router core plugin returns a 400 transform result for unknown models in error mode", async () => {
+  const config = createDefaultAppConfig();
+  config.Providers = [{
+    models: ["alpha", "beta"],
+    name: "Primary",
+    type: "openai_chat_completions"
+  }];
+  config.Router.unknownModel = "error";
+
+  const plugin = await createGatewayPlugin({ plugin: { config: { appConfig: config } } });
+  const transform = plugin.requestTransforms.find((item) => item.key === ccrRouterRequestTransformKey);
+  const transformed = await transform.transform({
+    request: {
+      headers: {},
+      method: "POST",
+      url: "/v1/chat/completions"
+    },
+    requestBody: {
+      messages: [{ role: "user", content: "hello" }],
+      model: "Primary/typo"
+    },
+    route: {
+      method: "POST",
+      url: "/v1/chat/completions"
+    }
+  });
+
+  assert.deepEqual(transformed, {
+    ok: false,
+    status: 400,
+    error: 'Model "Primary/typo" is not configured in CCR.',
+    details: {
+      code: "model_not_configured"
+    }
+  });
+});
+
+test("CCR router core route endpoint payload includes the unknown-model rejection", async () => {
+  const config = createDefaultAppConfig();
+  config.Providers = [{
+    models: ["alpha"],
+    name: "Primary",
+    type: "openai_chat_completions"
+  }];
+  config.Router.unknownModel = "error";
+
+  const plugin = await createGatewayPlugin({
+    plugin: { config: { appConfig: config, coreAuthToken: "core-token", publicGatewayMode: true } }
+  });
+  const route = plugin.httpRoutes.find((item) => item.path === ccrRouterHttpRoutePath);
+  const payload = await route.handler({
+    request: {
+      body: {
+        body: { messages: [], model: "Primary/typo" },
+        method: "POST",
+        path: "/v1/messages",
+        url: "/v1/messages"
+      },
+      headers: { [coreGatewayAuthHeader]: "core-token" },
+      method: "POST",
+      url: ccrRouterHttpRoutePath
+    },
+    reply: createReply()
+  });
+
+  assert.equal(payload.body.model, "Primary/typo");
+  assert.deepEqual(payload.decision.rejection, {
+    code: "model_not_configured",
+    message: 'Model "Primary/typo" is not configured in CCR.',
+    model: "Primary/typo"
+  });
+  assert.equal(payload.decision.diagnostics.some((item) =>
+    item.code === "client-model-not-configured" && item.source === "default"
+  ), true);
+});

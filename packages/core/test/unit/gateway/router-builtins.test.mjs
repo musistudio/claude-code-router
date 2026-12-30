@@ -43,7 +43,8 @@ function createRouterPlugin(options = {}) {
         codex: { enabled: options.codexRuleEnabled ?? true }
       },
       fallback: options.routerFallback ?? { mode: "off", models: [], retryCount: 1 },
-      rules: options.routerRules ?? []
+      rules: options.routerRules ?? [],
+      ...(options.unknownModel ? { unknownModel: options.unknownModel } : {})
     },
     profile: {
       enabled: options.profileRuntimeEnabled ?? true,
@@ -2427,7 +2428,8 @@ function createClaudeCodeSubagentEnvPlugin(options = {}) {
         type: "openai_chat_completions"
       }
     ],
-    routerRules: options.routerRules
+    routerRules: options.routerRules,
+    unknownModel: options.unknownModel
   });
 }
 
@@ -3068,4 +3070,401 @@ test("built-in Claude Code subagent route ignores tags outside the first two mes
   assert.equal(result.body.model, "Provider/claude-sonnet");
   assert.match(result.body.messages[2].content, /Provider\/claude-opus/);
   assert.equal(result.decision.reason, "builtin:claude-code");
+});
+
+test("Router.unknownModel defaults to fallback behavior for unknown client models and subagent tags", async () => {
+  const plugin = createRouterPlugin({ profileModel: "Provider/claude-sonnet" });
+  const client = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/typo" },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(client.body.model, "Provider/claude-sonnet");
+  assert.equal(client.decision.reason, "builtin:claude-code");
+  assert.equal(client.decision.rejection, undefined);
+
+  const tag = await plugin.routeRequest({
+    body: {
+      messages: [],
+      model: "claude-default",
+      system: "Use <CCR-SUBAGENT-MODEL>Provider/typo</CCR-SUBAGENT-MODEL> for this subagent."
+    },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(tag.body.model, "Provider/claude-sonnet");
+  assert.equal(tag.decision.reason, "builtin:claude-code");
+  assert.equal(tag.decision.rejection, undefined);
+});
+
+test("Router.unknownModel=error rejects provider-qualified client models", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    unknownModel: "error"
+  });
+
+  for (const model of ["Provider,typo", "Provider/typo"]) {
+    const result = await plugin.routeRequest({
+      body: { messages: [], model },
+      headers: { "user-agent": "Claude Code" },
+      method: "POST",
+      url: "/v1/messages"
+    });
+    const message = `Model "${model}" is not configured in CCR.`;
+    assert.equal(result.body.model, model);
+    assert.equal(result.decision.reason, "default");
+    assert.deepEqual(result.decision.rejection, {
+      code: "model_not_configured",
+      message,
+      model
+    });
+    assert.deepEqual(result.decision.diagnostics.find((item) => item.code === "client-model-not-configured"), {
+      code: "client-model-not-configured",
+      message,
+      model,
+      source: "default"
+    });
+  }
+});
+
+test("Router.unknownModel=error rejects unresolved subagent tags", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    unknownModel: "error"
+  });
+  const result = await plugin.routeRequest({
+    body: {
+      messages: [],
+      model: "claude-default",
+      system: "Use <CCR-SUBAGENT-MODEL>Provider/typo</CCR-SUBAGENT-MODEL> for this subagent."
+    },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(result.body.model, "claude-default");
+  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
+  assert.equal(result.decision.source, "subagent");
+  assert.deepEqual(result.decision.rejection, {
+    code: "model_not_configured",
+    message: 'Subagent model "Provider/typo" is not configured in CCR.',
+    model: "Provider/typo"
+  });
+  assert.deepEqual(result.decision.diagnostics.find((item) => item.code === "subagent-model-not-configured"), {
+    code: "subagent-model-not-configured",
+    message: 'Subagent model "Provider/typo" is not configured in CCR.',
+    model: "Provider/typo",
+    source: "subagent"
+  });
+});
+
+test("Router.unknownModel=error includes the decoded model for an unresolved encoded tag alias", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    unknownModel: "error"
+  });
+  const alias = `anthropic/claude-ccr-h${Buffer.from("Provider/ghost", "utf8").toString("hex")}`;
+  const result = await plugin.routeRequest({
+    body: {
+      messages: [],
+      model: "claude-default",
+      system: `Use <CCR-SUBAGENT-MODEL>${alias}</CCR-SUBAGENT-MODEL> for this subagent.`
+    },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(
+    result.decision.rejection?.message,
+    `Subagent model "${alias}" (decoded: "Provider/ghost") is not configured in CCR.`
+  );
+  assert.equal(result.body.model, "claude-default");
+});
+
+test("Router.unknownModel=error rejects unresolved subagent tags even when a model-setting rule matches", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    routerRules: [{
+      condition: { left: "request.url", operator: "contains", right: "/v1" },
+      enabled: true,
+      id: "rescue",
+      name: "Rescue",
+      rewrites: [{ key: "request.body.model", operation: "set", value: "Provider/claude-opus" }],
+      type: "condition"
+    }],
+    unknownModel: "error"
+  });
+  const result = await plugin.routeRequest({
+    body: {
+      messages: [],
+      model: "claude-default",
+      system: "Use <CCR-SUBAGENT-MODEL>Provider/typo</CCR-SUBAGENT-MODEL> for this subagent."
+    },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(result.body.model, "claude-default");
+  assert.equal(result.decision.reason, "builtin:claude-code-subagent");
+  assert.equal(result.decision.rejection?.code, "model_not_configured");
+});
+
+test("Router.unknownModel=error lets a model-setting rule rescue an unknown client model", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    routerRules: [{
+      condition: { left: "request.url", operator: "contains", right: "/v1" },
+      enabled: true,
+      id: "rescue",
+      name: "Rescue",
+      rewrites: [{ key: "request.body.model", operation: "set", value: "Provider/claude-opus" }],
+      type: "condition"
+    }],
+    unknownModel: "error"
+  });
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/typo" },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(result.body.model, "Provider/claude-opus");
+  assert.equal(result.decision.reason, "rule:rescue");
+  assert.equal(result.decision.rejection, undefined);
+  assert.equal(result.decision.diagnostics.some((item) => item.code === "client-model-not-configured"), false);
+});
+
+test("Router.unknownModel=error does not let a header-only rule rescue an unknown client model", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    routerRules: [{
+      condition: { left: "request.url", operator: "contains", right: "/v1" },
+      enabled: true,
+      id: "header-only",
+      name: "Header only",
+      rewrites: [{ key: "request.header.x-only-rule", operation: "set", value: "matched" }],
+      type: "condition"
+    }],
+    unknownModel: "error"
+  });
+  const headers = { "user-agent": "Claude Code" };
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/typo" },
+    headers,
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(result.body.model, "Provider/typo");
+  assert.equal(result.decision.reason, "default");
+  assert.equal(result.decision.rejection?.message, 'Model "Provider/typo" is not configured in CCR.');
+  assert.equal(headers["x-only-rule"], undefined);
+});
+
+test("Router.unknownModel=error lets a configured custom router win for unknown client models and tags", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-unknown-model-custom-"));
+  try {
+    const customRouterPath = path.join(dir, "router.cjs");
+    writeFileSync(customRouterPath, 'module.exports = () => "Provider/claude-opus";\n');
+    const plugin = createRouterPlugin({
+      customRouterPath,
+      profileModel: "Provider/claude-sonnet",
+      unknownModel: "error"
+    });
+    const client = await plugin.routeRequest({
+      body: { messages: [], model: "Provider/typo" },
+      headers: { "user-agent": "Claude Code" },
+      method: "POST",
+      url: "/v1/messages"
+    });
+    assert.equal(client.body.model, "Provider/claude-opus");
+    assert.equal(client.decision.reason, "custom-router");
+    assert.equal(client.decision.rejection, undefined);
+
+    const tag = await plugin.routeRequest({
+      body: {
+        messages: [],
+        model: "claude-default",
+        system: "Use <CCR-SUBAGENT-MODEL>Provider/typo</CCR-SUBAGENT-MODEL> for this subagent."
+      },
+      headers: { "user-agent": "Claude Code" },
+      method: "POST",
+      url: "/v1/messages"
+    });
+    assert.equal(tag.body.model, "Provider/claude-opus");
+    assert.equal(tag.decision.reason, "custom-router");
+    assert.equal(tag.decision.rejection, undefined);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("Router.unknownModel=error does not reject bare names, missing models, or the placeholder tag", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    unknownModel: "error"
+  });
+  const bare = await plugin.routeRequest({
+    body: { messages: [], model: "claude-sonnet-4-5" },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(bare.body.model, "claude-sonnet-4-5");
+  assert.equal(bare.decision.rejection, undefined);
+
+  const missing = await plugin.routeRequest({
+    body: { messages: [] },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(missing.body.model, undefined);
+  assert.equal(missing.decision.rejection, undefined);
+
+  const placeholder = await plugin.routeRequest({
+    body: {
+      messages: [],
+      model: "claude-default",
+      system: "Use <CCR-SUBAGENT-MODEL>Provider/model</CCR-SUBAGENT-MODEL> for this subagent."
+    },
+    headers: { "user-agent": "Claude Code" },
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(placeholder.decision.rejection, undefined);
+  assert.equal(placeholder.decision.reason, "builtin:claude-code");
+});
+
+test("Router.unknownModel=error does not reject valid models, encoded aliases, or [1m] models", async () => {
+  const plugin = createRouterPlugin({
+    profileModel: "Provider/claude-sonnet",
+    providers: [{
+      models: ["claude-sonnet", "claude-opus"],
+      name: "Provider",
+      type: "anthropic_messages"
+    }],
+    unknownModel: "error"
+  });
+  const model = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/claude-opus" },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(model.body.model, "Provider/claude-opus");
+  assert.equal(model.decision.rejection, undefined);
+
+  const alias = `anthropic/claude-ccr-h${Buffer.from("Provider/claude-opus", "utf8").toString("hex")}`;
+  const encoded = await plugin.routeRequest({
+    body: { messages: [], model: alias },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(encoded.body.model, "Provider/claude-opus");
+  assert.equal(encoded.decision.rejection, undefined);
+
+  const oneMillion = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/claude-opus[1m]" },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+  assert.equal(oneMillion.decision.rejection, undefined);
+  assert.equal(oneMillion.decision.diagnostics.some((item) => item.code === "client-model-not-configured"), false);
+});
+
+test("Router.unknownModel=error does not reject a slash model id disambiguated by protocol", async () => {
+  const plugin = createRouterPlugin({
+    agent: "codex",
+    profileModel: "",
+    providers: [
+      {
+        capabilities: [{ baseUrl: "https://anthropic.example", type: "anthropic_messages" }],
+        models: ["shared/model"],
+        name: "Anthropic",
+        type: "anthropic_messages"
+      },
+      {
+        capabilities: [{ baseUrl: "https://openai.example", type: "openai_responses" }],
+        models: ["shared/model"],
+        name: "OpenAI",
+        type: "openai_responses"
+      }
+    ],
+    unknownModel: "error"
+  });
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "shared/model" },
+    headers: {},
+    method: "POST",
+    url: "/v1/messages"
+  });
+
+  assert.equal(result.body.model, "shared/model");
+  assert.equal(result.decision.rejection, undefined);
+  assert.equal(result.decision.diagnostics.some((item) => item.code === "client-model-not-configured"), false);
+});
+
+test("Router.unknownModel=error rejects unknown client models for a Codex profile too", async () => {
+  const plugin = createRouterPlugin({
+    agent: "codex",
+    profileModel: "Provider/gpt-5-codex",
+    unknownModel: "error"
+  });
+  const result = await plugin.routeRequest({
+    body: { messages: [], model: "Provider/typo" },
+    headers: { "user-agent": "Codex Desktop/0.144.0" },
+    method: "POST",
+    url: "/v1/responses"
+  });
+
+  assert.equal(result.body.model, "Provider/typo");
+  assert.equal(result.decision.rejection?.message, 'Model "Provider/typo" is not configured in CCR.');
+  assert.equal(result.decision.diagnostics.some((item) =>
+    item.code === "client-model-not-configured" && item.source === "default"
+  ), true);
+});
+
+test("Router.unknownModel=error runs configured models that default routing would replace", async () => {
+  const capability = (type) => [{ baseUrl: "https://provider.example", type }];
+  const options = {
+    profileModel: "Provider/claude-sonnet",
+    providers: [
+      { models: ["claude-sonnet", "claude-opus"], name: "Provider", type: "anthropic_messages" },
+      { capabilities: capability("anthropic_messages"), models: ["shared/model"], name: "First", type: "anthropic_messages" },
+      { capabilities: capability("openai_responses"), models: ["shared/model"], name: "Second", type: "openai_responses" }
+    ]
+  };
+  const strict = createRouterPlugin({ ...options, unknownModel: "error" });
+  const fallback = createRouterPlugin(options);
+  const tagged = (model) => ({
+    messages: [],
+    model: "claude-default",
+    system: `<CCR-SUBAGENT-MODEL>${model}</CCR-SUBAGENT-MODEL>`
+  });
+
+  for (const { body, expected } of [
+    { body: tagged("claude-opus[1m]"), expected: "Provider/claude-opus" },
+    { body: tagged("shared/model"), expected: "shared/model" },
+    { body: { messages: [], model: "shared/model" }, expected: "shared/model" }
+  ]) {
+    const input = () => ({
+      body: structuredClone(body),
+      headers: { "user-agent": "Claude Code" },
+      method: "POST",
+      url: "/v1/messages?beta=true"
+    });
+    const result = await strict.routeRequest(input());
+    assert.equal(result.decision.rejection, undefined);
+    assert.equal(result.body.model, expected);
+    assert.equal((await fallback.routeRequest(input())).body.model, "Provider/claude-sonnet");
+  }
 });

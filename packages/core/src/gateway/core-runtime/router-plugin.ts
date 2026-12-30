@@ -473,6 +473,16 @@ export async function createGatewayPlugin(input: GatewayPluginFactoryInput = {})
           path,
           url
         });
+        if (routeResponse.decision.rejection) {
+          return {
+            ok: false,
+            status: 400,
+            error: routeResponse.decision.rejection.message,
+            details: {
+              code: "model_not_configured"
+            }
+          };
+        }
         const deniedModel = profileDeniedModel(
           config,
           profile,

@@ -5,11 +5,12 @@ import path from "node:path";
 import { isGatewayProviderEnabled, type AppConfig, type ProfileClientKind, type ProfileConfig, type RequestRouteTraceChange, type RouterBuiltInAgentRuleId, type RouterFallbackConfig, type RouterRule, type RouterRuleCondition } from "@ccr/core/contracts/app";
 import { CONFIGDIR } from "@ccr/core/config/constants";
 import { applyAgentRequestEnrichers } from "@ccr/core/agents/request-enricher";
-import { buildClaudeAppGatewayModelRoutes, type ClaudeAppGatewayModelRoute, resolveClaudeAppGatewayRouteModel, stripClaudeAppGatewayOneMillionContextSuffix } from "@ccr/core/agents/claude-app/gateway-routes";
+import { buildClaudeAppGatewayModelRoutes, decodeClaudeAppGatewayRouteId, type ClaudeAppGatewayModelRoute, resolveClaudeAppGatewayRouteModel, stripClaudeAppGatewayOneMillionContextSuffix } from "@ccr/core/agents/claude-app/gateway-routes";
 import { claudeAppGatewayModelRouteOptions } from "@ccr/core/gateway/internal/shared";
 import { compileRouterConfig, type CompiledProfileRoutingConfig, type CompiledRouterConfig, type CompiledRouterRule } from "@ccr/core/routing/config-compiler";
 import type { RouteDecision, RouteDiagnostic, RouteModelRef, RouteRequest, RouteSource } from "@ccr/core/routing/contracts";
-import { ModelRegistry, normalizeRouteSelector } from "@ccr/core/routing/model-registry";
+import { ModelRegistry, normalizeRouteSelector, parseProviderModelSelector } from "@ccr/core/routing/model-registry";
+import { requestProtocolForPath } from "@ccr/core/routing/protocol-endpoints";
 import { RoutePolicyEngine, type RoutePolicy } from "@ccr/core/routing/policy-engine";
 import type { RouteTraceObserver } from "@ccr/core/observability/route-trace";
 import { applyCompiledRouteRewrite, isBodyModelCompiledRewrite, type CompiledRouteRewrite } from "@ccr/core/routing/rewrite";
@@ -36,12 +37,20 @@ export type ClaudeCodeRouteDecision = {
   fallback: RouterFallbackConfig;
   model?: string;
   reason: string;
+  rejection?: {
+    code: "model_not_configured";
+    message: string;
+    model: string;
+  };
   sessionId?: string;
   source: RouteSource;
   tokenCount: number;
 };
 
-type ConfiguredRouteDecision = Omit<RouteDecision, "diagnostics">;
+type UnknownModelRejection = NonNullable<ClaudeCodeRouteDecision["rejection"]>;
+type ConfiguredRouteDecision = Omit<RouteDecision, "diagnostics"> & {
+  rejection?: UnknownModelRejection;
+};
 type ResolvedConfiguredRouteDecision = ConfiguredRouteDecision & {
   policyId: string;
   ruleId?: string;
@@ -192,6 +201,7 @@ export class ClaudeCodeRouterPlugin {
         fallback: configuredDecision.fallback,
         model: routedModel,
         reason: configuredDecision.reason,
+        ...(configuredDecision.rejection ? { rejection: configuredDecision.rejection } : {}),
         sessionId,
         source: configuredDecision.source,
         tokenCount: this.requiresProviderTokenCount ? request.tokenCount ?? 0 : tokenCount ?? 0
@@ -314,11 +324,15 @@ async function resolveConfiguredRouteDecision(
   const auth = routeAuthContext(request, authenticatedProfile);
   const profileRouting = authenticatedProfile ? compiled.profileRoutings.find((entry) => entry.profile.id === authenticatedProfile.id && entry.active) : undefined;
   const defaultFallback = compiled.fallback;
+  const strictExplicitModel = config.Router.unknownModel === "error" && parseProviderModelSelector(explicitModel)
+    ? explicitModel
+    : undefined;
   const resolvedExplicitModel = compiled.modelRegistry.resolve(explicitModel) ?? compiled.modelRegistry.resolve(
     explicitModel
       ? resolveClaudeAppGatewayRouteModel(explicitModel, config, claudeAppGatewayModelRouteOptions)
       : undefined
-  );
+  ) ?? resolveStrictRouteModel(strictExplicitModel, request, config, compiled.modelRegistry);
+  const unknownClientModel = Boolean(strictExplicitModel) && !resolvedExplicitModel;
   const explicitDecision: ConfiguredRouteDecision | undefined = resolvedExplicitModel
     ? {
         fallback: defaultFallback,
@@ -328,7 +342,9 @@ async function resolveConfiguredRouteDecision(
         source: "default"
       }
     : undefined;
-  const builtInDecision = resolveBuiltInAgentRouteDecision(request, config, compiled.modelRegistry, defaultFallback);
+  const builtInDecision = unknownClientModel
+    ? undefined
+    : resolveBuiltInAgentRouteDecision(request, config, compiled.modelRegistry, defaultFallback);
   const subagentEnvDecision = resolveBuiltInClaudeCodeSubagentEnvRouteDecision(
     request,
     config,
@@ -430,11 +446,30 @@ async function resolveConfiguredRouteDecision(
   const match = await new RoutePolicyEngine(policies).evaluate(request);
   if (match) {
     const compiledRule = findMatchedCompiledRule(match.policyId, compiled);
-    return {
+    const matchedDecision: ResolvedConfiguredRouteDecision = {
       ...match.decision,
       policyId: match.policyId,
       ...(compiledRule ? { ruleId: compiledRule.rule.id, ruleName: compiledRule.rule.name } : {})
     };
+    if (matchedDecision.rejection) {
+      pushUnknownModelDiagnostic(runtime, matchedDecision.rejection, matchedDecision.source);
+      return matchedDecision;
+    }
+    if (unknownClientModel && !matchedDecision.model && !matchedDecision.rewrites.some(isBodyModelCompiledRewrite)) {
+      const rejection = unknownModelRejection("Model", requestedModel ?? explicitModel ?? "");
+      const decision: ResolvedConfiguredRouteDecision = {
+        fallback: defaultFallback,
+        model: undefined,
+        policyId: "default",
+        reason: "default",
+        rejection,
+        rewrites: [],
+        source: "default"
+      };
+      pushUnknownModelDiagnostic(runtime, rejection, "default");
+      return decision;
+    }
+    return matchedDecision;
   }
   return {
     fallback: defaultFallback,
@@ -493,19 +528,32 @@ function resolveBuiltInClaudeCodeSubagentRouteDecision(
     return undefined;
   }
   const target = normalizeRouteSelector(request.builtInSubagentModel);
-  const discoveredTarget = target
-    ? resolveClaudeAppGatewayRouteModel(target, config, claudeAppGatewayModelRouteOptions)
-    : undefined;
-  const configuredTarget = modelRegistry.resolve(discoveredTarget ?? target);
-  if (!target || isSubagentModelPlaceholder(target) || !configuredTarget) {
+  if (!target || isSubagentModelPlaceholder(target)) {
+    return undefined;
+  }
+  const discoveredTarget = resolveClaudeAppGatewayRouteModel(target, config, claudeAppGatewayModelRouteOptions);
+  const strict = config.Router.unknownModel === "error";
+  const configuredTarget = modelRegistry.resolve(discoveredTarget ?? target) ??
+    (strict ? resolveStrictRouteModel(target, request, config, modelRegistry) : undefined);
+  if (configuredTarget) {
+    return {
+      fallback,
+      model: configuredTarget,
+      reason: "builtin:claude-code-subagent",
+      rewrites: [],
+      source: "subagent",
+    };
+  }
+  if (!strict) {
     return undefined;
   }
   return {
     fallback,
-    model: configuredTarget,
+    model: undefined,
     reason: "builtin:claude-code-subagent",
+    rejection: unknownModelRejection("Subagent model", target),
     rewrites: [],
-    source: "subagent",
+    source: "subagent"
   };
 }
 
@@ -1648,6 +1696,42 @@ function routerRuleReason(
 
 function isSubagentModelPlaceholder(model: string): boolean {
   return model.trim().toLowerCase() === ccrSubagentModelPlaceholder;
+}
+
+/**
+ * Strict mode must neither reject nor replace a configured model, so it also
+ * accepts the "[1m]" suffix and ids that only the request protocol disambiguates.
+ */
+function resolveStrictRouteModel(
+  selector: string | undefined,
+  request: MutableRequestLike,
+  config: AppConfig,
+  modelRegistry: ModelRegistry
+): RouteModelRef | undefined {
+  return resolveConfiguredClaudeCodeModel(selector, config, modelRegistry) ??
+    modelRegistry.resolve(selector, { protocol: requestProtocolForPath(request.url.split("?", 1)[0]) });
+}
+
+function unknownModelRejection(subject: "Model" | "Subagent model", value: string): UnknownModelRejection {
+  const decoded = decodeClaudeAppGatewayRouteId(value);
+  return {
+    code: "model_not_configured",
+    message: `${subject} "${value}"${decoded ? ` (decoded: "${decoded}")` : ""} is not configured in CCR.`,
+    model: value
+  };
+}
+
+function pushUnknownModelDiagnostic(
+  runtime: RouteResolutionRuntime,
+  rejection: UnknownModelRejection,
+  source: RouteSource
+): void {
+  runtime.runtimeDiagnostics.push({
+    code: source === "subagent" ? "subagent-model-not-configured" : "client-model-not-configured",
+    message: rejection.message,
+    model: rejection.model,
+    source
+  });
 }
 
 function resolveSessionId(body: Record<string, unknown>, headers: Record<string, HeaderValue>): string | undefined {

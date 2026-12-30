@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildRoutingRuleRows,
+  normalizeRouterConfig,
   normalizeRouteScriptSampleRequest,
   normalizeRouterRules
 } from "@ccr/ui/pages/home/shared/routing.ts";
@@ -125,4 +126,17 @@ test("route script test JSON accepts request headers and body together", () => {
   assert.deepEqual(passDraft.rewrites, []);
   assert.equal(isRoutingRuleDraftSubmittable(passDraft), true);
   assert.deepEqual(routingRuleFromDraft(passDraft, [], pass).rewrites, []);
+});
+
+test("normalizeRouterConfig preserves the unknownModel setting", () => {
+  const config = appConfigFixture();
+  const normalized = normalizeRouterConfig({
+    ...config.Router,
+    unknownModel: "error"
+  });
+  assert.equal(normalized.unknownModel, "error");
+
+  const defaultNormalized = normalizeRouterConfig(config.Router);
+  assert.equal(defaultNormalized.unknownModel, undefined);
+  assert.equal(Object.hasOwn(defaultNormalized, "unknownModel"), false);
 });
