@@ -17,7 +17,7 @@ import {
   suppressRequestLogRawTraceBodies,
   type RequestLogEnqueueResult
 } from "@ccr/core/observability/request-log-runtime";
-import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes } from "@ccr/core/observability/request-log-limits";
+import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes, resolveRequestLogRetentionDays } from "@ccr/core/observability/request-log-limits";
 import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-body";
 import { requestLogRequestedModel, requestLogResponseModel } from "@ccr/core/observability/request-log-model";
 import { isSensitiveRequestLogHeaderName } from "@ccr/core/observability/sensitive-headers";
@@ -428,7 +428,7 @@ export class RequestLogStore {
   private initPromise?: Promise<SqlDatabase>;
   private insertRequestStatement?: BetterSqliteStatement;
   private insertRouteTraceStatement?: BetterSqliteStatement;
-  private lastRetentionCleanupDay?: string;
+  private lastRetentionCleanupKey?: string;
   private bodySweep?: Generator<string>;
   private bodySweepCompletedAt = 0;
   private revision = 0;
@@ -438,8 +438,13 @@ export class RequestLogStore {
     private readonly dbFile: string,
     private readonly bodyDir = dbFile === REQUEST_LOGS_DB_FILE
       ? REQUEST_LOG_BODIES_DIR
-      : join(dirname(dbFile), "request-log-bodies")
+      : join(dirname(dbFile), "request-log-bodies"),
+    private retentionDays: number | null = 0
   ) {}
+
+  setRetentionDays(days: number | null): void {
+    this.retentionDays = days;
+  }
 
   async initialize(): Promise<void> {
     await this.getDatabase();
@@ -1574,12 +1579,20 @@ export class RequestLogStore {
     database.transaction(() => this.sweepOrphanBodies(database)).immediate();
     const now = new Date();
     const dayKey = formatLocalDayKey(now);
-    if (this.lastRetentionCleanupDay === dayKey) {
+    const retentionDays = this.retentionDays;
+    const cleanupKey = `${dayKey}:${retentionDays ?? "unknown"}`;
+    if (this.lastRetentionCleanupKey === cleanupKey) {
       return;
     }
     pruneRawTraceEvents(database, now.getTime());
+    if (retentionDays === null) {
+      this.lastRetentionCleanupKey = cleanupKey;
+      return;
+    }
 
-    const cutoff = floorDay(now).toISOString();
+    const cutoffDate = floorDay(now);
+    cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
+    const cutoff = cutoffDate.toISOString();
     const staleCount = firstNumber(
       queryRows(
         database,
@@ -1590,7 +1603,7 @@ export class RequestLogStore {
     );
 
     if (staleCount === 0) {
-      this.lastRetentionCleanupDay = dayKey;
+      this.lastRetentionCleanupKey = cleanupKey;
       return;
     }
 
@@ -1607,7 +1620,7 @@ export class RequestLogStore {
       flushRequestLogBodyDeletes(database, this.bodyDir);
       if (removed === 0) break;
     }
-    this.lastRetentionCleanupDay = dayKey;
+    this.lastRetentionCleanupKey = cleanupKey;
   }
 
   private sweepOrphanBodies(database: SqlDatabase): void {
@@ -1867,9 +1880,13 @@ function suppressedRawTraceBody(
   };
 }
 
-export const requestLogStore = new RequestLogStore(REQUEST_LOGS_DB_FILE);
-export const requestLogRuntime = createRequestLogRuntime({ dbFile: REQUEST_LOGS_DB_FILE });
+export const requestLogStore = new RequestLogStore(REQUEST_LOGS_DB_FILE, undefined, null);
+export const requestLogRuntime = createRequestLogRuntime({ dbFile: REQUEST_LOGS_DB_FILE, retentionDays: null });
 export { createRequestLogRuntime } from "@ccr/core/observability/request-log-runtime";
+
+export function setGatewayRequestLogRetentionDays(days: number | undefined): void {
+  requestLogRuntime.setRetentionDays(resolveRequestLogRetentionDays(days));
+}
 
 export function recordGatewayRequestLog(input: RequestLogRecordInput): RequestLogEnqueueResult {
   return requestLogRuntime.enqueueRecord(input);

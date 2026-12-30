@@ -6,9 +6,15 @@ export const rawTraceHardMaxBodyBytes = 50 * 1024 * 1024;
 export const maxRequestLogBodyBytes = rawTraceHardMaxBodyBytes;
 export const defaultRequestLogBodyBytes = rawTraceHardMaxBodyBytes;
 export const rawTraceMaxPartBytes = Number.MAX_SAFE_INTEGER;
+export const maxRequestLogRetentionDays = 3650;
 
 export function resolveRawTraceBodyLimit(value: number | undefined): number {
   const configured = value ?? defaultRequestLogBodyBytes;
   if (!Number.isFinite(configured)) return defaultRequestLogBodyBytes;
   return Math.max(0, Math.min(rawTraceHardMaxBodyBytes, Math.floor(configured)));
+}
+
+export function resolveRequestLogRetentionDays(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(maxRequestLogRetentionDays, Math.floor(value)));
 }

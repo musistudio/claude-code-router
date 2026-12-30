@@ -24,6 +24,6 @@ Request logs record model request details passing through CCR, including request
 
 The Logs page supports filtering by status, provider, model, credential, request ID, model name, request body, or response body. A single record shows the main request and response fields, including `request model`, `resolved provider`, `resolved model`, status code, response body, errors, duration, tokens, and cost estimate.
 
-Regular request logs are kept locally for the current day. When the local date changes, the next request-log read or write cleans up the previous day's regular logs; they are useful for same-day troubleshooting, not long-term audit archiving.
+Regular request logs are kept locally for the current day by default. Set `requestLogRetentionDays` to also keep previous local days (up to `3650`); request and response bodies are kept with the rows, so longer retention uses more disk. Cleanup runs on the next request-log read or write, and the logs are useful for troubleshooting, not long-term audit archiving.
 
 See the [logs and observability configuration reference](../../configuration/observability/) for the full set of switches and page capabilities.

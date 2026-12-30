@@ -25,7 +25,8 @@ import type {
 import {
   defaultRequestLogBodyBytes,
   maxRequestLogBodyBytes,
-  resolveRawTraceBodyLimit
+  resolveRawTraceBodyLimit,
+  resolveRequestLogRetentionDays
 } from "@ccr/core/observability/request-log-limits";
 import { compactBase64ImagePayloads } from "@ccr/core/observability/request-log-body";
 import {
@@ -69,13 +70,15 @@ export type RequestLogRuntimeOptions = {
   queryHeapLimitMb?: number;
   pendingAdmissionTtlMs?: number;
   rawTraceSpoolDir?: string;
+  retentionDays?: number | null;
   workerFile?: string;
   writerHeapLimitMb?: number;
 };
 
-type ResolvedRuntimeOptions = Required<Omit<RequestLogRuntimeOptions, "admissionDbFile" | "rawTraceSpoolDir" | "workerFile">> & {
+type ResolvedRuntimeOptions = Required<Omit<RequestLogRuntimeOptions, "admissionDbFile" | "rawTraceSpoolDir" | "workerFile" | "retentionDays">> & {
   admissionDbFile: string;
   rawTraceSpoolDir: string;
+  retentionDays: number | null;
   workerFile: string;
 };
 
@@ -195,9 +198,17 @@ export class RequestLogRuntime {
       queueMaxItems: positiveInteger(options.queueMaxItems, 2_000),
       queryHeapLimitMb: positiveInteger(options.queryHeapLimitMb, 512),
       rawTraceSpoolDir: options.rawTraceSpoolDir ?? RAW_TRACE_SPOOL_DIR,
+      retentionDays: options.retentionDays === null ? null : resolveRequestLogRetentionDays(options.retentionDays),
       workerFile: options.workerFile ?? path.join(__dirname, "request-log-worker.js"),
       writerHeapLimitMb: positiveInteger(options.writerHeapLimitMb, 512)
     };
+  }
+
+  setRetentionDays(days: number): void {
+    if (this.closed || this.options.retentionDays === days) return;
+    this.options.retentionDays = days;
+    this.writerWorker?.postMessage({ retentionDays: days, type: "configure" });
+    this.queryWorker?.postMessage({ retentionDays: days, type: "configure" });
   }
 
   enqueueRecord(input: RequestLogRecordInput): RequestLogEnqueueResult {
@@ -720,7 +731,8 @@ export class RequestLogRuntime {
         workerData: {
           dbFile: this.options.dbFile,
           mode: "writer",
-          rawTraceSpoolDir: this.options.rawTraceSpoolDir
+          rawTraceSpoolDir: this.options.rawTraceSpoolDir,
+          retentionDays: this.options.retentionDays
         }
       });
       this.writerWorker = worker;
@@ -873,7 +885,8 @@ export class RequestLogRuntime {
         workerData: {
           dbFile: this.options.dbFile,
           mode: "query",
-          rawTraceSpoolDir: this.options.rawTraceSpoolDir
+          rawTraceSpoolDir: this.options.rawTraceSpoolDir,
+          retentionDays: this.options.retentionDays
         }
       });
       this.queryWorker = worker;
