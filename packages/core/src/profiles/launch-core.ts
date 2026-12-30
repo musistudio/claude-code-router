@@ -2,6 +2,7 @@ import path from "node:path";
 import type { AppConfig, ProfileConfig, ProfileOpenSurface } from "@ccr/core/contracts/app";
 import { claudeCodeModelEnv as claudeCodeProfileModelEnv, claudeCodeUtcTimezoneEnvOverride } from "@ccr/core/agents/claude-code/environment";
 import { claudeCodeConfigDirEnv } from "@ccr/core/agents/claude-code/config-home";
+import { deepseekWrapperFilename, resolveDeepSeekHome, resolveDeepSeekPatchFile } from "@ccr/core/agents/deepseek/profile-config";
 import { resolveKiloConfigFile as resolveKiloProfileConfigFile } from "@ccr/core/agents/kilo/profile-config";
 import { resolveOpenCodeConfigFile as resolveOpenCodeProfileConfigFile } from "@ccr/core/agents/opencode/profile-config";
 import { piWrapperFilename, resolvePiAgentDir, resolvePiSessionDir } from "@ccr/core/agents/pi/profile-config";
@@ -53,7 +54,7 @@ export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[
   if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
     return ["app"];
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
+  if (profile.agent === "deepseek" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
     return ["cli"];
   }
   const surface = normalizeProfileSurface(profile.surface);
@@ -85,7 +86,7 @@ export function shouldAutoStartProfileGateway(
   profile: Pick<ProfileConfig, "agent">,
   surface: ProfileOpenSurface
 ): boolean {
-  return (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
+  return (profile.agent === "deepseek" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") && surface === "cli";
 }
 
 export function profileOpenCommand(
@@ -111,6 +112,9 @@ export function buildProfileLaunchPlan(
   const resolvedSurface = resolveProfileOpenSurface(profile, surface);
   if (profile.agent === "claude-design") {
     throw new Error("Claude Design profiles can only be opened from CCR Desktop.");
+  }
+  if (profile.agent === "deepseek") {
+    return buildDeepSeekLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
   }
   if (profile.agent === "grok") {
     return buildGrokLaunchPlan(configDir, profile, resolvedSurface, extraArgs);
@@ -169,6 +173,28 @@ function buildKiloLaunchPlan(
     env: {
       CCR_PROFILE_SURFACE: "cli",
       KILO_CONFIG: resolveKiloProfileConfigFile(configDir, profile)
+    },
+    profile,
+    surface
+  };
+}
+
+function buildDeepSeekLaunchPlan(
+  configDir: string,
+  profile: ProfileConfig,
+  surface: ProfileOpenSurface,
+  extraArgs: string[]
+): ProfileLaunchPlan {
+  if (surface !== "cli") {
+    throw new Error("DeepSeek Harness profiles only support CLI opening.");
+  }
+  return {
+    args: extraArgs,
+    command: path.join(configDir, "bin", deepseekWrapperFilename(profile)),
+    env: {
+      CCR_DEEPSEEK_PATCH_FILE: resolveDeepSeekPatchFile(configDir, profile),
+      CCR_PROFILE_SURFACE: "cli",
+      DSH_HOME: resolveDeepSeekHome(configDir, profile)
     },
     profile,
     surface
@@ -343,11 +369,13 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
     ? "~/.zcode/cli/config.json"
     : agent === "workbuddy"
       ? "~/.workbuddy/config.toml"
-    : agent === "pi"
-      ? "~/.pi/agent"
-      : agent === "claude-design"
-        ? "~/.claude-code-router/claude-design"
-        : "~/.codex/config.toml";
+    : agent === "deepseek"
+      ? "~/.dsh"
+      : agent === "pi"
+        ? "~/.pi/agent"
+        : agent === "claude-design"
+          ? "~/.claude-code-router/claude-design"
+          : "~/.codex/config.toml";
 }
 
 function codexConfigSubdir(agent: ProfileConfig["agent"]): string {

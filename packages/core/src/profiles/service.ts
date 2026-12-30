@@ -21,6 +21,12 @@ import {
 } from "@ccr/core/agents/claude-code/environment";
 import { writeCodexCompatibleAppModelCatalog } from "@ccr/core/agents/codex/app-launch";
 import { codexCliMiddlewareRuntimeScript } from "@ccr/core/agents/codex/cli-middleware-runtime";
+import { deepseekLauncherRuntimeScript } from "@ccr/core/agents/deepseek/launcher-runtime";
+import {
+  deepseekWrapperFilename,
+  resolveDeepSeekPatchFile,
+  writeDeepSeekGatewayConfig
+} from "@ccr/core/agents/deepseek/profile-config";
 import { codexModelCatalogJson } from "@ccr/core/agents/codex/model-catalog";
 import {
   isManagedKiloConfigContent,
@@ -270,8 +276,10 @@ export async function applyProfileConfig(
     result.clients.push(
       profile.agent === "claude-code"
         ? applyClaudeCodeProfile(config, profile, token, appliedAt)
-        : profile.agent === "grok"
-          ? applyGrokProfile(config, profile, token, appliedAt)
+        : profile.agent === "deepseek"
+          ? applyDeepSeekProfile(config, profile, token, appliedAt)
+          : profile.agent === "grok"
+            ? applyGrokProfile(config, profile, token, appliedAt)
           : profile.agent === "kimi"
             ? applyKimiProfile(config, profile, token, appliedAt)
             : profile.agent === "pi"
@@ -431,8 +439,10 @@ export function applyProfileRuntimeConfig(config: AppConfig, profile: ProfileCon
   const appliedAt = new Date().toISOString();
   return profile.agent === "claude-code"
     ? applyClaudeCodeProfile(config, profile, token, appliedAt)
-    : profile.agent === "grok"
-      ? applyGrokProfile(config, profile, token, appliedAt)
+    : profile.agent === "deepseek"
+      ? applyDeepSeekProfile(config, profile, token, appliedAt)
+      : profile.agent === "grok"
+        ? applyGrokProfile(config, profile, token, appliedAt)
       : profile.agent === "kimi"
         ? applyKimiProfile(config, profile, token, appliedAt)
         : profile.agent === "pi"
@@ -820,6 +830,36 @@ function applyPiProfile(config: AppConfig, profile: ProfileConfig, token: string
   }
 }
 
+function applyDeepSeekProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
+  const wrapperFile = deepSeekWrapperPath(profile);
+  if (!profile.enabled) {
+    return disabledStatus("deepseek", wrapperFile, "DeepSeek Harness profile is disabled.");
+  }
+
+  try {
+    const model = normalizeClientModel(profile.model) || profileAllowedModels(profile)?.[0] || defaultClientModel(config);
+    const wrapperResult = writeDeepSeekWrapper(config, profile, token, model);
+    return {
+      appliedAt,
+      client: "deepseek",
+      enabled: true,
+      message: wrapperResult.changed
+        ? `DeepSeek Harness is configured to use CCR (config ${wrapperResult.configFile}, wrapper ${wrapperResult.file}).`
+        : "DeepSeek Harness config already matches CCR.",
+      ok: true,
+      path: wrapperResult.configFile
+    };
+  } catch (error) {
+    return {
+      client: "deepseek",
+      enabled: true,
+      message: formatError(error),
+      ok: false,
+      path: wrapperFile
+    };
+  }
+}
+
 function applyOpenCodeProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
   const configFile = resolveOpenCodeConfigFile(CONFIGDIR, profile);
   const providerId = openCodeProviderId(profile);
@@ -968,6 +1008,8 @@ async function pruneInactiveProfileApiKeys(config: AppConfig, profiles: ProfileC
 function profilePath(profile: ProfileConfig): string {
   return profile.agent === "claude-code"
     ? resolveClaudeCodeSettingsFile(profile)
+    : profile.agent === "deepseek"
+      ? resolveDeepSeekPatchFile(CONFIGDIR, profile)
     : profile.agent === "grok"
       ? grokWrapperPath(profile)
       : profile.agent === "kimi"
@@ -1980,6 +2022,119 @@ function isKimiManagedEnvKey(key: string): boolean {
     key === "CCR_KIMI_SOURCE_HOME" ||
     key === "KIMI_CODE_HOME" ||
     kimiSingleModelEnvNames.some((name) => key === name) ||
+    key === "CCR_PROFILE_SURFACE";
+}
+
+function writeDeepSeekWrapper(
+  config: AppConfig,
+  profile: ProfileConfig,
+  token: string,
+  defaultModel: string
+): { changed: boolean; configFile: string; file: string } {
+  const binDir = path.join(CONFIGDIR, "bin");
+  mkdirSync(binDir, { mode: privateDirMode, recursive: true });
+  const configResult = writeDeepSeekGatewayConfig(CONFIGDIR, config, profile, defaultModel);
+  const file = deepSeekWrapperPath(profile);
+  const runtimeFile = path.join(binDir, deepSeekRuntimeFilename());
+  const runtimeResult = process.platform === "win32"
+    ? writeGeneratedFileIfChanged(runtimeFile, deepseekLauncherRuntimeScript(), { mode: publicExecutableMode })
+    : { changed: false };
+  const content = process.platform === "win32"
+    ? deepSeekWrapperCmdScript(config, profile, configResult, runtimeFile, token)
+    : deepSeekWrapperShellScript(config, profile, configResult, token);
+  const writeResult = writeGeneratedFileIfChanged(file, content, { mode: privateExecutableMode });
+  return {
+    changed: configResult.changed || writeResult.changed || runtimeResult.changed,
+    configFile: configResult.configFile,
+    file
+  };
+}
+
+function deepSeekWrapperPath(profile: ProfileConfig): string {
+  return path.join(CONFIGDIR, "bin", deepseekWrapperFilename(profile));
+}
+
+function deepSeekRuntimeFilename(): string {
+  return "ccr-deepseek-cli-runtime.js";
+}
+
+function deepSeekWrapperShellScript(
+  config: AppConfig,
+  profile: ProfileConfig,
+  deepSeekConfig: { file: string; profileHome: string },
+  token: string
+): string {
+  const realDeepSeek = profile.env?.CCR_DEEPSEEK_BIN?.trim() || profile.env?.DSH_BIN?.trim() || "dsh";
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isDeepSeekManagedEnvKey(key))
+    .map(([key, value]) => `export ${key}=${shellQuote(value)}`);
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "#!/bin/sh",
+    ...envExports,
+    `if [ -n "\${NO_PROXY:-}" ]; then NO_PROXY="$NO_PROXY,${noProxyHosts}"; else NO_PROXY=${shellQuote(noProxyHosts)}; fi`,
+    `if [ -n "\${no_proxy:-}" ]; then no_proxy="$no_proxy,${noProxyHosts}"; else no_proxy=${shellQuote(noProxyHosts)}; fi`,
+    "export NO_PROXY no_proxy",
+    `export DSH_HOME=${shellQuote(deepSeekConfig.profileHome)}`,
+    `export CCR_DEEPSEEK_API_KEY=${shellQuote(token)}`,
+    `export CCR_DEEPSEEK_PATCH_FILE=${shellQuote(deepSeekConfig.file)}`,
+    "export CCR_PROFILE_SURFACE=cli",
+    "profile=web",
+    'case "${1:-}" in',
+    "  web|headless|acp|sdk|sdk-preset|sdk-minimal|cua-mcp)",
+    '    profile="$1"',
+    "    shift",
+    "    ;;",
+    "  ''|-*) ;;",
+    "  *)",
+    '    if [ -d "$DSH_HOME/profiles/$1" ]; then',
+    '      profile="$1"',
+    "      shift",
+    "    fi",
+    "    ;;",
+    "esac",
+    `exec ${shellQuote(realDeepSeek)} "$profile" --patch "$CCR_DEEPSEEK_PATCH_FILE" "$@"`,
+    ""
+  ].join("\n");
+}
+
+function deepSeekWrapperCmdScript(
+  config: AppConfig,
+  profile: ProfileConfig,
+  deepSeekConfig: { file: string; profileHome: string },
+  runtimeFile: string,
+  token: string
+): string {
+  const realDeepSeek = profile.env?.CCR_DEEPSEEK_BIN?.trim() || profile.env?.DSH_BIN?.trim() || "dsh";
+  const envExports = Object.entries(profileEnv(profile))
+    .filter(([key]) => !isDeepSeekManagedEnvKey(key))
+    .map(([key, value]) => cmdSetLine(key, value));
+  const noProxyHosts = gatewayNoProxyHosts(config);
+  return [
+    "@echo off",
+    "setlocal",
+    ...envExports,
+    `set "NO_PROXY=%NO_PROXY%,${cmdValue(noProxyHosts)}"`,
+    `set "no_proxy=%no_proxy%,${cmdValue(noProxyHosts)}"`,
+    cmdSetLine("DSH_HOME", deepSeekConfig.profileHome),
+    cmdSetLine("CCR_DEEPSEEK_API_KEY", token),
+    cmdSetLine("CCR_DEEPSEEK_PATCH_FILE", deepSeekConfig.file),
+    cmdSetLine("CCR_PROFILE_SURFACE", "cli"),
+    cmdSetLine("CCR_REAL_DEEPSEEK_BIN", realDeepSeek),
+    cmdSetLine("CCR_DEEPSEEK_WRAPPER", "1"),
+    ...nodeRuntimeCmdExecLines(runtimeFile),
+    ""
+  ].join("\r\n");
+}
+
+function isDeepSeekManagedEnvKey(key: string): boolean {
+  return key === "CCR_DEEPSEEK_BIN" ||
+    key === "DSH_BIN" ||
+    key === "DSH_HOME" ||
+    key === "CCR_DEEPSEEK_API_KEY" ||
+    key === "CCR_DEEPSEEK_PATCH_FILE" ||
+    key === "CCR_REAL_DEEPSEEK_BIN" ||
+    key === "CCR_DEEPSEEK_WRAPPER" ||
     key === "CCR_PROFILE_SURFACE";
 }
 
@@ -3503,6 +3658,8 @@ function isManagedGeneratedBinFile(fileName: string): boolean {
     normalized.startsWith("ccr-claude-code-api-key-") ||
     normalized.startsWith("ccr-claude-code-wif-token-") ||
     normalized.startsWith("ccr-claude-code-wrapper-") ||
+    normalized.startsWith("ccr-deepseek-wrapper-") ||
+    normalized.startsWith("ccr-deepseek-cli-runtime") ||
     normalized.startsWith("ccr-grok-cli-wrapper-") ||
     normalized.startsWith("ccr-kimi-cli-wrapper-") ||
     normalized.startsWith("ccr-pi-wrapper-") ||
@@ -3539,6 +3696,9 @@ function disabledProfileStatus(profile: ProfileConfig): ProfileClientApplyStatus
   }
   if (profile.agent === "zcode") {
     return restoreDisabledZcodeProfile(profile, resolveZcodeConfigFile(profile));
+  }
+  if (profile.agent === "deepseek") {
+    return disabledStatus("deepseek", deepSeekWrapperPath(profile), "DeepSeek Harness profile is disabled.");
   }
   if (profile.agent === "grok") {
     return disabledStatus("grok", grokWrapperPath(profile), "Grok CLI profile is disabled.");
@@ -4260,6 +4420,9 @@ function normalizeProfileSurface(value: ProfileConfig["surface"]): "auto" | "cli
 function codexCompatibleClientName(agent: ProfileConfig["agent"]): string {
   if (agent === "claude-code") {
     return "Claude Code";
+  }
+  if (agent === "deepseek") {
+    return "DeepSeek Harness";
   }
   if (agent === "grok") {
     return "Grok CLI";

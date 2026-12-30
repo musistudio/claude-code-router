@@ -42,6 +42,16 @@ const codexProfile = {
   surface: "auto"
 };
 
+const deepseekProfile = {
+  agent: "deepseek",
+  enabled: true,
+  id: "deepseek-main",
+  model: "provider,model",
+  name: "DeepSeek Main",
+  scope: "ccr",
+  surface: "cli"
+};
+
 const grokProfile = {
   agent: "grok",
   enabled: true,
@@ -137,6 +147,7 @@ test("profile open surfaces enforce agent capabilities", () => {
   assert.deepEqual(profileOpenSurfaces(claudeProfile), ["cli", "app"]);
   assert.deepEqual(profileOpenSurfaces({ ...claudeProfile, surface: "cli" }), ["cli"]);
   assert.deepEqual(profileOpenSurfaces({ ...codexProfile, agent: "zcode" }), ["app"]);
+  assert.deepEqual(profileOpenSurfaces(deepseekProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(grokProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(kimiProfile), ["cli"]);
   assert.deepEqual(profileOpenSurfaces(piProfile), ["cli"]);
@@ -146,6 +157,7 @@ test("profile open surfaces enforce agent capabilities", () => {
   assert.deepEqual(profileOpenSurfaces(claudeDesignProfile), ["app"]);
   assert.equal(resolveProfileOpenSurface(codexProfile, "app"), "app");
   assert.throws(() => resolveProfileOpenSurface({ ...claudeProfile, surface: "cli" }, "app"), /does not support APP/);
+  assert.throws(() => resolveProfileOpenSurface(deepseekProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(grokProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(kimiProfile, "app"), /does not support APP/);
   assert.throws(() => resolveProfileOpenSurface(piProfile, "app"), /does not support APP/);
@@ -164,6 +176,7 @@ test("default profile command surface is CLI unless the agent is app-only", () =
 });
 
 test("Grok and Kimi CLI start a temporary CCR gateway when none is already running", () => {
+  assert.equal(shouldAutoStartProfileGateway(deepseekProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(grokProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(kimiProfile, "cli"), true);
   assert.equal(shouldAutoStartProfileGateway(piProfile, "cli"), true);
@@ -178,6 +191,7 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
   const configDir = path.join(path.sep, "tmp", "ccr-config");
   const codexPlan = buildProfileLaunchPlan(configDir, codexProfile, "app");
   const claudePlan = buildProfileLaunchPlan(configDir, claudeProfile, "cli", ["--debug"]);
+  const deepseekPlan = buildProfileLaunchPlan(configDir, deepseekProfile, "cli", ["--debug"]);
   const grokPlan = buildProfileLaunchPlan(configDir, grokProfile, "cli", ["--debug"]);
   const kimiPlan = buildProfileLaunchPlan(configDir, kimiProfile, "cli", ["--debug"]);
   const piPlan = buildProfileLaunchPlan(configDir, piProfile, "cli", ["--debug"]);
@@ -203,6 +217,13 @@ test("buildProfileLaunchPlan creates CCR-managed launcher paths", () => {
   assert.equal(claudePlan.env.ANTHROPIC_DEFAULT_SONNET_MODEL, "provider/sonnet");
   assert.equal(claudePlan.env.ANTHROPIC_DEFAULT_HAIKU_MODEL, "provider/haiku");
   assert.equal(claudePlan.env.ANTHROPIC_SMALL_FAST_MODEL, undefined);
+
+  assert.equal(deepseekPlan.surface, "cli");
+  assert.deepEqual(deepseekPlan.args, ["--debug"]);
+  assert.equal(path.basename(deepseekPlan.command), process.platform === "win32" ? "ccr-deepseek-wrapper-deepseek-main.cmd" : "ccr-deepseek-wrapper-deepseek-main");
+  assert.equal(deepseekPlan.env.CCR_PROFILE_SURFACE, "cli");
+  assert.match(deepseekPlan.env.DSH_HOME, /deepseek-main[\\/]deepseek$/);
+  assert.match(deepseekPlan.env.CCR_DEEPSEEK_PATCH_FILE, /deepseek-main[\\/]deepseek[\\/]ccr-deepseek\.patch\.yml$/);
 
   assert.equal(grokPlan.surface, "cli");
   assert.deepEqual(grokPlan.args, ["--debug"]);

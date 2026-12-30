@@ -2090,6 +2090,49 @@ test("RequestLogStore identifies Kimi CLI without inferring it from a Kimi model
   }
 });
 
+test("RequestLogStore identifies DeepSeek Harness from its explicit client header without inferring from model names", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-deepseek-agent-test-"));
+  let store;
+  try {
+    store = new RequestLogStore(path.join(dir, "request-logs.sqlite"));
+    const startedAt = new Date().toISOString();
+    for (const [requestId, requestHeaders] of [
+      ["deepseek-agent-request", { "content-type": "application/json", "user-agent": "generic-openai-client/1.0", "x-ccr-client": "deepseek" }],
+      ["deepseek-model-request", { "content-type": "application/json", "user-agent": "generic-openai-client/1.0" }]
+    ]) {
+      await store.record({
+        completedAt: startedAt,
+        durationMs: 25,
+        method: "POST",
+        path: "/v1/chat/completions",
+        providerName: "test-provider",
+        providerProtocol: "openai_chat_completions",
+        requestBody: Buffer.from(JSON.stringify({ messages: [{ content: "hello", role: "user" }], model: "DeepSeek/deepseek-v4-flash" }), "utf8"),
+        requestHeaders,
+        requestId,
+        responseBodyText: JSON.stringify({ choices: [], model: "DeepSeek/deepseek-v4-flash" }),
+        responseHeaders: { "content-type": "application/json" },
+        startedAt,
+        statusCode: 200,
+        url: "http://127.0.0.1:3456/v1/chat/completions"
+      });
+    }
+
+    const deepseekAnalysis = await store.analyze({ agent: "deepseek", range: "30d" });
+    assert.equal(deepseekAnalysis.scannedRequestCount, 2);
+    assert.equal(deepseekAnalysis.totals.requestCount, 1);
+    assert.equal(deepseekAnalysis.agents[0]?.agent, "deepseek");
+    assert.equal(deepseekAnalysis.agents[0]?.label, "DeepSeek Harness");
+
+    const unknownAnalysis = await store.analyze({ agent: "unknown", range: "30d" });
+    assert.equal(unknownAnalysis.scannedRequestCount, 2);
+    assert.equal(unknownAnalysis.totals.requestCount, 1);
+  } finally {
+    await store?.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("RequestLogStore identifies OpenCode from its explicit client header", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ccr-request-log-opencode-agent-test-"));
   let store;

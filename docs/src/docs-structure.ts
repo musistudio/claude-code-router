@@ -148,6 +148,13 @@ export const docPages: DocPageDef[] = [
     source: { zh: "configuration/agents/codex.md", en: "configuration/agents/codex.md" },
   },
   {
+    key: "configuration/agents/deepseek",
+    section: "configuration",
+    label: { zh: "DeepSeek Harness", en: "DeepSeek Harness" },
+    path: { zh: "/configuration/agents/deepseek/", en: "/en/configuration/agents/deepseek/" },
+    source: { zh: "configuration/agents/deepseek.md", en: "configuration/agents/deepseek.md" },
+  },
+  {
     key: "configuration/agents/grok",
     section: "configuration",
     label: { zh: "Grok CLI", en: "Grok CLI" },
@@ -473,6 +480,7 @@ export const docSections: DocSectionDef[] = [
         items: [
           pageItem("configuration/agents/claude-code"),
           pageItem("configuration/agents/codex"),
+          pageItem("configuration/agents/deepseek"),
           pageItem("configuration/agents/grok"),
           pageItem("configuration/agents/kimi"),
           pageItem("configuration/agents/kilo"),

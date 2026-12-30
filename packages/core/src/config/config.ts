@@ -3674,7 +3674,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
       const parsedSurface = parseProfileSurface(readString(item.surface) || readString(item.entry) || readString(item.frontend)) || "auto";
       const surface = agent === "workbuddy" || agent === "zcode" || agent === CLAUDE_DESIGN_PLUGIN_ID
         ? "app"
-        : agent === "pi" || agent === "kilo"
+        : agent === "deepseek" || agent === "pi" || agent === "kilo"
           ? "cli"
           : parsedSurface;
       const botConfigId = surface !== "cli"
@@ -3713,7 +3713,7 @@ function parseProfiles(value: unknown): ProfileConfig[] | undefined {
         };
       }
 
-      if (agent === "grok" || agent === "kimi" || agent === "pi") {
+      if (agent === "deepseek" || agent === "grok" || agent === "kimi" || agent === "pi") {
         return {
           agent,
           ...(availableModels ? { availableModels } : {}),
@@ -3849,6 +3849,9 @@ function parseProfileAgent(value: unknown): ProfileConfig["agent"] | undefined {
   if (normalized === "grok" || normalized === "grok-cli" || normalized === "grok cli") {
     return "grok";
   }
+  if (normalized === "deepseek" || normalized === "deepseek-harness" || normalized === "deepseek harness" || normalized === "dsh" || normalized === "deepseek-cli" || normalized === "deepseek cli") {
+    return "deepseek";
+  }
   if (normalized === "kimi" || normalized === "kimi-cli" || normalized === "kimi cli" || normalized === "kimi-code" || normalized === "kimi code") {
     return "kimi";
   }
@@ -3890,6 +3893,9 @@ function defaultProfileAgentName(agent: ProfileConfig["agent"]): string {
   if (agent === "zcode") {
     return "ZCode";
   }
+  if (agent === "deepseek") {
+    return "DeepSeek Harness";
+  }
   if (agent === "grok") {
     return "Grok CLI";
   }
@@ -3923,11 +3929,13 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
         ? "~/.config/kilo/kilo.jsonc"
         : agent === "workbuddy"
           ? "~/.workbuddy/config.toml"
-        : agent === "pi"
-          ? "~/.pi/agent"
-          : agent === CLAUDE_DESIGN_PLUGIN_ID
-            ? "~/.claude-code-router/claude-design"
-            : "~/.codex/config.toml";
+        : agent === "deepseek"
+          ? "~/.dsh"
+          : agent === "pi"
+            ? "~/.pi/agent"
+            : agent === CLAUDE_DESIGN_PLUGIN_ID
+              ? "~/.claude-code-router/claude-design"
+              : "~/.codex/config.toml";
 }
 
 function normalizeCodexConfigFileForAgent(agent: ProfileConfig["agent"], value: string | undefined): string {

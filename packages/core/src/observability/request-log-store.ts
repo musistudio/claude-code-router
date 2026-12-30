@@ -298,6 +298,7 @@ type AgentLogDetails = {
 
 type AgentTextSignalOptions = {
   allowStandaloneCodex?: boolean;
+  allowStandaloneDeepSeek?: boolean;
   allowStandaloneGrok?: boolean;
   allowStandaloneKilo?: boolean;
   allowStandaloneKimi?: boolean;
@@ -2066,6 +2067,7 @@ function inferAgentKind(
 
   const bodyAgent = inferAgentFromText(haystack, {
     allowStandaloneCodex: false,
+    allowStandaloneDeepSeek: false,
     allowStandaloneGrok: false,
     allowStandaloneKilo: false,
     allowStandaloneKimi: false,
@@ -2114,12 +2116,25 @@ function readAgentUserAgent(headers: Record<string, string | string[]>): string 
 function inferAgentFromText(value: string, options: AgentTextSignalOptions = {}): AgentKind | undefined {
   const normalized = value.toLowerCase();
   const allowStandaloneCodex = options.allowStandaloneCodex ?? true;
+  const allowStandaloneDeepSeek = options.allowStandaloneDeepSeek ?? true;
   const allowStandaloneGrok = options.allowStandaloneGrok ?? true;
   const allowStandaloneKilo = options.allowStandaloneKilo ?? true;
   const allowStandaloneKimi = options.allowStandaloneKimi ?? true;
   const allowStandaloneOpenCode = options.allowStandaloneOpenCode ?? true;
   if (normalized.includes("claude design") || normalized.includes("claude-design") || normalized.includes("claude.ai/design")) {
     return "claude-design";
+  }
+  if (
+    allowStandaloneDeepSeek && (
+      normalized.includes("deepseek-harness") ||
+      normalized.includes("deepseek harness") ||
+      normalized.includes("@deepseek-ai/dsh") ||
+      normalized.includes("deepseek-cli") ||
+      normalized.includes("deepseek cli") ||
+      /(^|[^a-z0-9])(?:deepseek|dsh)([/_\s-]|$)/.test(normalized)
+    )
+  ) {
+    return "deepseek";
   }
   if (
     normalized.includes("zcode") ||
@@ -2282,10 +2297,20 @@ function readAgentSessionHeader(headers: Record<string, string | string[]>, agen
     "x-pi-thread-id",
     "pi-thread-id"
   ];
+  const deepseekHeaders = [
+    "x-dsh-session-id",
+    "dsh-session-id",
+    "x-dsh-conversation-id",
+    "dsh-conversation-id",
+    "x-dsh-thread-id",
+    "dsh-thread-id"
+  ];
   const orderedHeaders = agent === "zcode"
     ? [...zcodeHeaders, ...codexHeaders, ...commonHeaders, ...claudeCodeHeaders]
     : agent === "workbuddy"
       ? [...workbuddyHeaders, ...codexHeaders, ...commonHeaders, ...claudeCodeHeaders]
+    : agent === "deepseek"
+      ? [...deepseekHeaders, ...commonHeaders, ...codexHeaders, ...claudeCodeHeaders]
     : agent === "pi"
       ? [...piHeaders, ...commonHeaders, ...codexHeaders, ...claudeCodeHeaders]
     : agent === "codex"
@@ -4288,11 +4313,11 @@ function normalizeAgentAnalysisRange(value: UsageStatsRange | undefined): UsageS
 }
 
 function normalizeAgentFilter(value: AgentAnalysisFilter["agent"] | undefined): AgentKind | "all" {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
+  return value === "claude-code" || value === "codex" || value === "deepseek" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : "all";
 }
 
 function normalizeSessionAgentFilter(value: AgentAnalysisFilter["sessionAgent"] | undefined): AgentKind | undefined {
-  return value === "claude-code" || value === "codex" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
+  return value === "claude-code" || value === "codex" || value === "deepseek" || value === "grok" || value === "kimi" || value === "kilo" || value === "opencode" || value === "pi" || value === "workbuddy" || value === "zcode" || value === "claude-design" || value === "unknown" ? value : undefined;
 }
 
 function agentDisplayName(agent: AgentKind): string {
@@ -4304,6 +4329,9 @@ function agentDisplayName(agent: AgentKind): string {
   }
   if (agent === "codex") {
     return "Codex";
+  }
+  if (agent === "deepseek") {
+    return "DeepSeek Harness";
   }
   if (agent === "grok") {
     return "Grok CLI";
