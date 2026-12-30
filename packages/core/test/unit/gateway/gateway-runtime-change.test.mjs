@@ -110,11 +110,17 @@ test("raw trace observability config changes restart the gateway runtime", () =>
 });
 
 test("main-process-only observability changes do not restart the gateway runtime", () => {
-  const previous = createDefaultAppConfig();
-  const next = createDefaultAppConfig();
-  next.observability.requestLogSuccessSampleRate = 0.25;
+  const mutations = [
+    (config) => { config.observability.requestLogSuccessSampleRate = 0.25; },
+    (config) => { config.observability.requestLogRetentionDays = 7; }
+  ];
 
-  assert.equal(shouldRestartGatewayForRuntimeConfigChange(previous, next), false);
+  for (const mutate of mutations) {
+    const previous = createDefaultAppConfig();
+    const next = createDefaultAppConfig();
+    mutate(next);
+    assert.equal(shouldRestartGatewayForRuntimeConfigChange(previous, next), false);
+  }
 });
 
 test("router plugin input changes restart the gateway runtime", () => {

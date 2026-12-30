@@ -38,6 +38,7 @@ import { mediaToolsGatewayEndpoint } from "@ccr/core/mcp/grok-media-config";
 import { browserAutomationMcpEnabled } from "@ccr/core/mcp/toolhub-config";
 import { installSocketTypeOfServiceCompat } from "@ccr/core/platform/socket-compat";
 import { profileApiKeyId } from "@ccr/core/profiles/api-key";
+import { setGatewayRequestLogRetentionDays } from "@ccr/core/observability/request-log-store";
 import { setExternalLiveTokenRateSnapshot } from "@ccr/core/observability/stream-experience";
 
 installSocketTypeOfServiceCompat();
@@ -156,6 +157,7 @@ class GatewayService {
   }
 
   private async startGateway(config: AppConfig, recoveryGeneration?: number): Promise<GatewayStatus> {
+    setGatewayRequestLogRetentionDays(config.observability?.requestLogRetentionDays);
     const coreHostError = loopbackCoreHostError(config.gateway.coreHost);
     if (coreHostError) {
       this.status = {
@@ -423,6 +425,7 @@ class GatewayService {
 
   async updateConfig(config: AppConfig): Promise<void> {
     assertLoopbackCoreHost(config.gateway.coreHost);
+    setGatewayRequestLogRetentionDays(config.observability?.requestLogRetentionDays);
     if (this.status.gatewayManagedExternally) {
       await this.reloadExternalGatewayConfig(config, false);
       return;

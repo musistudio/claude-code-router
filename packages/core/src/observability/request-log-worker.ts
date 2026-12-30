@@ -23,6 +23,7 @@ type WorkerConfiguration = {
   dbFile: string;
   mode: "query" | "writer";
   rawTraceSpoolDir?: string;
+  retentionDays?: number | null;
 };
 
 type WorkerMessage = {
@@ -31,12 +32,13 @@ type WorkerMessage = {
   commands?: RequestLogStoreWriteCommand[];
   method?: string;
   requestId?: number;
+  retentionDays?: number;
   revision?: number;
-  type: "batch" | "request";
+  type: "batch" | "configure" | "request";
 };
 
 const configuration = workerData as WorkerConfiguration;
-const store = new RequestLogStore(configuration.dbFile);
+const store = new RequestLogStore(configuration.dbFile, undefined, configuration.retentionDays);
 let chain = Promise.resolve();
 let pricingBackfillActive = false;
 let pricingRefreshPromise: Promise<void> | undefined;
@@ -60,6 +62,10 @@ void store.initialize().then(() => {
 });
 
 async function handleMessage(message: WorkerMessage): Promise<void> {
+  if (message.type === "configure") {
+    store.setRetentionDays(message.retentionDays ?? 0);
+    return;
+  }
   if (message.type === "batch") {
     if (configuration.mode !== "writer") throw new Error("Query worker cannot process writes.");
     const commands = message.commands ?? [];
