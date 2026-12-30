@@ -21,6 +21,8 @@
  * back to extracting the cause from `details`.
  */
 
+import { isRecord } from "@ccr/core/gateway/internal/value";
+
 const attemptMessageLimit = 200;
 const attemptCountLimit = 8;
 const attemptSummarySpacing = " | ";
@@ -41,9 +43,12 @@ export type AggregateErrorAttempt = {
 type AggregateErrorPayload = {
   error?: {
     attempts?: unknown;
+    details?: unknown;
     message?: unknown;
   };
 };
+
+const autoModeGatewayCheckRetiredCode = "auto_mode_gateway_check_retired";
 
 export const maxAggregateErrorDetailBodyBytes = 262_144;
 
@@ -121,9 +126,46 @@ export function appendAggregateErrorAttemptSummary(text: string, previousAttempt
   const tail = summary
     + (context.requestedModel ? ` Requested model: ${label(context.requestedModel)}.` : "")
     + (context.recoveryProfile ? ` To disable profile "${label(context.recoveryProfile)}", open CCR Agent profiles and choose Restore original settings.` : "");
-  if (error.message.endsWith(tail)) return undefined;
-  const enriched: AggregateErrorPayload = { ...payload, error: { ...error, message: `${error.message} ${tail}` } };
+  const preservedDetails = error.details === undefined
+    ? retiredAutoModeGatewayCheckDetails(error.attempts)
+    : undefined;
+  const messageAlreadyEnriched = error.message.endsWith(tail);
+  if (messageAlreadyEnriched && preservedDetails === undefined) return undefined;
+  const enriched: AggregateErrorPayload = {
+    ...payload,
+    error: {
+      ...error,
+      ...(messageAlreadyEnriched ? {} : { message: `${error.message} ${tail}` }),
+      ...(preservedDetails === undefined ? {} : { details: preservedDetails })
+    }
+  };
   return `${JSON.stringify(enriched)}\n`;
+}
+
+/**
+ * Claude Code's auto mode checks include a server-side review identified by
+ * this error code. The core gateway wraps upstream failures in an aggregate
+ * error, so restore the original Anthropic `error.details` object on the
+ * top-level error while keeping the enriched message and attempts.
+ */
+function retiredAutoModeGatewayCheckDetails(attempts: unknown[]): Record<string, unknown> | undefined {
+  const attempt = attempts.at(-1);
+  if (!isRecord(attempt) || attempt.provider !== "anthropic" || attempt.status !== 400) {
+    return undefined;
+  }
+  const attemptDetails = attempt.details;
+  if (!isRecord(attemptDetails)) {
+    return undefined;
+  }
+  const upstreamError = attemptDetails.error;
+  if (!isRecord(upstreamError)) {
+    return undefined;
+  }
+  const details = upstreamError.details;
+  if (!isRecord(details) || details.error_code !== autoModeGatewayCheckRetiredCode) {
+    return undefined;
+  }
+  return details;
 }
 
 type ContextLimitCounts = {
