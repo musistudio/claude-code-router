@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { restaiRevision, restaiSourceDirectory } from "./restai.mjs";
+import { restaiRef, restaiVersion, restaiSourceDirectory } from "./restai.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(__dirname, "..");
@@ -10,7 +10,7 @@ const archive = path.join(projectRoot, "native/restai-source.tar");
 
 export function prepareLocalGatewayPackage() {
   if (existsSync(archive)) unlinkSync(archive);
-  run("git", ["archive", "--format=tar", "-o", archive, restaiRevision, "src/embed", "src/gateway_runtime",
+  run("git", ["archive", "--format=tar", "-o", archive, `--prefix=restai-${restaiVersion}/`, restaiRef, "src/embed", "src/gateway_runtime",
     "src/kernel", "vendor", "LICENSE"], { cwd: restaiSourceDirectory() });
 }
 

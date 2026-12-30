@@ -5,29 +5,30 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const native = path.join(root, "native");
-const headerHook = path.join(native, "restai-upstream-headers.patch");
 const name = process.platform === "win32" ? "miwu-restai.exe" : "miwu-restai";
-export const restaiRevision = readFileSync(path.join(native, "RESTAI_REV"), "utf8").trim();
-if (!/^[0-9a-f]{40}$/.test(restaiRevision)) throw new Error("Expected a full commit SHA in native/RESTAI_REV.");
+export const restaiVersion = readFileSync(path.join(native, "RESTAI_VERSION"), "utf8").trim();
+if (!/^v[0-9]+[.][0-9]+[.][0-9]+$/.test(restaiVersion)) throw new Error("Expected a vX.Y.Z tag in native/RESTAI_VERSION.");
 
-function hasRestaiRevision(directory, commit) {
+export const restaiRef = "refs/tags/" + restaiVersion;
+
+function hasRestaiVersion(directory) {
   return existsSync(path.join(directory, ".git")) &&
-    spawnSync("git", ["cat-file", "-e", commit + "^{commit}"], { cwd: directory, stdio: "ignore" }).status === 0;
+    spawnSync("git", ["cat-file", "-e", restaiRef + "^{commit}"], { cwd: directory, stdio: "ignore" }).status === 0;
 }
 
 export function restaiSourceDirectory() {
   if (process.env.MIWU_RESTAI_DIR) return path.resolve(process.env.MIWU_RESTAI_DIR);
   const local = path.resolve(root, "../../restai");
-  if (hasRestaiRevision(local, restaiRevision)) return local;
-  const checkout = path.join(root, ".tmp", "restai-" + restaiRevision);
-  if (!hasRestaiRevision(checkout, restaiRevision)) {
+  if (hasRestaiVersion(local)) return local;
+  const checkout = path.join(root, ".tmp", "restai-" + restaiVersion);
+  if (!hasRestaiVersion(checkout)) {
     mkdirSync(checkout, { recursive: true });
     const git = (...args) => execFileSync("git", args, { cwd: checkout, stdio: "inherit" });
     git("init");
     // Keep using SSH when the developer already uses it for the sibling repo.
     const remote = spawnSync("git", ["remote", "get-url", "origin"], { cwd: local, encoding: "utf8" });
-    const ssh = "git@github.com:musistudio/restai.git";
-    git("fetch", "--depth=1", remote.stdout?.trim() === ssh ? ssh : "https://github.com/musistudio/restai.git", restaiRevision);
+    const ssh = "git@github.com:The-NeXT-AI/restai.git";
+    git("fetch", "--depth=1", remote.stdout?.trim() === ssh ? ssh : "https://github.com/The-NeXT-AI/restai.git", "tag", restaiVersion);
   }
   return checkout;
 }
@@ -38,23 +39,19 @@ export function buildRestai() {
   // Default builds must be reproducible while RestAI is being edited in a
   // sibling checkout. Use MIWU_RESTAI_DIR to opt into a working tree.
   const workingTree = Boolean(process.env.MIWU_RESTAI_DIR);
-  // RestAI's body observer runs before the final authentication and header
-  // merge. Apply the read-only dispatch hook only to a private build copy.
   const directories = ["src/embed", "src/gateway_runtime", "src/kernel", "vendor"];
-  const patchId = execFileSync("git", ["hash-object", headerHook], { cwd: root, encoding: "utf8" }).trim();
-  const prepared = path.join(root, ".tmp", workingTree ? "restai-src-local" : "restai-src-" + restaiRevision + "-" + patchId);
+  const prepared = path.join(root, ".tmp", workingTree ? "restai-src-local" : "restai-src-" + restaiVersion);
   const ready = path.join(prepared, ".ready");
   if (workingTree || !existsSync(ready)) {
     mkdirSync(prepared, { recursive: true });
     if (workingTree) {
       for (const dir of directories) cpSync(path.join(source, dir), path.join(prepared, dir), { recursive: true, preserveTimestamps: true });
     } else {
-      const archive = execFileSync("git", ["archive", restaiRevision, ...directories],
+      const archive = execFileSync("git", ["archive", restaiRef, ...directories],
         { cwd: source, maxBuffer: 64 * 1024 * 1024 });
       execFileSync("tar", ["xf", "-"], { cwd: prepared, input: archive });
     }
-    execFileSync("git", ["apply", "--directory=" + path.relative(root, prepared).split(path.sep).join("/"), headerHook], { cwd: root });
-    writeFileSync(ready, restaiRevision);
+    writeFileSync(ready, restaiVersion);
   }
   source = prepared;
   // Use a private manifest for path dependencies. Only an explicitly

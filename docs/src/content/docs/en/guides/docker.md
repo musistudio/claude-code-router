@@ -47,7 +47,7 @@ docker compose logs -f miwu
 
 Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?miwu_web_token=<token>`. It is only printed when the token was generated; if you set `MIWU_WEB_AUTH_TOKEN` yourself, add it to the URL. On a fresh volume the management UI is available immediately; the model gateway only starts working after a provider and a model have been added.
 
-The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `MIWU_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
+The npm Compose script and `npm run docker:build` export the Git tag specified in `native/RESTAI_VERSION` from `../../restai`, the local version cache or GitHub. `MIWU_RESTAI_DIR` selects a Git repository containing that tag. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different version and fetches the pinned tag from GitHub if no archive exists.
 
 Complete the first-time configuration in this order:
 

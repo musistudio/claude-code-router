@@ -87,10 +87,6 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
     await listen(upstream);
     const upstreamOrigin = `http://127.0.0.1:${upstream.address().port}`;
 
-    const origin = await startRestai([
-      { name: "opencode-go-chat", type: "openai_chat_completions", baseUrl: upstreamOrigin + "/zen/go/v1", apiKey: "test-only", models: [model] },
-      { name: "opencode-go-anthropic", type: "anthropic_messages", baseUrl: upstreamOrigin + "/zen/go", apiKey: "test-only", models: [model] }
-    ]);
     const sessionId = "claude-conversation-1791";
     const requestBody = {
       model: "opencode-go-chat/" + model,
@@ -106,8 +102,16 @@ test("#1791 actual gateway reports OpenCode Go cache reads to Anthropic clients"
       "x-target-provider": "opencode-go-chat"
     };
 
-    // Only the official host derives this header. The wire mock uses loopback.
-    headers["x-opencode-session"] = openCodeSessionHeader("https://opencode.ai/zen/go/v1/chat/completions", headers, requestBody);
+    // Loopback is not an OpenCode host. Supply the derived session as a provider
+    // header so protocol conversion still strips client session identifiers.
+    const extraHeaders = {
+      "x-opencode-session": openCodeSessionHeader("https://opencode.ai/zen/go/v1/chat/completions", headers, requestBody)
+    };
+    assert.equal(extraHeaders["x-opencode-session"], sessionId);
+    const origin = await startRestai([
+      { name: "opencode-go-chat", type: "openai_chat_completions", baseUrl: upstreamOrigin + "/zen/go/v1", apiKey: "test-only", models: [model], extraHeaders },
+      { name: "opencode-go-anthropic", type: "anthropic_messages", baseUrl: upstreamOrigin + "/zen/go", apiKey: "test-only", models: [model], extraHeaders }
+    ]);
     const jsonResponse = await fetch(`${origin}/v1/messages`, {
       method: "POST",
       headers,

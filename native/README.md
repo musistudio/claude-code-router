@@ -106,15 +106,15 @@ npm run build:assets
 npm run test:core
 ```
 
-- [构建脚本](../build/restai.mjs) 默认从 `../../restai` 或 `.tmp/restai-<完整 SHA>` 的 Git 仓库导出 [RESTAI_REV](./RESTAI_REV) 锁定的提交，按 [Cargo.lock](./Cargo.lock) 使用 `--locked` 编译。两处都缺少该提交时，脚本从 GitHub 获取，构建机需要仓库读取权限。若提交尚未推送，可将包含该提交的 Git 仓库预置到上述缓存目录。
-- npm、独立构建和 Docker 都在构建副本中应用[请求头观测补丁](./restai-upstream-headers.patch)，在发起 HTTP 请求或 WebSocket 握手前读取最终请求头。升级 RestAI 时需核对补丁与发送位置。网关在写入日志前使用[共享脱敏规则](./src/public/header-redaction.json)处理请求头。
-- 用 npm 联调本地 RestAI 时，设置 `MIWU_RESTAI_DIR` 会将指定工作树中的依赖源码及未提交的修改复制到 `.tmp/restai-src-local`。联调使用 `.tmp/miwu-restai-local` 下的临时清单、锁文件和编译目录。独立构建和 Docker 构建始终使用锁定提交，`MIWU_RESTAI_DIR` 只指定包含该提交的 Git 仓库。
+- [RESTAI_VERSION](./RESTAI_VERSION) 指定上游 Git 标签，格式为 `vX.Y.Z`。[构建脚本](../build/restai.mjs) 优先从 `../../restai` 或 `.tmp/restai-<标签>` 导出该版本的源码。本地没有对应标签时，脚本从 GitHub 拉取。构建使用 [Cargo.lock](./Cargo.lock) 和 `--locked`。
+- miwu 通过 RestAI 的 `HttpPolicy::upstream_headers` 只读插件接口，在 HTTP 推理请求发送前和 WebSocket 上游握手前读取最终请求头。网关在写入日志前使用[共享脱敏规则](./src/public/header-redaction.json)处理请求头。
+- 用 npm 联调本地 RestAI 时，设置 `MIWU_RESTAI_DIR` 会将指定工作树中的依赖源码及未提交的修改复制到 `.tmp/restai-src-local`。联调使用 `.tmp/miwu-restai-local` 下的临时清单、锁文件和编译目录。独立构建和 Docker 构建始终使用锁定的版本标签，`MIWU_RESTAI_DIR` 只指定包含该标签的 Git 仓库。
 - `npm run build:restai` 只重建并安装原生程序。构建或运行时可以用 `MIWU_RESTAI_BIN` 指向同平台的 `miwu-restai`。该程序通过标准输入接收 miwu 专用启动消息，普通 RestAI CLI 无法直接代替。
 - 启动后访问公共端口的 `GET /health`。正常时返回 `engine=restai`、`status=ok` 和本次启动的 `runtimeId`。供应商密钥及内部随机令牌通过标准输入传入。内部推理端点只接受内部令牌。父进程退出后子进程通过标准输入 EOF 退出。
 - [观测回归测试](../packages/core/test/integration/gateway/restai-observability.test.mjs) 通过本机模拟上游验证原始报文、计价、流式状态、WebSocket 并发、旧库升级和桌面查询。
 - [原生集成测试](../packages/core/test/integration/gateway/restai-native.test.mjs) 在回环地址模拟供应商和代理，可验证原生进程、协议转换、失败切换、流中断、代理认证及密钥隔离。
 
-GitHub Actions 在构建前按 `native/RESTAI_REV` 检出 RestAI。若上游仓库需要认证，请在 miwu 的 Actions Secrets 中配置仅对 `musistudio/restai` 有内容读取权限的 `RESTAI_READ_TOKEN`。来自外部 fork 的拉取请求只执行版本、类型、界面和架构检查。
+GitHub Actions 在构建前按 `native/RESTAI_VERSION` 从公开仓库 [The-NeXT-AI/restai](https://github.com/The-NeXT-AI/restai) 检出源码，无需额外配置访问令牌。来自外部 fork 的拉取请求只执行版本、类型、界面和架构检查。
 
 ## CLI 跨平台打包
 

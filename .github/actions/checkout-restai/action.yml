@@ -1,22 +1,17 @@
 name: Check out pinned RestAI sources
-description: Populate the commit cache used by the native, desktop and Docker builds
-inputs:
-  token:
-    description: Read-only token for musistudio/restai
-    required: true
+description: Populate the version cache used by the native, desktop and Docker builds
 runs:
   using: composite
   steps:
     - id: pin
       shell: bash
       run: |
-        revision=$(tr -d '\r\n' < native/RESTAI_REV)
-        [[ $revision =~ ^[0-9a-f]{40}$ ]]
-        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+        version=$(tr -d '\r\n' < native/RESTAI_VERSION)
+        [[ $version =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+        echo "version=$version" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@v4
       with:
-        repository: musistudio/restai
-        ref: ${{ steps.pin.outputs.revision }}
-        path: .tmp/restai-${{ steps.pin.outputs.revision }}
-        token: ${{ inputs.token }}
+        repository: The-NeXT-AI/restai
+        ref: refs/tags/${{ steps.pin.outputs.version }}
+        path: .tmp/restai-${{ steps.pin.outputs.version }}
         persist-credentials: false

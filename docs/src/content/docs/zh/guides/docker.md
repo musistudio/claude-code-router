@@ -47,7 +47,7 @@ docker compose logs -f miwu
 
 打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?miwu_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `MIWU_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。新数据卷上管理 UI 会立即可用；模型网关要在添加供应商和模型后才能正常启动。
 
-npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `MIWU_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
+npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地版本缓存或 GitHub 导出 `native/RESTAI_VERSION` 指定的标签。可用 `MIWU_RESTAI_DIR` 指定包含该标签的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档版本与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定的版本标签。
 
 首次配置顺序：
 

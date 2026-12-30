@@ -51,7 +51,7 @@ docker compose logs -f miwu
 
 Open the management URL that the entrypoint prints in the container log, `http://127.0.0.1:3458/?miwu_web_token=<token>`. It is only printed when the token was generated; if you set `MIWU_WEB_AUTH_TOKEN` yourself, add it to the URL. On a new volume, the management UI is immediately available. Add a provider and model, create a miwu client key under **API Keys**, and start the gateway from **Server**.
 
-The npm Compose script and `npm run docker:build` export the exact commit in `native/RESTAI_REV` from `../../restai`, the local commit cache or GitHub. `MIWU_RESTAI_DIR` selects a Git repository containing that commit. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different commit ID and fetches the pinned commit from GitHub if no archive exists.
+The npm Compose script and `npm run docker:build` export the Git tag specified in `native/RESTAI_VERSION` from `../../restai`, the local version cache or GitHub. `MIWU_RESTAI_DIR` selects a Git repository containing that tag. Docker ignores working tree changes and compiles the gateway for the target platform. For direct Compose builds, run `npm run docker:prepare-gateway` to create or refresh the archive. Docker rejects archives with a different version and fetches the pinned tag from GitHub if no archive exists.
 
 The repository Compose file publishes `127.0.0.1:3458:8080`, stores data in the `miwu-data` named volume, and restarts the service unless explicitly stopped. Only local clients can access this default mapping:
 
@@ -310,7 +310,7 @@ docker compose logs -f miwu
 
 打开容器日志中打印的管理地址 `http://127.0.0.1:3458/?miwu_web_token=<token>`（仅在 Token 自动生成时打印；自行设置了 `MIWU_WEB_AUTH_TOKEN` 时，请自行拼到地址后）。首次启动时管理 UI 可以立即访问；添加供应商和模型、在 **API 密钥** 页面创建 miwu 客户端 Key，然后从 **服务** 页面启动网关。
 
-npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地提交缓存或 GitHub 导出 `native/RESTAI_REV` 锁定的提交。可用 `MIWU_RESTAI_DIR` 指定包含该提交的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档提交与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定提交。
+npm Compose 脚本和 `npm run docker:build` 从 `../../restai`、本地版本缓存或 GitHub 导出 `native/RESTAI_VERSION` 指定的标签。可用 `MIWU_RESTAI_DIR` 指定包含该标签的 Git 仓库。Docker 忽略工作树修改，在镜像内为目标平台编译网关。直接用 Compose 构建时，执行 `npm run docker:prepare-gateway` 可生成或刷新源码归档。归档版本与锁定版本不符时构建会失败，缺少归档时 Docker 从 GitHub 获取锁定的版本标签。
 
 登录 miwu Cloud 时，运行 `docker compose exec --user miwu miwu miwu-cloud login --device`，从 `https://usemiwu.dev/console` 获取一次性登录码。管理界面仍使用本地令牌。自建部署可在容器环境中设置 `MIWU_CLOUD_URL`。
 

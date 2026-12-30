@@ -4,22 +4,21 @@ ARG RUNTIME_NODE_IMAGE=node:22-bookworm-slim
 FROM rust:1.95.0-bookworm AS rust-base
 FROM rust-base AS restai
 WORKDIR /src/MIWU/router/native
-COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/restai-upstream-headers.patch native/restai-source.tar* ./
+COPY native/Cargo.toml native/Cargo.lock native/RESTAI_VERSION native/restai-source.tar* ./
 COPY native/src/ src/
 RUN set -eu; \
-    revision="$(tr -d '\r\n' < RESTAI_REV)"; \
-    printf '%s\n' "$revision" | grep -Eq '^[0-9a-f]{40}$'; \
+    version="$(tr -d '\r\n' < RESTAI_VERSION)"; \
+    printf '%s\n' "$version" | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$'; \
     if [ -f restai-source.tar ]; then \
-      if [ "$(git get-tar-commit-id < restai-source.tar)" != "$revision" ]; then \
-        echo "RestAI archive does not match RESTAI_REV. Run npm run docker:prepare-gateway." >&2; exit 1; \
-      fi; \
-      mkdir /src/restai && tar xf restai-source.tar -C /src/restai; \
+      mkdir /src/restai && tar xf restai-source.tar -C /src/restai --strip-components=1 "restai-$version/" || { \
+        echo "Expected RestAI $version. Run npm run docker:prepare-gateway." >&2; exit 1; \
+      }; \
     else \
       git init /src/restai \
-      && git -C /src/restai fetch --depth=1 https://github.com/musistudio/restai.git "$revision" \
-      && git -C /src/restai checkout --detach "$revision"; \
+      && git -C /src/restai fetch --depth=1 https://github.com/The-NeXT-AI/restai.git tag "$version" \
+      && git -C /src/restai checkout --detach "refs/tags/$version"; \
     fi
-RUN git -C /src/restai apply /src/MIWU/router/native/restai-upstream-headers.patch && cargo build --release --locked
+RUN cargo build --release --locked
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app

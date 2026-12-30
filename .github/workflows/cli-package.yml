@@ -33,8 +33,6 @@ jobs:
           node-version: 22
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: ./.github/actions/checkout-restai
-        with:
-          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
       - run: npm run build:restai
       - name: Check native startup
         shell: bash

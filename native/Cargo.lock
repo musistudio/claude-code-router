@@ -121,34 +121,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "miwu-restai"
-version = "0.1.0"
-dependencies = [
- "base64",
- "bytes",
- "chrono",
- "futures-util",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "multer",
- "percent-encoding",
- "rand",
- "regex",
- "reqwest",
- "restai-embed",
- "rquickjs-core",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -854,6 +826,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "miwu-restai"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "multer",
+ "percent-encoding",
+ "rand",
+ "regex",
+ "reqwest",
+ "restai-embed",
+ "rquickjs-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "multer"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1169,6 +1169,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "futures-util",
+ "h2",
  "hashbrown 0.16.1",
  "http",
  "http-body",
@@ -1193,6 +1194,7 @@ dependencies = [
  "smallvec",
  "subtle",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "toml",

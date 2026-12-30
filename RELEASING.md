@@ -10,8 +10,7 @@ workflow can publish on tag pushes, so use a branch for rehearsals.
 - Keep the root, four workspaces and the default image version in
   `docker-compose.release.yml` aligned. Use a stable version such as `4.0.0`.
 - Include the new source files (including `docker/cloud.ts`) in the release commit.
-  Configure `RESTAI_READ_TOKEN` with read access to the pinned RestAI repository
-  if the workflow token cannot read it.
+- Verify that the Git tag in `native/RESTAI_VERSION` is available in [The-NeXT-AI/restai](https://github.com/The-NeXT-AI/restai).
 - Configure the GitHub environments `npm` and `docker` for release tags. Restrict
   who can create release tags and approve deployments.
 - For `@musistudio/miwu`, configure npm trusted publishing for the GitHub

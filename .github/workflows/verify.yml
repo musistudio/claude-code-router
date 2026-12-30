@@ -3,9 +3,6 @@ name: Verify miwu
 on:
   pull_request:
   workflow_call:
-    secrets:
-      RESTAI_READ_TOKEN:
-        required: false
   workflow_dispatch:
 
 permissions:
@@ -36,14 +33,11 @@ jobs:
           JS
       - run: npm ci
       - run: npm run typecheck
-      # Forks can check the UI and workspace without accessing private source.
       - name: Check UI and architecture on fork pull requests
         if: github.event.pull_request.head.repo.fork == true
         run: npm run test:ui && npm run test:architecture
       - uses: ./.github/actions/checkout-restai
         if: github.event.pull_request.head.repo.fork != true
-        with:
-          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
       - name: Install native and browser test dependencies
         if: github.event.pull_request.head.repo.fork != true
         run: |

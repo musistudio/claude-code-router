@@ -53,8 +53,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: ./.github/actions/checkout-restai
-        with:
-          token: ${{ secrets.RESTAI_READ_TOKEN || github.token }}
       - run: node build/docker-local-gateway.mjs prepare
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
