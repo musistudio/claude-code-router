@@ -361,6 +361,63 @@ test("appendAggregateErrorAttemptSummary falls back to the generic message when 
   );
 });
 
+function autoModeAttempt(overrides = {}) {
+  return {
+    details: {
+      type: "error",
+      error: {
+        type: "invalid_request_error",
+        message: "Auto mode gateway check is retired.",
+        details: { error_code: "auto_mode_gateway_check_retired" }
+      }
+    },
+    message: "Upstream request failed.",
+    provider: "anthropic",
+    stage: "upstream_response",
+    status: 400,
+    ...overrides
+  };
+}
+
+function enrichAutoModeError(attempts, details) {
+  const error = { attempts, details, message: "All target providers failed." };
+  const enriched = appendAggregateErrorAttemptSummary(JSON.stringify({ error }));
+  assert.ok(enriched);
+  assert.equal(appendAggregateErrorAttemptSummary(enriched), undefined);
+  return JSON.parse(enriched).error;
+}
+
+test("#2023 aggregate Anthropic 400 keeps the retired auto-mode gateway error details", () => {
+  const attempts = [autoModeAttempt()];
+  const error = enrichAutoModeError(attempts);
+  assert.deepEqual(error.details, { error_code: "auto_mode_gateway_check_retired" });
+  assert.match(error.message, /All target providers failed\./);
+  assert.deepEqual(error.attempts, attempts);
+});
+
+test("#2023 only matching Anthropic 400 failures expose auto-mode details", () => {
+  for (const overrides of [
+    { provider: "openai" },
+    { status: 500 },
+    { details: { error: { details: { error_code: "other_error" } } } },
+    { details: { error: null } }
+  ]) {
+    assert.equal(enrichAutoModeError([autoModeAttempt(overrides)]).details, undefined);
+  }
+});
+
+test("#2023 retired auto-mode details come only from the final attempt", () => {
+  const other = autoModeAttempt({ details: { error: { details: { error_code: "other_error" } } } });
+  assert.equal(enrichAutoModeError([autoModeAttempt(), other]).details, undefined);
+  assert.deepEqual(enrichAutoModeError([other, autoModeAttempt()]).details,
+    { error_code: "auto_mode_gateway_check_retired" });
+});
+
+test("#2023 existing aggregate error details are preserved", () => {
+  const existing = { error_code: "existing_detail", marker: "keep" };
+  assert.deepEqual(enrichAutoModeError([autoModeAttempt()], existing).details, existing);
+});
+
 test("shouldBufferAggregateErrorBody requires bounded JSON bodies", () => {
   const headers = (entries) => new Headers(entries);
   assert.equal(shouldBufferAggregateErrorBody(headers([["content-type", "application/json"], ["content-length", "120"]])), true);

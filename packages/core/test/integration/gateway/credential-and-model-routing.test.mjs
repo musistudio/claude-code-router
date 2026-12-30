@@ -37,7 +37,19 @@ async function run(providerFactory, probes, options = {}) {
     for await (const chunk of req) text += chunk;
     const body = JSON.parse(text || "{}");
     const key = req.headers.authorization === "Bearer bad" || req.headers["x-api-key"] === "bad" ? "bad" : "good";
-    calls.push({ path: req.url, body, key, beta: req.headers["anthropic-beta"] });
+    calls.push({ path: req.url, body, key, beta: req.headers["anthropic-beta"], headers: req.headers });
+    if (body.force_error_code) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message: "Auto mode gateway check is retired.",
+          details: { error_code: body.force_error_code }
+        }
+      }));
+      return;
+    }
     if (failure === "reject-deferred" && body.tools?.some(tool => tool.defer_loading !== undefined)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: "defer_loading requires a deferred loader" } }));
@@ -64,10 +76,10 @@ async function run(providerFactory, probes, options = {}) {
       return;
     }
     if (req.url.startsWith("/native") && body.stream) {
-      const safeguardResults = body.safeguards ? { safeguard_results: { synthetic_verdict: "allow", tool_use_id: "toolu_guard_test_123" } } : {};
+      const safeguardResults = body.safeguards ? { synthetic_verdict: "allow", tool_use_id: "toolu_guard_test_123" } : undefined;
       const message = { id: "msg_test", type: "message", role: "assistant", model: body.model, content: [], usage: { input_tokens: 1, output_tokens: 1 } };
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.end(`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message, ...safeguardResults })}\n\nevent: content_block_start\ndata: ${JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_guard_test_123", name: "t", input: {} } })}\n\nevent: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "tool_use", ...(body.safeguards ? { safeguard_results: safeguardResults.safeguard_results } : {}) }, usage: { output_tokens: 1 }, ...safeguardResults })}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n`);
+      res.end(`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message })}\n\nevent: content_block_start\ndata: ${JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_guard_test_123", name: "t", input: {} } })}\n\nevent: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "tool_use", ...(safeguardResults ? { safeguard_results: safeguardResults } : {}) }, usage: { output_tokens: 1 } })}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n`);
     } else if (req.url.startsWith("/native")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: body.model,
@@ -87,6 +99,7 @@ async function run(providerFactory, probes, options = {}) {
     const config = createDefaultAppConfig();
     config.Providers = providerFactory(url);
     config.virtualModelProfiles = options.virtualModelProfiles ?? [];
+    if (options.providerPlugins) config.providerPlugins = options.providerPlugins(url);
     config.Router.builtInRules = { "claude-code": { enabled: false }, codex: { enabled: false } };
     config.Router.fallback = { mode: "off", models: [], retryCount: 0 };
     config.observability = { ...config.observability, requestLogs: false, agentAnalysis: false };
@@ -95,6 +108,15 @@ async function run(providerFactory, probes, options = {}) {
     const compiled = await compileCoreGatewayConfig(config, "trace", "billing", "auth");
     const router = compiled.plugins.find(plugin => plugin.key === "ccr-router");
     router.modulePath = path.resolve(".test-dist/core/runtime/router-plugin.js");
+    const plugins = compiled.plugins.map(plugin => {
+      if (plugin.key === "ccr-local-agent-auth-provider-hooks") {
+        return { ...plugin, modulePath: path.resolve(".test-dist/core/runtime/local-agent-auth-provider-hook.js") };
+      }
+      if (plugin.key === "ccr-upstream-header-sanitizer") {
+        return { ...plugin, modulePath: path.resolve(".test-dist/core/runtime/upstream-header-sanitizer.js") };
+      }
+      return plugin;
+    });
     const reserve = createServer();
     const gatewayUrl = await listen(reserve);
     const port = reserve.address().port;
@@ -102,7 +124,8 @@ async function run(providerFactory, probes, options = {}) {
     const file = path.join(root, "gateway.json");
     writeFileSync(file, JSON.stringify({ host: "127.0.0.1", port, upstreamTimeoutMs: 2000,
       auth: { enabled: false }, rawTrace: { enabled: false }, billing: { enabled: false },
-      logging: { level: "error", accessLog: false }, providers: compiled.providers, plugins: [router], virtualModelProfiles: compiled.virtualModelProfiles }));
+      logging: { level: "error", accessLog: false }, providers: compiled.providers, providerPlugins: compiled.providerPlugins,
+      plugins, virtualModelProfiles: compiled.virtualModelProfiles }));
     gateway = spawn(process.execPath, [gatewayEntry], { cwd: root,
       env: { ...process.env, GATEWAY_CONFIG_PATH: file }, stdio: ["ignore", "pipe", "pipe"] });
     let log = "";
@@ -147,13 +170,15 @@ async function run(providerFactory, probes, options = {}) {
         assert.equal(response.status, 200);
         assert.match(responseText, /upstream_stream_error|Upstream stream failed/, `${probe.name} ${probe.coreOnly ? "core" : "wrapper"}: ${responseText}`);
         assert.ok(attempts.every(attempt => attempt.key === "bad"), `never retry after stream delivery: ${JSON.stringify({ attempts, responseText })}`);
+      } else if (probe.expectedStatus !== undefined && probe.expectedStatus !== 200) {
+        assert.equal(response.status, probe.expectedStatus, `${probe.name}: ${responseText}`);
       } else {
         assert.equal(response.status, 200, `${probe.name}: ${responseText}`);
         assert.equal(attempts.at(-1).key, "good", probe.name);
         if (failure) assert.ok(attempts.slice(0, -1).every(attempt => attempt.key === "bad"), probe.name);
-        if (probe.body.stream) assert.match(responseText, probe.path === "/v1/messages" ? /message_stop/ : /\[DONE\]/);
+        if (probe.body.stream) assert.match(responseText, probe.path.split("?")[0] === "/v1/messages" ? /message_stop/ : /\[DONE\]/);
       }
-      probe.assertResponse?.(responseText, attempts);
+      probe.assertResponse?.(responseText, attempts, response);
       assert.ok(attempts.length <= 8, "credential retries must terminate");
     }
   } finally {
@@ -293,4 +318,133 @@ test("#1917 virtual-model streams preserve a terminal upstream error", { skip: !
       baseModel: { mode: "fixed", fixedModel: "virtual-provider/pool-model" }, tools: [],
       execution: { mode: "tool_loop", maxTurns: 2, maxToolCalls: 2, clientToolsPolicy: "passthrough", streamMode: "optimistic" },
       materialization: { enabled: true, includeInGatewayModels: true } }] });
+});
+
+const guardSafeguardResults = { synthetic_verdict: "allow", tool_use_id: "toolu_guard_test_123" };
+const guardSafeguards = {
+  synthetic_check: {
+    tool_use_id: "toolu_guard_test_123",
+    opaque_config: { unknown_future: [1, "keep"] }
+  }
+};
+const guardTools = [{ name: "t", input_schema: { type: "object" }, defer_loading: true }];
+const clientGuardBeta = "dangerous-tool-use-2026-09-03,context-management-2025-06-27";
+const fallbackGuardUserId = JSON.stringify({
+  device_id: "device-123",
+  account_uuid: "account-456",
+  session_id: "session-789",
+  fallback_check: 1
+});
+
+function guardProbe(model, stream, options = {}) {
+  const p = probe(model, undefined, "/v1/messages?beta=true", stream);
+  p.name = `${options.label ?? model} ${stream ? "SSE" : "JSON"}`;
+  p.headers = { "anthropic-beta": clientGuardBeta };
+  p.body.metadata = { user_id: fallbackGuardUserId };
+  p.body.safeguards = guardSafeguards;
+  p.body.tools = guardTools;
+  p.assertResponse = (text, calls, response) => {
+    const call = calls.at(-1);
+    assert.equal(response.status, 200, text);
+    assert.equal(call.path.split("?")[0], "/native/v1/messages", "endpoint unchanged");
+    assert.equal(call.beta, options.expectedBeta ?? clientGuardBeta);
+    assert.deepEqual(call.body.metadata, { user_id: fallbackGuardUserId });
+    assert.deepEqual(call.body.safeguards, guardSafeguards);
+    assert.deepEqual(call.body.tools, guardTools);
+    options.assertCall?.(call);
+    if (stream) {
+      const events = text.split(/\r?\n/)
+        .filter(line => line.startsWith("data: "))
+        .map(line => JSON.parse(line.slice(6)));
+      const messageStart = events.find(event => event.type === "message_start");
+      assert.ok(messageStart, "message_start present");
+      assert.equal(messageStart.safeguard_results, undefined, "verdict not sent on message_start");
+      const contentBlock = events.find(event => event.type === "content_block_start")?.content_block;
+      assert.equal(contentBlock?.id, "toolu_guard_test_123", "tool ID preserved in SSE content block");
+      const deltaEvent = events.find(event => event.type === "message_delta");
+      assert.ok(deltaEvent, "message_delta present");
+      assert.deepEqual(deltaEvent.delta.safeguard_results, guardSafeguardResults);
+      assert.equal(events.at(-1).type, "message_stop");
+    } else {
+      const parsed = JSON.parse(text);
+      assert.deepEqual(parsed.safeguard_results, guardSafeguardResults);
+      assert.equal(parsed.content[0].id, "toolu_guard_test_123");
+    }
+  };
+  return p;
+}
+
+test("#2023 native Anthropic preserves fallback metadata, JSON and final SSE verdicts structurally", { timeout: 30000 }, async () => {
+  const probes = [false, true].map(stream => guardProbe("safe/guard-model", stream, { label: "native" }));
+  await run(url => [{ id: "safe", name: "Safe", type: "anthropic_messages", api_base_url: `${url}/native`, api_key: "test", models: ["guard-model"] }], probes);
+});
+
+test("#2023 Claude Code OAuth keeps client betas and final SSE verdicts structurally", { timeout: 30000 }, async () => {
+  const probes = [false, true].map(stream => guardProbe("Claude Code API/guard-model", stream, {
+    label: "oauth",
+    expectedBeta: `${clientGuardBeta},oauth-2025-04-20`,
+    assertCall(call) {
+      assert.equal(call.headers.authorization, "Bearer imported-token");
+      assert.equal(call.headers["x-api-key"], undefined);
+    }
+  }));
+  await run(url => [{ id: "claude-code-api", name: "Claude Code API", type: "anthropic_messages", api_base_url: `${url}/native`, api_key: "test", models: ["guard-model"] }], probes, {
+    providerPlugins: () => [{
+      key: "ccr-local-agent-claude-code-api-claude-code-oauth",
+      providerName: "Claude Code API",
+      auth: {
+        headers: {
+          authorization: "Bearer imported-token",
+          "anthropic-beta": "oauth-2025-04-20"
+        },
+        removeHeaders: ["x-api-key"],
+        strict: true
+      }
+    }]
+  });
+});
+
+test("#2023 retired auto-mode gateway check keeps 400 status and error_code", { timeout: 30000 }, async () => {
+  const p = probe("safe/guard-model", undefined, "/v1/messages?beta=true");
+  p.name = "retired auto-mode error";
+  p.headers = { "anthropic-beta": "dangerous-tool-use-2026-09-03" };
+  p.body.metadata = { user_id: fallbackGuardUserId };
+  p.body.force_error_code = "auto_mode_gateway_check_retired";
+  p.expectedStatus = 400;
+  p.assertResponse = (text, _calls, response) => {
+    assert.equal(response.status, 400, text);
+    const parsed = JSON.parse(text);
+    assert.equal(parsed.error.details.error_code, "auto_mode_gateway_check_retired");
+    assert.match(parsed.error.message, /All target providers failed\./);
+    assert.ok(Array.isArray(parsed.error.attempts));
+  };
+  await run(url => [{ id: "safe", name: "Safe", type: "anthropic_messages", api_base_url: `${url}/native`, api_key: "test", models: ["guard-model"] }], [p]);
+});
+
+test("#2023 unrelated errors and providers keep retired code only inside attempts", { timeout: 30000 }, async () => {
+  const anthropicProbe = probe("safe/guard-model", undefined, "/v1/messages?beta=true");
+  anthropicProbe.name = "unrelated anthropic error";
+  anthropicProbe.headers = { "anthropic-beta": "dangerous-tool-use-2026-09-03" };
+  anthropicProbe.body.force_error_code = "other_gateway_error";
+  anthropicProbe.expectedStatus = 400;
+  anthropicProbe.assertResponse = (text, _calls, response) => {
+    assert.equal(response.status, 400, text);
+    const parsed = JSON.parse(text);
+    assert.equal(parsed.error.details, undefined);
+    assert.equal(parsed.error.attempts[0].details.error.details.error_code, "other_gateway_error");
+  };
+  const openaiProbe = probe("other/chat-model", undefined, "/v1/chat/completions");
+  openaiProbe.name = "retired code on unrelated provider";
+  openaiProbe.body.force_error_code = "auto_mode_gateway_check_retired";
+  openaiProbe.expectedStatus = 400;
+  openaiProbe.assertResponse = (text, _calls, response) => {
+    assert.equal(response.status, 400, text);
+    const parsed = JSON.parse(text);
+    assert.equal(parsed.error.details, undefined);
+    assert.equal(parsed.error.attempts[0].details.error.details.error_code, "auto_mode_gateway_check_retired");
+  };
+  await run(url => [
+    { id: "safe", name: "Safe", type: "anthropic_messages", api_base_url: `${url}/native`, api_key: "test", models: ["guard-model"] },
+    { id: "other", name: "Other", type: "openai_chat_completions", api_base_url: `${url}/v1`, api_key: "test", models: ["chat-model"] }
+  ], [anthropicProbe, openaiProbe]);
 });
