@@ -66,6 +66,7 @@ import type {
   RouterFallbackConfig,
   RouterFallbackMode,
   RouterRule,
+  RouterUnknownModelMode,
   RouterRuleCondition,
   RouterRuleOperator,
   RouterRuleRewrite,
@@ -1898,7 +1899,19 @@ function parseRouter(value: unknown): Partial<RouterConfig> | undefined {
   if (fallback) {
     router.fallback = fallback;
   }
+  const unknownModel = parseRouterUnknownModel(value.unknownModel);
+  if (unknownModel) {
+    router.unknownModel = unknownModel;
+  }
   return router;
+}
+
+function parseRouterUnknownModel(value: unknown): RouterUnknownModelMode | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized === "fallback" || normalized === "error" ? normalized : undefined;
 }
 
 function parseRouterBuiltInRules(value: unknown): RouterBuiltInRulesConfig | undefined {

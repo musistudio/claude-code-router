@@ -7,7 +7,7 @@ import {
   disclosureSpringTransition, Field, formatRouterRuleCondition, formatRouterRuleTarget, GatewayProviderConfig, Input,
   AppI18nContext, appCopy, ExternalLink, FolderOpen, motion, normalizeRouteScriptSampleRequest, normalizeRouterFallbackConfig, Pencil, Plus, Route, RouterFallbackConfig,
   RouterFallbackMode, routerConditionSourceOptions, routerFallbackModeOptions, RouterRule, routerRewriteOperationOptions, routerRuleOperatorOptions,
-  routerRuleTypeOptions,
+  routerRuleTypeOptions, routerUnknownModelOptions, RouterUnknownModelMode,
   RouteTargetControl, routingRuleRowMatchesQuery, Search, SelectControl, Toggle, translateOptions,
   Textarea, Trash2, uniqueStrings, useAppText, useContext, useMemo, useRef, useState, X
 } from "../shared/index";
@@ -25,7 +25,8 @@ export function RoutingView({
   providers,
   removeRule,
   updateFallback,
-  updateRule
+  updateRule,
+  updateUnknownModel
 }: {
   addRule: () => void;
   config: AppConfig;
@@ -35,12 +36,14 @@ export function RoutingView({
   removeRule: (index: number) => void;
   updateFallback: (fallback: RouterFallbackConfig) => void;
   updateRule: (index: number, patch: Partial<RouterRule>) => void;
+  updateUnknownModel: (mode: RouterUnknownModelMode) => void;
 }) {
   const t = useAppText();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const rows = useMemo(() => buildRoutingRuleRows(config), [config]);
   const fallback = config.Router.fallback;
+  const unknownModelOptions = translateOptions(routerUnknownModelOptions, t);
   const visibleRules = useMemo(
     () => rows.filter((row) => routingRuleRowMatchesQuery(row, normalizedQuery)),
     [rows, normalizedQuery]
@@ -72,12 +75,21 @@ export function RoutingView({
         </CardHeader>
         <CardContent className="min-h-0 flex-1 overflow-auto p-0">
           <div className="border-b border-border/60 px-4 py-3">
-            <RouterFallbackControl
-              fallback={fallback}
-              label={t("Default on failure")}
-              onChange={updateFallback}
-              providers={providers}
-            />
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(180px,220px)] lg:items-start">
+              <RouterFallbackControl
+                fallback={fallback}
+                label={t("Default on failure")}
+                onChange={updateFallback}
+                providers={providers}
+              />
+              <Field label={t("Unknown model")}>
+                <SelectControl
+                  onChange={(mode) => updateUnknownModel(mode as RouterUnknownModelMode)}
+                  options={unknownModelOptions}
+                  value={config.Router.unknownModel ?? "fallback"}
+                />
+              </Field>
+            </div>
           </div>
           {rows.length === 0 ? (
             <div className="m-4 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-10 text-center">

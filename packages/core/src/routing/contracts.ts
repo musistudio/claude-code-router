@@ -21,6 +21,7 @@ export type GatewayModelRef = {
 export type RouteModelRef = GatewayModelRef | ProviderModelRef;
 
 export type RouteDiagnosticCode =
+  | "client-model-not-configured"
   | "custom-model-not-configured"
   | "fallback-model-not-configured"
   | "profile-model-not-configured"
@@ -32,7 +33,8 @@ export type RouteDiagnosticCode =
   | "script-model-not-configured"
   | "script-runtime-error"
   | "script-source-invalid"
-  | "script-timeout";
+  | "script-timeout"
+  | "subagent-model-not-configured";
 
 export type RouteDiagnostic = {
   code: RouteDiagnosticCode;

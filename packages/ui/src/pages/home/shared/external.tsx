@@ -219,6 +219,7 @@ import type {
   RouterFallbackMode,
   RouterRule,
   RouterRuleType,
+  RouterUnknownModelMode,
   TrayBalanceProgressConfig,
   TrayComponentVariants,
   TrayWidgetConfig,
@@ -362,6 +363,7 @@ import {
   routerConditionSourceOptions,
   routerFallbackModeOptions,
   routerRewriteOperationOptions,
+  routerUnknownModelOptions,
   routerRuleOperatorOptions,
   routerRuleTypeOptions,
   trayMascotIconUrls,
@@ -480,6 +482,7 @@ export {
   routerRewriteOperationOptions,
   routerRuleOperatorOptions,
   routerRuleTypeOptions,
+  routerUnknownModelOptions,
   trayMascotIconUrls,
   usageRangeOptions,
   virtualModelBaseModeOptions,
@@ -574,7 +577,7 @@ export type {
   ProviderCredentialConfig,
   ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus, CodexProfileConfigFormat, ProfileScope, ProfileSurface, ProxyCertificateInstallResult, ProxyCertificateStatus, ProxyNetworkBody,
   ProxyNetworkExchange, ProxyNetworkSnapshot, ProxyStatus, RequestLogBody, RequestLogBodyChunk, RequestLogEntry, RequestLogListFilter, RequestLogPage,
-  RequestLogStatusFilter, RouterConfig, RouterFallbackConfig, RouterFallbackMode, RouterRule, RouterRuleType, TrayComponentVariants,
+  RequestLogStatusFilter, RouterConfig, RouterFallbackConfig, RouterFallbackMode, RouterRule, RouterRuleType, RouterUnknownModelMode, TrayComponentVariants,
   TrayBalanceProgressConfig, TrayWidgetConfig, TrayWidgetType, TrayWidgetVariant, TrayWindowModuleId, UsageComparisonRow, UsageSeriesPoint, UsageStatsFilter, UsageStatsRange, UsageStatsSnapshot, UsageTotals,
   VirtualModelBaseModelMode, VirtualModelExecutionMode, VirtualModelFusionCustomToolConfig, VirtualModelFusionVisionConfig, VirtualModelFusionWebSearchConfig, VirtualModelFusionWebSearchProvider, VirtualModelProfileConfig, VirtualModelToolVisibility, ProviderIdentitySafetyIssue, ProviderPreset, ProviderPresetEndpoint
 };

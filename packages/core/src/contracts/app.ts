@@ -765,10 +765,13 @@ export type RouterBuiltInAgentRuleConfig = {
 
 export type RouterBuiltInRulesConfig = Record<RouterBuiltInAgentRuleId, RouterBuiltInAgentRuleConfig>;
 
+export type RouterUnknownModelMode = "fallback" | "error";
+
 export type RouterConfig = {
   builtInRules: RouterBuiltInRulesConfig;
   fallback: RouterFallbackConfig;
   rules: RouterRule[];
+  unknownModel?: RouterUnknownModelMode;
 };
 
 export type ProfileRoutingConfig = {

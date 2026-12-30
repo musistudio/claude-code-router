@@ -469,6 +469,18 @@ When a rule matches, its **On failure** setting is used. Requests that do not ma
 
 After saving, the rule appears in the list. Use request logs, especially `request model`, `resolved provider`, `resolved model`, and route reason, to verify that it matched.
 
+## Unknown models
+
+By default, when a request names a model CCR cannot resolve, CCR keeps its existing behavior and may route the request to another configured model. Set `Router.unknownModel` to `"error"` to reject such requests instead with HTTP 400 and error code `model_not_configured`. The default value, `"fallback"`, leaves routing unchanged.
+
+Configure this on the Routing page with the **Unknown model** control next to **Default on failure**. Choose **Use default routing** for `"fallback"`, or **Return an error** for `"error"`.
+
+In error mode, CCR rejects a provider-qualified client model (such as `Provider/unknown-model`, `Provider,unknown-model`, or an encoded Claude App alias) that does not resolve to a configured model, and a non-placeholder `<CCR-SUBAGENT-MODEL>` tag that does not resolve.
+
+CCR does not reject requests with no model, bare model names without a provider prefix, the `Provider/model` tag placeholder, or models explicitly chosen by a custom router or a matching rule, script, or profile rule. A matching rule that does not choose a model, such as a header-only rule, does not rescue an unknown model.
+
+This setting is separate from **Default on failure**. **Default on failure** controls retry or failover after an upstream request fails; **Unknown model** validates model selection before the request is sent.
+
 ## Fallback handling
 
 Fallback is the failure strategy after a model or upstream request fails. Routing picks the first model; Fallback decides whether CCR should keep trying after the current target fails.

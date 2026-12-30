@@ -440,6 +440,14 @@ export class GatewayRequestPipeline {
           phase: "routing",
           target: routedModel ? { model: routedModel } : undefined
         });
+        if (routed.decision.rejection) {
+          const { code, message } = routed.decision.rejection;
+          const responseHeaders = new Headers({ "content-type": "application/json; charset=utf-8" });
+          const payload = { error: { code, message, type: "invalid_request_error" } };
+          writeRequestLog(400, responseHeaders, JSON.stringify(payload), false, message);
+          sendJson(response, 400, payload);
+          return;
+        }
       }
 
       routeFallback = profileAllowedRouteFallback(activeConfig, authenticatedProfile, routeFallback);
@@ -1341,6 +1349,7 @@ function normalizeCoreRouterPluginResponse(
     return undefined;
   }
 
+  const rejection = normalizeCoreRouterPluginRejection(decision.rejection);
   return {
     body: payload.body,
     decision: {
@@ -1348,10 +1357,29 @@ function normalizeCoreRouterPluginResponse(
       fallback: decision.fallback as ClaudeCodeRouteDecision["fallback"],
       ...(typeof decision.model === "string" ? { model: decision.model } : {}),
       reason: decision.reason,
+      ...(rejection ? { rejection } : {}),
       ...(typeof decision.sessionId === "string" ? { sessionId: decision.sessionId } : {}),
       source: decision.source as ClaudeCodeRouteDecision["source"],
       tokenCount: decision.tokenCount
     }
+  };
+}
+
+function normalizeCoreRouterPluginRejection(
+  value: unknown
+): NonNullable<ClaudeCodeRouteDecision["rejection"]> | undefined {
+  if (
+    !isRecord(value) ||
+    value.code !== "model_not_configured" ||
+    typeof value.message !== "string" ||
+    typeof value.model !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    code: "model_not_configured",
+    message: value.message,
+    model: value.model
   };
 }
 
