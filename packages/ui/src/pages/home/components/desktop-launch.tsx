@@ -7,7 +7,7 @@ const duration = 1320;
 const playbackRate = duration / 800;
 const leapEase = cubicBezier(.32, .01, .29, 1);
 
-// The two ear tips are the only moving points on the outline of brand/miwu/mark.svg.
+// The two ear tips are the only moving points on the outline of brand/mark.svg.
 function outline(left: number, right: number) {
   return `M80 21Q88 21 95 23
     C106 13 ${117 + right * .48} ${3 + right * .74} ${123 + right * .5} ${3 + right * .82}

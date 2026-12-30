@@ -28,7 +28,7 @@ import { availableGatewayModelIds } from "@miwu/core/contracts/app";
 type ExtensionStatusFilter = "all" | "enabled" | "disabled";
 
 const schedulerSearchKeywords =
-  "多账号调度 account scheduler account-scheduler 内置 built in built-in oauth codex claude code 登录 额度 并发 限制 网关 gateway quota concurrency limits";
+  "多账号调度 account scheduler account-scheduler musistudio 内置 built in built-in oauth codex claude code 登录 额度 并发 限制 网关 gateway quota concurrency limits";
 
 type ReleaseActions = {
   pinExtension?: (id: string) => void;
@@ -101,8 +101,11 @@ export function ExtensionsView({
     [config.plugins, config.providerPlugins]
   );
   const queryExtensions = useMemo(
-    () => extensions.filter((extension) => extensionMatchesQuery(extension, normalizedQuery)),
-    [extensions, normalizedQuery]
+    () => extensions.filter((extension) =>
+      extensionMatchesQuery(extension, normalizedQuery)
+      || (extension.source === "plugins" && (config.plugins[extension.index]?.author ?? "").toLowerCase().includes(normalizedQuery))
+    ),
+    [config.plugins, extensions, normalizedQuery]
   );
 
   const counts = useMemo(() => {
@@ -135,7 +138,7 @@ export function ExtensionsView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent shadow-none">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-visible rounded-none border-0 bg-transparent shadow-none">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-0 px-0 pb-3.5 pt-0">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
             <div className="relative w-full max-w-[300px] min-w-[180px]">
@@ -356,22 +359,25 @@ function ExtensionGridCard({
     : <Server className="size-3" />;
 
   const update = plugin && !plugin.versionPinned && pluginUpdate(plugin, pluginCatalog?.entries ?? []);
+  const catalogEntry = plugin
+    ? (pluginCatalog?.entries.find((entry) => entry.id === plugin.id && (!plugin.version || entry.version === plugin.version))
+      ?? pluginCatalog?.entries.find((entry) => entry.id === plugin.id))
+    : undefined;
   const hasReleases = plugin && pluginCatalog?.entries.some(entry => sameReleaseKind(plugin, entry));
   const pinLabel = plugin?.versionPinned ? (zh ? "解除版本锁定" : "Unpin version") : (zh ? "锁定版本" : "Pin version");
-  const titleSuffix = isWrapperPlugin && (plugin?.version || plugin?.integrity) ? (
-    <>
-      {plugin?.version ? <span>v{plugin.version}</span> : null}
-      {plugin?.integrity ? (
-        <span className="inline-flex items-center gap-0.5 text-success">
-          <ShieldCheck className="size-3" />
-          {zh ? "摘要已固定" : "Pinned digest"}
-        </span>
-      ) : null}
-    </>
+  const titleSuffix = isWrapperPlugin && plugin?.integrity ? (
+    <span className="inline-flex items-center gap-0.5 text-success">
+      <ShieldCheck className="size-3" />
+      {zh ? "摘要已固定" : "Pinned digest"}
+    </span>
   ) : undefined;
 
   return (
     <ExtensionCard
+      author={plugin?.author ?? catalogEntry?.author}
+      homepage={plugin?.homepage ?? catalogEntry?.homepage}
+      repository={plugin?.repository ?? catalogEntry?.repository}
+      version={plugin?.version}
       actions={
         <>
           {appId ? (

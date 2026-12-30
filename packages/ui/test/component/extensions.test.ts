@@ -178,11 +178,14 @@ test("ExtensionsView renders unified Chrome/Arc extension cards with status filt
   const config = createDefaultAppConfig();
   config.plugins = [
     {
+      author: "musistudio",
       enabled: true,
+      homepage: "https://claude-design.miwudesk.top/design",
       id: "claude-design",
       integrity: "sha256-test",
       module: "/tmp/claude-design.cjs",
       permissions: ["browser", "apps"],
+      repository: "https://github.com/musistudio/miwu",
       browserGrant: { origins: ["https://example.org"] },
       version: "1.2.0"
     }
@@ -213,8 +216,17 @@ test("ExtensionsView renders unified Chrome/Arc extension cards with status filt
     setExtensionEnabled: noop
   }));
 
+  assert.match(html, /data-ui-card="" class="[^"]*overflow-visible[^"]*rounded-none[^"]*"/);
+  assert.doesNotMatch(html, /data-ui-card="" class="[^"]*(?:overflow-hidden|rounded-xl)[^"]*"/);
   assert.match(html, /data-extensions-grid=""/);
   assert.equal(html.match(/data-extension-card=""/g)?.length, 3);
+  assert.doesNotMatch(html, /hover:border-border-strong|hover:shadow-card-hover/);
+  assert.doesNotMatch(html, /Account management|Routing policies/);
+  assert.match(html, /data-extension-meta=""/);
+  assert.match(html, /musistudio/);
+  assert.match(html, /https:\/\/github\.com\/musistudio\/miwu/);
+  assert.match(html, /usemiwu\.dev/);
+  assert.match(html, /claude-design\.miwudesk\.top/);
   assert.match(html, /Filter extensions/);
   assert.match(html, />All<.*?>3</s);
   assert.match(html, />Enabled<.*?>2</s);

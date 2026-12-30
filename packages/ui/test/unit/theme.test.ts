@@ -91,12 +91,17 @@ test("legacy Studio selections and imports migrate without changing either windo
 });
 
 test("theme plugins only accept registered profiles and validated data", () => {
+  assert.equal(studio.author, "musistudio");
+  assert.equal(studio.repository, "https://github.com/musistudio/miwu");
+  assert.equal(studio.homepage, "https://usemiwu.dev");
   for (const patch of [
     { id: "constructor" },
     { id: "../studio" },
     { kind: "script" },
     { module: "remote.js" },
     { css: "*{}" },
+    { homepage: "javascript:alert(1)" },
+    { repository: "file:///etc/passwd" },
     { themes: { light: studio.themes.dark, dark: studio.themes.dark } }
   ]) {
     assert.throws(() => validateThemePlugin({ ...studio, ...patch }));

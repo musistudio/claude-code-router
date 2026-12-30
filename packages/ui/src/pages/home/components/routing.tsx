@@ -50,7 +50,7 @@ export function RoutingView({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <Card className="flex h-full min-h-0 min-w-0 flex-col border-0 bg-transparent shadow-none">
+      <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-visible rounded-none border-0 bg-transparent shadow-none">
         <CardHeader className="flex-row items-center justify-between gap-3 border-0 px-0 pb-3 pt-0">
           <div className="relative w-full max-w-[340px] min-w-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 z-[1] h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />

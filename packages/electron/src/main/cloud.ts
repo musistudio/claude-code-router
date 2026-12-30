@@ -58,12 +58,12 @@ export async function desktopCloud(
     const client = new CloudClient();
     if (request.action === "status") {
       try {
-        const dashboard = await client.dashboard();
+        const networkTask = client.user ? client.networkStatus().catch(() => undefined) : Promise.resolve(undefined);
+        const [dashboard, network] = await Promise.all([client.dashboard(), networkTask]);
         if (proxy && (proxy.uid !== dashboard.user?.uid || proxy.host !== client.host)) stopProxy();
         if (sharing && (sharing.uid !== dashboard.user?.uid || sharing.host !== client.host)) await stopSharing();
         if (dashboard.user) {
-          dashboard.user = await desktopIdentity(dashboard.user, client.host);
-          const network = await client.networkStatus().catch(() => undefined);
+          dashboard.user = await desktopIdentity(dashboard.user, client.host, undefined, { blockOnFetch: false });
           if (network) dashboard.network = {
             baseUrl: network.baseUrl, hasKey: network.hasKey, sharing: !!sharing,
             proxy:proxy && {shareId:proxy.shareId,baseUrl:proxy.baseUrl},
@@ -113,7 +113,7 @@ export async function desktopCloud(
       case "stripeStatus":
         return { ok: true, order: await client.stripeStatus(request.orderId) };
       case "networkPortal":
-        await openBrowser(client.host + "/ccr-cloud/network");
+        await openBrowser(client.host + "/miwu-cloud/network");
         return { ok: true };
       case "networkInvite":
         if (!sharing?.invitation || sharing.uid !== request.uid || sharing.host !== client.host)

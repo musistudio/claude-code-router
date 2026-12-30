@@ -101,12 +101,24 @@ export const iconKeys = [
     (id) => "sidebar." + id
   )
 ];
+const httpUrl = (v: unknown) => {
+  if (typeof v !== "string" || !v.trim() || v.length > 300) return false;
+  try {
+    const parsed = new URL(v.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
 export function validateThemePlugin(value: unknown): ThemePluginManifest {
-  fields(value, ["kind", "id", "name", "version", "themes"], "plugin");
+  fields(value, ["kind", "id", "name", "version", "author", "repository", "homepage", "themes"], "plugin");
   expect(value.kind === "miwu.theme.v1", "plugin.kind");
   expect(typeof value.id === "string" && Object.hasOwn(themePluginCatalog, value.id), "plugin.id");
   expect(typeof value.name === "string" && value.name.trim() && value.name.length <= 80, "plugin.name");
   expect(typeof value.version === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value.version), "plugin.version");
+  if ("author" in value) expect(typeof value.author === "string" && value.author.trim() && value.author.length <= 80, "plugin.author");
+  if ("repository" in value) expect(httpUrl(value.repository), "plugin.repository");
+  if ("homepage" in value) expect(httpUrl(value.homepage), "plugin.homepage");
   fields(value.themes, ["light", "dark"], "plugin.themes");
   for (const mode of ["light", "dark"] as const) {
     const theme = validateTheme(value.themes[mode]);

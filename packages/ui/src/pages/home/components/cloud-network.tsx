@@ -7,15 +7,15 @@ import { Input } from "@/components/ui/input";
 import { copyTextToClipboard } from "../shared/api-keys";
 import { useCloudLabel, type CloudPanelProps } from "../shared/cloud";
 
-function Invitation({ invitation }: { invitation: NetworkInvitation }) {
+function Invitation({ invitation, byLink }: { invitation: NetworkInvitation; byLink: boolean }) {
   const l = useCloudLabel();
   const [copied, setCopied] = useState<string>();
   const [manual, setManual] = useState<string>();
   return <div className="space-y-2 rounded-lg bg-muted p-3 text-xs">
-    <p>{l("通过分享链接即可加入（受用户数限制），停止共享后失效。", "Users can join with this link within the user limit until sharing stops.")}</p>
-    <code className="block select-all break-all">{invitation.link}</code>
+    <p>{byLink ? l("通过分享链接即可加入（受用户数限制），停止共享后失效。", "Users can join with this link within the user limit until sharing stops.") : l("仅指定账号可使用此分享码，停止共享后失效。", "Only invited accounts can redeem this code while sharing is active.")}</p>
+    <code className="block select-all break-all">{byLink ? invitation.link : invitation.code}</code>
     <div className="flex flex-wrap gap-2">
-      {(["link", "code"] as const).map(key => <Button key={key} variant="outline" size="sm" onClick={async () => {
+      {(byLink ? ["link", "code"] as const : ["code"] as const).map(key => <Button key={key} variant="outline" size="sm" onClick={async () => {
         try { await copyTextToClipboard(invitation[key]); setCopied(key); setManual(undefined); }
         catch { setManual(invitation[key]); }
       }}>
@@ -133,6 +133,7 @@ export function CloudNetwork(props: CloudPanelProps) {
   const [code, setCode] = useState("");
   const network = state.network;
   if (!network) return <p>{l("共享 Token 暂不可用", "Shared Token unavailable")}</p>;
+  const byLink = network.devices.find(d => d.shareId === network.localShareId)?.limits?.visibility === "link";
   const trust = async (publicKey:string,allow:boolean) => {
     if (!network.localShareId) return;
     if ((await run({action:"networkTrust",uid,shareId:network.localShareId,publicKey,allow})).ok) setKey("");
@@ -206,11 +207,11 @@ export function CloudNetwork(props: CloudPanelProps) {
           {network.approved?.map(k => <div key={k} className="flex items-center gap-2"><code className="break-all">{k}</code>
             <Button disabled={busy} variant="outline" onClick={() => void trust(k,false)}>{l("撤销","Revoke")}</Button></div>)}
         </div>}
-        {network.canInvite && (invitation ? <Invitation invitation={invitation}/> :
+        {network.canInvite && (invitation ? <Invitation invitation={invitation} byLink={byLink}/> :
           <Button variant="outline" disabled={busy} onClick={async () => {
             const result = await run({action:"networkInvite",uid});
             if (result.ok) setInvitation(result.invitation);
-          }}>{l("查看分享链接", "Show share link")}</Button>)}
+          }}>{byLink ? l("查看分享链接", "Show share link") : l("查看分享码", "Show share code")}</Button>)}
         <Button disabled={busy} variant="outline" className="w-full" onClick={async () => {
           if ((await run({action: "networkStop", uid})).ok) setInvitation(undefined);
         }}>{l("停止共享本机模型", "Stop sharing local models")}</Button>

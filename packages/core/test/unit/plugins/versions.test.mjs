@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { getPluginCatalog, preparePluginModules } from "@miwu/core/plugins/marketplace";
 import { applyPluginPlan, pluginModules, resolvePluginInstallPlan, restorePinnedExtension } from "@miwu/core/plugins/install";
-import { availableUpdates, localRelease, pluginUpdate, recommendedRelease, releasesFor } from "@miwu/core/plugins/versions";
+import { availableUpdates, localRelease, pluginMetadata, pluginUpdate, recommendedRelease, releasesFor } from "@miwu/core/plugins/versions";
 import { shouldRestartGatewayForRuntimeConfigChange } from "@miwu/core/gateway/runtime-change";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config";
 
@@ -143,4 +143,36 @@ test("declarative marketplace pages install and roll back without fetching a mod
   assert.equal(updated.pages[0].description, "2.0.0");
   assert.deepEqual(restorePinnedExtension(updated).pages, current.pages);
   assert.throws(() => applyPluginPlan([], [{...entries[0],permissions:[]}]), /pages permission/);
+});
+
+test("plugin metadata normalizes author, repository and homepage across local and marketplace releases", () => {
+  assert.deepEqual(pluginMetadata({
+    author: "Alice <alice@example.com> (https://alice.dev)",
+    github: "musistudio/miwu",
+    website: "https://usemiwu.dev/extensions"
+  }), {
+    author: "Alice",
+    homepage: "https://usemiwu.dev/extensions",
+    repository: "https://github.com/musistudio/miwu"
+  });
+  assert.deepEqual(pluginMetadata(undefined, {
+    author: { name: "Bob" },
+    repository: { type: "git", url: "git+ssh://git@github.com/musistudio/miwu.git" },
+    homepage: "javascript:alert(1)"
+  }), {
+    author: "Bob",
+    repository: "https://github.com/musistudio/miwu"
+  });
+  const first = release("1.0.0", { author: "Alice", repository: "https://github.com/acme/notes", homepage: "https://notes.example.com" });
+  const second = release("2.0.0", { author: "Bob", repository: "https://github.com/acme/notes-v2", homepage: "https://v2.notes.example.com" });
+  const [installed] = applyPluginPlan([], [first]);
+  assert.equal(installed.author, "Alice");
+  assert.equal(installed.repository, "https://github.com/acme/notes");
+  assert.equal(installed.homepage, "https://notes.example.com");
+  const [updated] = applyPluginPlan([installed], [second]);
+  assert.equal(updated.author, "Bob");
+  assert.equal(updated.repository, "https://github.com/acme/notes-v2");
+  const restored = restorePinnedExtension(updated);
+  assert.equal(restored.author, "Alice");
+  assert.equal(restored.homepage, "https://notes.example.com");
 });

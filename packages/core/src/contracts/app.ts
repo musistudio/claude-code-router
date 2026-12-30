@@ -1409,6 +1409,9 @@ export type InstalledBrowserApp = GatewayPluginAppConfig & {
 };
 
 export type GatewayPluginRelease = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
   module?: string;
   integrity?: string;
   marketplaceApp?: true;
@@ -1430,6 +1433,9 @@ export type PluginBrowserGrant = {
 };
 
 export type GatewayPluginConfig = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
   browserGrant?: PluginBrowserGrant;
   version?: string;
   versionPinned?: boolean;
@@ -1473,6 +1479,9 @@ export type PluginDependency = PluginRequirement & {
 };
 
 export type PluginDirectorySelection = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
   version?: string;
   engines?: PluginEngines;
   runtime?: "application-v1";
@@ -1488,6 +1497,9 @@ export type PluginDirectorySelection = {
 };
 
 export type PluginMarketplaceEntry = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
   marketplaceApp?: true;
   version?: string;
   engines?: PluginEngines;

@@ -1,6 +1,6 @@
 import { ChevronRight, GripVertical } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
-import miwuMark from "../../../../../../brand/miwu/mark.svg";
+import miwuMark from "../../../../../../brand/mark.svg";
 import { formatTrayText, remainingBalance, trayBalanceMeter, type TrayTextItem } from "@miwu/core/contracts/tray-text";
 import { TRAY_LAYOUT_PRESETS, TRAY_MODULE_ORDER, trayWidgetsForTypes, type TrayLayoutPreset } from "@miwu/core/contracts/tray";
 import { agentClawEnabled } from "@miwu/core/runtime/features";

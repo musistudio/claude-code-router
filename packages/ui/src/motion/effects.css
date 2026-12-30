@@ -162,13 +162,7 @@
     transition:
       border-color var(--ui-duration-feedback) var(--ui-ease-out),
       background-color var(--ui-duration-press) var(--ui-ease-out),
-      box-shadow var(--ui-duration-popover) var(--ui-ease-out),
-      transform var(--ui-duration-press) var(--ui-ease-out),
       opacity var(--ui-duration-press) var(--ui-ease-out);
-  }
-
-  .ui-extension-card:hover {
-    transform: translateY(-1px);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -191,8 +185,7 @@
       transition: none;
     }
 
-    .ui-hop-card:hover,
-    .ui-extension-card:hover {
+    .ui-hop-card:hover {
       transform: none;
     }
   }

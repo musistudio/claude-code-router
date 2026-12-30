@@ -1,6 +1,10 @@
 {
   "id": "new-api-account",
   "name": "New API Account",
+  "version": "1.0.0",
+  "author": "musistudio",
+  "repository": "https://github.com/musistudio/miwu",
+  "homepage": "https://usemiwu.dev",
   "description": "Reads New API subscription quota through the miwu built-in browser session.",
   "module": "index.cjs",
   "surfaces": {

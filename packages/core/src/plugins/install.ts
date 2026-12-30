@@ -2,6 +2,9 @@ import { assertPluginEngine, compareVersions, recommendedRelease, sameReleaseKin
 import { GATEWAY_PLUGIN_SURFACE_IDS, type AppConfig, type GatewayPluginConfig, type GatewayPluginPermission, type GatewayPluginSurfacesConfig, type PluginDependency, type PluginEngines, type PluginModulesRequest, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
 
 export type PluginInstallCandidate = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
   marketplaceApp?: true;
   version?: string;
   engines?: PluginEngines;
@@ -129,9 +132,15 @@ function releaseRequirements(candidate: PluginInstallCandidate) {
 }
 
 export function pluginFromCandidate(candidate: PluginInstallCandidate): GatewayPluginConfig {
-  const { id, apps, pages, version, engines, runtime, integrity, modulePath, permissions, surfaces } = candidate;
-  return { id, enabled: true, apps, pages, version, engines, runtime, integrity, marketplaceApp: candidate.marketplaceApp, module: modulePath || undefined,
-    permissions, surfaces, requirements: releaseRequirements(candidate) };
+  const { id, author, homepage, repository, apps, pages, version, engines, runtime, integrity, modulePath, permissions, surfaces } = candidate;
+  return {
+    id, enabled: true,
+    ...(author ? { author } : {}),
+    ...(homepage ? { homepage } : {}),
+    ...(repository ? { repository } : {}),
+    apps, pages, version, engines, runtime, integrity, marketplaceApp: candidate.marketplaceApp, module: modulePath || undefined,
+    permissions, surfaces, requirements: releaseRequirements(candidate)
+  };
 }
 
 export function pluginModules(items: PluginInstallCandidate[]): PluginModulesRequest {
@@ -169,7 +178,7 @@ export function applyPluginPlan(plugins: GatewayPluginConfig[], items: PluginIns
 }
 
 export function replacePinnedExtension(item: GatewayPluginConfig, candidate: PluginInstallCandidate): GatewayPluginConfig {
-  const { module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces } = item;
+  const { author, homepage, repository, module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces } = item;
   if (!sameReleaseKind(item, candidate) || candidate.compatible === false ||
       (integrity && candidate.integrity === integrity) || (item.marketplaceApp && ((!candidate.apps?.length && !candidate.pages?.length) || version === candidate.version)) ||
       compareVersions(candidate.version, version) === 0) {
@@ -177,6 +186,9 @@ export function replacePinnedExtension(item: GatewayPluginConfig, candidate: Plu
   }
   return {
     ...item,
+    author: candidate.author,
+    homepage: candidate.homepage,
+    repository: candidate.repository,
     module: candidate.modulePath || undefined,
     integrity: candidate.integrity,
     permissions: candidate.permissions,
@@ -188,7 +200,7 @@ export function replacePinnedExtension(item: GatewayPluginConfig, candidate: Plu
     requirements: releaseRequirements(candidate),
     browserGrant: undefined,
     applicationGrant: undefined,
-    previousRelease: { marketplaceApp: item.marketplaceApp, module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces }
+    previousRelease: { author, homepage, repository, marketplaceApp: item.marketplaceApp, module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces }
   };
 }
 
@@ -202,6 +214,9 @@ export function restorePinnedExtension(item: GatewayPluginConfig): GatewayPlugin
   assertPluginEngine(previous.engines);
   return {
     ...item,
+    author: previous.author,
+    homepage: previous.homepage,
+    repository: previous.repository,
     module: previous.module,
     integrity: previous.integrity,
     permissions: previous.permissions,

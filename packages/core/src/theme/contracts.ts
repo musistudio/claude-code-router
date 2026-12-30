@@ -17,6 +17,9 @@ export interface ThemePluginManifest {
   id: string;
   name: string;
   version: string;
+  author?: string;
+  repository?: string;
+  homepage?: string;
   themes: Record<Scheme, Theme>;
 }
 export interface InstalledThemePlugin {

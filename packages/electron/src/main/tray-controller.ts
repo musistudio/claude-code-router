@@ -758,7 +758,7 @@ function alignDimensionToDevicePixel(value: number, scaleFactor: number): number
 
 function createTrayIcon(): Electron.NativeImage {
   if (process.platform === "darwin") {
-    // Outline from brand/miwu/app-icon.svg without the white background. Electron loads the @2x representation alongside it.
+    // Outline from brand/app-icon.svg without the white background. Electron loads the @2x representation alongside it.
     const mark = nativeImage.createFromPath(path.join(__dirname, "../assets/miwuTemplate.png"));
     mark.setTemplateImage(true);
     return mark;

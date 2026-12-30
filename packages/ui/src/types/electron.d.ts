@@ -101,6 +101,10 @@ import type { ProviderOAuthConnectRequest, ProviderOAuthConnectResult } from "@m
 
 declare global {
   interface Window {
+    desktopStartup?: {
+      config: Promise<AppConfig>;
+      usage?: Promise<UsageStatsPollResult | undefined>;
+    };
     miwu?: {
       applyClaudeAppGateway: (config?: AppConfig) => Promise<ClaudeAppGatewayApplyResult>;
       applyProfile: (id?: string) => Promise<ProfileApplyResult>;

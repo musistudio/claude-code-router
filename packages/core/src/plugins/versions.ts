@@ -27,11 +27,94 @@ export function assertPluginEngine(engines?: PluginEngines) {
   if (engines && !supportsHost(engines)) throw Error(`Plugin requires miwu ${engines.miwu}. Current version is ${pluginHostVersion}.`);
 }
 
+export type PluginMetadata = {
+  author?: string;
+  homepage?: string;
+  repository?: string;
+};
+
+function readAuthor(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const name = trimmed.replace(/\s*<[^>]*>/g, "").replace(/\s*\([^)]*\)/g, "").trim();
+    return (name || trimmed).slice(0, 80);
+  }
+  if (value && typeof value === "object" && !Array.isArray(value) && "name" in value && typeof value.name === "string") {
+    const trimmed = value.name.trim();
+    return trimmed ? trimmed.slice(0, 80) : undefined;
+  }
+  return undefined;
+}
+
+function readHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function readRepositoryUrl(value: unknown, allowGithubShorthand = false): string | undefined {
+  const raw = typeof value === "string"
+    ? value
+    : value && typeof value === "object" && !Array.isArray(value) && "url" in value && typeof value.url === "string"
+      ? value.url
+      : undefined;
+  if (!raw) return undefined;
+  let normalized = raw.trim();
+  if (!normalized || normalized.length > 500) return undefined;
+  normalized = normalized.replace(/^git\+/, "");
+  const sshMatch = normalized.match(/^ssh:\/\/git@github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/i)
+    ?? normalized.match(/^git@github\.com:([^/]+\/[^/]+?)(?:\.git)?\/?$/i)
+    ?? normalized.match(/^github:([^/]+\/[^/]+?)(?:\.git)?\/?$/i);
+  if (sshMatch) {
+    return `https://github.com/${sshMatch[1]}`;
+  }
+  if (allowGithubShorthand && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized)) {
+    return `https://github.com/${normalized.replace(/\.git$/i, "")}`;
+  }
+  if (/^https?:\/\//i.test(normalized)) {
+    normalized = normalized.replace(/\.git$/i, "");
+    return readHttpUrl(normalized);
+  }
+  return undefined;
+}
+
+export function pluginMetadata(manifest?: Record<string, unknown>, pkg?: Record<string, unknown>): PluginMetadata {
+  const author = readAuthor(manifest?.author) ?? readAuthor(pkg?.author);
+  const repository =
+    readRepositoryUrl(manifest?.github, true) ??
+    readRepositoryUrl(manifest?.repository) ??
+    readRepositoryUrl(pkg?.github, true) ??
+    readRepositoryUrl(pkg?.repository);
+  const homepage =
+    readHttpUrl(manifest?.homepage) ??
+    readHttpUrl(manifest?.website) ??
+    readHttpUrl(manifest?.url) ??
+    readHttpUrl(pkg?.homepage) ??
+    readHttpUrl(pkg?.website);
+  return {
+    ...(author ? { author } : {}),
+    ...(homepage ? { homepage } : {}),
+    ...(repository ? { repository } : {})
+  };
+}
+
 export function localRelease(manifest?: Record<string, unknown>, pkg?: Record<string, unknown>) {
   const version = manifest?.version ?? pkg?.version;
   const engines = pluginEngines(manifest?.engines) ?? pluginEngines(pkg?.engines);
   assertPluginEngine(engines);
-  return { ...(typeof version === "string" ? { version: version.trim() } : {}), ...(engines ? { engines } : {}) };
+  return {
+    ...pluginMetadata(manifest, pkg),
+    ...(typeof version === "string" && version.trim() ? { version: version.trim() } : {}),
+    ...(engines ? { engines } : {})
+  };
 }
 
 export function isPreview(version?: string) {

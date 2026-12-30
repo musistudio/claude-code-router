@@ -86,7 +86,8 @@ test("network start keeps private defaults, validates limits and never combines 
     assert.throws(() => start(...flags));
   }
   const code = "mwshare_" + "a".repeat(24);
-  assert.doesNotMatch(String(redact("https://example.test/ccr-cloud/network#share=" + code)), /mwshare_/);
+  assert.doesNotMatch(String(redact("https://example.test/miwu-cloud/network#share=" + code)), /mwshare_/);
+  assert.doesNotMatch(String(redact("miwun_" + "a".repeat(43))), /miwun_/);
 });
 
 const config = createDefaultAppConfig();

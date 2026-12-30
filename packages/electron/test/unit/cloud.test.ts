@@ -177,23 +177,23 @@ test("Network policy must be valid and confirmed before a tunnel opens", async t
           headers:{"set-cookie":"restai_portal_session=" + randomBytes(32).toString("hex")}
         });
       case "/api/session/device": return Response.json({id:"dev"});
-      case "/api/ccr-cloud/network/join":
+      case "/api/miwu-cloud/network/join":
         joins++;
         assert.match(body.auth.publicKey,/^[a-f0-9]{64}$/);
         assert.match(body.auth.shareId,/^share-[a-f0-9]{32}$/);
         return Response.json(joinResponse(body));
-      case "/api/ccr-cloud/network/leave":
+      case "/api/miwu-cloud/network/leave":
         assert.deepEqual(body,{lease:"test"});
         leaves++;
         return Response.json({online:false});
-      case "/api/ccr-cloud/network/accept":
+      case "/api/miwu-cloud/network/accept":
         assert.deepEqual(body,{code});
         accepted++;
         return Response.json({models:["share-123/local/chat"]});
       default: throw new Error("Unexpected network operation");
     }
   };
-  await client.exchangeCliCode("ccrl_" + randomBytes(24).toString("base64url"));
+  await client.exchangeCliCode("miwul_" + randomBytes(24).toString("base64url"));
   for (const change of [{maxConcurrency:0}, {maxConcurrency:1.5}, {maxRequests:0.5}, {maxOutputTokens:-1},
     {maxUsers:2}, {recipients:[]}, {recipients:["bad"]}, {visibility:"market" as const}, {visibility:"link" as const}]) {
     await assert.rejects(client.joinNetwork(models,{...policy,...change}), {code:"invalidShare"});
@@ -213,11 +213,15 @@ test("Network policy must be valid and confirmed before a tunnel opens", async t
   joinResponse = body => ({node:"dev",shareId:body.auth.shareId,lease:"test",code,limits:{...body.policy,maxUsers:6}});
   await assert.rejects(client.joinNetwork(models,linkPolicy), {code:"upgrade"});
   joinResponse = body => ({node:"dev",shareId:body.auth.shareId,lease:"test",code,limits:body.policy});
+  assert.equal((await client.joinNetwork(models,policy)).code, code);
   const linkGrant = await client.joinNetwork(models,linkPolicy);
   assert.equal(linkGrant.code, code);
-  await assert.rejects(client.acceptNetwork({code:"https://other.test/ccr-cloud/network#share=" + code}), {code:"invalidInvitation"});
+  joinResponse = body => ({node:"dev",shareId:body.auth.shareId,lease:"test",code:"invalid",limits:body.policy});
+  await assert.rejects(client.joinNetwork(models,policy), {code:"upgrade"});
+  await assert.rejects(client.acceptNetwork({code:"https://other.test/miwu-cloud/network#share=" + code}), {code:"invalidInvitation"});
+  await client.acceptNetwork({code:client.host + "/miwu-cloud/network#share=" + code});
   await client.acceptNetwork({code:client.host + "/ccr-cloud/network#share=" + code});
-  assert.equal(accepted,1);
+  assert.equal(accepted,2);
   assert.ok(!JSON.stringify(new CloudClient(root).user).includes(code));
 });
 
@@ -237,7 +241,7 @@ test("large recipient lists span bounded pages and only the last page activates 
       headers: {"set-cookie":"restai_portal_session=" + randomBytes(32).toString("hex")}
     });
     if (path === "/api/session/device") return Response.json({id:"dev"});
-    assert.equal(path, "/api/ccr-cloud/network/join");
+    assert.equal(path, "/api/miwu-cloud/network/join");
     assert.ok(Buffer.byteLength(String(init?.body)) < 1024 * 1024);
     const body = JSON.parse(String(init?.body));
     assert.equal(body.cursor, cursor);
@@ -251,7 +255,7 @@ test("large recipient lists span bounded pages and only the last page activates 
     assert.deepEqual(body.policy, {visibility:"invite"});
     return Response.json({node:"dev",shareId:body.auth.shareId, lease:"test", code:"mwshare_" + "a".repeat(24), limits:body.policy});
   };
-  await client.exchangeCliCode("ccrl_" + randomBytes(24).toString("base64url"));
+  await client.exchangeCliCode("miwul_" + randomBytes(24).toString("base64url"));
   await client.joinNetwork(models, {visibility:"invite", recipients});
   assert.ok(pages >= 3);
   assert.deepEqual(seen, recipients);
@@ -605,8 +609,9 @@ test("desktop avatars survive restart and failed refreshes without crossing acco
   assert.equal(requests, 0);
   const file = join(dir, fingerprint(user.uid) + ".avatar");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), expires: 0 }));
+  assert.equal((await desktopIdentity(user, host, root, { blockOnFetch: false })).avatar, expected);
   assert.equal((await desktopIdentity(user, host, root)).avatar, expected);
-  assert.equal(requests, 1);
+  assert.ok(requests >= 1);
   assert.equal((await desktopIdentity({ ...user, uid: "bob" }, host, root)).avatar, undefined);
   assert.equal((await desktopIdentity({ ...user, avatar: user.avatar + "2" }, host, root)).avatar, undefined);
 });

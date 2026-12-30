@@ -3,6 +3,9 @@
   "id": "studio",
   "name": "Studio",
   "version": "1.0.0",
+  "author": "musistudio",
+  "repository": "https://github.com/musistudio/miwu",
+  "homepage": "https://usemiwu.dev",
   "themes": {
     "light": {
       "name": "Studio",

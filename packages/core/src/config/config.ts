@@ -1,5 +1,5 @@
 import { parsePluginPages } from "@miwu/core/plugins/pages";
-import { pluginEngines } from "@miwu/core/plugins/versions";
+import { pluginEngines, pluginMetadata } from "@miwu/core/plugins/versions";
 import { appearanceSettingKey, type Appearance } from "@miwu/core/theme/contracts";
 import { normalizeTrayText } from "@miwu/core/contracts/tray-text";
 import { migrateClaudePool } from "@miwu/core/contracts/account-pools";
@@ -2619,12 +2619,13 @@ function parseProxyUpstreamMode(value: unknown): ProxyRuntimeConfig["upstream"][
 
 function releaseMetadata(item: Record<string, unknown>) {
   const engines = pluginEngines(item.engines);
+  const metadata = pluginMetadata(item);
   const requirements = Array.isArray(item.requirements) ? item.requirements.flatMap(value => {
     if (!isObject(value)) return [];
     const id = readString(value.id);
     return id ? [{ id, integrity: readString(value.integrity), surfaces: parseGatewayPluginSurfaces(value.surfaces) }] : [];
   }) : [];
-  return { ...(engines ? { engines } : {}), ...(requirements.length ? { requirements } : {}) };
+  return { ...metadata, ...(engines ? { engines } : {}), ...(requirements.length ? { requirements } : {}) };
 }
 
 function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined {

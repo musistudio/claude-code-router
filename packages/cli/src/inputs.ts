@@ -136,7 +136,7 @@ export function redact(value: unknown, field = ""): unknown {
   if (typeof value === "string") {
     return value.replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[REDACTED]@")
       .replace(/([?&][^=&#\s]+)=([^&#\s]+)/g, "$1=[REDACTED]")
-      .replace(/\b(?:sk-[\w-]{6,}|mwshare_[a-f0-9]{24}|(?:ccrn_|miwu_local_)[\w-]{43}|Bearer\s+[^\s"]+)/gi, "[REDACTED]");
+      .replace(/\b(?:sk-[\w-]{6,}|mwshare_[a-f0-9]{24}|(?:miwun_|ccrn_|miwu_local_)[\w-]{43}|Bearer\s+[^\s"]+)/gi, "[REDACTED]");
   }
   return value;
 }

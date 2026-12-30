@@ -2,8 +2,8 @@
 
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/miwu/logo-white.svg" />
-    <img src="brand/miwu/logo.svg" width="252" alt="miwu" />
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo-white.svg" />
+    <img src="brand/logo.svg" width="252" alt="miwu" />
   </picture>
 </h1>
 

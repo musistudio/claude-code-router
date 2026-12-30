@@ -195,7 +195,10 @@ test("desktop account management imports a selected folder login without switchi
   try {
     await page.reload();
     await page.locator('[data-nav-id="extensions"]').click();
-    await page.locator("[data-extension-card]").filter({hasText: "多账号调度"}).getByRole("button", {name: "账号管理"}).click();
+    const schedulerCard = page.locator("[data-extension-card]").filter({hasText: "多账号调度"});
+    if (!(await schedulerCard.getByRole("switch").isChecked())) await schedulerCard.getByRole("switch").click();
+    await schedulerCard.getByRole("button", {name: "打开页面"}).click();
+    await page.locator('[data-plugin-page="plugin:account-scheduler"] button[aria-label="账号管理"]').click();
     const dialog = page.getByRole("dialog", {name: "账号管理"});
     await expect(dialog.getByRole("button", {name: "更换文件夹"})).toBeVisible();
     await expect(dialog.getByRole("button", {name: "新建代理池"})).toBeVisible();
@@ -203,7 +206,7 @@ test("desktop account management imports a selected folder login without switchi
     await dialog.getByRole("button", {name: "导入并勾选"}).click();
     await expect(dialog.getByRole("checkbox", {name: "调度 sample@example.test"})).toBeChecked();
     await dialog.getByRole("spinbutton", {name: /并发上限/}).fill("3");
-    await dialog.getByRole("button", {name: "启用调度并保存"}).click();
+    await dialog.getByRole("button", {name: "保存设置"}).click();
     await expect.poll(async () => page.evaluate(async () => (await window.miwu!.getConfig()).Providers
       .some(p => p.credentials?.some(c => c.name === "sample@example.test" && c.enabled)))).toBe(true);
     expect(readFileSync(path.join(folder, "sample.json"), "utf8")).toBe(original);
@@ -352,6 +355,7 @@ test("opens Configuration without providers and Overview on the next launch with
     }, original);
     await page.reload();
     await expect(page.locator('[data-view="overview"]')).toBeVisible();
+    await expect(page.locator(".oa-heat")).toBeVisible();
   } finally {
     await page.evaluate(async config => {
       config.configRevision = (await window.miwu!.getConfig()).configRevision;

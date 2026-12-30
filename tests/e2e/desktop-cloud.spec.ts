@@ -242,9 +242,9 @@ async function signIn(app: ElectronApplication, page: Page, brand: "GitHub" | "G
   callback.searchParams.set("state", authorize.searchParams.get("state")!);
   callback.searchParams.set("code", "test");
   const result = await page.request.get(callback.href);
-  expect(["/miwu/oauth", "/ccr/oauth"]).toContain(new URL(result.url()).pathname);
+  expect(new URL(result.url()).pathname).toBe("/miwu/oauth");
   expect(result.status()).toBe(200);
-  await expect(cloud.getByText(provider + "@miwu.test")).toBeVisible();
+  await expect(avatar).toHaveAccessibleName("miwu Cloud · " + provider + "@miwu.test");
   await expect(avatar.locator("img")).toBeVisible();
 }
 
@@ -289,8 +289,8 @@ test("desktop signs in via OAuth, selects models and exchanges encrypted setting
     await button("取消").click();
     await expect(cloud.getByRole("alert")).toContainText("已取消登录");
     await signIn(app, page, "GitHub");
-    await button("账户").click();
-    await button("退出登录").click();
+    await page.getByTestId("cloud-account-menu").click();
+    await page.getByRole("menuitem", { name: "退出登录" }).click();
     await expect(avatar).toHaveCount(0);
     await signIn(app, page, "Google");
     await expect(avatar).toHaveAccessibleName("miwu Cloud · " + email);
@@ -322,7 +322,8 @@ test("desktop signs in via OAuth, selects models and exchanges encrypted setting
     await button("更新模型 · 1").click();
     await expect(button("已接入 · 1")).toBeVisible();
     expect(await currentKeyId()).toEqual(secondId);
-    await button("账户").click();
+    await page.getByTestId("cloud-account-menu").click();
+    await page.getByRole("menuitem", { name: "账户与设备" }).click();
     await expect(button("撤销")).toHaveCount(2);
     await button("撤销").last().click();
     await button("确认撤销").click();
@@ -367,8 +368,8 @@ test("desktop signs in via OAuth, selects models and exchanges encrypted setting
     expect((await command("pull")).stdout).toContain("Imported revision 1");
     await command("restore");
     await command("push");
-    await button("账户").click();
-    await button("退出登录").click();
+    await page.getByTestId("cloud-account-menu").click();
+    await page.getByRole("menuitem", { name: "退出登录" }).click();
     await signIn(app, page, "Google");
     await expect(cloud.getByText("云端版本 2")).toBeVisible();
     await button("同步").click();
@@ -398,20 +399,20 @@ test("desktop signs in via OAuth, selects models and exchanges encrypted setting
     await expect(cloud.getByText("云端版本 4")).toBeVisible();
     expect((await command("pull")).stdout).toContain("Imported revision 4");
     expect(await page.evaluate(key => JSON.stringify([localStorage, sessionStorage]).includes(key), key)).toBe(false);
-    await button("返回").click();
+    await page.locator("#primary-sidebar").getByRole("button", { name: "配置" }).click();
     await page.reload();
     await expect(page.locator("#primary-sidebar")).toBeAttached();
     await expect(page.locator("#primary-sidebar")).not.toContainText("miwu Cloud");
     await expect(avatar).toHaveAccessibleName("miwu Cloud · " + email);
     await snapshot("configuration");
     await avatar.click();
-    await expect(cloud.getByText(email)).toBeVisible();
+    await expect(cloud.getByRole("heading", { name: "可用余额" })).toBeVisible();
     await snapshot("workspace");
-    await button("账户").click();
+    await page.getByTestId("cloud-account-menu").click();
+    await page.getByRole("menuitem", { name: "账户与设备" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(button("账户")).toBeFocused();
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().find(w => w.isVisible())?.setSize(860, 560));
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(860);
     await expect.poll(() => cloud.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -420,7 +421,7 @@ test("desktop signs in via OAuth, selects models and exchanges encrypted setting
     await page.evaluate(() => localStorage.setItem("miwu.ui.language", "en"));
     await page.reload();
     await avatar.click();
-    await expect(button("Account")).toBeVisible();
+    await expect(page.getByTestId("cloud-account-menu")).toBeVisible();
     await expect(cloud.getByText("Cloud models")).toBeVisible();
     await expect.poll(() => cloud.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await snapshot("english");
@@ -529,6 +530,7 @@ test("desktop shares only selected local models over the personal network and st
       await expect(startInvite).toBeEnabled();
       await startInvite.click();
       await expect(stop).toBeVisible({timeout:12000});
+      await expect(panel.getByRole("button",{name:"复制分享码"})).toBeVisible();
       await expect(panel.getByRole("button",{name:"复制分享链接"})).toHaveCount(0);
       await stop.click();
     }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, Check, ChevronRight, CircleAlert, Cloud, CreditCard, LoaderCircle,
-  Share2, ShieldCheck, Wallet, X
+  ArrowLeft, Check, ChevronRight, CircleAlert, Cloud, CreditCard, KeyRound, LoaderCircle,
+  LogOut, Share2, ShieldCheck, Wallet, X
 } from "lucide-react";
 import type { AppConfig } from "@miwu/core/contracts/app";
 import type { CloudDashboard, CloudProblem, CloudProvider, CloudRequest } from "@miwu/core/contracts/cloud";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { formatCloudAmount, useCloudLabel, type CloudPanelProps, type CloudRun } from "../shared/cloud";
+import { cloudProvider, formatCloudAmount, useCloudLabel, type CloudPanelProps, type CloudRun } from "../shared/cloud";
 import appIcon from "../../../../../../build/icon.png";
 import githubIcon from "@/assets/cloud/github.svg";
 import googleIcon from "@/assets/cloud/google.svg";
@@ -23,9 +23,12 @@ type CloudProps = {
   config: AppConfig;
   dirty: boolean;
   request: CloudRun;
+  userId?: string;
   onBack?: () => void;
+  openAccountDialog?: boolean;
+  onAccountDialogOpened?: () => void;
 };
-type CloudDialog = "stripe" | "sync" | "network";
+type CloudDialog = "account" | "stripe" | "sync" | "network";
 const problems: Record<CloudProblem, [string, string]> = {
   invalidShare: ["请检查所选模型、共享限制和受邀邮箱。对方需有可用的 Cloud 账号。", "Check your selected models, sharing limits and recipient emails. Each recipient needs an active Cloud account."],
   invalidInvitation: ["请确认分享仍在线，分享码和登录账号正确。", "Check that the share is online and the code and account are correct."],
@@ -66,6 +69,8 @@ const problems: Record<CloudProblem, [string, string]> = {
 
 export { CloudAvatarButton } from "./cloud-avatar";
 
+let cachedDashboard: CloudDashboard | undefined;
+
 function CloudError({ problem }: { problem?: CloudProblem }) {
   const l = useCloudLabel();
   if (!problem) return null;
@@ -76,9 +81,11 @@ function CloudError({ problem }: { problem?: CloudProblem }) {
   );
 }
 
-export function CloudView({ config, dirty, request, onBack }: CloudProps) {
+export function CloudView({ config, dirty, request, userId, onBack, openAccountDialog, onAccountDialogOpened }: CloudProps) {
   const l = useCloudLabel();
-  const [state, setState] = useState<CloudDashboard>();
+  const [state, setState] = useState<CloudDashboard | undefined>(() =>
+    userId && cachedDashboard?.user?.uid === userId ? cachedDashboard : undefined
+  );
   const [action, setAction] = useState<CloudRequest["action"]>();
   const [problem, setProblem] = useState<CloudProblem>();
   const [message, setMessage] = useState("");
@@ -98,8 +105,10 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
     const result = await request({ action: "status" });
     if (result.ok) {
       if (result.dashboard?.user?.uid !== state?.user?.uid) setDialog(undefined);
+      cachedDashboard = result.dashboard?.user ? result.dashboard : undefined;
       setState(result.dashboard);
     } else {
+      if (result.error === "expired") cachedDashboard = undefined;
       setProblem(result.error);
     }
     return result;
@@ -113,7 +122,10 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
     try {
       if (input.action === "status") return await refresh();
       const result = await request(input);
-      if (input.action === "logout") return result;
+      if (input.action === "logout") {
+        cachedDashboard = undefined;
+        return result;
+      }
       if (!result.ok) {
         if (result.error === "conflict") await refresh();
         setProblem(result.error);
@@ -160,6 +172,11 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
     setDialog("sync");
   }, [onBack, state?.user?.uid, newDevice, config.configRevision]);
   useEffect(() => {
+    if (!openAccountDialog || !state?.user) return;
+    show("account");
+    onAccountDialogOpened?.();
+  }, [openAccountDialog, state?.user, onAccountDialogOpened]);
+  useEffect(() => {
     // Let Dialog capture the trigger for focus restoration before focusing a field.
     dialogBody.current?.querySelector("input")?.focus();
   }, [dialog]);
@@ -172,6 +189,7 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
   const user = state?.user;
   const details = user && { state, uid: user.uid, run, busy, config, dirty };
   const headings = {
+    account: l("账户与设备", "Account & devices"),
     network: l("共享 Token", "Shared Token"),
     stripe: l("Stripe 充值", "Top up with Stripe"),
     sync: newDevice ? l("恢复云端配置", "Restore cloud settings") : l("配置同步", "Sync settings")
@@ -204,6 +222,7 @@ export function CloudView({ config, dirty, request, onBack }: CloudProps) {
             </DialogHeader>
             <DialogBody ref={dialogBody} className="space-y-4 pb-5">
               <CloudError problem={problem} />
+              {dialog === "account" && <CloudAccount {...details} />}
               {dialog === "network" && <CloudNetwork {...details} />}
               {dialog === "stripe" && <CloudStripe {...details} />}
               {dialog === "sync" && (state.sync ? <CloudSync {...details} sync={state.sync} /> :
@@ -413,5 +432,50 @@ export function CloudSummary({ state: { account, sync, stripe, network }, config
       </div>}
     </div>
   );
+}
+
+function CloudAccount({ state, uid, config, busy, run }: CloudPanelProps) {
+  const l = useCloudLabel();
+  const { keyId } = cloudProvider(config);
+  const [revokeId, setRevokeId] = useState("");
+  const { account, keys, user, devices } = state;
+  const [removeId, setRemoveId] = useState("");
+  return <>
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1 break-all">
+        <p className="text-sm font-medium">{user?.email}</p>
+      </div>
+      <Button variant="outline" disabled={busy} onClick={() => void run({ action: "logout", uid })}><LogOut size={14} />{l("退出登录", "Sign out")}</Button>
+    </div>
+    {!!devices?.length && <section className="space-y-2">
+      <h3 className="text-[13px] font-medium">{l("登录设备", "Devices")}</h3>
+      {devices.map(device => <div key={device.id} className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="min-w-0 flex-1 break-all">{device.name} · {device.id.slice(0, 8)}
+          <div className="text-muted-foreground">{new Date(device.lastSeenAt).toLocaleString()} · {device.keyCount} {l("把密钥", "keys")}</div>
+        </div>
+        {device.current ? l("本机", "This device") : removeId === device.id ? <div className="flex flex-wrap items-center gap-2">
+          <span className="text-destructive">{l("下线设备并撤销其关联的云端密钥？", "Sign out and revoke its linked Cloud keys?")}</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoveId("")}>{l("取消", "Cancel")}</Button>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void run({action:"removeDevice",uid,id:device.id})}>{l("确认下线", "Confirm sign-out")}</Button>
+        </div> : <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoveId(device.id)}>{l("下线", "Sign out device")}</Button>}
+      </div>)}
+    </section>}
+    {keys?.length ? <section className="space-y-2">
+      <h3 className="flex items-center gap-2 text-[13px] font-medium"><KeyRound size={14} />{l("模型密钥", "Model keys")}</h3>
+      <div className="divide-y divide-border">
+        {keys.map(key => <div key={key.id} className="flex flex-wrap items-center gap-2 py-2 text-xs">
+          <span className="min-w-0 flex-1 truncate" title={key.name}>#{key.id} · {key.name}</span>
+          {keyId === key.id && devices?.some(d => d.current && d.id === key.deviceId) && <span className="text-primary">{l("本机", "This device")}</span>}
+          {revokeId === key.id ? <div className="flex w-full flex-wrap items-center gap-2">
+            <span className="mr-auto text-destructive">{l("所有使用此密钥的设备将失去访问权限。", "All devices using this key will lose access.")}</span>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRevokeId("")}>{l("取消", "Cancel")}</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void run({ action: "revoke", uid, id: key.id })}>
+              {l("确认撤销", "Confirm revocation")}
+            </Button>
+          </div> : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRevokeId(key.id)}>{l("撤销", "Revoke")}</Button>}
+        </div>)}
+      </div>
+    </section> : !keys && account && <p className="text-xs text-muted-foreground">{l("密钥列表暂不可用", "Keys unavailable")}</p>}
+  </>;
 }
 

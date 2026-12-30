@@ -1,6 +1,10 @@
 {
   "id": "claude-ship",
   "name": "Claude Ship",
+  "version": "1.0.0",
+  "author": "musistudio",
+  "repository": "https://github.com/musistudio/miwu",
+  "homepage": "https://claude.ai/claude-ship",
   "description": "Opens Claude Ship in a dedicated Electron window and routes its local traffic through the miwu wrapper backend with configurable model routing.",
   "module": "index.cjs",
   "surfaces": {

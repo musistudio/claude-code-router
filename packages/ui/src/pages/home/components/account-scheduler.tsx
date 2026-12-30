@@ -2,8 +2,9 @@ import { accountPolicy, migrateSchedulerPlugin, parseSchedulerConfig, schedulerI
 import type { SchedulerVendor } from "@miwu/core/contracts/app";
 import { Select } from "@/components/ui/select";
 import { strategyLabels } from "@miwu/core/plugins/built-ins/account-scheduler/page";
+import { pluginHostVersion } from "@miwu/core/plugins/versions";
 import { type AppConfig, Badge, Button, CircleAlert, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  Input, Layers3, Settings, Toggle, useEffect, useState, X } from "../shared/index";
+  Input, Layers3, Toggle, useEffect, useState, X } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";
 import type { ReactNode } from "react";
 
@@ -17,14 +18,20 @@ export type SaveScheduler = (enabled: boolean, settings: SchedulerConfig, select
 export function SchedulerExtension({ config, save, pageAction }: { config: AppConfig; save: SaveScheduler; pageAction?: ReactNode }) {
   const entry = config.plugins.find(p => p.id === schedulerId);
   const enabled = !!entry && migrateSchedulerPlugin(entry).enabled !== false;
-  const [open, setOpen] = useState<"accounts" | "policies">();
   const zh = useResolvedAppLanguage() === "zh";
   const title = zh ? "多账号调度" : "Account scheduler";
+  const metadata = {
+    author: "musistudio",
+    homepage: "https://usemiwu.dev",
+    repository: "https://github.com/musistudio/miwu",
+    version: pluginHostVersion
+  };
   let saved: SchedulerConfig;
   try { saved = parseSchedulerConfig(entry?.config); }
   catch (e) {
     return (
       <ExtensionCard
+        {...metadata}
         actions={
           <Button onClick={() => save(false, parseSchedulerConfig())} size="sm" variant="outline">
             {zh ? "重置并禁用" : "Reset and disable"}
@@ -45,20 +52,10 @@ export function SchedulerExtension({ config, save, pageAction }: { config: AppCo
   const capabilityChips = zh
     ? ["账号管理", "并发限制", "额度限制"]
     : ["Accounts", "Concurrency", "Usage caps"];
-  return <>
+  return (
     <ExtensionCard
-      actions={
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button aria-haspopup="dialog" onClick={() => setOpen("accounts")} size="sm" variant="outline">
-            {zh ? "账号管理" : "Account management"}
-          </Button>
-          <Button aria-haspopup="dialog" onClick={() => setOpen("policies")} size="sm" variant="outline">
-            <Settings className="h-3.5 w-3.5" />
-            {zh ? "调度策略" : "Routing policies"}
-          </Button>
-          {pageAction}
-        </div>
-      }
+      {...metadata}
+      actions={pageAction}
       badge={<Badge variant="secondary">{zh ? "内置" : "Built in"}</Badge>}
       chips={capabilityChips.map((chip) => (
         <ExtensionChip key={chip}>{chip}</ExtensionChip>
@@ -73,9 +70,7 @@ export function SchedulerExtension({ config, save, pageAction }: { config: AppCo
       }
       title={title}
     />
-    {open && <SchedulerDialog kind={open} config={config} initial={saved} close={() => setOpen(undefined)}
-      enabled={enabled} save={(active, settings, selection) => { save(active, settings, selection); setOpen(undefined); }} />}
-  </>;
+  );
 }
 
 type SchedulerDialogProps = {

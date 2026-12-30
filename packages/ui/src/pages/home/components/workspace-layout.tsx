@@ -1,5 +1,5 @@
 import { interaction, motionMs } from "@/motion/tokens";
-import miwuLogo from "../../../../../../brand/miwu/logo.svg";
+import miwuLogo from "../../../../../../brand/logo.svg";
 import { ChevronRight } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ThemeContext } from "@/theme/session";

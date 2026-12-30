@@ -139,7 +139,8 @@ export function ThemePluginInstaller({ onInstalled }: { onInstalled: () => void 
 export function useInstalledThemePlugins(query: string) {
   const session = useContext(ThemeContext);
   return Object.values(session?.value.themePlugins ?? {}).filter(({ manifest }) =>
-    [manifest.name, manifest.id, manifest.themes.light.name, manifest.themes.dark.name, "theme 主题"]
+    [manifest.name, manifest.id, manifest.author, manifest.themes.light.name, manifest.themes.dark.name, "theme 主题"]
+      .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .includes(query)
@@ -252,7 +253,7 @@ export function ThemePluginRow({ id }: { id: string }) {
         <div
           aria-hidden="true"
           className={cn(
-            "flex size-10 shrink-0 -rotate-3 overflow-hidden rounded-xl border shadow-sm transition-[transform,opacity] duration-(--ui-duration-press) group-hover/ext-card:rotate-0 motion-reduce:rotate-0",
+            "flex size-10 shrink-0 -rotate-3 overflow-hidden rounded-xl border shadow-sm transition-opacity duration-(--ui-duration-press) motion-reduce:rotate-0",
             !enabled && "opacity-70"
           )}
         >
@@ -270,8 +271,11 @@ export function ThemePluginRow({ id }: { id: string }) {
           </span>
         </div>
       }
+      author={manifest.author ?? bundled.author}
+      homepage={manifest.homepage ?? bundled.homepage}
+      repository={manifest.repository ?? bundled.repository}
       title={manifest.name}
-      titleSuffix={<span>v{manifest.version}</span>}
+      version={manifest.version}
     />
   );
 }

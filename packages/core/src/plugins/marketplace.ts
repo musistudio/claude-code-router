@@ -5,7 +5,7 @@ import { DATADIR } from "@miwu/core/config/constants";
 import { parsePluginPages } from "./pages";
 import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type PluginDependency, type PluginCatalog, type PluginModulesRequest, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
 import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
-import { newestFirst, pluginEngines, pluginHostVersion, recommendedRelease, supportsHost } from "./versions";
+import { newestFirst, pluginEngines, pluginHostVersion, pluginMetadata, recommendedRelease, supportsHost } from "./versions";
 
 type Snapshot = {
   catalog: PluginCatalog;
@@ -185,8 +185,10 @@ function normalizeMarketplaceEntry(value: unknown, resolveModule: ModuleResolver
   }
   const modulePath = moduleValue ? resolveModule(id, moduleValue, integrity) : "";
   const engines = pluginEngines(value.engines);
+  const metadata = pluginMetadata(value);
   return {
     ...(!modulePath ? { marketplaceApp: true as const } : {}),
+    ...metadata,
     compatible: supportsHost(engines),
     ...(engines ? { engines } : {}),
     ...(readString(value.changelog) ? { changelog: readString(value.changelog) } : {}),

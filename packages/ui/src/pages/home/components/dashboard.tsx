@@ -81,6 +81,7 @@ export function OverviewView({
   resetOverviewStatistics,
   setUsageRange,
   usageFilters,
+  usageLoading = false,
   usageRange,
   usageStats
 }: {
@@ -97,6 +98,7 @@ export function OverviewView({
   resetOverviewStatistics?: () => void | Promise<void>;
   setUsageRange: (range: UsageStatsRange) => void;
   usageFilters?: OverviewUsageFilters;
+  usageLoading?: boolean;
   usageRange: UsageStatsRange;
   usageStats: UsageStatsSnapshot;
 }) {
@@ -150,6 +152,10 @@ export function OverviewView({
     } finally {
       setResetBusy(false);
     }
+  }
+
+  if (usageLoading) {
+    return <div role="status" className="flex h-full items-center justify-center text-muted-foreground">{t("Loading")}</div>;
   }
 
   const accountsUnconfigured = !providerAccounts.length && !filterProviders.some(p => p.account?.enabled || p.credentials?.some(c => c.account?.enabled));

@@ -585,8 +585,8 @@ export function ProviderInspector({
               <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-5">
                 <div className="font-medium">Claude Code · miwu</div>
                 <div className="text-muted-foreground">{zh
-                  ? "通过本机 miwu 网关调度。请前往「扩展 → 多账号调度 → 账号管理」添加账号或查询额度。"
-                  : "Uses the local miwu gateway. Add accounts or check usage in Extensions → Account scheduler → Account management."}</div>
+                  ? "通过本机 miwu 网关调度。请前往「多账号调度 → 账号管理」添加账号或查询额度。"
+                  : "Uses the local miwu gateway. Add accounts or check usage in Account scheduler → Account management."}</div>
               </div>
             ) : <>
               <Field label={t("API endpoint")}>

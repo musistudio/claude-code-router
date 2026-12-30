@@ -31,17 +31,17 @@ export async function networkProxy(
   credential: string,
   publisherPin?: string,
 ) {
-  if (!/^share-[a-f0-9]{32}$/.test(shareId) || !/^ccrn_[\w-]{43}$/.test(credential))
+  if (!/^share-[a-f0-9]{32}$/.test(shareId) || !/^(?:miwun|ccrn)_[\w-]{43}$/.test(credential))
     throw new Error("Expected a share ID and a network key.");
   const pin = verifiedPin(client.networkRoot(), shareId, publisherPin);
   const { cap } = parsePublisher(shareId, pin);
   const identity = networkIdentity(client.networkRoot());
   const { baseUrl } = await client.networkStatus();
   const url = new URL(baseUrl);
-  const label =
-    "ccr-" + createHash("sha256").update(client.requireUser().uid).digest("hex").slice(0, 32);
+  const hash = createHash("sha256").update(client.requireUser().uid).digest("hex").slice(0, 32);
+  const labels = ["miwu-" + hash, "ccr-" + hash];
   if (
-    !url.hostname.startsWith(label + ".") ||
+    !labels.some((label) => url.hostname.startsWith(label + ".")) ||
     url.username ||
     url.password ||
     url.pathname !== "/v1" ||

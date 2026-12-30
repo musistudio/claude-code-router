@@ -34,9 +34,15 @@ test("Cloud is omitted from all sidebar groups", () => {
 
 test("the sidebar shows sign-in, a two-letter avatar and username, or a profile image", () => {
   const user = { uid: "1", email: "user@miwu.test", name: "Alex" };
-  const render = (account?: typeof user & { avatar?: string }) => renderToStaticMarkup(
+  const render = (account?: typeof user & { avatar?: string }, withMenu = false) => renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.en}>
-      <CloudAvatarButton active={true} onClick={() => {}} user={account} />
+      <CloudAvatarButton
+        active={true}
+        onClick={() => {}}
+        onManageAccount={withMenu ? () => {} : undefined}
+        onSignOut={withMenu ? () => {} : undefined}
+        user={account}
+      />
     </AppI18nContext.Provider>
   );
   assert.match(render(), /Sign in to miwu Cloud/);
@@ -46,6 +52,9 @@ test("the sidebar shows sign-in, a two-letter avatar and username, or a profile 
   assert.match(render(user), />Alex<\/span>/);
   assert.match(render({ ...user, name: "" }), />US<\/span>.*>user<\/span>/);
   assert.match(render({ ...user, avatar: "data:image/png;base64,AAAA" }), /<img src="data:image\/png/);
+  assert.doesNotMatch(render(undefined, true), /cloud-account-menu/);
+  assert.match(render(user, true), /data-testid="cloud-account-menu"/);
+  assert.match(render(user, true), /Account menu/);
 });
 
 test("Cloud sign-in offers only branded GitHub and Google buttons in both languages", () => {

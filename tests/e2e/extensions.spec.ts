@@ -30,6 +30,13 @@ test("gateway scheduler registers a workspace page only while enabled", async ({
     await extensions.click();
     expect(await enabled()).toBe(false);
     await expect(card.getByRole("switch")).not.toBeChecked();
+    await expect(card.getByRole("button", { name: "账号管理" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "调度策略" })).toHaveCount(0);
+    const meta = card.locator("[data-extension-meta]");
+    await expect(meta).toContainText("musistudio");
+    await expect(meta).toContainText(/v\d+\.\d+\.\d+/);
+    await expect(meta.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/musistudio/miwu");
+    await expect(meta.getByRole("link", { name: "usemiwu.dev" })).toHaveAttribute("href", "https://usemiwu.dev/");
     await expect(card).not.toContainText(/仅观察|执行中/);
     await expect(nav).toHaveCount(0);
     await expect(pageGroup).toHaveCount(0);
@@ -172,6 +179,7 @@ test("scheduler groups select accounts and a strategy per client without profile
     }
     await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
     const card = page.locator("[data-extension-card]").filter({ hasText: "多账号调度" });
+    const nativePage = page.locator('[data-plugin-page="plugin:account-scheduler"]');
     const dialog = page.getByRole("dialog", { name: "账号管理" });
     const button = (name: string) => dialog.getByRole("button", { name, exact: true });
     const account = (name: string) => dialog.getByRole("checkbox", { name: "调度 " + name, exact: true });
@@ -188,7 +196,9 @@ test("scheduler groups select accounts and a strategy per client without profile
     const open = async () => {
       await page.reload();
       await page.locator('[data-nav-id="extensions"]').click();
-      await card.getByRole("button", { name: "账号管理", exact: true }).click();
+      if (!(await card.getByRole("switch").isChecked())) await card.getByRole("switch").click();
+      await card.getByRole("button", { name: "打开页面" }).click();
+      await nativePage.locator('button[aria-label="账号管理"]').click();
       await expect(group).toBeEnabled();
     };
     await open();
@@ -212,7 +222,7 @@ test("scheduler groups select accounts and a strategy per client without profile
     await expect(group).toHaveValue("");
     await expect(account("Alice")).toHaveCount(0);
     await account("Clara").check();
-    await button("启用调度并保存").click();
+    await button("保存设置").click();
     const work = { vendor: "codex", members: [ids[1], ids[0]], name: "工作", strategy: "priority", active: false };
     const personal = { vendor: "codex", members: [ids[0]], name: "个人", strategy: "usage", active: true };
     const before = { groups: [work, personal], selected: ["codex:" + ids[0], "claude:" + ids[2]] };
@@ -225,7 +235,7 @@ test("scheduler groups select accounts and a strategy per client without profile
     await expect(account("Bob")).toBeChecked();
     await button("取消").click();
     await expect.poll(saved).toEqual(before);
-    await card.getByRole("button", { name: "账号管理" }).click();
+    await nativePage.locator('button[aria-label="账号管理"]').click();
     await group.selectOption({ label: "工作 · 2" });
     await button("保存设置").click();
     await expect.poll(saved).toEqual({ groups: [{...work, active: true}, {...personal, active: false}],
@@ -264,11 +274,14 @@ test("managed account defaults and per-login limits persist independently of gat
     const plugin = () => page.evaluate(async () =>
       (await window.miwu!.getConfig()).plugins.find(p => p.id === "account-scheduler"));
     const card = page.locator("[data-extension-card]").filter({ hasText: "多账号调度" });
+    const view = page.locator('[data-plugin-page="plugin:account-scheduler"]');
     const dialog = page.getByRole("dialog");
     const open = async (name: string) => {
       await page.reload();
       await page.locator('[data-nav-id="extensions"]').click();
-      await card.getByRole("button", { name, exact: true }).click();
+      if (!(await card.getByRole("switch").isChecked())) await card.getByRole("switch").click();
+      await card.getByRole("button", { name: "打开页面" }).click();
+      await view.locator(`button[aria-label="${name}"]`).click();
     };
     await open("调度策略");
     await dialog.getByRole("combobox", { name: "调度策略" }).selectOption("earliest-reset");
@@ -278,7 +291,7 @@ test("managed account defaults and per-login limits persist independently of gat
     await dialog.getByRole("button", { name: "保存设置" }).click();
     const expected = { accountPolicy: {strategy: "earliest-reset", maxInFlightPerAccount: 4, hardUsagePercent: 90},
       providers: {lab: {strategy: "smart", affinity: "turn"}} };
-    await expect.poll(plugin).toMatchObject({ enabled: false, config: expected });
+    await expect.poll(plugin).toMatchObject({ enabled: true, config: expected });
     await open("账号管理");
     await dialog.getByRole("checkbox", { name: "调度 Work" }).check();
     const concurrency = dialog.getByRole("spinbutton", {name: "Work · 并发上限"});
@@ -286,14 +299,12 @@ test("managed account defaults and per-login limits persist independently of gat
     await expect(concurrency).toHaveAttribute("placeholder", "默认 4");
     await concurrency.fill("1");
     await cap.fill("101");
-    await dialog.getByRole("button", { name: "启用调度并保存" }).click();
+    await dialog.getByRole("button", { name: "保存设置" }).click();
     await expect(dialog.getByRole("alert")).toContainText("1 至 100");
     await cap.fill("65");
-    await dialog.getByRole("button", { name: "启用调度并保存" }).click();
+    await dialog.getByRole("button", { name: "保存设置" }).click();
     await expect.poll(plugin).toMatchObject({ enabled: true, config: { ...expected,
       accountLimits: { [id]: { maxInFlightPerAccount: 1, hardUsagePercent: 65 } } } });
-    await card.getByRole("button", {name: "打开页面"}).click();
-    const view = page.locator('[data-plugin-page="plugin:account-scheduler"]');
     const row = view.getByRole("row").filter({hasText: "Work"});
     await expect(row).toContainText("— / 1");
     await expect(row).toContainText("65%");

@@ -26,7 +26,7 @@ function runtimeGatewayConfigSignature(config: AppConfig): string {
         ? config.observability.requestLogSuccessSampleRate : undefined,
       requestLogs: config.observability.requestLogs
     },
-    plugins: config.plugins?.map(({ versionPinned: _pin, previousRelease: _previous, ...runtime }) => runtime),
+    plugins: config.plugins?.map(({ author: _author, homepage: _homepage, repository: _repository, versionPinned: _pin, previousRelease: _previous, ...runtime }) => runtime),
     preferredProvider: config.preferredProvider,
     profile: config.profile,
     providerPlugins: config.providerPlugins,

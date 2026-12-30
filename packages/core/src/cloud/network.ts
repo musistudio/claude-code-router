@@ -151,8 +151,8 @@ export async function shareNetwork(client: CloudClient, config: AppConfig, selec
       if (state) lastRenewed = Date.now();
       if (!connected && state?.online) {
         connected = true;
-        const invitation = policy?.visibility === "link" && grant.code ?
-          {code: grant.code, link: client.host + "/ccr-cloud/network#share=" + grant.code} : undefined;
+        const invitation = (policy?.visibility === "invite" || policy?.visibility === "link") && grant.code ?
+          {code: grant.code, link: client.host + "/miwu-cloud/network#share=" + grant.code} : undefined;
         ready({pin:recipient.pin, shareId:grant.shareId, baseUrl: grant.baseUrl, invitation, models: models.map(m => `${grant.node}/${m.name}`)});
       }
       if (!connected && Date.now() > deadline) throw new Error("RestAI edge is offline. Check WebSocket forwarding and the miwu server.");

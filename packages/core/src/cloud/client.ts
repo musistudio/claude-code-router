@@ -64,6 +64,9 @@ function write(path: string, value: unknown) {
   renameSync(stage(path, value), path);
 }
 
+// Cache confirmed legacy/alias route prefixes per origin to avoid repeated 404 round-trips.
+const routeAliases = new Map<string, string>();
+
 // One session, cursor and encrypted backup per origin/account, shared by
 // Electron and the CLI. Never put a Portal cookie or sync key in AppConfig.
 export class CloudClient {
@@ -121,12 +124,19 @@ export class CloudClient {
         },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
-      res = await send(path);
-      // Portal retains the CCR plugin names. Some deployments use miwu aliases.
-      // Only try the other spelling on an explicit missing route at this origin.
-      if (res.status === 404 && (path.startsWith("miwu-sync/") || path.startsWith("ccr-cloud/network"))) {
+      const prefix = path.startsWith("miwu-sync/") ? "miwu-sync/" : path.startsWith("miwu-cloud/network") ? "miwu-cloud/" : undefined;
+      const aliasKey = prefix && `${this.host}\0${prefix}`;
+      const resolvedPath = aliasKey && routeAliases.has(aliasKey)
+        ? routeAliases.get(aliasKey)! + path.slice(prefix.length)
+        : path;
+      res = await send(resolvedPath);
+      // Older deployments may still expose legacy CCR plugin paths.
+      // Only try the legacy spelling on an explicit missing route at this origin.
+      if (res.status === 404 && prefix && resolvedPath === path) {
+        const fallbackPrefix = prefix === "miwu-sync/" ? "ccr-sync/" : "ccr-cloud/";
         await res.body?.cancel();
-        res = await send(path.replace(/^miwu-sync\//, "ccr-sync/").replace(/^ccr-cloud\//, "miwu-cloud/"));
+        res = await send(fallbackPrefix + path.slice(prefix.length));
+        if (res.ok && aliasKey) routeAliases.set(aliasKey, fallbackPrefix);
       }
     } catch {
       throw new CloudError("unavailable", "Cannot reach miwu Cloud. Check MIWU_CLOUD_URL.");
@@ -155,8 +165,8 @@ export class CloudClient {
     if (path === "session/cli") throw new CloudError("invalidLogin", "Invalid, expired or already used CLI code. Generate another code in the web console.");
     if (path === "miwu-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with miwu cloud login and reset within five minutes.");
     if (res.status === 409 && path.startsWith("miwu-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
-    if (path === "ccr-cloud/network/accept") throw new CloudError("invalidInvitation", "Check the invitation, signed-in account and device availability.");
-    if (path === "ccr-cloud/network/join" && res.status === 400) throw new CloudError("invalidShare", "Check the models, limits and recipient accounts. Update Cloud if sharing is unsupported.");
+    if (path === "miwu-cloud/network/accept") throw new CloudError("invalidInvitation", "Check the invitation, signed-in account and device availability.");
+    if (path === "miwu-cloud/network/join" && res.status === 400) throw new CloudError("invalidShare", "Check the models, limits and recipient accounts. Update Cloud if sharing is unsupported.");
     if (path.startsWith("billing/commerce/")) throw paymentError();
     throw new CloudError("failed", `miwu Cloud HTTP ${res.status} · Request rejected`);
   }
@@ -367,7 +377,7 @@ export class CloudClient {
   }
 
   async networkStatus() {
-    return this.api<import("./network").NetworkStatus>("ccr-cloud/network");
+    return this.api<import("./network").NetworkStatus>("miwu-cloud/network");
   }
 
   currentNetworkLogin() {
@@ -385,19 +395,19 @@ export class CloudClient {
     trustPath(root,shareId,publicKey);
     // Revocation closes local access even if the relay is unavailable or dishonest.
     if (!allow) changeTrust(root, shareId, publicKey, false);
-    await this.api("ccr-cloud/network/trust","POST",{shareId,publicKey,allow});
+    await this.api("miwu-cloud/network/trust","POST",{shareId,publicKey,allow});
     if (allow) changeTrust(root, shareId, publicKey, true);
   }
 
   async networkKey(create: boolean) {
     if (create) await this.ensureDevice();
-    return this.api<{baseUrl: string; key?: string}>("ccr-cloud/network/key", create ? "POST" : "DELETE",
+    return this.api<{baseUrl: string; key?: string}>("miwu-cloud/network/key", create ? "POST" : "DELETE",
       create ? {publicKey:networkIdentity(this.networkRoot()).publicKey} : {});
   }
 
   async networkMarket(cursor = 0) {
     if (!Number.isSafeInteger(cursor) || cursor < 0) throw new Error("Invalid market cursor.");
-    return (await this.api<{items: NetworkMarketItem[]}>("ccr-cloud/network/market" + (cursor ? "?cursor="+cursor : ""))).items;
+    return (await this.api<{items: NetworkMarketItem[]}>("miwu-cloud/network/market" + (cursor ? "?cursor="+cursor : ""))).items;
   }
 
   async acceptNetwork(invitation: {code: string} | {shareId: string}) {
@@ -406,20 +416,21 @@ export class CloudClient {
     if ("code" in invitation) {
       if (typeof invitation.code !== "string") throw invalid();
       const value = invitation.code.trim();
-      const prefix = this.host + "/ccr-cloud/network#share=";
-      const code = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+      const prefixes = [this.host + "/miwu-cloud/network#share=", this.host + "/ccr-cloud/network#share="];
+      const matched = prefixes.find(prefix => value.startsWith(prefix));
+      const code = matched ? value.slice(matched.length) : value;
       if (!/^mwshare_[a-f0-9]{24}$/.test(code)) throw invalid();
-      return this.api<NetworkListing>("ccr-cloud/network/accept", "POST", {code});
+      return this.api<NetworkListing>("miwu-cloud/network/accept", "POST", {code});
     }
     const {shareId} = invitation;
     if (typeof shareId !== "string" || !/^share-[a-f0-9]{32}$/.test(shareId)) throw invalid();
-    return this.api<NetworkListing>("ccr-cloud/network/accept", "POST", {shareId});
+    return this.api<NetworkListing>("miwu-cloud/network/accept", "POST", {shareId});
   }
 
   // Keep each POST below Portal's JSON body limit, including tiered pricing.
   // Only the final page can replace a live share or issue an invitation.
   private async uploadNetwork(models: NetworkModel[], auth: {shareId:string;publicKey:string}, policy?: NetworkPolicy) {
-    const path = "ccr-cloud/network/join";
+    const path = "miwu-cloud/network/join";
     let cursor: string | undefined;
     let page = {models: [] as NetworkModel[], recipients: [] as string[]};
     let size = 0;
@@ -456,7 +467,8 @@ export class CloudClient {
       limits?.visibility !== policy.visibility || limits.maxConcurrency !== policy.maxConcurrency ||
       limits.maxRequests !== policy.maxRequests || limits.maxRequestsPerUser !== policy.maxRequestsPerUser ||
       limits.maxUsers !== policy.maxUsers || limits.maxOutputTokens !== policy.maxOutputTokens ||
-      (policy.visibility === "link" && !/^mwshare_[a-f0-9]{24}$/.test(grant.code ?? ""))
+      ((policy.visibility === "link" || (policy.visibility === "invite" && grant.code !== undefined)) &&
+        !/^mwshare_[a-f0-9]{24}$/.test(grant.code ?? ""))
     ))) {
       await this.networkLease(grant.lease, true).catch(() => {});
       throw new CloudError("upgrade", "The server did not confirm this device and its sharing limits.");
@@ -465,7 +477,7 @@ export class CloudClient {
   }
 
   async networkLease(lease: string, leave = false) {
-    return this.api<{ online: boolean }>(leave ? "ccr-cloud/network/leave" : "ccr-cloud/network/renew", "POST", { lease });
+    return this.api<{ online: boolean }>(leave ? "miwu-cloud/network/leave" : "miwu-cloud/network/renew", "POST", { lease });
   }
 
   async catalog() {
@@ -486,7 +498,6 @@ export class CloudClient {
 
   async dashboard(): Promise<CloudDashboard> {
     if (!this.session) return { origin: this.host };
-    const user = await this.identity();
     // A disabled billing plugin must not prevent a user from syncing.
     async function optional<T>(task: Promise<T>) {
       try { return await task; } catch (e) {
@@ -494,15 +505,17 @@ export class CloudClient {
         return undefined;
       }
     }
-    const [account, offers, sync, devices] = await Promise.all([
-      optional(this.personalAccount()),
+    const accountTask = optional(this.personalAccount());
+    const keysTask = accountTask.then(account => account && optional(this.keys(account.id)));
+    const stripeTask = accountTask.then(account => account && optional(this.stripeOptions(account)));
+    const [user, account, offers, sync, devices, keys, stripe] = await Promise.all([
+      this.identity(),
+      accountTask,
       optional(this.catalog()),
       optional(this.api<{revision: number; updatedAt: string | null}>("miwu-sync/status")),
-      optional(this.devices())
-    ]);
-    const [keys, stripe] = await Promise.all([
-      account && optional(this.keys(account.id)),
-      account && optional(this.stripeOptions(account))
+      optional(this.devices()),
+      keysTask,
+      stripeTask
     ]);
     return {
       origin: this.host, user, devices,

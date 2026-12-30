@@ -17,6 +17,19 @@ function mountHome() {
   started = true;
   window.clearTimeout(fallback);
   unsubscribe?.();
+  // Start IPC alongside module evaluation, after submitting the first SVG frame.
+  const miwu = window.miwu;
+  if (document.querySelector("[data-desktop-launch]") && miwu?.getConfig) {
+    const startup: NonNullable<Window["desktopStartup"]> = { config: miwu.getConfig() };
+    window.desktopStartup = startup;
+    void startup.config.then(config => {
+      if (config.Providers.length && miwu.pollUsageStats) {
+        startup.usage = miwu.pollUsageStats("24h", {}).catch(() => undefined);
+      }
+    }).catch(() => {
+      // App handles configuration errors through the same promise.
+    });
+  }
   void import(home.href);
 }
 

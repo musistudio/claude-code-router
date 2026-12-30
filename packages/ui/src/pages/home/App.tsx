@@ -228,6 +228,8 @@ function App() {
   const [providerAccountRefreshing, setProviderAccountRefreshing] = useState(false);
   const updateActionBusyRef = useRef(false);
   const usageStatsRequestId = useRef(0);
+  const initialUsage = useRef<NonNullable<Window["desktopStartup"]>["usage"]>(undefined);
+  const [usageLoading, setUsageLoading] = useState(false);
   const resolvedLanguage = languagePreference === "system" ? systemLanguage : languagePreference;
   useEffect(() => {
     window.miwu?.reportCliView?.(settingsOpen ? "settings." + settingsInitialPage : activeView, languagePreference);
@@ -286,13 +288,17 @@ function App() {
       .then(setProviderPresets)
       .catch(() => setProviderPresets([]))
       .finally(() => setProviderPresetsLoaded(true));
-    void Promise.all([window.miwu.getAppInfo().catch(() => fallbackInfo), window.miwu.getConfig()])
+    const startup = window.desktopStartup;
+    delete window.desktopStartup;
+    void Promise.all([window.miwu.getAppInfo().catch(() => fallbackInfo), startup?.config ?? window.miwu.getConfig()])
       .then(([info, config]) => {
         setAgentHostPlatform(info.platform);
         setAppInfo(info);
         syncConfigState(config);
         // A provider deep link may have selected Configuration while loading.
         const initialView = info.desktop && config.Providers.length > 0 ? "overview" : "providers";
+        initialUsage.current = startup?.usage;
+        setUsageLoading(Boolean(startup?.usage));
         setActiveView(current => current ?? initialView);
         setConfigLoaded(true);
       })
@@ -442,6 +448,8 @@ function App() {
   }, [awayFromOverview, usageStats]);
 
   useEffect(() => {
+    const prefetched = initialUsage.current;
+    initialUsage.current = undefined;
     if (!overviewVisible) return;
     const miwu = window.miwu;
     if (!miwu) {
@@ -450,17 +458,27 @@ function App() {
     }
 
     const filter = overviewUsageStatsFilter(usageRange, usageProviderFilter, usageModelFilter);
+    let first = usageRange === "24h" && !usageProviderFilter && !usageModelFilter ? prefetched : undefined;
     let revision: string | undefined;
     const poll = startVisiblePolling(async () => {
       const requestId = ++usageStatsRequestId.current;
-      const result = miwu.pollUsageStats
-        ? await miwu.pollUsageStats(usageRange, filter, revision)
-        : { snapshot: await miwu.getUsageStats(usageRange, filter), revision: undefined };
-      if (requestId !== usageStatsRequestId.current) return;
-      revision = result.revision;
-      const { snapshot } = result;
-      if (snapshot) {
-        startTransition(() => setUsageStats(snapshot));
+      const pending = first;
+      first = undefined;
+      try {
+        const cached = pending && await pending;
+        if (requestId !== usageStatsRequestId.current) return;
+        const result = cached ?? (miwu.pollUsageStats
+          ? await miwu.pollUsageStats(usageRange, filter, revision)
+          : { snapshot: await miwu.getUsageStats(usageRange, filter), revision: undefined });
+        if (requestId !== usageStatsRequestId.current) return;
+        revision = result.revision;
+        const { snapshot } = result;
+        if (snapshot) {
+          if (pending) setUsageStats(snapshot);
+          else startTransition(() => setUsageStats(snapshot));
+        }
+      } finally {
+        if (requestId === usageStatsRequestId.current) setUsageLoading(false);
       }
     }, 5000);
     return () => {
@@ -1935,16 +1953,36 @@ function App() {
   const stableOpenCommandPalette = usePageAction((query?: string) => setCommandSearch(query ?? ""));
   const stableOpenServerSettings = usePageAction(openGeneralSettingsDialog);
   const stableOpenSettings = usePageAction(openSettingsDialog);
+  const [cloudAccountDialogOpen, setCloudAccountDialogOpen] = useState(false);
   const openCloudAccount = usePageAction(() => {
     if (activeView !== "cloud") {
       cloudReturnView.current = activeView;
       setActiveView("cloud");
     }
   });
+  const openCloudAccountDialog = usePageAction(() => {
+    if (activeView !== "cloud") {
+      cloudReturnView.current = activeView;
+      setActiveView("cloud");
+    }
+    setCloudAccountDialogOpen(true);
+  });
+  const clearCloudAccountDialog = usePageAction(() => setCloudAccountDialogOpen(false));
+  const signOutCloudAccount = usePageAction(async () => {
+    if (!cloudUser) return;
+    await stableRequestCloud({ action: "logout", uid: cloudUser.uid });
+  });
   const accountIconOnly = compactLayout || !sidebarOpen;
   const accountButton = useMemo(() => window.miwu?.cloud && (
-    <CloudAvatarButton user={cloudUser} active={showingCloud} onClick={openCloudAccount} iconOnly={accountIconOnly} />
-  ), [cloudUser, showingCloud, openCloudAccount, accountIconOnly]);
+    <CloudAvatarButton
+      user={cloudUser}
+      active={showingCloud}
+      onClick={openCloudAccount}
+      onManageAccount={cloudUser ? openCloudAccountDialog : undefined}
+      onSignOut={cloudUser ? signOutCloudAccount : undefined}
+      iconOnly={accountIconOnly}
+    />
+  ), [cloudUser, showingCloud, openCloudAccount, openCloudAccountDialog, signOutCloudAccount, accountIconOnly]);
   const stableSelectNavigation = usePageAction(selectNavigationItem);
   const stableToggleGateway = usePageAction(toggleGatewayService);
 
@@ -1953,8 +1991,11 @@ function App() {
     onBack: closeCloudAccount,
     config: draftConfig,
     dirty,
-    request: stableRequestCloud
-  }), [closeCloudAccount, dirty, draftConfig, stableRequestCloud]);
+    userId: cloudUser?.uid,
+    request: stableRequestCloud,
+    openAccountDialog: cloudAccountDialogOpen,
+    onAccountDialogOpened: clearCloudAccountDialog
+  }), [clearCloudAccountDialog, closeCloudAccount, cloudAccountDialogOpen, cloudUser?.uid, dirty, draftConfig, stableRequestCloud]);
 
   const apiKeysViewProps = useMemo(() => ({
     addApiKey: apiKeyAddAction,
@@ -2051,9 +2092,10 @@ function App() {
     resetOverviewStatistics: overviewResetStatistics,
     setUsageRange,
     usageFilters,
+    usageLoading,
     usageRange,
     usageStats
-  }), [draftConfig.overviewLayout, draftConfig.overviewCharts, draftConfig.overviewWidgets, draftConfig.trayWidgets, overviewOnConfigureProviderAccounts, overviewSaveLayout, overviewRefreshProviderAccounts, overviewResetStatistics, providerAccountRefreshing, providerAccountSnapshots, usageFilters, usageRange, usageStats]);
+  }), [draftConfig.overviewLayout, draftConfig.overviewCharts, draftConfig.overviewWidgets, draftConfig.trayWidgets, overviewOnConfigureProviderAccounts, overviewSaveLayout, overviewRefreshProviderAccounts, overviewResetStatistics, providerAccountRefreshing, providerAccountSnapshots, usageFilters, usageLoading, usageRange, usageStats]);
 
   const routingViewProps = useMemo(() => ({
     addRule: routingAddAction,

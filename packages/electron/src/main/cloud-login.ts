@@ -38,24 +38,39 @@ export async function cloudAvatar(value?: string): Promise<string | undefined> {
 }
 
 // Only reuse a provider image for the same origin, account and avatar URL.
-export async function desktopIdentity(user: CloudUser, host: string, root = CONFIGDIR): Promise<CloudUser> {
+export async function desktopIdentity(
+  user: CloudUser,
+  host: string,
+  root = CONFIGDIR,
+  options?: { blockOnFetch?: boolean }
+): Promise<CloudUser> {
   if (!user.avatar) return user;
   const file = join(root, "cloud", fingerprint(host), fingerprint(user.uid) + ".avatar");
   const key = fingerprint(user.avatar);
   let cached: string | undefined;
+  let fresh = false;
   try {
     const entry = JSON.parse(await readFile(file, "utf8"));
     if (entry.key === key && typeof entry.data === "string" && entry.data.length <= 700000 &&
         /^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(entry.data)) {
       cached = entry.data;
-      if (entry.expires > Date.now()) return { ...user, avatar: cached };
+      fresh = entry.expires > Date.now();
     }
   } catch { /* Missing or invalid cache. */ }
+  if (fresh) return { ...user, avatar: cached };
 
-  const avatar = await cloudAvatar(user.avatar);
-  if (avatar) {
-    const entry = { key, data: avatar, expires: Date.now() + 300000 };
-    await writeFile(file, JSON.stringify(entry), { mode: 0o600 }).catch(() => {});
+  const refresh = async () => {
+    const avatar = await cloudAvatar(user.avatar);
+    if (avatar) {
+      const entry = { key, data: avatar, expires: Date.now() + 300000 };
+      await writeFile(file, JSON.stringify(entry), { mode: 0o600 }).catch(() => {});
+    }
+    return avatar;
+  };
+  if (options?.blockOnFetch === false) {
+    void refresh().catch(() => {});
+    return { ...user, avatar: cached };
   }
+  const avatar = await refresh();
   return { ...user, avatar: avatar ?? cached };
 }

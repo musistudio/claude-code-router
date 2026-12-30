@@ -399,7 +399,7 @@ export async function loginInBrowser(
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Connection", "close");
         const url = URL.parse(request.url || "/", "http://" + host);
-        // CCR Cloud still uses the original loopback path for desktop sign-in.
+        // Prefer /miwu/oauth; keep /ccr/oauth fallback for older Portal deployments during rollout.
         if (!url || request.method !== "GET" || request.headers.host !== host || url.host !== host ||
             !["/miwu/oauth", "/ccr/oauth"].includes(url.pathname) || url.searchParams.get("state") !== nonce) {
           response.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -418,9 +418,11 @@ export async function loginInBrowser(
             settled = true;
             after();
           };
+          const body = Buffer.from(html, "utf8");
+          response.setHeader("Content-Length", String(body.length));
           response.once("finish", done);
           response.once("close", done);
-          response.end(html);
+          response.end(body);
         };
         const error = url.searchParams.get("error");
         const code = url.searchParams.get("code");
@@ -456,7 +458,13 @@ export async function loginInBrowser(
     await client.exchangeDesktopCode(provider, code, verifier);
   } finally {
     server.close();
-    server.closeAllConnections();
+    server.closeIdleConnections();
+    if (signal.aborted) {
+      server.closeAllConnections();
+    } else {
+      const forceClose = setTimeout(() => server.closeAllConnections(), 1000).unref();
+      server.once("close", () => clearTimeout(forceClose));
+    }
   }
 }
 

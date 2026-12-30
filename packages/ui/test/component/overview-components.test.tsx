@@ -10,6 +10,15 @@ import { accountSnapshots, installBrowserGlobals, usageStats } from "../fixtures
 
 installBrowserGlobals();
 
+test("OverviewView waits for the startup snapshot before showing statistics", () => {
+  const html = renderToStaticMarkup(
+    <OverviewView overviewWidgets={[]} providerAccounts={[]} setUsageRange={() => undefined}
+      usageLoading usageRange="24h" usageStats={usageStats("24h")} />
+  );
+  assert.match(html, /role="status"/);
+  assert.doesNotMatch(html, /Reset statistics|Request heatmap/);
+});
+
 test("OverviewView shows the new charts and account cards with saved widget settings", () => {
   const widgets: OverviewWidgetConfig[] = [
     { enabled: true, id: "status", size: "4:1", type: "system-status", variant: "timeline" },
