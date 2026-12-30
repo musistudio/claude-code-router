@@ -425,6 +425,47 @@ test("AddProfileForm treats Pi as a CCR-only CLI profile", () => {
   assert.doesNotMatch(html, /Allowed model list/);
 });
 
+test("AddProfileForm treats DeepSeek Harness as a CCR-only CLI profile", () => {
+  const config = appConfigFixture();
+  const draft = createProfileDraft("deepseek");
+  const html = renderToStaticMarkup(
+    <AddProfileForm
+      botConfigs={config.botConfigs}
+      draft={draft}
+      error=""
+      onChange={() => undefined}
+      onCreateBot={() => undefined}
+      providers={config.Providers}
+      virtualModelProfiles={config.virtualModelProfiles}
+    />
+  );
+
+  assert.equal(draft.name, "DeepSeek Harness");
+  assert.equal(draft.scope, "ccr");
+  assert.equal(draft.surface, "cli");
+  assert.equal(isProfileDraftSubmittable(draft), true);
+  assert.match(html, /DeepSeek model/);
+  assert.doesNotMatch(html, /Provider ID/);
+  assert.doesNotMatch(html, /Provider name/);
+  assert.match(profileAgentLogoUrl("deepseek"), /deepseek/i);
+
+  const profile = normalizeUnknownProfileItem({
+    agent: "dsh",
+    enabled: true,
+    id: "deepseek-work",
+    model: "Provider/model",
+    name: "DeepSeek Work",
+    scope: "global",
+    surface: "app"
+  }, 0);
+  assert.ok(profile);
+  assert.equal(profile.agent, "deepseek");
+  assert.equal(profile.scope, "ccr");
+  assert.equal(profile.surface, "cli");
+  const items = profileSummaryItems(profile, config, (value) => value);
+  assert.equal(items[0]?.label, "DeepSeek model");
+});
+
 test("AddProfileForm treats Claude Design as a CCR-only App profile", () => {
   const config = appConfigFixture();
   const draft = createProfileDraft("claude-design");

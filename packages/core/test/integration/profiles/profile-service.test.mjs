@@ -1704,6 +1704,129 @@ test("#1851 Windows Pi wrapper uses the argument-aware CLI runtime", { skip: !pr
   } finally { Object.defineProperty(process, "platform", originalPlatform); }
 });
 
+test("profile service writes an isolated DeepSeek Harness overlay and launcher", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
+  const profileId = "deepseek-gateway-test";
+  const sourceDshHome = path.join(process.env.HOME, ".dsh");
+  const sourcePatch = path.join(sourceDshHome, "cordis.patch.yml");
+  mkdirSync(sourceDshHome, { recursive: true });
+  writeFileSync(sourcePatch, "# user-owned dsh patch\n- id: custom\n  config:\n    secret: keep-me\n");
+  const fakeBinDir = mkdtempSync(path.join(os.tmpdir(), "ccr-deepseek-bin-"));
+  const fakeDsh = path.join(fakeBinDir, process.platform === "win32" ? "fake-dsh.cmd" : "fake-dsh");
+  const runDir = path.join(fakeBinDir, "run");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(fakeDsh, process.platform === "win32"
+    ? "@echo off\r\nexit /b 0\r\n"
+    : [
+        "#!/bin/sh",
+        'printf "%s\\n" "$@" > "$CCR_DEEPSEEK_TEST_ARGS"',
+        'printf "%s\\n" "$DSH_HOME" > "$CCR_DEEPSEEK_TEST_HOME"',
+        'printf "%s\\n" "$CCR_DEEPSEEK_API_KEY" > "$CCR_DEEPSEEK_TEST_KEY"',
+        'printf "%s\\n" "$CCR_DEEPSEEK_PATCH_FILE" > "$CCR_DEEPSEEK_TEST_PATCH"',
+        "exit 0",
+        ""
+      ].join("\n"));
+  if (process.platform !== "win32") chmodSync(fakeDsh, 0o755);
+
+  try {
+    const config = createDefaultAppConfig();
+    config.Providers = [{
+      api_base_url: "https://example.test/v1",
+      api_key: "provider-key",
+      models: ["outside", "model", "fast"],
+      name: "Provider"
+    }];
+    config.preferredProvider = "Provider";
+    config.APIKEY = "ccr-deepseek-profile-test";
+    config.APIKEYS = [{
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: `profile:${profileId}`,
+      key: "ccr-deepseek-profile-test",
+      name: "Profile: DeepSeek Harness Gateway Test"
+    }];
+    config.profile.profiles = [{
+      agent: "deepseek",
+      availableModels: ["Provider/model", "Provider/fast"],
+      enabled: true,
+      env: {
+        CCR_DEEPSEEK_BIN: fakeDsh,
+        DSH_HOME: "/ignored/dsh-home",
+        USER_VALUE: "kept"
+      },
+      id: profileId,
+      model: "",
+      name: "DeepSeek Harness Gateway Test",
+      scope: "ccr",
+      surface: "cli"
+    }];
+
+    const result = await applyProfileFixture(config);
+    assert.equal(result.clients.length, 1);
+    assert.equal(result.clients[0].client, "deepseek");
+    assert.equal(result.clients[0].ok, true);
+
+    const commandExtension = process.platform === "win32" ? ".cmd" : "";
+    const wrapperFile = path.join(CONFIGDIR, "bin", `ccr-deepseek-wrapper-${profileId}${commandExtension}`);
+    const content = readFileSync(wrapperFile, "utf8");
+    const profileHome = path.join(CONFIGDIR, "profiles", profileId, "deepseek");
+    const overlayFile = path.join(profileHome, "ccr-deepseek.patch.yml");
+    const overlay = readFileSync(overlayFile, "utf8");
+
+    assert.equal(result.clients[0].path, overlayFile);
+    assert.match(content, new RegExp(`DSH_HOME.*profiles.*${profileId}.*deepseek`));
+    assert.match(content, /CCR_DEEPSEEK_API_KEY.*ccr-deepseek-profile-test/);
+    assert.match(content, /CCR_DEEPSEEK_PATCH_FILE.*ccr-deepseek\.patch\.yml/);
+    assert.match(content, /USER_VALUE.*kept/);
+    assert.match(content, /NO_PROXY.*127\.0\.0\.1,localhost,::1/);
+    assert.match(content, /fake-dsh/);
+    const launcher = process.platform === "win32"
+      ? readFileSync(path.join(CONFIGDIR, "bin", "ccr-deepseek-cli-runtime.js"), "utf8")
+      : content;
+    assert.match(launcher, /profile\s*=\s*"?web/);
+    assert.match(launcher, /headless/);
+    assert.match(launcher, /--patch/);
+    assert.doesNotMatch(overlay, /Provider\/outside/);
+    assert.equal(content.includes("/ignored/dsh-home"), false);
+
+    assert.match(overlay, /- id: agent-default-model/);
+    assert.match(overlay, /provider: "claude-code-router"/);
+    assert.match(overlay, /model: "Provider\/model"/);
+    assert.match(overlay, /- id: llm-pi-ai/);
+    assert.match(overlay, /api: "openai-completions"/);
+    assert.match(overlay, /apiKeyEnv: "CCR_DEEPSEEK_API_KEY"/);
+    assert.match(overlay, new RegExp(`baseURL: "http://127\\.0\\.0\\.1:${config.gateway.port}/v1"`));
+    assert.match(overlay, /"x-ccr-client": "deepseek"/);
+    assert.match(overlay, new RegExp(`"x-ccr-profile": "${profileId}"`));
+    assert.match(overlay, /- id: "Provider\/model"/);
+    assert.match(overlay, /- id: "Provider\/fast"/);
+    assert.equal(overlay.includes("ccr-deepseek-profile-test"), false);
+
+    assert.equal(readFileSync(sourcePatch, "utf8"), "# user-owned dsh patch\n- id: custom\n  config:\n    secret: keep-me\n");
+    assert.equal(existsSync(path.join(sourceDshHome, "profiles", "web", "cordis.patch.yml")), false);
+
+    if (process.platform !== "win32") {
+      const env = {
+        ...process.env,
+        CCR_DEEPSEEK_TEST_ARGS: path.join(runDir, "args.txt"),
+        CCR_DEEPSEEK_TEST_HOME: path.join(runDir, "home.txt"),
+        CCR_DEEPSEEK_TEST_KEY: path.join(runDir, "key.txt"),
+        CCR_DEEPSEEK_TEST_PATCH: path.join(runDir, "patch.txt")
+      };
+      const defaultLaunch = spawnSync(wrapperFile, [], { encoding: "utf8", env });
+      assert.equal(defaultLaunch.status, 0, defaultLaunch.stderr);
+      assert.equal(readFileSync(env.CCR_DEEPSEEK_TEST_ARGS, "utf8"), `web\n--patch\n${overlayFile}\n`);
+      assert.equal(readFileSync(env.CCR_DEEPSEEK_TEST_HOME, "utf8"), `${profileHome}\n`);
+      assert.equal(readFileSync(env.CCR_DEEPSEEK_TEST_KEY, "utf8"), "ccr-deepseek-profile-test\n");
+      assert.equal(readFileSync(env.CCR_DEEPSEEK_TEST_PATCH, "utf8"), `${overlayFile}\n`);
+
+      const headlessLaunch = spawnSync(wrapperFile, ["headless", "respond OK"], { encoding: "utf8", env });
+      assert.equal(headlessLaunch.status, 0, headlessLaunch.stderr);
+      assert.equal(readFileSync(env.CCR_DEEPSEEK_TEST_ARGS, "utf8"), `headless\n--patch\n${overlayFile}\nrespond OK\n`);
+    }
+  } finally {
+    rmSync(fakeBinDir, { force: true, recursive: true });
+  }
+});
+
 test("profile service writes an OpenCode CLI wrapper and shared CLI/App config", { skip: !process.env.CCR_INTERNAL_HOME_DIR }, async () => {
   const profileId = "opencode-gateway-test";
   const config = createDefaultAppConfig();

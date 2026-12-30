@@ -6,6 +6,7 @@ import openCodeLogoUrl from "@/assets/agent-logos/opencode.ico";
 import piLogoUrl from "@/assets/agent-logos/pi.svg";
 import workbuddyLogoUrl from "@/assets/agent-logos/workbuddy.png";
 import zcodeLogoUrl from "@/assets/agent-logos/zcode.png";
+import deepseekProviderIconUrl from "@/assets/provider-icons/deepseek.ico";
 import moonshotProviderIconUrl from "@/assets/provider-icons/moonshot.ico";
 import {
   CLAUDE_CODE_DEFAULT_ENV,
@@ -617,7 +618,7 @@ export function createProfileDraftFromProfile(profile: ProfileConfig, botConfigs
       surface
     };
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (profile.agent === "deepseek" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
     return {
       ...createProfileDraft(profile.agent, profile.name),
       ...createProfileRoutingDraft(profile.routing),
@@ -683,6 +684,9 @@ export function isProfileDraftSubmittable(draft: AddProfileDraft): boolean {
   }
   if (draft.agent === "claude-code") {
     return Boolean(draft.model.trim());
+  }
+  if (draft.agent === "deepseek") {
+    return true;
   }
   if (draft.agent === "grok") {
     return true;
@@ -1368,9 +1372,9 @@ export function profileSummaryItems(
     ];
   }
 
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
+  if (profile.agent === "deepseek" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi") {
     return [
-      { label: t(profile.agent === "kimi" ? "Kimi model" : profile.agent === "pi" ? "Pi model" : "Model"), value: modelValue },
+      { label: t(profile.agent === "deepseek" ? "DeepSeek model" : profile.agent === "kimi" ? "Kimi model" : profile.agent === "pi" ? "Pi model" : "Model"), value: modelValue },
       ...allowedModelSummaryItems,
       ...routingSummaryItems,
       ...envSummaryItems
@@ -1437,7 +1441,7 @@ export function normalizeProfileItem(profile: ProfileConfig, index: number): Pro
       surface
     };
   }
-  if (agent === "grok" || agent === "kimi" || agent === "pi") {
+  if (agent === "deepseek" || agent === "grok" || agent === "kimi" || agent === "pi") {
     return {
       agent,
       ...(availableModels ? { availableModels } : {}),
@@ -1551,6 +1555,8 @@ export function normalizeUnknownProfileItem(value: Record<string, unknown>, inde
     ? "claude-code"
     : rawAgent === "codex"
       ? "codex"
+      : rawAgent === "deepseek" || rawAgent === "deepseek-harness" || rawAgent === "deepseek harness" || rawAgent === "dsh" || rawAgent === "deepseek-cli" || rawAgent === "deepseek cli"
+        ? "deepseek"
       : rawAgent === "grok" || rawAgent === "grok-cli" || rawAgent === "grok cli"
         ? "grok"
       : rawAgent === "kimi" || rawAgent === "kimi-cli" || rawAgent === "kimi cli" || rawAgent === "kimi-code" || rawAgent === "kimi code"
@@ -1700,6 +1706,9 @@ export function profileAgentLabel(agent: ProfileConfig["agent"]): string {
   if (agent === "zcode") {
     return "ZCode";
   }
+  if (agent === "deepseek") {
+    return "DeepSeek Harness";
+  }
   if (agent === "grok") {
     return "Grok CLI";
   }
@@ -1748,7 +1757,7 @@ export function profileOpenSurfaces(profile: ProfileConfig): ProfileOpenSurface[
   if (profile.agent === "workbuddy" || profile.agent === "zcode" || profile.agent === "claude-design") {
     return ["app"];
   }
-  if (profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
+  if (profile.agent === "deepseek" || profile.agent === "grok" || profile.agent === "kimi" || profile.agent === "pi" || profile.agent === "kilo") {
     return ["cli"];
   }
   const surface = normalizeProfileSurface(profile.surface);
@@ -1782,6 +1791,9 @@ export function profileAgentLogoUrl(agent: ProfileConfig["agent"]): string {
   if (agent === "zcode") {
     return zcodeLogoUrl;
   }
+  if (agent === "deepseek") {
+    return deepseekProviderIconUrl;
+  }
   if (agent === "grok") {
     return grokLogoUrl;
   }
@@ -1808,11 +1820,11 @@ function normalizeCodexCompatibleAgent(agent: ProfileConfig["agent"]): "codex" |
 }
 
 function normalizeProfileAgent(agent: ProfileConfig["agent"]): ProfileConfig["agent"] {
-  return agent === "claude-design" ? "claude-design" : agent === "zcode" ? "zcode" : agent === "workbuddy" ? "workbuddy" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "pi" ? "pi" : agent === "grok" ? "grok" : agent === "kimi" ? "kimi" : agent === "codex" ? "codex" : "claude-code";
+  return agent === "claude-design" ? "claude-design" : agent === "zcode" ? "zcode" : agent === "workbuddy" ? "workbuddy" : agent === "opencode" ? "opencode" : agent === "kilo" ? "kilo" : agent === "deepseek" ? "deepseek" : agent === "pi" ? "pi" : agent === "grok" ? "grok" : agent === "kimi" ? "kimi" : agent === "codex" ? "codex" : "claude-code";
 }
 
 function normalizeProfileSurfaceForAgent(agent: ProfileConfig["agent"], surface: unknown): ProfileSurface {
-  return agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo" ? "cli" : normalizeProfileSurface(surface);
+  return agent === "workbuddy" || agent === "zcode" || agent === "claude-design" ? "app" : agent === "deepseek" || agent === "grok" || agent === "kimi" || agent === "pi" || agent === "kilo" ? "cli" : normalizeProfileSurface(surface);
 }
 
 function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
@@ -1824,11 +1836,13 @@ function defaultCodexConfigFile(agent: ProfileConfig["agent"]): string {
       ? "~/.config/kilo/kilo.jsonc"
       : agent === "workbuddy"
         ? "~/.workbuddy/config.toml"
-        : agent === "pi"
-          ? "~/.pi/agent"
-          : agent === "claude-design"
-            ? "~/.claude-code-router/claude-design"
-            : "~/.codex/config.toml";
+        : agent === "deepseek"
+          ? "~/.dsh"
+          : agent === "pi"
+            ? "~/.pi/agent"
+            : agent === "claude-design"
+              ? "~/.claude-code-router/claude-design"
+              : "~/.codex/config.toml";
 }
 
 function normalizeCodexConfigFileForAgent(agent: ProfileConfig["agent"], value: string | undefined): string {
