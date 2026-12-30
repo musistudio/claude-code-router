@@ -9,12 +9,13 @@ import { codexRemoteToken, type PrivatePluginTarget } from "@miwu/core/agents/co
 type Snapshot = CodexRemoteResult<CodexRemoteSnapshot>;
 type Detail = CodexRemoteResult<CodexRemotePluginDetail>;
 
-// One source per managed window. The renderer supplies neither a profile ID,
-// server address nor token. Never expose private catalogs via the HTTP responder.
+// One source per managed window. The desktop supplies neither a profile ID,
+// server address nor token. Detail references stay within the local service.
 export function createCodexAppRemoteSource(
   profile: ProfileConfig,
   readConfig: () => Promise<AppConfig>,
-  query = queryCodexRemoteCli
+  query = queryCodexRemoteCli,
+  scope: "all" | "limits" | "plugins" = "all"
 ) {
   const { codexRemoteCliUrl: url, codexRemoteCliForward } = codexRemoteProfileFields(profile);
   if (!url || !codexRemoteCliForward || profile.agent !== "codex" || !profile.enabled) return;
@@ -31,7 +32,8 @@ export function createCodexAppRemoteSource(
   async function active() {
     const config = await readConfig();
     const current = config.profile.profiles.find(item => item.id === profile.id);
-    if (!config.profile.enabled || !current?.enabled || current.agent !== "codex") return false;
+    if (config.profile.enabled === false || !current?.enabled || current.agent !== "codex" ||
+        current.surface === "cli" || current.scope !== profile.scope) return false;
     const remote = codexRemoteProfileFields(current);
     return remote.codexRemoteCliForward && remote.codexRemoteCliUrl === url &&
       (current.env?.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? process.env.MIWU_CODEX_REMOTE_CLI_AUTH_FILE ?? "").trim() === authFile;
@@ -47,7 +49,7 @@ export function createCodexAppRemoteSource(
     const result = await query({ url: endpoint, token }, timeout, target => {
       listing.set(++nextRef, target);
       return nextRef;
-    });
+    }, scope);
     targets.clear();
     if (!await active()) return null;
     if ("data" in result) {
@@ -59,7 +61,7 @@ export function createCodexAppRemoteSource(
       }
     }
     last = result;
-    nextRead = Date.now() + ("error" in result ? 5000 : 1000);
+    nextRead = Date.now() + ("error" in result ? 5000 : scope === "all" ? 1000 : 55_000);
     return result;
   }
 
@@ -83,6 +85,14 @@ export function createCodexAppRemoteSource(
     }).finally(() => { pending = undefined; });
     return pending;
   }, {
+    listed(id: string) {
+      if (!last || !("data" in last)) return;
+      for (const { market, plugins } of last.data.catalogs) {
+        if (market === "shares" || "error" in plugins) continue;
+        const item = plugins.data.find(item => item.native?.remotePluginId === id && !item.native.disabled);
+        if (item) return item;
+      }
+    },
     async detail(ref: unknown): Promise<Detail | null> {
       if (typeof ref !== "number" || !Number.isSafeInteger(ref) || !targets.has(ref)) return { error: "invalid" };
       const existing = details.get(ref);

@@ -70,6 +70,8 @@ impl Runtime {
         client: &str,
         ctx: &Value,
         body: &Value,
+        source: &HeaderMap,
+        capture: Option<&observe::Context>,
     ) -> Option<Response<Body>> {
         let kind = &ctx["targetProviderConfig"]["type"];
         let h = self
@@ -79,7 +81,7 @@ impl Runtime {
                 matches(&h.meta, ctx) && (types.is_empty() || types.contains(kind))
             })?;
         Some(
-            target(h, server, b, client, ctx, body)
+            target(h, server, b, client, ctx, body, source, capture)
                 .await
                 .unwrap_or_else(|(code, msg)| error(code, &msg)),
         )
@@ -169,6 +171,8 @@ async fn target(
     client: &str,
     context: &Value,
     body: &Value,
+    source: &HeaderMap,
+    capture: Option<&observe::Context>,
 ) -> HookResult<Response<Body>> {
     let gw = &server.gateway;
     let idx = b.resource.ok_or_else(failed)?;
@@ -200,7 +204,23 @@ async fn target(
         .header("x-miwu-field-authorization", format!("Bearer {secret}"))
         .body(Full::new(Bytes::from(req["body"].to_string())))
         .map_err(|_| failed())?;
+    // A target adapter converts to its own wire format even if it handles
+    // the same nominal protocol as the incoming request.
+    output::forward(
+        source,
+        request.headers_mut(),
+        false,
+        &gw.routes[b.route].upstream_protocol,
+    );
     fields(request.headers_mut(), &req["headers"])?;
+    if let Some(extra) = gw.overrides(b) {
+        extra
+            .headers(request.headers_mut(), &b.model)
+            .map_err(|_| failed())?;
+    }
+    if let Some(ctx) = capture {
+        request.extensions_mut().insert(ctx.clone());
+    }
     let res = server.resources.handle(request).await;
     if !res.status().is_success() {
         return Ok(res);

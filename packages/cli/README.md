@@ -305,9 +305,10 @@ miwu cloud status
 miwu cloud devices
 miwu cloud remove-device <device-id>
 
-# Vouchers & hosted Cloud models
+# Stripe top-ups & hosted Cloud models
 miwu cloud models
-miwu cloud redeem
+miwu cloud topup <amount> <USD|CNY> [--no-browser]
+miwu cloud order <id>
 miwu cloud connect [model ...]
 miwu cloud test <model> --confirm
 miwu cloud revoke <key-id>
@@ -323,7 +324,10 @@ miwu cloud reset-sync --confirm
 # Personal Device Network (direct RestAI providers over /v1/chat/completions)
 miwu cloud network [status]
 miwu cloud network key --confirm
-miwu cloud network start <provider/model ...>
+miwu cloud network start <provider/model ...> [--market | --invite email[,email...]] [--concurrency N] [--max-requests N] [--max-output-tokens N]
+miwu cloud network market
+miwu cloud network add <share-id>
+miwu cloud network accept
 miwu cloud network usage
 miwu cloud network revoke --confirm
 ```
@@ -361,7 +365,7 @@ Key files: `config.sqlite`, `app-data/` (`usage.sqlite`, `request-logs.sqlite`, 
 | `MIWU_WEB_HOST`, `MIWU_WEB_PORT`, `MIWU_WEB_AUTH_TOKEN` | Default management bind host, port, and fixed UI/RPC token |
 | `MIWU_PUBLIC_BASE_URL`, `MIWU_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed CORS origins |
 | `MIWU_RESTAI_BIN`, `MIWU_MODEL_CATALOG_PATH`, `MIWU_MODEL_CATALOG_URL`, `MIWU_RECIPE_CATALOG_URL`, `MIWU_PLUGIN_MARKETPLACE_URL`, `MIWU_RAW_TRACE_ENABLED` | Native RestAI binary path, catalog overrides, and raw trace toggle |
-| `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY`, `MIWU_CLOUD_VOUCHER` | miwu Cloud origin, device name, and non-interactive auth/sync/voucher inputs |
+| `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY` | miwu Cloud origin, device name, and non-interactive auth/sync inputs |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Upstream proxy settings |
 | `MIWU_INTERNAL_HOME_DIR`, `MIWU_INTERNAL_APP_DATA_DIR`, `MIWU_INTERNAL_USER_DATA_DIR`, `MIWU_AGY_BIN`, `MIWU_NODE_BIN` | Directory and binary overrides |
 

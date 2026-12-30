@@ -8,7 +8,7 @@ import {
   type ProfileConfig,
   type ProfileOpenSurface,
   type ProviderAccountSnapshot,
-  type RequestLogEntry,
+  type RoutingLogEntry,
   type RouterFallbackConfig
 } from "@miwu/core/contracts/app";
 import type { ComponentProps } from "react";
@@ -50,7 +50,7 @@ export type ProviderPipelineWorkspaceProps = {
   onCreateBot?: () => void;
   onEditRule: (ruleIndex: number) => void;
   onEditVirtualModel: (virtualModelIndex: number, tool?: string, routeId?: string) => void;
-  onProfileAction?: (profileIndex: number, surface: ProfileOpenSurface, action: "launch" | "stop") => void;
+  onProfileAction?: (profileIndex: number, surface: ProfileOpenSurface, action: "launch" | "stop" | "copy", previewCommand?: string) => void;
   profileActionBusy?: { profileId: string; surface: ProfileOpenSurface };
   onRecoverGlobalProfile?: (profileIndex: number) => void;
   onRemoveProfile?: (profileIndex: number) => void;
@@ -63,7 +63,7 @@ export type ProviderPipelineWorkspaceProps = {
   onUpdateProfile: (profileIndex: number, patch: Partial<ProfileConfig>) => void;
   onUpdateProvider: (providerIndex: number, updater: (provider: GatewayProviderConfig) => GatewayProviderConfig) => void;
   profileRuntimeStatus?: ProfileRuntimeStatus;
-  recentLogs?: RequestLogEntry[];
+  recentLogs?: RoutingLogEntry[];
   refreshRecipes?: () => Promise<void>;
   routingManager?: ComponentProps<typeof RoutingView>;
 };
@@ -254,14 +254,14 @@ export function ProviderPipelineWorkspace({
             <RouteSimulation
               disabled={dirty}
               key={config.configRevision}
-              profiles={profiles.filter((p) => p.enabled).map((p) => p.id)}
+              profiles={profiles.filter((p) => p.enabled)}
             />
           </div>
         ) : null}
 
         {panel === "recipes" && refreshRecipes ? (
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-            <RecipeLibrary dirty={dirty} refresh={refreshRecipes} />
+            <RecipeLibrary dirty={dirty} refresh={refreshRecipes} profiles={profiles} />
           </div>
         ) : null}
 
@@ -282,7 +282,7 @@ export function ProviderPipelineWorkspace({
                 diagnosticsByKey={diagnosticsByKey}
                 onClose={() => setInspector(undefined)}
                 onCreateBot={onCreateBot}
-                onProfileAction={onProfileAction ? (surface, action) => onProfileAction(inspector.profileIndex, surface, action) : undefined}
+                onProfileAction={onProfileAction ? (...args) => onProfileAction(inspector.profileIndex, ...args) : undefined}
                 onRecoverGlobal={onRecoverGlobalProfile ? () => onRecoverGlobalProfile(inspector.profileIndex) : undefined}
                 onRemove={onRemoveProfile ? () => {
                   onRemoveProfile(inspector.profileIndex);

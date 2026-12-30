@@ -1,9 +1,14 @@
 import { autoStatus, configureAutoSwitch } from "./auto-switch";
+import { editGroups, findGroup } from "./groups";
+import { groupCatalog } from "./pool-members";
+import { poolModel } from "./pi-pool";
 import { digest } from "@miwu/core/plugins/built-ins/account-scheduler/strategies";
-import { directSelection, enrolled, reserveLogin, saveSelection } from "./state";
-import { manageAccountFolder, nativeLoginIdentity, readFolderQuota, readLoginQuota } from "./account-folder";
+import { fetchWithAccountProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { displayProxy, changeProxy, checkProxyExit, finishProxyLogin, proxySettings } from "./proxy";
+import { directSelection, vendorOf, enrolled, reserveLogin, saveSelection } from "./state";
+import { checkedFolderItem, proxySubject, manageAccountFolder, nativeLoginIdentity, readFolderQuota, readLoginQuota } from "./account-folder";
 import { switchSystemAuth, validateFileAuth } from "./auth-only";
-import { chooseDirect } from "./direct";
+import { chooseDirect, currentPoolProxy } from "./direct";
 import { checkConnection } from "./connection";
 import { readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
 import { randomUUID } from "node:crypto";
@@ -43,7 +48,8 @@ async function list(poolVendor?: SchedulerAccount["vendor"]): Promise<SchedulerA
       } catch { /* Missing credentials remain visible for reauthorization. */ }
     }
     const status = vendor === "codex" ? codexStatus(id) : claudeStatus(id);
-    return { id, vendor, label, email, current, ...status,
+    const proxy = displayProxy(vendor, subject)?.assignment;
+    return { id, vendor, label, email, current, ...status, ...(proxy && { proxy }),
       ...(invalidClaude.has(id) ? { state: "reauth" as const } : {}) };
   }).sort((a,b) => a.label.localeCompare(b.label));
 }
@@ -61,10 +67,12 @@ async function completeLogin(job: Login, request: Extract<SchedulerAccountReques
   const reuse = existing && !codex;
   const dir = home(id, !reuse);
   let keep = !!reuse;
+  const proxyKey = existing?.subject ?? id;
+  let verifiedSubject: string | undefined;
   try {
-    await nativeCommand(vendor, id, codex ? ["-c", storeArg, "login"] : ["auth", "login", "--claudeai"], signal);
+    await nativeCommand(vendor, id, codex ? ["-c", storeArg, "login"] : ["auth", "login", "--claudeai"], signal, proxyKey);
     signal.throwIfAborted();
-    const identity = codex ? codexIdentity(id) : await claudeIdentity(id);
+    const identity = codex ? codexIdentity(id) : await claudeIdentity(id, proxyKey);
     signal.throwIfAborted();
     if (existing && existing.subject !== identity.subject) {
       if (reuse) invalidClaude.add(id);
@@ -73,6 +81,7 @@ async function completeLogin(job: Login, request: Extract<SchedulerAccountReques
     const duplicate = accounts().find(a => a.subject === identity.subject && a.id !== id);
     if (duplicate && !codex) throw Error("already_added");
     if (duplicate && !existing) {
+      verifiedSubject = duplicate.subject;
       job.id = duplicate.id;
       job.state = "done";
       return;
@@ -89,16 +98,18 @@ async function completeLogin(job: Login, request: Extract<SchedulerAccountReques
       invalidClaude.delete(key);
       clearCodexStatus(key);
       keep = key === id;
+      verifiedSubject = identity.subject;
       job.id = key;
       job.state = "done";
     });
   } finally {
     if (!keep) {
-      if (!codex && await claudeIdentity(id).catch(() => undefined))
-        await nativeCommand(vendor, id, ["auth", "logout"]).catch(() => {});
+      if (!codex && await claudeIdentity(id, proxyKey).catch(() => undefined))
+        await nativeCommand(vendor, id, ["auth", "logout"], undefined, proxyKey).catch(() => {});
       // Only a new, uncommitted login directory can reach this cleanup.
       rmSync(dir, { recursive: true, force: true });
     }
+    if (!existing) finishProxyLogin(vendor, id, verifiedSubject);
   }
 }
 
@@ -122,23 +133,100 @@ function beginLogin(request: Extract<SchedulerAccountRequest, { action: "login" 
   });
 }
 
+// Only the desktop picker grants access to a folder. Recheck the selected file
+// and keep credentials in a private home, never in renderer state or config.
+async function importAccount(request: Extract<SchedulerAccountRequest, { action: "import-account" }>) {
+  if (request.confirm !== true) throw Error("confirmation_required");
+  const { vendor, name } = request;
+  const item = await checkedFolderItem(request);
+  if (item.auth.OPENAI_API_KEY) throw Error("subscription_required");
+  const codex = vendor === "codex";
+  const existing = (subject: string) => accounts().find(a => a.vendor === vendor && a.subject === subject);
+  const match = existing(proxySubject(vendor, item.identity));
+  if (match) return { id: match.id, existing: true };
+
+  const id = randomUUID();
+  const directory = home(id, true);
+  let keep = false;
+  try {
+    if (codex) saveFile(id, "auth.json", item.auth);
+    else saveFile(id, ".credentials.json", { claudeAiOauth: item.auth.claudeAiOauth });
+    // Claude's identity is verified by the existing isolated CLI status check.
+    // No interactive login or system credential replacement runs here.
+    const identity = codex ? codexIdentity(id) : await claudeIdentity(id, item.identity);
+    if (!codex) await checkedFolderItem(request);
+    const duplicate = existing(identity.subject);
+    if (duplicate) return { id: duplicate.id, existing: true };
+    const label = labelFor(undefined, identity.email || item.email || name, vendor);
+    saveFile(id, "account.json", { vendor, label, email: identity.email, subject: identity.subject });
+    if (!codex) finishProxyLogin(vendor, item.identity, identity.subject);
+    keep = true;
+    return { id, existing: false };
+  } finally {
+    if (!keep) rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 export async function manageSchedulerAccounts(request: SchedulerAccountRequest, readConfig: () => Promise<AppConfig>,
   desktop?: { command: string; pickAccountFolder?: () => Promise<string | undefined>; launch: (args: string[]) => Promise<unknown> }): Promise<SchedulerAccountResult> {
   let launched: string | undefined;
+  let imported: SchedulerAccountResult["imported"];
   let check: SchedulerAccountResult["check"];
   switch (request?.action) {
+    case "scheduler-status": {
+      const { pluginService } = await import("../plugins/service.js");
+      return { accounts: [], scheduler: pluginService.scheduler?.status() };
+    }
+    case "group-list":
+    case "group-save":
+    case "group-delete": {
+      const catalog = await groupCatalog(await readConfig(), !!desktop?.pickAccountFolder);
+      return { accounts: [], groups: request.action === "group-list" ? catalog : editGroups(request, catalog) };
+    }
+    case "proxy-list": return { accounts: [], proxies: proxySettings() };
+    case "proxy-check": return { accounts: [], exitIp: await checkProxyExit(request, fetchWithAccountProxy) };
+    case "proxy-launch": {
+      if (!desktop) throw Error("desktop_required");
+      const vendor = vendorOf(request.vendor);
+      const group = request.groupId && findGroup(request.groupId);
+      const pi = request.agent === "pi";
+      if (group && vendor !== "codex" || pi && !group) throw Error("group_missing");
+      if (!group && !await currentPoolProxy(vendor)) throw Error("pool_proxy_required");
+      await desktop.launch(["account", "run", pi ? "pi" : vendor === "codex" ? "codex" : "claude", "--pool",
+        ...(group ? ["--group", group.id] : []), ...(pi ? ["--model", poolModel(request.model)] : [])]);
+      return { accounts: [] };
+    }
+    case "proxy-save":
+    case "proxy-delete":
+    case "proxy-bind":
+    case "proxy-assign": {
+      const vendor = vendorOf(request.vendor);
+      let subject: string | undefined;
+      if (request.action === "proxy-assign") {
+        if (request.fileName !== undefined) {
+          if (!desktop?.pickAccountFolder) throw Error("desktop_required");
+          const item = await checkedFolderItem({ vendor, name: request.fileName, id: request.id });
+          subject = proxySubject(vendor, item.identity);
+        } else subject = enrolled(vendor, request.id).subject;
+      }
+      return { accounts: [], proxies: changeProxy(request, subject) };
+    }
     case "auto-status":
     case "auto-switch":
       if (!desktop?.pickAccountFolder) throw Error("desktop_required");
       return { accounts: [], auto: request.action === "auto-status"
-        ? autoStatus(request.vendor) : configureAutoSwitch(request.vendor, request.enabled) };
+        ? autoStatus(request.vendor) : configureAutoSwitch(request.vendor, request.enabled, request.policy) };
     case "login-quota": {
       const entry = enrolled(request.vendor, request.id);
       const auth = readFile(entry.id, entry.vendor === "codex" ? "auth.json" : ".credentials.json");
       const subject = validateFileAuth(entry.vendor, auth);
       if (entry.vendor === "codex" && subject !== entry.subject) throw Error("reauth");
-      return { accounts: [], quota: await readLoginQuota(entry.vendor, auth) };
+      return { accounts: [], quota: await readLoginQuota(entry.vendor, auth, undefined, entry.subject) };
     }
+    case "import-account":
+      if (!desktop?.pickAccountFolder) throw Error("desktop_required");
+      imported = await importAccount(request);
+      break;
     case "pool-quota":
       if (!desktop?.pickAccountFolder) throw Error("desktop_required");
       return { accounts: [], quota: await readFolderQuota(request) };
@@ -210,7 +298,8 @@ export async function manageSchedulerAccounts(request: SchedulerAccountRequest, 
     }
     default: throw Error("Invalid account action");
   }
-  return { fileAuthVendors: process.platform === "darwin" ? ["codex"] : ["codex", "claude-code"],
+  return { canPickAccountFolder: !!desktop?.pickAccountFolder, imported,
+    fileAuthVendors: process.platform === "darwin" ? ["codex"] : ["codex", "claude-code"],
     accounts: await list(request.action === "list" ? request.poolVendor : request.action === "switch-auth" ? request.vendor : undefined), login: login && { ...login }, launched, check,
     direct: directSelection(), shellCommand: desktop?.command,
     codexModels: readCodexLocalModelCatalog().models.slice(0, 24) };

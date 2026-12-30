@@ -83,7 +83,7 @@ test("SourceGrid keeps provider tabs in a single scrollable row with the selecte
   assert.match(html, /data-icon-kind="all"/);
   assert.match(html, /data-icon-kind="provider"/);
   assert.match(html, /data-icon-kind="fallback"/);
-  assert.match(html, /class="tray-source-tab[^"]*" data-active="true"/);
+  assert.match(html, /class="tray-source-tab[^"]*"[^>]* data-active="true"/);
   assert.match(html, />All<\/span>/);
   assert.match(html, />OpenAI<\/span>/);
   assert.match(html, />Anthropic<\/span>/);
@@ -310,7 +310,7 @@ test("RangeSwitch renders every usage range option", () => {
 
   assert.match(html, />Today<\/button>/);
   assert.match(html, />24h<\/button>/);
-  assert.match(html, /class="tray-segmented-item[^"]*" data-active="true"/);
+  assert.match(html, /class="tray-segmented-item[^"]*"[^>]* data-active="true"/);
   assert.match(html, />7d<\/button>/);
   assert.match(html, />30d<\/button>/);
 });

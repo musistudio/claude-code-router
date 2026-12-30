@@ -14,7 +14,9 @@ import type {
   RequestLogBodyChunkRequest,
   RequestLogEntry,
   RequestLogListFilter,
-  RequestLogPage
+  RequestLogPage,
+  RoutingLogSnapshot,
+  RequestLogPollResult
 } from "@miwu/core/contracts/app";
 import type {
   RequestLogRawTraceFiles,
@@ -33,7 +35,7 @@ import {
   type RequestLogAdmission
 } from "@miwu/core/observability/request-log-admission-store";
 import { suppressRouteTraceBodyValues } from "@miwu/core/observability/route-trace";
-import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers";
+import { redactLogHeader } from "@miwu/core/observability/sensitive-headers";
 
 export type RequestLogEnqueueResult = {
   accepted: boolean;
@@ -95,7 +97,6 @@ type InFlightBatch = {
 type WorkerResponse = {
   batchId?: number;
   error?: string;
-  fileIdentity?: string;
   requestId?: number;
   result?: unknown;
   type: "ack" | "batch-error" | "maintenance" | "ready" | "response";
@@ -158,7 +159,6 @@ export class RequestLogRuntime {
   private readonly options: ResolvedRuntimeOptions;
   private outstandingBytes = 0;
   private queryIdleTimer?: NodeJS.Timeout;
-  private queryResumeFile?: string;
   private queryRequests = new Map<number, PendingRpc>();
   private queryWorker?: Worker;
   private queryWorkerReady?: Promise<void>;
@@ -315,6 +315,14 @@ export class RequestLogRuntime {
       writeAttempts: 0
     };
     return this.enqueue(command, bodyPolicyDegraded ? "body_removed" : undefined);
+  }
+
+  async pollRoutingLogs(revision?: string): Promise<RequestLogPollResult<RoutingLogSnapshot>> {
+    return this.query<RequestLogPollResult<RoutingLogSnapshot>>("pollRoutingLogs", [revision]);
+  }
+
+  async pollList(filter: RequestLogListFilter, revision?: string, preview?: boolean): Promise<RequestLogPollResult> {
+    return this.query<RequestLogPollResult>("pollList", [filter, revision, preview]);
   }
 
   async list(filter?: RequestLogListFilter): Promise<RequestLogPage> {
@@ -890,20 +898,16 @@ export class RequestLogRuntime {
         workerData: {
           dbFile: this.options.dbFile,
           mode: "query",
-          resumeFile: this.queryResumeFile,
           rawTraceSpoolDir: this.options.rawTraceSpoolDir
         }
       });
-      this.queryResumeFile = undefined;
       this.queryWorker = worker;
       const requests = this.queryRequests = new Map<number, PendingRpc>();
-      let fileIdentity: string | undefined;
       worker.unref();
       const onStartupError = (error: Error) => reject(error);
       worker.once("error", onStartupError);
       worker.on("message", (message: WorkerResponse) => {
         if (message.type === "ready") {
-          fileIdentity = message.fileIdentity;
           worker.off("error", onStartupError);
           resolve();
           return;
@@ -917,7 +921,6 @@ export class RequestLogRuntime {
           // must be independent of the old reader's shutdown response.
           this.queryWorker = undefined;
           this.queryWorkerReady = undefined;
-          this.queryResumeFile = fileIdentity;
           const shutdown = this.shutdownWorker("query", worker, requests, 5_000)
             .catch(() => undefined)
             .finally(() => this.cleanupTasks.delete(shutdown));
@@ -1152,7 +1155,7 @@ function plainHeaderRecord(value: Headers | Record<string, string | string[] | u
     : Object.entries(value).filter((entry): entry is [string, string | string[]] => entry[1] !== undefined);
   return Object.fromEntries(entries.map(([key, headerValue]) => [
     key,
-    isSensitiveRequestLogHeaderName(key) ? "[redacted]" : headerValue
+    redactLogHeader(key, headerValue)
   ]));
 }
 

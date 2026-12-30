@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import type { AppConfig, PluginMarketplaceEntry } from "@miwu/core/contracts/app.ts";
-import { createPluginSettingsDraft, pluginConfigPatchFromSettingsDraft, resolvePluginInstallPlan } from "@miwu/ui/pages/home/shared/extensions.ts";
+import { ExtensionsView } from "@miwu/ui/pages/home/components/extensions.tsx";
+import { buildExtensionList, createPluginSettingsDraft, pluginConfigPatchFromSettingsDraft, resolvePluginInstallPlan } from "@miwu/ui/pages/home/shared/extensions.ts";
 import type { PluginInstallCandidate, PluginSettingsDraft } from "@miwu/ui/pages/home/shared/types.ts";
 
 test("extension install dependencies require enabled installed plugins with required surfaces", () => {
@@ -148,4 +152,79 @@ test("browser grants are editable only for declared browser access and can be re
   draft.permissionsText = "[]";
   const removed = save();
   assert.equal(removed.ok && removed.value.browserGrant, undefined);
+});
+
+test("generated miwu and CCR hooks stay out of extensions without renumbering manual middleware", () => {
+  const config = createDefaultAppConfig();
+  config.plugins = [{ id: "ccr-local-agent-custom", enabled: true }];
+  config.providerPlugins = [
+    { key: "miwu-local-agent-grok-cli-api-grok-cli-oauth", providerName: "Grok CLI API" },
+    { key: "ccr-local-agent-legacy-internal", enabled: false, providerName: "legacy::openai_responses" },
+    { key: "custom-ccr-local-agent-test", providerName: "Grok CLI API" },
+    { key: "miwu-local-agent-grok-cli-api-grok-cli-oauth-internal", providerName: "grok::openai_responses" },
+    { key: "ccr-local-agent-opencode-public", providerName: "OpenCode" },
+    { key: "manual-internal", providerName: "legacy::openai_responses", enabled: false }
+  ];
+  const saved = structuredClone(config.providerPlugins);
+  assert.deepEqual(buildExtensionList(config).map(({ index, name, source }) => [source, index, name]), [
+    ["plugins", 0, "ccr-local-agent-custom"],
+    ["providerPlugins", 2, "custom-ccr-local-agent-test"],
+    ["providerPlugins", 5, "manual-internal"]
+  ]);
+  assert.deepEqual(config.providerPlugins, saved);
+});
+
+test("ExtensionsView renders unified Chrome/Arc extension cards with status filter counts and capability chips", () => {
+  const config = createDefaultAppConfig();
+  config.plugins = [
+    {
+      enabled: true,
+      id: "claude-design",
+      integrity: "sha256-test",
+      module: "/tmp/claude-design.cjs",
+      permissions: ["browser", "apps"],
+      browserGrant: { origins: ["https://example.org"] },
+      version: "1.2.0"
+    }
+  ];
+  config.providerPlugins = [
+    {
+      auth: { mode: "header" },
+      enabled: true,
+      key: "ccr-local-agent-grok-cli-api-grok-cli-oauth",
+      providerName: "grok-cli-api::openai_responses"
+    },
+    { key: "miwu-local-agent-custom-internal", enabled: false },
+    {
+      key: "custom-grok-cli-oauth",
+      providerName: "Custom API",
+      auth: { mode: "header" }
+    }
+  ];
+
+  const noop = () => {};
+  const html = renderToStaticMarkup(React.createElement(ExtensionsView, {
+    config,
+    configureExtension: noop,
+    installExtension: noop,
+    openExtensionApp: noop,
+    removeExtension: noop,
+    saveScheduler: noop,
+    setExtensionEnabled: noop
+  }));
+
+  assert.match(html, /data-extensions-grid=""/);
+  assert.equal(html.match(/data-extension-card=""/g)?.length, 3);
+  assert.match(html, /Filter extensions/);
+  assert.match(html, />All<.*?>3</s);
+  assert.match(html, />Enabled<.*?>2</s);
+  assert.match(html, />Disabled<.*?>1</s);
+  assert.match(html, /claude-design/);
+  assert.match(html, /v1\.2\.0/);
+  assert.match(html, /Pinned/);
+  assert.match(html, /Browser · 1 site/);
+  assert.doesNotMatch(html, /(?:ccr|miwu)-local-agent-|grok-cli-api::openai_responses/);
+  assert.match(html, /custom-grok-cli-oauth/);
+  assert.match(html, /Grok OAuth/);
+  assert.match(html, /Auth mutation/);
 });

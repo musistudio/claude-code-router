@@ -19,7 +19,7 @@ import {
   claudeCodeGatewayEnvKeys, claudeCodeWifEnvKeys
 } from "@miwu/core/agents/claude-code/environment";
 import { claudeCliAgentFields, invalidClaudeAgentField } from "@miwu/core/agents/claude-code/subagents";
-import { memo, useCallback } from "react";
+import { lazy, memo, Suspense, useCallback } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ModelSelector } from "./model-selector";
 import { AddRoutingRuleDialog } from "./routing";
@@ -45,11 +45,14 @@ type ClaudeCodeConfigCatalog = {
   settings: ClaudeCodeConfigOption[];
 };
 
-// esbuild bundles this synchronous require, but only materializes the large
-// offline catalog when the editor first opens. No extra request or loading UI.
-function claudeConfigCatalog(): ClaudeCodeConfigCatalog {
-  return require("@/generated/claude-code-config-options.json");
-}
+// The offline schema is only needed inside the advanced Claude editor.
+const LazyClaudeEditor = lazy(async () => {
+  const { default: catalog } = await import("@/generated/claude-code-config-options.json");
+  return {
+    default: (props: Omit<React.ComponentProps<typeof ClaudeConfigEditorContent>, "catalog">) =>
+      <ClaudeConfigEditorContent {...props} catalog={catalog} />
+  };
+});
 const CLAUDE_CONFIG_SETTINGS_TAB = "settings";
 const CLAUDE_CONFIG_ENV_TAB = "env";
 
@@ -113,7 +116,7 @@ export function DeleteProfileDialog({
 }
 
 export type ProfileLaunchProps = {
-  onProfileAction?: (surface: ProfileOpenSurface, action: "launch" | "stop") => void;
+  onProfileAction?: (surface: ProfileOpenSurface, action: "launch" | "stop" | "copy", previewCommand?: string) => void;
   profile: ProfileConfig;
   profileActionBusy?: ProfileOpenRequest;
   profileRuntimeStatus?: ProfileRuntimeStatus;
@@ -123,6 +126,17 @@ export function ProfileLaunchActions({
   onProfileAction, profile, profileActionBusy, profileRuntimeStatus, placement
 }: ProfileLaunchProps & { placement: "card" | "header" }) {
   const t = useAppText();
+  const [preview, setPreview] = useState<{ profile: ProfileConfig; command: string }>();
+  const command = preview?.profile === profile ? preview.command : undefined;
+  async function previewCommand() {
+    if (!window.miwu?.getProfileOpenCommand) return;
+    try {
+      const result = await window.miwu.getProfileOpenCommand({ profileId: profile.id, surface: "cli" });
+      setPreview({ profile, command: result.command });
+    } catch {
+      setPreview(undefined);
+    }
+  }
   if (!onProfileAction) return null;
   const surfaces = profileOpenSurfaces(profile);
   const header = placement === "header";
@@ -132,18 +146,21 @@ export function ProfileLaunchActions({
     // The card still lets users stop a process after changing the entry mode.
     if (!surfaces.includes(surface) && (header || !running)) return null;
     const busy = profileActionBusy?.profileId === profile.id && profileActionBusy.surface === surface;
-    const label = surface === "app" ? t(running ? "Stop App" : "Launch App") : t(running ? "Stop CLI" : "Launch CLI");
+    const label = surface === "app" ? t(running ? "Stop App" : "Launch App") : t(running ? "Stop CLI" : "Copy CLI command");
     const Icon = surface === "cli" ? Terminal : header ? AppWindow : Play;
-    return (
+    const copy = surface === "cli" && !running;
+    const button = (
       <Button
         aria-busy={busy}
         aria-label={label}
         className={header ? "relative" : undefined}
         disabled={!!profileActionBusy || (!profile.enabled && !running)}
         key={surface}
-        onClick={() => onProfileAction(surface, running ? "stop" : "launch")}
+        onClick={() => onProfileAction(surface, running ? "stop" : copy ? "copy" : "launch", copy ? command : undefined)}
+        onFocus={copy && !command ? previewCommand : undefined}
+        onMouseEnter={copy ? previewCommand : undefined}
         size="iconSm"
-        title={label}
+        title={copy ? undefined : label}
         type="button"
         unstyled={!header}
         variant="ghost"
@@ -155,6 +172,11 @@ export function ProfileLaunchActions({
         {running && header && !busy && <Square className="absolute bottom-0.5 right-0.5 size-2 fill-current text-destructive" />}
       </Button>
     );
+    return copy ? (
+      <Tooltip key={surface} content={command ? <code className="whitespace-pre-wrap break-all">{command}</code> : label}>
+        {button}
+      </Tooltip>
+    ) : button;
   });
 }
 
@@ -408,7 +430,7 @@ export function ProfileRoutingSettings({
                 </div>
               ) : draft.routingRules.map((rule, index) => (
                 <div className="grid min-w-0 grid-cols-[1fr_auto] gap-2 rounded-md border px-3 py-2" key={`${rule.id}-${index}`}>
-                  <button
+                  <Button unstyled
                     className="min-w-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
                     onClick={() => openEditRuleDialog(index)}
                     type="button"
@@ -424,7 +446,7 @@ export function ProfileRoutingSettings({
                     <div className="mt-0.5 min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={formatRouterRuleTarget(rule)}>
                       {formatRouterRuleTarget(rule)}
                     </div>
-                  </button>
+                  </Button>
                   <div className="flex shrink-0 items-center gap-1">
                     <Button aria-label={t("Edit")} onClick={() => openEditRuleDialog(index)} size="iconSm" title={t("Edit")} type="button" variant="ghost">
                       <Pencil className="h-3.5 w-3.5" />
@@ -479,12 +501,14 @@ export function ClaudeConfigEditor({ draft, error, onChange }: {
                 <X className="size-4" />
               </Button>
             </DialogHeader>
-            <ClaudeConfigEditorContent
-              draft={draft}
-              error={error}
-              onCancel={() => setOpen(false)}
-              onSave={patch => { onChange(patch); setOpen(false); }}
-            />
+            <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+              <LazyClaudeEditor
+                draft={draft}
+                error={error}
+                onCancel={() => setOpen(false)}
+                onSave={patch => { onChange(patch); setOpen(false); }}
+              />
+            </Suspense>
           </DialogContent>
         </Dialog>
       )}
@@ -517,7 +541,8 @@ const agentExample = JSON.stringify({
   reviewer: { description: "Review code changes", prompt: "Check for regressions and missing tests.", tools: ["Read", "Grep"], model: "inherit", effort: "high" }
 }, null, 2);
 
-export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
+export function ClaudeConfigEditorContent({ catalog, draft, error, onCancel, onSave }: {
+  catalog: ClaudeCodeConfigCatalog;
   draft: AddProfileDraft;
   error: string;
   onCancel: () => void;
@@ -539,7 +564,6 @@ export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
   }, [agentsText]);
   const agentError = draft.surface === "app" ? undefined : invalidClaudeAgentField(agents);
   const environment = tab === "env";
-  const catalog = claudeConfigCatalog();
   const env = useMemo(() => ({
     ...(isPlainRecord(settings.env) ? stringRecordValue(settings.env) : {}),
     ...envRowsRecord(rows)
@@ -611,7 +635,7 @@ export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
               { label: "Environment", value: "env" },
               { label: "Subagents", value: "agents" }
             ] as const).map(item => item.value === "agents" && draft.surface === "app" ? null : (
-              <button
+              <Button unstyled
                 aria-pressed={tab === item.value}
                 className={cn("h-7 rounded-sm px-3 text-[12px] font-medium",
                   tab === item.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/70")}
@@ -620,7 +644,7 @@ export function ClaudeConfigEditorContent({ draft, error, onCancel, onSave }: {
                 type="button"
               >
                 {t(item.label)}
-              </button>
+              </Button>
             ))}
           </div>
           {tab !== "agents" && <>
@@ -1196,7 +1220,7 @@ export function BotGatewaySelectForm({
             contentClassName="w-[260px] max-w-[calc(100vw-64px)] whitespace-normal px-2 py-1.5 text-left font-medium leading-4 sm:w-[280px]"
             side="bottom"
           >
-            <button
+            <Button unstyled
               aria-label={botScopeHint}
               className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
               type="button"
@@ -1205,7 +1229,7 @@ export function BotGatewaySelectForm({
                 aria-hidden="true"
                 className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
               />
-            </button>
+            </Button>
           </Tooltip>
         </span>
         <Toggle checked={draft.botEnabled} onChange={updateEnabled} />

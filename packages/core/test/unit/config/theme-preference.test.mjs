@@ -48,6 +48,38 @@ test("appearance and mode persist together and preserve the rest of the app conf
   assert.deepEqual(await loadPersistedAppConfig(), { ...current, theme: "light" });
 });
 
+test("retired Paper selections migrate without resetting custom themes or Studio restore settings", async () => {
+  const current = await loadAppearance();
+  const paper = "paper.light";
+  const custom = { name: "Sand", base: paper, colors: { primary: "#94562D" } };
+  const override = { name: "Sand", base: paper, typography: { fontSize: 16 } };
+  const legacy = {
+    ...defaultAppearance, light: paper, trayLight: paper, dark: "nord.dark",
+    installed: { "user-sand": custom },
+    overrides: { [paper]: { name: "Paper", base: paper }, "user-sand": override }
+  };
+  try {
+    await replacePersistedAppSetting(appearanceSettingKey, legacy);
+    const migrated = await loadAppearance();
+    assert.equal(migrated.light, "miwu.light");
+    assert.equal(migrated.trayLight, "miwu.light");
+    assert.equal(migrated.dark, "nord.dark");
+    assert.deepEqual(migrated.installed, { "user-sand": { ...custom, base: "miwu.light" } });
+    assert.deepEqual(migrated.overrides, { "user-sand": { ...override, base: "miwu.light" } });
+    await saveAppearance(migrated);
+    assert.deepEqual(await loadAppearance(), migrated);
+    await assert.rejects(saveAppearance({ ...migrated, light: paper }), /Invalid theme field/);
+
+    const installed = installThemePlugin(legacy, themePluginCatalog.studio.manifest);
+    await replacePersistedAppSetting(appearanceSettingKey, setThemePluginEnabled(installed, "studio", true));
+    const active = await loadAppearance();
+    assert.equal(active.light, "studio.light");
+    assert.deepEqual(uninstallThemePlugin(active, "studio"), migrated);
+  } finally {
+    await saveAppearance(current);
+  }
+});
+
 test("migrated Studio presets stay uninstalled across reads and keep dependent themes", async () => {
   const current = await loadAppearance();
   const legacy = {
@@ -63,7 +95,7 @@ test("migrated Studio presets stay uninstalled across reads and keep dependent t
     const saved = await loadAppearance();
     assert.deepEqual(saved.themePlugins, {});
     assert.equal(saved.trayDark, undefined);
-    assert.equal(saved.light, legacy.light);
+    assert.equal(saved.light, "miwu.light");
     assert.deepEqual(saved.installed, legacy.installed);
   } finally {
     await saveAppearance(current);

@@ -1,3 +1,5 @@
+import { Select } from "@/components/ui/select";
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { providerRemovalPlan } from "../shared/provider-references";
 import type { AppConfig } from "@miwu/core/contracts/app";
 import { browserToolsEnabled } from "@miwu/core/runtime/features";
@@ -10,7 +12,7 @@ import {
   DialogHeader, DialogTitle, Eye, EyeOff, Field, GatewayProviderConfig,
   GatewayProviderProbeResult, Globe, inferProviderNameFromBaseUrl, Input, KeyRound, KeyValueRowsControl, Label,
   LoaderCircle, mergeProviderModelLists,
-  Plus, PopoverContent,
+  Plus, PopoverContent, providerApiKey,
   providerAccountConnectorApiKeySafetyIssue, providerAccountConnectorExample, ProviderAccountDraftMode, providerAccountModeOptions,
   providerAccountConnectorsTextWithNewApiUserBalanceTemplate, ProviderAccountTestPath,
   ProviderAccountTestResult, providerBaseUrl, ProviderCredentialDraft, ProviderDeepLinkRequest, providerCredentialDraftPatchFromJson, providerHttpJsonConnectorFromDraft,
@@ -76,16 +78,16 @@ export function DeleteProviderDialog({ config, index, disable, onClose, onConfir
               ? "Choose replacement models to update all references."
               : "Add another provider or remove these model bindings first.")}</p>
             {[...plan.targets].map(([key, count]) =>
-              <label className="grid gap-1 text-xs" key={key}>
+              <div className="grid gap-1 text-xs" key={key}>
                 <span className="break-all">{key} · {count} {t("references")}</span>
                 <span className="text-muted-foreground">{[...plan.locations.get(key) ?? []].join(", ")}</span>
-                {plan.choices.length > 0 && <select className="rounded-md border bg-background p-2"
+                {plan.choices.length > 0 && <Select aria-label={t("Select model") + " · " + key}
                   value={replacements.get(key) ?? ""} disabled={busy}
-                  onChange={event => setReplacements(new Map(replacements).set(key, event.target.value))}>
+                  onValueChange={value => setReplacements(new Map(replacements).set(key, value))}>
                   <option value="">{t("Select model")}</option>
                   {plan.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-                </select>}
-              </label>)}
+                </Select>}
+              </div>)}
           </>}
         </DialogBody>
 
@@ -315,7 +317,6 @@ function ProviderPresetIcon({ className, iconUrl: explicitIconUrl, preset }: { c
 }
 
 
-const localAgentProviderApiKey = "miwu-local-agent-login";
 const localAgentProviderPluginSuffixes: Record<Exclude<LocalAgentProviderCandidate["kind"], "opencode">, string[]> = {
   "claude-code": ["-claude-code-oauth", "-claude-code-oauth-internal"],
   codex: ["-codex-oauth", "-codex-oauth-internal"],
@@ -339,10 +340,12 @@ export function localAgentProviderAlreadyImported(
   providerPlugins: unknown[]
 ): boolean {
   const suffixes = localAgentProviderPluginSuffixesForCandidate(candidate);
-  const localProviderNames = new Set(providers
-    .filter((provider) => provider.api_key === localAgentProviderApiKey)
+  const localProviders = providers.filter(provider => isLocalAgentLogin(providerApiKey(provider)));
+  const localProviderNames = new Set(localProviders
     .flatMap((provider) => [
       provider.name,
+      provider.id ?? "",
+      provider.id && provider.type ? `${provider.id}::${provider.type}` : "",
       provider.type ? `${provider.name}::${provider.type}` : ""
     ])
     .map((name) => name.trim().toLowerCase())
@@ -351,8 +354,7 @@ export function localAgentProviderAlreadyImported(
     return false;
   }
 
-  const candidateProviderExists = providers.some((provider) =>
-    provider.api_key === localAgentProviderApiKey &&
+  const candidateProviderExists = localProviders.some((provider) =>
     provider.name.trim().toLowerCase().startsWith(candidate.name.toLowerCase())
   );
   if (candidateProviderExists) {
@@ -363,7 +365,7 @@ export function localAgentProviderAlreadyImported(
     const key = isPlainRecord(plugin) && typeof plugin.key === "string" ? plugin.key : "";
     const providerName = isPlainRecord(plugin) && typeof plugin.providerName === "string" ? plugin.providerName : "";
     return (
-      key.startsWith("miwu-local-agent-") &&
+      isLocalAgentProviderPluginKey(key) &&
       suffixes.some((suffix) => key.endsWith(suffix)) &&
       localProviderNames.has(providerName.trim().toLowerCase())
     );
@@ -579,10 +581,10 @@ function ProviderCredentialRow({
           {credential.authRef !== undefined
             ? <Input value={credential.authRef} onChange={e => onChange({ authRef: e.target.value })} />
             : <ProviderApiKeyInput value={credential.apiKey} onChange={(apiKey) => onChange({ apiKey })} />}
-          <button type="button" className="text-xs text-muted-foreground hover:text-foreground"
+          <Button unstyled type="button" className="text-xs text-muted-foreground hover:text-foreground"
             onClick={() => onChange({ apiKey: "", authRef: credential.authRef === undefined ? "" : undefined })}>
             {credential.authRef === undefined ? t("Use OAuth reference") : t("Use API key")}
-          </button>
+          </Button>
         </Field>}
         <div className="flex items-end justify-end">
           <Button aria-label={`${t("Remove")} ${label}`} onClick={onRemove} size="iconSm" title={t("Remove")} type="button" variant="ghost">
@@ -1004,13 +1006,13 @@ export function ProviderUsageSettings({
                 />
                 <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted-foreground">
                   <span className="min-w-0 truncate">{t("Supports standard, http-json, webcontent-json, plugin, and local-estimate connectors.")}</span>
-                  <button
+                  <Button unstyled
                     className="shrink-0 text-primary hover:underline"
                     type="button"
                     onClick={() => onChange({ accountConnectorsText: providerAccountConnectorExample() })}
                   >
                     {t("Insert example")}
-                  </button>
+                  </Button>
                 </div>
               </Field>
               {showNewApiUserBalanceTemplate ? (
@@ -1579,7 +1581,7 @@ export function OpenRouterProviderBlacklistSelect({
         ) : null}
       </div>
       <div className="relative min-w-0" ref={rootRef}>
-        <button
+        <Button unstyled
           aria-expanded={open}
           aria-haspopup="listbox"
           className={cn(
@@ -1595,7 +1597,7 @@ export function OpenRouterProviderBlacklistSelect({
           <span className="min-w-0 flex-1 truncate">{label}</span>
           {loading ? <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" /> : null}
           <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </button>
+        </Button>
         <PopoverPortal open={open}>
           <AnimatedPopover
             className="fixed z-[150]"
@@ -1653,7 +1655,7 @@ export function OpenRouterProviderBlacklistSelect({
                     const checked = selectedSet.has(option.slug);
                     const metricText = openRouterProviderMetricText(option, t);
                     return (
-                      <button
+                      <Button unstyled
                         aria-selected={checked}
                         className={cn(
                           "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25",
@@ -1670,7 +1672,7 @@ export function OpenRouterProviderBlacklistSelect({
                           {metricText ? <span className="block truncate text-[10px] text-muted-foreground">{metricText}</span> : null}
                         </span>
                         {checked ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-                      </button>
+                      </Button>
                     );
                   })
                 ) : (

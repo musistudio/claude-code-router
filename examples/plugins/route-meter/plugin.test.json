@@ -1,0 +1,32 @@
+{
+  "tests": [
+    {
+      "name": "threshold and persistence",
+      "config": { "threshold": 50 },
+      "steps": [
+        {
+          "request": { "mode": "transform", "tokenCount": 50, "headers": { "x-test": "retain" }, "body": { "model": "demo" } },
+          "expect": { "transform": { "headers": { "x-test": "retain", "x-context-size": "long" }, "body": { "model": "demo" }, "applied": [{ "id": "label-context" }] } }
+        },
+        {
+          "request": { "mode": "transform", "tokenCount": 51, "path": "/v1/responses" },
+          "expect": { "transform": { "applied": [] } }
+        },
+        {
+          "request": { "path": "/plugins/route-meter/totals?bucket=long" },
+          "expect": { "status": 200, "body": { "total": 1 } }
+        }
+      ]
+    },
+    {
+      "name": "fresh database",
+      "request": { "path": "/plugins/route-meter/totals?bucket=long" },
+      "expect": { "status": 200, "body": { "total": 0 } }
+    },
+    {
+      "name": "invalid bucket",
+      "request": { "path": "/plugins/route-meter/totals?bucket=other" },
+      "expect": { "status": 400, "body": { "error": "Unknown bucket" } }
+    }
+  ]
+}

@@ -217,7 +217,7 @@ export function ModelSelector({
           !value.trim() && "text-muted-foreground"
         )}
       >
-        <button
+        <Button unstyled
           aria-description={ariaLabel ? displayLabel : undefined}
           aria-expanded={open}
           aria-haspopup="dialog"
@@ -243,9 +243,9 @@ export function ModelSelector({
               <span className="max-w-[40%] truncate text-[11px] text-muted-foreground">{parsedValue.provider}</span>
             </span>
           ) : displayLabel}
-        </button>
+        </Button>
         {clearable && value.trim() ? (
-          <button
+          <Button unstyled
             aria-label={t("Clear")}
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
             onClick={clearValue}
@@ -253,9 +253,9 @@ export function ModelSelector({
             type="button"
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button unstyled
           aria-label={open ? t("Collapse") : t("Expand")}
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/25"
           onClick={toggleSelector}
@@ -263,7 +263,7 @@ export function ModelSelector({
           type="button"
         >
           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-(--ui-duration-popover)", open && "rotate-180")} />
-        </button>
+        </Button>
       </div>
 
       <PopoverPortal open={open && Boolean(popoverLayout)}>
@@ -298,15 +298,15 @@ export function ModelSelector({
                   <div className="mt-2 flex h-7 items-center gap-1 text-[11px] text-muted-foreground">
                     <span className="shrink-0">{t("Recently selected")}</span>
                     {recent.map(key => (
-                      <button type="button" key={key} title={key} className="min-w-0 truncate rounded-md bg-muted px-2 py-1 text-foreground hover:bg-primary/10"
+                      <Button unstyled type="button" key={key} title={key} className="min-w-0 truncate rounded-md bg-muted px-2 py-1 text-foreground hover:bg-primary/10"
                         onClick={() => { onChange(key); setOpen(false); setQuery(""); }}>
                         {key}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
                 {showDefaultOption ? (
-                  <button
+                  <Button unstyled
                     className={cn(
                       "mt-2 flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md px-2 text-left text-[12px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25",
                       !value && "bg-primary/10 text-primary"
@@ -320,7 +320,7 @@ export function ModelSelector({
                   >
                     <span className="truncate">{defaultOption}</span>
                     {!value ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-                  </button>
+                  </Button>
                 ) : null}
 
                 {providerOptions.length === 0 ? (
@@ -339,7 +339,7 @@ export function ModelSelector({
                       {filteredProviders.map((provider) => {
                         const active = provider.name === activeProvider?.name;
                         return (
-                          <button
+                          <Button unstyled
                             className={cn(
                               "flex h-9 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[12px] outline-none transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring/25",
                               active && "bg-background text-primary"
@@ -350,7 +350,7 @@ export function ModelSelector({
                           >
                             <span className="min-w-0 flex-1 truncate">{provider.name}</span>
                             <Badge className="shrink-0" variant="outline">{provider.models.length}</Badge>
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -395,7 +395,7 @@ function ModelChoices({ models, query, selected, displayName, onSelect }: {
         {models.slice(start, end).map((model) => {
           const label = displayName(model);
           return (
-            <button
+            <Button unstyled
               className={cn(
                 "flex h-[36px] w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[12px] outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25",
                 selected === model && "bg-primary/10 text-primary"
@@ -406,7 +406,7 @@ function ModelChoices({ models, query, selected, displayName, onSelect }: {
             >
               <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
               {selected === model ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-            </button>
+            </Button>
           );
         })}
       </div>

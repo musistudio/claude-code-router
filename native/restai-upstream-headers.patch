@@ -1,0 +1,70 @@
+--- a/src/gateway_runtime/src/extensions/plugin.rs
++++ b/src/gateway_runtime/src/extensions/plugin.rs
+@@ -213,5 +213,9 @@
+ /// HTTP policy hooks for inference and remote token counts.
+ pub trait HttpPolicy: Send + Sync {
++    /// Read-only dispatch hook, after authentication, reserved header filtering
++    /// and per-request overrides. Implementations must not retain credentials.
++    fn upstream_headers(&self, _client: &HeaderMap, _outbound: &HeaderMap) {}
++
+     /// Return false to require strict conversion on this route. The host
+     /// must resolve stateful references before dispatch in either mode.
+     fn compatible_conversion(&self) -> bool {
+--- a/src/gateway_runtime/src/gateway/engine/inference_retry.rs
++++ b/src/gateway_runtime/src/gateway/engine/inference_retry.rs
+@@ -134,6 +134,7 @@
+             let outcome = self
+                 .send_inference(
+                     InferenceTarget {
++                        client_headers,
+                         route,
+                         credential: life.byok_active.then_some(life.byok.as_ref()).flatten(),
+                         http,
+--- a/src/gateway_runtime/src/gateway/engine/mod.rs
++++ b/src/gateway_runtime/src/gateway/engine/mod.rs
+@@ -98,4 +98,5 @@
+ struct InferenceTarget<'a> {
++    client_headers: Option<&'a http::HeaderMap>,
+     route: &'a PreparedRoute,
+     credential: Option<&'a crate::config::Credential>,
+     http: http_policy::RequestChanges,
+@@ -3611,6 +3612,7 @@
+         access: Option<&mut RequestTicket>,
+     ) -> Result<transport::UpstreamResponse> {
+         let InferenceTarget {
++            client_headers,
+             route,
+             credential,
+             http,
+@@ -3702,6 +3704,9 @@
+             t.credit_headers(headers)?;
+         }
+         let request = append_correlation(client, request, correlation)?;
++        if let (Some(policy), Some(input)) = (&route.http_policy, client_headers) {
++            policy.upstream_headers(input, request.headers());
++        }
+         // Inference may spend an unbounded time computing before the first byte.
+         // Preserve the reverse tunnel's dispatch notification and cancellation.
+         let _ = header_timeout;
+--- a/src/gateway_runtime/src/gateway/engine/websocket/mod.rs
++++ b/src/gateway_runtime/src/gateway/engine/websocket/mod.rs
+@@ -349,6 +349,9 @@
+             )
+             .await
+             .map_err(|_| Error::Timeout("WebSocket open hooks"))??;
++            if let Some(policy) = &route.http_policy {
++                policy.upstream_headers(req.headers(), upstream_request.headers());
++            }
+             let connected = timeout(
+                 Duration::from_secs(
+                     self.config.connect_timeout_secs + self.config.upstream_header_timeout_secs,
+--- a/src/gateway_runtime/src/gateway/engine/server_tools.rs
++++ b/src/gateway_runtime/src/gateway/engine/server_tools.rs
+@@ -599,6 +599,7 @@
+         let response = self
+             .send_inference(
+                 InferenceTarget {
++                    client_headers: None,
+                     route,
+                     credential: life.byok_active.then_some(life.byok.as_ref()).flatten(),
+                     http: http_policy::RequestChanges::default(),

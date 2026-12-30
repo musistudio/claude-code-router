@@ -1,3 +1,6 @@
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { themeChoices } from "@/theme/choices";
 import { ThemeContext } from "@/theme/session";
 import { catalogClient } from "@miwu/core/contracts/agent-catalog";
 import { availableThemes } from "@miwu/core/theme/plugins";
@@ -162,15 +165,16 @@ export function CommandPaletteDialog({
 
   const items = useMemo<CommandItem[]>(() => {
     if (!open) return [];
-    const navItems: CommandItem[] = navigationItems.map((item, idx) => ({
+    const shortcuts = navigationItems.filter(item => item.id !== "observability").slice(0, 9);
+    const navItems: CommandItem[] = navigationItems.map(item => ({
       group: "navigation",
       icon: item.icon,
       id: `nav:${item.id}`,
-      keywords: `${item.id} ${copy.navigation[item.id]}${item.id === "providers" ? " agent profile routing 供应商 路由 配置档案" : ""}`,
-      label: copy.navigation[item.id],
+      keywords: `${item.id} ${item.label ?? copy.navigation[item.id]}${item.id === "providers" ? " agent profile routing 供应商 路由 配置档案" : ""}`,
+      label: item.label ?? copy.navigation[item.id],
       meta: activeView === item.id ? t("Current") : undefined,
       onSelect: () => onSelectNavigation(item.id),
-      shortcut: idx < 9 ? `${modSymbol}${idx + 1}` : undefined
+      shortcut: shortcuts.includes(item) ? `${modSymbol}${shortcuts.indexOf(item) + 1}` : undefined
     }));
 
     const actionItems: CommandItem[] = [
@@ -250,51 +254,42 @@ export function CommandPaletteDialog({
         icon: Monitor,
         id: "theme:system",
         keywords: "theme system auto 主题 跟随系统",
-        label: `${t("Theme")}: ${t("System")}`,
+        label: copy.settings.themeSystem,
         meta: themePreference === "system" ? t("Active") : undefined,
         onSelect: () => onChangeTheme("system")
-      },
-      {
-        group: "theme",
-        icon: Sun,
-        id: "theme:light",
-        keywords: "theme light 主题 浅色 亮色",
-        label: `${t("Theme")}: ${t("Light")}`,
-        meta: themePreference === "light" ? t("Active") : undefined,
-        onSelect: () => onChangeTheme("light")
-      },
-      {
-        group: "theme",
-        icon: Moon,
-        id: "theme:dark",
-        keywords: "theme dark 主题 深色 暗色",
-        label: `${t("Theme")}: ${t("Dark")}`,
-        meta: themePreference === "dark" ? t("Active") : undefined,
-        onSelect: () => onChangeTheme("dark")
       }
     ];
 
     actionItems.push({
-      group:"actions", icon:Palette, id:"theme-settings", label:copy.settings.theme,
-      keywords:"appearance color theme 颜色主题 外观", onSelect:onOpenSettings
+      group: "actions", icon: Palette, id: "theme-settings", label: t("Theme settings"),
+      keywords: "appearance color theme 颜色主题 外观", onSelect: onOpenSettings
     });
     if (themes?.ready) {
-      for (const [id, theme] of Object.entries(availableThemes(themes.value))) {
-        const mode=theme.base.endsWith(".dark") ? "dark" : "light";
-        themeItems.push({
-          group:"theme", icon:Palette, id:"palette:"+id, label:theme.name,
-          keywords:"theme color 主题 颜色 "+id, meta:themes.value[mode]===id ? t("Active") : t(mode==="light"?"Light":"Dark"),
-          onSelect:()=>void themes.commit({value:{...themes.value,[mode]:id},mode})
-        });
+      for (const { value: mode, options } of themeChoices(themes.value, copy.settings)) {
+        const saved = themes.value[mode];
+        const keywords = mode === "light" ? "light 浅色 亮色" : "dark 深色 暗色";
+        // A search for just the mode should still switch to its last chosen theme.
+        options.sort((a, b) => Number(b.value === saved) - Number(a.value === saved));
+        for (const { value: id, label } of options) {
+          themeItems.push({
+            group: "theme",
+            icon: mode === "light" ? Sun : Moon,
+            id: "palette:" + id,
+            label,
+            keywords: `theme color 主题 颜色 ${keywords} ${id}`,
+            meta: themePreference === mode && saved === id ? t("Active") : undefined,
+            onSelect: () => void themes.commit({ value: { ...themes.value, [mode]: id }, mode })
+          });
+        }
       }
     }
     return [...navItems, ...actionItems, ...buildAgentCommands(agents, t), ...providerItems, ...themeItems];
   }, [
     activeView,
     agents,
-    themes, copy.settings.theme,
+    themes,
+    copy.settings,
     copy.navigation,
-    copy.settings.title,
     copy.sidebar.collapse,
     modSymbol,
     navigationItems,
@@ -390,7 +385,7 @@ export function CommandPaletteDialog({
       >
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border/80 px-3.5">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <input
+          <Input unstyled
             autoFocus
             aria-label={t("Search commands, pages, agents, or providers")}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/75"
@@ -437,7 +432,7 @@ export function CommandPaletteDialog({
                     const active = index === activeIndex;
                     const Icon = item.icon;
                     return (
-                      <button
+                      <Button unstyled
                         aria-selected={active}
                         className={cn(
                           "flex h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none transition-colors duration-(--ui-duration-feedback)",
@@ -475,7 +470,7 @@ export function CommandPaletteDialog({
                         ) : active ? (
                           <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         ) : null}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

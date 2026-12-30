@@ -45,22 +45,33 @@ miwu cloud remove-device <device-id>
 miwu cloud logout
 ```
 
-> For non-interactive environments, credentials can be provided via `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_VOUCHER`, and `MIWU_CLOUD_SYNC_KEY`.
+> For non-interactive environments, credentials can be provided via `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, and `MIWU_CLOUD_SYNC_KEY`.
 
-## Vouchers and Cloud models
+## Stripe top-ups
 
-1. **Redeem a voucher**: Click **Redeem code** on Desktop or run `miwu cloud redeem` with an `rc-...` code. Vouchers credit the personal wallet in its configured currency; verify whether inference is billed to your personal wallet or an organization shared quota before redeeming.
-2. **Connect Cloud models**:
-   - **Desktop**: Select 1–256 models under **Cloud models** and click **Add to miwu** to create or update the `miwu-cloud` provider with a device-bound key.
-   - **CLI**:
-     ```sh
-     miwu cloud models
-     miwu cloud connect [model ...]
-     miwu cloud test <model> --confirm
-     miwu cloud revoke <key-id>
-     ```
-   - `miwu cloud test <model> --confirm` sends one paid request (`max_tokens: 8`) and prints the request ID, billing payer, and list-price estimate (settled amount appears in Billing).
-   - Signing out does not automatically revoke issued gateway model keys; revoke unused keys under **Account → Model keys** or via `miwu cloud revoke <id>`.
+After signing in, run `miwu cloud status` to see your wallet currency and limits. **Top up with Stripe** appears beside the desktop balance when the server enables Stripe and personal top-ups, and your organization is not paying for inference. Enter an amount and review the currency and total in your browser. The app checks payment when you return. You can also click **Check payment**.
+
+For a USD wallet, use the commands below. Use `CNY` for a CNY wallet. Enter at most two decimal places. Over SSH, append `--no-browser` to the first command to get a private checkout link. Keep it out of logs.
+
+```sh
+miwu cloud topup 10 USD
+miwu cloud order <id>
+```
+
+`OPEN` means the payment is unconfirmed. `PAID` means the wallet was credited. If confirmation takes time, check the original order before making another payment. To review orders or buy and manually renew a plan, sign in to the web console with the same account and visit `/billing/commerce`.
+
+## Connect Cloud models
+
+- **Desktop**: Select 1–256 models under **Cloud models** and click **Add to miwu** to create or update the `miwu-cloud` provider with a device-bound key.
+- **CLI**:
+  ```sh
+  miwu cloud models
+  miwu cloud connect [model ...]
+  miwu cloud test <model> --confirm
+  miwu cloud revoke <key-id>
+  ```
+- `miwu cloud test <model> --confirm` sends one paid request (`max_tokens: 8`) and prints the request ID, billing payer, and list-price estimate (settled amount appears in Billing).
+- Signing out does not automatically revoke issued gateway model keys. Revoke unused keys under **Account → Model keys** or via `miwu cloud revoke <id>`.
 
 ## End-to-end encrypted sync (E2EE)
 
@@ -96,22 +107,47 @@ Personal Device Network opens an outbound-only encrypted tunnel (`miwu-restai --
 
 ### Starting and calling shared models
 
+Upgrade the client and Cloud together. Legacy bearer keys expire on migration. Start sharing selected local models on Desktop or use the first command below. Note the local lease ID (`share-…`). On the calling device sign in and accept the invitation or market entry before issuing a device key. Your other devices also need approval.
+
 ```sh
-# 1. Create or rotate your personal network bearer key (store securely)
-miwu cloud network key --confirm
-
-# 2. Share 1..128 local provider/model entries until Ctrl+C
 miwu cloud network start my-provider/my-model
-
-# 3. In another terminal, inspect your personal Base URL and device-qualified model IDs
-miwu cloud network
-
-# 4. Inspect the last 50 requests and estimated cost, or revoke the network key
-miwu cloud network usage
-miwu cloud network revoke --confirm
+miwu cloud network key --confirm
+miwu cloud network identity
+miwu cloud network proxy <share-id> <publisher-pin>
 ```
 
-On Desktop, select local models under **miwu Cloud → Device Network** and click **Start sharing** (sharing stops automatically when miwu quits).
+Each new lease generates a fresh publisher pin starting with `mw2.`. Give the caller the entire pin over a trusted channel outside Cloud. Never accept a pin from a Cloud page or catalog. Only the publishing device can omit `<publisher-pin>`. Stop old shares and upgrade both clients and Cloud together. Plaintext requests are rejected.
+
+Requests and responses are end-to-end encrypted between the calling and publishing devices. Cloud sees routing and identity metadata, model names, output limits, timing, traffic sizes and aggregate usage. It can interrupt delivery. The proxy authenticates each streaming record and releases `[DONE]` only after verifying the final record and reaching a clean end of stream. Treat interrupted streams as partial results. This protection does not cover ordinary hosted Cloud calls.
+
+Keep the publisher running. On the calling device, start the encrypted proxy in Device Network, or run `miwu cloud network key --confirm` and enter that key at the prompt for `miwu cloud network proxy <share-id> <publisher-pin>`. Configure your trusted OpenAI client with the proxy’s loopback URL, temporary token and full model ID.
+
+Sharing is private by default. Invitations and market listings establish Cloud membership. Each device except the publisher also needs explicit approval for this lease. Exchange the full public key from `miwu cloud network identity` outside Cloud. Verify it on the publishing device and approve it locally or run `miwu cloud network allow <share-id> <public-key> --confirm`. Use `deny` in place of `allow` to revoke access. Starting a new lease requires fresh approval. The publishing device and the model provider can read the content.
+
+The signing key stays in the local profile for this server and account, outside sync. Rotation replaces this device’s network credential. Ending the issuing session, revoking the device or a security change invalidates the affected credentials. Use `miwu cloud network revoke --confirm` to revoke all network keys. The publisher can list approvals with `miwu cloud network trusted <share-id>`. A removed member cannot rejoin this lease using the old code. Already forwarded work may still be billed. Configuration revision changes stop sharing until the publisher starts again.
+
+### Invitations and the shared model market
+
+```sh
+# Keep the publisher running. Invite existing Cloud accounts
+miwu cloud network start local/chat --invite alex@example.com,sam@example.com --concurrency 2 --max-requests 100 --per-user 25 --max-output-tokens 2048
+
+# Or list the selected model in the market
+miwu cloud network start local/chat --market --concurrency 1 --max-requests 30
+
+# Recipient pastes the code or full link at the hidden prompt
+miwu cloud network accept
+
+# Or find a market listing and add it by ID
+miwu cloud network market
+miwu cloud network add <share-id>
+miwu cloud network
+```
+
+- Model and recipient lists have no fixed count limit. Sign in to the invited account and confirm the link under Device network or paste it into the desktop app. Automation can set `MIWU_CLOUD_SHARE_CODE`. Keep network keys private.
+- Publishing displays the provider and model names. Add a listing from the Cloud model catalog or desktop model market. Once approved, use the encrypted proxy URL and temporary token with the full `share-…/provider/model` ID. The publisher and upstream can read your requests. Avoid sensitive data.
+- Concurrency, total requests, requests per user and output tokens per call are unlimited by default. Set any of them to a positive integer to apply a limit. All users and selected models share the session limits. Failed attempts count, and streams occupy slots until completion. Excess concurrency or requests return HTTP 429.
+- The publisher enforces the output cap before sending requests to the provider. Actual generation depends on the provider. Input tokens and total provider spend are separate. Network calls support text chat and function tools without remote media or provider extensions. Stopping, restarting, lease expiry and Cloud restarts invalidate the code and access grants.
 
 ### Current limitations
 

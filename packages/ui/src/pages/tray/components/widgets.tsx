@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { usePlotWidth } from "./use-plot-width";
 import { TrayMiniSwitch } from "./mini-switch";
 import { animate, useReducedMotion } from "motion/react";
@@ -35,7 +36,7 @@ export function RangeSwitch({ range, onChange }: { range: UsageStatsRange; onCha
         />
       ) : null}
       {ranges.map((item) => (
-        <button
+        <Button unstyled
           className="tray-segmented-item tray-focusable h-6 cursor-pointer px-2.5 text-[11px] font-medium"
           data-active={range === item}
           key={item}
@@ -48,7 +49,7 @@ export function RangeSwitch({ range, onChange }: { range: UsageStatsRange; onCha
           onClick={() => onChange(item)}
         >
           {rangeLabel(item, t)}
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -339,7 +340,7 @@ export function AnimatedUsageChart({
         {variant !== "sparkline" ? (
           <TrayMiniSwitch value={metric}>
             {FLOW_METRICS.map((item) => (
-              <button
+              <Button unstyled
                 aria-pressed={metric === item.key}
                 className="tray-mini-switch-btn tray-focusable"
                 key={item.key}
@@ -347,7 +348,7 @@ export function AnimatedUsageChart({
                 onClick={() => setMetric(item.key)}
               >
                 {t(item.label)}
-              </button>
+              </Button>
             ))}
           </TrayMiniSwitch>
         ) : null}

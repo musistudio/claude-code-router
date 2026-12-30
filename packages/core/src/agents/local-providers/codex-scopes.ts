@@ -1,8 +1,10 @@
+import { isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
+
 // Local Codex tokens authorize model inference without connector permissions.
 export function localCodexOauthConfig(plugin: Record<string, unknown>): Record<string, unknown> {
   const oauth = plugin.codexOauth as Record<string, unknown>;
   const key = typeof plugin.key === "string" ? plugin.key.toLowerCase() : "";
-  return key.startsWith("miwu-local-agent-") && key.includes("codex-oauth") && oauth.requiredScopes === undefined
+  return isLocalAgentProviderPluginKey(key) && key.includes("codex-oauth") && oauth.requiredScopes === undefined
     ? { ...oauth, requiredScopes: [] }
     : oauth;
 }

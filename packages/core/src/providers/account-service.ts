@@ -1,10 +1,10 @@
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { codexRequiredScopes, localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
 import { createHash, randomUUID } from "node:crypto";
 import { loadAppConfig } from "@miwu/core/config/config";
 import { attachCodexRateLimitResetCreditDetails } from "@miwu/core/agents/local-providers/codex";
 import {
   codexDefaultBaseUrl,
-  localAgentProviderApiKey,
   kimiAccessTokenExpired,
   kimiIdentityHeaders,
   readClaudeCodeOauth,
@@ -1485,7 +1485,7 @@ async function materializeProviderAccountRequest(
   config: AppConfig,
   provider: GatewayProviderConfig
 ): Promise<MaterializedProviderAccountRequest> {
-  if (providerApiKey(provider) !== localAgentProviderApiKey) {
+  if (!isLocalAgentLogin(providerApiKey(provider))) {
     return { provider };
   }
 
@@ -1563,8 +1563,7 @@ function localAgentProviderPluginMatches(plugin: unknown, provider: GatewayProvi
   if (!isRecord(plugin)) {
     return false;
   }
-  const key = readString(plugin.key)?.toLowerCase() ?? "";
-  if (!key.startsWith("miwu-local-agent-")) {
+  if (!isLocalAgentProviderPluginKey(plugin.key)) {
     return false;
   }
 

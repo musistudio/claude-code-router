@@ -117,13 +117,13 @@ export async function simulate(config: AppConfig, request: RecipeRequest) {
   const context = scheduler ? { headers, body, usage: estimateLimitUsage("POST", Buffer.from(JSON.stringify(body))),
     budget: { ...scheduler.begin(), sessionId: decision.sessionId } } : undefined;
   const attempts = deniedModel ? [] : plan.attempts.flatMap(({ model }) => {
-    if (!model || !client || !scheduler?.enforce) return [model];
+    if (!model || !client || !scheduler) return [model];
     const group = scheduler.group(safe, model, client, profile, live ? context : undefined);
     if (group && !group.length) excludedGroups.push(model);
     return group ?? [model];
   });
   const accountPlan = scheduler && client ? {
-    mode: settings!.mode, maxAttempts: settings!.maxUpstreamAttempts, excludedGroups,
+    maxAttempts: scheduler.settings.maxUpstreamAttempts, excludedGroups,
     state: live ? "live" : "static", sampledAt: live ? new Date().toISOString() : undefined,
     unknown: live ? [] : ["usage", "cooldowns", "inFlight", "affinity", "rotation"],
     choices: attempts.flatMap(selector => {
@@ -144,7 +144,7 @@ export async function simulate(config: AppConfig, request: RecipeRequest) {
       steps, diagnostics: decision.diagnostics, fallback,
       excludedFallbacks: configuredFallback.models.filter(item => !fallback.models.includes(item)),
       omittedPlugins: safe.plugins.filter(plugin => plugin.enabled !== false && plugin.id !== schedulerId).map(plugin => plugin.id),
-      maxRetryWaitMs: scheduler?.enforce ? scheduler.settings.maxWaitMs : Math.max(0, attempts.length - 1) * ROUTER_MAX_RETRY_AFTER_MS
+      maxRetryWaitMs: scheduler ? scheduler.settings.maxWaitMs : Math.max(0, attempts.length - 1) * ROUTER_MAX_RETRY_AFTER_MS
     } : {})
   };
 }
@@ -213,6 +213,16 @@ export async function recipeCommand(request: RecipeRequest, activate?: Activate)
   if (!request.token || request.token !== preview.token) throw new Error("Preview again before applying. Configuration or bindings changed.");
   await verifyProviderTargets(providers);
   await verifyTools(config, preview.tools);
+  const saved = await commitSettings(config, next, activate);
+  return { applied: true, revision: saved.configRevision, changes: preview.changes };
+}
+
+// Only the private CLI bridge may submit a staged config. Public recipes
+// still require document validation, target checks and their preview token.
+export async function commitSettings(config: AppConfig, next: AppConfig, activate?: Activate) {
+  if (!config.configRevision || next.configRevision !== config.configRevision) {
+    throw Error("Configuration changed. Preview again before applying.");
+  }
   const saved = await saveRecipeConfig(next);
   try {
     await activate?.(config, saved);
@@ -221,5 +231,5 @@ export async function recipeCommand(request: RecipeRequest, activate?: Activate)
     await activate?.(saved, await loadAppConfig());
     throw error;
   }
-  return { applied: true, revision: saved.configRevision, changes: preview.changes };
+  return saved;
 }

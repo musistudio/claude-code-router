@@ -1,0 +1,117 @@
+[
+  {
+    "id": "main", "name": { "zh": "流量概览", "en": "Traffic overview" }, "icon": "chart", "layout": "dashboard",
+    "description": { "zh": "示例数据 · 最近 6 小时", "en": "Sample data · Last 6 hours" },
+    "actions": [
+      { "id": "source", "type": "popover", "label": { "zh": "数据来源", "en": "Source" }, "icon": "info",
+        "blocks": [{ "type": "text", "text": { "zh": "仅使用本地示例数据。", "en": "Local examples only." } }] },
+      { "id": "copy", "type": "copy", "label": { "zh": "复制摘要", "en": "Copy summary" }, "icon": "copy",
+        "value": { "zh": "请求总数 12,468", "en": "12,468 requests" } }
+    ],
+    "blocks": [
+      { "type": "metrics", "items": [
+        { "label": { "zh": "请求总数", "en": "Requests" }, "value": 12468 },
+        { "label": { "zh": "成功率", "en": "Success rate" }, "value": 99.8, "format": "percent" },
+        { "label": { "zh": "平均耗时", "en": "Mean latency" }, "value": 382, "format": "duration" }
+      ] },
+      { "type": "chart", "kind": "line", "title": { "zh": "请求趋势", "en": "Request trend" }, "items": [
+        { "label": "09:00", "value": 984 }, { "label": "10:00", "value": 1890 }, { "label": "11:00", "value": 1260 },
+        { "label": "12:00", "value": 2912 }, { "label": "13:00", "value": 2450 }, { "label": "14:00", "value": 2972 }
+      ] },
+      { "type": "grid", "blocks": [
+        { "type": "chart", "kind": "bar", "title": { "zh": "接口耗时 (ms)", "en": "Latency (ms)" }, "items": [
+          { "label": "Responses", "value": 361 }, { "label": "Chat", "value": 392 }, { "label": "Messages", "value": 507 }
+        ] },
+        { "type": "chart", "kind": "donut", "title": { "zh": "请求分布", "en": "Distribution" }, "items": [
+          { "label": "Responses", "value": 7980 }, { "label": "Chat", "value": 3456 }, { "label": "Messages", "value": 1032 }
+        ] }
+      ] }
+    ]
+  },
+  {
+    "id": "logs", "name": { "zh": "请求明细", "en": "Requests" }, "icon": "list", "layout": "data-table",
+    "blocks": [
+      { "type": "table", "title": { "zh": "接口", "en": "Endpoints" }, "search": true, "pageSize": 2,
+        "columns": [
+          { "key": "path", "label": { "zh": "路径", "en": "Path" }, "type": "code", "copyable": true },
+          { "key": "status", "label": { "zh": "状态", "en": "Status" }, "type": "badge", "tone": "success" },
+          { "key": "count", "label": { "zh": "次数", "en": "Requests" }, "type": "number" },
+          { "key": "share", "label": { "zh": "占比", "en": "Share" }, "type": "progress" }
+        ],
+        "sort": { "key": "count", "direction": "desc" },
+        "rows": [
+          { "path": "/v1/messages", "status": "200", "count": 1032, "share": 8.3 },
+          { "path": "/v1/responses", "status": "200", "count": 7980, "share": 64 },
+          { "path": "/v1/chat/completions", "status": "200", "count": 3456, "share": 27.7 }
+        ],
+        "rowActions": [{ "id": "inspect", "label": { "zh": "选择", "en": "Select" } }]
+      }
+    ]
+  },
+  {
+    "id": "cards", "name": { "zh": "服务卡片", "en": "Service cards" }, "layout": "card-grid", "icon": "layers",
+    "blocks": [
+      { "type": "card", "title": "Lab", "icon": "activity", "blocks": [
+        { "type": "badge", "label": { "zh": "运行中", "en": "Running" }, "tone": "success" },
+        { "type": "progress", "label": { "zh": "剩余额度", "en": "Available" }, "value": 72 },
+        { "type": "button", "action": { "type": "drawer", "label": { "zh": "查看详情", "en": "Details" }, "id": "details",
+          "blocks": [
+            { "type": "list", "items": [{ "label": "API", "value": "/v1/messages" }] },
+            { "type": "json", "value": "{\"region\":\"local\",\"active\":true}" }
+          ] } }
+      ] },
+      { "type": "card", "title": "Sandbox", "icon": "database", "blocks": [
+        { "type": "badge", "label": { "zh": "待配置", "en": "Pending" }, "tone": "warning" },
+        { "type": "progress", "label": { "zh": "剩余额度", "en": "Available" }, "value": 19 },
+        { "type": "actions", "items": [
+          { "type": "dialog", "label": { "zh": "连接说明", "en": "Connection" }, "id": "connection",
+            "blocks": [{ "type": "label", "text": "API" }, { "type": "code", "value": "/v1/responses" }] },
+          { "id": "reset", "variant": "destructive", "label": { "zh": "重置", "en": "Reset" },
+            "confirm": { "zh": "确认重置示例数据？", "en": "Reset sample data?" } }
+        ] }
+      ] }
+    ]
+  },
+  {
+    "id": "settings", "name": { "zh": "报告设置", "en": "Report settings" }, "icon": "settings", "layout": "settings",
+    "blocks": [
+      { "type": "alert", "variant": "info", "text": { "zh": "设置只在本次演示中生效。", "en": "Changes apply to this demo only." } },
+      { "type": "form", "fields": [
+        { "type": "input", "key": "name", "label": { "zh": "报告名称", "en": "Report name" }, "value": "Lab", "required": true },
+        { "type": "switch", "key": "active", "label": { "zh": "自动生成", "en": "Generate automatically" }, "value": true },
+        { "type": "select", "key": "period", "label": { "zh": "周期", "en": "Period" }, "options": [
+          { "value": "day", "label": { "zh": "每天", "en": "Daily" } }, { "value": "week", "label": { "zh": "每周", "en": "Weekly" } }
+        ] },
+        { "type": "number", "key": "days", "label": { "zh": "保留天数", "en": "Days to keep" }, "value": 7, "min": 1, "max": 30, "step": 1 },
+        { "type": "date", "key": "since", "label": { "zh": "开始日期", "en": "Start date" } },
+        { "type": "slider", "key": "threshold", "label": { "zh": "提醒阈值 (%)", "en": "Alert threshold (%)" }, "value": 75 },
+        { "type": "segmented", "key": "format", "label": { "zh": "格式", "en": "Format" },
+          "options": [{ "value": "json", "label": "JSON" }, { "value": "csv", "label": "CSV" }] },
+        { "type": "radio", "key": "order", "label": { "zh": "排序", "en": "Sort" }, "options": [
+          { "value": "asc", "label": { "zh": "升序", "en": "Ascending" } }, { "value": "desc", "label": { "zh": "降序", "en": "Descending" } }
+        ] },
+        { "type": "search", "key": "filter", "label": { "zh": "筛选接口", "en": "Filter endpoints" } },
+        { "type": "checkbox", "key": "ignore", "label": { "zh": "忽略空记录", "en": "Skip empty records" } },
+        { "type": "textarea", "key": "notes", "label": { "zh": "备注", "en": "Notes" } }
+      ], "submit": { "id": "save", "label": { "zh": "保存", "en": "Save" }, "icon": "save" } }
+    ]
+  },
+  {
+    "id": "inspector", "name": { "zh": "服务详情", "en": "Inspector" }, "icon": "panel", "layout": "master-detail",
+    "blocks": [{ "type": "master-detail", "items": [
+      { "id": "lab", "title": "Lab", "blocks": [
+        { "type": "heading", "text": { "zh": "运行情况", "en": "Service status" } },
+        { "type": "divider" },
+        { "type": "tabs", "items": [
+          { "id": "current", "title": { "zh": "当前状态", "en": "Current" }, "blocks": [
+            { "type": "stack", "blocks": [{ "type": "text", "text": { "zh": "连接正常", "en": "Connected" }, "tooltip": "HTTP 200" }] }
+          ] },
+          { "id": "loading", "title": { "zh": "加载示例", "en": "Loading" }, "blocks": [{ "type": "loading" }] }
+        ] }
+      ] },
+      { "id": "other", "title": "Sandbox", "blocks": [
+        { "type": "empty", "title": { "zh": "暂无记录", "en": "No records yet" }, "icon": "database" }
+      ] }
+    ] }]
+  }
+]

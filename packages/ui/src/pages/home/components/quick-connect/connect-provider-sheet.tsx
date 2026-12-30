@@ -1,3 +1,5 @@
+import { ManualProtocols, manualTestResult, socketProbeMode } from "../manual-protocols";
+import { ProbeFailureDetails } from "../probe-failure";
 import type {
   GatewayProviderConfig,
   GatewayProviderProbeResult,
@@ -187,6 +189,7 @@ function headerIssue(rows: HeaderRow[]) {
 }
 
 type ConnectDraftState = {
+  responsesTransport?: GatewayProviderConfig["responsesTransport"];
   headerRows?: HeaderRow[];
   apiKey: string;
   baseUrl: string;
@@ -353,6 +356,8 @@ export function buildProviderFromQuickConnect(
     modelMetadata: draft.modelMetadata,
     models,
     name,
+    responsesTransport: !verified && draft.presetId === customProviderPresetId && protocols.includes("openai_responses")
+      ? draft.responsesTransport ?? "http" : undefined,
     protocolDetectionMode: verified ? "auto" : "manual",
     supportsDeferredTools: draft.supportsDeferredTools === false ? false : undefined,
     type: primaryProtocol
@@ -519,17 +524,16 @@ export function ConnectProviderPanel({
         return;
       }
       setDraft((current) => {
-        if (!current || current.baseUrl !== target.baseUrl || current.apiKey !== target.apiKey) return current;
+        if (!current || current.baseUrl !== target.baseUrl || current.apiKey !== target.apiKey ||
+          current.extraHeaders !== target.extraHeaders) return current;
         const catalogModels = mergeProviderModelLists(current.catalogModels, discovered);
         const selectedModels = current.selectedModels.length > 0
           ? current.selectedModels
           : autoPickFirst && discovered.length > 0
             ? discovered.slice(0, Math.min(5, discovered.length))
             : current.selectedModels;
-        const nextProtocols = res?.probe.detectedProtocol
-          ? uniqueProviderProtocols([res.probe.detectedProtocol, ...current.protocols])
-          : current.protocols;
-        return { ...current, catalogModels, protocols: nextProtocols, selectedModels };
+        // Model discovery can finish after the user has changed the protocol selection.
+        return { ...current, catalogModels, selectedModels };
       });
     } catch (err) {
       setError(formatError(err));
@@ -542,6 +546,7 @@ export function ConnectProviderPanel({
   const headerError = headerIssue(headerRows);
 
   function updateHeaders(rows: HeaderRow[]) {
+    didAutoFetchRef.current = false;
     const entries = rows.filter(([name]) => name.trim()).map(([name, value]) => [name.trim(), value.trim()]);
     setDraft(current => current && {
       ...current, headerRows: rows, extraHeaders: entries.length ? Object.fromEntries(entries) : undefined, probe: undefined
@@ -746,8 +751,8 @@ export function ConnectProviderPanel({
       const incoming = report.probe ?? { normalizedBaseUrl: baseUrl, models: [], protocols: [] };
       const probe = mergeProviderProtocolProbe(draft.probe, incoming, models);
       if (!report.probe) setError(report.failed[0]?.message || t("Request failed."));
-      setDraft(current => current && current.baseUrl === draft.baseUrl && current.apiKey === draft.apiKey
-        ? { ...current, probe } : current);
+      setDraft(current => current && current.baseUrl === draft.baseUrl && current.apiKey === draft.apiKey &&
+        current.extraHeaders === draft.extraHeaders ? { ...current, probe } : current);
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -759,6 +764,10 @@ export function ConnectProviderPanel({
     if (!draft || testing || !window.miwu?.checkProviderConnectivity) return;
     const targetModel = draft.selectedModels[0] ?? draft.catalogModels[0];
     if (!draft.baseUrl.trim() || !draft.apiKey.trim() || !targetModel) return;
+    const verified = draft.probe?.capabilities?.filter(cap => cap.models?.includes(targetModel));
+    const transport = draft.probe
+      ? verified?.find(cap => cap.type === "openai_responses")?.responsesTransport
+      : draft.responsesTransport;
     setTesting(true);
     setTestStatus(undefined);
     try {
@@ -769,13 +778,14 @@ export function ConnectProviderPanel({
         extraBody: draft.extraBody,
         forceRefresh: true,
         models: [targetModel],
-        protocols: draft.probe ? undefined : draft.protocols
+        checkCodexWs: socketProbeMode(transport),
+        protocols: verified?.length ? verified.map(cap => cap.type) : draft.protocols
       });
-      const supported = report.results[0]?.protocols?.find((row) => row.supported);
-      if (supported) {
+      const result = manualTestResult(report.results[0]?.protocols ?? [], transport);
+      if (result?.supported) {
         setTestStatus({ ok: true, message: `${t("Connection verified")} (${targetModel})` });
       } else {
-        const msg = report.results[0]?.protocols?.[0]?.message || t("Connection check failed");
+        const msg = result?.message || t("Connection check failed");
         setTestStatus({ ok: false, message: msg });
       }
     } catch (err) {
@@ -866,14 +876,14 @@ export function ConnectProviderPanel({
               value={query}
             />
             {query ? (
-              <button
+              <Button unstyled
                 aria-label={t("Clear")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
                 onClick={() => setQuery("")}
                 type="button"
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             ) : null}
           </div>
 
@@ -927,7 +937,7 @@ export function ConnectProviderPanel({
                 <Sparkles className="h-3 w-3 text-primary" />
                 {t("Discovered on this computer")}
               </span>
-              <button
+              <Button unstyled
                 aria-label={t("Scan again")}
                 className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
                 disabled={scanningLocal}
@@ -936,7 +946,7 @@ export function ConnectProviderPanel({
               >
                 <RefreshCw className={cn("h-3 w-3", scanningLocal && "animate-spin")} />
                 {t("Refresh")}
-              </button>
+              </Button>
             </div>
             {localItems.length > 0 ? (
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -952,7 +962,7 @@ export function ConnectProviderPanel({
                   const iconSrc = item.kind === "agent" ? localAgentProviderIconUrls[item.candidate.kind] : undefined;
 
                   return (
-                    <button
+                    <Button unstyled
                       className="flex min-w-0 items-center gap-2.5 rounded-lg border bg-muted/25 px-3 py-2 text-left transition-colors hover:border-primary/45 hover:bg-muted/50 disabled:opacity-60"
                       disabled={Boolean(importingLocalKey)}
                       key={key}
@@ -979,7 +989,7 @@ export function ConnectProviderPanel({
                           {t("Import")}
                         </Badge>
                       )}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -1001,7 +1011,7 @@ export function ConnectProviderPanel({
               ["china", "China"],
               ["aggregator", "Aggregators"]
             ] as const).map(([id, label]) => (
-              <button
+              <Button unstyled
                 className={cn(
                   "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                   category === id
@@ -1013,7 +1023,7 @@ export function ConnectProviderPanel({
                 type="button"
               >
                 {t(label)}
-              </button>
+              </Button>
             ))}
           </div>
           <Button onClick={selectCustom} size="sm" type="button" variant="outline">
@@ -1027,7 +1037,7 @@ export function ConnectProviderPanel({
           {filteredPresets.map((preset) => {
             const host = primaryProviderPresetEndpoint(preset)?.baseUrl.replace(/^https?:\/\//i, "").split("/")[0];
             return (
-              <button
+              <Button unstyled
                 className="group flex min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-left transition-all hover:border-primary/45 hover:bg-muted/35"
                 key={preset.id}
                 onClick={() => selectPreset(preset)}
@@ -1038,18 +1048,18 @@ export function ConnectProviderPanel({
                   <div className="truncate text-[12.5px] font-semibold text-foreground">{t(preset.name)}</div>
                   {host ? <div className="truncate font-mono text-[10.5px] text-muted-foreground">{host}</div> : null}
                 </div>
-              </button>
+              </Button>
             );
           })}
           {filteredPresets.length === 0 ? (
-            <button
+            <Button unstyled
               className="col-span-full flex items-center justify-center gap-2 rounded-xl border border-dashed py-6 text-[12.5px] text-muted-foreground hover:border-primary/50 hover:text-foreground"
               onClick={selectCustom}
               type="button"
             >
               <Plus className="h-4 w-4" />
               {t("Use custom API endpoint")}
-            </button>
+            </Button>
           ) : null}
         </div>
 
@@ -1108,13 +1118,13 @@ export function ConnectProviderPanel({
           {!isCustomDraft && !editEndpoint ? (
             <div className="flex items-center gap-2 px-1.5 text-[11px] text-muted-foreground">
               <span className="truncate font-mono">{draft.baseUrl}</span>
-              <button
+              <Button unstyled
                 className="shrink-0 text-primary hover:underline"
                 onClick={() => setEditEndpoint(true)}
                 type="button"
               >
                 {t("Edit URL")}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -1148,8 +1158,7 @@ export function ConnectProviderPanel({
                   baseUrl: nextUrl,
                   presetId: customProviderPresetId,
                   probe: undefined,
-                  icon: "",
-                  protocols: [inferProtocolFromUrl(nextUrl)]
+                  icon: ""
                 } : cur));
                 setTestStatus(undefined);
               }}
@@ -1202,14 +1211,14 @@ export function ConnectProviderPanel({
               type={showKey ? "text" : "password"}
               value={draft.apiKey}
             />
-            <button
+            <Button unstyled
               aria-label={showKey ? t("Hide API key") : t("Show API key")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
               onClick={() => setShowKey((v) => !v)}
               type="button"
             >
               {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -1235,45 +1244,22 @@ export function ConnectProviderPanel({
           </Button>
         </fieldset>
 
-        {/* Protocol quick-pills ONLY for custom endpoints (smart-inferred & non-blocking) */}
+        {/* Manual protocol selection for custom endpoints */}
         {isCustomDraft && !draft.probe ? (
           <div className="space-y-1">
             <span className="text-[11.5px] font-medium text-muted-foreground">{t("Protocol")}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {providerProtocolOptions.map((option) => {
-                const active = draft.protocols.includes(option.value);
-                return (
-                  <button
-                    className={cn(
-                      "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
-                      active
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "bg-background text-muted-foreground hover:text-foreground"
-                    )}
-                    key={option.value}
-                    onClick={() =>
-                      setDraft((cur) => {
-                        if (!cur) return cur;
-                        const next = active
-                          ? cur.protocols.filter((p) => p !== option.value)
-                          : uniqueProviderProtocols([...cur.protocols, option.value]);
-                        return next.length > 0 ? { ...cur, protocols: next } : cur;
-                      })
-                    }
-                    type="button"
-                  >
-                    {translatedProviderProtocolLabel(option.value, t)}
-                  </button>
-                );
-              })}
-            </div>
+            <ManualProtocols protocols={draft.protocols} transport={draft.responsesTransport ?? "http"}
+              onChange={(protocols, responsesTransport) => {
+                setDraft(cur => cur && { ...cur, protocols, responsesTransport });
+                setTestStatus(undefined);
+              }} />
           </div>
         ) : null}
 
         {/* Collapsible / Inline Model Selector */}
         <div className="rounded-xl border bg-muted/15">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <button
+            <Button unstyled
               className="flex min-w-0 flex-1 items-center gap-2 text-left text-[12px] font-medium text-foreground"
               onClick={() => setShowModels((v) => !v)}
               type="button"
@@ -1287,7 +1273,7 @@ export function ConnectProviderPanel({
               {!isCustomDraft && draft.selectedModels.length > 0 && !showModels ? (
                 <Badge className="text-[10px]" variant="secondary">{t("Recommended")}</Badge>
               ) : null}
-            </button>
+            </Button>
             <Button
               className="h-7 px-2 text-[11px]"
               disabled={!!headerError || fetchingModels || !draft.baseUrl.trim() || !draft.apiKey.trim()}
@@ -1440,14 +1426,16 @@ export function ConnectProviderPanel({
               });
               const verified = rows.filter(row => row.supported).map(row => row.label);
               return (
-                <details key={model}>
+                <details key={model} open={model === detection.failed[0] && !verified.length}>
                   <summary className="cursor-pointer break-all">
                     {model} · {verified.join(" · ") || t(rows.length ? "No verified protocol" : "Pending detection")}
                   </summary>
                   {rows.map((row, index) => (
-                    <div className="break-all pl-4 text-muted-foreground" key={index}>
-                      {row.label} · {row.message}
-                      {row.supported && row.endpoint ? <div className="font-mono">{row.endpoint}</div> : null}
+                    <div className="min-w-0 py-1 pl-4" key={index}>
+                      <span className="font-medium">{row.label}</span>
+                      {row.supported ? <span className="text-muted-foreground"> · {row.message}
+                        <span className="block select-text break-all font-mono">{row.endpoint}</span>
+                      </span> : <ProbeFailureDetails row={row} />}
                     </div>
                   ))}
                 </details>

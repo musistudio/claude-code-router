@@ -3,13 +3,27 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Cloud } from "lucide-react";
-import { CloudAvatarButton, CloudSignIn } from "@miwu/ui/pages/home/components/cloud.tsx";
+import { CloudAvatarButton, CloudSignIn, CloudSummary } from "@miwu/ui/pages/home/components/cloud.tsx";
 import { CloudModels } from "@miwu/ui/pages/home/components/cloud-models.tsx";
+import { CloudNetwork } from "@miwu/ui/pages/home/components/cloud-network.tsx";
 import { CloudSync } from "@miwu/ui/pages/home/components/cloud-sync.tsx";
+import { CloudStripe, StripePaymentStatus } from "@miwu/ui/pages/home/components/cloud-stripe.tsx";
 import { formatCloudAmount, type CloudPanelProps } from "@miwu/ui/pages/home/shared/cloud.ts";
 import { groupSidebarNavigation } from "@miwu/ui/pages/home/components/workspace-layout.tsx";
 import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
 import { navigation } from "@miwu/ui/pages/home/shared/options.ts";
+
+test("Stripe status explains a declined payment in the desktop language", () => {
+  const order = { id: "a".repeat(32), amount: "1.00", currency: "USD", status: "OPEN", paymentIssue: "paymentDeclined" } as const;
+  const render = (lang: "zh" | "en") => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy[lang]}>
+      <StripePaymentStatus order={{ ...order, paymentReason: "insufficient_funds" }} />
+    </AppI18nContext.Provider>
+  );
+  assert.match(render("zh"), /银行卡余额不足/);
+  assert.match(render("en"), /insufficient funds/);
+  assert.match(renderToStaticMarkup(<StripePaymentStatus order={order} />), /payment attempt failed/);
+});
 
 test("Cloud is omitted from all sidebar groups", () => {
   const desktop = groupSidebarNavigation([...navigation, { id: "cloud", icon: Cloud }]);
@@ -68,6 +82,78 @@ const props: CloudPanelProps = {
     offers: [{ id: "mini", name: "mini", currency: "USD", inputPerMillion: "0.0009", outputPerMillion: null }]
   }
 };
+
+test("Cloud summary renders balance, sync, and shared token as three distinct cards in one row", () => {
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <CloudSummary
+        {...props}
+        show={() => {}}
+        state={{
+          ...props.state,
+          sync: { revision: 0, updatedAt: null, hasBackup: false },
+          network: { baseUrl: "https://network.test/v1", hasKey: true, sharing: false, devices: [] }
+        }}
+      />
+    </AppI18nContext.Provider>
+  );
+  assert.match(html, /md:grid-cols-3/);
+  assert.match(html, /via-sky-50/);
+  assert.match(html, /via-emerald-50/);
+  assert.match(html, /via-violet-50/);
+  assert.match(html, /可用余额/);
+  assert.match(html, /配置同步/);
+  assert.match(html, /共享 Token/);
+  assert.match(html, /在线设备 · 0/);
+});
+
+test("network sharing starts private with an explicit model allowlist and optional usage limits", () => {
+  const config = {...props.config, Providers: [
+    {name:"local",models:["chat","*"]}, {name:"ccr-cloud",models:["paid"]},
+    {name:"miwu-cloud",models:["paid"]}, {name:"disabled",models:["chat"],enabled:false}
+  ]};
+  const network = {baseUrl:"https://network.test/v1",hasKey:true,sharing:false,devices:[]};
+  const html = renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.en}>
+    <CloudNetwork {...props} config={config} state={{...props.state, network}} />
+  </AppI18nContext.Provider>);
+  assert.match(html, /local\/chat/);
+  assert.doesNotMatch(html, /local\/\*|cloud\/paid|disabled\/chat/);
+  assert.equal(html.match(/placeholder="Unlimited"/g)?.length, 4);
+  assert.match(html, /Select all · 0 \/ 1/);
+  assert.match(html, /type="radio"[^>]*checked=""[^>]*\/>Only me/);
+  assert.doesNotMatch(html, /Publish to market|Model market/);
+  for (const label of ["Specified users","Share via link","Concurrency","Total requests","Requests per user","Output tokens/call","Start sharing"]) {
+    assert.ok(html.includes(label));
+  }
+  const zh = renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.zh}>
+    <CloudNetwork {...props} config={config} state={{...props.state, network: {
+      ...network,
+      devices: [{ name: "mac", models: ["share-1/local/chat"], limits: { visibility: "link", maxUsers: 5, requests: 0, active: 0 } }]
+    }}} />
+  </AppI18nContext.Provider>);
+  assert.match(zh, /仅自己/);
+  assert.match(zh, /指定用户/);
+  assert.match(zh, /通过链接分享/);
+  assert.doesNotMatch(zh, /发布到模型市场|模型市场/);
+  assert.match(zh, /用户上限 5/);
+});
+
+test("Stripe top-up shows the server's currency, limits and bonus only for eligible wallets", () => {
+  const stripe = { minimum: "5.00", maximum: "100.00", bonusBps: "250" };
+  const render = (state: CloudPanelProps["state"]) => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.en}>
+      <CloudStripe {...props} state={state} />
+    </AppI18nContext.Provider>
+  );
+  const account = props.state.account!;
+  const html = render({ ...props.state, stripe });
+  assert.match(html, /5\.00 – 100\.00 USD · Bonus 2\.5%/);
+  assert.match(html, /Continue to Stripe/);
+  assert.match(html, /inputMode="decimal"/i);
+  assert.match(html, /<button[^>]+disabled/);
+  assert.equal(render(props.state), "");
+  assert.equal(render({ ...props.state, stripe, account: { ...account, sharedQuota: { name: "org", availableForRequests: true } } }), "");
+});
 
 test("catalog distinguishes input, output and metered pricing without duplicating names", () => {
   const html = renderToStaticMarkup(

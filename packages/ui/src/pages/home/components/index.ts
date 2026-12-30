@@ -1,10 +1,11 @@
 export { CommandPaletteDialog } from "./command-palette";
 export { AppToastHost, FeedbackStack, LightToast, PersistenceFeedback } from "./feedback";
 export { AppDialogStack } from "./dialog-stack";
-export { MainLayout, UpdateEntryButton } from "./layout";
+export { MainLayout } from "./layout";
 export { AppSettingsDialog } from "./settings";
-export { shouldCheckForUpdateOnOpen, UpdateDialog } from "./update";
-export { OverviewView, AgentAnalysisView } from "./dashboard";
+export { UpdateDialog } from "./update";
+export { OverviewView } from "./dashboard";
+export { AgentAnalysisView } from "./observability";
 export { ApiKeysView, AddApiKeyDialog, EditApiKeyDialog } from "./api-keys";
 export { DeleteProfileDialog, ProfileOpenDialog, ProfileRoutingSettings, ProfileRuleDialog } from "./profiles";
 export { LogsView } from "./network-logs";
@@ -14,4 +15,5 @@ export { ConnectAgentDialog, ConnectAgentPicker } from "./quick-connect/connect-
 export { ConnectProviderDialog, ConnectProviderPanel } from "./quick-connect/connect-provider-sheet";
 export { RoutingView, DeleteRoutingRuleDialog, AddRoutingRuleDialog } from "./routing";
 export { ExtensionsView, DeleteExtensionDialog, PluginSettingsDialog } from "./extensions";
-export { VirtualModelDialog, InstallExtensionDialog } from "./virtual-models";
+export { VirtualModelDialog } from "./virtual-models";
+export { InstallExtensionDialog } from "./extension-install";

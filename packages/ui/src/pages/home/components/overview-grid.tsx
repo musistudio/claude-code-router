@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GripHorizontal, MoveDiagonal2 } from "lucide-react";
@@ -184,12 +185,12 @@ export function OverviewGrid({ items, onSave, children }: {
           {content[i]}
           {onSave && (["move", "resize"] as const).map(action => {
             const label = t(action === "move" ? "Drag to move" : "Resize widget size");
-            return <button key={action} type="button" className="oa-handle" data-handle={action}
+            return <Button unstyled key={action} type="button" className="oa-handle" data-handle={action}
               disabled={!!pending} aria-label={label + " · " + item.id} title={label}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Escape"
               onPointerDown={event => start(event, i, action)} onKeyDown={event => key(event, i, action)}>
               {action === "move" ? <GripHorizontal size={17} /> : <MoveDiagonal2 size={15} />}
-            </button>;
+            </Button>;
           })}
         </div>;
       })}

@@ -6,7 +6,7 @@ import { startClientBridge } from "@miwu/core/agents/catalog/local-bridge";
 import { isCatalogAgent, isManagedAgent, type ManagedAgent } from "@miwu/core/contracts/agent-catalog";
 import { cliCommandGroups } from "@miwu/core/contracts/management";
 import { launchProfileTerminal } from "./terminal";
-import { distribution } from "@miwu/core/runtime/distribution";
+import { desktopCliCommandName, distribution } from "@miwu/core/runtime/distribution";
 import { bundledRestaiPath, restaiBinaryName } from "@miwu/core/runtime/restai-binary";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -19,9 +19,8 @@ import { applyClaudeAppGatewayConfig, readClaudeAppGatewayApiKeyCandidates } fro
 import { launchClaudeAppProfile, resolveClaudeAppProfileUserDataDir } from "@miwu/core/agents/claude-app/launch";
 import { resolveClaudeCodeGatewayAuthMode } from "@miwu/core/agents/claude-code/auth-mode";
 import { claudeCodeUtcTimezoneEnvOverride } from "@miwu/core/agents/claude-code/environment";
-import { codexAppProfileUserDataDir, codexDesktopAppName, launchCodexAppProfile, launchWorkbuddyAppProfile, launchZcodeAppProfile, prepareCodexAppNetResponder, refreshCodexCompatibleAppProfileFiles, workbuddyDesktopAppName } from "@miwu/core/agents/codex/app-launch";
-import { CodexAppMediaPreviewBridge, shouldEnableCodexMediaPreviewBridge } from "@miwu/core/agents/codex/media-preview-bridge";
-import { CodexAppUsageBridge } from "@miwu/core/agents/codex/app-usage-bridge";
+import { codexAppProfileUserDataDir, codexDesktopAppName, launchCodexAppProfile, launchWorkbuddyAppProfile, launchZcodeAppProfile, prepareCodexAppNetResponder, refreshCodexCompatibleAppProfileFiles, resumeCodexAppSession, workbuddyDesktopAppName } from "@miwu/core/agents/codex/app-launch";
+import { codexAppSessions } from "@miwu/core/agents/codex/app-session-service";
 import { findRunningOpenCodeAppPid, launchOpenCodeAppProfile, openCodeAppLaunchSignature } from "@miwu/core/agents/opencode/app-launch";
 import { writeOpenCodeGatewayConfig } from "@miwu/core/agents/opencode/profile-config";
 import { codexCliMiddlewareRuntimeScript } from "@miwu/core/agents/codex/cli-middleware-runtime";
@@ -29,7 +28,6 @@ import { APP_STORAGE_NAME, CONFIGDIR } from "@miwu/core/config/constants";
 import { endpoint } from "@miwu/core/gateway/core-runtime/supervisor";
 import { gatewayService } from "@miwu/core/gateway/service";
 import { TOOL_HUB_MCP_RUNTIME_FILE_NAME } from "@miwu/core/mcp/toolhub-config";
-import { mediaToolsGatewayEndpoint } from "@miwu/core/mcp/grok-media-config";
 import { buildProfileLaunchPlan, findProfileForOpen, profileLaunchSpawnCommand, profileOpenCommand, profileOpenSurfaces, resolveClaudeCodeSettingsFile, resolveProfileOpenSurface, type ProfileLaunchPlan } from "@miwu/core/profiles/launch-core";
 import { profileApiKeyId } from "@miwu/core/profiles/api-key";
 import { prepareProfileLaunch, cleanupGeneratedBinBackups, prepareManagedProfile, ensureToolHubMcpRuntimeFile } from "@miwu/core/profiles/service";
@@ -41,7 +39,7 @@ import { windowsEnvironmentChangedPowerShellLines, windowsSystemCommand } from "
 const pathLabel = distribution ? APP_STORAGE_NAME : "miwu";
 const miwuPathBlockStart = "# >>> " + pathLabel + " CLI >>>";
 const miwuPathBlockEnd = "# <<< " + pathLabel + " CLI <<<";
-export const desktopCliCommandName = distribution?.cliCommand ?? "miwu-app";
+export { desktopCliCommandName };
 const desktopCliRuntimeFileName = "miwu-cli.js";
 const desktopCliCommandNameEnv = "MIWU_CLI_COMMAND_NAME";
 export const MIWU_CLI_COMPANION_RUNTIME_FILE_NAMES = [
@@ -66,8 +64,6 @@ let openCodeAppBotWorkerProfileId: string | undefined;
 let openCodeAppBotWorkerSignature: string | undefined;
 let openCodeAppBotWorkerStateDir: string | undefined;
 const codexAppBotWorkers = new Map<string, { agent: ProfileConfig["agent"]; child: ChildProcess; stateDir?: string }>();
-const codexAppMediaPreviewBridges = new Map<string, { bridge: CodexAppMediaPreviewBridge; signature: string }>();
-const codexAppUsageBridges = new Map<string, { bridge: CodexAppUsageBridge; userDataDir: string }>();
 
 type ProfileOpenCommandOptions = {
   commandName?: string;
@@ -117,19 +113,20 @@ process.once("exit", () => {
   stopClaudeAppBotWorker();
   stopOpenCodeAppBotWorker();
   stopCodexAppBotWorker();
-  stopCodexAppMediaPreviewBridge();
-  stopCodexAppUsageBridge();
 });
 
 export async function getProfileOpenCommand(config: AppConfig, request: ProfileOpenRequest, options: ProfileOpenCommandOptions = {}): Promise<ProfileOpenCommandResult> {
-  assertAvailableGatewayModels(config);
   const profile = findProfileForOpen(config, request.profileId);
-  if (!isManagedAgent(profile.agent)) await prepareProfileLaunch(config, profile);
   const surface = resolveProfileOpenSurface(profile, request.surface);
+  // Copying a CLI command must not apply global settings or create credentials.
+  if (surface !== "cli") {
+    assertAvailableGatewayModels(config);
+    if (!isManagedAgent(profile.agent)) await prepareProfileLaunch(config, profile);
+  }
   if (profile.agent === "claude-design" && !isDesktopAppRuntime()) {
     throw new Error("Claude Design profiles can only be opened from miwu Desktop.");
   }
-  if (options.ensureLauncher) {
+  if (surface !== "cli" && options.ensureLauncher) {
     ensureMiwuCliLauncher(config);
   }
   return {
@@ -463,8 +460,7 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
   if (existing) {
     refreshCodexCompatibleAppProfileFiles(CONFIGDIR, profile, profileGatewayConfig);
     startCodexAppBotWorker(profileGatewayConfig, profile);
-    startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, existing.userDataDir);
-    if (!externalGateway) startCodexAppUsageBridge(profile, existing.userDataDir);
+    if (!externalGateway) resumeCodexAppSession(CONFIGDIR, profile);
     activateProfileAppWindow(existing);
     return {
       message: `${appName} is already running with ${profile.name || profile.id}.`,
@@ -483,8 +479,7 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
         userDataDir: files.userDataDir
       });
       startCodexAppBotWorker(profileGatewayConfig, profile);
-      startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, entry.userDataDir);
-      if (!externalGateway) startCodexAppUsageBridge(profile, entry.userDataDir);
+      if (!externalGateway) resumeCodexAppSession(CONFIGDIR, profile);
       activateProfileAppWindow(entry);
       return {
         message: `${appName} is already running with ${profile.name || profile.id}.`,
@@ -513,8 +508,6 @@ async function openCodexAppProfile(config: AppConfig, profile: ReturnType<typeof
   }
   activateProfileAppWindow(entry);
   startCodexAppBotWorker(profileGatewayConfig, profile);
-  startCodexAppMediaPreviewBridge(profileGatewayConfig, profile, entry.userDataDir);
-  if (!externalGateway) startCodexAppUsageBridge(profile, entry.userDataDir);
   return {
     message: `Opened ${appName} with ${profile.name || profile.id}.`,
     profileId: profile.id,
@@ -1053,8 +1046,7 @@ export async function stopProfileFromMiwu(config: AppConfig, request: ProfileOpe
       stopOpenCodeAppBotWorker(profile.id);
     } else if (profile.agent === "codex" || profile.agent === "zcode") {
       stopCodexAppBotWorker(profile.id);
-      stopCodexAppMediaPreviewBridge(profile.id);
-      stopCodexAppUsageBridge(profile.id);
+      codexAppSessions.remove(profile.id);
     }
   }
   return {
@@ -1224,8 +1216,7 @@ function cleanupProfileAppEntry(key: string, entry: RunningProfileApp): void {
   }
   if (entry.agent === "codex" || entry.agent === "zcode") {
     stopCodexAppBotWorker(entry.profileId);
-    stopCodexAppMediaPreviewBridge(entry.profileId);
-    stopCodexAppUsageBridge(entry.profileId);
+    codexAppSessions.remove(entry.profileId);
   }
 }
 
@@ -1674,58 +1665,19 @@ function startCodexAppBotWorker(config: AppConfig, profile: ReturnType<typeof fi
   });
 }
 
-/** Resume the native usage adapter for managed Codex windows surviving a miwu restart. */
-export async function syncRunningCodexAppUsageBridges(config: AppConfig): Promise<void> {
+/** Reconnect the account API and any opted-in remote features after a miwu restart. */
+export async function syncRunningCodexAppServices(config: AppConfig): Promise<void> {
   const enabled = new Set<string>();
   for (const profile of config.profile.profiles) {
     if (config.profile.enabled === false || !profile.enabled || profile.agent !== "codex" || !profileOpenSurfaces(profile).includes("app")) continue;
-    enabled.add(profile.id);
     const userDataDir = codexAppProfileUserDataDir(CONFIGDIR, profile);
     if (profileAppMainPid({ userDataDir })) {
+      enabled.add(profile.id);
       await prepareCodexAppNetResponder(CONFIGDIR, profile);
-      startCodexAppUsageBridge(profile, userDataDir);
+      resumeCodexAppSession(CONFIGDIR, profile);
     }
   }
-  for (const id of codexAppUsageBridges.keys()) if (!enabled.has(id)) stopCodexAppUsageBridge(id);
-}
-
-function startCodexAppUsageBridge(profile: ProfileConfig, userDataDir: string): void {
-  if (profile.agent !== "codex") return;
-  const existing = codexAppUsageBridges.get(profile.id);
-  if (existing?.userDataDir === userDataDir) return;
-  existing?.bridge.stop();
-  const bridge = new CodexAppUsageBridge({ profile, userDataDir });
-  codexAppUsageBridges.set(profile.id, { bridge, userDataDir });
-  bridge.start();
-}
-
-function stopCodexAppUsageBridge(profileId?: string): void {
-  for (const [id, entry] of codexAppUsageBridges) {
-    if (profileId && id !== profileId) continue;
-    codexAppUsageBridges.delete(id);
-    entry.bridge.stop();
-  }
-}
-
-function startCodexAppMediaPreviewBridge(
-  config: AppConfig,
-  profile: ReturnType<typeof findProfileForOpen>,
-  userDataDir: string
-): void {
-  if (profile.agent !== "codex" || !shouldEnableCodexMediaPreviewBridge(config.mediaTools.enabled)) {
-    stopCodexAppMediaPreviewBridge(profile.id);
-    return;
-  }
-  const bridge = new CodexAppMediaPreviewBridge({
-    endpoint: mediaToolsGatewayEndpoint(config),
-    profileId: profile.id,
-    userDataDir
-  });
-  const existing = codexAppMediaPreviewBridges.get(profile.id);
-  if (existing?.signature === bridge.signature) return;
-  existing?.bridge.stop();
-  codexAppMediaPreviewBridges.set(profile.id, { bridge, signature: bridge.signature });
-  bridge.start();
+  codexAppSessions.retain(enabled);
 }
 
 function readClaudeCodeSettingsEnv(settingsFile: string): Record<string, string> {
@@ -1829,17 +1781,6 @@ function stopCodexAppBotWorker(profileId?: string): void {
     } catch {
       // The worker may have already exited.
     }
-  }
-}
-
-function stopCodexAppMediaPreviewBridge(profileId?: string): void {
-  const entries = profileId
-    ? [[profileId, codexAppMediaPreviewBridges.get(profileId)] as const]
-    : [...codexAppMediaPreviewBridges.entries()];
-  for (const [id, entry] of entries) {
-    if (!entry) continue;
-    codexAppMediaPreviewBridges.delete(id);
-    entry.bridge.stop();
   }
 }
 

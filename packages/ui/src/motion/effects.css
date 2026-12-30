@@ -65,7 +65,6 @@
     position: absolute;
     left: 0;
     top: 0;
-    will-change: transform, width, height;
   }
 
   .sidebar-highlight {
@@ -93,7 +92,7 @@
   }
 
   .ui-view-enter {
-    animation: ui-view-in var(--ui-duration-feedback) var(--ui-ease-out) both;
+    animation: ui-view-in var(--ui-duration-feedback) var(--ui-ease-out) backwards;
   }
 
   .ui-toast-enter {
@@ -159,6 +158,19 @@
     transform: translateY(0);
   }
 
+  .ui-extension-card {
+    transition:
+      border-color var(--ui-duration-feedback) var(--ui-ease-out),
+      background-color var(--ui-duration-press) var(--ui-ease-out),
+      box-shadow var(--ui-duration-popover) var(--ui-ease-out),
+      transform var(--ui-duration-press) var(--ui-ease-out),
+      opacity var(--ui-duration-press) var(--ui-ease-out);
+  }
+
+  .ui-extension-card:hover {
+    transform: translateY(-1px);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .ui-tooltip-enter,
     .ui-disclosure-enter,
@@ -174,11 +186,13 @@
     .ui-sliding-pill[data-animate="true"],
     .ui-selection-row::before,
     .ui-waterfall-bar,
-    .ui-hop-card {
+    .ui-hop-card,
+    .ui-extension-card {
       transition: none;
     }
 
-    .ui-hop-card:hover {
+    .ui-hop-card:hover,
+    .ui-extension-card:hover {
       transform: none;
     }
   }
@@ -216,15 +230,10 @@
     }
   }
 
+  /* Keep controls at their final hit targets while lazy views mount. */
   @keyframes ui-view-in {
-    from {
-      opacity: 0.78;
-      transform: translateY(3px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    from { opacity: 0.78; }
+    to { opacity: 1; }
   }
 
   @keyframes ui-toast-in {

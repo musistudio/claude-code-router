@@ -56,7 +56,6 @@ export const builtins: Record<string, Theme> = {
     "#10141C"
   ),
   "nord.dark": palette("Nord", "miwu.dark", "#2E3440", "#3B4252", "#ECEFF4", "#CCD6E5", "#88C0D0", "#242933"),
-  "paper.light": palette("Paper", "miwu.light", "#F6F0E2", "#FFFBF1", "#392F26", "#75634C", "#94562D", "#FFF8ED"),
   "contrast.dark": {
     ...palette("High Contrast", "miwu.dark", "#000000", "#000000", "#FFFFFF", "#FFFFFF", "#FFFF00", "#000000"),
     colors: {

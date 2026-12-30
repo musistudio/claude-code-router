@@ -289,6 +289,15 @@ type RouteAuthContext = {
   profileId?: string;
 };
 
+// Codex can resume a thread with just the upstream model ID, dropping the provider.
+function resolveProfileModelId(registry: ModelRegistry, profile: ProfileConfig | undefined, requested?: string) {
+  if (!profile?.model || !requested || requested.includes("/")) return undefined;
+  const target = registry.resolve(profile.model);
+  return target?.kind === "provider" && target.model.toLowerCase() === requested.toLowerCase()
+    ? target
+    : undefined;
+}
+
 async function resolveConfiguredRouteDecision(
   request: MutableRequestLike,
   config: AppConfig,
@@ -302,11 +311,11 @@ async function resolveConfiguredRouteDecision(
   const auth = routeAuthContext(request, authenticatedProfile);
   const profileRouting = authenticatedProfile ? compiled.profileRoutings.find((entry) => entry.profile.id === authenticatedProfile.id && entry.active) : undefined;
   const defaultFallback = compiled.fallback;
-  const resolvedExplicitModel = compiled.modelRegistry.resolve(explicitModel) ?? compiled.modelRegistry.resolve(
-    explicitModel
+  const resolvedExplicitModel = compiled.modelRegistry.resolve(explicitModel)
+    ?? resolveProfileModelId(compiled.modelRegistry, authenticatedProfile, explicitModel)
+    ?? compiled.modelRegistry.resolve(explicitModel
       ? resolveClaudeAppGatewayRouteModel(explicitModel, config, claudeAppGatewayModelRouteOptions)
-      : undefined
-  );
+      : undefined);
   const defaultDecision: ConfiguredRouteDecision = {
     fallback: defaultFallback,
     model: resolvedExplicitModel,

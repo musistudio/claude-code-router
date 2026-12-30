@@ -25,7 +25,7 @@ export function classify(status: number, headers: Headers, code: string, now: nu
   return { reason: "request_rejected", next: "stop" };
 }
 
-type VendorError = { type?: string; code?: string; resets_at?: unknown; resets_in_seconds?: unknown };
+type VendorError = { type?: string; code?: string | number; status?: string; resets_at?: unknown; resets_in_seconds?: unknown };
 function resetHeaders(error: VendorError | undefined, headers: Headers, now: number) {
   const absolute = Number(error?.resets_at);
   const relative = Number(error?.resets_in_seconds);
@@ -33,10 +33,12 @@ function resetHeaders(error: VendorError | undefined, headers: Headers, now: num
   if (reset && !headers.has("x-ratelimit-reset")) headers.set("x-ratelimit-reset", String(reset));
 }
 
-export function streamLimit(event: { error?: VendorError; response?: { error?: VendorError } }, now: number) {
-  const error = event?.error ?? event?.response?.error;
+export function streamLimit(event: { type?: unknown; code?: unknown; error?: VendorError; response?: { error?: VendorError } }, now: number) {
+  const error = event?.error ?? event?.response?.error ??
+    (event?.type === "error" && typeof event.code === "string" ? { code: event.code } : undefined);
   const code = error?.code ?? error?.type;
-  if (!code || !["usage_limit_reached", "rate_limit_exceeded", "rate_limit_error", "model_rate_limit_exceeded"].includes(code)) return;
+  if (code === 429 || error?.status === "RESOURCE_EXHAUSTED") return classify(429, new Headers(), "rate_limit_exceeded", now);
+  if (typeof code !== "string" || !["insufficient_quota", "usage_limit_reached", "rate_limit_exceeded", "rate_limit_error", "model_rate_limit_exceeded"].includes(code)) return;
   const headers = new Headers();
   resetHeaders(error, headers, now);
   return classify(429, headers, code, now);

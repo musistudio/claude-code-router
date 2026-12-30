@@ -1,26 +1,18 @@
 import { useContext, useState } from "react";
-import { availableThemes } from "@miwu/core/theme/plugins";
-import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
+import type { Appearance } from "@miwu/core/theme/contracts";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/pages/home/shared/controls";
-import { useResolvedAppLanguage } from "@/pages/home/shared/i18n";
+import { AppI18nContext, useResolvedAppLanguage } from "@/pages/home/shared/i18n";
+import { themeChoices } from "./choices";
 import { ThemeContext, type Preview } from "./session";
 
 function useThemeSettings() {
   const session = useContext(ThemeContext);
-  const zh = useResolvedAppLanguage() === "zh";
+  const { settings: copy } = useContext(AppI18nContext);
   const [pending, setPending] = useState(false);
   if (!session?.ready) return;
-  const { value, preference, system, commit } = session;
-  const library = availableThemes(value);
-  const modes: { value: Scheme; label: string }[] = [
-    { value: "light", label: zh ? "浅色" : "Light" },
-    { value: "dark", label: zh ? "深色" : "Dark" }
-  ];
-  const options = (scheme: Scheme) =>
-    Object.entries(library)
-      .filter(([, theme]) => theme.base.endsWith("." + scheme))
-      .map(([id, theme]) => ({ value: id, label: theme.name }));
+  const { value, preference, commit } = session;
+  const modes = themeChoices(value, copy);
   async function save(change: Partial<Appearance>, mode: Preview["mode"] = preference) {
     setPending(true);
     try {
@@ -29,30 +21,25 @@ function useThemeSettings() {
       setPending(false);
     }
   }
-  return { zh, value, preference, system, library, modes, options, pending, save };
+  return { copy, value, preference, modes, pending, save };
 }
 
 export function ThemeSelector() {
   const settings = useThemeSettings();
   if (!settings) return <div aria-busy="true">…</div>;
-  const { zh, value, preference, system, library, modes, options, pending, save } = settings;
-  const label = zh ? "主题" : "Theme";
+  const { copy, value, preference, modes, pending, save } = settings;
+  const options = modes.flatMap(mode => mode.options);
   return (
-    <Field label={label}>
+    <Field label={copy.theme}>
       <Select
-        aria-label={label}
+        aria-label={copy.theme}
         disabled={pending}
         value={preference === "system" ? "system" : value[preference]}
-        options={[
-          { value: "system", label: (zh ? "跟随系统" : "Follow system") + " · " + library[value[system]].name },
-          ...modes.flatMap(({ value: scheme, label }) =>
-            options(scheme).map(option => ({ ...option, label: option.label + " · " + label }))
-          )
-        ]}
+        options={[{ value: "system", label: copy.themeSystem }, ...options]}
         onValueChange={id => {
           if (id === "system") return void save({}, "system");
-          const mode = library[id].base.endsWith(".dark") ? "dark" : "light";
-          void save({ [mode]: id }, mode);
+          const mode = options.find(option => option.value === id)?.scheme;
+          if (mode) void save({ [mode]: id }, mode);
         }}
       />
     </Field>
@@ -61,8 +48,9 @@ export function ThemeSelector() {
 
 export function TrayThemeSettings() {
   const settings = useThemeSettings();
+  const zh = useResolvedAppLanguage() === "zh";
   if (!settings) return <div aria-busy="true">…</div>;
-  const { zh, value, modes, options, pending, save } = settings;
+  const { value, modes, pending, save } = settings;
   const label = zh ? "托盘颜色模式" : "Tray mode";
   const follow = { value: "", label: zh ? "使用主窗口主题" : "Use main window theme" };
   return (
@@ -76,7 +64,7 @@ export function TrayThemeSettings() {
           onValueChange={mode => void save({ trayMode: mode as Appearance["trayMode"] })}
         />
       </Field>
-      {modes.map(({ value: scheme, label }) => {
+      {modes.map(({ value: scheme, label, options }) => {
         const key = scheme === "light" ? "trayLight" : "trayDark";
         const title = zh ? "托盘" + label + "主题" : label + " tray theme";
         return (
@@ -85,7 +73,7 @@ export function TrayThemeSettings() {
               aria-label={title}
               disabled={pending}
               value={value[key] ?? ""}
-              options={[follow, ...options(scheme)]}
+              options={[follow, ...options.map(option => ({ value: option.value, label: option.name }))]}
               onValueChange={id => void save({ [key]: id || undefined })}
             />
           </Field>

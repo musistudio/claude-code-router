@@ -146,7 +146,7 @@ export function indexDesktopCatalog() {
 
 export function copyRendererHtml() {
   cpSync(path.join(rendererRoot, "assets", "logo.png"), path.join(rendererAssetsDir, "miwu.png"));
-  copyRendererPageHtml(rendererHtmlInput, rendererHtmlOutput, "main.js", {
+  copyRendererPageHtml(rendererHtmlInput, rendererHtmlOutput, "home/main.js", {
     beforeModuleScriptTags: ['    <script src="../../assets/web-client-bridge.js"></script>']
   });
 }
@@ -172,6 +172,11 @@ export function syncUiRendererToRuntimeDists() {
     rmSync(outputDir, { force: true, recursive: true });
     if (existsSync(rendererOutDir)) {
       cpSync(rendererOutDir, outputDir, { recursive: true });
+      if (outputDir === electronRendererOutDir && existsSync(rendererHtmlOutput)) {
+        copyRendererPageHtml(rendererHtmlInput, path.join(outputDir, "pages/home/index.html"), "home/main.js", {
+          desktop: true
+        });
+      }
     }
   }
 }
@@ -180,7 +185,9 @@ function copyRendererPageHtml(input, output, scriptName, options = {}) {
   ensureDist();
   const source = readFileSync(input, "utf8");
   const styleTag = '    <link rel="stylesheet" href="../../assets/main.css" />';
-  const scriptTag = `    <script type="module" src="../../assets/${scriptName}"></script>`;
+  const scriptTag = options.desktop
+    ? '    <script src="../../assets/desktop-entry.js"></script>'
+    : `    <script type="module" src="../../assets/${scriptName}"></script>`;
   let html = source.includes('<script type="module" src="./main.tsx"></script>')
     ? source.replace('    <script type="module" src="./main.tsx"></script>', scriptTag)
     : source.replace("</body>", `${scriptTag}\n  </body>`);
@@ -195,6 +202,9 @@ function copyRendererPageHtml(input, output, scriptName, options = {}) {
     html = html.replace("</head>", `${styleTag}\n  </head>`);
   }
 
+  if (options.desktop) {
+    html = html.replace("</head>", `  <link rel="modulepreload" href="../../assets/${scriptName}" />\n  </head>`);
+  }
   writeFileSync(output, html, "utf8");
 }
 
@@ -262,6 +272,37 @@ function desktopUndiciPlugin() {
   };
 }
 
+// Electron loads sibling CommonJS bundles directly from dist/main (also in
+// app.asar). Keep the CLI and worker builds self-contained as before.
+function desktopLazyModules() {
+  return {
+    name: "desktop-lazy-modules",
+    setup(build) {
+      build.onResolve({ filter: /^\.\/startup\.mjs$/ }, () => ({ path: "./startup.mjs", external: true }));
+      const deferred = new Map([
+        ["node-forge", "desktop-forge"],
+        ["ajv", "desktop-ajv"],
+        ["electron-updater", "desktop-updater"]
+      ]);
+      build.onResolve({ filter: /^(node-forge|ajv|electron-updater)$/ }, ({ kind, path }) =>
+        kind === "require-call" ? { path: `./${deferred.get(path)}.js`, external: true } : undefined);
+      // These imports have synchronous consumers. Defer loading the actual
+      // implementation until a page is parsed or a Codex profile is written.
+      const lazy = new Map([
+        ["parse5", ["desktop-html", "parse"]],
+        ["@miwu/core/agents/codex/cli-middleware-runtime", ["cli-middleware-runtime", "codexCliMiddlewareRuntimeScript"]]
+      ]);
+      build.onResolve({ filter: /^(parse5|@miwu\/core\/agents\/codex\/cli-middleware-runtime)$/ },
+        ({ path }) => ({ path, namespace: "desktop-lazy" }));
+      build.onLoad({ filter: /.*/, namespace: "desktop-lazy" }, ({ path }) => {
+        const [file, method] = lazy.get(path);
+        return { contents: `export function ${method}(...args) { return require("./${file}.js").${method}(...args); }` };
+      });
+      build.onResolve({ filter: /.*/, namespace: "desktop-lazy" }, ({ path }) => ({ path, external: true }));
+    }
+  };
+}
+
 export function createMainBuildOptions({ mode = "production", plugins = [] } = {}) {
   return {
     absWorkingDir: projectRoot,
@@ -270,6 +311,11 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
     entryNames: "[name]",
     entryPoints: [
       path.join(electronSourceRoot, "main", "main.ts"),
+      path.join(coreSourceRoot, "agents", "codex", "cli-middleware-runtime.ts"),
+      { in: requireFromHere.resolve("ajv"), out: "desktop-ajv" },
+      { in: requireFromHere.resolve("electron-updater", { paths: [electronRoot] }), out: "desktop-updater" },
+      { in: requireFromHere.resolve("node-forge"), out: "desktop-forge" },
+      { in: requireFromHere.resolve("parse5"), out: "desktop-html" },
       path.join(coreSourceRoot, "models", "catalog-index-worker.ts"),
       path.join(electronSourceRoot, "main", "browser-preload.ts"),
       path.join(coreSourceRoot, "mcp", "browser-web-search-proxy-mcp.ts"),
@@ -294,9 +340,25 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
     outdir: electronMainOutDir,
     loader: { ".sql": "text" },
     platform: "node",
-    plugins: [packageAliasPlugin(), desktopUndiciPlugin(), ...plugins],
+    plugins: [desktopLazyModules(), packageAliasPlugin(), desktopUndiciPlugin(), ...plugins],
     sourcemap: mode !== "production",
     target: "node22"
+  };
+}
+
+// Electron loads the bootstrap, preloads and workers as CommonJS. Only the
+// two application stages use ESM splitting so they share stateful modules.
+export function createDesktopBuildOptions(options = {}) {
+  return {
+    ...createMainBuildOptions(options),
+    entryPoints: ["startup", "main-app"].map(name => path.join(electronSourceRoot, "main", name + ".ts")),
+    format: "esm",
+    splitting: true,
+    outExtension: { ".js": ".mjs" },
+    // The banner is outside esbuild's name resolution. Avoid introducing a
+    // createRequire binding that can collide with imports in unminified chunks.
+    banner: { js: `const require = process.getBuiltinModule("node:module").createRequire(import.meta.url);
+const __dirname = import.meta.dirname, __filename = import.meta.filename;` }
   };
 }
 
@@ -362,7 +424,19 @@ export function createCoreServerBuildOptions({ mode = "production", plugins = []
   };
 }
 
-export function createRendererBuildOptions({ mode = "production", plugins = [] } = {}) {
+export function createRendererBuildOptions(options = {}) {
+  // Both the HTML and ESM files must resolve ../../assets from two levels deep
+  // for file:// windows and the web server to share the same build.
+  return {
+    ...rendererOptions(options),
+    outdir: rendererAssetsDir,
+    entryNames: "home/[name]",
+    chunkNames: "home/[name]-[hash]",
+    splitting: true
+  };
+}
+
+function rendererOptions({ mode = "production", plugins = [] } = {}) {
   return {
     absWorkingDir: projectRoot,
     assetNames: "assets/[name]-[hash]",
@@ -386,7 +460,6 @@ export function createRendererBuildOptions({ mode = "production", plugins = [] }
     },
     logLevel: "info",
     minify: mode === "production",
-    outfile: path.join(rendererAssetsDir, "main.js"),
     platform: "browser",
     plugins: [rendererAliasPlugin(), packageAliasPlugin(), ...plugins],
     publicPath: "../../assets",
@@ -397,7 +470,7 @@ export function createRendererBuildOptions({ mode = "production", plugins = [] }
 
 export function createTrayRendererBuildOptions({ mode = "production", plugins = [] } = {}) {
   return {
-    ...createRendererBuildOptions({ mode, plugins }),
+    ...rendererOptions({ mode, plugins }),
     entryPoints: [path.join(rendererRoot, "pages", "tray", "main.tsx")],
     outfile: path.join(rendererAssetsDir, "tray.js")
   };
@@ -405,7 +478,7 @@ export function createTrayRendererBuildOptions({ mode = "production", plugins = 
 
 export function createBrowserRendererBuildOptions({ mode = "production", plugins = [] } = {}) {
   return {
-    ...createRendererBuildOptions({ mode, plugins }),
+    ...rendererOptions({ mode, plugins }),
     entryPoints: [path.join(rendererRoot, "pages", "browser", "main.tsx")],
     outfile: path.join(rendererAssetsDir, "browser.js")
   };
@@ -415,12 +488,12 @@ export function createWebClientBridgeBuildOptions({ mode = "production", plugins
   return {
     absWorkingDir: projectRoot,
     bundle: true,
-    entryPoints: [path.join(uiSourceRoot, "web-client-bridge.ts")],
+    entryPoints: ["web-client-bridge", "desktop-entry"].map(name => path.join(uiSourceRoot, name + ".ts")),
     format: "iife",
     legalComments: "none",
     logLevel: "info",
     minify: mode === "production",
-    outfile: webClientBridgeOutput,
+    outdir: rendererAssetsDir,
     platform: "browser",
     plugins: [packageAliasPlugin(), ...plugins],
     sourcemap: mode !== "production",
@@ -486,6 +559,7 @@ export async function buildMain(options = {}) {
   buildTrayGlassAddon();
   const [mainBuildResult] = await Promise.all([
     esbuild.build(createMainBuildOptions(options)),
+    esbuild.build(createDesktopBuildOptions(options)),
     buildBotGatewaySdkRuntime(options),
     buildCoreServer(options),
     buildCli(options)
@@ -698,6 +772,8 @@ function resolvePackageImport(rootDir, importPath) {
   const packageBasePath = path.resolve(rootDir, importPath);
   const candidates = [
     packageBasePath,
+    // NodeNext dynamic imports name the emitted .js file.
+    ...(packageBasePath.endsWith(".js") ? [packageBasePath.slice(0, -3) + ".ts"] : []),
     `${packageBasePath}.tsx`,
     `${packageBasePath}.ts`,
     `${packageBasePath}.jsx`,

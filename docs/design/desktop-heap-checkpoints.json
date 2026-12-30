@@ -1,0 +1,100 @@
+{
+  "before": {
+    "scenario": "heap",
+    "rows": 100000,
+    "seconds": 360,
+    "startedAt": "2026-12-29T14:37:05.767Z",
+    "finishedAt": "2026-12-29T14:43:06.183Z",
+    "postGC": [
+      {
+        "atMs": 60012,
+        "jsHeapMiB": 7.496,
+        "jsAllocatedMiB": 7.938,
+        "backingMiB": 1.726,
+        "blinkMiB": 2.949,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214,
+        "census": {
+          "closures": 12342,
+          "updates": 79,
+          "updaterClosures": 32
+        }
+      },
+      {
+        "atMs": 300013,
+        "jsHeapMiB": 7.539,
+        "jsAllocatedMiB": 8.188,
+        "backingMiB": 1.726,
+        "blinkMiB": 2.949,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214
+      },
+      {
+        "atMs": 360015,
+        "jsHeapMiB": 7.555,
+        "jsAllocatedMiB": 8.188,
+        "backingMiB": 1.726,
+        "blinkMiB": 2.949,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214,
+        "census": {
+          "closures": 12492,
+          "updates": 439,
+          "updaterClosures": 182
+        }
+      }
+    ]
+  },
+  "after": {
+    "scenario": "heap",
+    "rows": 100000,
+    "seconds": 360,
+    "startedAt": "2026-12-29T14:43:12.512Z",
+    "finishedAt": "2026-12-29T14:49:12.949Z",
+    "postGC": [
+      {
+        "atMs": 60013,
+        "jsHeapMiB": 7.55,
+        "jsAllocatedMiB": 8.188,
+        "backingMiB": 1.726,
+        "blinkMiB": 3.061,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214,
+        "census": {
+          "closures": 12347,
+          "updates": 4,
+          "updaterClosures": 0
+        }
+      },
+      {
+        "atMs": 300014,
+        "jsHeapMiB": 7.554,
+        "jsAllocatedMiB": 8.188,
+        "backingMiB": 1.726,
+        "blinkMiB": 2.993,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214
+      },
+      {
+        "atMs": 360037,
+        "jsHeapMiB": 7.556,
+        "jsAllocatedMiB": 8.188,
+        "backingMiB": 1.726,
+        "blinkMiB": 2.993,
+        "nodes": 1489,
+        "documents": 2,
+        "listeners": 214,
+        "census": {
+          "closures": 12347,
+          "updates": 4,
+          "updaterClosures": 0
+        }
+      }
+    ]
+  }
+}

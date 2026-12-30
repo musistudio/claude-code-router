@@ -38,6 +38,55 @@ Windows PowerShell 使用：
 
 下文使用 `miwu`。仅安装桌面端时，把它替换为 `miwu-app` 或提示词中的完整路径。两者优先连接同一用户、同一配置目录下的桌面端，其次连接运行中的 CLI 服务。两者都没启动时可离线编辑配置，下次启动时生效。用 `gateway status` 查看实际连接对象。桌面端与 CLI 通过本地套接字或 Windows 命名管道通信，使用桌面端无需启动 Web 管理服务。
 
+## 让 Agent 安全执行多步任务
+
+```sh
+miwu doctor --json
+miwu describe
+miwu describe batch
+miwu describe plugin test
+miwu describe rpc getRequestLogs
+```
+
+检查 `doctor` 返回的 `owner`、`gateway.ready` 和 `issues`。离线环境可以开发和测试普通插件。用 `describe` 列出有结构化定义的命令，其他命令仍可查 `help <group> <action> --json`。
+
+### 一次保存多项配置
+
+把以下示例保存为 `plan.json`，替换地址并确认 `lab` 名称未被占用。每一步都是参数数组，后续步骤可以引用前面创建的资源。用 `describe batch` 查看允许的操作。步骤内只接受内联参数，整个计划可用 `-` 从标准输入读取。
+
+```json
+{
+  "steps": [
+    ["provider", "add", "--name", "lab", "--url", "https://example.org/v1", "--model", "one"],
+    ["model", "add", "lab", "two"],
+    ["rule", "add", "alias", "--data", { "pattern": "test", "target": "lab/two" }]
+  ]
+}
+```
+
+```sh
+miwu batch @plan.json --dry-run --json
+miwu batch @plan.json --plan "<planId>" --confirm --json
+miwu model list lab
+miwu rule get alias
+```
+
+默认只预览。核对每一步的 `fields` 和 `result`，确认后将 `<planId>` 替换为预览值。计划、配置版本或运行端类型变化时必须重新预览。预览生成的资源 ID 可能变化，以提交结果为准。任一步校验失败都不会保存计划。运行中的网关可能重新加载或重启。提交会替换最近一次 Recipe 撤销点，在下一次相关编辑前可执行返回的 `rollback` 参数数组。撤销只恢复保存的配置，无法撤销插件产生的外部操作。
+
+### 等待、验证和排错
+
+```sh
+miwu wait gateway --ready --timeout 15000
+miwu wait plugin hello --state loaded --timeout 15000
+miwu logs list --status error --limit 10
+miwu logs tail --limit 5 --timeout 30000 --json
+miwu request --key-id "<id>" --model lab/two --prompt "hello" --trace --confirm
+```
+
+`logs tail` 默认从启动之后的新记录开始，每行一个 JSON 对象。使用 `--after <id>` 从指定记录之后继续。默认等一条记录，超时返回非零退出码和已读游标。`request` 会通过本机网关发送一次可能计费的请求，用 `key list` 获取密钥 ID。仅发送已获授权的数据。追踪会添加随机标识请求头，日志未采样或未匹配时会返回 `trace.matched=false`。
+
+使用 `--json` 时，从标准错误最后一行读取 `code` 和 `error`。遇到 `REVISION_CONFLICT` 先重读配置并重新预览。遇到 `PROFILE_APPLY_INCOMPLETE` 检查 `details.clients`。写操作或真实请求超时后先验证状态，避免重复执行。
+
 ## 用命令配置供应商、模型和 Agent
 
 以下示例假定已设置环境变量 `UPSTREAM_KEY`。把示例地址、模型 ID 和供应商名替换成实际值。重名供应商会自动添加数字后缀，请使用返回的名称。
@@ -154,6 +203,22 @@ miwu plugin status hello
 ```
 
 用 `miwu plugin docs` 查阅离线教程，或阅读[扩展开发文档](/extensions/)。调试进程使用临时存储，执行的代码拥有当前用户的系统权限。本地安装直接引用源码目录。
+
+### 管理市场插件版本
+
+`plugin updates` 检查市场，`plugin upgrade` 升级版本，`plugin update --data` 继续用于修改配置。将下面的 `example-usage` 换成已安装的插件 ID。检查预览后，使用输出中的 `plan` 值确认同一次变更。市场内容或配置发生变化时需要重新预览。
+
+```sh
+miwu plugin updates
+miwu plugin versions example-usage
+miwu plugin upgrade example-usage --dry-run
+miwu plugin upgrade example-usage --confirm --plan "<plan>"
+miwu plugin install example-usage@1.2.0 --dry-run
+miwu plugin pin example-usage --confirm
+miwu plugin upgrade --all --dry-run
+miwu plugin unpin example-usage --confirm
+miwu plugin rollback example-usage --dry-run
+```
 
 ### 用 Electron 读取网页余额
 
@@ -316,10 +381,11 @@ miwu cloud login --admin <email>
 miwu cloud login --device
 miwu cloud logout
 
-# 账户状态、云模型、充值码与设备管理
+# 账户状态、云模型、Stripe 充值与设备管理
 miwu cloud status
 miwu cloud models
-miwu cloud redeem
+miwu cloud topup <amount> <USD|CNY> [--no-browser]
+miwu cloud order <id>
 miwu cloud connect [model ...]
 miwu cloud test <model> --confirm
 miwu cloud revoke <key-id>
@@ -337,12 +403,20 @@ miwu cloud reset-sync --confirm
 # 个人设备组网（共享本机直连 RestAI 模型，仅 /v1/chat/completions）
 miwu cloud network [status]
 miwu cloud network key --confirm
+miwu cloud network identity
+miwu cloud network proxy <share-id> <publisher-pin>
+miwu cloud network trusted <share-id>
+miwu cloud network allow <share-id> <public-key> --confirm
+miwu cloud network deny <share-id> <public-key> --confirm
 miwu cloud network revoke --confirm
-miwu cloud network start <provider/model ...>
+miwu cloud network start <provider/model ...> [--market | --invite email[,email...]] [--concurrency N] [--max-requests N] [--per-user N] [--max-output-tokens N]
+miwu cloud network market [cursor]
+miwu cloud network add <share-id>
+miwu cloud network accept
 miwu cloud network usage
 ```
 
-完整说明、加密范围与组网限制见 [miwu Cloud](../../configuration/cloud/)。
+跨设备调用时，请从发布者处独立核实本次共享的完整 `mw2.…` 公钥串并作为 `<publisher-pin>` 传入。发布设备本机可省略该参数。完整说明、加密范围与组网限制见 [miwu Cloud](../../configuration/cloud/)。
 
 ## 按 Agent 配置启动
 
@@ -385,7 +459,7 @@ miwu default-claude-code -- --help
 | 远程 Origin | `MIWU_PUBLIC_BASE_URL`、`MIWU_WEB_ALLOWED_ORIGINS` | 反向代理公开来源与额外允许的浏览器 Origin（逗号分隔） |
 | 网关与目录 | `MIWU_RESTAI_BIN`、`MIWU_MODEL_CATALOG_PATH`、`MIWU_MODEL_CATALOG_URL`、`MIWU_RECIPE_CATALOG_URL`、`MIWU_PLUGIN_MARKETPLACE_URL`、`MIWU_RAW_TRACE_ENABLED` | 覆盖 `miwu-restai` 路径、模型/方案/插件目录地址与原始追踪开关 |
 | 代理 | `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | 上游请求系统代理与绕过规则 |
-| miwu Cloud | `MIWU_CLOUD_URL`、`MIWU_CLOUD_DEVICE_NAME`、`MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_SYNC_KEY`、`MIWU_CLOUD_VOUCHER` | 云端服务地址、设备名及非交互登录/同步/兑换凭据 |
+| miwu Cloud | `MIWU_CLOUD_URL`、`MIWU_CLOUD_DEVICE_NAME`、`MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_SYNC_KEY` | 云端服务地址、设备名及非交互登录/同步凭据 |
 | 路径覆盖 | `MIWU_INTERNAL_HOME_DIR`、`MIWU_INTERNAL_APP_DATA_DIR`、`MIWU_INTERNAL_USER_DATA_DIR`、`MIWU_AGY_BIN`、`MIWU_NODE_BIN` | 测试或自定义运行环境下的目录与二进制路径覆盖 |
 
 远程监听（如 `--host 0.0.0.0`）时，务必固定强 `MIWU_WEB_AUTH_TOKEN`、设置 `MIWU_PUBLIC_BASE_URL` / `MIWU_WEB_ALLOWED_ORIGINS`，并在外层使用可信 HTTPS 反向代理与防火墙。

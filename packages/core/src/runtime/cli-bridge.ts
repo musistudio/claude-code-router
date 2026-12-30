@@ -51,7 +51,7 @@ export async function startCliBridge(host: Host, handle: CliHandler): Promise<()
       }
       const { method, args } = JSON.parse(Buffer.concat(chunks).toString());
       if (typeof method !== "string" || !Array.isArray(args) ||
-          !(isManagementMethod(method) || (host === "desktop" && method === "pluginBrowserDebug") || method === "getConfig" || method === "saveConfig" || method === "saveApiKeys" || method === "recipe")) {
+          !(isManagementMethod(method) || (host === "desktop" && method === "pluginBrowserDebug") || method === "commitBatch" || method === "getConfig" || method === "saveConfig" || method === "saveApiKeys" || method === "recipe")) {
         throw new Error("Unknown CLI operation.");
       }
       const value = await handle(method, args);
@@ -81,17 +81,17 @@ export async function startCliBridge(host: Host, handle: CliHandler): Promise<()
   }
 }
 
-export function findCliBridge(): { host: Host; call: CliHandler } | undefined {
+export function findCliBridge(): { host: Host; call: (...args: [...Parameters<CliHandler>, signal?: AbortSignal]) => Promise<unknown> } | undefined {
   for (const host of ["desktop", "service"] as const) {
     const endpoint = readEndpoint(host);
     if (!endpoint) continue;
     return {
       host,
-      call: (method, args) => new Promise((resolve, reject) => {
+      call: (method, args, signal) => new Promise((resolve, reject) => {
         const body = JSON.stringify({ method, args });
         if (Buffer.byteLength(body) > maxBytes) throw new Error("CLI request exceeds 8 MiB.");
         const req = request({
-          socketPath: endpoint.socketPath, method: "POST", agent: false,
+          signal, socketPath: endpoint.socketPath, method: "POST", agent: false,
           headers: { authorization: "Bearer " + endpoint.token, "content-type": "application/json" }
         }, res => {
           const chunks: Buffer[] = [];

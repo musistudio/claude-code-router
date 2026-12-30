@@ -7,6 +7,7 @@ import { PopoverContent, PopoverPortal } from "./popover";
 
 export type SelectOption = {
   disabled?: boolean;
+  icon?: React.ReactNode;
   label: React.ReactNode;
   value: string;
 };
@@ -80,6 +81,13 @@ function optionTextValue(label: React.ReactNode): string {
     return String(label);
   }
   return "";
+}
+
+function SelectLabel({ option }: { option?: SelectOption }) {
+  return <>
+    {option?.icon && <span aria-hidden="true" className="shrink-0">{option.icon}</span>}
+    <span className="min-w-0 flex-1 truncate">{option?.label ?? ""}</span>
+  </>;
 }
 
 const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
@@ -355,7 +363,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           role="option"
           type="button"
         >
-          <span className="min-w-0 flex-1 truncate">{option.label}</span>
+          <SelectLabel option={option} />
           <Check
             aria-hidden="true"
             className={cn(
@@ -455,7 +463,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           title={title ?? (selectedOption ? optionTextValue(selectedOption.label) || undefined : undefined)}
           type="button"
         >
-          <span className="min-w-0 flex-1 truncate">{selectedOption?.label ?? ""}</span>
+          <SelectLabel option={selectedOption} />
           <ChevronDown
             aria-hidden="true"
             className={cn(

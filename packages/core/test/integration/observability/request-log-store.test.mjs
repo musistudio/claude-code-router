@@ -164,7 +164,8 @@ test("RequestLogStore resumes interrupted gateway migrations across bounded batc
       `).all();
       assert.deepEqual(migrations.map(row => ({ ...row })), [
         { completed: 1, migration: "gateway-final-attempt-v1" },
-        { completed: 1, migration: "gateway-outcome-v1" }
+        { completed: 1, migration: "gateway-outcome-v1" },
+        { completed: 1, migration: "request-log-stream-flags-v1" }
       ]);
       const indexes = migrated.prepare("PRAGMA index_list(request_logs)").all();
       assert.equal(indexes.some((index) => index.name === "request_logs_request_id_idx"), true);
@@ -318,6 +319,49 @@ test("RequestLogStore keeps list rows lightweight and detail rows complete", asy
     assert.match(detail.responseBody?.text ?? "", /response-model/);
   } finally {
     await store?.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("WS speed uses matching per-turn timing frames and rejects millisecond bursts", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-ws-speed-"));
+  const file = path.join(dir, "logs.sqlite");
+  const store = new RequestLogStore(file);
+  try {
+    await store.list({ pageSize: 1 });
+    const db = createSqliteDatabase(file);
+    try {
+      const insert = db.prepare(`INSERT INTO request_logs
+        (created_at,method,path,url,status_code,ok,is_stream,duration_ms,output_tokens,
+         request_headers,response_body_content_type,response_body_text,stream_metrics_json)
+        VALUES (?, 'POST','/v1/responses','/v1/responses',200,1,1,3581,17,
+          '{"upgrade":"websocket"}','application/x-ndjson',?,?)`);
+      for (const [id, upstreamSamplingMs] of [["old"], ["wrong"], ["new", 217]]) {
+        const frames = [
+          { type: "response.output_text.delta", delta: "text" },
+          { type: "responsesapi.websocket_timing", timing_metrics: { response_id: id === "wrong" ? "other" : id,
+            num_engine_calls: 1, num_sampled_tokens_total: 17, critical_path: { sampling_and_stream_total_ms: 217 } } },
+          { type: "response.completed", response: { id, usage: { output_tokens: 17 } } }
+        ];
+        insert.run(new Date().toISOString(), frames.map(frame => JSON.stringify(frame)).join("\n"),
+          JSON.stringify({ sampleStatus: "complete", activeOutputMs: 1, upstreamSamplingMs, timeToFirstSignalMs: 3285, tailMs: 295 }));
+      }
+    } finally {
+      db.close();
+    }
+    const [fresh, mismatch, legacy] = (await store.list({ pageSize: 10 })).items;
+    assert.equal(fresh.outputTokensPerSecond, 73.7);
+    assert.equal(fresh.activeOutputMs, 1);
+    assert.equal(fresh.timeToFirstSignalMs, 3285);
+    assert.equal(legacy.outputTokensPerSecond, undefined);
+    const oldDetail = await store.getDetail({ id: legacy.id });
+    assert.equal(oldDetail.upstreamSamplingMs, 217);
+    assert.equal(oldDetail.outputTokensPerSecond, 73.7);
+    const invalid = await store.getDetail({ id: mismatch.id });
+    assert.equal(invalid.outputTokensPerSecond, undefined);
+    assert.equal(invalid.streamSpeedSampleStatus, "batched_output");
+  } finally {
+    await store.close();
     rmSync(dir, { force: true, recursive: true });
   }
 });
@@ -666,6 +710,13 @@ test("RequestLogStore redacts secrets and records MIWU metadata", async () => {
         "x-goog-api-key": "google-request-secret"
       },
       requestId: "request-log-metadata-test",
+      routeTrace: {
+        version: 2, complete: true, attemptCount: 1, hopCount: 0, hops: [], truncated: false,
+        finalSnapshot: {
+          method: "POST", url: "/v1/chat/completions", headerSource: "upstream", bodySizeBytes: 0, bodyTruncated: false,
+          headers: { authorization: "Bearer provider-secret", "x-metadata": ["normal", "Basic provider-secret"], "x-test": "visible" }
+        }
+      },
       responseBodyText: "",
       responseHeaders: {
         "content-type": "text/event-stream",
@@ -687,6 +738,14 @@ test("RequestLogStore redacts secrets and records MIWU metadata", async () => {
 
     assert.ok(detail);
     assert.equal(detail.requestHeaders["api-key"], "[redacted]");
+    assert.deepEqual({ ...detail.routeTrace.finalSnapshot.headers }, {
+      authorization: "[redacted]", "x-metadata": "[redacted]", "x-test": "visible"
+    });
+    const db = createSqliteDatabase(path.join(dir, "request-logs.sqlite"));
+    try {
+      const row = db.prepare("SELECT * FROM request_route_traces WHERE request_log_id = ?").get(detail.id);
+      assert.doesNotMatch(JSON.stringify(row), /provider-secret/);
+    } finally { db.close(); }
     assert.equal(detail.requestHeaders.authorization, "[redacted]");
     assert.equal(detail.requestHeaders.cookie, "[redacted]");
     assert.equal(detail.requestHeaders["ocp-apim-subscription-key"], "[redacted]");
@@ -1438,6 +1497,7 @@ test("RequestLogStore analyzes agent sessions and exposes trace payloads", async
     assert.equal(analysis.totals.requestCount, 1);
     assert.equal(analysis.agents[0]?.agent, "codex");
     assert.equal(analysis.sessions[0]?.id, "session-1");
+    assert.equal(analysis.sessions[0]?.title, "inspect repo");
     assert.equal(analysis.tools[0]?.name, "read_file");
 
     const selected = await store.analyze({
@@ -1445,6 +1505,8 @@ test("RequestLogStore analyzes agent sessions and exposes trace payloads", async
       sessionAgent: "codex",
       sessionId: "session-1"
     });
+    assert.equal(selected.selectedSession?.tokenOutline?.total, 7);
+    assert.equal(selected.selectedSession?.tokenOutline?.tools[0].count, 1);
     assert.equal(selected.selectedSession?.trace.toolRunCount, 1);
     assert.equal(selected.selectedSession?.trace.llmRunCount, 1);
     assert.equal(selected.selectedSession?.conversation.length, 1);
@@ -1636,6 +1698,8 @@ test("RequestLogStore reads sidecar bodies when pairing session tool results", a
       sessionAgent: "claude-code",
       sessionId: "session-tool-result-sidecar"
     });
+    assert.equal(selected.selectedSession?.tokenOutline?.total, 12);
+    assert.equal(selected.selectedSession?.tokenOutline?.tools[0].count, 1);
     const toolRun = selected.selectedSession?.trace.runs.find((run) => run.kind === "tool" && run.toolName === "Bash");
     assert.ok(toolRun);
     assert.match(toolRun.tool?.result?.preview ?? "", /sidecar probe result/);
@@ -2291,4 +2355,68 @@ test("request logs filter protocol and streaming mode before counting and paging
   const page = await store.list({ protocol: "WebSocket", isStream: false, pageSize: 1, page: 2 });
   assert.equal(page.total, 2);
   assert.equal(page.items[0].requestId, "upgrade");
+});
+
+test("log pagination refreshes counts and options after local and external writes", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-log-pages-"));
+  const file = path.join(dir, "logs.sqlite");
+  const store = new RequestLogStore(file);
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  assert.equal((await store.list()).total, 0);
+  await store.record({
+    startedAt: new Date().toISOString(), method: "POST", path: "/v1/messages",
+    url: "http://localhost/v1/messages", requestHeaders: {}, requestBody: Buffer.from("{}"),
+    requestId: "first", model: "alpha", providerName: "one", statusCode: 200, durationMs: 5
+  });
+  const page = await store.list();
+  assert.equal(page.total, 1);
+  page.options.models.length = 0;
+  assert.deepEqual((await store.list({ pageSize: 1 })).options.models, ["alpha"]);
+  assert.equal((await store.list({ model: "beta" })).total, 0);
+  const writer = createSqliteDatabase(file);
+  try {
+    writer.exec("UPDATE request_logs SET model = 'beta'");
+  } finally {
+    writer.close();
+  }
+  const refreshed = await store.list({ model: "beta" });
+  assert.equal(refreshed.total, 1);
+  assert.deepEqual(refreshed.options.models, ["beta"]);
+  assert.equal((await store.list({ model: "alpha" })).total, 0);
+});
+
+test("stream flag repair persists its cursor and handles new legacy rows after restart", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-stream-cursor-"));
+  const file = path.join(dir, "logs.sqlite");
+  const store = new RequestLogStore(file);
+  t.after(async () => {
+    await store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await store.initialize();
+  await store.close();
+  for (const [added, count] of [[501, 501], [1, 502]]) {
+    const writer = createSqliteDatabase(file);
+    try {
+      const insert = writer.prepare(`INSERT INTO request_logs(created_at, method, path, request_body_text)
+        VALUES (?, 'POST', '/v1/messages', '{"stream":true}')`);
+      const now = new Date().toISOString();
+      writer.exec("BEGIN");
+      for (let i = 0; i < added; i++) insert.run(now);
+      writer.exec("COMMIT");
+    } finally {
+      writer.close();
+    }
+    assert.equal((await store.list({ isStream: true })).total, count);
+    await store.close();
+    const db = createSqliteDatabase(file);
+    try {
+      assert.equal(db.prepare("SELECT last_id FROM request_log_schema_migrations WHERE migration = 'request-log-stream-flags-v1'").get().last_id, count);
+    } finally {
+      db.close();
+    }
+  }
 });

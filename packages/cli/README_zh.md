@@ -305,9 +305,10 @@ miwu cloud status
 miwu cloud devices
 miwu cloud remove-device <device-id>
 
-# 充值码与托管云端模型
+# Stripe 充值与托管云端模型
 miwu cloud models
-miwu cloud redeem
+miwu cloud topup <amount> <USD|CNY> [--no-browser]
+miwu cloud order <id>
 miwu cloud connect [model ...]
 miwu cloud test <model> --confirm
 miwu cloud revoke <key-id>
@@ -323,7 +324,10 @@ miwu cloud reset-sync --confirm
 # 个人设备组网（共享本机直连 RestAI 模型，仅 /v1/chat/completions）
 miwu cloud network [status]
 miwu cloud network key --confirm
-miwu cloud network start <provider/model ...>
+miwu cloud network start <provider/model ...> [--market | --invite email[,email...]] [--concurrency N] [--max-requests N] [--max-output-tokens N]
+miwu cloud network market
+miwu cloud network add <share-id>
+miwu cloud network accept
 miwu cloud network usage
 miwu cloud network revoke --confirm
 ```
@@ -361,7 +365,7 @@ miwu <配置名称或 ID> [cli|app] [-- <Agent 参数>]
 | `MIWU_WEB_HOST`、`MIWU_WEB_PORT`、`MIWU_WEB_AUTH_TOKEN` | 管理服务默认监听地址、端口与固定认证 Token |
 | `MIWU_PUBLIC_BASE_URL`、`MIWU_WEB_ALLOWED_ORIGINS` | 可信公开来源与额外允许的浏览器 Origin |
 | `MIWU_RESTAI_BIN`、`MIWU_MODEL_CATALOG_PATH`、`MIWU_MODEL_CATALOG_URL`、`MIWU_RECIPE_CATALOG_URL`、`MIWU_PLUGIN_MARKETPLACE_URL`、`MIWU_RAW_TRACE_ENABLED` | 原生 RestAI 路径、目录地址覆盖与原始追踪开关 |
-| `MIWU_CLOUD_URL`、`MIWU_CLOUD_DEVICE_NAME`、`MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_SYNC_KEY`、`MIWU_CLOUD_VOUCHER` | miwu Cloud 地址、设备名与非交互登录/同步/兑换输入 |
+| `MIWU_CLOUD_URL`、`MIWU_CLOUD_DEVICE_NAME`、`MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_SYNC_KEY` | miwu Cloud 地址、设备名与非交互登录/同步输入 |
 | `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` | 上游请求代理设置 |
 | `MIWU_INTERNAL_HOME_DIR`、`MIWU_INTERNAL_APP_DATA_DIR`、`MIWU_INTERNAL_USER_DATA_DIR`、`MIWU_AGY_BIN`、`MIWU_NODE_BIN` | 目录与二进制路径覆盖 |
 

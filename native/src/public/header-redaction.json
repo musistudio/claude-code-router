@@ -1,0 +1,4 @@
+{
+  "name": "auth|cookie|key|token|secret|password|passwd|signature|credential|cert|bearer|csrf|jwt|(?:account|user|access)[-_.]?id|(?:^|[-_.])(?:pass|pwd|sig)(?:$|[-_.])|^(?:x-)?session$|^sec-websocket-(?:protocol|accept)$|^(?:referer|forwarded|x-forwarded-for|x-real-ip|cf-connecting-ip|x-codex-turn-state)$",
+  "value": "\\b(?:bearer|basic)\\s+\\S+|\\b(?:sk-|gh[pousr]_|github_pat_|AIza)[\\w-]{12,}|\\beyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+|(?:api[-_]?key|token|password|secret|signature)[\\s\"']*[:=]|/miwu-client/"
+}

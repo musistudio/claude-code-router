@@ -1,3 +1,6 @@
+import { buildTokenOutline, sessionLabels, shortTitle } from "./session-outline";
+import { withLocalSessionTitles } from "./session-titles";
+import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
 import { catalogAgentId } from "@miwu/core/contracts/agent-catalog";
 import { readRequestLogRetentionDays } from "@miwu/core/config/config-repository";
 import agentHistorySchema from "../../../../native/src/public/agent-history.sql";
@@ -24,7 +27,7 @@ import {
 import { maxRequestLogBodyBytes, rawTraceHardMaxBodyBytes, resolveRequestLogRetentionDays } from "@miwu/core/observability/request-log-limits";
 import { compactBase64ImagePayloads } from "@miwu/core/observability/request-log-body";
 import { requestLogRequestedModel, requestLogResponseModel } from "@miwu/core/observability/request-log-model";
-import { isSensitiveRequestLogHeaderName } from "@miwu/core/observability/sensitive-headers";
+import { redactLogHeader, safeLogHeaders } from "@miwu/core/observability/sensitive-headers";
 import { inferGatewayClient } from "@miwu/core/gateway/http/io";
 import { createSseBoundaryTracker, type SseBoundaryRepair } from "@miwu/core/gateway/request/sse-terminal";
 import type {
@@ -65,6 +68,8 @@ import type {
   RequestLogFilterOptions,
   RequestLogListFilter,
   RequestLogPage,
+  RoutingLogSnapshot,
+  RequestLogPollResult,
   RequestLogRetryAttempt,
   RequestLogStatusFilter,
   RequestRouteTrace,
@@ -232,6 +237,7 @@ export type RequestLogStoreWriteResult = {
 type StoredRequestLogEntry = {
   apiKeyName?: string;
   activeOutputMs?: number;
+  upstreamSamplingMs?: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
   client: string;
@@ -281,6 +287,7 @@ type StoredRequestLogEntry = {
 };
 
 type AnalyzedAgentRequest = AgentAnalysisRequestRow & {
+  labels: ReturnType<typeof sessionLabels>;
   client: string;
   completedAt: string;
   conversation?: AgentAnalysisConversationTurn;
@@ -293,6 +300,7 @@ type AnalyzedAgentRequest = AgentAnalysisRequestRow & {
 };
 
 type AgentLogDetails = {
+  labels: ReturnType<typeof sessionLabels>;
   agent: AgentKind;
   conversationMessages?: AgentConversationMessages;
   routeReason?: string;
@@ -426,6 +434,8 @@ const emptyAgentAnalysisTotals: AgentAnalysisTotals = {
   totalTokens: 0
 };
 type AgentAnalysisCacheEntry = {
+  titledSnapshot: AgentAnalysisSnapshot;
+  titlesReadAt: number;
   oldestScannedAt: number;
   dataVersion: number;
   filterKey: string;
@@ -443,6 +453,17 @@ export class RequestLogStore {
   private bodySweepCompletedAt = 0;
   private revision = 0;
   private analysisCache?: AgentAnalysisCacheEntry;
+  // One bounded metadata entry for polling and pagination. Never retain rows
+  // or request bodies. data_version covers other writers, total_changes our own.
+  private routingRevision?: { version: number; changes: number; revision: string };
+  private listMetadata?: {
+    revision: string;
+    version: number;
+    changes: number;
+    filter: string;
+    count: number;
+    options: RequestLogFilterOptions;
+  };
 
   constructor(
     private readonly dbFile: string,
@@ -453,8 +474,8 @@ export class RequestLogStore {
       ? readRequestLogRetentionDays : () => 1
   ) {}
 
-  async initialize(options?: { streamFlagsChecked?: boolean }): Promise<void> {
-    await this.getDatabase(options?.streamFlagsChecked);
+  async initialize(): Promise<void> {
+    await this.getDatabase();
   }
 
   invalidateAnalysisCache(): void {
@@ -473,6 +494,8 @@ export class RequestLogStore {
     this.insertRequestStatement = undefined;
     this.insertRouteTraceStatement = undefined;
     this.lastRetentionCleanupMinute = undefined;
+    this.listMetadata = undefined;
+    this.routingRevision = undefined;
     this.analysisCache = undefined;
     this.bodySweep?.return(undefined);
     this.bodySweep = undefined;
@@ -1131,14 +1154,59 @@ export class RequestLogStore {
   }
 
   async list(filter: RequestLogListFilter = {}): Promise<RequestLogPage> {
+    return (await this.pollList(filter)).snapshot!;
+  }
+
+  // The providers view only needs the latest outcome for each model in
+  // the last 100 requests. Avoid paging counts, distinct scans and bodies.
+  async pollRoutingLogs(previousRevision?: string): Promise<RequestLogPollResult<RoutingLogSnapshot>> {
+    const database = await this.getDatabase();
+    this.pruneOldRequestLogs(database);
+    const version = firstNumber(queryRows(database, "PRAGMA data_version"), "data_version");
+    const changes = firstNumber(queryRows(database, "SELECT total_changes() AS n"), "n");
+    const previous = this.routingRevision;
+    if (!database.isTransaction && previous && previous.version === version &&
+        previous.changes === changes && previous.revision === previousRevision) {
+      return { revision: previousRevision };
+    }
+    const { where, params } = buildLogWhereClause({});
+    const items = queryRows(database, `SELECT created_at, provider, model, ok, error
+      FROM request_logs ${where} ORDER BY created_at DESC, id DESC LIMIT 100`, params).map(row => ({
+      createdAt: String(row.created_at ?? ""),
+      provider: normalizeLabel(String(row.provider ?? ""), "unknown"),
+      model: normalizeLabel(String(row.model ?? ""), "unknown"),
+      ok: normalizeCount(row.ok) === 1,
+      error: String(row.error ?? "")
+    }));
+    const revision = randomUUID();
+    if (!database.isTransaction) this.routingRevision = { version, changes, revision };
+    return { revision, snapshot: { generatedAt: new Date().toISOString(), items } };
+  }
+
+  async pollList(filter: RequestLogListFilter = {}, previousRevision?: string, preview = false): Promise<RequestLogPollResult> {
     const database = await this.getDatabase();
     this.pruneOldRequestLogs(database);
     const pageSize = clampInteger(filter.pageSize, 1, 100, 25);
     const page = clampInteger(filter.page, 1, Number.MAX_SAFE_INTEGER, 1);
     const query = buildLogWhereClause(filter);
-    const count = firstNumber(queryRows(database, `SELECT COUNT(*) AS total FROM request_logs ${query.where}`, query.params), "total");
+    const latestId = filter.afterId === undefined ? undefined :
+      firstNumber(queryRows(database, "SELECT COALESCE(MAX(rowid), 0) AS latest FROM request_logs", []), "latest");
+    const countRows = () => firstNumber(queryRows(database,
+      `SELECT COUNT(*) AS total FROM request_logs ${query.where}`, query.params), "total");
+    // The first page can be displayed before scanning the entire database
+    // for counts and filters. Later pages need a count to clamp their offset.
+    const metadata = latestId === undefined
+      ? this.listPageMetadata(database, query, countRows, preview && page === 1)
+      : undefined;
+    const pending = latestId === undefined && !metadata;
+    const count = pending ? 0 : metadata?.count ?? countRows();
     const totalPages = Math.max(1, Math.ceil(count / pageSize));
     const normalizedPage = Math.min(page, totalPages);
+    // A fresh metadata entry gets a unique revision even after worker restart.
+    // Cursor requests always read the database. Unchanged UI pages need no
+    // row decoding, cloning across two IPC boundaries or React comparison.
+    const revision = metadata && `${metadata.revision}:${normalizedPage}:${pageSize}`;
+    if (revision && revision === previousRevision) return { revision };
     const offset = (normalizedPage - 1) * pageSize;
     const rows = queryRows(
       database,
@@ -1194,21 +1262,28 @@ export class RequestLogStore {
             error
           FROM request_logs
           ${query.where}
-          ORDER BY created_at DESC, id DESC
+          ORDER BY ${filter.afterId === undefined ? "created_at DESC, id DESC" : "rowid ASC"}
           LIMIT ? OFFSET ?
         `,
         [...query.params, pageSize, offset]
     ).map(toRequestLogEntry);
 
-    return {
+    const snapshot = {
       generatedAt: new Date().toISOString(),
       items: rows,
-      options: await this.getFilterOptions(),
+      ...(latestId === undefined ? {} : { latestId }),
+      options: metadata ? {
+        credentials: metadata.options.credentials.slice(),
+        models: metadata.options.models.slice(),
+        providers: metadata.options.providers.slice()
+      } : { credentials: [], models: [], providers: [] },
       page: normalizedPage,
       pageSize,
-      total: count,
+      ...(pending ? { metadataPending: true } : {}),
+      total: pending ? rows.length : count,
       totalPages
     };
+    return { revision, snapshot };
   }
 
   async getDetail(request: RequestLogDetailRequest): Promise<RequestLogEntry | undefined> {
@@ -1221,7 +1296,8 @@ export class RequestLogStore {
     if (!entry) {
       return undefined;
     }
-    entry.routeTrace = readRequestRouteTrace(database, requestLogId);
+    const trace = readRequestRouteTrace(database, requestLogId);
+    entry.routeTrace = trace && sanitizeTraceHeaders(trace);
     return entry;
   }
 
@@ -1308,10 +1384,12 @@ export class RequestLogStore {
       this.analysisCache.filterKey === filterKey &&
       this.analysisCache.oldestScannedAt >= since.getTime() &&
       floorHour(new Date(this.analysisCache.snapshot.generatedAt)).getTime() === floorHour(now).getTime()) {
-      return {
-        ...this.analysisCache.snapshot,
-        generatedAt: now.toISOString()
-      };
+      // Local title changes do not advance the request database revision.
+      if (now.getTime() - this.analysisCache.titlesReadAt >= 15000) {
+        this.analysisCache.titledSnapshot = withLocalSessionTitles(this.analysisCache.snapshot);
+        this.analysisCache.titlesReadAt = now.getTime();
+      }
+      return { ...this.analysisCache.titledSnapshot, generatedAt: now.toISOString() };
     }
     let oldestScannedAt = Infinity;
     const requestedAgent = normalizeAgentFilter(filter.agent);
@@ -1361,7 +1439,7 @@ export class RequestLogStore {
       ? applyRequestConcurrency(sessionScopedRequests)
       : requests;
     const selectedSession = sessionScopedRequests
-      ? buildAgentSessionDetail(analysisRequests, this.bodyDir)
+      ? buildAgentSessionDetail(analysisRequests, database, this.bodyDir)
       : undefined;
 
     const snapshot: AgentAnalysisSnapshot = {
@@ -1384,14 +1462,17 @@ export class RequestLogStore {
       tools: buildAgentToolRows(analysisRequests),
       totals: buildAgentAnalysisTotals(analysisRequests)
     };
+    const titledSnapshot = withLocalSessionTitles(snapshot);
     this.analysisCache = {
+      titledSnapshot,
+      titlesReadAt: now.getTime(),
       dataVersion,
       oldestScannedAt,
       filterKey,
       revision: this.revision,
       snapshot
     };
-    return snapshot;
+    return titledSnapshot;
   }
 
   async getTracePayload(request: AgentAnalysisTracePayloadRequest): Promise<AgentAnalysisTracePayloadFullResult> {
@@ -1420,25 +1501,35 @@ export class RequestLogStore {
     return fullPayloadResult(found.value, body.truncated);
   }
 
-  private async getFilterOptions(): Promise<RequestLogFilterOptions> {
-    const database = await this.getDatabase();
-    return {
+  private listPageMetadata(database: SqlDatabase, query: ReturnType<typeof buildLogWhereClause>, countRows: () => number, cachedOnly: boolean) {
+    const version = firstNumber(queryRows(database, "PRAGMA data_version"), "data_version");
+    const changes = firstNumber(queryRows(database, "SELECT total_changes() AS n"), "n");
+    const filter = JSON.stringify([query.where, query.params]);
+    const previous = database.isTransaction ? undefined : this.listMetadata;
+    const current = previous?.version === version && previous.changes === changes ? previous : undefined;
+    if (current?.filter === filter) return current;
+    if (cachedOnly) return undefined;
+    const count = countRows();
+    const options = current?.options ?? {
       credentials: readDistinctValues(database, "credential_id"),
       models: readDistinctValues(database, "model"),
       providers: readDistinctValues(database, "provider")
     };
+    const metadata = { version, changes, filter, count, options, revision: randomUUID() };
+    if (!database.isTransaction && filter.length <= 4096) this.listMetadata = metadata;
+    return metadata;
   }
 
-  private async getDatabase(streamFlagsChecked = false): Promise<SqlDatabase> {
+  private async getDatabase(): Promise<SqlDatabase> {
     if (this.database) {
       return this.database;
     }
 
-    this.initPromise ??= this.open(streamFlagsChecked);
+    this.initPromise ??= this.open();
     return this.initPromise;
   }
 
-  private async open(streamFlagsChecked: boolean): Promise<SqlDatabase> {
+  private async open(): Promise<SqlDatabase> {
     mkdirSync(dirname(this.dbFile), { recursive: true });
     const database = createSqliteDatabase(this.dbFile);
     configureSqliteDatabase(database);
@@ -1563,7 +1654,7 @@ export class RequestLogStore {
       ON request_logs(event_id)
       WHERE event_id <> '';
     `);
-    if (!streamFlagsChecked) backfillRequestLogStreamFlags(database);
+    backfillRequestLogStreamFlags(database);
 
     this.database = database;
     this.pruneOldRequestLogs(database);
@@ -1881,7 +1972,10 @@ function suppressedRawTraceBody(
 }
 
 export const requestLogStore = new RequestLogStore(REQUEST_LOGS_DB_FILE);
-export const requestLogRuntime = createRequestLogRuntime({ dbFile: REQUEST_LOGS_DB_FILE });
+export const requestLogRuntime = createRequestLogRuntime({
+  dbFile: REQUEST_LOGS_DB_FILE,
+  queryIdleTimeoutMs: isDesktopAppRuntime() ? 30_000 : undefined
+});
 export { createRequestLogRuntime } from "@miwu/core/observability/request-log-runtime";
 
 export function recordGatewayRequestLog(input: RequestLogRecordInput): RequestLogEnqueueResult {
@@ -1970,6 +2064,7 @@ function toAnalyzedAgentRequest(entry: StoredRequestLogEntry): AnalyzedAgentRequ
 
   return {
     agent: details.agent,
+    labels: details.labels,
     cacheReadTokens: entry.cacheReadTokens,
     cacheWriteTokens: entry.cacheWriteTokens,
     client: entry.client,
@@ -2024,10 +2119,15 @@ function extractAgentLogDetails(entry: StoredRequestLogEntry): AgentLogDetails {
   const agent = inferAgentKind(entry, requestPayloads, responsePayloads);
   const toolCalls = extractToolCalls(responsePayloads);
   const toolResults = extractToolResults([...requestPayloads, ...responsePayloads], entry);
+  const labels = sessionLabels(requestPayloads[0]);
   const conversationMessages = extractConversationMessages(entry, requestPayloads, responsePayloads, toolCalls);
 
   return {
     agent,
+    labels: {
+      ...labels,
+      title: shortTitle(readHeaderValue(entry.requestHeaders, "x-session-title") ?? readHeaderValue(entry.requestHeaders, "x-conversation-title")) || labels.title
+    },
     conversationMessages,
     routeReason,
     sessionId: extractAgentSessionId(entry, requestPayloads, agent),
@@ -3560,6 +3660,7 @@ function buildAgentSessionRow(items: AnalyzedAgentRequest[]): AgentAnalysisSessi
     agent: first.agent,
     client: first.client,
     durationMs: Math.max(0, last.endedAtMs - first.startedAtMs),
+    title: items.findLast(item => item.labels.title)?.labels.title ?? items.find(item => item.labels.prompt)?.labels.prompt,
     id: first.sessionId,
     lastRequestId: last.requestId,
     lastSeenAt: last.completedAt || last.createdAt,
@@ -3589,14 +3690,28 @@ function selectAgentSessionRequests(
 
 function buildAgentSessionDetail(
   sessionRequests: AnalyzedAgentRequest[],
-  bodyDir?: string
+  database: SqlDatabase,
+  bodyDir: string
 ): AgentAnalysisSessionDetail | undefined {
   if (sessionRequests.length === 0) {
     return undefined;
   }
-  const extraToolResults = bodyDir
-    ? collectSessionToolResultsFromFullBodies(sessionRequests, bodyDir)
-    : [];
+  const extraToolResults = collectSessionToolResultsFromFullBodies(sessionRequests, bodyDir);
+  const latest = sessionRequests.findLast(item => item.ok && !item.subagentModel)
+    ?? sessionRequests.findLast(item => item.ok) ?? sessionRequests.at(-1);
+  // Inline bodies are discarded during the list scan. Only reload the selected
+  // request, using its sidecar directly when available.
+  const meta = latest?.requestBody;
+  const body = !latest || latest.archived || !meta?.sizeBytes || meta.truncated ? undefined
+    : meta.bodyRef ? hydrateRequestLogBodyFromRef(bodyDir, meta)
+    : readRequestLogById(database, latest.id)?.requestBody;
+  const payload = parseLogBodyPayloads(body)[0];
+  const tokenOutline = latest && payload ? buildTokenOutline(payload, {
+    createdAt: latest.createdAt, provider: latest.provider, model: latest.model, promptTokens: agentAnalysisPromptTokenCount(latest)
+  }) : undefined;
+  const session = buildAgentSessionRow(sessionRequests);
+  const labels = sessionLabels(payload);
+  session.title = labels.title || session.title || labels.prompt;
 
   return {
     conversation: buildAgentConversationTurns(sessionRequests),
@@ -3605,7 +3720,8 @@ function buildAgentSessionDetail(
     models: buildAgentSessionModelRows(sessionRequests),
     requests: [...sessionRequests].reverse().map(stripAnalysisInternals),
     routes: buildAgentRouteRows(sessionRequests),
-    session: buildAgentSessionRow(sessionRequests),
+    session,
+    tokenOutline,
     statusCodes: buildStatusCodeCounts(sessionRequests),
     subagents: buildAgentSubagentRows(sessionRequests),
     tools: buildAgentToolRows(sessionRequests),
@@ -4123,6 +4239,7 @@ function maxConcurrentRequests(requests: AnalyzedAgentRequest[]): number {
 function stripAnalysisInternals(request: AnalyzedAgentRequest): AgentAnalysisRequestRow {
   const {
     completedAt: _completedAt,
+    labels: _labels,
     conversation: _conversation,
     endedAtMs: _endedAtMs,
     requestBody: _requestBody,
@@ -4666,29 +4783,20 @@ function ensurePendingRawTraceUpdateSchema(database: SqlDatabase): void {
 // a time instead: avoid writes while a statement is still
 // iterating this connection, so the ids loop must close before the updates.
 function backfillRequestLogStreamFlags(database: SqlDatabase): void {
-  const ids: number[] = [];
-  for (const row of iterateRows(
-    database,
-      `
-        SELECT rowid AS id
-        FROM request_logs
-        WHERE source_usage_id IS NULL
-          AND is_stream = 0
-          AND (
-            path LIKE '%stream%' OR
-            url LIKE '%stream%' OR
-            request_body_text LIKE '%stream%' OR
-            response_headers LIKE '%event-stream%' OR
-            response_body_content_type LIKE '%event-stream%'
-          )
-      `
-  )) {
-    ids.push(normalizeCount(row.id));
-  }
-  if (ids.length === 0) {
-    return;
-  }
-
+  // Modern writers infer is_stream on insert and update. Remember the
+  // checked prefix in this database, including across restarts. A replaced
+  // file carries its own cursor and appended legacy rows still get repaired.
+  const migration = "request-log-stream-flags-v1";
+  const { lastId } = requestLogMigrationState(database, migration);
+  const end = firstNumber(queryRows(database, "SELECT MAX(id) AS latest FROM request_logs"), "latest");
+  if (lastId >= end) return;
+  const candidates = database.prepare(`
+    SELECT id FROM request_logs WHERE id > ? AND id <= ?
+      AND source_usage_id IS NULL AND is_stream = 0
+      AND (path LIKE '%stream%' OR url LIKE '%stream%' OR request_body_text LIKE '%stream%'
+        OR response_headers LIKE '%event-stream%' OR response_body_content_type LIKE '%event-stream%')
+    ORDER BY id LIMIT ?
+  `);
   const readRow = database.prepare(`
     SELECT
       rowid AS id,
@@ -4703,26 +4811,39 @@ function backfillRequestLogStreamFlags(database: SqlDatabase): void {
     WHERE rowid = ?
   `);
   const statement = database.prepare("UPDATE request_logs SET is_stream = 1 WHERE rowid = ?");
-  for (const id of ids) {
-    const row = readRow.get(id) as Record<string, SqlValue> | undefined;
-    if (!row) {
-      continue;
-    }
-    const requestBodyText = String(row.request_body_encoding ?? "utf8") === "utf8"
-      ? String(row.request_body_text ?? "")
-      : undefined;
-    const isStream = inferRequestLogIsStream({
-      path: String(row.path ?? ""),
-      requestBodyText,
-      requestHeaders: parseHeaderJson(row.request_headers),
-      responseBodyContentType: String(row.response_body_content_type ?? ""),
-      responseHeaders: parseHeaderJson(row.response_headers),
-      url: String(row.url ?? "")
-    });
-    if (isStream) {
-      statement.run(id);
+  let cursor = lastId;
+  while (cursor < end) {
+    const batch = candidates.all(cursor, end, requestLogMigrationBatchSize);
+    if (!batch.length) break;
+    for (const candidate of batch) {
+      const id = normalizeCount(candidate.id);
+      cursor = id;
+      const row = readRow.get(id) as Record<string, SqlValue> | undefined;
+      if (!row) {
+        continue;
+      }
+      const requestBodyText = String(row.request_body_encoding ?? "utf8") === "utf8"
+        ? String(row.request_body_text ?? "")
+        : undefined;
+      const isStream = inferRequestLogIsStream({
+        path: String(row.path ?? ""),
+        requestBodyText,
+        requestHeaders: parseHeaderJson(row.request_headers),
+        responseBodyContentType: String(row.response_body_content_type ?? ""),
+        responseHeaders: parseHeaderJson(row.response_headers),
+        url: String(row.url ?? "")
+      });
+      if (isStream) {
+        statement.run(id);
+      }
     }
   }
+  // Advance only after all repairs succeed. Concurrent readers must never
+  // move the cursor backwards when a newer writer finishes first.
+  database.prepare(`
+    UPDATE request_log_schema_migrations SET last_id = ?, completed = 1, updated_at = ?
+    WHERE migration = ? AND last_id < ?
+  `).run(end, Date.now(), migration, end);
 }
 
 type RequestLogStreamInferenceInput = {
@@ -4786,6 +4907,11 @@ function payloadHasStreamFlag(value: unknown, depth = 0): boolean {
 function buildLogWhereClause(filter: RequestLogListFilter): { params: SqlValue[]; where: string } {
   const where: string[] = ["source_usage_id IS NULL", "path NOT LIKE ?"];
   const params: SqlValue[] = ["%/count_tokens%"];
+  if (filter.afterId !== undefined) {
+    if (!Number.isSafeInteger(filter.afterId) || filter.afterId < 0) throw Error("Invalid request log cursor.");
+    where.push("rowid > ?");
+    params.push(filter.afterId);
+  }
   const status = normalizeStatusFilter(filter.status);
   const credential = normalizeFilterValue(filter.credential);
   const model = normalizeFilterValue(filter.model);
@@ -4857,12 +4983,24 @@ function configureSqliteDatabase(database: SqlDatabase): void {
   database.exec("PRAGMA busy_timeout = 5000");
 }
 
+function sanitizeTraceHeaders(trace: RequestRouteTrace): RequestRouteTrace {
+  const clean = (snapshot: RequestRouteTraceSnapshot) => ({
+    ...snapshot, headers: safeLogHeaders(snapshot.headers ?? {})
+  });
+  return {
+    ...trace,
+    ...(trace.ingressSnapshot && { ingressSnapshot: clean(trace.ingressSnapshot) }),
+    ...(trace.finalSnapshot && { finalSnapshot: clean(trace.finalSnapshot) })
+  };
+}
+
 function insertRequestRouteTrace(
   statement: StatementSync,
   requestLogId: number,
   requestId: string,
-  trace: RequestRouteTrace
+  input: RequestRouteTrace
 ): void {
+  const trace = sanitizeTraceHeaders(input);
   statement.run(
     requestLogId,
     requestId,
@@ -5104,13 +5242,42 @@ function readRequestLogById(database: SqlDatabase, id: number): StoredRequestLog
   return row ? toRequestLogEntry(row) : undefined;
 }
 
+// Old WS logs kept the original frames but no engine timing in the metrics.
+// Recover it only from an already loaded detail, never fetch bodies for list rows.
+function recordedSamplingMs(text: string, outputTokens: number): number | undefined {
+  if (!text.includes("responsesapi.websocket_timing")) return;
+  let timing: Record<string, unknown> | undefined;
+  for (const line of text.split("\n")) {
+    if (!line.includes("responsesapi.websocket_timing") && !line.includes("response.completed")) continue;
+    const frame = parseJson(line);
+    if (!isRecord(frame)) continue;
+    if (frame.type === "responsesapi.websocket_timing" && isRecord(frame.timing_metrics)) {
+      timing = frame.timing_metrics;
+    } else if (frame.type === "response.completed" && isRecord(frame.response) && timing &&
+      typeof timing.response_id === "string" && timing.response_id && frame.response.id === timing.response_id &&
+      timing.num_engine_calls === 1 && timing.num_sampled_tokens_total === outputTokens &&
+      isRecord(frame.response.usage) && frame.response.usage.output_tokens === outputTokens) {
+      const duration = timing.engine_iapi_sampling_total_ms ??
+        (isRecord(timing.critical_path) ? timing.critical_path.sampling_and_stream_total_ms : undefined);
+      if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) return duration;
+    }
+  }
+}
+
 function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry {
   const costUsd = asFloat(row.cost_usd);
   const outputTokens = normalizeCount(row.output_tokens);
-  const streamMetrics = parseStoredStreamMetrics(row.stream_metrics_json);
-  const outputTokensPerSecond = streamMetrics?.sampleStatus === "complete" &&
-    streamMetrics.activeOutputMs !== undefined && streamMetrics.activeOutputMs > 0 && outputTokens >= 2
-    ? Math.round(((outputTokens - 1) * 1_000 / streamMetrics.activeOutputMs) * 10) / 10
+  const reasoningTokens = normalizeCount(row.reasoning_tokens);
+  const metrics = parseStoredStreamMetrics(row.stream_metrics_json);
+  if (metrics && !metrics.upstreamSamplingMs && row.response_body_content_type === "application/x-ndjson" &&
+      typeof row.response_body_text === "string" && row.response_body_text) {
+    metrics.upstreamSamplingMs = recordedSamplingMs(row.response_body_text, outputTokens);
+    if (metrics.upstreamSamplingMs && metrics.sampleStatus === "batched_output") metrics.sampleStatus = "complete";
+  }
+  const streamMetrics = resolveStoredStreamMetrics(metrics, outputTokens, reasoningTokens);
+  const windowMs = streamMetrics?.upstreamSamplingMs ?? streamMetrics?.activeOutputMs;
+  const outputTokensPerSecond = streamMetrics?.sampleStatus === "complete" && windowMs && windowMs > 0 && outputTokens >= 2
+    ? Math.round((outputTokens - 1) * 10_000 / windowMs) / 10
     : undefined;
   const requestBody = bodyFromRow(row, "request") ?? emptyBody();
   const responseBody = bodyFromRow(row, "response");
@@ -5125,6 +5292,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     url: String(row.url ?? "")
   });
   return {
+    ...(streamMetrics?.upstreamSamplingMs ? { upstreamSamplingMs: streamMetrics.upstreamSamplingMs } : {}),
     ...(streamMetrics?.activeOutputMs !== undefined ? { activeOutputMs: streamMetrics.activeOutputMs } : {}),
     cacheReadTokens: normalizeCount(row.cache_read_tokens),
     cacheWriteTokens: normalizeCount(row.cache_write_tokens),
@@ -5150,7 +5318,7 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
     path: normalizeLabel(String(row.path ?? ""), "/"),
     ...(streamMetrics?.p95InterEventGapMs !== undefined ? { p95InterEventGapMs: streamMetrics.p95InterEventGapMs } : {}),
     provider: normalizeLabel(String(row.provider ?? ""), "unknown"),
-    reasoningTokens: normalizeCount(row.reasoning_tokens),
+    reasoningTokens,
     ...(streamMetrics?.responseHeadersMs !== undefined ? { responseHeadersMs: streamMetrics.responseHeadersMs } : {}),
     requestedModel: normalizeLabel(String(row.requested_model ?? ""), ""),
     requestBody,
@@ -5177,6 +5345,9 @@ function toRequestLogEntry(row: Record<string, SqlValue>): StoredRequestLogEntry
   };
 }
 
+// Allow at most 10% timing uncertainty with millisecond timestamps (see native signals.rs).
+const minOutputWindowMs = 10;
+
 function resolveStoredStreamMetrics(
   metrics: RequestStreamMetrics | undefined,
   outputTokens: number,
@@ -5191,9 +5362,9 @@ function resolveStoredStreamMetrics(
       sampleStatus = "usage_missing";
     } else if (outputTokens < 2) {
       sampleStatus = "insufficient_tokens";
-    } else if (reasoningTokens > 0 && !metrics.reasoningObserved) {
+    } else if (reasoningTokens > 0 && !metrics.reasoningObserved && !metrics.upstreamSamplingMs) {
       sampleStatus = "hidden_reasoning";
-    } else if (metrics.activeOutputMs === undefined || metrics.activeOutputMs <= 0) {
+    } else if (!metrics.upstreamSamplingMs && (metrics.activeOutputMs === undefined || metrics.activeOutputMs < minOutputWindowMs)) {
       sampleStatus = "batched_output";
     }
   }
@@ -5210,6 +5381,7 @@ function parseStoredStreamMetrics(value: SqlValue): RequestStreamMetrics | undef
   }
   return {
     ...optionalStreamMetricNumber("activeOutputMs", parsed.activeOutputMs),
+    upstreamSamplingMs: asFloat(parsed.upstreamSamplingMs) || undefined,
     estimatedOutputTokens: normalizeCount(parsed.estimatedOutputTokens),
     ...optionalStreamMetricNumber("maxInterEventGapMs", parsed.maxInterEventGapMs),
     ...optionalStreamMetricNumber("p95InterEventGapMs", parsed.p95InterEventGapMs),
@@ -5311,9 +5483,9 @@ function parseHeaderJson(value: SqlValue): Record<string, string | string[]> {
     const result: Record<string, string | string[]> = {};
     for (const [key, headerValue] of Object.entries(parsed)) {
       if (Array.isArray(headerValue)) {
-        result[key] = headerValue.map(String);
+        result[key] = redactLogHeader(key, headerValue.map(String));
       } else if (typeof headerValue === "string") {
-        result[key] = headerValue;
+        result[key] = redactLogHeader(key, headerValue);
       }
     }
     return result;
@@ -6037,11 +6209,7 @@ function sanitizeHeaders(headers: HeaderRecord): Record<string, string | string[
       continue;
     }
     const normalizedKey = key.toLowerCase();
-    if (isSensitiveRequestLogHeaderName(normalizedKey)) {
-      result[normalizedKey] = "[redacted]";
-      continue;
-    }
-    result[normalizedKey] = Array.isArray(value) ? value.map(String) : String(value);
+    result[normalizedKey] = redactLogHeader(normalizedKey, Array.isArray(value) ? value.map(String) : String(value));
   }
   return result;
 }

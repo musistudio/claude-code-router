@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  clientExtensionHeaders,
   createGatewayPlugin,
   mergeUpstreamProviderHeaders,
   rewriteUpstreamProviderUrl,
   sanitizeUpstreamProviderHeaders
 } from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer.ts";
+
+test("agent metadata is protocol aware, case insensitive and excludes connection-scoped fields", () => {
+  const headers = {
+    Connection: "keep-alive, Vendor-State", "vendor-state": "local",
+    "X-Custom-Session-Id": "session", "Vendor-Mode": "fast", "X-Goog-Api-Client": "sdk",
+    "X-Trace-Id": "trace", "User-Agent": "SDK", "X-API_Key": "private", "Content-Length": "8",
+    "Sec-WebSocket-Key": "private", "Access_Token": "private", "X-Miwu-Field-X": "private",
+    "X-OpenAI-Actor-Authorization": "private", "X-Auth-Sub": "local", "ChatGPT-Account-Id": "stale",
+    "CF-Connecting-IP": "private", "Proxy-Authorization": "private", "x-agent-session-token": "private",
+    "Anthropic-Beta": "beta"
+  };
+  const generic = { "x-trace-id": "trace", "user-agent": "SDK" };
+  assert.deepEqual(clientExtensionHeaders(headers, true, "gemini_generate_content"), {
+    ...generic, "x-custom-session-id": "session", "vendor-mode": "fast", "x-goog-api-client": "sdk", "anthropic-beta": "beta"
+  });
+  assert.deepEqual(clientExtensionHeaders(headers, false, "openai_responses"), generic);
+  assert.deepEqual(clientExtensionHeaders(headers, false, "anthropic_messages"), { ...generic, "anthropic-beta": "beta" });
+  assert.deepEqual(mergeUpstreamProviderHeaders(headers, { "Vendor-State": "configured" })["vendor-state"], "configured");
+});
 
 test("#1778 native Gemini sends AI Studio keys as API keys while OpenAI compatibility keeps bearer auth", () => {
   const [hook] = createGatewayPlugin().providerHooks;

@@ -9,3 +9,4 @@ export type RuntimeDistribution = {
 
 declare const __MIWU_DISTRIBUTION__: RuntimeDistribution | undefined;
 export const distribution = typeof __MIWU_DISTRIBUTION__ === "undefined" ? undefined : __MIWU_DISTRIBUTION__;
+export const desktopCliCommandName = distribution?.cliCommand ?? "miwu-app";

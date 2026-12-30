@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import {
   GROK_API_DEFAULT_IMAGE_MODEL,
   GROK_API_DEFAULT_VIDEO_MODEL,
@@ -5,8 +6,6 @@ import {
   isGatewayProviderEnabled
 } from "@miwu/core/contracts/app";
 import type { GatewayMediaProtocol, GatewayProviderConfig } from "@miwu/core/contracts/app";
-
-const localAgentProviderApiKey = "miwu-local-agent-login";
 
 export type GrokMediaKind = "image" | "video";
 
@@ -35,7 +34,7 @@ export function grokMediaModelKind(model: string | undefined): GrokMediaKind | u
 
 export function isImportedGrokAgentProvider(provider: GatewayProviderConfig): boolean {
   const apiKey = provider.apikey || provider.apiKey || provider.api_key || "";
-  if (apiKey !== localAgentProviderApiKey) return false;
+  if (!isLocalAgentLogin(apiKey)) return false;
   const baseUrl = provider.baseurl || provider.baseUrl || provider.api_base_url || "";
   return /(?:^|\.)cli-chat-proxy\.grok\.com$/i.test(urlHost(baseUrl)) || /grok/i.test(provider.name ?? "");
 }

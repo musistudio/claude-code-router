@@ -1,11 +1,16 @@
-import { dotSubscription, type DotPage } from "@miwu/core/agents/codex/app-dot-stream";
+import type { DotPage, DotSubscription } from "@miwu/core/agents/codex/app-dot-stream";
+import { addVirtualPredictionGate } from "@miwu/core/agents/codex/app-predictions";
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import type { AppConfig, ProfileConfig } from "@miwu/core/contracts/app";
 import { codexGatewayBinding, readGatewayJson, registerGatewayClient, type GatewayClient } from "@miwu/core/agents/codex/app-gateway-status";
 
-type Read = (route: "messages" | "subscribe" | "activity" | "environment" | "slack-status" | "threads" | "room" | "onboarding" | "access" | "dots" | "primary" | "bootstrap", before?: string) => Promise<unknown>;
-const readers = new Map<string, { read: Read; identify: (client: GatewayClient) => void }>();
+type Read = (route: "messages" | "activity" | "environment" | "slack-status" | "threads" | "room" | "onboarding" | "access" | "dots" | "primary" | "bootstrap", before?: string) => Promise<unknown>;
+const readers = new Map<string, {
+  read: Read;
+  subscribe: () => Promise<DotSubscription | undefined>;
+  identify: (client: GatewayClient) => void;
+}>();
 
 // Relay only the native product/version for this launch. The rest of the
 // user-agent can contain local system information and client-specific suffixes.
@@ -35,15 +40,9 @@ export function registerNativeGateway(profile: ProfileConfig, readConfig: () => 
       (!history || current.env?.MIWU_CODEX_GATEWAY_MESSAGES === "1") && selected?.url === url && selected.file === file;
   }
   const pending = new Map<string, Promise<unknown>>();
-  let ticket: string | undefined;
   let boundRoom: string | undefined;
   const read: Read = async (route, before) => {
     if (!await active()) return null;
-    if (route === "subscribe") {
-      if (!history) return null;
-      ticket ??= dotSubscription(profile.id, async () => await read("messages") as DotPage | null, lifetime.signal);
-      return { ticket };
-    }
     if (route === "messages" && !history) {
       const room = await read("room");
       return object(room) ? { roomId: room.id, items: [] } : null;
@@ -64,7 +63,10 @@ export function registerNativeGateway(profile: ProfileConfig, readConfig: () => 
     }
     return data;
   };
-  readers.set(key, { read, identify(value) {
+  const subscription: DotSubscription = {
+    signal: lifetime.signal, read: async () => await read("messages") as DotPage | null
+  };
+  readers.set(key, { read, subscribe: async () => history && await active() ? subscription : undefined, identify(value) {
     client ??= value;
     identify(client);
   } });
@@ -99,8 +101,10 @@ export async function nativeGatewayRequest(url: URL, method: string | undefined,
   } else if (route === "environment") {
     if (url.searchParams.size !== 1 || !url.searchParams.get("thread_id")) return denied;
   } else if (room?.[2]) {
-    if (url.searchParams.getAll("before").length > 1 || ![...url.searchParams].every(([k,v]) =>
-      k === "limit" && ["20", "32"].includes(v) || k === "before" && /^[!-~]{1,512}$/.test(v))) return denied;
+    const params = url.searchParams;
+    if (params.getAll("before").length + params.getAll("after").length > 1 || params.getAll("limit").length > 1 ||
+        ![...params].every(([k,v]) => k === "limit" && ["1", "20", "32"].includes(v) ||
+          (k === "before" || k === "after") && /^[!-~]{1,512}$/.test(v))) return denied;
   } else if (route === "threads") {
     if ([...url.searchParams].some(([k,v]) => !(k === "limit" && v === "100" || k === "include_hidden" && v === "false"))) return denied;
   } else if (route !== "access" && url.search && (route !== "dots" || [...url.searchParams].some(([k, v]) =>
@@ -114,11 +118,20 @@ export async function nativeGatewayRequest(url: URL, method: string | undefined,
     if (!reader || auth?.chatgpt_account_id !== "miwu-virtual-account" || auth.chatgpt_user_id !== "miwu-virtual-user") return denied;
     const client = desktopClient(headers, claims.miwu_client);
     if (client) reader.identify(client);
+    if (route === "subscribe") {
+      const subscription = await reader.subscribe();
+      return subscription ? { status: 200, data: {}, subscription } : denied;
+    }
     const data = await reader.read(route, route === "messages" ? url.searchParams.get("before") ?? undefined : undefined);
     if (!object(data)) return denied;
-    if (route === "subscribe" && typeof data.ticket === "string") return { status: 200, data: { ticket: data.ticket } };
     if (route === "messages" && room && data.roomId === room[1] && Array.isArray(data.items)) {
-      return { status: 200, data: { items: data.items, prev_cursor: null, next_cursor: null } };
+      // The gateway pages backwards only. Resolve the desktop's delta cursor
+      // within the latest page, falling back to that page if the cursor aged out.
+      const after = url.searchParams.get("after");
+      const index = after ? data.items.findIndex(item => item?.id === after) : -1;
+      const limit = Number(url.searchParams.get("limit") ?? 32);
+      const items = index < 0 ? data.items.slice(-limit) : data.items.slice(index + 1, index + 1 + limit);
+      return { status: 200, data: { items, prev_cursor: null, next_cursor: null } };
     }
     if (route === "onboarding" && "desktop_onboarding_completed_at" in data) return { status: 200, data };
     if (route === "threads" && data.dotId === threads?.[1] && Array.isArray(data.items)) {
@@ -150,6 +163,7 @@ export async function nativeGatewayRequest(url: URL, method: string | undefined,
     if (route === "bootstrap" && typeof data.statsigPayload === "string") {
       const config = JSON.parse(data.statsigPayload);
       if (!object(config) || !object(config.feature_gates)) return denied;
+      addVirtualPredictionGate(config.feature_gates, config.response_format);
       config.user = { userID: auth.chatgpt_user_id, customIDs: { account_id: auth.chatgpt_account_id } };
       return { status: 200, data: { statsigPayload: JSON.stringify(config) } };
     }

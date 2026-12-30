@@ -1999,3 +1999,41 @@ async function waitForCondition(predicate, timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+
+test("conditional request log polls skip unchanged pages and detect writes and reader replacement", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-conditional-poll-"));
+  const runtime = createRuntime(dir, { queryIdleTimeoutMs: 500 });
+  t.after(async () => {
+    await runtime.close({ timeoutMs: 5000 });
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const filter = { pageSize: 25 };
+  const routing = await runtime.pollRoutingLogs();
+  assert.deepEqual(routing.snapshot.items, []);
+  assert.deepEqual(await runtime.pollRoutingLogs(routing.revision), { revision: routing.revision });
+  const first = await runtime.pollList(filter);
+  assert.ok(first.revision);
+  assert.equal(first.snapshot.total, 0);
+  assert.deepEqual(await runtime.pollList(filter, first.revision), { revision: first.revision });
+  assert.ok((await runtime.pollList({ pageSize: 50 }, first.revision)).snapshot);
+  assert.equal(runtime.enqueueRecord(createRecord("poll-1")).accepted, true);
+  await runtime.flush({ timeoutMs: 5000 });
+  const preview = await runtime.pollList(filter, undefined, true);
+  assert.equal(preview.snapshot.metadataPending, true);
+  assert.equal(preview.revision, undefined);
+  const updated = await runtime.pollList(filter, first.revision);
+  assert.deepEqual(preview.snapshot.items, updated.snapshot.items);
+  assert.equal((await runtime.pollList(filter, undefined, true)).snapshot.metadataPending, undefined);
+  assert.equal((await runtime.pollList({ page: 2, model: "absent" }, undefined, true)).snapshot.total, 0);
+  const recent = await runtime.pollRoutingLogs(routing.revision);
+  assert.deepEqual(recent.snapshot.items, updated.snapshot.items.map(({ createdAt, provider, model, ok, error }) =>
+    ({ createdAt, provider, model, ok, error })));
+  assert.notEqual(updated.revision, first.revision);
+  assert.equal(updated.snapshot.items[0].requestId, "poll-1");
+  assert.equal((await runtime.pollList({ model: "missing" }, updated.revision)).snapshot.total, 0);
+  const latest = await runtime.pollList(filter);
+  await waitForCondition(() => !runtime.queryWorker, 5000);
+  const reopened = await runtime.pollList(filter, latest.revision);
+  assert.equal(reopened.snapshot.total, 1);
+  assert.notEqual(reopened.revision, latest.revision);
+});

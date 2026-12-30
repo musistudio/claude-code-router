@@ -84,7 +84,7 @@ function toolDestination(vm: VirtualModelProfileConfig, virtualModelIndex: numbe
 function resolveDestination(config: AppConfig, value: string): RouteDestination | undefined {
   if (value.startsWith("group/")) {
     const scheduler = configuredScheduler(config);
-    const group = scheduler?.mode === "enforce" && scheduler.groups.find(g => "group/" + g.id === value);
+    const group = scheduler?.groups.find(g => "group/" + g.id === value);
     if (group) return { key: value, providerName: "group", model: group.id,
       available: group.members.some(m => {
         const match = resolveProviderModelSelector(m.model, config.Providers);

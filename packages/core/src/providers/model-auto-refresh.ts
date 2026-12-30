@@ -1,3 +1,4 @@
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { loadAppConfig, saveAppConfig } from "@miwu/core/config/config";
 import {
   isGatewayProviderEnabled,
@@ -10,7 +11,6 @@ import {
   type ProviderModelMetadata
 } from "@miwu/core/contracts/app";
 import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
 import { probeGatewayProvider } from "@miwu/core/providers/probe";
 import { hasModelScopedProtocols } from "@miwu/core/providers/runtime-topology";
@@ -463,8 +463,7 @@ function localAgentProviderPluginMatches(plugin: unknown, provider: GatewayProvi
   if (!isRecord(plugin)) {
     return false;
   }
-  const key = readString(plugin.key)?.toLowerCase() ?? "";
-  if (!key.startsWith("miwu-local-agent-")) {
+  if (!isLocalAgentProviderPluginKey(plugin.key)) {
     return false;
   }
 
@@ -495,7 +494,7 @@ function localProviderModelCatalogSnapshot(provider: GatewayProviderConfig): Pro
 }
 
 function isLocalCodexProvider(provider: GatewayProviderConfig): boolean {
-  return providerApiKeyForModelRefresh(provider) === localAgentProviderApiKey &&
+  return isLocalAgentLogin(providerApiKeyForModelRefresh(provider)) &&
     normalizeProviderBaseUrl(providerBaseUrl(provider)) === normalizeProviderBaseUrl(codexDefaultBaseUrl);
 }
 

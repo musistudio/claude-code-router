@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { isMainThread } from "node:worker_threads";
 import { isDesktopAppRuntime } from "@miwu/core/runtime/desktop-app";
+import { UsagePollGate, usageRevision } from "./source-revision";
 import { UsageQueryClient, usageQueryIdleMs } from "./query-client";
 import { randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -84,6 +85,8 @@ type UsageStatsQueryOptions = {
 type UsageMeter = Pick<UsageTotals, "requestCount" | "totalTokens" | "avgDurationMs">;
 
 const maxCachedRoutePoints = 8_192;
+
+type WorkerPollResult = UsageStatsPollResult & { oldest?: string | null };
 
 type UsageCache = {
   revision?: string;
@@ -327,12 +330,12 @@ export class UsageStore {
     return (await this.readStats(range, filter)).snapshot!;
   }
 
-  async pollStats(range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string): Promise<UsageStatsPollResult> {
+  async pollStats(range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string): Promise<WorkerPollResult> {
     return this.readStats(range, filter, previousRevision);
   }
 
   private async readStats(range: UsageStatsRange | null, filter: UsageStatsFilter | null, previousRevision?: string):
-    Promise<UsageStatsPollResult> {
+    Promise<WorkerPollResult> {
     const database = await this.getDatabase();
     const now = new Date();
     const normalizedRange = normalizeUsageRange(range);
@@ -346,7 +349,9 @@ export class UsageStore {
       const cache = this.cache;
       const generatedAt = now.toISOString();
       if (cache) cache.lastStatsAt = now.getTime();
-      const totalsKey = cache ? usageCacheKey(database, cache, query) : "";
+      const source = cache && usageCacheKey(database, cache, query);
+      const totalsKey = source?.key ?? "";
+      const oldest = this.requestLogBackfillFailureLogged ? undefined : source?.oldest;
       // Replace expired rolling windows in place. A quiet database can still
       // lose an old event every poll, and each chart may contain many routes.
       const key = cache ? JSON.stringify([normalizedRange, query.where, query.params.slice(1)]) : "";
@@ -354,8 +359,8 @@ export class UsageStore {
       const cached = cache?.snapshots.get(key);
       if (cached?.period === period) {
         const { revision, snapshot } = cached;
-        if (revision === previousRevision) return { revision, generatedAt };
-        if (snapshot) return { revision, generatedAt, snapshot: { ...snapshot, generatedAt } };
+        if (revision === previousRevision) return { revision, generatedAt, oldest };
+        if (snapshot) return { revision, generatedAt, oldest, snapshot: { ...snapshot, generatedAt } };
       }
       const snapshot = {
         clientModels: readClientModelRows(database, query),
@@ -381,7 +386,7 @@ export class UsageStore {
         if (routes > maxCachedRoutePoints && entry.snapshot !== snapshot) entry.snapshot = undefined;
       }
       cacheResult(cache.totals, totalsKey, snapshot.totals, 32);
-      return { generatedAt, revision, snapshot };
+      return { generatedAt, revision, oldest, snapshot };
     });
   }
 
@@ -415,7 +420,7 @@ export class UsageStore {
       cache.lastStatsAt = undefined;
     }
     return runSqliteTransaction(database, () => {
-      const key = usageCacheKey(database, cache, query);
+      const { key } = usageCacheKey(database, cache, query);
       const cached = cache.totals.get(key);
       const totals = read(database, query, cached);
       if (totals !== cached) cacheResult(cache.totals, key, totals, 32);
@@ -632,7 +637,7 @@ export const usageStore = new UsageStore(USAGE_DB_FILE, { requestLogDbFile: REQU
 // Only the desktop host shares its event loop with window and menu handling.
 // Writes stay on the existing gateway connection, reads use a dedicated worker.
 const usageQueries = isMainThread && isDesktopAppRuntime()
-  ? new UsageQueryClient({ dbFile: USAGE_DB_FILE, requestLogDbFile: REQUEST_LOGS_DB_FILE })
+  ? new UsageQueryClient({ dbFile: USAGE_DB_FILE, requestLogDbFile: REQUEST_LOGS_DB_FILE, idleTimeoutMs: 30_000 })
   : usageStore;
 
 export function onUsageRecorded(listener: () => void): () => void {
@@ -686,9 +691,38 @@ export async function getUsageStats(range?: UsageStatsRange | null, filter?: Usa
   }
 }
 
+function usageSourcesMissing(): boolean {
+  return !existsSync(USAGE_DB_FILE) && !existsSync(REQUEST_LOGS_DB_FILE);
+}
+
+const desktopPoll = new UsagePollGate();
+
 export async function pollUsageStats(range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string): Promise<UsageStatsPollResult> {
   try {
-    return await usageQueries.pollStats(range, filter, previousRevision);
+    // A new profile has no data to aggregate. Keep the zero chart current
+    // across hour boundaries without a SQLite worker or repeated IPC payloads.
+    if (usageSourcesMissing()) {
+      const now = new Date();
+      const normalized = normalizeUsageRange(range);
+      const revision = `empty:${normalized}:${floorHour(now).getTime()}:${now.getTimezoneOffset()}`;
+      const generatedAt = now.toISOString();
+      if (previousRevision === revision) return { generatedAt, revision };
+      return { generatedAt, revision, snapshot: { ...emptySnapshot(normalized, now), routeSeries: [] } };
+    }
+    if (usageQueries === usageStore) return await usageQueries.pollStats(range, filter, previousRevision);
+
+    // Sample before the read so a concurrent write always invalidates the next
+    // poll. The oldest event can leave a rolling range even on a quiet DB.
+    const now = new Date();
+    const files = await usageRevision([USAGE_DB_FILE, REQUEST_LOGS_DB_FILE], now);
+    const key = JSON.stringify([range, normalizeUsageFilter(filter), floorHour(now).getTime()]);
+    const since = getRangeSince(normalizeUsageRange(range), now).toISOString();
+    if (desktopPoll.unchanged(key, files, previousRevision, now, since)) {
+      return { generatedAt: now.toISOString(), revision: previousRevision };
+    }
+    const { oldest, ...result } = await usageQueries.pollStats(range, filter, previousRevision);
+    desktopPoll.remember(key, files, result.revision, now, since, oldest);
+    return result;
   } catch (error) {
     console.warn(`[usage] Failed to read usage stats: ${formatError(error)}`);
     const snapshot = emptySnapshot(normalizeUsageRange(range));
@@ -726,6 +760,9 @@ export async function getUsageMeterSince(since: Date, filter?: UsageStatsFilter 
 }
 
 export async function getTodayUsageTokenCount(): Promise<number> {
+  // Avoid starting a worker and creating a database just to show zero in
+  // the tray. Recheck both sources on every refresh so backfill still works.
+  if (usageSourcesMissing()) return 0;
   return (await getUsageMeterSince(floorDay(new Date()), { includeProxy: true })).totalTokens;
 }
 
@@ -850,7 +887,7 @@ function queryRows(database: SqlDatabase, sql: string, params: SqlValue[] = []):
 // Read inside the same transaction as the results. Other connections advance
 // data_version, local backfills and resets advance total_changes. Two lower
 // bounds that select the same oldest event cover exactly the same rows.
-function usageCacheKey(database: SqlDatabase, cache: UsageCache, query: UsageWhereClause): string {
+function usageCacheKey(database: SqlDatabase, cache: UsageCache, query: UsageWhereClause) {
   const revision = database.prepare(`
     SELECT data_version, total_changes() AS changes,
       (SELECT MIN(created_at) FROM usage_events WHERE created_at >= ?) AS oldest
@@ -862,7 +899,10 @@ function usageCacheKey(database: SqlDatabase, cache: UsageCache, query: UsageWhe
     cache.totals.clear();
     cache.revision = version;
   }
-  return JSON.stringify([query.where, query.params.slice(1), revision.oldest]);
+  return {
+    key: JSON.stringify([query.where, query.params.slice(1), revision.oldest]),
+    oldest: typeof revision.oldest === "string" ? revision.oldest : null
+  };
 }
 
 function usageBackfillSinceAfterReset(database: SqlDatabase, since: Date): Date {
@@ -1671,15 +1711,15 @@ function sum<T>(items: T[], read: (item: T) => number): number {
   return items.reduce((total, item) => total + read(item), 0);
 }
 
-function emptySnapshot(range: UsageStatsRange): UsageStatsSnapshot {
+function emptySnapshot(range: UsageStatsRange, now = new Date()): UsageStatsSnapshot {
   return {
     clientModels: [],
-    generatedAt: new Date().toISOString(),
+    generatedAt: now.toISOString(),
     models: [],
     providerModels: [],
     range,
     recentRequests: [],
-    series: buildSeries(range, new Date(), []),
+    series: buildSeries(range, now, []),
     totals: { ...emptyTotals }
   };
 }

@@ -1,3 +1,4 @@
+import { checkGatewayProviderConnectivity } from "@miwu/core/providers/probe.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -21,6 +22,114 @@ async function listen(t, server) {
   });
   return "http://127.0.0.1:" + server.address().port;
 }
+
+test("authenticated Codex profile disambiguates its bare model without overriding explicit routes", async t => {
+  const config = createDefaultAppConfig();
+  const model = "gpt-6.3-astra";
+  config.profile.enabled = true;
+  config.profile.profiles = [{ ...config.profile.profiles[1], enabled: true, agent: "codex",
+    id: "bs-2", name: "BS", model: "bs号池/" + model, scope: "miwu", surface: "auto" }];
+  config.APIKEYS = [{ id: "profile:bs-2", key: "secret-bs", name: "BS" }];
+  const seen = [];
+  const metadata = {
+    "user-agent": "codex-tui/0.178.0", originator: "codex-tui", "session-id": "session", "thread-id": "thread",
+    "x-codex-beta-features": "feature", "x-codex-exclude": "exclude", "x-codex-exclude-stream-fields": "fields",
+    "x-codex-turn-metadata": '{"turn_id":"turn"}', "x-codex-window-id": "window"
+  };
+  const options = { client_metadata: { window: "window" }, prompt_cache_key: "cache", reasoning: { effort: "high" },
+    include: ["reasoning.encrypted_content"], parallel_tool_calls: true, store: false, tool_choice: "auto",
+    tools: [{ type: "function", name: "test", parameters: { type: "object", properties: {} } }] };
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    seen.push({ url: req.url, body: JSON.parse(body), headers: req.headers });
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+      id: "resp_test", object: "response", status: "completed", model, output: []
+    }));
+  });
+  const wss = new WebSocketServer({ server });
+  const sockets = [];
+  wss.on("connection", (ws, req) => ws.on("message", data => {
+    sockets.push([req.url, JSON.parse(data).model]);
+    ws.send(JSON.stringify({ type: "response.completed", response: { id: "resp_ws", status: "completed", model, output: [] } }));
+  }));
+  t.after(() => { for (const peer of wss.clients) peer.terminate(); wss.close(); });
+  const base = await listen(t, server);
+  const url = await startRestai(["other", "bs号池"].map((name, i) => ({
+    name, type: "openai_responses", api_key: "vendor", models: [model, "shared"],
+    baseUrl: base + "/" + i + "/v1", responsesTransport: "both"
+  })), config);
+  async function request(selector, key = "secret-bs") {
+    const response = await fetch(url + "/v1/responses", {
+      method: "POST", headers: { ...metadata, authorization: "Bearer " + key, "content-type": "application/json",
+        cookie: "private", "x-codex-access-token": "private" },
+      body: JSON.stringify({ model: selector, input: "hello", ...options })
+    });
+    await response.text();
+    return response.status;
+  }
+  const peer = new WebSocket(url.replace(/^http/, "ws") + "/v1/responses", {
+    headers: { ...metadata, authorization: "Bearer secret-bs" }
+  });
+  t.after(() => peer.terminate());
+  await once(peer, "open");
+  const reply = once(peer, "message", { signal: AbortSignal.timeout(5000) });
+  peer.send(JSON.stringify({ type: "response.create", model, input: "hello" }));
+  assert.equal(JSON.parse((await reply)[0].toString()).type, "response.completed");
+  assert.deepEqual(sockets, [["/1/v1/responses", model]]);
+  assert.equal(seen.length, 0);
+  peer.terminate();
+  assert.equal(await request(model), 200);
+  assert.equal(await request("other/" + model), 200);
+  assert.equal(await request("shared"), 400);
+  assert.equal(await request(model, "test-miwu"), 400);
+  assert.deepEqual(seen.map(call => call.url), ["/1/v1/responses", "/0/v1/responses"]);
+  for (const { body, headers } of seen) {
+    for (const [name, value] of Object.entries(metadata)) assert.equal(headers[name], value, name);
+    assert.equal(headers.authorization, "Bearer vendor");
+    assert.equal(headers.cookie, undefined);
+    assert.equal(headers["x-codex-access-token"], undefined);
+    for (const [name, value] of Object.entries({ ...options, model })) assert.deepEqual(body[name], value, name);
+  }
+});
+
+for (const native of [false, true]) for (const automatic of [false, true])
+test((native ? "standalone " : "managed ") + (automatic ? "detected " : "manual ") + "Codex WS only keeps Responses HTTP disabled", async t => {
+  let posts = 0;
+  const server = createServer((req, res) => { posts++; res.writeHead(400).end(); });
+  const wss = new WebSocketServer({ server });
+  wss.on("connection", ws => ws.on("message", () => ws.send(JSON.stringify({
+    type: "response.completed", response: { id: "resp_1", status: "completed", output: [], model: "one" }
+  }))));
+  t.after(() => { for (const peer of wss.clients) peer.terminate(); wss.close(); });
+  const baseUrl = await listen(t, server) + "/v1";
+  const type = "openai_responses";
+  const detected = automatic && await checkGatewayProviderConnectivity({
+    candidates: [{ baseUrl, protocols: [type], source: "custom" }], apiKey: "vendor",
+    models: ["one"], checkCodexWs: true, forceRefresh: true
+  });
+  if (automatic) {
+    assert.equal(detected.passed.length, 1);
+    assert.equal(posts, 1);
+    posts = 0;
+  }
+  const providers = [{ name: "A", type, api_key: "vendor", models: ["one"], baseUrl,
+    ...(automatic ? { capabilities: detected.probe.capabilities, protocolDetectionMode: "auto" }
+      : { capabilities: [{ type, baseUrl }], responsesTransport: "websocket" }) }];
+  const url = (native ? (await standalone(t, providers)).endpoint : await startRestai(providers)) + "/v1/responses";
+  const peer = new WebSocket(url.replace(/^http/, "ws"), { headers: auth });
+  t.after(() => peer.terminate());
+  await once(peer, "open");
+  const next = once(peer, "message", { signal: AbortSignal.timeout(5000) });
+  peer.send(JSON.stringify({ type: "response.create", model: "A/one", input: "hello" }));
+  const reply = JSON.parse((await next)[0].toString());
+  assert.equal(reply.type, "response.completed", JSON.stringify(reply));
+  peer.terminate();
+  const http = await fetch(url, { method: "POST", headers: { ...auth, "content-type": "application/json" },
+    body: JSON.stringify({ model: "A/one", input: "hello" }) });
+  assert.equal(http.ok, false);
+  assert.equal(posts, 0);
+});
 
 for (const native of [false, true]) test((native ? "standalone " : "managed ") + "native Responses WebSocket authenticates, converts Chat, pins the session and rejects model changes", { timeout: 20000 }, async t => {
   const server = createServer();
@@ -49,14 +158,15 @@ for (const native of [false, true]) test((native ? "standalone " : "managed ") +
     return gateway.endpoint;
   } : startRestai;
   const url = (await start([{ name: "A", type: "openai_responses", api_key: "vendor", models: ["one", "two"],
-    extraHeaders: { "x-test": "provider", "sec-websocket-key": "invalid" }, baseUrl: baseUrl + "/v1/responses" }], config)).replace(/^http/, "ws") + "/v1/responses";
+    extraHeaders: { "User-Agent": "codex_cli_rs/0.178.0", originator: "codex_cli_rs", "x-test": "provider", "sec-websocket-key": "invalid" }, baseUrl: baseUrl + "/v1/responses" }], config)).replace(/^http/, "ws") + "/v1/responses";
   for (const [headers, expected] of [[{}, 401], [{ ...auth, origin: "https://other.invalid" }, 403]]) {
     const rejected = new WebSocket(url, { headers });
     const [, response] = await once(rejected, "unexpected-response");
     response.resume();
     assert.equal(response.statusCode, expected);
   }
-  const peer = new WebSocket(url, { headers: { ...auth, cookie: "secret", "x-miwu-field-authorization": "forged" } });
+  const peer = new WebSocket(url, { headers: { ...auth, "user-agent": "other-client", originator: "other", "thread-id": "thread", "x-codex-window-id": "window",
+    "agent-version": "2", "x-pi-session-id": "session", "x-client-secret": "private", cookie: "secret", "x-miwu-field-authorization": "forged" } });
   t.after(() => peer.terminate());
   await once(peer, "open");
   async function exchange(event) {
@@ -70,6 +180,13 @@ for (const native of [false, true]) test((native ? "standalone " : "managed ") +
   const first = await exchange({ type: "response.create", model: "A/one", input: "first" });
   assert.equal(first.type, "response.completed", JSON.stringify(first));
   assert.equal(connections[0].url, "/v1/responses");
+  assert.equal(connections[0].headers["user-agent"], "codex_cli_rs/0.178.0");
+  assert.equal(connections[0].headers.originator, "codex_cli_rs");
+  assert.equal(connections[0].headers["thread-id"], "thread");
+  assert.equal(connections[0].headers["agent-version"], "2");
+  assert.equal(connections[0].headers["x-pi-session-id"], "session");
+  assert.equal(connections[0].headers["x-client-secret"], undefined);
+  assert.equal(connections[0].headers["x-codex-window-id"], "window");
   assert.equal(connections[0].headers.authorization, "Bearer vendor");
   assert.equal(connections[0].headers.cookie, undefined);
   assert.equal(connections[0].headers["x-test"], "provider");
@@ -404,7 +521,7 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "t
   const endpoint = native ? (await standalone(t, providers, {plugins:config.plugins})).endpoint : await startRestai(providers,config);
   const ask = (question, headers=auth) => fetch(endpoint+"/plugin/ask/one",{method:"POST",headers,body:JSON.stringify({question})});
   assert.equal((await ask("ping",{})).status,401);
-  const reply = await ask("ping");
+  const reply = await ask("ping", { ...auth, "x-trace-id": "client", "x-adapter": "untrusted", "x-claude-feature": "other" });
   const text = await reply.text();
   assert.equal(reply.status,200,text);
   assert.deepEqual(JSON.parse(text),{answer:"pong"});
@@ -412,6 +529,8 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "t
   assert.deepEqual(received[0].body,{prompt:"ping",model:"one"});
   assert.equal(received[0].headers.authorization,"Bearer vendor");
   assert.equal(received[0].headers["x-adapter"],"trusted");
+  assert.equal(received[0].headers["x-trace-id"], "client");
+  assert.equal(received[0].headers["x-claude-feature"], undefined);
   assert.equal((await ask("redirect")).status,400);
   assert.equal(received.length,1);
   const chat = await fetch(endpoint+"/v1/chat/completions",{method:"POST",headers:auth,

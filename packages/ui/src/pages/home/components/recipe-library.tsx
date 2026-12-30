@@ -1,17 +1,28 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import type { Recipe, RecipeKind, RecipePreview } from "@miwu/core/recipes/engine";
 import type { RecipeRequest } from "@miwu/core/recipes/service";
-import { Button, Input, cn } from "../shared/index";
+import { agentSelectOption, Button, Input, cn, type ProfileConfig } from "../shared/index";
 import { useResolvedAppLanguage } from "../shared/i18n";
 
 type Info = { models: string[]; providers: string[]; profiles: string[]; virtualModels: string[]; routing: string[]; undo?: string };
+type RouteProfile = { id: string; agent?: ProfileConfig["agent"] };
+
+function profileOption({ id, agent }: RouteProfile) {
+  const option = { value: id, label: id };
+  return agent ? agentSelectOption(agent, option) : option;
+}
+
 async function command<T>(request: RecipeRequest) {
   if (!window.miwu?.recipe) throw new Error("Recipe service unavailable.");
   return await window.miwu.recipe(request) as T;
 }
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
-const control = "w-full rounded-md border bg-background p-2 text-xs";
-export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () => Promise<void> }) {
+export function RecipeLibrary({ dirty, refresh, profiles }: {
+  dirty: boolean; refresh: () => Promise<void>; profiles: Pick<ProfileConfig, "id" | "agent">[];
+}) {
   const zh = useResolvedAppLanguage() === "zh";
   const tr = (en: string, cn: string) => zh ? cn : en;
   const [info, setInfo] = useState<Info>();
@@ -26,7 +37,11 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const labels = { provider: tr("Providers", "供应商"), routing: tr("Routing", "路由"), "virtual-model": tr("Virtual models", "虚拟模型"), profile: tr("Profiles", "配置档案") };
-  const choices = info && ({ provider: info.providers, routing: info.routing, "virtual-model": info.virtualModels, profile: info.profiles })[kind];
+  const agents = new Map(profiles.map(p => [p.id, p.agent]));
+  const recipeProfiles = info?.profiles.map(id => ({ id, agent: agents.get(id) })) ?? [];
+  const otherItems = { provider: info?.providers, routing: info?.routing, "virtual-model": info?.virtualModels };
+  const choices = kind === "profile" ? recipeProfiles.map(profileOption)
+    : (otherItems[kind] ?? []).map(value => ({ value, label: value }));
   useEffect(() => {
     let live = true;
     Promise.all([command<Recipe[]>({ action: "catalog" }), command<Info>({ action: "capabilities" })]).then(([list, data]) => {
@@ -67,7 +82,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
       <Button className="ml-auto" disabled={!info?.undo || dirty} variant="outline" onClick={() => run(() => change("rollback"))}>{tr("Undo last apply", "撤销上次应用")}</Button>
     </div>
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {items.filter(x => x.kind === kind).map(item => <button key={item.id} type="button"
+      {items.filter(x => x.kind === kind).map(item => <Button unstyled key={item.id} type="button"
         className={cn("rounded-xl border bg-card p-3 text-left hover:bg-secondary", document?.id === item.id && "border-primary")}
         onClick={() => edit(pretty(item), item)}>
         <div className="flex items-start justify-between gap-2">
@@ -77,13 +92,14 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
           </span>
         </div>
         <div className="mt-1 text-xs text-muted-foreground">{zh ? sampleCards[item.id]?.[1] ?? item.description : item.description}</div>
-      </button>)}
+      </Button>)}
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <select aria-label={tr("Export selection", "选择导出项")} value={selected} className={cn(control, "max-w-[240px]")} onChange={e => setSelected(e.target.value)}>
-        <option value="">{kind === "routing" ? tr("All rules and fallback", "全部规则和故障切换") : tr("Select for export", "选择要导出的项目")}</option>
-        {choices?.map(x => <option key={x} value={x}>{x}</option>)}
-      </select>
+      <Select aria-label={tr("Export selection", "选择导出项")} value={selected} className="max-w-[240px]" onValueChange={setSelected}
+        options={[
+          { value: "", label: kind === "routing" ? tr("All rules and fallback", "全部规则和故障切换") : tr("Select for export", "选择要导出的项目") },
+          ...choices
+        ]} />
       <Button variant="outline" disabled={dirty || (!selected && kind !== "routing")} onClick={() => run(async () => {
         const item = await command<Recipe>({ action: "export", kind, select: selected || undefined });
         edit(pretty(item), item);
@@ -97,7 +113,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
       }} /></label>
       {document && <a className="text-xs underline" href={"data:application/json;charset=utf-8," + encodeURIComponent(pretty(document))} download={document.id + ".json"}>{tr("Download JSON", "下载 JSON")}</a>}
     </div>
-    <textarea className={cn(control, "min-h-32 font-mono")} rows={source ? 9 : 4} spellCheck={false}
+    <Textarea className="min-h-32 font-mono" rows={source ? 9 : 4} spellCheck={false}
       placeholder={tr("Choose a recipe, paste JSON or a miwu://recipe link", "选择方案，或粘贴 JSON、miwu://recipe 链接")} value={source} onChange={e => edit(e.target.value)} />
     {Object.entries(document?.inputs ?? {}).map(([key, input]) => <label key={key} className="flex items-center gap-3">
       <span className="w-44 shrink-0">{input.title}</span>
@@ -118,7 +134,7 @@ export function RecipeLibrary({ dirty, refresh }: { dirty: boolean; refresh: () 
       {plan.warnings.map((w, i) => <p key={i} className="text-warning">{w}</p>)}
       {!!plan.tools.length && <p>{tr("Applying queries configured MCP servers and grants internal tool access", "应用时将查询已配置的 MCP 服务，并允许调用内部工具")} · {plan.tools.join(", ")}</p>}
       <details><summary className="cursor-pointer">{tr("Resolved configuration", "展开实际配置")}</summary><pre className="overflow-auto text-xs">{pretty(plan.resolved.spec)}</pre></details>
-      {document?.kind === "routing" && <RouteSimulation profiles={info?.profiles ?? []}
+      {document?.kind === "routing" && <RouteSimulation profiles={recipeProfiles}
         recipe={{ document, bindings }} disabled={dirty} />}
       <Button disabled={dirty} onClick={() => run(() => change("apply"))}>{tr("Confirm and apply", "确认应用")}</Button>
     </section>}
@@ -139,7 +155,7 @@ type RouteResult = {
   reason: string;
   attempts: string[];
   history?: { originalModel?: string; reason: string };
-  accountPlan?: { state: "static" | "live"; sampledAt?: string; mode: string; maxAttempts: number; choices: { model: string; strategy: string; credentialId?: string }[] };
+  accountPlan?: { state: "static" | "live"; sampledAt?: string; maxAttempts: number; choices: { model: string; strategy: string; credentialId?: string }[] };
   omittedScripts: string[];
   steps: string[];
   diagnostics: unknown[];
@@ -147,7 +163,7 @@ type RouteResult = {
 
 export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
   draftRule?: RecipeRequest["draftRule"];
-  profiles: string[];
+  profiles: RouteProfile[];
   recipe?: Pick<RecipeRequest, "document" | "bindings">;
   disabled: boolean;
 }) {
@@ -187,16 +203,14 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
           .map(value => <option key={value} value={value} />)}
       </datalist>
     </label>
-    <select className={control} aria-label={zh ? "选择配置档案" : "Profile"} value={profile} onChange={e => setProfile(e.target.value)}>
-      <option value="">{zh ? "全局规则" : "Global rules"}</option>
-      {profiles.map(id => <option key={id} value={id}>{id}</option>)}
-    </select>
+    <Select aria-label={zh ? "选择配置档案" : "Profile"} value={profile} onValueChange={setProfile}
+      options={[{ value: "", label: zh ? "全局规则" : "Global rules" }, ...profiles.map(profileOption)]} />
     <label className="flex items-center gap-2">{zh ? "历史请求 ID（可选）" : "Log ID (optional)"}
       <Input className="max-w-32" type="number" min="1" value={historyId} onChange={e => setHistoryId(e.target.value)} />
     </label>
-    {!historyId && !recipe && <label className="flex items-center gap-2"><input type="checkbox" checked={live}
+    {!historyId && !recipe && <label className="flex items-center gap-2"><Checkbox checked={live}
       onChange={e => setLive(e.target.checked)} />{zh ? "读取当前网关调度快照" : "Read the running scheduler snapshot"}</label>}
-    <textarea disabled={!!historyId} className={control} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label={zh ? "示例请求 JSON" : "Sample request JSON"} />
+    <Textarea disabled={!!historyId} rows={3} value={sample} onChange={e => setSample(e.target.value)} aria-label={zh ? "示例请求 JSON" : "Sample request JSON"} />
     <Button type="button" onClick={() => void explain()}>{zh ? "模拟路由" : "Simulate"}</Button>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {result && !disabled && <div role="status" className="grid gap-2 break-words text-xs">
@@ -205,8 +219,8 @@ export function RouteSimulation({ profiles, recipe, disabled, draftRule }: {
       {result.deniedModel ? <p className="text-destructive">{zh ? "档案禁止使用此模型" : "Model blocked by profile"}</p> : <>
         <p>{zh ? "尝试顺序" : "Attempt order"} · {result.attempts.join(" → ")}</p>
         {result.history && <p>{zh ? "原模型，历史额度和轮询位置未知" : "Original model, historical quota and rotation unknown"} · {result.history.originalModel}</p>}
-        {result.accountPlan && <p>{result.accountPlan.state === "live" ? result.accountPlan.sampledAt : zh ? "静态账号预演，实时额度与轮询位置未知" : "Static account preview, live quota and rotation unknown"} · {result.accountPlan.mode} · {result.accountPlan.choices.map(c => [c.model, c.strategy, c.credentialId].filter(Boolean).join(" / ")).join(" → ")}</p>}
-        <p>{zh ? "最多尝试" : "Maximum attempts"} {result.accountPlan?.mode === "enforce" ? result.accountPlan.maxAttempts : result.attempts.length} · {zh ? "重试等待上限（不含请求耗时）" : "Maximum backoff excluding request time"} {result.maxRetryWaitMs / 1000}s</p>
+        {result.accountPlan && <p>{result.accountPlan.state === "live" ? result.accountPlan.sampledAt : zh ? "静态账号预演，实时额度与轮询位置未知" : "Static account preview, live quota and rotation unknown"} · {result.accountPlan.choices.map(c => [c.model, c.strategy, c.credentialId].filter(Boolean).join(" / ")).join(" → ")}</p>}
+        <p>{zh ? "最多尝试" : "Maximum attempts"} {result.accountPlan?.maxAttempts ?? result.attempts.length} · {zh ? "重试等待上限（不含请求耗时）" : "Maximum backoff excluding request time"} {result.maxRetryWaitMs / 1000}s</p>
       </>}
       {!!result.excludedFallbacks.length && <p>{zh ? "档案排除的备用模型" : "Blocked fallback models"} · {result.excludedFallbacks.join(", ")}</p>}
       {!!result.omittedPlugins.length && <p>{zh ? "未执行的插件" : "Skipped plugins"} · {result.omittedPlugins.join(", ")}</p>}

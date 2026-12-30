@@ -44,8 +44,11 @@ import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshServic
 import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@miwu/core/profiles/service";
 import { queryCodexRemoteCli } from "@miwu/core/agents/codex/remote-cli";
 import { getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromMiwu, stopProfileFromMiwu } from "@miwu/core/profiles/launch-service";
-import { recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
-import { getPluginMarketplace } from "@miwu/core/plugins/marketplace";
+import { commitSettings, recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
+import { manifestPages } from "@miwu/core/plugins/pages";
+import { getPluginCatalog, getPluginMarketplace, preparePluginModules } from "@miwu/core/plugins/marketplace";
+import { localRelease } from "@miwu/core/plugins/versions";
+import type { PluginModulesRequest } from "@miwu/core/contracts/app";
 import { pluginService } from "@miwu/core/plugins/service";
 import { listMcpServerTools } from "@miwu/core/mcp/tool-discovery";
 import { mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
@@ -376,6 +379,10 @@ const rpcHandlers: Record<string, RpcHandler> = {
   },
   recipe: (request) => recipeCommand(request as RecipeRequest, recipeActivation(gatewayService, (previous, saved) => applyWebConfig(previous, saved, false))),
   getPluginMarketplace,
+  getPluginPages: () => pluginService.getPages(),
+  invokePluginPageAction: request => pluginService.invokePageAction(request as import("../contracts/plugin-page").PluginPageActionRequest),
+  getPluginCatalog: refresh => getPluginCatalog(refresh === true),
+  preparePluginModules: request => preparePluginModules(request as PluginModulesRequest),
   getProfileOpenCommand: async (request) => getProfileOpenCommand(await loadAppConfig(), request as ProfileOpenRequest),
   previewGlobalProfileFiles: request => previewGlobalProfileFiles(request as ProfileFilePreviewRequest),
   getProfileRuntimeStatus: () => getProfileRuntimeStatus(),
@@ -495,6 +502,8 @@ const rpcHandlers: Record<string, RpcHandler> = {
 // Called only in-process or through the private CLI socket. Never expose extra
 // local methods or unredacted results through the browser RPC endpoint.
 export const runLocalManagementAction: CliHandler = async (method, args) => {
+  if (method === "commitBatch") return commitSettings(await loadAppConfig(), args[0] as AppConfig,
+    recipeActivation(gatewayService, (previous, saved) => applyWebConfig(previous, saved, false)));
   if (method === "getPluginStatus") return pluginService.getStatus();
   if (method === "exportData") return exportAppData(args[0] as string | undefined);
   if (method === "getLiveTokenRate") return getLiveTokenRateSnapshot();
@@ -510,7 +519,7 @@ async function startConfiguredServices(reason: string): Promise<void> {
     } catch (error) {
       console.error(`Failed to sync Claude App gateway config during ${reason}: ${formatError(error)}`);
     }
-    const status = await gatewayService.ensureStarted(config);
+    const status = await gatewayService.startConfiguredServices(config);
     if (status.state === "error") {
       console.error(`Failed to start gateway during ${reason}: ${status.lastError}`);
     }
@@ -590,7 +599,7 @@ function sendHomeHtml(response: ServerResponse, headOnly: boolean): void {
   }
   let html = readFileSync(homeHtmlFile, "utf8");
   if (!html.includes("web-client-bridge.js")) {
-    html = html.replace('    <script type="module" src="../../assets/main.js"></script>', `${webBridgeScriptTag}\n    <script type="module" src="../../assets/main.js"></script>`);
+    html = html.replace('    <script type="module" src="../../assets/home/main.js"></script>', `${webBridgeScriptTag}\n    <script type="module" src="../../assets/home/main.js"></script>`);
   }
   sendBuffer(response, 200, Buffer.from(html, "utf8"), "text/html; charset=utf-8", headOnly);
 }
@@ -930,6 +939,7 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
     "plugin";
   const name = readString(manifest?.name) || readString(packageJsonManifest?.displayName) || readString(packageJsonManifest?.name);
   const apps = readPluginApps(manifest, packageJsonManifest);
+  const pages = manifestPages(manifest, packageJsonManifest);
   const permissions = readPluginPermissions(manifest, packageJsonManifest);
   const surfaces = readPluginSurfaces(manifest, packageJsonManifest);
   const dependencies = readPluginDependencies(directory, manifest, packageJsonManifest);
@@ -941,6 +951,8 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
   }
   return {
     ...(apps.length ? { apps } : {}),
+    ...(pages ? { pages } : {}),
+    ...localRelease(manifest, packageJsonManifest),
     dependencies,
     directory,
     id,

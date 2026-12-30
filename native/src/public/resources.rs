@@ -115,13 +115,10 @@ pub(super) async fn serve(
     let mut request = Request::builder()
         .method(method.clone())
         .header("authorization", format!("Bearer {}", gw.token));
-    let mut headers = HeaderMap::new();
-    output::forward(req.headers(), &mut headers);
-    for (name, v) in &headers {
-        if name.as_str().starts_with("x-miwu-field-") {
-            request = request.header(name, v)
-        }
+    if let Some(ctx) = &capture {
+        request = request.extension(ctx.clone());
     }
+    output::forward(req.headers(), request.headers_mut().unwrap(), true, "");
     let (index, secret, body) = if matches!(
         path,
         "messages/count_tokens" | "responses/compact" | "responses/input_tokens"
@@ -164,6 +161,11 @@ pub(super) async fn serve(
             ctx.target(&b.provider, &b.model, &b.credential, client);
         }
         data["model"] = json!(b.model);
+        if let Some(extra) = gw.overrides(b)
+            && let Err(e) = extra.headers(request.headers_mut().unwrap(), &b.model)
+        {
+            return error(500, e);
+        }
         request = request.header("x-miwu-field-content-type", "application/json");
         (
             b.resource.unwrap(),
@@ -182,6 +184,11 @@ pub(super) async fn serve(
         let (Some(idx), Some(secret)) = (b.resource, b.secret.as_ref()) else {
             return error(404, "Unknown response");
         };
+        if let Some(extra) = gw.overrides(b)
+            && let Err(e) = extra.headers(request.headers_mut().unwrap(), &b.model)
+        {
+            return error(500, e);
+        }
         (idx, secret, reqwest::Body::from(Bytes::new()))
     } else {
         if method != Method::POST

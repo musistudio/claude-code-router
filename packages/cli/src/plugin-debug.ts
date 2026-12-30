@@ -4,7 +4,8 @@ import { withBrowserDebug, type BrowserDebugCall } from "./plugin-browser-debug"
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
+import { CliError } from "./cli-error";
+import { createServer, validateHeaderName, validateHeaderValue } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config";
@@ -13,28 +14,51 @@ import { pluginService } from "@miwu/core/plugins/service";
 import type { Options } from "./edits";
 import { isObject, readJson, readObject, redact } from "./inputs";
 
-type DebugRequest = {
-  plugin: GatewayPluginConfig;
+type DebugStep = {
+  headers?: Record<string, string>;
+  fixture?: unknown;
+  routedModel?: string;
+  sessionId?: string;
+  tokenCount?: number;
   connector?: string;
   mode: string;
   method: string;
   path: string;
   body?: unknown;
 };
+type DebugRequest = { plugin: GatewayPluginConfig; steps: DebugStep[]; testing: boolean };
 type DebugReply = { error?: string; result?: object };
 
 function cleanDiagnostic(message: string) {
   return message.replace(/((?:api[_-]?key|password|secret|token|authorization)["']?\s*[:=]\s*)[^\r\n]+/gi, "$1[REDACTED]");
 }
 
-export function debugPlugin(plugin: GatewayPluginConfig, options: Options) {
+function prepareStep(plugin: GatewayPluginConfig, options: Options): DebugStep {
   const timeout = Number(options.get("--timeout") ?? 10000);
   if (!Number.isSafeInteger(timeout) || timeout < 100 || timeout > 60000) throw new Error("Use --timeout 100 to 60000 milliseconds.");
   const app = plugin.runtime === "application-v1";
   const mode = options.get("--mode") ?? (options.has("--path") || app ? "request" : "setup");
-  if (!["setup", "request", "transform", "browser"].includes(mode) || app && !["setup", "request"].includes(mode)) throw new Error("Use setup or request. Wrappers also support transform and browser modes.");
-  if (mode !== "browser" && options.has("--connector")) throw Error("Use --connector with --mode browser.");
-  if (mode === "browser" && (options.has("--path") || options.has("--method"))) throw Error("Use --config for the plugin and --body for connector options.");
+  if (!["setup", "request", "transform", "browser", "connector"].includes(mode) || app && !["setup", "request"].includes(mode)) throw new Error("Use setup or request. Wrappers also support transform, connector and browser modes.");
+  const connector = mode === "browser" || mode === "connector";
+  if (!connector && options.has("--connector")) throw Error("Use --connector with --mode browser or connector.");
+  if (mode !== "connector" && options.has("--fixture")) throw Error("Use --fixture with --mode connector.");
+  if (mode !== "transform" && ["--session-id", "--routed-model", "--token-count"].some(key => options.has(key))) throw Error("Use transform mode for routing metadata.");
+  const tokenCount = options.has("--token-count") ? Number(options.get("--token-count")) : undefined;
+  if (tokenCount !== undefined && (!Number.isSafeInteger(tokenCount) || tokenCount < 0)) throw Error("Invalid token count.");
+  const headers: Record<string, string> = Object.create(null);
+  if (options.has("--headers")) {
+    if (!["request", "transform"].includes(mode) || app) throw Error("Use --headers with a wrapper request or transform.");
+    for (const [key, value] of Object.entries(readObject(options.get("--headers")!))) {
+      const name = key.toLowerCase();
+      if (typeof value !== "string" || /^(host|connection|content-length|transfer-encoding|upgrade|expect|x-miwu-debug)$/.test(name) || name in headers) {
+        throw Error("Invalid or reserved debug header.");
+      }
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+      headers[name] = value;
+    }
+  }
+  if (connector && (options.has("--path") || options.has("--method"))) throw Error("Use --config for the plugin and --body for connector options.");
   if (mode === "setup" && ["--path", "--body", "--method"].some(flag => options.has(flag))) throw new Error("Provide --path for a request or use --mode transform.");
   if (mode === "request" && !app && !options.has("--path")) throw new Error("Supply --path matching a gateway route.");
   const route = options.get("--path") ?? (mode === "transform" ? "/v1/messages" : "/");
@@ -46,20 +70,33 @@ export function debugPlugin(plugin: GatewayPluginConfig, options: Options) {
     throw new Error("Unsupported method. See help plugin debug.");
   }
   if (mode !== "browser" && options.has("--body") && ["GET", "HEAD"].includes(method)) throw new Error("GET and HEAD cannot have a body.");
-  if (["--body", "--config", "--browser"].filter(key => options.get(key) === "-").length > 1) throw new Error("Only one input can use stdin.");
   if (app && options.has("--config")) throw new Error("application-v1 does not receive plugin config.");
   const body = options.has("--body") ? readJson(options.get("--body")!) : undefined;
   if (mode === "transform" && body !== undefined && !isObject(body)) throw new Error("Supply a JSON object for transform --body.");
-  const config = options.has("--config") ? readObject(options.get("--config")!) : undefined;
-  // Do not forward stored plugin settings, release history or a real app grant to a debug run.
-  const { id, module, permissions, surfaces, runtime, apps, integrity, coreGateway } = plugin;
-  const isolated = { id, enabled: true, module, permissions, surfaces, runtime, apps, integrity, coreGateway, config };
-  return withBrowserDebug(isolated, options, browser => runChild({
-    plugin: isolated, mode, method, path: route, body, connector: options.get("--connector")
-  }, timeout, browser));
+  return { mode, method, path: route, body, headers, connector: options.get("--connector"),
+    routedModel: options.get("--routed-model"), sessionId: options.get("--session-id"), tokenCount,
+    fixture: options.has("--fixture") ? readJson(options.get("--fixture")!) : undefined };
 }
 
-async function runChild(request: DebugRequest, timeout: number, browser?: BrowserDebugCall) {
+export function debugPlugin(plugin: GatewayPluginConfig, options: Options, signal?: AbortSignal) {
+  return prepareDebug(plugin, [options], false)(signal);
+}
+
+// Prepare the complete scenario before executing any trusted code.
+export function prepareDebug(plugin: GatewayPluginConfig, inputs: Options[], testing: boolean) {
+  const options = inputs[0];
+  const steps = inputs.map(input => prepareStep(plugin, input));
+  const timeout = Number(options.get("--timeout") ?? 10000);
+  const config = options.has("--config") ? readObject(options.get("--config")!) : undefined;
+  // Do not forward stored plugin settings, release history or a real app grant to a debug run.
+  const { id, module, permissions, surfaces, runtime, apps, pages, integrity, coreGateway } = plugin;
+  const isolated = { id, enabled: true, module, permissions, surfaces, runtime, apps, pages, integrity, coreGateway, config };
+  return (signal?: AbortSignal) => withBrowserDebug(isolated, options, browser =>
+    runChild({ plugin: isolated, steps, testing }, timeout, browser, signal));
+}
+
+async function runChild(request: DebugRequest, timeout: number, browser?: BrowserDebugCall, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const home = mkdtempSync(path.join(tmpdir(), "miwu-plugin-"));
   const started = Date.now();
   try {
@@ -86,17 +123,25 @@ async function runChild(request: DebugRequest, timeout: number, browser?: Browse
       child.stdin!.end();
       let reply: DebugReply | undefined;
       let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
+      function terminate() {
         // A CPU-bound application handler cannot react to an IPC disconnect.
         // On POSIX terminate the debug worker's dedicated process group.
         if (separateGroup && child.pid) {
           try { process.kill(-child.pid, "SIGKILL"); return; } catch { /* Worker may already be exiting. */ }
         }
         child.kill("SIGKILL");
+      }
+      const timer = setTimeout(() => {
+        timedOut = true;
+        terminate();
       }, timeout);
-      child.on("error", error => {
+      signal?.addEventListener("abort", terminate, { once: true });
+      function cleanup() {
         clearTimeout(timer);
+        signal?.removeEventListener("abort", terminate);
+      }
+      child.on("error", error => {
+        cleanup();
         if (child.pid && child.exitCode === null) child.kill("SIGKILL");
         reject(error);
       });
@@ -109,11 +154,11 @@ async function runChild(request: DebugRequest, timeout: number, browser?: Browse
         void browser(message.request).then(value => send({ value }), error => send({ error: error.message }));
       });
       child.once("exit", (code, signal) => {
-        clearTimeout(timer);
+        cleanup();
         const error = timedOut ? "Plugin debug timed out after " + timeout + " ms." :
           reply?.error ?? (code !== 0 || !reply?.result ? "Plugin worker exited unexpectedly (" + (signal ?? code) + ")." : undefined);
         const output = cleanDiagnostic(logs.trim());
-        if (error) reject(new Error(cleanDiagnostic(error) + (output ? "\n" + output : "")));
+        if (error) reject(new CliError(timedOut ? "TIMEOUT" : "PLUGIN_FAILED", cleanDiagnostic(error) + (output ? "\n" + output : "")));
         else resolve({ ...reply!.result, logs: output, durationMs: Date.now() - started });
       });
       child.send(request);
@@ -154,7 +199,7 @@ export function runPluginDebugChild() {
 }
 
 async function exercise(input: DebugRequest) {
-  const { plugin, mode, method, path } = input;
+  const { plugin } = input;
   const config = createDefaultAppConfig();
   config.plugins = [plugin];
   let stage = "setup";
@@ -171,34 +216,45 @@ async function exercise(input: DebugRequest) {
     await pluginService.start(config, fail);
     const [status] = pluginService.getStatus();
     if (status?.state !== "loaded") throw new Error("Plugin " + plugin.id + " is " + status?.state + " in this runtime.");
-    result = { ...status, mode, coreProviderPlugins: pluginService.getCoreProviderPlugins().length,
-      virtualModels: pluginService.getVirtualModelProfiles().length };
-    stage = mode;
-    if (mode === "request") {
-      const response = await probe(input);
-      if (response.status >= 400) throw new Error("HTTP " + response.status + " " + JSON.stringify(redact(response.body)).slice(0, 1000));
-      result = { ...result, response };
-    } else if (mode === "browser") {
-      const connectorId = input.connector ?? "balance";
-      const connector = pluginService.getProviderAccountConnector(plugin.id, connectorId);
-      if (!connector) throw Error("No matching provider connector. Check --connector and the provider surface.");
-      const account = await connector.resolve({
-        config, provider: { name: "debug", models: [] }, now: new Date().toISOString(),
-        connector: { type: "plugin", pluginId: plugin.id, connectorId, options: input.body },
-        fetchProviderAccountJson: async () => { throw Error("Browser debug has no access to shared login data."); }
-      });
-      const meters = Array.isArray(account) ? account : account?.meters;
-      if (!Array.isArray(meters)) throw Error("Expected a meter array or an account snapshot from the connector.");
-      result = { ...result, meters: redact(meters),
-        ...(!Array.isArray(account) && account ? { snapshot: redact(account) } : {}) };
-    } else if (mode === "transform") {
-      if (!status.transforms.length) throw new Error("No gateway request transform registered.");
-      const transform = await pluginService.applyGatewayRequestTransforms({
-        method, path: path.split("?")[0], url: "http://localhost" + path, requestId: randomUUID(),
-        body: isObject(input.body) ? input.body : {}, headers: {}
-      });
-      result = { ...result, transform };
+    const results: object[] = [];
+    for (const [i, step] of input.steps.entries()) {
+      const { mode, method, path } = step;
+      let current: object = { ...status, mode, coreProviderPlugins: pluginService.getCoreProviderPlugins().length,
+        virtualModels: pluginService.getVirtualModelProfiles().length };
+      stage = input.testing ? "step " + (i + 1) + " " + mode : mode;
+      if (mode === "request") {
+        const response = await probe({ ...step, plugin });
+        if (!input.testing && response.status >= 400) throw new Error("HTTP " + response.status + " " + JSON.stringify(redact(response.body)).slice(0, 1000));
+        current = { ...current, response };
+      } else if (mode === "browser" || mode === "connector") {
+        const connectorId = step.connector ?? "balance";
+        const connector = pluginService.getProviderAccountConnector(plugin.id, connectorId);
+        if (!connector) throw Error("No matching provider connector. Check --connector and the provider surface.");
+        const account = await connector.resolve({
+          config, provider: { name: "debug", models: [] }, now: new Date().toISOString(),
+          connector: { type: "plugin", pluginId: plugin.id, connectorId, options: step.body },
+          fetchProviderAccountJson: async () => {
+            if (mode === "connector" && step.fixture !== undefined) return structuredClone(step.fixture);
+            throw Error("No shared login data in debug. Use connector mode with a synthetic --fixture.");
+          }
+        });
+        const meters = Array.isArray(account) ? account : account?.meters;
+        if (!Array.isArray(meters)) throw Error("Expected a meter array or an account snapshot from the connector.");
+        current = { ...current, meters,
+          ...(!Array.isArray(account) && account ? { snapshot: account } : {}) };
+      } else if (mode === "transform") {
+        if (!status.transforms.length) throw new Error("No gateway request transform registered.");
+        const transform = await pluginService.applyGatewayRequestTransforms({
+          method, path: path.split("?")[0], url: "http://localhost" + path, requestId: randomUUID(),
+          body: isObject(step.body) ? step.body : {}, headers: step.headers ?? {},
+          routedModel: step.routedModel, sessionId: step.sessionId, tokenCount: step.tokenCount
+        });
+        current = { ...current, transform };
+      }
+      if (failure) break;
+      results.push(current);
     }
+    result = input.testing ? { steps: results } : results[0];
   } catch (error) {
     fail(error);
   } finally {
@@ -209,7 +265,7 @@ async function exercise(input: DebugRequest) {
   return result;
 }
 
-async function probe(input: DebugRequest) {
+async function probe(input: DebugStep & { plugin: GatewayPluginConfig }) {
   const { plugin, path, method } = input;
   if (plugin.runtime === "application-v1") {
     // This URL is issued by startApplication. Never fetch a manifest URL.
@@ -236,10 +292,10 @@ async function probe(input: DebugRequest) {
   }
 }
 
-async function send(input: DebugRequest, url: string, token?: string) {
+async function send(input: DebugStep, url: string, token?: string) {
   const response = await fetch(url, {
     method: input.method, redirect: "manual", body: JSON.stringify(input.body),
-    headers: { ...(token ? { "x-miwu-debug": token } : {}), ...(input.body !== undefined ? { "content-type": "application/json" } : {}) }
+    headers: { ...input.headers, ...(token ? { "x-miwu-debug": token } : {}), ...(input.body !== undefined ? { "content-type": "application/json" } : {}) }
   });
   const chunks: Buffer[] = [];
   let size = 0;
@@ -259,5 +315,5 @@ async function send(input: DebugRequest, url: string, token?: string) {
   const text = Buffer.concat(chunks).toString();
   const contentType = response.headers.get("content-type");
   const body = contentType?.includes("json") && text ? JSON.parse(text) : text;
-  return { method: input.method, path: input.path, status: response.status, contentType, body };
+  return { method: input.method, path: input.path, status: response.status, headers: Object.fromEntries(response.headers), contentType, body };
 }

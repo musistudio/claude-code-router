@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ApiKeyConfig, ProfileConfig, RequestRouteSelection } from "@miwu/core/contracts/app";
 import type { UpstreamFailedAttempt } from "../internal/shared";
+import type { RestaiRequest } from "./restai";
 
 // Only acceptGatewayBridge can associate a request with an authenticated
 // native ingress. Never derive the handle from a public client request ID.
@@ -35,6 +36,23 @@ export function reportRoute(request: IncomingMessage, response: ServerResponse, 
 }
 
 export type NativeObservation = { id: string; client?: string; requested?: string };
+export type HostHeaderLog = { upstream?: Record<string, string | string[]> };
+
+// Host-owned logs use a one-shot private callback, independent of raw body
+// tracing. Each dispatch invalidates the previous attempt's snapshot.
+export async function fetchNativeUpstream(input: RestaiRequest, url: URL, init: RequestInit & { headers: Headers }) {
+  if (!input.headerLog || !input.plugins || input.observation) return fetch(url, init);
+  const log = input.headerLog;
+  log.upstream = undefined;
+  const ticket = input.plugins.registerHeaderLog(log);
+  init.headers.set("x-miwu-log-headers", ticket.id);
+  try {
+    return await fetch(url, init);
+  } finally {
+    init.headers.delete("x-miwu-log-headers");
+    ticket.release();
+  }
+}
 
 export function attachObservation(
   headers: Headers, observation: NativeObservation, provider: string, model: string, protocol: string, credential = ""

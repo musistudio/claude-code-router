@@ -38,6 +38,18 @@ test("RestAI compiles scoped endpoints and sockets independently for each creden
   assert.equal(sockets[2].upstream_url, expected[0][1]);
 });
 
+test("model-specific Responses transports keep HTTP and Codex WS routes separate", () => {
+  const type = "openai_responses";
+  const provider = { name: "Relay", models: ["one", "two"], api_key: "test", responsesTransport: "http",
+    capabilities: [
+      { type, baseUrl: "https://one.test/v1", models: ["one"], responsesTransport: "websocket" },
+      { type, baseUrl: "https://two.test/v1", models: ["two"] }
+    ] };
+  const { routes } = compileRestaiRuntime({ ...createDefaultAppConfig(), Providers: [provider] });
+  assert.deepEqual([...new Set(routes.map(route => route.upstream_url))].sort(),
+    ["https://two.test/v1/responses", "wss://one.test/v1/responses"]);
+});
+
 test("RestAI accepts configuration when Media Tools need MIWU HTTP routes", () => {
   const config = createDefaultAppConfig();
   config.mediaTools.enabled = true;

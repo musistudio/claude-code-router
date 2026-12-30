@@ -1,3 +1,5 @@
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useWindowAppearance } from "@/theme/session";
 import { browserErrorI18nLanguage } from "@miwu/core/contracts/i18n";
 import { browserToolsEnabled } from "@miwu/core/runtime/features";
@@ -217,15 +219,15 @@ function BrowserChrome() {
               className={`tab ${tab.id === state.activeTabId ? "active" : ""}`}
               key={tab.id}
             >
-              <button
+              <Button unstyled
                 className="tab-select"
                 onClick={() => void run(window.miwuBrowser?.selectTab(tab.id))}
                 title={tab.title || tab.url}
                 type="button"
               >
                 <span className="tab-title">{tab.isLoading ? tr("Loading", "加载中") : tab.title || tab.url || tr("New Tab", "新标签页")}</span>
-              </button>
-              <button
+              </Button>
+              <Button unstyled
                 aria-label={tr(`Close ${tab.title || tab.url || "tab"}`, `关闭 ${tab.title || tab.url || "标签页"}`)}
                 className="tab-close"
                 onClick={() => void run(window.miwuBrowser?.closeTab(tab.id))}
@@ -233,17 +235,17 @@ function BrowserChrome() {
                 type="button"
               >
                 <X size={13} strokeWidth={2.2} />
-              </button>
+              </Button>
             </div>
           ))}
-          <button className="new-tab-button" onClick={() => void run(window.miwuBrowser?.newTab())} title={tr("New Tab", "新建标签页")} type="button">
+          <Button unstyled className="new-tab-button" onClick={() => void run(window.miwuBrowser?.newTab())} title={tr("New Tab", "新建标签页")} type="button">
             <Plus size={15} strokeWidth={2.2} />
-          </button>
+          </Button>
         </div>
       </div>
 
       <form className="toolbar" onSubmit={submitNavigation}>
-        <button
+        <Button unstyled
           className="icon-button"
           disabled={!activeTab?.canGoBack}
           onClick={() => void run(window.miwuBrowser?.back(activeTab?.id))}
@@ -251,8 +253,8 @@ function BrowserChrome() {
           type="button"
         >
           <ArrowLeft size={17} strokeWidth={2.2} />
-        </button>
-        <button
+        </Button>
+        <Button unstyled
           className="icon-button"
           disabled={!activeTab?.canGoForward}
           onClick={() => void run(window.miwuBrowser?.forward(activeTab?.id))}
@@ -260,8 +262,8 @@ function BrowserChrome() {
           type="button"
         >
           <ArrowRight size={17} strokeWidth={2.2} />
-        </button>
-        <button
+        </Button>
+        <Button unstyled
           className="icon-button"
           disabled={!activeTab}
           onClick={() => void run(window.miwuBrowser?.reload(activeTab?.id))}
@@ -269,8 +271,8 @@ function BrowserChrome() {
           type="button"
         >
           {activeTab?.isLoading ? <LoaderCircle className="spin" size={17} strokeWidth={2.2} /> : <RotateCw size={16} strokeWidth={2.2} />}
-        </button>
-        <input
+        </Button>
+        <Input unstyled
           aria-label={tr("Address", "地址栏")}
           autoComplete="off"
           disabled={!activeTab}
@@ -278,7 +280,7 @@ function BrowserChrome() {
           spellCheck={false}
           value={addressDraft}
         />
-        {browserToolsEnabled && <button
+        {browserToolsEnabled && <Button unstyled
           className={`icon-button ${chromeImportJob?.status === "pending" ? "active-import" : ""}`}
           disabled={!activeTab}
           onClick={() => void handleChromeImportButton()}
@@ -286,7 +288,7 @@ function BrowserChrome() {
           type="button"
         >
           <KeyRound size={16} strokeWidth={2.2} />
-        </button>}
+        </Button>}
       </form>
 
       {handoff ? (
@@ -297,22 +299,22 @@ function BrowserChrome() {
             {handoff.reason ? <span className="handoff-reason">{handoff.reason}</span> : null}
           </div>
           <div className="handoff-actions">
-            <button
+            <Button unstyled
               className="handoff-button primary"
               onClick={() => void run(window.miwuBrowser?.resolveAutomationHandoff("completed"))}
               type="button"
             >
               <Check size={15} strokeWidth={2.4} />
               <span>{tr("Done", "完成")}</span>
-            </button>
-            <button
+            </Button>
+            <Button unstyled
               className="handoff-button"
               onClick={() => void run(window.miwuBrowser?.resolveAutomationHandoff("dismissed"))}
               type="button"
             >
               <X size={14} strokeWidth={2.3} />
               <span>{tr("Hide", "隐藏")}</span>
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -336,18 +338,18 @@ function BrowserChrome() {
           >
             <div className="chrome-import-header">
               <div className="chrome-import-title">{tr("Import login from Chrome", "从 Chrome 导入登录态")}</div>
-              <button
+              <Button unstyled
                 className="icon-button"
                 onClick={() => setChromeImportDialogOpen(false)}
                 title={tr("Close", "关闭")}
                 type="button"
               >
                 <X size={14} strokeWidth={2.3} />
-              </button>
+              </Button>
             </div>
             <label className="chrome-import-field">
               <span>{tr("Domains", "域名")}</span>
-              <input
+              <Input unstyled
                 autoFocus
                 disabled={chromeImportStarting || chromeImportJob?.status === "pending"}
                 onChange={(event) => setChromeImportDomainsDraft(event.target.value)}
@@ -360,11 +362,11 @@ function BrowserChrome() {
               <>
                 <label className="chrome-import-field">
                   <span>{tr("Extension import URL", "扩展导入链接")}</span>
-                  <input readOnly value={chromeImportJob.importUrl} />
+                  <Input unstyled readOnly value={chromeImportJob.importUrl} />
                 </label>
                 <label className="chrome-import-field">
                   <span>{tr("Confirmation page URL", "确认页链接")}</span>
-                  <input readOnly value={chromeImportJob.confirmUrl} />
+                  <Input unstyled readOnly value={chromeImportJob.confirmUrl} />
                 </label>
               </>
             ) : null}
@@ -373,21 +375,21 @@ function BrowserChrome() {
             <div className="chrome-import-actions">
               {chromeImportJob?.status === "pending" ? (
                 <>
-                  <button className="chrome-import-button primary" onClick={() => void copyChromeImportUrl("import")} type="button">
+                  <Button unstyled className="chrome-import-button primary" onClick={() => void copyChromeImportUrl("import")} type="button">
                     {tr("Copy import URL", "复制导入链接")}
-                  </button>
-                  <button className="chrome-import-button" onClick={() => void copyChromeImportUrl("confirm")} type="button">
+                  </Button>
+                  <Button unstyled className="chrome-import-button" onClick={() => void copyChromeImportUrl("confirm")} type="button">
                     {tr("Copy page URL", "复制确认页链接")}
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button className="chrome-import-button primary" disabled={chromeImportStarting} type="submit">
+                <Button unstyled className="chrome-import-button primary" disabled={chromeImportStarting} type="submit">
                   {chromeImportStarting ? tr("Starting", "正在启动") : tr("Start import", "开始导入")}
-                </button>
+                </Button>
               )}
-              <button className="chrome-import-button" onClick={() => setChromeImportDialogOpen(false)} type="button">
+              <Button unstyled className="chrome-import-button" onClick={() => setChromeImportDialogOpen(false)} type="button">
                 {tr("Close", "关闭")}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

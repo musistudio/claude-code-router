@@ -66,17 +66,17 @@ export function RouteModelLibrary({ config, sourceName, route, recent, initialPr
           value={providerName} onChange={setProviderName} />
         {recentKeys.length > 0 && <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
           <span className="shrink-0">{t("Recently selected")}</span>
-          {recentKeys.map(key => <button key={key} type="button" onClick={() => setSelected(key)} title={key}
-            className="truncate rounded-md bg-muted px-2 py-1 text-foreground hover:bg-primary/10">{key}</button>)}
+          {recentKeys.map(key => <Button unstyled key={key} type="button" onClick={() => setSelected(key)} title={key}
+            className="truncate rounded-md bg-muted px-2 py-1 text-foreground hover:bg-primary/10">{key}</Button>)}
         </div>}
-        {route.defaultOption && !providerName && !query && <button type="button" aria-pressed={!selected}
+        {route.defaultOption && !providerName && !query && <Button unstyled type="button" aria-pressed={!selected}
           className="flex w-full items-center justify-between rounded-md border border-dashed px-3 py-2 text-xs hover:bg-muted"
-          onClick={() => setSelected("")}>{route.defaultOption}{!selected && <Check className="h-4 w-4" />}</button>}
+          onClick={() => setSelected("")}>{route.defaultOption}{!selected && <Check className="h-4 w-4" />}</Button>}
         </>}
       </div>
       {pickProvider ? <div className="min-h-0 flex-1 overflow-y-auto border-y p-3">
         {!alternatives.length && <div className="p-5 text-center text-xs text-muted-foreground">{t("No other providers found")}</div>}
-        {alternatives.map(provider => <button key={provider.name} type="button"
+        {alternatives.map(provider => <Button unstyled key={provider.name} type="button"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-xs hover:bg-muted"
           onClick={() => {
             setProviderName(provider.name);
@@ -87,12 +87,12 @@ export function RouteModelLibrary({ config, sourceName, route, recent, initialPr
           <ProviderAvatar provider={provider} className="size-7" />
           <span className="min-w-0 flex-1 truncate font-medium">{provider.name}</span>
           <span className="text-muted-foreground">{provider.models.length} {t("Models")}</span><ChevronRight className="size-4" />
-        </button>)}
+        </Button>)}
       </div> : <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto border-y px-3">
         {!visible.length && <div className="p-6 text-center text-xs text-muted-foreground">{t(choices.length ? "No matching models" : "No models configured")}</div>}
         <div style={padding}>
           {visible.slice(start, end).map(row => (
-            <button type="button" key={row.key} title={row.key} data-library-model={row.key} aria-pressed={selected === row.key}
+            <Button unstyled type="button" key={row.key} title={row.key} data-library-model={row.key} aria-pressed={selected === row.key}
               onClick={() => setSelected(row.key)}
               className={cn("flex h-[54px] w-full items-center gap-2 rounded-lg px-3 text-left text-xs hover:bg-muted",
                 selected === row.key && "bg-primary/10 text-primary")}>
@@ -101,7 +101,7 @@ export function RouteModelLibrary({ config, sourceName, route, recent, initialPr
                 <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{row.provider}{row.name !== row.model && ` / ${row.model}`}</span>
               </span>
               {selected === row.key && <Check className="h-4 w-4" />}
-            </button>
+            </Button>
           ))}
         </div>
       </div>}

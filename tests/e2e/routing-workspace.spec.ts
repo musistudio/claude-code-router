@@ -71,7 +71,8 @@ test("provider changes require review and can be undone in the routing workspace
     const dialog = page.getByRole("dialog", { name: "Disable provider" });
     const confirm = dialog.getByRole("button", { name: "Disable provider" });
     await expect(confirm).toBeDisabled();
-    await dialog.locator("select").selectOption("Backup/two");
+    await dialog.getByRole("button", { name: /Select model/ }).click();
+    await page.getByRole("listbox").getByRole("option", { name: "Backup/two" }).click();
     expect(await state()).toEqual([2, true, "Primary/one"]);
     await confirm.click();
     await expect.poll(state).toEqual([2, false, "Backup/two"]);

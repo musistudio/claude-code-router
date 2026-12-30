@@ -1,3 +1,5 @@
+import { AccountProxyPanel, AccountProxyProvider } from "../account-proxy";
+import { AccountGroupsPanel } from "../account-groups";
 import { AccountFolderPicker } from "../account-folder";
 import { SchedulerAccounts } from "../scheduler-accounts";
 import { ProfileScopePicker } from "../profile-scope";
@@ -5,6 +7,7 @@ import { GlobalProfileFiles } from "../profiles";
 import { catalogScope, catalogClient } from "@miwu/core/contracts/agent-catalog";
 import { fixedProfileSurface, parseProfileAgent } from "@miwu/core/contracts/app";
 import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import { poolClient } from "@miwu/core/contracts/account-pools";
 import type { AgentAppPaths, AppConfig, ProfileConfig, ProfileSurface } from "@miwu/core/contracts/app";
 import { ArrowLeft, Check, LoaderCircle, Plus, Search, X } from "lucide-react";
 import {
@@ -133,8 +136,6 @@ export function ConnectAgentPicker({
   const t = useAppText();
   const [step, setStep] = useState<"agent" | "model" | "new-provider">("agent");
   const [authOnly, setAuthOnly] = useState(false);
-  const supportsAuthOnly = (agent: ProfileConfig["agent"]) =>
-    agent === "codex" || (agent === "claude-code" && appInfo?.platform !== "darwin");
   const [agentQuery, setAgentQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<ProfileConfig["agent"]>();
   const [scope, setScope] = useState<NonNullable<ProfileConfig["scope"]>>("miwu");
@@ -248,7 +249,7 @@ export function ConnectAgentPicker({
             const surfaces = agentSupportedSurfaceBadges(value);
 
             return (
-              <button
+              <Button unstyled
                 aria-label={t(label)}
                 className="group relative flex min-h-[64px] w-full min-w-0 items-center gap-3 rounded-xl border bg-card px-3.5 py-3 text-left transition-all outline-none hover:border-primary/45 hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-60"
                 disabled={submitting}
@@ -279,7 +280,7 @@ export function ConnectAgentPicker({
                     <span>{surfaces.map(label => t(label)).join(" · ")}</span>
                   </div>
                 </div>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -293,20 +294,25 @@ export function ConnectAgentPicker({
     );
   }
 
-  const modePicker = supportsAuthOnly(selectedAgent) && (
+  // A client that can launch with another agent's credentials (Pi) must
+  // never offer to replace that agent's system login.
+  const login = poolClient(selectedAgent)?.login;
+  const vendor = login === selectedAgent && !(login === "claude-code" && appInfo?.platform === "darwin")
+    ? login : undefined;
+  const modePicker = vendor && (
     <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
       {[false, true].map(only => (
-        <button key={String(only)} type="button" aria-pressed={authOnly === only} disabled={submitting}
+        <Button unstyled key={String(only)} type="button" aria-pressed={authOnly === only} disabled={submitting}
           className={cn("rounded-md px-3 py-2 text-xs font-medium", authOnly === only
             ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
           onClick={() => setAuthOnly(only)}>
-          {t(only ? "Account pool" : "Gateway & model")}
-        </button>
+          {t(only ? "Switch account" : "Gateway & model")}
+        </Button>
       ))}
     </div>
   );
 
-  if (authOnly && (selectedAgent === "codex" || selectedAgent === "claude-code")) {
+  if (authOnly && vendor) {
     return <div className="space-y-3.5">
       {modePicker}
       <div className="flex items-center gap-2">
@@ -316,8 +322,13 @@ export function ConnectAgentPicker({
         <AgentLogo agent={selectedAgent} className="size-6 rounded-md" />
         <strong className="text-sm">{t(profileAgentLabel(selectedAgent))}</strong>
       </div>
-      {appInfo?.desktop !== false && <AccountFolderPicker key={selectedAgent} vendor={selectedAgent} />}
-      <SchedulerAccounts selected={[]} authOnlyVendor={selectedAgent} />
+      <AccountProxyProvider key={vendor}>
+        {appInfo?.desktop !== false ? <AccountFolderPicker vendor={vendor} /> :
+          <p className="text-xs text-muted-foreground">{t("Configure automatic account switching in the desktop app.")}</p>}
+        <SchedulerAccounts selected={[]} authOnlyVendor={vendor} />
+        <AccountProxyPanel vendor={vendor} desktop={appInfo?.desktop !== false} />
+        {vendor === "codex" && <AccountGroupsPanel desktop={appInfo?.desktop !== false} />}
+      </AccountProxyProvider>
     </div>;
   }
 
@@ -413,7 +424,7 @@ export function ConnectAgentPicker({
         {providerOptions.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {providerOptions.length > 1 ? (
-              <button
+              <Button unstyled
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
                   !selectedProviderName
@@ -425,13 +436,13 @@ export function ConnectAgentPicker({
               >
                 <span>{t("All providers")}</span>
                 <span className="text-[10.5px] opacity-75">{providerOptions.length}</span>
-              </button>
+              </Button>
             ) : null}
             {providerOptions.map((option) => {
               const active = selectedProviderName === option.name;
               const rawProvider = providerByName.get(option.name);
               return (
-                <button
+                <Button unstyled
                   className={cn(
                     "inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
                     active
@@ -445,7 +456,7 @@ export function ConnectAgentPicker({
                   {rawProvider ? <ProviderAvatar className="h-4 w-4 shrink-0 rounded" provider={rawProvider} /> : null}
                   <span className="truncate">{option.name}</span>
                   <span className="shrink-0 text-[10.5px] text-muted-foreground">{option.models.length}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -487,7 +498,7 @@ export function ConnectAgentPicker({
                 const isSelected = selectedModel === row.key;
                 const rawProvider = providerByName.get(row.provider);
                 return (
-                  <button
+                  <Button unstyled
                     aria-pressed={isSelected}
                     className={cn(
                       "flex w-full min-w-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors",
@@ -514,7 +525,7 @@ export function ConnectAgentPicker({
                       </span>
                     </span>
                     {isSelected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-                  </button>
+                  </Button>
                 );
               })
             )}

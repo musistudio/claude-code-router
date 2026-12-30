@@ -1,63 +1,56 @@
 import { browserToolsEnabled } from "@miwu/core/runtime/features";
 import { refreshModelCatalog } from "@miwu/core/models/catalog-file";
-import { installDesktopModelCatalog } from "./model-catalog";
-import { app, dialog } from "electron";
-import { APP_NAME } from "@miwu/core/config/constants";
+import { app, dialog, type BrowserWindow } from "electron";
+import { APP_NAME, IPC_CHANNELS } from "@miwu/core/config/constants";
 import { translateErrorMessage } from "@miwu/core/contracts/i18n";
 import { desktopLanguage, tr } from "./locale";
-import { setupApplicationMenu } from "./app-menu";
 import { AppConfigLoadError, loadAppConfig } from "@miwu/core/config/config";
 import { restoreClaudeAppGatewayConfig, syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
 import { deepLinkService } from "./deep-link";
 import { gatewayService } from "@miwu/core/gateway/service";
 import { startAutoSwitch, stopAutoSwitch } from "@miwu/core/accounts/auto-switch";
+export { desktopHandlers } from "./ipc";
 import { startDesktopCliBridge } from "./ipc";
 import { applyProfileConfig, restoreGlobalProfileConfigsOnExit } from "@miwu/core/profiles/service";
-import { ensureMiwuCliLauncher, persistPreparedMiwuCliPath, prepareMiwuCliLauncherRuntime, syncRunningCodexAppUsageBridges, type MiwuCliLauncherPreparation } from "@miwu/core/profiles/launch-service";
+import { ensureMiwuCliLauncher, persistPreparedMiwuCliPath, prepareMiwuCliLauncherRuntime, syncRunningCodexAppServices, type MiwuCliLauncherPreparation } from "@miwu/core/profiles/launch-service";
 import { syncLaunchAtLogin } from "./launch-at-login";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
 import { browserAutomationMcpService } from "./browser-automation-mcp";
 import { browserWebSearchMcpService } from "./electron-web-search-mcp";
 import { loadAppearance } from "@miwu/core/theme/repository";
-import { applyNativeThemePreference } from "./native-theme";
 import windowsManager from "./windows";
 import { closeRequestLogRuntime } from "@miwu/core/observability/request-log-store";
 import { stopProviderModelAutoRefreshService, syncProviderModelAutoRefreshService } from "@miwu/core/providers/model-auto-refresh";
 import type { AppConfig } from "@miwu/core/contracts/app";
 
-const gotTheLock = app.requestSingleInstanceLock();
 let closeCliBridge: (() => void) | undefined;
 let quitPrepared = false;
 let stoppingForQuit = false;
 let startServicesPromise: Promise<void> | undefined;
 let stopForQuitPromise: Promise<void> | undefined;
 
-if (!gotTheLock) {
-  app.quit();
-} else {
-  startPrimaryInstance();
-}
-
-function startPrimaryInstance(): void {
+export function startPrimaryInstance(mainWindow: BrowserWindow | undefined, urls: string[], instances: string[][], config: AppConfig): void {
   if (browserToolsEnabled) gatewayService.setBrowserAutomationMcpIntegration(browserAutomationMcpService);
   gatewayService.setBrowserWebSearchMcpIntegration(browserWebSearchMcpService);
   deepLinkService.register();
-  deepLinkService.handleArgv(process.argv);
 
   app.on("second-instance", (_event, argv) => {
     windowsManager.showMainWindow();
     deepLinkService.handleArgv(argv);
   });
 
-  void app.whenReady().then(async () => {
-    // The bundled/cached catalog is available while the CDN request is pending.
-    installDesktopModelCatalog();
+  void Promise.resolve().then(async () => {
     void refreshModelCatalog();
-    const config = await loadAppConfig();
-    applyNativeThemePreference(config.theme);
-    setupApplicationMenu();
-    const mainWindow = windowsManager.createMainWindow();
+    deepLinkService.handleArgv(process.argv);
+    for (const url of urls) deepLinkService.handleUrl(url);
+    for (const argv of instances) {
+      windowsManager.showMainWindow();
+      deepLinkService.handleArgv(argv);
+    }
+    // Start the gateway while the renderer loads and plays its launch animation.
+    void startConfiguredServices(config);
+
     let miwuLauncherPreparation: MiwuCliLauncherPreparation | undefined;
     try {
       miwuLauncherPreparation = prepareMiwuCliLauncherRuntime();
@@ -65,15 +58,18 @@ function startPrimaryInstance(): void {
       console.error(`Failed to prepare miwu CLI runtime: ${formatError(error)}`);
     }
     if (miwuLauncherPreparation?.persistentPathRequired) {
-      mainWindow.once("ready-to-show", () => {
-        setTimeout(() => {
-          try {
-            persistPreparedMiwuCliPath(miwuLauncherPreparation);
-          } catch (error) {
-            console.error(`Failed to persist miwu CLI PATH: ${formatError(error)}`);
-          }
-        }, 0);
-      });
+      setTimeout(() => {
+        try {
+          persistPreparedMiwuCliPath(miwuLauncherPreparation);
+        } catch (error) {
+          console.error(`Failed to persist miwu CLI PATH: ${formatError(error)}`);
+        }
+      }, 0);
+    }
+    try {
+      ensureMiwuCliLauncher(config, { persistPath: false, preparation: miwuLauncherPreparation });
+    } catch (error) {
+      console.error(`Failed to install miwu CLI launcher during startup: ${formatError(error)}`);
     }
     try {
       closeCliBridge = await startDesktopCliBridge();
@@ -81,11 +77,15 @@ function startPrimaryInstance(): void {
       console.error("Failed to start the local CLI bridge:", formatError(error));
     }
     trayController.setAppearance(await loadAppearance());
-    trayController.start();
+    trayController.start(mainWindow);
     startAutoSwitch();
     appUpdateService.start();
     appUpdateService.setInstallPreparation(prepareForUpdateInstall);
-    void startConfiguredServices("startup", miwuLauncherPreparation);
+    try {
+      syncLaunchAtLogin(config);
+    } catch (error) {
+      console.error(`Failed to sync launch-at-login setting during startup: ${formatError(error)}`);
+    }
 
     app.on("activate", () => {
       const mainWindow = windowsManager.getWindow("main");
@@ -131,7 +131,7 @@ function startPrimaryInstance(): void {
   });
 
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") {
+    if (process.platform !== "darwin" && process.platform !== "win32") {
       app.quit();
     }
   });
@@ -208,42 +208,32 @@ function stopServicesForQuit(): Promise<void> {
   return stopForQuitPromise;
 }
 
-function startConfiguredServices(reason: string, preparation?: MiwuCliLauncherPreparation): Promise<void> {
+function startConfiguredServices(config: AppConfig): Promise<void> {
   if (!startServicesPromise) {
-    startServicesPromise = loadAppConfig()
-      .then(async (config) => {
-        try {
-          config = (await syncClaudeAppGatewayConfig(config)).config;
-        } catch (error) {
-          console.error(`Failed to sync Claude App gateway config during ${reason}: ${formatError(error)}`);
-        }
-        try {
-          ensureMiwuCliLauncher(config, { persistPath: false, preparation });
-        } catch (error) {
-          console.error(`Failed to install miwu CLI launcher during ${reason}: ${formatError(error)}`);
-        }
-        try {
-          syncLaunchAtLogin(config);
-        } catch (error) {
-          console.error(`Failed to sync launch-at-login setting during ${reason}: ${formatError(error)}`);
-        }
-        const status = await gatewayService.ensureStarted(config);
+    startServicesPromise = syncClaudeAppGatewayConfig(config)
+      .catch((error) => {
+        console.error(`Failed to sync Claude App gateway config during startup: ${formatError(error)}`);
+        return { config };
+      })
+      .then(async ({ config }) => {
+        const status = await gatewayService.startConfiguredServices(config);
+        windowsManager.getWindow("main")?.webContents.send(IPC_CHANNELS.appGatewayStartupFinished, status);
         if (status.state === "error") {
-          console.error(`Failed to start gateway during ${reason}: ${status.lastError}`);
+          console.error(`Failed to start gateway during startup: ${status.lastError}`);
         }
         if (status.state === "running") {
           const profileResult = await applyProfileConfig(config, { excludeAgents: ["zcode"] });
           for (const client of profileResult.clients) {
             if (!client.ok) {
-              console.error(`Failed to apply ${client.client} profile during ${reason}: ${client.message}`);
+              console.error(`Failed to apply ${client.client} profile during startup: ${client.message}`);
             }
           }
         }
-        await syncRunningCodexAppUsageBridges(config);
+        await syncRunningCodexAppServices(config);
         syncProviderModelAutoRefresh(config);
       })
       .catch((error) => {
-        console.error(`Failed to start configured services during ${reason}: ${formatError(error)}`);
+        console.error(`Failed to start configured services during startup: ${formatError(error)}`);
       })
       .finally(() => {
         trayController.refreshUsageTitle();

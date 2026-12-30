@@ -1,3 +1,7 @@
+import { scheduledLogins } from "@miwu/core/contracts/account-pools";
+import { assertPluginEngine } from "./versions";
+import { createPageRegistry, type RegisterPage } from "./pages";
+import type { PluginPageActionRequest } from "../contracts/plugin-page";
 import { browserClient, type PluginBrowser } from "@miwu/core/contracts/plugin-browser";
 import { createPluginBrowser } from "./browser";
 import { startApplication } from "./application";
@@ -11,6 +15,8 @@ import { pathToFileURL } from "node:url";
 import {
   type AppConfig,
   type GatewayPluginAppConfig,
+  type GatewayPluginPage,
+  type RegisteredPluginPage,
   type GatewayPluginConfig,
   type GatewayPluginPermission,
   type GatewayPluginSurface,
@@ -142,6 +148,7 @@ type GatewayPluginStopHandler = (event?: GatewayPluginStopEvent) => MaybePromise
 
 export type GatewayPluginRegistration = {
   apps?: GatewayPluginAppConfig[];
+  pages?: GatewayPluginPage[];
   coreGateway?: {
     config?: Record<string, unknown>;
     plugins?: unknown[];
@@ -173,6 +180,7 @@ export type GatewayPluginContext = {
   registerCoreGatewayProviderPlugin: (providerPlugin: unknown) => void;
   registerCoreGatewayVirtualModelProfile: (profile: unknown) => void;
   registerApp: (app: GatewayPluginAppConfig) => void;
+  registerPage: RegisterPage;
   registerGatewayRoute: (route: GatewayPluginRouteRegistration) => void;
   registerGatewayRequestTransform: (transform: GatewayPluginRequestTransformRegistration) => void;
   registerHttpBackend: (backend: GatewayPluginHttpBackendRegistration) => Promise<RegisteredHttpBackend>;
@@ -256,11 +264,28 @@ class GatewayPluginService {
     }
   }
 
+  private readonly pages = new Map<string, ReturnType<typeof createPageRegistry>>();
+
+  getPages(): RegisteredPluginPage[] {
+    return [...this.pages.values()].flatMap(registry => registry.snapshot());
+  }
+
+  async invokePageAction(request: PluginPageActionRequest): Promise<GatewayPluginPage> {
+    const registry = this.pages.get(request?.pluginId);
+    if (!registry || this.states.get(request.pluginId) !== "loaded") {
+      throw Error("Plugin page action unavailable");
+    }
+    const page = await registry.invoke(request);
+    if (registry !== this.pages.get(request.pluginId)) throw Error("Plugin was unloaded");
+    return page;
+  }
+
   getStatus() {
     return Array.from(this.states, ([id, state]) => ({
       id, state,
       ...(this.browsers.has(id) ? { browser: true } : {}),
       apps: this.apps.filter(app => app.pluginId === id).map(app => app.id),
+      ...(this.pages.get(id)?.pages.size ? { pages: [...this.pages.get(id)!.pages.keys()] } : {}),
       routes: this.gatewayRoutes.filter(route => route.pluginId === id)
         .map(({ id, methods, auth, path, pathPrefix }) => ({ id, methods, auth, path, pathPrefix })),
       transforms: this.gatewayRequestTransforms.filter(item => item.pluginId === id).map(item => item.id)
@@ -289,9 +314,9 @@ class GatewayPluginService {
     this.registerBuiltInGatewayRequestTransforms();
 
     const scheduler = configuredScheduler(config);
-    if (scheduler?.mode !== "enforce" && config.Providers.some(p => p.enabled !== false &&
+    if (!scheduler && config.Providers.some(p => p.enabled !== false &&
       p.credentials?.some(c => c.enabled !== false && c.authRef))) {
-      throw new Error("Active authRef credentials require account-scheduler in enforce mode.");
+      throw new Error("Active authRef credentials require an enabled account-scheduler.");
     }
     for (const pluginConfig of config.plugins ?? []) {
       if (pluginConfig.id === schedulerId) {
@@ -310,7 +335,9 @@ class GatewayPluginService {
       const snapshot = this.createStateSnapshot();
       this.resourceOwnerIds.add(pluginConfig.id);
       try {
-        await this.loadConfiguredPlugin(pluginConfig);
+        const registry = createPageRegistry(pluginConfig, config.plugins);
+        await this.loadConfiguredPlugin(pluginConfig, registry.registerPage);
+        this.pages.set(pluginConfig.id, registry);
         this.states.set(pluginConfig.id, pluginRuntimeSurfacesEnabled(pluginConfig) ? "loaded" : "disabled");
       } catch (error) {
         this.states.set(pluginConfig.id, "failed");
@@ -327,10 +354,16 @@ class GatewayPluginService {
         return getProviderAccountSnapshots(undefined, {}, current);
       });
       this.states.set(schedulerId, "loaded");
+      const owner = config.plugins.find(item => item.id === schedulerId && item.enabled !== false)!;
+      const active = this.scheduler;
+      this.pages.set(schedulerId, createPageRegistry(owner, config.plugins, {
+        accounts: scheduledLogins(config.Providers), state: "running", readScheduler: () => active.accountStatus()
+      }));
     }
   }
 
   async stop(options: { nextConfig?: AppConfig } = {}): Promise<void> {
+    this.pages.clear();
     this.scheduler?.stop();
     this.scheduler = undefined;
     const stopHooks = [...this.stopHooks].reverse();
@@ -516,7 +549,8 @@ class GatewayPluginService {
     }
   }
 
-  private async loadConfiguredPlugin(pluginConfig: GatewayPluginConfig): Promise<void> {
+  private async loadConfiguredPlugin(pluginConfig: GatewayPluginConfig, registerPage: GatewayPluginContext["registerPage"]): Promise<void> {
+    assertPluginEngine(pluginConfig.engines);
     const permissions = pluginPermissionAccess(pluginConfig);
     const host = createPluginBrowser(pluginConfig);
     if (host) {
@@ -533,7 +567,7 @@ class GatewayPluginService {
         this.requirePluginPermission(permissions, permission, "launch an application");
       }
       if (pluginConfig.coreGateway || pluginConfig.permissions?.some(p =>
-        !["trusted-code", "apps", "http-backends", "sqlite-store", "browser"].includes(p)) || !pluginConfig.module) {
+        !["trusted-code", "apps", "http-backends", "sqlite-store", "browser", "pages"].includes(p)) || !pluginConfig.module) {
         throw new Error("Invalid application permissions or entry point.");
       }
       const file = verifiedModule(pluginConfig.module, pluginConfig.integrity);
@@ -565,7 +599,7 @@ class GatewayPluginService {
     this.requirePluginPermission(permissions, "trusted-code", "load and execute plugin JavaScript");
     const loadedPlugin = await loadPluginModule(modulePath);
     const plugin = normalizeLoadedPlugin(loadedPlugin);
-    const context = this.createPluginContext(pluginConfig, permissions);
+    const context = this.createPluginContext(pluginConfig, permissions, registerPage);
     const registration = plugin.setup
       ? await plugin.setup(context)
       : plugin.activate
@@ -573,6 +607,7 @@ class GatewayPluginService {
         : undefined;
 
     if (registration) {
+      for (const page of registration.pages ?? []) registerPage(page);
       this.applyPluginRegistration(pluginConfig, registration, permissions);
     }
     if (plugin.stop) {
@@ -731,13 +766,15 @@ class GatewayPluginService {
     });
   }
 
-  private createPluginContext(pluginConfig: GatewayPluginConfig, permissions: PluginPermissionAccess): GatewayPluginContext {
+  private createPluginContext(pluginConfig: GatewayPluginConfig, permissions: PluginPermissionAccess,
+    registerPage: GatewayPluginContext["registerPage"]): GatewayPluginContext {
     const pluginDataDir = path.join(DATADIR, "plugins", sanitizeFileSegment(pluginConfig.id));
     mkdirSync(pluginDataDir, { recursive: true });
     const logger = createPluginLogger(pluginConfig.id);
     const pluginPermissions = pluginPermissionList(permissions);
 
     return {
+      registerPage,
       browser: this.browsers.get(pluginConfig.id) ?? browserClient(),
       config: this.config ?? ({} as AppConfig),
       logger,

@@ -520,6 +520,18 @@ test("provider connectivity includes saved Codex OAuth plugins while editing", (
     [otherPlugin]
   );
 
+  const legacyProvider = { ...provider, api_key: "ccr-local-agent-login" };
+  const legacyPlugins = [displayPlugin, runtimePlugin].map(plugin => ({
+    ...plugin, key: plugin.key.replace(/^miwu-/, "ccr-")
+  }));
+  const manual = { key: "custom-codex-oauth", providerName: provider.name };
+  const mixed = [...legacyPlugins, manual, otherPlugin];
+  assert.deepEqual(
+    providerConnectivityProviderPlugins(createProviderDraftFromProvider(legacyProvider), mixed, legacyProvider),
+    legacyPlugins
+  );
+  assert.deepEqual(removeLocalAgentProviderPluginsForProvider(mixed, legacyProvider), [manual, otherPlugin]);
+
   const poolProvider = {
     ...provider,
     api_key: "",
@@ -1073,6 +1085,13 @@ test("Zen and Go candidates use distinct local agent plugin suffixes", () => {
   };
   assert.equal(localAgentProviderAlreadyImported(zenCandidate, [zenProvider], [zenPlugin]), true);
   assert.equal(localAgentProviderAlreadyImported(goCandidate, [zenProvider], [zenPlugin]), false);
+  const legacyProvider = { ...zenProvider, name: "Legacy", id: "legacy", type: "anthropic_messages", api_key: "ccr-local-agent-login" };
+  const legacyPlugin = {
+    key: "ccr-local-agent-legacy-opencode-anthropic-messages-api-key-internal",
+    providerName: "legacy::anthropic_messages"
+  };
+  assert.equal(localAgentProviderAlreadyImported(zenCandidate, [legacyProvider], [legacyPlugin]), true);
+  assert.equal(localAgentProviderAlreadyImported(goCandidate, [legacyProvider], [legacyPlugin]), false);
 });
 
 test("provider probe models prefer the protocol-scoped list", () => {

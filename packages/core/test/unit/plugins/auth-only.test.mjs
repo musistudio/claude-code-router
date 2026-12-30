@@ -1,7 +1,7 @@
 import { readFolderQuota } from "@miwu/core/accounts/account-folder.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -128,6 +128,29 @@ test("desktop account folder lists native files, rechecks changes and only write
   await assert.rejects(call("pool-switch", { id }), /confirmation_required/);
   await assert.rejects(call("pool-switch", { id: "../account1.json", confirm: true }), /pool_changed/);
   assert.equal(readFileSync(target, "utf8"), '{"old":true}');
+  const enroll = { ...request, action: "import-account", confirm: true };
+  const defaults = directSelection();
+  await assert.rejects(manageSchedulerAccounts(enroll, config), /desktop_required/);
+  await assert.rejects(call("import-account", { ...enroll, confirm: false }), /confirmation_required/);
+  await assert.rejects(call("import-account", { ...enroll, name: "../account1.json" }), /pool_changed/);
+  await assert.rejects(call("import-account", { ...enroll, ...folder.files[1] }), /subscription_required/);
+  const imported = await manageSchedulerAccounts(enroll, config, desktop);
+  assert.equal(imported.imported.existing, false);
+  const saved = imported.imported.id;
+  const copy = home(saved);
+  t.after(() => rmSync(copy, {recursive: true, force: true}));
+  assert.equal(imported.accounts.find(a => a.id === saved).label, "user@example.test");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(copy, "auth.json"), "utf8")), JSON.parse(auth));
+  assert.doesNotMatch(JSON.stringify(imported), /sensitive|example-secret|access_token|refresh_token/);
+  saveFile(saved, "auth.json", { ...JSON.parse(auth), last_refresh: "refreshed" });
+  assert.deepEqual((await manageSchedulerAccounts(enroll, config, desktop)).imported, {id: saved, existing: true});
+  assert.equal(JSON.parse(readFileSync(path.join(copy, "auth.json"), "utf8")).last_refresh, "refreshed");
+  writeFileSync(first, auth + " ");
+  await assert.rejects(manageSchedulerAccounts(enroll, config, desktop), /pool_changed/);
+  writeFileSync(first, auth);
+  assert.equal(readFileSync(target, "utf8"), '{"old":true}');
+  assert.equal(existsSync(target + ".miwu-previous"), false);
+  assert.deepEqual(directSelection(), defaults);
   const switched = await call("pool-switch", { id, confirm: true });
   assert.deepEqual(switched.files.map(f => f.current), [true, false]);
   assert.deepEqual(JSON.parse(readFileSync(target, "utf8")), JSON.parse(auth));
@@ -154,7 +177,7 @@ test("automatic switching uses the strongest limiting window and respects manual
   const desktop = { command: "fixture", launch: async () => {}, pickAccountFolder: async () => pool };
   const call = (action, extra = {}) => manageSchedulerAccounts({ action, vendor: "codex", ...extra }, () => assert.fail(), desktop);
   t.after(async () => {
-    configureAutoSwitch("codex", false);
+    configureAutoSwitch("codex", false, { strategy: "quota", threshold: 0 });
     await call("pool-clear");
     process.env = oldEnv;
     for (const dir of [pool, system]) rmSync(dir, { recursive: true, force: true });
@@ -179,8 +202,30 @@ test("automatic switching uses the strongest limiting window and respects manual
   assert.equal(calls.length, 0);
   await call("auto-switch", {enabled:true});
   assert.equal(autoStatus("codex").enabled, true);
+  assert.deepEqual(autoStatus("codex").policy, { strategy: "quota", threshold: 0 });
   assert.equal(await checkAutoSwitch("codex", async () => new Response(null,{status:429})), "unknown");
   assert.equal(readFileSync(target,"utf8"), auth("current"));
+  // A terminal can appear after the exhaustion check but before committing a switch.
+  const { systemSessions } = await import("@miwu/core/accounts/auth-only.ts");
+  const sessions = systemSessions("codex", system);
+  let late;
+  try {
+    const result = await checkAutoSwitch("codex", async (...args) => {
+      if (args[1].headers["ChatGPT-Account-Id"] === "best") late = sessions.enter(true);
+      return usage(...args);
+    });
+    assert.equal(result, "waiting");
+    assert.equal(sessions.changing(), false);
+    assert.equal(readFileSync(target,"utf8"), auth("current"));
+    assert.equal(existsSync(target+".miwu-previous"), false);
+    assert.equal(await check(), "waiting");
+  } finally { late?.release(); }
+  // The quota may have reset while the session was running. Never blindly
+  // apply an earlier decision once the last reader has left.
+  quotas.current = [80,20];
+  assert.equal(await check(), "available");
+  assert.equal(readFileSync(target,"utf8"), auth("current"));
+  quotas.current = [80,0];
   assert.equal(await check(), "switched");
   assert.equal(JSON.parse(readFileSync(target,"utf8")).tokens.account_id,"best");
   assert.equal(readFileSync(target+".miwu-previous","utf8"),auth("current"));
@@ -207,4 +252,52 @@ test("automatic switching uses the strongest limiting window and respects manual
   });
   assert.equal(readFileSync(target,"utf8"),auth("current"));
   assert.equal(autoStatus("codex").enabled,false);
+
+  const policy = { strategy: "round-robin", threshold: 10 };
+  await call("auto-switch", { enabled: true, policy });
+  for (const bad of [null, {}, { ...policy, strategy: "weighted" }, { ...policy, systemLogin: 1 },
+    ...[-1, 1.2, 100, "5"].map(threshold => ({ ...policy, threshold }))]) {
+    await assert.rejects(call("auto-switch", { enabled: true, policy: bad }), /invalid_switch_policy/);
+  }
+  assert.deepEqual((await call("auto-status")).auto.policy, policy);
+  assert.deepEqual(autoStatus("claude-code").policy, { strategy: "quota", threshold: 0 });
+  quotas.current = [80, 10];
+  quotas.empty = [95, 10]; // Reaching the threshold disqualifies a replacement too.
+  quotas.high = [40, 25];
+  assert.equal(await check(), "switched");
+  assert.equal(JSON.parse(readFileSync(target, "utf8")).tokens.account_id, "high");
+  quotas.high = [5, 90];
+  assert.equal(await check(), "switched");
+  assert.equal(JSON.parse(readFileSync(target, "utf8")).tokens.account_id, "best");
+  writeFileSync(target, auth("current"));
+  const earliest = { strategy: "earliest-reset", threshold: 10 };
+  await checkAutoSwitch("codex", async (...args) => {
+    if (args[1].headers["ChatGPT-Account-Id"] === "best") configureAutoSwitch("codex", true, earliest);
+    return usage(...args);
+  });
+  assert.equal(readFileSync(target, "utf8"), auth("current"));
+  const now = Math.floor(Date.now() / 1000);
+  const periods = { high: [20, 1], best: [90, 5], empty: [100, undefined], current: [10, 2] };
+  const checkPeriods = () => checkAutoSwitch("codex", async (_, options) => {
+    const id = options.headers["ChatGPT-Account-Id"];
+    if (!periods[id]) return new Response(null, { status: 401 });
+    const [remaining, days] = periods[id];
+    const week = { used_percent: 100 - remaining, limit_window_seconds: 604800, reset_at: days && now + days * 86400 };
+    const short = { used_percent: 0, limit_window_seconds: 18000, reset_at: now + 60 };
+    return Response.json({ rate_limit: id === "high" ? { primary_window: week } : { primary_window: short, secondary_window: week } });
+  });
+  for (const [days, expected] of [[1, "high"], [5, "best"], [-1, "best"]]) {
+    periods.high[1] = days;
+    assert.equal(await checkPeriods(), "switched");
+    assert.equal(JSON.parse(readFileSync(target, "utf8")).tokens.account_id, expected);
+    writeFileSync(target, auth("current"));
+  }
+  periods.high[1] = periods.best[1] = undefined;
+  assert.equal(await checkPeriods(), "switched");
+  assert.equal(JSON.parse(readFileSync(target, "utf8")).tokens.account_id, "empty");
+  await call("auto-switch", { enabled: true, policy: { ...earliest, systemLogin: true } });
+  assert.equal(autoStatus("codex").policy.systemLogin, true);
+  await call("auto-switch", { enabled: false });
+  await call("auto-switch", { enabled: true });
+  assert.deepEqual(autoStatus("codex").policy, earliest);
 });

@@ -76,10 +76,14 @@ test("General selects themes and Tray independently persists tray preferences", 
     };
     await open();
     const picker = appearance.getByRole("combobox", { name: "Theme", exact: true });
-    for (const id of ["miwu.light", "miwu.dark", "paper.light", "nord.dark", "midnight.dark", "contrast.dark", "studio.light", "studio.dark"]) {
+    await expect(picker.locator('option[value="system"]')).toHaveText("Follow system");
+    await expect(picker.locator('option[value="miwu.light"]')).toHaveText("miwu Light");
+    await expect(picker.locator('option[value="miwu.dark"]')).toHaveText("miwu Dark");
+    await expect(picker.locator('option[value="paper.light"]')).toHaveCount(0);
+    for (const id of ["miwu.light", "miwu.dark", "nord.dark", "midnight.dark", "contrast.dark", "studio.light", "studio.dark"]) {
       await expect(picker.locator(`option[value="${id}"]`)).toHaveCount(1);
     }
-    for (const id of ["nord.dark", "paper.light", "system"]) {
+    for (const id of ["nord.dark", "miwu.light", "system"]) {
       await picker.selectOption(id);
       await expect(picker).toHaveValue(id);
       if (id !== "system") await expect(page.locator("html")).toHaveAttribute("data-color-theme", id);
@@ -105,8 +109,9 @@ test("General selects themes and Tray independently persists tray preferences", 
     const trayPicker = tray.getByRole("combobox", { name: "Dark tray theme" });
     await mode.selectOption("dark");
     await expect(mode).toHaveValue("dark");
-    await light.selectOption("paper.light");
-    await expect(light).toHaveValue("paper.light");
+    await expect(light.locator('option[value="paper.light"]')).toHaveCount(0);
+    await light.selectOption("miwu.light");
+    await expect(light).toHaveValue("miwu.light");
     await trayPicker.selectOption("studio.dark");
     await expect(trayPicker).toHaveValue("studio.dark");
     await expect(trayPicker).toBeEnabled();
@@ -141,6 +146,7 @@ test("General selects themes and Tray independently persists tray preferences", 
     await expect(endpoint).toBeFocused();
     await expect(endpoint).toHaveCSS("outline-style", "none");
     await expect(endpoint.locator("svg")).toHaveCSS("outline-style", "solid");
+    const narrowTimeline = await page.addStyleTag({ content: ".oa-heat .oa-scroll { max-width: 180px }" });
     await page.locator('[data-nav-id="overview"]').click();
     await expect(page.locator('[data-ui-page="overview"]')).toBeVisible();
     await expect(page.locator(".oa-mix").getByText("Orchid").first()).toBeVisible();
@@ -166,6 +172,9 @@ test("General selects themes and Tray independently persists tray preferences", 
       .toBe(true);
     const heatmap = page.locator(".oa-heat .oa-scroll");
     await expect(heatmap.locator(".oa-column")).toHaveCount(24);
+    expect(await heatmap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(1);
+    await expect.poll(() => heatmap.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThanOrEqual(1);
+    await narrowTimeline.evaluate((el) => el.remove());
     expect(await heatmap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await page.mouse.move(1, 1);
     await page.screenshot({ path: testInfo.outputPath("overview.png"), animations: "disabled" });
@@ -203,12 +212,61 @@ test("General selects themes and Tray independently persists tray preferences", 
     await expect(picker).toHaveValue("studio.light");
     await openTray();
     await expect(mode).toHaveValue("dark");
-    await expect(light).toHaveValue("paper.light");
+    await expect(light).toHaveValue("miwu.light");
     await expect(trayPicker).toHaveValue("studio.dark");
     await expect(page.locator("html")).toHaveAttribute("data-color-theme", "studio.light");
     await page.keyboard.press("Escape");
     await expect(overviewButton).toHaveText("");
     expect(errors).toEqual([]);
+  } finally {
+    await disposeCliWebRuntime(runtime);
+  }
+});
+
+test("Chinese theme choices are consistent and Quick jump marks only the active choice", async ({ page }) => {
+  const runtime = await startCliWebServer("theme-labels-test");
+  try {
+    await page.addInitScript(() => localStorage.setItem("miwu.ui.language", "zh"));
+    await page.goto(runtime.baseUrl + "/?miwu_web_token=" + runtime.token);
+    const controls = page.locator(".app-window-controls");
+    await controls.getByRole("button", { name: "设置" }).click();
+    const picker = page.locator("[data-theme-settings]").getByRole("combobox", { name: "主题", exact: true });
+    await expect(picker.locator('option[value="system"]')).toHaveText("跟随系统");
+    await expect(picker.locator('option[value="miwu.light"]')).toHaveText("miwu 浅色");
+    await expect(picker.locator('option[value="miwu.dark"]')).toHaveText("miwu 深色");
+    await picker.selectOption("nord.dark");
+    await expect(picker).toHaveValue("nord.dark");
+    await picker.selectOption("miwu.light");
+    await expect(picker).toHaveValue("miwu.light");
+    await page.getByRole("dialog").getByRole("button", { name: "托盘", exact: true }).click();
+    const tray = page.locator("[data-tray-theme-settings]");
+    await expect(tray.locator('option[value="miwu.light"]')).toHaveText("miwu 浅色");
+    await expect(tray.locator('option[value="miwu.dark"]')).toHaveText("miwu 深色");
+    await page.keyboard.press("Escape");
+
+    const quick = controls.getByRole("searchbox", { name: "快速跳转" });
+    const input = page.locator("[data-ui-command] input");
+    const options = page.locator("[data-ui-command]").getByRole("option");
+    const active = options.filter({ hasText: "生效中" });
+    await quick.click();
+    await input.fill("主题");
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText("miwu 浅色");
+    await input.fill("浅色");
+    await expect(options).toHaveCount(1);
+    await input.fill("miwu Light");
+    await expect(options).toHaveCount(1);
+    await expect(options).toContainText("miwu 浅色");
+    await input.fill("深色");
+    await expect(options.first()).toContainText("Nord · 深色");
+    await expect(page.locator("html")).toHaveAttribute("data-color-theme", "nord.dark");
+    await input.fill("跟随系统");
+    await input.press("Enter");
+    await expect(input).toBeHidden();
+    await quick.click();
+    await input.fill("主题");
+    await expect(active).toHaveCount(1);
+    await expect(active).toContainText("跟随系统");
   } finally {
     await disposeCliWebRuntime(runtime);
   }

@@ -1,0 +1,737 @@
+[
+  {
+    "scene": "空配置",
+    "version": "本轮前",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "empty",
+    "rows": 0,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 2367435,
+      "windowMs": 501,
+      "fcpMs": 982,
+      "mountedMs": 994,
+      "readyMs": 1752,
+      "mainMiB": 186,
+      "rendererMiB": 159,
+      "totalMiB": 485
+    },
+    "samples": [
+      {
+        "rendererBytes": 2367435,
+        "windowMs": 2759,
+        "fcpMs": 4471,
+        "mountedMs": 4599,
+        "readyMs": 5204,
+        "mainMiB": 186,
+        "rendererMiB": 158,
+        "totalMiB": 488
+      },
+      {
+        "rendererBytes": 2367435,
+        "windowMs": 501,
+        "fcpMs": 982,
+        "mountedMs": 994,
+        "readyMs": 1752,
+        "mainMiB": 186,
+        "rendererMiB": 159,
+        "totalMiB": 485
+      },
+      {
+        "rendererBytes": 2367435,
+        "windowMs": 403,
+        "fcpMs": 856,
+        "mountedMs": 869,
+        "readyMs": 1627,
+        "mainMiB": 186,
+        "rendererMiB": 159,
+        "totalMiB": 485
+      }
+    ]
+  },
+  {
+    "scene": "空配置",
+    "version": "本轮后",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "empty",
+    "rows": 0,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 1684094,
+      "windowMs": 480,
+      "fcpMs": 945,
+      "mountedMs": 948,
+      "readyMs": 1725,
+      "mainMiB": 186,
+      "rendererMiB": 157,
+      "totalMiB": 485
+    },
+    "samples": [
+      {
+        "rendererBytes": 1684094,
+        "windowMs": 420,
+        "fcpMs": 921,
+        "mountedMs": 932,
+        "readyMs": 1698,
+        "mainMiB": 186,
+        "rendererMiB": 157,
+        "totalMiB": 484
+      },
+      {
+        "rendererBytes": 1684094,
+        "windowMs": 586,
+        "fcpMs": 1089,
+        "mountedMs": 1092,
+        "readyMs": 1854,
+        "mainMiB": 186,
+        "rendererMiB": 157,
+        "totalMiB": 485
+      },
+      {
+        "rendererBytes": 1684094,
+        "windowMs": 480,
+        "fcpMs": 945,
+        "mountedMs": 948,
+        "readyMs": 1725,
+        "mainMiB": 186,
+        "rendererMiB": 158,
+        "totalMiB": 485
+      }
+    ]
+  },
+  {
+    "scene": "网关",
+    "version": "本轮前",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "gateway",
+    "rows": 0,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 2364337,
+      "windowMs": 447,
+      "fcpMs": 780,
+      "mountedMs": 815,
+      "readyMs": 1561,
+      "gatewayObservedMs": 1564,
+      "mainMiB": 201,
+      "rendererMiB": 175,
+      "totalMiB": 523,
+      "gatewayMiB": 10
+    },
+    "samples": [
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 447,
+        "fcpMs": 780,
+        "mountedMs": 815,
+        "readyMs": 1561,
+        "gatewayObservedMs": 1829,
+        "mainMiB": 201,
+        "rendererMiB": 176,
+        "totalMiB": 524,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 449,
+        "fcpMs": 790,
+        "mountedMs": 822,
+        "readyMs": 1563,
+        "gatewayObservedMs": 1564,
+        "mainMiB": 201,
+        "rendererMiB": 174,
+        "totalMiB": 524,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 369,
+        "fcpMs": 728,
+        "mountedMs": 748,
+        "readyMs": 1506,
+        "gatewayObservedMs": 1508,
+        "mainMiB": 201,
+        "rendererMiB": 175,
+        "totalMiB": 520,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 393,
+        "fcpMs": 717,
+        "mountedMs": 730,
+        "readyMs": 1491,
+        "gatewayObservedMs": 1492,
+        "mainMiB": 201,
+        "rendererMiB": 175,
+        "totalMiB": 523,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 453,
+        "fcpMs": 818,
+        "mountedMs": 838,
+        "readyMs": 1598,
+        "gatewayObservedMs": 1963,
+        "mainMiB": 202,
+        "rendererMiB": 175,
+        "totalMiB": 522,
+        "gatewayMiB": 10
+      }
+    ]
+  },
+  {
+    "scene": "网关",
+    "version": "本轮后",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "gateway",
+    "rows": 0,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 1680996,
+      "windowMs": 433,
+      "fcpMs": 758,
+      "mountedMs": 781,
+      "readyMs": 1520,
+      "gatewayObservedMs": 1624,
+      "mainMiB": 201,
+      "rendererMiB": 174,
+      "totalMiB": 519,
+      "gatewayMiB": 10
+    },
+    "samples": [
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 438,
+        "fcpMs": 1266,
+        "mountedMs": 1303,
+        "readyMs": 2047,
+        "gatewayObservedMs": 2049,
+        "mainMiB": 169,
+        "rendererMiB": 137,
+        "totalMiB": 427,
+        "gatewayMiB": 8
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 433,
+        "fcpMs": 758,
+        "mountedMs": 781,
+        "readyMs": 1520,
+        "gatewayObservedMs": 1522,
+        "mainMiB": 201,
+        "rendererMiB": 174,
+        "totalMiB": 520,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 383,
+        "fcpMs": 708,
+        "mountedMs": 732,
+        "readyMs": 1488,
+        "gatewayObservedMs": 1490,
+        "mainMiB": 201,
+        "rendererMiB": 174,
+        "totalMiB": 519,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 389,
+        "fcpMs": 749,
+        "mountedMs": 764,
+        "readyMs": 1519,
+        "gatewayObservedMs": 1624,
+        "mainMiB": 201,
+        "rendererMiB": 174,
+        "totalMiB": 518,
+        "gatewayMiB": 10
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 524,
+        "fcpMs": 870,
+        "mountedMs": 878,
+        "readyMs": 1641,
+        "gatewayObservedMs": 1799,
+        "mainMiB": 201,
+        "rendererMiB": 174,
+        "totalMiB": 519,
+        "gatewayMiB": 10
+      }
+    ]
+  },
+  {
+    "scene": "10 万日志",
+    "version": "本轮前",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "history",
+    "rows": 100000,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 2364337,
+      "windowMs": 412,
+      "fcpMs": 757,
+      "mountedMs": 769,
+      "readyMs": 1530,
+      "logsOpenMs": 140,
+      "logsRepeatMs": 97,
+      "mainMiB": 215,
+      "rendererMiB": 173,
+      "totalMiB": 534
+    },
+    "samples": [
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 454,
+        "fcpMs": 819,
+        "mountedMs": 844,
+        "readyMs": 1603,
+        "logsOpenMs": 122,
+        "logsRepeatMs": 94,
+        "mainMiB": 215,
+        "rendererMiB": 173,
+        "totalMiB": 535
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 412,
+        "fcpMs": 739,
+        "mountedMs": 757,
+        "readyMs": 1518,
+        "logsOpenMs": 140,
+        "logsRepeatMs": 97,
+        "mainMiB": 215,
+        "rendererMiB": 173,
+        "totalMiB": 537
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 377,
+        "fcpMs": 698,
+        "mountedMs": 711,
+        "readyMs": 1467,
+        "logsOpenMs": 122,
+        "logsRepeatMs": 93,
+        "mainMiB": 215,
+        "rendererMiB": 173,
+        "totalMiB": 534
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 409,
+        "fcpMs": 757,
+        "mountedMs": 769,
+        "readyMs": 1530,
+        "logsOpenMs": 145,
+        "logsRepeatMs": 186,
+        "mainMiB": 215,
+        "rendererMiB": 173,
+        "totalMiB": 534
+      },
+      {
+        "rendererBytes": 2364337,
+        "windowMs": 469,
+        "fcpMs": 852,
+        "mountedMs": 869,
+        "readyMs": 1625,
+        "logsOpenMs": 175,
+        "logsRepeatMs": 271,
+        "mainMiB": 175,
+        "rendererMiB": 124,
+        "totalMiB": 421
+      }
+    ]
+  },
+  {
+    "scene": "10 万日志",
+    "version": "本轮后",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "history",
+    "rows": 100000,
+    "seconds": 0,
+    "median": {
+      "rendererBytes": 1680996,
+      "windowMs": 468,
+      "fcpMs": 867,
+      "mountedMs": 875,
+      "readyMs": 1639,
+      "logsOpenMs": 18,
+      "logsRepeatMs": 2,
+      "mainMiB": 215,
+      "rendererMiB": 169,
+      "totalMiB": 527
+    },
+    "samples": [
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 622,
+        "fcpMs": 1566,
+        "mountedMs": 1605,
+        "readyMs": 2362,
+        "logsOpenMs": 18,
+        "logsRepeatMs": 2,
+        "mainMiB": 215,
+        "rendererMiB": 168,
+        "totalMiB": 529
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 468,
+        "fcpMs": 867,
+        "mountedMs": 875,
+        "readyMs": 1639,
+        "logsOpenMs": 18,
+        "logsRepeatMs": 11,
+        "mainMiB": 216,
+        "rendererMiB": 169,
+        "totalMiB": 527
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 378,
+        "fcpMs": 698,
+        "mountedMs": 713,
+        "readyMs": 1480,
+        "logsOpenMs": 18,
+        "logsRepeatMs": 4,
+        "mainMiB": 215,
+        "rendererMiB": 170,
+        "totalMiB": 528
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 426,
+        "fcpMs": 759,
+        "mountedMs": 774,
+        "readyMs": 1542,
+        "logsOpenMs": 17,
+        "logsRepeatMs": 2,
+        "mainMiB": 215,
+        "rendererMiB": 170,
+        "totalMiB": 527
+      },
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 589,
+        "fcpMs": 966,
+        "mountedMs": 984,
+        "readyMs": 1743,
+        "logsOpenMs": 26,
+        "logsRepeatMs": 2,
+        "mainMiB": 215,
+        "rendererMiB": 168,
+        "totalMiB": 526
+      }
+    ]
+  },
+  {
+    "scene": "网关及日志驻留",
+    "version": "本轮前",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "soak",
+    "rows": 100000,
+    "seconds": 120,
+    "rendererBytes": 2359174,
+    "median": {
+      "windowMs": 369,
+      "fcpMs": 790,
+      "mountedMs": 816,
+      "readyMs": 1571,
+      "gatewayObservedMs": 1679,
+      "logsOpenMs": 179,
+      "mainMiB": 245,
+      "rendererMiB": 184,
+      "totalMiB": 581,
+      "gatewayMiB": 11,
+      "peak_mainMiB": 246,
+      "delta_mainMiB": -85,
+      "peak_rendererMiB": 186,
+      "delta_rendererMiB": -65,
+      "peak_totalMiB": 582,
+      "delta_totalMiB": -186,
+      "peak_gatewayMiB": 11,
+      "delta_gatewayMiB": -3
+    },
+    "samples": [
+      {
+        "windowMs": 369,
+        "fcpMs": 790,
+        "mountedMs": 816,
+        "readyMs": 1571,
+        "gatewayObservedMs": 1679,
+        "logsOpenMs": 179,
+        "mainMiB": 245,
+        "rendererMiB": 184,
+        "totalMiB": 581,
+        "gatewayMiB": 11,
+        "timeline": [
+          {
+            "atMs": 2,
+            "mainMiB": 245,
+            "rendererMiB": 184,
+            "totalMiB": 581,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 10003,
+            "mainMiB": 246,
+            "rendererMiB": 185,
+            "totalMiB": 582,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 20004,
+            "mainMiB": 244,
+            "rendererMiB": 185,
+            "totalMiB": 581,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 30003,
+            "mainMiB": 236,
+            "rendererMiB": 186,
+            "totalMiB": 574,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 40003,
+            "mainMiB": 237,
+            "rendererMiB": 177,
+            "totalMiB": 566,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 50003,
+            "mainMiB": 147,
+            "rendererMiB": 110,
+            "totalMiB": 368,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 60002,
+            "mainMiB": 153,
+            "rendererMiB": 117,
+            "totalMiB": 387,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 70002,
+            "mainMiB": 155,
+            "rendererMiB": 119,
+            "totalMiB": 391,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 80003,
+            "mainMiB": 154,
+            "rendererMiB": 117,
+            "totalMiB": 386,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 90003,
+            "mainMiB": 154,
+            "rendererMiB": 117,
+            "totalMiB": 386,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 100002,
+            "mainMiB": 157,
+            "rendererMiB": 118,
+            "totalMiB": 391,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 110004,
+            "mainMiB": 160,
+            "rendererMiB": 118,
+            "totalMiB": 394,
+            "gatewayMiB": 8
+          },
+          {
+            "atMs": 120005,
+            "mainMiB": 160,
+            "rendererMiB": 119,
+            "totalMiB": 395,
+            "gatewayMiB": 8
+          }
+        ],
+        "peak_mainMiB": 246,
+        "delta_mainMiB": -85,
+        "peak_rendererMiB": 186,
+        "delta_rendererMiB": -65,
+        "peak_totalMiB": 582,
+        "delta_totalMiB": -186,
+        "peak_gatewayMiB": 11,
+        "delta_gatewayMiB": -3
+      }
+    ]
+  },
+  {
+    "scene": "网关及日志驻留",
+    "version": "本轮后",
+    "platform": "darwin",
+    "arch": "arm64",
+    "electron": "42.11.18",
+    "scenario": "soak",
+    "rows": 100000,
+    "seconds": 120,
+    "median": {
+      "rendererBytes": 1680996,
+      "windowMs": 398,
+      "fcpMs": 734,
+      "mountedMs": 809,
+      "readyMs": 1514,
+      "gatewayObservedMs": 2572,
+      "logsOpenMs": 217,
+      "logsRepeatMs": 4,
+      "mainMiB": 246,
+      "rendererMiB": 184,
+      "totalMiB": 583,
+      "gatewayMiB": 11,
+      "peak_mainMiB": 247,
+      "delta_mainMiB": -76,
+      "peak_rendererMiB": 184,
+      "delta_rendererMiB": -52,
+      "peak_totalMiB": 584,
+      "delta_totalMiB": -161,
+      "peak_gatewayMiB": 11,
+      "delta_gatewayMiB": -2
+    },
+    "samples": [
+      {
+        "rendererBytes": 1680996,
+        "windowMs": 398,
+        "fcpMs": 734,
+        "mountedMs": 809,
+        "readyMs": 1514,
+        "gatewayObservedMs": 2572,
+        "logsOpenMs": 217,
+        "logsRepeatMs": 4,
+        "mainMiB": 246,
+        "rendererMiB": 184,
+        "totalMiB": 583,
+        "gatewayMiB": 11,
+        "timeline": [
+          {
+            "atMs": 2,
+            "mainMiB": 246,
+            "rendererMiB": 184,
+            "totalMiB": 583,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 10002,
+            "mainMiB": 247,
+            "rendererMiB": 184,
+            "totalMiB": 584,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 20004,
+            "mainMiB": 245,
+            "rendererMiB": 184,
+            "totalMiB": 582,
+            "gatewayMiB": 11
+          },
+          {
+            "atMs": 30004,
+            "mainMiB": 162,
+            "rendererMiB": 128,
+            "totalMiB": 407,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 40001,
+            "mainMiB": 167,
+            "rendererMiB": 128,
+            "totalMiB": 413,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 50002,
+            "mainMiB": 170,
+            "rendererMiB": 129,
+            "totalMiB": 417,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 60003,
+            "mainMiB": 174,
+            "rendererMiB": 134,
+            "totalMiB": 428,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 70003,
+            "mainMiB": 174,
+            "rendererMiB": 134,
+            "totalMiB": 429,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 80002,
+            "mainMiB": 175,
+            "rendererMiB": 135,
+            "totalMiB": 430,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 90003,
+            "mainMiB": 168,
+            "rendererMiB": 132,
+            "totalMiB": 420,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 100002,
+            "mainMiB": 169,
+            "rendererMiB": 132,
+            "totalMiB": 420,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 110003,
+            "mainMiB": 170,
+            "rendererMiB": 132,
+            "totalMiB": 422,
+            "gatewayMiB": 9
+          },
+          {
+            "atMs": 120003,
+            "mainMiB": 170,
+            "rendererMiB": 132,
+            "totalMiB": 422,
+            "gatewayMiB": 9
+          }
+        ],
+        "peak_mainMiB": 247,
+        "delta_mainMiB": -76,
+        "peak_rendererMiB": 184,
+        "delta_rendererMiB": -52,
+        "peak_totalMiB": 584,
+        "delta_totalMiB": -161,
+        "peak_gatewayMiB": 11,
+        "delta_gatewayMiB": -2
+      }
+    ]
+  }
+]

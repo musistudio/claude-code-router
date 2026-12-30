@@ -150,7 +150,8 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
       return single({ QWEN_HOME: home, ...openai }, "settings.json", {
         security: { auth: { selectedType: "openai" } },
         providers: { miwu: { ...common, model, models: ids.map(id => ({ id, displayName: id })) } },
-        model: { name: selected }
+        // The OpenAI adapter forwards this string verbatim, including any prefix.
+        model: { name: model }
       });
     case "copilot":
       return { env: { COPILOT_HOME: home, COPILOT_PROVIDERS_CONFIG: dir("providers.json") }, files: {
@@ -162,7 +163,9 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
       const settings = { ...common, provider, model, headers: { "User-Agent": "cline" } };
       return { env: { CLINE_DIR: home, CLINE_DATA_DIR: dir("data") }, files: {
         "data/settings/providers.json": { version: 1, lastUsedProvider: provider, modes: {},
-          providers: { [provider]: { settings, tokenSource: "manual" } } },
+          // Cline ignores entries without an ISO updatedAt. A generated profile
+          // has no user edit time, so keep this stable across repeated applies.
+          providers: { [provider]: { settings, tokenSource: "manual", updatedAt: new Date(0).toISOString() } } },
         "data/settings/models.json": { [provider]: { provider: { name: "miwu", baseUrl: v1, defaultModelId: model },
           models: Object.fromEntries(ids.map(id => [id, { id, name: id }])) } }
       } };
@@ -186,7 +189,9 @@ export function catalogSettings(configDir: string, config: AppConfig, profile: P
     case "crush": {
       const pick = { provider: "miwu", model };
       return single({ XDG_CONFIG_HOME: home, CRUSH_GLOBAL_CONFIG: dir("crush") }, "crush/crush.json", {
-        providers: { miwu: { type: "openai", name: "miwu", base_url: v1, api_key: token, models } },
+        // Crush maps "openai" to Responses. Use the Chat Completions adapter
+        // so an in-stream quota code reaches the account scheduler intact.
+        providers: { miwu: { type: "openai-compat", name: "miwu", base_url: v1, api_key: token, models } },
         models: { large: pick, small: pick }
       });
     }

@@ -1,0 +1,8 @@
+{
+  "id": "route-meter",
+  "name": "Route meter",
+  "version": "1.0.0",
+  "module": "./index.cjs",
+  "permissions": ["trusted-code", "gateway-routes", "gateway-request-transforms", "sqlite-store"],
+  "surfaces": { "gateway": true, "apps": false, "provider": false }
+}

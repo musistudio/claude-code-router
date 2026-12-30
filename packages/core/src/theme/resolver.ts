@@ -133,8 +133,9 @@ export function validateAppearance(value: unknown): Appearance {
   if (value.themePlugins !== undefined) {
     fields(value.themePlugins, Object.keys(themePluginCatalog), "themePlugins");
     for (const [id, entry] of Object.entries(value.themePlugins)) {
-      fields(entry, ["manifest", "enabled", "previous"], "themePlugins." + id);
+      fields(entry, ["manifest", "enabled", "previous", "previousManifest"], "themePlugins." + id);
       expect(typeof entry.enabled === "boolean" && validateThemePlugin(entry.manifest).id === id, id);
+      if (entry.previousManifest !== undefined) expect(validateThemePlugin(entry.previousManifest).id === id, id);
       if (entry.previous !== undefined) {
         fields(entry.previous, ["light", "dark"], "plugin.previous");
         for (const row of [entry.previous.light, entry.previous.dark])

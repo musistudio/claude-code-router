@@ -21,6 +21,7 @@ export interface ThemePluginManifest {
 }
 export interface InstalledThemePlugin {
   manifest: ThemePluginManifest;
+  previousManifest?: ThemePluginManifest;
   enabled: boolean;
   previous?: Record<Scheme, string>;
 }

@@ -42,9 +42,17 @@ Older entries may lack some fields. Requests excluded by logging or sampling set
 With **Request logs** enabled, switch to **Diagnostics → Sessions**:
 
 1. Filter sessions by agent (all 11 supported agents plus unknown clients) and range (`24h`, `7d`, `30d`).
-2. Click a session to open the **Trace Detail** modal with three tabs:
+2. Search by title or ID. Diagnostics matches recent local Codex and Claude Code titles by session ID. It falls back to a logged title, the start of the first available user message, or the ID.
+3. Open a session to inspect the following views.
    - **Call chain**: Waterfall view of LLM and tool runs with durations.
    - **Session Trajectory**: Searchable collapsible tree of conversation turns, tool calls, and subagent runs with a preview/raw detail pane.
    - **Session Records**: Chronological table of every request belonging to that session, linking directly to the full request detail modal.
+   - **Token distribution** shows the input composition and ranks tools by result size for the latest successful main request. If none succeeded, it uses the latest successful request or the final attempt.
+
+**Replies**, **Reasoning** and **Tool calls** are counted separately. Only reasoning identifiable in the request is counted. **Skills** includes recognized skill instructions, Skill tool results and `SKILL.md` content loaded through Read or read_file. These results are excluded from the tool result ranking. Call arguments still count toward tool calls.
+
+Category shares are estimates based on visible content length, scaled to the input count including cache. Missing totals are estimated too. Empty cells represent available space when the request or provider configuration specifies a context limit. Otherwise the grid represents the entire input. Compacted history is counted only through the retained summary.
+
+For metadata-only or incremental requests, the tab shows cumulative input, cache reads and writes, and output for the selected range. Enable body capture under **Settings → Logs** for future content analysis. Bodies may contain sensitive information.
 
 See [Diagnostics and observability](../../configuration/observability/) for full retention, sidecar body limit, and archive details.

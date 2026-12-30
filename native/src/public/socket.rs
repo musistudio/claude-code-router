@@ -95,7 +95,7 @@ fn frame(
     active: Option<usize>,
     args: &Args,
     event: Value,
-) -> Result<(usize, Value), u16> {
+) -> Result<(usize, Value, bool), u16> {
     let key = &gw.config.keys[owner];
     if !key.active() {
         return Err(401);
@@ -139,7 +139,7 @@ fn frame(
         if kind == Some("response.append") && gw.limits.reject(owner, key, &body, 0).is_some() {
             return Err(429);
         }
-        return Ok((index, body));
+        return Ok((index, body, true));
     }
     if kind.is_some_and(|s| s != "response.create")
         && event.get("body").is_none()
@@ -236,9 +236,16 @@ fn frame(
             body["instructions"] = json!("You are a helpful assistant.");
         }
     }
-    Ok((index, body))
+    Ok((index, body, adapter.is_none()))
 }
-async fn connect(s: &Server, b: &Binding, event: &Value) -> Result<Upstream, Failure> {
+async fn connect(
+    s: &Server,
+    b: &Binding,
+    event: &Value,
+    headers: &HeaderMap,
+    same_protocol: bool,
+    context: Option<&observe::Context>,
+) -> Result<Upstream, Failure> {
     let gw = &s.gateway;
     let mut req = format!("ws://{}{}", s.core, gw.routes[b.route].path).into_client_request()?;
     req.headers_mut()
@@ -250,6 +257,12 @@ async fn connect(s: &Server, b: &Binding, event: &Value) -> Result<Upstream, Fai
             gw.secrets[b.secret.as_ref().ok_or("missing credential")?]
         )
         .parse()?,
+    );
+    output::forward(
+        headers,
+        req.headers_mut(),
+        same_protocol,
+        "openai-responses",
     );
     if let Some(extra) = gw.overrides(b) {
         extra.headers(req.headers_mut(), &b.model)?;
@@ -264,6 +277,7 @@ async fn connect(s: &Server, b: &Binding, event: &Value) -> Result<Upstream, Fai
         )
         .await
         .map_err(|_| "WebSocket authentication hook failed")?;
+    let _ticket = context.map(|ctx| ctx.attach(&gw.config.observers, req.headers_mut()));
     Ok(tokio::time::timeout(
         Duration::from_secs(30),
         tokio_tungstenite::connect_async(req),
@@ -301,6 +315,7 @@ async fn relay(
     let gw = &s.gateway;
     let key = &gw.config.keys[owner];
     let mut upstream: Option<Upstream> = None;
+    let mut handshake = Value::Null;
     let mut active = None;
     let mut waiting = None;
     let mut turns = std::collections::VecDeque::new();
@@ -321,7 +336,7 @@ async fn relay(
                 let result=if turns.len()>=16{Err(429)}else{
                     serde_json::from_str(&text).map_err(|_|400u16).and_then(|event|frame(gw,owner,active,args,event))
                 };
-                let (index,mut event)=match result {
+                let (index,mut event,same_protocol)=match result {
                     Ok(tuple)=>tuple,
                     Err(status)=>{
                         if let Some(c)=&mut capture{c.fail(status);}
@@ -338,10 +353,16 @@ async fn relay(
                     if let Some(c)=&capture{
                         c.context.input(&b.selector(),text.as_bytes());
                         c.context.target(&b.provider,&b.model,&b.credential,"openai-responses");
+                        c.context.set_handshake(handshake.clone());
                     }
                     turns.push_back((pending,capture));
                 }else if let Some(c)=capture{c.context.skip();}
-                if upstream.is_none(){upstream=Some(connect(s,b,&event).await?);active=Some(index);}
+                if upstream.is_none(){
+                    let context=turns.back().and_then(|(_, c)| c.as_ref()).map(|c| &c.context);
+                    upstream=Some(connect(s,b,&event,headers,same_protocol,context).await?);
+                    if let Some(ctx)=context{handshake=ctx.handshake();}
+                    active=Some(index);
+                }
                 upstream.as_mut().unwrap().send(Message::Text(event.to_string().into())).await?;
                 if let Some((_,Some(c)))=turns.back_mut(){c.fail(499);}
             },

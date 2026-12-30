@@ -47,6 +47,7 @@ import { createGatewayModelsResponse, prepareClaudeAppDiscoveredModelRequest, pr
 import { providerProtocolForClientProtocol, resolveProviderLogName, resolveResponseProviderProtocol, sanitizeHeaderValue } from "@miwu/core/providers/runtime-topology";
 import { createBodySampler, requestLogSampled, shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
 import { RequestRouteTraceRecorder } from "@miwu/core/observability/route-trace";
+import { safeLogHeaders } from "@miwu/core/observability/sensitive-headers";
 import { coreGatewayUsageAttributionConfig } from "@miwu/core/gateway/core-runtime/config-compiler";
 import { providerModelPricingForUsage } from "@miwu/core/models/pricing-service";
 import { clientClosedRequestStatusCode, clientDisconnectMessage, resolveStreamRequestLogOutcome, UpstreamRequestError } from "@miwu/core/gateway/internal/shared";
@@ -200,6 +201,8 @@ export class GatewayRequestPipeline {
         ? new RequestRouteTraceRecorder(startedAt)
         : undefined;
       routeTrace?.captureIngress();
+      const agentHeaders = routeTrace && safeLogHeaders(request.headers);
+      if (restai && routeTrace) restai = { ...restai, headerLog: {} };
       const headerNormalizationStartedAt = Date.now();
       const headers = forwardHeaders(request.headers);
       const strippedMiwuRouteHeaderChanges = stripUntrustedMiwuRouteHeaders(headers);
@@ -373,6 +376,15 @@ export class GatewayRequestPipeline {
         }
         const bodyCapture = config.observability.requestLogBodyCapture ?? "none";
         const captureBody = bodyCapture === "all" || (bodyCapture === "errors" && !successful);
+        const trace = routeTrace?.finish({ captureBodyValues: captureBody, selection });
+        const outbound = restai?.headerLog?.upstream;
+        if (trace && outbound) {
+          const bodySizeBytes = Number(outbound["content-length"]) || 0;
+          trace.finalSnapshot = {
+            method, url: path, bodySizeBytes, bodyTruncated: bodySizeBytes > 0,
+            headers: safeLogHeaders(outbound), headerSource: "upstream"
+          };
+        }
         const admission = recordGatewayRequestLog({
           apiKeyName,
           agentAnalysis: config.observability.requestLogs,
@@ -397,10 +409,10 @@ export class GatewayRequestPipeline {
           providerProtocol: resolveResponseProviderProtocol(responseHeaders, this.config),
           requestedModel,
           requestBody: shouldSendBody(method) ? bodyToForward ?? Buffer.alloc(0) : Buffer.alloc(0),
-          requestHeaders: headers,
+          requestHeaders: agentHeaders ?? headers,
           requestId,
           resolvedModel: routedModel,
-          routeTrace: routeTrace?.finish({ captureBodyValues: captureBody, selection }),
+          routeTrace: trace,
           streamMetrics,
           responseBodyText,
           responseBodySizeBytes,
@@ -992,7 +1004,7 @@ export class GatewayRequestPipeline {
       if (codexApplyPatchBridgeActive || codexMultiAgentBridgeActive || appendContextArchiveFooter || transformCodexCompactResponse || rewriteAnthropicResponseModel) {
         responseHeaders.delete("content-length");
       }
-      if (!restai?.plugins?.scheduler?.enforce) {
+      if (!restai?.plugins?.scheduler) {
         recordProviderCredentialOutcome(this.config, method, upstreamResult.attempt, upstreamResponse.status, responseHeaders);
       }
       if (clientDisconnected || response.destroyed) {

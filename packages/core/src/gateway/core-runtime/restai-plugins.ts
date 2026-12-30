@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { fields, overlay } from "@miwu/core/providers/request-fields";
 import { enqueueGatewayRequestLogFromRawTrace } from "@miwu/core/observability/request-log-store";
 import { applyRawTraceRequestLogPolicy, shouldRecordRequestLogs } from "@miwu/core/observability/raw-trace-sync";
@@ -13,10 +14,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { RestaiLifecycle, applyPluginHeaders, hookContext, hookMatches, GatewayHookError } from "./restai-lifecycle";
-import type { GatewayProviderProtocol, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
+import type { VirtualModelProfileConfig } from "@miwu/core/contracts/app";
 import { applyProviderRequestPlugin, renderProviderProbeTemplate, providerProbeTransformedJsonBody } from "@miwu/core/providers/probe";
 import { isOpenCodePublicFreeTierPlugin } from "@miwu/core/agents/local-providers/opencode-freetier";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { coreGatewayAuthHeader, type CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 import { isRecord } from "@miwu/core/gateway/internal/value";
 import { localAgentOauthProviderHooks } from "./local-agent-auth-provider-hook";
@@ -26,13 +26,14 @@ import { applyResponsesToolStrictness } from "./responses-tool-strictness";
 import { clientExtensionHeaders, openCodeSessionHeader } from "./upstream-header-sanitizer";
 import { ServerToolWeb } from "../features/server-tool-web";
 import { RestaiHistory } from "./restai-history";
+import type { HostHeaderLog } from "./restai-observation";
 
 type Json = Record<string, unknown>;
 type Outgoing = { body?: unknown; headers?: Record<string, string>; url: string; method?: string };
 type HookInput = {
   request: { body: Json; headers: Record<string, string> };
   model: string;
-  sourceAdapterKey?: GatewayProviderProtocol;
+  sourceAdapterKey?: CoreGatewayProvider["type"];
   path?: string;
   targetProviderConfig: CoreGatewayProvider;
   upstreamRequest: Outgoing;
@@ -58,6 +59,7 @@ export class RestaiPlugins {
   private readonly traces = new Map<string, (req: IncomingMessage, data: Buffer) => void>();
   private readonly admissions = new Map<string, (accepted: boolean) => void>();
   private readonly pending = new Map<string, Callback>();
+  private readonly headerLogs = new Map<string, HostHeaderLog>();
   private readonly server = createServer((req, res) => {
     void this.handle(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(502);
@@ -198,6 +200,7 @@ export class RestaiPlugins {
     await this.remoteMcp.close();
     await this.lifecycle.close();
     this.pending.clear();
+    this.headerLogs.clear();
     for (const finish of this.admissions.values()) finish(false);
     this.traces.clear();
     this.server.close();
@@ -221,7 +224,7 @@ export class RestaiPlugins {
 
   requiresHook(core: CoreGatewayProvider) {
     return Boolean(this.lifecycle.list("requestTransforms").length || this.lifecycle.list("routeResolvers").length || core.extraBody || core.extraHeaders || core.type === "openai_responses" ||
-      core.apikey === localAgentProviderApiKey || this.rules.some(p => matches(p, core)) || this.hooks.some(p => matches(p, core)));
+      isLocalAgentLogin(core.apikey) || this.rules.some(p => matches(p, core)) || this.hooks.some(p => matches(p, core)));
   }
 
   finishTrace(requestId: string, accepted: boolean) {
@@ -276,6 +279,12 @@ export class RestaiPlugins {
     });
   }
 
+  registerHeaderLog(log: HostHeaderLog) {
+    const id = randomUUID();
+    this.headerLogs.set(id, log);
+    return { id, release: () => this.headerLogs.delete(id) };
+  }
+
   register(prepare: Callback) {
     const id = randomUUID();
     let failure: GatewayHookError | undefined;
@@ -293,13 +302,9 @@ export class RestaiPlugins {
   async prepare(input: HookInput): Promise<Outgoing> {
     const { request, model, targetProviderConfig: core } = input;
     const key = core.apikey;
-    const headers: Record<string, string> = clientExtensionHeaders(request.headers);
+    const headers = clientExtensionHeaders(request.headers, input.sourceAdapterKey === core.type, core.type);
     overlay(headers, input.upstreamRequest.headers);
-    for (const name of ["user-agent", "idempotency-key", "x-opencode-session", ...(core.type === "anthropic_messages"
-      ? ["anthropic-version", "anthropic-beta"] : ["openai-beta", "openai-project", "openai-organization", "session_id"])]) {
-      if (request.headers[name]) headers[name] = request.headers[name];
-    }
-    if (key && key !== localAgentProviderApiKey) {
+    if (key && !isLocalAgentLogin(key)) {
       if (core.type === "anthropic_messages") headers["x-api-key"] = key;
       else if (core.type.startsWith("gemini_")) headers["x-goog-api-key"] = key;
       else headers.authorization = "Bearer " + key;
@@ -333,11 +338,15 @@ export class RestaiPlugins {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse) {
+    const headerId = String(req.headers["x-miwu-log-headers"] ?? "");
+    const headerLog = req.url === "/headers" && req.method === "POST" ? this.headerLogs.get(headerId) : undefined;
     const traceId = String(req.headers["x-miwu-trace"] ?? "");
     const trace = req.url === "/trace" && req.method === "POST" ? this.traces.get(traceId) : undefined;
     const id = String(req.headers["x-miwu-prepare"] ?? "");
     const prepare = req.url === "/prepare" && req.method === "POST" ? this.pending.get(id) : undefined;
-    if (trace) {
+    if (headerLog) {
+      this.headerLogs.delete(headerId);
+    } else if (trace) {
       this.traces.delete(traceId);
     } else if (prepare) this.pending.delete(id);
     else if (!this.internal || (req.headers[coreGatewayAuthHeader] !== this.token && req.headers.authorization !== "Bearer " + this.token)) {
@@ -348,10 +357,15 @@ export class RestaiPlugins {
     let length = 0;
     for await (const chunk of req) {
       length += chunk.length;
-      if (length > (prepare ? 64 : 256) * 1024 * 1024) { res.writeHead(413).end(); return; }
+      if (length > (headerLog ? 1 : prepare ? 64 : 256) * 1024 * 1024) { res.writeHead(413).end(); return; }
       chunks.push(chunk);
     }
     const data = Buffer.concat(chunks);
+    if (headerLog) {
+      headerLog.upstream = JSON.parse(data.toString("utf8"));
+      res.writeHead(204).end();
+      return;
+    }
     if (trace) {
       trace(req, data);
       res.writeHead(204).end();

@@ -1,6 +1,58 @@
 use super::*;
 
 #[test]
+fn header_snapshots_mask_credentials_and_repeated_secrets_before_storage() {
+    let mut h = HeaderMap::new();
+    for key in [
+        "authorization",
+        "cookie",
+        "x-pass",
+        "x-api-key",
+        "x-other-token",
+        "x-mcp-key",
+        "sec-websocket-key",
+        "x-company-credential",
+        "x-codex-turn-state",
+        "x-miwu-host-token",
+    ] {
+        h.insert(key, HeaderValue::from_static("private"));
+    }
+    h.append("x-client-info", HeaderValue::from_static("ok"));
+    h.append("x-client-info", HeaderValue::from_static("Bearer private"));
+    h.append("x-version", HeaderValue::from_static("one"));
+    h.append("x-version", HeaderValue::from_static("two"));
+    let snapshot = observe::headers(&h);
+    assert!(!snapshot.to_string().contains("private"));
+    assert!(snapshot.get("x-miwu-host-token").is_none());
+    assert_eq!(snapshot["authorization"], "[redacted]");
+    assert_eq!(snapshot["x-client-info"], "[redacted]");
+    assert_eq!(snapshot["x-version"], json!(["one", "two"]));
+}
+
+#[test]
+fn agent_headers_preserve_business_fields_and_drop_connection_options() {
+    let mut source = HeaderMap::new();
+    source.insert(
+        "connection",
+        HeaderValue::from_static("keep-alive, Agent-Hop"),
+    );
+    source.insert("agent-hop", HeaderValue::from_static("local"));
+    source.insert("agent-mode", HeaderValue::from_static("fast"));
+    source.insert("x-agent-session-id", HeaderValue::from_static("session"));
+    source.insert("x-agent-session-token", HeaderValue::from_static("private"));
+    let mut vendor = HeaderMap::new();
+    output::forward(&source, &mut vendor, true, "anthropic");
+    assert_eq!(vendor.len(), 2);
+    assert_eq!(vendor["x-miwu-field-x-agent-session-id"], "session");
+    assert_eq!(vendor["x-miwu-field-agent-mode"], "fast");
+    output::strip_connection_fields(&mut source);
+    assert!(!source.contains_key("agent-hop"));
+    vendor.clear();
+    output::forward(&source, &mut vendor, false, "openai-responses");
+    assert!(vendor.is_empty());
+}
+
+#[test]
 fn sdk_keys_never_become_vendor_headers() {
     let keys: Vec<Key> = serde_json::from_value(json!([{"id":"owner","key":"secret"}])).unwrap();
     for name in [
@@ -21,7 +73,7 @@ fn sdk_keys_never_become_vendor_headers() {
         headers.insert("x-probe", HeaderValue::from_static("ok"));
         assert_eq!(access::authorize(&headers, &keys).unwrap().1.id, "owner");
         let mut vendor = HeaderMap::new();
-        output::forward(&headers, &mut vendor);
+        output::forward(&headers, &mut vendor, true, "openai");
         assert_eq!(vendor.len(), 1);
         assert_eq!(vendor["x-miwu-field-x-probe"], "ok");
     }

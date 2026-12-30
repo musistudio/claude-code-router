@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const native = path.join(root, "native");
+const headerHook = path.join(native, "restai-upstream-headers.patch");
 const name = process.platform === "win32" ? "miwu-restai.exe" : "miwu-restai";
 export const restaiRevision = readFileSync(path.join(native, "RESTAI_REV"), "utf8").trim();
 if (!/^[0-9a-f]{40}$/.test(restaiRevision)) throw new Error("Expected a full commit SHA in native/RESTAI_REV.");
@@ -37,24 +38,31 @@ export function buildRestai() {
   // Default builds must be reproducible while RestAI is being edited in a
   // sibling checkout. Use MIWU_RESTAI_DIR to opt into a working tree.
   const workingTree = Boolean(process.env.MIWU_RESTAI_DIR);
-  if (!workingTree) {
-    const stage = path.join(root, ".tmp", "restai-src-" + restaiRevision);
-    const ready = path.join(stage, ".ready");
-    if (!existsSync(ready)) {
-      mkdirSync(stage, { recursive: true });
-      const archive = execFileSync("git", ["archive", restaiRevision, "src/embed", "src/gateway_runtime", "src/kernel", "vendor"],
+  // RestAI's body observer runs before the final authentication and header
+  // merge. Apply the read-only dispatch hook only to a private build copy.
+  const directories = ["src/embed", "src/gateway_runtime", "src/kernel", "vendor"];
+  const patchId = execFileSync("git", ["hash-object", headerHook], { cwd: root, encoding: "utf8" }).trim();
+  const prepared = path.join(root, ".tmp", workingTree ? "restai-src-local" : "restai-src-" + restaiRevision + "-" + patchId);
+  const ready = path.join(prepared, ".ready");
+  if (workingTree || !existsSync(ready)) {
+    mkdirSync(prepared, { recursive: true });
+    if (workingTree) {
+      for (const dir of directories) cpSync(path.join(source, dir), path.join(prepared, dir), { recursive: true, preserveTimestamps: true });
+    } else {
+      const archive = execFileSync("git", ["archive", restaiRevision, ...directories],
         { cwd: source, maxBuffer: 64 * 1024 * 1024 });
-      execFileSync("tar", ["xf", "-"], { cwd: stage, input: archive });
-      writeFileSync(ready, restaiRevision);
+      execFileSync("tar", ["xf", "-"], { cwd: prepared, input: archive });
     }
-    source = stage;
+    execFileSync("git", ["apply", "--directory=" + path.relative(root, prepared).split(path.sep).join("/"), headerHook], { cwd: root });
+    writeFileSync(ready, restaiRevision);
   }
+  source = prepared;
   // Use a private manifest for path dependencies. Only an explicitly
   // selected working tree may reconcile its copy of Cargo.lock.
   const stage = path.join(root, workingTree ? ".tmp/miwu-restai-local" : ".tmp/miwu-restai");
   mkdirSync(path.join(stage, "src"), { recursive: true });
   const files = readdirSync(path.join(native, "src"), { recursive: true })
-    .filter(file => /\.(?:rs|sql)$/.test(file)).map(file => path.join("src", file));
+    .filter(file => /\.(?:rs|sql|json)$/.test(file)).map(file => path.join("src", file));
   for (const file of [...files, "Cargo.lock"]) {
     const target = path.join(stage, file);
     mkdirSync(path.dirname(target), { recursive: true });

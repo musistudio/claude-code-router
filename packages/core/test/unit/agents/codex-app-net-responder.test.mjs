@@ -161,7 +161,7 @@ test("official usage endpoint awaits provider data and keeps request identity", 
 
 test("codex electron args never carry debug injection switches", () => {
   const args = codexElectronArgsForTest("/tmp/user-data");
-  assert.ok(args.includes("--remote-debugging-port=0"));
+  assert.ok(args.every(arg => !arg.startsWith("--remote-")));
   assert.ok(args.every((arg) => !arg.startsWith("--inspect") && !arg.startsWith("--proxy-server") && !arg.startsWith("--ignore-certificate")));
 });
 

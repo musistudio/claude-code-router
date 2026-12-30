@@ -1,9 +1,10 @@
+import { isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { isRecord, stringValue } from "@miwu/core/gateway/internal/value";
 
 export function isLocalClaudeCodeOauthProviderPlugin(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) return false;
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("miwu-local-agent-") && key.includes("claude-code-oauth");
+  return isLocalAgentProviderPluginKey(key) && key.includes("claude-code-oauth");
 }
 
 export function mergeAnthropicBetaValues(...values: Array<string | undefined>): string {

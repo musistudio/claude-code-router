@@ -1,3 +1,8 @@
+import { createInterface } from "node:readline";
+import { join } from "node:path";
+import { publisherKeys } from "./network-crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { localAdmission, networkIdentity, trustPath } from "./network-auth";
 import { spawn } from "node:child_process";
 import { resolveRestaiBinary } from "@miwu/core/runtime/restai-binary";
 import { setTimeout as delay } from "node:timers/promises";
@@ -6,6 +11,7 @@ import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import { compileRestaiRuntime } from "@miwu/core/gateway/core-runtime/restai";
 import { networkModelPricing } from "@miwu/core/models/pricing-service";
 import { providerProtocolForClientProtocol } from "@miwu/core/providers/runtime-topology";
+import type { NetworkInvitation, NetworkLimits, NetworkListing, NetworkPolicy, NetworkStats } from "@miwu/core/contracts/cloud";
 import type { CloudClient } from "./client";
 import { CloudError } from "./error";
 
@@ -17,10 +23,11 @@ export type NetworkModel = {
     tiers?: Partial<Record<"input" | "output" | "cacheRead" | "cacheWrite", NetworkTier[]>>;
   };
 };
-export type NetworkGrant = { node: string; tunnel: string; peer: string; lease: string; baseUrl: string };
+export type NetworkGrant = { shareId: string; node: string; tunnel: string; peer: string; lease: string; baseUrl: string; code?: string; limits?: NetworkLimits };
 export type NetworkStatus = {
   baseUrl: string; hasKey: boolean;
-  devices: Array<{id: string; name: string; models: Array<{id: string; rates: NetworkModel["rates"]}>}>;
+  received?: NetworkListing[];
+  devices: Array<{id: string; shareId:string; name: string; limits?: NetworkStats; models: Array<{id: string; rates: NetworkModel["rates"]}>}>;
   usage: Array<{id: string; startedAt: string; deviceId: string; model: string; status: string;
     inputTokens: number | null; outputTokens: number | null; estimatedUsd: string | null}>;
 };
@@ -34,15 +41,15 @@ function rate(value?: number) {
 // Only the allowlisted model name and rates leave this process for Portal.
 // Provider keys and addresses go down the local native child's private stdin.
 export async function prepareNetwork(config: AppConfig, host: string, selection: string[]) {
-  if (!selection.length || selection.length > 128 || new Set(selection).size !== selection.length) {
-    throw new Error("Select 1–128 distinct provider/model names to share.");
+  if (!selection.length || new Set(selection).size !== selection.length) {
+    throw new Error("Select one or more distinct provider/model names to share.");
   }
   const allowed = selection.map(name => {
     const slash = name.indexOf("/");
     const model = name.slice(slash + 1);
     const provider = config.Providers.find(p => p.name === name.slice(0, slash));
     if (slash < 1 || !provider || !isGatewayProviderEnabled(provider) || !provider.models.includes(model) ||
-      model === "*" || provider.name.toLowerCase() === "miwu-cloud" || /[\s\x00-\x1f\x7f]/.test(name) ||
+      model === "*" || ["miwu-cloud", "ccr-cloud"].includes(provider.name.toLowerCase()) || /[\s\x00-\x1f\x7f]/.test(name) ||
       name.length > 200 || Buffer.byteLength(name) > 256) throw new Error("Select an enabled local provider/model. Cloud routes cannot be shared.");
     const protocol = providerProtocolForClientProtocol(provider, "openai_chat_completions", model);
     const runtime = compileRestaiRuntime({ ...config, Providers: [{...provider, models: [model]}] });
@@ -53,7 +60,7 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
       throw new Error("Sharing requires a direct RestAI provider without account hooks or custom transformations.");
     }
     const url = new URL(route.upstream_url);
-    if (url.origin === host || url.username || url.password || url.hash || /^(?:rk_\d+\.|miwun_|rd_|rds_)/.test(key ?? "") ||
+    if (url.origin === host || url.username || url.password || url.hash || /^(?:rk_\d+\.|miwun_|ccrn_|miwu_local_|rd_|rds_)/.test(key ?? "") ||
       (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)))) {
       throw new Error("Select a direct HTTPS or loopback provider outside miwu Cloud.");
     }
@@ -74,12 +81,15 @@ export async function prepareNetwork(config: AppConfig, host: string, selection:
 }
 
 export async function shareNetwork(client: CloudClient, config: AppConfig, selection: string[], signal: AbortSignal,
-  ready: (value: {baseUrl: string; models: string[]}) => void) {
+  ready: (value: {pin: string; baseUrl: string; shareId:string; models: string[]; invitation?: NetworkInvitation}) => void, policy: NetworkPolicy | undefined,
+  readConfig: () => Promise<AppConfig>, warning?: (count: number) => void) {
   client.requireUser();
   const binary = resolveRestaiBinary();
   const {models, local} = await prepareNetwork(config, client.host, selection);
   if (signal.aborted) return;
-  const grant = await client.joinNetwork(models);
+  const root = client.networkRoot();
+  const ownerKey = networkIdentity(root).publicKey;
+  const grant = await client.joinNetwork(models, policy);
   const center = new URL("/_restai/federation/v1/tunnel", client.host);
   center.protocol = center.protocol === "https:" ? "wss:" : "ws:";
   if (center.hostname === "localhost" && center.protocol === "ws:") center.hostname = "127.0.0.1";
@@ -87,7 +97,11 @@ export async function shareNetwork(client: CloudClient, config: AppConfig, selec
     await client.networkLease(grant.lease, true).catch(() => {});
     return;
   }
-  const child = spawn(binary, ["--cloud-edge"], {stdio: ["pipe", "ignore", "ignore"], windowsHide: true,
+  const trust = trustPath(root,grant.shareId);
+  const recipient = publisherKeys(grant.shareId, policy?.maxOutputTokens);
+  mkdirSync(trust, {mode:0o700});
+  writeFileSync(join(trust,"publisher.pin"), recipient.pin, { mode:0o600, flag:"wx" });
+  const child = spawn(binary, ["--cloud-edge"], {stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: {PATH: process.env.PATH, SystemRoot: process.env.SystemRoot}});
   const stop = new AbortController();
   const stopped = AbortSignal.any([signal, stop.signal]);
@@ -96,12 +110,35 @@ export async function shareNetwork(client: CloudClient, config: AppConfig, selec
     const timer = setTimeout(() => child.kill(), 3000).unref();
     child.once("exit", () => clearTimeout(timer));
   };
-  signal.addEventListener("abort", shutdown, {once: true});
+  stopped.addEventListener("abort", shutdown, {once: true});
+  let stale=false;
+  let checking: Promise<boolean> | undefined;
+  function current() {
+    if (!checking) checking = readConfig().then(c => !!config.configRevision && c.configRevision === config.configRevision)
+      .catch(() => false).then(ok => {
+        if (!ok || !client.currentNetworkLogin()) {stale=true;stop.abort();}
+        return ok && !stopped.aborted;
+      }).finally(() => { checking = undefined; });
+    return checking;
+  }
+  const poll = setInterval(() => void current(), 2000).unref();
+  const admit = localAdmission(root, grant.shareId, grant.node, ownerKey, new Set(selection), policy, current, recipient, warning);
+  const lines = createInterface({input:child.stdout});
+  lines.on("line", line => {
+    try {
+      const [id,proof,body] = JSON.parse(line);
+      if (!Number.isSafeInteger(id) || typeof proof !== "string" || typeof body !== "string") throw new Error();
+      void admit(proof,Buffer.from(body,"base64")).then(ok => {
+        if (!stopped.aborted) child.stdin.write(JSON.stringify([id,ok ? [ok.body.toString("base64"), ok.responseKey.toString("base64")] : null])+"\n");
+      }).catch(() => stop.abort());
+    } catch { stop.abort(); }
+  });
+  lines.on("error", () => stop.abort());
   child.once("error", () => stop.abort());
   child.once("exit", () => stop.abort());
   child.stdin.on("error", () => stop.abort());
   try {
-    child.stdin.write(JSON.stringify({center: center.href, node: grant.node, tunnel: grant.tunnel, peer: grant.peer, models: local}) + "\n");
+    child.stdin.write(JSON.stringify({require_sealed_chat:true,center: center.href, node: grant.node, tunnel: grant.tunnel, peer: grant.peer, models: local, max_concurrency: policy?.maxConcurrency}) + "\n");
     const deadline = Date.now() + 30000;
     let connected = false;
     let lastRenewed = Date.now();
@@ -114,15 +151,20 @@ export async function shareNetwork(client: CloudClient, config: AppConfig, selec
       if (state) lastRenewed = Date.now();
       if (!connected && state?.online) {
         connected = true;
-        ready({baseUrl: grant.baseUrl, models: models.map(m => `${grant.node}/${m.name}`)});
+        const invitation = policy?.visibility === "link" && grant.code ?
+          {code: grant.code, link: client.host + "/ccr-cloud/network#share=" + grant.code} : undefined;
+        ready({pin:recipient.pin, shareId:grant.shareId, baseUrl: grant.baseUrl, invitation, models: models.map(m => `${grant.node}/${m.name}`)});
       }
       if (!connected && Date.now() > deadline) throw new Error("RestAI edge is offline. Check WebSocket forwarding and the miwu server.");
       await delay(connected ? 20000 : 300, undefined, {signal: stopped}).catch(() => {});
     }
+    if(stale) throw new CloudError("staleConfig","Local configuration or login changed. Review settings before sharing again.");
     if (!signal.aborted) throw new Error("RestAI could not share these models. Check the native version and provider configuration.");
   } finally {
-    signal.removeEventListener("abort", shutdown);
-    if (!signal.aborted && child.exitCode === null && child.signalCode === null) shutdown();
+    clearInterval(poll);
+    stop.abort();
+    lines.close();
+    rmSync(trust,{recursive:true,force:true});
     await client.networkLease(grant.lease, true).catch(() => {});
   }
 }

@@ -9,12 +9,12 @@
 
 ### Manage every agent and provider from one place.
 
-Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients to the providers you choose—then route, fail over, extend, and observe every request from one app.
+Connect Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, Claude Design, 100+ catalog agents, and compatible API clients to the providers you choose—then route, fail over, extend, sync, and observe every request from one place.
 
 <p>
-  <a href="https://github.com/musistudio/miwu/releases"><img alt="Download Desktop" src="https://img.shields.io/badge/Download-Desktop_App-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
+  <a href="https://github.com/musistudio/miwu/releases/latest"><img alt="Download Desktop" src="https://img.shields.io/badge/Download-Desktop_App-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
   <a href="#quick-start"><img alt="Quick Start" src="https://img.shields.io/badge/Get_Started-Quick_Start-16A34A?style=for-the-badge&logo=rocket&logoColor=white" /></a>
-  <a href="https://miwudesk.top/"><img alt="Read the Docs" src="https://img.shields.io/badge/Explore-Documentation-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
+  <a href="https://miwudesk.top/en/"><img alt="Read the Docs" src="https://img.shields.io/badge/Explore-Documentation-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
 </p>
 
 <p>
@@ -30,22 +30,23 @@ Connect Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo
 
 </div>
 
-## Why use miwu?
+## Why miwu?
 
-miwu is a local model gateway and control plane for coding agents. It gives Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, and compatible API clients **one stable local endpoint**, while you manage the providers, models, accounts, routing rules, and tools behind it from one place.
+**miwu** (v4.0.0, formerly Claude Code Router / CCR) is a local model gateway and control plane for coding agents, powered by a **native Rust RestAI gateway (`miwu-restai`)** and a **Node.js management plane (`node:sqlite`)**. It gives your CLI and desktop agents **one stable local endpoint** while you manage providers, models, accounts, routing rules, tools, and diagnostics from one app.
 
 Use miwu to:
 
-- **Manage all agents and providers together** instead of maintaining a separate model configuration for every client.
-- **Switch providers or models without changing your workflow** or repeatedly editing agent configuration files.
-- **Keep requests running** with retries, credential pools, key rotation, and ordered fallback models.
-- **Add capabilities to existing models** with Fusion vision, web search, MCP tools, and on-demand discovery.
-- **See what actually happened** through request logs, resolved routes, latency, token usage, cost estimates, and account status.
+- **Manage all agents and providers together** instead of maintaining separate model configs for every tool.
+- **Wire routes visually and safely** on a 5-column pipeline (`Agents → Routes → Providers → Models → Tools`) with local **Route preview**, **Recipes**, and **Undo last edit**.
+- **Keep requests running** with retries, multi-key credential pools, ordered fallback chains, and automatic quota-based account switching.
+- **Extend any model** with Fusion vision, web search, image/video generation, direct or on-demand MCP tools, and permission-isolated extensions.
+- **Sync and share across devices** via **miwu Cloud** (hosted models, AES-256-GCM E2EE config sync, and Personal Device Network).
+- **Observe everything clearly** with a customizable Overview dashboard, macOS tray analytics, account balance cards, and opt-in request & session traces.
 
-miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Content / Interactions, OpenRouter, DeepSeek, SiliconFlow, Moonshot, Kimi Code, Mistral, Z.AI, Bailian, and custom compatible providers.
+miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Content / Interactions, OpenRouter, DeepSeek, SiliconFlow, Moonshot, Kimi Code, Mistral, Z.AI, Bailian, 30+ presets, and custom compatible providers.
 
 <details open>
-<summary><strong>Supported Agents</strong></summary>
+<summary><strong>Supported Agents (11 dedicated integrations + 100+ catalog clients)</strong></summary>
 
 <div align="center">
 
@@ -126,7 +127,7 @@ miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Conte
   </tr>
   <tr>
     <td align="center" width="20%">
-      <a href="docs/src/content/docs/en/configuration/agents/antigravity.md">
+      <a href="https://miwudesk.top/en/configuration/agents/antigravity/">
         <img src="/packages/ui/src/assets/agent-logos/antigravity.png" width="44" height="44" alt="Antigravity logo" />
         <br />
         <strong>Antigravity (CLI & APP)</strong>
@@ -135,13 +136,24 @@ miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Conte
   </tr>
 </table>
 
+<sub>Plus 100+ built-in catalog clients (Claude Desktop, Gemini CLI, Qwen Code, Copilot CLI, Cline, Goose, Crush, OpenClaw, Cursor Private Inference, Zed, Cherry Studio, and more). Run <code>miwu agent types</code> or search in quick connect.</sub>
+
 </div>
 
 </details>
 
-## Quick Start
+## What's New in v4.0.0
 
-In **v3.1.6**, the Codex desktop app shows the current model provider's balance and usage. Codex profiles can route native image generation and editing through a configured Images API provider. [Release notes](https://github.com/musistudio/miwu/releases/tag/v3.1.6) · [Codex setup](https://miwudesk.top/en/configuration/agents/codex/)
+- **miwu Brand & Native RestAI Gateway**: Rebranded from CCR to **miwu** (`@musistudio/miwu`, `miwu` / `miwu-app`, `miwu://`), powered by the native Rust RestAI engine (`miwu-restai`) and built-in `node:sqlite`.
+- **5-Column Visual Workspace & Recipes**: Drag wires across `Agents → Routes → Providers → Models → Tools`, add providers via smart paste (API key, cURL, JSON, `.env`, URL, `miwu://recipe`) or local discovery (including `cc-switch` and `magpie` import), simulate matches with **Route preview**, share declarative **Recipes**, and roll back with **Undo last edit**.
+- **100+ Agent Catalog & Account Scheduling**: Expanded agent catalog alongside dedicated adapters, isolated (`miwu-scoped`) vs. global profiles, plus **Direct accounts, account folders, and automatic quota-based switching** for Claude Code and Codex.
+- **Customizable Overview & Tray**: 4-column drag-and-resize Overview dashboard (heatmaps, model mix, latency/cost scatter, Sankey route flow, and live balance cards) with a configurable macOS Tray.
+- **AI-Friendly Management CLI**: Structured `help --json`, `help desktop --json`, `config`, `overview`, `balance`, `account`, `recipe`, `plugin`, and `rpc` commands bundled directly in Desktop (`miwu-app`) and npm (`miwu`).
+- **miwu Cloud**: Hosted Cloud models, AES-256-GCM end-to-end encrypted cross-device settings sync, and **Personal Device Network** for encrypted peer sharing of local RestAI models.
+
+> **Upgrading from CCR (v3.x)?** Back up your previous config first. miwu v4.0.0 uses `~/.miwu` (`%APPDATA%\miwu` on Windows), leaves the previous directory untouched, and switches environment variables to the `MIWU_` prefix (`MIWU_WEB_AUTH_TOKEN`, `MIWU_CLOUD_URL`, etc.). Update launch scripts and Docker volume mounts accordingly.
+
+## Quick Start
 
 ### Desktop app (recommended)
 
@@ -187,131 +199,132 @@ In **v3.1.6**, the Codex desktop app shows the current model provider's balance 
 
    </details>
 
-2. miwu opens directly on **Workspace → Configuration**, with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via preset, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `miwu://recipe`), then review its endpoint, protocol, and models.
-3. Click any agent in the **Agents** column to open **Agent Inspector** (or drag a wire on the 5-column canvas) to bind a model and pick **miwu-scoped** or **Global** scope. Review the primary client files preview before applying a global default.
-4. Click **Start service** in the top title bar. The gateway defaults to `http://127.0.0.1:3456`. Enable request logging under **Workspace → Diagnostics → Requests**, send a prompt from your agent, and inspect the resolved provider, model, status, and latency. Request logs and body capture default to off in new configurations; enabling request logs also powers **Diagnostics → Sessions**.
-5. Use **Workspace → Configuration → Route preview** (or `miwu routing explain`) to simulate rule matches and fallback order locally, **Recipes** to import/export shareable configs, and **Undo last edit** to roll back recent routing edits. Live connectivity probes may incur charges.
+2. **Connect a provider**: miwu opens on **Workspace → Configuration** with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via 30+ presets, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `miwu://recipe`).
+3. **Bind an agent**: Click any agent in **Agents** to open **Agent Inspector** (or drag a wire on the 5-column canvas), select a model, and choose **miwu-scoped** (isolated, recommended) or **Global** scope. Review the file preview before applying global defaults.
+4. **Start and verify**: Click **Start service** in the top title bar (default gateway: `http://127.0.0.1:3456`). Enable opt-in request logging under **Workspace → Diagnostics → Requests** (which also powers **Sessions**) to inspect resolved routes, status, tokens, and latency, or test rules locally with **Route preview** (`miwu routing explain`).
 
-The default build omits AgentClaw messaging, browser automation, and the bundled Design and Ship apps. Run `npm run build:full` for all optional assets or set `MIWU_FEATURES=all` before packaging. See the [local workflow and build notes (Chinese)](docs/local-workflow.md).
+### npm CLI
 
-### Manage miwu with an AI assistant
-
-In **Settings → General → Let AI use miwu**, copy the prompt for an assistant with terminal access. Desktop bundles `miwu-app` and its runtime. Run `miwu-app help --json` to discover commands, `miwu-app provider list` to list providers and `miwu-app agent --help` to configure profiles. See the [CLI guide](docs/src/content/docs/en/guides/cli.md).
-
-### miwu Cloud CLI
-
-Check the server with `miwu cloud server`. For a private deployment, run `miwu cloud server https://your-host.example` with your trusted origin. The CLI and desktop share this setting. `MIWU_CLOUD_URL` overrides it. `miwu cloud server --default` restores the build default.
-
-```sh
-miwu cloud login
-miwu cloud status
-miwu cloud models
-```
-
-The CLI can sign in independently. Administrators can use `miwu cloud login --admin <email>` and enter their password at the hidden prompt. Choose GitHub or Google with `miwu cloud login github` or `miwu cloud login google`. Use `--no-browser` to open the link manually on the same machine. Over SSH, use `miwu cloud login --device`. Sign into the web console on a trusted browser, generate a single-use code under Devices within five minutes of signing in, then paste it into the hidden prompt within 90 seconds. Keep it private.
-
-If your account uses two-factor authentication, enter a six-digit authenticator code or a one-time recovery code at the hidden prompt. miwu saves the session and links this device only after verification succeeds.
-
-Check who pays for inference before redeeming a voucher. Vouchers credit the personal wallet. Run `miwu cloud connect <model>` to configure a model. `miwu cloud test <model> --confirm` sends one paid request with an eight-token output limit and displays the request ID and a price estimate when available. Check Billing for the settled amount.
-
-Use `miwu cloud devices` and `miwu cloud remove-device <id>` to sign out another device and revoke its linked Cloud keys. Revoke older unbound keys separately and rotate third-party credentials with their providers. If you lose the sync key, confirm a trusted local copy exists, sign in again, generate and save a new key with `miwu cloud keygen`, then use `miwu cloud reset-sync --confirm` within five minutes. This permanently replaces the encrypted cloud copy with your local settings.
-
-#### Personal device network
-
-Sign in, then select local models under miwu Cloud on desktop or use the commands below. Replace `my-provider/my-model` with your configured provider and model ID. The CLI and desktop share one session per device.
-
-```sh
-miwu cloud network key --confirm
-miwu cloud network start my-provider/my-model
-```
-
-Store the new key securely. Issuing a key replaces the previous one. Keep the second command running and press Ctrl+C to stop. Run `miwu cloud network` in another terminal for your personal base URL and the full model ID, including the device ID. Use that URL, network key and model ID in an OpenAI-compatible Chat Completions client. Streaming is supported. An offline device never falls back to a paid model.
-
-`miwu cloud network usage` lists the last 50 requests with token counts, rates and estimated cost. Cloud relays the requests without debiting your balance. Provider keys stay on the device and your provider may charge you. Revoke the network key with `miwu cloud network revoke --confirm`. Sharing currently requires a direct RestAI provider without account plugins, custom headers or request transformations.
-
-Official builds use `MIWU_CLOUD_RELEASE_URL` set to an HTTPS origin at build time.
-
-### miwu Cloud on desktop
-
-Click your avatar in the sidebar footer (or upper-right corner when the sidebar is collapsed) to open **miwu Cloud**. On a new device, choose **Sign in to sync settings** during setup. Desktop, CLI and Docker default to `https://usemiwu.dev`. For another deployment, set `MIWU_CLOUD_URL` to its HTTPS origin before launching the app. Check the server address before signing in.
-
-1. The desktop app supports GitHub and Google sign-in only. Complete authorization in your system browser. The administrator must configure the chosen provider and enable sign-ups for new users. First access opens a personal wallet in the default currency.
-2. Choose **Redeem code** and enter an administrator-issued voucher in your wallet currency. The dashboard shows available funds. Open **Account** at the top right for the total balance and holds.
-3. Select chat models under **Cloud models**, then click **Add to miwu**. Choose the `miwu-cloud` provider in an agent profile. Expanding permissions creates a new API key. Revoke unused keys under **Account → Model keys**. Signing out leaves gateway keys active.
-4. Choose **Set up sync** on the first device, generate a separate key and save it in a password manager before uploading. When you sign in during setup on another device, miwu offers to restore existing cloud settings. Enter the original sync key, choose **Download** and confirm. You can also open **Sync** later from your avatar. Use **Sync now** for manual updates. Conflicting changes require a choice. Downloads first create a local encrypted backup. Restore it under **More actions**.
-
-End-to-end encryption covers providers and credentials, routing, preferred provider, timeout and virtual models. Only sync to trusted devices. The sync key is never uploaded or saved automatically. Resetting your account password cannot recover it. The gateway still processes inference requests. Desktop and `miwu cloud` share a session, sync history and encrypted format when using the same configuration directory.
-
-### CLI
-
-The npm CLI requires Node.js 22.16+ (22.x) or 24+. It starts the same gateway and a browser-based management UI without Electron:
+Requires **Node.js 22.16+ (22.x) or 24+** (uses built-in `node:sqlite`). Starts the same native RestAI gateway and browser management UI without Electron:
 
 ```sh
 npm install -g @musistudio/miwu@latest
 miwu ui
 ```
 
-The npm package installs the `miwu` command. Desktop uses `miwu-app` and handles `miwu://` links.
-
-Back up your configuration before upgrading. The new default directory is `~/.miwu` (`%APPDATA%\miwu` on Windows). The app leaves the previous directory in place. Update launch scripts, environment variables to use the `MIWU_` prefix, and Docker volume mounts.
-
-Open `http://127.0.0.1:3458`, then follow the same **connect provider → bind agent → verify and start** flow above. The model gateway remains at `http://127.0.0.1:3456`. See the [CLI reference](https://miwudesk.top/en/guides/cli/) for service modes, authentication, and profile commands.
+- Opens the management UI at `http://127.0.0.1:3458`; the model gateway runs at `http://127.0.0.1:3456`.
+- Desktop bundles a sibling `miwu-app` CLI using its embedded runtime (no separate Node.js required) and handles `miwu://` deep links.
+- See [packages/cli/README.md](packages/cli/README.md) or the [CLI reference](https://miwudesk.top/en/guides/cli/) for provider scanning, recipes, account switching, overview/tray layout, and plugin commands.
 
 ### Docker
+
+Run a published multi-arch image (`amd64` / `arm64`) with persistent `miwu-data` volume:
+
+```sh
+docker compose -f docker-compose.release.yml up -d
+docker compose -f docker-compose.release.yml logs -f miwu
+```
+
+Or build and run from source:
 
 ```sh
 npm run docker:compose:up
 ```
 
-Docker exposes the management UI and gateway routes through `http://127.0.0.1:3458` by default. Docker compiles the native RestAI gateway inside the image. The npm script uses the pinned commit from `../../restai` when available. Read the [Docker deployment guide](https://miwudesk.top/en/guides/docker/) before exposing miwu remotely.
+Docker serves both the management UI and gateway routes behind Nginx on `http://127.0.0.1:3458` by default. Read [docker/README.md](docker/README.md) and the [Docker deployment guide](https://miwudesk.top/en/guides/docker/) before exposing miwu remotely.
 
-## Build desktop apps
+## Let AI Manage miwu
 
-Install Node.js 22.16+ on the 22.x line or Node.js 24+, Git and stable Rust, then run `npm ci`. miwu uses the built-in `node:sqlite` module in both Node.js and Electron. This branch builds a native RestAI host. See the [build, proxy and compatibility notes](native/README.md) in Chinese.
+Desktop and CLI expose a structured, discoverable management interface built for AI assistants:
 
-| Target | Command | Output |
-| --- | --- | --- |
-| macOS local DMG/ZIP | `npm run build:app:mac` | `release-local/` |
-| Windows local NSIS installer | `npm run build:app:win` | `release-local/` |
+1. In Desktop, open **Settings → General → Let AI use miwu** and copy the starter prompt for any assistant with terminal access.
+2. Discover commands and schemas on demand:
 
-Run Windows app packaging on Windows x64. The release workflow builds macOS on macOS runners and Windows on `windows-latest` when a `v*` tag is pushed.
-
-## How it works
-
-```text
-Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · Compatible API clients
-                              │
-                              ▼
-                         miwu :3456
-          Profiles · Routing · Credentials · Tools · Logs
-                              │
-                              ▼
-             Selected provider, model, and account
+```sh
+miwu-app help --json
+miwu-app help desktop --json
+miwu-app provider list
+miwu-app agent add codex --name Review --model lab/model --dry-run
 ```
 
-## Core capabilities
+Replace `miwu-app` with `miwu` when using the npm CLI. Management output masks credentials by default and supports `--dry-run`, `--confirm`, and `--revision` concurrency guards.
+
+## miwu Cloud
+
+Open **miwu Cloud** from the sidebar footer avatar on Desktop (or run `miwu cloud` in the CLI). Official builds connect to `https://usemiwu.dev` by default; for self-hosted deployments, set `MIWU_CLOUD_URL` or run `miwu cloud server https://your-host.example`.
+
+```sh
+miwu cloud login               # GitHub, Google, --admin, or --device (SSH), with 2FA support
+miwu cloud status              # Check account, wallet/org billing, and Stripe top-up limits
+miwu cloud models              # Browse hosted Cloud models and connect via `miwu cloud connect`
+miwu cloud sync                # AES-256-GCM E2EE sync across trusted devices
+miwu cloud network start my-provider/my-model  # Share local RestAI models over E2EE tunnel
+```
+
+- **Hosted Cloud models & billing**: Sign in with GitHub or Google, top up via Stripe (`miwu cloud topup`), and add `miwu-cloud` models directly to any agent profile.
+- **End-to-end encrypted sync**: Encrypts providers, credentials, routing, preferred provider, timeout, and virtual models with a local sync key (never uploaded) and creates encrypted local backups before downloading.
+- **Personal Device Network**: Share local direct RestAI models across your devices with end-to-end encryption, `mw2.…` publisher pinning, and explicit per-device approval (`miwu cloud network allow`).
+
+See the [miwu Cloud guide](https://miwudesk.top/en/configuration/cloud/) for full security details, device management, and CLI options.
+
+## How It Works
+
+```text
+Claude Code · Codex · Antigravity · Grok · Kimi · Kilo · OpenCode · Pi · ZCode · WorkBuddy · 100+ Catalog Clients
+                                         │
+                                         ▼
+                                    miwu :3456
+          RestAI Engine · Profiles · Routing · Accounts · Tools · Observability
+                                         │
+                                         ▼
+              Upstream Providers · miwu Cloud · Personal Device Network
+```
+
+## Core Capabilities
 
 | Area | Highlights |
 | --- | --- |
-| **Agents** | Profiles for Claude Code, Claude Design, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, and WorkBuddy; model overrides; scopes; environment settings; CLI and app launch entries; multi-instance workflows |
-| **Providers** | Presets and custom endpoints; protocol probing; model discovery; connectivity checks; local login import where supported; single keys and credential pools |
-| **Models & routing** | Searchable catalog; model descriptions for task selection; conditions on headers and bodies; prefixes; rewrites; retries; ordered fallbacks |
-| **Tools & extensions** | Fusion models; on-demand discovery; built-in browser automation; Chrome login-state import; wrapper and core gateway plugins; local routes and virtual models |
-| **Access & quotas** | Separate miwu client keys with expiration and local request, token, and image limits |
-| **Observability** | Request and response details; resolved provider, model, and credential; status; latency; tokens; estimated cost; tool calls; agent traces |
-| **AgentClaw** | Agent relay through Weixin iLink, WeCom, Slack, Discord, Telegram, LINE, Feishu, and DingTalk |
+| **Agents** | 11 dedicated integrations (Claude Code, Codex, Antigravity, Grok CLI, Kimi CLI, Kilo Code, OpenCode, Pi, ZCode, WorkBuddy, Claude Design) plus 100+ built-in catalog clients; `miwu-scoped` vs. global profiles; CLI & app launching; multi-instance workflows |
+| **Providers & accounts** | 30+ presets and custom endpoints; smart paste & local discovery (`Ollama`, `LM Studio`, `vLLM`, `cc-switch`, `magpie`); protocol probing; multi-key pools; Direct accounts, account folders, and automatic quota-based switching for Claude Code & Codex |
+| **Models & routing** | 5-column visual canvas; searchable model catalog; header/body condition rules; Node.js route scripts; prefixes & rewrites; retries & ordered fallbacks; local **Route preview** (`miwu routing explain`) and **Undo last edit** |
+| **Recipes & automation** | Validated, previewable, undoable JSON **Recipes** and secret-free `miwu://recipe` links; structured `miwu` / `miwu-app` CLI for AI assistants and scripts |
+| **Overview & observability** | 4-column customizable Overview dashboard (request heatmaps, model mix, latency/cost scatter, Sankey route flow, live balance cards); configurable macOS Tray; opt-in **Requests** logs and **Sessions** trace analysis |
+| **miwu Cloud** | Hosted Cloud models with Stripe billing; AES-256-GCM E2EE cross-device settings sync; E2EE **Personal Device Network** for sharing local RestAI models |
+| **Tools & extensions** | Fusion virtual models (vision, web search, image/video generation, custom MCP); direct or on-demand MCP discovery; `application-v1` trusted apps; wrapper & core gateway plugins; `miwu plugin init/debug/install` dev workflow |
+| **Access & quotas** | Separate miwu client API keys with expiration presets and local request, token, and image limits |
+| **AgentClaw *(optional build)*** | Relay local agents through Weixin iLink, WeCom, Slack, Discord, Telegram, LINE, Feishu, and DingTalk when built with `MIWU_FEATURES=agentclaw` or `all` |
 
-## Go deeper when you are ready
+## Build from Source
 
-The complete documentation lives at **[miwudesk.top](https://miwudesk.top/)**.
+Requires **Node.js 22.16+ (22.x) or 24+**, **Git**, and **stable Rust** (for compiling the native `miwu-restai` gateway in `native/`). Run `npm ci` at the repository root:
+
+```sh
+# Compact default build (omits AgentClaw, browser automation, and bundled product apps)
+npm run build:assets
+
+# Full build with all optional features (or set MIWU_FEATURES=all)
+npm run build:full
+```
+
+| Target | Command | Output |
+| --- | --- | --- |
+| macOS local DMG / ZIP | `npm run build:app:mac` | `release-local/` |
+| Windows local NSIS installer *(build on Windows x64)* | `npm run build:app:win` | `release-local/` |
+
+See [native/README.md](native/README.md) and [docs/local-workflow.md](docs/local-workflow.md) for RestAI build notes, `MIWU_FEATURES` flags, and local workflows.
+
+## Documentation
+
+Complete documentation is available at **[miwudesk.top](https://miwudesk.top/en/)**:
 
 - [Install and launch miwu](https://miwudesk.top/en/guides/install/)
 - [Configure providers](https://miwudesk.top/en/guides/provider/)
-- [Explore routing and configuration](https://miwudesk.top/en/configuration/overview/)
-- [Recipes](https://miwudesk.top/en/configuration/recipes/) and [miwu Cloud](https://miwudesk.top/en/configuration/cloud/)
-- [Use the CLI](https://miwudesk.top/en/guides/cli/)
-- [Deploy with Docker](https://miwudesk.top/en/guides/docker/)
-- [Troubleshoot common issues](https://miwudesk.top/en/troubleshooting/)
+- [Agent Config & 11 agent guides](https://miwudesk.top/en/configuration/profiles/)
+- [Overview dashboard](https://miwudesk.top/en/configuration/overview/) & [Routing](https://miwudesk.top/en/routing/)
+- [Recipes](https://miwudesk.top/en/configuration/recipes/) & [miwu Cloud](https://miwudesk.top/en/configuration/cloud/)
+- [Fusion](https://miwudesk.top/en/fusion/), [MCP tools](https://miwudesk.top/en/toolhub/), & [Extensions](https://miwudesk.top/en/extensions/)
+- [CLI reference](https://miwudesk.top/en/guides/cli/) & [Docker deployment](https://miwudesk.top/en/guides/docker/)
+- [Troubleshooting](https://miwudesk.top/en/troubleshooting/)
 
 ## Support & Sponsoring
 
@@ -319,39 +332,11 @@ The complete documentation lives at **[miwudesk.top](https://miwudesk.top/)**.
 
 <p>If you find this project helpful, please consider sponsoring its development. Your support is greatly appreciated.</p>
 
-<table>
-  <tr>
-    <td align="center" width="220">
-      <a href="https://ko-fi.com/F1F31GN2GM">
-        <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support on Ko-fi" />
-      </a>
-      <br />
-      <sub>One-time support via Ko-fi</sub>
-    </td>
-    <td align="center" width="220">
-      <a href="https://paypal.me/musistudio1999">
-        <img src="https://img.shields.io/badge/PayPal-Sponsor-003087?logo=paypal&logoColor=white" alt="Sponsor with PayPal" />
-      </a>
-      <br />
-      <sub>International sponsorship</sub>
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center" width="220">
-      <strong>Alipay</strong>
-      <br />
-      <img src="/blog/images/alipay.jpg" width="160" alt="Alipay QR code" />
-    </td>
-    <td align="center" width="220">
-      <strong>WeChat Pay</strong>
-      <br />
-      <img src="/blog/images/wechat.jpg" width="160" alt="WeChat Pay QR code" />
-    </td>
-  </tr>
-</table>
+<p>
+  <a href="https://ko-fi.com/F1F31GN2GM">
+    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support on Ko-fi" />
+  </a>
+</p>
 
 </div>
 
@@ -364,7 +349,7 @@ The complete documentation lives at **[miwudesk.top](https://miwudesk.top/)**.
 <table width="100%">
   <tr>
     <td align="center" width="330">
-      <a href="https://www.bigmodel.cn/claude-code?ic=FPF9IVAGFJ">
+      <a href="https://www.bigmodel.cn/claude-code">
         <img src="/docs/public/provider-icons/zhipu-cn-general.png" width="42" height="42" alt="Zhipu icon" />
         <br />
         <strong>Z智谱</strong>

@@ -15,6 +15,7 @@ export const managementActions = {
   getAppInfo: local(),
   getGatewayStatus: runtime(),
   getPluginStatus: runtime(),
+  getPluginPages: runtime(),
   startGateway: runtime(),
   stopGateway: confirm(runtime()),
   restartGateway: runtime(),
@@ -37,6 +38,7 @@ export const managementActions = {
   probeLocalAgentProvider: local("LocalAgentProviderProbeRequest"),
   scanDiscoveredProviders: runtime("DiscoverySource"),
   resolveDiscoveredProvider: desktop("string", "string", "string"),
+  detectProviderImportSources: desktop(),
   previewProviderImport: desktop("ProviderImportSource", "boolean?"),
   resolveProviderImport: desktop("ProviderImportSelection"),
   connectProviderOAuth: local("ProviderOAuthConnectRequest"),
@@ -52,6 +54,8 @@ export const managementActions = {
   testRouteScript: local("RouteScriptTestRequest"),
   validateRouteScript: local("RouteScriptValidationRequest"),
   getPluginMarketplace: local(),
+  getPluginCatalog: local("boolean?"),
+  preparePluginModules: local("PluginModulesRequest"),
   selectPluginDirectory: local("string"),
   listMcpServerTools: local("McpServerInput"),
   getAgentAnalysis: local("AgentAnalysisFilter?"),
@@ -62,6 +66,9 @@ export const managementActions = {
   getUsageStats: local("UsageStatsRange?", "UsageStatsFilter?"),
   resetOverviewStatistics: confirm(local()),
   exportData: confirm(local("string?")),
+  getAppearance: desktop(),
+  saveAppearance: confirm(desktop("Appearance", "Theme?")),
+  openThemeTray: desktop(),
   setThemePreference: local("Theme"),
   startBotGatewayQrLogin: runtime("BotGatewayQrLoginStartRequest"),
   waitBotGatewayQrLogin: runtime("BotGatewayQrLoginWaitRequest"),
@@ -104,20 +111,21 @@ export const managementActions = {
 };
 
 export type ManagementMethod = keyof typeof managementActions;
-export type CliMethod = ManagementMethod | "pluginBrowserDebug" | "getConfig" | "saveConfig" | "saveApiKeys" | "recipe";
+export type CliMethod = ManagementMethod | "commitBatch" | "pluginBrowserDebug" | "getConfig" | "saveConfig" | "saveApiKeys" | "recipe";
 export type CliHandler = (method: CliMethod, args: unknown[]) => Promise<unknown>;
 
 export function isManagementMethod(name: string): name is ManagementMethod {
   return Object.hasOwn(managementActions, name);
 }
 
-export const managementGroups = ["provider", "model", "agent", "profile", "key", "gateway", "config", "rpc", "plugin", "mcp", "bot", "rule", "fusion", "overview", "tray", "balance"];
+export const managementGroups = ["doctor", "describe", "wait", "batch", "logs", "request", "provider", "model", "agent", "profile", "key", "gateway", "config", "rpc", "plugin", "mcp", "bot", "rule", "fusion", "overview", "tray", "balance"];
 export const cliCommandGroups = ["help", ...managementGroups, "run", "account",
   "cloud", "recipe", "capabilities", "schema", "routing", "add", "scan", "import-curl", "ui", "serve", "web", "start", "stop"];
 
 export type McpServerInput = string | import("./app").GatewayMcpServerConfig;
 export type Language = "system" | "zh" | "en";
 export type DesktopPage = "overview" | "providers" | "observability" | "logs" | "api-keys" | "toolhub" | "extensions" | "cloud"
+  | `plugin:${string}`
   | "settings.general" | "settings.appearance" | "settings.tray" | "settings.observability" | "settings.toolhub" | "settings.bots";
 export type Theme = import("./app").AppConfig["theme"];
 export type DiscoverySource = "services" | "credentials";

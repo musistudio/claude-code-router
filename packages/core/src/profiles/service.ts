@@ -69,7 +69,8 @@ import { resolveZcodeConfigFile, writeZcodeGatewayConfig, zcodeHomeFromConfigFil
 import { CONTEXT_ARCHIVE_MCP_SERVER_NAME } from "@miwu/core/gateway/context-archive";
 import { claudeClientDiscoveryPayloads, createClaudeCliAutoCompactWindows } from "@miwu/core/gateway/features/model-discovery";
 import { claudeCodeOneMillionContextSuffix } from "@miwu/core/gateway/internal/shared";
-import { normalizeRouteSelector } from "@miwu/core/gateway/miwu-plugin";
+import { modelRegistryForConfig, normalizeRouteSelector } from "@miwu/core/routing/model-registry";
+import { responsesTransportForModel } from "@miwu/core/providers/runtime-topology";
 import { findModelCatalogEntry, modelCatalogMaxInputTokens, readCatalogCapability, type ModelCatalogEntry } from "@miwu/core/gateway/model-catalog";
 import { windowsBatchEscapeValue as cmdValue, windowsBatchSetLine as cmdSetLine } from "@miwu/core/platform/windows-batch";
 import {
@@ -740,6 +741,13 @@ function writeClaudeModelDiscoveryFingerprintState(state: Record<string, unknown
   writeFileSync(claudeModelDiscoveryFingerprintStateFile, `${JSON.stringify(state, null, 2)}\n`, { mode: privateFileMode });
 }
 
+function codexSupportsWebSockets(config: AppConfig, model: string): boolean {
+  const target = modelRegistryForConfig(config).resolveProviderModel(model);
+  if (!target) return false;
+  const transport = responsesTransportForModel(target.provider, target.model);
+  return transport === "websocket" || transport === "both";
+}
+
 function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: string, appliedAt: string): ProfileClientApplyStatus {
   const clientName = agentDisplayName(profile.agent);
   const configFile = resolveCodexConfigFile(profile);
@@ -768,6 +776,7 @@ function applyCodexProfile(config: AppConfig, profile: ProfileConfig, token: str
     const showAllSessions = profile.agent === "zcode" || profile.agent === "workbuddy" ? false : Boolean(profile.showAllSessions);
     const toolHubMcpResult = writeCodexToolHubMcpRuntimeConfig(config, token);
     const nextConfig = buildCodexConfigToml(source, {
+      supportsWebSockets: profile.agent === "codex" ? codexSupportsWebSockets(config, model) : undefined,
       isolatedIdentity: profile.agent === "codex" && profile.scope !== "global",
       baseUrl: endpoint,
       codexNativeImageGeneration: profile.agent === "codex" && profile.codexNativeImageGeneration === true,
@@ -1293,6 +1302,7 @@ function miwuManagedProfileDir(profile: ProfileConfig): string {
 function buildCodexConfigToml(
   source: string,
   values: {
+    supportsWebSockets?: boolean;
     isolatedIdentity?: boolean;
     baseUrl: string;
     codexNativeImageGeneration: boolean;
@@ -1359,6 +1369,7 @@ function buildCodexConfigToml(
     `base_url = ${tomlString(values.baseUrl)}`,
     `experimental_bearer_token = ${tomlString(values.token)}`,
     'wire_api = "responses"',
+    ...(values.supportsWebSockets === undefined ? [] : [`supports_websockets = ${values.supportsWebSockets}`]),
     ...(imageHeader.inline ? [`http_headers = ${tomlInlineStringTable({ [CODEX_NATIVE_IMAGE_GENERATION_HEADER]: CODEX_NATIVE_IMAGE_GENERATION_MARKER })}`] : []),
     managedProviderEnd,
     ""

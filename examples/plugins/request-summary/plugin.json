@@ -1,0 +1,8 @@
+{
+  "id": "request-summary",
+  "name": "Request summary",
+  "version": "1.0.0",
+  "module": "./index.cjs",
+  "permissions": ["trusted-code", "pages", "gateway-request-transforms"],
+  "surfaces": { "apps": true, "gateway": true, "provider": false }
+}

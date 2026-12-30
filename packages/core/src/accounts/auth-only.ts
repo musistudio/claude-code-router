@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { SchedulerVendor } from "@miwu/core/contracts/app";
 import { claudeIdentity } from "@miwu/core/plugins/built-ins/account-scheduler/claude-account";
 import { codexAuthIdentity } from "@miwu/core/plugins/built-ins/account-scheduler/codex-account";
+import { digest } from "@miwu/core/plugins/built-ins/account-scheduler/strategies";
 import { assertSystemHome, home, readFile } from "./account-home";
 import { checkConnection, requireDirect } from "./connection";
-import { enrolled, reserveLogin } from "./state";
+import { enrolled, poolSessionLock, reserveLogin } from "./state";
 
 function privateWrite(file: string, content: string) {
   const temp = path.join(path.dirname(file), randomUUID() + ".tmp");
@@ -46,8 +48,9 @@ function currentCodexLogin(existing: Parameters<typeof codexAuthIdentity>[0] & {
 
 // Switch only the native file store. No profile apply, shell selection or gateway startup.
 type SwitchGuard = (previous: string | undefined, next: ReturnType<typeof parseCredentials>) => void;
+type SwitchOptions = { mode: "automatic"; guard: SwitchGuard } | { mode: "manual"; guard?: never };
 
-export async function switchSystemAuth(vendor: SchedulerVendor, id: string, guard?: SwitchGuard) {
+export async function switchSystemAuth(vendor: SchedulerVendor, id: string, options: SwitchOptions = { mode: "manual" }) {
   const entry = enrolled(vendor, id);
   const name = vendor === "codex" ? "auth.json" : ".credentials.json";
   const login = reserveLogin(id, "edit");
@@ -60,7 +63,7 @@ export async function switchSystemAuth(vendor: SchedulerVendor, id: string, guar
     const auth = readFile(id, name);
     const subject = validateFileAuth(vendor, auth);
     if (vendor === "codex" && subject !== entry.subject) throw Error("reauth");
-    writeSystemAuth(vendor, auth, subject, guard);
+    await writeSystemAuth(vendor, auth, subject, options);
   } finally { login.release(); }
 }
 
@@ -84,7 +87,12 @@ export function systemAuthDirectory(vendor: SchedulerVendor) {
     path.join(homedir(), codex ? ".codex" : ".claude"));
 }
 
-export function writeSystemAuth(vendor: SchedulerVendor, auth: ReturnType<typeof parseCredentials>, subject?: string, guard?: SwitchGuard) {
+export function systemSessions(vendor: SchedulerVendor, directory: string) {
+  return poolSessionLock(digest(vendor, realpathSync(directory)));
+}
+
+export async function writeSystemAuth(vendor: SchedulerVendor, auth: ReturnType<typeof parseCredentials>, subject?: string,
+  options: SwitchOptions = { mode: "manual" }) {
   const codex = vendor === "codex";
   const dir = systemAuthDirectory(vendor);
   const name = codex ? "auth.json" : ".credentials.json";
@@ -97,7 +105,8 @@ export function writeSystemAuth(vendor: SchedulerVendor, auth: ReturnType<typeof
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     checkTarget(dir, true);
     const previous = checkTarget(target) ? readFileSync(target, "utf8") : undefined;
-    guard?.(previous, auth);
+    const incoming = auth;
+    options.guard?.(previous, auth);
     const existing = previous ? parseCredentials(previous) : {};
     // A native session may already have rotated this login since the last switch.
     if (codex && subject && currentCodexLogin(existing, subject, auth.last_refresh)) return;
@@ -106,11 +115,26 @@ export function writeSystemAuth(vendor: SchedulerVendor, auth: ReturnType<typeof
     }
     const content = JSON.stringify(auth, null, 2) + "\n";
     if (previous === content) return;
-    if (previous !== undefined) {
-      const backup = target + ".miwu-previous";
-      checkTarget(backup);
-      privateWrite(backup, previous);
-    }
-    privateWrite(target, content);
+    const backup = target + ".miwu-previous";
+    if (previous !== undefined) checkTarget(backup);
+    const sessions = systemSessions(vendor, dir);
+    const intent = sessions.beginSwitch(options.mode);
+    try {
+      // Only a confirmed manual switch may stop interactive clients.
+      // Never overwrite a concurrent credential refresh.
+      const deadline = Date.now() + 8000;
+      while (sessions.running()) {
+        if (Date.now() >= deadline) throw Error("account_busy");
+        await delay(40);
+      }
+      if (dir !== systemAuthDirectory(vendor) || !checkTarget(dir, true) ||
+          (checkTarget(target) ? readFileSync(target, "utf8") : undefined) !== previous) throw Error("pool_changed");
+      options.guard?.(previous, incoming);
+      if (previous !== undefined) {
+        checkTarget(backup);
+        privateWrite(backup, previous);
+      }
+      privateWrite(target, content);
+    } finally { intent.release(); }
   } finally { lock.release(); }
 }

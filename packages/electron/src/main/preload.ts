@@ -55,6 +55,8 @@ import type {
   OpenRouterProviderCatalogResult,
   PluginDirectorySelection,
   PluginMarketplaceEntry,
+  PluginCatalog,
+  PluginModulesRequest,
   ProfileOpenCommandResult,
   ProfileOpenRequest,
   ProfileOpenResult,
@@ -80,6 +82,8 @@ import type {
   RequestLogEntry,
   RequestLogListFilter,
   RequestLogPage,
+  RoutingLogSnapshot,
+  RequestLogPollResult,
   RouteScriptTestRequest,
   RouteScriptTestResult,
   RouteScriptValidationRequest,
@@ -124,6 +128,11 @@ contextBridge.exposeInMainWorld("miwu", {
     callback(windowVisible);
     return () => { visibilityListeners.delete(callback); };
   },
+  onGatewayStartupFinished: (callback: (status: GatewayStatus) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: GatewayStatus) => callback(status);
+    ipcRenderer.on(IPC_CHANNELS.appGatewayStartupFinished, handler);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.appGatewayStartupFinished, handler);
+  },
   applyClaudeAppGateway: (config?: AppConfig) => invoke(IPC_CHANNELS.appApplyClaudeAppGateway, config) as Promise<ClaudeAppGatewayApplyResult>,
   applyProfile: (id?: string) => invoke(IPC_CHANNELS.appApplyProfile, id) as Promise<ProfileApplyResult>,
   recoverGlobalProfile: (profileId: string) => invoke(IPC_CHANNELS.appRecoverGlobalProfile, profileId) as Promise<GlobalProfileRecoveryResult>,
@@ -156,11 +165,20 @@ contextBridge.exposeInMainWorld("miwu", {
   getProviderPresets: () => invoke(IPC_CHANNELS.appGetProviderPresets) as Promise<ProviderPreset[]>,
   recipe: (request: import("@miwu/core/recipes/service").RecipeRequest) => invoke(IPC_CHANNELS.appRecipe, request),
   getPluginMarketplace: () => invoke(IPC_CHANNELS.appGetPluginMarketplace) as Promise<PluginMarketplaceEntry[]>,
+  invokePluginPageAction: (request: import("@miwu/core/contracts/plugin-page").PluginPageActionRequest) =>
+    invoke(IPC_CHANNELS.appInvokePluginPageAction, request) as Promise<import("@miwu/core/contracts/app").GatewayPluginPage>,
+  getPluginPages: () => invoke(IPC_CHANNELS.appGetPluginPages) as Promise<import("@miwu/core/contracts/app").RegisteredPluginPage[]>,
+  getPluginCatalog: (refresh?: boolean) => invoke(IPC_CHANNELS.appGetPluginCatalog, refresh) as Promise<PluginCatalog>,
+  preparePluginModules: (request: PluginModulesRequest) => invoke(IPC_CHANNELS.appPreparePluginModules, request) as Promise<boolean>,
   getRequestLogDetail: (request: RequestLogDetailRequest) => invoke(IPC_CHANNELS.appGetRequestLogDetail, request) as Promise<RequestLogEntry | undefined>,
   getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => invoke(IPC_CHANNELS.appGetRequestLogBodyChunk, request) as Promise<RequestLogBodyChunk | undefined>,
   getRequestLogs: (filter?: RequestLogListFilter) => invoke(IPC_CHANNELS.appGetRequestLogs, filter) as Promise<RequestLogPage>,
   getUpdateStatus: () => invoke(IPC_CHANNELS.appGetUpdateStatus) as Promise<AppUpdateStatus>,
   getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => invoke(IPC_CHANNELS.appGetUsageStats, range, filter) as Promise<UsageStatsSnapshot>,
+  pollRoutingLogs: (revision?: string) =>
+    invoke(IPC_CHANNELS.appPollRoutingLogs, revision) as Promise<RequestLogPollResult<RoutingLogSnapshot>>,
+  pollRequestLogs: (filter: RequestLogListFilter, revision?: string, preview?: boolean) =>
+    invoke(IPC_CHANNELS.appPollRequestLogs, filter, revision, preview) as Promise<RequestLogPollResult>,
   pollUsageStats: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
     invoke(IPC_CHANNELS.appPollUsageStats, range, filter, previousRevision) as Promise<UsageStatsPollResult>,
   manageSchedulerAccounts: (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => invoke(IPC_CHANNELS.appManageSchedulerAccounts, request) as Promise<import("@miwu/core/contracts/app").SchedulerAccountResult>,

@@ -1,4 +1,4 @@
-import { app, dialog, Menu, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
+import { app, dialog, Menu, type MenuItemConstructorOptions } from "electron";
 import { APP_NAME, IPC_CHANNELS } from "@miwu/core/config/constants";
 import { onDesktopLanguageChange, tr } from "./locale";
 import windowsManager from "./windows";
@@ -125,8 +125,7 @@ function createMenuTemplate(): MenuItemConstructorOptions[] {
 }
 
 function openSettings(): void {
-  const window = windowsManager.showMainWindow();
-  sendWhenReady(window, IPC_CHANNELS.appOpenSettings);
+  windowsManager.sendToMain(IPC_CHANNELS.appOpenSettings);
 }
 
 function showAboutPanel(): void {
@@ -141,25 +140,5 @@ function showAboutPanel(): void {
 }
 
 function checkForUpdatesFromMenu(): void {
-  const window = windowsManager.showMainWindow();
-  sendWhenReady(window, IPC_CHANNELS.appOpenUpdate);
-}
-
-function sendWhenReady(window: BrowserWindow, channel: string): void {
-  if (window.isDestroyed() || window.webContents.isDestroyed()) {
-    return;
-  }
-
-  const send = () => {
-    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send(channel);
-    }
-  };
-
-  if (window.webContents.isLoading()) {
-    window.webContents.once("did-finish-load", send);
-    return;
-  }
-
-  send();
+  windowsManager.sendToMain(IPC_CHANNELS.appOpenUpdate);
 }

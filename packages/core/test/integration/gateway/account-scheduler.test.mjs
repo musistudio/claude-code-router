@@ -1,5 +1,6 @@
 import { WebSocket, WebSocketServer } from "ws";
 import { pluginService } from "@miwu/core/plugins/service.ts";
+import { manageSchedulerAccounts } from "@miwu/core/accounts/manager.ts";
 import { simulate } from "@miwu/core/recipes/service.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -79,7 +80,7 @@ async function fixture(t, providers, settings = {}, fallback = []) {
   config.profile.enabled = false;
   config.profile.profiles = [];
   config.plugins.push({ id: "account-scheduler", enabled: true,
-    config: { mode: "enforce", defaultPolicy: { strategy: "weighted" }, ...settings } });
+    config: { defaultPolicy: { strategy: "weighted" }, ...settings } });
   const calls = [];
   const arrived = Promise.withResolvers();
   const finish = Promise.withResolvers();
@@ -122,6 +123,38 @@ async function fixture(t, providers, settings = {}, fallback = []) {
   }
   return { calls, request, arrived: arrived.promise, finish, endpoint, config };
 }
+
+test("gateway dispatch uses the earliest weekly reset before short windows and falls back at the cap", async t => {
+  const {calls, request} = await fixture(t, { weekly:keys() }, {defaultPolicy:{strategy:"earliest-reset"}});
+  const readPage = () => pluginService.getPages().find(p => p.pluginId === "account-scheduler").page;
+  const initial = readPage();
+  assert.deepEqual(initial.blocks.map(b => b.type), ["metrics", "tabs"]);
+  assert.equal(initial.blocks[0].items[0].value, 0);
+  assert.deepEqual(initial.blocks[1].items[0].blocks[0].rows, []);
+  const now = Date.now();
+  const snapshot = (i, used) => ({
+    provider:"weekly", credentialId:"account-" + i, status:"ok", updatedAt:new Date(now).toISOString(),
+    meters:[
+      {window:"5h", limit:100, used:5, resetAt:new Date(now + (i ? 3 : 1) * 3600000).toISOString()},
+      {window:"weekly", limit:100, used, resetAt:new Date(now + (i ? 1 : 5) * 86400000).toISOString()}
+    ]
+  });
+  pluginService.scheduler.updateSnapshots([snapshot(0,10), snapshot(1,70)]);
+  assert.equal((await request("weekly/one")).status, 200);
+  pluginService.scheduler.updateSnapshots([snapshot(1,100)]);
+  assert.equal((await request("weekly/one")).status, 200);
+  assert.deepEqual(calls, ["weekly/one/1", "weekly/one/0"]);
+  const { scheduler } = await manageSchedulerAccounts({ action: "scheduler-status" });
+  assert.equal("mode" in scheduler, false);
+  assert.deepEqual(scheduler.recent.map(row => [row.provider, row.credential, row.strategy]),
+    [["weekly", "account-0", "earliest-reset"], ["weekly", "account-1", "earliest-reset"]]);
+  const page = readPage();
+  // API keys remain schedulable but never populate the managed login dashboard.
+  assert.equal(page.blocks[0].items[2].value, 0);
+  assert.deepEqual(page.blocks[1].items[1].blocks[0].rows, []);
+  assert.doesNotMatch(JSON.stringify(page), /account-0|account-1|mock-0|mock-1|Bearer test-miwu/);
+  await assert.rejects(pluginService.invokePageAction({ pluginId: "account-scheduler", pageId: "main", actionId: "accounts" }), /unavailable/);
+});
 
 test("managed scheduler enforces weight, RPM, cooldown and stale success across native dispatch", async t => {
   const capped = keys(2, { limits: { rpm: 1, rpd: 1 } });
@@ -174,8 +207,10 @@ test("group and provider weights advance independently, group is discoverable", 
   assert.deepEqual(calls.sort(),[...Array(3).fill("primary/one/0"),...Array(3).fill("primary/one/1"),...Array(2).fill("secondary/two/solo")]);
 });
 
-test("shadow does not change legacy distribution or send extra requests", async t => {
+test("previously observational configs never activate the scheduler or register a page", async t => {
   const {calls,request} = await fixture(t, { weighted:keys() }, {mode:"shadow"});
+  assert.equal(pluginService.scheduler, undefined);
+  assert.equal(pluginService.getPages().some(p => p.pluginId === "account-scheduler"), false);
   for (let i=0;i<8;i++) await request("weighted/one");
   assert.deepEqual(calls,Array(8).fill("weighted/one/0"));
 });
@@ -189,7 +224,7 @@ test("standalone Rust fails closed for managed scheduling", async t => {
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const config = join(dir,"config.json");
   writeFileSync(config,JSON.stringify({gateway:{port:0},APIKEY:"test",Providers:[],
-    plugins:[{id:"account-scheduler",config:{mode:"shadow"}}]}));
+    plugins:[{id:"account-scheduler",enabled:true}]}));
   const result = spawnSync(process.env.MIWU_RESTAI_BIN,["--config",config],{cwd:dir,timeout:5000,encoding:"utf8"});
   assert.notEqual(result.status,0);
   assert.match(result.stderr,/account-scheduler requires the managed miwu plugin host/);

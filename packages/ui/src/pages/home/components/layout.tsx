@@ -1,18 +1,16 @@
+import { Input } from "@/components/ui/input";
 import { ListTree, MessagesSquare } from "lucide-react";
-import { memo, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
   AppConfig,
   AppCopy,
   Button,
-  Check,
   CircleAlert,
   cn,
   EndpointTitleBar,
-  AppUpdateStatus,
   GatewayStatus,
   LoaderCircle,
   NavigationId,
-  RefreshCw,
   Search,
   ServiceControlButton,
   Settings,
@@ -22,15 +20,15 @@ import {
   ViewId,
   useAppText
 } from "../shared/index";
-import { CloudView } from "./cloud";
+import type { CloudView } from "./cloud";
 import { ProfileConnectionsContext } from "../shared/profile-connections";
-import { ApiKeysView } from "./api-keys";
-import { OverviewView } from "./dashboard";
-import { AgentAnalysisView } from "./observability";
-import { ExtensionsView } from "./extensions";
-import { McpToolsView } from "./mcp-tools";
-import { LogsView } from "./network-logs";
-import { ProvidersView } from "./providers";
+import type { ApiKeysView } from "./api-keys";
+import type { OverviewView } from "./dashboard";
+import type { AgentAnalysisView } from "./observability";
+import type { ExtensionsView } from "./extensions";
+import type { McpToolsView } from "./mcp-tools";
+import type { LogsView } from "./network-logs";
+import type { ProvidersView } from "./providers";
 
 import { WorkspaceLayout, type MainNavigationItem } from "./workspace-layout";
 export { groupSidebarNavigation, type MainNavigationItem, type SidebarNavigationGroup } from "./workspace-layout";
@@ -39,6 +37,7 @@ type MainViewProps = {
   cloud: ComponentProps<typeof CloudView>;
   apiKeys: ComponentProps<typeof ApiKeysView>;
   extensions: ComponentProps<typeof ExtensionsView>;
+  pluginPage?: ReactNode;
   toolhub: ComponentProps<typeof McpToolsView>;
   logs: ComponentProps<typeof LogsView>;
   observability: ComponentProps<typeof AgentAnalysisView>;
@@ -58,7 +57,6 @@ export const MainLayout = memo(function MainLayout({
   gatewayTargetActive,
   isMac,
   onOpenCommandPalette,
-  onOpenUpdate,
   onOpenServerSettings,
   onOpenSettings,
   onSelectNavigationItem,
@@ -66,8 +64,6 @@ export const MainLayout = memo(function MainLayout({
   sidebarAccount,
   sidebarOpen,
   toggleGatewayService,
-  updateActionBusy,
-  updateStatus,
   viewProps,
   visibleNavigation
 }: {
@@ -82,7 +78,6 @@ export const MainLayout = memo(function MainLayout({
   gatewayTargetActive?: boolean;
   isMac: boolean;
   onOpenCommandPalette?: (query?: string) => void;
-  onOpenUpdate: () => void;
   onOpenServerSettings: () => void;
   onOpenSettings: () => void;
   onSelectNavigationItem: (id: NavigationId) => void;
@@ -90,12 +85,9 @@ export const MainLayout = memo(function MainLayout({
   sidebarAccount?: ReactNode;
   sidebarOpen: boolean;
   toggleGatewayService: () => void;
-  updateActionBusy: boolean;
-  updateStatus: AppUpdateStatus;
   viewProps: MainViewProps;
   visibleNavigation: MainNavigationItem[];
 }) {
-  const showUpdateButton = updateStatus.supported;
   const hasCloudAvatar = (compactLayout || !sidebarOpen) && typeof window !== "undefined" && !!window.miwu?.cloud;
   const quickJump = copy.text["Quick jump"] ?? "Quick jump";
   const shortcut = isMac ? "⌘K" : "Ctrl+K";
@@ -112,14 +104,6 @@ export const MainLayout = memo(function MainLayout({
       visibleNavigation={visibleNavigation}
       controls={
         <>
-          {showUpdateButton ? (
-            <UpdateEntryButton
-              actionBusy={updateActionBusy}
-              copy={copy}
-              onOpen={onOpenUpdate}
-              status={updateStatus}
-            />
-          ) : null}
           {onOpenCommandPalette ? (
             <label
               data-quick-jump=""
@@ -127,7 +111,7 @@ export const MainLayout = memo(function MainLayout({
               title={`${quickJump} (${shortcut})`}
             >
               <Search aria-hidden="true" className="size-3.5 shrink-0" />
-              <input
+              <Input unstyled
                 aria-label={quickJump}
                 aria-haspopup="dialog"
                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
@@ -180,58 +164,6 @@ export const MainLayout = memo(function MainLayout({
   );
 });
 
-export function UpdateEntryButton({
-  actionBusy,
-  copy,
-  onOpen,
-  status
-}: {
-  actionBusy: boolean;
-  copy: AppCopy;
-  onOpen: () => void;
-  status: AppUpdateStatus;
-}) {
-  const busy =
-    actionBusy || status.state === "checking" || status.state === "downloading" || status.state === "installing";
-  const label =
-    status.state === "downloaded"
-      ? (copy.text["Update ready to install"] ?? "Update ready to install")
-      : status.state === "downloading"
-        ? (copy.text["Downloading update"] ?? "Downloading update")
-        : status.state === "checking"
-          ? (copy.text["Checking for updates"] ?? "Checking for updates")
-          : status.state === "available"
-            ? (copy.text["Update available"] ?? "Update available")
-            : (copy.text["Online updates"] ?? "Online updates");
-
-  return (
-    <Button
-      aria-label={label}
-      className="app-no-drag relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-primary outline-none transition-colors hover:bg-primary/10 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/25"
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={onOpen}
-      title={label}
-      type="button"
-      unstyled
-    >
-      {busy ? (
-        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-      ) : status.state === "downloaded" ? (
-        <Check className="h-3.5 w-3.5" />
-      ) : (
-        <RefreshCw className="h-3.5 w-3.5" />
-      )}
-      {status.state === "available" ? (
-        <span
-          aria-hidden="true"
-          className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-warning ring-2 ring-background"
-          data-update-available-indicator
-        />
-      ) : null}
-    </Button>
-  );
-}
-
 export function GatewayStartupErrorBanner({
   className,
   message,
@@ -277,13 +209,14 @@ export function GatewayStartupErrorBanner({
   );
 }
 
-const CloudPage = memo(CloudView);
-const OverviewPage = memo(OverviewView);
-const AgentAnalysisPage = memo(AgentAnalysisView);
-const ApiKeysPage = memo(ApiKeysView);
-const LogsPage = memo(LogsView);
-const ProvidersPage = memo(ProvidersView);
-const ExtensionsPage = memo(ExtensionsView);
+const CloudPage = memo(lazy(async () => ({ default: (await import("./cloud.js")).CloudView })));
+const OverviewPage = memo(lazy(async () => ({ default: (await import("./dashboard.js")).OverviewView })));
+const AgentAnalysisPage = memo(lazy(async () => ({ default: (await import("./observability.js")).AgentAnalysisView })));
+const ApiKeysPage = memo(lazy(async () => ({ default: (await import("./api-keys.js")).ApiKeysView })));
+const LogsPage = memo(lazy(async () => ({ default: (await import("./network-logs.js")).LogsView })));
+const McpToolsPage = memo(lazy(async () => ({ default: (await import("./mcp-tools.js")).McpToolsView })));
+const ProvidersPage = memo(lazy(async () => ({ default: (await import("./providers.js")).ProvidersView })));
+const ExtensionsPage = memo(lazy(async () => ({ default: (await import("./extensions.js")).ExtensionsView })));
 
 const keepAliveViews = new Set<ViewId>(["overview", "providers", "logs"]);
 
@@ -351,7 +284,9 @@ function MainViewSwitch({ activeView, viewProps, onSelect }: { onSelect: (id: Na
           data-view="overview"
           hidden={activeView !== "overview"}
         >
-          <OverviewPage {...viewProps.overview} />
+          <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+            <OverviewPage {...viewProps.overview} active={activeView === "overview"} />
+          </Suspense>
         </div>
       ) : null}
       {mountProviders ? (
@@ -361,7 +296,9 @@ function MainViewSwitch({ activeView, viewProps, onSelect }: { onSelect: (id: Na
           data-view="providers"
           hidden={activeView !== "providers"}
         >
-          <ProvidersPage {...viewProps.providers} />
+          <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+            <ProvidersPage {...viewProps.providers} />
+          </Suspense>
         </div>
       ) : null}
       {mountLogs || activeView === "observability" ? (
@@ -374,7 +311,11 @@ function MainViewSwitch({ activeView, viewProps, onSelect }: { onSelect: (id: Na
           aria-labelledby="diagnostics-tab-logs"
           hidden={activeView !== "logs"}
         >
-          {mountLogs ? <LogsPage {...viewProps.logs} /> : null}
+          {mountLogs ? (
+            <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+              <LogsPage {...viewProps.logs} active={activeView === "logs"} />
+            </Suspense>
+          ) : null}
         </div>
       ) : null}
       {(activeView === "logs" || activeView === "observability") && (
@@ -386,15 +327,22 @@ function MainViewSwitch({ activeView, viewProps, onSelect }: { onSelect: (id: Na
           data-view="observability"
           hidden={activeView !== "observability"}
         >
-          {activeView === "observability" ? <AgentAnalysisPage {...viewProps.observability} /> : null}
+          {activeView === "observability" ? (
+            <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+              <AgentAnalysisPage {...viewProps.observability} />
+            </Suspense>
+          ) : null}
         </div>
       )}
       {!keepAliveViews.has(activeView) && activeView !== "observability" ? (
         <div className="ui-view-enter h-full min-h-0" data-view={activeView} key={activeView}>
-          {activeView === "cloud" ? <CloudPage {...viewProps.cloud} /> : null}
-          {activeView === "api-keys" ? <ApiKeysPage {...viewProps.apiKeys} /> : null}
-          {activeView === "toolhub" ? <McpToolsView {...viewProps.toolhub} /> : null}
-          {activeView === "extensions" ? <ExtensionsPage {...viewProps.extensions} /> : null}
+          <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+            {activeView === "cloud" ? <CloudPage {...viewProps.cloud} /> : null}
+            {activeView === "api-keys" ? <ApiKeysPage {...viewProps.apiKeys} /> : null}
+            {activeView === "toolhub" ? <McpToolsPage {...viewProps.toolhub} /> : null}
+            {activeView === "extensions" ? <ExtensionsPage {...viewProps.extensions} /> : null}
+            {viewProps.pluginPage}
+          </Suspense>
         </div>
       ) : null}
     </div>

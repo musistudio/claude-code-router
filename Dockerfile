@@ -4,7 +4,7 @@ ARG RUNTIME_NODE_IMAGE=node:22-bookworm-slim
 FROM rust:1.95.0-bookworm AS rust-base
 FROM rust-base AS restai
 WORKDIR /src/MIWU/router/native
-COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/restai-source.tar* ./
+COPY native/Cargo.toml native/Cargo.lock native/RESTAI_REV native/restai-upstream-headers.patch native/restai-source.tar* ./
 COPY native/src/ src/
 RUN set -eu; \
     revision="$(tr -d '\r\n' < RESTAI_REV)"; \
@@ -19,7 +19,7 @@ RUN set -eu; \
       && git -C /src/restai fetch --depth=1 https://github.com/musistudio/restai.git "$revision" \
       && git -C /src/restai checkout --detach "$revision"; \
     fi
-RUN cargo build --release --locked
+RUN git -C /src/restai apply /src/MIWU/router/native/restai-upstream-headers.patch && cargo build --release --locked
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app

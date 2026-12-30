@@ -8,7 +8,7 @@ export function reconcileProfileModelSelections(config: AppConfig): AppConfig {
   // A bare model can be valid in multiple protocols. Saving a profile should
   // validate membership, while request routing resolves that ambiguity later.
   const scheduler = configuredScheduler(config);
-  const groups = new Set(scheduler?.mode === "enforce" ? scheduler.groups.map(g => "group/" + g.id) : []);
+  const groups = new Set(scheduler ? scheduler.groups.map(g => "group/" + g.id) : []);
   const isConfigured = (model: string) => groups.has(model) || Boolean(registry.resolve(model)) || config.Providers.some(provider =>
     isGatewayProviderEnabled(provider) && provider.models.some(candidate => candidate.toLowerCase() === model.toLowerCase())
   );

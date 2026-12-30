@@ -1,16 +1,15 @@
 import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import electron from "electron";
 
-// Run against an isolated local Portal with registration enabled, an unused
-// USD 7.5 voucher and cloudtest/mini plus cloudtest/pro listed. Never run
-// this account-creating scenario against a public server.
+// Use an isolated local Portal with registration enabled and cloudtest/mini
+// and cloudtest/pro listed. Never create test accounts on a public server.
 const origin = process.env.MIWU_CLOUD_TEST_URL;
-const voucher = process.env.MIWU_CLOUD_TEST_CODE;
 test.use({ trace: "off", screenshot: "off", video: "off" });
 function cloudDeviceFactory(base: string, origin: string) {
   return (id: string) => {
@@ -28,6 +27,23 @@ function cloudDeviceFactory(base: string, origin: string) {
       MIWU_INTERNAL_HOME_DIR: home
     };
   };
+}
+
+// Electron can emit quit while its process or inherited output pipes stay open.
+// Playwright waits for both. Bound teardown to this isolated test instance.
+async function closeTestDesktop(app: ElectronApplication, base: string) {
+  const child = app.process();
+  const timeout = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }, 6000);
+  try {
+    await app.close();
+  } finally {
+    clearTimeout(timeout);
+    rmSync(base, { recursive: true, force: true });
+  }
 }
 
 // Playwright sends clicks directly to the renderer, bypassing the native title bar.
@@ -93,7 +109,9 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
       await expect(page.getByRole("tooltip")).toHaveText("已停止 · 启动服务");
       await expect.poll(() => capsule.evaluate(el => {
         const rect = el.getBoundingClientRect();
-        return Math.abs(rect.left + rect.width / 2 - innerWidth / 2);
+        // Compact layouts reserve part of the title bar for window controls.
+        const title = el.closest("[data-ui-titlebar]")!.getBoundingClientRect();
+        return Math.abs(rect.left + rect.width / 2 - (title.left + title.width / 2));
       })).toBeLessThan(1);
       await endpoint.click();
       const panel = page.locator("#endpoint-info-panel");
@@ -124,20 +142,69 @@ test("avatar opens sign-in outside window drag regions in the workspace", async 
     await expect(glass).not.toHaveCSS("background-color", lightSurface);
     await checkHitArea();
   } finally {
-    // Electron can emit quit while its process or inherited output pipes stay open.
-    // Playwright waits for both. Bound teardown to this isolated test instance.
-    const child = app.process();
-    const timeout = setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-    }, 6000);
-    try {
-      await app.close();
-    } finally {
-      clearTimeout(timeout);
-      rmSync(base, { recursive: true, force: true });
-    }
+    await closeTestDesktop(app, base);
+  }
+});
+
+test("desktop Stripe top-up opens hosted checkout and refreshes only after confirmation", async () => {
+  test.skip(process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY, "Needs a desktop display");
+  const root = resolve(__dirname, "../..");
+  const base = mkdtempSync(join(tmpdir(), "miwu-stripe-"));
+  const host = "http://127.0.0.1:1";
+  const env = cloudDeviceFactory(base, host)("desktop");
+  const folder = join(env.HOME, ".miwu", "cloud", createHash("sha256").update(JSON.stringify(host)).digest("hex"));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "portal-session.json"), JSON.stringify({
+    uid: "buyer", email: "buyer@example.test", cookie: "fixture=1", deviceId: "dev"
+  }));
+  const app = await _electron.launch({ executablePath: electron as unknown as string, args: ["--disable-gpu", root], cwd: root, env });
+  try {
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async url => { Reflect.set(globalThis, "stripeLink", url); };
+      const order = { id: "a".repeat(32), accountId: "wallet", kind: "TOPUP", provider: "STRIPE", currency: "USD", amount: "12.50" };
+      globalThis.fetch = async input => {
+        const path = new URL(String(input)).pathname;
+        const paid = Reflect.get(globalThis, "paid") === true;
+        if (path === "/api/session") return Response.json({ principal: { id: "buyer", email: "buyer@example.test" } });
+        if (path === "/api/billing/accounts/self") return Response.json({
+          id: "wallet", currency: "USD", balance: paid ? "12.50" : "0", available: paid ? "12.50" : "0", held: "0"
+        });
+        if (path === "/api/billing/commerce/topup-options") return Response.json({
+          providers: ["STRIPE"], policy: { currency: "USD", enabled: true, minimum: "1", maximum: "50", bonusBps: "0" }
+        });
+        if (path === "/api/billing/commerce/orders") return Response.json({
+          ...order, status: "OPEN", checkout: "https://checkout.stripe.com/c/pay/cs_test_desktop#private"
+        });
+        if (path.endsWith("/reconcile")) return Response.json({ ...order, status: paid ? "PAID" : "OPEN" });
+        return new Response(null, { status: 404 });
+      };
+    });
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => window.miwu?.cloud !== undefined);
+    await page.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
+    await page.reload();
+    await page.getByTestId("cloud-avatar").click();
+    const wallet = page.getByRole("heading", { name: "可用余额" }).locator("..");
+    await expect(wallet.getByRole("button")).toHaveText(["Stripe 充值"]);
+    await wallet.getByRole("button", { name: "Stripe 充值" }).click();
+    const dialog = page.getByRole("dialog");
+    const amount = dialog.getByRole("textbox");
+    const pay = dialog.getByRole("button", { name: "前往 Stripe 支付" });
+    await amount.fill("0.99");
+    await expect(pay).toBeDisabled();
+    await amount.fill("12.50");
+    await pay.click();
+    const verify = dialog.getByRole("button", { name: "核对支付结果" });
+    await verify.click();
+    await expect(verify).toBeEnabled();
+    await expect(dialog).not.toContainText("cs_test_desktop");
+    expect(await app.evaluate(() => Reflect.get(globalThis, "stripeLink"))).toBe("https://checkout.stripe.com/c/pay/cs_test_desktop#private");
+    await app.evaluate(() => { Reflect.set(globalThis, "paid", true); });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("12.50 USD")).toBeVisible();
+  } finally {
+    await closeTestDesktop(app, base);
   }
 });
 
@@ -175,16 +242,16 @@ async function signIn(app: ElectronApplication, page: Page, brand: "GitHub" | "G
   callback.searchParams.set("state", authorize.searchParams.get("state")!);
   callback.searchParams.set("code", "test");
   const result = await page.request.get(callback.href);
-  expect(new URL(result.url()).pathname).toBe("/miwu/oauth");
+  expect(["/miwu/oauth", "/ccr/oauth"]).toContain(new URL(result.url()).pathname);
   expect(result.status()).toBe(200);
   await expect(cloud.getByText(provider + "@miwu.test")).toBeVisible();
   await expect(avatar.locator("img")).toBeVisible();
 }
 
-test("desktop signs in via OAuth, redeems, selects models and exchanges encrypted settings with CLI", async () => {
-  test.skip(!origin || !voucher || process.env.MIWU_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local miwu Cloud test server");
+test("desktop signs in via OAuth, selects models and exchanges encrypted settings with CLI", async () => {
+  test.skip(!origin || process.env.MIWU_CLOUD_TEST_OAUTH !== "1", "Requires a seeded local miwu Cloud test server");
   test.setTimeout(95000);
-  if (!origin || !voucher || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
+  if (!origin || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
   const root = resolve(__dirname, "../..");
   const base = mkdtempSync(join(tmpdir(), "miwu-cloud-electron-"));
   const email = "google@miwu.test";
@@ -227,16 +294,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await expect(avatar).toHaveCount(0);
     await signIn(app, page, "Google");
     await expect(avatar).toHaveAccessibleName("miwu Cloud · " + email);
-    await expect(cloud.getByLabel("充值码", { exact: true })).toHaveCount(0);
-    await button("兑换充值码").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await cloud.getByLabel("充值码", { exact: true }).fill("invalid");
-    await button("兑换").click();
-    await expect(page.getByRole("dialog").getByRole("alert")).toContainText("兑换失败");
-    await cloud.getByLabel("充值码", { exact: true }).fill(voucher);
-    await button("兑换").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(cloud.getByText("7.50 USD")).toBeVisible();
+    await expect(cloud.getByRole("heading", { name: "可用余额" })).toBeVisible();
     await expect(cloud.getByRole("columnheader", {name: /输入/})).toBeVisible();
     await cloud.getByLabel("搜索模型").fill("missing");
     await expect(cloud.getByText("没有匹配的模型")).toBeVisible();
@@ -349,10 +407,11 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await avatar.click();
     await expect(cloud.getByText(email)).toBeVisible();
     await snapshot("workspace");
-    await button("兑换充值码").click();
+    await button("账户").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(button("兑换充值码")).toBeFocused();
+    await expect(button("账户")).toBeFocused();
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().find(w => w.isVisible())?.setSize(860, 560));
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(860);
     await expect.poll(() => cloud.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -361,7 +420,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
     await page.evaluate(() => localStorage.setItem("miwu.ui.language", "en"));
     await page.reload();
     await avatar.click();
-    await expect(button("Redeem code")).toBeVisible();
+    await expect(button("Account")).toBeVisible();
     await expect(cloud.getByText("Cloud models")).toBeVisible();
     await expect.poll(() => cloud.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await snapshot("english");
@@ -399,6 +458,7 @@ test("desktop signs in via OAuth, redeems, selects models and exchanges encrypte
 });
 
 test("desktop shares only selected local models over the personal network and stops on demand", async () => {
+  test.setTimeout(60_000);
   const code = process.env.MIWU_NETWORK_TEST_LOGIN;
   test.skip(!origin || !code, "Requires a one-time login code on the isolated test Portal");
   if (!origin || !code || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error("Use an isolated loopback Portal.");
@@ -419,23 +479,73 @@ test("desktop shares only selected local models over the personal network and st
     await run(["login","--device"]);
     app = await _electron.launch({ executablePath: electron as unknown as string, args: ["--disable-gpu", root], cwd: root, env });
     const page = await app.firstWindow();
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForFunction(() => window.miwu?.cloud !== undefined);
     await page.evaluate(() => localStorage.setItem("miwu.ui.language", "zh"));
     await page.reload();
     await page.getByTestId("cloud-avatar").click();
-    await page.getByRole("button",{name:/设备组网/}).click();
+    const sharedCard = page.getByRole("heading", { name: "共享 Token" }).locator("../..");
+    await sharedCard.getByRole("button").click();
     const panel=page.getByRole("dialog");
     await expect(panel.getByText(/devices\.localhost/)).toBeVisible();
+    await expect(panel.getByLabel("仅自己")).toBeChecked();
+    await panel.getByRole("button",{name:/全选/}).click();
+    await expect(panel.getByLabel("mine/hidden")).toBeChecked();
+    await panel.getByRole("button",{name:/清空/}).click();
+    await expect(panel.getByLabel("mine/hidden")).not.toBeChecked();
     await panel.getByLabel("mine/text").check();
+    await expect(panel.getByPlaceholder("不限", {exact:true})).toHaveCount(4);
+    await panel.getByLabel("并发上限").fill("0");
+    await expect(panel.getByRole("button",{name:/开始共享/})).toBeDisabled();
+    await panel.getByLabel("并发上限").fill("17");
+    await panel.getByLabel("总请求数").fill("10000001");
+    await panel.getByLabel("单次输出 Token").fill("10000002");
     await panel.getByRole("button",{name:/开始共享/}).click();
     const stop=panel.getByRole("button",{name:"停止共享本机模型"});
     await expect(stop).toBeVisible({timeout:12000});
     const list=await run(["network"]);
     expect(list).toContain("/mine/text");
     expect(list).not.toContain("hidden");
+    expect(list).toContain('"maxConcurrency":17');
+    expect(list).toContain('"maxRequests":10000001');
+    expect(list).toContain('"maxOutputTokens":10000002');
+    expect(await run(["network","market"])).not.toContain("/mine/text");
+    page.once("dialog",dialog=>void dialog.accept());
+    await expect(panel.getByText(/^mw2\.share-[a-f0-9]{32}\.[a-f0-9]{64}\.10000002$/)).toBeVisible();
+    await panel.getByRole("button",{name:"启动本机加密代理"}).click();
+    await expect(panel.getByText(/^miwu_local_/)).toBeVisible();
+    await panel.getByRole("button",{name:"停止代理"}).click();
+    await expect(panel.getByText(/^miwu_local_/)).toHaveCount(0);
     await stop.click();
     await expect(panel.getByRole("button",{name:/开始共享/})).toBeVisible();
     expect(await run(["network"])).not.toContain("/mine/text");
+    await panel.getByLabel("mine/text").check();
+    await panel.getByLabel("指定用户").check();
+    const startInvite = panel.getByRole("button",{name:/^开始共享 · 1$/});
+    await expect(startInvite).toBeDisabled();
+    const recipient = process.env.MIWU_NETWORK_TEST_RECIPIENT;
+    if (recipient) {
+      await panel.getByLabel(/受邀账号邮箱/).fill(recipient);
+      await expect(startInvite).toBeEnabled();
+      await startInvite.click();
+      await expect(stop).toBeVisible({timeout:12000});
+      await expect(panel.getByRole("button",{name:"复制分享链接"})).toHaveCount(0);
+      await stop.click();
+    }
+    await panel.getByLabel("mine/text").check();
+    await panel.getByLabel("通过链接分享").check();
+    await panel.getByLabel("限制用户数").fill("0");
+    const linkShare = panel.getByRole("button",{name:/开始共享并生成链接/});
+    await expect(linkShare).toBeDisabled();
+    await panel.getByLabel("限制用户数").fill("3");
+    await linkShare.click();
+    await expect(panel.getByText(/mwshare_[0-9a-f]{24}/)).toBeVisible();
+    await expect(panel.getByRole("button",{name:"复制分享链接"})).toBeVisible();
+    await panel.getByRole("button",{name:"关闭",exact:true}).click();
+    await sharedCard.getByRole("button").click();
+    await panel.getByRole("button",{name:"查看分享链接"}).click();
+    await expect(panel.getByText(/mwshare_[0-9a-f]{24}/)).toBeVisible();
+    await stop.click();
   } finally {
     await app?.close();
     rmSync(base, { recursive:true,force:true });

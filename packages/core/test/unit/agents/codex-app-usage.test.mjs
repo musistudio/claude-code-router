@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexAppUsageInjectionScript, codexNativeUsageData, codexUsageMeterMath, readCodexAppUsage } from "@miwu/core/agents/codex/app-usage.ts";
+import { codexAccountUsageData, codexProviderRateLimits, codexNativeUsageData, codexUsageMeterMath, readCodexAppUsage } from "@miwu/core/agents/codex/app-usage.ts";
 
 const profile = { id: "codex", agent: "codex", enabled: true, model: "DeepSeek/chat", name: "Codex" };
 const config = {
@@ -71,10 +71,41 @@ test("remaining amounts retain zero and debt, derive quota correctly, and never 
   assert.equal(primary([snapshot([balance]), snapshot([meter({ remaining: 100 })])]), balance);
 });
 
-test("desktop bootstrap is valid JavaScript and does not embed account secrets or require network/CSP bypasses", () => {
-  const script = codexAppUsageInjectionScript({ model: profile.model, models: [profile.model] });
-  assert.doesNotThrow(() => new Function(script));
-  assert.doesNotMatch(script, /innerHTML|createElement|style\.|\.hidden|fetch\(|setBypassCSP|must-not-reach-renderer/);
+test("app-server supplies only real USD spending caps with reset dates and keeps different credentials separate", () => {
+  const cap = { kind: "quota", unit: "USD", remaining: 19.45, limit: 25, used: 5.55, resetAt: "2099-05-01T00:00:00Z" };
+  const usage = (...meters) => ({ provider: "vendor", model: "vendor/chat", models: [], snapshots: [snapshot(meters)] });
+  const result = codexProviderRateLimits(usage(cap));
+  assert.equal(result.accountId, null);
+  assert.equal(result.rateLimits.limitName, "vendor");
+  assert.equal(result.rateLimits.spendControlReached, false);
+  assert.deepEqual(result.rateLimits.individualLimit, { unit: "usd", limit: "25", used: "5.55", remainingPercent: 78, resetsAt: Date.parse(cap.resetAt)/1000 });
+  assert.equal(codexProviderRateLimits(usage({ ...cap, remaining: 0, used: 25 })).rateLimits.spendControlReached, true);
+  assert.equal(codexProviderRateLimits(usage({ ...cap, used: undefined })).rateLimits.individualLimit.used, "5.55");
+  assert.equal(codexProviderRateLimits(usage({ ...cap, source: "local-estimate" })), undefined);
+  assert.equal(codexProviderRateLimits(usage({ ...cap, kind: "balance" })).rateLimits.spendControlReached, null);
+  assert.equal(codexProviderRateLimits(usage({ ...cap, unit: "CNY" })), undefined);
+  assert.equal(codexProviderRateLimits(usage({ ...cap, resetAt: undefined })), undefined);
+  assert.equal(codexProviderRateLimits(usage({ ...cap, resetAt: "2001-01-01T00:00:00Z" })), undefined);
+  const balance = codexProviderRateLimits(usage(meter({ unit: "USD", remaining: 10 })));
+  assert.equal(balance.rateLimits.individualLimit, null);
+  assert.equal(balance.rateLimits.credits.balance, "10");
+  assert.equal(codexProviderRateLimits({ ...usage(cap), snapshots: [snapshot([cap]), snapshot([cap])] }), undefined);
+});
+
+test("remote account windows never replace the local provider balance or app-server result", () => {
+  const usage = { provider: "vendor", model: "vendor/chat", models: [], snapshots: [snapshot([
+    meter({ unit: "USD", remaining: 3 }),
+    meter({ kind: "quota", unit: "%", remaining: 82.5, window: "daily" })
+  ])] };
+  const local = codexNativeUsageData(usage);
+  const remote = codexAccountUsageData(local, [{ name: "Codex", windows: [{ minutes: 300, usedPercent: 23 }, { minutes: 10080, usedPercent: 100 }], balance: "7.50" }], null);
+  assert.equal(remote.rate_limit.primary_window.used_percent, 23);
+  assert.equal(remote.rate_limit.secondary_window.used_percent, 100);
+  assert.equal(remote.credits.balance, "3");
+  assert.match(JSON.stringify(remote.ambient_usage), /远端 Codex.*7.50/);
+  assert.equal(local.rate_limit.primary_window.used_percent, 17.5);
+  assert.equal(codexProviderRateLimits(usage).rateLimits.primary.usedPercent, 18);
+  assert.doesNotMatch(JSON.stringify(codexAccountUsageData(local, [], null)), /远端 Codex/);
 });
 
 test("official usage payload exposes supplier labels, real quota windows and separate balance rows", () => {

@@ -6,6 +6,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { checkGatewayProviderConnectivity } from "@miwu/core/providers/probe.ts";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 
@@ -38,6 +39,77 @@ async function post(url, body, headers = {}) {
 }
 const input = { messages: [{ role: "user", content: "hello" }], max_tokens: 128 };
 
+for (const native of [false, true]) test((native ? "Standalone " : "Managed ") + "passes agent metadata on matching protocols without forwarding credentials or hop headers", async t => {
+  const { calls, baseUrl } = await fixture(t, (body, _, req) => {
+    if (req.url.includes("generateContent")) return { candidates: [{ content: { role: "model", parts: [{ text: "ok" }] }, finishReason: "STOP" }] };
+    if (req.url.endsWith("/messages")) return { id: "msg_test", type: "message", model: body.model,
+      role: "assistant", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 2, output_tokens: 1 } };
+    return { id: "chatcmpl_test", object: "chat.completion", model: body.model,
+      choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] };
+  });
+  const providers = [
+    { name: "Messages", type: "anthropic_messages", models: ["sonnet"] },
+    { name: "Chat", type: "openai_chat_completions", models: ["text"] },
+    { name: "Google", type: "gemini_generate_content", models: ["gemini"] }
+  ].map(provider => ({ ...provider, baseUrl, api_key: "vendor", extraHeaders: { "Agent-Mode": "configured" } }));
+  const config = createDefaultAppConfig();
+  config.profile.profiles = [{ ...config.profile.profiles[0], id: "test-profile", enabled: true, model: "Messages/sonnet" }];
+  config.APIKEYS = [{ id: "profile:test-profile", name: "Profile: agent", key: "profile-secret" }];
+  const url = native ? (await standalone(t, providers)).endpoint : await startRestai(providers, config);
+  const key = native ? "test-miwu" : "profile-secret";
+  const common = { authorization: "Bearer " + key, "agent-mode": "client", "app-version": "1.0",
+    "x-session-id": "conversation", "x-client-request-id": "original-client-id", "x-client-info": "test", "user-agent": "agent/test",
+    cookie: "private", "cf-access-client-secret": "private", "x-session-token": "private",
+    "x-goog-api-key": key, "x-auth-sub": "private", "x-miwu-field-authorization": "forged",
+    "x-forwarded-for": "192.0.2.1", "x-client-api-key": "private", "x-remote-credential": "private",
+    "x-openai-actor-authorization": "miwu-native-image-generation", "x-agent-signature": "private" };
+  for (const [path, body, meta, auth] of [
+    ["/v1/messages", { ...input, model: "Messages/sonnet" }, {
+      "anthropic-beta": "test-beta", "anthropic-version": "2023-06-01", "x-claude-code-session-id": "claude", "x-stainless-lang": "js"
+    }, "x-api-key"],
+    ["/v1/chat/completions", { ...input, model: "Chat/text" }, {
+      "x-opencode-session": "chat", "x-opencode-project": "sample", "http-referer": "https://example.test", "x-pi-session-id": "pi"
+    }, "authorization"],
+    ["/v1beta/models/gemini:generateContent", { contents: [{ role: "user", parts: [{ text: "hi" }] }] }, {
+      "x-goog-api-client": "google-genai/test", "x-goog-user-project": "project", "x-gemini-session-id": "gemini"
+    }, "x-goog-api-key"]
+  ]) {
+    await post(url + path, body, { ...common, ...meta });
+    const { headers } = calls.at(-1);
+    for (const [name, value] of Object.entries({ ...meta, "app-version": "1.0", "x-session-id": "conversation",
+      "x-client-info": "test", "user-agent": "agent/test", "agent-mode": "configured" })) {
+      assert.equal(headers[name], value, path + " " + name);
+    }
+    assert.equal(headers[auth], auth === "authorization" ? "Bearer vendor" : "vendor");
+    assert.doesNotMatch(JSON.stringify(headers), /private|forged|profile-secret|test-miwu|original-client-id|miwu-native-image-generation|192\.0\.2\.1/);
+  }
+});
+
+for (const native of [false, true]) test((native ? "Standalone " : "Managed ") + "provider headers match across detection and inference", async t => {
+  const { calls, baseUrl } = await fixture(t, body => ({
+    id: "resp_test", object: "response", model: body.model, status: "completed", output: []
+  }));
+  const extraHeaders = { "User-Agent": "codex_cli_rs/0.178.0", originator: "codex_cli_rs" };
+  const type = "openai_responses";
+  const { probe } = await checkGatewayProviderConnectivity({
+    apiKey: "vendor", candidates: [{ baseUrl: baseUrl + "/v1", protocols: [type], source: "custom" }],
+    models: ["one"], protocols: [type], extraHeaders, forceRefresh: true
+  });
+  assert.equal(probe.detectedProtocol, type);
+  const providers = [{ name: "A", type, api_key: "vendor", baseUrl: baseUrl + "/v1",
+    models: ["one"], capabilities: probe.capabilities, extraHeaders }];
+  const url = native ? (await standalone(t, providers)).endpoint : await startRestai(providers);
+  await post(url + "/v1/responses", { model: "A/one", input: "hello" },
+    { "user-agent": "other-client", originator: "other", "session-id": "session", "x-codex-turn-metadata": "turn" });
+  assert.equal(calls[1].headers["session-id"], "session");
+  assert.equal(calls[1].headers["x-codex-turn-metadata"], "turn");
+  assert.equal(calls.length, 2);
+  for (const { headers } of calls) {
+    assert.equal(headers["user-agent"], extraHeaders["User-Agent"]);
+    assert.equal(headers.originator, extraHeaders.originator);
+  }
+});
+
 for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "converted Responses payload runs miwu hooks after RestAI encoding and isolates credentials", async t => {
   const { calls, baseUrl } = await fixture(t, body => ({ id: "resp_test", object: "response", model: body.model, status: "completed",
     output: [{ id: "msg_test", type: "message", role: "assistant", content: [{ type: "output_text", text: "done" }] }],
@@ -45,14 +117,21 @@ for (const native of [false, true]) test((native ? "Standalone Rust " : "") + "c
   const config = createDefaultAppConfig();
   config.providerPlugins = [{ key: "test-hook", providerName: "Test", request: { query: { tag: "{{ model }}" }, bodyMerge: { nested: { a: 1 } }, bodySet: { "nested.b": "{{ model }}" }, bodyRemove: ["max_output_tokens"], headers: { "x-extra": "plugin" } } }];
   const providers = [{ name: "Test", baseUrl, type: "openai_responses", api_key: "private", models: ["model"],
-    extraHeaders: { "x-provider": "yes", "content-length": "1" }, extraBody: { vendor_option: true } }];
+    extraHeaders: { "User-Agent": "codex_cli_rs/0.178.0", originator: "codex_cli_rs", "x-provider": "yes", "content-length": "1" }, extraBody: { vendor_option: true } }];
   const url = native ? (await standalone(t, providers, {providerPlugins: config.providerPlugins})).endpoint : await startRestai(providers, config);
   await post(url + "/v1/messages", { ...input, model: "Test/model", tools: [{ name: "foo", input_schema: { type: "object", properties: {} } }] },
-    { "x-claude-code-session-id": "test-session", "x-miwu-prepare": "forged" });
+    { "user-agent": "other-client", originator: "other", "x-claude-code-session-id": "test-session", "x-miwu-prepare": "forged",
+      "anthropic-beta": "original", "x-claude-feature": "feature", "client-version": "client", "x-trace-id": "trace" });
   const { headers, body } = calls[0];
+  assert.equal(headers["user-agent"], "codex_cli_rs/0.178.0");
+  assert.equal(headers.originator, "codex_cli_rs");
   assert.equal(headers.authorization, "Bearer private");
   assert.equal(headers["x-miwu-prepare"], undefined);
   assert.equal(headers["x-extra"], "plugin");
+  for (const name of ["anthropic-beta", "x-claude-code-session-id", "x-claude-feature", "client-version"]) {
+    assert.equal(headers[name], undefined, name);
+  }
+  assert.equal(headers["x-trace-id"], "trace");
   assert.equal(headers["x-provider"], "yes");
   assert.equal(body.vendor_option, true);
   assert.equal(calls[0].path, "/responses?tag=model");
@@ -148,7 +227,11 @@ test("media-only gateway creates and polls a video on its selected credential", 
   const url = await startRestai(["alpha", "beta"].map(name => ({ name, models: ["video"],
     capabilities: [{ type: "xai_video_generations", baseUrl: baseUrl + "/" + name + "/v1", source: "manual" }],
     api_key: name + "-secret", extraBody: { option: "enabled" } })), config);
-  await post(url + "/v1/videos/generations", { model: "beta/video", prompt: "mock" });
+  await post(url + "/v1/videos/generations", { model: "beta/video", prompt: "mock" },
+    { "agent-version": "1", "x-agent-session-id": "media", "x-private-token": "private" });
+  assert.equal(calls[0].headers["agent-version"], "1");
+  assert.equal(calls[0].headers["x-agent-session-id"], "media");
+  assert.equal(calls[0].headers["x-private-token"], undefined);
   assert.equal(calls[0].body.model, "video");
   assert.equal(calls[0].body.option, "enabled");
   const status = await fetch(url + "/v1/videos/job_1", { headers: { authorization: "Bearer test-miwu" } });

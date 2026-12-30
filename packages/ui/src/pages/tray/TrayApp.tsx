@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   AppConfig, applyTrayThemePreference, createSourceTabs, DEFAULT_TRAY_WIDGETS, defaultTrayWidgetVariant, emptySnapshots, formatCompactNumber, formatProviderName,
   formatPercent, formatUpdated, formatUsdCost, normalizeTrayWidgets, ProviderAccountSnapshot, rangeLabel,
@@ -517,7 +518,7 @@ function TrayHeaderRangeSwitch({
         />
       ) : null}
       {trayHeaderRanges.map((item) => (
-        <button
+        <Button unstyled
           className="tray-segmented-item tray-focusable h-[22px] cursor-pointer px-2 text-[10.5px] font-medium"
           data-active={range === item}
           key={item}
@@ -530,7 +531,7 @@ function TrayHeaderRangeSwitch({
           onClick={() => onChange(item)}
         >
           {rangeLabel(item, t)}
-        </button>
+        </Button>
       ))}
     </div>
   );

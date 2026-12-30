@@ -2,10 +2,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { hostname } from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { changeTrust, networkIdentity, trustPath } from "./network-auth";
 import { CloudError } from "./error";
+import type { NetworkGrant, NetworkModel } from "./network";
 import { CONFIGDIR } from "@miwu/core/config/constants";
 import type { AppConfig } from "@miwu/core/contracts/app";
 import type { CloudAccount, CloudDashboard, CloudDevice, CloudKey, CloudOffer, CloudProvider, CloudSyncMode, CloudUser } from "@miwu/core/contracts/cloud";
+import { isPaymentReason, validNetworkPolicy, type NetworkPolicy, type NetworkListing, type NetworkMarketItem, topupCents, validTopup, type StripeOrder, type StripeTopup } from "@miwu/core/contracts/cloud";
 import {
   decide, fingerprint, localBackup, portable, remoteId, restoreBackup, seal, unseal, withLocalRules,
   type Cursor, type Envelope
@@ -14,8 +17,27 @@ import {
 type Session = CloudUser & { cookie: string; deviceId?: string };
 type Principal = { id: string; email: string; name?: string; avatarUrl?: string; bootstrap: boolean };
 type Account = CloudAccount & { id: string };
+type PaymentResponse = StripeOrder & { accountId: string; provider: string; kind: string; checkout?: string };
 type Key = CloudKey & { routes: string[]; models: string[] };
 type Save = (config: AppConfig) => Promise<AppConfig>;
+
+function paymentError() {
+  return new CloudError("payment", "Could not confirm the Stripe order. Check your wallet, currency and orders in the Cloud console.");
+}
+
+function stripeOrder(result: PaymentResponse, account: Account): StripeOrder {
+  if (!result || result.accountId !== account.id || result.currency !== account.currency ||
+      result.kind !== "TOPUP" || result.provider !== "STRIPE" || typeof result.id !== "string" ||
+      !/^[a-f0-9]{32}$/.test(result.id) || !topupCents(result.amount) ||
+      !["OPEN", "PAID", "CLOSED", "REFUND_PENDING", "REFUNDED"].includes(result.status)) throw paymentError();
+  // Never pass the Checkout URL, credentials or other server fields over IPC.
+  const order: StripeOrder = { id: result.id, amount: result.amount, currency: result.currency, status: result.status };
+  if (result.status === "OPEN" && result.paymentIssue === "paymentDeclined") {
+    order.paymentIssue = result.paymentIssue;
+    if (isPaymentReason(result.paymentReason)) order.paymentReason = result.paymentReason;
+  }
+  return order;
+}
 
 declare const __MIWU_CLOUD_ORIGIN__: string;
 function origin(raw: string) {
@@ -91,7 +113,7 @@ export class CloudClient {
     if (!anonymous) this.requireUser();
     let res: Response;
     try {
-      res = await fetch(this.host + "/api/" + path, {
+      const send = (route: string) => fetch(this.host + "/api/" + route, {
         method, redirect: "error", signal: AbortSignal.timeout(timeout),
         headers: {
           "content-type": "application/json", origin: this.host, "x-portal-csrf": "1",
@@ -99,10 +121,28 @@ export class CloudClient {
         },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
+      res = await send(path);
+      // Portal retains the CCR plugin names. Some deployments use miwu aliases.
+      // Only try the other spelling on an explicit missing route at this origin.
+      if (res.status === 404 && (path.startsWith("miwu-sync/") || path.startsWith("ccr-cloud/network"))) {
+        await res.body?.cancel();
+        res = await send(path.replace(/^miwu-sync\//, "ccr-sync/").replace(/^ccr-cloud\//, "miwu-cloud/"));
+      }
     } catch {
       throw new CloudError("unavailable", "Cannot reach miwu Cloud. Check MIWU_CLOUD_URL.");
     }
     if (res.ok) return res;
+    if (res.status === 502 && path.startsWith("billing/commerce/")) {
+      const details = await res.json().catch(() => null) as { paymentIssue?: unknown; orderId?: unknown } | null;
+      const reference = typeof details?.orderId === "string" && /^[a-f0-9]{32}$/.test(details.orderId)
+        ? " Order " + details.orderId + "." : "";
+      switch (details?.paymentIssue) {
+        case "paymentAmount": throw new CloudError("paymentAmount", "Adjust the amount to meet Stripe's payment limits." + reference);
+        case "paymentRetry": throw new CloudError("paymentRetry", "Stripe is temporarily unavailable. Check the original order before paying again." + reference);
+        case "paymentSupport": throw new CloudError("paymentSupport", "Stripe could not process the order. Contact your Cloud administrator." + reference);
+        default: throw paymentError();
+      }
+    }
     await res.body?.cancel();
     if (res.status === 429) throw new CloudError("rateLimit", "Too many requests. Try again later.");
     if (res.status >= 500) throw new CloudError("unavailable", "miwu Cloud is unavailable.");
@@ -115,7 +155,9 @@ export class CloudClient {
     if (path === "session/cli") throw new CloudError("invalidLogin", "Invalid, expired or already used CLI code. Generate another code in the web console.");
     if (path === "miwu-sync/snapshot/reset" && res.status === 403) throw new CloudError("reauth", "Sign in again with miwu cloud login and reset within five minutes.");
     if (res.status === 409 && path.startsWith("miwu-sync/snapshot")) throw new CloudError("conflict", "Sync conflict. The cloud revision changed.");
-    if (path.startsWith("redemption-code/")) throw new CloudError("voucher", "Check the voucher, currency and redemption status.");
+    if (path === "ccr-cloud/network/accept") throw new CloudError("invalidInvitation", "Check the invitation, signed-in account and device availability.");
+    if (path === "ccr-cloud/network/join" && res.status === 400) throw new CloudError("invalidShare", "Check the models, limits and recipient accounts. Update Cloud if sharing is unsupported.");
+    if (path.startsWith("billing/commerce/")) throw paymentError();
     throw new CloudError("failed", `miwu Cloud HTTP ${res.status} · Request rejected`);
   }
 
@@ -124,7 +166,7 @@ export class CloudClient {
   }
 
   async loginAdmin(email: string, password: string) {
-    if (!email.includes("@") || !password || /^(miwue_|miwul_|rk_)/.test(password.trim())) {
+    if (!email.includes("@") || !password || /^(miwue_|miwul_|ccrl_|mwshare_|rk_)/.test(password.trim())) {
       throw new CloudError("invalidLogin", "Use an administrator email and password. Members sign in via OAuth.");
     }
     return this.saveSession(await this.request("session", "POST", { email, password }, true));
@@ -154,7 +196,7 @@ export class CloudClient {
   }
 
   async exchangeCliCode(code: string) {
-    if (!/^miwul_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the miwu Cloud console.");
+    if (!/^(?:miwul|ccrl)_[\w-]{32}$/.test(code)) throw new CloudError("invalidLogin", "Expected a one-time code from the miwu Cloud console.");
     return this.saveSession(await this.request("session/cli", "POST", {code}, true));
   }
 
@@ -280,23 +322,150 @@ export class CloudClient {
     return this.api<Account>("billing/accounts/self", "POST", { idempotencyKey: randomUUID() });
   }
 
+  private async stripeOptions(account: Account): Promise<StripeTopup | undefined> {
+    if (account.sharedQuota || !["USD", "CNY"].includes(account.currency)) return;
+    const response = await this.request("billing/commerce/topup-options?account=" + encodeURIComponent(account.id),
+      "GET", undefined, false, 5000);
+    const { providers, policy } = await response.json() as {
+      providers: string[]; policy?: StripeTopup & { currency: string; enabled: boolean };
+    };
+    if (!Array.isArray(providers) || !providers.includes("STRIPE") ||
+      policy?.enabled !== true || policy.currency !== account.currency ||
+      !validTopup(policy.minimum, policy) || typeof policy.bonusBps !== "string" ||
+      !/^(0|[1-9]\d{0,3}|10000)$/.test(policy.bonusBps)) return;
+    return { minimum: policy.minimum, maximum: policy.maximum, bonusBps: policy.bonusBps };
+  }
+
+  async stripeCheckout(amount: string, currency: string, idempotencyKey: string) {
+    if (!topupCents(amount) || !["USD", "CNY"].includes(currency) ||
+        typeof idempotencyKey !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(idempotencyKey))
+      throw paymentError();
+    const account = await this.personalAccount();
+    if (account.currency !== currency) throw paymentError();
+    const policy = await this.stripeOptions(account);
+    if (!policy) throw new CloudError("payment", "Stripe top-ups are unavailable for this account.");
+    if (!validTopup(amount, policy))
+      throw new CloudError("payment", `Enter an amount from ${policy.minimum} to ${policy.maximum} ${currency}.`);
+    const result = await this.api<PaymentResponse>("billing/commerce/orders", "POST", {
+      accountId: account.id, provider: "STRIPE", kind: "TOPUP", amount, idempotencyKey
+    });
+    const order = stripeOrder(result, account);
+    if (topupCents(order.amount) !== topupCents(amount)) throw paymentError();
+    if (order.status !== "OPEN") return { order };
+    const url = typeof result.checkout === "string" && URL.parse(result.checkout);
+    if (!url || url.origin !== "https://checkout.stripe.com" || url.username || url.password ||
+        !(url.pathname.startsWith("/c/pay/") || url.pathname.startsWith("/g/pay/"))) throw paymentError();
+    return { order, checkout: url.href };
+  }
+
+  async stripeStatus(id: string) {
+    if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) throw paymentError();
+    const account = await this.personalAccount();
+    const result = await this.api<PaymentResponse>(`billing/commerce/orders/${id}/reconcile`, "POST", {});
+    if (result?.id !== id) throw paymentError();
+    return stripeOrder(result, account);
+  }
+
   async networkStatus() {
-    return this.api<import("./network").NetworkStatus>("miwu-cloud/network");
+    return this.api<import("./network").NetworkStatus>("ccr-cloud/network");
+  }
+
+  currentNetworkLogin() {
+    try { return !!this.session && read<Session>(this.sessionPath)?.cookie === this.session.cookie; }
+    catch { return false; }
+  }
+
+  networkRoot() {
+    return join(this.directory, fingerprint(this.requireUser().uid) + ".network");
+  }
+
+  async networkTrust(shareId: string, publicKey: string, allow: boolean) {
+    const root = this.networkRoot();
+    if (typeof publicKey !== "string" || typeof allow !== "boolean" || !existsSync(trustPath(root, shareId))) throw new Error("Local lease unavailable.");
+    trustPath(root,shareId,publicKey);
+    // Revocation closes local access even if the relay is unavailable or dishonest.
+    if (!allow) changeTrust(root, shareId, publicKey, false);
+    await this.api("ccr-cloud/network/trust","POST",{shareId,publicKey,allow});
+    if (allow) changeTrust(root, shareId, publicKey, true);
   }
 
   async networkKey(create: boolean) {
-    return this.api<{baseUrl: string; key?: string}>("miwu-cloud/network/key", create ? "POST" : "DELETE", {});
+    if (create) await this.ensureDevice();
+    return this.api<{baseUrl: string; key?: string}>("ccr-cloud/network/key", create ? "POST" : "DELETE",
+      create ? {publicKey:networkIdentity(this.networkRoot()).publicKey} : {});
   }
 
-  async joinNetwork(models: import("./network").NetworkModel[]) {
+  async networkMarket(cursor = 0) {
+    if (!Number.isSafeInteger(cursor) || cursor < 0) throw new Error("Invalid market cursor.");
+    return (await this.api<{items: NetworkMarketItem[]}>("ccr-cloud/network/market" + (cursor ? "?cursor="+cursor : ""))).items;
+  }
+
+  async acceptNetwork(invitation: {code: string} | {shareId: string}) {
+    const invalid = () => new CloudError("invalidInvitation", "Expected a share code, a link from this Cloud server, or a market listing ID.");
+    if (!invitation || typeof invitation !== "object") throw invalid();
+    if ("code" in invitation) {
+      if (typeof invitation.code !== "string") throw invalid();
+      const value = invitation.code.trim();
+      const prefix = this.host + "/ccr-cloud/network#share=";
+      const code = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+      if (!/^mwshare_[a-f0-9]{24}$/.test(code)) throw invalid();
+      return this.api<NetworkListing>("ccr-cloud/network/accept", "POST", {code});
+    }
+    const {shareId} = invitation;
+    if (typeof shareId !== "string" || !/^share-[a-f0-9]{32}$/.test(shareId)) throw invalid();
+    return this.api<NetworkListing>("ccr-cloud/network/accept", "POST", {shareId});
+  }
+
+  // Keep each POST below Portal's JSON body limit, including tiered pricing.
+  // Only the final page can replace a live share or issue an invitation.
+  private async uploadNetwork(models: NetworkModel[], auth: {shareId:string;publicKey:string}, policy?: NetworkPolicy) {
+    const path = "ccr-cloud/network/join";
+    let cursor: string | undefined;
+    let page = {models: [] as NetworkModel[], recipients: [] as string[]};
+    let size = 0;
+    const sendPage = async () => {
+      const next = await this.api<{cursor: string}>(path, "POST", {...page, more: true, cursor});
+      if (!/^[\w-]{43}$/.test(next.cursor)) throw new CloudError("upgrade", "Update Cloud to share large lists.");
+      cursor = next.cursor;
+      page = {models: [], recipients: []};
+      size = 0;
+    };
+    for (const list of [models, policy?.recipients ?? []]) {
+      for (const item of list) {
+        const bytes = Buffer.byteLength(JSON.stringify(item)) + 1;
+        if (size && size + bytes > 512 * 1024) await sendPage();
+        if (typeof item === "string") page.recipients.push(item);
+        else page.models.push(item);
+        size += bytes;
+      }
+    }
+    if (!cursor) return this.api<NetworkGrant>(path, "POST", {models, policy, auth});
+    return this.api<NetworkGrant>(path, "POST", {...page, more: false, cursor, auth,
+      policy: policy && {...policy, recipients: undefined}});
+  }
+
+  async joinNetwork(models: NetworkModel[], policy?: NetworkPolicy) {
+    if (policy !== undefined && !validNetworkPolicy(policy)) {
+      throw new CloudError("invalidShare", "Check recipient emails and use positive integers for any sharing limits.");
+    }
     const device = await this.ensureDevice();
-    const grant = await this.api<import("./network").NetworkGrant>("miwu-cloud/network/join", "POST", { models });
-    if (grant.node !== device) throw new CloudError("failed", "Device mismatch.");
+    const auth = {shareId:"share-"+randomBytes(16).toString("hex"),publicKey:networkIdentity(this.networkRoot()).publicKey};
+    const grant = await this.uploadNetwork(models, auth, policy);
+    const limits = grant.limits;
+    if (grant.shareId !== auth.shareId || grant.node !== device || !/^[a-zA-Z0-9_-]{1,96}$/.test(grant.node) || (policy && (
+      limits?.visibility !== policy.visibility || limits.maxConcurrency !== policy.maxConcurrency ||
+      limits.maxRequests !== policy.maxRequests || limits.maxRequestsPerUser !== policy.maxRequestsPerUser ||
+      limits.maxUsers !== policy.maxUsers || limits.maxOutputTokens !== policy.maxOutputTokens ||
+      (policy.visibility === "link" && !/^mwshare_[a-f0-9]{24}$/.test(grant.code ?? ""))
+    ))) {
+      await this.networkLease(grant.lease, true).catch(() => {});
+      throw new CloudError("upgrade", "The server did not confirm this device and its sharing limits.");
+    }
     return grant;
   }
 
   async networkLease(lease: string, leave = false) {
-    return this.api<{ online: boolean }>(leave ? "miwu-cloud/network/leave" : "miwu-cloud/network/renew", "POST", { lease });
+    return this.api<{ online: boolean }>(leave ? "ccr-cloud/network/leave" : "ccr-cloud/network/renew", "POST", { lease });
   }
 
   async catalog() {
@@ -331,9 +500,13 @@ export class CloudClient {
       optional(this.api<{revision: number; updatedAt: string | null}>("miwu-sync/status")),
       optional(this.devices())
     ]);
-    const keys = account && await optional(this.keys(account.id));
+    const [keys, stripe] = await Promise.all([
+      account && optional(this.keys(account.id)),
+      account && optional(this.stripeOptions(account))
+    ]);
     return {
       origin: this.host, user, devices,
+      stripe,
       account: account && { currency: account.currency, balance: account.balance, held: account.held, available: account.available,
         sharedQuota: account.sharedQuota && { name: account.sharedQuota.name, availableForRequests: account.sharedQuota.availableForRequests } },
       offers: account && offers?.filter(row => row.currency === account.currency),
@@ -341,14 +514,6 @@ export class CloudClient {
       sync: sync && { revision: sync.revision, updatedAt: sync.updatedAt, hasBackup: existsSync(this.cursorPath + ".backup"),
         lastRevision: read<Cursor>(this.cursorPath)?.revision }
     };
-  }
-
-  async redeem(code: string) {
-    if (!/^rc-[a-f0-9]{32}$/.test(code)) throw new CloudError("voucher", "Expected a Portal redemption code.");
-    const { id } = await this.personalAccount();
-    const { account } = await this.api<{ account: Account }>("redemption-code/redemptions/redeem", "POST",
-      { code, accountId: id, idempotencyKey: randomUUID() });
-    return account;
   }
 
   // One explicit, bounded paid request. Never retry an ambiguous response.

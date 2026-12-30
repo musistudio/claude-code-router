@@ -42,6 +42,7 @@ import {
   hasProviderModelCustomizations,
   openSourceModelTemplates,
   parseQuickProviderInput,
+  modelResponsesTransport,
   providerModelEffectiveProtocols,
   readProviderDefaultExtraBody,
   readProviderModelExtraBody,
@@ -130,6 +131,16 @@ test("model-scoped extraBody and per-model protocol overrides preserve sibling m
   assert.deepEqual(providerModelEffectiveProtocols(scoped, "deepseek-r1").protocols, ["openai_chat_completions"]);
   assert.deepEqual(providerModelEffectiveProtocols(scoped, "gpt-5").protocols, ["openai_responses"]);
   assert.equal(hasProviderModelCustomizations(scoped, "deepseek-r1"), true);
+});
+
+test("manual Codex WS selection is scoped to the edited model", () => {
+  const provider: GatewayProviderConfig = {
+    name: "Relay", api_base_url: "https://relay.example.com/v1", type: "openai_responses",
+    models: ["one", "two"], responsesTransport: "http"
+  };
+  const updated = setProviderModelProtocols(provider, "one", ["openai_responses"], undefined, "websocket");
+  assert.equal(modelResponsesTransport(updated, "one"), "websocket");
+  assert.equal(modelResponsesTransport(updated, "two"), "http");
 });
 
 test("single-model checks retain the exact operation URL, siblings and media", () => {
@@ -359,7 +370,7 @@ test("buildPipelineBindingGraph resolves slash-containing providers/models and o
       id: "cc-1",
       model: "local/qwen-win/Qwen/Qwen3.8-Flash-Next",
       name: "Claude Code",
-      scope: "miwu",
+      scope: "global",
       surface: "cli"
     }
   ];
@@ -406,6 +417,7 @@ test("buildPipelineBindingGraph resolves slash-containing providers/models and o
     </AppI18nContext.Provider>
   );
 
+  assert.equal(html.match(/>全局<\/span>/g)?.length, 1);
   assert.doesNotMatch(html, /data-drop-provider="OpenRouter"/);
   assert.match(html, /其他供应商/);
   assert.doesNotMatch(html, /anthropic\/claude-sonnet-4|data-library-model/);

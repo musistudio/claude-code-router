@@ -37,7 +37,8 @@ test("#1800 overview analysis fits across wide layouts and resizes", async ({ pa
   await expect.poll(() => page.evaluate(() => Boolean(window.miwu?.getConfig))).toBe(true);
   await page.locator("#primary-sidebar").getByRole("button", { name: /Overview|概览/ }).click();
   const board = page.locator(".oa-board");
-  await expect(board.locator(".oa-panel")).toHaveCount(5);
+  await expect(board.locator("[data-overview-chart-id] .oa-panel")).toHaveCount(5);
+  await expect(board.locator("[data-overview-item-id]:not([data-overview-chart-id]) .oa-panel")).toHaveCount(1);
   for (const width of [1200, 1920, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(board.locator(".oa-heat")).toBeVisible();

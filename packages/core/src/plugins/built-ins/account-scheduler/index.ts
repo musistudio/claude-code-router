@@ -1,13 +1,17 @@
 import type { ApiKeyLimitConfig, AppConfig, GatewayProviderConfig, GatewayProviderProtocol, GatewayProviderCapabilityProtocol, ProviderAccountSnapshot,
   ProviderCredentialConfig, ProfileConfig } from "@miwu/core/contracts/app";
-import type { SchedulerConfig } from "@miwu/core/contracts/account-scheduler";
+import { accountPolicy, activeAccountGroup, codexPoolId, claudePoolId, type SchedulerConfig, type SchedulerStatus } from "@miwu/core/contracts/account-scheduler";
 import type { ApiKeyLimitUsage } from "@miwu/core/gateway/internal/shared";
-import { limitRules } from "@miwu/core/gateway/limits/window-limiter";
+import { estimateLimitUsage, limitRules } from "@miwu/core/gateway/limits/window-limiter";
 import { modelRegistryForConfig } from "@miwu/core/routing/model-registry";
 import { toCoreGatewayProviders, activeProviderCredentials, providerCredentialInternalName, providerCredentialRuntimeId,
   providerCredentialSlug, providerCredentialApiKey, providerProtocolForClientProtocol } from "@miwu/core/providers/runtime-topology";
 import { isModelAllowedForProfile } from "@miwu/core/profiles/model-allowlist";
 import { gatewayBusy, reserveLogin } from "@miwu/core/accounts/state";
+import { gatewayMember } from "@miwu/core/accounts/pool-members";
+import { profilePool } from "@miwu/core/accounts/groups";
+import { isEventStream, portableTurn, relayPoolStream } from "@miwu/core/accounts/pool-stream";
+import type { BlockProtocol } from "@miwu/core/accounts/pool-text-block";
 import { claudeStatus } from "./claude-account";
 import { codexFailure, codexStatus } from "./codex-account";
 import { Logins } from "./auth";
@@ -15,6 +19,8 @@ import { affinityKey, digest, quota, rank, Weights } from "./strategies";
 import { classify, classifyResponse, observe, type Result, type Scope } from "./outcome";
 
 export type RequestBudget = {
+  profileId?: string;
+  group?: { id: string; members: Set<string> };
   used: number; waited: number; signal: AbortSignal; sessionId?: string;
   trace?: (reason: string, detail: Record<string, unknown>) => void;
   pinned?: string; oneShot?: boolean;
@@ -23,15 +29,17 @@ export type RequestBudget = {
 export type Plan = {
   provider: GatewayProviderConfig; protocol: GatewayProviderCapabilityProtocol; model: string; name: string;
   usage: ApiKeyLimitUsage; headers: Record<string, string>; body: Record<string, unknown>;
-  budget: RequestBudget; exclude?: Set<string>;
+  budget: RequestBudget; exclude?: Set<string>; grokResponses?: boolean; blockProtocol?: BlockProtocol;
 };
 type State = { version: number; until: number; failures: number; lastFailure?: number; probe: boolean; reason?: string };
 type Window = { value: number; start: number };
 type Seat = { name: string; id: string };
 export type Lease = Seat & {
+  proxyNode?: string;
   authorize?: (url: string, headers: Record<string, string>, body?: unknown) => Promise<void>;
   authorizationFailed?: boolean;
   codex?: boolean;
+  codexId?: string;
   claude?: string;
   refresh?: () => Promise<boolean>;
   markSent: () => void; settle: (result: Result) => void };
@@ -43,11 +51,11 @@ const poolKey = (provider: GatewayProviderConfig, id: string) => providerKey(pro
 const emptyState = (): State => ({ version: 0, until: 0, failures: 0, probe: false });
 
 export class AccountScheduler {
-  readonly enforce: boolean;
   private logins = new Logins();
   private readonly lifetime = new AbortController();
   private weights = new Weights();
   private bindings = new Map<string, { id: string; expires: number }>();
+  private interrupted = new Map<string, { name: string; expires: number }>();
   private health = new Map<string, State>();
   private windows = new Map<string, Window>();
   private active = new Map<string, number>();
@@ -60,17 +68,57 @@ export class AccountScheduler {
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
   private serial = 0;
+  private decisions = 0;
+  private kept = 0;
+  private readonly recent: SchedulerStatus["recent"] = [];
+  private readonly loginRecent: SchedulerStatus["recent"] = [];
+  private readonly loginActivity = new Map<string, { key: string; sent: number; snapshot: () => ProviderAccountSnapshot | undefined }>();
 
-  constructor(readonly settings: SchedulerConfig, private readonly now = Date.now) {
-    this.enforce = settings.mode === "enforce";
+  constructor(readonly settings: SchedulerConfig, private readonly now = Date.now) {}
+
+  status(): SchedulerStatus {
+    return {
+      inFlight: [...this.active.values()].reduce((sum, count) => sum + count, 0),
+      queued: [...this.queues.values()].reduce((sum, queue) => sum + queue.length, 0),
+      decisions: this.decisions,
+      kept: this.kept,
+      recent: this.recent.slice()
+    };
+  }
+
+  // Only managed login activity belongs on the account page. The gateway's
+  // general status endpoint also counts API-key dispatches.
+  accountStatus() {
+    const activity = new Map<string, { inFlight: number; sent: number; usage?: number }>();
+    for (const [id, entry] of this.loginActivity) {
+      const reading = quota(entry.snapshot(), this.settings.defaultPolicy, this.now());
+      activity.set(id, { inFlight: this.active.get(entry.key) ?? 0, sent: entry.sent,
+        usage: reading.tier === 1 ? undefined : reading.usage });
+    }
+    return { activity, recent: this.loginRecent.slice() };
+  }
+
+  private loginSnapshot(provider: string, slot: string, direct?: ProviderAccountSnapshot) {
+    const readings = this.snapshots.get(JSON.stringify([provider, slot]));
+    return direct && (!readings || direct.updatedAt >= readings.updatedAt) ? direct : readings;
+  }
+
+  private accountGroup(provider: GatewayProviderConfig) {
+    if (provider.id === codexPoolId || provider.id === claudePoolId)
+      return activeAccountGroup(this.settings, provider.id === codexPoolId ? "codex" : "claude-code");
   }
 
   policy(provider: GatewayProviderConfig) {
+    if (provider.id === codexPoolId || provider.id === claudePoolId) {
+      const policy = accountPolicy(this.settings, provider.id === codexPoolId ? "codex" : "claude-code");
+      const group = this.accountGroup(provider);
+      return group ? { ...policy, strategy: group.strategy } : policy;
+    }
     return { ...this.settings.defaultPolicy, ...this.settings.providers[providerKey(provider)] };
   }
 
   start(config: AppConfig, read: (config: AppConfig) => Promise<ProviderAccountSnapshot[]>) {
-    if (this.enforce) this.logins.configure(config);
+    this.logins.configure(config);
     const ids = new Set<string>();
     const keys = new Set<string>();
     const sources = config.Providers.filter(provider => {
@@ -91,15 +139,23 @@ export class AccountScheduler {
         for (const c of provider.credentials?.length ? activeProviderCredentials(provider) : [undefined]) {
           const slot = c ? providerCredentialRuntimeId(provider, c) : "";
           const pool = this.settings.quotaPools[poolKey(provider, slot)];
-          const shared = this.logins.get(provider, slot)?.account ?? (pool ? "pool/" + pool : undefined);
+          const login = this.logins.get(provider, slot);
+          const shared = login?.account ?? (pool ? "pool/" + pool : undefined);
           if (!shared) continue;
           const limits = this.sharedLimits.get(shared) ?? [];
           if (c?.limits) limits.push(c.limits);
           this.sharedLimits.set(shared, limits);
-          this.sharedCapacity.set(shared, Math.min(this.sharedCapacity.get(shared) ?? Infinity, p.maxInFlightPerAccount));
+          const managedId = login && ("codex" in login ? login.codex : "claude" in login ? login.claude : undefined);
+          const limit = managedId ? this.settings.accountLimits?.[managedId]?.maxInFlightPerAccount : undefined;
+          this.sharedCapacity.set(shared, Math.min(this.sharedCapacity.get(shared) ?? Infinity, limit ?? p.maxInFlightPerAccount));
+          if (managedId && (id === codexPoolId || id === claudePoolId)) {
+            this.loginActivity.set(managedId, { key: shared, sent: 0, snapshot: () => this.loginSnapshot(provider.name, slot,
+              (id === codexPoolId ? codexStatus(managedId) : claudeStatus(managedId)).snapshot) });
+          }
         }
       }
-      return provider.credentials?.some(c => c.authRef?.startsWith("codex:")) || p.strictQuota || p.hardUsagePercent < 100 || ["smart","usage","pace"].includes(p.strategy);
+      return provider.credentials?.some(c => c.authRef?.startsWith("codex:")) || p.strictQuota || p.hardUsagePercent < 100 ||
+        ["smart", "earliest-reset", "usage", "pace"].includes(p.strategy);
     });
     for (const key of Object.keys(this.settings.quotaPools)) {
       if (!keys.has(key)) throw new Error("Unknown quota pool member: " + key);
@@ -109,7 +165,7 @@ export class AccountScheduler {
     }
     if (this.settings.groups.length && config.Providers.some(p => p.name === "group" || p.id === "group"))
       throw new Error("The group/ prefix conflicts with a configured provider");
-    if (!sources.length || !this.enforce) return;
+    if (!sources.length) return;
     let pending = false;
     const refresh = async () => {
       if (pending || this.stopped) return;
@@ -192,23 +248,35 @@ export class AccountScheduler {
     const now = this.now();
     const policy = this.policy(provider);
     const pool = providerKey(provider);
-    const sticky = affinityKey(policy, pool + "/" + model, input.headers, input.body, budget.sessionId);
+    const accountGroup = this.accountGroup(provider);
+    const group = profilePool(budget.profileId);
+    // Keep the original allowlist across account retries and model fallback.
+    // A concurrent unbind must not broaden the scope of an in-flight turn.
+    if (group) budget.group ??= { id: group.id, members: new Set(group.members) };
+    const sticky = affinityKey(policy, JSON.stringify([budget.profileId, group?.id, pool, model]), input.headers, input.body, budget.sessionId);
     const binding = sticky ? this.bindings.get(sticky) : undefined;
     const active = activeProviderCredentials(provider);
     const credentials: (ProviderCredentialConfig | undefined)[] = provider.credentials?.length ? active : [undefined];
     const readingsByAccount: { account: string; inFlight: number; usage?: number; updatedAt?: number; tier: number; speedMs?: number }[] = [];
     const blocked: { reason: string; account: string; until: number; busy: boolean }[] = [];
     const candidates = credentials.flatMap((credential, index) => {
+      const member = group && gatewayMember(provider, credential);
+      if (budget.group && (group?.id !== budget.group.id || !member ||
+          !group.members.includes(member) || !budget.group.members.has(member))) return [];
+      const proxyNode = member ? group?.exits?.[member] : undefined;
       const id = credential ? providerCredentialRuntimeId(provider, credential) : "";
       const name = credential ? providerCredentialInternalName(provider, protocol, credential) : input.name;
       const login = this.logins.get(provider, id);
+      const managedId = login && ("codex" in login ? login.codex : "claude" in login ? login.claude : undefined);
+      // Group membership is an additional allowlist, including on retries.
+      const position = accountGroup ? accountGroup.members.indexOf(managedId ?? "") : index;
+      if (position < 0) return [];
       const account = login?.account ?? identity(provider, credential);
       if (credential?.authRef && !login) {
         blocked.push({ reason: "authorization_unavailable", account: account.slice(0,10), until: Infinity, busy: false });
         return [];
       }
       if (input.exclude?.has(name) || (budget.pinned && budget.pinned !== name)) return [];
-      const managedId = login && ("codex" in login ? login.codex : "claude" in login ? login.claude : undefined);
       if (managedId && gatewayBusy(managedId)) {
         blocked.push({ reason: "upstream_unavailable", account: account.slice(0,10), until: Infinity, busy: false });
         return [];
@@ -223,10 +291,11 @@ export class AccountScheduler {
         const state = this.health.get(scopes[scope]) ?? emptyState();
         return { state, scope, key: scopes[scope], version: state.version };
       });
-      const readings = this.snapshots.get(JSON.stringify(login && "provider" in login ? [login.provider, ""] : [provider.name, id]));
       const claude = login && "claude" in login ? claudeStatus(login.claude) : undefined;
       const direct = login && "codex" in login ? codexStatus(login.codex).snapshot : claude?.snapshot;
-      const q = quota(direct && (!readings || direct.updatedAt >= readings.updatedAt) ? direct : readings, policy, now);
+      const snapshot = login && "provider" in login ? this.loginSnapshot(login.provider, "") : this.loginSnapshot(provider.name, id, direct);
+      const limitsForLogin = managedId && this.settings.accountLimits?.[managedId];
+      const q = quota(snapshot, limitsForLogin ? { ...policy, ...limitsForLogin } : policy, now);
       if (claude && claude.state !== "ready") {
         blocked.push({ reason: claude.state === "limited" ? "rate_limit" : "credential_invalid",
           account: account.slice(0,10), until: Date.parse(claude.retryAt ?? "") || Infinity, busy: false });
@@ -270,9 +339,10 @@ export class AccountScheduler {
         blocked.push({ reason: reason || "capacity_busy", account: account.slice(0, 10), until, busy: !reason && busy });
         return [];
       }
-      return [{ id, name, key, account, login, managedId, states, reservations, utilization, quota: q,
+      return [{ id, name, key, account, login, managedId, proxyNode, states, reservations, utilization, quota: q,
+        label: credential?.label || credential?.name || managedId?.slice(0, 8) || id,
         weight: Math.max(1, credential?.weight ?? 1),
-        priority: credential?.priority ?? (policy.strategy === "priority" ? index + 1 : 1),
+        priority: (accountGroup ? undefined : credential?.priority) ?? (policy.strategy === "priority" ? position + 1 : 1),
         recent: reservations.at(-1)!.counter.value, speed: this.performance.get(scopes.model), speedKey: scopes.model }];
     });
     const ranked = rank(candidates, policy.strategy);
@@ -306,7 +376,7 @@ export class AccountScheduler {
     const { winner, policy, blocked, pool, now, sticky, weighted } = view;
     if (blocked.length) budget.trace?.("candidate_excluded", { blocked });
     if (!winner) {
-      if (this.enforce && blocked.some(b => b.busy) && !input.exclude?.size) return this.wait(input);
+      if (blocked.some(b => b.busy) && !input.exclude?.size) return this.wait(input);
       const until = Math.min(...blocked.map(b => b.until));
       const limited = blocked.some(b => !b.busy && !["upstream_unavailable", "credential_invalid"].includes(b.reason));
       return this.reject(input, budget.pinned ? "owner_unavailable" : "pool_exhausted", limited ? 429 : 503, until);
@@ -314,7 +384,7 @@ export class AccountScheduler {
 
     // No asynchronous operation between inspection and the final reservation.
     let activity: ReturnType<typeof reserveLogin> | undefined;
-    if (this.enforce && winner.managedId) {
+    if (winner.managedId) {
       try { activity = reserveLogin(winner.managedId, "gateway"); }
       catch { return this.reject(input, "upstream_unavailable"); }
     }
@@ -345,6 +415,21 @@ export class AccountScheduler {
       budget.signal.throwIfAborted();
       sent = true;
       budget.used++;
+      // Only count dispatched requests, never previews or rolled-back seats.
+      // Retain display fields only. No request bodies, session identifiers or auth material.
+      this.decisions++;
+      if (view.kept) this.kept++;
+      this.recent.unshift({
+        id: leaseId, at: this.now(), provider: input.provider.name, model: input.model,
+        credential: winner.label, strategy: policy.strategy, kept: view.kept, waitedMs: budget.waited
+      });
+      if (this.recent.length > 30) this.recent.pop();
+      const activity = winner.managedId && this.loginActivity.get(winner.managedId);
+      if (activity) {
+        activity.sent++;
+        this.loginRecent.unshift(this.recent[0]);
+        if (this.loginRecent.length > 30) this.loginRecent.pop();
+      }
     };
     const login = winner.login;
     const codex = login && "codex" in login ? login.codex : undefined;
@@ -402,7 +487,7 @@ export class AccountScheduler {
       // Shared quota pools may span providers.
       for (const queue of this.queues.values()) queue[0]?.wake();
     };
-    const lease: Lease = { id, name, markSent, settle, codex: !!codex };
+    const lease: Lease = { id, name, markSent, settle, codex: !!codex, codexId: codex, proxyNode: winner.proxyNode };
     if (login && "claude" in login) lease.claude = login.claude;
     else if (login) lease.authorize = async (url, headers, body) => {
       try { lease.refresh = await this.logins.prepare(login, url, headers, body); }
@@ -441,29 +526,20 @@ export class AccountScheduler {
     });
   }
 
-  async shadow(input: Plan, actual: string | undefined, send: () => Promise<Response>) {
-    const simulated = await this.acquire(input);
-    const lease = simulated instanceof Response ? undefined : simulated;
-    input.budget.trace?.("shadow", { actual, proposed: lease?.id, blocked: !lease });
-    try {
-      lease?.markSent();
-      const response = await send();
-      // Only attribute an observed outcome when both paths picked the same identity.
-      if (lease) {
-        const match = lease.id === (response.headers.get("x-miwu-provider-credential-id") ?? "");
-        const failure = match && !response.ok ? classify(response.status, response.headers, "", this.now()) : undefined;
-        lease.settle({ status: match ? response.status : 499, failure });
-      }
-      return response;
-    } catch (error) {
-      lease?.settle({ status: 499 });
-      throw error;
-    }
-  }
-
-  async dispatch(input: Plan, send: (lease: Lease) => Promise<Response>) {
+  async dispatch(input: Plan, send: (lease: Lease, body: Plan["body"]) => Promise<Response>): Promise<Response> {
     const { budget } = input;
-    const exclude = new Set<string>();
+    const group = profilePool(budget.profileId);
+    const recover = !input.exclude && group && group.members.length > 1 && !budget.pinned && !budget.oneShot && portableTurn(input.body);
+    const exclude = new Set(input.exclude);
+    // Grok retries the original Responses input on an interrupted stream. A
+    // cross-protocol conversion may hide the vendor error. Route that exact
+    // retry elsewhere without treating a generic failure as global exhaustion.
+    const session = input.headers["x-grok-session-id"] || input.body.prompt_cache_key;
+    const key = recover && input.grokResponses && typeof session === "string" && session && Array.isArray(input.body.input)
+      ? digest(budget.profileId, group.id, group.members, providerKey(input.provider), input.model, session, input.body.input) : undefined;
+    const previous = key ? this.interrupted.get(key) : undefined;
+    const reconnecting = previous && previous.expires > this.now();
+    if (reconnecting) exclude.add(previous.name);
     const pinned = budget.pinned;
     const refreshed = new Set<string>();
     for (;;) {
@@ -471,7 +547,7 @@ export class AccountScheduler {
       if (lease instanceof Response) { budget.pinned = pinned; return lease; }
       let response: Response;
       try {
-        response = await send(lease);
+        response = await send(lease, input.body);
       } catch (error) {
         budget.pinned = pinned;
         if (lease.authorizationFailed && !budget.signal.aborted) {
@@ -489,7 +565,24 @@ export class AccountScheduler {
       }
       if (response.ok) {
         budget.pinned = pinned;
-        return observe(response, lease.settle, budget.signal);
+        const observed = observe(response, lease.settle, budget.signal);
+        if (!recover || lease.claude || !isEventStream(observed) || budget.used >= this.settings.maxUpstreamAttempts)
+          return observed;
+        exclude.add(lease.name);
+        if (!this.inspect({ ...input, exclude }).winner) return observed;
+        const interrupted = key && !reconnecting ? () => {
+          if (this.interrupted.size >= 1024) this.interrupted.delete(this.interrupted.keys().next().value!);
+          this.interrupted.set(key, { name: lease.name, expires: this.now() + 120000 });
+        } : undefined;
+        return relayPoolStream(observed, input.body, budget.signal, async body => {
+          if (profilePool(budget.profileId)?.id !== group.id || budget.signal.aborted) return;
+          const usage = body === input.body ? input.usage : estimateLimitUsage("POST", Buffer.from(JSON.stringify(body)));
+          const next = { ...input, body, usage, exclude };
+          if (!this.inspect(next).winner) return;
+          budget.trace?.(body === input.body ? "quota_retry_before_delivery" : "quota_resume_text",
+            { pool: group.id, attempt: budget.used });
+          return this.dispatch(next, send);
+        }, interrupted, input.blockProtocol);
       }
       if (response.status === 401 && lease.refresh && !refreshed.has(lease.name) && !budget.oneShot &&
           budget.used < this.settings.maxUpstreamAttempts && await lease.refresh().catch(() => false)) {

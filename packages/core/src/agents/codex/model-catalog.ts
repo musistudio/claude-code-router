@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { gatewayServerTools, supportsImageSearch } from "@miwu/core/contracts/mcp";
 import { BUILTIN_FUSION_VISION_TOOL_NAME, BUILTIN_FUSION_WEB_SEARCH_TOOL_NAME, effectiveContextWindowPercentFor, isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, ProviderModelMetadata, ProviderReasoningLevel, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
@@ -8,7 +9,6 @@ import {
   type ModelCatalogEntry
 } from "@miwu/core/gateway/model-catalog";
 import { codexDefaultBaseUrl, readCodexLocalModelCatalog } from "@miwu/core/agents/local-providers/codex";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
 import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution";
 import { filterModelIdsByAllowedModels } from "@miwu/core/profiles/model-allowlist";
@@ -372,7 +372,7 @@ function isLocalCodexProvider(provider: GatewayProviderConfig): boolean {
   const normalizedBaseUrl = normalizeProviderBaseUrl(baseUrl);
   const normalizedCodexBaseUrl = normalizeProviderBaseUrl(codexDefaultBaseUrl);
   return (
-    providerApiKey(provider) === localAgentProviderApiKey &&
+    isLocalAgentLogin(providerApiKey(provider)) &&
     (
       baseUrl.toLowerCase() === codexDefaultBaseUrl.toLowerCase() ||
       baseUrl.toLowerCase().includes("chatgpt.com/backend-api/codex") ||

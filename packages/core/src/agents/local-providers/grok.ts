@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,7 +21,6 @@ import {
   bearerAuthPlugin,
   firstString,
   isRecord,
-  localAgentProviderApiKey,
   missingCandidate,
   modelDisplayNamesForModels,
   modelMetadataForModels,
@@ -609,7 +609,7 @@ function isXaiApiBaseUrl(value: string): boolean {
 }
 
 function isLocalGrokProvider(provider: GatewayProviderConfig): boolean {
-  if (providerApiKey(provider) !== localAgentProviderApiKey) {
+  if (!isLocalAgentLogin(providerApiKey(provider))) {
     return false;
   }
   const baseUrl = normalizeProviderBaseUrl(providerBaseUrl(provider)).toLowerCase();

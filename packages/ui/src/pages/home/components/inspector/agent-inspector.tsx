@@ -306,7 +306,7 @@ export function AgentInspector({
                   virtualModelProfiles={virtualModelProfiles}
                 />
                 {primaryBinding && diagnosticsByKey.get(`${primaryBinding.providerName}/${primaryBinding.model}`) ? (
-                  <button
+                  <Button unstyled
                     className="flex w-full items-center gap-2 rounded-md border border-warning/25 bg-warning/10 px-2.5 py-1.5 text-left text-[11px] text-warning hover:bg-warning/15"
                     onClick={() => onSelectModel(primaryBinding.providerIndex, primaryBinding.model)}
                     type="button"
@@ -316,20 +316,20 @@ export function AgentInspector({
                       {t(diagnosticsByKey.get(`${primaryBinding.providerName}/${primaryBinding.model}`)!.summary)}
                     </span>
                     <span className="shrink-0 font-semibold">{t("Fix")} →</span>
-                  </button>
+                  </Button>
                 ) : null}
 
                 {/* Collapsible Claude Code role slots */}
                 {draft.agent === "claude-code" ? (
                   <div className="border-t border-border/60 pt-2">
-                    <button
+                    <Button unstyled
                       className="flex w-full items-center justify-between text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
                       onClick={() => setRoleSlotsOpen((v) => !v)}
                       type="button"
                     >
                       <span>{t("Model slot overrides (Opus / Sonnet / Haiku / Fable)")}</span>
                       {roleSlotsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                    </button>
+                    </Button>
                     {roleSlotsOpen ? (
                       <div className="mt-2.5 space-y-2">
                         <Field label={t("Opus model")}>
@@ -422,7 +422,7 @@ export function AgentInspector({
                 <div className="text-[11.5px] font-semibold text-foreground">{t("Entry mode")}</div>
                 <div className="grid grid-cols-3 gap-1 rounded-lg border bg-background p-0.5">
                   {translateOptions(surfaceChoices, t).map((option) => (
-                    <button
+                    <Button unstyled
                       className={cn(
                         "rounded-md px-2 py-1.5 text-[11.5px] font-medium transition-colors",
                         draft.surface === option.value
@@ -441,7 +441,7 @@ export function AgentInspector({
                       type="button"
                     >
                       {option.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </section>
@@ -495,7 +495,7 @@ export function AgentInspector({
                   {bindings.map((binding, idx) => {
                     const boundProvider = providers[binding.providerIndex];
                     return (
-                      <button
+                      <Button unstyled
                         className="flex w-full min-w-0 items-center gap-1.5 rounded-md border bg-background px-2 py-1.5 text-left text-[11px] transition-colors hover:border-primary/45"
                         key={`${binding.providerIndex}-${binding.model}-${binding.role}-${idx}`}
                         onClick={() => onSelectModel(binding.providerIndex, binding.model)}
@@ -507,7 +507,7 @@ export function AgentInspector({
                         <span className="text-muted-foreground">/</span>
                         <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground" title={binding.model}>{binding.model}</span>
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

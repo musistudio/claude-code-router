@@ -53,6 +53,8 @@ import type {
   OpenRouterProviderCatalogResult,
   PluginDirectorySelection,
   PluginMarketplaceEntry,
+  PluginCatalog,
+  PluginModulesRequest,
   ProfileOpenCommandResult,
   ProfileOpenRequest,
   ProfileOpenResult,
@@ -78,6 +80,8 @@ import type {
   RequestLogEntry,
   RequestLogListFilter,
   RequestLogPage,
+  RoutingLogSnapshot,
+  RequestLogPollResult,
   RouteScriptTestRequest,
   RouteScriptTestResult,
   RouteScriptValidationRequest,
@@ -137,11 +141,18 @@ declare global {
       getProviderPresets: () => Promise<ProviderPreset[]>;
       recipe: (request: import("@miwu/core/recipes/service").RecipeRequest) => Promise<unknown>;
       getPluginMarketplace: () => Promise<PluginMarketplaceEntry[]>;
+      invokePluginPageAction: (request: import("@miwu/core/contracts/plugin-page").PluginPageActionRequest) =>
+        Promise<import("@miwu/core/contracts/app").GatewayPluginPage>;
+      getPluginPages: () => Promise<import("@miwu/core/contracts/app").RegisteredPluginPage[]>;
+      getPluginCatalog: (refresh?: boolean) => Promise<PluginCatalog>;
+      preparePluginModules: (request: PluginModulesRequest) => Promise<boolean>;
       getRequestLogDetail: (request: RequestLogDetailRequest) => Promise<RequestLogEntry | undefined>;
       getRequestLogBodyChunk: (request: RequestLogBodyChunkRequest) => Promise<RequestLogBodyChunk | undefined>;
       getRequestLogs: (filter?: RequestLogListFilter) => Promise<RequestLogPage>;
       getUpdateStatus: () => Promise<AppUpdateStatus>;
       getUsageStats: (range?: UsageStatsRange, filter?: UsageStatsFilter) => Promise<UsageStatsSnapshot>;
+      pollRoutingLogs?: (revision?: string) => Promise<RequestLogPollResult<RoutingLogSnapshot>>;
+      pollRequestLogs?: (filter: RequestLogListFilter, revision?: string, preview?: boolean) => Promise<RequestLogPollResult>;
       pollUsageStats?: (range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) => Promise<UsageStatsPollResult>;
       manageSchedulerAccounts: (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => Promise<import("@miwu/core/contracts/app").SchedulerAccountResult>;
       importLocalAgentProvider: (request: LocalAgentProviderImportRequest) => Promise<LocalAgentProviderImportResult>;
@@ -197,6 +208,7 @@ declare global {
       reportCliView?: (page: string, language: string) => void;
       onCliConfigChanged?: (callback: () => void) => () => void;
       onWindowVisibilityChanged?: (callback: (visible: boolean) => void) => () => void;
+      onGatewayStartupFinished?: (callback: (status: GatewayStatus) => void) => () => void;
       onUpdateStatusChanged: (callback: (status: AppUpdateStatus) => void) => () => void;
     };
   }

@@ -1,3 +1,5 @@
+import { verifiedProbeCapability } from "@miwu/core/providers/probe-capability";
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import claudeCodeLogoUrl from "@/assets/agent-logos/claude-code.png";
 import codexLogoUrl from "@/assets/agent-logos/codex.svg";
 import grokLogoUrl from "@/assets/agent-logos/grok.svg";
@@ -70,8 +72,6 @@ export const localAgentProviderIconUrls: Record<LocalAgentProviderKind, string> 
   opencode: openCodeLogoUrl,
   zcode: zcodeLogoUrl
 };
-
-const localAgentProviderApiKeyValue = "miwu-local-agent-login";
 
 export function virtualModelIsCatalogVisible(profile: VirtualModelProfileConfig): boolean {
   return profile.enabled !== false &&
@@ -507,7 +507,7 @@ export function providerDisplayIcon(provider: GatewayProviderConfig): string {
 }
 
 function isLocalGrokProvider(provider: GatewayProviderConfig): boolean {
-  if (providerApiKey(provider) !== localAgentProviderApiKeyValue) {
+  if (!isLocalAgentLogin(providerApiKey(provider))) {
     return false;
   }
   const baseUrl = normalizeProviderBaseUrl(providerBaseUrl(provider)).toLowerCase();
@@ -757,6 +757,7 @@ export function createProviderDraftFromProvider(provider: GatewayProviderConfig)
     modelsText: provider.models.join("\n"),
     name: provider.name,
     presetId: preset?.id ?? customProviderPresetId,
+    responsesTransport: provider.responsesTransport,
     protocolDetectionMode: provider.protocolDetectionMode === "manual" ? "manual" : "auto",
     providerPlugins: [],
     protocol,
@@ -773,7 +774,7 @@ export function providerConnectivityProviderPlugins(
   if (draft.providerPlugins.length > 0) {
     return draft.providerPlugins.filter(providerPluginEnabled);
   }
-  if (providerConnectivityApiKeyFromDraft(draft) !== localAgentProviderApiKeyValue) {
+  if (!isLocalAgentLogin(providerConnectivityApiKeyFromDraft(draft))) {
     return [];
   }
 
@@ -788,7 +789,7 @@ export function removeLocalAgentProviderPluginsForProvider(
   current: unknown[] | undefined,
   provider: GatewayProviderConfig | undefined
 ): unknown[] | undefined {
-  if (!provider || providerApiKey(provider) !== localAgentProviderApiKeyValue) {
+  if (!provider || !isLocalAgentLogin(providerApiKey(provider))) {
     return current;
   }
 
@@ -842,8 +843,7 @@ function localAgentProviderPluginMatchesNames(plugin: unknown, names: Set<string
   if (!isPlainRecord(plugin)) {
     return false;
   }
-  const key = typeof plugin.key === "string" ? plugin.key.trim().toLowerCase() : "";
-  if (!key.startsWith("miwu-local-agent-")) {
+  if (!isLocalAgentProviderPluginKey(plugin.key)) {
     return false;
   }
   const pluginProviderName = typeof plugin.providerName === "string"
@@ -1809,7 +1809,7 @@ export async function probeProviderCandidates(
 export function usesModelProtocolDetection(draft: AddProviderDraft): boolean {
   // Local login adapters supply their own fixed protocols.
   return draft.protocolDetectionMode === "auto" && draft.providerPlugins.length === 0 &&
-    providerConnectivityApiKeyFromDraft(draft) !== localAgentProviderApiKeyValue;
+    !isLocalAgentLogin(providerConnectivityApiKeyFromDraft(draft));
 }
 
 export function savedProviderProtocolProbe(draft: AddProviderDraft): GatewayProviderProbeResult | undefined {
@@ -1835,7 +1835,7 @@ export function savedProviderProtocolProbe(draft: AddProviderDraft): GatewayProv
 }
 
 export function verifiedProviderModels(probe: GatewayProviderProbeResult | undefined): Set<string> {
-  return new Set((probe?.protocols ?? []).flatMap(row => row.supported && row.model ? [row.model] : []));
+  return new Set((probe?.protocols ?? []).flatMap(row => (row.supported || row.codexWs?.supported) && row.model ? [row.model] : []));
 }
 
 export function providerDetectionTargets(models: string[], probe?: GatewayProviderProbeResult) {
@@ -1860,16 +1860,22 @@ export function mergeProviderProtocolProbe(
   const protocols = [...kept, ...(incoming?.protocols ?? [])];
   const capabilities = new Map<string, GatewayProviderCapability & { models: string[] }>();
   const protocolModels: NonNullable<GatewayProviderProbeResult["protocolModels"]> = {};
-  for (const { model, protocol, baseUrl, endpoint, supported } of protocols) {
-    if (!model || !supported || !baseUrl) continue;
-    const models = protocolModels[protocol] ??= [];
-    if (!models.includes(model)) models.push(model);
-    const key = JSON.stringify([protocol, baseUrl, protocol === "gemini_generate_content" ? undefined : endpoint]);
+  for (const row of protocols) {
+    const { model, protocol } = row;
+    const verified = verifiedProbeCapability(row);
+    if (!model || !verified) continue;
+    const { baseUrl, endpoint } = verified;
+    if (row.supported) {
+      const models = protocolModels[protocol] ??= [];
+      if (!models.includes(model)) models.push(model);
+    }
     const original = (checked.has(model) ? incoming : previous)?.capabilities?.find(item =>
       item.type === protocol && item.baseUrl === baseUrl && (!item.models || item.models.includes(model)) &&
       (!item.endpoint || item.endpoint === endpoint));
+    const key = JSON.stringify([protocol, baseUrl, protocol === "gemini_generate_content" ? undefined : endpoint,
+      original?.responsesTransport ?? verified.responsesTransport]);
     const capability = capabilities.get(key) ?? {
-      ...(original ?? { type: protocol, baseUrl, endpoint: endpoint === baseUrl ? undefined : endpoint }),
+      ...(original ?? { ...verified, endpoint: endpoint === baseUrl ? undefined : endpoint }),
       models: [] as string[]
     };
     if (!capability.models.includes(model)) capability.models.push(model);

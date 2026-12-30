@@ -30,11 +30,13 @@ if ! git -C "$source_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
 fi
 
 # Use a separate cache to make standalone and desktop builds independent.
-stage=".tmp/standalone-$revision"
+hook=native/restai-upstream-headers.patch
+stage=".tmp/standalone-$revision-$(git hash-object "$hook")"
 if [ ! -f "$stage/.ready" ]; then
     mkdir -p "$stage"
     git -C "$source_dir" archive "$revision" src/embed src/gateway_runtime src/kernel vendor > "$stage/restai.tar"
     tar -xf "$stage/restai.tar" -C "$stage"
+    git apply --directory="$stage" "$hook"
     printf '%s\n' "$revision" > "$stage/.ready"
 fi
 

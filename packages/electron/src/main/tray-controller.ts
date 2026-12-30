@@ -7,7 +7,8 @@ import { BrowserWindow, dialog, Menu, Tray, app, nativeImage, nativeTheme, scree
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadAppConfig } from "@miwu/core/config/config";
-import { APP_NAME, IPC_CHANNELS } from "@miwu/core/config/constants";
+import { usageRevision } from "@miwu/core/usage/source-revision";
+import { APP_NAME, IPC_CHANNELS, USAGE_DB_FILE, REQUEST_LOGS_DB_FILE } from "@miwu/core/config/constants";
 import { getTodayUsageTokenCount, onUsageRecorded } from "@miwu/core/usage/store";
 import { getLiveTokenRateSnapshot, onLiveTokenRateChanged } from "@miwu/core/observability/stream-experience";
 import { applyTrayLiquidGlass, isNativeLiquidGlassSupported, syncTrayLiquidGlassLayout } from "./tray-glass";
@@ -24,6 +25,9 @@ const popoverInitialHeight = 440;
 const popoverMinHeight = 180;
 const popoverMaxHeight = 680;
 const popoverMargin = 8;
+// Keep rapid tray toggles instant. Once the menu has been idle for a short time
+// release its whole renderer, including the hidden chart and account snapshots.
+const popoverIdleMs = 15_000;
 const trayActivationSuppressMs = 750;
 const trayMenuBarIconSize = 20;
 const trayWindowDarkBackgroundColor = "#161618";
@@ -32,11 +36,13 @@ const trayWindowLightBackgroundColor = "#f5f5f7";
 class TrayController {
   private ignorePopoverBlurUntil = 0;
   private popover?: BrowserWindow;
+  private popoverRelease?: NodeJS.Timeout;
   private popoverPreferredHeight = popoverInitialHeight;
   private popoverReady = false;
   private pendingPopoverShow = false;
   private refreshTimer?: NodeJS.Timeout;
   private usageTimer?: NodeJS.Timeout;
+  private usageDeferred = false;
   private titlePending = false;
   private titleDirty = false;
   private trayTooltip?: string;
@@ -46,6 +52,8 @@ class TrayController {
   private trayShowTokenRate = false;
   private trayText = normalizeTrayText(undefined);
   private todayTokens?: number;
+  private tokenRevision?: string;
+  private tokenCheckedAt = 0;
   private balanceMeter?: ProviderAccountMeter;
   private balanceRequest?: Promise<void>;
   private trayTitle = "";
@@ -86,7 +94,7 @@ class TrayController {
     if (!popover.webContents.isDestroyed()) popover.webContents.send(IPC_CHANNELS.appearanceChanged, this.appearance, this.previewScheme);
   };
 
-  start(): void {
+  start(mainWindow?: BrowserWindow): void {
     if (!supportsTrayPlatform() || this.tray) {
       return;
     }
@@ -109,6 +117,19 @@ class TrayController {
       this.suppressMainWindowActivation();
       this.showContextMenu();
     });
+    // The first tray meter can import an entire day of request history.
+    // Keep the tray interactive but let the window paint before that disk work.
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      this.usageDeferred = true;
+      const resume = () => {
+        mainWindow.off("ready-to-show", resume);
+        mainWindow.off("closed", resume);
+        this.usageDeferred = false;
+        this.refreshUsageTitle();
+      };
+      mainWindow.once("ready-to-show", resume);
+      mainWindow.once("closed", resume);
+    }
     void this.refreshTrayFromConfig();
 
     this.unsubscribeUsageUpdates = onUsageRecorded(() => {
@@ -128,12 +149,27 @@ class TrayController {
   }
 
   hidePopover(): void {
-    if (this.popover && !this.popover.isDestroyed()) {
-      this.popover.hide();
-    }
+    const popover = this.popover;
+    if (!popover || popover.isDestroyed()) return;
+    this.pendingPopoverShow = false;
+    popover.hide();
+    if (this.popoverRelease) return;
+    this.popoverRelease = setTimeout(() => {
+      this.popoverRelease = undefined;
+      if (this.popover === popover && !this.pendingPopoverShow && !popover.isDestroyed() && !popover.isVisible()) {
+        popover.destroy();
+      }
+    }, popoverIdleMs);
+    this.popoverRelease.unref();
+  }
+
+  private cancelPopoverRelease(): void {
+    clearTimeout(this.popoverRelease);
+    this.popoverRelease = undefined;
   }
 
   destroy(): void {
+    this.cancelPopoverRelease();
     nativeTheme.off("updated", this.updateAppearance);
     this.currentIcon = undefined;
     clearTimeout(this.usageTimer);
@@ -160,14 +196,14 @@ class TrayController {
     }
   }
 
-  refreshUsageTitle(): void {
-    if (!this.tray || !this.trayText.showTokens) return;
+  refreshUsageTitle(periodic = false): void {
+    if (!this.tray || this.usageDeferred || !this.trayText.showTokens) return;
     if (this.titlePending) {
       this.titleDirty = true;
       return;
     }
     this.titlePending = true;
-    void this.refreshTrayTitle().finally(() => {
+    void this.refreshTrayTitle(periodic).finally(() => {
       this.titlePending = false;
       if (this.titleDirty) {
         this.titleDirty = false;
@@ -257,7 +293,7 @@ class TrayController {
     }
     this.refreshTimer ??= setInterval(() => {
       this.refreshBalance();
-      this.refreshUsageTitle();
+      this.refreshUsageTitle(true);
     }, 15_000);
   }
 
@@ -295,6 +331,7 @@ class TrayController {
   }
 
   private showPopover(): void {
+    this.cancelPopoverRelease();
     const popover = this.ensurePopover();
     if (!this.popoverReady) {
       popover.setBounds(resolvePopoverLayout(this.tray?.getBounds(), this.popoverPreferredHeight), false);
@@ -370,6 +407,7 @@ class TrayController {
     popover.on("blur", () => this.handlePopoverBlur());
     popover.on("closed", () => {
       if (this.popover === popover) {
+        this.cancelPopoverRelease();
         this.popover = undefined;
         this.popoverReady = false;
         this.pendingPopoverShow = false;
@@ -442,11 +480,19 @@ class TrayController {
     }, 30);
   }
 
-  private async refreshTrayTitle(): Promise<void> {
+  private async refreshTrayTitle(periodic: boolean): Promise<void> {
     try {
+      const revision = await usageRevision([USAGE_DB_FILE, REQUEST_LOGS_DB_FILE]);
+      // Local completion events and explicit refreshes always bypass the cache.
+      // Bound staleness even on filesystems with coarse timestamps.
+      if (periodic && revision && revision === this.tokenRevision &&
+          performance.now() - this.tokenCheckedAt < 300_000) return;
       this.todayTokens = await getTodayUsageTokenCount();
+      this.tokenRevision = revision;
+      this.tokenCheckedAt = performance.now();
     } catch {
       this.todayTokens = undefined;
+      this.tokenRevision = undefined;
     }
     this.renderTrayTitle();
   }
@@ -712,7 +758,7 @@ function alignDimensionToDevicePixel(value: number, scaleFactor: number): number
 
 function createTrayIcon(): Electron.NativeImage {
   if (process.platform === "darwin") {
-    // Exported from brand/miwu/mark.svg. Electron loads the @2x representation alongside it.
+    // Outline from brand/miwu/app-icon.svg without the white background. Electron loads the @2x representation alongside it.
     const mark = nativeImage.createFromPath(path.join(__dirname, "../assets/miwuTemplate.png"));
     mark.setTemplateImage(true);
     return mark;

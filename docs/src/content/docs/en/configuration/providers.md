@@ -74,6 +74,7 @@ Enable **Fetch usage** and configure the refresh interval (default `300000 ms`, 
 - **Provider defaults**: **Deferred tool loading (`defer_loading`)**, **Forward thinking parameters**, and **Auto fetch latest models**.
 - **Default protocols**: Toggle supported wire protocols (`OpenAI Chat`, `OpenAI Responses`, `Anthropic Messages`, `Gemini Generate`, `Gemini Interactions`).
 - **Extra request body / Extra request headers**: JSON payloads merged into upstream requests for this provider.
+- **Agent headers** — When the client and upstream protocols match, the gateway forwards application headers such as session IDs and SDK versions. Provider settings override matching headers. Protocol conversions pass only generic and target-compatible fields. Local credentials, cookies, gateway controls and hop-by-hop fields stay local. WebSocket headers are sent during the handshake.
 
 ## Model Inspector
 

@@ -12,6 +12,27 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Outside React so the mark can paint while the application module loads. -->
+    <div id="miwu-launch" aria-hidden="true" hidden class="fixed inset-0 z-[9999] grid place-items-center overflow-hidden">
+      <div class="absolute inset-0 bg-sidebar"></div>
+      <svg class="relative w-[min(34vmin,320px)] overflow-visible text-[#161616] dark:text-[#e9e9e9]" viewBox="2 0 156 117">
+        <mask id="miwu-launch-mask" maskUnits="userSpaceOnUse" x="0" y="-10" width="160" height="130">
+          <rect y="-10" width="160" height="130" fill="white" />
+          <g fill="black">
+            <path id="miwu-launch-whiskers" d="M17 55.7Q32.6 54 47.2 61.9C50.2 63.5 48 67.8 44.8 66.3Q31.9 59.4 17.6 60.9C14 61.3 13.5 56.1 17 55.7Z
+              M14.2 72.2Q29.9 66.4 46.8 70.6C50 71.4 48.8 76.4 45.5 75.6Q30 71.9 16 77.1C12.6 78.4 10.8 73.5 14.2 72.2Z
+              M21.2 87.7Q31.8 79.2 46.2 79.6C49.6 79.7 49.4 84.7 46.1 84.7Q33.7 84.5 24.4 91.8C21.6 94 18.5 89.8 21.2 87.7Z" />
+            <use href="#miwu-launch-whiskers" transform="translate(160 0) scale(-1 1)" />
+            <g id="miwu-launch-face">
+              <rect x="56" y="46.4" width="7.2" height="17.2" rx="3.6" />
+              <path id="miwu-launch-eye" d="M0 -5V5" transform="translate(98.55 55.6)" stroke="black" stroke-width="7.2" stroke-linecap="round" fill="none" />
+              <path d="M68 76C66.1 72.4 71.3 69.9 73.1 73.1C74.3 75.3 75.7 75.3 77.1 73.2C78.6 70.8 81.4 70.8 82.9 73.2C84.3 75.3 85.7 75.3 86.9 73.1C88.7 69.9 93.9 72.4 92 76C89.7 80.5 84.3 82.2 80 78.6C75.7 82.2 70.3 80.5 68 76Z" />
+            </g>
+          </g>
+        </mask>
+        <path id="miwu-launch-shape" mask="url(#miwu-launch-mask)" fill="currentColor" />
+      </svg>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

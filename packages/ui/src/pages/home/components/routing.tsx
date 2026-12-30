@@ -394,7 +394,7 @@ export function AddRoutingRuleDialog({
   onSubmit,
   providers
 }: {
-  preview?: { profiles: string[]; rule: RouterRule };
+  preview?: { profiles: AppConfig["profile"]["profiles"]; rule: RouterRule };
   allowedRuleTypes?: Array<AddRoutingRuleDraft["type"]>;
   canSubmit: boolean;
   copyDestination?: string;

@@ -1,14 +1,15 @@
 import { distribution } from "@miwu/core/runtime/distribution";
 import { app, BrowserWindow, nativeTheme, screen, shell } from "electron";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { APP_NAME, DATADIR, IPC_CHANNELS } from "@miwu/core/config/constants";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+  clampNumber, createMainWindowShell, fitWindowSize, mainRendererUrl, mainWindowMargin,
+  mainWindowMinHeight, mainWindowMinWidth, persistMainWindowBounds, type WindowBounds
+} from "./main-window";
+import { APP_NAME, IPC_CHANNELS } from "@miwu/core/config/constants";
 import { configureClaudeDesignWindowCdp, type ClaudeDesignWindowCdpOptions } from "./claude-design-window";
 import { desktopLanguage, tr } from "./locale";
 
 type WindowName = "main" | string;
-type WindowBounds = { height: number; width: number; x?: number; y?: number };
 type PluginAppWindowOptions = {
   claudeDesignCdp?: ClaudeDesignWindowCdpOptions;
   id: string;
@@ -16,22 +17,10 @@ type PluginAppWindowOptions = {
   url: string;
 };
 
-const titleBarHeight = 46;
-const macOSTrafficLightDiameter = 14;
-const mainWindowTrafficLightPosition = {
-  x: 16,
-  y: Math.round((titleBarHeight - macOSTrafficLightDiameter) / 2)
-};
 const pluginAppTrafficLightPosition = {
   x: 16,
   y: 10
 };
-const mainWindowDefaultHeight = 760;
-const mainWindowDefaultWidth = 1180;
-const mainWindowMargin = 48;
-const mainWindowMinHeight = 560;
-const mainWindowMinWidth = 860;
-const mainWindowBoundsFile = path.join(DATADIR, "main-window-bounds.json");
 const pluginAppWindowDefaultHeight = 760;
 const pluginAppWindowDefaultWidth = 1180;
 const pluginAppWindowMinHeight = 520;
@@ -46,57 +35,93 @@ const pluginAppScriptRuns = new WeakSet<object>();
 
 // On macOS a hidden BrowserWindow can still report document.visibilityState
 // as "visible". Publish native state as well, including after a page reload.
-export function trackWindowVisibility(window: BrowserWindow): void {
+export function trackWindowVisibility(window: BrowserWindow): () => void {
   const publish = (visible: boolean) => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send(IPC_CHANNELS.appWindowVisibilityChanged, visible);
     }
   };
+  const syncVisibility = () => publish(window.isVisible() && !window.isMinimized());
   window.on("hide", () => publish(false));
   window.on("minimize", () => publish(false));
-  window.on("show", () => publish(!window.isMinimized()));
-  window.on("restore", () => publish(window.isVisible()));
-  window.webContents.on("did-finish-load", () => publish(window.isVisible() && !window.isMinimized()));
+  window.on("show", syncVisibility);
+  window.on("restore", syncVisibility);
+  window.webContents.on("did-finish-load", syncVisibility);
+  return syncVisibility;
 }
 
 class WindowsManager {
   private windows = new Map<WindowName, BrowserWindow>();
 
-  createMainWindow(): BrowserWindow {
+  private resumeView?: string;
+  private readonly ready = new WeakSet<Electron.WebContents>();
+  private readonly pending = new WeakMap<Electron.WebContents, Map<string, unknown[]>>();
+
+  // did-finish-load only covers the launch shell. React installs its listeners
+  // later and reports its first view over the existing validated IPC channel.
+  rendererReady(contents: Electron.WebContents): void {
+    this.ready.add(contents);
+    const requests = this.pending.get(contents);
+    this.pending.delete(contents);
+    requests?.forEach((args, channel) => contents.send(channel, ...args));
+  }
+
+  sendToMain(channel: string, ...args: unknown[]): void {
+    const contents = this.showMainWindow().webContents;
+    if (this.ready.has(contents)) contents.send(channel, ...args);
+    else {
+      const requests = this.pending.get(contents) ?? new Map<string, unknown[]>();
+      requests.set(channel, args);
+      this.pending.set(contents, requests);
+    }
+  }
+
+  createMainWindow(shell?: BrowserWindow, initialized?: Promise<unknown>, onShown?: () => void): BrowserWindow {
     const existing = this.getWindow("main");
     if (existing) {
       existing.focus();
       return existing;
     }
 
-    const bounds = getMainWindowInitialBounds();
-
-    const window = new BrowserWindow({
-      ...bounds,
-      acceptFirstMouse: true,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e0e" : "#f2f2f5",
-      minHeight: mainWindowMinHeight,
-      minWidth: mainWindowMinWidth,
-      show: false,
-      title: APP_NAME,
-      ...(process.platform === "darwin"
-        ? {
-            titleBarStyle: "hiddenInset" as const,
-            trafficLightPosition: mainWindowTrafficLightPosition
-          }
-        : {}),
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        devTools: distribution?.devTools ?? true,
-        preload: path.join(__dirname, "preload.js"),
-        sandbox: true,
-        webSecurity: true
-      }
-    });
-
+    const window = shell ?? createMainWindowShell(true);
     this.windows.set("main", window);
-    trackWindowVisibility(window);
+    const syncVisibility = trackWindowVisibility(window);
+    const contents = window.webContents;
+    contents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument) this.ready.delete(contents);
+    });
+    if (this.resumeView) {
+      this.pending.set(contents, new Map([[IPC_CHANNELS.appCliNavigate, [this.resumeView]]]));
+      this.resumeView = undefined;
+    }
+
+    // Only an explicit close starts reclamation. Minimize, Cmd-H and temporary
+    // hides keep their window. Invalidate even an in-flight renderer check.
+    let release: NodeJS.Timeout | undefined;
+    const cancelRelease = () => {
+      clearTimeout(release);
+      release = undefined;
+    };
+    window.on("show", cancelRelease);
+    window.once("closed", cancelRelease);
+    const scheduleRelease = () => {
+      cancelRelease();
+      const timer = release = setTimeout(async () => {
+        if (window.isDestroyed() || window.isVisible() || contents.isLoading() || contents.isDevToolsOpened()) return;
+        let view: unknown;
+        try {
+          view = await contents.executeJavaScript(`
+            document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open], [aria-modal="true"]')
+              ? null : document.querySelector('[data-idle-view]')?.getAttribute('data-idle-view')
+          `);
+        } catch { return; }
+        if (release !== timer || appIsQuitting || window.isDestroyed() || window.isVisible() ||
+            contents.isLoading() || typeof view !== "string" || !view) return;
+        this.resumeView = view;
+        window.destroy();
+      }, 30_000);
+      timer.unref();
+    };
 
     let boundsSaveTimer: NodeJS.Timeout | undefined;
     const scheduleSaveMainWindowBounds = () => {
@@ -111,9 +136,17 @@ class WindowsManager {
     window.on("resize", scheduleSaveMainWindowBounds);
     window.on("move", scheduleSaveMainWindowBounds);
 
-    window.once("ready-to-show", () => {
+    window.once("ready-to-show", async () => {
+      // Startup owns error reporting. Never reveal an unconfigured window.
+      if (initialized) {
+        try { await initialized; } catch { return; }
+      }
       if (!window.isDestroyed()) {
         window.show();
+        // macOS can show an inactive window without delivering a show event.
+        // The launch overlay and foreground polling both await this signal.
+        syncVisibility();
+        onShown?.();
       }
     });
     window.on("close", (event) => {
@@ -127,13 +160,18 @@ class WindowsManager {
       }
       event.preventDefault();
       window.hide();
+      // A quick show/close sequence on macOS can coalesce native events.
+      // Publish the final state even when the last hide event is missing.
+      syncVisibility();
+      scheduleRelease();
     });
-    window.on("closed", () => this.windows.delete("main"));
+    window.on("closed", () => {
+      clearTimeout(boundsSaveTimer);
+      if (this.windows.get("main") === window) this.windows.delete("main");
+    });
     window.webContents.on("page-title-updated", (_event, title) => {
       window.setTitle(title || APP_NAME);
     });
-
-    void window.loadURL(this.resolveRendererUrl("pages/home/index.html"));
 
     if (process.env.NODE_ENV === "development" && distribution?.devTools !== false) {
       window.webContents.openDevTools({ mode: "detach" });
@@ -143,7 +181,8 @@ class WindowsManager {
   }
 
   showMainWindow(): BrowserWindow {
-    const window = this.getWindow("main") ?? this.createMainWindow();
+    const window = this.getWindow("main");
+    if (!window) return this.createMainWindow();
     if (window.isMinimized()) {
       window.restore();
     }
@@ -316,12 +355,9 @@ class WindowsManager {
 
   isMainRenderer(sender: Electron.WebContents, frame: Electron.WebFrameMain | null): boolean {
     return this.getWindow("main")?.webContents === sender && frame === sender.mainFrame &&
-      frame.url.split(/[?#]/)[0] === this.resolveRendererUrl("pages/home/index.html");
+      frame.url.split(/[?#]/)[0] === mainRendererUrl;
   }
 
-  private resolveRendererUrl(relativeHtmlPath: string): string {
-    return pathToFileURL(path.join(__dirname, "../renderer", relativeHtmlPath)).toString();
-  }
 }
 
 const windowsManager = new WindowsManager();
@@ -337,74 +373,6 @@ app.on("before-quit", () => {
 
 function shouldHideMainWindowOnClose(): boolean {
   return (process.platform === "darwin" || process.platform === "win32") && !appIsQuitting;
-}
-
-function fitWindowSize(preferred: number, minimum: number, available: number): number {
-  return Math.max(minimum, Math.min(preferred, available > 0 ? available : preferred));
-}
-
-function getMainWindowInitialBounds(): WindowBounds {
-  const saved = loadPersistedMainWindowBounds();
-  if (saved) {
-    return saved;
-  }
-
-  const { workArea } = screen.getPrimaryDisplay();
-  const width = fitWindowSize(mainWindowDefaultWidth, mainWindowMinWidth, workArea.width - mainWindowMargin);
-  const height = fitWindowSize(mainWindowDefaultHeight, mainWindowMinHeight, workArea.height - mainWindowMargin);
-  return {
-    height,
-    width,
-    x: Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2)),
-    y: Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2))
-  };
-}
-
-function loadPersistedMainWindowBounds(): WindowBounds | undefined {
-  try {
-    const raw = JSON.parse(readFileSync(mainWindowBoundsFile, "utf8")) as Partial<WindowBounds>;
-    if (
-      typeof raw.width !== "number"
-      || typeof raw.height !== "number"
-      || !Number.isFinite(raw.width)
-      || !Number.isFinite(raw.height)
-    ) {
-      return undefined;
-    }
-    const display = typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)
-      ? screen.getDisplayMatching({
-        height: Math.max(mainWindowMinHeight, Math.round(raw.height)),
-        width: Math.max(mainWindowMinWidth, Math.round(raw.width)),
-        x: Math.round(raw.x),
-        y: Math.round(raw.y)
-      })
-      : screen.getPrimaryDisplay();
-    const { workArea } = display;
-    const width = fitWindowSize(Math.round(raw.width), mainWindowMinWidth, workArea.width);
-    const height = fitWindowSize(Math.round(raw.height), mainWindowMinHeight, workArea.height);
-    const x = typeof raw.x === "number" && Number.isFinite(raw.x)
-      ? clampNumber(Math.round(raw.x), workArea.x, Math.max(workArea.x, workArea.x + workArea.width - width))
-      : Math.round(workArea.x + Math.max(0, (workArea.width - width) / 2));
-    const y = typeof raw.y === "number" && Number.isFinite(raw.y)
-      ? clampNumber(Math.round(raw.y), workArea.y, Math.max(workArea.y, workArea.y + workArea.height - height))
-      : Math.round(workArea.y + Math.max(0, (workArea.height - height) / 2));
-    return { height, width, x, y };
-  } catch {
-    return undefined;
-  }
-}
-
-function persistMainWindowBounds(window: BrowserWindow): void {
-  if (window.isDestroyed() || window.isMinimized() || window.isMaximized() || window.isFullScreen()) {
-    return;
-  }
-  try {
-    const bounds = window.getBounds();
-    mkdirSync(path.dirname(mainWindowBoundsFile), { recursive: true });
-    writeFileSync(mainWindowBoundsFile, `${JSON.stringify(bounds, null, 2)}\n`, "utf8");
-  } catch {
-    // Ignore persistence errors on read-only or unavailable data directories.
-  }
 }
 
 function getMainWindowScreenBounds(): Required<WindowBounds> {
@@ -560,10 +528,6 @@ function isSameOrigin(baseUrl: string, targetUrl: string): boolean {
   } catch {
     return false;
   }
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, max));
 }
 
 function configurePluginAppDiagnostics(window: BrowserWindow, options: PluginAppWindowOptions): void {

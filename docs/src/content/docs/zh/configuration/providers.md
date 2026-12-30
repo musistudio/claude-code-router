@@ -74,6 +74,7 @@ CC Switch 支持 Claude、Codex、Gemini 和 OpenCode 等常用配置。Magpie �
 - **供应商级默认开关**：**延迟工具加载（`defer_loading`）**、**透传思考参数（`forwardThinkingParameters`）**、**自动拉取最新模型**。
 - **默认协议**：配置该供应商默认支持的协议集合（`OpenAI Chat`、`OpenAI Responses`、`Anthropic Messages`、`Gemini Generate`、`Gemini Interactions`）。
 - **额外请求体 / 额外请求头**：以 JSON 格式附加到发往该供应商的所有请求。
+- 客户端和上游使用相同协议时，网关保留 **Agent 请求头** 中的会话 ID、SDK 版本等业务信息。供应商设置的同名请求头优先。转换协议时仅传递通用字段和适用的目标协议字段。本地认证凭据、Cookie、网关控制头和连接级字段不会透传。WebSocket 在握手时发送请求头。
 
 ## 模型检查器
 

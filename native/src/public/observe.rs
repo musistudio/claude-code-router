@@ -26,7 +26,9 @@ pub struct Policy {
 impl Policy {
     pub fn new(c: &Value) -> Self {
         const MAX: usize = 50 * 1024 * 1024;
-        let enabled = c["requestLogs"].as_bool().unwrap_or(c["agentAnalysis"] == true);
+        let enabled = c["requestLogs"]
+            .as_bool()
+            .unwrap_or(c["agentAnalysis"] == true);
         let capture = match c["requestLogBodyCapture"].as_str() {
             Some("errors") => "errors",
             Some("all") => "all",
@@ -34,7 +36,10 @@ impl Policy {
         };
         Self {
             enabled,
-            retention_days: c["requestLogRetentionDays"].as_i64().unwrap_or(1).clamp(1, 365),
+            retention_days: c["requestLogRetentionDays"]
+                .as_i64()
+                .unwrap_or(1)
+                .clamp(1, 365),
             capture: capture.into(),
             limit: if enabled && capture != "none" {
                 c["requestLogMaxBodyBytes"]
@@ -51,31 +56,43 @@ impl Policy {
     }
 }
 
-fn headers(h: &HeaderMap) -> Value {
+// Redact before taking a snapshot, including when body logging is disabled.
+// Keep the field name so an added or removed credential is still visible.
+fn sensitive(name: &str, value: &HeaderValue) -> bool {
+    static RULES: std::sync::LazyLock<(regex::Regex, regex::Regex)> =
+        std::sync::LazyLock::new(|| {
+            let rules: HashMap<String, String> =
+                serde_json::from_str(include_str!("header-redaction.json")).unwrap();
+            let compile = |field| {
+                regex::RegexBuilder::new(&rules[field])
+                    .case_insensitive(true)
+                    .build()
+                    .unwrap()
+            };
+            (compile("name"), compile("value"))
+        });
+    value.is_sensitive()
+        || RULES.0.is_match(name)
+        || value.to_str().is_ok_and(|s| RULES.1.is_match(s))
+}
+pub(crate) fn headers(h: &HeaderMap) -> Value {
     let mut out = json!({});
-    for (k, v) in h {
+    for k in h.keys() {
         let name = k.as_str();
-        if name.starts_with("x-miwu-")
-            || [
-                "authorization",
-                "cookie",
-                "key",
-                "token",
-                "secret",
-                "password",
-                "signature",
-                "credential",
-                "auth",
-                "cert",
-            ]
-            .iter()
-            .any(|k| name.contains(k))
-        {
+        if name.starts_with("x-miwu-") {
             continue;
         }
-        if let Ok(s) = v.to_str() {
-            out[name] = json!(s)
-        }
+        let values = h.get_all(k);
+        out[name] = if values.iter().any(|v| sensitive(name, v)) {
+            json!("[redacted]")
+        } else {
+            let text = |v: &HeaderValue| json!(v.to_str().unwrap_or("[binary]"));
+            if values.iter().nth(1).is_none() {
+                text(&h[k])
+            } else {
+                Value::Array(values.iter().map(text).collect())
+            }
+        };
     }
     out
 }
@@ -102,6 +119,7 @@ impl Sample {
 #[derive(Default)]
 pub struct Wire {
     pub status: u16,
+    pub upstream_headers: Value,
     pub request: Sample,
     pub response: Sample,
     pub headers: Value,
@@ -190,11 +208,26 @@ impl Drop for Ticket<'_> {
         self.0.pending.lock().unwrap().remove(&self.1);
     }
 }
+#[derive(Clone)]
 struct Observer {
     wire: Shared,
     start: Instant,
 }
 impl Registry {
+    // The ticket outlives body preparation and the final HTTP / WS dispatch.
+    // Hold the registry lock only while looking up this attempt's wire.
+    fn observer(&self, h: &HeaderMap) -> Option<Observer> {
+        let id = h.get("x-miwu-observe")?.to_str().ok()?;
+        self.pending.lock().unwrap().get(id).cloned()
+    }
+    pub(crate) fn upstream_headers(&self, input: &HeaderMap, outbound: &HeaderMap) {
+        if let Some(observer) = self.observer(input) {
+            let mut w = observer.wire.lock().unwrap();
+            if w.enabled {
+                w.upstream_headers = headers(outbound);
+            }
+        }
+    }
     pub(crate) fn host_attempt(&self, h: &HeaderMap) -> Option<Context> {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
         let id = h.get("x-miwu-observation")?.to_str().ok()?;
@@ -221,8 +254,7 @@ impl Registry {
         h: &HeaderMap,
         body: &BufferChain,
     ) -> Option<Box<dyn InferenceObserver>> {
-        let id = h.get("x-miwu-observe")?.to_str().ok()?;
-        let observer = self.pending.lock().unwrap().remove(id)?;
+        let observer = self.observer(h)?;
         {
             let mut w = observer.wire.lock().unwrap();
             w.raw = true;
@@ -426,6 +458,20 @@ impl Context {
             &target.credential,
             &target.protocol,
         );
+        self.set_handshake(live.wire.lock().unwrap().upstream_headers.clone());
+    }
+    pub(super) fn handshake(&self) -> Value {
+        self.0
+            .lock()
+            .unwrap()
+            .wire
+            .lock()
+            .unwrap()
+            .upstream_headers
+            .clone()
+    }
+    pub(super) fn set_handshake(&self, snapshot: Value) {
+        self.0.lock().unwrap().wire.lock().unwrap().upstream_headers = snapshot;
     }
     pub fn bridge(&self) -> HeaderValue {
         let mut live = self.0.lock().unwrap();
@@ -439,11 +485,14 @@ impl Context {
         live.host_id = Some(id);
         handle
     }
-    pub(crate) fn resource_body(&self, data: &[u8]) {
+    pub(crate) fn resource_request(&self, outbound: &HeaderMap, data: &[u8]) {
         let live = self.0.lock().unwrap();
         let mut w = live.wire.lock().unwrap();
-        if w.enabled && !w.request.mime.starts_with("multipart/") {
-            w.request.add(data, live.policy.limit)
+        if w.enabled {
+            w.upstream_headers = headers(outbound);
+            if w.request.size == 0 && !w.request.mime.starts_with("multipart/") {
+                w.request.add(data, live.policy.limit)
+            }
         }
     }
     pub fn skip(&self) {
@@ -724,7 +773,7 @@ impl Capture {
         w.response.mime = "application/x-ndjson".into();
         w.response.add(text.as_bytes(), live.policy.limit);
         w.response.add(b"\n", live.policy.limit);
-        w.signals.observe(v, live.elapsed());
+        w.signals.observe_websocket(v, live.elapsed());
         if done {
             self.code = if v["type"] == "response.completed" {
                 200

@@ -219,7 +219,7 @@
       gap: var(--rail-gap);
       scrollbar-width: none;
     }
-    #primary-sidebar [data-nav-group] { display: none; }
+    #primary-sidebar [data-nav-group]:not([aria-expanded]) { display: none; }
     #primary-sidebar .sidebar-highlight { box-shadow: var(--studio-recess); }
     #primary-sidebar [data-nav-group] + div { gap: var(--rail-gap); }
     #primary-sidebar [data-sliding-item] {
@@ -535,15 +535,42 @@
   }
   [data-ui-page=api-keys] [data-ui-card-header] > div:first-child { margin-right: auto; }
   :is([data-ui-page=extensions],[data-ui-page=api-keys]) [data-ui-card-header] :is(input,[data-button]) { height: 36px; }
+  [data-ui-page=extensions] [data-ui-card-header] [role="tablist"] {
+    height: 36px;
+    border-radius: 999px;
+    padding: 3px;
+  }
+  [data-ui-page=extensions] [data-ui-card-header] [role="tab"] {
+    height: 100%;
+    border-radius: 999px;
+  }
   :is([data-ui-page=extensions],[data-ui-page=api-keys]) [data-ui-card-content] { border-radius: 14px; }
-  :is([data-ui-page=extensions],[data-ui-page=api-keys]) [data-ui-card-content] .sticky {
+  [data-ui-page=api-keys] [data-ui-card-content] .sticky {
     background: var(--card);
     border-radius: 14px;
     box-shadow: var(--studio-recess);
     padding-inline: 14px;
     border-bottom: none;
   }
-  :is([data-ui-page=extensions],[data-ui-page=api-keys]) [data-ui-card-content] .divide-y > div { padding-inline: 14px; }
+  [data-ui-page=api-keys] [data-ui-card-content] .divide-y > div { padding-inline: 14px; }
+  [data-ui-page=extensions] [data-extensions-grid] {
+    padding: 6px 6px 18px;
+  }
+  [data-ui-page=extensions] [data-extension-card] {
+    background: var(--card);
+    border: 0;
+    border-radius: 18px;
+    box-shadow: var(--mw-shadow-soft);
+  }
+  [data-ui-page=extensions] [data-extension-card]:hover {
+    box-shadow: var(--mw-shadow-raised);
+  }
+  [data-ui-page=extensions] [data-extension-card][data-enabled="false"] {
+    box-shadow: var(--studio-recess);
+  }
+  [data-ui-page=extensions] [data-extension-footer] {
+    background: transparent;
+  }
   [data-view=toolhub] [data-toolhub-section] {
     background: var(--card);
     border: 0;

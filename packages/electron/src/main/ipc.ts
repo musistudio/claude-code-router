@@ -2,9 +2,8 @@ import { setPluginBrowserFactory } from "@miwu/core/plugins/browser";
 import { debugBrowser, desktopPluginBrowser } from "./plugin-browser";
 import { startCliBridge } from "@miwu/core/runtime/cli-bridge";
 import type { CliMethod, ProviderImportSelection, ProviderImportSource } from "@miwu/core/contracts/management";
-import { defaultImportFile, detectProviderImportSources, planProviderImport } from "@miwu/core/providers/import";
 import type { ProfileFilePreviewRequest, ProfileRuntimeEntry, RequestLogDetailRequest, RequestLogBodyChunkRequest, LocalAgentProviderProbeRequest } from "@miwu/core/contracts/app";
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell, WebContentsView, type OpenDialogOptions, type Rectangle, type SaveDialogOptions } from "electron";
+import { app, BrowserWindow, dialog, nativeImage, session, shell, WebContentsView, type OpenDialogOptions, type Rectangle, type SaveDialogOptions } from "electron";
 import { desktopCloud } from "./cloud";
 import type { CloudRequest } from "@miwu/core/contracts/cloud";
 import { randomUUID } from "node:crypto";
@@ -13,18 +12,13 @@ import path from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { loadOnboardingFinished } from "@miwu/core/config/onboarding-state";
 import { builtInBrowserService } from "./built-in-browser";
-import { scanBotHandoffBluetoothTargets, scanBotHandoffWifiTargets } from "@miwu/core/agents/bot-gateway/handoff-scan-service";
-import { cancelBotGatewayQrLogin, startBotGatewayQrLogin, waitBotGatewayQrLogin } from "@miwu/core/agents/bot-gateway/qr-login-service";
-import { closeBotGatewayQrWindow, openBotGatewayQrWindow } from "./bot-gateway-qr-window-service";
-import { setDesktopLanguagePreference, tr } from "./locale";
+import { desktopLanguage, setDesktopLanguagePreference, tr } from "./locale";
 import { syncClaudeAppGatewayConfig } from "@miwu/core/agents/claude-app/gateway-service";
-import { getAppInfoPaths } from "@miwu/core/agents/app-info-paths";
+import { getDesktopAppInfo } from "./app-info";
 import { loadAppConfig, saveApiKeysConfig, saveAppConfig, saveAppThemePreference, withClaudeDesignRuntimePluginConfig } from "@miwu/core/config/config";
 import {
   APP_CONFIG_DB_FILE,
   APP_NAME,
-  CONFIGDIR,
-  DATADIR,
   IPC_CHANNELS,
   LEGACY_ACTIVE_CONFIG_FILE,
   LEGACY_API_KEYS_DB_FILES,
@@ -37,29 +31,25 @@ import { chromeLoginImportService } from "./chrome-login-import";
 import { gatewayService } from "@miwu/core/gateway/service";
 import { shouldRestartGatewayForRuntimeConfigChange } from "@miwu/core/gateway/runtime-change";
 import { getProviderAccountSnapshots, invalidateProviderAccountSnapshotCache, resetCodexRateLimitCredit, testProviderAccountConnector } from "@miwu/core/providers/account-service";
-import { detectProviderIcon } from "@miwu/core/providers/icons";
-import { fetchProviderManifest } from "@miwu/core/providers/manifest-service";
-import { manageSchedulerAccounts } from "@miwu/core/accounts/manager";
-import { getLocalAgentProviderCandidates, importLocalAgentProvider, probeLocalAgentProvider } from "@miwu/core/agents/local-providers/service";
-import { previewDiscoveredProviders, resolveDiscoveredProvider, type DiscoverySource } from "@miwu/core/providers/local-discovery";
-import { connectOpenRouterPkceOAuth, type ProviderOAuthConnectRequest } from "@miwu/core/providers/openrouter-oauth";
-import { isLaunchAtLoginSupported, syncLaunchAtLogin } from "./launch-at-login";
+import type { DiscoverySource } from "@miwu/core/providers/local-discovery";
+import type { ProviderOAuthConnectRequest } from "@miwu/core/providers/openrouter-oauth";
+import { syncLaunchAtLogin } from "./launch-at-login";
 import { getDesktopProviderCatalogModels } from "./model-catalog";
-import { getOpenRouterProviderCatalog } from "@miwu/core/providers/openrouter-provider-catalog";
 import { getProviderPresets } from "@miwu/core/providers/presets/index";
 import { checkGatewayProviderConnectivity, probeGatewayProvider, probeGatewayProviderCandidates } from "@miwu/core/providers/probe";
 import { syncProviderModelAutoRefreshService } from "@miwu/core/providers/model-auto-refresh";
 import { applyProfileConfig, retryManagedProfile, previewGlobalProfileFiles, recoverGlobalAgentProfile } from "@miwu/core/profiles/service";
 import { launchProfileTerminal } from "@miwu/core/profiles/terminal";
 import { desktopCliCommandName, getProfileOpenCommand, getProfileRuntimeStatus, openProfileFromMiwu, stopProfileFromMiwu } from "@miwu/core/profiles/launch-service";
-import { queryCodexRemoteCli } from "@miwu/core/agents/codex/remote-cli";
 import { findProfileForOpen, resolveProfileOpenSurface } from "@miwu/core/profiles/launch-core";
-import { recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
-import { getPluginMarketplace } from "@miwu/core/plugins/marketplace";
+import { commitSettings, recipeActivation, recipeCommand, type RecipeRequest } from "@miwu/core/recipes/service";
+import { manifestPages } from "@miwu/core/plugins/pages";
+import { getPluginCatalog, getPluginMarketplace, preparePluginModules } from "@miwu/core/plugins/marketplace";
+import { localRelease } from "@miwu/core/plugins/versions";
+import type { PluginModulesRequest } from "@miwu/core/contracts/app";
 import { pluginService } from "@miwu/core/plugins/service";
-import { listMcpServerTools } from "@miwu/core/mcp/tool-discovery";
 import { mergeGlobalMcpServers } from "@miwu/core/contracts/mcp";
-import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs } from "@miwu/core/observability/request-log-store";
+import { getAgentAnalysis, getAgentTracePayload, getRequestLogBodyChunk, getRequestLogDetail, getRequestLogs, requestLogRuntime } from "@miwu/core/observability/request-log-store";
 import { getLiveTokenRateSnapshot } from "@miwu/core/observability/stream-experience";
 import trayController from "./tray-controller";
 import { appUpdateService } from "./update-service";
@@ -70,25 +60,40 @@ import type { Appearance, Scheme } from "@miwu/core/theme/contracts";
 import { applyNativeThemePreference } from "./native-theme";
 import { registerProviderAccountWebContentFetchHandler } from "./provider-account-webcontent";
 import windowsManager from "./windows";
-import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppInfo, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayMcpServerConfig, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@miwu/core/contracts/app";
+import { CLAUDE_DESIGN_PLUGIN_ID, GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type AgentAnalysisFilter, type AgentAnalysisTracePayloadRequest, type ApiKeyConfig, type AppCaptureElementPngRequest, type AppCaptureElementPngResult, type AppConfig, type AppDataExportResult, type AppImageExportTargetRequest, type AppImageExportTargetResult, type AppRenderHtmlPngRequest, type AppRenderHtmlPngResult, type AppSaveConfigOptions, type BotGatewayQrLoginCancelRequest, type BotGatewayQrLoginStartRequest, type BotGatewayQrLoginWaitRequest, type BotGatewayQrWindowCloseRequest, type BotGatewayQrWindowOpenRequest, type ChromeLoginImportRequest, type GatewayMcpServerConfig, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type GatewayProviderConnectivityCheckRequest, type GatewayProviderProbeCandidatesRequest, type GatewayProviderProbeRequest, type GatewayStatus, type LocalAgentProviderImportRequest, type OpenRouterProviderCatalogRequest, type PluginDependency, type PluginDirectorySelection, type ProfileApplyResult, type ProfileOpenRequest, type ProfileOpenResult, type ProviderAccountResetRequest, type ProviderAccountSnapshotRequestOptions, type ProviderAccountTestRequest, type ProviderCatalogModelsRequest, type ProviderIconDetectionRequest, type ProviderManifestFetchRequest, type RequestLogListFilter, type RouteScriptTestRequest, type RouteScriptValidationRequest, type UsageStatsFilter, type UsageStatsRange } from "@miwu/core/contracts/app";
+import type { DesktopHandlers } from "./ipc-router";
+
+export const desktopHandlers: DesktopHandlers = { requests: new Map(), events: new Map() };
+
 const imageExportTargets = new Map<string, string>();
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 const gatewayPluginSurfaceIdSet = new Set<string>(GATEWAY_PLUGIN_SURFACE_IDS);
 
-registerProviderAccountWebContentFetchHandler({ BrowserWindow, WebContentsView, session });
+registerProviderAccountWebContentFetchHandler({ WebContentsView, session });
 setPluginBrowserFactory(desktopPluginBrowser);
 
 // Only event-independent operations are shared with the authenticated local CLI.
 // Renderer-specific operations below still validate their real IPC sender.
 const actions = new Map<CliMethod, (...args: unknown[]) => unknown>();
 function registerAction<Args extends unknown[]>(name: CliMethod, channel: string, handler: (...args: Args) => unknown) {
-  ipcMain.handle(channel, (_event, ...args: Args) => handler(...args));
+  desktopHandlers.requests.set(channel, (_event, ...args: Args) => handler(...args));
   actions.set(name, (...args) => handler(...args as Args));
 }
+
+const views = new WeakMap<Electron.WebContents, { page: string; language: string }>();
+desktopHandlers.events.set(IPC_CHANNELS.appCliViewState, (event, page, language) => {
+  if (windowsManager.isMainRenderer(event.sender, event.senderFrame) && typeof page === "string" && typeof language === "string") {
+    views.set(event.sender, { page, language });
+    windowsManager.rendererReady(event.sender);
+    setDesktopLanguagePreference(language);
+  }
+});
 
 export function startDesktopCliBridge() {
   actions.set("pluginBrowserDebug", (action, token, input) => debugBrowser(action, token, input));
   actions.set("loginPluginBrowser", (id, url) => pluginService.loginBrowser(readString(id) ?? "", readString(url) ?? ""));
+  actions.set("openThemeTray", () => trayController.openThemePreview());
+  actions.set("saveAppearance", (value, preference) => persistAppearance(value, preference as AppConfig["theme"] | undefined));
   actions.set("getPluginStatus", () => pluginService.getStatus());
   const mainWindow = () => {
     const window = windowsManager.getWindow("main");
@@ -111,27 +116,16 @@ export function startDesktopCliBridge() {
   actions.set("browserBack", id => builtInBrowserService.goBackAutomationTab(readString(id)));
   actions.set("browserForward", id => builtInBrowserService.goForwardAutomationTab(readString(id)));
   actions.set("browserDismissHandoff", () => builtInBrowserService.resolveAutomationHandoff("dismissed"));
-  const views = new WeakMap<Electron.WebContents, { page: string; language: string }>();
-  ipcMain.on(IPC_CHANNELS.appCliViewState, (event, page, language) => {
-    if (windowsManager.isMainRenderer(event.sender, event.senderFrame) && typeof page === "string" && typeof language === "string") {
-      views.set(event.sender, { page, language });
-      setDesktopLanguagePreference(language);
-    }
-  });
   actions.set("getDesktopState", () => {
     const window = mainWindow();
     return window ? { visible: window.isVisible(), bounds: window.getContentBounds(), ...views.get(window.webContents) } : { visible: false };
   });
   actions.set("showDesktopPage", page => {
-    const window = windowsManager.showMainWindow();
-    if (!views.has(window.webContents)) throw new Error("Main window is loading. Retry after getDesktopState returns a page.");
-    window.webContents.send(IPC_CHANNELS.appCliNavigate, page);
+    windowsManager.sendToMain(IPC_CHANNELS.appCliNavigate, page);
     return page;
   });
   actions.set("setLanguagePreference", language => {
-    const window = mainWindow();
-    if (!window) throw new Error("Open the main window first.");
-    window.webContents.send(IPC_CHANNELS.appCliLanguageChanged, language);
+    windowsManager.sendToMain(IPC_CHANNELS.appCliLanguageChanged, language);
     return language;
   });
   actions.set("exportData", file => exportAppData(mainWindow(), readString(file) || dataExportSaveDialogOptions(new Date().toISOString()).defaultPath));
@@ -139,12 +133,14 @@ export function startDesktopCliBridge() {
   actions.set("prepareImageExportTarget", request => prepareImageExportTarget(mainWindow(), request as AppImageExportTargetRequest));
   actions.set("renderHtmlPng", (request, file) => renderHtmlPng(mainWindow(), request as AppRenderHtmlPngRequest, readString(file)));
   actions.set("cloud", request => desktopCloud(request as CloudRequest,
-    (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }), url => shell.openExternal(url)));
+    (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }), url => shell.openExternal(url), desktopLanguage()));
+  actions.set("commitBatch", async next => commitSettings(await loadAppConfig(), next as AppConfig,
+    recipeActivation(gatewayService, (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }))));
   return startCliBridge("desktop", async (method, args) => {
     const action = actions.get(method);
     if (!action) throw new Error("Unsupported desktop operation. Update miwu Desktop.");
     const result = await action(...args);
-    if (["saveConfig", "saveApiKeys", "recipe", "recoverGlobalProfile", "applyClaudeAppGateway", "setThemePreference", "cloud"].includes(method)) {
+    if (["saveConfig", "saveApiKeys", "recipe", "commitBatch", "saveAppearance", "recoverGlobalProfile", "applyClaudeAppGateway", "setThemePreference", "cloud"].includes(method)) {
       mainWindow()?.webContents.send(IPC_CHANNELS.appCliConfigChanged);
     }
     return result;
@@ -159,24 +155,27 @@ function publishAppearance(appearance: Appearance, scheme?: Scheme) {
 }
 
 // A Tray or browser window may mount after a live preview has already started.
-ipcMain.on(IPC_CHANNELS.appearanceSubscribe, event => {
+desktopHandlers.events.set(IPC_CHANNELS.appearanceSubscribe, event => {
   if (pendingAppearance) event.reply(IPC_CHANNELS.appearanceChanged, pendingAppearance.appearance, pendingAppearance.scheme);
 });
-ipcMain.handle(IPC_CHANNELS.appearanceOpenTray, event => {
+desktopHandlers.requests.set(IPC_CHANNELS.appearanceOpenTray, event => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return false;
   return trayController.openThemePreview();
 });
-ipcMain.handle(IPC_CHANNELS.appearanceGet, () => loadAppearance());
-ipcMain.handle(IPC_CHANNELS.appearanceSave, async (event, value: unknown, preference?: AppConfig["theme"]) => {
+registerAction("getAppearance", IPC_CHANNELS.appearanceGet, () => loadAppearance());
+desktopHandlers.requests.set(IPC_CHANNELS.appearanceSave, async (event, value: unknown, preference?: AppConfig["theme"]) => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) throw new Error("Invalid theme sender");
+  return persistAppearance(value, preference);
+});
+async function persistAppearance(value: unknown, preference?: AppConfig["theme"]) {
   const revision = ++previewRevision;
   const saved = await saveAppearance(value, preference);
   if (preference !== undefined) applyAppThemePreference(preference);
   if (revision === previewRevision) publishAppearance(saved);
   return saved;
-});
+}
 let previewRevision = 0;
-ipcMain.on(IPC_CHANNELS.appearancePreview, async (event, value: unknown, scheme?: Scheme) => {
+desktopHandlers.events.set(IPC_CHANNELS.appearancePreview, async (event, value: unknown, scheme?: Scheme) => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return;
   const revision = ++previewRevision;
   try {
@@ -192,44 +191,25 @@ function applyAppThemePreference(theme: AppConfig["theme"]): void {
   trayController.refreshTheme(theme);
 }
 
-registerAction("getAppInfo", IPC_CHANNELS.appGetInfo, () => {
-  const { antigravityAppPath, chatgptAppPath, opencodeAppPath, workbuddyAppPath } = getAppInfoPaths();
-  return {
-    ...(antigravityAppPath ? { antigravityAppPath } : {}),
-    ...(chatgptAppPath ? { chatgptAppPath } : {}),
-    cliPath: path.join(CONFIGDIR, "bin", desktopCliCommandName + (process.platform === "win32" ? ".cmd" : "")),
-    configDbFile: APP_CONFIG_DB_FILE,
-    configDir: CONFIGDIR,
-    dataDir: DATADIR,
-    desktop: true,
-    launchAtLoginSupported: isLaunchAtLoginSupported(),
-    name: APP_NAME,
-    ...(opencodeAppPath ? { opencodeAppPath } : {}),
-    platform: process.platform,
-    requestLogsDbFile: REQUEST_LOGS_DB_FILE,
-    usageDbFile: USAGE_DB_FILE,
-    version: app.getVersion(),
-    ...(workbuddyAppPath ? { workbuddyAppPath } : {})
-  } satisfies AppInfo;
-});
+registerAction("getAppInfo", IPC_CHANNELS.appGetInfo, getDesktopAppInfo);
 
-ipcMain.handle(IPC_CHANNELS.appExportData, async (event): Promise<AppDataExportResult> => {
+desktopHandlers.requests.set(IPC_CHANNELS.appExportData, async (event): Promise<AppDataExportResult> => {
   return exportAppData(BrowserWindow.fromWebContents(event.sender));
 });
-ipcMain.handle(IPC_CHANNELS.appCaptureElementPng, async (event, request: AppCaptureElementPngRequest): Promise<AppCaptureElementPngResult> => {
+desktopHandlers.requests.set(IPC_CHANNELS.appCaptureElementPng, async (event, request: AppCaptureElementPngRequest): Promise<AppCaptureElementPngResult> => {
   return captureElementPng(BrowserWindow.fromWebContents(event.sender), request);
 });
-ipcMain.handle(IPC_CHANNELS.appPrepareImageExportTarget, async (event, request: AppImageExportTargetRequest): Promise<AppImageExportTargetResult> => {
+desktopHandlers.requests.set(IPC_CHANNELS.appPrepareImageExportTarget, async (event, request: AppImageExportTargetRequest): Promise<AppImageExportTargetResult> => {
   return prepareImageExportTarget(BrowserWindow.fromWebContents(event.sender), request);
 });
-ipcMain.handle(IPC_CHANNELS.appRenderHtmlPng, async (event, request: AppRenderHtmlPngRequest): Promise<AppRenderHtmlPngResult> => {
+desktopHandlers.requests.set(IPC_CHANNELS.appRenderHtmlPng, async (event, request: AppRenderHtmlPngRequest): Promise<AppRenderHtmlPngResult> => {
   return renderHtmlPng(BrowserWindow.fromWebContents(event.sender), request);
 });
 
-ipcMain.handle(IPC_CHANNELS.appCloud, async (event, request: CloudRequest) => {
+desktopHandlers.requests.set(IPC_CHANNELS.appCloud, async (event, request: CloudRequest) => {
   if (!windowsManager.isMainRenderer(event.sender, event.senderFrame)) return { ok: false, error: "failed" };
   const result = await desktopCloud(request, (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }),
-    url => shell.openExternal(url));
+    url => shell.openExternal(url), desktopLanguage());
   if ((request.action === "oauth" || request.action === "verifyMfa") &&
       (result.ok || result.error === "mfaRequired") && !event.sender.isDestroyed()) {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -238,20 +218,21 @@ ipcMain.handle(IPC_CHANNELS.appCloud, async (event, request: CloudRequest) => {
   }
   return result;
 });
-registerAction("getConfig", IPC_CHANNELS.appGetConfig, () => loadAppConfig());
+registerAction("getConfig", IPC_CHANNELS.appGetConfig, loadAppConfig);
 registerAction("getPendingProviderDeepLinks", IPC_CHANNELS.appGetPendingProviderDeepLinks, () => deepLinkService.consumePendingProviderRequests());
-registerAction("getLocalAgentProviderCandidates", IPC_CHANNELS.appGetLocalAgentProviderCandidates, () => getLocalAgentProviderCandidates());
+registerAction("getLocalAgentProviderCandidates", IPC_CHANNELS.appGetLocalAgentProviderCandidates, async () => (await import("@miwu/core/agents/local-providers/service.js")).getLocalAgentProviderCandidates());
 registerAction("scanDiscoveredProviders", IPC_CHANNELS.appScanDiscoveredProviders, async (source: DiscoverySource) => {
   const config = await loadAppConfig();
-  return previewDiscoveredProviders(source, config.Providers);
+  return (await import("@miwu/core/providers/local-discovery.js")).previewDiscoveredProviders(source, config.Providers);
 });
-registerAction("resolveDiscoveredProvider", IPC_CHANNELS.appResolveDiscoveredProvider, (id: string, url: string, preview: string) => resolveDiscoveredProvider(id, url, preview));
+registerAction("resolveDiscoveredProvider", IPC_CHANNELS.appResolveDiscoveredProvider, async (id: string, url: string, preview: string) => (await import("@miwu/core/providers/local-discovery.js")).resolveDiscoveredProvider(id, url, preview));
 // Only the native picker can supply a custom path. Keep the path and reviewed
 // IDs in the main process, never the parsed credentials between actions.
 let lastImport: { source: ProviderImportSource; file: string; ids: Set<string> } | undefined;
-ipcMain.handle(IPC_CHANNELS.appDetectProviderImportSources, () => detectProviderImportSources());
+registerAction("detectProviderImportSources", IPC_CHANNELS.appDetectProviderImportSources, async () => (await import("@miwu/core/providers/import/index.js")).detectProviderImportSources());
 registerAction("previewProviderImport", IPC_CHANNELS.appPreviewProviderImport, async (source: ProviderImportSource, chooseFile?: boolean) => {
   if (source !== "cc-switch" && source !== "magpie") throw new Error("Unknown provider import source.");
+  const { defaultImportFile, planProviderImport } = await import("@miwu/core/providers/import/index.js");
   let file = defaultImportFile(source);
   if (chooseFile) {
     const options: OpenDialogOptions = {
@@ -274,12 +255,13 @@ registerAction("resolveProviderImport", IPC_CHANNELS.appResolveProviderImport, a
   if (!previous || !Array.isArray(ids) || ids.some(id => !previous.ids.has(id))) {
     throw new Error("Provider selection changed. Preview again.");
   }
+  const { planProviderImport } = await import("@miwu/core/providers/import/index.js");
   const plan = await planProviderImport(previous.source, (await loadAppConfig()).Providers, previous.file);
   return plan.resolve(ids);
 });
 registerAction("connectProviderOAuth", IPC_CHANNELS.appConnectProviderOAuth, async (request: ProviderOAuthConnectRequest) => {
   if (request?.provider === "openrouter") {
-    return connectOpenRouterPkceOAuth((url) => shell.openExternal(url));
+    return (await import("@miwu/core/providers/openrouter-oauth.js")).connectOpenRouterPkceOAuth((url) => shell.openExternal(url));
   }
   throw new Error("Unsupported OAuth provider.");
 });
@@ -289,7 +271,7 @@ registerAction("getProfileOpenCommand", IPC_CHANNELS.appGetProfileOpenCommand, a
     ensureLauncher: true
   });
 });
-registerAction("queryCodexRemoteCli", IPC_CHANNELS.appQueryCodexRemoteCli, (request: unknown) => queryCodexRemoteCli(request));
+registerAction("queryCodexRemoteCli", IPC_CHANNELS.appQueryCodexRemoteCli, async (request: unknown) => (await import("@miwu/core/agents/codex/remote-cli.js")).queryCodexRemoteCli(request));
 registerAction("previewGlobalProfileFiles", IPC_CHANNELS.appPreviewGlobalProfileFiles, (request: ProfileFilePreviewRequest) => previewGlobalProfileFiles(request));
 // Claude Design runs in a shared Electron window, never signal its process.
 let designSession: { window: BrowserWindow; entry: ProfileRuntimeEntry } | undefined;
@@ -300,29 +282,37 @@ registerAction("getProfileRuntimeStatus", IPC_CHANNELS.appGetProfileRuntimeStatu
 });
 registerAction("getProviderAccountSnapshots", IPC_CHANNELS.appGetProviderAccountSnapshots, (provider?: string, options?: ProviderAccountSnapshotRequestOptions) => getProviderAccountSnapshots(provider, options));
 registerAction("getProviderCatalogModels", IPC_CHANNELS.appGetProviderCatalogModels, (request: ProviderCatalogModelsRequest) => getDesktopProviderCatalogModels(request));
-registerAction("getOpenRouterProviderCatalog", IPC_CHANNELS.appGetOpenRouterProviderCatalog, (request: OpenRouterProviderCatalogRequest) => getOpenRouterProviderCatalog(request));
+registerAction("getOpenRouterProviderCatalog", IPC_CHANNELS.appGetOpenRouterProviderCatalog, async (request: OpenRouterProviderCatalogRequest) => (await import("@miwu/core/providers/openrouter-provider-catalog.js")).getOpenRouterProviderCatalog(request));
 registerAction("getProviderPresets", IPC_CHANNELS.appGetProviderPresets, () => getProviderPresets());
 registerAction("getAgentAnalysis", IPC_CHANNELS.appGetAgentAnalysis, (filter?: AgentAnalysisFilter) => getAgentAnalysis(filter));
 registerAction("getAgentTracePayload", IPC_CHANNELS.appGetAgentTracePayload, (request: AgentAnalysisTracePayloadRequest) => getAgentTracePayload(request));
 registerAction("getGatewayStatus", IPC_CHANNELS.appGetGatewayStatus, () => gatewayService.getStatus());
 registerAction("recipe", IPC_CHANNELS.appRecipe, (request: RecipeRequest) =>
   recipeCommand(request, recipeActivation(gatewayService, (previous, saved) => applySavedConfig(previous, saved, { applyProfile: false }))));
+registerAction("getPluginCatalog", IPC_CHANNELS.appGetPluginCatalog, (refresh?: boolean) => getPluginCatalog(refresh === true));
+registerAction("preparePluginModules", IPC_CHANNELS.appPreparePluginModules, (request: PluginModulesRequest) => preparePluginModules(request));
 registerAction("getPluginMarketplace", IPC_CHANNELS.appGetPluginMarketplace, () => getPluginMarketplace());
+desktopHandlers.requests.set(IPC_CHANNELS.appInvokePluginPageAction, (_event, request) => pluginService.invokePageAction(request));
+registerAction("getPluginPages", IPC_CHANNELS.appGetPluginPages, () => pluginService.getPages());
 registerAction("getRequestLogDetail", IPC_CHANNELS.appGetRequestLogDetail, (request: RequestLogDetailRequest) => getRequestLogDetail(request));
 registerAction("getRequestLogBodyChunk", IPC_CHANNELS.appGetRequestLogBodyChunk, (request: RequestLogBodyChunkRequest) => getRequestLogBodyChunk(request));
 registerAction("getRequestLogs", IPC_CHANNELS.appGetRequestLogs, (filter?: RequestLogListFilter) => getRequestLogs(filter));
 registerAction("getUpdateStatus", IPC_CHANNELS.appGetUpdateStatus, () => appUpdateService.getStatus());
 registerAction("getUsageStats", IPC_CHANNELS.appGetUsageStats, (range?: UsageStatsRange, filter?: UsageStatsFilter) => getUsageStats(range, filter));
-ipcMain.handle(IPC_CHANNELS.appPollUsageStats, (_event, range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
+desktopHandlers.requests.set(IPC_CHANNELS.appPollRoutingLogs, (_event, revision?: string) =>
+  requestLogRuntime.pollRoutingLogs(revision));
+desktopHandlers.requests.set(IPC_CHANNELS.appPollRequestLogs, (_event, filter: RequestLogListFilter, revision?: string, preview?: boolean) =>
+  requestLogRuntime.pollList(filter, revision, preview));
+desktopHandlers.requests.set(IPC_CHANNELS.appPollUsageStats, (_event, range: UsageStatsRange, filter: UsageStatsFilter, previousRevision?: string) =>
   pollUsageStats(range, filter, previousRevision));
-registerAction("fetchProviderManifest", IPC_CHANNELS.appFetchProviderManifest, (request: ProviderManifestFetchRequest) => fetchProviderManifest(request));
-registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => manageSchedulerAccounts(request, loadAppConfig, {
+registerAction("fetchProviderManifest", IPC_CHANNELS.appFetchProviderManifest, async (request: ProviderManifestFetchRequest) => (await import("@miwu/core/providers/manifest-service.js")).fetchProviderManifest(request));
+registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccounts, async (request: import("@miwu/core/contracts/app").SchedulerAccountRequest) => (await import("@miwu/core/accounts/manager.js")).manageSchedulerAccounts(request, loadAppConfig, {
   command: desktopCliCommandName,
   pickAccountFolder: async () => {
     const window = BrowserWindow.getFocusedWindow();
     const options: OpenDialogOptions = {
       properties: ["openDirectory"],
-      title: tr("Choose account pool folder", "选择号池文件夹")
+      title: tr("Choose account folder", "选择账号文件夹")
     };
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
     return result.canceled ? undefined : result.filePaths[0];
@@ -333,11 +323,11 @@ registerAction("manageSchedulerAccounts", IPC_CHANNELS.appManageSchedulerAccount
     env: { ELECTRON_RUN_AS_NODE: "1" }
   })
 }));
-registerAction("importLocalAgentProvider", IPC_CHANNELS.appImportLocalAgentProvider, (request: LocalAgentProviderImportRequest) => importLocalAgentProvider(request));
-registerAction("probeLocalAgentProvider", IPC_CHANNELS.appProbeLocalAgentProvider, (request: LocalAgentProviderProbeRequest) => probeLocalAgentProvider(request));
+registerAction("importLocalAgentProvider", IPC_CHANNELS.appImportLocalAgentProvider, async (request: LocalAgentProviderImportRequest) => (await import("@miwu/core/agents/local-providers/service.js")).importLocalAgentProvider(request));
+registerAction("probeLocalAgentProvider", IPC_CHANNELS.appProbeLocalAgentProvider, async (request: LocalAgentProviderProbeRequest) => (await import("@miwu/core/agents/local-providers/service.js")).probeLocalAgentProvider(request));
 registerAction("listMcpServerTools", IPC_CHANNELS.appListMcpServerTools, async (serverOrName: string | GatewayMcpServerConfig) => {
   if (serverOrName && typeof serverOrName === "object" && typeof serverOrName.transport === "string") {
-    return listMcpServerTools(serverOrName);
+    return (await import("@miwu/core/mcp/tool-discovery.js")).listMcpServerTools(serverOrName);
   }
   const name = typeof serverOrName === "string" ? serverOrName.trim() : "";
   if (!name) {
@@ -350,7 +340,7 @@ registerAction("listMcpServerTools", IPC_CHANNELS.appListMcpServerTools, async (
   if (!server) {
     throw new Error("MCP server must be saved before tool discovery.");
   }
-  return listMcpServerTools(server);
+  return (await import("@miwu/core/mcp/tool-discovery.js")).listMcpServerTools(server);
 });
 registerAction("startChromeLoginImport", IPC_CHANNELS.appStartChromeLoginImport, async (request: ChromeLoginImportRequest) => {
   return await chromeLoginImportService.createJob(request);
@@ -372,10 +362,10 @@ registerAction("openPluginApp", IPC_CHANNELS.appOpenPluginApp, async (pluginId: 
 registerAction("closeTray", IPC_CHANNELS.appCloseTray, () => {
   trayController.hidePopover();
 });
-registerAction("detectProviderIcon", IPC_CHANNELS.appDetectProviderIcon, (request: ProviderIconDetectionRequest) => {
-  return detectProviderIcon(request);
+registerAction("detectProviderIcon", IPC_CHANNELS.appDetectProviderIcon, async (request: ProviderIconDetectionRequest) => {
+  return (await import("@miwu/core/providers/icons.js")).detectProviderIcon(request);
 });
-ipcMain.handle(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
+desktopHandlers.requests.set(IPC_CHANNELS.appSelectPluginDirectory, async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const options: OpenDialogOptions = {
     buttonLabel: tr("Select plugin", "选择插件"),
@@ -464,26 +454,26 @@ registerAction("applyClaudeAppGateway", IPC_CHANNELS.appApplyClaudeAppGateway, a
     message: `${synced.result.message}\n${gatewayDetail}\n${apiKeyDetail}`
   };
 });
-registerAction("startBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginStart, (request: BotGatewayQrLoginStartRequest) => {
-  return startBotGatewayQrLogin(request);
+registerAction("startBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginStart, async (request: BotGatewayQrLoginStartRequest) => {
+  return (await import("@miwu/core/agents/bot-gateway/qr-login-service.js")).startBotGatewayQrLogin(request);
 });
-registerAction("waitBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginWait, (request: BotGatewayQrLoginWaitRequest) => {
-  return waitBotGatewayQrLogin(request);
+registerAction("waitBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginWait, async (request: BotGatewayQrLoginWaitRequest) => {
+  return (await import("@miwu/core/agents/bot-gateway/qr-login-service.js")).waitBotGatewayQrLogin(request);
 });
-registerAction("cancelBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginCancel, (request: BotGatewayQrLoginCancelRequest) => {
-  return cancelBotGatewayQrLogin(request);
+registerAction("cancelBotGatewayQrLogin", IPC_CHANNELS.appBotGatewayQrLoginCancel, async (request: BotGatewayQrLoginCancelRequest) => {
+  return (await import("@miwu/core/agents/bot-gateway/qr-login-service.js")).cancelBotGatewayQrLogin(request);
 });
-registerAction("openBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowOpen, (request: BotGatewayQrWindowOpenRequest) => {
-  return openBotGatewayQrWindow(request);
+registerAction("openBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowOpen, async (request: BotGatewayQrWindowOpenRequest) => {
+  return (await import("./bot-gateway-qr-window-service.js")).openBotGatewayQrWindow(request);
 });
-registerAction("closeBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowClose, (request: BotGatewayQrWindowCloseRequest) => {
-  return closeBotGatewayQrWindow(request);
+registerAction("closeBotGatewayQrWindow", IPC_CHANNELS.appBotGatewayQrWindowClose, async (request: BotGatewayQrWindowCloseRequest) => {
+  return (await import("./bot-gateway-qr-window-service.js")).closeBotGatewayQrWindow(request);
 });
-registerAction("scanBotHandoffWifiTargets", IPC_CHANNELS.appBotHandoffWifiTargetsScan, () => {
-  return scanBotHandoffWifiTargets();
+registerAction("scanBotHandoffWifiTargets", IPC_CHANNELS.appBotHandoffWifiTargetsScan, async () => {
+  return (await import("@miwu/core/agents/bot-gateway/handoff-scan-service.js")).scanBotHandoffWifiTargets();
 });
-registerAction("scanBotHandoffBluetoothTargets", IPC_CHANNELS.appBotHandoffBluetoothTargetsScan, () => {
-  return scanBotHandoffBluetoothTargets();
+registerAction("scanBotHandoffBluetoothTargets", IPC_CHANNELS.appBotHandoffBluetoothTargetsScan, async () => {
+  return (await import("@miwu/core/agents/bot-gateway/handoff-scan-service.js")).scanBotHandoffBluetoothTargets();
 });
 registerAction("applyProfile", IPC_CHANNELS.appApplyProfile, async (id?: string) => {
   const config = await loadAppConfig();
@@ -1263,6 +1253,7 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
     "plugin";
   const name = readString(manifest?.name) || readString(packageJson?.displayName) || readString(packageJson?.name);
   const apps = readPluginApps(manifest, packageJson);
+  const pages = manifestPages(manifest, packageJson);
   const permissions = readPluginPermissions(manifest, packageJson);
   const surfaces = readPluginSurfaces(manifest, packageJson);
   const dependencies = readPluginDependencies(directory, manifest, packageJson);
@@ -1274,6 +1265,8 @@ function inspectPluginDirectory(directory: string): PluginDirectorySelection {
   }
   return {
     ...(apps.length ? { apps } : {}),
+    ...(pages ? { pages } : {}),
+    ...localRelease(manifest, packageJson),
     dependencies,
     directory,
     id,

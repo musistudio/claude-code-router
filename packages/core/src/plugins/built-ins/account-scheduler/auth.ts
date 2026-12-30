@@ -1,12 +1,12 @@
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import type { AppConfig, GatewayProviderConfig } from "@miwu/core/contracts/app";
 import { readKimiAuth, resolveKimiAuth, kimiAccessTokenExpired, kimiIdentityHeaders,
   type KimiOauthReference } from "@miwu/core/agents/local-providers/kimi";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { isRecord } from "@miwu/core/gateway/internal/value";
 import { providerRuntimeId } from "@miwu/core/routing/model-registry";
 import { providerCredentialRuntimeId } from "@miwu/core/providers/runtime-topology";
 import { claudePoolId, claudeAccountId, claudeAccountBase, codexAccountBase, codexAccountId } from "@miwu/core/contracts/account-scheduler";
-import { resolveCodex } from "./codex-account";
+import { prepareCodexResponseBody, resolveCodex } from "./codex-account";
 import { digest } from "./strategies";
 
 type Kimi = { ref: KimiOauthReference; account: string; provider: string; base: string };
@@ -24,9 +24,9 @@ export class Logins {
     const sources = new Map<string, Kimi>();
     for (const source of config.Providers) {
       if (source.enabled === false || !source.id || source.credentials?.length ||
-          (source.api_key || source.apiKey || source.apikey) !== localAgentProviderApiKey) continue;
+          !isLocalAgentLogin(source.api_key || source.apiKey || source.apikey)) continue;
       const plugin = config.providerPlugins?.find(p => isRecord(p) && p.enabled !== false &&
-        typeof p.key === "string" && p.key.startsWith("miwu-local-agent-") && p.key.includes("kimi-cli-oauth") &&
+        isLocalAgentProviderPluginKey(p.key) && p.key.includes("kimi-cli-oauth") &&
         [source.name, providerRuntimeId(source)].includes(String(p.providerName)));
       if (!isRecord(plugin) || !isRecord(plugin.kimiOauth)) continue;
       const { key, oauthHost } = plugin.kimiOauth;
@@ -82,13 +82,7 @@ export class Logins {
       headers.authorization = "Bearer " + auth.token;
       headers["chatgpt-account-id"] = auth.workspace;
       if (auth.fedramp) headers["x-openai-fedramp"] = "true";
-      if (isRecord(body) && destination.pathname.endsWith("/responses")) {
-        delete body.max_output_tokens;
-        body.store = false;
-        body.instructions ||= "You are a helpful assistant.";
-        body.stream = true;
-        if (typeof body.input === "string") body.input = [{ role: "user", content: body.input }];
-      }
+      if (isRecord(body) && destination.pathname.endsWith("/responses")) prepareCodexResponseBody(body);
       return async () => (await resolveCodex(login.codex, auth.token)).token !== auth.token;
     }
     const auth = await resolveKimiAuth(login.ref);

@@ -6,6 +6,19 @@ import test from "node:test";
 import { claudeDesignRuntimePluginConfig, claudeShipRuntimePluginConfig, migrateKnownGatewayPluginConfigsForTest, withClaudeDesignRuntimePluginConfig } from "@miwu/core/config/config.ts";
 import { MIWU_DESKTOP_APP_ENV } from "@miwu/core/runtime/desktop-app.ts";
 
+test("scheduler migration drops the old mode once while preserving policy and opt-in", () => {
+  const policy = { defaultPolicy: { strategy: "earliest-reset" }, providers: { lab: { affinity: "turn" } } };
+  for (const [mode, enabled, active] of [["shadow", true, false], ["shadow", false, false],
+    ["enforce", true, true], ["enforce", false, false]]) {
+    const plugin = { id: "account-scheduler", enabled, config: { ...policy, mode } };
+    const foreign = { ...plugin, id: "other" };
+    const result = migrateKnownGatewayPluginConfigsForTest([plugin, foreign]);
+    assert.equal(result.changed, true);
+    assert.deepEqual(result.plugins, [{ id: plugin.id, enabled: active, config: policy }, foreign]);
+    assert.deepEqual(migrateKnownGatewayPluginConfigsForTest(result.plugins), { ...result, changed: false });
+  }
+});
+
 test("legacy combined Claude Design plugin config migrates to split Design and Ship plugins", { skip: !process.versions.electron }, () => {
   const extensionsRoot = mkdtempSync(path.join(os.tmpdir(), "miwu-extensions-migration-"));
   const previousExtensionsDir = process.env.MIWU_EXTENSIONS_DIR;

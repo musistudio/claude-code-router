@@ -1,8 +1,10 @@
+import { parsePluginPages } from "@miwu/core/plugins/pages";
+import { pluginEngines } from "@miwu/core/plugins/versions";
 import { appearanceSettingKey, type Appearance } from "@miwu/core/theme/contracts";
 import { normalizeTrayText } from "@miwu/core/contracts/tray-text";
 import { migrateClaudePool } from "@miwu/core/contracts/account-pools";
 import { providerCredentialRuntimeId, providerCredentialSlug } from "@miwu/core/providers/runtime-topology";
-import { configuredScheduler } from "@miwu/core/contracts/account-scheduler";
+import { configuredScheduler, migrateSchedulerPlugin } from "@miwu/core/contracts/account-scheduler";
 import { browserGrant } from "@miwu/core/contracts/plugin-browser";
 import { trayWidgetVariantValues } from "@miwu/core/contracts/tray";
 import { normalizeOverviewSettings } from "@miwu/core/contracts/overview";
@@ -433,13 +435,15 @@ export function saveRecipeConfig(config: AppConfig): Promise<AppConfig> {
 export function validateAppConfig(config: AppConfig): AppConfig {
   const normalizedConfig = reconcileProfileModelSelections(withSingleEnabledGlobalProfiles(config));
   for (const plugin of normalizedConfig.plugins ?? []) {
+    pluginEngines(plugin.engines);
+    pluginEngines(plugin.previousRelease?.engines);
     if (plugin.browserGrant !== undefined) {
       if (!plugin.permissions?.includes("browser")) throw Error("Declare the browser permission before granting browser access.");
       browserGrant(plugin.browserGrant);
     }
   }
   const scheduler = configuredScheduler(normalizedConfig);
-  if (scheduler?.mode === "enforce") {
+  if (scheduler) {
     normalizedConfig.Providers = normalizedConfig.Providers.map(provider => {
       if (!provider.credentials?.length) return provider;
       const known = new Set<string>();
@@ -1097,7 +1101,8 @@ function parseToolHub(value: unknown): Partial<ToolHubConfig> | undefined {
         },
         webFetch: serverTools.webFetch === true,
         pageReader: provider === "tavily" && serverTools.pageReader !== "builtin" ? "tavily" : "builtin",
-        codexLive: serverTools.codexLive === true,
+        // Saving another tool first must not turn an unset search preference into an explicit opt-out.
+        ...(typeof serverTools.codexLive === "boolean" && { codexLive: serverTools.codexLive }),
         ...(typeof serverTools.imageModel === "string" && serverTools.imageModel.trim() && { imageModel: serverTools.imageModel.trim() }),
         ...(Array.isArray(serverTools.remoteMcpServers) && { remoteMcpServers: parseStringArray(serverTools.remoteMcpServers) ?? [] })
       };
@@ -1508,6 +1513,7 @@ function parseProviders(value: unknown): GatewayProviderConfig[] | undefined {
         models,
         name,
         provider: readString(item.provider),
+        responsesTransport: parseEnumValue(item.responsesTransport, ["http", "websocket", "both"], undefined),
         protocolDetectionMode: parseEnumValue(item.protocolDetectionMode, ["auto", "manual"], undefined),
         transformer: item.transformer,
         type: readString(item.type)
@@ -1837,6 +1843,8 @@ function parseProviderCapabilities(value: unknown): GatewayProviderCapability[] 
         baseUrl,
         ...(Array.isArray(item.models) ? { models: parseStringArray(item.models) ?? [] } : {}),
         endpoint: readString(item.endpoint),
+        ...(type === "openai_responses" && item.responsesTransport !== undefined
+          ? { responsesTransport: parseEnumValue(item.responsesTransport, ["http", "websocket", "both"], undefined) } : {}),
         source: source === "preset" || source === "detected" ? source : undefined,
         type
       };
@@ -2609,6 +2617,16 @@ function parseProxyUpstreamMode(value: unknown): ProxyRuntimeConfig["upstream"][
   return undefined;
 }
 
+function releaseMetadata(item: Record<string, unknown>) {
+  const engines = pluginEngines(item.engines);
+  const requirements = Array.isArray(item.requirements) ? item.requirements.flatMap(value => {
+    if (!isObject(value)) return [];
+    const id = readString(value.id);
+    return id ? [{ id, integrity: readString(value.integrity), surfaces: parseGatewayPluginSurfaces(value.surfaces) }] : [];
+  }) : [];
+  return { ...(engines ? { engines } : {}), ...(requirements.length ? { requirements } : {}) };
+}
+
 function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
@@ -2626,6 +2644,7 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
       if (item.integrity !== undefined && typeof item.integrity !== "string") return undefined;
       const modulePath = readString(item.module) || readString(item.path);
       const apps = parseGatewayPluginApps(item.apps);
+      const pages = savedPluginPages(item.pages);
       const coreGateway = parseGatewayPluginCoreGateway(item.coreGateway);
       const rawSurfaces = item.surfaces ?? item.surface;
       const prior = isObject(item.previousRelease) ? item.previousRelease : undefined;
@@ -2642,6 +2661,7 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
 
       return {
         ...(apps ? { apps } : {}),
+        ...(pages ? { pages } : {}),
         ...(item.config !== undefined ? { config: item.config } : {}),
         ...(coreGateway ? { coreGateway } : {}),
         enabled: typeof item.enabled === "boolean" ? item.enabled : true,
@@ -2652,10 +2672,15 @@ function parseGatewayPlugins(value: unknown): GatewayPluginConfig[] | undefined 
         ...(item.runtime === "application-v1" && isObject(item.applicationGrant) && typeof item.applicationGrant.keyId === "string"
           && Array.isArray(item.applicationGrant.models) ? { applicationGrant: { keyId: item.applicationGrant.keyId,
             models: item.applicationGrant.models.filter((model): model is string => typeof model === "string") } } : {}),
+        ...releaseMetadata(item),
+        ...(item.marketplaceApp === true && !modulePath && (apps || pages) ? { marketplaceApp: true as const } : {}),
+        ...(item.versionPinned === true ? { versionPinned: true } : {}),
         ...(typeof item.version === "string" ? { version: item.version } : {}),
-        ...(prior && oldModule && oldHash ? { previousRelease: {
+        ...(prior && ((oldModule && oldHash) || (prior.marketplaceApp === true && !oldModule && item.marketplaceApp === true)) ? { previousRelease: {
+          ...(prior.marketplaceApp === true ? { marketplaceApp: true as const } : {}),
+          ...releaseMetadata(prior),
           module: oldModule, integrity: oldHash, version: readString(prior.version),
-          apps: parseGatewayPluginApps(prior.apps), permissions: parseGatewayPluginPermissions(prior.permissions),
+          apps: parseGatewayPluginApps(prior.apps), pages: savedPluginPages(prior.pages), permissions: parseGatewayPluginPermissions(prior.permissions),
           surfaces: parseGatewayPluginSurfaces(prior.surfaces),
           ...(prior.runtime === "application-v1" ? { runtime: prior.runtime } : {})
         } } : {}),
@@ -2684,8 +2709,8 @@ function migrateKnownGatewayPluginConfigs(plugins: GatewayPluginConfig[] | undef
 
   for (const sourcePlugin of sourcePlugins) {
     const moduleMigration = migrateExternalizedPluginModuleConfig(sourcePlugin);
-    const plugin = moduleMigration.plugin;
-    changed = changed || moduleMigration.changed;
+    const plugin = migrateSchedulerPlugin(moduleMigration.plugin);
+    changed = changed || moduleMigration.changed || plugin !== moduleMigration.plugin;
 
     if (plugin.id === CLAUDE_SHIP_PLUGIN_ID) {
       const shipMigration = migrateClaudeShipPluginConfig(plugin);
@@ -3357,6 +3382,11 @@ function gatewayPluginPermissionAlias(value: string): string {
 function isAllGatewayPluginPermissionsKey(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   return normalized === "*" || normalized === "all";
+}
+
+function savedPluginPages(value: unknown) {
+  try { return parsePluginPages(value); }
+  catch { return undefined; } // Malformed contributions cannot break startup or other plugins.
 }
 
 function parseGatewayPluginApps(value: unknown): GatewayPluginAppConfig[] | undefined {

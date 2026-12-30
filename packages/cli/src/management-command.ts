@@ -6,6 +6,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { confirmed, checkRevision, data, edits, lookup, parse, persist, type Options } from "./edits";
+import { batchActions, batchCommand } from "./batch-command";
+import { commands } from "./command-spec";
+import { doctor, logsCommand, waitCommand } from "./diagnostics";
+import { gatewayRequest } from "./gateway-request";
+import { watchFinished } from "./plugin-watch";
 import { resourceCommand } from "./resource-command";
 import { panelCommand } from "./panel-command";
 import { balanceCommand } from "./balance-command";
@@ -21,8 +26,7 @@ import { providerRemovalPlan, renameProviderReferences, resolveProviderModelSele
 import { applyRegistryDefaultsToProvider } from "@miwu/core/providers/capability-registry";
 import { providerProtocolBase, rebaseProviderCapabilities } from "@miwu/core/providers/endpoints";
 import { providerPresets } from "@miwu/core/providers/presets/index";
-import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@miwu/core/providers/plugin-templates";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey, materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@miwu/core/providers/plugin-templates";
 import { prepareProvider, protocols } from "./provider-command";
 import { describeMethod } from "./help";
 import { describeInput, isObject, mergePatch, readJson, readObject, redact, safeKey, validateInput } from "./inputs";
@@ -140,8 +144,9 @@ async function providerCommand(action: string, args: string[]) {
   }
   const p = lookup(config.Providers, ref, "provider");
   if (action === "get") return p;
-  const isLoginPlugin = (plugin: unknown) => p.api_key === localAgentProviderApiKey && isObject(plugin) &&
-    typeof plugin.key === "string" && plugin.key.startsWith("miwu-local-agent-") &&
+  const localLogin = isLocalAgentLogin(p.api_key || p.apiKey || p.apikey);
+  const isLoginPlugin = (plugin: unknown) => localLogin && isObject(plugin) &&
+    isLocalAgentProviderPluginKey(plugin.key) &&
     [p.name, p.id, p.id + "::" + p.type, p.name + "::" + p.type].includes(String(plugin.providerName ?? plugin.provider));
   if (action === "probe" || action === "refresh") {
     checkRevision(config, options);
@@ -182,7 +187,7 @@ async function providerCommand(action: string, args: string[]) {
   if (action === "update") {
     const patch = data(options);
     if ("id" in patch) throw new Error("Provider ID is read-only.");
-    if (p.api_key === localAgentProviderApiKey && ["type", "api_base_url", "baseUrl", "baseurl"].some(key => key in patch)) {
+    if (localLogin && ["type", "api_base_url", "baseUrl", "baseurl"].some(key => key in patch)) {
       throw new Error("Re-import a local login to change its name, protocol or URL.");
     }
     if (patch.type !== undefined && !protocols.some(type => type === patch.type)) throw new Error("Unsupported protocol. See provider --help.");
@@ -509,12 +514,28 @@ export async function runManagementCommand(group: string, action: string, args: 
   const reveal = args.includes("--show-secrets");
   const rest = args.filter(arg => arg !== "--show-secrets" && arg !== "--json");
   const value = await dispatch(group, action, rest, reveal);
-  const schema = action === "schema" || (group === "rpc" && ["list", "describe"].includes(action)) || (group === "bot" && action === "platforms");
+  if (value === watchFinished) return;
+  const schema = group === "describe" || action === "schema" || (group === "rpc" && ["list", "describe"].includes(action)) || (group === "bot" && action === "platforms");
   process.stdout.write(JSON.stringify(reveal || schema ? value ?? null : redact(value ?? null), null, 2) + "\n");
 }
 
 async function dispatch(group: string, action: string, args: string[], reveal: boolean): Promise<unknown> {
+  const all = action === undefined ? args : [action, ...args];
   switch (group) {
+    case "doctor": return doctor(all);
+    case "batch": return batchCommand(all, dispatch);
+    case "wait": return waitCommand(action, args);
+    case "logs": return logsCommand(action, args);
+    case "request": return gatewayRequest(all);
+    case "describe": {
+      if (!all.length) return { schemaVersion: 1, commands: Object.keys(commands), rpc: ["rpc", "list"], fallback: ["help", "<group>", "<action>", "--json"] };
+      if (action === "rpc" && args.length === 1) return describeMethod(args[0]);
+      const name = all.join(" ");
+      if (!Object.hasOwn(commands, name)) throw Error("Unknown command specification. Use help <group> [action] --json.");
+      const spec = commands[name];
+      return { schemaVersion: 1, command: all, ...spec, ...(name === "batch" ? { actions: batchActions } : {}),
+        ...(spec.inputSchema ? { schema: describeInput(spec.inputSchema) } : {}) };
+    }
     case "overview": case "tray": return panelCommand(group, action, args);
     case "balance": return balanceCommand(action, args);
     case "rule": case "mcp": case "bot": case "plugin": case "fusion": return resourceCommand(group, action, args);

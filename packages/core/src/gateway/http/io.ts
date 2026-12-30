@@ -82,9 +82,10 @@ export function readRemoteControlQueryAuthToken(request: IncomingMessage): strin
 
 export function forwardHeaders(headers: IncomingHttpHeaders): Record<string, string> {
   const forwarded: Record<string, string> = {};
+  const hop = new Set(headers.connection?.toLowerCase().split(",").map(name => name.trim()));
   for (const [key, value] of Object.entries(headers)) {
     const normalized = key.toLowerCase();
-    if (proxyHeaderDenyList.has(normalized) || value === undefined) {
+    if (proxyHeaderDenyList.has(normalized) || hop.has(normalized) || value === undefined) {
       continue;
     }
     forwarded[normalized] = Array.isArray(value) ? value.join(",") : String(value);

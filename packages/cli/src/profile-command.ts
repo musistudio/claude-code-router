@@ -50,7 +50,9 @@ export function parseProfileArgs(args: string[]): ProfileCliOptions {
   return options;
 }
 
-export async function runProfileChild(plan: Pick<ProfileLaunchPlan, "args" | "command" | "cwd">, env: NodeJS.ProcessEnv, started?: (pid: number) => void): Promise<number> {
+export async function runProfileChild(plan: Pick<ProfileLaunchPlan, "args" | "command" | "cwd">, env: NodeJS.ProcessEnv,
+  started?: (pid: number) => void, stop?: AbortSignal): Promise<number> {
+  if (stop?.aborted) return 1;
   if (path.isAbsolute(plan.command) && !existsSync(plan.command)) {
     throw new Error(`Profile launcher was not found: ${plan.command}. Open miwu once or re-save the profile.`);
   }
@@ -64,7 +66,10 @@ export async function runProfileChild(plan: Pick<ProfileLaunchPlan, "args" | "co
     windowsVerbatimArguments: !!launch.windowsVerbatimArguments
   });
   if (child.pid) started?.(child.pid);
-  return waitForChild(child);
+  const terminate = () => { child.kill("SIGTERM"); };
+  stop?.addEventListener("abort", terminate, { once: true });
+  try { return await waitForChild(child); }
+  finally { stop?.removeEventListener("abort", terminate); }
 }
 
 function waitForChild(child: ReturnType<typeof spawn>): Promise<number> {
@@ -72,7 +77,8 @@ function waitForChild(child: ReturnType<typeof spawn>): Promise<number> {
     child.on("exit", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : 1)));
     child.on("error", (error) => {
       process.stderr.write(`${error.message}\n`);
-      resolve(1);
+      // A failed signal does not mean the child exited. Keep the login lease.
+      if (!child.pid) resolve(1);
     });
   });
 }

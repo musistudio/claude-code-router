@@ -267,7 +267,7 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                     .or(credential["apikey"].as_str())
                     .filter(|s| !s.is_empty())
                     .ok_or("missing provider API key")?;
-                if secret == "miwu-local-agent-login" {
+                if matches!(secret, "miwu-local-agent-login" | "ccr-local-agent-login") {
                     return Err("Local account refresh requires the managed gateway".into());
                 }
                 let key = format!("MIWU_PUBLIC_PROVIDER_{}", startup.resources.len());
@@ -366,6 +366,19 @@ fn providers(startup: &mut Startup, plan: &mut Plan, c: &Value) -> Result<(), Fa
                         "openai-responses-ws",
                     ] {
                         let ws = client == "openai-responses-ws";
+                        if target == "openai-responses"
+                            && matches!(
+                                (
+                                    capability["responsesTransport"]
+                                        .as_str()
+                                        .or(provider["responsesTransport"].as_str()),
+                                    ws
+                                ),
+                                (Some("http"), true) | (Some("websocket"), false)
+                            )
+                        {
+                            continue;
+                        }
                         if (client == "gemini-interactions") != (target == "gemini-interactions") {
                             continue;
                         }

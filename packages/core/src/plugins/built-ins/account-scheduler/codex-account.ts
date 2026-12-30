@@ -1,6 +1,7 @@
 import { reserveLogin } from "@miwu/core/accounts/state";
 import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ProviderAccountSnapshot, SchedulerAccount } from "@miwu/core/contracts/app";
 import { account, appServer, home, readFile, snapshot, windowMeter } from "@miwu/core/accounts/account-home";
 import { digest } from "./strategies";
@@ -14,6 +15,14 @@ function claims(token = "") {
 // different seats in one organization, or a personal and a work subscription.
 export function codexIdentity(id: string) {
   return codexAuthIdentity(readFile(id, "auth.json"));
+}
+
+export function prepareCodexResponseBody(body: Record<string, unknown>) {
+  delete body.max_output_tokens;
+  body.store = false;
+  body.instructions ||= "You are a helpful assistant.";
+  body.stream = true;
+  if (typeof body.input === "string") body.input = [{ role: "user", content: body.input }];
 }
 
 export function codexAuthIdentity(authFile: { tokens?: { access_token?: string; id_token?: string; account_id?: string } }) {
@@ -124,12 +133,31 @@ export function codexFailure(id: string, status: number, until?: number) {
   }
 }
 
+// The in-memory queue serializes calls within a single process. A token may
+// also be shared by the desktop, gateway and multiple terminal launchers.
+async function refreshOnce(id: string, token: string, limits: boolean) {
+  const until = Date.now() + 16000;
+  for (;;) {
+    let lock;
+    try { lock = reserveLogin("refresh-" + id, "edit"); }
+    catch (error) {
+      if (!(error instanceof Error && error.message === "account_busy") || Date.now() >= until) throw error;
+      await delay(80);
+      continue;
+    }
+    try {
+      if (credentials(id).token !== token) return limits ? await rpc(id, false, true) : undefined;
+      return await rpc(id, true, limits);
+    } finally { lock.release(); }
+  }
+}
+
 export function resolveCodex(id: string, rejected?: string) {
   return withAccountLock(id, async () => {
     try {
       const previous = credentials(id);
       if (!expiresSoon(previous.expires) && previous.token !== rejected) return previous;
-      await rpc(id, true, false);
+      await refreshOnce(id, previous.token, false);
       const next = credentials(id);
       if (next.token === rejected || next.expires <= Date.now()) throw Error("reauth");
       cache.set(id, { ...cache.get(id), state: "ready" });
@@ -152,7 +180,7 @@ export async function readCodexQuota(id: string, force = false): Promise<Provide
     catch { return old ?? snapshot("Codex", [], Date.now(), 15000); }
     try {
       const previous = credentials(id);
-      const value = (await rpc(id, expiresSoon(previous.expires), true))!;
+      const value = (await (expiresSoon(previous.expires) ? refreshOnce(id, previous.token, true) : rpc(id, false, true)))!;
       credentials(id);
       cache.set(id, { state: value.meters.length ? "ready" : "unavailable", snapshot: value, retryAt: cache.get(id)?.retryAt });
       return value;

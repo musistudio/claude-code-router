@@ -1,0 +1,25 @@
+{
+  "reserved": [
+    "host", "connection", "keep-alive", "upgrade", "expect", "te", "trailer",
+    "transfer-encoding", "content-length", "content-type", "content-encoding", "accept-encoding",
+    "http2-settings", "content-md5", "digest", "content-digest", "repr-digest",
+    "x-request-id", "x-client-request-id", "traceparent", "tracestate", "x-accel-buffering",
+    "origin", "referer", "forwarded", "via", "cdn-loop", "true-client-ip", "client-ip",
+    "x-http-method-override", "x-http-method", "x-method-override", "x-rewrite-url",
+    "x-mcp-key", "x-goog-authuser", "x-amz-target", "x-client-cert", "x-forwarded",
+    "x-auth", "auth", "session", "x-session", "key", "authorization", "www-authenticate",
+    "chatgpt-account-id", "chatgpt-user-id", "x-openai-fedramp", "x-client-key", "x-authentication"
+  ],
+  "reservedPrefixes": [
+    "sec-", "proxy-", "cf-", "x-miwu-", "x-restai-", "x-ccr-", "x-auth-", "x-gateway-", "x-target-",
+    "x-proxy-", "x-forwarded-", "x-authentication-", "x-mcp-key-", "x-internal-", "x-provider-", "x-real-", "x-original-", "x-envoy-"
+  ],
+  "sensitiveParts": [
+    "secret", "token", "api-key", "apikey", "access-key", "private-key", "subscription-key", "auth-key",
+    "credential", "authorization", "cookie", "password", "signature", "bearer", "jwt", "csrf"
+  ],
+  "convertedPrefixes": [
+    "x-opencode-", "x-goog-", "x-amz-", "x-codex-", "x-claude-", "x-anthropic-",
+    "x-openai-", "x-gemini-", "x-stainless-"
+  ]
+}

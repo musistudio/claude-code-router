@@ -102,3 +102,25 @@ export function tabContentMotion(reduced: Reduced) {
     exit: { opacity: 0, transition: uiTransition("feedback", reduced) }
   };
 }
+
+export function extensionCardMotion(reduced: Reduced) {
+  const hidden = reduced ? { opacity: 0 } : { opacity: 0, y: motionOffset.popover, scale: 0.985 };
+  return {
+    initial: reduced ? false as const : hidden,
+    animate: {
+      opacity: 1,
+      y: 0,
+      scale: 1
+    },
+    exit: {
+      ...hidden,
+      transition: uiTransition("feedback", reduced)
+    },
+    transition: {
+      layout: uiTransition("reorder", reduced),
+      opacity: uiTransition("feedback", reduced),
+      y: uiTransition("panel", reduced),
+      scale: uiTransition("panel", reduced)
+    }
+  };
+}

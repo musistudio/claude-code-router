@@ -22,7 +22,7 @@ miwu Desktop and the Web management UI share the same sidebar workspace and Sett
 | [Providers & configuration](providers/) | 5-column visual routing canvas, quick connect, Provider & Model inspectors, API key pools, and usage tracking |
 | [Agent Config](profiles/) | Managing all 11 supported agents, miwu-scoped vs. global modes, CLI/App launching, and per-profile routing |
 | [Recipes](recipes/) | Declarative JSON recipes, typed input binding, diff preview, safety boundaries, and rollback |
-| [miwu Cloud](cloud/) | Sign-in & 2FA, voucher redemption, Cloud models, AES-256-GCM E2EE sync, and Personal Device Network |
+| [miwu Cloud](cloud/) | Sign-in & 2FA, Stripe top-ups, Cloud models, AES-256-GCM E2EE sync, and Personal Device Network |
 | [API keys](api-keys/) | Local gateway client keys, expiration presets, and per-minute/hour/day limits |
 | [Diagnostics and observability](observability/) | Opt-in request logs, body capture levels, streaming metrics, and session call-chain traces |
 | [General and server](server/) | Native RestAI gateway Host/Port, theme/language, upstream proxy modes, launch at login, and JSON data export |

@@ -1,4 +1,6 @@
 import { botWorkerDispatch, botWorkerSource } from "../bot-gateway/worker-source";
+import { createCodexPredictions } from "@miwu/core/agents/codex/app-predictions";
+import { createCodexAppSessionClient } from "@miwu/core/agents/codex/app-session-client";
 import { codexBaseInstructions } from "@miwu/core/agents/codex/base-instructions";
 import { codexRemoteToken, createNativeCodexReader, privatePluginTools } from "@miwu/core/agents/codex/remote-cli-runtime";
 import { codexRemoteCliUrl, privateCodexMarkets } from "@miwu/core/contracts/codex-remote";
@@ -361,16 +363,28 @@ async function runCodexCliMiddleware(args) {
 
   const requestMap = new Map();
   const current = { cwd: "" };
+  const predictions = runtimeAgent === "codex" && profile && modelProvider !== "openai" &&
+    normalizeProfileSurface(nonEmptyEnv("MIWU_PROFILE_SURFACE")) === "app" &&
+    !nonEmptyEnv("MIWU_WORKBUDDY_PROFILE") && !boolEnv("MIWU_CODEX_BOT_WORKER")
+    ? (${createCodexPredictions.toString()})(modelProvider) : undefined;
   const remote = nativeCodexReader(runtimeAgent);
+  const desktop = runtimeAgent === "codex" ? (${createCodexAppSessionClient.toString()})(process.env, require("node:https")) : undefined;
   const stdinRl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
   function handleLocalLine(line) {
+    if (desktop && desktop.forward(line, reply => {
+      if (reply) writeLine(process.stdout, reply);
+      else forwardToChild(line);
+    })) return;
+    forwardToChild(line);
+  }
+  function forwardToChild(line) {
     const custom = customAppServerLineResponse(line);
     if (custom) {
       writeLine(process.stdout, custom);
       return;
     }
-    const rewritten = rewriteCodexStdinLine(line);
-    trackRequestLine(rewritten, requestMap, current);
+    const rewritten = rewriteCodexStdinLine(line, predictions);
+    trackRequestLine(rewritten, requestMap, current, desktop);
     if (child.stdin.writable) child.stdin.write(rewritten + "\n");
   }
   stdinRl.on("line", (line) => {
@@ -381,7 +395,10 @@ async function runCodexCliMiddleware(args) {
     handleLocalLine(line);
   });
   stdinRl.on("close", () => {
-    const finish = () => { if (child.stdin.writable) child.stdin.end(); };
+    const finish = async () => {
+      if (desktop) await desktop.drain();
+      if (child.stdin.writable) child.stdin.end();
+    };
     if (remote) remote.drain(finish);
     else finish();
   });
@@ -391,7 +408,7 @@ async function runCodexCliMiddleware(args) {
   const stdoutRl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity, terminal: false });
   stdoutRl.on("line", (line) => {
     cleanupAuthBootstrap();
-    const rewritten = rewriteCodexStdoutLine(line, requestMap);
+    const rewritten = rewriteCodexStdoutLine(line, requestMap, desktop, predictions);
     botBridge().handleJsonRpcLine(rewritten);
     if (!shouldSuppressBotBridgeLine(rewritten)) {
       const displayed = imagePreviewFilter ? imagePreviewFilter(rewritten) : rewritten;
@@ -632,7 +649,7 @@ function cliConfigString(key, value) {
   return key + "=\"" + tomlEscape(value) + "\"";
 }
 
-function rewriteCodexStdoutLine(line, requestMap) {
+function rewriteCodexStdoutLine(line, requestMap, desktop, predictions) {
   let value;
   try {
     value = JSON.parse(line);
@@ -640,6 +657,8 @@ function rewriteCodexStdoutLine(line, requestMap) {
     return line;
   }
   const id = jsonRpcIdKey(value.id);
+  desktop?.accept(value);
+  if (predictions?.response(value)) return JSON.stringify(value);
   if (!id || !requestMap.has(id)) return line;
   const request = requestMap.get(id);
   requestMap.delete(id);
@@ -822,7 +841,7 @@ function normalizeNativeImagePath(file) {
   return process.platform === "darwin" ? normalized.replace(/^\/private(?=\/(?:var|tmp)\/)/, "") : normalized;
 }
 
-function rewriteCodexStdinLine(line) {
+function rewriteCodexStdinLine(line, predictions) {
   let value;
   try {
     value = JSON.parse(line);
@@ -838,7 +857,7 @@ function rewriteCodexStdinLine(line) {
   if (value.method === "model/list" || value.method === "plugin/list") {
     log("app_server_list_request", { method: value.method, params: value.params || {} });
   }
-  let changed = false;
+  let changed = predictions?.request(value) ?? false;
   if (normalizeCliAppServerRequest(value)) {
     changed = true;
     log("codex_app_server_request_normalized", { method: value.method, id: jsonRpcIdKey(value.id) });
@@ -1170,7 +1189,7 @@ function isPlainObject(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-function trackRequestLine(line, requestMap, current) {
+function trackRequestLine(line, requestMap, current, desktop) {
   let value;
   try {
     value = JSON.parse(line);
@@ -1180,6 +1199,7 @@ function trackRequestLine(line, requestMap, current) {
   const id = jsonRpcIdKey(value.id);
   const method = typeof value.method === "string" ? value.method : undefined;
   if (!id || !method) return;
+  desktop?.track(value);
   const cwd = requestWorkspaceCwd(value, method);
   if (cwd) current.cwd = cwd;
   const nativeHandshake = method === "initialize" && process.env.MIWU_CODEX_NATIVE_BINDING;
@@ -3864,6 +3884,7 @@ function virtualChatGptAuth(workspaceName) {
   const encode = (value) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
   const claims = {
     ...(process.env.MIWU_CODEX_NATIVE_BINDING ? { miwu_binding: process.env.MIWU_CODEX_NATIVE_BINDING } : {}),
+    ...(process.env.MIWU_CODEX_USAGE_BINDING ? { miwu_usage: process.env.MIWU_CODEX_USAGE_BINDING } : {}),
     ...(nativeClientProduct ? { miwu_client: nativeClientProduct } : {}),
     exp: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60,
     "https://api.openai.com/auth": {
@@ -5569,6 +5590,8 @@ function withoutKeys(env, keys) {
 function childEnvForAgent(agent) {
   const next = withoutKeys(process.env, ["CODEX_CLI_PATH", "ZCODE_CLI_PATH", "MIWU_REAL_CODEX_CLI_PATH", "CODEXL_REAL_CODEX_CLI_PATH", "MIWU_REAL_ZCODE_CLI_PATH", "CODEXL_REAL_ZCODE_CLI_PATH"]);
   delete next.MIWU_CODEX_REMOTE_CLI_URL;
+  delete next.MIWU_CODEX_USAGE_BINDING;
+  delete next.MIWU_CODEX_USAGE_CA;
   delete next.MIWU_CODEX_REMOTE_CLI_AUTH_FILE;
   delete next.MIWU_CODEX_REMOTE_CLI_TIMEOUT_MS;
   const blockedPrefixes = agent === "zcode" ? ["MIWU_CODEX_", "CODEXL_CODEX_"] : ["MIWU_ZCODE_", "CODEXL_ZCODE_"];

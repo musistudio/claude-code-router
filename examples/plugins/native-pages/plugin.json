@@ -1,0 +1,8 @@
+{
+  "id": "native-pages",
+  "name": "Native page gallery",
+  "version": "1.0.0",
+  "module": "./index.cjs",
+  "permissions": ["trusted-code", "pages"],
+  "surfaces": { "apps": true, "gateway": false, "provider": false }
+}

@@ -1,3 +1,5 @@
+import { verifiedProbeCapability } from "./probe-capability";
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { WebSocket } from "ws";
 import { fields, overlay } from "@miwu/core/providers/request-fields";
 import { localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
@@ -17,7 +19,6 @@ import type {
 } from "@miwu/core/contracts/app";
 import { codexDefaultBaseUrl, readCodexAuth } from "@miwu/core/agents/local-providers/codex";
 import { opencodeCatalogProtocolModelMap } from "@miwu/core/agents/local-providers/opencode";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { readClaudeCodeOauth } from "@miwu/core/agents/local-providers/service";
 import { isLocalClaudeCodeOauthProviderPlugin, mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
 import { findProviderPresetByBaseUrl, providerApiKeySafetyIssue, providerPresets } from "@miwu/core/providers/presets/index";
@@ -168,7 +169,7 @@ async function runProbe(request: GatewayProviderProbeRequest): Promise<Probe> {
   };
 }
 
-type SingleBaseRequest = GatewayProviderProbeRequest & { checkCodexWs?: boolean; preferredEndpoint?: string };
+type SingleBaseRequest = GatewayProviderProbeRequest & { checkCodexWs?: boolean | "only"; preferredEndpoint?: string };
 
 async function probeSingleBase(request: SingleBaseRequest): Promise<Probe> {
   pruneProbeCache();
@@ -363,7 +364,8 @@ function recordProviderConnectivityRequestLog(
     return;
   }
 
-  const protocol = check.report.protocols.find((item) => item.supported) ?? check.report.protocols[0];
+  const protocol = check.report.protocols.find(item => item.supported || item.codexWs?.supported) ?? check.report.protocols[0];
+  const transport = !protocol?.supported && protocol?.codexWs?.supported ? protocol.codexWs : protocol;
   const candidate = protocol
     ? request.candidates.find((item) => item.baseUrl === protocol.baseUrl)
     : request.candidates[0];
@@ -378,6 +380,7 @@ function recordProviderConnectivityRequestLog(
     message: check.report.message,
     protocols: check.report.protocols.map((item) => ({
       endpoint: item.endpoint,
+      codexWs: item.codexWs,
       message: item.message,
       protocol: item.protocol,
       status: item.status,
@@ -415,8 +418,8 @@ function recordProviderConnectivityRequestLog(
     responseBodyText,
     responseHeaders: {},
     startedAt: check.startedAt,
-    statusCode: protocol?.status ?? (successful ? 200 : 599),
-    url: protocol?.endpoint ?? candidate?.baseUrl ?? "provider-connectivity-check"
+    statusCode: transport?.status ?? (successful ? 200 : 599),
+    url: transport?.endpoint ?? candidate?.baseUrl ?? "provider-connectivity-check"
   });
 }
 
@@ -458,6 +461,12 @@ async function resolveGatewayProviderProbe(request: SingleBaseRequest): Promise<
   const protocolResults = mode === "models" ? [] : (await mapProbeModels(typedModels, async (model) => {
     const results: GatewayProviderProbeProtocolResult[] = [];
     for (const protocol of candidates) {
+      if (request.checkCodexWs === "only" && protocol === "openai_responses") {
+        // Keep socket success out of HTTP capability inference.
+        const codexWs = await probeCodexWs(parsed, request, model);
+        results.push({ model, protocol, supported: false, endpoint: codexWs.endpoint, message: codexWs.message, codexWs });
+        continue;
+      }
       const result = await probeProtocolConnectivity(parsed, request, model, protocol);
       if (request.checkCodexWs && protocol === "openai_responses") {
         result.codexWs = await probeCodexWs(parsed, request, model);
@@ -507,7 +516,7 @@ function providerProbeCacheKey(request: SingleBaseRequest): string {
     fieldsHash: hashSensitiveValue(JSON.stringify([request.extraBody, request.extraHeaders])),
     localClaudeTokenHash: hashSensitiveValue(localClaudeProbeToken(request.apiKey, request.providerPlugins ?? []) ?? ""),
     baseUrl: request.baseUrl.trim(),
-    checkCodexWs: request.checkCodexWs === true,
+    checkCodexWs: request.checkCodexWs ?? false,
     preferredEndpoint: request.preferredEndpoint,
     mode: request.mode ?? "protocols",
     models: uniqueStrings(request.models ?? []),
@@ -552,7 +561,7 @@ function hashSensitiveValue(value: string): string {
 }
 
 function providerProbeHasSupportedProtocol(probe: GatewayProviderProbeResult): boolean {
-  return probe.protocols.some((item) => item.supported);
+  return probe.protocols.some(item => item.supported || item.codexWs?.supported);
 }
 
 function mergeProviderProbeCandidateResults(
@@ -609,13 +618,16 @@ function providerProbeProtocolsForBaseUrl(
 
 function capabilitiesFromProtocolResults(results: GatewayProviderProbeProtocolResult[]): GatewayProviderCapability[] {
   const capabilities = new Map<string, GatewayProviderCapability & { models: string[] }>();
-  for (const { baseUrl, endpoint, model, protocol, supported } of results) {
-    if (!supported || !baseUrl || !model) continue;
-    // GenerateContent embeds a different model ID in each request path.
-    const key = JSON.stringify([protocol, protocol === "gemini_generate_content" ? baseUrl : endpoint]);
+  for (const row of results) {
+    const { model } = row;
+    const verified = verifiedProbeCapability(row);
+    if (!verified || !model) continue;
+    // Models sharing a URL may support different Responses transports.
+    const { type, baseUrl, endpoint, responsesTransport } = verified;
+    const key = JSON.stringify([type, type === "gemini_generate_content" ? baseUrl : endpoint, responsesTransport]);
     let capability = capabilities.get(key);
     if (!capability) {
-      capability = { baseUrl, endpoint, models: [], source: "detected", type: protocol };
+      capability = { ...verified, models: [] };
       capabilities.set(key, capability);
     }
     if (!capability.models.includes(model)) capability.models.push(model);
@@ -677,6 +689,28 @@ async function fetchModelsForSource(
   return { models: [], modelDiscoveryError };
 }
 
+function diagnosticEndpoint(value: string): string {
+  const url = new URL(value);
+  return url.origin + url.pathname;
+}
+
+function probeFailureMessage(message: string, request: SingleBaseRequest, model: string, init?: RequestInit): string {
+  const headers: Record<string, string> = {};
+  overlay(headers, fields(request.extraHeaders, model));
+  const sent = new Headers(init?.headers);
+  const secrets = [request.apiKey, ...Object.values(headers), sent.get("authorization")?.replace(/^Bearer /i, ""),
+    sent.get("x-api-key"), sent.get("x-goog-api-key")];
+  for (const secret of secrets) {
+    if (secret) message = message.replaceAll(secret, "[redacted]");
+  }
+  return message.replace(/(https?:\/\/[^\s?#]+)\?[^\s]+/gi, "$1?[redacted]").slice(0, 1024);
+}
+
+function networkError(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Error ? cause.message : formatError(error);
+}
+
 type CodexWsResult = NonNullable<GatewayProviderProbeProtocolResult["codexWs"]>;
 
 async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseRequest, model: string): Promise<CodexWsResult> {
@@ -685,7 +719,7 @@ async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseReques
   paths.sort((a, b) => Number(b.endpoint === preferred) - Number(a.endpoint === preferred));
   let result: CodexWsResult = { endpoint: "", supported: false, message: "No endpoint candidates available." };
   for (const { endpoint } of paths) {
-    const wsEndpoint = endpoint.replace(/^http/, "ws");
+    let wsEndpoint = diagnosticEndpoint(endpoint).replace(/^http/, "ws");
     try {
       const init = requestForProtocol("openai_responses", model, request, false);
       const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
@@ -695,6 +729,7 @@ async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseReques
       const frame = JSON.stringify({ ...body, type: "response.create", stream: true, store: false });
       const url = new URL(transformed.url);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      wsEndpoint = diagnosticEndpoint(url.href);
       result = await new Promise<CodexWsResult>((resolve) => {
         const socket = new WebSocket(url, { headers: Object.fromEntries(headers), maxPayload: 1024 * 1024 });
         const timer = setTimeout(() => finish(false, "WebSocket timeout."), probeTimeoutMs);
@@ -703,14 +738,28 @@ async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseReques
           if (done) return;
           done = true;
           clearTimeout(timer);
-          resolve({ endpoint: wsEndpoint, supported, message, status });
+          resolve({ endpoint: wsEndpoint, supported, status,
+            message: supported ? message : probeFailureMessage(message, request, model, transformed.init) });
           socket.terminate();
         }
-        socket.on("error", () => finish(false, "WebSocket connection failed."));
+        socket.on("error", error => finish(false, networkError(error)));
         socket.once("close", () => finish(false, "WebSocket closed before response.completed."));
         socket.once("unexpected-response", (_, response) => {
-          response.destroy();
-          finish(false, "WebSocket handshake HTTP " + response.statusCode, response.statusCode);
+          let text = "";
+          const complete = () => {
+            const detail = upstreamError({ text, status: response.statusCode, payload: parseJson(text) });
+            finish(false, detail || response.statusMessage || "WebSocket handshake failed.", response.statusCode);
+          };
+          response.setEncoding("utf8");
+          response.on("data", chunk => {
+            text += chunk;
+            if (text.length >= 8192) {
+              complete();
+              response.destroy();
+            }
+          });
+          response.once("end", complete);
+          response.once("error", complete);
         });
         socket.once("open", () => socket.send(frame));
         socket.on("message", data => {
@@ -726,8 +775,8 @@ async function probeCodexWs(parsed: ParsedProviderUrl, request: SingleBaseReques
           }
         });
       });
-    } catch {
-      return { endpoint: wsEndpoint, supported: false, message: "WebSocket request failed." };
+    } catch (error) {
+      return { endpoint: wsEndpoint, supported: false, message: probeFailureMessage(networkError(error), request, model) };
     }
     if (result.status !== 404 && result.status !== 405) break;
   }
@@ -745,10 +794,18 @@ async function probeProtocolConnectivity(
   const preferred = request.preferredEndpoint ?? parsed.raw;
   paths.sort((a, b) => Number(b.endpoint === preferred) - Number(a.endpoint === preferred));
   for (const { baseUrl, endpoint } of paths) {
-    const send = async (completionTokens = false) => {
-      const init = requestForProtocol(protocol, model, request, completionTokens);
-      const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
-      return requestJson(transformed.url, transformed.init);
+    let address = diagnosticEndpoint(endpoint);
+    let sent: RequestInit | undefined;
+    const send = async (completionTokens = false): Promise<FetchJsonResult> => {
+      try {
+        const init = requestForProtocol(protocol, model, request, completionTokens);
+        const transformed = await applyProviderRequestPlugin(endpoint, init, request.providerPlugins ?? [], request.apiKey, { model });
+        address = diagnosticEndpoint(transformed.url);
+        sent = transformed.init;
+        return await requestJson(transformed.url, sent);
+      } catch (error) {
+        return { text: networkError(error) };
+      }
     };
     let result = await send();
     // Only retry a rejected parameter when the service names its replacement.
@@ -758,10 +815,9 @@ async function probeProtocolConnectivity(
     }
     const supported = isSuccessfulInference(result, protocol);
     lastResult = {
-      baseUrl, endpoint, protocol, supported,
+      baseUrl, endpoint: supported ? endpoint : address, protocol, supported,
       ...(result.detectedProvider ? { detectedProvider: result.detectedProvider } : {}),
-      message: !supported && result.status && result.status >= 200 && result.status < 300 && !readPayloadMessage(result.payload)
-        ? "Unexpected inference response." : readResponseMessage(result),
+      message: supported ? `HTTP ${result.status}` : probeFailureMessage(readResponseMessage(result), request, model, sent),
       status: result.status
     };
     // Only try an alternate path for a missing route.
@@ -873,7 +929,7 @@ export async function applyProviderRequestPlugin(
     codexOauth ??= liveCodexAuth?.codexOauth;
   }
   requestTransform ??= liveCodexAuth?.request;
-  if (codexOauth && apiKey === localAgentProviderApiKey && isCodexProbeEndpoint(url)) {
+  if (codexOauth && isLocalAgentLogin(apiKey) && isCodexProbeEndpoint(url)) {
     requestTransform = withCodexProbeBackendRequestTransform(requestTransform);
   }
   let request = { init, url };
@@ -917,7 +973,7 @@ export async function applyProviderRequestPlugin(
 }
 
 function localClaudeProbeToken(apiKey: string | undefined, providerPlugins: unknown[]): string | undefined {
-  return apiKey === localAgentProviderApiKey && providerPlugins.some(isLocalClaudeCodeOauthProviderPlugin)
+  return isLocalAgentLogin(apiKey) && providerPlugins.some(isLocalClaudeCodeOauthProviderPlugin)
     ? readClaudeCodeOauth()?.accessToken
     : undefined;
 }
@@ -926,7 +982,7 @@ function providerProbeLiveCodexOauth(
   url: string,
   apiKey: string | undefined
 ): { codexOauth: Record<string, unknown>; isFedrampAccount?: boolean; request: Record<string, unknown> } | undefined {
-  if (apiKey !== localAgentProviderApiKey || !isCodexProbeEndpoint(url)) {
+  if (!isLocalAgentLogin(apiKey) || !isCodexProbeEndpoint(url)) {
     return undefined;
   }
 
@@ -1370,7 +1426,7 @@ async function requestJson(url: string, init: RequestInit): Promise<FetchJsonRes
     };
   } catch (error) {
     return {
-      text: formatError(error)
+      text: controller.signal.aborted ? "Request timed out." : networkError(error)
     };
   } finally {
     clearTimeout(timer);
@@ -1622,17 +1678,32 @@ function protocolHints(value: string): GatewayProviderCapabilityProtocol[] {
   return hints;
 }
 
+function upstreamError(result: FetchJsonResult): string | undefined {
+  const message = readPayloadMessage(result.payload);
+  if (message) return message;
+  if (result.headers?.["content-type"]?.includes("text/event-stream")) {
+    for (const line of result.text.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const event = parseJson(line.slice(5));
+      if (isRecord(event) && (event.error || event.type === "error" || event.type === "response.failed")) {
+        return readPayloadMessage(event.response ?? event) ?? readString(event.type);
+      }
+    }
+    return undefined;
+  }
+  if (result.status && result.status >= 400) {
+    if (typeof result.payload === "string") return result.payload;
+    const text = result.text.trim();
+    if (!result.payload && text && !text.startsWith("<")) return text;
+    return text.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1];
+  }
+  return undefined;
+}
+
 function readResponseMessage(result: FetchJsonResult): string {
-  if (result.status === undefined) {
-    return result.text || "Request failed.";
-  }
-
-  const payloadMessage = readPayloadMessage(result.payload);
-  if (payloadMessage) {
-    return `HTTP ${result.status}: ${payloadMessage}`;
-  }
-
-  return `HTTP ${result.status}`;
+  if (!result.status) return result.text || "Request failed.";
+  const detail = upstreamError(result) || (result.status < 300 ? "Unexpected inference response." : "");
+  return detail ? `HTTP ${result.status}: ${detail}` : `HTTP ${result.status}`;
 }
 
 function readPayloadMessage(payload: unknown): string | undefined {
@@ -1640,7 +1711,7 @@ function readPayloadMessage(payload: unknown): string | undefined {
     return undefined;
   }
 
-  const directMessage = readString(payload.message);
+  const directMessage = readString(payload.message) || readString(payload.error) || readString(payload.detail) || readString(payload.msg);
   if (directMessage) {
     return directMessage;
   }

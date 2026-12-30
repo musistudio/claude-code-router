@@ -1,3 +1,5 @@
+import { applyAccountProxy } from "./restai-account-proxy";
+import { profilePool } from "@miwu/core/accounts/groups";
 import { attachObservation, logApiKeyName, nativeObservations, routeCaptures, routeSelection } from "./restai-observation";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -240,7 +242,9 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     if (capture) turn.selection = routeSelection(profile, routed.decision);
     const scheduler = plugins.scheduler;
     const logical = String(routed.decision.model ?? routed.body.model ?? "");
-    const budget = scheduler?.enforce ? scheduler.begin(controller.signal, Number(config.API_TIMEOUT_MS)) : undefined;
+    const budget = scheduler?.begin(controller.signal, Number(config.API_TIMEOUT_MS));
+    if (budget) budget.profileId = profile?.id;
+    else if (profilePool(profile?.id)) invalid("Account group requires active scheduling", 403);
     const previous = typeof initial.previous_response_id === "string"
       ? plugins.resources.get("responses/" + initial.previous_response_id) : undefined;
     if (budget) budget.pinned = active?.provider ?? previous?.name;
@@ -250,7 +254,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
     if (group && !group.length) invalid("No permitted group member", 403);
     const selector = group && active && group.includes(active.selector) ? active.selector : group?.[0] ?? logical;
     if (!isModelAllowedForProfile(config, profile, selector)) invalid("Model not allowed for this profile", 403);
-    const attempt = prepareUpstreamCredentialAttempt({ attempt: { index: 0, body: Buffer.from(JSON.stringify({ ...routed.body, model: selector })) },
+    const attempt = prepareUpstreamCredentialAttempt({ websocket: true, attempt: { index: 0, body: Buffer.from(JSON.stringify({ ...routed.body, model: selector })) },
       config, scheduled: !!budget, method: "POST", path, headers });
     const target = attempt.destination;
     if (!target?.model || target.protocol !== "openai_responses") invalid("Expected a configured Responses model");
@@ -294,7 +298,8 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
         const route = dispatch.paths.get(socketKey(name, model));
         if (!core || !route) continue;
         const before = await plugins.lifecycle.beforeUpstream(hookContext("WS", path, headers, { ...body }, core, model));
-        const prepared = await plugins.prepare({ request: { body, headers }, model, path, sourceAdapterKey: target.protocol,
+        const prepared = await plugins.prepare({ request: { body, headers }, model, path,
+          sourceAdapterKey: adapter ? undefined : target.protocol,
           targetProviderConfig: core, upstreamRequest: { method: "GET", url: route.upstream_url, body: before } });
         await lease?.authorize?.(prepared.url, prepared.headers ??= {}, prepared.body);
         const frame: Json = { ...(isRecord(prepared.body) ? prepared.body : before), type: "response.create", model };
@@ -318,6 +323,7 @@ function relay(client: WebSocket, request: IncomingMessage, url: URL, apiKey: Ap
             metadata.forEach((value, key) => { fields[key] = value; });
           }
           const internal = new URL(route.path, dispatch.endpoint);
+          await applyAccountProxy(lease, internal, fields);
           internal.protocol = "ws:";
           const socket = new WebSocket(internal, { headers: fields, maxPayload, perMessageDeflate: false,
             handshakeTimeout: Math.min(30000, Number(config.API_TIMEOUT_MS) || 30000) });

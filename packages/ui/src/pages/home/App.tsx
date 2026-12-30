@@ -1,19 +1,24 @@
+import { Button } from "@/components/ui/button";
+import type { PluginCatalog, RequestLogPage } from "@miwu/core/contracts/app";
+import { marketManaged } from "@miwu/core/plugins/versions";
+import { checkPluginRequirements } from "@miwu/core/plugins/install";
 import { isManagedAgent, setAgentHostPlatform } from "@miwu/core/contracts/agent-catalog";
-import { claudeAccountId, codexAccountId } from "@miwu/core/contracts/account-scheduler";
+import { claudeAccountId, codexAccountId, configuredScheduler, schedulerId, schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import type { PluginPageEvent } from "@miwu/core/contracts/plugin-page";
 import { applyScheduler } from "./components/scheduler-pool";
-import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
+import { usePluginPages } from "./components/plugin-pages";
 import { overviewSettings, type OverviewItem } from "@miwu/core/contracts/overview";
 import { materializeProviderPluginTemplates, mergeProviderPlugins, providerNameSlug } from "@miwu/core/providers/plugin-templates";
 import {
   AddApiKeyDraft, AddRoutingRuleDraft, AgentAnalysisSessionSelection, AgentFilterValue,
   ApiKeyConfig, AppConfig, appCopy, AppI18nContext, AppInfo, AppSaveConfigOptions, AppUpdateStatus,
   AppLanguagePreference, BotGatewaySavedConfig, buildExtensionList,
-  cloneConfig, createApiKeyDraft, createApiKeyEditDraft,
+  cloneConfig, copyTextToClipboard, createApiKeyDraft, createApiKeyEditDraft,
   createApiKeyList, createEmptyAgentAnalysis,
-  createEmptyRequestLogPage, createEmptyUsageStats, createExtensionInstallDraft, createGeneratedApiKey, createPluginSettingsDraft, createRoutingRuleDraft, createRoutingRuleDraftFromRule,
+  createEmptyRequestLogPage, createEmptyUsageStats, createGeneratedApiKey, createPluginSettingsDraft, createRoutingRuleDraft, createRoutingRuleDraftFromRule,
   createVirtualModelDraft, createVirtualModelDraftFromProfile, DEFAULT_TRAY_WIDGETS, detectSystemLanguage, detectSystemTheme,
   enforceSingleEnabledGlobalProfilePerAgent,
-  ExtensionConfigTarget, ExtensionDeleteTarget, ExtensionInstallDraft, ExtensionSource, fallbackAgentAnalysis, fallbackConfig,
+  ExtensionConfigTarget, ExtensionDeleteTarget, ExtensionInstallTarget, ExtensionSource, fallbackAgentAnalysis, fallbackConfig,
   fallbackGatewayStatus, fallbackInfo, fallbackRequestLogPage,
   fallbackUpdateStatus, fallbackUsageStats, formatAppError, GatewayMcpServerConfig, GatewayProviderConfig,
   fusionCustomMcpServerFromDraft,
@@ -26,11 +31,11 @@ import {
   normalizeProfileItem, normalizeRouterFallbackConfig, normalizeThemePreference, normalizeToolHubConfig,
   normalizeTrayWidgets, normalizeTrayWindowModules, normalizeVirtualModelDraftPatch,
   pluginConfigPatchFromSettingsDraft,
-  persistLanguagePreference, PluginInstallCandidate, PluginMarketplaceEntry, PluginSettingsDraft,
+  persistLanguagePreference, PluginSettingsDraft,
   profileAgentOptionsForRuntime, ProfileConfig, ProfileOpenSurface, ProfileRuntimeStatus,
   profileOpenSurfaces, ProviderAccountSnapshot, ProviderDeepLinkPayload, ProviderDeepLinkRequest,
   readLanguagePreference, replaceGlobalMcpServers, RequestLogListFilter, ResolvedLanguage,
-  ResolvedTheme, resolvePluginInstallPlan, replacePinnedExtension, restorePinnedExtension, removeLocalAgentProviderPluginsForProvider, RouterRule, routingRuleFromDraft, SettingsPageId,
+  ResolvedTheme, restorePinnedExtension, removeLocalAgentProviderPluginsForProvider, RouterRule, routingRuleFromDraft, SettingsPageId,
   setProviderPresets, translateAppErrorMessage, translateText, TrayWidgetConfig,
   updateApiKeyEditableConfig, UsageStatsFilter, UsageStatsRange, UsageStatsSnapshot, useEffect,
   useMemo, useReducedMotion, useRef, useState, validateVirtualModelDraft, ViewId,
@@ -38,21 +43,29 @@ import {
   toolRouteBindings, setToolRouteModel, detachModelTools, withMountedTool, fusionModelSelector, customFusionToolName,
 } from "./shared/index";
 import type { CloudRequest, CloudResult, CloudUser } from "@miwu/core/contracts/cloud";
-import { CloudAvatarButton, CloudSignIn } from "./components/cloud";
-import { startTransition, useCallback, useLayoutEffect } from "react";
+import { CloudAvatarButton } from "./components/cloud-avatar";
+import { lazy, Suspense, startTransition, useCallback, useLayoutEffect } from "react";
 import { useMonitorSnapshot } from "./shared/use-monitor-snapshot";
 import { shareConversationText } from "./shared/usage";
-import { preserveEqualPollingSnapshot, preserveEqualViewSnapshot, startVisiblePolling } from "./shared/polling";
+import { usePolledState } from "./shared/use-polled-state";
+import { preserveEqualViewSnapshot, startVisiblePolling } from "./shared/polling";
 import { restoreRouteEdit, routeUndo, type RouteUndo, configsEqual, createConfigSaveQueue, mergeSavedApiKeys, reconcileSavedConfig } from "./shared/config-persistence";
 import { providerRemovalPlan, renameProviderReferences } from "./shared/provider-references";
-import {
-  AppDialogStack, AppToastHost, CommandPaletteDialog, FeedbackStack, MainLayout, PersistenceFeedback, shouldCheckForUpdateOnOpen
-} from "./components/index";
-import { buildQuickAgentProfile, type QuickConnectAgentSelection } from "./components/quick-connect/connect-agent-sheet";
+import { AppDialogStack } from "./components/dialog-stack";
+import { AppToastHost, FeedbackStack, PersistenceFeedback } from "./components/feedback";
+import { CommandPaletteDialog } from "./components/command-palette";
+import { MainLayout } from "./components/layout";
+import type { QuickConnectAgentSelection } from "./components/quick-connect/connect-agent-sheet";
 import type { QuickConnectProviderResult } from "./components/quick-connect/connect-provider-sheet";
 import type { PipelineInspectorTarget } from "./components/provider-pipeline";
 import { useDesktopHotkeys } from "./shared/hotkeys";
 import { publishAppToast } from "./shared/toast-store";
+
+const CloudSignIn = lazy(async () => ({ default: (await import("./components/cloud.js")).CloudSignIn }));
+
+const PluginPageView = lazy(async () => ({ default: (await import("./components/plugin-page-view.js")).PluginPageView }));
+
+const SchedulerDialog = lazy(async () => ({ default: (await import("./components/account-scheduler.js")).SchedulerDialog }));
 
 type ProfileOpenDialogState = {
   busy?: "" | "cli" | "app";
@@ -69,6 +82,34 @@ type ProfileActionBusy = {
 
 type ConfigSaveFeedbackTarget = "global" | "form" | "silent";
 
+function routingLogLoader() {
+  let revision: string | undefined;
+  return async (foreground: boolean) => {
+    if (!window.miwu?.pollRoutingLogs) {
+      return window.miwu?.getRequestLogs({ page: 1, pageSize: 100, status: "all" }) ?? fallbackRequestLogPage;
+    }
+    const result = await window.miwu.pollRoutingLogs(foreground ? undefined : revision);
+    revision = result.revision;
+    return result.snapshot;
+  };
+}
+
+function requestLogLoader(filter: RequestLogListFilter) {
+  let revision: string | undefined;
+  return async (foreground: boolean, preview: (page: RequestLogPage) => void) => {
+    const miwu = window.miwu;
+    if (!miwu) return createEmptyRequestLogPage(filter);
+    if (!miwu.pollRequestLogs) return miwu.getRequestLogs(filter);
+    let result = await miwu.pollRequestLogs(filter, foreground ? undefined : revision, foreground && !revision);
+    if (result.snapshot?.metadataPending) {
+      preview(result.snapshot);
+      result = await miwu.pollRequestLogs(filter);
+    }
+    revision = result.revision;
+    return result.snapshot;
+  };
+}
+
 function overviewUsageStatsFilter(range: UsageStatsRange, providerFilter: string, modelFilter: string): UsageStatsFilter {
   return {
     ...(range === "today" ? { includeProxy: true } : {}),
@@ -84,15 +125,6 @@ async function loadProviderAccountSnapshots(forceRefresh = false): Promise<Provi
   return window.miwu.getProviderAccountSnapshots(undefined, forceRefresh ? { forceRefresh: true } : undefined);
 }
 
-function extensionActionIndexes(index: number, groupIndexes?: number[]): number[] {
-  const indexes = groupIndexes?.length ? groupIndexes : [index];
-  return [...new Set(indexes.filter((item) => Number.isInteger(item) && item >= 0))];
-}
-
-function canInstallExtensionCandidate(candidate: PluginInstallCandidate): boolean {
-  return Boolean(candidate.id.trim() && (candidate.modulePath.trim() || (candidate.apps?.length ?? 0) > 0));
-}
-
 // Dialog drafts live in App. Give the page behind a dialog stable handlers
 // without closing over the config or selections from an earlier render.
 function usePageAction<Args extends unknown[], Result>(action: (...args: Args) => Result) {
@@ -104,7 +136,7 @@ function usePageAction<Args extends unknown[], Result>(action: (...args: Args) =
 import { ThemeContext, useAppearanceSession } from "@/theme/session";
 
 function App() {
-  const [cloudUser, setCloudUser] = useState<CloudUser>();
+  const [cloudUser, setCloudUser] = usePolledState<CloudUser | undefined>(undefined);
   const cloudReturnView = useRef<ViewId>("providers");
   const [activeView = "providers", setActiveView] = useState<ViewId>();
   const [appInfo, setAppInfo] = useState<AppInfo>(fallbackInfo);
@@ -112,7 +144,7 @@ function App() {
   const [configLoaded, setConfigLoaded] = useState(() => !window.miwu);
   const [configLoadError, setConfigLoadError] = useState("");
   const [providerPresetsLoaded, setProviderPresetsLoaded] = useState(() => !window.miwu);
-  const [gatewayStatus, setGatewayStatus] = useState<GatewayStatus>(fallbackGatewayStatus);
+  const [gatewayStatus, setGatewayStatus] = usePolledState<GatewayStatus>(fallbackGatewayStatus);
   const [updateActionBusy, setUpdateActionBusy] = useState<"" | "check" | "download" | "install">("");
   const [updateActionError, setUpdateActionError] = useState("");
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
@@ -124,13 +156,13 @@ function App() {
   const [configSaveState, setConfigSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [configSaveError, setConfigSaveError] = useState("");
   const [autoSaveResumeRevision, setAutoSaveResumeRevision] = useState(0);
-  const [runtimeDisconnected, setRuntimeDisconnected] = useState(false);
+  const [runtimeDisconnected, setRuntimeDisconnected] = usePolledState(false);
   const [profileActionError, setProfileActionError] = useState("");
   const [profileAddOpen, setProfileAddOpen] = useState(false);
   const [profileDeleteIndex, setProfileDeleteIndex] = useState<number>();
   const [profileOpenDialog, setProfileOpenDialog] = useState<ProfileOpenDialogState>();
   const [profileActionBusy, setProfileActionBusy] = useState<ProfileActionBusy>();
-  const [profileRuntimeStatus, setProfileRuntimeStatus] = useState<ProfileRuntimeStatus>({ profiles: [] });
+  const [profileRuntimeStatus, setProfileRuntimeStatus] = usePolledState<ProfileRuntimeStatus>({ profiles: [] });
   const [externalInspect, setExternalInspect] = useState<{ key: number; target: PipelineInspectorTarget }>();
   const availableProfileAgentOptions = useMemo(() => profileAgentOptionsForRuntime(appInfo.desktop), [appInfo.desktop]);
   const [apiKeyAddOpen, setApiKeyAddOpen] = useState(false);
@@ -147,9 +179,7 @@ function App() {
   const [providerDeepLinkRequest, setProviderDeepLinkRequest] = useState<ProviderDeepLinkRequest>();
   const [providerDeepLinkBusy, setProviderDeepLinkBusy] = useState(false);
   const [providerDeepLinkError, setProviderDeepLinkError] = useState("");
-  const [extensionInstallOpen, setExtensionInstallOpen] = useState(false);
-  const [extensionInstallDraft, setExtensionInstallDraft] = useState<ExtensionInstallDraft>(() => createExtensionInstallDraft());
-  const [extensionInstallError, setExtensionInstallError] = useState("");
+  const [extensionInstallTarget, setExtensionInstallTarget] = useState<ExtensionInstallTarget>();
   const [extensionConfigTarget, setExtensionConfigTarget] = useState<ExtensionConfigTarget>();
   const [pluginSettingsDraft, setPluginSettingsDraft] = useState<PluginSettingsDraft>(() => createPluginSettingsDraft());
   const [pluginSettingsError, setPluginSettingsError] = useState("");
@@ -162,7 +192,9 @@ function App() {
     ? toolRouteBindings(draftConfig, toolMount.model, virtualModelEditIndex) : [],
     [draftConfig, toolMount.model, virtualModelDialogOpen, virtualModelEditIndex]);
   const [virtualModelError, setVirtualModelError] = useState("");
-  const [pluginMarketplace, setPluginMarketplace] = useState<PluginMarketplaceEntry[]>([]);
+  const [pluginCatalog, setPluginCatalog] = useState<PluginCatalog>();
+  const [checkingPlugins, setCheckingPlugins] = useState(false);
+  const [catalogFailed, setCatalogFailed] = useState(false);
   const [routingAddOpen, setRoutingAddOpen] = useState(false);
   const [routingDeleteIndex, setRoutingDeleteIndex] = useState<number>();
   const [routingEditIndex, setRoutingEditIndex] = useState<number>();
@@ -191,8 +223,8 @@ function App() {
   const [usageModelFilter, setUsageModelFilter] = useState("");
   const [usageProviderFilter, setUsageProviderFilter] = useState("");
   const [usageRange, setUsageRange] = useState<UsageStatsRange>(fallbackUsageStats.range);
-  const [usageStats, setUsageStats] = useState<UsageStatsSnapshot>(fallbackUsageStats);
-  const [providerAccountSnapshots, setProviderAccountSnapshots] = useState<ProviderAccountSnapshot[]>([]);
+  const [usageStats, setUsageStats] = usePolledState<UsageStatsSnapshot>(fallbackUsageStats, preserveEqualViewSnapshot);
+  const [providerAccountSnapshots, setProviderAccountSnapshots] = usePolledState<ProviderAccountSnapshot[]>([]);
   const [providerAccountRefreshing, setProviderAccountRefreshing] = useState(false);
   const updateActionBusyRef = useRef(false);
   const usageStatsRequestId = useRef(0);
@@ -201,6 +233,19 @@ function App() {
     window.miwu?.reportCliView?.(settingsOpen ? "settings." + settingsInitialPage : activeView, languagePreference);
   }, [activeView, languagePreference, settingsOpen, settingsInitialPage]);
   const copy = appCopy[resolvedLanguage];
+  const [schedulerDialog, setSchedulerDialog] = useState<"accounts" | "policies">();
+  const openSchedulerSettings = useCallback(({ actionId }: PluginPageEvent) => {
+    if (actionId === "accounts" || actionId === "policies") setSchedulerDialog(actionId);
+  }, []);
+  const pluginPages = usePluginPages(draftConfig, resolvedLanguage, gatewayStatus.state, openSchedulerSettings);
+  const visibleNavigation = useMemo(() => [...sidebarNavigation, ...pluginPages], [pluginPages]);
+  const paletteNavigation = useMemo(() => [...navigation, ...pluginPages], [pluginPages]);
+  const activePluginPage = pluginPages.find(page => page.id === activeView);
+  const schedulerSettings = schedulerDialog && activePluginPage?.pluginId === schedulerId ? configuredScheduler(draftConfig) : undefined;
+  useEffect(() => {
+    if (activePluginPage?.pluginId !== schedulerId) setSchedulerDialog(undefined);
+    if (configLoaded && activeView.startsWith("plugin:") && !activePluginPage) setActiveView("extensions");
+  }, [configLoaded, activeView, activePluginPage]);
   const t = useMemo(() => (value: string) => translateText(copy, value), [copy]);
   const formatError = useMemo(() => (error: unknown) => formatAppError(copy, error), [copy]);
 
@@ -274,10 +319,11 @@ function App() {
     });
     const unsubscribeOpenSettings = window.miwu.onOpenSettingsRequest(openSettingsDialog);
     const unsubscribeOpenUpdate = window.miwu.onOpenUpdateRequest(openUpdateDialog);
+    const unsubscribeGatewayStartup = window.miwu.onGatewayStartupFinished?.(setGatewayStatus);
     const poll = startVisiblePolling(async () => {
       try {
         const next = await window.miwu!.getGatewayStatus();
-        setGatewayStatus((current) => preserveEqualPollingSnapshot(current, next));
+        setGatewayStatus(next);
         setRuntimeDisconnected(false);
       } catch {
         setRuntimeDisconnected(true);
@@ -285,6 +331,7 @@ function App() {
     }, 2000);
     return () => {
       poll.stop();
+      unsubscribeGatewayStartup?.();
       unsubscribeLanguage?.();
       unsubscribeCli?.();
       unsubscribeNavigation?.();
@@ -293,16 +340,25 @@ function App() {
     };
   }, []);
 
+  const checkPluginUpdates = usePageAction(async (refresh: boolean = true) => {
+    if (!window.miwu || checkingPlugins) return;
+    setCheckingPlugins(true);
+    setCatalogFailed(false);
+    try {
+      setPluginCatalog(await window.miwu.getPluginCatalog(refresh));
+    } catch {
+      setCatalogFailed(true);
+    } finally {
+      setCheckingPlugins(false);
+    }
+  });
+  const needsCatalog = activeView === "extensions" && (!!extensionInstallTarget || draftConfig.plugins.some(marketManaged));
   useEffect(() => {
-    if (activeView !== "extensions" || !extensionInstallOpen || !window.miwu) return;
-    let cancelled = false;
-    void window.miwu.getPluginMarketplace().then((entries) => {
-      if (!cancelled) setPluginMarketplace(entries);
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [activeView, extensionInstallOpen]);
+    if (needsCatalog) void checkPluginUpdates(false);
+  }, [needsCatalog, checkPluginUpdates]);
 
-  const needsProfileStatus = activeView === "providers" || activeView === "overview" || Boolean(profileOpenDialog);
+  const needsProfileStatus = Boolean(profileOpenDialog) || (configLoaded && draftConfig.profile.profiles.length > 0 &&
+    (activeView === "providers" || activeView === "overview" || commandPaletteOpen));
   useEffect(() => {
     if (!needsProfileStatus || !window.miwu) return;
     return startVisiblePolling(refreshProfileRuntimeStatus, 2000).stop;
@@ -376,6 +432,15 @@ function App() {
   }, [configLoaded, providerDeepLinkRequest?.id, providerDeepLinkRequest?.provider, providerPresetsLoaded]);
 
   const overviewVisible = activeView === "overview" && configLoaded && !settingsOpen;
+  // Preserve quick tab switches, but release inactive chart data and derived
+  // series after a longer absence. Returning starts a fresh poll without a revision.
+  const awayFromOverview = activeView !== "overview";
+  useEffect(() => {
+    if (!awayFromOverview || !usageStats.recentRequests.length && !usageStats.models.length && !usageStats.routeSeries?.length) return;
+    const timer = window.setTimeout(() => setUsageStats(createEmptyUsageStats(usageStats.range)), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [awayFromOverview, usageStats]);
+
   useEffect(() => {
     if (!overviewVisible) return;
     const miwu = window.miwu;
@@ -395,7 +460,7 @@ function App() {
       revision = result.revision;
       const { snapshot } = result;
       if (snapshot) {
-        startTransition(() => setUsageStats((current) => preserveEqualViewSnapshot(current, snapshot)));
+        startTransition(() => setUsageStats(snapshot));
       }
     }, 5000);
     return () => {
@@ -435,14 +500,14 @@ function App() {
       (provider.account?.enabled || provider.credentials?.some((credential) =>
         credential.account?.enabled || (credential.enabled !== false &&
           (codexAccountId(credential.authRef) || claudeAccountId(credential.authRef))))))) {
-      setProviderAccountSnapshots((current) => current.length ? [] : current);
+      setProviderAccountSnapshots([]);
       return;
     }
     const poll = startVisiblePolling(async () => {
       const requestId = ++accountRequestId.current;
       const snapshots = await loadProviderAccountSnapshots().catch(() => []);
       if (requestId === accountRequestId.current) {
-        startTransition(() => setProviderAccountSnapshots((current) => preserveEqualPollingSnapshot(current, snapshots)));
+        startTransition(() => setProviderAccountSnapshots(snapshots));
       }
     }, 30000);
     return () => {
@@ -474,15 +539,11 @@ function App() {
         sessionId: agentAnalysisSession?.id
       }).then(shareConversationText)
     : createEmptyAgentAnalysis(agentAnalysisRange), [agentAnalysisAgent, agentAnalysisRange, agentAnalysisSession]);
-  const loadLogs = useCallback(async () => window.miwu
-    ? window.miwu.getRequestLogs(requestLogFilter)
-    : createEmptyRequestLogPage(requestLogFilter), [requestLogFilter]);
-  const loadRoutingLogs = useCallback(async () => window.miwu
-    ? window.miwu.getRequestLogs({ page: 1, pageSize: 100, status: "all" })
-    : fallbackRequestLogPage, []);
+  const loadLogs = useMemo(() => requestLogLoader(requestLogFilter), [requestLogFilter]);
+  const loadRoutingLogs = useMemo(routingLogLoader, []);
   const routingLogs = useMonitorSnapshot(
     activeView === "providers" && requestLogsEnabled && !settingsOpen,
-    loadRoutingLogs, fallbackRequestLogPage, formatError
+    loadRoutingLogs, fallbackRequestLogPage, formatError, undefined, 200
   );
   const analysis = useMonitorSnapshot(
     activeView === "observability" && requestLogsEnabled && !settingsOpen,
@@ -534,7 +595,7 @@ function App() {
         const result = await invoke({ action: "identity" });
         if (!current) return;
         if (result.ok) {
-          setCloudUser(current => preserveEqualPollingSnapshot(current, result.dashboard?.user));
+          setCloudUser(result.dashboard?.user);
         } else if (result.error === "expired") setCloudUser(undefined);
       } catch { /* Offline startup must not block local setup. */ }
       finally { loading = false; }
@@ -572,15 +633,6 @@ function App() {
     [copy, virtualModelValidationError]
   );
   const canSubmitVirtualModel = !virtualModelValidationError;
-  const canInstallExtension = canInstallExtensionCandidate({
-    apps: extensionInstallDraft.apps,
-    dependencies: extensionInstallDraft.dependencies,
-    id: extensionInstallDraft.key,
-    modulePath: extensionInstallDraft.modulePath,
-    name: extensionInstallDraft.selectedName,
-    permissions: extensionInstallDraft.permissions,
-    surfaces: extensionInstallDraft.surfaces
-  });
   useEffect(() => {
     if (!window.miwu || !configLoaded || !dirty || explicitConfigSaves.current > 0) {
       return;
@@ -657,14 +709,6 @@ function App() {
     setUpdateDialogOpen(true);
     setUpdateActionError("");
     void checkForAppUpdate();
-  }
-
-  function openSidebarUpdateDialog() {
-    setUpdateDialogOpen(true);
-    setUpdateActionError("");
-    if (shouldCheckForUpdateOnOpen(updateDialogStatus)) {
-      void checkForAppUpdate();
-    }
   }
 
   async function checkForAppUpdate() {
@@ -1278,120 +1322,13 @@ function App() {
     setVirtualModelEditIndex(undefined);
   }
 
-  function openInstallExtensionDialog() {
-    setExtensionInstallDraft(createExtensionInstallDraft());
-    setExtensionInstallError("");
-    setExtensionInstallOpen(true);
-  }
-
-  function updateExtensionInstallDraft(patch: Partial<ExtensionInstallDraft>) {
-    setExtensionInstallError("");
-    setExtensionInstallDraft((current) => ({ ...current, ...patch }));
-  }
-
-  async function chooseLocalExtensionDirectory() {
-    if (!window.miwu?.selectPluginDirectory) {
-      setActionError(t("Local plugin selection is available in the Electron app."));
-      return;
+  function applyExtensionInstall(plugins: AppConfig["plugins"]) {
+    if (JSON.stringify(currentDraft.current.plugins) !== JSON.stringify(draftConfig.plugins)) {
+      throw Error(t("Extensions changed. Review the installation again."));
     }
-
-    try {
-      const selection = await window.miwu.selectPluginDirectory();
-      if (!selection) {
-        return;
-      }
-      const candidate = {
-        runtime: selection.runtime,
-        apps: selection.apps,
-        dependencies: selection.dependencies,
-        id: selection.id,
-        modulePath: selection.modulePath,
-        name: selection.name || selection.id,
-        permissions: selection.permissions,
-        surfaces: selection.surfaces
-      };
-      setExtensionInstallDraft((current) => ({
-        ...current,
-        apps: candidate.apps,
-        dependencies: candidate.dependencies,
-        key: candidate.id,
-        marketplaceId: "",
-        runtime: candidate.runtime,
-        integrity: undefined,
-        version: undefined,
-        modulePath: candidate.modulePath,
-        permissions: candidate.permissions,
-        selectedName: candidate.name,
-        surfaces: candidate.surfaces
-      }));
-
-    } catch (error) {
-      setActionError(formatError(error));
-    }
-  }
-
-  function submitExtensionInstallDraft() {
-    installExtensionCandidate({
-      version: extensionInstallDraft.version,
-      runtime: extensionInstallDraft.runtime,
-      integrity: extensionInstallDraft.integrity,
-      apps: extensionInstallDraft.apps,
-      dependencies: extensionInstallDraft.dependencies,
-      id: extensionInstallDraft.key,
-      modulePath: extensionInstallDraft.modulePath,
-      name: extensionInstallDraft.selectedName,
-      permissions: extensionInstallDraft.permissions,
-      surfaces: extensionInstallDraft.surfaces
-    });
-  }
-
-  function installExtensionCandidate(candidate: PluginInstallCandidate) {
-    if (!canInstallExtensionCandidate(candidate)) {
-      return;
-    }
-
-    const normalizedCandidate = {
-      ...candidate,
-      id: candidate.id.trim(),
-      modulePath: candidate.modulePath.trim()
-    };
-    const current = draftConfig.plugins.find(item => item.id === normalizedCandidate.id);
-    if (current && (!current.integrity || !current.module || !candidate.integrity || current.integrity === candidate.integrity ||
-        current.runtime !== candidate.runtime)) {
-      setExtensionInstallError(t("Already installed. Remove the current extension before changing runtime or source."));
-      return;
-    }
-    const installPlan = resolvePluginInstallPlan(normalizedCandidate, pluginMarketplace,
-      draftConfig.plugins.filter(item => item.id !== current?.id));
-    if (installPlan.missing.length > 0) {
-      setExtensionInstallError(`Missing plugin dependencies: ${installPlan.missing.join(", ")}`);
-      return;
-    }
-
-    updateConfig((config) => {
-      const existingIds = new Set((config.plugins ?? []).map((plugin) => plugin.id));
-      const pluginsToAdd = installPlan.items
-        .filter((item) => !existingIds.has(item.id))
-        .map((item) => ({
-          ...(item.apps?.length ? { apps: item.apps } : {}),
-          enabled: true,
-          id: item.id,
-          ...(item.version ? { version: item.version } : {}),
-          ...(item.runtime ? { runtime: item.runtime } : {}),
-          ...(item.integrity ? { integrity: item.integrity } : {}),
-          ...(item.modulePath.trim() ? { module: item.modulePath.trim() } : {}),
-          ...(item.permissions?.length ? { permissions: item.permissions } : {}),
-          ...(item.surfaces ? { surfaces: item.surfaces } : {})
-        }));
-      const updated = config.plugins.map(item => item.id === current?.id
-        ? replacePinnedExtension(item, normalizedCandidate) : item);
-      config.plugins = [...updated, ...pluginsToAdd];
-      return config;
-    });
+    updateConfig(config => ({ ...config, plugins }));
     setActionError("");
-    setExtensionInstallError("");
-
-    setExtensionInstallOpen(false);
+    setExtensionInstallTarget(undefined);
   }
 
   async function openExtensionApp(index: number, appId?: string) {
@@ -1416,23 +1353,17 @@ function App() {
     }
   }
 
-  function removeExtension(source: ExtensionSource, index: number, groupIndexes?: number[]) {
-    const indexes = new Set(extensionActionIndexes(index, groupIndexes));
+  function confirmExtensionDelete() {
+    if (!extensionDeleteItem) return;
+    const { source, index } = extensionDeleteItem;
     updateConfig((config) => {
       if (source === "plugins") {
-        config.plugins = (config.plugins ?? []).filter((_, itemIndex) => !indexes.has(itemIndex));
+        config.plugins = config.plugins.filter((_, i) => i !== index);
       } else {
-        config.providerPlugins = (config.providerPlugins ?? []).filter((_, itemIndex) => !indexes.has(itemIndex));
+        config.providerPlugins = config.providerPlugins?.filter((_, i) => i !== index);
       }
       return config;
     });
-  }
-
-  function confirmExtensionDelete() {
-    if (!extensionDeleteTarget) {
-      return;
-    }
-    removeExtension(extensionDeleteTarget.source, extensionDeleteTarget.index, extensionDeleteTarget.groupIndexes);
     setExtensionDeleteTarget(undefined);
   }
 
@@ -1490,33 +1421,14 @@ function App() {
     setPluginSettingsError("");
   }
 
-  function setExtensionEnabled(source: ExtensionSource, index: number, enabled: boolean, groupIndexes?: number[]) {
-    const indexes = new Set(extensionActionIndexes(index, groupIndexes));
+  function setExtensionEnabled(source: ExtensionSource, index: number, enabled: boolean) {
     updateConfig((config) => {
       if (source === "plugins") {
-        const values = [...(config.plugins ?? [])];
-        for (const itemIndex of indexes) {
-          const item = values[itemIndex];
-          if (!item) {
-            continue;
-          }
-          values[itemIndex] = { ...item, enabled };
-        }
-        config.plugins = values;
-        return config;
-      }
-
-      if (source === "providerPlugins") {
-        const values = [...(config.providerPlugins ?? [])];
-        for (const itemIndex of indexes) {
-          const item = values[itemIndex];
-          if (!isPlainRecord(item)) {
-            continue;
-          }
-          values[itemIndex] = { ...item, enabled };
-        }
-        config.providerPlugins = values;
-        return config;
+        config.plugins = config.plugins.map((item, i) => i === index ? { ...item, enabled } : item);
+      } else {
+        config.providerPlugins = config.providerPlugins?.map((item, i) =>
+          i === index && isPlainRecord(item) ? { ...item, enabled } : item
+        );
       }
       return config;
     });
@@ -1715,15 +1627,22 @@ function App() {
     setProfileAddOpen(true);
   }
 
-  async function runProfileAction(index: number, surface: ProfileOpenSurface, action: "launch" | "stop") {
+  async function runProfileAction(index: number, surface: ProfileOpenSurface, action: "launch" | "stop" | "copy", previewCommand?: string) {
     const profile = draftConfig.profile.profiles[index];
     if (!profile || profileActionBusy) return;
-    if (action === "launch" && (!profile.enabled || !profileOpenSurfaces(profile).includes(surface))) return;
+    if (action !== "stop" && (!profile.enabled || !profileOpenSurfaces(profile).includes(surface))) return;
 
     setProfileActionError("");
     setProfileActionBusy({ profileId: profile.id, surface });
     const request = { profileId: profile.id, surface };
     try {
+      if (action === "copy") {
+        if (!window.miwu?.getProfileOpenCommand) return showToast(t("Copy failed"));
+        const command = previewCommand ?? (await window.miwu.getProfileOpenCommand(request)).command;
+        await copyTextToClipboard(command);
+        showToast(t("CLI command copied"));
+        return;
+      }
       if (action === "launch") {
         let saveError = "";
         if (!(await persistConfig(draftConfig, message => { saveError = message; }, profile.scope === "miwu" || isManagedAgent(profile.agent) ? { applyProfile: false } : undefined, "silent"))) {
@@ -1805,14 +1724,14 @@ function App() {
 
   async function refreshProfileRuntimeStatus(): Promise<void> {
     if (!window.miwu?.getProfileRuntimeStatus) {
-      setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, { profiles: [] }));
+      setProfileRuntimeStatus({ profiles: [] });
       return;
     }
     try {
       const next = await window.miwu.getProfileRuntimeStatus();
-      setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, next));
+      setProfileRuntimeStatus(next);
     } catch {
-      setProfileRuntimeStatus((current) => preserveEqualPollingSnapshot(current, { profiles: [] }));
+      setProfileRuntimeStatus({ profiles: [] });
     }
   }
 
@@ -1824,6 +1743,7 @@ function App() {
 
   async function quickConnectAgent(selection: QuickConnectAgentSelection): Promise<boolean> {
     const { agent, model, name } = selection;
+    const { buildQuickAgentProfile } = await import("./components/quick-connect/connect-agent-sheet.js");
     const profile = buildQuickAgentProfile(agent, draftConfig, appInfo, {
       scope: selection.scope,
       model,
@@ -1984,10 +1904,17 @@ function App() {
   const apiKeyEditAction = usePageAction(openEditApiKeyDialog);
   const apiKeyRemoveAction = usePageAction(removeApiKey);
   const extensionConfigureAction = usePageAction(openConfigureExtension);
-  const extensionInstallAction = usePageAction(openInstallExtensionDialog);
+  const extensionInstallAction = usePageAction(() => setExtensionInstallTarget("install"));
+  const pinExtension = usePageAction((id: string) => {
+    updateConfig(config => {
+      const plugin = config.plugins.find(item => item.id === id);
+      if (plugin && marketManaged(plugin)) plugin.versionPinned = !plugin.versionPinned || undefined;
+      return config;
+    });
+  });
   const extensionOpenAppAction = usePageAction((index: number, appId?: string) => void openExtensionApp(index, appId));
-  const extensionRemoveAction = usePageAction((source: ExtensionSource, index: number, groupIndexes: number[]) =>
-    setExtensionDeleteTarget({ groupIndexes: extensionActionIndexes(index, groupIndexes), index, source })
+  const extensionRemoveAction = usePageAction((source: ExtensionSource, index: number) =>
+    setExtensionDeleteTarget({ index, source })
   );
   const extensionSetEnabledAction = usePageAction(setExtensionEnabled);
   const logsEnableAction = usePageAction(() => changeObservabilityConfig({ requestLogs: true }));
@@ -2006,7 +1933,6 @@ function App() {
   const virtualModelEditAction = usePageAction(openEditVirtualModelDialog);
 
   const stableOpenCommandPalette = usePageAction((query?: string) => setCommandSearch(query ?? ""));
-  const stableOpenUpdate = usePageAction(openSidebarUpdateDialog);
   const stableOpenServerSettings = usePageAction(openGeneralSettingsDialog);
   const stableOpenSettings = usePageAction(openSettingsDialog);
   const openCloudAccount = usePageAction(() => {
@@ -2043,20 +1969,32 @@ function App() {
     const saved = await window.miwu!.getConfig();
     if (currentDraft.current === currentSaved.current) syncConfigState(saved);
   });
-  const rollbackExtension = usePageAction((index: number) => {
-    const previous = draftConfig.plugins[index]?.previousRelease;
-    if (!previous || !window.confirm(t("Restore the previous extension version and permissions?") + "\n" +
-      previous.integrity + "\n" + (previous.permissions ?? []).join(", "))) return;
-    updateConfig(config => {
-      config.plugins[index] = restorePinnedExtension(config.plugins[index]);
-      return config;
-    });
+  const rollbackExtension = usePageAction(async (index: number) => {
+    const item = draftConfig.plugins[index];
+    const previous = item?.previousRelease;
+    if (!previous || !window.miwu || !window.confirm(t("Restore the previous extension version and permissions?") + "\n" +
+      item.id + " " + (previous.version ?? "") + "\n" + (previous.integrity ?? [...(previous.apps ?? []).map(app => app.url), ...(previous.pages ?? []).map(page => page.id)].join(", ")) + "\n" + (previous.permissions ?? []).join(", "))) return;
+    try {
+      const plugins = [...draftConfig.plugins];
+      plugins[index] = restorePinnedExtension(item);
+      checkPluginRequirements(plugins, new Set([item.id]));
+      if (previous.module && previous.integrity) {
+        await window.miwu.preparePluginModules({ modules: [{ id: item.id, modulePath: previous.module, integrity: previous.integrity }] });
+      }
+      applyExtensionInstall(plugins);
+    } catch (error) {
+      setActionError(formatError(error));
+    }
   });
   const saveScheduler = usePageAction((enabled: boolean, settings: import("@miwu/core/contracts/account-scheduler").SchedulerConfig,
     selection?: import("./components/scheduler-pool").AccountSelection) => {
     updateConfig(config => applyScheduler(config, enabled, settings, selection));
   });
   const extensionsViewProps = useMemo(() => ({
+    pluginCatalog, checkingPlugins, catalogFailed, checkPluginUpdates, pinExtension,
+    reviewRelease: setExtensionInstallTarget,
+    pluginPages,
+    openPluginPage: stableSelectNavigation,
     saveScheduler,
     rollbackExtension,
     configureExtension: extensionConfigureAction,
@@ -2065,7 +2003,7 @@ function App() {
     openExtensionApp: extensionOpenAppAction,
     removeExtension: extensionRemoveAction,
     setExtensionEnabled: extensionSetEnabledAction
-  }), [draftConfig, saveScheduler, rollbackExtension, extensionConfigureAction, extensionInstallAction, extensionOpenAppAction, extensionRemoveAction, extensionSetEnabledAction]);
+  }), [draftConfig, pluginPages, stableSelectNavigation, pluginCatalog, checkingPlugins, catalogFailed, checkPluginUpdates, pinExtension, saveScheduler, rollbackExtension, extensionConfigureAction, extensionInstallAction, extensionOpenAppAction, extensionRemoveAction, extensionSetEnabledAction]);
 
   const logsViewProps = useMemo(() => ({
     compact: compactLayout,
@@ -2079,7 +2017,11 @@ function App() {
     updateFilter: logsUpdateFilterAction
   }), [compactLayout, logs.error, logs.loading, logs.refresh, logs.snapshot, logsEnableAction, logsUpdateFilterAction, requestLogFilter, requestLogsEnabled]);
 
+  const outline = analysis.snapshot.selectedSession?.tokenOutline;
+  const outlineMetadata = outline && draftConfig.Providers.find(provider => provider.name === outline.provider)?.modelMetadata?.[outline.model];
+  const outlineWindow = outlineMetadata?.contextWindow ?? outlineMetadata?.maxContextWindow;
   const observabilityViewProps = useMemo(() => ({
+    outlineWindow,
     agentFilter: agentAnalysisAgent,
     enabled: requestLogsEnabled,
     error: analysis.error,
@@ -2094,7 +2036,7 @@ function App() {
     setRange: observabilitySetRangeAction,
     setSelectedSession: setAgentAnalysisSession,
     snapshot: analysis.snapshot
-  }), [agentAnalysisAgent, agentAnalysisRange, agentAnalysisSession, analysis.error, analysis.loading, analysis.refresh, analysis.snapshot, logsEnableAction, observabilitySetAgentAction, observabilitySetRangeAction, requestLogsEnabled]);
+  }), [outlineWindow, agentAnalysisAgent, agentAnalysisRange, agentAnalysisSession, analysis.error, analysis.loading, analysis.refresh, analysis.snapshot, logsEnableAction, observabilitySetAgentAction, observabilitySetRangeAction, requestLogsEnabled]);
 
   const overviewViewProps = useMemo(() => ({
     onConfigureProviderAccounts: overviewOnConfigureProviderAccounts,
@@ -2207,13 +2149,15 @@ function App() {
     apiKeys: apiKeysViewProps,
     cloud: cloudViewProps,
     extensions: extensionsViewProps,
+    pluginPage: activePluginPage && <PluginPageView key={activePluginPage.id} entry={activePluginPage} />,
     logs: logsViewProps,
     observability: observabilityViewProps,
     overview: overviewViewProps,
     providers: providersViewProps
-  }), [apiKeysViewProps, cloudViewProps, extensionsViewProps, logsViewProps, observabilityViewProps, overviewViewProps, providersViewProps, toolHubViewProps]);
+  }), [apiKeysViewProps, cloudViewProps, extensionsViewProps, activePluginPage, logsViewProps, observabilityViewProps, overviewViewProps, providersViewProps, toolHubViewProps]);
 
   const hasOpenDialog = Boolean(
+    schedulerSettings ||
     commandPaletteOpen ||
     settingsOpen ||
     updateDialogOpen ||
@@ -2229,7 +2173,7 @@ function App() {
     routingAddOpen ||
     routingDeleteIndex !== undefined ||
     virtualModelDialogOpen ||
-    extensionInstallOpen ||
+    !!extensionInstallTarget ||
     extensionConfigTarget ||
     extensionDeleteTarget
   );
@@ -2245,7 +2189,7 @@ function App() {
       input?.select();
     },
     onSelectIndex: (index) => {
-      const item = sidebarNavigation[index];
+      const item = visibleNavigation[index];
       if (item) {
         selectNavigationItem(item.id);
       }
@@ -2272,9 +2216,9 @@ function App() {
           <section role="alert" className="max-w-lg space-y-3">
             <h1 className="font-semibold">{t("Failed to load configuration")}</h1>
             <p className="break-words whitespace-pre-wrap text-sm">{configLoadError}</p>
-            <button className="rounded-md border px-3 py-1.5 text-sm" onClick={() => window.location.reload()}>
+            <Button unstyled className="rounded-md border px-3 py-1.5 text-sm" onClick={() => window.location.reload()}>
               {t("Reload configuration")}
-            </button>
+            </Button>
           </section>
         ) : <span role="status">{t("Loading")}</span>}
       </main>
@@ -2284,15 +2228,28 @@ function App() {
   if (showingSignIn) {
     return (
       <AppI18nContext.Provider value={copy}>
-        <CloudSignIn run={stableRequestCloud} onBack={closeCloudAccount} />
+        <Suspense fallback={null}>
+          <CloudSignIn run={stableRequestCloud} onBack={closeCloudAccount} />
+        </Suspense>
       </AppI18nContext.Provider>
     );
   }
 
+  // Only discard read-only views. Keep drafts, undo state, interactive
+  // plugin pages and transient credentials in their original renderer.
+  const canRelease = appInfo.desktop && ["overview", "providers", "logs", "observability", "api-keys"].includes(activeView)
+    && !dirty && !lastEdit && !settingsOpen && !commandPaletteOpen && !configSaveError
+    && configSaveState !== "saving" && configSaveState !== "error" && !gatewayActionBusy
+    && !profileActionBusy && !profileAddOpen && !profileOpenDialog && profileDeleteIndex === undefined
+    && !providerAddOpen && !providerImportOpen && !providerRemoval && !providerDeepLinkBusy
+    && !apiKeyAddOpen && apiKeyEditIndex === undefined && !createdApiKey && !virtualModelDialogOpen
+    && !routingAddOpen && routingEditIndex === undefined && !extensionConfigTarget && !extensionInstallTarget
+    && !updateActionBusy && !updateDialogOpen;
+
   return (
     <AppI18nContext.Provider value={copy}>
       <ThemeContext.Provider value={appearance}>
-        <div data-desktop={appInfo.desktop} className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background text-foreground max-[720px]:flex-col">
+        <div data-idle-view={canRelease ? activeView : undefined} data-desktop={appInfo.desktop} className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-background text-foreground max-[720px]:flex-col">
           {accountIconOnly && accountButton}
           <MainLayout
             sidebarAccount={accountIconOnly ? null : accountButton}
@@ -2307,19 +2264,19 @@ function App() {
             gatewayTargetActive={gatewayActionTargetActive}
             isMac={isMac}
             onOpenCommandPalette={stableOpenCommandPalette}
-            onOpenUpdate={stableOpenUpdate}
             onOpenServerSettings={stableOpenServerSettings}
             onOpenSettings={stableOpenSettings}
             onSelectNavigationItem={stableSelectNavigation}
             shouldReduceMotion={shouldReduceMotion}
             sidebarOpen={sidebarOpen}
             toggleGatewayService={stableToggleGateway}
-            updateActionBusy={Boolean(updateActionBusy)}
-            updateStatus={updateDialogStatus}
-            visibleNavigation={sidebarNavigation}
+            visibleNavigation={visibleNavigation}
             viewProps={mainViewProps}
           />
 
+          {schedulerDialog && schedulerSettings && <Suspense fallback={null}><SchedulerDialog config={draftConfig} initial={schedulerSettings} kind={schedulerDialog} enabled
+            close={() => setSchedulerDialog(undefined)}
+            save={(enabled, next, selection) => { saveScheduler(enabled, next, selection); setSchedulerDialog(undefined); }} /></Suspense>}
           <AppDialogStack
             apiKeyAdd={apiKeyAddOpen ? {
               canSubmit: canSubmitApiKey,
@@ -2347,16 +2304,14 @@ function App() {
               onClose: () => setExtensionDeleteTarget(undefined),
               onConfirm: confirmExtensionDelete
             } : undefined}
-            extensionInstall={extensionInstallOpen ? {
-              canSubmit: canInstallExtension,
-              draft: extensionInstallDraft,
-              error: extensionInstallError,
+            extensionInstall={extensionInstallTarget ? {
+              target: extensionInstallTarget,
               installed: draftConfig.plugins,
-              marketplace: pluginMarketplace,
-              onChange: updateExtensionInstallDraft,
-              onChooseLocal: chooseLocalExtensionDirectory,
-              onClose: () => setExtensionInstallOpen(false),
-              onSubmit: submitExtensionInstallDraft
+              catalog: pluginCatalog,
+              checking: checkingPlugins,
+              failed: catalogFailed,
+              onClose: () => setExtensionInstallTarget(undefined),
+              onSubmit: applyExtensionInstall
             } : undefined}
             extensionSettings={extensionConfigItem ? {
               config: draftConfig,
@@ -2432,7 +2387,7 @@ function App() {
             routingUpsert={routingAddOpen ? {
               canSubmit: canSubmitRoutingRule,
               preview: canSubmitRoutingRule && !dirty && routingRuleDraft.type !== "script" ? {
-                profiles: draftConfig.profile.profiles.filter(profile => profile.enabled).map(profile => profile.id),
+                profiles: draftConfig.profile.profiles.filter(profile => profile.enabled),
                 rule: routingRuleFromDraft(routingRuleDraft, draftConfig.Router.rules,
                   routingEditIndex === undefined ? undefined : draftConfig.Router.rules[routingEditIndex])
               } : undefined,
@@ -2533,7 +2488,7 @@ function App() {
             copy={copy}
             gatewayState={gatewayStatus.state}
             isMac={isMac}
-            navigationItems={navigation}
+            navigationItems={paletteNavigation}
             onAddApiKey={() => {
               selectNavigationItem("api-keys");
               openAddApiKeyDialog();

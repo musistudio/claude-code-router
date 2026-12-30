@@ -1,6 +1,8 @@
 //! Incremental usage and stream outcome detection. Inspect complete SSE events,
 //! independent of network chunk boundaries or how much of a body is logged.
 use super::*;
+// Millisecond timestamps need at least ten ticks for <=10% timing uncertainty.
+const MIN_OUTPUT_WINDOW_MS: u64 = 10;
 const EVENT_LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Default)]
 pub struct Signals {
@@ -23,8 +25,44 @@ pub struct Signals {
     gaps: Vec<u64>,
     max_gap: u64,
     estimated: usize,
+    ws_timing: Option<(String, i64, f64)>,
+    sampling_ms: Option<f64>,
 }
 impl Signals {
+    pub fn observe_websocket(&mut self, v: &Value, ms: u64) {
+        // Deltas can be buffered and delivered together. Keep the engine window
+        // separate from arrival times, and pair it with this turn's final usage.
+        match v["type"].as_str() {
+            Some("responsesapi.websocket_timing") => {
+                let t = &v["timing_metrics"];
+                self.ws_timing = None;
+                if t["num_engine_calls"] == 1
+                    && let Some(id) = t["response_id"]
+                        .as_str()
+                        .filter(|id| !id.is_empty() && id.len() <= 512)
+                    && let Some(tokens) = t["num_sampled_tokens_total"].as_i64()
+                    && let Some(duration) = t["engine_iapi_sampling_total_ms"]
+                        .as_f64()
+                        .or_else(|| t["critical_path"]["sampling_and_stream_total_ms"].as_f64())
+                    && duration.is_finite()
+                    && duration > 0.0
+                {
+                    self.ws_timing = Some((id.to_owned(), tokens, duration));
+                }
+            }
+            Some("response.completed") => {
+                if let Some((id, tokens, duration)) = self.ws_timing.take()
+                    && v["response"]["id"] == id
+                    && v["response"]["usage"]["output_tokens"] == tokens
+                {
+                    self.sampling_ms = Some(duration);
+                }
+            }
+            _ => {}
+        }
+        self.observe(v, ms);
+    }
+
     pub fn observe(&mut self, v: &Value, ms: u64) {
         let kind = v["type"].as_str().unwrap_or(&self.event);
         let response = &v["response"];
@@ -291,7 +329,7 @@ impl Signals {
             "insufficient_tokens"
         } else if self.thoughts && self.text.is_none() {
             "hidden_reasoning"
-        } else if active == Some(0) {
+        } else if self.sampling_ms.is_none() && active.unwrap_or_default() < MIN_OUTPUT_WINDOW_MS {
             "batched_output"
         } else {
             "complete"
@@ -299,6 +337,9 @@ impl Signals {
         let mut v = json!({"sampleStatus":status,"responseHeadersMs":self.headers_ms,"reasoningObserved":self.thoughts,"textObserved":self.text.is_some(),"toolObserved":self.tools,
             "estimatedOutputTokens":self.estimated.div_ceil(4),"timeToFirstSignalMs":self.first,"timeToFirstTextMs":self.text,"upstreamTimeToFirstSignalMs":self.first,
             "tailMs":self.last.map(|x|ms.saturating_sub(x)),"activeOutputMs":active,"maxInterEventGapMs":self.max_gap,"p95InterEventGapMs":self.gaps.get((self.gaps.len()*95).div_ceil(100).saturating_sub(1))});
+        if let Some(duration) = self.sampling_ms {
+            v["upstreamSamplingMs"] = json!(duration);
+        }
         v.as_object_mut().unwrap().retain(|_, v| !v.is_null());
         v.to_string()
     }
@@ -317,6 +358,48 @@ mod tests {
         }
         s.finish(data.len() as u64);
         s
+    }
+    #[test]
+    fn websocket_timing_matches_the_completed_turn() {
+        for (id, count, expected) in [("a", 17, true), ("b", 17, false), ("a", 16, false)] {
+            let mut s = Signals {
+                stream: true,
+                ..Default::default()
+            };
+            for ms in [3285, 3286] {
+                s.observe_websocket(
+                    &json!({"type":"response.output_text.delta","delta":"ok"}),
+                    ms,
+                );
+            }
+            s.observe_websocket(
+                &json!({"type":"responsesapi.websocket_timing","timing_metrics":{
+                    "response_id":id,"num_sampled_tokens_total":count,"num_engine_calls":1,
+                    "critical_path":{"sampling_and_stream_total_ms":217.0}
+                }}),
+                3580,
+            );
+            s.observe_websocket(
+                &json!({"type":"response.completed","response":{
+                    "id":"a","usage":{"output_tokens":17}
+                }}),
+                3581,
+            );
+            let metrics: Value = serde_json::from_str(&s.metrics(3581)).unwrap();
+            assert_eq!(metrics["activeOutputMs"], 1);
+            assert_eq!(
+                metrics["upstreamSamplingMs"].as_f64(),
+                expected.then_some(217.0)
+            );
+            assert_eq!(
+                metrics["sampleStatus"],
+                if expected {
+                    "complete"
+                } else {
+                    "batched_output"
+                }
+            );
+        }
     }
     #[test]
     fn split_multiline_sse_keeps_errors_even_after_done() {

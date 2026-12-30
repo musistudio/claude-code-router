@@ -18,6 +18,11 @@ export class LogDetailCache {
   private readonly pending = new Map<number, LogSelection>();
   private chars = 0;
 
+  clearCompleted() {
+    this.completed.clear();
+    this.chars = 0;
+  }
+
   get(id: number) {
     const selection = this.completed.get(id);
     if (!selection) return this.pending.get(id);

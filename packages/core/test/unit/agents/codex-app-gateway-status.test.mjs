@@ -4,9 +4,13 @@ import { createServer } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runInNewContext } from "node:vm";
+import { once } from "node:events";
+import { get } from "node:https";
+import { WebSocket } from "ws";
+import { codexAppApiCertificate } from "@miwu/core/agents/codex/app-api-certificate.ts";
+import { startCodexAppNetResponder } from "@miwu/core/agents/codex/app-net-responder.ts";
 import { createCodexGatewayReader } from "@miwu/core/agents/codex/app-gateway-status.ts";
-import { codexAppUsageInjectionScript, codexNativeUsageData } from "@miwu/core/agents/codex/app-usage.ts";
+import { codexAccountUsageData, codexNativeUsageData } from "@miwu/core/agents/codex/app-usage.ts";
 
 const status = {
   enabled: true, primaryDotAvailable: false, holidayPromoEnabled: null, usageAvailable: true,
@@ -67,31 +71,16 @@ test("discard an in-flight response when the profile switches gateways", async t
 });
 
 test("native usage menu isolates gateway status from provider limits and removes stale rows", () => {
-  const query = { queryKey: ["rate-limit-status", "user", "acct"], state: { data: {} }, setData(data) { this.state.data = data; } };
-  const client = { getQueryCache: () => ({ getAll: () => [query], subscribe: () => () => {} }), setQueryData: (_, data) => query.setData(data) };
-  const rail = { __reactFiber$test: { memoizedProps: { queryClient: client } }, querySelectorAll: () => [] };
-  const context = {
-    window: {}, document: { documentElement: { lang: "zh" }, body: {}, querySelector: () => rail, querySelectorAll: () => [], removeEventListener() {} },
-    MutationObserver: class { observe() {} disconnect() {} }, setInterval() {}, clearInterval() {}, setTimeout() {}, clearTimeout() {},
-    __miwuProviderUsageRequest(payload) { const req = JSON.parse(payload); if (req.model) context.id = req.id; }
-  };
-  const usage = { model: "vendor/model", models: ["vendor/model"], provider: "vendor", snapshots: [] };
-  const native = codexNativeUsageData(usage);
-  runInNewContext(codexAppUsageInjectionScript(usage), context);
-  const ui = context.__miwuProviderUsage;
-  ui.gatewayStatus(context.id, status);
-  ui.receive(context.id, usage, native);
-  const menu = () => JSON.stringify(query.state.data.ambient_usage.default.menu);
-  assert.match(menu(), /主 Dot.*不可用/);
-  assert.match(menu(), /Skydive 功能开关.*已开启.*独立窗口会另外检查 ChatGPT 登录状态/);
-  assert.match(menu(), /Skydive.*已达上限.*剩余 0%/);
-  assert.equal(query.state.data.rate_limit.allowed, true);
-  assert.equal(query.state.data.rate_limit.primary_window, null);
-  ui.gatewayStatus(context.id, { ...status, dedicatedQuota: null });
-  assert.match(menu(), /未提供/);
-  ui.gatewayStatus(context.id, null);
-  assert.equal(menu(), JSON.stringify(native.ambient_usage.default.menu));
-  ui.dispose();
+  const native = codexNativeUsageData({ model: "vendor/model", models: [], provider: "vendor", snapshots: [] });
+  const data = codexAccountUsageData(native, [], status);
+  const menu = JSON.stringify(data.ambient_usage.default.menu);
+  assert.match(menu, /主 Dot.*不可用/);
+  assert.match(menu, /Skydive 功能开关.*已开启.*独立窗口会另外检查 ChatGPT 登录状态/);
+  assert.match(menu, /Skydive.*已达上限.*剩余 0%/);
+  assert.equal(data.rate_limit.allowed, true);
+  assert.equal(data.rate_limit.primary_window, null);
+  assert.match(JSON.stringify(codexAccountUsageData(native, [], { ...status, dedicatedQuota: null })), /未提供/);
+  assert.deepEqual(codexAccountUsageData(native, [], null), native);
 });
 
 test("native reads require an opted-in live window and do not forward local identity or writes", async t => {
@@ -123,12 +112,14 @@ test("native reads require an opted-in live window and do not forward local iden
   assert.equal((await request("/backend-api/tbo/primary")).data.profile.id, "dot");
   const cfg = JSON.parse((await request("/wham/statsig/bootstrap", "POST")).data.statsigPayload);
   assert.equal(cfg.feature_gates["1240807495"].value, false);
+  assert.equal(cfg.feature_gates["4290031608"].value, true);
   assert.equal(cfg.user.customIDs.account_id, "miwu-virtual-account");
   profile.enabled = false;
   assert.equal((await request("/tbo")).status, 404);
   profile.enabled = true;
   binding.dispose();
   assert.equal((await request("/tbo")).status, 404);
+  assert.equal((await request("/wham/statsig/bootstrap", "POST")).status, 404);
   assert.deepEqual(requests, ["access", "dots", "primary", "bootstrap"].map(route =>
     ["GET", "/v1/skydive/" + route, "Bearer gateway-only"]));
 });
@@ -154,7 +145,6 @@ test("native Dot reads stay bound to the primary IDs and never forward history, 
   const headers = { authorization: "Bearer e30." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".miwu-virtual" };
   const read = (path, method = "GET") => nativeGatewayRequest(new URL(path, "https://localhost"), method, headers);
   assert.equal((await read("/wham/onboarding/context")).data.desktop_onboarding_completed_at, "time");
-  const { startCodexAppNetResponder } = await import("@miwu/core/agents/codex/app-net-responder.ts");
   const responder = await startCodexAppNetResponder({
     listenPort: 0, nativeGatewayRequest, logPath: join(profile.env.MIWU_CODEX_GATEWAY_AUTH_FILE, "..", "native.log")
   });
@@ -183,7 +173,6 @@ test("native Dot reads stay bound to the primary IDs and never forward history, 
 
 test("history reads send only the cursor, require a bound room, and revoke the subscription with the profile", async t => {
   const { registerNativeGateway, nativeGatewayRequest } = await import("@miwu/core/agents/codex/app-native-gateway.ts");
-  const { readDotSubscription } = await import("@miwu/core/agents/codex/app-dot-stream.ts");
   const cursors = [];
   let roomId = "primary";
   const { profile, config, requests } = await fixture(t, res => {
@@ -201,24 +190,28 @@ test("history reads send only the cursor, require a bound room, and revoke the s
   const path = "/messaging/rooms/primary/messages";
   assert.equal((await read(path, "POST")).status, 404);
   assert.equal((await read(path + "?before=x&before=y")).status, 404);
+  assert.equal((await read(path + "?after=x&before=y")).status, 404);
+  assert.equal((await read(path + "?after=x&after=y")).status, 404);
   assert.equal((await read(path + "?before=x%0Ay")).status, 404);
   assert.equal(requests.length, 0);
   assert.equal((await read(path + "?before=abc%3A1&limit=32")).data.items[0].content.text, "sample");
   assert.equal(cursors[0], "abc:1");
-  const { ticket } = (await read("/celsius/ws/user")).data;
-  assert.equal(await readDotSubscription("other", ticket), null);
-  assert.equal((await readDotSubscription(profile.id, ticket)).items.length, 1);
+  assert.deepEqual((await read(path + "?after=1&limit=32")).data.items, []);
+  assert.equal((await read(path + "?after=expired&limit=32")).data.items[0].id, "1");
+  assert.deepEqual(cursors.slice(1), [undefined, undefined]);
+  const { subscription } = await read("/celsius/ws/user");
+  assert.equal((await read("/celsius/ws/user?room=other")).status, 404);
+  assert.equal((await subscription.read()).items.length, 1);
   assert.equal((await read("/messaging/rooms/other/messages")).status, 404);
   roomId = "other";
-  assert.equal(await readDotSubscription(profile.id, ticket), null);
+  assert.equal(await subscription.read(), null);
   assert.ok(requests.every(([m,url]) => m === "GET" && url === "/v1/skydive/messages"));
   binding.dispose();
-  assert.equal(await readDotSubscription(profile.id, ticket), null);
+  assert.equal(await subscription.read(), null);
 });
 
 test("Dot preserves the native client for status, history and polls only within its launch", async t => {
   const { registerNativeGateway, nativeGatewayRequest } = await import("@miwu/core/agents/codex/app-native-gateway.ts");
-  const { readDotSubscription } = await import("@miwu/core/agents/codex/app-dot-stream.ts");
   const seen = [];
   const { profile, config, reader } = await fixture(t, res => {
     seen.push(res.req.headers);
@@ -242,8 +235,9 @@ test("Dot preserves the native client for status, history and polls only within 
   const client = "Codex Desktop/0.180.0-alpha.5.1";
   assert.equal((await request(binding.key, path, client)).status, 200);
   assert.deepEqual(await firstStatus, status);
-  const { ticket } = (await request(binding.key, "/celsius/ws/user", undefined)).data;
-  assert.deepEqual((await readDotSubscription(profile.id, ticket)).items, []);
+  const { subscription } = await request(binding.key, "/celsius/ws/user", undefined);
+  assert.equal((await request("other", "/celsius/ws/user", client)).status, 404);
+  assert.deepEqual((await subscription.read()).items, []);
   assert.equal(seen.length, 3);
   for (const headers of seen) {
     assert.equal(headers.originator, "Codex Desktop");
@@ -260,35 +254,71 @@ test("Dot preserves the native client for status, history and polls only within 
   }
 });
 
-test("Dot read transport waits for real data, delivers new rows once and disconnects on failure", async () => {
-  const { dotStreamScript } = await import("@miwu/core/agents/codex/app-dot-stream.ts");
-  const requests = [];
-  let tick;
-  const context = { WebSocket: class Original {}, EventTarget, Event, MessageEvent, CloseEvent: Event,
-    queueMicrotask, clearTimeout() {}, setTimeout(fn) { tick = fn; },
-    __miwuProviderUsageRequest(s) { requests.push(JSON.parse(s)); } };
-  const original = context.WebSocket;
-  runInNewContext(dotStreamScript(), context);
-  assert.ok(new context.WebSocket("wss://example.org/") instanceof original);
-  const socket = new context.WebSocket("miwu-dot://local/" + "x".repeat(43));
-  const replies = [];
-  socket.addEventListener("message", e => replies.push(...JSON.parse(e.data)));
-  await Promise.resolve();
-  assert.equal(socket.readyState, 0);
-  const receive = data => context.__miwuDotStream.receive(requests.at(-1).id, data);
-  receive({ roomId: "room", items: [{id:"one"}] });
-  assert.equal(socket.readyState, 1);
-  socket.send(JSON.stringify([{id:1,command:{type:"subscribe",topic_id:"calpico-chatgpt-messaging"}},{id:2,command:{type:"send"}}]));
-  tick();
-  receive({ roomId: "room", items: [{id:"two"},{id:"one"}] });
-  await Promise.resolve();
-  assert.equal(replies[0].reply.type, "subscribe");
-  assert.equal(replies[1].reply, null);
-  assert.equal(replies[2].payload.payload.message.id, "two");
-  assert.equal(replies.length, 3);
-  tick();
-  receive(null);
-  assert.equal(socket.readyState, 3);
-  context.__miwuDotStream.dispose();
-  assert.equal(context.WebSocket, original);
+test("native Dot HTTPS bootstrap and WSS deliver only new messages and revoke access on exit", { timeout: 26000 }, async t => {
+  const { registerNativeGateway, nativeGatewayRequest } = await import("@miwu/core/agents/codex/app-native-gateway.ts");
+  let count = 0;
+  const msg = id => ({ id, role: "assistant", content: { text: "message " + id } });
+  const { profile, config, requests, file } = await fixture(t, res => {
+    count++;
+    const items = count === 1 ? [msg("1")] : count === 2 ? [msg("1"), msg("2"), msg("2")] : [msg("1"), msg("2"), msg("3")];
+    res.end(JSON.stringify({ roomId: "one", items }));
+  });
+  Object.assign(profile.env, { MIWU_CODEX_GATEWAY_NATIVE: "1", MIWU_CODEX_GATEWAY_MESSAGES: "1" });
+  const binding = registerNativeGateway(profile, async () => config);
+  t.after(binding.dispose);
+  const tls = codexAppApiCertificate(join(file, ".."));
+  const api = await startCodexAppNetResponder({ listenPort: 0, tls, logPath: file + ".log", nativeGatewayRequest });
+  t.after(() => api.close());
+  const claims = { miwu_binding: binding.key, "https://api.openai.com/auth": {
+    chatgpt_user_id: "miwu-virtual-user", chatgpt_account_id: "miwu-virtual-account"
+  } };
+  const headers = { authorization: "Bearer e30." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".miwu-virtual" };
+  const options = { ca: tls.cert, family: 4 };
+  const bootstrap = (headers, path = "/backend-api/celsius/ws/user") => new Promise((resolve, reject) => {
+    get(api.baseUrl + path, { ...options, headers }, async res => {
+      let body = "";
+      for await (const chunk of res) body += chunk;
+      resolve([res.statusCode, JSON.parse(body)]);
+    }).on("error", reject);
+  });
+  assert.equal((await bootstrap({}))[0], 404);
+  const [status, { websocket_url: url }] = await bootstrap(headers);
+  assert.equal(status, 200);
+  assert.ok(url.startsWith(api.baseUrl.replace("https:", "wss:") + "/__miwu/codex/dot/"));
+  const connect = (target, origin = "app://chatgpt") => new WebSocket(target, { ...options, origin });
+  await assert.rejects(once(connect(url + "wrong"), "open"));
+  await assert.rejects(once(connect(url, "https://example.org"), "open"));
+  const socket = connect(url);
+  t.after(() => socket.terminate());
+  await once(socket, "open");
+  assert.equal(count, 0);
+  const frames = [];
+  const received = Promise.withResolvers();
+  socket.on("message", data => {
+    frames.push(...JSON.parse(data.toString()));
+    if (frames.some(frame => frame.type === "message")) received.resolve();
+  });
+  const topic_id = "calpico-chatgpt-messaging";
+  socket.send(JSON.stringify([
+    { id: 1, command: { type: "connect" } },
+    { id: 2, command: { type: "subscribe", topic_id } },
+    { id: 3, command: { type: "presence" } },
+    { id: 4, command: { type: "send", text: "private" } },
+    { id: 5, command: { type: "subscribe", topic_id: "unrelated" } }
+  ]));
+  await received.promise;
+  assert.deepEqual(frames.map(f => f.reply?.type ?? f.type), ["connect", "subscribe", "presence", undefined, undefined, "message"]);
+  assert.deepEqual(frames.at(-1), { type: "message", topic_id, payload: {
+    type: "calpico-message-add", payload: { room_id: "one", message: msg("2") }
+  } });
+  assert.equal(requests.length, 2);
+  const history = "/messaging/rooms/one/messages?limit=32";
+  assert.deepEqual((await bootstrap(headers, history + "&after=2"))[1].items, [msg("3")]);
+  assert.deepEqual((await bootstrap(headers, history))[1].items, [msg("1"), msg("2"), msg("3")]);
+  assert.ok(requests.every(([method, path]) => method === "GET" && path === "/v1/skydive/messages"));
+  const closed = once(socket, "close");
+  binding.dispose();
+  await closed;
+  await assert.rejects(once(connect(url), "open"));
+  assert.equal((await bootstrap(headers))[0], 404);
 });

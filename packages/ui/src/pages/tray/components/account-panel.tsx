@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { fallbackAccountColor, readAccountIconColor } from "./account-color";
 import { useMemo, useState, type ReactNode, type CSSProperties } from "react";
 import {
@@ -79,7 +80,7 @@ export function AccountSummaryPanel({
             ) : null}
           </div>
         </div>
-        <button
+        <Button unstyled
           aria-label={t("Refresh")}
           className="tray-account-refresh tray-focusable inline-flex h-6 w-6 shrink-0 appearance-none items-center justify-center p-0 shadow-none disabled:cursor-not-allowed disabled:opacity-40"
           data-account-status={topStatus}
@@ -91,7 +92,7 @@ export function AccountSummaryPanel({
           }}
         >
           {refreshing ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-        </button>
+        </Button>
       </div>
 
       <div className={selectedSnapshots.length > 1 ? "space-y-2.5" : undefined}>

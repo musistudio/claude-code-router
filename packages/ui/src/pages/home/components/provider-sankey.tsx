@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { AnimatePresence } from "motion/react";
 import { schedulerModelOptions } from "@miwu/core/contracts/account-scheduler";
 import { useRouteWire, wireCurve } from "./use-route-wire";
@@ -20,7 +21,8 @@ import { providerAvatarUrl } from "./provider-avatar";
 import type { PipelineInspectorTarget, ProviderPipelineWorkspaceProps } from "./provider-pipeline";
 import { ProfileLaunchActions, ProfileRuleDialog } from "./profiles";
 import { RouteModelLibrary } from "./route-model-library";
-import { ProfileConnectionLine } from "../shared/profile-connections";
+import { isEnabledGlobalProfile } from "@miwu/core/contracts/app";
+import { GlobalScopeBadge, ProfileConnectionLine } from "../shared/profile-connections";
 
 type Props = Pick<ProviderPipelineWorkspaceProps,
   "config" | "onAddProfile" | "onEditRule" | "onEditVirtualModel" | "onAddProvider" | "onUpdateProfile" | "onUpdateFallback"
@@ -636,9 +638,9 @@ export function ProviderSankeyCanvas({
               <div style={agents.style} className="route-map-heading">
                 <span className="route-heading-title"><Bot className="size-4 text-[var(--map-blue)]" />Agent</span>
                 <span className="route-map-count">{profiles.length}</span>
-                {layout.sourceNodes.length > 0 && <button className="route-action ml-auto" type="button" aria-label={t("Add agent")} title={t("Add agent")} onClick={() => onAddProfile()}>
+                {layout.sourceNodes.length > 0 && <Button unstyled className="route-action ml-auto" type="button" aria-label={t("Add agent")} title={t("Add agent")} onClick={() => onAddProfile()}>
                   <Plus className="size-4" />
-                </button>}
+                </Button>}
               </div>
               <div style={routes.style} className={cn("route-map-heading select-none rounded-lg",
                 wire.origin?.kind === "agent" && "my-1.5 justify-center border border-dashed border-blue-500 bg-blue-500/10 text-[var(--map-blue)]")}
@@ -655,10 +657,10 @@ export function ProviderSankeyCanvas({
                       event.currentTarget.querySelector("button")?.focus();
                     }
                   }}>
-                    <button type="button" className="route-action" title={t("Routing menu")} aria-label={t("Routing menu")}
+                    <Button unstyled type="button" className="route-action" title={t("Routing menu")} aria-label={t("Routing menu")}
                       aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
                       <ChevronDown className="size-4" />
-                    </button>
+                    </Button>
                     {menuOpen && <div className="absolute left-0 top-full z-20 mt-1 flex w-max flex-col gap-1 rounded-lg border bg-card p-1 shadow-card-elevated [&_button]:justify-start"
                       onClick={() => setMenuOpen(false)}>
                       {routingActions}
@@ -674,41 +676,41 @@ export function ProviderSankeyCanvas({
                 {config.Providers.length > 0 && <label className={cn("relative ml-auto flex h-7 min-w-0 items-center rounded-md text-muted-foreground hover:bg-muted focus-within:ring-1 focus-within:ring-ring",
                   search ? "flex-1" : "w-6 focus-within:flex-1")}>
                   <Search className="pointer-events-none absolute left-1 size-3.5" />
-                  <input className="h-full min-w-0 flex-1 rounded-md bg-transparent pl-6 text-[11px] font-normal text-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground" type="text"
+                  <Input unstyled className="h-full min-w-0 flex-1 rounded-md bg-transparent pl-6 text-[11px] font-normal text-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground" type="text"
                     placeholder={t("Search")} aria-label={t("Search providers")} title={t("Search providers")} value={search}
                     onChange={event => { setSearch(event.target.value); setCatalog(undefined); selectNode(); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} />
-                  {search && <button type="button" className="px-1" aria-label={t("Clear")} onClick={() => { setSearch(""); setCatalog(undefined); selectNode(); }}><X className="size-3.5" /></button>}
+                  {search && <Button unstyled type="button" className="px-1" aria-label={t("Clear")} onClick={() => { setSearch(""); setCatalog(undefined); selectNode(); }}><X className="size-3.5" /></Button>}
                 </label>}
-                <button className={cn("route-action", !config.Providers.length && "ml-auto")} type="button" aria-label={t("Add provider")} title={t("Add provider")} onClick={onAddProvider}>
+                <Button unstyled className={cn("route-action", !config.Providers.length && "ml-auto")} type="button" aria-label={t("Add provider")} title={t("Add provider")} onClick={onAddProvider}>
                   <Plus className="size-4" />
-                </button>
+                </Button>
               </div>
               <div style={models.style} className="route-map-heading">
                 {!catalog ? <>
                   <span className="route-heading-title"><Box className="size-4 text-[var(--map-violet)]" />{t("Models")}</span> <span className="route-map-count">{layout.modelNodes.length}</span>
-                  {layout.savedModelCount > 0 && <button type="button" aria-label={t("Saved models with tools")}
+                  {layout.savedModelCount > 0 && <Button unstyled type="button" aria-label={t("Saved models with tools")}
                     title={t("Saved models with tools")} aria-pressed={showSavedModels}
                     className="route-action route-saved-models ml-auto gap-1 px-1.5" onClick={() => { selectNode(); setShowSavedModels(!showSavedModels); }}>
                     <Wrench className="size-3.5" /><span className="text-[11px]">{layout.savedModelCount}</span>
-                  </button>}
+                  </Button>}
                 </> :
                 <label className="flex min-w-0 flex-1 items-center gap-1 rounded-md border bg-background px-2 py-1.5 focus-within:border-ring">
                   <Search className="size-3.5 shrink-0 text-muted-foreground" />
-                  <input type="search" className="min-w-0 flex-1 bg-transparent text-[11px] font-normal outline-none"
+                  <Input unstyled type="search" className="min-w-0 flex-1 bg-transparent text-[11px] font-normal outline-none"
                     placeholder={t("Search models")} aria-label={t("Search models")} value={catalog.query}
                     onChange={event => setCatalog({ ...catalog, query: event.target.value, page: 0 })} />
-                  <button type="button" aria-label={t("Collapse models")} onClick={() => setCatalog(undefined)}><X className="size-3.5" /></button>
+                  <Button unstyled type="button" aria-label={t("Collapse models")} onClick={() => setCatalog(undefined)}><X className="size-3.5" /></Button>
                 </label>}
               </div>
               <div style={tools.style} className="route-map-heading">
                 <span className="route-heading-title"><Wrench className="size-4 text-[var(--map-amber)]" />{t("Tools")}</span>
                 <span className="route-map-count">{toolNodes.length}</span>
                 {!focused && linkedTools.length < toolOptions.length && !selected && !selectedModel && !armedModel && !toolChoice &&
-                  <button type="button" className="route-action ml-auto" aria-expanded={toolsOpen}
+                  <Button unstyled type="button" className="route-action ml-auto" aria-expanded={toolsOpen}
                     aria-label={t(toolsOpen ? "Collapse tools" : "Show all tools")} title={t(toolsOpen ? "Collapse tools" : "Show all tools")}
                     onClick={() => setToolsOpen(value => !value)}>
                     <ChevronDown className={cn("size-4", toolsOpen && "rotate-180")} />
-                  </button>}
+                  </Button>}
               </div>
             </div>
           </div>
@@ -753,9 +755,9 @@ export function ProviderSankeyCanvas({
                 );
               })}
             </svg>
-            {!layout.sourceNodes.length && <button type="button" style={{ ...agents.style, top: emptyTop }} data-idle className="route-node h-16 justify-center gap-1.5 font-medium text-[var(--map-blue)]" onClick={() => onAddProfile()}>
+            {!layout.sourceNodes.length && <Button unstyled type="button" style={{ ...agents.style, top: emptyTop }} data-idle className="route-node h-16 justify-center gap-1.5 font-medium text-[var(--map-blue)]" onClick={() => onAddProfile()}>
               <Plus className="size-4" />{t("Add agent")}
-            </button>}
+            </Button>}
             {layout.sourceNodes.map(({ source, y }) => {
               const index = source.profileIndex;
               const agent = index === undefined ? undefined : profiles[index];
@@ -768,7 +770,7 @@ export function ProviderSankeyCanvas({
                   {...pathState(highlight?.source === source.id || layout.links.some(link => link.source === source && related(link)))}
                   style={{ ...agents.style, top: y, ...pathColor(source.color), borderColor: active ? source.color : undefined }}
                   onMouseEnter={() => { if (!focused || active) setHover({ source: source.id }); }} onMouseLeave={() => setHover(undefined)}>
-                  <button type="button" aria-pressed={active} title={source.name}
+                  <Button unstyled type="button" aria-pressed={active} title={source.name}
                     className={cn("flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-[inherit] px-3 text-left", canDrag && dragClass)}
                     {...(canDrag ? port(source.id, { kind: "agent", source }) : {})}
                     onClick={() => agent ? focus(active ? undefined : source) : onOpenRules()}>
@@ -780,24 +782,25 @@ export function ProviderSankeyCanvas({
                           aria-label={t(agent.enabled ? "Enabled" : "Disabled")} title={t(agent.enabled ? "Enabled" : "Disabled")} />}
                         <span className="truncate">
                         {count ? `${count} ${t(count === 1 ? "binding" : "bindings")}` : t(agent?.agent === "claude-design" ? "Follows gateway default" : "No bound models")}</span>
+                        {agent && config.profile.enabled !== false && isEnabledGlobalProfile(agent) && <GlobalScopeBadge />}
                       </span>
                       {agent && <ProfileConnectionLine id={agent.id} />}
                     </span>
                     {(canDrag || count > 0) && <span className={cn(dot, "-right-[5px]")} style={{ backgroundColor: source.color }} />}
-                  </button>
+                  </Button>
                   {agent && index !== undefined && !wire.origin && (
                     <div className="route-agent-actions" role="group" aria-label={source.name}>
                       <ProfileLaunchActions
-                        onProfileAction={onProfileAction ? (surface, action) => onProfileAction(index, surface, action) : undefined}
+                        onProfileAction={onProfileAction ? (...args) => onProfileAction(index, ...args) : undefined}
                         placement="card"
                         profile={agent}
                         profileActionBusy={profileActionBusy}
                         profileRuntimeStatus={profileRuntimeStatus}
                       />
-                      <button type="button" title={t("Agent details")} aria-label={t("Agent details")}
+                      <Button unstyled type="button" title={t("Agent details")} aria-label={t("Agent details")}
                         onClick={() => onInspect({ kind: "agent", profileIndex: index })}>
                         <SlidersHorizontal className="size-3.5" />
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -812,7 +815,7 @@ export function ProviderSankeyCanvas({
               const row = bindings[0];
               if (bindings.length > 1) {
                 const labels = bindings.map(route => route.label).join(" · ");
-                return <button type="button" key={row.id} data-route-group={source.id}
+                return <Button unstyled type="button" key={row.id} data-route-group={source.id}
                   title={source.name + " · " + labels} className="route-node h-[58px] gap-2 px-2.5"
                   style={{ ...routes.style, top: y, ...pathColor(source.color) }}
                   {...pathState(bindings.some(route => related({ source, route })))}
@@ -826,7 +829,7 @@ export function ProviderSankeyCanvas({
                   </span>
                   <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
                   {bindings.some(route => route.target) && <span className={cn(dot, "-right-[5px]")} />}
-                </button>;
+                </Button>;
               }
               const active = selectedId === row.id;
               const unavailable = !!row.value && !row.target?.available;
@@ -842,7 +845,7 @@ export function ProviderSankeyCanvas({
                   {...pathState(related({ source, route: row }))}
                   style={{ ...routes.style, top: y, ...pathColor(source.color) }}
                   onMouseEnter={() => setHover({ route: row.id })} onMouseLeave={() => setHover(undefined)}>
-                  <button type="button" data-route-role={row.role} data-route-id={row.id}
+                  <Button unstyled type="button" data-route-role={row.role} data-route-id={row.id}
                     title={[source.name, row.label, row.detail, row.value || row.defaultOption].filter(Boolean).join("\n")}
                     aria-pressed={active} ref={active && !choosingTool ? actionAnchor : undefined}
                     className={cn("flex h-full w-full min-w-0 items-center gap-2 rounded-xl px-2.5 text-left", bindable && dragClass)}
@@ -857,20 +860,20 @@ export function ProviderSankeyCanvas({
                     {(!unavailable && row.target?.virtualModelIndex !== undefined) && <Wrench className="size-3.5 shrink-0 text-muted-foreground" />}
                     {unavailable && <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-label={t("Unavailable")} />}
                     {bindable && <span className={cn(dot, "-right-[5px]", !row.target && "bg-card")} />}
-                  </button>
-                  {bindable && !wire.origin && <button type="button" className="route-shortcut" title={action}
+                  </Button>
+                  {bindable && !wire.origin && <Button unstyled type="button" className="route-shortcut" title={action}
                     aria-label={[action, source.name, row.label].join(" · ")} onClick={() => chooseModel(row)}>
                     <ArrowRightLeft className="size-3.5" />
-                  </button>}
+                  </Button>}
                 </div>
               );
             })}
             {!layout.providerNodes.length && <div style={{ ...vendors.style, top: emptyTop }} className="absolute -translate-y-1/2 text-center text-xs text-muted-foreground">
-              {search ? t("No providers found") : <button type="button" className="flex h-16 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-border-strong bg-card px-2 font-medium text-[var(--map-teal)] hover:border-current" onClick={onAddProvider}>
+              {search ? t("No providers found") : <Button unstyled type="button" className="flex h-16 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-border-strong bg-card px-2 font-medium text-[var(--map-teal)] hover:border-current" onClick={onAddProvider}>
                 <Plus className="size-4" />{t("Connect a new provider")}
-              </button>}
+              </Button>}
             </div>}
-            {otherProviders && <button type="button" aria-expanded={showOtherProviders}
+            {otherProviders && <Button unstyled type="button" aria-expanded={showOtherProviders}
               style={{ ...vendors.style, top: otherProviders.top + 4 }}
               className="absolute flex h-9 items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong bg-card/80 px-2 text-[11px] font-medium text-muted-foreground hover:border-ring hover:text-foreground"
               {...port("directory", { kind: "directory" }, false)}
@@ -878,7 +881,7 @@ export function ProviderSankeyCanvas({
               <ChevronDown className={cn("size-3.5 shrink-0", showOtherProviders && "rotate-180")} />
               <span className="truncate">{t(showOtherProviders ? "Collapse providers" : "More providers")}</span>
               <span className="tabular-nums">{otherProviders.count}</span>
-            </button>}
+            </Button>}
             {layout.providerNodes.map(group => {
               const index = group.providerIndex;
               const provider = index === undefined ? undefined : config.Providers[index];
@@ -911,7 +914,7 @@ export function ProviderSankeyCanvas({
                     contentClassName="w-[310px] max-w-[calc(100vw-24px)] max-h-[min(340px,45vh)] overflow-y-auto rounded-xl border bg-popover p-0"
                     content={<UsageDetails target={{ provider: group.name }} path={hoveredOwner ? group.name : summary} users={users}
                       profiles={profiles} hovered={hoveredOwner} modelLabel={providerModelLabel} />}>
-                    <button type="button" disabled={index === undefined} aria-pressed={selectedProvider === group}
+                    <Button unstyled type="button" disabled={index === undefined} aria-pressed={selectedProvider === group}
                       ref={selectedProvider === group && !choosingTool ? actionAnchor : undefined}
                       title={users.length ? undefined : summary} aria-description={descriptions.join("\n") || undefined}
                       data-drop-provider={enabled ? group.name : undefined}
@@ -930,13 +933,13 @@ export function ProviderSankeyCanvas({
                       </span>
                       <span className={cn(dot, "-left-[5px]")} />
                       <span className={cn(dot, "-right-[5px]")} />
-                    </button>
+                    </Button>
                   </Tooltip>
-                  {index !== undefined && !wire.origin && <button type="button" aria-label={t("Provider settings") + " · " + group.name}
+                  {index !== undefined && !wire.origin && <Button unstyled type="button" aria-label={t("Provider settings") + " · " + group.name}
                     title={t("Provider settings")} className="route-shortcut"
                     onClick={() => onInspect({ kind: "provider", providerIndex: index })}>
                     <SlidersHorizontal className="size-3.5" />
-                  </button>}
+                  </Button>}
                 </div>
               );
             })}
@@ -946,11 +949,11 @@ export function ProviderSankeyCanvas({
                 {catalogPage.total ? `${t("More models")} · ${catalogPage.total}` : t(catalog.query ? "No matching models" : "No more models")}
               </span>
               {catalogPage.pages > 1 && <>
-                <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-35" aria-label={t("Previous page")}
-                  disabled={!catalogPage.page} onClick={() => setCatalog({ ...catalog, page: catalogPage.page - 1 })}><ChevronLeft className="size-3.5" /></button>
+                <Button unstyled type="button" className="rounded p-1 hover:bg-muted disabled:opacity-35" aria-label={t("Previous page")}
+                  disabled={!catalogPage.page} onClick={() => setCatalog({ ...catalog, page: catalogPage.page - 1 })}><ChevronLeft className="size-3.5" /></Button>
                 {catalogPage.page + 1}/{catalogPage.pages}
-                <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-35" aria-label={t("Next page")}
-                  disabled={catalogPage.page === catalogPage.pages - 1} onClick={() => setCatalog({ ...catalog, page: catalogPage.page + 1 })}><ChevronRight className="size-3.5" /></button>
+                <Button unstyled type="button" className="rounded p-1 hover:bg-muted disabled:opacity-35" aria-label={t("Next page")}
+                  disabled={catalogPage.page === catalogPage.pages - 1} onClick={() => setCatalog({ ...catalog, page: catalogPage.page + 1 })}><ChevronRight className="size-3.5" /></Button>
               </>}
             </div>}
             {!layout.modelNodes.length && !catalog && !search && <span className="absolute -translate-y-1/2 px-2 text-center text-xs leading-5 text-muted-foreground" style={{ ...models.style, top: emptyTop }}>
@@ -986,7 +989,7 @@ export function ProviderSankeyCanvas({
                     contentClassName="w-[240px] max-h-[min(320px,45vh)] overflow-y-auto rounded-xl border bg-popover p-0"
                     content={<UsageDetails target={{ model: target.key }} path={routePath(target)} users={visibleUsers}
                       profiles={profiles} hovered={hover?.model === target.key ? hover.owner : undefined} />}>
-                    <button type="button" data-sankey-node="model" aria-pressed={selectedModel === node} data-drop-model={target.key}
+                    <Button unstyled type="button" data-sankey-node="model" aria-pressed={selectedModel === node} data-drop-model={target.key}
                       ref={(armedModel === target || (!choosingTool && selectedModel === node)) ? actionAnchor : undefined}
                       data-model-provider={target.providerName} data-drag-model={target.available ? target.key : undefined}
                       title={users.length ? undefined : routePath(target)}
@@ -1012,32 +1015,32 @@ export function ProviderSankeyCanvas({
                       </span>
                       {warning && <AlertTriangle className="size-3.5 shrink-0 text-warning" />}
                       {target.available && <span className={cn(dot, "-right-[5px]")} />}
-                    </button>
+                    </Button>
                   </Tooltip>
                   {!wire.origin && !toolChoice && target.available && (onAddVirtualModel || vm) &&
-                    <button type="button" className="route-shortcut" aria-pressed={armedModel === target}
+                    <Button unstyled type="button" className="route-shortcut" aria-pressed={armedModel === target}
                       aria-label={t("Attach tools") + " · " + target.key} title={t("Attach tools")}
                       onClick={() => setModelChoice(armedModel === target ? undefined : target.key)}>
                       <Plus className="size-4" />
-                    </button>}
+                    </Button>}
                 </div>
               );
             })}
             <div ref={toolColumn} className="pointer-events-none [&>button]:pointer-events-auto"
               style={{ position: pinTools ? "sticky" : "relative", top: pinTools ? headingHeight + 16 : 0, height: toolHeight }}>
-              {!showTools && linkedTools.length < toolOptions.length && <button type="button"
+              {!showTools && linkedTools.length < toolOptions.length && <Button unstyled type="button"
                 className="absolute flex h-9 items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong bg-card/80 text-[11px] font-medium text-muted-foreground hover:border-ring hover:text-foreground"
                 style={{ ...tools.style, top: toolNodes.length ? toolNodes.length * 62 + 8 : emptyTop - 18 }}
                 onClick={() => setToolsOpen(true)}>
                 <Plus className="size-3.5" />{t("All tools")} · {toolOptions.length}
-              </button>}
+              </Button>}
               {toolNodes.map(({ name, label, Icon, y, color }) => {
                 const linked = layout.modelNodes.filter(node => hasTool(node.target, name));
                 const active = highlight?.tool === name || (!highlight?.tool && linked.some(modelActive));
                 const title = t(label);
                 const linkedColor = linked.find(modelActive) ?? linked[0];
                 return (
-                  <button key={name} data-sankey-node="tool" data-tool-name={name} type="button"
+                  <Button unstyled key={name} data-sankey-node="tool" data-tool-name={name} type="button"
                     ref={toolChoice === name ? actionAnchor : undefined}
                     aria-pressed={toolChoice === name} aria-label={title} data-idle={!linked.length && !wire.origin && !armedModel || undefined}
                     title={[title + " · " + t("Drag to a model to attach"), ...linked.map(node => routePath(node.target))].join("\n")}
@@ -1052,7 +1055,7 @@ export function ProviderSankeyCanvas({
                     <span className="route-glyph" style={{ color }}><Icon className="size-3.5" /></span>
                     <span className="min-w-0 flex-1 leading-tight">{title}</span>
                     {linked.length > 1 && <span className="text-[10px] text-muted-foreground">{linked.length}</span>}
-                  </button>
+                  </Button>
                 );
               })}
             </div>

@@ -1,42 +1,47 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
-import path from "node:path";
-import { DATADIR } from "@miwu/core/config/constants";
-import type { DirectSelection, SchedulerVendor } from "@miwu/core/contracts/app";
+import { db, hasAccountDatabase } from "./database";
+import type { AccountSwitchPolicy, DirectSelection, SchedulerVendor } from "@miwu/core/contracts/app";
 import { accountIdPattern } from "@miwu/core/contracts/account-scheduler";
-import { createSqliteDatabase, runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
+import { runSqliteTransaction, type DatabaseSync } from "@miwu/core/storage/sqlite-native";
 import { account } from "./account-home";
 
-// Local to this machine. Never write a login choice into the synced config.
-const file = path.join(DATADIR, "native-accounts.sqlite");
-let connection: DatabaseSync | undefined;
-
-function db() {
-  if (connection) return connection;
-  mkdirSync(DATADIR, { recursive: true, mode: 0o700 });
-  if (existsSync(file)) {
-    const s = lstatSync(file);
-    if (!s.isFile() || s.nlink !== 1 || (process.getuid && s.uid !== process.getuid())) throw Error("invalid_direct_state");
-  }
-  const sql = createSqliteDatabase(file);
-  if (process.platform !== "win32") chmodSync(file, 0o600);
-  sql.exec(`CREATE TABLE IF NOT EXISTS selection (vendor TEXT PRIMARY KEY, account TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS auto_switch (vendor TEXT PRIMARY KEY, generation TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS account_folders (vendor TEXT PRIMARY KEY, directory TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS activity (key TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, pid INTEGER NOT NULL);`);
-  connection = sql;
-  return sql;
-}
-
 export function autoSwitchGeneration(vendor: SchedulerVendor) {
-  if (!connection && !existsSync(file)) return undefined;
+  if (!hasAccountDatabase()) return undefined;
   const value = db().prepare("SELECT generation FROM auto_switch WHERE vendor=?").get(vendorOf(vendor))?.generation;
   return typeof value === "string" ? value : undefined;
 }
 
-export function setAutoSwitch(vendor: SchedulerVendor, enabled: boolean) {
-  if (enabled) db().prepare("INSERT OR REPLACE INTO auto_switch VALUES(?,?)").run(vendorOf(vendor), randomUUID());
-  else db().prepare("DELETE FROM auto_switch WHERE vendor=?").run(vendorOf(vendor));
+function isStrategy(value: unknown): value is AccountSwitchPolicy["strategy"] {
+  return value === "quota" || value === "earliest-reset" || value === "round-robin";
+}
+
+export function switchPolicy(vendor: SchedulerVendor): AccountSwitchPolicy {
+  const row = hasAccountDatabase() && db().prepare("SELECT * FROM switch_policy WHERE vendor=?").get(vendorOf(vendor));
+  if (!row || !isStrategy(row.strategy)) return { strategy: "quota", threshold: 0 };
+  return { strategy: row.strategy, threshold: Number(row.threshold),
+    ...(row.system_login === 1 ? { systemLogin: true } : {}) };
+}
+
+export function setAutoSwitch(vendor: SchedulerVendor, enabled: boolean, policy?: AccountSwitchPolicy) {
+  vendorOf(vendor);
+  if (policy !== undefined && (!policy || !isStrategy(policy.strategy) ||
+      !Number.isInteger(policy.threshold) || policy.threshold < 0 || policy.threshold >= 100 ||
+      (policy.systemLogin !== undefined && (typeof policy.systemLogin !== "boolean" || vendor !== "codex"))))
+    throw Error("invalid_switch_policy");
+  const sql = db();
+  // Keep the legacy enable flag and invalidate in-flight decisions on every policy change.
+  runSqliteTransaction(sql, () => {
+    if (policy) sql.prepare("INSERT OR REPLACE INTO switch_policy VALUES(?,?,?,?)")
+      .run(vendor, policy.strategy, policy.threshold, enabled && policy.systemLogin ? 1 : 0);
+    if (enabled) sql.prepare("INSERT OR REPLACE INTO auto_switch VALUES(?,?)").run(vendor, randomUUID());
+    else {
+      sql.prepare("DELETE FROM auto_switch WHERE vendor=?").run(vendor);
+      if (vendor === "codex") {
+        sql.prepare("DELETE FROM pool_events").run();
+        sql.prepare("UPDATE switch_policy SET system_login=0 WHERE vendor=?").run(vendor);
+      }
+    }
+  });
 }
 
 export function accountFolder(vendor: SchedulerVendor) {
@@ -73,7 +78,7 @@ function read(sql: DatabaseSync): DirectSelection {
 }
 
 export function directSelection(): DirectSelection {
-  if (!existsSync(file) && !connection) return { defaults: {}, revision: 0 };
+  if (!hasAccountDatabase()) return { defaults: {}, revision: 0 };
   const sql = db();
   return runSqliteTransaction(sql, () => read(sql));
 }
@@ -97,7 +102,28 @@ function conflicts(sql: DatabaseSync, id: string, kind: Activity | "select") {
 }
 
 export function gatewayBusy(id: string) {
-  return !!(connection || existsSync(file)) && conflicts(db(), id, "gateway");
+  return hasAccountDatabase() && conflicts(db(), id, "gateway");
+}
+
+// The writer publishes its intent before waiting for managed terminals.
+// Each launcher owns its row until the native process has actually exited.
+export function poolSessionLock(key: string) {
+  const writer = "pool-write-" + key;
+  const readers = "pool-run-" + key;
+  const inUse = () => conflicts(db(), readers, "edit") || conflicts(db(), writer, "edit");
+  return {
+    inUse,
+    // An automatic check must never publish a stop request to a live CLI.
+    // Check again under the write lock in case a terminal opened during ranking.
+    beginSwitch: (mode: "manual" | "automatic") => runSqliteTransaction(db(), () => {
+      if (mode === "automatic" && inUse()) throw Error("pool_in_use");
+      return reserveLogin(writer, "edit");
+    }, "immediate"),
+    changing: () => conflicts(db(), writer, "native"),
+    running: () => conflicts(db(), readers, "edit"),
+    // A command with input or arguments must finish before a managed switch.
+    enter: (interactive: boolean) => reserveLogin(interactive ? readers : writer, "native")
+  };
 }
 
 // Each process owns its own rows. A crashed CLI cannot permanently lock a

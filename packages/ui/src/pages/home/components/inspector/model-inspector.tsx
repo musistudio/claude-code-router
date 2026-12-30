@@ -1,6 +1,10 @@
+import { ManualProtocols, socketProbeMode } from "../manual-protocols";
+import { modelResponsesTransport } from "../../shared/provider-pipeline";
+import { ProbeFailureDetails } from "../probe-failure";
 import { drawerHeader, InspectorDrawer } from "../right-drawer";
 import type {
   GatewayProviderConfig,
+  GatewayProviderProbeProtocolResult,
   GatewayProviderProtocol,
   ProviderModelMetadata
 } from "@miwu/core/contracts/app";
@@ -105,6 +109,7 @@ export function ModelInspector({
   const t = useAppText();
   const formatError = useAppErrorText();
   const meta = provider.modelMetadata?.[model];
+  const transport = modelResponsesTransport(provider, model);
   const { isModelScoped, protocols } = providerModelEffectiveProtocols(provider, model);
   const baseUrl = providerBaseUrl(provider);
   const isOpenRouter = findProviderPresetByBaseUrl(baseUrl)?.id === "openrouter";
@@ -120,7 +125,7 @@ export function ModelInspector({
   );
   const [extraBodyError, setExtraBodyError] = useState("");
   const [probing, setProbing] = useState(false);
-  const [probeRows, setProbeRows] = useState<Array<{ message?: string; protocol: string; supported: boolean }>>([]);
+  const [probeRows, setProbeRows] = useState<Array<Pick<GatewayProviderProbeProtocolResult, "endpoint" | "status" | "message" | "supported"> & { protocol: string }>>([]);
   const [probeError, setProbeError] = useState("");
 
   useEffect(() => {
@@ -179,14 +184,18 @@ export function ModelInspector({
         providerPlugins: providerConnectivityProviderPlugins(draft, providerPlugins, provider),
         forceRefresh: true,
         models: [model],
-        protocols: providerProtocolOptions.map((o) => o.value)
+        checkCodexWs: transport === undefined || socketProbeMode(transport),
+        protocols: transport === "websocket" ? protocols : providerProtocolOptions.map((o) => o.value)
       });
       const rows = report.results[0]?.protocols ?? [];
-      setProbeRows(rows);
+      setProbeRows(rows.flatMap(row => row.codexWs
+        ? [...(transport === "websocket" ? [] : [row]), { ...row.codexWs, protocol: "Codex WS" as const }]
+        : [row]));
+      if (!rows.length) setProbeError(report.failed[0]?.message || t("Request failed."));
       const supported = rows
-        .filter((r) => r.supported)
+        .filter((r) => r.supported || r.codexWs?.supported)
         .map((r) => r.protocol as GatewayProviderProtocol);
-      if (supported.length > 0) {
+      if (supported.length > 0 && transport !== "websocket" && transport !== "both") {
         onUpdateProvider((current) => providerBaseUrl(current) === baseUrl &&
           providerConnectivityApiKeyFromDraft(createProviderDraftFromProvider(current)) === apiKey &&
           current.models.includes(model)
@@ -461,39 +470,23 @@ export function ModelInspector({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {providerProtocolOptions.map((option) => {
-              const active = protocols.includes(option.value);
-              return (
-                <button
-                  className={cn(
-                    "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
-                    active
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "bg-background text-muted-foreground hover:text-foreground"
-                  )}
-                  key={option.value}
-                  onClick={() => {
-                    const next = active ? protocols.filter((p) => p !== option.value) : [...protocols, option.value];
-                    if (next.length === 0) return;
-                    onUpdateProvider((current) => setProviderModelProtocols(current, model, next));
-                  }}
-                  type="button"
-                >
-                  {translatedProviderProtocolLabel(option.value, t)}
-                </button>
-              );
-            })}
-          </div>
+          <ManualProtocols protocols={protocols} transport={transport}
+            onChange={(next, selectedTransport) => {
+              setProbeRows([]);
+              onUpdateProvider(current => setProviderModelProtocols(current, model, next, undefined, selectedTransport));
+            }} />
 
           {probeRows.length > 0 ? (
             <div className="space-y-1 rounded-md border border-border/70 bg-background p-2 text-[11px]">
               {probeRows.map((row, idx) => (
-                <div className="flex items-center justify-between gap-2" key={`${row.protocol}-${idx}`}>
-                  <span className="truncate font-medium">{translatedProviderProtocolLabel(row.protocol, t)}</span>
-                  <Badge variant={row.supported ? "success" : "outline"}>
-                    {row.supported ? t("Available") : t("Unavailable")}
-                  </Badge>
+                <div key={`${row.protocol}-${idx}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">{translatedProviderProtocolLabel(row.protocol, t)}</span>
+                    <Badge variant={row.supported ? "success" : "outline"}>
+                      {row.supported ? t("Available") : t("Unavailable")}
+                    </Badge>
+                  </div>
+                  {!row.supported && <ProbeFailureDetails row={row} />}
                 </div>
               ))}
             </div>

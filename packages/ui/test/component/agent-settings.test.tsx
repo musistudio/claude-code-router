@@ -58,7 +58,7 @@ test("agent-specific values survive persistence, including paths and explicit fa
 
 test("Claude form respects managed scopes and distinguishes booleans, unions and clearing", () => {
   const html = renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.zh}>
-    <ClaudeConfigEditorContent draft={createProfileDraft("claude-code")} onSave={() => {}} onCancel={() => {}} error="" />
+    <ClaudeConfigEditorContent catalog={require("@/generated/claude-code-config-options.json")} draft={createProfileDraft("claude-code")} onSave={() => {}} onCancel={() => {}} error="" />
   </AppI18nContext.Provider>);
   assert.match(html, /设置项.*环境变量.*子代理/);
   assert.match(html, /托管配置只能由管理员设置/);

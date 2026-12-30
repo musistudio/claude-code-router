@@ -77,6 +77,7 @@ export function checkConnection(vendor: SchedulerVendor, id?: string, args: stri
         add(from, name);
       }
       if (fields(obj.model_providers).openai) add(from, "model_providers.openai");
+      if (requireFileStore && fields(obj.model_providers).miwu_pool) add(from, "model_providers.miwu_pool");
       if (!nested) for (const profile of profiles)
         inspect(from, fields(fields(obj.profiles)[profile]), true);
     }

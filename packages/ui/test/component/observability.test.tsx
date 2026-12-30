@@ -1,9 +1,10 @@
+import { SessionTokenPanel } from "@miwu/ui/pages/home/components/session-token-outline.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentAnalysisSessionRow, AgentAnalysisTraceRun, RequestLogEntry, RequestLogPage } from "@miwu/core/contracts/app.ts";
-import { AgentAnalysisView } from "@miwu/ui/pages/home/components/dashboard.tsx";
+import { AgentAnalysisView } from "@miwu/ui/pages/home/components/observability.tsx";
 import {
   DiagnosticsCopyButton,
   DiagnosticsJsonTree,
@@ -11,7 +12,8 @@ import {
   DiagnosticsSegmentedSwitch,
   DiagnosticsSkeletonRows
 } from "@miwu/ui/pages/home/components/diagnostics-primitives.tsx";
-import { LogExpandedDetails, LogsView } from "@miwu/ui/pages/home/components/network-logs.tsx";
+import { createInitialVisibleJsonPaths, LogExpandedDetails, LogsView } from "@miwu/ui/pages/home/components/network-logs.tsx";
+import { compareRequestHeaders, RequestHeaderComparison } from "@miwu/ui/pages/home/components/request-header-comparison.tsx";
 import { trajectoryNodePreview } from "@miwu/ui/pages/home/components/observability.tsx";
 import { RequestRouteDiagnostics } from "@miwu/ui/pages/home/components/request-route-diagnostics.tsx";
 import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
@@ -64,6 +66,34 @@ const sampleRequestLogEntry: RequestLogEntry = {
   totalTokens: 150,
   url: "/v1/messages"
 };
+
+test("request header comparison accounts for mixed case, removed, overridden, empty and redacted values", () => {
+  const agent = { "User-Agent": "client/1", "X-List": ["one", "two"], "X-Empty": "",
+    Authorization: "Bearer private-local", Cookie: "private-cookie", "x-miwu-peer": "private-host" };
+  const snapshot = { method: "POST", url: "/v1/responses", bodySizeBytes: 0, bodyTruncated: false,
+    headers: { "user-agent": "provider/2", "x-list": "one, two", "X-New": "value",
+      authorization: "Bearer private-upstream", "X-Other": "Bearer private-value", "x-api-key": "private-key" } };
+  const result = compareRequestHeaders(agent, { ...snapshot, headerSource: "upstream" });
+  assert.deepEqual(Object.fromEntries(result.rows.map(row => [row.name, row.change])), {
+    "user-agent": "changed", "x-list": "forwarded", "x-new": "added", "x-empty": "removed",
+    authorization: "masked", cookie: "removed", "x-other": "added", "x-api-key": "added"
+  });
+  const render = (comparison: typeof result) => renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <RequestHeaderComparison comparison={comparison} tabs={null} websocket />
+    </AppI18nContext.Provider>
+  );
+  const html = render(result);
+  for (const text of ["Agent 原始请求头", "上游 WS 握手请求头", "只看差异", "已改写", "已透传", "未透传", "已新增", "已脱敏", "[redacted]"]) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.doesNotMatch(html + JSON.stringify(result), /private-/);
+  const legacy = compareRequestHeaders(agent, snapshot);
+  assert.equal(legacy.available, false);
+  assert.ok(legacy.rows.every(row => row.change === undefined));
+  assert.match(render(legacy), /未记录上游请求头/);
+  assert.doesNotMatch(render(legacy), /provider\/2|已透传|未透传/);
+});
 
 test("LogsView keeps disabled request logs discoverable with an enable action", () => {
   const html = renderToStaticMarkup(
@@ -151,6 +181,7 @@ test("AgentAnalysisView keeps session headings horizontal and shows cache rate a
     durationMs: 900,
     errorCount: 0,
     id: "session-cache-cost",
+    title: "Implement the inspector",
     inputTokens: 500,
     lastSeenAt: "2026-07-23T00:01:00.000Z",
     maxConcurrentRequests: 1,
@@ -386,7 +417,11 @@ test("AgentAnalysisView keeps session headings horizontal and shows cache rate a
   assert.match(html, /成本/);
   assert.match(html, /会话记录/);
   assert.match(html, /调用链路/);
+  assert.match(html, /aria-haspopup="dialog" aria-expanded="false"/);
+  assert.doesNotMatch(html, /data-ui-dialog-root|<aside|收起详情/);
   assert.match(html, /会话轨迹/);
+  assert.match(html, /Implement the inspector/);
+  assert.match(html, /Token 分布/);
   assert.ok(html.indexOf("调用链路") >= 0);
   assert.ok(html.indexOf("调用链路") < html.indexOf("会话轨迹"));
   assert.ok(html.indexOf("会话轨迹") < html.indexOf("会话记录"));
@@ -692,6 +727,19 @@ test("trajectory previews preserve whitespace, unicode and truncation at prefix 
   }
 });
 
+test("small response errors show the nested message immediately while large logs stay collapsed", () => {
+  const json = { error: { message: "Unknown or ambiguous provider/model" } };
+  const body = { json, text: JSON.stringify(json) };
+  const paths = createInitialVisibleJsonPaths(body, "response");
+  const markup = renderToStaticMarkup(
+    <DiagnosticsJsonTree value={json} expandedPaths={paths} onToggle={() => undefined} />
+  );
+  assert.match(markup, /Unknown or ambiguous provider\/model/);
+  assert.deepEqual([...paths], ["$", "$/error"]);
+  assert.deepEqual([...createInitialVisibleJsonPaths(body, "request")], ["$"]);
+  assert.equal(createInitialVisibleJsonPaths({ json, text: "x".repeat(200000) }, "response").size, 0);
+});
+
 test("worker previews preserve collapsed and expanded JSON tree markup across structured clone", () => {
   const full = {
     array: Array.from({ length: 300 }, (_, i) => i),
@@ -749,4 +797,37 @@ test("LogsView treats non-streaming as an active filter and shows the selected p
     assert.match(html, /Non-streaming/);
     assert.match(html, /Clear filters/);
   }
+});
+
+test("Token distribution displays estimated shares and tool counts in Chinese", () => {
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <SessionTokenPanel usage={{ inputTokens: 1000, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }} configuredWindow={2000} outline={{
+        provider: "test", model: "test-model", createdAt: new Date().toISOString(), total: 1000, estimatedTotal: false,
+        tokens: { system: 100, definitions: 100, instructions: 60, skills: 40, user: 100, assistant: 50, reasoning: 30, calls: 20, results: 400, summary: 100 },
+        tools: [{ name: "Read", count: 3, tokens: 400 }]
+      }} />
+    </AppI18nContext.Provider>
+  );
+  assert.match(html, /工具返回量排行/);
+  for (const label of ["Skills", "回复", "推理", "工具调用"]) assert.ok(html.includes(">" + label + "</span>"));
+  assert.match(html, /30%/);
+  assert.match(html, /70%/);
+  assert.doesNotMatch(html, /NaN/);
+  assert.match(html, /Read/);
+  assert.match(html, /40%/);
+  assert.match(html, /50%/);
+  assert.match(html, /剩余空间/);
+});
+
+test("Token distribution falls back to cumulative usage without bodies", () => {
+  const html = renderToStaticMarkup(
+    <AppI18nContext.Provider value={appCopy.zh}>
+      <SessionTokenPanel usage={{ inputTokens: 100, outputTokens: 20, cacheReadTokens: 70, cacheWriteTokens: 10 }} />
+    </AppI18nContext.Provider>
+  );
+  assert.match(html, /会话累计用量/);
+  assert.match(html, /35%/);
+  assert.match(html, /缺少完整上下文/);
+  assert.doesNotMatch(html, /工具返回量排行/);
 });

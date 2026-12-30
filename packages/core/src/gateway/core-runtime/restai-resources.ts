@@ -1,6 +1,8 @@
+import { applyAccountProxy } from "./restai-account-proxy";
+import { profilePool } from "@miwu/core/accounts/groups";
 import { codexImageModel } from "@miwu/core/contracts/mcp";
 import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
-import { attachObservation } from "./restai-observation";
+import { attachObservation, fetchNativeUpstream } from "./restai-observation";
 import { hookContext } from "./restai-lifecycle";
 import { isRecord } from "@miwu/core/gateway/internal/value";
 import { profileForApiKey } from "@miwu/core/profiles/model-allowlist";
@@ -61,10 +63,12 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
   if (codex && (!resolved || !candidates.length)) return failure(`Codex image model "${codex}" is unavailable. Choose a model from an enabled Images API provider.`);
   if (!candidates.length || (!names && !saved && candidates.length > 1)) return failure("Unknown or ambiguous resource provider");
   const scheduler = plugins.scheduler;
-  if (scheduler?.enforce && !input.lease) {
+  if (!scheduler && profilePool(input.budget?.profileId ?? profile?.id)) return failure("Account group requires active scheduling", 403);
+  if (scheduler && !input.lease) {
     const provider = resolved?.provider ?? config.Providers.find(p => toCoreGatewayProviders(p).some(c => c.name === candidates[0].name));
     if (!provider) return failure("Unknown resource provider", 404);
     const budget = input.budget ?? scheduler.begin(input.signal, Number(config.API_TIMEOUT_MS));
+    budget.profileId ??= profile?.id;
     budget.oneShot = true;
     budget.pinned = saved?.name ?? budget.pinned;
     const usage = estimateLimitUsage(method, attempt.body ?? Buffer.alloc(0));
@@ -83,7 +87,7 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
   for (const [i, core] of candidates.entries()) {
     const requestHeaders = { ...headers };
     const prepared = await plugins.lifecycle.beforeUpstream(hookContext(method, input.path, requestHeaders, { ...body }, core, model));
-    const context = { request: { body: prepared, headers: requestHeaders }, path: input.path, model, targetProviderConfig: core,
+    const context = { request: { body: prepared, headers: requestHeaders }, path: input.path, model, sourceAdapterKey: core.type, targetProviderConfig: core,
       upstreamRequest: { body: prepared, method, url: core.baseurl + "/" + path } };
     const result = await plugins.prepare(context);
     await input.lease?.authorize?.(result.url, result.headers ??= {}, result.body);
@@ -96,8 +100,9 @@ export async function fetchResource(input: RestaiRequest): Promise<Response> {
       if (["alt", "stream", "include", "include_input", "starting_after", "page_token", "page_size", "limit", "after", "before", "order"].includes(name)) url.searchParams.append(name, value);
     }
     for (const [name, value] of plugins.query(core, model, method, input.path)) url.searchParams.set(name, value);
+    await applyAccountProxy(input.lease, url, fields);
     input.lease?.markSent();
-    const raw = await fetch(url, {
+    const raw = await fetchNativeUpstream(input, url, {
       method, signal: input.signal, headers: fields, redirect: "error",
       body: input.upload ? input.upload.encode(result.body) : method === "POST" && attempt.body?.length ? JSON.stringify(result.body) : undefined
     });

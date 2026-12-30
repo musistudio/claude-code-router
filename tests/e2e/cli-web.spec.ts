@@ -26,6 +26,7 @@ test("serves the management UI in a browser", async ({ page }) => {
   const current = requireRuntime();
   await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
   await expect(page).toHaveTitle("miwu");
+  await expect(page.locator("#miwu-launch")).toHaveCount(0);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "../../assets/miwu.png");
   const logo = page.getByRole("img", { name: "miwu", exact: true });
   await expect(logo).toBeVisible();
@@ -45,9 +46,57 @@ test("serves the management UI in a browser", async ({ page }) => {
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
+test("desktop launch precedes the application module and respects skip and reduced motion", async ({ page }) => {
+  const current = requireRuntime();
+  // Use the built HTML and bridge with the desktop visibility signal, but
+  // withhold React so its mount cannot accidentally satisfy the first check.
+  await page.route("**/assets/home/main.js", route => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "miwu", { value: {
+      onWindowVisibilityChanged(show: (visible: boolean) => void) {
+        show(true);
+        return () => {};
+      }
+    } });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
+  const launch = page.locator("[data-desktop-launch]");
+  await expect(page.locator("#root")).toBeEmpty();
+  await expect(launch.locator("svg")).toBeVisible();
+  await launch.click({ position: { x: 10, y: 10 } });
+  await expect(launch).toHaveCount(0);
+
+  await page.reload();
+  await expect(launch).toBeVisible();
+  await page.evaluate(() => document.getElementById("root")!.append(document.createElement("main")));
+  await expect(launch).toHaveCount(0);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.locator("#miwu-launch")).toHaveCount(0);
+});
+
+test("loads diagnostics and settings only when opened", async ({ page }) => {
+  const current = requireRuntime();
+  const scripts: string[] = [];
+  page.on("request", request => {
+    if (request.resourceType() === "script") scripts.push(new URL(request.url()).pathname);
+  });
+  await page.goto(`${current.baseUrl}/?miwu_web_token=${current.token}`);
+  const logs = page.locator('[data-nav-id="logs"]');
+  await expect(logs).toBeVisible();
+  expect(scripts.filter(path => /\/(network-logs|settings|observability|claude-code-config-options)-/.test(path))).toEqual([]);
+  await logs.click();
+  await expect.poll(() => scripts.some(path => path.includes("/network-logs-"))).toBe(true);
+  await page.locator(".app-window-controls").getByRole("button", { name: /Settings|设置/ }).click();
+  await expect(page.getByRole("dialog", { name: /Settings|设置/ })).toBeVisible();
+  expect(scripts.some(path => path.includes("/settings-"))).toBe(true);
+});
+
 test("serves static assets used by the web UI", async ({ request }) => {
   const current = requireRuntime();
-  await expectStaticAsset(request, current.baseUrl, "/assets/main.js", "text/javascript");
+  await expectStaticAsset(request, current.baseUrl, "/assets/home/main.js", "text/javascript");
   await expectStaticAsset(request, current.baseUrl, "/assets/main.css", "text/css");
   await expectStaticAsset(request, current.baseUrl, "/assets/miwu.png", "image/png");
   await expectStaticAsset(request, current.baseUrl, "/assets/web-client-bridge.js", "text/javascript");

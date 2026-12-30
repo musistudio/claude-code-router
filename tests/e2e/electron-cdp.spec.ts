@@ -90,6 +90,20 @@ test("loads the Electron preload bridge and IPC contract", async () => {
   const gatewayStatus = await page.evaluate(async () => window.miwu?.getGatewayStatus());
   expect(gatewayStatus?.state).toBe("stopped");
 
+  const polls = await page.evaluate(async () => {
+    const api = window.miwu;
+    if (!api?.pollRequestLogs || !api.pollRoutingLogs) throw Error("Missing log polling bridge");
+    const page = await api.pollRequestLogs({});
+    const routing = await api.pollRoutingLogs();
+    return {
+      total: page.snapshot?.total,
+      recent: routing.snapshot?.items.length,
+      pageUnchanged: !(await api.pollRequestLogs({}, page.revision)).snapshot,
+      routingUnchanged: !(await api.pollRoutingLogs(routing.revision)).snapshot
+    };
+  });
+  expect(polls).toEqual({ total: 0, recent: 0, pageUnchanged: true, routingUnchanged: true });
+
   const configDir = path.join(current.testHome, ".miwu");
   const configDbFile = path.join(configDir, "config.sqlite");
   expect(existsSync(configDbFile)).toBe(true);
@@ -107,6 +121,182 @@ test("loads the Electron preload bridge and IPC contract", async () => {
     "legacy_storage_backups",
     "runtime_state"
   ]));
+});
+
+test("desktop switch policy stays local to Codex and leaves gateway settings intact", async () => {
+  const { mainPage: page } = requireRuntime();
+  const before = await page.evaluate(async () => {
+    const language = localStorage.getItem("miwu.ui.language");
+    const config = await window.miwu!.getConfig();
+    const { auto } = await window.miwu!.manageSchedulerAccounts({ action: "auto-status", vendor: "codex" });
+    localStorage.setItem("miwu.ui.language", "zh");
+    return { language, config, auto };
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const open = async () => {
+    await page.reload();
+    await button("配置").click();
+    await button("添加 Agent").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Codex", exact: true }).click();
+    await button("切换账号").click();
+  };
+  try {
+    await open();
+    const strategy = page.getByRole("combobox", { name: "切号策略" });
+    const threshold = page.getByRole("combobox", { name: "切换条件" });
+    const toggle = page.getByRole("switch", { name: "自动切换账号" });
+    await expect(strategy).toHaveValue("quota");
+    await strategy.selectOption("earliest-reset");
+    await expect(strategy).toHaveValue("earliest-reset");
+    await threshold.selectOption("10");
+    await expect(threshold).toHaveValue("10");
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /同时自动切换 Codex 系统登录/ })).not.toBeChecked();
+    await button("网关接入").click();
+    await expect(strategy).toHaveCount(0);
+    await open();
+    await expect(strategy).toHaveValue("earliest-reset");
+    await expect(threshold).toHaveValue("10");
+    await expect(toggle).toBeChecked();
+    const after = await page.evaluate(() => window.miwu!.getConfig());
+    expect(after.plugins).toEqual(before.config.plugins);
+    expect(after.Providers).toEqual(before.config.Providers);
+  } finally {
+    await page.evaluate(async ({ language, auto }) => {
+      if (language === null) localStorage.removeItem("miwu.ui.language");
+      else localStorage.setItem("miwu.ui.language", language);
+      await window.miwu!.manageSchedulerAccounts({ action: "auto-switch", vendor: "codex",
+        enabled: !!auto?.enabled, policy: auto?.policy });
+    }, before);
+    await page.reload();
+  }
+});
+
+test("desktop account management imports a selected folder login without switching system auth", async () => {
+  const { mainPage: page, testHome } = requireRuntime();
+  const before = await page.evaluate(async () => {
+    const language = localStorage.getItem("miwu.ui.language");
+    localStorage.setItem("miwu.ui.language", "zh");
+    await window.miwu!.manageSchedulerAccounts({action: "pool-list", vendor: "codex"});
+    return {language, config: await window.miwu!.getConfig()};
+  });
+  const folder = path.join(testHome, "scheduler-import");
+  mkdirSync(folder);
+  const token = "fixture." + Buffer.from(JSON.stringify({sub:"sample", email:"sample@example.test"})).toString("base64url") + ".fixture";
+  const original = JSON.stringify({tokens:{account_id:"sample", access_token:token}});
+  writeFileSync(path.join(folder, "sample.json"), original);
+  // Model the directory already selected via the shared native folder picker.
+  runElectronNode(`
+    const db = new (require("node:sqlite").DatabaseSync)(process.env.MIWU_E2E_SQLITE_FILE);
+    db.prepare("INSERT OR REPLACE INTO account_folders VALUES ('codex', ?)").run(require("node:fs").realpathSync(process.env.MIWU_E2E_SQLITE_QUERY));
+    db.close();`, path.join(testHome, "user-data", "native-accounts.sqlite"), folder);
+  try {
+    await page.reload();
+    await page.locator('[data-nav-id="extensions"]').click();
+    await page.locator("[data-extension-card]").filter({hasText: "多账号调度"}).getByRole("button", {name: "账号管理"}).click();
+    const dialog = page.getByRole("dialog", {name: "账号管理"});
+    await expect(dialog.getByRole("button", {name: "更换文件夹"})).toBeVisible();
+    await expect(dialog.getByRole("button", {name: "新建代理池"})).toBeVisible();
+    await expect(dialog.getByRole("button", {name: /切换账号|重新登录|添加 Codex|添加 Claude/})).toHaveCount(0);
+    await dialog.getByRole("button", {name: "导入并勾选"}).click();
+    await expect(dialog.getByRole("checkbox", {name: "调度 sample@example.test"})).toBeChecked();
+    await dialog.getByRole("spinbutton", {name: /并发上限/}).fill("3");
+    await dialog.getByRole("button", {name: "启用调度并保存"}).click();
+    await expect.poll(async () => page.evaluate(async () => (await window.miwu!.getConfig()).Providers
+      .some(p => p.credentials?.some(c => c.name === "sample@example.test" && c.enabled)))).toBe(true);
+    expect(readFileSync(path.join(folder, "sample.json"), "utf8")).toBe(original);
+    expect(existsSync(path.join(testHome, ".codex", "auth.json"))).toBe(false);
+  } finally {
+    await page.evaluate(async ({config, language}) => {
+      if (language === null) localStorage.removeItem("miwu.ui.language");
+      else localStorage.setItem("miwu.ui.language", language);
+      const api = window.miwu!;
+      config.configRevision = (await api.getConfig()).configRevision;
+      await api.saveConfig(config, {applyProfile: false});
+      await api.manageSchedulerAccounts({action: "pool-clear", vendor: "codex"});
+      const login = (await api.manageSchedulerAccounts({action: "list"})).accounts.find(a => a.label === "sample@example.test");
+      if (login) await api.manageSchedulerAccounts({action: "logout", id: login.id});
+    }, before);
+    await page.reload();
+  }
+});
+
+test("desktop scheduler excludes ordinary API keys from managed account decisions", async () => {
+  const { mainPage: page, gatewayPort } = requireRuntime();
+  const before = await page.evaluate(async () => ({
+    config: await window.miwu!.getConfig(), language: localStorage.getItem("miwu.ui.language")
+  }));
+  const upstream = createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "chat_live", object: "chat.completion", model: "one",
+      choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] }));
+  });
+  await new Promise<void>(resolve => upstream.listen(0, host, resolve));
+  try {
+    const address = upstream.address() as net.AddressInfo;
+    const example = path.join(projectRoot, "examples/plugins/request-summary");
+    const manifest = JSON.parse(readFileSync(path.join(example, "plugin.json"), "utf8"));
+    const state = await page.evaluate(async ({ port, plugin }) => {
+      localStorage.setItem("miwu.ui.language", "zh");
+      const config = await window.miwu!.getConfig();
+      config.gateway.enabled = true;
+      config.proxy.upstream.mode = "none";
+      config.Providers = [{ name: "Lab", id: "lab", api_base_url: "http://127.0.0.1:" + port + "/v1",
+        models: ["one"], type: "openai_chat_completions",
+        credentials: [{ id: "lab-key", label: "Lab account", api_key: "test-fixture-key" }] }];
+      config.plugins = [{ id: "account-scheduler", enabled: true, config: {
+        defaultPolicy: { strategy: "earliest-reset" }
+      } }, plugin];
+      await window.miwu!.saveConfig(config, { applyProfile: false });
+      return (await window.miwu!.startGateway()).state;
+    }, { port: address.port, plugin: { ...manifest, enabled: true, module: path.join(example, manifest.module) } });
+    expect(state).toBe("running");
+    await page.reload();
+    await page.locator('[data-nav-id="plugin:account-scheduler"]').click();
+    const view = page.locator('[data-view="plugin:account-scheduler"]');
+    await expect(view).toContainText("还没有调度账号");
+    const response = await fetch(`http://${host}:${gatewayPort}/v1/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: "Bearer sk-electron-cdp-legacy" },
+      body: JSON.stringify({ model: "Lab/one", messages: [{ role: "user", content: "private-text" }], stream: false })
+    });
+    expect(response.status, await response.text()).toBe(200);
+    await view.getByRole("tab", { name: "最近调度" }).click();
+    await expect(view).toContainText("暂无账号调度记录");
+    await expect(view).not.toContainText("Lab account");
+    await expect(view).not.toContainText("private-text");
+    await expect(view).not.toContainText("test-fixture-key");
+    if (process.env.MIWU_CAPTURE_DIR) await page.screenshot({ path: path.join(process.env.MIWU_CAPTURE_DIR, "scheduler-live.png") });
+    const contributed = page.locator('[data-nav-id="plugin:request-summary"]');
+    await contributed.click();
+    const summary = page.locator('[data-view="plugin:request-summary"]');
+    await expect(summary.getByRole("heading", { name: "请求统计" })).toBeVisible();
+    await expect(summary.getByRole("row").filter({ hasText: "completions" }).getByRole("cell").nth(1)).toHaveText("1", { timeout: 10000 });
+    await expect(summary.getByRole("row").filter({ hasText: "completions" })).toContainText("100%");
+    if (process.env.MIWU_CAPTURE_DIR) await page.screenshot({ path: path.join(process.env.MIWU_CAPTURE_DIR, "plugin-live.png") });
+    await summary.getByRole("button", { name: "重置统计" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "确认", exact: true }).click();
+    await expect(summary).toContainText("等待第一条请求");
+    await page.evaluate(() => window.miwu!.stopGateway());
+    await expect(contributed).toHaveCount(0);
+    await expect(page.locator('[data-view="extensions"]')).toBeVisible();
+    await page.locator('[data-nav-id="plugin:account-scheduler"]').click();
+    await expect(view).toContainText("网关已停止");
+    await expect(view).not.toContainText("Lab account");
+  } finally {
+    upstream.closeAllConnections();
+    upstream.close();
+    await page.evaluate(async ({ config, language }) => {
+      await window.miwu!.stopGateway();
+      if (language === null) localStorage.removeItem("miwu.ui.language");
+      else localStorage.setItem("miwu.ui.language", language);
+      config.configRevision = (await window.miwu!.getConfig()).configRevision;
+      await window.miwu!.saveConfig(config, { applyProfile: false });
+    }, before);
+    await page.reload();
+  }
 });
 
 test("theme preview reaches a new native tray window and rolls back without touching configuration", async ({},testInfo) => {
@@ -236,7 +426,8 @@ test("bundled miwu-app manages the running desktop without Node on PATH", async 
     expect(cli(state)).toMatchObject({ page: "settings.general", language: "en" });
     cli(["rpc", "call", "showDesktopPage", "-"], '["settings.toolhub"]');
     await expect(settings).toBeHidden();
-    await expect(page.getByRole("heading", { name: "MCP tools", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Built-in tools", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "MCP servers", exact: true })).toBeVisible();
     expect(cli(state).page).toBe("toolhub");
     cli(["rpc", "call", "showDesktopPage", "-"], '["providers"]');
     await expect(settings).toBeHidden();
@@ -669,8 +860,8 @@ test("connects Antigravity in the desktop routing workspace with its icon and bo
   await expect(inspector.getByRole("button", { name: "CLI 和 APP" })).toBeVisible();
   const header = inspector.locator("header");
   const app = header.getByRole("button", { name: "启动 App", exact: true });
-  const cli = header.getByRole("button", { name: "启动 CLI", exact: true });
-  await expect(inspector.getByRole("button", { name: "复制 CLI" })).toHaveCount(0);
+  const cli = header.getByRole("button", { name: "复制终端启动命令", exact: true });
+  await expect(inspector.getByRole("button", { name: "启动 CLI" })).toHaveCount(0);
   await expect(app).toBeEnabled();
   await expect(cli).toBeEnabled();
   const profiles = await page.evaluate(async () => (await window.miwu!.getConfig()).profile.profiles);
@@ -728,6 +919,8 @@ exec sleep 30
     await page.evaluate(() => window.miwu!.stopGateway());
   }
   await changeEntryMode("cli");
+  await inspector.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(inspector).toBeHidden();
 });
 
 test("tray text order persists after dragging the balance handle and using arrow keys", async () => {
@@ -775,8 +968,8 @@ test("switching to global scope requires confirmation before saving", async () =
   await node.hover();
   await node.getByRole("button", { name: "Agent 详情" }).click();
   const inspector = page.locator('aside[data-inspector-open="true"]');
-  const globalScope = inspector.getByRole("button", { name: "系统默认", exact: true });
-  const localScope = inspector.getByRole("button", { name: "仅从 miwu 打开", exact: true });
+  const globalScope = inspector.getByRole("button", { name: "修改全局配置", exact: true });
+  const localScope = inspector.getByRole("button", { name: "从 miwu 打开", exact: true });
   const dialog = page.getByRole("dialog", { name: "确认覆盖全局配置？" });
   const scope = () => page.evaluate(async () => (await window.miwu!.getConfig()).profile.profiles[0].scope);
   await globalScope.click();
@@ -1062,7 +1255,7 @@ async function stopElectronProcess(child: ElectronChild): Promise<void> {
 
 function removeElectronTestHome(testHome: string): void {
   try {
-    rmSync(testHome, { force: true, recursive: true });
+    rmSync(testHome, { force: true, recursive: true, maxRetries: 3 });
   } catch (error) {
     console.warn(`Failed to remove Electron E2E home ${testHome}: ${formatError(error)}`);
   }

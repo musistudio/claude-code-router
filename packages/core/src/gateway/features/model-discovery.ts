@@ -531,7 +531,7 @@ function buildGatewayDiscoverableModelIds(config: AppConfig, profile?: ProfileCo
 
   const ids = baseEntries.map((entry) => `${entry.providerName}/${entry.modelName}`);
   const scheduler = configuredScheduler(config);
-  if (scheduler?.mode === "enforce") {
+  if (scheduler) {
     for (const group of scheduler.groups) {
       if (group.members.some(m => isModelAllowedForProfile(config, profile, m.model))) ids.push("group/" + group.id);
     }

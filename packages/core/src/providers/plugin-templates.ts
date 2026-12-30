@@ -1,5 +1,17 @@
 import type { GatewayProviderConfig } from "@miwu/core/contracts/app";
 
+// Both prefixes identify middleware owned by an imported local account.
+// Preserve stored keys because the gateway uses them as hook identifiers.
+export function isLocalAgentProviderPluginKey(key: unknown): key is string {
+  return typeof key === "string" && /^(?:miwu|ccr)-local-agent-/i.test(key.trim());
+}
+
+export const localAgentProviderApiKey = "miwu-local-agent-login";
+
+export function isLocalAgentLogin(value: unknown): boolean {
+  return value === localAgentProviderApiKey || value === "ccr-local-agent-login";
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -58,7 +70,9 @@ export function mergeProviderPlugins(current: unknown[] | undefined, additions: 
 }
 
 function providerPluginKey(value: unknown): string | undefined {
-  return isPlainRecord(value) && typeof value.key === "string" && value.key.trim() ? value.key.trim() : undefined;
+  if (!isPlainRecord(value) || typeof value.key !== "string") return;
+  // Re-importing a CCR account replaces its old templates instead of adding a second set.
+  return value.key.trim().replace(/^ccr-local-agent-/i, "miwu-local-agent-") || undefined;
 }
 
 export function providerNameSlug(value: string): string {

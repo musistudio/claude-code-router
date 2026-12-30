@@ -6,6 +6,7 @@ import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ProfileConfig, ProfileConnectionStatus } from "@miwu/core/contracts/app.ts";
+import { EndpointTitleBar } from "@miwu/ui/pages/home/shared/controls.tsx";
 import { ProfileConnectionBadge, ProfileConnectionLine, ProfileConnectionList, ProfileConnectionsContext } from "@miwu/ui/pages/home/shared/profile-connections.tsx";
 import { gatewayServiceMessage } from "@miwu/ui/pages/home/shared/services.tsx";
 import { DeleteProfileDialog } from "@miwu/ui/pages/home/components/profiles.tsx";
@@ -52,6 +53,28 @@ test("DeleteProfileDialog renders the Chinese confirmation copy", () => {
 
 
 
+test("gateway capsule counts only enabled global profiles even without request data", () => {
+  const config = appConfigFixture();
+  config.profile.profiles = [
+    { ...profile, scope: "global" },
+    { ...profile, id: "private", scope: "miwu" },
+    { ...profile, id: "custom", scope: "custom" },
+    { ...profile, id: "disabled", scope: "global", enabled: false }
+  ];
+  const endpoint = "http://127.0.0.1:3456";
+  const render = () => renderToStaticMarkup(<AppI18nContext.Provider value={appCopy.zh}>
+    <EndpointTitleBar config={config} endpoint={endpoint} gatewayStatus={{
+      coreEndpoint: "", endpoint, networkEndpoints: [], state: "stopped"
+    }}>{null}</EndpointTitleBar>
+  </AppI18nContext.Provider>);
+  assert.match(render(), /全局 1/);
+  config.profile.enabled = false;
+  assert.doesNotMatch(render(), /全局/);
+  config.profile.enabled = true;
+  config.profile.profiles.shift();
+  assert.doesNotMatch(render(), /全局/);
+});
+
 test("gateway and agent views keep failed writes, pending requests and actual traffic distinct", () => {
   const failed: ProfileConnectionStatus = {
     profileId: "other", profileName: profile.name, agent: "claude-code", writeState: "failed",
@@ -72,7 +95,9 @@ test("gateway and agent views keep failed writes, pending requests and actual tr
   const running = { coreEndpoint: "", endpoint: "", networkEndpoints: [], state: "running" as const };
   assert.match(gatewayServiceMessage({ ...running, profileConnections: rows }, false), /profile writes failed/);
   assert.equal(gatewayServiceMessage({ ...running, profileConnections: [working] }, false), "Service started.");
-  const gateway = wrap(rows, <><ProfileConnectionBadge rows={rows} /><ProfileConnectionList rows={rows} /></>);
+  const gateway = wrap(rows, <><ProfileConnectionBadge rows={rows} /><ProfileConnectionList rows={rows} globals={[profile]} /></>);
+  assert.equal(gateway.match(/>全局<\/span>/g)?.length, 1);
+  assert.doesNotMatch(gateway, /全局配置在 miwu 外启动|仅显示本次网关启动/);
   assert.match(gateway, /个档案写入失败/);
   assert.match(gateway, /other.*claude-code-main/);
   assert.match(gateway, /配置写入失败/);
@@ -151,7 +176,16 @@ test("Agent cards hide account pool labels and the Codex account picker stays sc
     </AppI18nContext.Provider>
   );
   assert.match(accounts, /auth\.json/);
-  assert.match(accounts, /额度耗尽时自动切号/);
+  assert.match(accounts, /自动切换账号/);
+  assert.match(accounts, /切号策略/);
+  assert.match(accounts, /最早重置优先/);
+  assert.match(accounts, /剩余额度优先/);
+  assert.match(accounts, /顺序轮换/);
+  assert.match(accounts, /额度耗尽/);
+  assert.match(accounts, /Codex 和 Pi 无需重启/);
+  assert.match(accounts, /尝试自动重连/);
+  assert.match(accounts, /无需输入「继续」/);
+  assert.match(accounts, /当前对话上下文/);
   assert.match(accounts, /选择文件夹/);
   assert.match(accounts, /account1\.json/);
   assert.match(accounts, /添加 Codex/);
@@ -227,8 +261,8 @@ test("AgentInspector renders clean tabbed settings and explains unavailable scop
   assert.match(piHtml, /Effect scope/);
   assert.match(piHtml, /Modify global settings/);
   assert.doesNotMatch(piHtml, /Entry mode/);
-  assert.match(piHtml, /<header[^>]*>.*aria-label="Launch CLI".*<\/header>/);
-  assert.doesNotMatch(piHtml, /Launch App|Copy CLI/);
+  assert.match(piHtml, /<header[^>]*>.*aria-label="Copy CLI command".*<\/header>/);
+  assert.doesNotMatch(piHtml, /Launch App|Launch CLI/);
 
   const claudeHtml = renderToStaticMarkup(
     <AppI18nContext.Provider value={appCopy.en}>
@@ -250,7 +284,7 @@ test("AgentInspector renders clean tabbed settings and explains unavailable scop
   assert.match(claudeHtml, /Entry mode/);
   assert.match(claudeHtml, /Model slot overrides/);
   assert.match(claudeHtml, /aria-label="Remove profile"/);
-  assert.doesNotMatch(claudeHtml, /Launch App|Launch CLI/);
+  assert.doesNotMatch(claudeHtml, /Launch App|Copy CLI command/);
 });
 
 test("Workbuddy profiles support local App configuration", () => {

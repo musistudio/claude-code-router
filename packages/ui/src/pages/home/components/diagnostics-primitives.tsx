@@ -132,7 +132,7 @@ export function DiagnosticsSegmentedSwitch<T extends string>({
       {options.map((option) => {
         const active = option.value === value;
         return (
-          <button
+          <Button unstyled
             aria-pressed={active}
             className={cn(
               "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1 whitespace-nowrap font-medium outline-none transition-colors duration-(--ui-duration-feedback) focus-visible:ring-2 focus-visible:ring-ring/35",
@@ -152,7 +152,7 @@ export function DiagnosticsSegmentedSwitch<T extends string>({
             {option.count !== undefined && option.count > 0 ? (
               <span className="font-mono text-[10px] opacity-65">{option.count}</span>
             ) : null}
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -550,6 +550,7 @@ const JsonTreeNode = memo(function JsonTreeNodeContent({
         className="min-w-0 rounded px-1 whitespace-pre-wrap break-words transition-colors duration-(--ui-duration-feedback) hover:bg-muted/35"
         style={{ paddingLeft: depth * 16 + 4 }}
       >
+        <span className="inline-block w-5" />
         {label !== undefined ? <JsonTreeLabel kind={labelKind} label={label} /> : null}
         <JsonPrimitiveValue value={value} />
         {trailingComma ? <span className="text-muted-foreground">,</span> : null}
@@ -570,7 +571,7 @@ const JsonTreeNode = memo(function JsonTreeNodeContent({
         className="min-w-0 rounded px-1 whitespace-pre-wrap break-words hover:bg-muted/35"
         style={{ paddingLeft: depth * 16 + 4 }}
       >
-        <span className="inline-block w-4" />
+        <span className="inline-block w-5" />
         {label !== undefined ? <JsonTreeLabel kind={labelKind} label={label} /> : null}
         <span className="text-muted-foreground">{open}{close}</span>
         {trailingComma ? <span className="text-muted-foreground">,</span> : null}
@@ -584,7 +585,7 @@ const JsonTreeNode = memo(function JsonTreeNodeContent({
         className="min-w-0 rounded px-1 whitespace-pre-wrap break-words transition-colors duration-(--ui-duration-feedback) hover:bg-muted/35"
         style={{ paddingLeft: depth * 16 + 4 }}
       >
-        <button
+        <Button unstyled
           aria-expanded={expanded}
           aria-label={expanded ? `${t("Collapse")} JSON` : `${t("Expand")} JSON`}
           className="mr-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-muted-foreground align-[-2px] outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -598,7 +599,7 @@ const JsonTreeNode = memo(function JsonTreeNodeContent({
               expanded && "rotate-90"
             )}
           />
-        </button>
+        </Button>
         {label !== undefined ? <JsonTreeLabel kind={labelKind} label={label} /> : null}
         <span className="text-muted-foreground">{open}</span>
         {!expanded ? (
@@ -631,12 +632,12 @@ const JsonTreeNode = memo(function JsonTreeNodeContent({
           })}
           {hasHiddenEntries ? (
             <div className="text-subtle-foreground min-w-0 whitespace-pre-wrap break-words" style={{ paddingLeft: (depth + 1) * 16 + 4 }}>
-              <span className="inline-block w-4" />
+              <span className="inline-block w-5" />
               <span>{jsonContainerHiddenSummary(value, visibleEntries.length)}</span>
             </div>
           ) : null}
           <div className="min-w-0 whitespace-pre-wrap break-words" style={{ paddingLeft: depth * 16 + 4 }}>
-            <span className="inline-block w-4" />
+            <span className="inline-block w-5" />
             <span className="text-muted-foreground">{close}</span>
             {trailingComma ? <span className="text-muted-foreground">,</span> : null}
           </div>

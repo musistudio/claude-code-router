@@ -26,7 +26,10 @@ With request logs enabled, open **Workspace → Diagnostics → Requests**:
 - **Expanded details**:
   - **Streaming experience metrics**: Headers ready, first signal, first text, output speed, P95 inter-chunk gap, and max stall.
   - **Route trace**: Matched rules, request rewrites, and fallback attempts.
-  - **Headers & bodies**: Off-thread Web Worker filtering with interactive JSON tree and raw text viewers.
+  - Open **Request → Compare headers** to see the original agent headers alongside those dispatched on the final upstream attempt. Search by name or either value, or select **Only differences** to see added, removed and rewritten fields. Copy includes only the visible fields.
+  - Open **Response** to inspect response headers. Both body viewers support filtering JSON trees and plain text.
+
+Header comparison works with metadata-only logging. WebSocket turns share the handshake headers for their connection. The gateway redacts credentials, cookies and other sensitive values before storage. Two redacted values cannot be compared for equality. Older logs without an upstream snapshot show only the recorded headers.
 
 ### Retention and large-body storage
 

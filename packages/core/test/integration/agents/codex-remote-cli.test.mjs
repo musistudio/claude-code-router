@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import * as https from "node:https";
+import { createCodexAppSessionClient } from "@miwu/core/agents/codex/app-session-client.ts";
+import { codexAppApiCertificate } from "@miwu/core/agents/codex/app-api-certificate.ts";
+import { createCodexAppSessionService } from "@miwu/core/agents/codex/app-session-service.ts";
+import { startCodexAppNetResponder } from "@miwu/core/agents/codex/app-net-responder.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -25,6 +30,139 @@ async function listen(t, onMessage, options = {}) {
 function reply(socket, id, result) {
   socket.send(JSON.stringify({ id, result }));
 }
+
+test("desktop usage and plugin endpoints request separate sets of RPCs", async t => {
+  const methods = [];
+  const url = await listen(t, (ws, q) => {
+    if (q.method === "initialize") return reply(ws, q.id, {});
+    if (q.method === "initialized") return;
+    methods.push(q.method);
+    if (q.method === "account/rateLimits/read") return reply(ws, q.id, { rateLimits: { primary: { usedPercent: 20 } } });
+    reply(ws, q.id, q.method === "plugin/list" ? { marketplaces: [] } : { data: [] });
+  });
+  const profile = { id: "one", agent: "codex", enabled: true, codexRemoteCliUrl: url, codexRemoteCliForward: true };
+  const config = async () => ({ profile: { enabled: true, profiles: [profile] } });
+  const read = createCodexAppRemoteSource(profile, config, undefined, "limits");
+  const snapshot = await read();
+  assert.equal(snapshot.data.limits.data[0].windows[0].usedPercent, 20);
+  assert.deepEqual(snapshot.data.catalogs, []);
+  assert.deepEqual(methods.splice(0), ["account/rateLimits/read"]);
+  const plugins = await createCodexAppRemoteSource(profile, config, undefined, "plugins")();
+  assert.deepEqual(plugins.data.limits.data, []);
+  assert.deepEqual(methods, ["plugin/list", "plugin/list", "plugin/list"]);
+});
+
+test("native plugin directory reads use authenticated HTTPS, safe local search, paging and read-only remote details", async t => {
+  const calls = [];
+  const plugin = name => ({
+    name, id: name + "@created-by-me-remote", remotePluginId: "plugin_" + name,
+    version: "2.0", installed: true, interface: { shortDescription: "Testing", developerName: "Studio", logo: "/secret" }
+  });
+  const url = await listen(t, (ws, q) => {
+    if (q.method === "initialize") return reply(ws, q.id, {});
+    if (q.method === "initialized") return;
+    calls.push(q);
+    if (q.method === "plugin/share/list") return reply(ws, q.id, { data: [] });
+    if (q.method === "plugin/list") {
+      const kind = q.params.marketplaceKinds[0];
+      const plugins = kind === "created-by-me-remote" ? [
+        plugin("one"), plugin("two"), plugin("one"), { ...plugin("hidden"), availability: "DISABLED_BY_ADMIN" },
+        { name: "bad", remotePluginId: "/secret" }
+      ] : [plugin(kind === "workspace-directory" ? "work" : "shared")];
+      return reply(ws, q.id, { marketplaces: [{ plugins }] });
+    }
+    if (q.method === "plugin/read" && q.params.pluginName === "plugin_one") return reply(ws, q.id, { plugin: {
+      summary: plugin("one"), marketplaceName: "created-by-me-remote", description: "Full text",
+      skills: [{ name: "Read", path: "/secret" }], mcpServers: ["notes"], apps: [{ id: "secret", name: "Wiki" }]
+    } });
+    ws.send(JSON.stringify({ id: q.id, error: { code: -32601 } }));
+  });
+  const profile = { id: "one", agent: "codex", enabled: true, surface: "app", scope: "miwu",
+    codexRemoteCliUrl: url, codexRemoteCliForward: true };
+  const sessions = createCodexAppSessionService(async () => ({ profile: { enabled: true, profiles: [profile] } }));
+  const key = "x".repeat(43);
+  sessions.register(profile, key);
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-plugin-directory-"));
+  const tls = codexAppApiCertificate(root);
+  const logPath = path.join(root, "api.log");
+  const api = await startCodexAppNetResponder({
+    listenPort: 0, logPath, tls, pluginDirectory: sessions.plugins, appServerRead: sessions.appServerRead
+  });
+  const desktop = createCodexAppSessionClient({
+    MIWU_CODEX_REMOTE_CLI_URL: url, MIWU_PROFILE_SURFACE: "app", MIWU_CODEX_ISOLATED_IDENTITY: "1",
+    MIWU_CODEX_USAGE_BINDING: key, MIWU_CODEX_USAGE_CA: Buffer.from(tls.cert).toString("base64"),
+    MIWU_CODEX_WORKSPACE_BACKEND_ORIGIN: api.baseUrl
+  }, https);
+  const card = (pluginName, marketplacePath = null) => new Promise(resolve => {
+    const params = { remoteMarketplaceName: "openai-curated-remote", pluginName, marketplacePath };
+    if (!desktop.forward(JSON.stringify({ id: 0, method: "plugin/read", params }), resolve)) resolve(undefined);
+  });
+  t.after(() => { api.close(); rmSync(root, { recursive: true, force: true }); });
+  const request = (route, method = "GET", binding = key) => new Promise((resolve, reject) => {
+    const claims = { miwu_usage: binding, "https://api.openai.com/auth": {
+      chatgpt_user_id: "miwu-virtual-user", chatgpt_account_id: "miwu-virtual-account"
+    } };
+    const authorization = "Bearer e30." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".miwu-virtual";
+    https.get(api.baseUrl + route, { ca: tls.cert, family: 4, method, headers: { authorization } }, res => {
+      let body = "";
+      res.on("data", chunk => { body += chunk; });
+      res.on("end", () => resolve({ status: res.statusCode, body: body ? JSON.parse(body) : undefined }));
+    }).on("error", reject);
+  });
+  const base = "/ps/plugins/";
+  const list = base + "list?scope=USER&limit=1";
+  assert.equal(await card("plugin_one"), undefined);
+  assert.equal((await request(list, "GET", "other")).status, 404);
+  assert.equal((await request(base + "plugin_one", "POST")).status, 404);
+  for (const route of ["list?scope=GLOBAL", "list?scope=USER&limit=0", "workspace/shared?path=/secret",
+    "search?scope=USER&pageToken=bad", "plugin_one?includeSharePrincipals=true", "plugin_one/install"]) {
+    assert.equal((await request(base + route)).status, 404);
+  }
+  assert.equal(calls.length, 0);
+  const first = (await request(list)).body;
+  assert.equal(first.plugins[0].id, "plugin_one");
+  assert.equal(first.plugins[0].installation_policy, "NOT_AVAILABLE");
+  assert.ok(first.pagination.next_page_token);
+  const next = (await request(list + "&pageToken=" + first.pagination.next_page_token)).body;
+  assert.deepEqual(next.plugins.map(x => x.name), ["two"]);
+  assert.equal(next.pagination.next_page_token, null);
+  const names = async route => (await request("/backend-api" + base + route)).body.plugins.map(x => x.name);
+  assert.deepEqual(await names("list?scope=WORKSPACE"), ["work"]);
+  assert.deepEqual(await names("workspace/shared"), ["shared"]);
+  assert.deepEqual(await names("workspace/created"), []);
+  assert.deepEqual(await names("search?scope=USER&q=STUDIO+test"), ["one", "two", "shared"]);
+  assert.deepEqual(await names("search?scope=WORKSPACE&q=shared"), []);
+  assert.deepEqual(await names("installed?limit=1000&includeExtensions=false"), []);
+  assert.equal((await request(base + "plugin_unknown")).status, 404);
+  assert.equal((await request(base + "plugin_hidden")).status, 404);
+  assert.equal(calls.length, 3);
+  const result = (await request(base + "plugin_one?includeSharePrincipals=false")).body;
+  assert.equal(result.release.skills[0].name, "Read");
+  assert.deepEqual(result.release.mcp_servers, [{ key: "notes" }]);
+  assert.match(result.release.description, /Full text.*Wiki/s);
+  assert.doesNotMatch(JSON.stringify(result), /secret|detailRef|installed|127\.0\.0\.1/);
+  assert.equal((await request(base + "plugin_two")).body.release.description, "Testing");
+  assert.deepEqual(calls.slice(3).map(x => x.params.pluginName), ["plugin_one", "plugin_two"]);
+  assert.equal(await card("plugin_unknown"), undefined);
+  assert.equal(await card("plugin_hidden"), undefined);
+  assert.equal(await card("plugin_one", "/private"), undefined);
+  assert.equal(calls.length, 5);
+  const rpc = await card("plugin_one");
+  assert.equal(rpc.id, 0);
+  assert.equal(rpc.result.plugin.marketplaceName, "created-by-me-remote");
+  assert.equal(rpc.result.plugin.summary.installed, false);
+  assert.equal(rpc.result.plugin.skills[0].enabled, false);
+  assert.deepEqual(rpc.result.plugin.mcpServers, ["notes"]);
+  assert.doesNotMatch(JSON.stringify(rpc), /secret|detailRef|127\.0\.0\.1/);
+  assert.doesNotMatch(JSON.stringify(calls), /STUDIO|secret|install|pageToken/);
+  assert.doesNotMatch(readFileSync(logPath, "utf8"), /plugin_one|STUDIO|secret|xxxxxxxx/);
+  profile.codexRemoteCliForward = false;
+  assert.equal(await card("plugin_one"), undefined);
+  assert.equal((await request(list)).status, 404);
+  profile.codexRemoteCliForward = true;
+  sessions.remove(profile.id);
+  assert.equal((await request(list)).status, 404);
+});
 
 test("managed windows bind reads to one saved profile, share inflight queries and redact private details", async t => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "miwu-window-reader-"));

@@ -1,3 +1,4 @@
+import { isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { readClaudeCodeOauth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@miwu/core/agents/local-providers/service";
 import { applyOpenCodePublicFreeTierHeaders, isOpenCodePublicFreeTierPlugin, withOpenCodePublicFreeTierTools } from "@miwu/core/agents/local-providers/opencode-freetier";
 import { grokAccessTokenExpired, grokClientVersion } from "@miwu/core/agents/local-providers/grok";
@@ -9,7 +10,6 @@ import { mergeAnthropicBetaValues } from "@miwu/core/providers/oauth-plugin";
 
 const liveProviderPluginKeyPrefix = "module:miwu-live-auth:";
 const configProviderPluginKeyPrefix = "config:";
-const localAgentProviderPluginKeyPrefix = "miwu-local-agent-";
 
 type HeaderRecord = Record<string, string>;
 
@@ -114,7 +114,7 @@ function localAgentOauthProviderHook(plugin: unknown): ProviderHook | undefined 
 
 function localAgentOauthKind(plugin: Record<string, unknown>): LocalAgentOauthKind | undefined {
   const key = stringValue(plugin.key)?.toLowerCase();
-  if (!key?.startsWith(localAgentProviderPluginKeyPrefix)) {
+  if (!isLocalAgentProviderPluginKey(key)) {
     return undefined;
   }
   if (key.includes("grok-cli-oauth")) {

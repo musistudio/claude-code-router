@@ -5,7 +5,7 @@ import type {
   ApiKeyConfig,
   ApiKeyLimitConfig,
   GatewayProviderCapability,
-  GatewayPluginPermission,
+  GatewayProviderConfig,
   GatewayPluginSurfacesConfig,
   GatewayProviderConnectivityCheckModelResult,
   GatewayProviderConnectivityCheckReport,
@@ -15,8 +15,6 @@ import type {
   GatewayMcpServerConfig,
   GatewayMcpServerTransport,
   GatewayMcpStdioMessageMode,
-  PluginDependency,
-  PluginMarketplaceEntry,
   ProviderAccountBrowserCredentialsMode,
   ProviderModelMetadata,
   ProfileConfig,
@@ -41,7 +39,8 @@ import {
 } from "./usage";
 import type { RouterConditionSource } from "./options";
 
-export type ViewId = "cloud" | "overview" | "observability" | "api-keys" | "toolhub" | "logs" | "providers" | "extensions";
+export type PluginPageId = `plugin:${string}`;
+export type ViewId = "cloud" | "overview" | "observability" | "api-keys" | "toolhub" | "logs" | "providers" | "extensions" | PluginPageId;
 export type NavigationId = ViewId;
 export type AppLanguagePreference = "system" | "en" | "zh";
 export type ResolvedLanguage = "en" | "zh";
@@ -65,6 +64,7 @@ export const fallbackUsageStats = createEmptyUsageStats("24h");
 export const fallbackRequestLogPage = createEmptyRequestLogPage();
 
 export type AddProviderDraft = {
+  responsesTransport?: GatewayProviderConfig["responsesTransport"];
   accountConnectorsText: string;
   accountEnabled: boolean;
   accountMode: ProviderAccountDraftMode;
@@ -360,19 +360,7 @@ export type KeyValueDraftRow = {
   value: string;
 };
 
-export type ExtensionInstallDraft = {
-  version?: string;
-  runtime?: "application-v1";
-  integrity?: string;
-  apps?: PluginMarketplaceEntry["apps"];
-  dependencies: PluginDependency[];
-  key: string;
-  marketplaceId: string;
-  modulePath: string;
-  permissions?: GatewayPluginPermission[];
-  selectedName: string;
-  surfaces?: GatewayPluginSurfacesConfig;
-};
+export type ExtensionInstallTarget = "install" | "updates" | { id: string };
 
 export type ExtensionSource = "plugins" | "providerPlugins";
 
@@ -385,7 +373,6 @@ export type ExtensionConfigTarget = {
 };
 
 export type ExtensionDeleteTarget = {
-  groupIndexes: number[];
   index: number;
   source: ExtensionSource;
 };
@@ -395,7 +382,6 @@ export type ExtensionListItem = {
   canToggle: boolean;
   capability: string;
   enabled: boolean;
-  groupIndexes: number[];
   index: number;
   name: string;
   source: ExtensionSource;

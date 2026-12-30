@@ -1,20 +1,24 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
+import { applyAccountProxy } from "./restai-account-proxy";
+import { profilePool } from "@miwu/core/accounts/groups";
+import { profileForApiKey } from "@miwu/core/profiles/model-allowlist";
 import { claudePoolId } from "@miwu/core/contracts/account-scheduler";
+import { catalogClient } from "@miwu/core/contracts/agent-catalog";
 import { dispatchClaude } from "@miwu/core/plugins/built-ins/account-scheduler/claude-session";
 import type { Lease, RequestBudget } from "@miwu/core/plugins/built-ins/account-scheduler";
 import { estimateLimitUsage } from "@miwu/core/gateway/limits/window-limiter";
-import { attachObservation, recordLocalAttempt, type NativeObservation } from "./restai-observation";
+import { attachObservation, fetchNativeUpstream, recordLocalAttempt, type HostHeaderLog, type NativeObservation } from "./restai-observation";
 import { GatewayHookError, hookContext } from "./restai-lifecycle";
 import { applyMetaTokenFloor } from "@miwu/core/gateway/core-runtime/meta-token-floor";
 import { applyResponsesSessionAffinity } from "@miwu/core/gateway/core-runtime/responses-session-affinity";
 import { clientExtensionHeaders, openCodeSessionHeader } from "@miwu/core/gateway/core-runtime/upstream-header-sanitizer";
-import { effectiveProviderModelSupportsDeferredTools, isGatewayProviderEnabled, type AppConfig, type GatewayProviderProtocol } from "@miwu/core/contracts/app";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
+import { effectiveProviderModelSupportsDeferredTools, isGatewayProviderEnabled, type AppConfig, type GatewayProviderConfig, type GatewayProviderProtocol } from "@miwu/core/contracts/app";
 import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider, type ProviderCredentialRoutingTarget, type UpstreamAttempt } from "@miwu/core/gateway/internal/shared";
 import { isRecord } from "@miwu/core/gateway/internal/value";
 import { parseJsonObjectSafe } from "@miwu/core/gateway/http/body";
 import { hoistAnthropicToolResultImages } from "@miwu/core/gateway/features/anthropic-tool-result-images";
 import { withoutDeferredToolFlags } from "@miwu/core/gateway/features/deferred-tools";
-import { createProviderProtocolResolver, hasModelScopedProtocols, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
+import { createProviderProtocolResolver, hasModelScopedProtocols, normalizedProviderCapabilities, providerProtocolForClientProtocol, toCoreGatewayProviders } from "@miwu/core/providers/runtime-topology";
 import { inferenceEndpoint } from "@miwu/core/providers/endpoints";
 import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
 import { recordProviderCredentialOutcome } from "@miwu/core/providers/credential-pool";
@@ -59,7 +63,7 @@ export type RestaiRuntime = {
   paths: Map<string, Route>;
 };
 
-export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; antigravity?: boolean; localClaude?: boolean; observation?: NativeObservation; upload?: RestaiUpload };
+export type RestaiDispatch = Pick<RestaiRuntime, "paths" | "providers" | "plugins"> & { endpoint: string; runtimeId: string; antigravity?: boolean; localClaude?: boolean; observation?: NativeObservation; headerLog?: HostHeaderLog; upload?: RestaiUpload };
 
 function endpoint(provider: CoreGatewayProvider, model: string, verifiedEndpoint?: string): string {
   if (!(provider.type in protocols)) throw new Error("Unsupported RestAI endpoint");
@@ -103,6 +107,7 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
   const routes: Route[] = [];
   const secrets: Record<string, string> = {};
   const paths = new Map<string, Route>();
+  const socketProviders = new Map<CoreGatewayProvider, GatewayProviderConfig>();
   const configured = new Map(providers.map(p => [JSON.stringify([p.name, p.type]), p]));
   for (const [index, provider] of enabled.entries()) {
     const scoped = hasModelScopedProtocols(provider);
@@ -114,9 +119,10 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
       const core = configured.get(JSON.stringify([source.name, source.type]));
       if (!core) throw new Error("RestAI provider missing from compiled configuration: " + source.name);
       core.publicName = provider.name;
+      if (core.type === "openai_responses") socketProviders.set(core, provider);
       if (!(core.type in protocols)) continue;
       const secret = "PROVIDER_" + routes.length;
-      const apiKey = !plugins?.requiresHook(core) && core.apikey !== localAgentProviderApiKey ? core.apikey : undefined;
+      const apiKey = !plugins?.requiresHook(core) && !isLocalAgentLogin(core.apikey) ? core.apikey : undefined;
       if (apiKey) secrets[secret] = apiKey;
       const distinctModels = new Set(core.models);
       const bases = scoped ? new Map<string, string>() : undefined;
@@ -166,10 +172,16 @@ export function compileRestaiRuntime(config: AppConfig, compiled?: Record<string
   // A Responses socket is pinned to one credential and one model. Keep its
   // table separate from the HTTP keys so retries cannot switch a live session.
   const socketUrls = new Map<string, string>();
-  for (const core of providers.filter(p => p.type === "openai_responses")) {
+  for (const [core, provider] of socketProviders) {
+    const scoped = hasModelScopedProtocols(provider);
+    const shared = !scoped ? normalizedProviderCapabilities(provider).find(cap => cap.type === "openai_responses") : undefined;
+    if (!scoped && (shared?.responsesTransport ?? provider.responsesTransport) === "http") continue;
     for (const model of new Set(core.models)) {
-      const verified = paths.get(routeKey(core.name, "openai_responses", model, false));
-      const httpUrl = verified?.upstream_url ?? endpoint(core, "");
+      const capability = scoped ? normalizedProviderCapabilities(provider, model).find(cap => cap.type === "openai_responses") : shared;
+      if ((scoped && !capability) || (capability?.responsesTransport ?? provider.responsesTransport) === "http") continue;
+      const httpUrl = capability
+        ? inferenceEndpoint("openai_responses", normalizeProviderBaseUrl(capability.baseUrl, "openai_responses"), model, capability.endpoint)
+        : endpoint(core, "");
       let socketUrl = socketUrls.get(httpUrl);
       if (!socketUrl) {
         const url = new URL(httpUrl);
@@ -193,8 +205,8 @@ export type RestaiRequest = {
   localClaude?: boolean;
   budget?: RequestBudget;
   lease?: Lease;
-  shadowed?: boolean;
   observation?: NativeObservation;
+  headerLog?: HostHeaderLog;
   plugins?: RestaiPlugins;
   upload?: RestaiUpload;
   providers: CoreGatewayProvider[];
@@ -300,40 +312,47 @@ async function dispatchRestai(input: RestaiRequest): Promise<Response> {
     }
   }
   const scheduler = input.plugins?.scheduler;
+  const profileId = input.budget?.profileId ?? profileForApiKey(config, config.APIKEYS?.find(k => k.id === owner))?.id;
+  if (!scheduler && profilePool(profileId))
+    return Response.json({ error: { message: "Account group requires active scheduling" } }, { status: 403 });
   const claude = target.provider.id === claudePoolId;
   if (claude && (!input.localClaude || input.internal || client !== "anthropic_messages" ||
-      target.protocol !== client || !scheduler?.enforce || (input.lease && !input.lease.claude))) {
+      target.protocol !== client || !scheduler || (input.lease && !input.lease.claude))) {
     return Response.json({ error: { type: "permission_error", message: "Claude-OAuth requires local Claude Code and active scheduling." } }, { status: 403 });
   }
-  if (scheduler && !input.lease && !input.shadowed) {
+  if (scheduler && !input.lease) {
     const budget = input.budget ?? scheduler.begin(input.signal, Number(config.API_TIMEOUT_MS));
+    budget.profileId ??= profileId;
     if (typeof parsed.previous_response_id === "string" && client === "openai_responses") {
       const resource = input.plugins?.resources.get("responses/" + parsed.previous_response_id);
       const local = input.plugins?.history.hasLocalResponse(owner, parsed.previous_response_id);
       if (resource && (!convertedResponse || !local)) {
-        if (budget.pinned && budget.pinned !== resource.name && scheduler.enforce)
+        if (budget.pinned && budget.pinned !== resource.name)
           return Response.json({ error: { message: "Response owner mismatch" } }, { status: 409 });
         budget.pinned = resource.name;
       }
-      else if (!convertedResponse && !resource && scheduler.enforce && target.provider.credentials?.length) {
+      else if (!convertedResponse && !resource && target.provider.credentials?.length) {
         return Response.json({ error: { message: "Unknown response owner" } }, { status: 404 });
       }
     }
+    const agent = profileId && config.profile.profiles.find(profile => profile.id === profileId)?.agent;
+    const catalog = agent && catalogClient(agent);
     const plan = { budget, provider: target.provider, protocol: target.protocol, model, name: providerName,
+      grokResponses: client === "openai_responses" && agent === "grok",
+      blockProtocol: catalog && catalog.mode === "launch" && catalog.surface === "cli" &&
+        (client === "anthropic_messages" || client === "openai_responses") ? client : undefined,
       body: parsed, headers, usage: estimateLimitUsage(method, attempt.body ?? Buffer.alloc(0)) };
-    if (scheduler.enforce) {
-      return scheduler.dispatch(plan, lease => {
-        const selected: Record<string, string> = { ...headers, "x-target-provider": lease.name };
-        delete selected["x-target-providers"];
-        delete selected["x-miwu-provider-credential-saturated"];
-        delete selected["x-miwu-provider-credential-chain"];
-        attempt.credentialChain = [lease.name];
-        attempt.credentialIds = lease.id ? [lease.id] : undefined;
-        attempt.headers = selected;
-        return dispatchRestai({ ...input, target, lease, attempt, signal: budget.signal, providerName: lease.name });
-      });
-    }
-    return scheduler.shadow(plan, attempt.credentialIds?.[0], () => dispatchRestai({ ...input, shadowed: true }));
+    return scheduler.dispatch(plan, (lease, requestBody) => {
+      const selected: Record<string, string> = { ...headers, "x-target-provider": lease.name };
+      delete selected["x-target-providers"];
+      delete selected["x-miwu-provider-credential-saturated"];
+      delete selected["x-miwu-provider-credential-chain"];
+      attempt.credentialChain = [lease.name];
+      attempt.credentialIds = lease.id ? [lease.id] : undefined;
+      attempt.headers = selected;
+      const outgoing = requestBody === parsed ? attempt : { ...attempt, body: Buffer.from(JSON.stringify(requestBody)) };
+      return dispatchRestai({ ...input, target, lease, attempt: outgoing, signal: budget.signal, providerName: lease.name });
+    });
   }
   let body = client === "anthropic_messages" ? structuredClone(parsed) : { ...parsed };
   if (client !== "gemini_generate_content") body.model = model;
@@ -407,14 +426,12 @@ async function sendTurn(input: RestaiRequest, context: {
     : undefined;
   let defaultRequest: ReturnType<typeof encodeRestaiRequest> | undefined;
   const requestHeaders = new Headers({ authorization: "Bearer " + input.token, "content-type": "application/json" });
-  for (const [name, value] of Object.entries(clientExtensionHeaders(headers))) {
+  const forwarded = clientExtensionHeaders(headers, client === target.protocol, target.protocol);
+  if (affinity?.headers?.session_id) forwarded.session_id = affinity.headers.session_id;
+  if (session) forwarded["x-opencode-session"] = session;
+  for (const [name, value] of Object.entries(forwarded)) {
     requestHeaders.set("x-miwu-field-" + name, value);
   }
-  for (const name of ["anthropic-beta", "anthropic-version", "openai-beta", "openai-organization", "openai-project", "user-agent", "session_id", "x-opencode-session"]) {
-    const value = affinity?.headers?.[name] ?? headers[name];
-    if (value) requestHeaders.set(name, value);
-  }
-  if (session) requestHeaders.set("x-opencode-session", session);
   for (const [index, name] of names.entries()) {
     requestHeaders.delete("x-miwu-web-search-limit");
     const route = input.paths.get(key(name));
@@ -496,7 +513,9 @@ async function sendTurn(input: RestaiRequest, context: {
           const converted = await codec("convert", JSON.parse(payload));
           payload = JSON.stringify({ ...converted, model, stream: true });
         }
-        response = await fetch(new URL(wire.path, input.endpoint), {
+        const internal = new URL(wire.path, input.endpoint);
+        await applyAccountProxy(input.lease, internal, requestHeaders);
+        response = await fetchNativeUpstream(input, internal, {
           body: payload, headers: requestHeaders, method: "POST", redirect: "error", signal
         });
         if (collect) response = await codexJson(response, value => codec("encode-response", value));

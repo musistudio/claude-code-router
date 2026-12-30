@@ -5,6 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { ApiKeyConfig, AppConfig, GatewayStatus, RouteScriptTestRequest, RouteScriptTestResult, RouteScriptValidationRequest, RouteScriptValidationResult, RouterRule } from "@miwu/core/contracts/app";
+import { hasAvailableGatewayModels } from "@miwu/core/contracts/app";
 import { loadAppConfig } from "@miwu/core/config/config";
 import { backendService } from "@miwu/core/plugins/backend-service";
 import { getSystemProxyUrlForProtocol } from "@miwu/core/proxy/system-proxy-fetch";
@@ -293,6 +294,11 @@ class GatewayService {
       };
       return this.status;
     }
+  }
+
+  async startConfiguredServices(config: AppConfig): Promise<GatewayStatus> {
+    if (shouldRunGatewayRuntime(config) && !hasAvailableGatewayModels(config)) return this.getStatus();
+    return this.ensureStarted(config);
   }
 
   async ensureStarted(config: AppConfig): Promise<GatewayStatus> {

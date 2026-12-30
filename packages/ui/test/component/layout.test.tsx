@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout, UpdateEntryButton } from "@miwu/ui/pages/home/components/layout.tsx";
+import { GatewayStartupErrorBanner, groupSidebarNavigation, MainLayout } from "@miwu/ui/pages/home/components/layout.tsx";
 import { MediaModelConfigurationPanel } from "@miwu/ui/pages/home/components/virtual-models.tsx";
 import { AppI18nContext, appCopy } from "@miwu/ui/pages/home/shared/i18n.tsx";
 import { createVirtualModelDraft } from "@miwu/ui/pages/home/shared/virtual-models.ts";
@@ -10,12 +10,46 @@ import { appConfigFixture } from "../fixtures/index.ts";
 import { fallbackGatewayStatus, fallbackUpdateStatus } from "@miwu/ui/pages/home/shared/fallbacks.ts";
 import { ServiceControlButton } from "@miwu/ui/pages/home/shared/controls.tsx";
 import { navigation, sidebarNavigation } from "@miwu/ui/pages/home/shared/options.ts";
-import { formatUpdateReleaseNotes, shouldCheckForUpdateOnOpen, UpdateDialog } from "@miwu/ui/pages/home/components/update.tsx";
+import { registeredPluginPages } from "@miwu/ui/pages/home/components/plugin-pages.ts";
+import { formatUpdateReleaseNotes, UpdateDialog } from "@miwu/ui/pages/home/components/update.tsx";
 
 test("sidebar navigation groups pages", () => {
   const groups = groupSidebarNavigation(sidebarNavigation).map(group => group.items.map(item => item.id));
   assert.deepEqual(groups, [["overview", "providers", "logs"], ["api-keys", "toolhub", "extensions"]]);
   assert.deepEqual(sidebarNavigation.map(item => item.id), groups.flat());
+});
+
+test("only the enabled built-in scheduler contributes a localized workspace page", () => {
+  const plugin = { id: "account-scheduler" };
+  assert.deepEqual(registeredPluginPages([], "zh"), []);
+  assert.deepEqual(registeredPluginPages([{ ...plugin, enabled: false }], "zh"), []);
+  assert.deepEqual(registeredPluginPages([{ ...plugin, module: "./foreign.js" }], "zh"), []);
+  assert.deepEqual(registeredPluginPages([{ ...plugin, config: { mode: "unknown" } }], "zh"), []);
+  assert.deepEqual(registeredPluginPages([plugin, plugin], "en"), []);
+  const pages = registeredPluginPages([plugin], "zh");
+  assert.deepEqual(pages.map(page => page.label), ["多账号调度"]);
+  assert.equal(registeredPluginPages([plugin], "en")[0].label, "Account scheduler");
+  const groups = groupSidebarNavigation([...sidebarNavigation, ...pages]);
+  assert.equal(groups.at(-1)?.id, "extension-pages");
+  assert.deepEqual(groups.at(-1)?.items, pages);
+});
+
+test("scheduler uses the native page contract and only its validated commands can open host editors", async () => {
+  const events: string[] = [];
+  const [scheduler, other] = registeredPluginPages([
+    { id: "account-scheduler", pages: [{ id: "main", name: "Spoof" }] },
+    { id: "other", permissions: ["pages"], pages: [{ id: "main", name: "Other",
+      actions: [{ id: "accounts", label: "Accounts" }] }] }
+  ], "zh", undefined, {
+    accounts: [], state: "stopped", onSchedulerAction: event => { events.push(event.actionId); }
+  });
+  assert.equal(scheduler.label, "多账号调度");
+  assert.deepEqual(scheduler.page.blocks?.map(block => block.type), ["metrics", "tabs"]);
+  assert.equal(other.invoke, undefined);
+  await assert.rejects(async () => scheduler.invoke!({ actionId: "accounts", values: { injected: true } }));
+  await assert.rejects(async () => scheduler.invoke!({ actionId: "unknown" }));
+  await scheduler.invoke!({ actionId: "policies" });
+  assert.deepEqual(events, ["policies"]);
 });
 
 test("sidebar scrolls independently with a search field and settings on the right", () => {
@@ -33,14 +67,11 @@ test("sidebar scrolls independently with a search field and settings on the righ
       onOpenCommandPalette={() => undefined}
       onOpenServerSettings={() => undefined}
       onOpenSettings={() => undefined}
-      onOpenUpdate={() => undefined}
       onSelectNavigationItem={() => undefined}
       requestLogsEnabled={false}
       shouldReduceMotion={true}
       sidebarOpen
       toggleGatewayService={() => undefined}
-      updateActionBusy={false}
-      updateStatus={fallbackUpdateStatus}
       viewProps={{ observability: { enabled: false } } as never}
       visibleNavigation={navigation}
     />
@@ -48,6 +79,7 @@ test("sidebar scrolls independently with a search field and settings on the righ
 
   assert.match(html, /<nav class="[^"]*overflow-y-auto[^"]*max-\[720px\]:overflow-y-hidden[^"]*"/);
   const controls = html.slice(0, html.indexOf("<aside"));
+  assert.doesNotMatch(controls, /Online updates|data-update-available-indicator/);
   assert.match(controls, /app-window-controls[^"]*right-3/);
   assert.match(controls, /<input[^>]*aria-label="Quick jump"[^>]*type="search"/);
   assert.match(controls, /aria-label="Settings"[^>]*><svg/);
@@ -137,28 +169,6 @@ test("media tool configuration renders a generic provider model selector without
   assert.doesNotMatch(html, /API Key|允许读取图片|产物保留|图片并发|视频并发|执行后端/);
 });
 
-test("UpdateEntryButton keeps update-center semantics when an update is available", () => {
-  const html = renderToStaticMarkup(
-    <UpdateEntryButton
-      actionBusy={false}
-      copy={appCopy.en}
-      onOpen={() => undefined}
-      status={{
-        ...fallbackUpdateStatus,
-        availableVersion: "3.0.15",
-        canDownload: true,
-        state: "available",
-        supported: true
-      }}
-    />
-  );
-
-  assert.match(html, /aria-label="Update available"/);
-  assert.match(html, /lucide-refresh-cw/);
-  assert.match(html, /data-update-available-indicator/);
-  assert.doesNotMatch(html, /lucide-download/);
-});
-
 test("UpdateDialog shows a compact action set and sanitized release notes", () => {
   const html = renderToStaticMarkup(
     <UpdateDialog
@@ -200,11 +210,22 @@ test("formatUpdateReleaseNotes converts GitHub release HTML to concise text", ()
 <p>Full Changelog: <a href="https://github.com/musistudio/miwu/compare/v3.0.13...v3.0.17">v3.0.13...v3.0.17</a></p>`), "- feat: add & verify update notes");
 });
 
-test("opening the update entry only checks when the status is not already actionable", () => {
-  for (const state of ["idle", "not-available", "error"] as const) {
-    assert.equal(shouldCheckForUpdateOnOpen({ ...fallbackUpdateStatus, state }), true, state);
+test("workspace pages share a renderer and cannot request privileged actions", () => {
+  const pages = [{ id: "main", name: "Summary" }, { id: "activity", name: { en: "Activity", zh: "活动" } }];
+  const plugin = { id: "notes", pages, permissions: ["pages"] };
+  const entries = registeredPluginPages([{ id: "account-scheduler" }, plugin, { ...plugin, id: "stats" }], "zh");
+  assert.deepEqual(entries.map(entry => entry.id), [
+    "plugin:account-scheduler", "plugin:notes", "plugin:notes/activity", "plugin:stats", "plugin:stats/activity"
+  ]);
+  assert.equal(entries[2].label, "活动");
+  assert.ok(entries.every(entry => !entry.invoke && !entry.interactive));
+  const groups = groupSidebarNavigation([...sidebarNavigation, ...entries]);
+  assert.deepEqual(groups.slice(0, -1), groupSidebarNavigation(sidebarNavigation));
+  assert.deepEqual(groups.at(-1), { id: "extension-pages", label: "Extension pages", items: entries });
+  for (const patch of [{ permissions: ["apps"] }, { surfaces: { apps: false } }, { enabled: false },
+    { pages: [pages[0], pages[0]] }, { pages: [{id: "../bad", name: "Bad"}] },
+    { pages: [{id:"main", name:"Bad", sections:[{title:"Rows",columns:["One"],rows:[[1,2]]}]}] }]) {
+    assert.deepEqual(registeredPluginPages([{ ...plugin, ...patch }], "en"), []);
   }
-  for (const state of ["checking", "available", "downloading", "downloaded", "installing"] as const) {
-    assert.equal(shouldCheckForUpdateOnOpen({ ...fallbackUpdateStatus, state }), false, state);
-  }
+  assert.deepEqual(registeredPluginPages([{ ...plugin, module: "demo.cjs" }], "en", []), []);
 });

@@ -45,22 +45,33 @@ miwu cloud remove-device <device-id>
 miwu cloud logout
 ```
 
-> 非交互自动化环境可通过 `MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE`、`MIWU_CLOUD_VOUCHER` 与 `MIWU_CLOUD_SYNC_KEY` 传入凭据。
+> 非交互自动化环境可通过 `MIWU_CLOUD_ADMIN_PASSWORD`、`MIWU_CLOUD_LOGIN_CODE`、`MIWU_CLOUD_MFA_CODE` 与 `MIWU_CLOUD_SYNC_KEY` 传入凭据。
 
-## 充值码与云端模型
+## Stripe 充值
 
-1. **兑换充值码**：在桌面端点击 **兑换充值码** 或运行 `miwu cloud redeem` 输入 `rc-...` 充值码（充值到当前币种的个人钱包；兑换前请确认当前计费付款主体是个人还是组织共享额度）。
-2. **接入云端模型**：
-   - 桌面端：在 **云端模型** 勾选所需模型（1–256 个），点击 **接入 miwu**，miwu 会自动创建/更新 `miwu-cloud` 供应商并签发设备绑定密钥。
-   - 命令行：
-     ```sh
-     miwu cloud models
-     miwu cloud connect [model ...]
-     miwu cloud test <model> --confirm
-     miwu cloud revoke <key-id>
-     ```
-   - `miwu cloud test <model> --confirm` 会发送一条最多 8 个输出 Token 的付费测试请求，并打印请求编号、付款主体和目录价估算（实际结算以账单为准）。
-   - 退出登录不会自动撤销已签发的网关模型密钥，请在 **账户 → 模型密钥** 或通过 `miwu cloud revoke <id>` 单独撤销。
+登录后，运行 `miwu cloud status` 查看个人钱包币种和充值限额。服务器启用 Stripe、允许充值且当前由个人付费时，桌面端的可用余额旁会显示 **Stripe 充值**。输入金额，在系统浏览器中核对币种与金额后付款。回到桌面端会自动查单，也可点击 **核对支付结果**。
+
+命令行可用以下命令为美元钱包充值。人民币钱包使用 `CNY`，金额最多两位小数。通过 SSH 操作时，可在充值命令末尾添加 `--no-browser` 获取支付链接。请勿分享链接或将其写入日志。
+
+```sh
+miwu cloud topup 10 USD
+miwu cloud order <订单号>
+```
+
+`OPEN` 表示还未确认到账，`PAID` 表示已入账。付款后如有延迟，请核对原订单，避免重复支付。也可在网页控制台的 **充值与订阅** 查看订单、购买套餐或手动续费。浏览器和桌面端独立登录，请确认使用同一账户。
+
+## 接入云端模型
+
+- 桌面端：在 **云端模型** 勾选所需模型（1–256 个），点击 **接入 miwu**，miwu 会自动创建/更新 `miwu-cloud` 供应商并签发设备绑定密钥。
+- 命令行：
+  ```sh
+  miwu cloud models
+  miwu cloud connect [model ...]
+  miwu cloud test <model> --confirm
+  miwu cloud revoke <key-id>
+  ```
+- `miwu cloud test <model> --confirm` 会发送一条最多 8 个输出 Token 的付费测试请求，并打印请求编号、付款主体和目录价估算（实际结算以账单为准）。
+- 退出登录不会自动撤销已签发的网关模型密钥，请在 **账户 → 模型密钥** 或通过 `miwu cloud revoke <id>` 单独撤销。
 
 ## 端到端加密配置同步（E2EE Sync）
 
@@ -96,22 +107,47 @@ miwu cloud reset-sync --confirm
 
 ### 启用与调用
 
+客户端与 Cloud 需要一起升级。升级会使旧版组网密钥失效。发布端在桌面端选择本机模型并开始共享，或执行第一条命令。记下本机生成的共享 ID（`share-…`）。调用方先登录，按下文接收邀请或添加市场条目，再签发设备密钥。自己的其他设备也需要批准。
+
 ```sh
-# 1. 创建或轮换个人组网密钥（请立即妥善保存）
-miwu cloud network key --confirm
-
-# 2. 启动本机模型共享（可一次指定 1..128 个 provider/model，按 Ctrl+C 停止）
 miwu cloud network start my-provider/my-model
-
-# 3. 在另一终端查看个人 Base URL 与含设备 ID 的完整模型名
-miwu cloud network
-
-# 4. 查看最近 50 条组网请求用量与估算费用，或撤销组网密钥
-miwu cloud network usage
-miwu cloud network revoke --confirm
+miwu cloud network key --confirm
+miwu cloud network identity
+miwu cloud network proxy <share-id> <publisher-pin>
 ```
 
-在桌面端也可直接在 **miwu Cloud → 设备组网** 勾选本地模型并点击 **开始共享**（退出 miwu 时自动停止共享）。
+发布设备每次开启共享都会生成新的 `mw2.…` 加密公钥串。请通过独立可信渠道把完整公钥串交给调用方，作为 `<publisher-pin>`。请勿使用 Cloud 网页或模型目录提供的值。同一台发布设备上可省略此参数。升级时请先停止旧共享，同时更新 Cloud 和两端客户端。新版本拒绝明文请求。
+
+调用端与发布端对请求和响应进行端到端加密。Cloud 能看到模型名、输出上限、路由和身份信息、流量大小、时间及用量汇总，也能阻断连接。流式响应逐段验真，只有验证结束帧并正常读完后才会输出 `[DONE]`。连接中断时请将已收到的内容视为部分结果。普通托管云模型调用不在本保护范围内。
+
+保持共享进程运行。调用端在「设备组网」启动本机加密代理，或运行 `miwu cloud network key --confirm` 后将密钥输入 `miwu cloud network proxy <share-id> <publisher-pin>`。在 OpenAI 兼容客户端填写代理显示的回环地址、临时令牌和完整模型名。仅将令牌交给可信的本机应用。
+
+默认仅自己可用。邀请和市场添加只建立 Cloud 成员资格。除发布设备本身外，所有设备都需在本次共享中单独授权。调用方通过独立渠道提供 `miwu cloud network identity` 显示的完整公钥。发布者核对后在本机批准，或执行 `miwu cloud network allow <share-id> <public-key> --confirm`。单独撤销时将 `allow` 换成 `deny`。重新共享需要重新批准。共享设备和模型供应商可读取推理正文。
+
+签名私钥按服务器与账号保存在本机配置目录，不参与同步。轮换组网密钥只替换本设备凭据。退出签发会话、撤销设备或账号安全变更会使相应密钥失效。`miwu cloud network revoke --confirm` 撤销全账号组网密钥。发布端用 `miwu cloud network trusted <share-id>` 查看已批准公钥。撤销某个成员后，旧码在本次共享内无法恢复其权限。已提交上游的请求仍可能计费。配置版本变化会停止本次共享，需确认后重新启动。
+
+### 邀请用户和发布到模型市场
+
+```sh
+# 只允许已验证邮箱的指定账号接收。保持进程运行
+miwu cloud network start local/chat --invite alex@example.com,sam@example.com --concurrency 2 --max-requests 100 --per-user 25 --max-output-tokens 2048
+
+# 或将所选模型发布到市场
+miwu cloud network start local/chat --market --concurrency 1 --max-requests 30
+
+# 接收端在隐藏提示中粘贴分享码或完整链接
+miwu cloud network accept
+
+# 或从市场查找并添加一个共享
+miwu cloud network market
+miwu cloud network add <share-id>
+miwu cloud network
+```
+
+- 模型和受邀账号白名单均不设数量上限。打开分享链接后，使用受邀账号在「设备组网」确认接收。也可在客户端粘贴链接或分享码。自动化可用环境变量 `MIWU_CLOUD_SHARE_CODE`。请勿分享组网密钥。
+- 市场展示供应商名和模型名。接收方在「模型目录 → 共享模型市场」或桌面端「模型市场」中添加共享，获批后用加密代理的本机地址、临时令牌和完整的 `share-…/供应商/模型` 调用。共享设备和上游可读取消息，请勿发送敏感数据。
+- 并发、总请求数、每人请求数、单次输出 Token 限制均可留空，默认不限。需要限制时填写正整数，共享策略不设固定上限。共享者和接收者的所有选中模型合计使用一次共享的总额度。已接收的请求即使转发失败也计次，流式请求结束才释放并发。超出并发或次数时返回 HTTP 429。
+- 单次输出上限会作为请求参数发往上游。指定更高值会被拒绝，实际生成量取决于供应商。它不限制输入 Token 或供应商总费用。组网仅支持文本对话及函数工具，不接受远程媒体或供应商扩展。停止或重新开启共享、会话到期、Cloud 重启都会使旧授权和分享码失效。
 
 ### 当前限制
 

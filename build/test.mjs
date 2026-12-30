@@ -85,7 +85,9 @@ for (const [name, project] of selectedProjects) {
   const entryPoints = {};
   for (const testRoot of projectTestRoots(project)) {
     const scopedTestDir = scope ? path.join(testRoot.dir, scope) : testRoot.dir;
-    Object.assign(entryPoints, testEntryPoints(scopedTestDir, testRoot.outputPrefix));
+    // Electron catalog fixtures resolve workers relative to test/unit in both runs.
+    const prefix = name === "electron" && scope ? scope : testRoot.outputPrefix;
+    Object.assign(entryPoints, testEntryPoints(scopedTestDir, prefix));
   }
   if (!scope || scope === "integration" || scope === "unit") {
     Object.assign(entryPoints, project.runtimeEntryPoints ?? {});
@@ -203,6 +205,8 @@ function resolvePackageImport(rootDir, importPath) {
   const basePath = path.resolve(rootDir, importPath);
   const candidates = [
     basePath,
+    // NodeNext dynamic imports name the emitted .js file.
+    ...(basePath.endsWith(".js") ? [basePath.slice(0, -3) + ".ts"] : []),
     `${basePath}.tsx`,
     `${basePath}.ts`,
     `${basePath}.jsx`,

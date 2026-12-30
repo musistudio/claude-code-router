@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { usePlotWidth } from "./use-plot-width";
 import { TrayMiniSwitch } from "./mini-switch";
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -190,7 +191,7 @@ export function HealthPulsePanel({
           const color = heatToneColor(rate);
           const active = hoveredIndex === index;
           return (
-            <button
+            <Button unstyled
               aria-label={`${point.label}: ${requests} ${t("requests")}, ${point.errorCount} ${t("Errors")}`}
               className="tray-pulse-bar tray-focusable min-w-0 flex-1"
               data-active={active || undefined}
@@ -253,7 +254,7 @@ export function RequestHeatmapPanel({
           <h3 className="tray-text truncate text-[11.5px] font-semibold tracking-[-0.01em]">{t("Request Heatmap")}</h3>
           <TrayMiniSwitch value={dimension}>
             {(["model", "provider"] as const).map((dim) => (
-              <button
+              <Button unstyled
                 aria-pressed={dimension === dim}
                 className="tray-mini-switch-btn tray-focusable"
                 key={dim}
@@ -261,7 +262,7 @@ export function RequestHeatmapPanel({
                 onClick={() => setDimension(dim)}
               >
                 {t(dim === "model" ? "Model" : "Provider")}
-              </button>
+              </Button>
             ))}
           </TrayMiniSwitch>
         </div>
@@ -296,7 +297,7 @@ export function RequestHeatmapPanel({
         <h3 className="tray-text truncate text-[11.5px] font-semibold tracking-[-0.01em]">{t("Request Heatmap")}</h3>
         <TrayMiniSwitch value={dimension}>
           {(["model", "provider"] as const).map((dim) => (
-            <button
+            <Button unstyled
               aria-pressed={dimension === dim}
               className="tray-mini-switch-btn tray-focusable"
               key={dim}
@@ -307,7 +308,7 @@ export function RequestHeatmapPanel({
               }}
             >
               {t(dim === "model" ? "Model" : "Provider")}
-            </button>
+            </Button>
           ))}
         </TrayMiniSwitch>
       </div>
@@ -338,7 +339,7 @@ export function RequestHeatmapPanel({
                   ? Math.max(22, Math.round((cell.requestCount / peak) * 100))
                   : 14;
                 return (
-                  <button
+                  <Button unstyled
                     aria-label={`${labels[rIdx]} · ${col.label} · ${cell?.requestCount ?? 0} ${t("Attempts")}`}
                     aria-pressed={active}
                     className="tray-heat-cell tray-focusable flex h-full w-full min-w-0 items-end"
@@ -360,7 +361,7 @@ export function RequestHeatmapPanel({
                         opacity: cell && cell.requestCount > 0 ? 0.95 : 0.42
                       }}
                     />
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -520,7 +521,7 @@ export function ModelPerformancePanel({
           const isActive = row === active;
           const color = TRAY_CHART_PALETTE[index % TRAY_CHART_PALETTE.length];
           return (
-            <button
+            <Button unstyled
               aria-pressed={isActive}
               className="tray-flow-chip tray-focusable inline-flex max-w-[110px] items-center gap-1 px-1.5 py-0.5 text-[10px]"
               key={row.name || `chip-${index}`}
@@ -532,7 +533,7 @@ export function ModelPerformancePanel({
             >
               <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
               <span className="truncate">{row.name || t("Other")}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -572,7 +573,7 @@ export function RouteFlowPanel({
           <h3 className="tray-text truncate text-[11.5px] font-semibold tracking-[-0.01em]">{t("Route Flow")}</h3>
           <TrayMiniSwitch value={metric}>
             {FLOW_METRICS.map((item) => (
-              <button
+              <Button unstyled
                 aria-pressed={metric === item.key}
                 className="tray-mini-switch-btn tray-focusable"
                 key={item.key}
@@ -583,7 +584,7 @@ export function RouteFlowPanel({
                 }}
               >
                 {t(item.key === "costUsd" && unpriced ? "Known cost" : item.label)}
-              </button>
+              </Button>
             ))}
           </TrayMiniSwitch>
         </div>
@@ -673,7 +674,7 @@ export function RouteFlowPanel({
         <h3 className="tray-text truncate text-[11.5px] font-semibold tracking-[-0.01em]">{t("Route Flow")}</h3>
         <TrayMiniSwitch value={metric}>
           {FLOW_METRICS.map((item) => (
-            <button
+            <Button unstyled
               aria-pressed={metric === item.key}
               className="tray-mini-switch-btn tray-focusable"
               key={item.key}
@@ -684,7 +685,7 @@ export function RouteFlowPanel({
               }}
             >
               {t(item.key === "costUsd" && unpriced ? "Known cost" : item.label)}
-            </button>
+            </Button>
           ))}
         </TrayMiniSwitch>
       </div>
@@ -699,13 +700,13 @@ export function RouteFlowPanel({
           {activeNode ? ` (${formatPercent(activeNode[metric] / total)})` : ""}
         </span>
         {activeNode ? (
-          <button
+          <Button unstyled
             className="tray-flow-chip tray-focusable shrink-0 px-1.5 py-0.5 text-[9.5px]"
             type="button"
             onClick={() => setSelected(null)}
           >
             {t("Reset")}
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -751,7 +752,7 @@ export function RouteFlowPanel({
               const chosen = selected?.column === col && activeIndex === i;
               const label = node.name || t("Other");
               return (
-                <button
+                <Button unstyled
                   aria-pressed={chosen}
                   className="tray-flow-chip tray-focusable flex w-full min-w-0 justify-between text-left text-[9.5px]"
                   key={`${dimension}-${label}-${i}`}
@@ -762,7 +763,7 @@ export function RouteFlowPanel({
                 >
                   <span className="truncate">{label}</span>
                   <span className="tray-num tray-text-muted shrink-0">{formatMetricAmount(box.value, metric)}</span>
-                </button>
+                </Button>
               );
             })}
           </div>

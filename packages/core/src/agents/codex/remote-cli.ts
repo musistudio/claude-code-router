@@ -112,17 +112,18 @@ function readPlugins(reply: Reply, market: CodexRemoteMarket, register?: Registe
 
 // A new connection per snapshot refresh. This is never on the profile launch,
 // local app-server, model routing or approval path. No arbitrary RPC proxy.
-export async function queryCodexRemoteCli(input: unknown, timeoutMs = 7000, register?: RegisterDetail): Promise<Snapshot> {
+export async function queryCodexRemoteCli(input: unknown, timeoutMs = 7000, register?: RegisterDetail, scope: "all" | "limits" | "plugins" = "all"): Promise<Snapshot> {
+  const markets = scope === "limits" ? [] : scope === "plugins" ? privateCodexMarkets : [...privateCodexMarkets, "shares" as const];
   const result = await readBatch(input, timeoutMs, [
-    { method: "account/rateLimits/read", params: {} },
-    ...privateCodexMarkets.map(kind => ({ method: "plugin/list", params: { marketplaceKinds: [kind] } })),
-    { method: "plugin/share/list", params: {} }
+    ...(scope === "plugins" ? [] : [{ method: "account/rateLimits/read", params: {} }]),
+    ...markets.map(kind => kind === "shares" ? { method: "plugin/share/list", params: {} }
+      : { method: "plugin/list", params: { marketplaceKinds: [kind] } })
   ]);
   if ("error" in result) return result;
-  const markets = [...privateCodexMarkets, "shares"] as const;
+  const offset = scope === "plugins" ? 0 : 1;
   return { data: {
-    limits: readLimits(result.data[0]),
-    catalogs: markets.map((market, i) => ({ market, plugins: readPlugins(result.data[i + 1], market, register) }))
+    limits: offset ? readLimits(result.data[0]) : { data: [] },
+    catalogs: markets.map((market, i) => ({ market, plugins: readPlugins(result.data[i + offset], market, register) }))
   } };
 }
 

@@ -1,3 +1,4 @@
+import { accountProxy, hasProxyPool, proxyEnvironment } from "./proxy";
 import { randomUUID } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
@@ -68,8 +69,7 @@ export function accounts() {
 
 // Start a clean native client. In particular, do not inherit a MIWU profile's
 // provider, token helpers, API keys, alternative endpoints or config paths.
-export function nativeClient(vendor: SchedulerVendor) {
-  const codex = vendor === "codex";
+export function nativeClient(vendor: SchedulerVendor | "pi") {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined && /^(home|user|logname|lang|lc_\w+|tmp(dir)?|temp|systemroot|windir|appdata|localappdata|userprofile|programfiles|pathext|comspec|term|shell|display|wayland_display|xdg_runtime_dir|dbus_session_bus_address|https?_proxy|all_proxy|no_proxy)$/i.test(k)) env[k] = v;
@@ -80,21 +80,28 @@ export function nativeClient(vendor: SchedulerVendor) {
   const dirs = [...(process.env.PATH || "").split(path.delimiter), path.join(homedir(), ".local", "bin"),
     ...(process.platform === "win32" ? [] : ["/opt/homebrew/bin", "/usr/local/bin", ...versions])].filter(d => path.isAbsolute(d));
   env.PATH = dirs.join(path.delimiter);
-  const name = (codex ? "codex" : "claude") + (process.platform === "win32" ? ".exe" : "");
+  const name = (vendor === "claude-code" ? "claude" : vendor) + (process.platform === "win32" ? ".exe" : "");
   const command = dirs.map(d => path.join(d, name)).find(file => existsSync(file));
   if (!command) throw Error("cli_missing");
   return { command, env };
 }
 
-export function cli(vendor: SchedulerVendor, id: string) {
+export function loginProxyUrl(vendor: SchedulerVendor, id: string, subject?: string) {
+  if (!hasProxyPool(vendor)) return;
+  return accountProxy(vendor, subject ?? account(id).subject)?.url;
+}
+
+export function cli(vendor: SchedulerVendor, id: string, subject?: string) {
   const cwd = home(id);
   const { command, env } = nativeClient(vendor);
   env[vendor === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = cwd;
-  return { command, cwd, env };
+  const proxy = proxyEnvironment(loginProxyUrl(vendor, id, subject));
+  Object.assign(env, proxy);
+  return { command, cwd, env, proxy };
 }
 
-export function nativeCommand(vendor: SchedulerVendor, id: string, args: string[], signal?: AbortSignal) {
-  const { command, cwd, env } = cli(vendor, id);
+export function nativeCommand(vendor: SchedulerVendor, id: string, args: string[], signal?: AbortSignal, subject?: string) {
+  const { command, cwd, env } = cli(vendor, id, subject);
   return new Promise<string>((resolve, reject) => {
     const child = execFile(command, args, { cwd, env, windowsHide: true, timeout: signal ? 300000 : 15000,
       maxBuffer: 256 * 1024, signal }, (error, stdout) => {

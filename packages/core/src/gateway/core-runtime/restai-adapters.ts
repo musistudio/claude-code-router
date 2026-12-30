@@ -1,3 +1,5 @@
+import { applyAccountProxy } from "./restai-account-proxy";
+import { attachObservation, fetchNativeUpstream } from "./restai-observation";
 import { isRecord } from "@miwu/core/gateway/internal/value";
 import type { CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 import { GatewayHookError, hookContext, hookMatches } from "./restai-lifecycle";
@@ -103,10 +105,12 @@ export async function dispatchTargetAdapter(
   route.search = url.search;
   for (const [k, v] of plugins.query(core, model, input.method, input.path)) route.searchParams.set(k, v);
   const fields = new Headers(auth);
+  if (input.observation) attachObservation(fields, input.observation, core.publicName ?? core.name, model, core.type);
   for (const [name, value] of Object.entries(prepared.headers ?? {})) fields.set("x-miwu-field-" + name, value);
   fields.set("x-miwu-field-content-type", "application/json");
+  await applyAccountProxy(input.lease, route, fields);
   input.lease?.markSent();
-  const response = await fetch(route, {
+  const response = await fetchNativeUpstream(input, route, {
     method: "POST",
     signal,
     redirect: "error",

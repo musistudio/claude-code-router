@@ -64,3 +64,20 @@ test("core gateway compiles media capabilities and provider plugin aliases for c
     ].sort()
   );
 });
+
+test("automatic startup waits for an enabled model without blocking manual startup", async (t) => {
+  const { gatewayService } = await import("@miwu/core/gateway/service.ts");
+  const start = t.mock.method(gatewayService, "ensureStarted", async () => ({ state: "running" }));
+  const config = createDefaultAppConfig();
+  config.gateway.enabled = true;
+  config.Providers = [];
+  assert.equal((await gatewayService.startConfiguredServices(config)).state, "stopped");
+  config.Providers = [{ name: "provider", enabled: false, models: ["model"] }];
+  await gatewayService.startConfiguredServices(config);
+  assert.equal(start.mock.callCount(), 0);
+  await gatewayService.ensureStarted(config);
+  assert.equal(start.mock.callCount(), 1);
+  config.Providers[0].enabled = true;
+  await gatewayService.startConfiguredServices(config);
+  assert.equal(start.mock.callCount(), 2);
+});

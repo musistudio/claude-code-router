@@ -6,6 +6,7 @@ import { memo } from "react";
 import { preserveEqualPollingSnapshot } from "../shared/polling";
 import { LogDetailCache, type LogSelection } from "../shared/log-detail-cache";
 import { recordedSelection, RequestRouteDiagnostics } from "./request-route-diagnostics";
+import { compareRequestHeaders, RequestHeaderComparison } from "./request-header-comparison";
 import { requestLogOutcome, requestLogProtocol } from "@miwu/core/contracts/app";
 import { ArrowRight, Maximize2, Route, X } from "lucide-react";
 import type { RequestRouteTrace, RequestRouteTraceChange, RequestRouteTraceHop } from "@miwu/core/contracts/app";
@@ -16,7 +17,7 @@ import {
   formatCompactLogTime, formatCompactNumber, formatDuration,
   formatLogDateTime, formatRouteTracePath, formatUsdCost,
   FormattedLogBody,
-  isJsonContainer, isLargeLogBody, logRequestModel,
+  isJsonContainer, isLargeLogBody, jsonChildPath, logRequestModel,
   LogBodyFormatMode, logBodyLargeTextThreshold, logBodyPreviewTextLimit, LogBodyWorkerResponse,
   logResolvedRouteModel, logSelectOptions, motion,
   networkHeaderRows,
@@ -75,6 +76,7 @@ function matchesListItem(selection: LogSelection, item: RequestLogEntry) {
 }
 
 export function LogsView({
+  active = true,
   compact = false,
   enabled = true,
   error,
@@ -87,6 +89,7 @@ export function LogsView({
   refreshLogs,
   updateFilter
 }: {
+  active?: boolean;
   compact?: boolean;
   enabled?: boolean;
   error: string;
@@ -103,6 +106,11 @@ export function LogsView({
   const [selection, setSelection] = useState<LogSelection>();
   const selectedId = selection?.item.id;
   const [detailCache] = useState(() => new LogDetailCache());
+  useEffect(() => {
+    if (active) return;
+    const timer = window.setTimeout(() => detailCache.clearCompleted(), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [active, detailCache]);
   const firstItem = page.total === 0 ? 0 : (page.page - 1) * page.pageSize + 1;
   const lastItem = Math.min(page.total, page.page * page.pageSize);
   const hasAnyCredentialInfo = Boolean(filter.credential) ||
@@ -160,7 +168,7 @@ export function LogsView({
 
   // Keyboard navigation when inspecting rows (ArrowUp / ArrowDown)
   useEffect(() => {
-    if (selectedId === undefined || page.items.length === 0) {
+    if (!active || selectedId === undefined || page.items.length === 0) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -183,7 +191,7 @@ export function LogsView({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [page.items, selectLog, selectedId]);
+  }, [active, page.items, selectLog, selectedId]);
 
   if (!enabled) {
     return (
@@ -200,7 +208,7 @@ export function LogsView({
   return (
     <div className="network-view min-w-0">
       <div className="network-shell flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/80 bg-card">
-        <div className="network-toolbar flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+        <div className="network-toolbar flex min-w-0 shrink-0 items-center gap-2 overflow-x-auto border-b px-3 py-2">
           <DiagnosticsSearchInput
             aria-label={t("Search request logs")}
             className="min-w-[148px] flex-1"
@@ -357,9 +365,9 @@ export function LogsView({
             </div>
 
             {/* Pagination footer */}
-            <div className="network-pagination flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
+            <div aria-busy={page.metadataPending} className="network-pagination flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2">
               <span className="network-muted whitespace-nowrap text-[11px] font-medium tabular-nums">
-                {firstItem}–{lastItem} / {page.total}
+                {firstItem}–{lastItem} / {page.metadataPending ? "…" : page.total}
               </span>
               <div className="flex items-center gap-1.5">
                 <Select
@@ -505,7 +513,7 @@ const LogTableRow = memo(function LogTableRow({
   ].filter(Boolean);
 
   return (
-    <button
+    <Button unstyled
       aria-selected={selected}
       className={cn(
         logColumns,
@@ -579,7 +587,7 @@ const LogTableRow = memo(function LogTableRow({
         )}
       </div>
       <div className="text-right font-mono tabular-nums">{formatUsdCost(item.costUsd)}</div>
-    </button>
+    </Button>
   );
 });
 
@@ -597,7 +605,7 @@ const LogCompactItem = memo(function LogCompactItem({
   const resolvedModel = logResolvedRouteModel(item);
 
   return (
-    <button
+    <Button unstyled
       aria-selected={selected}
       className={cn(
         "network-row w-full cursor-pointer rounded-lg border border-border/70 px-3 py-2.5 text-left outline-none transition-colors duration-(--ui-duration-feedback) focus-visible:ring-2 focus-visible:ring-ring/30",
@@ -637,7 +645,7 @@ const LogCompactItem = memo(function LogCompactItem({
         <span className="text-[11px] text-muted-foreground">{t("Token")}</span>
         <LogTokenBreakdown item={item} />
       </div>
-    </button>
+    </Button>
   );
 });
 
@@ -684,7 +692,8 @@ export const LogExpandedDetails = memo(function LogExpandedDetails({
 
   const durationSubtext = [
     entry.timeToFirstSignalMs !== undefined ? `TTFT ${formatDuration(entry.timeToFirstSignalMs)}` : undefined,
-    entry.outputTokensPerSecond !== undefined ? formatTokenRate(entry.outputTokensPerSecond) : undefined
+    entry.streamSpeedSampleStatus === "batched_output" ? t("Output window too short")
+      : entry.outputTokensPerSecond !== undefined ? formatTokenRate(entry.outputTokensPerSecond) : undefined
   ].filter(Boolean).join(" · ");
 
   return (
@@ -734,10 +743,10 @@ export const LogExpandedDetails = memo(function LogExpandedDetails({
           </span>
           {entry.provider ? <span>· {entry.provider}</span> : null}
           {entry.client ? <span>· {entry.client}</span> : null}
-          {(selection?.profile || selection?.ruleId) && <button type="button" onClick={() => setActiveTab("route")}
+          {(selection?.profile || selection?.ruleId) && <Button unstyled type="button" onClick={() => setActiveTab("route")}
             className="max-w-full truncate font-medium text-primary hover:underline" title={t("Route diagnostics")}>
             {[selection.profile?.name, selection.ruleName || selection.ruleId].filter(Boolean).join(" · ")}
-          </button>}
+          </Button>}
           <span className="font-mono text-[10px] tabular-nums">· {formatLogDateTime(entry.createdAt)}</span>
           {entry.isStream ? (
             <Badge className="px-1.5 py-0 text-[10px]" variant="outline">{t("Streaming")}</Badge>
@@ -834,6 +843,8 @@ export const LogExpandedDetails = memo(function LogExpandedDetails({
               body={entry.requestBody}
               headerEmptyLabel="No request headers"
               headers={entry.requestHeaders}
+              finalSnapshot={entry.routeTrace?.finalSnapshot}
+              websocket={requestLogProtocol(entry) === "WebSocket"}
               requestLogId={entry.id}
               side="request"
               title={t("请求")}
@@ -878,6 +889,7 @@ function LogTechnicalMetrics({ entry }: { entry: RequestLogEntry }) {
     ...(entry.timeToFirstSignalMs !== undefined ? [[t("First signal"), formatDuration(entry.timeToFirstSignalMs)] as [string, string]] : []),
     ...(entry.timeToFirstTextMs !== undefined ? [[t("First text"), formatDuration(entry.timeToFirstTextMs)] as [string, string]] : []),
     ...(entry.upstreamTimeToFirstSignalMs !== undefined ? [[t("Upstream first signal"), formatDuration(entry.upstreamTimeToFirstSignalMs)] as [string, string]] : []),
+    ...(entry.upstreamSamplingMs !== undefined ? [[t("Upstream sampling window"), formatDuration(entry.upstreamSamplingMs)] as [string, string]] : []),
     ...(entry.activeOutputMs !== undefined ? [[t("Output window"), formatDuration(entry.activeOutputMs)] as [string, string]] : []),
     ...(entry.p95InterEventGapMs !== undefined ? [[t("P95 gap"), formatDuration(entry.p95InterEventGapMs)] as [string, string]] : []),
     ...(entry.maxInterEventGapMs !== undefined ? [[t("Max stall"), formatDuration(entry.maxInterEventGapMs)] as [string, string]] : []),
@@ -991,7 +1003,7 @@ function LogRouteTraceInline({ trace }: { trace: RequestRouteTrace }) {
                         <ChevronRight className="-ml-1 h-3.5 w-3.5" />
                       </div>
                     ) : null}
-                    <button
+                    <Button unstyled
                       aria-label={`${t("Route node")} ${index + 1}: ${routeHopDisplayName(hop.name, t)}`}
                       aria-pressed={active}
                       className={cn(
@@ -1020,7 +1032,7 @@ function LogRouteTraceInline({ trace }: { trace: RequestRouteTrace }) {
                         <span>{hop.changes.length > 0 ? `${hop.changes.length} Δ` : ""}</span>
                         <span className="font-mono tabular-nums">{formatDuration(hop.durationMs)}</span>
                       </span>
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -1538,20 +1550,24 @@ function filterStaticLogBodyText(text: string, query: string): string {
 
 const LogPayloadPane = memo(function LogPayloadPane({
   body,
+  finalSnapshot,
   headerEmptyLabel = "No values",
   headers,
   requestLogId,
   side,
   subtitle,
-  title
+  title,
+  websocket = false
 }: {
   body?: RequestLogBody;
+  finalSnapshot?: RequestRouteTrace["finalSnapshot"];
   headerEmptyLabel?: string;
   headers?: Record<string, string | string[]>;
   requestLogId: number;
   side: "request" | "response";
   subtitle?: string;
   title: string;
+  websocket?: boolean;
 }) {
   const t = useAppText();
   const [selectedTab, setSelectedTab] = useState<LogPayloadTab>("body");
@@ -1595,7 +1611,9 @@ const LogPayloadPane = memo(function LogPayloadPane({
 
   const formatted = bodyView.text;
   const visible = bodyView.visible;
-  const headerRows = useMemo(() => networkHeaderRows(headers ?? {}), [headers]);
+  const comparison = useMemo(() => side === "request" ? compareRequestHeaders(headers ?? {}, finalSnapshot) : undefined,
+    [side, headers, finalSnapshot]);
+  const headerRows = useMemo(() => side === "response" ? networkHeaderRows(headers ?? {}) : [], [side, headers]);
   const filteredHeaderRows = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return headerRows;
@@ -1781,27 +1799,34 @@ const LogPayloadPane = memo(function LogPayloadPane({
   const displayedVisible = chunkViewActive
     ? filterStaticLogBodyText(chunkView.chunk?.text ?? "", query)
     : visible;
+  const tabs = (
+    <DiagnosticsSegmentedSwitch
+      aria-label={title}
+      onChange={setSelectedTab}
+      options={[
+        { label: t("body"), value: "body" as const },
+        { count: comparison?.rows.length ?? headerRows.length,
+          label: t(comparison ? "Compare headers" : "header"), value: "header" as const }
+      ]}
+      size="xs"
+      value={selectedTab}
+    />
+  );
+  if (selectedTab === "header" && comparison) {
+    return <RequestHeaderComparison comparison={comparison} tabs={tabs} websocket={websocket} />;
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {/* Single consolidated payload toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/70 bg-card px-3 py-1.5">
-        <DiagnosticsSegmentedSwitch
-          aria-label={title}
-          onChange={setSelectedTab}
-          options={[
-            { label: t("body"), value: "body" as const },
-            { count: headerRows.length, label: t("header"), value: "header" as const }
-          ]}
-          size="xs"
-          value={selectedTab}
-        />
+        {tabs}
 
         <DiagnosticsSearchInput
           aria-label={`${t("Filter")} ${title}`}
           className="min-w-[120px] flex-1"
           onChange={setQuery}
-          placeholder={t("筛选 JSON...")}
+          placeholder={t(selectedTab === "header" ? "Filter headers" : "筛选 JSON...")}
           size="xs"
           value={query}
         />
@@ -2166,7 +2191,7 @@ function nextChunkPreviousOffsets(
   return current.previousOffsets;
 }
 
-function createInitialVisibleJsonPaths(bodyView: FormattedLogBody, side?: "request" | "response"): Set<string> {
+export function createInitialVisibleJsonPaths(bodyView: FormattedLogBody, side?: "request" | "response"): Set<string> {
   if (!isJsonContainer(bodyView.json)) {
     return new Set();
   }
@@ -2179,7 +2204,12 @@ function createInitialVisibleJsonPaths(bodyView: FormattedLogBody, side?: "reque
   ) {
     return new Set();
   }
-  return new Set(["$"]);
+  const paths = new Set(["$"]);
+  if (!Array.isArray(bodyView.json) && isJsonContainer(bodyView.json.error)
+    && jsonContainerEntryCount(bodyView.json.error, logJsonAutoExpandEntryLimit + 1) <= logJsonAutoExpandEntryLimit) {
+    paths.add(jsonChildPath("$", "error"));
+  }
+  return paths;
 }
 
 function NetworkKeyValueTable({ emptyLabel = "No values", rows }: { emptyLabel?: string; rows: Array<[string, string]> }) {

@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
 import { compileCoreGatewayConfig, coreGatewayUsageAttributionConfig } from "@miwu/core/gateway/core-runtime/config-compiler.ts";
+import { parsePluginPages } from "@miwu/core/plugins/pages.ts";
 import { pluginService } from "@miwu/core/plugins/service.ts";
 import { resolveUsageModelAttribution } from "@miwu/core/usage/model-attribution.ts";
 
@@ -434,3 +435,100 @@ function createMockResponse() {
     }
   };
 }
+
+test("pages are scoped to the owner and published only after successful setup", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-pages-"));
+  t.after(async () => { await pluginService.stop(); rmSync(dir, { recursive: true, force: true }); });
+  const module = path.join(dir, "pages.cjs");
+  writeFileSync(module, `
+    module.exports = ctx => {
+      const first = {id: "main", name: "Board", pluginId: "account-scheduler", html: "<script>", extra: ctx.config};
+      const update = ctx.registerPage(first);
+      update({...first, metrics: [{label:"Calls", value:1}]});
+      if (ctx.pluginId === "broken") throw Error("setup failed");
+      return { pages: [{id:"logs", name:"Logs"}] };
+    };
+  `);
+  const plugin = { enabled: true, module, permissions: ["trusted-code", "pages"] };
+  const config = createDefaultAppConfig();
+  config.plugins = [
+    { ...plugin, id: "disabled", enabled: false },
+    { ...plugin, id: "denied", permissions: ["trusted-code", "apps"] },
+    { ...plugin, id: "surface", surfaces: { apps: false } },
+    { ...plugin, id: "broken" },
+    { ...plugin, id: "duplicate", pages: [{ id: "main", name: "Static" }] },
+    { ...plugin, id: "working", pages: [{ id: "docs", name: "Docs" }] },
+    { id: "account-scheduler", enabled: true }
+  ];
+  await pluginService.start(config);
+  assert.deepEqual(pluginService.getPages().map(({pluginId, page}) => [pluginId,page.id]),
+    [["working","docs"],["working","main"],["working","logs"],["account-scheduler","main"]]);
+  assert.deepEqual(pluginService.getPages()[1].page, {id:"main", name:"Board", metrics:[{label:"Calls",value:1}]});
+  assert.deepEqual(pluginService.getStatus().find(p => p.id === "working").pages, ["docs","main","logs"]);
+  await pluginService.stop();
+  assert.deepEqual(pluginService.getPages(), []);
+});
+
+test("native page commands stay with one activation and accept only declared inputs", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "miwu-native-actions-"));
+  t.after(async () => { await pluginService.stop(); rmSync(dir, { recursive: true, force: true }); });
+  const module = path.join(dir, "actions.cjs");
+  writeFileSync(module, `
+    module.exports = ctx => {
+      const page = {
+        id: "main", name: "Lab",
+        actions: [
+          {id:"blocked", label:"Disabled", disabled:true},
+          {id:"copy", type:"copy", label:"Copy", value:"local"},
+          {id:"edit", type:"dialog", label:"Edit", blocks:[{type:"form", submit:{id:"save",label:"Save"}, fields:[
+            {key:"limit",type:"number",label:"Limit",min:1,max:5,step:2,required:true},
+            {key:"mode",type:"select",label:"Mode",options:[{label:"Preview",value:"preview"}]},
+            {key:"flag",type:"switch",label:"Flag"},
+            {key:"note",type:"input",label:"Note",disabled:true}
+          ]}]}
+        ],
+        blocks: [{type:"table", title:"T",columns:[{key:"name",label:"Name"}],
+          rows:[{name:"selected",internal:"private"}],rowActions:[{id:"pick",label:"Select"}]}]
+      };
+      const update = ctx.registerPage(page, event => update({...page, footer:ctx.pluginId + JSON.stringify(event)}));
+      ctx.registerPage({id:"second", name:"Second"});
+    };
+  `);
+  const config = createDefaultAppConfig();
+  config.plugins = ["owner", "other"].map(id => ({ id, module, permissions:["trusted-code","pages"] }));
+  await pluginService.start(config);
+  const call = (actionId, extra = {}) => pluginService.invokePageAction({pluginId:"owner",pageId:"main",actionId,...extra});
+  assert.equal(pluginService.getPages()[0].interactive, true);
+  assert.equal(JSON.stringify(pluginService.getPages()).includes("private"), false);
+  for (const id of ["copy","blocked","edit","missing","__proto__","policies"]) await assert.rejects(call(id));
+  for (const values of [{},{limit:0},{limit:2},{limit:7},{limit:"3"},{limit:3,flag:1},{limit:3,note:"denied"},
+    {limit:3,unexpected:"injected"},{limit:3,mode:"execute"}]) await assert.rejects(call("save",{values}));
+  await assert.rejects(call("save",{pageId:"second",values:{limit:3}}));
+  const values = {limit:3,mode:"preview",flag:true};
+  const updated = await call("save",{values});
+  assert.deepEqual(JSON.parse(updated.footer.slice(5)), { pageId:"main",actionId:"save",values });
+  assert.equal(pluginService.getPages().find(item => item.pluginId === "other").page.footer, undefined);
+  await assert.rejects(call("pick",{rowIndex:0,row:{name:"changed"}}),/stale row/);
+  await assert.rejects(call("pick",{rowIndex:4,row:{name:"selected"}}));
+  const selected = await call("pick",{rowIndex:0,row:{name:"selected"}});
+  assert.deepEqual(JSON.parse(selected.footer.slice(5)).row,{name:"selected"});
+  await pluginService.stop();
+  await assert.rejects(call("save",{values}), /unavailable/);
+});
+
+test("component trees are data-only and bounded before publishing or installing", () => {
+  const read = blocks => parsePluginPages([{id:"main",name:"Examples",layout:"dashboard",blocks}])[0];
+  assert.deepEqual(read([{type:"text",text:"<b>text</b>",html:"ignored",onClick:"ignored",style:{color:"red"}}]).blocks,
+    [{type:"text",text:"<b>text</b>"}]);
+  const button = { type:"button",action:{id:"same",label:"Action"} };
+  const cyclic = {type:"stack",blocks:[]};
+  cyclic.blocks.push(cyclic);
+  for (const blocks of [[cyclic],[button,button],[{type:"script"}],[{type:"json",value:"bad"}],
+    [{type:"chart",title:"Chart",kind:"bar",items:[{label:"A",value:Infinity}]}],
+    [{type:"card",title:"Card",blocks:Array(33).fill(button)}],
+    [{type:"table",title:"T",columns:[{key:"__proto__",label:"Bad"}],rows:[]}],
+    [{type:"table",title:"T",columns:[{key:"one",label:"First"}],rows:[{}]}],
+    [{type:"form",submit:button.action,fields:[{type:"select",key:"k",label:"K",options:[]}]}],
+    Array.from({length:17},()=>({type:"code",value:"x".repeat(4096)}))
+  ]) assert.throws(() => read(blocks), /Invalid plugin page/);
+});

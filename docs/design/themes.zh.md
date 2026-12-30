@@ -57,7 +57,7 @@ Studio 会用全局色板中的 `primary` 和 `primary-foreground` 设置主按�
 }
 ```
 
-- `base` 可选内置主题 `miwu.light`、`miwu.dark`、`midnight.dark`、`nord.dark`、`paper.light`、`contrast.dark`。启用 Studio 插件后还可以使用 `studio.light` 和 `studio.dark`。
+- `base` 可选内置主题 `miwu.light`、`miwu.dark`、`midnight.dark`、`nord.dark`、`contrast.dark`。启用 Studio 插件后还可以使用 `studio.light` 和 `studio.dark`。
 - 颜色支持 `#RRGGBB` 和 `#RRGGBBAA`。尺寸使用像素数，`fontWeight` 使用数字。可选属性、状态与范围参见 [JSON Schema](../public/schemas/miwu-theme.schema.json)。
 - 主题只接受声明式数据，不能运行脚本、加载远程资源或注入 CSS。
 - `typography` 支持字族与基础字号。macOS 菜单栏使用模板图标，建议导入透明底单色图。原生右键菜单的排版与颜色由操作系统决定。玻璃、着色与文字显示效果取决于平台。内置浏览器主题作用于浏览器控件，不改变网页内容。

@@ -7,6 +7,7 @@ import { parseTarget, themePaths } from "@miwu/core/theme/registry";
 import {
   availableThemes,
   installThemePlugin,
+  rollbackThemePlugin,
   setThemePluginEnabled,
   themePluginCatalog,
   uninstallThemePlugin
@@ -44,7 +45,10 @@ test("Studio is opt-in, and disabled themes cannot be selected by either window"
 });
 
 test("disabling restores prior selections, retains user choices and hides dependent themes until re-enabled", () => {
-  const before = { ...defaultAppearance, light: "paper.light", dark: "nord.dark", trayLight: "paper.light" };
+  const before = {
+    ...defaultAppearance, light: "user-sand", dark: "nord.dark", trayLight: "user-sand",
+    installed: { "user-sand": { name: "Sand", base: "miwu.light" } }
+  };
   const active = setThemePluginEnabled(installThemePlugin(before, studio), "studio", true);
   const dependent = { name: "Coral", base: "studio.light" };
   const after = validateAppearance({
@@ -52,13 +56,13 @@ test("disabling restores prior selections, retains user choices and hides depend
     light: "user-coral",
     dark: "midnight.dark",
     trayDark: "studio.dark",
-    installed: { "user-coral": dependent },
+    installed: { ...active.installed, "user-coral": dependent },
     overrides: { "studio.light": dependent }
   });
   const disabled = validateAppearance(setThemePluginEnabled(after, "studio", false));
-  assert.equal(disabled.light, "paper.light");
+  assert.equal(disabled.light, before.light);
   assert.equal(disabled.dark, "midnight.dark");
-  assert.equal(disabled.trayLight, "paper.light");
+  assert.equal(disabled.trayLight, before.trayLight);
   assert.equal(disabled.trayDark, undefined);
   assert.equal(availableThemes(disabled)["user-coral"], undefined);
   const removed = validateAppearance(uninstallThemePlugin(disabled, "studio"));
@@ -69,7 +73,7 @@ test("disabling restores prior selections, retains user choices and hides depend
 });
 
 test("legacy Studio selections and imports migrate without changing either window", () => {
-  const legacy = { ...defaultAppearance, themePlugins: undefined, light: "paper.light" };
+  const legacy = { ...defaultAppearance, themePlugins: undefined };
   assert.equal(validateAppearance(legacy).themePlugins?.studio, undefined);
   for (const overlay of [
     { light: "studio.light" },
@@ -201,6 +205,7 @@ test("import rejects CSS and invalid manifest data before it can reach a rendere
     { font: "data:font/woff2;base64,d09GMgAAAA==" },
     { base: "constructor" },
     { base: "missing" },
+    { base: "paper.light" },
     { colors: { primary: "red;background:url(https://example.org)" } },
     { typography: { fontFamily: "Arial;position:fixed" } },
     { styles: { "button:hover": { height: 200 } } },
@@ -231,4 +236,15 @@ test("previously installed themes with bundled icons remain available", () => {
   const saved = validateAppearance({ ...defaultAppearance, installed: { "user-example": theme },
     themePlugins: { studio: { enabled: true, manifest: studio } }, light: "user-example" });
   assert.deepEqual(saved.installed["user-example"], theme);
+});
+
+test("changing a theme release preserves enablement and previous appearance, and validates rollback data", () => {
+  const newer = { ...studio, version: "1.1.0" };
+  const updated = validateAppearance(installThemePlugin(enabled, newer));
+  assert.equal(updated.themePlugins?.studio.manifest.version, "1.1.0");
+  assert.equal(updated.themePlugins?.studio.enabled, true);
+  assert.deepEqual(updated.themePlugins?.studio.previous, enabled.themePlugins?.studio.previous);
+  assert.deepEqual(validateAppearance(rollbackThemePlugin(updated, "studio")), enabled);
+  assert.throws(() => validateAppearance({ ...updated, themePlugins: { studio: { ...updated.themePlugins?.studio,
+    previousManifest: { ...studio, module: "script.js" } } } }));
 });

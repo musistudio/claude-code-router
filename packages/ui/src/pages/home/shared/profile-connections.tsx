@@ -1,11 +1,20 @@
 import { createContext, useContext } from "react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Globe } from "lucide-react";
 import { catalogClient } from "@miwu/core/contracts/agent-catalog";
-import type { ProfileConnectionStatus } from "@miwu/core/contracts/app";
+import type { ProfileConfig, ProfileConnectionStatus } from "@miwu/core/contracts/app";
 import { cn } from "@/lib/utils";
 import { useAppText, useResolvedAppLanguage } from "./i18n";
 
 export const ProfileConnectionsContext = createContext<ProfileConnectionStatus[] | undefined>(undefined);
+
+export function GlobalScopeBadge({ count }: { count?: number }) {
+  const t = useAppText();
+  const hint = t("Global scope");
+  return <span title={hint} aria-label={hint}
+    className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-warning/15 px-1 text-[10px] font-semibold leading-4 text-warning ring-1 ring-inset ring-warning/30">
+    <Globe aria-hidden="true" className="size-3" />{count ?? t("Global scope")}
+  </span>;
+}
 
 const writeLabels = {
   approval: "Waiting for approval in the client.", pending: "Not applied yet", skipped: "Skipped at startup",
@@ -53,7 +62,7 @@ export function ProfileConnectionLine({ id }: { id: string }) {
   </span>;
 }
 
-function ConnectionDetails({ row, compact, showId }: { row: ProfileConnectionStatus; compact?: boolean; showId?: boolean }) {
+function ConnectionDetails({ row, compact, showId, globalScope }: { globalScope?: boolean; row: ProfileConnectionStatus; compact?: boolean; showId?: boolean }) {
   const t = useAppText();
   const language = useResolvedAppLanguage();
   const failed = row.writeState === "failed";
@@ -61,7 +70,10 @@ function ConnectionDetails({ row, compact, showId }: { row: ProfileConnectionSta
   const formatTime = (value: string) => new Date(value).toLocaleTimeString(language, { hour12: false });
   return <div className="min-w-0 space-y-1 text-[11px] leading-4">
     <div className="flex flex-wrap items-center justify-between gap-x-2">
-      <span className="break-all font-semibold">{compact ? row.profileName : t("Gateway connection")}</span>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <span className="break-all font-semibold">{compact ? row.profileName : t("Gateway connection")}</span>
+        {globalScope && <GlobalScopeBadge />}
+      </span>
       <span className={cn("inline-flex items-center gap-1", failed ? "text-destructive" : "text-muted-foreground")}>
         {failed ? <AlertTriangle className="size-3" /> : ["written", "unchanged"].includes(row.writeState) &&
           <CheckCircle2 className="size-3 text-success" />}
@@ -101,18 +113,23 @@ export function ProfileConnectionDetails({ id }: { id: string }) {
   </section>;
 }
 
-export function ProfileConnectionList({ rows }: { rows: ProfileConnectionStatus[] }) {
+export function ProfileConnectionList({ rows, globals = [] }: { rows: ProfileConnectionStatus[]; globals?: ProfileConfig[] }) {
   const t = useAppText();
-  if (!rows.length) return null;
+  if (!rows.length && !globals.length) return null;
+  const globalIds = new Set(globals.map(profile => profile.id));
+  const untracked = globals.filter(profile => !rows.some(row => row.profileId === profile.id));
   const nameCounts = new Map<string, number>();
   for (const row of rows) nameCounts.set(row.profileName, (nameCounts.get(row.profileName) ?? 0) + 1);
   const sorted = [...rows].sort((a, b) => Number(b.writeState === "failed") - Number(a.writeState === "failed"));
   return <section className="mt-1 border-t px-2 pt-2">
     <h3 className="text-[11px] font-semibold">{t("Agent connections")}</h3>
-    <p className="mt-1 text-[10.5px] text-muted-foreground">{t("Only requests since the gateway started are shown.")}</p>
     <ul className="divide-y">
+      {untracked.map(profile => <li key={profile.id} className="flex items-center gap-1.5 py-2 text-[11px] font-semibold">
+        <span className="break-all">{profile.name}</span>
+        <GlobalScopeBadge />
+      </li>)}
       {sorted.map(row => <li key={row.profileId} className="py-2">
-        <ConnectionDetails row={row} compact showId={nameCounts.get(row.profileName)! > 1} />
+        <ConnectionDetails row={row} compact globalScope={globalIds.has(row.profileId)} showId={nameCounts.get(row.profileName)! > 1} />
       </li>)}
     </ul>
   </section>;

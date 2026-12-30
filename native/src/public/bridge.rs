@@ -63,6 +63,9 @@ where
         .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
     let upgrade = ws.then(|| hyper::upgrade::on(&mut req));
     let headers = req.headers_mut();
+    // The private hop replaces Connection, so remove nominated public fields
+    // now. Keep the auth, framing and handshake fields needed by the host.
+    output::strip_connection_fields(headers);
     headers.remove("transfer-encoding");
     headers.remove("connection");
     headers.remove("expect");

@@ -25,6 +25,7 @@ import {
   createBrowserRendererBuildOptions,
   createCliBuildOptions,
   createMainBuildOptions,
+  createDesktopBuildOptions,
   createRendererBuildOptions,
   createTrayRendererBuildOptions,
   createWebClientBridgeBuildOptions,
@@ -60,6 +61,7 @@ const ready = {
   cli: false,
   logWorker: false,
   main: false,
+  desktop: false,
   renderer: false,
   tray: false,
   webBridge: false
@@ -76,7 +78,7 @@ const activeReadyNames = new Set([
   ...(enabled.ui ? ["browser", "renderer", "tray", "webBridge"] : []),
   ...(enabled.ui ? ["logWorker"] : []),
   ...(enabled.cli ? ["cli"] : []),
-  ...(enabled.electron ? ["main"] : [])
+  ...(enabled.electron ? ["main", "desktop"] : [])
 ]);
 
 function parseDevTarget(args) {
@@ -319,7 +321,7 @@ function pollSourceWatchTargets() {
 }
 
 function markReady(name, reason = `${name} esbuild completed`) {
-  if (name === "browser" || name === "cli" || name === "logWorker" || name === "main" || name === "renderer" || name === "tray" || name === "webBridge") {
+  if (name === "browser" || name === "cli" || name === "logWorker" || name === "main" || name === "desktop" || name === "renderer" || name === "tray" || name === "webBridge") {
     ready[name] = true;
   }
   logDev(`build ready: ${reason}; ${readyState()}`);
@@ -461,6 +463,10 @@ const contexts = [];
 
 if (enabled.electron) {
   contexts.push(
+    await esbuild.context(createDesktopBuildOptions({
+      mode: "development",
+      plugins: [watchPlugin("desktop", name => markReady(name))]
+    })),
     await esbuild.context(
       createMainBuildOptions({
         mode: "development",

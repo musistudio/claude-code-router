@@ -137,8 +137,6 @@
   width: min(70%, 40px);
   margin-right: 3px;
   border-radius: 0 0 0 2px;
-  animation: oa-grow var(--ui-duration-morph) var(--ui-ease-out);
-  transform-origin: bottom;
 }
 .oa-column i::before, .oa-column i::after { content: ""; position: absolute; background-color: inherit; }
 .oa-column i::before {
@@ -146,14 +144,14 @@
   height: 4px;
   transform: skewX(-45deg);
   transform-origin: bottom;
-  filter: brightness(1.16);
+  background-image: linear-gradient(#ffffff26, #ffffff26);
 }
 .oa-column i::after {
   inset: 0 -4px 0 auto;
   width: 4px;
   transform: skewY(-45deg);
   transform-origin: left;
-  filter: brightness(.72);
+  background-image: linear-gradient(#00000047, #00000047);
 }
 .oa-column em { align-self: center; width: 70%; height: 2px; background: var(--border); }
 .oa-column button[aria-pressed="true"] em { background: var(--heat-accent); }
@@ -197,7 +195,7 @@
   letter-spacing: -.045em;
   font-variant-numeric: tabular-nums;
 }
-.oa-tick-in rect { transform-box: fill-box; transform-origin: center bottom; }
+.oa-meter svg rect { transform-box: fill-box; transform-origin: center bottom; }
 .oa-rank { display: grid; gap: --spacing(2); align-items: center; grid-template-columns: minmax(0, 1fr) minmax(35px, .8fr) auto 43px; }
 .oa-rank small { text-align: right; }
 .oa-rank > div { height: 11px; background: var(--muted); mask: repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 4px); }
@@ -228,7 +226,8 @@
 .oa-choices button { padding: 3px --spacing(1.5); }
 .oa-canvas { position: relative; min-width: 740px; }
 .oa-canvas svg { position: absolute; top: 52px; width: 100%; }
-.oa-stream { stroke-dasharray: 3 27; stroke-linecap: round; animation: oa-flow 2s linear infinite; }
+.oa-stream { stroke-dasharray: 3 27; stroke-linecap: round; animation: oa-flow 2s linear; }
+.oa-flow:is(:hover, :focus-within) .oa-stream { animation-iteration-count: infinite; }
 .oa-stage { position: absolute; top: 52px; width: 0; }
 .oa-stage > b { white-space: nowrap; position: absolute; top: -52px; transform: translateX(-50%); color: var(--muted-foreground); }
 .oa-stage > div { position: absolute; width: 0; }
@@ -248,7 +247,6 @@
 .oa-stage-2 button { left: 6px; text-align: left; }
 .oa-stage button span { display: block; }
 .oa-stage button:is(:hover, [aria-pressed="true"]) { outline: 1px solid var(--muted-foreground); }
-@keyframes oa-grow { from { transform: scaleY(.1); } }
 @keyframes oa-flow { to { stroke-dashoffset: -60; } }
 @container (max-width: 855px) {
   .oa-board { grid-template-columns: minmax(0, 1fr); }
@@ -256,7 +254,7 @@
   .oa-panel { padding: --spacing(3.5); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oa-stream, .oa-column i { animation: none; }
+  .oa-stream { animation: none; }
   .oa-rank > div > div { transition: none; }
 }
 
@@ -307,16 +305,14 @@
   .oa-column, .oa-column button, .oa-column em { transition: background-color var(--oa-follow); }
   .oa-histogram button::before { transition: box-shadow var(--oa-follow); }
   .oa-meter svg > g { transition: opacity var(--oa-fade); }
-  .oa-tick-in { animation: oa-light-tick var(--ui-duration-panel) ease-out backwards; }
-  .oa-tick-in rect {
+  /* Keep one entrance animation per chart, independent of the number of
+     buckets, bars or dial ticks. Hover and selection still animate locally. */
+  .oa-meter svg, .oa-scroll, .oa-histogram {
+    animation: oa-chart-in var(--ui-duration-panel) ease-out backwards;
+  }
+  .oa-meter svg rect {
     transition: transform var(--ui-duration-morph) cubic-bezier(.18,.91,.32,1), fill var(--oa-follow);
   }
-  .oa-histogram button > :is(span, em) {
-    animation: oa-rise calc(2 * var(--ui-duration-morph)) cubic-bezier(.3,1.3,.5,1) backwards;
-    animation-delay: inherit;
-    transform-origin: bottom;
-  }
-  .oa-histogram button > em { transform-origin: top; }
   .oa-histogram button:is(:hover, :focus-visible) i { scale: 1.09 1; }
   .oa-histogram button > span { overflow: clip; overflow-clip-margin: 3px; position: relative; }
   .oa-histogram button:is(:hover, :focus-visible) > span::after {
@@ -334,8 +330,7 @@
   }
   .oa-canvas svg g, .oa-stage > div { transition: opacity var(--oa-fade); }
 }
-@keyframes oa-light-tick { from { opacity: .12; } }
-@keyframes oa-rise { from { transform: scaleY(0); } }
+@keyframes oa-chart-in { from { opacity: .12; } }
 @keyframes oa-shine { from { transform: translateY(100%); } to { transform: translateY(-100%); } }
 @keyframes oa-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 

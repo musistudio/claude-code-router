@@ -128,7 +128,7 @@ export async function disposeCliWebRuntime(runtime: CliWebRuntime): Promise<void
   rmSync(runtime.testHome, { force: true, recursive: true });
 }
 
-async function findAvailablePort(): Promise<number> {
+export async function findAvailablePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.on("error", reject);

@@ -1,4 +1,4 @@
-import { Ajv, type ValidateFunction } from "ajv";
+import type { Ajv, ValidateFunction } from "ajv";
 import { PROFILE_AGENT_LABELS } from "@miwu/core/contracts/app";
 
 // The public document is deliberately smaller than AppConfig. Every object is
@@ -105,6 +105,7 @@ let ajv: Ajv | undefined;
 export function validateDocument(value: unknown, kind: string) {
   if (!recipeKinds.some(k => k === kind)) throw new Error("Unknown recipe kind.");
   if (!ajv) {
+    const { Ajv }: typeof import("ajv") = require("ajv");
     ajv = new Ajv({ ownProperties: true, inlineRefs: false });
     ajv.addSchema(recipeSchema, "urn:miwu:recipe");
   }

@@ -1,4 +1,6 @@
 import type { nativeGatewayRequest } from "@miwu/core/agents/codex/app-native-gateway";
+import { codexPredictionConfig, virtualPredictionBootstrap } from "@miwu/core/agents/codex/app-predictions";
+import { attachDotStream } from "@miwu/core/agents/codex/app-dot-stream";
 import { appendFile, mkdir } from "node:fs/promises";
 import { createServer as createHttpServer, type RequestListener } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
@@ -12,11 +14,25 @@ export type CodexVirtualRoute = {
   /** Extra response headers (e.g. Set-Cookie for devicecheck registration). */
   headers?: Record<string, string>;
   /** Dynamic body builder for account-scoped responses. */
-  bodyFor?: (context: { accountId: string; authorization?: string }) => unknown;
+  bodyFor?: (context: { accountId: string; authorization?: string; language?: string }) => unknown;
   body?: unknown;
 };
 
 const VIRTUAL_ACCOUNT_ID = "miwu-virtual-account";
+
+// Distinguish local, static configuration from a bound gateway read. This
+// marker alone never authorizes access to the gateway or private account data.
+function virtualPredictionIdentity(accountId: string, authorization?: string) {
+  const token = authorization?.match(/^Bearer [\w-]+\.([\w-]+)\.miwu-virtual$/i);
+  if (!token || accountId !== VIRTUAL_ACCOUNT_ID) return;
+  try {
+    const claims = JSON.parse(Buffer.from(token[1], "base64url").toString("utf8"));
+    const auth = claims?.["https://api.openai.com/auth"];
+    if (auth?.chatgpt_account_id === accountId && auth.chatgpt_user_id === "miwu-virtual-user") {
+      return { bound: "miwu_binding" in claims };
+    }
+  } catch { /* Unrecognized virtual token. */ }
+}
 
 /**
  * Responses served by the local net responder instead of the ChatGPT backend.
@@ -29,7 +45,7 @@ const VIRTUAL_ACCOUNT_ID = "miwu-virtual-account";
  */
 export function codexVirtualAccountRoutes(usageFor?: CodexVirtualRoute["bodyFor"]): CodexVirtualRoute[] {
   return [
-    ...(usageFor ? [{ pattern: "^/(?:backend-api/)?wham/usage$", bodyFor: usageFor }] : []),
+    ...(usageFor ? [{ pattern: "^/(?:backend-api/)?wham/usage$", bodyFor: usageFor, headers: { "cache-control": "private, no-store" } }] : []),
     {
       // Account discovery (Kb schema in the app). A non-workspace structure
       // keeps the whole workspace-policy gate hidden; entries echo the account
@@ -176,13 +192,7 @@ export type CodexAppNetResponder = {
 const responders = new Map<number, Promise<CodexAppNetResponder>>();
 
 /** Share the desktop API listener across profile launches in this miwu process. */
-export function ensureCodexAppNetResponder(options: {
-  listenPort: number;
-  logPath: string;
-  routes?: CodexVirtualRoute[];
-  nativeGatewayRequest?: typeof nativeGatewayRequest;
-  tls?: { cert: string; key: string };
-}): Promise<CodexAppNetResponder> {
+export function ensureCodexAppNetResponder(options: Parameters<typeof startCodexAppNetResponder>[0]): Promise<CodexAppNetResponder> {
   const existing = responders.get(options.listenPort);
   if (existing) return existing;
   const pending = startCodexAppNetResponder(options).then((responder) => ({
@@ -210,23 +220,93 @@ export async function startCodexAppNetResponder(options: {
   logPath: string;
   routes?: CodexVirtualRoute[];
   nativeGatewayRequest?: typeof nativeGatewayRequest;
+  pluginDirectory?: (url: URL, context: { accountId: string; authorization?: string }) => Promise<unknown>;
+  appServerRead?: (authorization: string | undefined, input: unknown) => Promise<unknown>;
   tls?: { cert: string; key: string };
 }): Promise<CodexAppNetResponder> {
   const routes = options.routes ?? codexVirtualAccountRoutes();
   const logPath = options.logPath;
+  let streams: ReturnType<typeof attachDotStream> | undefined;
 
   const handleRequest: RequestListener = (request, response) => {
     void (async () => {
       const url = new URL(request.url || "/", "http://localhost");
       const route = matchCodexVirtualRoute(url.pathname, routes);
-      if (options.nativeGatewayRequest && /^\/(?:backend-api\/)?(?:celsius\/ws\/user|tbo(?:\/[\w~-]+|\/by-thread\/[\w~-]+|\/[\w~-]+\/(?:threads|activity\/topics|environment\/status|channels\/slack))?|messaging\/rooms\/[\w~-]+(?:\/messages)?|wham\/onboarding\/context|wham\/statsig\/bootstrap)$/.test(url.pathname)) {
+      const accountId = String(request.headers["chatgpt-account-id"] || VIRTUAL_ACCOUNT_ID);
+      const apiPath = url.pathname.replace(/^\/backend-api\//, "/");
+      if (apiPath === "/wham/predictions/config" || apiPath === "/wham/statsig/bootstrap") {
+        // These endpoints serve only the local virtual identity. Never log
+        // bootstrap bodies or send prediction prompts to the account gateway.
         request.resume();
-        const { status, data } = await options.nativeGatewayRequest(url, request.method, request.headers);
+        response.setHeader("cache-control", "private, no-store");
+        const bootstrap = apiPath === "/wham/statsig/bootstrap";
+        const identity = virtualPredictionIdentity(accountId, request.headers.authorization);
+        if (!identity || request.method !== (bootstrap ? "POST" : "GET") || url.search) {
+          response.writeHead(404).end();
+          return;
+        }
+        if (bootstrap && identity.bound) {
+          // An invalid or expired launch binding must keep its original denial.
+          const upstream = await options.nativeGatewayRequest?.(url, request.method, request.headers);
+          response.writeHead(upstream?.status ?? 404, { "content-type": "application/json" }).end(JSON.stringify(upstream?.data ?? {}));
+          return;
+        }
+        const data = bootstrap ? virtualPredictionBootstrap(accountId) : codexPredictionConfig;
+        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data));
+        return;
+      }
+      // Keep private plugin IDs, search queries and socket capabilities out of logs.
+      if (/^\/(?:backend-api\/)?ps\/plugins(?:\/|$)/.test(url.pathname) || url.pathname.startsWith("/__miwu/codex/dot/")) {
+        request.resume();
+        response.setHeader("cache-control", "private, no-store");
+        if (options.tls && options.pluginDirectory && request.method === "GET" && !url.pathname.startsWith("/__miwu/")) {
+          const data = await options.pluginDirectory(url, { accountId, authorization: request.headers.authorization }).catch(() => undefined);
+          if (data) {
+            response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data));
+            return;
+          }
+        }
+        response.writeHead(404).end();
+        return;
+      }
+      // Never log the middleware's private requests, including malformed ones.
+      if (url.pathname === "/__miwu/codex/read") {
+        response.setHeader("cache-control", "no-store");
+        if (!options.tls || !options.appServerRead || request.method !== "POST" || request.headers.origin) {
+          request.resume();
+          response.writeHead(404).end();
+          return;
+        }
+        let body = "";
+        request.setEncoding("utf8");
+        for await (const chunk of request) {
+          body += chunk;
+          if (body.length > 4096) { response.writeHead(413).end(); return; }
+        }
+        try {
+          const data = await options.appServerRead(request.headers.authorization, JSON.parse(body));
+          if (data) {
+            response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data));
+            return;
+          }
+        } catch { /* The middleware falls back to app-server on unavailable reads. */ }
+        response.writeHead(404).end();
+        return;
+      }
+      if (options.nativeGatewayRequest && /^\/(?:backend-api\/)?(?:celsius\/ws\/user|tbo(?:\/[\w~-]+|\/by-thread\/[\w~-]+|\/[\w~-]+\/(?:threads|activity\/topics|environment\/status|channels\/slack))?|messaging\/rooms\/[\w~-]+(?:\/messages)?|wham\/onboarding\/context)$/.test(url.pathname)) {
+        request.resume();
+        const result = await options.nativeGatewayRequest(url, request.method, request.headers);
+        const { status, data } = result;
+        if ("subscription" in result && result.subscription) {
+          const websocket_url = streams?.url(result.subscription);
+          if (!websocket_url) { response.writeHead(404).end(); return; }
+          response.writeHead(200, { "content-type": "application/json", "cache-control": "private, no-store" });
+          response.end(JSON.stringify({ websocket_url }));
+          return;
+        }
         await appendResponderLog(logPath, { event: "native-read", method: request.method, url: url.pathname.replace(/(tbo(?:\/by-thread)?|messaging\/rooms)\/[\w~-]+(\/threads|\/messages|\/activity\/topics|\/environment\/status|\/channels\/slack)?$/, "$1/[redacted]$2"), status });
         response.writeHead(status, { "content-type": "application/json", "cache-control": "private, no-store" });
-        if ("ticket" in data && typeof data.ticket === "string") {
-          response.end(JSON.stringify({ websocket_url: "miwu-dot://local/" + data.ticket }));
-        } else response.end(JSON.stringify(data));
+        response.end(JSON.stringify(data));
         return;
       }
       const chunks: Buffer[] = [];
@@ -239,7 +319,6 @@ export async function startCodexAppNetResponder(options: {
       }
       const requestBody = Buffer.concat(chunks).toString("utf8");
       const privatePath = /^\/(?:backend-api\/)?(tbo|messaging\/rooms)\//.exec(url.pathname);
-      const accountId = String(request.headers["chatgpt-account-id"] || VIRTUAL_ACCOUNT_ID);
       await appendResponderLog(logPath, {
         event: route ? "virtual-response" : "not-found",
         method: request.method,
@@ -249,7 +328,7 @@ export async function startCodexAppNetResponder(options: {
         body: requestBody && !privatePath ? requestBody.slice(0, 4096) : undefined
       });
       if (route) {
-        let value = route.bodyFor ? await route.bodyFor({ accountId, authorization: request.headers.authorization }) : route.body;
+        let value = route.bodyFor ? await route.bodyFor({ accountId, authorization: request.headers.authorization, language: request.headers["accept-language"] }) : route.body;
         if (options.nativeGatewayRequest && route.bodyFor === virtualAccountInventory && accountId === VIRTUAL_ACCOUNT_ID) {
           const { status, data } = await options.nativeGatewayRequest(url, request.method, request.headers);
           if (status === 200 && "available" in data && "policy" in data && typeof data.available === "boolean") {
@@ -276,7 +355,9 @@ export async function startCodexAppNetResponder(options: {
       response.destroy();
     });
   };
-  const server = options.tls ? createHttpsServer(options.tls, handleRequest) : createHttpServer(handleRequest);
+  const secure = options.tls && createHttpsServer(options.tls, handleRequest);
+  if (secure && options.nativeGatewayRequest) streams = attachDotStream(secure);
+  const server = secure ?? createHttpServer(handleRequest);
 
   const boundPort = await new Promise<number>((resolve, reject) => {
     server.once("error", reject);
@@ -292,6 +373,7 @@ export async function startCodexAppNetResponder(options: {
     port: boundPort,
     baseUrl: codexAppApiBaseUrl(boundPort, Boolean(options.tls)),
     close() {
+      streams?.close();
       server.close();
     }
   };

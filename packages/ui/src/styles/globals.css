@@ -268,6 +268,15 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  body[data-desktop] {
+    user-select: none;
+  }
+
+  body[data-desktop] :where(input, textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .network-code, [role="alert"]) {
+    user-select: text;
+  }
+
+
   /* Match Tailwind Preflight so unqualified borders use the theme color. */
   *, ::before, ::after, ::backdrop, ::file-selector-button {
     border-color: var(--border);
@@ -414,7 +423,6 @@
     background:
       linear-gradient(170deg, light-dark(#ffffffb3, #ffffff14), transparent 55%),
       light-dark(rgb(250 250 253 / 86%), rgb(7 8 12 / 94%));
-    backdrop-filter: blur(24px) saturate(160%);
     box-shadow: var(--glass-rim), 0 1px 3px light-dark(#15172712, #0002);
     transition: width var(--ui-duration-panel) var(--ui-ease-drawer),
       border-radius var(--ui-duration-panel) var(--ui-ease-out),
@@ -422,6 +430,7 @@
   }
 
   .gateway-glass[data-open="true"] {
+    backdrop-filter: blur(24px) saturate(160%);
     width: min(340px, 100vw - 24px);
     border-radius: 20px;
     box-shadow: var(--glass-rim), 0 12px 32px light-dark(#1517271c, #0004);
@@ -446,7 +455,9 @@
     }
 
     .gateway-capsule:has([data-state="running"]) {
-      --sheen-duration: 5s;
+      /* A single sweep confirms startup without redrawing an idle dashboard. */
+      --sheen-duration: 1.5s;
+      --sheen-count: 1;
       --sheen-strength: 15%;
     }
 
@@ -458,7 +469,8 @@
       background: linear-gradient(110deg, transparent 10%,
         color-mix(in srgb, var(--edge-start) var(--sheen-strength), transparent),
         transparent 90%);
-      animation: gateway-sweep var(--sheen-duration) ease-in-out infinite;
+      animation: gateway-sweep var(--sheen-duration) ease-in-out var(--sheen-count, infinite);
+      transform: translateX(-100%);
     }
   }
 

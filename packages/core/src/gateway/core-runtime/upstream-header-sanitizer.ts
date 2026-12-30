@@ -10,6 +10,8 @@ import {
   normalizeDeepSeekCacheUsageStream
 } from "@miwu/core/gateway/features/opencode-cache-usage";
 import { sdkCompatibleTokenHeaderNames } from "@miwu/core/gateway/internal/shared";
+import { clientExtensionHeaders } from "../http/agent-headers";
+export { clientExtensionHeaders };
 
 type UpstreamRequest = {
   body: unknown;
@@ -20,6 +22,7 @@ type UpstreamRequest = {
 };
 
 type ProviderPluginRequestInput = {
+  source?: { protocol?: string };
   config?: {
     anthropicBaseUrl?: string;
   };
@@ -196,7 +199,7 @@ export function mergeUpstreamProviderHeaders(
   upstreamHeaders: Record<string, string>
 ): Record<string, string> {
   const connectionHeaders = new Set(transportHeaderNames);
-  for (const value of headerValues(requestHeaders?.connection)) {
+  for (const value of headerValues(requestHeaders?.connection ?? requestHeaders?.Connection)) {
     for (const name of value.split(",")) {
       const normalized = name.trim().toLowerCase();
       if (normalized) connectionHeaders.add(normalized);
@@ -227,19 +230,10 @@ export function mergeUpstreamProviderHeaders(
 
   for (const [name, value] of Object.entries(sanitizeUpstreamProviderHeaders(upstreamHeaders))) {
     const normalized = name.trim().toLowerCase();
-    if (!normalized || connectionHeaders.has(normalized)) continue;
+    if (!normalized || transportHeaderNames.has(normalized)) continue;
     merged[normalized] = value;
   }
   return merged;
-}
-
-// The native transport receives extension fields on a private header namespace.
-// Only non-credential application headers can enter that namespace from the public listener.
-export function clientExtensionHeaders(headers: Record<string, string>) {
-  return Object.fromEntries(Object.entries(mergeUpstreamProviderHeaders(headers, {})).filter(([key]) =>
-    key === "idempotency-key" || (key.startsWith("x-") &&
-      !/^x-(?:auth|gateway|target|proxy|forwarded|internal|provider|real-|original-|envoy-|opencode-|goog-|amz-|codex-)/.test(key) &&
-      !/(?:secret|token|api[-_]?key|credential|authorization|cookie|session|password|signature)/.test(key))));
 }
 
 function isCodexNativeImageGenerationMarker(name: string, value: string): boolean {
@@ -325,9 +319,14 @@ export function createGatewayPlugin() {
     providerHooks: [{
       key: "miwu-upstream-header-sanitizer",
       transformRequest(input: ProviderPluginRequestInput) {
+        const source = input.source?.protocol;
+        const target = input.targetProviderConfig?.type;
+        const client = source && target
+          ? clientExtensionHeaders(input.request?.headers ?? {}, source === target, target)
+          : input.request?.headers;
         const upstreamRequest = {
           ...input.upstreamRequest,
-          headers: mergeUpstreamProviderHeaders(input.request?.headers, input.upstreamRequest.headers),
+          headers: mergeUpstreamProviderHeaders(client, input.upstreamRequest.headers),
           url: rewriteUpstreamProviderUrl(input.upstreamRequest.url, input.targetProviderConfig, input.config)
         };
         const apiKey = input.targetProviderConfig?.apikey?.trim();

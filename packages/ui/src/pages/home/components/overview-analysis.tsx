@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { animate, useReducedMotion } from "motion/react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { useSlidingIndicator } from "@/components/ui/sliding-indicator";
@@ -54,8 +55,8 @@ function Toggle({ labels, index, onChange }: { labels: string[]; index: number; 
   const { animate, ready, indicatorStyle } = useSlidingIndicator(group, '[aria-pressed="true"]', index);
   return <div className="oa-switch" ref={group} data-ready={ready}>
     {ready && <span aria-hidden="true" className="ui-sliding-pill" data-animate={animate} style={indicatorStyle} />}
-    {labels.map((label, i) => <button key={label} type="button" aria-pressed={index === i}
-      onClick={() => onChange(i)}>{t(label)}</button>)}
+    {labels.map((label, i) => <Button unstyled key={label} type="button" aria-pressed={index === i}
+      onClick={() => onChange(i)}>{t(label)}</Button>)}
   </div>;
 }
 
@@ -124,10 +125,10 @@ const HeatmapColumn = memo(function HeatmapColumn({
     {col.cells.map((cell, j) => {
       const pick = () => select({ bucket: col.bucket, row: rows[j].name });
       const description = `${labels[j]} · ${col.bucket} · ${describe(cell)}`;
-      return <button key={j} type="button" aria-label={description}
+      return <Button unstyled key={j} type="button" aria-label={description}
         aria-pressed={j === activeRow} onMouseEnter={pick} onClick={pick} onFocus={pick}>
         {flat ? <span aria-hidden="true" style={{ backgroundColor: heatColor(cell) }} /> : cell.requestCount ? <i style={{ height: 5 + cell.requestCount / peak * 80 + "%", backgroundColor: heatColor(cell) }} /> : <em />}
-      </button>;
+      </Button>;
     })}
     <small>{tick ? col.label : ""}</small>
   </div>;
@@ -151,6 +152,27 @@ function Traffic({ stats, chart }: { stats: UsageStatsSnapshot; chart: OverviewC
       peak: Math.max(1, ...series.map(cell => cell.requestCount))
     };
   }, [stats, dimension, aggregate]);
+  const timeline = useRef<HTMLDivElement>(null);
+  const showTimeline = isHeatmap && chart.variant !== "table" && rows.length > 0;
+  useEffect(() => {
+    const el = timeline.current;
+    if (!el || !showTimeline) return;
+    let followLatest = true;
+    const scrollToLatest = () => {
+      if (followLatest) el.scrollLeft = el.scrollWidth;
+    };
+    const onScroll = () => {
+      followLatest = el.scrollWidth - el.clientWidth - el.scrollLeft <= 1;
+    };
+    scrollToLatest();
+    const observer = new ResizeObserver(scrollToLatest);
+    observer.observe(el);
+    el.addEventListener("scroll", onScroll);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [showTimeline, stats.range, columns.length, flat]);
   const labels = useMemo(() => rows.map(row => aggregate ? t("All models") : row.name || t("Other")), [aggregate, rows, t]);
   const describe = useCallback((cell: Cell) => {
     const rate = failureRate(cell);
@@ -214,7 +236,7 @@ function Traffic({ stats, chart }: { stats: UsageStatsSnapshot; chart: OverviewC
       <div className="oa-detail"><b>{labels[rowIndex]}</b> · {current.bucket} · {describe(current.cells[rowIndex])}</div>
       <div className="oa-matrix">
         <div className="oa-axis">{labels.map((label, i) => <span title={label} key={i}>{label}</span>)}</div>
-        <div className="oa-scroll" data-flat={Boolean(flat)}>
+        <div ref={timeline} className="oa-scroll" data-flat={Boolean(flat)}>
           {columns.map((col, i) => <HeatmapColumn key={col.bucket} col={col} rows={rows} labels={labels}
             activeRow={col === current ? rowIndex : -1} select={select} describe={describe}
             flat={flat} peak={peak} tick={tick(i)} />)}
@@ -229,14 +251,13 @@ function Traffic({ stats, chart }: { stats: UsageStatsSnapshot; chart: OverviewC
       <Legend labels={labels} colors={palette} />
       <div className="oa-histogram" onPointerMove={scrub} onPointerDown={scrub}>{columns.map((col, i) => {
         const pick = () => select({ bucket: col.bucket, row: rows[rowIndex].name });
-        return <button type="button" key={col.bucket} aria-pressed={col === current}
-          style={{ animationDelay: `${Math.min(50, 300 / columns.length) * i * durationScale}ms` }}
+        return <Button unstyled type="button" key={col.bucket} aria-pressed={col === current}
           aria-label={col.bucket + " · " + describe(col.total)} onClick={pick} onMouseEnter={pick} onFocus={pick}>
           <span>{col.cells.map((cell, j) => cell.requestCount > 0 &&
             <i key={j} style={{ background: palette[j], height: cell.requestCount / maxRequests * 100 + "%" }} />)}</span>
           <em><i style={{ height: col.total.errorCount / maxErrors * 100 + "%" }} /></em>
           <small>{tick(i) ? col.label : ""}</small>
-        </button>;
+        </Button>;
       })}
         <div className="oa-callout" aria-hidden="true" style={{ left: `clamp(65px, ${edge * 100}% + ${offset}px, 100% - 65px)` }}>
           <b>{current.label}</b>
@@ -280,12 +301,10 @@ function ModelDial({ ticks, value, label, metric }: {
         const strength = pointer === undefined ? 0 : Math.exp(-Math.pow((i - pointer) / 2.8, 2));
         const lift = reduced ? 0 : strength;
         return <g key={i} transform={`rotate(${-90 + 180 * i / (dialTicks - 1)} 116 116)`} opacity={dim ? .22 : 1}>
-          <g className="oa-tick-in" style={{ animationDelay: `${900 * durationScale * (1 - Math.cbrt(1 - i / dialTicks))}ms` }}>
-            <rect x="114.65" y="17.5" width="2.7" height="17" rx=".4" style={{
-              transform: `translateY(${-2.4 * lift}px) scale(${1 + lift * .31}, ${1 + lift * .565})`,
-              fill: `color-mix(in srgb, ${color}, var(--foreground) ${strength * 32}%)`
-            }} />
-          </g>
+          <rect x="114.65" y="17.5" width="2.7" height="17" rx=".4" style={{
+            transform: `translateY(${-2.4 * lift}px) scale(${1 + lift * .31}, ${1 + lift * .565})`,
+            fill: `color-mix(in srgb, ${color}, var(--foreground) ${strength * 32}%)`
+          }} />
         </g>;
       })}
     </svg>
@@ -411,9 +430,9 @@ function Performance({ chart, points }: ChartProps) {
         fill="none" stroke={palette[models.indexOf(active)]} strokeDasharray="3 2" />
     </svg>
     <small className="oa-right">{t("Avg latency")} →</small>
-    <div className="oa-choices">{models.map((row, i) => <button type="button" title={row.name} key={row.name}
+    <div className="oa-choices">{models.map((row, i) => <Button unstyled type="button" title={row.name} key={row.name}
       aria-pressed={active === row} onMouseEnter={() => setFocus(row.name)} onFocus={() => setFocus(row.name)} onClick={() => setFocus(row.name)}>
-      <i style={{ background: palette[i] }} />{row.name || t("Other")}</button>)}</div>
+      <i style={{ background: palette[i] }} />{row.name || t("Other")}</Button>)}</div>
     <footer><b>{active.name || t("Other")}</b> {active.requestCount} {t("Attempts")} · {formatDuration(active.duration)}
       · {formatUsdCost(active.cost)} / 1K · {t("Success rate")} {rate === null ? "—" : percent(1-rate)}</footer>
   </Panel>;
@@ -482,7 +501,7 @@ function RouteFlow({ chart, points }: ChartProps) {
     onChange={i => { setIndex(i); setSelected(null); setPreview(null); }} />}>
     <div className="oa-detail"><b>{active ? active.name || t("Other") : t("All routes")}</b>
       {" · "}{fmt(active?.[metric] ?? total, metric)} {active && percent(active[metric] / total)}
-      {active && <button type="button" onClick={() => setSelected(null)}>{t("Reset")}</button>}</div>
+      {active && <Button unstyled type="button" onClick={() => setSelected(null)}>{t("Reset")}</Button>}</div>
     {total > 0 ? <div className="oa-flow-scroll">
       <div className="oa-canvas" style={{ height: height + 75 }}>
         <svg viewBox={`0 0 940 ${height}`} preserveAspectRatio="none" style={{ height }} aria-hidden="true">{ribbons}</svg>
@@ -495,14 +514,14 @@ function RouteFlow({ chart, points }: ChartProps) {
             const chosen = selected?.column === col && activeIndex === i;
             return <div key={node.name} style={{ top: box.y, height: box.size, opacity: box.value ? 1 : .42 }}>
               <i style={{ background: col === 1 ? palette[i] : "var(--muted-foreground)" }} />
-              <button type="button" aria-pressed={chosen} title={name}
+              <Button unstyled type="button" aria-pressed={chosen} title={name}
                 onMouseEnter={() => setPreview({ column: col, name: node.name })}
                 onMouseLeave={() => setPreview(null)}
                 onFocus={() => setPreview({ column: col, name: node.name })}
                 onBlur={() => setPreview(null)}
                 onClick={() => { setPreview(null); setSelected(chosen ? null : { column: col, name: node.name }); }}>
                 <span>{name}</span><small>{fmt(box.value, metric)}</small>
-              </button>
+              </Button>
             </div>;
           })}
         </div>)}

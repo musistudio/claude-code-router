@@ -15,6 +15,8 @@ miwu supports three extension models:
 | **Wrapper plugin** | `plugins[]` | miwu management host process | Local HTTP routes, local backends, request transforms, built-in browser entries, provider account meters |
 | **Core / declarative provider plugin** | `providerPlugins` or `plugins[].coreGateway` | Native RestAI gateway / Core runtime | Declarative upstream header/query/body transforms or gateway request/response/billing hooks (used by the built-in `openrouter-discount-provider-router`) |
 
+Importing a local account creates authentication middleware managed through the provider settings. The Extensions page hides these entries. When adding your own `providerPlugins`, avoid the reserved prefixes `miwu-local-agent-` and `ccr-local-agent-` so your entries remain visible.
+
 Prefer **`application-v1` trusted apps** for standalone local UIs and lightweight tools; use Wrapper or Core plugins when integrating gateway routes or provider usage connectors.
 
 `plugins[]` is the install unit for an extension package. One package can expose three independent runtime surfaces:
@@ -29,7 +31,7 @@ For backward compatibility, all three surfaces are enabled by default. You can s
 
 ## Direct accounts
 
-Open **Direct accounts** in **Providers** or **Extensions** and sign in with the official Claude Code or Codex CLI. Select **Use once** or set a separate default for each client. On desktop, you can change defaults from the tray context menu. **Use once** opens a system terminal on desktop. The web UI copies a command. Run it in your current terminal to keep the project directory.
+Open **Direct accounts** in **Providers** and sign in with the official Claude Code or Codex CLI. Select **Use once** or set a separate default for each client. On desktop, you can change defaults from the tray context menu. **Use once** opens a system terminal on desktop. The web UI copies a command. Run it in your current terminal to keep the project directory.
 
 Direct launches work with the gateway and scheduler turned off. Each login has separate settings, plugins and history. Selection affects new launches only. Running tasks keep their account, including when rate limited. The gateway skips a shared login while a direct session is active. **Follow system** restores the original environment, which may already use a gateway. Before signing out, clear that default and remove the login from scheduling.
 
@@ -60,24 +62,89 @@ Launch stops on identity mismatch or conflicting endpoints, credentials, provide
 
 To sign in again in the same system directory, preview `miwu account login claude` or `miwu account login codex`. Close active tasks before adding `--confirm`. Codex can revoke the old login before browser authorization, even if you cancel. The experimental `miwu account workspaces codex` lists workspaces for the current system login. Preview with `miwu account workspace codex <id>` and add `--confirm` to switch. This can stop loaded threads. Both operations leave your direct defaults unchanged.
 
+### Switch an agent’s login
+
+Under **Configuration → Add agent → Codex → Switch account**, choose a saved login. Manual switching updates the login file and keeps settings and history. Claude Code supports this with file-based credentials. Configure gateway routing separately under **Extensions → Account scheduler**.
+
+On desktop, set **Auto-switch accounts** separately for each client. Existing settings retain their enabled state and default to switching at exhaustion. You can also set a percentage threshold. A switch requires a confirmed reading at or below the threshold in any window. All windows of the next account must exceed it.
+
+- **Most quota left** (default) prefers the highest minimum remaining percentage across windows.
+- **Earliest reset** compares weekly quotas first. For example, an eligible account with 30% left resetting tomorrow takes precedence over one with 90% left resetting in five days, even if the latter's five-hour window resets sooner. Other periods apply when weekly quotas are absent. Tied or missing dates fall back to most quota left. New Codex and Pi pool tasks use this strategy on their first turn. Active tasks wait for the threshold.
+- **Round robin** starts after the current account and wraps around in group selection order, filename order or saved login name order.
+
+By default, Codex switches only inside pool tasks. **Also switch the Codex system login automatically** enables a separate desktop check every minute. At the threshold, miwu waits for pool CLIs to exit, rechecks quota and updates `auth.json`, keeping the last login in `auth.json.miwu-previous`. Switching stays within ungrouped logins in the same folder or the saved login list. Turning off auto-switching revokes this option and retains the strategy and threshold.
+
+### Bind a proxy pool and pin an exit IP
+
+Open **Configuration → Add agent → Codex → Switch account** and select **New proxy pool**. The same controls appear in **Direct accounts** and **Account scheduler**. Codex and Claude Code can use separate pools or share one. On macOS, use an isolated login for Claude Code.
+
+1. Name the pool and paste one HTTP or HTTPS proxy per line, such as `127.0.0.1:7890` or `https://user:password@proxy.example:8443`. URL-encode special characters in credentials.
+2. Enter an optional exit IP or select **Check IP** to contact [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) through the node without sending account details. Select **Save and bind**. Each new identity gets a node with the fewest assignments and keeps it on subsequent calls.
+3. Use **Exit IP** under a folder or browser login to pin a node or return to automatic assignment. A Codex member in the same workspace shares one assignment across both lists. The IP field labels the node. A fixed public IP requires a proxy with a static exit.
+4. For the first launch, select **Launch current login via proxy** on desktop or run `miwu account run codex --pool` from the project directory. For file-based Claude Code logins use `miwu account run claude --pool`. The current system login must belong to a bound pool. Its native home and your direct default stay unchanged.
+
+An exclusive node accepts one manually assigned identity. If every node is exclusive, unassigned accounts cannot connect. Optional Cloudflare verification caches a successful check for 60 seconds and blocks new model requests on failure or IP mismatch. Separate nodes can still share a public IP.
+
+### Launch projects with Codex login groups
+
+Open **Configuration → Add agent → Codex → Switch account → New group**. Only select accounts that may share conversation history, code and tool results. Groups, proxy assignments and project bindings stay on this machine. A folder entry and a saved login for the same member and workspace count once. Saved credentials take precedence. The official client can refresh a managed login near expiry or after a 401. Replace expired folder files or sign in again. miwu leaves those files intact.
+
+```bash
+miwu account groups
+miwu account run codex --pool --group work
+miwu account bind codex work
+miwu account run codex --pool
+miwu account unbind codex
+miwu account run pi --pool --group work --model gpt-5.4
+```
+
+Use your group name or ID and an available model. Directory bindings apply to the exact directory and agent. Pi also supports `bind pi`. An explicit group takes precedence. Both clients require a bound Codex proxy pool and default to the first recognized Codex member in selection order. Pi requires a group and model ID, uses a temporary provider configuration and stores sessions by group. Direct `--account` sessions stay pinned.
+
+**In-task switching** checks quota every minute in active pool sessions when enabled. HTTP 429 and supported stream errors trigger verification. Ungrouped Codex sessions follow manual changes to the system login. Their automatic candidates are ungrouped members of the same folder. Other saved logins are excluded. Named groups ignore system login changes. In-task switching leaves the system `auth.json` intact.
+
+- The client includes completed tool results in its next request. Before delivery the native pool tries at most three distinct identities per request, pairing credentials and proxies.
+- After partial output, Codex and Pi with a stable thread ID can attempt one native reconnect. You may see `Reconnecting` and unfinished text may be regenerated. Missing tool results, expired reconnects, uncertain server actions and account-specific server references prevent automatic replay.
+- Grouped gateway profiles stream text immediately. If an explicit account quota error interrupts a single plain-text Chat Completions or Gemini reply, miwu can send the conversation, partial text and tool results to another group member with an automatic request for the missing text. The reply continues on the same stream. Models may repeat or rephrase text. Catalog CLIs also support single text blocks in Messages and in Responses with full input and explicit `store: false`. Claude Code Messages and Grok Responses rely on client retries.
+- The gateway keeps a bounded copy of delivered text. It stops joining replies on tool calls, server actions, structured output, stored references and unknown events. WebSockets, uploads and pinned requests are excluded.
+
+**Native Codex pool sessions** use a temporary `miwu_pool` provider. The CLI may display a different sign-in status from the account serving a request. Sessions and configuration stay in the original directory and `config.toml` stays intact. Launch once with the updated version. New requests stop if the login is unknown or the pool is unbound.
+
+**Claude Code file logins** defer automatic switches until pool CLIs exit. A confirmed manual switch ends interactive sessions and starts new ones in the same terminals. Claude commands with native arguments or redirected input or output block switching until exit. Sessions using `--account` or a specific direct default only follow node changes for that account. Separately launched clients and browsers are unaffected.
+
+miwu stores proxy settings in the local account database separately from scheduler policies. Quota reads, auto-switch checks and new managed gateway requests also use the assigned node. Use trusted proxies. CLI processes and their children may receive proxy access through environment variables.
+
+Removing a node reassigns its accounts. Changing or unbinding a pool clears that client's assignments. Unbind all clients before deleting a pool.
+
 ## Built-in account scheduler
 
-In **Extensions → Account scheduler**, open settings, save the policy, enable the switch and save your configuration. No installation is required. Disabled configurations retain legacy routing. The default `shadow` mode records hypothetical choices without extra inference calls. Inspect `account-scheduler.shadow` in request traces before switching to `enforce`. The managed gateway owns the runtime state. A standalone Rust gateway rejects enabled scheduler settings.
+In **Extensions → Account scheduler**, save your policies and turn on the switch. The gateway then uses the policies to select accounts for requests. Turning off the switch restores legacy routing. Upgrades preserve policies and turn off the switch for installations explicitly configured to record decisions only. Turn it back on to apply those policies to traffic. The managed gateway owns the runtime state. A standalone Rust gateway rejects enabled scheduler settings.
 
-### Add independent logins
+Once enabled, open **Extension pages → Account scheduler** in the sidebar, search the command palette, or select **Open page** on the extension card. Disabling the plugin removes these entries. You can manage accounts and edit limits while the gateway is stopped. Local Agent account switching keeps its own settings.
 
-1. Install the official Codex or Claude Code CLI on the host. In **Extensions → Account scheduler → Sign-in and usage**, optionally enter a nickname. Each Add action starts an official browser sign-in with its own directory. Check the account and workspace in the browser.
-2. Select the accounts to use and click **Enable and save**. This also enforces your existing policies. Unselected accounts receive no traffic. To sign out, clear the selection and save before confirming sign-out. This removes the local login and retains native session history.
+**Accounts** lists enrolled Codex and Claude Code logins, scheduling state, concurrent requests and limits, usage, caps and dispatch counts. Usage shows the highest percentage across valid windows, or — when unknown. Ordinary API key traffic is excluded. **Recent decisions** keeps the last 30 dispatched account requests since gateway startup. Each attempt counts separately.
+
+### Schedule accounts by group
+
+In **Account management**, choose a client and click **New group**. Enter a name, choose a **Group strategy**, check the imported accounts to include and save. **Priority** follows the order in which you check accounts. Only include accounts allowed to share request content.
+
+Each client can have multiple groups with one active at a time. After you switch groups and save, new requests use only available members of the selected group. Individual concurrency and usage limits still apply. Choosing **No group** or deleting the active group keeps the checked accounts and restores the default strategy. Cancel discards pending group changes.
+
+Scheduler groups are separate from native login groups. Existing access restrictions from earlier versions remain in effect.
+
+### Import accounts from a folder
+
+1. Open **Extensions → Account scheduler → Account management** in the desktop app. Choose a client and the folder shared with **Switch account**. Use one JSON file per account. Codex accepts subscription credentials in `auth.json` format. API-key-only files are excluded. Claude Code with file storage accepts `.credentials.json` and requires its official CLI for identity checks. On macOS, Claude Code uses Keychain, so only existing accounts are available. The web app can manage existing accounts and proxy pools.
+2. Optionally select or create a proxy pool and pin individual exits. **Import and select** immediately saves a private copy without changing the source file or system login. Importing the same account selects its existing copy without replacing credentials. Set individual limits, then click **Save settings** or **Enable and save** to start scheduling. Deselect and save to pause. Unlinking the folder preserves imported copies.
 3. For **Codex**, select a model under the new `Codex-OAuth` provider in a profile or rule. The name gets a numeric suffix on collision. The pool defaults to `smart` and `turn`. Your default route is unchanged. Adjust models from the local catalog in provider settings. These logins can only target the official Responses backend.
 4. **Claude Code** creates a `Claude-OAuth` provider with a numeric suffix if the name is taken. It defaults to `smart` scheduling and `session` affinity, keeping the current account while it remains eligible. The official CLI handles sign-in and token refresh.
 
 Each Codex account has a separate `CODEX_HOME` and local `auth.json` managed by the [Codex CLI](https://developers.openai.com/codex/auth/). The gateway reads quota and refreshes expiring logins through [App Server](https://developers.openai.com/codex/app-server). Concurrent refreshes for the same account are coalesced. A 401 allows one refresh within the attempt budget. A 429 cools down the account until the retry or reset time. Limits reported after streaming begins affect subsequent selections. You can also check quota manually. Protect the local miwu data directory. Tokens stay out of settings, cloud sync and the UI.
 
-Each Claude Code account has a separate `CLAUDE_CONFIG_DIR`. Choose **Usage** to open [`/usage`](https://code.claude.com/docs/en/commands) in that account. The panel shows the latest readings and reset times from the [status line](https://code.claude.com/docs/en/statusline) or official CLI rate limit events. Readings may be absent until the first API response. Collect readings before enabling strict quota checks. When a [StopFailure](https://code.claude.com/docs/en/hooks) limit event has no known reset, the account is skipped for five minutes. The plugin leaves Claude.ai tokens with the official client under the [Claude Code authentication terms](https://code.claude.com/docs/en/legal-and-compliance).
+Each Claude Code account has a separate `CLAUDE_CONFIG_DIR`. The panel shows the latest readings and reset times from the [status line](https://code.claude.com/docs/en/statusline) or official CLI rate limit events. Readings may be absent until the first API response. Collect readings before enabling strict quota checks. When a [StopFailure](https://code.claude.com/docs/en/hooks) limit event has no known reset, the account is skipped for five minutes. The official CLI handles Claude Code model requests under the [Claude Code authentication terms](https://code.claude.com/docs/en/legal-and-compliance).
 
 ### Use Claude-OAuth in native Claude Code
 
-1. In **Extensions → Account scheduler → Sign-in and usage**, add and select your own Claude Code logins, then click **Enable and save**. One login works. Select at least two for failover. Include only accounts authorized to receive the full conversation, file contents and tool results.
+1. In **Extensions → Account scheduler → Account management**, select your existing Claude Code accounts, then click **Enable and save**. One login works. Select at least two for failover. Include only accounts authorized to receive the full conversation, file contents and tool results.
 2. Under **Profiles → Claude Code**, choose a global profile, select a supported model such as `Claude-OAuth/claude-sonnet-4-6`, save and apply. Creating the provider leaves default routes unchanged. For a miwu-only profile, start from that profile as usual.
 3. Keep the existing miwu gateway running and run `claude` in your project directory. If Claude Code was already open when you first applied the profile, you may need to exit once and run `claude --resume`. Further account changes happen in the same session.
 
@@ -96,7 +163,6 @@ Add the following object to `plugins` and substitute configured provider, creden
   "id": "account-scheduler",
   "enabled": true,
   "config": {
-    "mode": "enforce",
     "maxUpstreamAttempts": 4,
     "maxWaitMs": 1500,
     "defaultPolicy": {
@@ -132,8 +198,15 @@ Add the following object to `plugins` and substitute configured provider, creden
 
 ### Accounts and limits
 
+In **Extensions → Account scheduler → Routing policies**, choose a strategy such as **Earliest reset**, a default concurrency limit (1–10,000) and a default usage cap (1–100%). In **Account management**, select an account and enter individual limits. Clear either field to inherit its default.
+
+For example, with concurrency 2 and a usage cap of 80%, the gateway skips the account when two requests are in flight or any current window reaches 80%. Missing data allows scheduling unless **Skip accounts without current usage data** is enabled. The scheduler saves defaults in `accountPolicy` and overrides by login ID in `accountLimits`. These settings apply to gateway logins and leave local Agent switching unchanged.
+
+### Existing gateway settings
+
 Set `id`, `priority`, `weight` and `limits` on provider credentials. Smaller priority numbers run first. The `priority` policy defaults to position and compares projected utilization, allowing overflow when every first-tier candidate reaches 80%. Other strategies default to tier 1.
 
+- `earliest-reset` prefers the earliest weekly reset among eligible accounts in the same priority tier. An account resetting tomorrow takes precedence over one resetting in five days, even if the latter’s five-hour quota resets first. Other periods apply when weekly quotas are absent. Known times come first. Ties or missing times fall back to the highest remaining percentage. Usage caps, concurrency limits, cooldowns and affinity still apply.
 - `weighted` applies smooth weighted round robin within an eligible tier. Healthy keys weighted 3 and 1 receive 75 and 25 of 100 requests with affinity off and no failures.
 - `smart` favors healthy accounts with earlier large-window resets. Short windows at 90% and any window at 98% receive lower preference. `usage` favors lower consumption. `pace` compares the most restrictive remaining percentage per hour across compatible units. `fastest` estimates a 200-token response from first-chunk latency and output speed.
 - `turn` keeps tool results together. `session` prefers one account per session. Soft affinity requires a session identifier. Existing WebSockets and native response resources remain pinned.
@@ -142,7 +215,7 @@ Set `id`, `priority`, `weight` and `limits` on provider credentials. Smaller pri
 
 ### Local accounts and diagnostics
 
-Choose an API key or `authRef` per credential. The panel creates Codex references automatically. Kimi CLI references use enabled, imported provider IDs with separate local credentials. Both Kimi providers must use `https://api.kimi.com/coding/v1`. References to one login share concurrency, quotas and refresh. Disable reference rows and replace group targets in profiles before reverting to shadow or legacy routing. Cloud sync removes references and disables providers that need rebinding.
+Choose an API key or `authRef` per credential. The panel creates Codex references automatically. Kimi CLI references use enabled, imported provider IDs with separate local credentials. Both Kimi providers must use `https://api.kimi.com/coding/v1`. References to one login share concurrency, quotas and refresh. Disable reference rows and replace group targets in profiles before disabling the scheduler. Cloud sync removes references and disables providers that need rebinding.
 
 ```sh
 miwu routing explain body.json --path /v1/chat/completions
@@ -154,6 +227,109 @@ Static previews never advance rotation. Check `accountPlan.state` to confirm whe
 
 Counters are process-local and reset on gateway restart or reload. Reported token usage reconciles reservations at stream completion. Missing usage retains the estimate. Delayed remote readings and separate gateway processes cannot guarantee a shared spending cap.
 
+## Register workspace pages
+
+Built-in and third-party plugins share the same page registry. Once enabled, a page appears under **Extension pages**, in the command palette and on the extension card. Disabling or removing its plugin removes the entries. If the page is open, the workspace returns to Extensions.
+
+Click **Extension pages** to collapse or expand the sidebar group. The app remembers your choice on this device. If the group is collapsed, opening a page from the command palette or an extension card temporarily expands the group and scrolls to that page. The group collapses again when you leave extension pages.
+
+**Static pages** belong in the `pages` array of `plugin.json`. Declare the `pages` permission and enable the `apps` surface. A page-only plugin works with the gateway stopped and needs neither a module nor the `trusted-code` permission.
+
+```json
+{
+  "id": "team-models",
+  "name": "Team models",
+  "version": "1.0.0",
+  "permissions": ["pages"],
+  "surfaces": { "apps": true, "gateway": false, "provider": false },
+  "pages": [{
+    "id": "main",
+    "name": { "zh": "团队模型", "en": "Team models" },
+    "icon": "layers",
+    "metrics": [{ "label": "Models", "value": 2 }],
+    "sections": [{
+      "title": "Catalog",
+      "columns": ["Model", "Provider"],
+      "rows": [["Alpha", "Lab"], ["Beta", "Lab"]]
+    }]
+  }]
+}
+```
+
+**Dynamic pages** can be registered from a trusted wrapper’s `setup(ctx)` with `const update = ctx.registerPage(page)` or returned as `{ pages: [page] }`. Call `update(nextPage)` with a complete replacement using the same ID. Executable modules also need the `trusted-code` permission. Runtime pages disappear on gateway stop or plugin startup failure. See `examples/plugins/request-summary` and `miwu plugin sdk registerPage`.
+
+The host renders components using the current language and theme. Page data cannot inject HTML, CSS or scripts. Page IDs are unique within a plugin. Use `plugin:<plugin ID>` for the main page and `plugin:<plugin ID>/<page ID>` for other pages. Keep credentials, private data and request bodies out of pages, forms and errors.
+
+### Templates and native components
+
+The built-in account scheduler page and third-party plugins use the same native components. See `examples/plugins/native-pages/pages.json` in the repository for complete examples of all five layouts.
+
+| `layout` | Use | Content |
+| --- | --- | --- |
+| `dashboard` | Overview | Combine metrics, charts and compact tables |
+| `data-table` | Logs | Fill the available height with searchable, sortable, paginated tables and tabs |
+| `card-grid` | Services | Lay out the top-level blocks in a responsive grid |
+| `settings` | Preferences | Center forms and notices within a readable width |
+| `master-detail` | Inspector | Declare sections using `master-detail` items or pass a list of titled cards |
+
+Existing `metrics` and `sections` continue to work. New pages use `blocks` with optional `badge`, `actions` and `footer`. Labels support plain text or `{zh, en}`.
+
+| Category | Components and options |
+| --- | --- |
+| Content | `heading`, `label` and `text` with optional `tooltip`, plus `divider`, `badge`, `code` and `json`. The JSON tree takes a serialized string |
+| Containers | `card`, `stack` and `grid` nest `blocks`. Each `tabs` or `master-detail` item includes `id`, `title` and `blocks` |
+| Data | `list`, `metrics`, `progress`, `table` and `chart`. Charts use `line`, `bar` or `donut` as the `kind` with `items: [{label, value}]` |
+| Feedback | `loading`, `empty` and `alert`. Alerts support `info`, `warning` and `error` |
+| Actions | `button.action` or `actions.items` supports local `copy`, `dialog`, `drawer`, `popover` and runtime `command` actions |
+| Forms | `form.fields` accepts `input`, `textarea`, `number`, `slider`, `date`, `search`, `checkbox`, `switch`, `select`, `radio` and `segmented`. Set `submit` to a command |
+
+Table columns use `key` to read row properties. Types are `text`, `code`, `number`, `badge`, `percent`, `progress`, `time` and `duration`. Use 0–100 for percentages and milliseconds for timestamps and durations. Configure `sortable`, `copyable`, `pageSize`, `rowActions` and `sort: {key, direction}`. Search appears above eight rows unless overridden by `search`.
+
+Set `options: [{value, label}]` on a column to localize string values. The scheduler uses this to display `earliest-reset` as “Earliest reset”. Users can search for either the label or the raw value. Row actions receive the raw value.
+
+### Handle page actions
+
+```sh
+miwu plugin init ./demo-page --template page
+miwu plugin docs pages
+miwu plugin sdk PluginPageBlock
+miwu plugin sdk PluginPageAction
+miwu plugin sdk --types > ./demo-page/miwu.d.ts
+miwu plugin check ./demo-page
+miwu plugin test ./demo-page --confirm
+```
+
+Replace the generated module with this example to try an in-memory threshold setting.
+
+```js
+module.exports = ctx => {
+  let limit = 80;
+  const view = () => ({
+    id: "main",
+    name: { zh: "额度提醒", en: "Quota alert" },
+    layout: "settings",
+    blocks: [
+      { type: "progress", label: "Threshold", value: limit },
+      {
+        type: "form",
+        fields: [{ type: "slider", key: "limit", label: "Threshold (%)",
+          min: 1, max: 100, required: true, value: limit }],
+        submit: { id: "save", label: { zh: "保存", en: "Save" }, icon: "save" }
+      }
+    ]
+  });
+  const update = ctx.registerPage(view(), ({ actionId, values }) => {
+    if (actionId !== "save") return;
+    limit = values.limit;
+    update(view());
+  });
+};
+```
+
+The handler in `ctx.registerPage(page, handler)` receives `pageId`, `actionId`, `values` and an optional `row`. Command IDs must be unique per page. The host checks that the action is declared and validates row snapshots, field bounds and options. Only enabled fields are submitted. Set `confirm` for a prompt. Destructive buttons require confirmation by default. Plugins remain responsible for authorization and persistence. The host routes events to the owning plugin. Reusing a built-in action ID cannot grant access to account management.
+
+Each plugin supports six pages. Each serialized page has a 65,536-character limit, up to 96 components and six nesting levels below the root. Each metric group allows four items, each table ten columns and 200 rows, and each form 32 fields. The old `sections` array still supports six tables. See `examples/plugins/native-pages` and `examples/plugins/request-summary` for complete examples.
+
 ## Develop, install and debug plugins with the CLI
 
 For desktop-only installs, replace `miwu` with the full `miwu-app` path from Settings. `plugin docs` includes the offline development guide.
@@ -164,11 +340,14 @@ For desktop-only installs, replace `miwu` with the full `miwu-app` path from Set
 miwu help plugin develop --json
 miwu plugin init ./hello --template route
 miwu plugin check ./hello
+miwu plugin test ./hello --confirm
 miwu plugin debug ./hello --path /plugins/hello/health --config '{"message":"test"}' --confirm
 miwu plugin install ./hello --dry-run
 miwu plugin install ./hello --confirm
 miwu plugin status hello
 ```
+
+Add `--watch` to keep watching the plugin directory after the first run. Saving code or manifest changes starts a fresh debug worker, even after a failed run. Press Ctrl+C to stop. Watch mode does not support `--screenshot`.
 
 The installation references the local directory. Repeat `debug` after source edits. Preview and reinstall after manifest changes. `plugin status` shows live registrations and `plugin get` shows saved settings. `gateway restart` interrupts the entire gateway.
 
@@ -184,6 +363,38 @@ miwu plugin debug ./my-app --path / --confirm
 ```
 
 `plugin install` accepts a marketplace ID, `./directory` or an absolute path. Reinstalling the same local entry refreshes permissions and surfaces, preserves settings and enabled state, and clears app and browser grants. Use `plugin disable <id> --confirm` to pause a plugin or `plugin remove <id> --confirm` to remove its configuration and keep the source.
+
+### Discover the SDK and test multi-step scenarios
+
+```sh
+miwu plugin sdk
+miwu plugin sdk registerGatewayRequestTransform
+miwu plugin sdk GatewayPluginRequestTransformInput
+miwu plugin sdk --types > miwu.d.ts
+miwu describe plugin test
+miwu plugin test ./hello --confirm --watch --json
+```
+
+Declarations come from the runtime types. With `@types/node`, use `import type { Plugin, ApplicationHandler } from "./miwu"` to check your source. Provide JavaScript as the runtime entry.
+
+`plugin init` generates `plugin.test.json`. This example checks registration and sends a request in one worker. Named cases use separate temporary storage. The timeout covers the whole case. Select a case with `--name health` or read a suite from stdin with `--file -`.
+
+```json
+{
+  "tests": [{
+    "name": "health",
+    "config": { "message": "ready" },
+    "steps": [
+      { "request": { "mode": "setup" }, "expect": { "state": "loaded" } },
+      { "request": { "path": "/plugins/hello/health" }, "expect": { "status": 200, "body": { "message": "ready" } } }
+    ]
+  }]
+}
+```
+
+Object assertions match a recursive subset. Arrays match length and order. Explicitly assert the status of expected HTTP errors. Read failures from `results` on stdout. A failed single run exits 1. Watch mode emits one JSON report per run, so check `ok`. Manifest, syntax and suite errors go to stderr.
+
+Run `miwu plugin test ./examples/plugins/route-meter --confirm` from the repository root for a transform and route sharing SQLite state. Use `mode: "connector"` with `fixture` to simulate a JSON balance response. Browser cases require Desktop and use a temporary fixture page. Use synthetic data because trusted code retains OS and network access.
 
 ## Electron browser SDK
 
@@ -522,8 +733,20 @@ While the gateway is running, request the local backend at the logged `backend.u
 Under **Advanced → Extensions → Install**, the marketplace defaults to **trusted apps** (`application-v1` and pure static app entries). Enable **Developer options · local folders and legacy plugins** to reveal legacy executable plugins and click **Choose folder** for local installs.
 
 - **Integrity & revocation**: Marketplace catalogs and downloadable modules require HTTPS and mandatory SHA-256 `integrity` digests verified both on download and before loading. Catalogs may declare a top-level `revokedSha256` list to block revoked builds on subsequent loads after refreshing.
-- **Manual updates & rollback**: Updating an extension requires confirming the new version and permissions. miwu keeps `previousRelease` locally so you can roll back (`↶`) from the list. Updating or rolling back clears any granted application gateway key.
 - **Local directory distribution**: Ship `plugin.json`, the JS entry, and bundled dependencies in a ZIP or repository; miwu loads directly from the chosen folder, so keep it in place after installing.
+
+### Manage releases and updates
+
+Opening **Extensions** checks the catalog for installed marketplace plugins. The catalog is cached for five minutes. **Check for updates** refreshes it immediately. Checks fetch metadata only. Offline mode shows cached releases and requires locally cached modules.
+
+- Choose **Update to** or **Manage versions** on a card to review release notes, permissions and dependencies. **Update all** skips pinned versions. Confirm trust before installing code. A failed module check leaves the entire batch of settings unchanged.
+- The default is the newest stable release compatible with this miwu host. Select a pre-release explicitly to receive newer pre-release suggestions too. Updates preserve the runtime and leave local directories alone.
+- **Pin version** pauses regular upgrades. You can still select an exact release manually. Switching versions preserves settings, enabled state and pinning, and clears browser and model grants. **↶** restores the previous entry point, permissions and surfaces for that plugin. Dependencies must remain compatible. Withdrawn builds cannot be restored.
+- Theme plugins use a separate catalog. Install a newer bundled theme or import another version with the same ID from a file. You can restore the previous manifest without resetting your theme choices.
+
+### Publish multiple versions
+
+Include one complete `plugins[]` entry for each release with the same `id`, a distinct SemVer `version` and a permanent download URL. Optional `engines.miwu` uses npm version ranges. Write `changelog` as plain text. Legacy labels remain installable but do not participate in version comparisons. Conflicting records for the same ID and version are excluded. A dependency can specify an exact build with `{ "id": "helper", "integrity": "…" }`.
 
 See the [canonical authoring JSON Schema](/schemas/plugin-marketplace.schema.json). Minimal layout:
 
@@ -541,9 +764,12 @@ plugins/example-usage/index.cjs
     {
       "id": "example-usage",
       "name": "Example account usage",
+      "version": "1.2.0",
+      "engines": { "miwu": "^4.0.0" },
+      "changelog": "Show monthly usage by account.",
       "description": "Provider account usage connector",
       "module": "../plugins/example-usage/index.cjs",
-      "integrity": "sha256-<digest>",
+      "integrity": "0000000000000000000000000000000000000000000000000000000000000000",
       "surfaces": { "apps": false, "gateway": false, "provider": true },
       "permissions": ["trusted-code", "provider-account-connectors"]
     }
@@ -553,7 +779,7 @@ plugins/example-usage/index.cjs
 
 - Catalogs and modules require HTTPS; relative module paths resolve against the catalog URL and support `.cjs`, `.mjs`, and `.js`.
 - `module` must be self-contained: the downloader fetches one file without installing npm packages or sibling files. Use local folder distribution for multi-file plugins.
-- Compute `integrity` with `shasum -a 256 index.cjs` and update it whenever the module changes.
+- Replace the zero-filled `integrity` placeholder with the digest from `shasum -a 256 index.cjs`. Update both the version and digest after changing the module.
 - `dependencies` declares plugin dependencies (not npm packages); `apps` lists entries like `{ "id": "status", "name": "Status", "url": "/plugins/status" }`; `capabilities` is a string array.
 - Set `MIWU_PLUGIN_MARKETPLACE_URL` before starting miwu to point to your own HTTPS catalog.
 

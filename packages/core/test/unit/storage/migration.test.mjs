@@ -56,3 +56,29 @@ test("directory migration ignores absent sources and identical paths", () => {
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("one-time migration retries incomplete copies and retires each source independently", t => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "miwu-migration-once-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, "old");
+  const target = path.join(root, "current");
+  const migrate = dir => copyMissingDirectoryContents(dir, target, "app data", { once: true });
+  mkdirSync(source);
+  mkdirSync(target);
+  writeFileSync(path.join(source, "state"), "original");
+  mkdirSync(path.join(target, "state"));
+  const warn = t.mock.method(console, "warn", () => {});
+  migrate(source);
+  assert.equal(warn.mock.callCount(), 1);
+  rmSync(path.join(target, "state"), { recursive: true });
+  migrate(source);
+  assert.equal(readFileSync(path.join(target, "state"), "utf8"), "original");
+  rmSync(path.join(target, "state"));
+  migrate(source);
+  assert.equal(existsSync(path.join(target, "state")), false);
+  const other = path.join(root, "other");
+  mkdirSync(other);
+  writeFileSync(path.join(other, "another"), "second");
+  migrate(other);
+  assert.equal(readFileSync(path.join(target, "another"), "utf8"), "second");
+});

@@ -29,6 +29,8 @@ test("log detail cache bounds completed entries and keeps pending request identi
   cache.set(17, entry(17, large));
   assert.equal(cache.get(3), undefined);
   assert.ok(cache.get(1));
+  cache.clearCompleted();
+  assert.equal(cache.get(1), undefined);
   assert.equal(cache.get(0), pending);
   const newer = { item: { ...item, statusCode: 200 }, loading: true };
   cache.set(0, newer);

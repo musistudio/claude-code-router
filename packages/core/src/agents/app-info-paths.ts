@@ -1,6 +1,6 @@
-import { findInstalledAntigravityAppExecutable } from "@miwu/core/agents/antigravity/launch";
+import { findInstalledAntigravityAppExecutable } from "@miwu/core/agents/antigravity/app-discovery";
 import type { AgentAppPaths } from "@miwu/core/contracts/app";
-import { findInstalledCodexAppExecutable, findInstalledWorkbuddyAppExecutable } from "@miwu/core/agents/codex/app-launch";
+import { findInstalledCodexAppExecutable, findInstalledWorkbuddyAppExecutable } from "@miwu/core/agents/codex/app-discovery";
 import { findInstalledOpenCodeAppExecutable } from "@miwu/core/agents/opencode/app-launch";
 
 export function createAppInfoPathReader(load: () => AgentAppPaths, now: () => number = Date.now): () => AgentAppPaths {

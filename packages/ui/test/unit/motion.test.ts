@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dialogMotion, drawerSlideMotion, popoverMotion, rightDrawerMotion, tabContentMotion } from "@miwu/ui/motion/presets.ts";
+import { dialogMotion, drawerSlideMotion, extensionCardMotion, popoverMotion, rightDrawerMotion, tabContentMotion } from "@miwu/ui/motion/presets.ts";
 import { cssEase, motionMs, motionOffset, motionVariables, uiTransition } from "@miwu/ui/motion/tokens.ts";
 
 test("motion durations agree across the stylesheet and Motion for React", () => {
@@ -43,4 +43,15 @@ test("right drawer slides fully offscreen on both sides of its visible state", (
   assert.ok(drawer.exit.transition.duration > 0);
   assert.equal(rightDrawerMotion(true).initial, false);
   assert.equal(rightDrawerMotion(true).exit.transition.duration, 0);
+});
+
+test("extension card preset honors reduced motion and reorder durations", () => {
+  const normal = extensionCardMotion(false);
+  assert.equal(normal.animate.y, 0);
+  assert.equal(normal.animate.scale, 1);
+  assert.equal(normal.transition.layout.duration, uiTransition("reorder", false).duration);
+  const reduced = extensionCardMotion(true);
+  assert.equal(reduced.initial, false);
+  assert.equal(reduced.transition.layout.duration, 0);
+  assert.equal(reduced.exit.transition.duration, 0);
 });

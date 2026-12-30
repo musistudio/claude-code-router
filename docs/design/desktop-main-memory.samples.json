@@ -1,0 +1,1258 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "electron": "42.11.18",
+  "shell": {
+    "medians": {
+      "rssMiB": 141.797,
+      "heapMiB": 3.949,
+      "heapCapacityMiB": 6,
+      "externalMiB": 2.684,
+      "privateMiB": 38.485,
+      "footprintMiB": 39.4,
+      "peakFootprintMiB": 39.4,
+      "workersHeapMiB": 0
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 80.047,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.75,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "ready": {
+          "rssMiB": 102.625,
+          "heapMiB": 3.877,
+          "heapCapacityMiB": 6.5,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "windowCreated": {
+          "rssMiB": 123.719,
+          "heapMiB": 3.912,
+          "heapCapacityMiB": 6.5,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "settled": {
+          "rssMiB": 141.984,
+          "heapMiB": 3.949,
+          "heapCapacityMiB": 6.5,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213,
+          "footprintMiB": 39.6,
+          "peakFootprintMiB": 39.6,
+          "privateMiB": 38.642,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.969,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "ready": {
+          "rssMiB": 102.609,
+          "heapMiB": 3.862,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "windowCreated": {
+          "rssMiB": 123.656,
+          "heapMiB": 3.897,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "settled": {
+          "rssMiB": 141.797,
+          "heapMiB": 3.934,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213,
+          "footprintMiB": 39.4,
+          "peakFootprintMiB": 39.4,
+          "privateMiB": 38.485,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.953,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "ready": {
+          "rssMiB": 102.625,
+          "heapMiB": 3.88,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "windowCreated": {
+          "rssMiB": 123.766,
+          "heapMiB": 3.916,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "settled": {
+          "rssMiB": 141.75,
+          "heapMiB": 3.953,
+          "heapCapacityMiB": 6,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213,
+          "footprintMiB": 39.3,
+          "peakFootprintMiB": 39.3,
+          "privateMiB": 38.423,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      }
+    ]
+  },
+  "empty-off": {
+    "medians": {
+      "rssMiB": 185.531,
+      "heapMiB": 17.751,
+      "heapCapacityMiB": 20.563,
+      "externalMiB": 4.889,
+      "privateMiB": 61.11,
+      "footprintMiB": 62,
+      "peakFootprintMiB": 62,
+      "workersHeapMiB": 0
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 79.922,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.156,
+          "heapMiB": 12.252,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 158.875,
+          "heapMiB": 14.818,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 185.531,
+          "heapMiB": 17.756,
+          "heapCapacityMiB": 20.313,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 62,
+          "peakFootprintMiB": 62,
+          "privateMiB": 61.11,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.906,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.125,
+          "heapMiB": 11.551,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 158.953,
+          "heapMiB": 14.808,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 185.656,
+          "heapMiB": 17.746,
+          "heapCapacityMiB": 20.563,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 61.5,
+          "peakFootprintMiB": 61.5,
+          "privateMiB": 60.626,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 80.156,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.75,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.281,
+          "heapMiB": 11.548,
+          "heapCapacityMiB": 14.203,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 159.031,
+          "heapMiB": 14.812,
+          "heapCapacityMiB": 19.313,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 181.734,
+          "heapMiB": 17.751,
+          "heapCapacityMiB": 20.563,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 63.4,
+          "peakFootprintMiB": 63.4,
+          "privateMiB": 62.532,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      }
+    ]
+  },
+  "empty": {
+    "medians": {
+      "rssMiB": 186.625,
+      "heapMiB": 17.743,
+      "heapCapacityMiB": 20.313,
+      "externalMiB": 4.889,
+      "privateMiB": 61.563,
+      "footprintMiB": 62.5,
+      "peakFootprintMiB": 62.5,
+      "workersHeapMiB": 0
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 79.828,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.125,
+          "heapMiB": 12.245,
+          "heapCapacityMiB": 14.453,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.491
+        },
+        "windowCreated": {
+          "rssMiB": 158.938,
+          "heapMiB": 14.84,
+          "heapCapacityMiB": 18.563,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 186.609,
+          "heapMiB": 17.814,
+          "heapCapacityMiB": 20.563,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 62.8,
+          "peakFootprintMiB": 62.8,
+          "privateMiB": 61.97,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.938,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 103.906,
+          "heapMiB": 11.544,
+          "heapCapacityMiB": 13.453,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 160.625,
+          "heapMiB": 14.8,
+          "heapCapacityMiB": 19.313,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 186.625,
+          "heapMiB": 17.743,
+          "heapCapacityMiB": 20.313,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 62.5,
+          "peakFootprintMiB": 62.5,
+          "privateMiB": 61.563,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.875,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.141,
+          "heapMiB": 11.541,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.953,
+          "heapMiB": 14.796,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 186.625,
+          "heapMiB": 17.743,
+          "heapCapacityMiB": 20.313,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 62.1,
+          "peakFootprintMiB": 62.1,
+          "privateMiB": 61.298,
+          "sharedMiB": 0.609,
+          "workers": []
+        }
+      }
+    ]
+  },
+  "history-off": {
+    "medians": {
+      "rssMiB": 199.313,
+      "heapMiB": 17.963,
+      "heapCapacityMiB": 20.813,
+      "externalMiB": 4.889,
+      "privateMiB": 74.22,
+      "footprintMiB": 75.2,
+      "peakFootprintMiB": 75.2,
+      "workersHeapMiB": 5.707
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 79.859,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.125,
+          "heapMiB": 11.559,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.797,
+          "heapMiB": 14.8,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 199.313,
+          "heapMiB": 17.943,
+          "heapCapacityMiB": 20.813,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 75.1,
+          "peakFootprintMiB": 75.1,
+          "privateMiB": 74.157,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.702,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 80.109,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.25,
+          "heapMiB": 11.543,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 159.047,
+          "heapMiB": 14.826,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 199.469,
+          "heapMiB": 17.97,
+          "heapCapacityMiB": 20.813,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 75.3,
+          "peakFootprintMiB": 75.3,
+          "privateMiB": 74.329,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.707,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 80,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.188,
+          "heapMiB": 11.542,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.906,
+          "heapMiB": 14.819,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 199.25,
+          "heapMiB": 17.963,
+          "heapCapacityMiB": 20.563,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 75.2,
+          "peakFootprintMiB": 75.2,
+          "privateMiB": 74.22,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.724,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "history": {
+    "medians": {
+      "rssMiB": 214.766,
+      "heapMiB": 18.016,
+      "heapCapacityMiB": 20.813,
+      "externalMiB": 4.889,
+      "privateMiB": 86.33,
+      "footprintMiB": 87.2,
+      "peakFootprintMiB": 89.7,
+      "workersHeapMiB": 10.7
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 80,
+          "heapMiB": 4.138,
+          "heapCapacityMiB": 5.75,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.25,
+          "heapMiB": 11.545,
+          "heapCapacityMiB": 14.203,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.938,
+          "heapMiB": 14.832,
+          "heapCapacityMiB": 19.313,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 214.766,
+          "heapMiB": 18.016,
+          "heapCapacityMiB": 20.813,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 87.2,
+          "peakFootprintMiB": 89.7,
+          "privateMiB": 86.33,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.986,
+              "heapCapacityMiB": 7.484,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.714,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.938,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.5,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.141,
+          "heapMiB": 11.549,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 159.547,
+          "heapMiB": 14.815,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 214.672,
+          "heapMiB": 18.014,
+          "heapCapacityMiB": 20.813,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 87,
+          "peakFootprintMiB": 89.5,
+          "privateMiB": 86.158,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.998,
+              "heapCapacityMiB": 7.234,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.703,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 80.063,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.5,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.297,
+          "heapMiB": 11.542,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 159.016,
+          "heapMiB": 14.812,
+          "heapCapacityMiB": 18.563,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 214.984,
+          "heapMiB": 18.017,
+          "heapCapacityMiB": 20.563,
+          "externalMiB": 4.889,
+          "mallocMiB": 0.463,
+          "footprintMiB": 87.4,
+          "peakFootprintMiB": 89.9,
+          "privateMiB": 86.517,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.991,
+              "heapCapacityMiB": 7.734,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.692,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "gateway": {
+    "medians": {
+      "rssMiB": 201.453,
+      "heapMiB": 19.098,
+      "heapCapacityMiB": 23.984,
+      "externalMiB": 4.258,
+      "privateMiB": 75.158,
+      "footprintMiB": 76,
+      "peakFootprintMiB": 76,
+      "workersHeapMiB": 4.967
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 80.047,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.75,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.156,
+          "heapMiB": 11.552,
+          "heapCapacityMiB": 14.203,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.781,
+          "heapMiB": 14.841,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 201.281,
+          "heapMiB": 19.025,
+          "heapCapacityMiB": 23.984,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 75.7,
+          "peakFootprintMiB": 75.7,
+          "privateMiB": 74.938,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.957,
+              "heapCapacityMiB": 7.234,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.906,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.141,
+          "heapMiB": 11.544,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.953,
+          "heapMiB": 14.89,
+          "heapCapacityMiB": 18.563,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 201.453,
+          "heapMiB": 19.098,
+          "heapCapacityMiB": 23.984,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 76,
+          "peakFootprintMiB": 76,
+          "privateMiB": 75.158,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.967,
+              "heapCapacityMiB": 7.984,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.953,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.172,
+          "heapMiB": 11.548,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.938,
+          "heapMiB": 14.849,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 201.516,
+          "heapMiB": 19.147,
+          "heapCapacityMiB": 23.734,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 76.1,
+          "peakFootprintMiB": 76.1,
+          "privateMiB": 75.314,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.984,
+              "heapCapacityMiB": 7.984,
+              "externalMiB": 3.521,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "soak": {
+    "medians": {
+      "rssMiB": 246.109,
+      "heapMiB": 19.505,
+      "heapCapacityMiB": 24.234,
+      "externalMiB": 4.258,
+      "privateMiB": 111.971,
+      "footprintMiB": 112.7,
+      "peakFootprintMiB": 120.3,
+      "workersHeapMiB": 10.06
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 79.938,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.078,
+          "heapMiB": 11.536,
+          "heapCapacityMiB": 13.703,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 158.766,
+          "heapMiB": 14.842,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 246.125,
+          "heapMiB": 19.544,
+          "heapCapacityMiB": 24.234,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 113.4,
+          "peakFootprintMiB": 120.3,
+          "privateMiB": 112.752,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.399,
+              "heapCapacityMiB": 22.484,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.661,
+              "heapCapacityMiB": 8.109,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        },
+        "end": {
+          "rssMiB": 248.375,
+          "heapMiB": 20.31,
+          "heapCapacityMiB": 24.984,
+          "externalMiB": 4.275,
+          "mallocMiB": 0.963,
+          "footprintMiB": 113.6,
+          "peakFootprintMiB": 120.3,
+          "privateMiB": 112.955,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.412,
+              "heapCapacityMiB": 22.484,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.667,
+              "heapCapacityMiB": 8.109,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.875,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.109,
+          "heapMiB": 11.541,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 159.047,
+          "heapMiB": 14.862,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 245.328,
+          "heapMiB": 19.505,
+          "heapCapacityMiB": 23.734,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 112.7,
+          "peakFootprintMiB": 119.7,
+          "privateMiB": 111.971,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.402,
+              "heapCapacityMiB": 22.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.676,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        },
+        "end": {
+          "rssMiB": 243.766,
+          "heapMiB": 20.263,
+          "heapCapacityMiB": 24.484,
+          "externalMiB": 4.275,
+          "mallocMiB": 0.963,
+          "footprintMiB": 112.8,
+          "peakFootprintMiB": 119.7,
+          "privateMiB": 112.236,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.416,
+              "heapCapacityMiB": 22.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.681,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      },
+      {
+        "beforeEntry": {
+          "rssMiB": 79.969,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.188,
+          "heapMiB": 11.54,
+          "heapCapacityMiB": 14.453,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 159.016,
+          "heapMiB": 14.863,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 246.109,
+          "heapMiB": 19.485,
+          "heapCapacityMiB": 24.484,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 112.4,
+          "peakFootprintMiB": 120.6,
+          "privateMiB": 111.627,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.39,
+              "heapCapacityMiB": 22.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.65,
+              "heapCapacityMiB": 8.359,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        },
+        "end": {
+          "rssMiB": 248.547,
+          "heapMiB": 20.237,
+          "heapCapacityMiB": 24.984,
+          "externalMiB": 4.275,
+          "mallocMiB": 0.963,
+          "footprintMiB": 112.6,
+          "peakFootprintMiB": 120.6,
+          "privateMiB": 112.033,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.403,
+              "heapCapacityMiB": 22.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.655,
+              "heapCapacityMiB": 8.359,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "idle": {
+    "medians": {
+      "rssMiB": 245.75,
+      "heapMiB": 19.475,
+      "heapCapacityMiB": 24.234,
+      "externalMiB": 4.258,
+      "privateMiB": 110.502,
+      "footprintMiB": 111.3,
+      "peakFootprintMiB": 121,
+      "workersHeapMiB": 10.053
+    },
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 80.016,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.75,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.276
+        },
+        "afterEntry": {
+          "rssMiB": 103.891,
+          "heapMiB": 11.532,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.472
+        },
+        "windowCreated": {
+          "rssMiB": 159.188,
+          "heapMiB": 14.855,
+          "heapCapacityMiB": 19.063,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": false,
+        "settled": {
+          "rssMiB": 245.75,
+          "heapMiB": 19.475,
+          "heapCapacityMiB": 24.234,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 111.3,
+          "peakFootprintMiB": 121,
+          "privateMiB": 110.502,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.397,
+              "heapCapacityMiB": 22.484,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.656,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        },
+        "end": {
+          "rssMiB": 223.922,
+          "heapMiB": 17.654,
+          "heapCapacityMiB": 18.984,
+          "externalMiB": 4.268,
+          "mallocMiB": 0.518,
+          "footprintMiB": 83.9,
+          "peakFootprintMiB": 121,
+          "privateMiB": 82.939,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.421,
+              "heapCapacityMiB": 5.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.748,
+              "heapCapacityMiB": 7.859,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "idle-off": {
+    "samples": [
+      {
+        "beforeEntry": {
+          "rssMiB": 79.922,
+          "heapMiB": 4.139,
+          "heapCapacityMiB": 5.25,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.213
+        },
+        "afterEntry": {
+          "rssMiB": 104.188,
+          "heapMiB": 11.549,
+          "heapCapacityMiB": 13.953,
+          "externalMiB": 2.684,
+          "mallocMiB": 0.463
+        },
+        "windowCreated": {
+          "rssMiB": 158.922,
+          "heapMiB": 14.863,
+          "heapCapacityMiB": 18.813,
+          "externalMiB": 3.168,
+          "mallocMiB": 0.463
+        },
+        "trayTokensDisabled": true,
+        "settled": {
+          "rssMiB": 244.594,
+          "heapMiB": 19.553,
+          "heapCapacityMiB": 24.234,
+          "externalMiB": 4.258,
+          "mallocMiB": 0.963,
+          "footprintMiB": 109.8,
+          "peakFootprintMiB": 119.6,
+          "privateMiB": 109.158,
+          "sharedMiB": 0.609,
+          "workers": [
+            {
+              "name": "query-worker.js",
+              "heapMiB": 4.393,
+              "heapCapacityMiB": 22.734,
+              "externalMiB": 3.522,
+              "mallocMiB": 0.143
+            },
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.681,
+              "heapCapacityMiB": 8.359,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.241
+            }
+          ]
+        },
+        "end": {
+          "rssMiB": 146.641,
+          "heapMiB": 17.584,
+          "heapCapacityMiB": 18.734,
+          "externalMiB": 4.266,
+          "mallocMiB": 0.518,
+          "footprintMiB": 97.2,
+          "peakFootprintMiB": 119.6,
+          "privateMiB": 96.893,
+          "sharedMiB": 0.094,
+          "workers": [
+            {
+              "name": "request-log-worker.js",
+              "mode": "query",
+              "heapMiB": 5.773,
+              "heapCapacityMiB": 8.359,
+              "externalMiB": 3.555,
+              "mallocMiB": 0.213
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -85,6 +85,9 @@ function check(value: unknown, input: Schema, label: string): void {
     throw new Error(label + " does not match any allowed shape. Check the input schema.");
   }
   if (schema.enum && !schema.enum.includes(value)) throw new Error(label + " must be one of " + schema.enum.join(", ") + ".");
+  if (schema.pattern && (typeof value !== "string" || !new RegExp(schema.pattern).test(value))) {
+    throw new Error(label + " does not match its expected format.");
+  }
   if (Object.hasOwn(schema, "const") && value !== schema.const) throw new Error(label + " must be " + JSON.stringify(schema.const) + ".");
   if (!schema.type) return;
   if (schema.type === "null" && value === null) return;
@@ -123,6 +126,8 @@ export function redact(value: unknown, field = ""): unknown {
     // These are stable identifiers in model, provider-plugin and usage records.
     const identifier = key === "key" && ("match" in value || "providerName" in value || "requestCount" in value ||
       typeof item === "string" && /^(?:request|response)\./.test(item) && ("operation" in value || "value" in value));
+    // Header patches may copy or delete credentials in trace metadata too.
+    if ((key === "before" || key === "after") && value.scope === "headers") return [key, "[REDACTED]"];
     // A routing rewrite can itself set a secret header.
     if ((key === "value" || key === "match") && typeof value.key === "string" &&
         /^(?:request|response)\.headers?\./i.test(value.key)) return [key, "[REDACTED]"];
@@ -131,7 +136,7 @@ export function redact(value: unknown, field = ""): unknown {
   if (typeof value === "string") {
     return value.replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[REDACTED]@")
       .replace(/([?&][^=&#\s]+)=([^&#\s]+)/g, "$1=[REDACTED]")
-      .replace(/\b(?:sk-[\w-]{6,}|Bearer\s+[^\s"]+)/gi, "[REDACTED]");
+      .replace(/\b(?:sk-[\w-]{6,}|mwshare_[a-f0-9]{24}|(?:ccrn_|miwu_local_)[\w-]{43}|Bearer\s+[^\s"]+)/gi, "[REDACTED]");
   }
   return value;
 }

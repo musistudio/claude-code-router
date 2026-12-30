@@ -27,6 +27,17 @@ const proxyDispatchers = new Map<string, Dispatcher>();
 let systemProxyCache: SystemProxyCache | undefined;
 let systemProxyReadPromise: Promise<SystemProxyCache> | undefined;
 
+export async function fetchWithAccountProxy(input: string, init?: RequestInit, accountProxyUrl?: string): Promise<Response> {
+  if (accountProxyUrl) {
+    // An explicit assignment takes precedence over ambient proxy exclusions.
+    const undici: typeof import("undici") = require("undici");
+    return undici.fetch(input, {
+      ...init, dispatcher: proxyDispatcher(accountProxyUrl)
+    } as import("undici").RequestInit) as unknown as Promise<Response>;
+  }
+  return fetchWithSystemProxy(input, init);
+}
+
 export async function fetchWithSystemProxy(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = requestUrl(input);
   if (!url || !isHttpUrl(url) || shouldBypassProxy(url)) {
@@ -171,6 +182,11 @@ function proxyDispatcher(proxyUrl: string): Dispatcher {
   // Do not initialize a second HTTP stack for direct connections.
   const { ProxyAgent }: typeof import("undici") = require("undici");
   const dispatcher = new ProxyAgent(proxyUrl);
+  if (proxyDispatchers.size >= 64) {
+    const oldest = proxyDispatchers.keys().next().value!;
+    void proxyDispatchers.get(oldest)!.close().catch(() => {});
+    proxyDispatchers.delete(oldest);
+  }
   proxyDispatchers.set(proxyUrl, dispatcher);
   return dispatcher;
 }

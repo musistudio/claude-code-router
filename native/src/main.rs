@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Public and private listeners have disjoint dispatch tables. Only resolved,
 //! authenticated attempts may enter the internal RestAI table.
+mod account_proxy;
 mod cloud_edge;
 mod compatibility;
 mod inference;
@@ -52,6 +53,13 @@ struct MiwuHeaders {
     trace_admissions: std::sync::Mutex<HashMap<String, tokio::sync::OwnedSemaphorePermit>>,
 }
 impl HttpPolicy for MiwuHeaders {
+    fn upstream_headers(&self, client: &HeaderMap, outbound: &HeaderMap) {
+        plugins::capture_host_headers(outbound);
+        if let Some(registry) = &self.observers {
+            registry.upstream_headers(client, outbound);
+        }
+    }
+
     fn compatible_conversion(&self) -> bool {
         true
     }
@@ -62,14 +70,7 @@ impl HttpPolicy for MiwuHeaders {
         input: &HeaderMap,
         output: &mut HeaderMap,
     ) -> restai_embed::Result<()> {
-        // These fields are set only on the authenticated, private upgrade by MIWU.
-        for (name, value) in input {
-            if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
-                && let Ok(name) = http::HeaderName::from_bytes(key.as_bytes())
-            {
-                output.insert(name, value.clone());
-            }
-        }
+        copy_provider_fields(input, output);
         Ok(())
     }
 
@@ -101,7 +102,7 @@ impl HttpPolicy for MiwuHeaders {
 
     fn request(
         &self,
-        context: &HttpContext<'_>,
+        _: &HttpContext<'_>,
         input: &HeaderMap,
         query: &mut Option<String>,
         output: &mut HeaderMap,
@@ -116,32 +117,62 @@ impl HttpPolicy for MiwuHeaders {
         if input.contains_key("x-miwu-prepare") {
             return Ok(());
         }
-        for (name, value) in input {
-            if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
-                && let Ok(name) = http::HeaderName::from_bytes(key.as_bytes())
-            {
-                output.insert(name, value.clone());
-                continue;
-            }
-            let forward = match name.as_str() {
-                "anthropic-beta" | "anthropic-version" => context.upstream_protocol == "anthropic",
-                "openai-beta" | "openai-organization" | "openai-project" | "session_id" => {
-                    matches!(context.upstream_protocol, "openai" | "openai-responses")
-                }
-                "x-opencode-session" | "user-agent" => true,
-                _ => false,
-            };
-            if forward {
-                output.insert(name.clone(), value.clone());
-            }
-        }
+        copy_provider_fields(input, output);
         Ok(())
+    }
+}
+
+// Only the authenticated gateway may populate this private namespace.
+// Never let the internal HTTP client's own headers override agent metadata.
+fn copy_provider_fields(input: &HeaderMap, output: &mut HeaderMap) {
+    for (name, value) in input {
+        if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
+            && let Ok(name) = http::HeaderName::from_bytes(key.as_bytes())
+        {
+            output.insert(name, value.clone());
+        }
     }
 }
 
 type Body = UnsyncBoxBody<Bytes, restai_embed::Error>;
 
+async fn build_gateway(
+    routes: &[Route],
+    plugin: &Arc<MiwuHeaders>,
+    secrets: &Arc<MapSecrets>,
+    upstream_proxy: restai_embed::UpstreamProxy,
+) -> restai_embed::Result<EmbeddedGateway> {
+    let mut registry = Registry::builtins();
+    for route in routes {
+        registry.register_http_policy(&route.path, plugin.clone())?;
+    }
+    let timeout = plugin.inference_timeout.as_secs();
+    let config = GatewayConfig {
+        routes: routes.to_vec(),
+        upstream_proxy,
+        // RestAI charges six event buffers per same-protocol WS session.
+        // Budget for eight concurrent sessions plus 128 MiB of HTTP traffic.
+        max_buffered_body_bytes: (8 * 6 * 8 + 128) * 1024 * 1024,
+        max_request_bytes: 64 * 1024 * 1024,
+        max_response_bytes: 32 * 1024 * 1024,
+        max_event_bytes: 8 * 1024 * 1024,
+        upstream_header_timeout_secs: timeout,
+        stream_idle_timeout_secs: timeout,
+        heartbeat_secs: 15.min(timeout - 1),
+        ..GatewayConfig::default()
+    };
+    EmbeddedGateway::builder(config)
+        .registry(registry)
+        .auth(AuthPolicy::ApiKey {
+            secret: "MIWU_INTERNAL".into(),
+        })
+        .secrets(secrets.clone())
+        .build()
+        .await
+}
+
 async fn dispatch(
+    exits: Arc<account_proxy::Gateways>,
     gateways: Arc<Vec<EmbeddedGateway>>,
     resources: Arc<plugins::Resources>,
     health: Bytes,
@@ -159,11 +190,20 @@ async fn dispatch(
         );
         return Ok(response);
     }
+    let exit = match account_proxy::take(&mut request, &resources) {
+        Ok(exit) => exit,
+        Err(status) => return Ok(plugins::failure(status)),
+    };
     let registry = plugin
         .observers
         .as_deref()
         .filter(|_| resources.authorized(request.headers()));
     let context = registry.and_then(|r| r.host_attempt(request.headers()));
+    let header_log = if context.is_none() && resources.authorized(request.headers()) {
+        request.headers_mut().remove("x-miwu-log-headers")
+    } else {
+        None
+    };
     // Local providers finish in the plugin host. Associate the attempt with
     // the authenticated ingress without forwarding the request or any login.
     if request.method() == http::Method::POST
@@ -188,7 +228,10 @@ async fn dispatch(
         if let Some(ctx) = &context {
             request.extensions_mut().insert(ctx.clone());
         }
-        let result = resources.handle(request).await;
+        if let Some(proxy) = exit {
+            request.extensions_mut().insert(proxy);
+        }
+        let result = plugins::with_header_log(&plugin, header_log, resources.handle(request)).await;
         if let Some(ctx) = context {
             ctx.status(result.status().as_u16());
         }
@@ -201,7 +244,16 @@ async fn dispatch(
         .nth(2)
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(0);
-    let Some(gateway) = gateways.get(index / 1024) else {
+    let routed;
+    let gateway = if let Some(proxy) = exit {
+        let Ok(selected) = exits.get(index, &plugin, proxy).await else {
+            return Ok(plugins::failure(http::StatusCode::BAD_GATEWAY));
+        };
+        routed = selected;
+        &routed
+    } else if let Some(gateway) = gateways.get(index / 1024) {
+        gateway
+    } else {
         return Ok(plugins::failure(http::StatusCode::NOT_FOUND));
     };
     // The desktop bridge may also request raw traces. Wait for capacity before
@@ -225,7 +277,12 @@ async fn dispatch(
         .as_ref()
         .zip(registry)
         .map(|(ctx, r)| ctx.attach(r, request.headers_mut()));
-    let result = inference::handle(gateway, request, plugin.inference_timeout).await;
+    let result = plugins::with_header_log(
+        &plugin,
+        header_log,
+        inference::handle(gateway, request, plugin.inference_timeout),
+    )
+    .await;
     if let Some(ctx) = context {
         ctx.status(result.status().as_u16());
     }
@@ -318,35 +375,11 @@ Without arguments the gateway accepts a private miwu startup message on stdin."
     // RestAI limits each table to 1024 entries. Share credentials and the
     // host callback across independent tables on the same listener.
     for routes in startup.routes.chunks(1024) {
-        let mut registry = Registry::builtins();
-        for route in routes {
-            registry.register_http_policy(&route.path, plugin.clone())?;
-        }
-        let timeout = startup.timeout_secs.clamp(2, 31_536_000);
-        let config = GatewayConfig {
-            routes: routes.to_vec(),
-            upstream_proxy: startup.upstream_proxy.clone(),
-            // RestAI charges six event buffers per same-protocol WS session.
-            // Budget for eight concurrent sessions plus 128 MiB of HTTP traffic.
-            max_buffered_body_bytes: (8 * 6 * 8 + 128) * 1024 * 1024,
-            max_request_bytes: 64 * 1024 * 1024,
-            max_response_bytes: 32 * 1024 * 1024,
-            max_event_bytes: 8 * 1024 * 1024,
-            upstream_header_timeout_secs: timeout,
-            stream_idle_timeout_secs: timeout,
-            heartbeat_secs: 15.min(timeout - 1),
-            ..GatewayConfig::default()
-        };
-        let gateway = EmbeddedGateway::builder(config)
-            .registry(registry)
-            .auth(AuthPolicy::ApiKey {
-                secret: "MIWU_INTERNAL".into(),
-            })
-            .secrets(secrets.clone())
-            .build()
-            .await?;
+        let gateway =
+            build_gateway(routes, &plugin, &secrets, startup.upstream_proxy.clone()).await?;
         gateways.push(gateway);
     }
+    let exits = Arc::new(account_proxy::Gateways::new(startup.routes, secrets));
     let gateways = Arc::new(gateways);
     let health = Bytes::from(serde_json::to_vec(&serde_json::json!({
         "status": "ok", "runtimeId": startup.runtime_id, "core": "restai"
@@ -370,12 +403,13 @@ Without arguments the gateway accepts a private miwu startup message on stdin."
             Some(_) = connections.join_next() => {},
             accepted = listener.accept(), if connections.len() < 1024 => {
                 let (socket, _) = accepted?;
+                let exits = exits.clone();
                 let gateways = gateways.clone();
                 let resources = resources.clone();
                 let health = health.clone();
                 let plugin=plugin.clone();
                 connections.spawn(async move {
-                    let service = service_fn(move |request| dispatch(gateways.clone(), resources.clone(), health.clone(), plugin.clone(), request));
+                    let service = service_fn(move |request| dispatch(exits.clone(), gateways.clone(), resources.clone(), health.clone(), plugin.clone(), request));
                     let _ = http1::Builder::new()
                         .timer(TokioTimer::new())
                         .header_read_timeout(Duration::from_secs(15))

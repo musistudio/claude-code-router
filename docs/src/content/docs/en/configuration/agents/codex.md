@@ -66,11 +66,19 @@ Use this page to route Codex to a non-OpenAI provider, pin a model, or run separ
   ```
 - **App:** click the play button to open ChatGPT with this profile's model and provider. Reopening the same profile activates the existing window.
 
+## Composer predictions
+
+Open the Codex desktop app from miwu and enable message predictions in Settings. Leave the composer empty after a turn finishes or when reopening a conversation to see an available suggestion. Plan mode, temporary chats and a model returning no suggestion can leave the composer blank. Shared accounts also follow the account's feature settings and sampling rates.
+
+Generating a suggestion makes an additional request to the thread's current model and can consume provider quota. Predictions follow the gateway route when you switch models. Keep your existing provider ID and key. You can leave `model_provider` unchanged. After upgrading, fully quit the existing instance and reopen it from miwu.
+
 ## Provider usage in the desktop app
 
-Desktop apps opened from miwu use the official sidebar usage component to show the current model provider's balance or remaining allowance. Switching models updates the provider. Hover to see the provider name, balances, usage, reset times, and update times. Fusion models use their underlying model provider. The indicator reuses miwu's account connectors and cache, checks for updates every minute, and works with media tools disabled.
+For an isolated Codex profile managed by miwu, the CLI middleware tracks the model confirmed for each thread. The composer requests provider limits through `account/rateLimits/read`. The sidebar menu reads the most recently confirmed model through the local `/wham/usage` endpoint. Both use the same provider connectors and cache. Fusion models use the underlying provider. Shared global accounts keep their native usage data.
 
-The provider must support or have an account connector configured. The official details menu reports unavailable data or query failures without treating unknown balances as zero. Balances for separate credentials are shown individually. miwu automatically reconnects to managed windows that remain open after a restart. Older windows without a debugging connection need to be reopened from miwu once.
+The desktop version and its feature settings control the menu, indicator and alerts. Selecting a model may take effect on the next thread settings update or turn. Provider usage works without a debug port or page modifications. Reopen existing windows from miwu after upgrading.
+
+The composer needs a USD spending cap, usage and reset time to display a provider spending limit. The middleware defers to the original CLI for incompatible data, multiple credentials or an unavailable local service. The sidebar can show separate balances, original currencies, counts and reset times for each credential. Unknown balances stay unknown.
 
 ## View Dot and Skydive status through a gateway
 
@@ -89,7 +97,7 @@ Create a local file readable only by your user. Use the exact configured origin 
 
 Use an HTTPS origin without a path, query or fragment. Loopback also accepts HTTP. This option is independent of the remote CLI switch, off by default and unavailable for global accounts and CLI-only profiles.
 
-The native usage menu shows primary Dot availability, the Skydive feature and holiday promo flags, and any dedicated quota. The app reads only `GET /v1/skydive/status` during its minute-by-minute usage refresh. Missing quotas stay unknown. Gateway rows disappear on failure. This check leaves provider routing intact and does not fetch Dot details or start Skydive.
+The native usage menu shows primary Dot availability, the Skydive feature and holiday promo flags, and any dedicated quota. The app reads only `GET /v1/skydive/status` when refreshing usage. Missing quotas stay unknown. Gateway rows disappear on failure. This check leaves provider routing intact and does not fetch Dot details or start Skydive.
 
 ### Connect native Dot and Skydive reads
 
@@ -119,7 +127,9 @@ The app uses its local virtual identity with server-evaluated flags. Reads cover
 
 History is off by default. Keep native reads enabled, add `native_messages = true` to the same server section and set `MIWU_CODEX_GATEWAY_MESSAGES=1` in the provider environment. Reload the gateway configuration, reapply the provider profile and reopen the managed instance. **Every key for this gateway user gains access to private primary Dot message text.** Use trusted clients only.
 
-Each page reads up to 32 records and excludes deleted messages, non-text content and attachments. Use `before` for older pages. While subscribed, the app polls the latest page every 15 seconds. It sends no messages, presence updates or read receipts.
+Each page reads up to 32 records and excludes deleted messages, non-text content and attachments. Use `before` for older pages. For `after` requests, miwu returns messages following the cursor in the latest page. If the cursor has aged out, it returns that page.
+
+The app obtains a local secure WebSocket URL for this instance from `GET /celsius/ws/user`. While subscribed, miwu checks for new messages every 15 seconds. Some clients, including ChatGPT 26.1218.51550, block local WebSockets through their content security policy. In that case, updates depend on the app's HTTPS refreshes while Dot is visible. The app may show a reconnecting indicator or delayed updates. miwu sends no messages, presence updates or read receipts.
 
 With native reads enabled, miwu takes the client name and version from the current window and its CLI handshake for the gateway's client check. Requests use the dedicated gateway token and omit the window's cookies, virtual token and account ID.
 
@@ -180,9 +190,9 @@ Keep miwu Desktop running and open ChatGPT from miwu. The following pages work w
 - On **Plugins**, browse the native personal and workspace directories. Use the native search box to match names, summaries, developers, categories or versions. miwu filters the loaded listings locally and forwards private search RPCs as described above. The public marketplace and local installed inventory are unchanged.
 - Select a card to open its native detail page and see the description and names of skills, apps and MCP servers. If a detail request fails, the catalog summary remains available. Viewing a remote plugin leaves it uninstalled and its tools disconnected.
 
-The visible window refreshes about once a minute. If the connection drops, miwu removes its additions from the query cache and preserves the latest local results. Partial failures leave successful results visible. After changing the endpoint, credential path or switch, quit the instance and reopen it from miwu.
+The app controls when usage and directories refresh. In isolated managed instances, directory pages that call `/ps/plugins/*` use the local HTTPS service to read private catalogs from the remote CLI. miwu caches listings for about a minute and handles search and pagination locally. Only plugins with a valid service ID in the current listing qualify for detail reads. Shared global accounts retain their native HTTP endpoints. Partial failures leave successful catalogs visible. After changing the endpoint, credential path or switch, quit the instance and reopen it from miwu.
 
-miwu updates active native queries for the local host. Sign-in, workspace permissions, available tabs, hosted HTTP requests and usage history stay unchanged. Use the miwu profile card to preview listings if the app lacks a directory, the remote CLI omits a valid plugin service ID or an upgrade changes the query format. miwu does not forward installation, activation, publishing, sharing changes, credit resets or tool calls.
+miwu launches Codex without opening a remote debugging port or injecting page scripts. Directory visibility depends on the app version, sign-in and workspace permissions. Use the miwu profile card to preview listings if the app lacks a directory or the remote CLI omits a valid plugin service ID. miwu does not forward installation, activation, publishing, sharing changes, credit resets or tool calls.
 
 ## Native image generation and editing
 

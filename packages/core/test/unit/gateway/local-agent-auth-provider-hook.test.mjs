@@ -10,6 +10,7 @@ import {
   isLocalAgentOauthProviderPlugin
 } from "@miwu/core/gateway/core-runtime/local-agent-auth-provider-hook.ts";
 import { virtualApplyPatchToolName } from "@miwu/core/gateway/internal/shared.ts";
+import { mergeProviderPlugins } from "@miwu/core/providers/plugin-templates.ts";
 
 test("Grok local agent auth hook refreshes live login state before authenticating upstream requests", async (t) => {
   await withGrokHome(t, async (grokHome) => {
@@ -251,6 +252,21 @@ test("core gateway config removes Grok unsupported Responses options through dec
     assert.ok(grokPlugin);
     assert.deepEqual(grokPlugin.request.bodyRemove, ["metadata", "external_web_access"]);
   });
+});
+
+test("CCR hooks keep their identities for live auth and get replaced on re-import", () => {
+  const current = grokOauthProviderPlugin();
+  const legacy = { ...current, key: "ccr-local-agent-grok-cli-api-grok-cli-oauth" };
+  const internal = { ...legacy, key: legacy.key + "-internal", providerName: "grok-cli-api::openai_responses" };
+  const manual = { ...legacy, key: "manual-grok-cli-oauth" };
+  const providerPlugins = [legacy, manual, internal];
+  const { providerHooks } = createGatewayPlugin({ config: { providerPlugins } });
+  assert.deepEqual(providerHooks.map(hook => hook.key), [
+    "module:miwu-live-auth:" + legacy.key,
+    "module:miwu-live-auth:" + internal.key
+  ]);
+  const next = [current, { ...internal, key: current.key + "-internal" }];
+  assert.deepEqual(mergeProviderPlugins(providerPlugins, next), [manual, ...next]);
 });
 
 test("local agent OAuth plugin detector only matches managed OAuth imports", () => {

@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -294,7 +295,7 @@ export function scanExternalToolProviders(options: {
   for (const source of envSources) {
     for (const mapping of knownEnvMappings) {
       const apiKey = source.entries[mapping.keyEnv]?.trim();
-      if (!apiKey || apiKey.length < 8 || apiKey === "miwu-local-agent-login") continue;
+      if (!apiKey || apiKey.length < 8 || isLocalAgentLogin(apiKey)) continue;
       const preset = providerPresets.find((p) => p.id === mapping.presetId);
       const endpoint = preset ? primaryProviderPresetEndpoint(preset) : undefined;
       const customBaseUrl = mapping.baseUrlEnv ? source.entries[mapping.baseUrlEnv]?.trim() : undefined;

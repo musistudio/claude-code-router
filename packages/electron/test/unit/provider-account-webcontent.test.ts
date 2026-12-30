@@ -6,33 +6,18 @@ import {
 } from "@miwu/electron/main/provider-account-webcontent.ts";
 
 test("browser account fetch handler uses built-in browser partition and sanitizes manual cookie headers", async () => {
-  let browserWindowOptions: any;
   let viewOptions: any;
   let loadedUrl = "";
   let scriptRequest: any;
   let closed = false;
 
-  class FakeBrowserWindow {
-    contentView = {
-      addChildView: () => undefined,
-      removeChildView: () => undefined
-    };
-
-    constructor(options: any) {
-      browserWindowOptions = options;
-    }
-
-    close() {
-      closed = true;
-    }
-
-    isDestroyed() {
-      return false;
-    }
-  }
-
   class FakeWebContentsView {
     webContents = {
+      isDestroyed: () => false,
+      close: (options: { waitForBeforeUnload: boolean }) => {
+        assert.equal(options.waitForBeforeUnload, false);
+        closed = true;
+      },
       executeJavaScript: async (script: string) => {
         scriptRequest = extractSerializedRequest(script);
         return {
@@ -45,6 +30,7 @@ test("browser account fetch handler uses built-in browser partition and sanitize
         };
       },
       loadURL: async (url: string) => {
+        if (url.endsWith("/fail")) throw new Error("load failed");
         loadedUrl = url;
       }
     };
@@ -59,7 +45,6 @@ test("browser account fetch handler uses built-in browser partition and sanitize
   }
 
   const handler = createProviderAccountWebContentFetchHandler({
-    BrowserWindow: FakeBrowserWindow,
     WebContentsView: FakeWebContentsView,
     session: {
       fromPartition(partition: string) {
@@ -69,7 +54,7 @@ test("browser account fetch handler uses built-in browser partition and sanitize
     }
   });
 
-  const result = await handler({
+  const request: Parameters<typeof handler>[0] = {
     credentials: "omit",
     endpoint: "https://vendor.example.com/api/account",
     headerTemplates: {
@@ -86,12 +71,16 @@ test("browser account fetch handler uses built-in browser partition and sanitize
       name: "Vendor"
     },
     requestOrigin: "https://vendor.example.com"
-  });
+  };
+  const result = await handler(request);
 
   assert.deepEqual(result.payload, { balance: 10 });
   assert.equal(loadedUrl, "https://vendor.example.com");
   assert.equal(closed, true);
-  assert.equal(browserWindowOptions.show, false);
+  closed = false;
+  await assert.rejects(handler({ ...request,
+    requestOrigin: "https://vendor.example.com/fail" }), /load failed/);
+  assert.equal(closed, true);
   assert.equal(viewOptions.webPreferences.partition, "persist:miwu-built-in-browser");
   assert.equal(scriptRequest.credentials, "omit");
   assert.equal(scriptRequest.endpoint, "https://vendor.example.com/api/account");

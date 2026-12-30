@@ -43,8 +43,18 @@ export function availableThemes(value: Appearance) {
 
 export function installThemePlugin(value: Appearance, manifest: ThemePluginManifest): Appearance {
   const current = value.themePlugins?.[manifest.id];
-  const entry: InstalledThemePlugin = { enabled: false, ...current, manifest };
+  if (current?.manifest.version === manifest.version) return value;
+  const entry: InstalledThemePlugin = current
+    ? { ...current, previousManifest: current.manifest, manifest }
+    : { enabled: false, manifest };
   return { ...value, themePlugins: { ...value.themePlugins, [manifest.id]: entry } };
+}
+
+export function rollbackThemePlugin(value: Appearance, id: string): Appearance {
+  const current = value.themePlugins?.[id];
+  if (!current?.previousManifest) return value;
+  const { previousManifest: manifest, ...rest } = current;
+  return { ...value, themePlugins: { ...value.themePlugins, [id]: { ...rest, manifest } } };
 }
 
 export function setThemePluginEnabled(value: Appearance, id: string, enabled: boolean): Appearance {

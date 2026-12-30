@@ -1,6 +1,7 @@
 import { disclosureMotion } from "@/motion/presets";
 import { isCatalogAgent } from "@miwu/core/contracts/agent-catalog";
-import { ProfileConnectionBadge, ProfileConnectionList } from "./profile-connections";
+import { isEnabledGlobalProfile } from "@miwu/core/contracts/app";
+import { GlobalScopeBadge, ProfileConnectionBadge, ProfileConnectionList } from "./profile-connections";
 import { motionMs } from "@/motion/tokens";
 import { useEffect, useId, useRef, useState } from "react";
 import { MorphIcon } from "@musistudio/lucide-morph-react";
@@ -98,6 +99,14 @@ export function AgentLogo({ agent, className }: { agent: ProfileConfig["agent"];
       />
     </span>
   );
+}
+
+export function agentSelectOption(agent: ProfileConfig["agent"], option?: { label: string; value: string }) {
+  return {
+    value: option?.value ?? agent,
+    label: option?.label ?? profileAgentLabel(agent),
+    icon: <AgentLogo agent={agent} className="size-4" />
+  };
 }
 
 export function SelectControl({
@@ -344,6 +353,8 @@ export function EndpointTitleBar({
   const loopbackEndpoint = loopbackEndpointFromStatus(value, config);
   const loopbackBaseUrl = gatewayBaseUrlFromEndpoint(loopbackEndpoint);
   const networkEndpoints = running ? gatewayStatus.networkEndpoints ?? [] : [];
+  const globals = config.profile.enabled === false ? [] : config.profile.profiles.filter(isEnabledGlobalProfile);
+  const globalHint = globals.length ? ` · ${t("Global scope")} ${globals.length}` : "";
   const connections = running ? gatewayStatus.profileConnections ?? [] : [];
 
   async function copyEndpoint(valueToCopy: string, key: string) {
@@ -403,13 +414,13 @@ export function EndpointTitleBar({
         aria-controls="endpoint-info-panel"
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={connections.length ? `${value} · ${t("Agent connections")}` : value}
+        aria-label={(connections.length || globals.length ? `${value} · ${t("Agent connections")}` : value) + globalHint}
         className={cn(
           "flex h-6 min-w-0 cursor-pointer items-center gap-2 rounded-full pl-1 pr-1.5 text-left text-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/55",
           open && "text-foreground"
         )}
         onClick={() => setOpen((current) => !current)}
-        title={value}
+        title={value + globalHint}
         type="button"
         unstyled
       >
@@ -421,6 +432,7 @@ export function EndpointTitleBar({
         )}
         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium">{displayValue}</span>
         <ProfileConnectionBadge rows={connections} />
+        {globals.length > 0 && <GlobalScopeBadge count={globals.length} />}
         <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 opacity-65 transition-transform duration-(--ui-duration-panel)", open && "rotate-180")} />
       </Button>
 
@@ -455,7 +467,7 @@ export function EndpointTitleBar({
                     />
                   );
                 })}
-                <ProfileConnectionList rows={connections} />
+                <ProfileConnectionList rows={connections} globals={globals} />
               </div>
             </motion.div>
           )}

@@ -9,10 +9,10 @@
 
 ### 在一个地方，管理你所有的 Agent 与 Provider
 
-让 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy 和兼容 API 客户端连接你选择的供应商，并在一个应用里完成每次请求的路由、降级、增强与观测。
+让 Claude Code、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy、Claude Design、100+ 目录客户端和兼容 API 客户端连接你选择的供应商，在一个应用里完成路由、降级、增强、同步与观测。
 
 <p>
-  <a href="#桌面端推荐"><img alt="下载桌面端" src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD-%E6%A1%8C%E9%9D%A2%E5%AE%A2%E6%88%B7%E7%AB%AF-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
+  <a href="https://github.com/musistudio/miwu/releases/latest"><img alt="下载桌面端" src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD-%E6%A1%8C%E9%9D%A2%E5%AE%A2%E6%88%B7%E7%AB%AF-2563EB?style=for-the-badge&logo=github&logoColor=white" /></a>
   <a href="#快速开始"><img alt="快速开始" src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%BD%BF%E7%94%A8-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B-16A34A?style=for-the-badge&logo=rocket&logoColor=white" /></a>
   <a href="https://miwudesk.top/"><img alt="查看文档" src="https://img.shields.io/badge/%E6%B7%B1%E5%85%A5%E4%BA%86%E8%A7%A3-%E5%AE%8C%E6%95%B4%E6%96%87%E6%A1%A3-0F172A?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
 </p>
@@ -32,22 +32,21 @@
 
 ## 为什么使用 miwu？
 
-miwu 是面向编程 Agent 的本地模型网关与控制平面。它为 Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy 和兼容 API 客户端提供**一个稳定的本地入口**，让你在一个地方管理入口背后的供应商、模型、账号、路由规则与工具。
-
-在 **工作台 → 配置 → 配置方案（Recipes）** 中可以预览、模拟、应用和撤销配置方案。详见[配置方案与可信应用](docs/recipes.md)，包含 CLI 示例、分享规则与应用授权说明。
+**miwu**（v4.0.0，原 Claude Code Router / CCR）是面向编程 Agent 的本地模型网关与控制平面，由 **RestAI 原生 Rust 网关内核（`miwu-restai`）** 与 **Node.js 管理平面（内置 `node:sqlite`）** 组成。它为各类 CLI 与桌面 Agent 提供**一个稳定的本地入口**，让你在一个地方统一管理供应商、模型、账号、路由规则、工具与诊断观测。
 
 你可以使用 miwu：
 
-- **统一管理所有 Agent 与 Provider**，不再为每个客户端维护一套独立模型配置。
-- **切换供应商或模型而不改变工作流**，无需反复修改 Agent 配置文件。
-- **通过重试、凭据池、Key 轮换和 Fallback 保持请求可用**。
-- **通过 Fusion 视觉、联网搜索、MCP 工具和按需发现扩展现有模型**。
-- **通过请求日志、最终路由、耗时、Token、成本估算和账号状态了解真实运行情况**。
+- **统一管理所有 Agent 与供应商**，不再为每个客户端单独维护一套模型配置。
+- **可视化编排并安全验证路由**，在五列关系图（`Agents → Routes → Providers → Models → Tools`）上拖拽连线，支持 **路由预演**、**配置方案（Recipes）** 与 **撤销上次编辑**。
+- **保障请求持续可用**，内置重试、多 Key 凭据池、有序 Fallback 以及按额度自动切换账号。
+- **为任意模型扩展能力**，支持 Fusion 视觉、联网搜索、生图/生视频、直连或按需发现的 MCP 工具，以及权限隔离的扩展应用。
+- **跨设备同步与安全共享**，通过 **miwu Cloud** 接入托管云模型、使用 AES-256-GCM 端到端加密同步配置，并通过个人设备组网加密共享本机模型。
+- **清晰观测运行状态**，提供可自定义布局的概览仪表盘、macOS 托盘实时监控、账户余额卡片以及按需开启的请求与会话链路追踪。
 
-miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Content / Interactions、OpenRouter、DeepSeek、SiliconFlow、Moonshot、Kimi Code、Mistral、Z.AI、百炼以及自定义兼容供应商。
+miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Content / Interactions、OpenRouter、DeepSeek、SiliconFlow、Moonshot、Kimi Code、Mistral、Z.AI、百炼、30+ 内置预设以及自定义兼容供应商。
 
 <details open>
-<summary><strong>支持的 Agent</strong></summary>
+<summary><strong>支持的 Agent（11 个深度适配 + 100+ 内置目录客户端）</strong></summary>
 
 <div align="center">
 
@@ -128,7 +127,7 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
   </tr>
   <tr>
     <td align="center" width="20%">
-      <a href="docs/src/content/docs/zh/configuration/agents/antigravity.md">
+      <a href="https://miwudesk.top/configuration/agents/antigravity/">
         <img src="/packages/ui/src/assets/agent-logos/antigravity.png" width="44" height="44" alt="Antigravity 图标" />
         <br />
         <strong>Antigravity (CLI & APP)</strong>
@@ -137,13 +136,24 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
   </tr>
 </table>
 
+<sub>同时内置 100+ 目录客户端（Claude Desktop、Gemini CLI、Qwen Code、Copilot CLI、Cline、Goose、Crush、OpenClaw、Cursor Private Inference、Zed、Cherry Studio 等），可运行 <code>miwu agent types</code> 或在快速接入中搜索。</sub>
+
 </div>
 
 </details>
 
-## 快速开始
+## v4.0.0 新特性
 
-**v3.1.6** 支持在 Codex 桌面应用中查看当前模型供应商的余额和用量，也可以为 Codex 配置档案指定原生生图和图片编辑所用的供应商与模型。 [发行说明](https://github.com/musistudio/miwu/releases/tag/v3.1.6) · [Codex 配置指南](https://miwudesk.top/configuration/agents/codex/)
+- **全新 miwu 品牌与 RestAI 原生网关**：由 CCR 全面升级为 **miwu**（`@musistudio/miwu`、`miwu` / `miwu-app`、`miwu://`），采用原生 Rust RestAI 网关内核（`miwu-restai`）与内置 `node:sqlite`。
+- **五列可视化工作台与配置方案（Recipes）**：在 `Agents → Routes → Providers → Models → Tools` 画布上拖拽连线，支持智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）与本机自动发现（含 `cc-switch`、`magpie` 导入）、**路由预演**、可分享的声明式 **Recipes** 以及 **撤销上次编辑**。
+- **100+ Agent 目录与账号自动切换**：除 11 个深度集成 Agent 外新增 100+ 目录客户端，支持 **miwu 隔离** / **全局默认** 范围，并为 Claude Code 与 Codex 提供 **直连账号、账号文件夹与按额度自动切换**。
+- **可自定义概览与托盘**：四列可拖拽缩放的概览仪表盘（请求热区、模型构成、延迟/成本散点、路由流向桑基图与实时余额卡片）以及可定制的 macOS 托盘。
+- **AI 友好的管理 CLI**：桌面端内置 `miwu-app`、npm 提供 `miwu`，支持结构化 `help --json`、`help desktop --json`、`config`、`overview`、`balance`、`account`、`recipe`、`plugin` 与 `rpc` 命令。
+- **miwu Cloud**：支持托管云端模型、AES-256-GCM 端到端加密配置同步，以及通过 **个人设备组网** 端到端加密共享本机 RestAI 模型。
+
+> **从 CCR（v3.x）升级？** 升级前请先备份原配置目录。miwu v4.0.0 默认使用 `~/.miwu`（Windows 为 `%APPDATA%\miwu`），不会改动旧目录；环境变量统一切换为 `MIWU_` 前缀（如 `MIWU_WEB_AUTH_TOKEN`、`MIWU_CLOUD_URL`），请同步更新启动脚本和 Docker 卷挂载。
+
+## 快速开始
 
 ### 桌面端（推荐）
 
@@ -189,131 +199,132 @@ miwu 支持 OpenAI Chat / Responses、Anthropic Messages、Gemini Generate Conte
 
    </details>
 
-2. 启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）、本机自动发现或 30+ 预设接入供应商，核对地址、协议和模型后保存。Web 端扫描对象为网关所在主机。
-3. 在 **Agents** 列点击档案打开右侧 **Agent 检查器**（或直接在五列关系图拖拽连线）绑定模型并选择 **miwu 隔离** 或 **全局默认** 范围；应用全局默认前请先核对主要客户端文件预览。
-4. 点击顶部标题栏居中的 **启动服务**，默认网关地址为 `http://127.0.0.1:3456`。在 **工作台 → 诊断 → 请求** 开启请求日志后，用 Agent 发出一条请求，核对命中的供应商、模型、状态和耗时。新配置默认关闭请求日志与正文采集；开启请求日志后即可同时在 **诊断 → 会话** 查看会话分析。
-5. 使用 **工作台 → 配置 → 路由预演**（或 `miwu routing explain`）本地静态模拟命中与回退顺序，使用 **配置方案（Recipes）** 复用与导出配置，或用 **撤销上次编辑** 回滚最近一次路由修改。主动发起的真实连通性测试可能产生费用。
+2. **接入供应商**：启动后默认进入 **工作台 → 配置**（内置 `Claude Code` 与 `Codex` 档案）。点击 **Providers** 列新增按钮，通过 30+ 预设、本机自动发现或智能粘贴（API Key / cURL / JSON / `.env` / URL / `miwu://recipe`）快速接入。
+3. **绑定 Agent**：点击 **Agents** 列中的档案打开 **Agent 检查器**（或在五列关系图上直接拖拽连线），选择模型并指定 **miwu 隔离**（推荐）或 **全局默认** 范围；应用全局默认前可先核对目标文件预览。
+4. **启动并验证**：点击顶部标题栏居中的 **启动服务**（默认网关地址 `http://127.0.0.1:3456`）。在 **工作台 → 诊断 → 请求** 按需开启请求日志（同时驱动 **会话** 分析）以查看最终路由、状态、Token 与耗时，或使用 **路由预演**（`miwu routing explain`）本地模拟命中规则。
 
-默认构建精简了 IM 接力、浏览器自动化和部分内置应用。参见[构建选项、接入命令与配置恢复](docs/local-workflow.md)。
+### npm CLI
 
-### 让 AI 管理 miwu
-
-打开桌面端的 **设置 → 通用 → 让 AI 使用 miwu**，点击 **复制提示词**，交给能访问本机终端的 AI。桌面版已内置 `miwu-app`，无需另装 Node.js 或 npm 包。用 `miwu-app help --json` 查询命令，`miwu-app provider list` 查看供应商，`miwu-app agent --help` 查看档案配置方法。详见 [CLI 操作指南](docs/src/content/docs/zh/guides/cli.md)。
-
-### miwu Cloud（CLI）
-
-用 `miwu cloud server` 核对服务地址。自建部署可用 `miwu cloud server https://your-host.example` 保存可信地址，CLI 与桌面端共用。`MIWU_CLOUD_URL` 优先于保存的配置，`miwu cloud server --default` 恢复打包默认值。
-
-```sh
-miwu cloud login
-miwu cloud status
-miwu cloud models
-```
-
-CLI 可以独立登录。管理员可使用 `miwu cloud login --admin <email>`，在隐藏提示中输入密码。可用 `miwu cloud login github` 或 `miwu cloud login google` 指定登录方式。加 `--no-browser` 可在同一台电脑手动打开链接。通过 SSH 使用时，运行 `miwu cloud login --device`，在可信浏览器登录网页，5 分钟内从控制台「设备与 CLI 登录」生成一次性码，90 秒内在终端隐藏输入。不要转发登录码。
-
-如果账号已启用双因素认证，请在隐藏提示中输入六位动态口令或一次性恢复码。验证成功后，miwu 才会保存会话并绑定这台设备。
-
-兑换码只充值到个人钱包，兑换前请确认当前付款账户。用 `miwu cloud connect <model>` 配置模型。运行 `miwu cloud test <model> --confirm` 会发送一次付费请求，最多输出 8 个 Token，显示请求编号和可计算的目录价估算，实际费用以账单为准。
-
-用 `miwu cloud devices` 和 `miwu cloud remove-device <id>` 下线其他设备并撤销关联的 Cloud 密钥。旧版未绑定设备的密钥要单独撤销，第三方密钥要到对应供应商轮换。丢失同步密钥时，先确认本机配置完整可信，重新登录，用 `miwu cloud keygen` 生成并保存新密钥，5 分钟内运行 `miwu cloud reset-sync --confirm` 输入新密钥。此操作会永久替换旧云端快照。
-
-#### 个人设备组网
-
-登录后在桌面端的 miwu Cloud 中勾选本机模型并开始共享，或用下面的命令。将 `my-provider/my-model` 换成实际配置的供应商名和模型 ID。CLI 与桌面端在同一设备共用一个共享会话。
-
-```sh
-miwu cloud network key --confirm
-miwu cloud network start my-provider/my-model
-```
-
-首条命令创建或替换组网密钥，请立即安全保存。保持第二条命令运行，按 Ctrl+C 停止共享。在另一终端运行 `miwu cloud network` 获取个人 Base URL 和包含设备 ID 的完整模型名。在 OpenAI 兼容客户端填写该地址、组网密钥和完整模型名即可使用 Chat Completions（含流式）。设备离线时请求失败，不会切换到付费模型。
-
-`miwu cloud network usage` 查看最近 50 条请求的用量、价格和估算费用。Cloud 转发请求，不扣 Cloud 余额。供应商密钥留在设备上，供应商可能收费。使用 `miwu cloud network revoke --confirm` 撤销组网密钥。当前支持可由 RestAI 直连的供应商，暂不支持账号插件、自定义请求头和请求转换。
-
-正式发布时通过构建变量 `MIWU_CLOUD_RELEASE_URL` 指定官方 HTTPS 地址。
-
-### miwu Cloud（桌面端）
-
-点击左下角侧边栏头像（侧边栏收起或窄屏时位于右上角）打开 **miwu Cloud**。新设备可在首次设置时选择「登录并同步配置」。桌面端、CLI 和 Docker 默认连接 `https://usemiwu.dev`。使用其他部署时，请在启动应用前设置 `MIWU_CLOUD_URL` 为对应的 HTTPS 地址。登录前请核对服务地址。
-
-1. 桌面端仅支持通过 GitHub 或 Google 登录。在系统浏览器中完成授权后返回 miwu。管理员需先配置对应的登录插件，并为新用户开放注册。首次进入会开通默认币种的个人账务账户。
-2. 点击「兑换充值码」，输入管理员发放的同币种充值码。首页显示可用余额，点右上角账户可查看总额与冻结金额。
-3. 在「云端模型」勾选模型，点击「接入 miwu」。随后可在 Agent 配置档案中使用 `miwu-cloud` 供应商。扩大授权范围时会生成新密钥，旧密钥可在「账户 → 模型密钥」中撤销。退出登录不会自动撤销网关密钥。
-4. 首台设备点击「设置同步」，生成独立同步密钥并存入密码管理器，确认保存后上传。新设备登录同一账户后，首次设置会提示恢复已有的云端配置。输入原同步密钥，点击「下载配置」并确认。也可稍后通过头像打开「同步」。后续手动点击「立即同步」，双端都有改动时选择保留的版本。下载前会在本机加密备份原配置，可在「更多操作」中恢复。
-
-端到端加密覆盖供应商及凭据、路由、首选供应商、超时和虚拟模型。只向可信设备同步。同步密钥不会上传或自动保存，账户密码无法找回它。网关仍会处理模型请求。桌面端与同一配置目录中的 `miwu cloud` 命令共享会话、同步记录和加密格式。
-
-### CLI
-
-npm CLI 要求 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+。无需 Electron，也能启动相同的模型网关与浏览器管理界面：
+需要 **Node.js 22.16+（22.x）或 24+**（内置 `node:sqlite`），无需 Electron 即可启动原生 RestAI 网关与浏览器管理界面：
 
 ```sh
 npm install -g @musistudio/miwu@latest
 miwu ui
 ```
 
-npm 包提供 `miwu` 命令。桌面版提供 `miwu-app` 命令并处理 `miwu://` 链接。
-
-升级前请备份原配置目录。新版默认读取 `~/.miwu`（Windows 为 `%APPDATA%\miwu`），不会自动移动原目录。请同步更新启动脚本、以 `MIWU_` 开头的环境变量和 Docker 卷挂载。
-
-打开 `http://127.0.0.1:3458`，然后按照上面的 **接入供应商 → 绑定 Agent → 验证并启动** 流程操作。模型网关仍位于 `http://127.0.0.1:3456`。服务模式、鉴权和 Profile 命令见 [CLI 命令参考](https://miwudesk.top/guides/cli/)。
+- 浏览器管理界面默认运行在 `http://127.0.0.1:3458`，模型网关默认运行在 `http://127.0.0.1:3456`。
+- 桌面端内置对应的 `miwu-app` CLI（复用内嵌运行时，无需另装 Node.js）并处理 `miwu://` 深链。
+- 完整命令见 [packages/cli/README_zh.md](packages/cli/README_zh.md) 与 [CLI 命令参考](https://miwudesk.top/guides/cli/)。
 
 ### Docker
+
+直接使用已发布的多架构镜像（`amd64` / `arm64`）与持久化 `miwu-data` 数据卷：
+
+```sh
+docker compose -f docker-compose.release.yml up -d
+docker compose -f docker-compose.release.yml logs -f miwu
+```
+
+或从源码构建并启动：
 
 ```sh
 npm run docker:compose:up
 ```
 
-Docker 默认通过 `http://127.0.0.1:3458` 提供管理界面与网关路由。Docker 在镜像内编译 RestAI 原生网关。存在 `../../restai` 时，npm 脚本会从该仓库导出锁定版本。远程暴露 miwu 前，请先阅读 [Docker 部署指南](https://miwudesk.top/guides/docker/)。
+Docker 默认通过 Nginx 在 `http://127.0.0.1:3458` 统一提供管理界面与模型网关路由。远程部署前请阅读 [docker/README.md](docker/README.md) 与 [Docker 部署指南](https://miwudesk.top/guides/docker/)。
 
-## 构建桌面应用
+## 让 AI 管理 miwu
 
-请安装 Node.js 22.16 及以上的 22.x 版本或 Node.js 24+、Git 和 Rust stable，然后执行 `npm ci`。CLI 和 Electron 均使用内置的 `node:sqlite`，无需单独编译 SQLite 模块。本分支使用 [RestAI 原生内核](native/README.md)，构建和代理配置、当前兼容性限制见该文档。
+桌面端与 CLI 提供面向 AI 助手的结构化管理接口：
 
-| 目标 | 命令 | 产物目录 |
-| --- | --- | --- |
-| macOS 本地 DMG/ZIP | `npm run build:app:mac` | `release-local/` |
-| Windows 本地 NSIS 安装包 | `npm run build:app:win` | `release-local/` |
+1. 在桌面端打开 **设置 → 通用 → 让 AI 使用 miwu**，点击 **复制提示词** 并交给可访问本机终端的 AI 助手。
+2. 按需发现命令与字段结构：
 
-请在 Windows x64 上打包 Windows 应用。推送 `v*` tag 时，release workflow 会分别在 macOS runner 和 `windows-latest` 上构建 macOS 与 Windows 产物。
+```sh
+miwu-app help --json
+miwu-app help desktop --json
+miwu-app provider list
+miwu-app agent add codex --name Review --model lab/model --dry-run
+```
+
+使用 npm CLI 时将 `miwu-app` 替换为 `miwu`。管理输出默认脱敏凭据，并支持 `--dry-run`、`--confirm` 与 `--revision` 并发保护。
+
+## miwu Cloud
+
+点击桌面端侧边栏左下角头像（或在终端使用 `miwu cloud`）即可打开 **miwu Cloud**。正式构建默认连接 `https://usemiwu.dev`；自建部署可设置 `MIWU_CLOUD_URL` 或运行 `miwu cloud server https://your-host.example`。
+
+```sh
+miwu cloud login               # 支持 GitHub、Google、--admin、SSH --device 及 2FA
+miwu cloud status              # 查看账号、钱包/组织计费与 Stripe 充值限额
+miwu cloud models              # 浏览托管云端模型，并通过 `miwu cloud connect` 接入
+miwu cloud sync                # 基于 AES-256-GCM 的跨设备端到端加密配置同步
+miwu cloud network start my-provider/my-model  # 通过加密隧道共享本机 RestAI 模型
+```
+
+- **托管云端模型与充值**：支持 GitHub / Google 登录、Stripe 充值（`miwu cloud topup`），一键将 `miwu-cloud` 模型接入任意 Agent 档案。
+- **端到端加密同步**：使用本地生成的同步密钥加密供应商、凭据、路由、首选供应商、超时与虚拟模型（同步密钥永不上传），下载前自动创建本机加密备份。
+- **个人设备组网**：通过端到端加密隧道跨设备共享本机直连 RestAI 模型，支持 `mw2.…` 发布者公钥固定与逐设备显式授权（`miwu cloud network allow`）。
+
+完整的安全模型、设备管理与命令说明见 [miwu Cloud 文档](https://miwudesk.top/configuration/cloud/)。
 
 ## 工作方式
 
 ```text
-Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · Kilo Code · OpenCode · Pi · ZCode · WorkBuddy · 兼容 API 客户端
-                              │
-                              ▼
-                         miwu :3456
-              配置档案 · 路由 · 凭据 · 工具 · 日志
-                              │
-                              ▼
-                  命中的供应商、模型与账号
+Claude Code · Codex · Antigravity · Grok · Kimi · Kilo · OpenCode · Pi · ZCode · WorkBuddy · 100+ 目录客户端
+                                         │
+                                         ▼
+                                    miwu :3456
+              RestAI 内核 · 配置档案 · 路由 · 账号 · 工具 · 观测
+                                         │
+                                         ▼
+                  上游供应商 · miwu Cloud · 个人设备组网
 ```
 
 ## 核心能力
 
 | 能力领域 | 功能亮点 |
 | --- | --- |
-| **Agent** | Claude Code、Claude Design、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode 和 WorkBuddy 配置档案；模型覆盖；作用范围；环境变量；CLI / App 启动入口；多开工作流 |
-| **供应商** | 内置预设和自定义端点；协议探测；模型发现；连通性检测；按支持情况导入本机登录态；单 Key 与凭据池 |
-| **模型与路由** | 可搜索模型目录；用于任务选择的模型描述；Header / Body 条件；模型前缀；请求改写；重试；有序 Fallback |
-| **工具与扩展** | Fusion 模型；MCP 按需发现；内置浏览器自动化；Chrome 登录态导入；wrapper / core gateway plugin；本地路由与虚拟模型 |
-| **访问与额度** | 独立的 miwu 客户端 Key，可设置有效期以及本地请求、Token 和图片限额 |
-| **日志与观测** | 请求 / 响应详情；最终供应商、模型与凭据；状态；耗时；Token；成本估算；工具调用；Agent 执行链路 |
-| **AgentClaw** | 通过微信 iLink、企业微信、Slack、Discord、Telegram、LINE、飞书和钉钉接力 Agent |
+| **Agent** | 11 个深度适配客户端（Claude Code、Codex、Antigravity、Grok CLI、Kimi CLI、Kilo Code、OpenCode、Pi、ZCode、WorkBuddy、Claude Design）及 100+ 内置目录客户端；`miwu` 隔离与全局范围；CLI / App 启动；多开工作流 |
+| **供应商与账号** | 30+ 内置预设与自定义端点；智能粘贴与本机发现（`Ollama`、`LM Studio`、`vLLM`、`cc-switch`、`magpie`）；协议探测；多 Key 凭据池；Claude Code 与 Codex 直连账号、账号文件夹及按额度自动切换 |
+| **模型与路由** | 五列可视化连线画布；可搜索模型目录；Header / Body 条件规则；Node.js 路由脚本；前缀与请求改写；重试与有序 Fallback；本地 **路由预演**（`miwu routing explain`）与 **撤销上次编辑** |
+| **配置方案与自动化** | 可校验、可预览、可撤销的 JSON **配置方案（Recipes）** 与无密钥 `miwu://recipe` 分享链接；面向 AI 助手与脚本的结构化 `miwu` / `miwu-app` CLI |
+| **概览与观测** | 四列可自定义概览仪表盘（请求热区、模型构成、延迟/成本散点、路由流向桑基图、实时余额卡片）；可定制 macOS 托盘；按需开启的 **请求** 日志与 **会话** 链路分析 |
+| **miwu Cloud** | 托管云端模型与 Stripe 充值；AES-256-GCM 端到端加密跨设备同步；端到端加密的 **个人设备组网** 本机模型共享 |
+| **工具与扩展** | Fusion 组合模型（视觉、联网搜索、生图/生视频、自定义 MCP）；直连或按需发现 MCP；`application-v1` 可信应用；wrapper / core gateway 插件与 `miwu plugin init/debug/install` 开发工作流 |
+| **访问与额度** | 独立的 miwu 客户端 API Key，支持有效期预设以及本地请求数、Token 与图片限额 |
+| **AgentClaw *（可选构建）*** | 使用 `MIWU_FEATURES=agentclaw` 或 `all` 构建时，支持通过微信 iLink、企业微信、Slack、Discord、Telegram、LINE、飞书与钉钉接力本机 Agent |
 
-## 准备好后，继续深入
+## 从源码构建
 
-完整文档位于 **[miwudesk.top](https://miwudesk.top/)**。
+请安装 **Node.js 22.16+（22.x）或 24+**、**Git** 与 **Rust stable**（用于编译 `native/` 下的原生 `miwu-restai` 网关），在仓库根目录执行 `npm ci`：
+
+```sh
+# 默认精简构建（不含 AgentClaw、浏览器自动化及内置产品应用）
+npm run build:assets
+
+# 包含全部可选特性的完整构建（或设置 MIWU_FEATURES=all）
+npm run build:full
+```
+
+| 目标 | 命令 | 产物目录 |
+| --- | --- | --- |
+| macOS 本地 DMG / ZIP | `npm run build:app:mac` | `release-local/` |
+| Windows 本地 NSIS 安装包 *（需在 Windows x64 上构建）* | `npm run build:app:win` | `release-local/` |
+
+更多 RestAI 构建说明、`MIWU_FEATURES` 开关与本地开发流程见 [native/README.md](native/README.md) 与 [docs/local-workflow.md](docs/local-workflow.md)。
+
+## 完整文档
+
+完整文档位于 **[miwudesk.top](https://miwudesk.top/)**：
 
 - [安装并启动 miwu](https://miwudesk.top/guides/install/)
-- [配置供应商](https://miwudesk.top/guides/provider/)
-- [了解路由与完整配置](https://miwudesk.top/configuration/overview/)
-- [配置方案](https://miwudesk.top/configuration/recipes/) 与 [miwu Cloud](https://miwudesk.top/configuration/cloud/)
-- [使用 CLI](https://miwudesk.top/guides/cli/)
-- [通过 Docker 部署](https://miwudesk.top/guides/docker/)
-- [排查常见问题](https://miwudesk.top/troubleshooting/)
+- [接入供应商](https://miwudesk.top/guides/provider/)
+- [Agent 配置与 11 个专页指南](https://miwudesk.top/configuration/profiles/)
+- [概览仪表盘](https://miwudesk.top/configuration/overview/) 与 [智能路由](https://miwudesk.top/routing/)
+- [配置方案（Recipes）](https://miwudesk.top/configuration/recipes/) 与 [miwu Cloud](https://miwudesk.top/configuration/cloud/)
+- [Fusion](https://miwudesk.top/fusion/)、[MCP 工具](https://miwudesk.top/toolhub/) 与 [扩展](https://miwudesk.top/extensions/)
+- [CLI 参考](https://miwudesk.top/guides/cli/) 与 [Docker 部署](https://miwudesk.top/guides/docker/)
+- [常见问题排查](https://miwudesk.top/troubleshooting/)
 
 ## 支持与赞助
 
@@ -321,39 +332,11 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 
 <p>如果你觉得这个项目有帮助，欢迎赞助项目开发。非常感谢你的支持。</p>
 
-<table>
-  <tr>
-    <td align="center" width="220">
-      <a href="https://ko-fi.com/F1F31GN2GM">
-        <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="通过 Ko-fi 赞助" />
-      </a>
-      <br />
-      <sub>通过 Ko-fi 单次赞助</sub>
-    </td>
-    <td align="center" width="220">
-      <a href="https://paypal.me/musistudio1999">
-        <img src="https://img.shields.io/badge/PayPal-Sponsor-003087?logo=paypal&logoColor=white" alt="通过 PayPal 赞助" />
-      </a>
-      <br />
-      <sub>国际赞助通道</sub>
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center" width="220">
-      <strong>支付宝</strong>
-      <br />
-      <img src="/blog/images/alipay.jpg" width="160" alt="支付宝收款码" />
-    </td>
-    <td align="center" width="220">
-      <strong>微信支付</strong>
-      <br />
-      <img src="/blog/images/wechat.jpg" width="160" alt="微信支付收款码" />
-    </td>
-  </tr>
-</table>
+<p>
+  <a href="https://ko-fi.com/F1F31GN2GM">
+    <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="通过 Ko-fi 赞助" />
+  </a>
+</p>
 
 </div>
 
@@ -366,7 +349,7 @@ Claude Code · Claude Design · Codex · Antigravity · Grok CLI · Kimi CLI · 
 <table width="100%">
   <tr>
     <td align="center" width="330">
-      <a href="https://www.bigmodel.cn/claude-code?ic=FPF9IVAGFJ">
+      <a href="https://www.bigmodel.cn/claude-code">
         <img src="/docs/public/provider-icons/zhipu-cn-general.png" width="42" height="42" alt="智谱图标" />
         <br />
         <strong>Z智谱</strong>

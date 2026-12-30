@@ -1,9 +1,12 @@
+import { importCcrHistory } from "@miwu/core/storage/ccr-history";
 import { createHash } from "node:crypto";
 import { undoSettings, undoValuesEqual } from "@miwu/core/contracts/undo";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   APP_CONFIG_DB_FILE,
+  CCR_CONFIG_DB_FILE,
+  DATADIR,
   LEGACY_ACTIVE_CONFIG_FILE,
   LEGACY_API_KEYS_DB_FILES,
   LEGACY_CONFIG_FILE,
@@ -273,6 +276,16 @@ export class ConfigRepository {
       configureSqliteDatabase(database);
       createSchema(database);
       migrateLegacySqliteStores(database, this.removeFile);
+      if (CCR_CONFIG_DB_FILE && samePath(this.dbFile, APP_CONFIG_DB_FILE)) {
+        importCcrConfig(database, CCR_CONFIG_DB_FILE);
+        try {
+          await importCcrHistory(database, dirname(CCR_CONFIG_DB_FILE), dbDir, DATADIR);
+        } catch (error) {
+          // A locked profile or unavailable volume must not prevent loading
+          // the user's settings. An incomplete import has no completion marker.
+          console.warn(`[config] CCR history import will retry on next launch: ${formatError(error)}`);
+        }
+      }
       migrateLegacyOnboardingMarker(database, this.removeFile);
       drainLegacyCleanup(database, this.removeFile, "legacy-json-config");
     } catch (error) {
@@ -440,6 +453,49 @@ function createSchema(database: SqlDatabase): void {
     INSERT OR IGNORE INTO config_schema_migrations (id, applied_at, details_json)
     VALUES ('${cleanupQueueBackfillMigrationId}', '${new Date().toISOString()}', '');
   `);
+}
+
+function migrateCcrProfileEnv(json: string): string {
+  const config = parseAppConfigJson(json);
+  const profiles = isObject(config.profile) ? config.profile.profiles : undefined;
+  if (!Array.isArray(profiles)) return json;
+  for (const profile of profiles) {
+    if (!isObject(profile) || !isObject(profile.env)) continue;
+    for (const suffix of ["NATIVE", "URL", "MESSAGES", "AUTH_FILE"]) {
+      const key = "CCR_CODEX_GATEWAY_" + suffix;
+      if (Object.hasOwn(profile.env, key)) profile.env["MIWU_CODEX_GATEWAY_" + suffix] ??= profile.env[key];
+    }
+  }
+  return JSON.stringify(config);
+}
+
+// CCR may still be installed. Never enqueue its live database for legacy cleanup.
+function importCcrConfig(database: SqlDatabase, file: string): void {
+  const migration = "ccr-config-v1";
+  if (!existsSync(file) || legacyJsonConfigFiles.some(path => existsSync(path))) return;
+  runTransaction(database, () => {
+    if (database.prepare("SELECT 1 FROM config_schema_migrations WHERE id = ?").get(migration) ||
+        database.prepare("SELECT 1 FROM app_config WHERE key = ?").get(appConfigKey) ||
+        database.prepare("SELECT 1 FROM api_keys LIMIT 1").get()) return;
+
+    const source = createSqliteDatabase(file, { readOnly: true });
+    try {
+      runSqliteTransaction(source, () => {
+        const settings = queryRows(source, "SELECT key, value_json, updated_at FROM app_config");
+        const raw = settings.find(row => row.key === appConfigKey);
+        if (!raw) return;
+        raw.value_json = migrateCcrProfileEnv(readString(raw.value_json) ?? "");
+        const insert = database.prepare("INSERT INTO app_config (key, value_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING");
+        for (const row of settings) insert.run(row.key, row.value_json, row.updated_at);
+        if (source.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_keys'").get()) {
+          insertRawApiKeyRows(database, queryRows(source, "SELECT * FROM api_keys ORDER BY rowid"));
+        }
+        database.prepare("INSERT INTO config_schema_migrations (id, applied_at) VALUES (?, ?)").run(migration, new Date().toISOString());
+      });
+    } finally {
+      source.close();
+    }
+  });
 }
 
 function migrateLegacySqliteStores(database: SqlDatabase, removeFile: (file: string) => void): void {

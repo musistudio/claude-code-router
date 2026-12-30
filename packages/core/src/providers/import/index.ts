@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -75,7 +76,7 @@ function endpointUrl(value: unknown, type: GatewayProviderProtocol) {
 function literalKey(value: unknown) {
   const key = readString(value);
   if (!key || /[\s\x00-\x1f*•]|^[$\{<!]|^(?:sk-ant-oat|1password:|op:\/\/|env:|file:)/i.test(key)) return;
-  if (/^(?:miwu-local-agent-login|PROXY_MANAGED|\[REDACTED\]|YOUR_.*KEY)$/i.test(key)) return;
+  if (isLocalAgentLogin(key.toLowerCase()) || /^(?:PROXY_MANAGED|\[REDACTED\]|YOUR_.*KEY)$/i.test(key)) return;
   return key;
 }
 

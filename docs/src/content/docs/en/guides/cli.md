@@ -38,6 +38,55 @@ Start with `help --json`. Use `executable` for subsequent calls and choose a gro
 
 Replace `miwu` in the examples below with `miwu-app` or the copied executable path. Both commands prefer a running desktop in the same user's configuration directory, then a running CLI service. Offline edits take effect on the next start. Use `gateway status` to identify the active owner. Desktop access uses a local socket or Windows named pipe and requires no web server.
 
+## Automate multi-step tasks
+
+```sh
+miwu doctor --json
+miwu describe
+miwu describe batch
+miwu describe plugin test
+miwu describe rpc getRequestLogs
+```
+
+Check `owner`, `gateway.ready` and `issues` in the doctor report. Ordinary plugin development works offline. Use `describe` to list commands with structured definitions. For other commands, use `help <group> <action> --json`.
+
+### Save related changes together
+
+Save this example as `plan.json`, replace the URL and check that the name `lab` is available. Each step is an argument array and can use resources created by earlier steps. See `describe batch` for supported edits. Use inline values within steps. Pass `-` to read the whole plan from stdin.
+
+```json
+{
+  "steps": [
+    ["provider", "add", "--name", "lab", "--url", "https://example.org/v1", "--model", "one"],
+    ["model", "add", "lab", "two"],
+    ["rule", "add", "alias", "--data", { "pattern": "test", "target": "lab/two" }]
+  ]
+}
+```
+
+```sh
+miwu batch @plan.json --dry-run --json
+miwu batch @plan.json --plan "<planId>" --confirm --json
+miwu model list lab
+miwu rule get alias
+```
+
+Preview is the default. Review each step's `fields` and `result` before replacing `<planId>` with the preview value. Preview again if the document, configuration revision or owner type changes. Use generated IDs from the commit as preview IDs can change. No edits are saved if a step fails validation. A commit can reload or restart a running gateway and replaces the latest Recipe undo checkpoint. Run the returned `rollback` argument array before another related edit to restore settings. External effects of plugin code cannot be undone.
+
+### Wait, verify and troubleshoot
+
+```sh
+miwu wait gateway --ready --timeout 15000
+miwu wait plugin hello --state loaded --timeout 15000
+miwu logs list --status error --limit 10
+miwu logs tail --limit 5 --timeout 30000 --json
+miwu request --key-id "<id>" --model lab/two --prompt "hello" --trace --confirm
+```
+
+`logs tail` starts with new rows and emits one JSON object per line. Resume with `--after <id>`. It waits for one row by default and returns a nonzero exit with the cursor on timeout. `request` sends one potentially billable request through the local gateway. Use the ID from `key list` and only send authorized data. Tracing adds a random correlation header. Missing or sampled-out logs can yield `trace.matched=false`.
+
+With `--json`, read `code` and `error` from the last stderr line. On `REVISION_CONFLICT`, reread settings and preview again. On `PROFILE_APPLY_INCOMPLETE`, check `details.clients`. Verify state before retrying a timed-out write or live request.
+
 ## Configure providers, models and agents
 
 Set `UPSTREAM_KEY` in the environment first. Substitute your endpoint and model IDs. If a duplicate provider gets a numeric suffix, use the returned name in selectors.
@@ -154,6 +203,22 @@ miwu plugin status hello
 ```
 
 Use `miwu plugin docs` for the offline tutorial or see the [extension development guide](/en/extensions/). The debug worker uses temporary storage and executes code with your OS privileges. Local installations reference the source directory.
+
+### Manage marketplace versions
+
+Use `plugin updates` to check for releases, `plugin upgrade` to upgrade and `plugin update --data` to edit settings. Replace `example-usage` with an installed ID. Review the preview and pass its `plan` value when confirming. Preview again if the catalog selection or configuration changes.
+
+```sh
+miwu plugin updates
+miwu plugin versions example-usage
+miwu plugin upgrade example-usage --dry-run
+miwu plugin upgrade example-usage --confirm --plan "<plan>"
+miwu plugin install example-usage@1.2.0 --dry-run
+miwu plugin pin example-usage --confirm
+miwu plugin upgrade --all --dry-run
+miwu plugin unpin example-usage --confirm
+miwu plugin rollback example-usage --dry-run
+```
 
 ### Read balances with Electron
 
@@ -316,10 +381,11 @@ miwu cloud login --admin <email>
 miwu cloud login --device
 miwu cloud logout
 
-# Status, Cloud models, vouchers, and device management
+# Status, Cloud models, Stripe top-ups, and device management
 miwu cloud status
 miwu cloud models
-miwu cloud redeem
+miwu cloud topup <amount> <USD|CNY> [--no-browser]
+miwu cloud order <id>
 miwu cloud connect [model ...]
 miwu cloud test <model> --confirm
 miwu cloud revoke <key-id>
@@ -337,12 +403,20 @@ miwu cloud reset-sync --confirm
 # Personal Device Network (shares direct RestAI local models over /v1/chat/completions)
 miwu cloud network [status]
 miwu cloud network key --confirm
+miwu cloud network identity
+miwu cloud network proxy <share-id> <publisher-pin>
+miwu cloud network trusted <share-id>
+miwu cloud network allow <share-id> <public-key> --confirm
+miwu cloud network deny <share-id> <public-key> --confirm
 miwu cloud network revoke --confirm
-miwu cloud network start <provider/model ...>
+miwu cloud network start <provider/model ...> [--market | --invite email[,email...]] [--concurrency N] [--max-requests N] [--per-user N] [--max-output-tokens N]
+miwu cloud network market [cursor]
+miwu cloud network add <share-id>
+miwu cloud network accept
 miwu cloud network usage
 ```
 
-See [miwu Cloud](../../configuration/cloud/) for full authentication, E2EE scope, and device network limits.
+Verify the complete `mw2.` publisher pin outside Cloud for each lease. Only the publishing device can omit `<publisher-pin>`. See [miwu Cloud](../../configuration/cloud/) for full authentication, E2EE scope, and device network limits.
 
 ## Launch Agent Config profiles
 
@@ -385,7 +459,7 @@ Key files: `config.sqlite` (authoritative config and client API keys), `app-data
 | Remote origins | `MIWU_PUBLIC_BASE_URL`, `MIWU_WEB_ALLOWED_ORIGINS` | Trusted public origin and additional allowed browser origins (comma-separated) |
 | Gateway & catalogs | `MIWU_RESTAI_BIN`, `MIWU_MODEL_CATALOG_PATH`, `MIWU_MODEL_CATALOG_URL`, `MIWU_RECIPE_CATALOG_URL`, `MIWU_PLUGIN_MARKETPLACE_URL`, `MIWU_RAW_TRACE_ENABLED` | Override `miwu-restai` path, model/recipe/plugin catalog URLs, and raw trace toggle |
 | Proxy | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Upstream proxy settings and bypass list |
-| miwu Cloud | `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY`, `MIWU_CLOUD_VOUCHER` | Cloud origin, device display name, and non-interactive auth/sync/voucher credentials |
+| miwu Cloud | `MIWU_CLOUD_URL`, `MIWU_CLOUD_DEVICE_NAME`, `MIWU_CLOUD_ADMIN_PASSWORD`, `MIWU_CLOUD_LOGIN_CODE`, `MIWU_CLOUD_MFA_CODE`, `MIWU_CLOUD_SYNC_KEY` | Cloud origin, device display name, and non-interactive auth/sync credentials |
 | Path overrides | `MIWU_INTERNAL_HOME_DIR`, `MIWU_INTERNAL_APP_DATA_DIR`, `MIWU_INTERNAL_USER_DATA_DIR`, `MIWU_AGY_BIN`, `MIWU_NODE_BIN` | Directory and binary overrides for custom or test environments |
 
 When binding beyond loopback (e.g., `--host 0.0.0.0`), always set a strong `MIWU_WEB_AUTH_TOKEN`, configure `MIWU_PUBLIC_BASE_URL` / `MIWU_WEB_ALLOWED_ORIGINS`, and place miwu behind a trusted HTTPS reverse proxy and firewall.

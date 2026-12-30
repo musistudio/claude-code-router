@@ -11,6 +11,43 @@ use std::{collections::HashMap, time::Duration};
 const MEDIA_LIMIT: usize = 256 * 1024 * 1024;
 const REQUEST_LIMIT: usize = 64 * 1024 * 1024;
 
+// When the desktop host owns the log (e.g. a local client address), report
+// only the sanitized snapshot on the private callback. Never add diagnostics
+// to the upstream response, which might be streamed back to the agent.
+tokio::task_local! {
+    static HOST_HEADERS: std::cell::Cell<Option<serde_json::Value>>;
+}
+pub(super) fn capture_host_headers(outbound: &HeaderMap) {
+    let _ = HOST_HEADERS.try_with(|slot| slot.set(Some(crate::public::observe::headers(outbound))));
+}
+
+pub(super) async fn with_header_log<T>(
+    plugin: &MiwuHeaders,
+    ticket: Option<http::HeaderValue>,
+    dispatch: impl Future<Output = T>,
+) -> T {
+    let (Some(ticket), Some(callback)) = (ticket, &plugin.callback) else {
+        return dispatch.await;
+    };
+    let (result, headers) = HOST_HEADERS
+        .scope(Default::default(), async {
+            let result = dispatch.await;
+            (result, HOST_HEADERS.with(std::cell::Cell::take))
+        })
+        .await;
+    if let Some(headers) = headers {
+        let _ = plugin
+            .client
+            .post(callback.replace("/prepare", "/headers"))
+            .header("x-miwu-log-headers", ticket)
+            .timeout(Duration::from_secs(1))
+            .json(&headers)
+            .send()
+            .await;
+    }
+    result
+}
+
 #[derive(serde::Deserialize)]
 struct Prepared {
     body: serde_json::Value,
@@ -136,6 +173,7 @@ pub(super) struct Resources {
     bases: Vec<String>,
     token: String,
     client: reqwest::Client,
+    timeout: Duration,
 }
 
 pub(super) fn failure(status: StatusCode) -> Response<Body> {
@@ -153,18 +191,27 @@ impl Resources {
     pub(super) fn base(&self, i: usize) -> Option<&str> {
         self.bases.get(i).map(String::as_str)
     }
-    pub(super) fn new(startup: &super::Startup) -> Result<Self> {
+    fn client(
+        proxy_config: &restai_embed::UpstreamProxy,
+        timeout: Duration,
+    ) -> Result<reqwest::Client> {
         let mut builder = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
-            .read_timeout(Duration::from_secs(startup.timeout_secs.max(2)));
-        for proxy in startup.upstream_proxy.proxies()? {
+            .read_timeout(timeout);
+        for proxy in proxy_config.proxies()? {
             builder = builder.proxy(proxy);
         }
+        builder
+            .build()
+            .map_err(|_| Error::Config("resource client".into()))
+    }
+
+    pub(super) fn new(startup: &super::Startup) -> Result<Self> {
+        let timeout = Duration::from_secs(startup.timeout_secs.max(2));
         Ok(Self {
-            client: builder
-                .build()
-                .map_err(|_| Error::Config("resource client".into()))?,
+            timeout,
+            client: Self::client(&startup.upstream_proxy, timeout)?,
             bases: startup.resources.clone(),
             token: format!("Bearer {}", startup.secrets["MIWU_INTERNAL"]),
         })
@@ -248,7 +295,14 @@ impl Resources {
             url.push('?');
             url.push_str(query);
         }
-        let mut call = self.client.request(request.method().clone(), url);
+        let client = match request.extensions().get::<restai_embed::UpstreamProxy>() {
+            Some(proxy) => match Self::client(proxy, self.timeout) {
+                Ok(client) => client,
+                Err(_) => return failure(StatusCode::BAD_GATEWAY),
+            },
+            None => self.client.clone(),
+        };
+        let mut call = client.request(request.method().clone(), url);
         for (name, value) in request.headers() {
             if let Some(key) = name.as_str().strip_prefix("x-miwu-field-")
                 && !matches!(
@@ -285,10 +339,16 @@ impl Resources {
             return failure(StatusCode::PAYLOAD_TOO_LARGE);
         };
         let payload = payload.to_bytes();
+        let Ok(outbound) = call.body(payload.clone()).build() else {
+            return failure(StatusCode::BAD_GATEWAY);
+        };
         if let Some(ctx) = context {
-            ctx.resource_body(&payload)
+            ctx.resource_request(outbound.headers(), &payload);
+        } else {
+            capture_host_headers(outbound.headers());
         }
-        let Ok(upstream) = call.body(payload).send().await else {
+        drop(payload);
+        let Ok(upstream) = client.execute(outbound).await else {
             return failure(StatusCode::BAD_GATEWAY);
         };
         let mut response = Response::builder().status(upstream.status());

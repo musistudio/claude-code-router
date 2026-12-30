@@ -1,23 +1,29 @@
 import { mergeGlobalMcpServers, retainHostedMcpAccess } from "@miwu/core/contracts/mcp";
 import { browserGrant } from "@miwu/core/contracts/plugin-browser";
 import { randomUUID } from "node:crypto";
-import type { pluginService } from "@miwu/core/plugins/service";
-import { checkPlugin, initPlugin, localPlugin, pluginDirectory, pluginFromCandidate } from "./plugin-project";
+import { verifiedModule, type pluginService } from "@miwu/core/plugins/service";
+import { checkPlugin, initPlugin, localPlugin, pluginDirectory } from "./plugin-project";
+import path from "node:path";
+import { watchPlugin } from "./plugin-watch";
+import { parseCommand } from "./command-spec";
+import { pluginSdk } from "./plugin-sdk";
+import { testPlugin } from "./plugin-test";
 import { debugPlugin } from "./plugin-debug";
 import { cliCommandName } from "./help";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config";
 import type {
-  AppConfig, BotGatewaySavedConfig, BotGatewayQrLoginWaitResult, BotGatewayQrLoginStartResult, GatewayMcpServerConfig, PluginMarketplaceEntry, RouterRule, VirtualModelProfileConfig
+  AppConfig, GatewayPluginConfig, BotGatewaySavedConfig, BotGatewayQrLoginWaitResult, BotGatewayQrLoginStartResult, GatewayMcpServerConfig, RouterRule, VirtualModelProfileConfig
 } from "@miwu/core/contracts/app";
 import { botGatewayPlatformSpecs, createBotGatewayStateDir, createBotGatewayTenantId, isBotGatewayIntegrationConfigField } from "@miwu/core/agents/bot-gateway/platforms";
-import { replacePinnedExtension, resolvePluginInstallPlan, restorePinnedExtension } from "@miwu/core/plugins/install";
+import { pluginReleaseCommand } from "./plugin-releases";
+import { pluginFromCandidate } from "@miwu/core/plugins/install";
 import { ModelRegistry } from "@miwu/core/routing/model-registry";
 import { virtualModelProfilesUseMediaTools } from "@miwu/core/media/fusion-tools";
 import { MEDIA_IMAGE_GENERATE_TOOL_PREFIX, MEDIA_IMAGE_EDIT_TOOL_PREFIX, MEDIA_VIDEO_START_TOOL_PREFIX,
   MEDIA_JOB_GET_TOOL_PREFIX, MEDIA_JOB_CANCEL_TOOL_PREFIX } from "@miwu/core/contracts/app";
 import { rewriteModelTargets } from "@miwu/core/routing/provider-references";
 import { checkRevision, confirmed, data, edits, lookup, parse, persist, type Options } from "./edits";
-import { isObject, mergePatch, readObject, validateInput } from "./inputs";
+import { isObject, mergePatch, readJson, readObject, validateInput } from "./inputs";
 import { invoke, loadSettings, owner } from "./management-client";
 
 type Resource = "rule" | "mcp" | "bot" | "plugin" | "fusion";
@@ -37,10 +43,14 @@ export async function resourceCommand(group: Resource, action: string, args: str
     if (!url) throw Error("Use plugin login <id> --url <granted-url> --confirm.");
     return invoke("loginPluginBrowser", [id, url], options.has("--confirm"));
   }
+  if (group === "plugin" && ["versions", "updates", "install", "upgrade", "pin", "unpin", "rollback"].includes(action)) {
+    return pluginReleaseCommand(action, args);
+  }
   if (group === "plugin" && action === "marketplace") {
     parse(args, 0);
     return invoke("getPluginMarketplace");
   }
+  if (group === "plugin" && action === "sdk") return pluginSdk(args);
   if (group === "plugin" && action === "init") return initPlugin(args, cliCommandName());
   if (group === "plugin" && action === "status") {
     const { values: [ref] } = parse(args, 0, 1);
@@ -50,23 +60,44 @@ export async function resourceCommand(group: Resource, action: string, args: str
     if (ref && !ids.has(ref)) throw new Error("Unknown plugin. See plugin list.");
     return { owner: owner(), plugins: [...ids].filter(id => !ref || id === ref).map(id => {
       const saved = items.find(item => item.id === id);
-      return { id, installed: !!saved, enabled: !!saved && saved.enabled !== false, state: "not-loaded",
+      return { id, version: saved?.version, versionPinned: saved?.versionPinned, installed: !!saved, enabled: !!saved && saved.enabled !== false, state: "not-loaded",
         ...(saved?.permissions?.includes("browser") ? { browser: false, browserGrant: saved.browserGrant ?? null } : {}),
         ...live.find(item => item.id === id) };
     }) };
   }
-  if (group === "plugin" && (action === "check" || action === "debug")) {
-    const { values: [ref], options } = parse(args, 1, 1, action === "debug" ?
-      ["--confirm", "--timeout", "--mode", "--path", "--method", "--body", "--config", "--browser", "--connector", "--screenshot"] : []);
-    if (action === "debug" && !options.has("--confirm")) throw new Error("Debug executes trusted plugin code. Review it first and pass --confirm.");
+  if (group === "plugin" && (action === "check" || action === "debug" || action === "test")) {
+    const { values: [ref], options } = parseCommand("plugin " + action, args);
     const directory = pluginDirectory(ref);
-    const candidate = directory ? await localPlugin(directory) : undefined;
-    const item = candidate ? pluginFromCandidate(candidate) : lookup((await loadSettings()).plugins, ref, "plugin");
-    const { warnings, file } = checkPlugin(item);
-    if (action === "debug") return debugPlugin({ ...item, module: file }, options);
-    const { id, module, version, runtime, permissions, surfaces, enabled } = item;
-    return { ok: true, id, module, version, runtime, permissions, surfaces, enabled, dependencies: candidate?.dependencies, warnings,
-      ...(permissions?.includes("browser") ? { browserGrant: item.browserGrant ?? null, requiresBrowserGrant: !item.browserGrant } : {}) };
+    if (action === "check") {
+      const candidate = directory ? await localPlugin(directory) : undefined;
+      const item = candidate ? pluginFromCandidate(candidate) : lookup((await loadSettings()).plugins, ref, "plugin");
+      const { warnings } = checkPlugin(item);
+      const { id, module, version, runtime, permissions, surfaces, enabled } = item;
+      return { ok: true, id, module, version, runtime, permissions, surfaces, enabled, pages: item.pages?.map(page => page.id), dependencies: candidate?.dependencies, warnings,
+        ...(permissions?.includes("browser") ? { browserGrant: item.browserGrant ?? null, requiresBrowserGrant: !item.browserGrant } : {}) };
+    }
+    const inputs = ["--body", "--config", "--browser", "--headers", "--fixture"].filter(key => options.get(key) === "-");
+    if (inputs.length > 1) throw Error("Only one input can use stdin.");
+    if (options.has("--watch")) {
+      if (options.get("--file") === "-") throw Error("Use a test file on disk with --watch.");
+      if (inputs.length) options.set(inputs[0], JSON.stringify(readJson("-")));
+    }
+    const run = (plugin: GatewayPluginConfig, signal?: AbortSignal) => {
+      const { file } = checkPlugin(plugin);
+      const target = { ...plugin, module: file };
+      if (action === "debug") return debugPlugin(target, options, signal);
+      if (!directory && !file) throw Error("Use a local plugin module for tests.");
+      return testPlugin(target, directory ?? path.dirname(file!), options, signal);
+    };
+    if (directory) {
+      const execute = async (signal?: AbortSignal) => run(pluginFromCandidate(await localPlugin(directory)), signal);
+      return options.has("--watch") ? watchPlugin(directory, execute) : execute();
+    }
+    const installed = lookup((await loadSettings()).plugins, ref, "plugin");
+    if (!options.has("--watch")) return run(installed);
+    if (!installed.module) throw Error("--watch requires a local plugin module.");
+    const root = path.dirname(verifiedModule(installed.module, installed.integrity));
+    return watchPlugin(root, signal => run(installed, signal));
   }
   const flags: string[] = group === "rule" ? ["--agent"] : [];
   if (action === "add" || action === "update" || (group === "plugin" && action === "grant-browser")) {
@@ -74,7 +105,7 @@ export async function resourceCommand(group: Resource, action: string, args: str
     if (group === "bot") flags.push("--auth", "--fields", "--name");
     if (group === "fusion" && action === "add") flags.push("--model", "--vision", "--search", "--image", "--video");
     if (group === "plugin") flags.push("--confirm");
-  } else if (action === "remove" || (group === "plugin" && ["install", "rollback", "enable", "disable", "revoke-browser"].includes(action))) {
+  } else if (action === "remove" || (group === "plugin" && ["enable", "disable", "revoke-browser"].includes(action))) {
     flags.push(...edits, "--confirm");
   } else if (group === "rule" && action === "move") flags.push(...edits);
   else if (!["list", "get"].includes(action) && !(group === "mcp" && action === "tools") && !(group === "plugin" && action === "open")) {
@@ -97,32 +128,6 @@ export async function resourceCommand(group: Resource, action: string, args: str
 async function plugin(config: AppConfig, action: string, ref: string, options: Options, appId?: string) {
   const items = config.plugins;
   if (action === "list") return { plugins: items, providerPlugins: config.providerPlugins ?? [] };
-  if (action === "install") {
-    const local = pluginDirectory(ref);
-    const candidate = local ? await localPlugin(local) : undefined;
-    const warnings = candidate ? checkPlugin(pluginFromCandidate(candidate), true).warnings : [];
-    const market = !local || candidate?.dependencies.length ? await invoke("getPluginMarketplace") as PluginMarketplaceEntry[] : [];
-    const root = local ? candidate : market.find(item => item.id === ref);
-    if (!root?.id || (!root.modulePath && !root.apps?.length)) throw new Error("Use a marketplace ID or a directory such as ./my-plugin.");
-    const current = items.find(item => item.id === root.id);
-    const plan = resolvePluginInstallPlan(root, market, items.filter(item => item !== current));
-    if (plan.missing.length) throw new Error("Missing or incompatible dependencies: " + plan.missing.join(", "));
-    for (const item of plan.items) {
-      const next = pluginFromCandidate(item);
-      if (item.id === root.id && warnings.length) next.enabled = false;
-      if (current && item.id === root.id) {
-        if (local) {
-          if (current.integrity || !current.module || current.module !== next.module || current.runtime !== next.runtime) {
-            throw new Error("Another release uses this plugin ID. Choose a different ID or explicitly remove it first.");
-          }
-          items[items.indexOf(current)] = { ...current, ...next, enabled: current.enabled !== false && next.enabled, browserGrant: undefined, applicationGrant: undefined };
-        } else items[items.indexOf(current)] = replacePinnedExtension(current, root);
-      } else {
-        items.push(next);
-      }
-    }
-    return { ...await persist(config, options, saved => saved.plugins.filter(p => plan.items.some(item => item.id === p.id))), warnings };
-  }
   if (action === "add") {
     if (items.some(item => item.id === ref)) throw new Error("Plugin is already installed.");
     const value = data(options);
@@ -144,10 +149,9 @@ async function plugin(config: AppConfig, action: string, ref: string, options: O
       item.browserGrant = browserGrant(data(options));
     }
     if (action === "revoke-browser") delete item.browserGrant;
-    if (action === "rollback") items[items.indexOf(item)] = restorePinnedExtension(item);
     if (action === "update") {
       const patch = data(options);
-      if (["id", "integrity", "module", "runtime", "version", "previousRelease"].some(key => key in patch)) {
+      if (["id", "integrity", "module", "runtime", "version", "engines", "requirements", "marketplaceApp", "versionPinned", "previousRelease"].some(key => key in patch)) {
         throw new Error("Use plugin install or rollback to change releases.");
       }
       mergePatch(item, patch);

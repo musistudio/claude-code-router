@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useRef } from "react";
 import { CircleHelp, Layers3 } from "lucide-react";
 import {
@@ -76,7 +77,7 @@ export function SourceGrid({
       {tabs.map((tab) => {
         const active = tab.provider === selectedProvider || (!tab.provider && !selectedProvider);
         return (
-          <button
+          <Button unstyled
             aria-pressed={active}
             className="tray-source-tab tray-focusable flex h-7 min-w-0 max-w-full grow shrink-0 items-center justify-center gap-1.5 px-2 text-center text-[11px] font-medium"
             data-active={active}
@@ -87,7 +88,7 @@ export function SourceGrid({
           >
             <SourceTabIcon tab={tab} />
             <span className="min-w-0 truncate">{t(tab.label)}</span>
-          </button>
+          </Button>
         );
       })}
     </div>

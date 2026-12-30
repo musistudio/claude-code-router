@@ -448,6 +448,7 @@ class BrowserWebSearchToolServer {
 }
 
 class HiddenBrowserSearchPool {
+  private idleTimer?: NodeJS.Timeout;
   private configuredSession = false;
   private queue: BrowserSearchQueueEntry[] = [];
   private window?: BrowserWindow;
@@ -475,6 +476,7 @@ class HiddenBrowserSearchPool {
   }
 
   destroy(): void {
+    clearTimeout(this.idleTimer);
     this.queue.splice(0).forEach((entry) => entry.reject(new Error("Browser search service stopped.")));
     this.queue = [];
     for (const worker of this.workers) {
@@ -492,6 +494,7 @@ class HiddenBrowserSearchPool {
 
   private async acquire(timeoutMs: number): Promise<BrowserSearchWorker> {
     await app.whenReady();
+    clearTimeout(this.idleTimer);
     this.ensureWindow();
     const maxWorkers = browserSearchConcurrency();
     for (;;) {
@@ -510,9 +513,18 @@ class HiddenBrowserSearchPool {
   }
 
   private release(worker: BrowserSearchWorker): void {
+    if (!this.workers.includes(worker)) return;
     worker.busy = false;
     const next = this.queue.shift();
-    next?.resolve();
+    if (next) return next.resolve();
+    // Search results can leave several unthrottled web pages running. Keep
+    // the pool warm for bursts, then close all views and the hidden host.
+    if (this.workers.some(item => item.busy)) return;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (!this.queue.length && this.workers.every(item => !item.busy)) this.destroy();
+    }, 30_000);
+    this.idleTimer.unref();
   }
 
   private ensureWindow(): BrowserWindow {
@@ -536,7 +548,9 @@ class HiddenBrowserSearchPool {
       },
       width: 1280
     });
-    this.window.on("closed", () => {
+    const host = this.window;
+    host.on("closed", () => {
+      if (this.window !== host) return;
       this.workers = [];
       this.window = undefined;
     });

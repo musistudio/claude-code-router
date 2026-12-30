@@ -68,6 +68,7 @@ function UsageSummary({ totals }: { totals: UsageStatsSnapshot["totals"] }) {
 }
 
 export function OverviewView({
+  active = true,
   onConfigureProviderAccounts,
   onSaveLayout,
   overviewCharts,
@@ -83,6 +84,7 @@ export function OverviewView({
   usageRange,
   usageStats
 }: {
+  active?: boolean;
   onConfigureProviderAccounts?: () => void;
   onSaveLayout?: SaveOverviewLayout;
   overviewCharts?: OverviewChartConfig[];
@@ -151,7 +153,7 @@ export function OverviewView({
   }
 
   const accountsUnconfigured = !providerAccounts.length && !filterProviders.some(p => p.account?.enabled || p.credentials?.some(c => c.account?.enabled));
-  const widgetGrid = items.some(item => item.enabled) && (
+  const widgetGrid = active && items.some(item => item.enabled) && (
     <div className="overview-analysis">
       <TrafficLink key={JSON.stringify([usageStats.range, modelFilter, providerFilter])}>
         <OverviewGrid items={items} onSave={onSaveLayout}>{item => {
@@ -558,14 +560,14 @@ function OverviewAccountTile({ tile, variant, refreshing, onRefresh }: {
   const actions = (
     <div className="ml-auto flex shrink-0 items-center">
       {reset?.details?.length ? (
-        <button type="button" aria-controls={detailsId} aria-expanded={detailsOpen}
+        <Button unstyled type="button" aria-controls={detailsId} aria-expanded={detailsOpen}
           aria-label={`${t(detailsOpen ? "Collapse" : "Expand")} ${formatAccountMeterTitle(reset, trayTranslate)}`}
           className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-muted/70"
           onClick={() => setDetailsOpen(open => !open)}>
           <AnimatedIconSwap iconKey={detailsOpen}>
             {detailsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </AnimatedIconSwap>
-        </button>
+        </Button>
       ) : null}
       <ProviderAccountRefreshButton account={account} refreshing={refreshing} onRefresh={onRefresh} />
     </div>
@@ -607,7 +609,7 @@ function ProviderAccountRefreshButton({
   const t = useAppText();
   const label = refreshing ? t("Refreshing account") : t("Refresh account");
   return (
-    <button
+    <Button unstyled
       aria-label={label}
       className={cn("m-0 inline-flex h-6 w-6 shrink-0 appearance-none items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-45", className)}
       disabled={refreshing || !onRefresh}
@@ -619,7 +621,7 @@ function ProviderAccountRefreshButton({
       }}
     >
       {refreshing ? <LoaderCircle className={cn("h-3.5 w-3.5 animate-spin", iconClassName)} /> : <RefreshCw className={cn("h-3.5 w-3.5", iconClassName)} />}
-    </button>
+    </Button>
   );
 }
 
@@ -886,4 +888,3 @@ function providerAccountOrderAccounts(accounts: ProviderAccountSnapshot[], order
   }
   return orderedAccounts;
 }
-export { AgentAnalysisView } from "./observability";

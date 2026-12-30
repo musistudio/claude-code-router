@@ -1,3 +1,5 @@
+import { modelResponsesTransport } from "../../shared/provider-pipeline";
+import { ManualProtocols, manualTestResult, socketProbeMode } from "../manual-protocols";
 import { drawerHeader, DrawerTabs, InspectorDrawer } from "../right-drawer";
 import { claudePoolId } from "@miwu/core/contracts/account-scheduler";
 import { useResolvedAppLanguage } from "../../shared/i18n";
@@ -57,7 +59,6 @@ import {
   Switch,
   Textarea,
   Toggle,
-  translatedProviderProtocolLabel,
   uniqueProviderProtocols,
   useAppErrorText,
   useAppText,
@@ -316,6 +317,7 @@ export function ProviderInspector({
 
     onUpdateProvider((current) => ({
       ...current,
+      responsesTransport: draft.responsesTransport,
       autoFetchModels: draft.autoFetchModels || undefined,
       extraBody,
       extraHeaders,
@@ -337,28 +339,37 @@ export function ProviderInspector({
     const apiKey = providerConnectivityApiKeyFromDraft(draft) || providerApiKey(provider);
     const model = provider.models[0];
     if (!baseUrl || !apiKey || !model) return;
+    const extraHeaders = draft.extraHeadersText === initialDraft.extraHeadersText
+      ? provider.extraHeaders
+      : parseProviderExtraJsonDraft(draft.extraHeadersText, "extraHeaders");
+    if (typeof extraHeaders === "string") {
+      setTestResult({ ok: false, message: t(extraHeaders) });
+      return;
+    }
     setTesting(true);
     setTestResult(undefined);
     try {
       const protocols = uniqueProviderProtocols(
         draft.selectedProtocols.length > 0 ? draft.selectedProtocols : [draft.protocol]
       );
+      const transport = modelResponsesTransport({ ...provider, responsesTransport: draft.responsesTransport }, model);
       const report = await window.miwu.checkProviderConnectivity({
         apiKey,
         candidates: providerProbeCandidates({ baseUrl, model,
           capabilities: rebaseProviderCapabilities(getProviderPresets(), provider.capabilities, providerBaseUrl(provider), baseUrl) }),
-        extraHeaders: provider.extraHeaders,
+        extraHeaders,
         extraBody: provider.extraBody,
         providerPlugins: providerConnectivityProviderPlugins(draft, providerPlugins, provider),
         forceRefresh: true,
         models: [model],
-        protocols
+        checkCodexWs: socketProbeMode(transport),
+        protocols: transport === "websocket" ? providerModelEffectiveProtocols(provider, model).protocols : protocols
       });
-      const ok = report.results[0]?.protocols?.some((row) => row.supported);
+      const result = manualTestResult(report.results[0]?.protocols ?? [], transport);
       setTestResult(
-        ok
+        result?.supported
           ? { ok: true, message: `${t("Connection verified")} (${model})` }
-          : { ok: false, message: report.results[0]?.protocols?.[0]?.message || t("Connection check failed") }
+          : { ok: false, message: result?.message || t("Connection check failed") }
       );
     } catch (err) {
       setTestResult({ ok: false, message: formatError(err) });
@@ -500,20 +511,20 @@ export function ProviderInspector({
             {discoveredModels.length > 0 ? (
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <div className="flex items-center gap-1">
-                  <button
+                  <Button unstyled
                     className={cn("rounded px-2 py-0.5 font-medium", modelFilterMode === "all" ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}
                     onClick={() => setModelFilterMode("all")}
                     type="button"
                   >
                     {t("All")} ({allModels.length})
-                  </button>
-                  <button
+                  </Button>
+                  <Button unstyled
                     className={cn("rounded px-2 py-0.5 font-medium", modelFilterMode === "enabled" ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}
                     onClick={() => setModelFilterMode("enabled")}
                     type="button"
                   >
                     {t("Enabled")} ({provider.models.length})
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}
@@ -528,6 +539,7 @@ export function ProviderInspector({
                 const customized = isModelEnabled && hasProviderModelCustomizations(provider, model);
                 const diag = diagnosticsByKey.get(`${provider.name}/${model}`);
                 const { protocols } = providerModelEffectiveProtocols(provider, model);
+                const transport = modelResponsesTransport(provider, model);
 
                 return (
                   <div
@@ -538,7 +550,7 @@ export function ProviderInspector({
                     key={model}
                   >
                     <Checkbox checked={isModelEnabled} onCheckedChange={() => toggleModelEnabled(model)} />
-                    <button
+                    <Button unstyled
                       className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left disabled:cursor-default"
                       disabled={!isModelEnabled}
                       onClick={() => onSelectModel(model)}
@@ -554,12 +566,14 @@ export function ProviderInspector({
                         </div>
                         {isModelEnabled ? (
                           <div className="text-[10px] text-muted-foreground">
-                            {protocols.map(shortProtocolBadgeLabel).join(" · ")}
+                            {protocols.map(protocol => protocol === "openai_responses" && transport === "websocket"
+                              ? "Codex WS" : protocol === "openai_responses" && transport === "both"
+                                ? "Resp · Codex WS" : shortProtocolBadgeLabel(protocol)).join(" · ")}
                           </div>
                         ) : null}
                       </div>
                       {isModelEnabled ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : null}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -571,8 +585,8 @@ export function ProviderInspector({
               <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-5">
                 <div className="font-medium">Claude Code · miwu</div>
                 <div className="text-muted-foreground">{zh
-                  ? "通过本机 miwu 网关调度。请前往「扩展 → 多账号调度 → 登录与额度」添加账号或查询额度。"
-                  : "Uses the local miwu gateway. Add accounts or check usage in Extensions → Account scheduler → Sign-in and usage."}</div>
+                  ? "通过本机 miwu 网关调度。请前往「扩展 → 多账号调度 → 账号管理」添加账号或查询额度。"
+                  : "Uses the local miwu gateway. Add accounts or check usage in Extensions → Account scheduler → Account management."}</div>
               </div>
             ) : <>
               <Field label={t("API endpoint")}>
@@ -587,7 +601,7 @@ export function ProviderInspector({
                 <span className="text-[12px] font-medium text-foreground">
                   {draft.credentialMode === "pool" ? t("API key pool") : t("API key")}
                 </span>
-                <button
+                <Button unstyled
                   className="text-[11px] font-medium text-primary hover:underline"
                   onClick={() =>
                     setDraft((cur) => ({
@@ -601,7 +615,7 @@ export function ProviderInspector({
                   type="button"
                 >
                   {draft.credentialMode === "pool" ? t("Switch to single key") : t("Use multiple keys (Key pool)")}
-                </button>
+                </Button>
               </div>
             </>}
 
@@ -614,14 +628,14 @@ export function ProviderInspector({
                   type={showKey ? "text" : "password"}
                   value={draft.apiKey}
                 />
-                <button
+                <Button unstyled
                   aria-label={showKey ? t("Hide API key") : t("Show API key")}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   onClick={() => setShowKey((v) => !v)}
                   type="button"
                 >
                   {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+                </Button>
               </div>
             ) : (
               <ProviderCredentialSettings
@@ -723,32 +737,11 @@ export function ProviderInspector({
               <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("Default protocols")}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {providerProtocolOptions.map((option) => {
-                  const active = draft.selectedProtocols.includes(option.value);
-                  return (
-                    <button
-                      className={cn(
-                        "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
-                        active
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "bg-background text-muted-foreground hover:text-foreground"
-                      )}
-                      key={option.value}
-                      onClick={() => {
-                        const next = active
-                          ? draft.selectedProtocols.filter((p) => p !== option.value)
-                          : uniqueProviderProtocols([...draft.selectedProtocols, option.value]);
-                        if (next.length === 0) return;
-                        setDraft((cur) => ({ ...cur, selectedProtocols: next }));
-                      }}
-                      type="button"
-                    >
-                      {translatedProviderProtocolLabel(option.value, t)}
-                    </button>
-                  );
-                })}
-              </div>
+              <ManualProtocols protocols={draft.selectedProtocols} transport={draft.responsesTransport}
+                onChange={(selectedProtocols, responsesTransport) => {
+                  setDraft(cur => ({ ...cur, selectedProtocols, responsesTransport }));
+                  setTestResult(undefined);
+                }} />
             </div>
 
             <Field label={t("Extra request body")}>

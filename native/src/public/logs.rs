@@ -170,7 +170,13 @@ impl Store {
         let [input, output, read, write, total] = sig.counts;
         let hops = &log.hops;
         let truncated = log.attempts > hops.iter().filter(|v| v["kind"] == "attempt").count();
-        let final_snapshot = json!({"method":e.method,"url":e.path,"headers":log.request_headers,"bodySizeBytes":req.size,"bodyTruncated":req.size>0,"routing":{"provider":e.provider,"model":e.model}});
+        // Older traces repeated the ingress fields here. Only mark snapshots
+        // observed at dispatch, never a request rejected before reaching it.
+        let mut final_snapshot = json!({"method":e.method,"url":e.path,"headers":{},"bodySizeBytes":req.size,"bodyTruncated":req.size>0,"routing":{"provider":e.provider,"model":e.model}});
+        if w.upstream_headers.is_object() {
+            final_snapshot["headers"] = w.upstream_headers.clone();
+            final_snapshot["headerSource"] = json!("upstream");
+        }
         let mut trace = json!({"version":2,"complete":true,"truncated":truncated,"hopCount":hops.len(),"attemptCount":log.attempts,"hops":hops,"ingressSnapshot":log.ingress,"finalSnapshot":final_snapshot});
         if !log.selection.is_null() {
             trace["selection"] = log.selection.clone();

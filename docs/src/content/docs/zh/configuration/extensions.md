@@ -15,6 +15,8 @@ miwu 的扩展分为三类运行模型：
 | **Wrapper plugin** | `plugins[]` | miwu 管理宿主进程 | 注册本地 HTTP 路由、启动本地后端、请求改写、添加内置浏览器入口、连接供应商账号用量 |
 | **Core / 声明式 Provider plugin** | `providerPlugins` 或 `plugins[].coreGateway` | 原生 RestAI 网关 / Core runtime | 声明式改写上游请求头/参数/正文，或扩展网关请求/响应/账单生命周期钩子（内置 `openrouter-discount-provider-router` 即基于此机制） |
 
+导入本机账号时，miwu 会自动生成供应商认证中间件。这些记录由供应商配置管理，扩展页会隐藏它们。手动添加 `providerPlugins` 时，请避开保留的 `miwu-local-agent-` 和旧版 `ccr-local-agent-` 前缀，以便在扩展页查看和管理它们。
+
 需要发布轻量化独立本机页面或工具时，优先使用 **`application-v1` 可信应用**；需要深度挂载网关路由或账号余额连接器时，再使用 Wrapper / Core plugin。
 
 `plugins[]` 是扩展包的安装单位。一个扩展包可以分别暴露三个运行面：
@@ -29,7 +31,7 @@ miwu 的扩展分为三类运行模型：
 
 ## 直连账号
 
-在「供应商」或「扩展」中打开「直连账号」，通过官方客户端添加 Claude Code 或 Codex 登录。可以只用一次，或为两个客户端分别设定默认账号。桌面版还可以右键托盘切换默认账号。桌面「本次使用」打开系统终端，网页版提供可复制的启动命令。需要留在当前项目目录时，直接在该目录运行命令。
+在「供应商」中打开「直连账号」，通过官方客户端添加 Claude Code 或 Codex 登录。可以只用一次，或为两个客户端分别设定默认账号。桌面版还可以右键托盘切换默认账号。桌面「本次使用」打开系统终端，网页版提供可复制的启动命令。需要留在当前项目目录时，直接在该目录运行命令。
 
 直连无需启动网关或启用调度。每个登录有单独的设置、插件和历史。选择只影响后续启动，不切换已运行的任务，限流时也不会自动换号。已加入调度池的登录在直连会话期间会暂停参与新请求。选择「跟随系统」后会继续使用原有系统配置，其中可能包含网关。退出默认账号前请先解除默认选择，并从调度池移除。
 
@@ -60,30 +62,95 @@ miwu account shell remove zsh --confirm
 
 要保留系统目录中的历史并重新登录，运行 `miwu account login claude` 或 `miwu account login codex` 查看提示。关闭相关任务后追加 `--confirm`。Codex 可能在浏览器授权前撤销原登录，即使取消也可能需要重新授权。实验性命令 `miwu account workspaces codex` 列出系统当前登录的工作区，`miwu account workspace codex <id>` 预览切换，追加 `--confirm` 执行。工作区切换可能停止已加载的线程。两项操作均不修改直连默认选择。
 
+### 切换 Agent 的登录账号
+
+在 **配置 → 添加 Agent → Codex → 切换账号** 中选择已授权的登录。手动切换只更新客户端登录文件，保留设置和历史。使用文件凭据的 Claude Code 也支持此入口。网关请求的路由策略在 **扩展 → 多账号调度** 中设置。
+
+桌面端可分别为两个客户端设置「自动切换账号」。旧配置保留原来的开关，默认在额度耗尽时切换。也可以选择剩余额度阈值。任一周期的剩余额度达到或低于阈值时触发检查，候选账号的各周期剩余额度都必须高于阈值。当前额度无法确认时保留原账号。
+
+- **剩余额度优先**（默认）比较每个账号各周期中最低的剩余百分比，选最高的。
+- **最早重置优先**先比较周额度的重置时间。比如 A 的周额度还剩 30%，明天重置，B 还剩 90%，五天后重置。两者都满足条件时优先用 A，即使 B 的 5 小时额度先重置。没有周额度时比较其他可用周期。重置时间相同或都未知时，优先使用剩余额度更多的账号。新建 Codex 或 Pi 号池任务时就会按此策略选账号，已有任务达到阈值后才换号。
+- **顺序轮换**从当前账号之后开始，按组内勾选顺序、文件名或已保存账号名称循环查找可用账号。
+
+Codex 默认仅自动切换任务账号。单独勾选「同时自动切换 Codex 系统登录」后，桌面端每分钟检查系统登录的额度，达到阈值后等待号池 CLI 退出，复核后更新 `auth.json`，上一份保存在 `auth.json.miwu-previous`。仅在同一文件夹的未分组账号之间，或在未分组的浏览器授权账号之间切换。关闭自动切换会取消该授权，保留策略和阈值。
+
+### 给号池绑定代理和固定出口 IP
+
+在 **配置 → 添加 Agent → Codex → 切换账号** 中点「新建代理池」。也可以在「直连账号」或「多账号调度」的登录列表中管理。Codex 和 Claude Code 可分别绑定代理池，也可以共用同一个池。macOS 的 Claude Code 使用独立登录入口。
+
+1. 输入池名和 HTTP 或 HTTPS 代理地址。可按行粘贴多个地址，例如 `127.0.0.1:7890` 或 `https://user:password@proxy.example:8443`。用户名和密码中的特殊字符需做 URL 编码。
+2. 可手填出口 IP，或点「检测 IP」通过该节点访问 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/)。检测不携带账号信息。点击「保存并绑定」后，新账号会优先使用分配账号较少的节点，后续沿用同一节点。
+3. 在文件夹账号或浏览器授权账号下的「出口 IP」中选择固定节点，或切回「自动分配」。同一 Codex 成员在同一工作区内共用分配。固定公网 IP 需要代理本身提供静态出口，填写或检测 IP 只更新节点标识。
+4. 首次使用时，在桌面点「通过代理启动当前账号」，或在项目目录运行 `miwu account run codex --pool`。Claude Code 文件登录使用 `miwu account run claude --pool`。该命令要求当前系统账号已在绑定的号池中，保留原系统目录和直连默认值。
+
+可勾选「独占节点」，只允许手动分配给一个账号。池中只有独占节点时，未分配的账号不会联网。可选的自动核对通过 Cloudflare 检查出口 IP，成功结果缓存 60 秒。核对失败或与预期不同会阻止新的模型转发。独占仅针对当前节点，多个代理仍可能共用同一公网 IP。
+
+### 使用 Codex 登录组启动项目
+
+在 **配置 → 添加 Agent → Codex → 切换账号 → 新建组** 中勾选允许共享对话、代码和工具结果的账号。只有这台机器会保存分组、代理和项目绑定。同一工作区的同一成员在文件夹和已保存登录中只算一次。已保存的登录优先提供凭据。托管登录临近过期或遇到 401 时，会尝试通过官方客户端刷新。文件夹中的原文件不会被改写，过期后请替换文件或重新授权。
+
+```bash
+miwu account groups
+miwu account run codex --pool --group work
+miwu account bind codex work
+miwu account run codex --pool
+miwu account unbind codex
+miwu account run pi --pool --group work --model gpt-5.4
+```
+
+将 `work` 和模型名换成实际组名和有权限的模型。也可以用组 ID。目录绑定只匹配该目录和指定 Agent，Pi 也可以使用 `bind pi`。单次指定组优先。Codex 和 Pi 都需绑定 Codex 代理池，默认按勾选顺序从首个可识别的 Codex 登录开始。Pi 需要组和模型 ID，使用临时供应商配置，按组保存会话。独立直连 `--account` 继续固定使用指定登录。
+
+**任务内自动切换**开启后，活跃的号池会话每分钟检查额度，收到 HTTP 429 或支持的流内额度错误时立即复核。未指定组的 Codex 跟随手动更改的系统登录，只在同一文件夹的未分组账号间自动切换。其他已保存登录不会自动加入。指定组的会话独立于系统登录。任务内切换不写系统 `auth.json`。
+
+- 已经完成的工具结果由客户端随下一轮请求提交。交付回复前，原生号池单次请求最多尝试三个不同身份，凭据和代理一起切换。
+- Codex 和 Pi 已经收到部分输出时，有稳定线程标识的会话可尝试一次原生重连。终端可能短暂显示 `Reconnecting`，未完成的文字可能重新生成。缺少已下发工具的结果、重连超时、服务端动作状态未知或依赖服务端会话引用时，miwu 不会自动重放。
+- 网关号池即时转发文字。Chat Completions 和 Gemini 的单条纯文本回复遇到明确的账号额度错误时，miwu 可把上下文、已输出文字和工具结果交给组内另一个账号，附上自动续写提示，在同一条流中返回后续内容。模型可能重复或改写文字。客户端目录中的 CLI 还可续写 Messages 和显式设置 `store: false`、提供完整输入的 Responses 单文本块回复。Claude Code 的 Messages 和 Grok 的 Responses 依赖客户端自行重试。
+- 续写仅保留有限的文字副本。出现工具调用、服务端操作、结构化输出、会话引用或无法识别的事件时，网关不拼接新回复。WebSocket、上传和固定账号的请求不适用。
+
+**Codex 原生号池**使用临时的 `miwu_pool` 接口，CLI 显示的登录状态可能与实际请求账号不同。原目录的配置和历史保留，miwu 不改写 `config.toml`。旧版已启动的终端需从新版启动一次。解绑或无法识别账号时，新的请求停止转发。
+
+**Claude Code 文件登录**的自动切号会等待号池 CLI 退出。手动确认切号会结束旧交互会话，在原终端启动新会话。带原生参数或重定向输入输出的 Claude 命令会阻止切号直到退出。使用 `--account` 或指定直连默认账号的会话只跟随该账号的节点变化。独立打开的客户端和浏览器不受影响。
+
+代理设置保存在本机账号数据库，独立于调度策略。额度查询、自动切号时的额度比较和托管网关的新请求也使用分配的节点。请使用可信代理，CLI 及其子进程可能通过环境变量获得代理访问权限。
+
+删除节点会让该节点上的账号重新分配。更换或解绑代理池会清除该客户端的分配。删除代理池前，需要先解除所有客户端的绑定。
+
 ## 内置多账号调度
 
-打开 **扩展 → 多账号调度**，在齿轮面板保存设置，再打开开关并保存配置。无需安装模块。未启用时保持原路由行为。首次启用默认是 `shadow`，只模拟选择，不额外发出推理请求。确认请求详情里的 `account-scheduler.shadow` 后，切换到 `enforce` 让插件实际分配账号。托管网关维护调度状态。独立 Rust 进程会拒绝启用了此插件的配置。
+在 **扩展 → 多账号调度** 中配置策略并打开开关。启用后，网关会按策略为请求选择账号。关闭开关后恢复原有路由。升级时，旧版中明确设置为只记录选号的插件会保留策略并关闭开关。如需让网关按这些策略分配请求，请重新启用插件。托管网关维护调度状态。独立 Rust 进程会拒绝启用了此插件的配置。
 
-### 添加独立登录
+启用后，在侧栏 **扩展页面 → 多账号调度**、命令搜索或扩展卡片的「打开页面」进入调度页。停用插件会移除这些入口。网关停止时仍可管理账号和修改限制。Agent 的本机切号策略独立保存。
 
-1. 在本机安装官方 Codex 或 Claude Code CLI。打开 **扩展 → 多账号调度 → 登录与额度**，可先填写备注名。每次点「添加」都会在独立目录发起官方浏览器登录。需要换账号时，在浏览器里确认账号和工作区。
-2. 勾选需要参与调度的账号，点 **启用调度并保存**。这会让现有策略一起进入执行模式。只登录、未勾选的账号不会接收流量。要退出账号，先取消勾选并保存，再确认退出。退出只处理本机登录，保留原生会话历史。
+「调度账号」列出加入过调度的 Codex 和 Claude Code 账号，显示调度状态、当前并发与上限、已用额度、用量上限和调度次数。已用额度取有效周期中的最高使用率，暂无有效读数时显示「—」。普通 API Key 请求不计入此页。「最近调度」保留本次网关启动以来最近 30 次实际发送的账号请求，每次尝试单独计数。
+
+### 按组调度账号
+
+在 **账号管理** 中选择客户端，点击 **新建组**，填写组名，选择 **组内调度策略**，在下方勾选已导入的账号，最后点 **保存设置**。选择「优先级」时，勾选顺序就是使用顺序。请只选择允许共享请求内容的账号。
+
+每个客户端可保存多个组，一次使用一个。切换组并保存后，新请求只会分配给当前组内可用的账号。每个账号的并发和用量上限继续生效。选择「不分组」或删除当前组会保留勾选的账号，恢复默认策略。取消将放弃本次分组修改。
+
+调度组与本机切号使用的登录组独立保存。旧版已绑定的访问限制继续生效。
+
+### 从账号文件夹导入
+
+1. 在桌面端打开 **扩展 → 多账号调度 → 账号管理**，选择客户端和账号文件夹。文件夹与「切换账号」共用，每个账号一个 JSON 文件。Codex 使用 `auth.json` 格式的订阅凭据，纯 API Key 文件不能导入。使用文件存储的 Claude Code 支持 `.credentials.json` 格式，需安装官方 CLI 以核验账号。macOS 的 Claude Code 使用钥匙串，在此可管理已有账号。网页版可管理已有账号和代理池。
+2. 可先选择或新建代理池，为单个账号固定出口。点 **导入并勾选** 会立即保存独立副本，原文件和系统登录保持不变。同一账号再次导入会选中已有账号，保留现有凭据。配置每个账号的并发和用量上限，点 **保存设置** 或 **启用调度并保存** 才会让账号参与调度。取消勾选并保存即可暂停。取消关联文件夹不会删除已导入的副本。
 3. **Codex** 会创建独立的 `Codex-OAuth` 供应商，重名时加序号，默认用 `smart` 和 `turn`。在档案或规则中选择这个供应商下的模型，原来的默认路由保持不变。模型取自本机目录，可在供应商设置中调整。只有官方 Responses 地址可使用这些登录。
 4. **Claude Code** 会创建独立的 `Claude-OAuth` 供应商，重名时加序号。默认使用 `smart` 策略和 `session` 亲和性，优先沿用当前会话的可用账号。登录和令牌刷新均由官方 CLI 负责。
 
 Codex 为每个账号使用独立的 `CODEX_HOME` 和本地 `auth.json`，令牌由 [Codex CLI](https://developers.openai.com/codex/auth/) 管理。托管网关通过 [App Server](https://developers.openai.com/codex/app-server) 查询各账号额度，临近到期时刷新，同一账号的并发刷新合并。遇到 401 会在预算内尝试刷新一次，429 会按重试时间或重置时间冷却。已开始输出的流只影响后续选择。面板可以手动查额度。保护好 miwu 数据目录，配置、云同步和界面不会包含这些令牌。
 
-Claude Code 为每个账号使用独立的 `CLAUDE_CONFIG_DIR`。点「查额度」可打开该账号的 [`/usage`](https://code.claude.com/docs/en/commands)。面板显示来自[状态栏](https://code.claude.com/docs/en/statusline)或官方 CLI 的额度事件的最近余量和重置时间，首次响应前可能没有读数。启用严格额度检查前先让账号产生有效读数。遇到 [StopFailure](https://code.claude.com/docs/en/hooks) 限流事件时，若没有明确的重置时间，会先避开这个账号 5 分钟。按 [Claude Code 的授权要求](https://code.claude.com/docs/en/legal-and-compliance)，插件不读取或转发 Claude.ai 订阅令牌。
+Claude Code 为每个账号使用独立的 `CLAUDE_CONFIG_DIR`。面板显示来自[状态栏](https://code.claude.com/docs/en/statusline)或官方 CLI 的额度事件的最近余量和重置时间，首次响应前可能没有读数。启用严格额度检查前先让账号产生有效读数。遇到 [StopFailure](https://code.claude.com/docs/en/hooks) 限流事件时，若没有明确的重置时间，会先避开这个账号 5 分钟。按 [Claude Code 的授权要求](https://code.claude.com/docs/en/legal-and-compliance)，模型请求由官方 Claude Code CLI 处理。
 
 ### 在原生 Claude Code 中使用 Claude-OAuth
 
-1. 打开 **扩展 → 多账号调度 → 登录与额度**，添加并勾选自己的 Claude Code 账号，点 **启用调度并保存**。一个账号即可使用，要自动切换请至少勾选两个。只选择允许接收完整对话、文件内容和工具结果的账号。
+1. 打开 **扩展 → 多账号调度 → 账号管理**，勾选已有的 Claude Code 账号，点 **启用调度并保存**。一个账号即可使用，要自动切换请至少勾选两个。只选择允许接收完整对话、文件内容和工具结果的账号。
 2. 在 **档案 → Claude Code** 中选择全局档案，把模型设为 `Claude-OAuth/claude-sonnet-4-6` 等账号支持的模型，保存并应用。只创建供应商不会更改默认路由。若使用仅供 miwu 启动的档案，仍从该档案启动。
 3. 保持 miwu 原有网关运行，在项目目录直接运行 `claude`。首次应用全局档案前已经打开的进程可能需要退出一次，再用 `claude --resume` 恢复。之后切换账号无需重启会话。
 
 档案沿用 [Claude Code 的网关配置](https://code.claude.com/docs/en/llm-gateway)与 miwu 网关凭据。没有额外监听端口或托管终端。这个供应商仅支持本机经过认证的 Claude Code Messages 请求。其他客户端请使用 API Key 供应商。
 
-- **切换时机**。回复内容或工具调用发往前台之前，明确的 429 会让账号冷却，401 会标记账号需要重新登录。调度器可在「最多上游尝试」范围内用其他可用账号重试。开始输出后不重放请求，避免工具重复执行。403 或账号耗尽时，错误会返回原生界面。
+- **切换时机**。回复内容或工具调用发往前台之前，明确的 429 会让账号冷却，401 会标记账号需要重新登录。调度器可在`maxUpstreamAttempts`范围内用其他可用账号重试。开始输出后不重放请求，避免工具重复执行。403 或账号耗尽时，错误会返回原生界面。
 - **工具与历史**。前台保留斜杠命令、审批、工具执行和会话历史。网关通过短时运行的官方 CLI 使用独立登录，按请求在临时目录中准备指令、历史和工具声明，完成后清理。启动和载入历史会增加延迟，部分服务端工具和模型参数可能不兼容。已在 Claude Code 2.1.357 验证。
 - **旧配置**。加载配置时，原有 `claudeAccounts` 选择会迁移成供应商登录引用。原来的 `--gateway` 和 `--auto-resume` 启动方式已移除。仍需单账号直连时可用 `miwu run --claude-pool --direct`。
 
@@ -96,7 +163,6 @@ Claude Code 为每个账号使用独立的 `CLAUDE_CONFIG_DIR`。点「查额度
   "id": "account-scheduler",
   "enabled": true,
   "config": {
-    "mode": "enforce",
     "maxUpstreamAttempts": 4,
     "maxWaitMs": 1500,
     "defaultPolicy": {
@@ -132,8 +198,15 @@ Claude Code 为每个账号使用独立的 `CLAUDE_CONFIG_DIR`。点「查额度
 
 ### 策略与额度
 
+在 **扩展 → 多账号调度 → 调度策略** 中选择调度方式，如「最早重置优先」，并设置默认并发上限（1–10000）和默认用量上限（1%–100%）。要给特定账号设置不同的限制，在「账号管理」中勾选该账号，填写限制并保存。清空某一项即可恢复该项默认值。
+
+例如，账号 A 并发上限为 2、用量上限为 80%。已有两个请求进行中，或任一有效周期已用额度达到 80% 时，网关会跳过 A，尝试其他可用账号。没有有效读数时，默认允许调度，开启「无有效额度读数时跳过账号」可暂停分配。账号默认设置保存在 `accountPolicy`，单独限制按登录 ID 保存在 `accountLimits`。这些设置仅影响网关调度的登录，不更改 Agent 本机切号策略。
+
+### 兼容已有网关配置
+
 在供应商的凭据池设置每个凭据的 `id`、`priority`、`weight` 和 `limits`。优先级数字小的先用。`priority` 沿用按位置设定的隐式优先级，同层按预计利用率排序，首层都达到 80% 时允许溢出。其他策略把未填的优先级视为 1。
 
+- `earliest-reset` 在同档可用账号中优先比较周额度的实际重置时间。例如 A 明天重置、B 五天后重置，即使 B 的 5 小时额度先重置，也会优先使用 A。没有周额度时比较其他周期。已知重置时间优先，时间相同或都未知时优先使用剩余比例更高的账号。用量上限、并发限制、冷却和会话保持仍然生效。
 - `weighted` 在同档健康账号中按请求数平滑轮询。两把同档 Key 权重分别为 3 和 1 时，无保持、无失败的连续 100 次调用会分成 75 和 25 次。
 - `smart` 优先使用健康且大窗口较早重置的账号。短窗口用至 90% 时降档，任一窗口达到 98% 时放到最后。`usage` 优先低用量，`pace` 按同单位窗口中最紧的每小时剩余比例排序。`fastest` 根据首个响应块和输出速度估算 200 个输出 Token 的耗时。
 - `turn` 尽量让同轮工具结果沿用账号，`session` 按会话保持。缺少可信会话标识时不启用软保持。已有 WebSocket 和上游保管的响应资源仍绑定原账号。
@@ -142,7 +215,7 @@ Claude Code 为每个账号使用独立的 `CLAUDE_CONFIG_DIR`。点「查额度
 
 ### 本机账号与诊断
 
-凭据行可选 API 密钥或 `authRef`。Codex 引用由面板自动生成。Kimi CLI OAuth 使用已在本机导入、启用并具有独立授权文件的供应商 ID，两个 Kimi 供应商地址均须为 `https://api.kimi.com/coding/v1`。同一个授权共享并发、额度和刷新。引用只在执行模式下可用。关闭插件或改回观察模式前，先禁用引用行，并将档案中的组目标改回具体模型。云同步会移除引用并停用需要重新绑定的供应商。
+凭据行可选 API 密钥或 `authRef`。Codex 引用由面板自动生成。Kimi CLI OAuth 使用已在本机导入、启用并具有独立授权文件的供应商 ID，两个 Kimi 供应商地址均须为 `https://api.kimi.com/coding/v1`。同一个授权共享并发、额度和刷新。关闭插件前，先禁用引用行，并将档案中的组目标改回具体模型。云同步会移除引用并停用需要重新绑定的供应商。
 
 ```sh
 miwu routing explain body.json --path /v1/chat/completions
@@ -154,6 +227,109 @@ miwu routing explain --history-id 42
 
 本地计数以单进程为界，重启或重载网关会重置。流结束后按可靠的用量读数校正预留 Token，缺读数时保留估算。远端计量可能滞后。不要将本地限制用作跨实例的费用保证。
 
+## 注册工作区页面
+
+内置插件和第三方插件使用同一套页面注册机制。启用插件后，可从侧栏「扩展页面」、命令搜索和扩展卡片打开页面。停用或移除插件会同步移除入口。如果页面正在显示，界面会返回扩展列表。
+
+点击侧栏「扩展页面」标题可折叠或展开列表，应用会在本机记住你的选择。折叠后，从命令搜索或扩展卡片打开页面时，列表会临时展开并滚动到当前页。离开扩展页面后，列表会恢复折叠。
+
+**静态页面**可以直接写在 `plugin.json` 的 `pages` 数组中。声明 `pages` 权限并开启 `apps` 功能面。仅提供页面的插件无需 JavaScript 入口或 `trusted-code` 权限，网关停止时也能使用。
+
+```json
+{
+  "id": "team-models",
+  "name": "Team models",
+  "version": "1.0.0",
+  "permissions": ["pages"],
+  "surfaces": { "apps": true, "gateway": false, "provider": false },
+  "pages": [{
+    "id": "main",
+    "name": { "zh": "团队模型", "en": "Team models" },
+    "icon": "layers",
+    "metrics": [{ "label": "Models", "value": 2 }],
+    "sections": [{
+      "title": "Catalog",
+      "columns": ["Model", "Provider"],
+      "rows": [["Alpha", "Lab"], ["Beta", "Lab"]]
+    }]
+  }]
+}
+```
+
+**动态页面**由可信 Wrapper 插件在 `setup(ctx)` 中调用 `const update = ctx.registerPage(page)` 注册，也可以返回 `{ pages: [page] }`。调用 `update(nextPage)` 可替换同一 ID 的完整页面数据。模块还需声明 `trusted-code` 权限。网关停止或插件启动失败后，动态入口会消失。参见仓库的 `examples/plugins/request-summary` 和 `miwu plugin sdk registerPage`。
+
+宿主根据当前语言和主题渲染组件，页面数据不执行 HTML、CSS 或脚本。页面 ID 在同一插件内必须唯一。主页面使用 `plugin:<插件 ID>`，其他页面使用 `plugin:<插件 ID>/<页面 ID>`。不要在页面、表单或错误信息中放入凭据、请求正文或隐私信息。
+
+### 页面模板和原生组件
+
+内置多账号调度页和第三方插件使用相同的原生组件。仓库中的 `examples/plugins/native-pages/pages.json` 包含以下五种布局的完整示例。
+
+| `layout` | 适用场景 | 组合方式 |
+| --- | --- | --- |
+| `dashboard` | 概览与趋势 | 指标、图表和自适应明细表 |
+| `data-table` | 请求、日志 | 列表占满可用高度，支持标签切换、搜索、排序和分页 |
+| `card-grid` | 资源、服务 | 顶层组件自动排成多列卡片 |
+| `settings` | 插件设置 | 居中显示提示和分组表单 |
+| `master-detail` | 列表与详情 | 使用 `master-detail` 的 `items` 定义左侧目录和右侧组件，也可直接传入带标题的卡片 |
+
+旧版 `metrics` 和 `sections` 仍可使用。新页面在 `blocks` 中按顺序组合组件，可选 `badge`、`actions` 和 `footer`。文案支持纯文本或 `{zh, en}`。
+
+| 类别 | 可用组件与参数 |
+| --- | --- |
+| 内容 | `heading`、`label`、`text` 支持 `tooltip`。另有 `divider`、`badge`、`code`、`json`。JSON 树接收序列化字符串 |
+| 容器 | `card`、`stack`、`grid` 通过 `blocks` 嵌套。每个 `tabs` 或 `master-detail` 分区需要 `id`、`title`、`blocks` |
+| 数据 | `list`、`metrics`、`progress`、`table` 和 `chart`。图表的 `kind` 可选 `line`、`bar`、`donut`，数据为 `items: [{label, value}]` |
+| 状态 | `loading` 骨架屏、`empty` 空状态、`alert` 通知。通知可选 `info`、`warning`、`error` |
+| 操作 | `button.action` 或 `actions.items`。可用本地操作 `copy`、`dialog`、`drawer`、`popover`，也可声明运行时命令 `command` |
+| 表单 | `form.fields` 支持 `input`、`textarea`、`number`、`slider`、`date`、`search`、`checkbox`、`switch`、`select`、`radio`、`segmented`，由 `submit` 统一提交 |
+
+表格按 `columns[].key` 读取 `rows` 中的同名字段。列类型支持 `text`、`code`、`number`、`badge`、`percent`、`progress`、`time` 和 `duration`。百分比为 0–100，时间戳和时长使用毫秒。可指定 `sortable`、`copyable`、`pageSize`、`rowActions` 和默认排序 `sort: {key, direction}`。超过 8 行默认显示搜索，设置 `search` 可覆盖。
+
+在列上设置 `options: [{value, label}]`，可以为字符串值提供中英文名称。多账号调度页用它将 `earliest-reset` 显示为「最早重置优先」。用户可以搜索名称或原值，行操作仍接收原值。
+
+### 处理页面操作
+
+```sh
+miwu plugin init ./demo-page --template page
+miwu plugin docs pages
+miwu plugin sdk PluginPageBlock
+miwu plugin sdk PluginPageAction
+miwu plugin sdk --types > ./demo-page/miwu.d.ts
+miwu plugin check ./demo-page
+miwu plugin test ./demo-page --confirm
+```
+
+将示例项目的入口替换为以下模块，可以试用保存阈值的表单。阈值只保存在插件内存中。
+
+```js
+module.exports = ctx => {
+  let limit = 80;
+  const view = () => ({
+    id: "main",
+    name: { zh: "额度提醒", en: "Quota alert" },
+    layout: "settings",
+    blocks: [
+      { type: "progress", label: "Threshold", value: limit },
+      {
+        type: "form",
+        fields: [{ type: "slider", key: "limit", label: "Threshold (%)",
+          min: 1, max: 100, required: true, value: limit }],
+        submit: { id: "save", label: { zh: "保存", en: "Save" }, icon: "save" }
+      }
+    ]
+  });
+  const update = ctx.registerPage(view(), ({ actionId, values }) => {
+    if (actionId !== "save") return;
+    limit = values.limit;
+    update(view());
+  });
+};
+```
+
+`ctx.registerPage(page, handler)` 的回调接收 `pageId`、`actionId`、`values` 和可选的 `row`。每页的命令 ID 必须唯一。宿主校验已声明的操作、行快照、字段范围及选项。表单提交只包含启用的字段。设置 `confirm` 可显示确认提示，破坏性按钮默认需要确认。插件仍需自己检查业务权限并保存数据。第三方命令只能交给所属插件，无法通过同名命令调用内置调度的登录与配置操作。
+
+每个插件最多 6 页。每页序列化后最多 65,536 个字符、96 个组件，顶层为第 0 层，最多嵌套 6 层。每组最多 4 个指标，每表最多 10 列、200 行，每个表单最多 32 个字段。旧版 `sections` 最多 6 组。完整示例见仓库中的 `examples/plugins/native-pages` 和 `examples/plugins/request-summary`。
+
 ## 用 CLI 开发、安装和调试插件
 
 仅安装桌面端时，把下面的 `miwu` 换成设置页复制的 `miwu-app` 完整路径。`plugin docs` 内置开发指南，支持离线使用。
@@ -164,11 +340,14 @@ miwu routing explain --history-id 42
 miwu help plugin develop --json
 miwu plugin init ./hello --template route
 miwu plugin check ./hello
+miwu plugin test ./hello --confirm
 miwu plugin debug ./hello --path /plugins/hello/health --config '{"message":"test"}' --confirm
 miwu plugin install ./hello --dry-run
 miwu plugin install ./hello --confirm
 miwu plugin status hello
 ```
+
+加上 `--watch` 可在首次调试后继续监听插件目录。保存代码或清单后，CLI 会在新进程中重新调试。即使本轮报错，修复并保存后也会重试。按 Ctrl+C 退出。监听模式不支持 `--screenshot`。
 
 本地安装直接引用目录。修改源码后可重复 `debug`，修改清单后重新预览并安装。`plugin status` 显示当前网关加载状态，`plugin get` 显示已保存配置。`gateway restart` 会中断整个网关的流量。
 
@@ -184,6 +363,38 @@ miwu plugin debug ./my-app --path / --confirm
 ```
 
 `plugin install` 接受市场 ID、`./目录` 或绝对路径。重新安装同一目录的相同入口时，会重新读取权限和运行面，保留自定义配置及启用状态，清除应用和浏览器授权。用 `plugin disable <id> --confirm` 暂停插件，或用 `plugin remove <id> --confirm` 移除配置并保留源码。
+
+### 查询 SDK 和运行多步测试
+
+```sh
+miwu plugin sdk
+miwu plugin sdk registerGatewayRequestTransform
+miwu plugin sdk GatewayPluginRequestTransformInput
+miwu plugin sdk --types > miwu.d.ts
+miwu describe plugin test
+miwu plugin test ./hello --confirm --watch --json
+```
+
+类型声明从运行时代码生成。配合 `@types/node`，可用 `import type { Plugin, ApplicationHandler } from "./miwu"` 检查插件源码。运行时入口仍需 JavaScript。
+
+`plugin init` 会生成 `plugin.test.json`。下面的例子在同一进程中先检查注册状态，再请求接口。每个具名用例都有独立的临时存储，`--timeout` 限制单个用例的总时长。可用 `--name health` 单独运行，或用 `--file -` 从标准输入读取测试文件。
+
+```json
+{
+  "tests": [{
+    "name": "health",
+    "config": { "message": "ready" },
+    "steps": [
+      { "request": { "mode": "setup" }, "expect": { "state": "loaded" } },
+      { "request": { "path": "/plugins/hello/health" }, "expect": { "status": 200, "body": { "message": "ready" } } }
+    ]
+  }]
+}
+```
+
+对象按指定字段递归匹配，数组按长度和顺序匹配。HTTP 错误必须显式断言状态码。测试失败时读取标准输出中的 `results`，单次运行退出码为 1。监听模式每轮输出一行 JSON，检查 `ok`。清单、语法和测试文件错误写到标准错误。
+
+仓库中的 `examples/plugins/route-meter` 演示了请求转换、SQLite 存储和路由共用状态。可在仓库根目录运行 `miwu plugin test ./examples/plugins/route-meter --confirm`。用 `mode: "connector"` 和 `fixture` 模拟余额查询的 JSON 响应。浏览器用例需要桌面端，只使用临时测试页面。使用合成数据，插件仍具有本机和网络访问权限。
 
 ## Electron 浏览器 SDK
 
@@ -522,8 +733,20 @@ curl -H "x-api-key: <MIWU_API_KEY>" http://127.0.0.1:3456/plugins/hello
 在左侧进入 **高级 → 扩展 → 安装**，市场弹窗默认仅展示 **可信应用（`application-v1` 与纯静态 App）**；勾选 **开发者选项（本地目录与旧版插件）** 后可显示旧版可执行插件并点击 **选择目录** 安装本地目录。
 
 - **完整性与撤回校验**：市场清单与下载模块必须使用 HTTPS，且强制验证 64 位 SHA-256 `integrity` 摘要（下载及启动加载前均会校验）。市场顶层支持 `revokedSha256` 撤回列表，刷新目录后将阻止后续加载已撤回版本。
-- **手动更新与回退**：更新同 ID 扩展需手动确认新版本与权限；miwu 会在本机保留 `previousRelease`，可在列表行点击回退按钮（`↶`）恢复上一版。更新或回退均会清空已绑定的应用网关授权。
 - **本地目录分发**：可发布包含 `plugin.json`、入口 JS 文件及运行依赖的 ZIP 或 Git 仓库，用户解压后通过开发者选项选择目录安装；miwu 直接从所选目录加载，安装后请保留目录。
+
+### 版本管理与更新
+
+进入**扩展**时，miwu 会为已安装的市场插件检查版本，目录缓存有效期为 5 分钟。点击**检查更新**可以立即刷新。检查只读取目录，不下载或运行代码。离线时会标明缓存状态，只能安装本机已有的模块。
+
+- 点击卡片上的**更新至**或**管理版本**，选择版本并查看变更说明、权限与依赖。**全部更新**会跳过已锁定的插件。代码插件需要重新确认信任。任一模块校验失败时，整批配置保持原样。
+- 默认选择兼容当前 miwu 的最新稳定版。可以在版本列表中选择预发布版，已安装预发布版的插件也会收到更高的预发布版提示。市场更新不替换本地目录或切换运行环境。
+- **锁定版本**暂停常规升级。仍可手动指定版本。切换版本保留配置、启用状态和锁定选择，清除浏览器及模型授权。点击 **↶** 可恢复上一次发布的入口、权限和运行面。回退只恢复插件本身，依赖需要保持兼容。已撤回的代码无法回退。
+- 主题插件独立管理。可选择内置的新版，或从文件导入同一 ID 的另一版本。卡片保留一次恢复机会，不会重置主题选择。
+
+### 发布多个版本
+
+为每个版本写一条完整的 `plugins[]` 记录，保持相同 `id`，使用不同的 SemVer `version`，并保留历史构建的下载地址。可选的 `engines.miwu` 使用 npm 版本范围，`changelog` 为纯文本。旧目录中没有规范版本号的记录仍能手动安装，但不参与升级比较。重复且冲突的同 ID 同版本记录会被排除。依赖可以用 `{ "id": "helper", "integrity": "…" }` 指定确切构建。
 
 市场作者可参考 [JSON Schema](/schemas/plugin-marketplace.schema.json)。最小目录示例：
 
@@ -541,9 +764,12 @@ plugins/example-usage/index.cjs
     {
       "id": "example-usage",
       "name": "Example account usage",
+      "version": "1.2.0",
+      "engines": { "miwu": "^4.0.0" },
+      "changelog": "Show monthly usage by account.",
       "description": "Provider account usage connector",
       "module": "../plugins/example-usage/index.cjs",
-      "integrity": "sha256-<digest>",
+      "integrity": "0000000000000000000000000000000000000000000000000000000000000000",
       "surfaces": { "apps": false, "gateway": false, "provider": true },
       "permissions": ["trusted-code", "provider-account-connectors"]
     }
@@ -553,7 +779,7 @@ plugins/example-usage/index.cjs
 
 - 清单与模块地址必须使用 HTTPS；模块相对路径以清单 URL 为基准，支持 `.cjs`、`.mjs`、`.js`。
 - `module` 应是自包含构建产物：市场下载器只获取这个文件，不会安装 npm 依赖或相邻文件。多文件扩展请使用本地目录分发。
-- 可使用 `shasum -a 256 index.cjs` 计算 `integrity` 摘要，修改模块后必须同步更新。
+- 使用 `shasum -a 256 index.cjs` 计算摘要，替换示例中全零的 `integrity` 占位值。修改模块后需同时更新版本和摘要。
 - `dependencies` 表示插件依赖（非 npm 依赖）；`apps` 可声明 `{ "id": "status", "name": "Status", "url": "/plugins/status" }`；`capabilities` 为描述字符串数组。
 - 自建市场可在启动 miwu 前设置环境变量 `MIWU_PLUGIN_MARKETPLACE_URL` 指向自己的 HTTPS 清单地址。
 

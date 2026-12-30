@@ -1,3 +1,4 @@
+import { isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -53,7 +54,7 @@ export function isOpenCodePublicFreeTierPlugin(value: unknown): boolean {
     return false;
   }
   const key = readString(value.key)?.toLowerCase();
-  return Boolean(key?.startsWith("miwu-local-agent-") && key.includes(OPENCODE_PUBLIC_FREETIER_PLUGIN_SUFFIX));
+  return Boolean(isLocalAgentProviderPluginKey(key) && key.includes(OPENCODE_PUBLIC_FREETIER_PLUGIN_SUFFIX));
 }
 
 export function openCodePublicFreeTierPlugin(providerName = providerNamePlaceholder, keySuffix = ""): Record<string, unknown> {

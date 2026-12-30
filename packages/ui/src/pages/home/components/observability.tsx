@@ -1,3 +1,4 @@
+import { SessionTokenPanel } from "./session-token-outline";
 import { drawerHeader, DrawerTabs, RightDrawer } from "./right-drawer";
 import { drawerSlideMotion } from "@/motion/presets";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -9,7 +10,7 @@ import {
 import {
   agentAnalysisRangeOptions, AgentAnalysisSessionSelection, AgentAnalysisSnapshot,
   AgentAnalysisTracePayloadFullResult, AgentAnalysisTracePayloadRequest, AgentAnalysisTraceRun,
-  agentFilterOptions, AgentFilterValue, agentKindLabel, AgentLogo,
+  agentFilterOptions, AgentFilterValue, agentKindLabel, AgentLogo, agentSelectOption,
   Badge, Button, ChevronRight, cn, compactId,
   DialogHeader, DialogTitle,
   formatBytes, formatCompactLogTime, formatCompactNumber, formatDuration, formatLogDateTime,
@@ -41,7 +42,7 @@ type TracePayloadPreviewValue = NonNullable<NonNullable<AgentAnalysisTraceRun["t
 type AgentSyntheticTrajectoryNodeKind = "tool-result";
 type AgentTrajectoryNodeKind = AgentAnalysisTraceRun["kind"] | AgentConversationItem["role"] | AgentSyntheticTrajectoryNodeKind;
 type AgentTrajectoryDetailTab = "preview" | "raw";
-type AgentSessionDetailTab = "requests" | "trace" | "trajectory";
+type AgentSessionDetailTab = "outline" | "requests" | "trace" | "trajectory";
 type TrajectoryRoleFilter = "all" | "messages" | "tools";
 
 type AgentTrajectoryNode = {
@@ -78,9 +79,13 @@ type AgentTrajectoryVisibleRow = {
 };
 
 const sessionPageSize = 100;
+const filterOptions = agentFilterOptions.map(option =>
+  option.value === "all" || option.value === "unknown" ? option : agentSelectOption(option.value, option)
+);
 
 export function AgentAnalysisView({
   agentFilter,
+  outlineWindow,
   enabled = true,
   error,
   loading,
@@ -96,6 +101,7 @@ export function AgentAnalysisView({
   snapshot
 }: {
   agentFilter: AgentFilterValue;
+  outlineWindow?: number;
   enabled?: boolean;
   error: string;
   loading: boolean;
@@ -139,6 +145,7 @@ export function AgentAnalysisView({
   const candidates = errorsOnly ? errorSessions : sessions;
   const searchIndex = useMemo(() => searching ? candidates.map((session) => [
     session.id,
+    session.title,
     session.agent,
     session.client,
     ...session.models,
@@ -204,6 +211,7 @@ export function AgentAnalysisView({
             <AgentSessionWorkspace
               clearSession={() => setSelectedSession(undefined)}
               detail={snapshot.selectedSession}
+              outlineWindow={outlineWindow}
               error={error}
               loading={loading}
               onEnableRequestLogs={onEnableRequestLogs}
@@ -252,7 +260,7 @@ export function AgentAnalysisView({
                 aria-label={t("Filter agent")}
                 className="h-7 w-[144px] shrink-0 px-2 text-[12px]"
                 onValueChange={(value) => setAgentFilter(normalizeAgentFilterValue(value))}
-                options={translateOptions(agentFilterOptions, t)}
+                options={translateOptions(filterOptions, t)}
                 value={agentFilter}
               />
 
@@ -418,7 +426,7 @@ const SessionListRow = memo(function SessionListRow({
   const hasErrors = session.errorCount > 0;
 
   return (
-    <button
+    <Button unstyled
       className={cn(
         "ui-selection-row group grid w-full cursor-pointer grid-cols-1 gap-2 px-3.5 py-2.5 text-left transition-colors duration-(--ui-duration-feedback) hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35 md:grid-cols-[minmax(190px,1.4fr)_minmax(145px,1.1fr)_minmax(135px,0.95fr)_124px_104px_92px] md:items-center",
         hasErrors && "bg-danger/[0.025] hover:bg-danger/[0.055]"
@@ -440,8 +448,8 @@ const SessionListRow = memo(function SessionListRow({
               {session.agent !== "unknown" && <AgentLogo agent={session.agent} className="size-3.5" />}
               {t(agentKindLabel(session.agent))}
             </Badge>
-            <span className="min-w-0 truncate font-mono text-[12px] font-medium text-foreground" title={session.id}>
-              {compactId(session.id)}
+            <span className="min-w-0 truncate text-[12px] font-medium text-foreground" title={[session.title, session.id].filter(Boolean).join("\n")}>
+              {session.title || compactId(session.id)}
             </span>
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -535,12 +543,13 @@ const SessionListRow = memo(function SessionListRow({
           className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-transform duration-(--ui-duration-feedback) group-hover:translate-x-0.5 group-hover:text-foreground"
         />
       </div>
-    </button>
+    </Button>
   );
 });
 
 function AgentSessionWorkspace({
   clearSession,
+  outlineWindow,
   detail,
   error,
   loading,
@@ -552,6 +561,7 @@ function AgentSessionWorkspace({
   selectedSession
 }: {
   clearSession: () => void;
+  outlineWindow?: number;
   detail?: AgentSessionDetail;
   error?: string;
   loading: boolean;
@@ -593,6 +603,7 @@ function AgentSessionWorkspace({
                 {t(agentKindLabel(sessionAgent))}
               </Badge>
             ) : null}
+            {session?.title && <strong className="max-w-[32vw] truncate text-xs" title={session.title}>{session.title}</strong>}
             {sessionId ? (
               <DiagnosticsCopyButton
                 label={compactId(sessionId)}
@@ -691,7 +702,7 @@ function AgentSessionWorkspace({
             {/* Session Detail Tabs (with sliding indicator) */}
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-surface-subtle/40 px-3.5 py-1.5">
               <Tabs
-                className="inline-flex max-w-full"
+                className="inline-flex max-w-full overflow-x-auto"
                 onValueChange={(value) => setDetailTab(value as AgentSessionDetailTab)}
                 value={detailTab}
               >
@@ -708,6 +719,7 @@ function AgentSessionWorkspace({
                     <span>{t("Session Records")}</span>
                     <span className="font-mono text-[10px] opacity-65">{detail.requests.length}</span>
                   </TabsTrigger>
+                  <TabsTrigger className="h-6 px-2.5 text-[11px]" value="outline">{t("Token distribution")}</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
@@ -715,6 +727,7 @@ function AgentSessionWorkspace({
             {/* Active Panel with smooth crossfade */}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <DiagnosticsTabMotion tabKey={detailTab}>
+                {detailTab === "outline" && <SessionTokenPanel usage={detail.totals} configuredWindow={outlineWindow} outline={detail.tokenOutline} />}
                 {detailTab === "trace" ? (
                   <AgentTraceWaterfall
                     onOpenRequestLog={setRequestLogDialogId}
@@ -752,7 +765,7 @@ function AgentSessionWorkspace({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Tab 1: Call Chain Waterfall + Inline Run Inspector                         */
+/* Tab 1: Call Chain Waterfall + Run Inspector Drawer                         */
 /* -------------------------------------------------------------------------- */
 
 const AgentTraceWaterfall = memo(function AgentTraceWaterfall({
@@ -765,24 +778,9 @@ const AgentTraceWaterfall = memo(function AgentTraceWaterfall({
   const t = useAppText();
   const durationMs = Math.max(trace.durationMs, 1);
   const runs = useMemo(() => [...trace.runs].sort(compareTraceRunsByTime), [trace.runs]);
-  const [selectedRunId, setSelectedRunId] = useState<string | undefined>(() =>
-    runs.find((run) => run.status === "error")?.id ??
-    runs.find((run) => run.kind === "tool")?.id ??
-    runs[0]?.id
-  );
-
-  useEffect(() => {
-    if (selectedRunId && runs.some((run) => run.id === selectedRunId)) {
-      return;
-    }
-    setSelectedRunId(
-      runs.find((run) => run.status === "error")?.id ??
-      runs.find((run) => run.kind === "tool")?.id ??
-      runs[0]?.id
-    );
-  }, [runs, selectedRunId]);
-
-  const selectedRun = runs.find((run) => run.id === selectedRunId) ?? runs[0];
+  const [selectedRunId, setSelectedRunId] = useState<string>();
+  const selectedRun = runs.find(run => run.id === selectedRunId);
+  const closeRun = () => setSelectedRunId(undefined);
 
   if (runs.length === 0) {
     return (
@@ -793,9 +791,8 @@ const AgentTraceWaterfall = memo(function AgentTraceWaterfall({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(340px,38%)]">
-      {/* Left: Waterfall Tree */}
-      <div className="min-h-0 min-w-0 overflow-auto border-b border-border/80 lg:border-b-0 lg:border-r">
+    <>
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="sticky top-0 z-10 grid h-8 grid-cols-[minmax(180px,1.3fr)_minmax(140px,1fr)_78px_72px] items-center gap-2 border-b border-border/70 bg-surface-subtle/90 px-3 text-[11px] font-medium text-muted-foreground backdrop-blur">
           <div className="min-w-[64px] whitespace-nowrap truncate">{t("Run")}</div>
           <div className="min-w-[64px] whitespace-nowrap truncate">{t("Timeline")}</div>
@@ -816,22 +813,14 @@ const AgentTraceWaterfall = memo(function AgentTraceWaterfall({
         </div>
       </div>
 
-      {/* Right: Inline Run Inspector */}
-      <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background">
+      <AnimatePresence>
         {selectedRun ? (
-          <DiagnosticsTabMotion tabKey={selectedRun.id}>
-            <TraceRunInspector
-              onOpenRequestLog={onOpenRequestLog}
-              run={selectedRun}
-            />
-          </DiagnosticsTabMotion>
-        ) : (
-          <div className="flex flex-1 items-center justify-center p-4">
-            <DiagnosticsEmptyState title={t("No trace runs")} />
-          </div>
-        )}
-      </aside>
-    </div>
+          <RightDrawer key={selectedRun.id} label={selectedRun.name} onClose={closeRun}>
+            <TraceRunInspector onClose={closeRun} onOpenRequestLog={onOpenRequestLog} run={selectedRun} />
+          </RightDrawer>
+        ) : null}
+      </AnimatePresence>
+    </>
   );
 });
 
@@ -850,8 +839,9 @@ const TraceRunRow = memo(function TraceRunRow({
 }) {
   const t = useAppText();
   return (
-    <button
-      aria-selected={selected}
+    <Button unstyled
+      aria-haspopup="dialog"
+      aria-expanded={selected}
       className={cn(
         "ui-selection-row grid w-full cursor-pointer grid-cols-[minmax(180px,1.3fr)_minmax(140px,1fr)_78px_72px] items-center gap-2 px-3 py-2 text-left text-[11px] transition-colors duration-(--ui-duration-feedback) hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35",
         run.status === "error" && "bg-danger/[0.04] hover:bg-danger/[0.08]",
@@ -904,24 +894,22 @@ const TraceRunRow = memo(function TraceRunRow({
       <div className="truncate text-right font-mono text-[11px] tabular-nums text-muted-foreground">
         {run.costUsd !== undefined ? formatUsdCost(run.costUsd) : "-"}
       </div>
-    </button>
+    </Button>
   );
 });
 
 function TraceRunInspector({
+  onClose,
   onOpenRequestLog,
   run
 }: {
+  onClose: () => void;
   onOpenRequestLog: (requestLogId: number) => void;
   run: AgentAnalysisTraceRun;
 }) {
   const t = useAppText();
   const tool = run.tool;
   const [toolTab, setToolTab] = useState<"input" | "result">("input");
-
-  useEffect(() => {
-    setToolTab("input");
-  }, [run.id]);
 
   const inputRequest = tool && run.requestLogId
     ? { callId: tool.callId, part: "tool-input" as const, requestLogId: run.requestLogId }
@@ -935,7 +923,7 @@ function TraceRunInspector({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Run Header */}
-      <div className="shrink-0 border-b border-border/70 bg-surface-subtle/50 px-3.5 py-2.5">
+      <div className={drawerHeader}>
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className={cn("h-2 w-2 shrink-0 rounded-full", traceRunDotClass(run))} />
@@ -943,9 +931,16 @@ function TraceRunInspector({
               {run.name}
             </span>
           </div>
-          <Badge className={cn("shrink-0 border", traceRunStatusBadgeClass(run.status))} variant="outline">
-            {t(traceRunStatusLabel(run.status))}
-          </Badge>
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge className={cn("border", traceRunStatusBadgeClass(run.status))} variant="outline">
+              {t(traceRunStatusLabel(run.status))}
+            </Badge>
+            <Tooltip content={t("Collapse details")}>
+              <Button aria-label={t("Collapse details")} onClick={onClose} size="iconSm" type="button" variant="ghost">
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </Tooltip>
+          </div>
         </div>
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
           <span className="font-mono uppercase">{t(traceRunKindLabel(run.kind))}</span>
@@ -1229,7 +1224,7 @@ const AgentTrajectoryNodeRow = memo(function AgentTrajectoryNodeRow({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: `${Math.min(level, 8) * 16}px` }}>
         {hasChildren ? (
-          <button
+          <Button unstyled
             aria-label={t(expanded ? "Collapse" : "Expand")}
             className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             onClick={(event) => {
@@ -1245,7 +1240,7 @@ const AgentTrajectoryNodeRow = memo(function AgentTrajectoryNodeRow({
                 expanded && "rotate-90"
               )}
             />
-          </button>
+          </Button>
         ) : (
           <span className="h-4 w-4 shrink-0" />
         )}
@@ -1423,7 +1418,7 @@ const AgentSessionRequestsPanel = memo(function AgentSessionRequestsPanel({
         {requests.map((request) => {
           const isError = !request.ok || request.statusCode >= 400;
           return (
-            <button
+            <Button unstyled
               className={cn(
                 "ui-selection-row group grid w-full cursor-pointer disabled:cursor-default grid-cols-1 gap-1.5 px-3.5 py-2 text-left text-[12px] transition-colors duration-(--ui-duration-feedback) hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35 md:grid-cols-[100px_72px_minmax(0,1.4fr)_84px_112px_92px] md:items-center md:gap-2",
                 isError && "bg-danger/[0.03] hover:bg-danger/[0.06]"
@@ -1464,7 +1459,7 @@ const AgentSessionRequestsPanel = memo(function AgentSessionRequestsPanel({
                 <span>{formatDuration(request.durationMs)}</span>
                 <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground/50 transition-transform duration-(--ui-duration-feedback) group-hover:translate-x-0.5 group-hover:text-foreground" />
               </div>
-            </button>
+            </Button>
           );
         })}
       </div>

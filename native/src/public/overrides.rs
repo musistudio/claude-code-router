@@ -76,6 +76,9 @@ impl Overrides {
                     .join(", "),
                 _ => continue,
             };
+            // A forwarded client header and its provider override must not
+            // compete when the transport unwraps x-miwu-field-*.
+            out.remove(k.as_str());
             out.insert(
                 http::HeaderName::try_from(format!("x-miwu-field-{k}"))
                     .map_err(|_| "Invalid provider header")?,

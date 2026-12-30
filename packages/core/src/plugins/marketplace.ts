@@ -1,14 +1,15 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DATADIR } from "@miwu/core/config/constants";
-import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type PluginDependency, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
+import { parsePluginPages } from "./pages";
+import { GATEWAY_PLUGIN_PERMISSION_IDS, GATEWAY_PLUGIN_SURFACE_IDS, type GatewayPluginAppConfig, type GatewayPluginPermission, type GatewayPluginSurface, type PluginDependency, type PluginCatalog, type PluginModulesRequest, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
 import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { newestFirst, pluginEngines, pluginHostVersion, recommendedRelease, supportsHost } from "./versions";
 
-type MarketplaceCache = {
-  entries: PluginMarketplaceEntry[];
-  expiresAt: number;
-  url: string;
+type Snapshot = {
+  catalog: PluginCatalog;
+  downloads: Map<string, string>;
 };
 
 const defaultMarketplaceUrl = "https://raw.githubusercontent.com/musistudio/miwu-extensions/main/marketplace/plugins.json";
@@ -37,115 +38,132 @@ const maxMarketplaceManifestBytes = 1024 * 1024;
 const maxMarketplaceModuleBytes = 8 * 1024 * 1024;
 const gatewayPluginPermissionIdSet = new Set<string>(GATEWAY_PLUGIN_PERMISSION_IDS);
 
-let marketplaceCache: MarketplaceCache | undefined;
-let marketplaceRequest: Promise<PluginMarketplaceEntry[]> | undefined;
-
-export async function getPluginMarketplace(): Promise<PluginMarketplaceEntry[]> {
-  const url = marketplaceUrl();
-  const now = Date.now();
-  if (marketplaceCache && marketplaceCache.url === url && marketplaceCache.expiresAt > now) {
-    return marketplaceCache.entries.map(cloneMarketplaceEntry);
-  }
-
-  if (!marketplaceRequest) {
-    marketplaceRequest = fetchPluginMarketplace(url)
-      .then((entries) => {
-        marketplaceCache = {
-          entries,
-          expiresAt: Date.now() + marketplaceCacheTtlMs,
-          url
-        };
-        return entries;
-      })
-      .finally(() => {
-        marketplaceRequest = undefined;
-      });
-  }
-
-  const entries = await marketplaceRequest;
-  return entries.map(cloneMarketplaceEntry);
-}
+let marketplaceCache: { url: string; expiresAt: number; snapshot: Snapshot } | undefined;
+const pending = new Map<string, Promise<Snapshot>>();
 
 function marketplaceUrl(): string {
   return process.env.MIWU_PLUGIN_MARKETPLACE_URL?.trim() || defaultMarketplaceUrl;
 }
 
-async function fetchPluginMarketplace(url: string): Promise<PluginMarketplaceEntry[]> {
+async function snapshot(refresh = false): Promise<Snapshot> {
+  const url = marketplaceUrl();
+  const request = pending.get(url);
+  if (request) return request;
+  if (!refresh && marketplaceCache?.url === url && marketplaceCache.expiresAt > Date.now()) return marketplaceCache.snapshot;
+  const task = fetchCatalog(url).then(result => {
+    marketplaceCache = { url, expiresAt: Date.now() + marketplaceCacheTtlMs, snapshot: result };
+    return result;
+  }).finally(() => pending.delete(url));
+  pending.set(url, task);
+  return task;
+}
+
+export async function getPluginCatalog(refresh = false): Promise<PluginCatalog> {
+  return structuredClone((await snapshot(refresh)).catalog);
+}
+
+// Keep the original RPC contract for older clients expecting ready-to-use files.
+export async function getPluginMarketplace(): Promise<PluginMarketplaceEntry[]> {
+  const { catalog } = await snapshot();
+  const result: PluginMarketplaceEntry[] = [];
+  for (const id of new Set(catalog.entries.map(entry => entry.id))) {
+    const entry = recommendedRelease(catalog.entries.filter(item => item.id === id));
+    if (!entry) continue;
+    try {
+      const modules = [entry, ...entry.dependencies].flatMap(item => item.integrity && item.modulePath
+        ? [{ id: item.id, integrity: item.integrity, modulePath: item.modulePath }] : []);
+      if (modules.length) await preparePluginModules({ modules });
+      result.push(entry);
+    } catch (error) {
+      console.warn(`[plugin-marketplace] Cannot prepare ${id}: ${formatError(error)}`);
+    }
+  }
+  return structuredClone(result);
+}
+
+function writeCache(file: string, source: string) {
+  ensureMarketplaceCacheDir();
+  const temp = file + "." + randomUUID() + ".tmp";
+  writeFileSync(temp, source, { encoding: "utf8", flag: "wx" });
+  renameSync(temp, file);
+}
+
+async function fetchCatalog(url: string): Promise<Snapshot> {
   try {
     const source = await fetchText(url, maxMarketplaceManifestBytes);
-    ensureMarketplaceCacheDir();
-    const manifest: unknown = JSON.parse(source);
-    revoked(manifest);
-    writeFileSync(cacheFile(url), source, "utf8");
-    return normalizeMarketplaceManifest(manifest, url);
+    const result = normalizeMarketplaceManifest(JSON.parse(source), url, false);
+    writeCache(cacheFile(url), source);
+    return result;
   } catch (error) {
-    console.warn(`[plugin-marketplace] Failed to fetch marketplace from ${url}: ${formatError(error)}`);
-    return readCachedMarketplace(url);
-  }
-}
-
-async function readCachedMarketplace(url: string): Promise<PluginMarketplaceEntry[]> {
-  if (!existsSync(cacheFile(url))) {
-    return [];
-  }
-
-  try {
-    const source = readFileSync(cacheFile(url), "utf8");
-    return normalizeMarketplaceManifest(JSON.parse(source) as unknown, url, { offline: true });
-  } catch (error) {
-    console.warn(`[plugin-marketplace] Failed to read cached marketplace: ${formatError(error)}`);
-    return [];
-  }
-}
-
-async function normalizeMarketplaceManifest(
-  value: unknown,
-  manifestUrl: string,
-  options: { offline?: boolean } = {}
-): Promise<PluginMarketplaceEntry[]> {
-  const items = marketplaceItems(value);
-  const entries: PluginMarketplaceEntry[] = [];
-  const seen = new Set<string>();
-
-  for (const item of items) {
-    let entry: PluginMarketplaceEntry | undefined;
+    console.warn(`[plugin-marketplace] Failed to fetch marketplace: ${formatError(error)}`);
     try {
-      entry = await normalizeMarketplaceEntry(item, manifestUrl, options);
+      if (existsSync(cacheFile(url))) {
+        return normalizeMarketplaceManifest(JSON.parse(readFileSync(cacheFile(url), "utf8")), url, true);
+      }
+    } catch (error) {
+      console.warn(`[plugin-marketplace] Failed to read cached marketplace: ${formatError(error)}`);
+    }
+    return normalizeMarketplaceManifest([], url, true);
+  }
+}
+
+type ModuleResolver = (id: string, url: string, integrity?: string) => string;
+
+function normalizeMarketplaceManifest(value: unknown, manifestUrl: string, offline: boolean): Snapshot {
+  const items = marketplaceItems(value);
+  const withdrawn = revoked(value);
+  const releases = new Map<string, { entry: PluginMarketplaceEntry; files: Map<string, string> }>();
+  const conflicts = new Set<string>();
+  for (const item of items) {
+    const files = new Map<string, string>();
+    const resolveModule: ModuleResolver = (id, raw, integrity) => {
+      const url = resolveRemoteMarketplaceUrl(raw, manifestUrl);
+      assertHttpsUrl(url, "Marketplace module");
+      if (!integrity) throw Error("Executable marketplace entries require a SHA-256 digest.");
+      if (withdrawn.has(integrity)) throw Error("Withdrawn extension build.");
+      const file = moduleFile(id, integrity, path.extname(new URL(url).pathname).toLowerCase());
+      files.set(file, url);
+      return file;
+    };
+    try {
+      const entry = normalizeMarketplaceEntry(item, resolveModule);
+      if (!entry) continue;
+      const key = JSON.stringify([entry.id, entry.version]);
+      const prior = releases.get(key);
+      if (prior) {
+        if (JSON.stringify(prior.entry) !== JSON.stringify(entry)) conflicts.add(key);
+        continue;
+      }
+      releases.set(key, { entry, files });
     } catch (error) {
       console.warn(`[plugin-marketplace] Failed to load marketplace entry: ${formatError(error)}`);
-      continue;
     }
-    if (!entry || seen.has(entry.id)) {
-      continue;
-    }
-    seen.add(entry.id);
-    entries.push(entry);
   }
-
-  return entries;
+  for (const key of conflicts) releases.delete(key);
+  const downloads = new Map<string, string>();
+  const entries = [...releases.values()].map(({ entry, files }) => {
+    if (entry.compatible) files.forEach((url, file) => downloads.set(file, url));
+    return entry;
+  }).sort(newestFirst);
+  return { downloads, catalog: { entries, hostVersion: pluginHostVersion, offline, revokedSha256: [...withdrawn] } };
 }
 
 function marketplaceItems(value: unknown): unknown[] {
   if (Array.isArray(value)) {
     return value;
   }
-  if (!isRecord(value)) {
-    return [];
-  }
+  if (!isRecord(value)) throw Error("Invalid plugin manifest.");
   for (const key of ["plugins", "entries", "marketplace"]) {
     const items = value[key];
     if (Array.isArray(items)) {
       return items;
     }
   }
-  return [];
+  if (Array.isArray(value.revokedSha256)) return [];
+  throw Error("Missing marketplace plugins array.");
 }
 
-async function normalizeMarketplaceEntry(
-  value: unknown,
-  manifestUrl: string,
-  options: { offline?: boolean }
-): Promise<PluginMarketplaceEntry | undefined> {
+function normalizeMarketplaceEntry(value: unknown, resolveModule: ModuleResolver): PluginMarketplaceEntry | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -156,7 +174,8 @@ async function normalizeMarketplaceEntry(
   const moduleValue = readString(value.moduleUrl) || readString(value.module) || readString(value.modulePath) || readString(value.path);
   const integrity = normalizeSha256Integrity(readString(value.integrity) || readString(value.sha256) || readString(value.hash));
   const apps = parsePluginApps(value.apps) ?? [];
-  if (!id || !name || (!moduleValue && apps.length === 0)) {
+  const pages = parsePluginPages(value.pages);
+  if (!id || !name || (!moduleValue && apps.length === 0 && !pages)) {
     return undefined;
   }
 
@@ -164,25 +183,22 @@ async function normalizeMarketplaceEntry(
   if (value.runtime === "application-v1" && (!moduleValue || Object.keys(value.dependencies ?? value.pluginDependencies ?? {}).length)) {
     throw new Error("Applications must ship as standalone bundles.");
   }
-  const moduleUrl = moduleValue ? resolveRemoteMarketplaceUrl(moduleValue, manifestUrl) : "";
-  let modulePath = "";
-  if (moduleUrl) {
-    const cachedModulePath = await cachedMarketplaceModulePath(id, moduleUrl, integrity, options);
-    if (!cachedModulePath) {
-      return undefined;
-    }
-    modulePath = cachedModulePath;
-  }
-
+  const modulePath = moduleValue ? resolveModule(id, moduleValue, integrity) : "";
+  const engines = pluginEngines(value.engines);
   return {
+    ...(!modulePath ? { marketplaceApp: true as const } : {}),
+    compatible: supportsHost(engines),
+    ...(engines ? { engines } : {}),
+    ...(readString(value.changelog) ? { changelog: readString(value.changelog) } : {}),
     ...(apps.length ? { apps } : {}),
+    ...(pages ? { pages } : {}),
     ...(readString(value.version) ? { version: readString(value.version) } : {}),
     ...(value.runtime === "application-v1" ? { runtime: value.runtime } : {}),
     capabilities: readStringArray(value.capabilities),
-    dependencies: await parsePluginDependencies(value.dependencies ?? value.pluginDependencies, manifestUrl, options),
+    dependencies: parsePluginDependencies(value.dependencies ?? value.pluginDependencies, resolveModule),
     description,
     id,
-    ...(integrity ? { integrity } : {}),
+    ...(modulePath && integrity ? { integrity } : {}),
     modulePath,
     name,
     permissions: parsePluginPermissions(value.permissions),
@@ -190,11 +206,7 @@ async function normalizeMarketplaceEntry(
   };
 }
 
-async function parsePluginDependencies(
-  value: unknown,
-  manifestUrl: string,
-  options: { offline?: boolean }
-): Promise<PluginDependency[]> {
+function parsePluginDependencies(value: unknown, resolveModule: ModuleResolver): PluginDependency[] {
   const rawItems = Array.isArray(value)
     ? value
     : isRecord(value)
@@ -204,7 +216,7 @@ async function parsePluginDependencies(
   const seen = new Set<string>();
 
   for (const item of rawItems) {
-    const dependency = await parsePluginDependency(item, manifestUrl, options);
+    const dependency = parsePluginDependency(item, resolveModule);
     if (!dependency || seen.has(dependency.id)) {
       continue;
     }
@@ -215,11 +227,7 @@ async function parsePluginDependencies(
   return dependencies;
 }
 
-async function parsePluginDependency(
-  value: unknown,
-  manifestUrl: string,
-  options: { offline?: boolean }
-): Promise<PluginDependency | undefined> {
+function parsePluginDependency(value: unknown, resolveModule: ModuleResolver): PluginDependency | undefined {
   if (typeof value === "string") {
     const id = pluginIdValue(value);
     return id ? { id } : undefined;
@@ -235,10 +243,7 @@ async function parsePluginDependency(
 
   const moduleValue = readString(value.moduleUrl) || readString(value.module) || readString(value.modulePath) || readString(value.path);
   const integrity = normalizeSha256Integrity(readString(value.integrity) || readString(value.sha256) || readString(value.hash));
-  const modulePath = moduleValue
-    ? await cachedMarketplaceModulePath(id, resolveRemoteMarketplaceUrl(moduleValue, manifestUrl), integrity, options)
-    : undefined;
-  if (moduleValue && !modulePath) throw new Error("Missing pinned dependency " + id);
+  const modulePath = moduleValue ? resolveModule(id, moduleValue, integrity) : undefined;
   const name = readString(value.name);
   return {
     id,
@@ -250,41 +255,33 @@ async function parsePluginDependency(
   };
 }
 
-async function cachedMarketplaceModulePath(
-  id: string,
-  moduleUrl: string,
-  integrity: string | undefined,
-  options: { offline?: boolean }
-): Promise<string | undefined> {
-  const url = new URL(moduleUrl);
-  if (url.protocol !== "https:") {
-    throw new Error(`Marketplace module must be an HTTPS URL: ${moduleUrl}`);
-  }
+function moduleFile(id: string, integrity: string, extension: string) {
+  if (![".cjs", ".js", ".mjs"].includes(extension)) throw Error("Marketplace module must be a JavaScript file.");
+  return path.join(marketplaceModuleCacheDir, `${sanitizeFileSegment(id)}-${integrity.slice(0, 24)}${extension}`);
+}
 
-  const extension = path.extname(url.pathname).toLowerCase();
-  if (![".cjs", ".js", ".mjs"].includes(extension)) {
-    throw new Error(`Marketplace module must be a JavaScript file: ${moduleUrl}`);
+// Resolve download URLs only from the host's manifest. Never accept arbitrary
+// URLs or filesystem destinations from a renderer or a CLI bridge.
+export async function preparePluginModules(request: PluginModulesRequest) {
+  if (!Array.isArray(request?.modules)) throw Error("Expected marketplace modules.");
+  for (const { id, integrity, modulePath } of request.modules) {
+    if (typeof id !== "string" || typeof modulePath !== "string" || typeof integrity !== "string" ||
+        pluginIdValue(id) !== id || !/^[a-f0-9]{64}$/.test(integrity) ||
+        modulePath !== moduleFile(id, integrity, path.extname(modulePath))) throw Error("Invalid marketplace module.");
+    assertPublishedDigest(integrity);
+    if (existsSync(modulePath)) {
+      verifySha256(readFileSync(modulePath), integrity, id);
+      continue;
+    }
+    const { downloads, catalog } = await snapshot();
+    const url = downloads.get(modulePath);
+    if (!url || catalog.offline) throw Error(`Cannot download ${id}. Refresh the marketplace and try again.`);
+    const source = await fetchText(url, maxMarketplaceModuleBytes);
+    verifySha256(source, integrity, id);
+    assertPublishedDigest(integrity);
+    writeCache(modulePath, source);
   }
-
-  const expectedSha256 = normalizeSha256Integrity(integrity);
-  if (!expectedSha256) throw new Error("Executable marketplace entries require a SHA-256 digest.");
-  assertPublishedDigest(expectedSha256);
-  const cacheKey = expectedSha256;
-  const file = path.join(marketplaceModuleCacheDir, `${sanitizeFileSegment(id)}-${cacheKey.slice(0, 24)}${extension}`);
-  if (existsSync(file)) {
-    verifySha256(readFileSync(file), expectedSha256, moduleUrl);
-    return file;
-  }
-  if (options.offline) {
-    console.warn(`[plugin-marketplace] Cached module is missing while offline: ${moduleUrl}`);
-    return undefined;
-  }
-
-  const source = await fetchText(moduleUrl, maxMarketplaceModuleBytes);
-  verifySha256(source, expectedSha256, moduleUrl);
-  ensureMarketplaceCacheDir();
-  writeFileSync(file, source, "utf8");
-  return file;
+  return true;
 }
 
 async function fetchText(url: string, maxBytes: number): Promise<string> {
@@ -300,6 +297,7 @@ async function fetchText(url: string, maxBytes: number): Promise<string> {
       },
       signal: controller.signal
     });
+    if (response.url) assertHttpsUrl(response.url, "Marketplace redirect");
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`);
     }
@@ -645,23 +643,6 @@ function pluginIdValue(value: string | undefined): string {
 
 function sanitizeFileSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "plugin";
-}
-
-function cloneMarketplaceEntry(entry: PluginMarketplaceEntry): PluginMarketplaceEntry {
-  return {
-    ...entry,
-    apps: entry.apps?.map((app) => ({ ...app })),
-    capabilities: [...entry.capabilities],
-    dependencies: entry.dependencies.map((dependency) => ({
-      ...dependency,
-      integrity: dependency.integrity,
-      permissions: dependency.permissions ? [...dependency.permissions] : undefined,
-      surfaces: dependency.surfaces ? { ...dependency.surfaces } : undefined
-    })),
-    integrity: entry.integrity,
-    permissions: entry.permissions ? [...entry.permissions] : undefined,
-    surfaces: entry.surfaces ? { ...entry.surfaces } : undefined
-  };
 }
 
 function ensureMarketplaceCacheDir(): void {

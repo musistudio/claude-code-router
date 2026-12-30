@@ -57,6 +57,22 @@ const rpcRuntimeNotes = [
 ];
 
 const groups = {
+  doctor: ["miwu doctor [--json]", "Inspect runtime, config revision, gateway readiness, plugin states and available capabilities. Offline is valid for development."],
+  describe: ["miwu describe [group] [action]", "miwu describe rpc <method>", "List structured command specs, arguments and effects. For other commands use help <group> [action] --json."],
+  batch: [
+    "miwu batch @plan.json --dry-run",
+    "miwu batch @plan.json --plan <planId> --confirm",
+    'Example: {"steps":[["provider","add","--name","lab","--url","https://example.org/v1","--model","a"],["model","add","lab","b"]]}',
+    "Use inline JSON, @file or stdin (-). Each step is an argv array with inline values. See describe batch for allowed edits.",
+    "Preview is the default. Review all steps. Apply saves once, may restart the gateway and replaces the single recipe undo checkpoint. Generated IDs may change. Use returned rollback argv before another edit."
+  ],
+  wait: ["miwu wait gateway [--ready|--state running|stopped|starting|error|offline]", "miwu wait plugin <id> [--state loaded|disabled|starting|failed|unavailable]",
+    "Defaults to running or loaded. Use --timeout 30000 and --interval 500 (ms)."],
+  logs: ["miwu logs list [--page 1] [--limit 20]", "miwu logs tail [--after <id>] [--limit 1] [--timeout 30000] [--interval 500]",
+    "Filter by --provider, --model, --query or --status all|success|error. Tail emits NDJSON for new rows. Resume from the last id. A timeout returns a nonzero exit with cursor."],
+  request: ["miwu request --key-id <id> --model <selector> --prompt <text> [--trace] --confirm",
+    "miwu request --key-id <id> --body - [--path /v1/messages] [--timeout 30000] --confirm",
+    "Sends one potentially billable non-streaming POST to the running local gateway. Default /v1/chat/completions. See key list. Trace adds a correlation header and may be unavailable if logs are sampled."],
   overview: overviewUsage,
   tray: trayUsage,
   balance: balanceUsage,
@@ -209,7 +225,13 @@ const groups = {
     "miwu account switch-auth <claude|codex> <id> [--confirm]   Replace only native file credentials",
     "miwu account use <claude|codex> <id>      Select for future direct launches",
     "miwu account reset <claude|codex>         Follow the system client configuration",
-    "miwu account run <claude|codex> [--account <id>] [-- <native args>]",
+    "miwu account run <claude|codex> [--account <id> | --pool] [-- <native args>]",
+    "miwu account groups",
+    "miwu account bind <codex|pi> <group> | miwu account unbind <codex|pi>",
+    "miwu account run codex --pool [--group <name-or-id>] [-- <native args>]",
+    "miwu account run pi --pool [--group <name-or-id>] --model <id> [-- <native args>]",
+    "  --pool requires a bound proxy. Automatic switches stay in the session. Group members may receive history and tool results.",
+    "  Claude pool sessions defer automatic switches until exit. Confirmed manual switches restart interactive Claude sessions.",
     "miwu account check <claude|codex> [system|<id>]   Check routing overrides",
     "miwu account login <claude|codex> [--confirm]   Replace the system login. Codex may revoke the old login first.",
     "miwu account workspaces codex    List workspaces for the active system login",
@@ -272,7 +294,7 @@ function describePatch(group: string, action: string) {
     if (group === "key") return field === "limits" || field === "expiresAt";
     if (group === "agent") return field !== "id" && field !== "agent";
     if (group === "bot") return field !== "authType" && field !== "platform";
-    if (group === "plugin" && action === "update") return !["id", "integrity", "module", "runtime", "version", "previousRelease"].includes(field);
+    if (group === "plugin" && action === "update") return !["id", "integrity", "module", "runtime", "version", "engines", "requirements", "marketplaceApp", "versionPinned", "previousRelease"].includes(field);
     if (group === "plugin") return !["id", "previousRelease"].includes(field);
     if (group === "rule" || group === "fusion") return field !== "id";
     return group !== "provider" || field !== "id";
@@ -281,6 +303,12 @@ function describePatch(group: string, action: string) {
 }
 
 const summaries = {
+  doctor: "Check runtime capabilities, gateway and plugin health",
+  describe: "Discover structured command specs and RPC schemas",
+  batch: "Preview, commit and undo multi-step settings edits",
+  wait: "Wait for gateway or plugin state",
+  logs: "List or follow request log summaries",
+  request: "Test a real local gateway request with optional trace",
   desktop: "Find tasks by desktop page, including settings and diagnostics",
   provider: "Import, configure and probe upstream providers",
   model: "Manage models and metadata",
@@ -333,6 +361,7 @@ export function printCommandHelp(topics: string[], json: boolean, exitCode = 0, 
   const [topic, rawAction] = topics;
   if (!topic && !full) {
     const notes = [
+      "For automation start with doctor and describe. See help batch and help plugin test.",
       "Use help <group> [action] to narrow the result. Add --json at any level.",
       "Use help desktop <topic> for task steps or help rpc <method> for argument schemas.",
       "Use help --full --json for the complete catalog. Use stdin for secrets and preview edits with --dry-run."

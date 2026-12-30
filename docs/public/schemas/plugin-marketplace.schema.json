@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "miwu plugin marketplace canonical manifest",
-  "description": "Authoring schema for the canonical fields accepted by miwu 3.1.x. Runtime aliases are intentionally omitted.",
+  "description": "Publish one complete record per plugin ID and version. Use a new SemVer version for every release.",
   "type": "object",
   "required": [
     "plugins"
@@ -9,6 +9,11 @@
   "properties": {
     "$schema": {
       "type": "string"
+    },
+    "revokedSha256": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/integrity" }
     },
     "themes": {
       "type": "object",
@@ -24,11 +29,16 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "integrity": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+    },
     "dependency": {
       "type": "object",
       "required": [
         "id"
       ],
+      "dependentRequired": { "module": ["integrity"] },
       "properties": {
         "id": {
           "type": "string",
@@ -43,19 +53,17 @@
           "minLength": 1,
           "description": "HTTPS JavaScript URL or path relative to the HTTPS manifest; bundle dependencies into one file."
         },
-        "integrity": {
-          "type": "string",
-          "pattern": "^(?:[a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
-        },
+        "integrity": { "$ref": "#/$defs/integrity" },
         "permissions": {
           "type": "array",
           "uniqueItems": true,
           "items": {
             "enum": [
               "trusted-code",
+              "pages",
               "apps",
               "gateway-routes",
-              "proxy-routes",
+              "browser",
               "http-backends",
               "provider-account-connectors",
               "gateway-request-transforms",
@@ -86,6 +94,448 @@
       },
       "additionalProperties": false
     },
+    "pageText": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 512 },
+        {
+          "type": "object", "required": ["en", "zh"], "additionalProperties": false,
+          "properties": {
+            "en": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "zh": { "type": "string", "minLength": 1, "maxLength": 512 }
+          }
+        }
+      ]
+    },
+    "pageValue": { "type": ["string", "number"], "maxLength": 512 },
+    "pageIcon": {
+      "enum": [
+        "list",
+        "activity",
+        "route",
+        "settings",
+        "chart",
+        "database",
+        "layers",
+        "panel",
+        "users",
+        "clock",
+        "refresh",
+        "copy",
+        "plus",
+        "trash",
+        "filter",
+        "info",
+        "save",
+        "search"
+      ]
+    },
+    "PluginPageBadge": {
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {"label": {"$ref": "#/$defs/pageText"}, "tone": {"enum": ["warning", "success", "secondary", "danger", "outline"]}}
+    },
+    "PluginPageColumn": {
+      "type": "object",
+      "required": ["key", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+        "label": {"$ref": "#/$defs/pageText"},
+        "type": {"enum": ["number", "text", "code", "progress", "percent", "badge", "time", "duration"]},
+        "sortable": {"anyOf": [{"const": false},{"const": true}]},
+        "copyable": {"anyOf": [{"const": false},{"const": true}]},
+        "tone": {"enum": ["warning", "success", "secondary", "danger", "outline"]}
+      }
+    },
+    "PluginPageRow": {"type": "object", "required": [], "additionalProperties": {"$ref": "#/$defs/pageValue"}, "properties": {}},
+    "PluginPageTable": {
+      "type": "object",
+      "required": ["type", "title", "columns", "rows"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const": "table"},
+        "title": {"$ref": "#/$defs/pageText"},
+        "columns": {"type": "array", "items": {"$ref": "#/$defs/PluginPageColumn"}, "maxItems": 10},
+        "rows": {"type": "array", "items": {"$ref": "#/$defs/PluginPageRow"}, "maxItems": 200},
+        "empty": {"$ref": "#/$defs/pageText"},
+        "search": {"anyOf": [{"const": false},{"const": true}]},
+        "placeholder": {"$ref": "#/$defs/pageText"},
+        "sort": {
+          "type": "object",
+          "required": ["key", "direction"],
+          "additionalProperties": false,
+          "properties": {"key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"}, "direction": {"enum": ["asc", "desc"]}}
+        },
+        "pageSize": {"type": "integer", "minimum": 1, "maximum": 200},
+        "rowActions": {"type": "array", "items": {"$ref": "#/$defs/PluginPageCommand"}, "maxItems": 4},
+        "footer": {"$ref": "#/$defs/pageText"}
+      }
+    },
+    "PluginPageCommand": {
+      "type": "object",
+      "required": ["id", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+        "label": {"$ref": "#/$defs/pageText"},
+        "icon": {"$ref": "#/$defs/pageIcon"},
+        "tooltip": {"$ref": "#/$defs/pageText"},
+        "variant": {"enum": ["secondary", "outline", "default", "ghost", "destructive"]},
+        "disabled": {"anyOf": [{"const": false},{"const": true}]},
+        "confirm": {"$ref": "#/$defs/pageText"}
+      }
+    },
+    "PluginPageAction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["id", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "icon": {"$ref": "#/$defs/pageIcon"},
+            "tooltip": {"$ref": "#/$defs/pageText"},
+            "variant": {"enum": ["secondary", "outline", "default", "ghost", "destructive"]},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "confirm": {"$ref": "#/$defs/pageText"},
+            "type": {"const": "command"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "label", "type", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "icon": {"$ref": "#/$defs/pageIcon"},
+            "tooltip": {"$ref": "#/$defs/pageText"},
+            "variant": {"enum": ["secondary", "outline", "default", "ghost", "destructive"]},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "confirm": {"$ref": "#/$defs/pageText"},
+            "type": {"const": "copy"},
+            "value": {"$ref": "#/$defs/pageText"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["id", "label", "type", "blocks"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "icon": {"$ref": "#/$defs/pageIcon"},
+            "tooltip": {"$ref": "#/$defs/pageText"},
+            "variant": {"enum": ["secondary", "outline", "default", "ghost", "destructive"]},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "confirm": {"$ref": "#/$defs/pageText"},
+            "type": {"enum": ["dialog", "drawer", "popover"]},
+            "blocks": {"type": "array", "items": {"$ref": "#/$defs/PluginPageBlock"}, "maxItems": 32}
+          }
+        }
+      ]
+    },
+    "PluginPageField": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["key", "label", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "placeholder": {"$ref": "#/$defs/pageText"},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "required": {"anyOf": [{"const": false},{"const": true}]},
+            "type": {"enum": ["search", "input", "textarea", "date"]},
+            "value": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["key", "label", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "placeholder": {"$ref": "#/$defs/pageText"},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "required": {"anyOf": [{"const": false},{"const": true}]},
+            "type": {"enum": ["number", "slider"]},
+            "value": {"type": "number"},
+            "min": {"type": "number"},
+            "max": {"type": "number"},
+            "step": {"type": "number"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["key", "label", "type", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "placeholder": {"$ref": "#/$defs/pageText"},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "required": {"anyOf": [{"const": false},{"const": true}]},
+            "type": {"enum": ["select", "segmented", "radio"]},
+            "value": {"type": "string"},
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["value", "label"],
+                "additionalProperties": false,
+                "properties": {"value": {"type": "string"}, "label": {"$ref": "#/$defs/pageText"}}
+              },
+              "maxItems": 64
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["key", "label", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "key": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "placeholder": {"$ref": "#/$defs/pageText"},
+            "disabled": {"anyOf": [{"const": false},{"const": true}]},
+            "required": {"anyOf": [{"const": false},{"const": true}]},
+            "type": {"enum": ["checkbox", "switch"]},
+            "value": {"anyOf": [{"const": false},{"const": true}]}
+          }
+        }
+      ]
+    },
+    "PluginPageMetric": {
+      "type": "object",
+      "required": ["label", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"$ref": "#/$defs/pageText"},
+        "value": {"$ref": "#/$defs/pageValue"},
+        "sub": {"$ref": "#/$defs/pageText"},
+        "format": {"enum": ["number", "percent", "duration"]}
+      }
+    },
+    "PluginPageSection": {
+      "type": "object",
+      "required": ["id", "title", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$"},
+        "title": {"$ref": "#/$defs/pageText"},
+        "description": {"$ref": "#/$defs/pageText"},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/PluginPageBlock"}, "maxItems": 32}
+      }
+    },
+    "PluginPageBlock": {
+      "anyOf": [
+        {"$ref": "#/$defs/PluginPageTable"},
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["text", "label", "heading"]},
+            "text": {"$ref": "#/$defs/pageText"},
+            "tooltip": {"$ref": "#/$defs/pageText"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "value"],
+          "additionalProperties": false,
+          "properties": {"type": {"enum": ["code", "json"]}, "value": {"type": "string"}, "copyable": {"anyOf": [{"const": false},{"const": true}]}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "badge"},
+            "label": {"$ref": "#/$defs/pageText"},
+            "tone": {"enum": ["warning", "success", "secondary", "danger", "outline"]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {"type": {"enum": ["divider", "loading"]}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "alert"}, "text": {"$ref": "#/$defs/pageText"}, "variant": {"enum": ["error", "warning", "info"]}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "title"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "empty"},
+            "title": {"$ref": "#/$defs/pageText"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "icon": {"$ref": "#/$defs/pageIcon"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "label", "value"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "progress"}, "label": {"$ref": "#/$defs/pageText"}, "value": {"type": "number"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "items"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "metrics"}, "items": {"type": "array", "items": {"$ref": "#/$defs/PluginPageMetric"}, "maxItems": 4}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "title", "kind", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "chart"},
+            "title": {"$ref": "#/$defs/pageText"},
+            "kind": {"enum": ["bar", "line", "donut"]},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["label", "value"],
+                "additionalProperties": false,
+                "properties": {"label": {"$ref": "#/$defs/pageText"}, "value": {"type": "number"}}
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "list"},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["label", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "label": {"$ref": "#/$defs/pageText"},
+                  "value": {"$ref": "#/$defs/pageValue"},
+                  "badge": {"$ref": "#/$defs/PluginPageBadge"}
+                }
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "action"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "button"}, "action": {"$ref": "#/$defs/PluginPageAction"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "items"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "actions"}, "items": {"type": "array", "items": {"$ref": "#/$defs/PluginPageAction"}, "maxItems": 8}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "title", "blocks"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "card"},
+            "title": {"$ref": "#/$defs/pageText"},
+            "icon": {"$ref": "#/$defs/pageIcon"},
+            "description": {"$ref": "#/$defs/pageText"},
+            "blocks": {"type": "array", "items": {"$ref": "#/$defs/PluginPageBlock"}, "maxItems": 32}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "blocks"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["grid", "stack"]},
+            "blocks": {"type": "array", "items": {"$ref": "#/$defs/PluginPageBlock"}, "maxItems": 32}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["master-detail", "tabs"]},
+            "items": {"type": "array", "items": {"$ref": "#/$defs/PluginPageSection"}, "maxItems": 24}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "fields", "submit"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "form"},
+            "title": {"$ref": "#/$defs/pageText"},
+            "fields": {"type": "array", "items": {"$ref": "#/$defs/PluginPageField"}, "maxItems": 32},
+            "submit": {"$ref": "#/$defs/PluginPageCommand"}
+          }
+        }
+      ]
+    },
+    "page": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,79}$" },
+        "name": { "$ref": "#/$defs/pageText" },
+        "description": { "$ref": "#/$defs/pageText" },
+        "icon": { "$ref": "#/$defs/pageIcon" },
+        "layout": { "enum": ["dashboard", "data-table", "card-grid", "settings", "master-detail"] },
+        "blocks": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/PluginPageBlock" } },
+        "actions": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/PluginPageAction" } },
+        "badge": { "$ref": "#/$defs/PluginPageBadge" },
+        "footer": { "$ref": "#/$defs/pageText" },
+        "metrics": {
+          "type": "array", "maxItems": 4,
+          "items": {
+            "type": "object", "required": ["label", "value"], "additionalProperties": false,
+            "properties": {
+              "label": { "$ref": "#/$defs/pageText" },
+              "value": { "$ref": "#/$defs/pageValue" }
+            }
+          }
+        },
+        "sections": {
+          "type": "array", "maxItems": 6,
+          "items": {
+            "type": "object", "required": ["title", "columns", "rows"], "additionalProperties": false,
+            "properties": {
+              "title": { "$ref": "#/$defs/pageText" },
+              "empty": { "$ref": "#/$defs/pageText" },
+              "columns": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/pageText" } },
+              "rows": {
+                "type": "array", "maxItems": 200,
+                "items": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/pageValue" } }
+              }
+            }
+          }
+        }
+      }
+    },
     "plugin": {
       "type": "object",
       "required": [
@@ -98,12 +548,10 @@
             "module"
           ]
         },
-        {
-          "required": [
-            "apps"
-          ]
-        }
+        { "required": ["apps"] },
+        { "required": ["pages"] }
       ],
+      "dependentRequired": { "module": ["integrity"] },
       "properties": {
         "id": {
           "type": "string",
@@ -118,19 +566,17 @@
           "minLength": 1,
           "description": "HTTPS JavaScript URL or path relative to the HTTPS manifest; bundle dependencies into one file."
         },
-        "integrity": {
-          "type": "string",
-          "pattern": "^(?:[a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
-        },
+        "integrity": { "$ref": "#/$defs/integrity" },
         "permissions": {
           "type": "array",
           "uniqueItems": true,
           "items": {
             "enum": [
               "trusted-code",
+              "pages",
               "apps",
               "gateway-routes",
-              "proxy-routes",
+              "browser",
               "http-backends",
               "provider-account-connectors",
               "gateway-request-transforms",
@@ -158,6 +604,22 @@
           },
           "additionalProperties": false
         },
+        "version": {
+          "type": "string",
+          "description": "SemVer 2.0.0. Legacy entries without a version are excluded from update checks.",
+          "maxLength": 256,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
+        },
+        "engines": {
+          "type": "object",
+          "required": ["miwu"],
+          "properties": {
+            "miwu": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Supported miwu SemVer range, e.g. ^4.0.0" }
+          },
+          "additionalProperties": false
+        },
+        "runtime": { "const": "application-v1" },
+        "changelog": { "type": "string", "description": "Plain text shown before installation." },
         "description": {
           "type": "string"
         },
@@ -179,6 +641,10 @@
               }
             ]
           }
+        },
+        "pages": {
+          "type": "array", "minItems": 1, "maxItems": 6,
+          "items": { "$ref": "#/$defs/page" }
         },
         "apps": {
           "type": "array",

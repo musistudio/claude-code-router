@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { profileScopeSupport } from "@miwu/core/contracts/agent-catalog";
 import type { ProfileConfig, ProfileScope } from "@miwu/core/contracts/app";
 import { cn, profileScopeOptions, useAppText } from "../shared/index";
@@ -34,13 +35,13 @@ export function ProfileScopePicker({ agent, scope, onChange }: {
   return <div className="space-y-2">
     <div role="group" aria-label={t("Effect scope")} className="grid grid-cols-2 gap-1 rounded-lg border bg-background p-0.5">
       {profileScopeOptions.map(({ value, label }) => (
-        <button key={value} type="button" aria-pressed={scope === value}
+        <Button unstyled key={value} type="button" aria-pressed={scope === value}
           disabled={value === "miwu" ? !support.miwu : !support.global}
           className={cn("rounded-md px-2.5 py-1.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
             scope === value ? "bg-primary/12 text-primary shadow-keycap" : "text-muted-foreground enabled:hover:bg-muted")}
           onClick={() => { if (value !== scope) onChange(value); }}>
           {t(label)}
-        </button>
+        </Button>
       ))}
     </div>
     {agent === "dim" && scope === "global" && support.global && <p className="text-xs text-muted-foreground">{t("Start the Dim daemon before applying global settings.")}</p>}

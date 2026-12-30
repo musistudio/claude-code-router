@@ -1,3 +1,4 @@
+import { isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { browserGrant } from "@miwu/core/contracts/plugin-browser";
 import {
   GATEWAY_PLUGIN_PERMISSION_IDS,
@@ -15,7 +16,7 @@ import type {
 
 import { isPlainRecord, stringValue } from "./common";
 import { isClaudeDesignPluginConfig, isCursorProxyPluginConfig, readClaudeDesignRoutingConfig } from "./routing";
-import type { ExtensionInstallDraft, ExtensionListItem, ExtensionSource, PluginSettingsDraft } from "./types";
+import type { ExtensionListItem, ExtensionSource, PluginSettingsDraft } from "./types";
 
 export type PluginSettingsConfigPatch = Pick<
   GatewayPluginConfig,
@@ -347,75 +348,14 @@ export function sanitizeConfigId(value: string): string {
 export function buildExtensionList(config: AppConfig): ExtensionListItem[] {
   return [
     ...(config.plugins ?? []).map((item, index) => extensionListItem("plugins", item, index)),
-    ...providerPluginExtensionList(config.providerPlugins ?? [])
+    // Keep original indexes so toggling or removing a visible middleware never
+    // targets a hidden login hook in the saved providerPlugins array.
+    ...(config.providerPlugins ?? []).flatMap((item, index) =>
+      isPlainRecord(item) && isLocalAgentProviderPluginKey(item.key)
+        ? []
+        : [extensionListItem("providerPlugins", item, index)]
+    )
   ];
-}
-
-function providerPluginExtensionList(providerPlugins: unknown[]): ExtensionListItem[] {
-  const internalIndexesByBaseKey = new Map<string, number[]>();
-  const visibleKeys = new Set<string>();
-
-  providerPlugins.forEach((item, index) => {
-    const internalBaseKey = localAgentInternalProviderPluginBaseKey(item);
-    if (internalBaseKey) {
-      internalIndexesByBaseKey.set(internalBaseKey, [...(internalIndexesByBaseKey.get(internalBaseKey) ?? []), index]);
-      return;
-    }
-
-    const key = extensionKeyValue(item);
-    if (key) {
-      visibleKeys.add(key);
-    }
-  });
-
-  return providerPlugins.flatMap((item, index) => {
-    const internalBaseKey = localAgentInternalProviderPluginBaseKey(item);
-    if (internalBaseKey && visibleKeys.has(internalBaseKey)) {
-      return [];
-    }
-
-    const extension = extensionListItem("providerPlugins", item, index);
-    const key = extensionKeyValue(item);
-    const foldedIndexes = key ? internalIndexesByBaseKey.get(key) ?? [] : [];
-    if (foldedIndexes.length === 0) {
-      return [extension];
-    }
-
-    const groupIndexes = uniqueIndexes([index, ...foldedIndexes]);
-    const enabled = groupIndexes.every((itemIndex) => pluginEnabled(providerPlugins[itemIndex]));
-    return [{
-      ...extension,
-      enabled,
-      groupIndexes,
-      status: enabled ? "enabled" : "disabled"
-    }];
-  });
-}
-
-function localAgentInternalProviderPluginBaseKey(item: unknown): string | undefined {
-  if (!isPlainRecord(item)) {
-    return undefined;
-  }
-
-  const key = stringValue(item.key);
-  if (!key?.startsWith("miwu-local-agent-") || !key.endsWith("-internal")) {
-    return undefined;
-  }
-
-  const providerName = stringValue(item.providerName) || stringValue(item.provider);
-  if (!providerName?.includes("::")) {
-    return undefined;
-  }
-
-  return key.slice(0, -"-internal".length) || undefined;
-}
-
-function pluginEnabled(item: unknown): boolean {
-  return !isPlainRecord(item) || item.enabled !== false;
-}
-
-function uniqueIndexes(indexes: number[]): number[] {
-  return [...new Set(indexes.filter((index) => Number.isInteger(index) && index >= 0))];
 }
 
 export { resolvePluginInstallPlan, pluginDependencyCandidate, replacePinnedExtension, restorePinnedExtension } from "@miwu/core/plugins/install";
@@ -431,7 +371,6 @@ export function extensionListItem(source: ExtensionSource, item: unknown, index:
       canToggle: false,
       capability: "Unsupported format",
       enabled: false,
-      groupIndexes: [index],
       index,
       name: stringValue(item) || `Plugin ${index + 1}`,
       source,
@@ -449,7 +388,6 @@ export function extensionListItem(source: ExtensionSource, item: unknown, index:
       canToggle: true,
       capability: wrapperPluginCapability(item),
       enabled,
-      groupIndexes: [index],
       index,
       name: stringValue(item.id) || stringValue(item.key) || `wrapper-plugin-${index + 1}`,
       source,
@@ -465,7 +403,6 @@ export function extensionListItem(source: ExtensionSource, item: unknown, index:
     canToggle: true,
     capability: providerPluginCapability(item),
     enabled,
-    groupIndexes: [index],
     index,
     name: stringValue(item.key) || `provider-plugin-${index + 1}`,
     source,
@@ -550,17 +487,6 @@ export function providerPluginCapability(item: Record<string, unknown>): string 
   if (item.request) capabilities.push("Request mutation");
   if (item.response) capabilities.push("Response mutation");
   return capabilities.join(", ");
-}
-
-export function createExtensionInstallDraft(): ExtensionInstallDraft {
-  return {
-    dependencies: [],
-    key: "",
-    marketplaceId: "",
-    modulePath: "",
-    selectedName: "",
-    surfaces: undefined
-  };
 }
 
 export function pluginRuntimeSurfacesEnabled(surfaces: GatewayPluginSurfacesConfig | undefined): boolean {

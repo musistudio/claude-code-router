@@ -1,3 +1,4 @@
+import { isLocalAgentLogin } from "@miwu/core/providers/plugin-templates";
 import os from "node:os";
 import path from "node:path";
 import type {
@@ -17,7 +18,6 @@ import { normalizeProviderBaseUrl } from "@miwu/core/providers/url";
 import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
 import {
   isRecord,
-  localAgentProviderApiKey,
   missingCandidate,
   modelMetadataForModels,
   modelDisplayNamesForModels,
@@ -398,7 +398,7 @@ export function normalizeCodexProviderAccountConfig(provider: GatewayProviderCon
 
 function isLocalCodexProvider(provider: GatewayProviderConfig): boolean {
   return (
-    providerApiKey(provider) === localAgentProviderApiKey &&
+    isLocalAgentLogin(providerApiKey(provider)) &&
     normalizeProviderBaseUrl(providerBaseUrl(provider)) === normalizeProviderBaseUrl(codexDefaultBaseUrl)
   );
 }

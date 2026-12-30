@@ -9,7 +9,7 @@ import {
   type GatewayProviderProtocol,
   type ProfileConfig,
   type ProviderModelMetadata,
-  type RequestLogEntry,
+  type RoutingLogEntry,
   type RouterRule,
   type VirtualModelProfileConfig
 } from "@miwu/core/contracts/app";
@@ -112,11 +112,17 @@ export function providerModelEffectiveProtocols(
   };
 }
 
+export function modelResponsesTransport(provider: GatewayProviderConfig, model: string) {
+  return provider.capabilities?.find(cap => cap.type === "openai_responses" && cap.models?.includes(model))
+    ?.responsesTransport ?? provider.responsesTransport;
+}
+
 export function setProviderModelProtocols(
   provider: GatewayProviderConfig,
   model: string,
   protocols: GatewayProviderProtocol[],
-  verified?: GatewayProviderCapability[]
+  verified?: GatewayProviderCapability[],
+  transport?: GatewayProviderConfig["responsesTransport"]
 ): GatewayProviderConfig {
   const normalizedProtocols = uniqueProviderProtocols(protocols);
   if (normalizedProtocols.length === 0) {
@@ -153,12 +159,15 @@ export function setProviderModelProtocols(
     const detected = verified?.find(cap => cap.type === protocol && (!cap.models || cap.models.includes(model)));
     const previous = existingChatCapabilities.find(cap => cap.type === protocol && cap.models?.includes(model))
       ?? existingChatCapabilities.find(cap => cap.type === protocol && !cap.models);
-    const selected = detected ?? previous ?? {
+    const base = detected ?? previous ?? {
       baseUrl: providerProtocolBase(getProviderPresets(), { baseUrl }, protocol),
       source: "preset" as const,
       type: protocol
     };
+    const selected = protocol === "openai_responses" && transport
+      ? { ...base, responsesTransport: transport } : base;
     const existingForProtocol = updatedChat.find(cap => cap.type === protocol &&
+      cap.responsesTransport === selected.responsesTransport &&
       cap.baseUrl === selected.baseUrl && cap.endpoint === selected.endpoint && cap.source === selected.source);
     if (existingForProtocol && Array.isArray(existingForProtocol.models)) {
       if (!existingForProtocol.models.includes(model)) {
@@ -335,7 +344,7 @@ export type ModelDiagnostic = {
 };
 
 export function extractModelDiagnosticsFromLogs(
-  logs: RequestLogEntry[],
+  logs: RoutingLogEntry[],
   providers: GatewayProviderConfig[]
 ): Map<string, ModelDiagnostic> {
   const diagnostics = new Map<string, ModelDiagnostic>();

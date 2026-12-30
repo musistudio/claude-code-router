@@ -1,3 +1,4 @@
+import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, test, type Page } from "@playwright/test";
@@ -36,7 +37,7 @@ test.afterAll(async () => {
   runtime = undefined;
 });
 
-test("agent shortcuts start and stop each surface independently without changing route focus", async ({ page }) => {
+test("agent shortcuts copy the CLI command and control only the app without changing route focus", async ({ page }) => {
   await seedProviderConfig(page);
   await page.evaluate(async () => {
     const config = await window.miwu!.getConfig();
@@ -46,6 +47,14 @@ test("agent shortcuts start and stop each surface independently without changing
     }];
     await window.miwu!.saveConfig(config, { applyProfile: false });
   });
+  const copied: string[] = [];
+  await page.exposeFunction("recordClipboard", (value: string) => copied.push(value));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: (window as Window & { recordClipboard?: (text: string) => Promise<void> }).recordClipboard
+    } });
+  });
+  const expectedCommand = process.platform === "win32" ? 'miwu "Test Codex"' : "miwu 'Test Codex'";
   const running = new Set<string>();
   const calls: string[] = [];
   await page.route("**/api/miwu/rpc", async route => {
@@ -86,15 +95,18 @@ test("agent shortcuts start and stop each surface independently without changing
     expect(new Set(rows).size).toBe(1);
   };
   await checkToolbar();
-  await button("Launch CLI").click();
+  await button("Copy CLI command").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(expectedCommand);
+  expect(copied).toEqual([]);
+  await button("Copy CLI command").click();
+  await expect.poll(() => copied).toEqual([expectedCommand]);
+  expect(calls).toEqual([]);
   await button("Launch App").click();
-  await expect(button("Stop CLI")).toBeEnabled();
+  await expect(button("Copy CLI command")).toBeEnabled();
   await checkToolbar();
   await button("Stop App").click();
   await expect(button("Launch App")).toBeEnabled();
-  await button("Stop CLI").click();
-  await expect(button("Launch CLI")).toBeEnabled();
-  expect(calls).toEqual(["openProfile/quick/cli", "openProfile/quick/app", "stopProfile/quick/app", "stopProfile/quick/cli"]);
+  expect(calls).toEqual(["openProfile/quick/app", "stopProfile/quick/app"]);
   await expect(graph).toHaveAttribute("data-route-focus", "global");
   await card.click();
   await expect(graph).toHaveAttribute("data-route-focus", "quick");
@@ -104,15 +116,17 @@ test("agent shortcuts start and stop each surface independently without changing
   await expect(drawer).toHaveAttribute("data-placement", "right");
   await expect(drawer.getByRole("tablist")).toBeVisible();
   const headerAction = (name: string) => drawer.locator("header").getByRole("button", { name, exact: true });
-  await expect(drawer.getByRole("button", { name: "Copy CLI" })).toHaveCount(0);
   await expect(headerAction("Launch App")).toHaveText("");
-  await expect(headerAction("Launch CLI")).toHaveText("");
-  await headerAction("Launch CLI").click();
+  await expect(headerAction("Copy CLI command")).toHaveText("");
+  await headerAction("Copy CLI command").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(expectedCommand);
+  expect(copied).toEqual([expectedCommand]);
+  await headerAction("Copy CLI command").click();
+  await expect.poll(() => copied).toEqual([expectedCommand, expectedCommand]);
   await headerAction("Launch App").click();
-  await headerAction("Stop CLI").click();
   await headerAction("Stop App").click();
   await expect(headerAction("Launch App")).toBeEnabled();
-  expect(calls.slice(4)).toEqual(["openProfile/quick/cli", "openProfile/quick/app", "stopProfile/quick/cli", "stopProfile/quick/app"]);
+  expect(calls.slice(2)).toEqual(["openProfile/quick/app", "stopProfile/quick/app"]);
   await expect.poll(async () => drawer.evaluate(element => {
     const rect = element.getBoundingClientRect();
     return [Math.round(innerWidth - rect.right), Math.round(rect.top), Math.round(innerHeight - rect.bottom)];
@@ -879,7 +893,8 @@ test("Zhipu Coding detects and saves three distinct endpoints from the preset ga
       ["anthropic_messages", "/api/anthropic", "/v1/messages"],
       ["openai_responses", "/api/v1", "/responses"]
     ];
-    expect(paths.sort()).toEqual(expected.map(([, base, suffix]) => "POST " + base + suffix).sort());
+    // Responses detection also probes WebSocket support with an HTTP upgrade.
+    expect(paths.sort()).toEqual(["GET /api/v1/responses", ...expected.map(([, base, suffix]) => "POST " + base + suffix)].sort());
     for (const [, base, suffix] of expected) {
       await expect(dialog.getByText(origin + base + suffix, { exact: true })).toBeVisible();
     }
@@ -976,6 +991,11 @@ test("only probes selected models after selection and saves each model's verifie
     expect(calls).toEqual([]);
     await dialog.getByRole("button", { name: "Detect new models", exact: true }).click();
     await expect(dialog.locator("summary").last()).toContainText("No verified protocol");
+    const failure = dialog.locator("details").filter({ hasText: "gamma" }).last();
+    await expect(failure).toBeVisible();
+    await expect(failure.getByText("HTTP 400", { exact: true }).first()).toBeVisible();
+    await expect(failure).toContainText("unsupported model");
+    await expect(failure).toContainText(`http://127.0.0.1:${address.port}/v1/chat/completions`);
     await expect(connect).toBeDisabled();
     expect(calls).toEqual(Array(5).fill("gamma"));
     gammaReady = true;
@@ -1026,6 +1046,147 @@ test("only probes selected models after selection and saves each model's verifie
     upstream.closeAllConnections();
     upstream.close();
   }
+});
+
+test("automatic Codex WS only detection allows saving alongside an HTTP-only model", async ({ page }) => {
+  let posts = 0;
+  const upstream = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.method === "GET") {
+      res.end(JSON.stringify({ data: [{ id: "socket-model" }, { id: "http-model" }] }));
+      return;
+    }
+    posts++;
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    if (req.url === "/v1/responses" && JSON.parse(raw).model === "http-model") {
+      res.end(JSON.stringify({ object: "response", output: [] }));
+    } else res.writeHead(400).end(JSON.stringify({ error: "HTTP disabled" }));
+  });
+  const sockets = new WebSocketServer({ server: upstream });
+  const frames: string[] = [];
+  sockets.on("connection", socket => socket.on("message", data => {
+    const { model } = JSON.parse(data.toString());
+    frames.push(model);
+    socket.send(JSON.stringify(model === "socket-model"
+      ? { type: "response.completed", response: { id: "resp_ws", output: [] } }
+      : { type: "error", error: { message: "WS disabled" } }));
+  }));
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  try {
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing local server port");
+    await prepareProviderRegressionPage(page);
+    const dialog = await startCustomProvider(page, "Detected", `http://127.0.0.1:${address.port}/v1`);
+    const connect = dialog.getByRole("button", { name: "Connect provider", exact: true });
+    await dialog.getByText("socket-model", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Detect protocols", exact: true }).click();
+    await expect(dialog.locator("summary")).toContainText("Codex (WS)");
+    await expect(connect).toBeEnabled();
+    await dialog.getByText("http-model", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Detect new models", exact: true }).click();
+    await expect(connect).toBeEnabled();
+    expect(frames).toEqual(["socket-model", "http-model"]);
+    const previousPosts = posts;
+    await dialog.getByRole("button", { name: "Test connection", exact: true }).click();
+    await expect(dialog.getByText("Connection verified (socket-model)", { exact: true })).toBeVisible();
+    expect(posts).toBe(previousPosts);
+    expect(frames.at(-1)).toBe("socket-model");
+    await dialog.getByRole("button", { name: "Detect again", exact: true }).click();
+    await expect(connect).toBeEnabled();
+    expect(frames.length).toBe(5);
+    await connect.click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await waitForBridge(page);
+    const saved = await page.evaluate(async () => {
+      const provider = (await window.miwu!.getConfig()).Providers.find(p => p.name === "Detected");
+      return provider?.capabilities?.map(c => [c.type, c.responsesTransport, c.models]);
+    });
+    expect(saved).toEqual([["openai_responses", "websocket", ["socket-model"]], ["openai_responses", "http", ["http-model"]]]);
+  } finally {
+    for (const socket of sockets.clients) socket.terminate();
+    sockets.close();
+    upstream.closeAllConnections();
+    upstream.close();
+  }
+});
+
+test("manual Codex WS tests only the socket and keeps the selection after saving", async ({ page }) => {
+  let posts = 0;
+  const upstream = createServer((req, res) => {
+    if (req.method === "POST") posts++;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ data: [{ id: "socket-model" }] }));
+  });
+  const sockets = new WebSocketServer({ server: upstream });
+  let frames = 0;
+  sockets.on("connection", socket => socket.on("message", () => {
+    frames++;
+    socket.send(JSON.stringify({ type: "response.completed", response: { id: "resp_ws", output: [] } }));
+  }));
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  try {
+    const address = upstream.address();
+    if (!address || typeof address === "string") throw new Error("Missing local server port");
+    await prepareProviderRegressionPage(page);
+    const dialog = await startCustomProvider(page, "Socket", `http://127.0.0.1:${address.port}/v1`);
+    await dialog.getByRole("button", { name: "Codex WS", exact: true }).click();
+    await dialog.getByRole("button", { name: "OpenAI Chat", exact: true }).click();
+    await dialog.getByText("socket-model", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Test connection", exact: true }).click();
+    await expect(dialog.getByText(/Connection verified/)).toBeVisible();
+    expect(frames).toBe(1);
+    expect(posts).toBe(0);
+    await dialog.getByRole("button", { name: "Connect provider", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await waitForBridge(page);
+    await page.getByRole("button", { name: "Configuration", exact: true }).click();
+    const inspector = await openProviderInspector(page, "Socket");
+    await inspector.getByRole("tab", { name: "Advanced", exact: true }).click();
+    await expect(inspector.getByRole("button", { name: "Codex WS", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(inspector.getByRole("button", { name: "OpenAI Responses", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await inspector.getByRole("tab", { name: /^Models/ }).click();
+    await inspector.getByText("socket-model", { exact: true }).click();
+    await expect(inspector.getByRole("button", { name: "Codex WS", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await inspector.getByRole("button", { name: "Test this model", exact: true }).click();
+    await expect(inspector.getByText("Available", { exact: true })).toBeVisible();
+    expect(frames).toBe(2);
+    expect(posts).toBe(0);
+    await inspector.getByRole("button", { name: "OpenAI Responses", exact: true }).click();
+    await expect.poll(() => page.evaluate(async () => {
+      const provider = (await window.miwu!.getConfig()).Providers.find(p => p.name === "Socket");
+      return provider?.capabilities?.find(c => c.models?.includes("socket-model"))?.responsesTransport;
+    })).toBe("both");
+  } finally {
+    for (const socket of sockets.clients) socket.terminate();
+    sockets.close();
+    upstream.closeAllConnections();
+    upstream.close();
+  }
+});
+
+test("custom provider keeps manual protocols across field edits and model discovery", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  await interceptProviderRpc(page, false, ["catalog-model"]);
+  const dialog = await startCustomProvider(page, "Manual", "http://127.0.0.1:9/v1");
+  const protocol = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await protocol("OpenAI Responses").click();
+  await protocol("OpenAI Chat").click();
+  await dialog.getByLabel("API endpoint", { exact: true }).fill("http://127.0.0.1:9/other/v1");
+  await expect(protocol("OpenAI Responses")).toHaveAttribute("aria-pressed", "true");
+  await protocol("Anthropic Messages").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Manual edited");
+  await dialog.getByLabel("API key", { exact: true }).fill("sk-edited");
+  await dialog.getByRole("button", { name: "Fetch models", exact: true }).click();
+  await expect(dialog.getByText("catalog-model", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Fetch models", exact: true })).toBeEnabled();
+  await expect(protocol("OpenAI Chat")).toHaveAttribute("aria-pressed", "false");
+  await expect(protocol("OpenAI Responses")).toHaveAttribute("aria-pressed", "true");
+  await expect(protocol("Anthropic Messages")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("retries a failed provider creation without adding a duplicate", async ({ page }) => {
@@ -1293,7 +1454,7 @@ async function interceptProviderRpc(page: Page, failFirstSave: boolean, models: 
       const candidate = request.args?.[0]?.candidates?.[0] ?? { baseUrl: "http://127.0.0.1:9/v1" };
       expect(request.args?.[0]?.mode).toBe("models");
       await route.fulfill({ json: { ok: true, value: {
-        candidate, probe: { capabilities: [], models, normalizedBaseUrl: candidate.baseUrl, protocols: [] }
+        candidate, probe: { capabilities: [], detectedProtocol: "openai_chat_completions", models, normalizedBaseUrl: candidate.baseUrl, protocols: [] }
       } } });
       return;
     }

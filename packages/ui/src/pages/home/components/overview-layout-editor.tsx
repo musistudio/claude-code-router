@@ -122,10 +122,10 @@ export function OverviewLayoutEditor({ items, widgets, providers, accounts, onSa
               <div className="min-w-0">
                 <h4 className="truncate text-[13px] font-medium">{t(def?.title ?? "Account Balance")}</h4>
                 <div title={item.id} className="truncate font-mono text-[11px] text-muted-foreground">{item.id}</div>
-                {isOverviewBalance(item) && split.length > 1 && <button className="mt-1 flex items-center gap-1 text-xs text-primary"
+                {isOverviewBalance(item) && split.length > 1 && <Button unstyled className="mt-1 flex items-center gap-1 text-xs text-primary"
                   type="button" disabled={busy} onClick={() => setDraft(splitOverviewBalance(draft, item, split, widgets))}>
                   <Split size={12} />{t("Split accounts")} ({split.length})
-                </button>}
+                </Button>}
               </div>
               <div className="oa-edit-fields">
                 <ChartField disabled={busy} title="Width × height" values={sizes} value={item.size}

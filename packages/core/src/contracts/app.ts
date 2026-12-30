@@ -1,4 +1,5 @@
 import { catalogAgentId, catalogClient, catalogLabels } from "./agent-catalog";
+import type { PluginPageLayout, PluginPageBlock, PluginPageIcon, PluginPageAction, PluginPageBadge } from "./plugin-page";
 import type { TrayTextConfig } from "./tray-text";
 import { configuredScheduler } from "./account-scheduler";
 
@@ -167,6 +168,8 @@ export type GatewayMediaProtocol =
 export type GatewayProviderCapabilityProtocol = GatewayProviderProtocol | GatewayMediaProtocol;
 
 export type GatewayProviderConfig = {
+  /** Omitted on legacy providers, which accept both Responses transports. */
+  responsesTransport?: "http" | "websocket" | "both";
   account?: ProviderAccountConfig;
   api_base_url?: string;
   api_key?: string;
@@ -467,27 +470,71 @@ export type ProviderAccountSnapshot = {
 export type SchedulerVendor = "codex" | "claude-code";
 export type DirectSelection = { revision: number; defaults: Partial<Record<SchedulerVendor, string>> };
 export type DirectCheck = { vendor: SchedulerVendor; id?: string; conflicts: string[] };
+export type AccountSwitchPolicy = {
+  strategy: "quota" | "earliest-reset" | "round-robin";
+  threshold: number;
+  // Codex task failover alone never grants permission to replace auth.json.
+  systemLogin?: boolean;
+};
 export type PoolAutoStatus = {
   enabled: boolean;
-  state: "idle" | "checking" | "available" | "outside" | "unknown" | "empty" | "switched" | "failed";
+  policy?: AccountSwitchPolicy;
+  state: "idle" | "checking" | "available" | "outside" | "unknown" | "empty" | "waiting" | "switched" | "failed";
   switchedAt?: string;
+  lastEvent?: PoolEvent;
 };
+export type PoolEvent = {
+  at: number; agent: string; session: string; group?: string; label: string;
+  node?: string; reason: "quota" | "refresh" | "reauth" | "proxy" | "empty" | "reconnect" | "unknown";
+};
+export type AccountGroup = { id: string; name: string; members: string[]; profiles: string[]; exits?: Record<string, string> };
+export type AccountGroups = {
+  revision: number;
+  groups: AccountGroup[];
+  members: { key: string; label: string; kind: "codex" | "claude-code" | "gateway" }[];
+  profiles: { key: string; label: string }[];
+  enforced: boolean;
+};
+export type AccountGroupChange =
+  | { action: "group-save"; revision: number; id?: string; name: string; members: string[]; profiles: string[]; exits?: Record<string, string> }
+  | { action: "group-delete"; revision: number; id: string };
 export type AccountQuota = {
   state: "ready" | "unavailable" | "reauth" | "unsupported";
   meters: ProviderAccountMeter[];
 };
+export type AccountProxyNode = { id: string; address: string; ip?: string; verify?: boolean; exclusive?: boolean; authenticated: boolean };
+export type AccountProxySettings = {
+  revision: number;
+  pools: { id: string; name: string; nodes: AccountProxyNode[] }[];
+  bindings: Partial<Record<SchedulerVendor, string>>;
+};
+export type AccountProxyAssignment = { nodeId: string; pinned: boolean };
+export type AccountProxyChange = { revision: number; vendor: SchedulerVendor } & (
+  | { action: "proxy-save"; id?: string; name: string; nodes: { id?: string; url?: string; ip?: string; verify?: boolean; exclusive?: boolean }[] }
+  | { action: "proxy-delete"; id: string }
+  | { action: "proxy-bind"; poolId: string | null }
+  | { action: "proxy-assign"; id: string; fileName?: string; nodeId: string | null }
+);
 export type AccountFolder = {
   directory: string;
-  files: { name: string; id: string; email?: string; current?: boolean; apiKeyOnly?: boolean }[];
+  files: { name: string; id: string; email?: string; current?: boolean; apiKeyOnly?: boolean; proxy?: AccountProxyAssignment }[];
   skipped: number;
   unavailable?: boolean;
 };
 export type SchedulerAccountRequest =
+  | AccountProxyChange
+  | AccountGroupChange
+  | { action: "scheduler-status" }
+  | { action: "group-list" }
+  | { action: "proxy-list" }
+  | { action: "proxy-check"; revision: number; nodeId?: string; url?: string }
+  | { action: "proxy-launch"; vendor: SchedulerVendor; groupId?: string; agent?: "codex" | "pi"; model?: string }
   | { action: "auto-status"; vendor: SchedulerVendor }
-  | { action: "auto-switch"; vendor: SchedulerVendor; enabled: boolean }
+  | { action: "auto-switch"; vendor: SchedulerVendor; enabled: boolean; policy?: AccountSwitchPolicy }
   | { action: "pool-pick" | "pool-list" | "pool-clear"; vendor: SchedulerVendor }
   | { action: "pool-quota"; vendor: SchedulerVendor; id: string; name: string }
   | { action: "login-quota"; vendor: SchedulerVendor; id: string }
+  | { action: "import-account"; vendor: SchedulerVendor; name: string; id: string; confirm: true }
   | { action: "pool-switch"; vendor: SchedulerVendor; id: string; confirm: true }
   | { action: "switch-auth"; vendor: SchedulerVendor; id: string; confirm: true }
   | { action: "use"; vendor: SchedulerVendor; id: string; revision: number }
@@ -499,6 +546,7 @@ export type SchedulerAccountRequest =
   | { action: "cancel" | "refresh" | "logout" | "claude-usage"; id: string };
 
 export type SchedulerAccount = {
+  proxy?: AccountProxyAssignment;
   current?: boolean;
   email?: string;
   id: string;
@@ -509,10 +557,16 @@ export type SchedulerAccount = {
   retryAt?: string;
 };
 export type SchedulerAccountResult = {
+  scheduler?: import("./account-scheduler").SchedulerStatus;
+  groups?: AccountGroups;
+  proxies?: AccountProxySettings;
+  exitIp?: string;
   folder?: AccountFolder;
   auto?: PoolAutoStatus;
   quota?: AccountQuota;
   fileAuthVendors?: SchedulerVendor[];
+  canPickAccountFolder?: boolean;
+  imported?: { id: string; existing: boolean };
   direct?: DirectSelection;
   check?: DirectCheck;
   shellCommand?: string;
@@ -673,6 +727,7 @@ export type ProviderDeepLinkRequest = {
 };
 
 export type GatewayProviderCapability = {
+  responsesTransport?: GatewayProviderConfig["responsesTransport"];
   /** Inference-verified upstream model IDs. Omitted for provider-wide capabilities. */
   models?: string[];
   baseUrl: string;
@@ -708,7 +763,7 @@ export type GatewayProviderProbeCandidate = {
 };
 
 export type GatewayProviderProbeCandidatesRequest = {
-  checkCodexWs?: boolean;
+  checkCodexWs?: boolean | "only";
   extraBody?: unknown;
   extraHeaders?: unknown;
   apiKey?: string;
@@ -774,7 +829,7 @@ export type GatewayProviderConnectivityCheckModelResult = {
 };
 
 export type GatewayProviderConnectivityCheckRequest = {
-  checkCodexWs?: boolean;
+  checkCodexWs?: boolean | "only";
   extraBody?: unknown;
   extraHeaders?: unknown;
   apiKey?: string;
@@ -937,6 +992,33 @@ export type ProxyUpstreamConfig = {
   mode: ProxyUpstreamMode;
 };
 
+export type PluginPageText = string | { en: string; zh: string };
+export type PluginPageValue = string | number;
+export type GatewayPluginPage = {
+  id: string;
+  name: PluginPageText;
+  description?: PluginPageText;
+  icon?: PluginPageIcon;
+  layout?: PluginPageLayout;
+  blocks?: PluginPageBlock[];
+  actions?: PluginPageAction[];
+  badge?: PluginPageBadge;
+  footer?: PluginPageText;
+  metrics?: { label: PluginPageText; value: PluginPageValue }[];
+  sections?: {
+    title: PluginPageText;
+    columns: PluginPageText[];
+    rows: PluginPageValue[][];
+    empty?: PluginPageText;
+  }[];
+};
+
+export type RegisteredPluginPage = {
+  interactive?: boolean;
+  pluginId: string;
+  page: GatewayPluginPage;
+};
+
 export type GatewayPluginAppConfig = {
   description?: string;
   icon?: string;
@@ -974,6 +1056,7 @@ export type GatewayPluginSurfacesConfig = Partial<Record<GatewayPluginSurface, b
 
 export const GATEWAY_PLUGIN_PERMISSION_IDS = [
   "trusted-code",
+  "pages",
   "apps",
   "gateway-routes",
   "http-backends",
@@ -1282,7 +1365,7 @@ export function availableGatewayModelIds(config: Pick<AppConfig, "Providers" | "
   }
 
   const scheduler = configuredScheduler(config);
-  if (scheduler?.mode === "enforce") ids.push(...scheduler.groups.map(group => "group/" + group.id));
+  if (scheduler) ids.push(...scheduler.groups.map(group => "group/" + group.id));
   return uniqueGatewayModelIds(ids);
 }
 
@@ -1326,13 +1409,17 @@ export type InstalledBrowserApp = GatewayPluginAppConfig & {
 };
 
 export type GatewayPluginRelease = {
-  module: string;
-  integrity: string;
+  module?: string;
+  integrity?: string;
+  marketplaceApp?: true;
   version?: string;
+  engines?: PluginEngines;
+  requirements?: PluginRequirement[];
   runtime?: "application-v1";
   permissions?: GatewayPluginPermission[];
   surfaces?: GatewayPluginSurfacesConfig;
   apps?: GatewayPluginAppConfig[];
+  pages?: GatewayPluginPage[];
 };
 
 export type PluginBrowserGrant = {
@@ -1345,12 +1432,18 @@ export type PluginBrowserGrant = {
 export type GatewayPluginConfig = {
   browserGrant?: PluginBrowserGrant;
   version?: string;
+  versionPinned?: boolean;
+  /** Only marketplace installs opt static apps and pages into release management. */
+  marketplaceApp?: true;
+  engines?: PluginEngines;
+  requirements?: PluginRequirement[];
   previousRelease?: GatewayPluginRelease;
   applicationGrant?: { keyId: string; models: string[] };
   runtime?: "application-v1";
   /** SHA-256 pinned at installation for registry modules. */
   integrity?: string;
   apps?: GatewayPluginAppConfig[];
+  pages?: GatewayPluginPage[];
   config?: unknown;
   coreGateway?: {
     config?: Record<string, unknown>;
@@ -1365,18 +1458,26 @@ export type GatewayPluginConfig = {
   surfaces?: GatewayPluginSurfacesConfig;
 };
 
-export type PluginDependency = {
+export type PluginEngines = { miwu: string };
+
+export type PluginRequirement = {
   id: string;
   integrity?: string;
-  modulePath?: string;
-  name?: string;
-  permissions?: GatewayPluginPermission[];
   surfaces?: GatewayPluginSurfacesConfig;
 };
 
+export type PluginDependency = PluginRequirement & {
+  modulePath?: string;
+  name?: string;
+  permissions?: GatewayPluginPermission[];
+};
+
 export type PluginDirectorySelection = {
+  version?: string;
+  engines?: PluginEngines;
   runtime?: "application-v1";
   apps?: GatewayPluginAppConfig[];
+  pages?: GatewayPluginPage[];
   dependencies: PluginDependency[];
   directory: string;
   id: string;
@@ -1387,9 +1488,14 @@ export type PluginDirectorySelection = {
 };
 
 export type PluginMarketplaceEntry = {
+  marketplaceApp?: true;
   version?: string;
+  engines?: PluginEngines;
+  compatible?: boolean;
+  changelog?: string;
   runtime?: "application-v1";
   apps?: GatewayPluginAppConfig[];
+  pages?: GatewayPluginPage[];
   capabilities: string[];
   dependencies: PluginDependency[];
   description: string;
@@ -1399,6 +1505,17 @@ export type PluginMarketplaceEntry = {
   name: string;
   permissions?: GatewayPluginPermission[];
   surfaces?: GatewayPluginSurfacesConfig;
+};
+
+export type PluginCatalog = {
+  entries: PluginMarketplaceEntry[];
+  hostVersion: string;
+  offline: boolean;
+  revokedSha256: string[];
+};
+
+export type PluginModulesRequest = {
+  modules: { id: string; integrity: string; modulePath: string }[];
 };
 
 export type ProxyRuntimeConfig = {
@@ -2247,6 +2364,8 @@ export function requestLogProtocol(item: Pick<RequestLogEntry, "requestHeaders" 
 }
 
 export type RequestLogListFilter = {
+  /** Stream committed rows in insertion order, including late completions. */
+  afterId?: number;
   protocol?: "HTTP" | "WebSocket";
   isStream?: boolean;
   credential?: string;
@@ -2358,6 +2477,8 @@ export type RequestRouteTraceSnapshot = {
   body?: unknown;
   bodySizeBytes: number;
   bodyTruncated: boolean;
+  /** Older final snapshots may contain the ingress fields again. */
+  headerSource?: "upstream";
   headers: Record<string, unknown>;
   method: string;
   routing?: Record<string, unknown>;
@@ -2408,6 +2529,7 @@ export type StreamSpeedSampleStatus =
 
 export type RequestStreamMetrics = {
   activeOutputMs?: number;
+  upstreamSamplingMs?: number;
   estimatedOutputTokens: number;
   maxInterEventGapMs?: number;
   p95InterEventGapMs?: number;
@@ -2431,6 +2553,7 @@ export function requestLogOutcome(entry: { error?: string; ok: boolean; statusCo
 export type RequestLogEntry = {
   apiKeyName?: string;
   activeOutputMs?: number;
+  upstreamSamplingMs?: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
   client: string;
@@ -2485,7 +2608,18 @@ export type RequestLogFilterOptions = {
   providers: string[];
 };
 
+export type RoutingLogEntry = Pick<RequestLogEntry, "createdAt" | "provider" | "model" | "ok" | "error">;
+export type RoutingLogSnapshot = { generatedAt: string; items: RoutingLogEntry[] };
+
+export type RequestLogPollResult<T = RequestLogPage> = {
+  revision?: string;
+  snapshot?: T;
+};
+
 export type RequestLogPage = {
+  /** First page only. Totals and filter options are still being computed. */
+  metadataPending?: boolean;
+  latestId?: number;
   generatedAt: string;
   items: RequestLogEntry[];
   options: RequestLogFilterOptions;
@@ -2660,6 +2794,7 @@ export type AgentAnalysisRequestRow = {
 };
 
 export type AgentAnalysisSessionRow = AgentAnalysisTotals & {
+  title?: string;
   agent: AgentKind;
   client: string;
   durationMs: number;
@@ -2871,7 +3006,20 @@ export type AgentAnalysisConversationTurn = {
   user?: AgentAnalysisConversationMessage;
 };
 
+export type SessionTokenOutline = {
+  provider: string;
+  model: string;
+  createdAt: string;
+  effort?: string;
+  contextWindow?: number;
+  total: number;
+  estimatedTotal: boolean;
+  tokens: Record<"system" | "definitions" | "instructions" | "skills" | "user" | "assistant" | "reasoning" | "calls" | "results" | "summary", number>;
+  tools: Array<{ name: string; count: number; tokens: number }>;
+};
+
 export type AgentAnalysisSessionDetail = {
+  tokenOutline?: SessionTokenOutline;
   conversation: AgentAnalysisConversationTurn[];
   endpoints: AgentObservabilityEndpointRow[];
   errors: AgentObservabilityErrorRow[];

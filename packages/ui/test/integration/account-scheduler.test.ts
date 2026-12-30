@@ -10,21 +10,23 @@ import { ExtensionsView } from "@miwu/ui/pages/home/components/extensions.tsx";
 import { createProviderDraftFromProvider, providerCredentialsFromDraft } from "@miwu/ui/pages/home/shared/providers.ts";
 
 const noop = () => {};
-test("built-in scheduler is visible exactly once and adds only enforced groups to model pickers", () => {
+test("the scheduler switch alone controls whether groups appear in model pickers", () => {
   const config = createDefaultAppConfig();
   config.Providers = [{id:"p",name:"primary",models:["one"]}];
   const render = () => renderToStaticMarkup(React.createElement(ExtensionsView, {
     config, saveScheduler: noop, setExtensionEnabled: noop, configureExtension: noop,
     installExtension: noop, openExtensionApp: noop, removeExtension: noop
   }));
-  assert.match(render(), /Account scheduler/);
-  const settings = {mode:"shadow",groups:[{id:"coding",strategy:"priority",members:[{model:"p/one"}]}]};
+  assert.match(render(), />Account scheduler<.*>Built in</s);
+  const settings = {groups:[{id:"coding",strategy:"priority",members:[{model:"p/one"}]}]};
   config.plugins = [{id:"account-scheduler",enabled:true,config:settings}];
-  assert.match(render(), /Shadow/);
+  const active = render();
+  assert.doesNotMatch(active, /Shadow|Enforce/);
+  assert.equal(active.match(/>Account scheduler</g)?.length, 1);
   assert.doesNotMatch(render(), /account-scheduler/);
-  assert.equal(schedulerModelOptions(config).length,1);
-  settings.mode="enforce";
   assert.deepEqual(schedulerModelOptions(config).at(-1),{name:"group",models:["coding"]});
+  config.plugins[0].enabled = false;
+  assert.equal(schedulerModelOptions(config).length,1);
   assert.equal(config.Providers.length,1);
 });
 
@@ -46,7 +48,13 @@ test("OAuth onboarding creates dedicated profile providers for Codex and native 
     { id, label:"Personal", vendor:"codex" as const, state:"ready" as const },
     { id:claude, label:"Work", vendor:"claude-code" as const, state:"ready" as const }
   ] };
-  applyScheduler(config,true,parseSchedulerConfig({mode:"enforce"}),selection);
+  const inherited = createDefaultAppConfig();
+  applyScheduler(inherited, true, parseSchedulerConfig({defaultPolicy:{strategy:"earliest-reset"}}), selection);
+  const policies = configuredScheduler(inherited)!;
+  assert.equal(policies.defaultPolicy.strategy, "earliest-reset");
+  assert.equal(policies.providers[codexPoolId].strategy, undefined);
+  assert.equal(policies.providers[codexPoolId].affinity, "turn");
+  applyScheduler(config,true,parseSchedulerConfig(),selection);
   const settings = configuredScheduler(config)!;
   assert.equal(config.Providers.length,3);
   assert.equal(config.Providers[0].api_key,"keep");

@@ -10,6 +10,15 @@ import { providerCapabilityPriority } from "./endpoints";
 import { modelRegistryForConfig, parseProviderModelSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
 import { gatewayProviderProtocolFallbackOrder, type CoreGatewayProvider } from "@miwu/core/gateway/internal/shared";
 
+export function responsesTransportForModel(provider: GatewayProviderConfig, model?: string) {
+  const responses = normalizedProviderCapabilities(provider, model).find(cap => cap.type === "openai_responses");
+  if (responses) return responses.responsesTransport ?? provider.responsesTransport;
+  // Never restore a capability that failed detection for this model.
+  if (provider.capabilities?.length) return undefined;
+  const protocol = normalizeProviderProtocol(provider.type) ?? normalizeProviderProtocol(provider.provider) ?? inferProtocol(provider);
+  return protocol === "openai_responses" ? provider.responsesTransport : undefined;
+}
+
 export function providerCapabilityForClientProtocol(
   provider: GatewayProviderConfig,
   clientProtocol: GatewayProviderProtocol,
@@ -34,7 +43,8 @@ function selectProviderCapability(
   }
   for (const protocol of providerProtocolPreferenceForClient(clientProtocol)) {
     const capability = capabilities.find(
-      (item): item is GatewayProviderCapability & { type: GatewayProviderProtocol } => item.type === protocol
+      (item): item is GatewayProviderCapability & { type: GatewayProviderProtocol } => item.type === protocol &&
+        (protocol !== "openai_responses" || (item.responsesTransport ?? provider.responsesTransport) !== "websocket")
     );
     if (capability) return capability;
   }
@@ -61,6 +71,7 @@ function fallbackProviderProtocol(
     normalizeProviderProtocol(provider.type) ??
     normalizeProviderProtocol(provider.provider) ??
     inferProtocol(provider);
+  if (directProtocol === "openai_responses" && responsesTransportForModel(provider, model) === "websocket") return undefined;
   return providerProtocolPreferenceForClient(clientProtocol).includes(directProtocol)
     ? directProtocol
     : undefined;

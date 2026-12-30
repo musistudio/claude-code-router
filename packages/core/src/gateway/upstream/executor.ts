@@ -20,7 +20,7 @@ import { abortSignalMessage, formatError, omitLocalObservabilityHeaders, shouldS
 import { parseJsonObjectSafe, releaseJsonObject, serializeJsonBody, serializeJsonBodyWithModel } from "@miwu/core/gateway/http/body";
 import { resolveGatewayPublicModelId } from "@miwu/core/gateway/features/model-discovery";
 import { miwuRoutedModelHeader } from "@miwu/core/gateway/core-runtime/router-plugin-contract";
-import { activeProviderCredentials, findProviderByPublicOrInternalName, findProviderCredentialBySlug, normalizedProviderCapabilities, parseProviderCredentialInternalName, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerCredentialPriority, providerCredentialRuntimeId, providerCredentialSlug, providerProtocolForClientProtocol, sanitizeHeaderValue } from "@miwu/core/providers/runtime-topology";
+import { activeProviderCredentials, findProviderByPublicOrInternalName, findProviderCredentialBySlug, normalizedProviderCapabilities, parseProviderCredentialInternalName, providerCapabilityForClientProtocol, providerCapabilityInternalName, providerCapabilityNameMatches, providerCredentialInternalName, providerCredentialPriority, providerCredentialRuntimeId, providerCredentialSlug, providerProtocolForClientProtocol, responsesTransportForModel, sanitizeHeaderValue } from "@miwu/core/providers/runtime-topology";
 import { delay } from "@miwu/core/gateway/internal/clock";
 import { retryDelayAfterNetworkError, retryDelayAfterStatus, shouldFallbackAfterStatus } from "@miwu/core/gateway/upstream/retry-policy";
 import { claudeCodeOauthBetaHeader, claudeCodeOauthRequiredBeta, UpstreamRequestError } from "@miwu/core/gateway/internal/shared";
@@ -320,14 +320,14 @@ export async function fetchUpstreamWithFallback(input: {
     });
   });
   const client = requestProtocolForPath(input.path);
-  const enforced = scheduler?.enforce && budget;
   if (budget) {
     budget.sessionId = input.sessionId;
+    budget.profileId = input.profile?.id;
     const selector = stringValue(parseJsonObjectSafe(input.body)?.model) ?? input.routedModel;
     const pin = selector?.split("/")[0];
     if (pin && parseProviderCredentialInternalName(pin)) budget.pinned = pin;
     budget.oneShot = !client || !!input.restai?.upload || client === "gemini_interactions";
-    if (enforced) input = { ...input, signal: budget.signal };
+    input = { ...input, signal: budget.signal };
   }
   const fallbackMode = input.fallback.mode;
   const planningHeaders = { ...input.headers };
@@ -361,7 +361,7 @@ export async function fetchUpstreamWithFallback(input: {
     !parsedInputBody ||
     !primaryAttempt?.model ||
     stringValue(parsedInputBody.model) !== undefined;
-  if (primaryAttempt && planningBodyCanSeedPrimary && !(enforced && primaryAttempt.model?.startsWith("group/"))) {
+  if (primaryAttempt && planningBodyCanSeedPrimary && !(budget && primaryAttempt.model?.startsWith("group/"))) {
     attemptRoutingCache.set(primaryAttempt.model, {
       body: planningRouting.body,
       headers: planningHeaders,
@@ -390,7 +390,7 @@ export async function fetchUpstreamWithFallback(input: {
 
     const attemptNumber = index + 1;
     let plannedAttempt = attempts[index];
-    if (enforced && client && plannedAttempt.model?.startsWith("group/")) {
+    if (scheduler && budget && client && plannedAttempt.model?.startsWith("group/")) {
       const planBody = parseJsonObjectSafe(input.body) ?? {};
       if (typeof planBody.previous_response_id === "string") {
         const saved = input.restai?.plugins?.resources.get("responses/" + planBody.previous_response_id);
@@ -475,13 +475,13 @@ export async function fetchUpstreamWithFallback(input: {
       },
       config: input.config,
       headers: attemptHeaders,
-      scheduled: !!enforced && !!client,
+      scheduled: !!budget && !!client,
       method: input.method,
       path: input.path
     });
     // A transform can replace the JSON selector independently of routedModel.
     // Check the actual provider/model after protocol resolution as well.
-    if (enforced && !virtual && destination?.model && input.profile &&
+    if (budget && !virtual && destination?.model && input.profile &&
         !isModelAllowedForProfile(input.config, input.profile, destination.provider.name + "/" + destination.model)) {
       return { attempt, failedAttempts, timing: { attemptStartedAtMonoMs: monotonicNowMs() },
         response: Response.json({ error: { code: "profile_model_not_allowed", message: "Model blocked by profile" } }, { status: 403 }) };
@@ -563,12 +563,12 @@ export async function fetchUpstreamWithFallback(input: {
             signal: input.signal
           });
 
-      const retryWait = enforced && fallbackMode === "retry"
+      const retryWait = scheduler && budget && fallbackMode === "retry"
         ? scheduler.retryWait(response, budget, failedAttempts.length) : 0;
       if (hasNextAttempt && retryWait !== undefined &&
-          (enforced ? scheduler.mayFallback(response, budget) : shouldFallbackAfterStatus(response.status, fallbackMode))) {
-        const delayMs = enforced ? retryWait : retryDelayAfterStatus(response.headers, failedAttempts.length);
-        if (enforced) budget.waited += delayMs;
+          (scheduler && budget ? scheduler.mayFallback(response, budget) : shouldFallbackAfterStatus(response.status, fallbackMode))) {
+        const delayMs = budget ? retryWait : retryDelayAfterStatus(response.headers, failedAttempts.length);
+        if (budget) budget.waited += delayMs;
         input.trace?.capture({
           attempt: attemptNumber,
           durationMs: Date.now() - attemptStartedAt,
@@ -594,7 +594,7 @@ export async function fetchUpstreamWithFallback(input: {
           model: attempt.model,
           statusCode: response.status
         });
-        if (!enforced) recordProviderCredentialOutcome(input.config, input.method, attempt, response.status, response.headers);
+        if (!budget) recordProviderCredentialOutcome(input.config, input.method, attempt, response.status, response.headers);
         // Failed response bodies may never finish. Start cancellation without
         // waiting for upstream cleanup before trying the next provider.
         void cancelResponseBody(response);
@@ -629,7 +629,7 @@ export async function fetchUpstreamWithFallback(input: {
       };
     } catch (error) {
       const message = formatError(error);
-      const delayMs = !enforced && hasNextAttempt && !input.signal?.aborted
+      const delayMs = !budget && hasNextAttempt && !input.signal?.aborted
         ? retryDelayAfterNetworkError(failedAttempts.length)
         : 0;
       input.trace?.capture({
@@ -663,7 +663,7 @@ export async function fetchUpstreamWithFallback(input: {
           failedAttempts
         });
       }
-      if (hasNextAttempt && !enforced) {
+      if (hasNextAttempt && !budget) {
         if (delayMs > 0) {
           await delay(delayMs, input.signal);
         }
@@ -684,6 +684,7 @@ export async function fetchUpstreamWithFallback(input: {
 
 
 export function prepareUpstreamCredentialAttempt(input: {
+  websocket?: boolean;
   scheduled?: boolean;
   attempt: UpstreamAttempt;
   config: AppConfig;
@@ -696,7 +697,7 @@ export function prepareUpstreamCredentialAttempt(input: {
   const normalizedBody = requestProtocolForPath(input.path)
     ? normalizeConfiguredProviderModelBody(input.attempt.body, input.config) : undefined;
   const target = resolvePlannedProviderCredentialRoutingTarget(input.attempt, input.path) ??
-    resolveProviderCredentialRoutingTarget(input.config, input.headers, input.path, input.attempt.body);
+    resolveProviderCredentialRoutingTarget(input.config, input.headers, input.path, input.attempt.body, input.websocket);
   const attemptBody = (body: Buffer | undefined) => usageAwareOpenAiChatAttemptBody({
     body,
     config: input.config,
@@ -1014,18 +1015,26 @@ function resolveProviderCredentialRoutingTarget(
   config: AppConfig,
   headers: Record<string, string>,
   path: string,
-  body: Buffer | undefined
+  body: Buffer | undefined,
+  websocket = false
 ): ProviderCredentialRoutingTarget | undefined {
   const protocol = requestProtocolForPath(path);
   if (!protocol) {
     return undefined;
   }
 
+  const resolveTransport: typeof providerProtocolForClientProtocol = (provider, client, model) => {
+    if (!websocket) return providerProtocolForClientProtocol(provider, client, model);
+    const transport = responsesTransportForModel(provider, model);
+    if (transport === "http") return undefined;
+    if (transport === "websocket" || transport === "both") return "openai_responses";
+    return providerProtocolForClientProtocol(provider, client, model);
+  };
   const parsedBody = parseJsonObjectSafe(body);
   const bodyModel = stringValue(parsedBody?.model);
   const targetProviderName = firstTargetProviderHeader(headers);
   const headerProvider = targetProviderName ? findProviderByPublicOrInternalName(config, targetProviderName) : undefined;
-  const headerProviderProtocol = headerProvider ? providerProtocolForClientProtocol(headerProvider, protocol, resolveModelForProvider(bodyModel, headerProvider)) : undefined;
+  const headerProviderProtocol = headerProvider ? resolveTransport(headerProvider, protocol, resolveModelForProvider(bodyModel, headerProvider)) : undefined;
   const exactHeaderProviderModel = headerProvider ? resolveExactModelForProvider(bodyModel, headerProvider) : undefined;
   if (headerProvider && headerProviderProtocol && exactHeaderProviderModel) {
     return {
@@ -1043,7 +1052,7 @@ function resolveProviderCredentialRoutingTarget(
     resolveUniqueConfiguredProviderModelSelector(bodyModel, config);
   if (modelSelector) {
     const provider = modelSelector.provider;
-    const providerProtocol = provider ? providerProtocolForClientProtocol(provider, protocol, modelSelector.model) : undefined;
+    const providerProtocol = provider ? resolveTransport(provider, protocol, modelSelector.model) : undefined;
     if (provider && providerProtocol) {
       return {
         body: parsedBody ? serializeJsonBodyWithModel(parsedBody, modelSelector.model) : body,
@@ -1064,7 +1073,7 @@ function resolveProviderCredentialRoutingTarget(
     return undefined;
   }
   const providerModel = resolveModelForProvider(bodyModel, provider);
-  const providerProtocol = headerProviderProtocol ?? providerProtocolForClientProtocol(provider, protocol, providerModel);
+  const providerProtocol = headerProviderProtocol ?? resolveTransport(provider, protocol, providerModel);
   if (!providerProtocol) {
     return undefined;
   }

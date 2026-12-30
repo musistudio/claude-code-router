@@ -10,7 +10,8 @@ import { cliCommandGroups, managementGroups as management } from "@miwu/core/con
 import { closeRequestLogRuntime } from "@miwu/core/observability/request-log-store";
 import { startCliBridge } from "@miwu/core/runtime/cli-bridge";
 import { invoke, loadSettings, owner } from "./management-client";
-import { redact } from "./inputs";
+import { reportError } from "./cli-error";
+import { sdkTypes } from "./plugin-sdk";
 import { runAddProviderCommand, runImportCurlCommand, runScanProvidersCommand } from "./provider-command";
 import { accountCommand } from "./account-command";
 import { runClaudePool } from "./claude-pool";
@@ -98,9 +99,14 @@ async function main(): Promise<void> {
   const help = ownArgs.some(arg => arg === "--help" || arg === "-h");
   const service = ["start", "ui", "serve", "web", "stop"].includes(group);
   if (group === "help" || (help && (!service || ownArgs.includes("--json"))) ||
-      (management.includes(group) && (!action || action === "help"))) {
+      (management.includes(group) && ((!action && !["doctor", "request", "describe"].includes(group)) || action === "help"))) {
     const topics = ownArgs.filter(value => !value.startsWith("-") && value !== "help");
     printCommandHelp(group !== "help" && !cliCommandGroups.includes(group) ? [] : topics, ownArgs.includes("--json"), 0, ownArgs.includes("--full"));
+    return;
+  }
+  if (group === "plugin" && action === "sdk" && rest.includes("--types")) {
+    if (rest.length !== 1 || argv.includes("--json")) throw Error("Use plugin sdk --types alone to print TypeScript declarations.");
+    process.stdout.write(sdkTypes());
     return;
   }
   if (group === "account") {
@@ -1087,7 +1093,6 @@ function formatError(error: unknown): string {
 }
 
 main().catch((error) => {
-  const message = String(redact(formatError(error)));
-  process.stderr.write((argv.includes("--json") ? JSON.stringify({ error: message }) : message) + "\n");
+  reportError(error, argv.includes("--json"));
   process.exitCode = 1;
 });

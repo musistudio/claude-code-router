@@ -1,15 +1,22 @@
+import { compareVersions } from "@miwu/core/plugins/versions";
 import { useContext, useRef, useState } from "react";
-import { FileUp, Moon, Sun, Trash2 } from "lucide-react";
+import { FileUp, Moon, RotateCcw, Sun, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { MAX_THEME_BYTES, type ThemePluginManifest } from "@miwu/core/theme/contracts";
 import {
   installThemePlugin,
+  rollbackThemePlugin,
   setThemePluginEnabled,
   themePluginCatalog,
   uninstallThemePlugin
 } from "@miwu/core/theme/plugins";
 import { validateThemePlugin } from "@miwu/core/theme/resolver";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { fadeMotion } from "@/motion/presets";
+import { ExtensionCard, ExtensionChip } from "@/pages/home/components/extension-card";
 import { useResolvedAppLanguage } from "@/pages/home/shared/i18n";
 import { ThemeContext } from "./session";
 
@@ -61,7 +68,10 @@ export function ThemePluginInstaller({ onInstalled }: { onInstalled: () => void 
       if (source instanceof File && source.size > MAX_THEME_BYTES)
         throw Error(zh ? "插件不能超过 2 MiB" : "Plugin exceeds 2 MiB");
       const manifest = validateThemePlugin(source instanceof File ? JSON.parse(await source.text()) : source);
-      if (value.themePlugins?.[manifest.id]) throw Error(zh ? "该主题插件已安装" : "Theme plugin already installed");
+      const current = value.themePlugins?.[manifest.id]?.manifest;
+      if (current?.version === manifest.version) throw Error(zh ? "已安装此版本" : "This version is already installed");
+      if (current && !window.confirm((zh ? "切换主题插件版本？" : "Change theme plugin version?") +
+        "\n" + current.name + " " + current.version + " → " + manifest.version)) return;
       if (await commit({ value: installThemePlugin(value, manifest), mode: preference })) onInstalled();
     } catch (e) {
       setError(String(e));
@@ -77,18 +87,20 @@ export function ThemePluginInstaller({ onInstalled }: { onInstalled: () => void 
           : "After installation, turn on the plugin in Extensions to apply both themes. The tray follows the main window by default."}
       </p>
       {Object.values(themePluginCatalog).map(({ manifest }) => {
-        const installed = !!value.themePlugins?.[manifest.id];
+        const installed = value.themePlugins?.[manifest.id];
+        const update = installed && compareVersions(manifest.version, installed.manifest.version) === 1;
+        const label = update ? (zh ? "更新" : "Update") : installed ? (zh ? "已安装" : "Installed") : zh ? "安装" : "Install";
         return (
           <div key={manifest.id} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3">
             <PluginIdentity manifest={manifest} />
             <Button
               type="button"
               size="sm"
-              aria-label={(zh ? "安装 " : "Install ") + manifest.name}
-              disabled={busy || installed}
+              aria-label={label + " " + manifest.name}
+              disabled={busy || (!!installed && !update)}
               onClick={() => void install(manifest)}
             >
-              {installed ? (zh ? "已安装" : "Installed") : zh ? "安装" : "Install"}
+              {label}
             </Button>
           </div>
         );
@@ -137,59 +149,129 @@ export function useInstalledThemePlugins(query: string) {
 export function ThemePluginRow({ id }: { id: string }) {
   const session = useContext(ThemeContext);
   const zh = useResolvedAppLanguage() === "zh";
+  const reduced = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const entry = session?.value.themePlugins?.[id];
   if (!entry || !session) return null;
   const { value, preference, commit } = session;
   const { manifest, enabled } = entry;
+  const { light, dark } = manifest.themes;
 
-  async function change(next: boolean | "remove") {
+  const bundled = themePluginCatalog[id].manifest;
+  const update = compareVersions(bundled.version, manifest.version) === 1;
+
+  async function change(next: boolean | "remove" | "update" | "rollback") {
     setBusy(true);
     try {
-      await commit({
-        value: next === "remove" ? uninstallThemePlugin(value, id) : setThemePluginEnabled(value, id, next),
-        mode: preference
-      });
+      const appearance = next === "remove" ? uninstallThemePlugin(value, id)
+        : next === "update" ? installThemePlugin(value, bundled)
+        : next === "rollback" ? rollbackThemePlugin(value, id) : setThemePluginEnabled(value, id, next);
+      await commit({ value: appearance, mode: preference });
     } finally {
       setBusy(false);
     }
   }
+
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b px-2 py-3" data-theme-plugin={id}>
-      <PluginIdentity manifest={manifest} />
-      {removing ? (
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" type="button" size="sm" disabled={busy} onClick={() => setRemoving(false)}>
-            {zh ? "取消" : "Cancel"}
-          </Button>
-          <Button variant="destructive" type="button" size="sm" disabled={busy} onClick={() => void change("remove")}>
-            {zh ? "确认卸载" : "Confirm uninstall"}
-          </Button>
-        </div>
-      ) : (
+    <ExtensionCard
+      actions={
+        <AnimatePresence initial={false} mode="wait">
+          {removing ? (
+            <motion.div
+              {...fadeMotion(reduced)}
+              className="flex items-center gap-1.5"
+              key="confirm-remove"
+            >
+              <Button disabled={busy} onClick={() => setRemoving(false)} size="sm" type="button" variant="ghost">
+                {zh ? "取消" : "Cancel"}
+              </Button>
+              <Button disabled={busy} onClick={() => void change("remove")} size="sm" type="button" variant="destructive">
+                {zh ? "确认卸载" : "Confirm uninstall"}
+              </Button>
+            </motion.div>
+          ) : (
+            <motion.div {...fadeMotion(reduced)} key="idle-remove">
+              <Button
+                aria-label={(zh ? "卸载 " : "Uninstall ") + manifest.name}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                disabled={busy}
+                onClick={() => setRemoving(true)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {zh ? "卸载" : "Uninstall"}
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      }
+      badge={<Badge variant="secondary">{zh ? "主题" : "Theme"}</Badge>}
+      chips={
         <>
-          <span className="text-xs text-muted-foreground">
-            {enabled ? (zh ? "已启用" : "Enabled") : zh ? "未启用" : "Disabled"}
-          </span>
-          <Switch
-            aria-label={(zh ? "启用 " : "Enable ") + manifest.name}
-            checked={enabled}
-            disabled={busy}
-            onCheckedChange={(checked) => void change(checked)}
-          />
-          <Button
-            variant="ghost"
-            type="button"
-            size="iconSm"
-            disabled={busy}
-            aria-label={(zh ? "卸载 " : "Uninstall ") + manifest.name}
-            onClick={() => setRemoving(true)}
-          >
-            <Trash2 size={14} />
-          </Button>
+          <ExtensionChip>
+            <span
+              aria-hidden="true"
+              className="inline-block size-2.5 shrink-0 rounded-full border border-black/15"
+              style={{ backgroundColor: light.colors?.card ?? "#ffffff" }}
+            />
+            <span className="truncate">{light.name}</span>
+          </ExtensionChip>
+          <ExtensionChip>
+            <span
+              aria-hidden="true"
+              className="inline-block size-2.5 shrink-0 rounded-full border border-white/20"
+              style={{ backgroundColor: dark.colors?.card ?? "#141414" }}
+            />
+            <span className="truncate">{dark.name}</span>
+          </ExtensionChip>
         </>
-      )}
-    </div>
+      }
+      meta={(update || entry.previousManifest) && <div className="flex flex-wrap gap-2">
+        {update && <Button type="button" size="sm" disabled={busy} onClick={() => void change("update")}>
+          {zh ? "更新至 " : "Update to "}{bundled.version}
+        </Button>}
+        {entry.previousManifest && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void change("rollback")}>
+          <RotateCcw className="size-3" />{zh ? "恢复至 " : "Restore "}{entry.previousManifest.version}
+        </Button>}
+      </div>}
+      data-theme-plugin={id}
+      description={zh ? "同时提供浅色与深色外观，启用后可在外观设置中选择。" : "Provides light and dark themes selectable in appearance settings."}
+      enabled={enabled}
+      footerEnd={!removing ? (
+        <Switch
+          aria-label={(zh ? "启用 " : "Enable ") + manifest.name}
+          checked={enabled}
+          disabled={busy}
+          onCheckedChange={(checked) => void change(checked)}
+        />
+      ) : null}
+      icon={
+        <div
+          aria-hidden="true"
+          className={cn(
+            "flex size-10 shrink-0 -rotate-3 overflow-hidden rounded-xl border shadow-sm transition-[transform,opacity] duration-(--ui-duration-press) group-hover/ext-card:rotate-0 motion-reduce:rotate-0",
+            !enabled && "opacity-70"
+          )}
+        >
+          <span
+            className="grid flex-1 place-items-center"
+            style={{ backgroundColor: light.colors?.card, color: light.colors?.foreground }}
+          >
+            <Sun size={14} />
+          </span>
+          <span
+            className="grid flex-1 place-items-center"
+            style={{ backgroundColor: dark.colors?.card, color: dark.colors?.foreground }}
+          >
+            <Moon size={14} />
+          </span>
+        </div>
+      }
+      title={manifest.name}
+      titleSuffix={<span>v{manifest.version}</span>}
+    />
   );
 }

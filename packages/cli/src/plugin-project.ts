@@ -1,3 +1,4 @@
+import { assertPluginEngine, localRelease } from "@miwu/core/plugins/versions";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -6,9 +7,10 @@ import { GATEWAY_PLUGIN_SURFACE_IDS, knownGatewayPluginDefaultPermissions, type 
 import type { PluginInstallCandidate } from "@miwu/core/plugins/install";
 import { verifiedModule } from "@miwu/core/plugins/service";
 import { normalizePluginPermission, normalizePluginSurface } from "@miwu/core/web/management-server";
-import { parse } from "./edits";
+import { parseCommand } from "./command-spec";
 import { isObject, readObject } from "./inputs";
 import { invoke } from "./management-client";
+import { starterSuite } from "./plugin-test";
 import { debugExample, pluginTemplates } from "./plugin-guide";
 
 const idPattern = /^[a-z0-9][a-z0-9._-]*$/;
@@ -19,20 +21,21 @@ export function pluginDirectory(ref: string) {
 }
 
 export function initPlugin(args: string[], command: string) {
-  const { values: [target], options } = parse(args, 1, 1, ["--id", "--template", "--dry-run"]);
+  const { values: [target], options } = parseCommand("plugin init", args);
   const directory = pluginDirectory(target) ?? path.resolve(target);
   const id = options.get("--id") ?? path.basename(directory).toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
   if (!idPattern.test(id)) throw new Error("Use --id starting with a lowercase letter or digit, followed by a-z, digits, '.', '_' or '-'.");
   const template = options.get("--template") ?? "route";
-  if (!pluginTemplates.includes(template)) throw new Error("Use --template route, app, transform or browser.");
+  if (!pluginTemplates.includes(template)) throw new Error("Use --template route, app, transform, browser or page.");
   const app = template === "app";
   const browser = template === "browser";
+  const page = template === "page";
   const entry = app ? "index.mjs" : "index.cjs";
   const manifest = {
     id, name: id, version: "1.0.0", module: "./" + entry,
     ...(app ? { runtime: "application-v1" } : {}),
-    permissions: ["trusted-code", ...app ? ["apps", "http-backends"] : browser ? ["provider-account-connectors", "browser"] : [template === "route" ? "gateway-routes" : "gateway-request-transforms"]],
-    surfaces: { apps: app, gateway: !app && !browser, provider: browser }
+    permissions: ["trusted-code", ...page ? ["pages"] : app ? ["apps", "http-backends"] : browser ? ["provider-account-connectors", "browser"] : [template === "route" ? "gateway-routes" : "gateway-request-transforms"]],
+    surfaces: { apps: app || page, gateway: !page && !app && !browser, provider: browser }
   };
   const route = "/plugins/" + id + "/health";
   const source = app ? [
@@ -43,7 +46,16 @@ export function initPlugin(args: string[], command: string) {
     "module.exports = {",
     "  async setup(ctx) {",
     '    ctx.logger.info("starting", ctx.pluginId);',
-    ...browser ? [
+    ...page ? [
+      '    let count = 0;',
+      '    const view = () => ({ id: "main", name: ctx.pluginId, layout: "dashboard",',
+      '      actions: [{ id: "add", label: "Add", icon: "plus" }],',
+      '      blocks: [{ type: "metrics", items: [{ label: "Count", value: count }] }]',
+      '    });',
+      '    const update = ctx.registerPage(view(), ({ actionId }) => {',
+      '      if (actionId === "add") { count += 1; update(view()); }',
+      '    });'
+    ] : browser ? [
       "    ctx.registerProviderAccountConnector({",
       '      id: "balance",',
       "      async resolve({ browser, connector }) {",
@@ -82,10 +94,12 @@ export function initPlugin(args: string[], command: string) {
   const debug = debugExample(template, ".", id);
   const files = {
     "plugin.json": JSON.stringify(manifest, null, 2),
+    "plugin.test.json": JSON.stringify(starterSuite(template, id), null, 2),
     [entry]: source.join("\n"),
     "README.md": [
       "# " + id, "", "Run from this directory. Review the code and permissions before using --confirm.",
       "", "    " + command + (browser ? " help plugin browser" : " help plugin develop"), "    " + command + " plugin check .",
+      "    " + command + " plugin test . --confirm", "    " + command + " plugin sdk --types > miwu.d.ts",
       "    " + command + " " + debug.join(" "), "    " + command + " plugin install . --dry-run",
       "    " + command + " plugin install . --confirm", "    " + command + " plugin status " + id, "",
       ...browser ? ["Open miwu Desktop for fixture debugging. Adapt #balance and #unit to your page before installation.",
@@ -136,10 +150,9 @@ export async function localPlugin(directory: string) {
     validateNames(source.surfaces ?? source.surface, "surfaces");
   }
   const candidate = await invoke("selectPluginDirectory", [directory]) as PluginInstallCandidate;
-  if (!candidate.modulePath && !candidate.apps?.length) throw new Error("No plugin entry. Set module in plugin.json or main in package.json.");
+  if (!candidate.modulePath && !candidate.apps?.length && !candidate.pages?.length) throw new Error("No plugin entry. Set module in plugin.json or main in package.json.");
   if (manifest.id !== undefined && manifest.id !== candidate.id) throw new Error("Use a normalized plugin id. Expected " + candidate.id + ".");
-  const version = manifest.version ?? pkg.version;
-  if (typeof version === "string") candidate.version = version;
+  Object.assign(candidate, localRelease(manifest, pkg));
   if (candidate.modulePath) {
     if (!statSync(candidate.modulePath, { throwIfNoEntry: false })?.isFile()) throw new Error("Plugin module not found: " + candidate.modulePath);
     const relative = path.relative(realpathSync(directory), realpathSync(candidate.modulePath));
@@ -148,24 +161,21 @@ export async function localPlugin(directory: string) {
   return candidate;
 }
 
-export function pluginFromCandidate(candidate: PluginInstallCandidate): GatewayPluginConfig {
-  const { id, apps, version, runtime, integrity, modulePath, permissions, surfaces } = candidate;
-  return { id, enabled: true, apps, version, runtime, integrity, module: modulePath || undefined, permissions, surfaces };
-}
-
 export function checkPlugin(plugin: GatewayPluginConfig, allowLegacy = false) {
+  assertPluginEngine(plugin.engines);
   const { id, permissions = knownGatewayPluginDefaultPermissions(id) ?? [], runtime, surfaces } = plugin;
   const warnings: string[] = [];
   if (GATEWAY_PLUGIN_SURFACE_IDS.every(key => surfaces?.[key] === false)) throw new Error("Enable at least one plugin surface.");
   if (runtime === "application-v1") {
     const required = ["trusted-code", "apps", "http-backends"];
     if (!plugin.module || surfaces?.apps === false || !required.every(key => permissions.some(p => p === key)) ||
-        permissions.some(key => !required.includes(key) && key !== "sqlite-store" && key !== "browser")) {
-      throw new Error("application-v1 needs a module, apps surface and trusted-code, apps, http-backends permissions. Optional permissions include sqlite-store and browser.");
+        permissions.some(key => !required.includes(key) && key !== "sqlite-store" && key !== "browser" && key !== "pages")) {
+      throw new Error("application-v1 needs a module, apps surface and trusted-code, apps, http-backends permissions. Optional permissions include sqlite-store, browser and pages.");
     }
   }
   if (plugin.apps?.length && surfaces?.apps !== false && !permissions.includes("apps")) throw new Error("Declare the apps permission.");
-  if (!plugin.module && !plugin.apps?.length && !plugin.coreGateway) throw new Error("Missing plugin entry.");
+  if (plugin.pages?.length && !permissions.includes("pages")) throw new Error("Declare the pages permission.");
+  if (!plugin.module && !plugin.apps?.length && !plugin.pages?.length && !plugin.coreGateway) throw new Error("Missing plugin entry.");
   const file = plugin.module && verifiedModule(plugin.module, plugin.integrity);
   if (file) {
     if (!permissions.includes("trusted-code")) {

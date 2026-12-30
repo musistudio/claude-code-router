@@ -4,18 +4,11 @@ import {
   type ProviderAccountWebContentFetchRequest
 } from "@miwu/core/providers/account-webcontent";
 
-type WebContentBrowserWindow = {
-  close: () => void;
-  contentView?: {
-    addChildView?: (view: any) => void;
-    removeChildView?: (view: any) => void;
-  };
-  isDestroyed?: () => boolean;
-};
-
 type WebContentView = {
   setBounds?: (bounds: { height: number; width: number; x: number; y: number }) => void;
   webContents: {
+    close: (options: { waitForBeforeUnload: boolean }) => void;
+    isDestroyed: () => boolean;
     executeJavaScript: (code: string, userGesture?: boolean) => Promise<unknown>;
     loadURL: (url: string) => Promise<unknown>;
   };
@@ -26,7 +19,6 @@ type WebContentSession = {
 };
 
 export type ProviderAccountWebContentElectronDeps = {
-  BrowserWindow: new (options: any) => WebContentBrowserWindow;
   WebContentsView: new (options: any) => WebContentView;
   session: {
     fromPartition: (partition: string) => WebContentSession;
@@ -67,17 +59,8 @@ export function createProviderAccountWebContentFetchHandler(
     const session = deps.session.fromPartition(browserPartition);
     await session.forceReloadProxyConfig?.().catch(() => undefined);
 
-    const window = new deps.BrowserWindow({
-      height: 40,
-      show: false,
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true
-      },
-      width: 40
-    });
+    // This fetch needs the authenticated session, not a second renderer
+    // for a hidden host window. Own and close the view explicitly.
     const view = new deps.WebContentsView({
       webPreferences: {
         contextIsolation: true,
@@ -89,7 +72,6 @@ export function createProviderAccountWebContentFetchHandler(
     });
 
     try {
-      window.contentView?.addChildView?.(view);
       view.setBounds?.({ height: 40, width: 40, x: 0, y: 0 });
       await withTimeout(view.webContents.loadURL(request.requestOrigin), timeoutMs, "Timed out loading browser session request origin.");
       const result = await withTimeout(
@@ -101,14 +83,7 @@ export function createProviderAccountWebContentFetchHandler(
         payload: parseWebContentFetchResult(result)
       };
     } finally {
-      try {
-        window.contentView?.removeChildView?.(view);
-      } catch {
-        // The hidden worker window may already be closing.
-      }
-      if (!window.isDestroyed?.()) {
-        window.close();
-      }
+      if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
     }
   };
 }

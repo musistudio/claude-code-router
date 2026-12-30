@@ -1,10 +1,11 @@
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { localCodexOauthConfig } from "@miwu/core/agents/local-providers/codex-scopes";
 /**
  * Extracted from gateway/service.ts. Keep this module focused on its named gateway boundary.
  */
 import { isGatewayProviderEnabled } from "@miwu/core/contracts/app";
 import type { AppConfig, GatewayProviderConfig, GatewayProviderProtocol, VirtualModelProfileConfig } from "@miwu/core/contracts/app";
-import { codexDefaultBaseUrl, kimiAccessTokenExpired, kimiIdentityHeaders, localAgentProviderApiKey, readClaudeCodeOauth, readCodexAuth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@miwu/core/agents/local-providers/service";
+import { codexDefaultBaseUrl, kimiAccessTokenExpired, kimiIdentityHeaders, readClaudeCodeOauth, readCodexAuth, readGrokAuth, readKimiAuth, resolveGrokAuth, resolveKimiAuth } from "@miwu/core/agents/local-providers/service";
 import { grokAccessTokenExpired, grokClientVersion } from "@miwu/core/agents/local-providers/grok";
 import { pluginService } from "@miwu/core/plugins/service";
 import { normalizeRouteSelector, providerRuntimeId } from "@miwu/core/routing/model-registry";
@@ -337,7 +338,7 @@ function isLocalCodexOauthProvider(provider: GatewayProviderConfig): boolean {
     normalizeProviderProtocol(provider.provider) ??
     inferProtocol(provider);
   return protocol === "openai_responses" &&
-    providerApiKeyValue(provider) === localAgentProviderApiKey &&
+    isLocalAgentLogin(providerApiKeyValue(provider)) &&
     normalizeCodexProviderBaseUrl(providerBaseUrlValue(provider)) === normalizeCodexProviderBaseUrl(codexDefaultBaseUrl);
 }
 
@@ -757,7 +758,7 @@ function isLocalCodexOauthProviderPlugin(value: unknown): value is Record<string
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("miwu-local-agent-") && key.includes("codex-oauth");
+  return isLocalAgentProviderPluginKey(key) && key.includes("codex-oauth");
 }
 
 
@@ -863,7 +864,7 @@ function isLocalGrokOauthProviderPlugin(value: unknown): value is Record<string,
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("miwu-local-agent-") && key.includes("grok-cli-oauth");
+  return isLocalAgentProviderPluginKey(key) && key.includes("grok-cli-oauth");
 }
 
 
@@ -872,7 +873,7 @@ function isLocalKimiOauthProviderPlugin(value: unknown): value is Record<string,
     return false;
   }
   const key = stringValue(value.key)?.toLowerCase() ?? "";
-  return key.startsWith("miwu-local-agent-") && key.includes("kimi-cli-oauth");
+  return isLocalAgentProviderPluginKey(key) && key.includes("kimi-cli-oauth");
 }
 
 

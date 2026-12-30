@@ -6,6 +6,7 @@ export type Schema = {
   additionalProperties?: Schema | false;
   items?: Schema;
   enum?: unknown[];
+  pattern?: string;
   const?: unknown;
   anyOf?: Schema[];
 };

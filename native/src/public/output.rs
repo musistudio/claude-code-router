@@ -62,64 +62,75 @@ pub fn eligible(body: &Value, headers: &HeaderMap) -> bool {
         })
     })
 }
-pub fn forward(from: &HeaderMap, to: &mut HeaderMap) {
+// Shared with the managed gateway. Evaluate client fields before applying
+// trusted provider credentials, user overrides or plugin changes.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentHeaders {
+    reserved: Vec<String>,
+    reserved_prefixes: Vec<String>,
+    sensitive_parts: Vec<String>,
+    converted_prefixes: Vec<String>,
+}
+static AGENT_HEADERS: std::sync::LazyLock<AgentHeaders> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("agent-headers.json")).expect("agent header policy")
+});
+
+fn allowed(name: &str, same_protocol: bool, target: &str) -> bool {
+    let policy = &*AGENT_HEADERS;
+    let k = name.replace('_', "-");
+    if policy.reserved.contains(&k)
+        || policy.reserved_prefixes.iter().any(|p| k.starts_with(p))
+        || policy.sensitive_parts.iter().any(|p| k.contains(p))
+    {
+        return false;
+    }
+    if same_protocol || matches!(name, "user-agent" | "idempotency-key") {
+        return true;
+    }
+    match name {
+        "anthropic-beta" | "anthropic-version" => target == "anthropic",
+        "openai-beta" | "openai-organization" | "openai-project" | "session_id" => {
+            matches!(target, "openai" | "openai-responses")
+        }
+        _ => {
+            k.starts_with("x-")
+                && !k.contains("session")
+                && !policy.converted_prefixes.iter().any(|p| k.starts_with(p))
+        }
+    }
+}
+
+fn connection_fields(h: &HeaderMap) -> Vec<http::HeaderName> {
+    h.get_all("connection")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(','))
+        .filter_map(|s| http::HeaderName::try_from(s.trim()).ok())
+        .collect()
+}
+
+pub fn strip_connection_fields(headers: &mut HeaderMap) {
+    for name in connection_fields(headers) {
+        if allowed(name.as_str(), true, "") {
+            headers.remove(name);
+        }
+    }
+}
+
+pub fn forward(from: &HeaderMap, to: &mut HeaderMap, same_protocol: bool, target: &str) {
+    let hop = connection_fields(from);
     for (name, v) in from {
         let k = name.as_str();
-        if matches!(
-            k,
-            "anthropic-beta"
-                | "anthropic-version"
-                | "openai-beta"
-                | "openai-organization"
-                | "openai-project"
-                | "user-agent"
-                | "session_id"
-                | "x-opencode-session"
-        ) {
-            to.insert(name, v.clone());
-        } else if (k == "idempotency-key"
-            || k.starts_with("x-")
-                && ![
-                    "x-miwu-",
-                    "x-mcp-key",
-                    "x-auth",
-                    "x-gateway",
-                    "x-target",
-                    "x-proxy",
-                    "x-forwarded",
-                    "x-internal",
-                    "x-provider",
-                    "x-real-",
-                    "x-original-",
-                    "x-envoy-",
-                    "x-opencode-",
-                    "x-goog-",
-                    "x-amz-",
-                    "x-codex-",
-                ]
-                .iter()
-                .any(|prefix| k.starts_with(prefix))
-                && ![
-                    "secret",
-                    "token",
-                    "api-key",
-                    "api_key",
-                    "apikey",
-                    "credential",
-                    "authorization",
-                    "cookie",
-                    "session",
-                    "password",
-                    "signature",
-                ]
-                .iter()
-                .any(|s| k.contains(s)))
+        if !hop.contains(name)
+            && allowed(k, same_protocol, target)
             && let Ok(key) = http::HeaderName::try_from(format!("x-miwu-field-{k}"))
         {
             to.insert(key, v.clone());
         }
     }
 }
+
 fn block(v: &mut Value) -> bool {
     let key = match v["type"].as_str() {
         Some("tool_use") => "id",

@@ -114,6 +114,27 @@ test("inference rejects auth errors, validation, rate limits, bad responses and 
   }
 });
 
+test("protocol failures preserve the endpoint, status and sanitized upstream reason", async t => {
+  const request = {
+    candidates: [{ baseUrl: probeBase, protocols: [chat], source: "custom" }],
+    models: ["one"], apiKey: "secret-key", extraHeaders: { "X-Tenant": "private-tenant" }, forceRefresh: true
+  };
+  for (const [reply, status, expected] of [
+    [() => Response.json({ error: { message: "Invalid secret-key for private-tenant" } }, { status: 403 }), 403,
+      "HTTP 403: Invalid [redacted] for [redacted]"],
+    [() => new Response("Please retry later", { status: 429 }), 429, "HTTP 429: Please retry later"],
+    [() => Response.json({ detail: "Model disabled" }, { status: 400 }), 400, "HTTP 400: Model disabled"],
+    [() => { throw new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") }); }, undefined, "ECONNREFUSED"]
+  ]) {
+    mockProbeFetch(t, reply);
+    const { failed } = await checkGatewayProviderConnectivity(request);
+    const row = failed[0].protocols[0];
+    assert.equal(row.endpoint, probeBase + "/chat/completions");
+    assert.equal(row.status, status);
+    assert.equal(row.message, expected);
+  }
+});
+
 test("each selected model sends the matching inference payload for each chat protocol", async t => {
   const calls = [];
   mockProbeFetch(t, async (url, init) => {
@@ -1062,7 +1083,7 @@ test("Codex WS and HTTP Responses are verified independently per model", async t
   server.on("upgrade", (req, socket, head) => {
     upgrades++;
     if (req.headers["x-test"] === "reject") {
-      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 11\r\n\r\nWS disabled");
       return;
     }
     assert.equal(req.url, "/v1/responses");
@@ -1096,7 +1117,12 @@ test("Codex WS and HTTP Responses are verified independently per model", async t
   };
   await checkGatewayProviderConnectivity(request);
   assert.equal(upgrades, 0);
-  const { probe } = await checkGatewayProviderConnectivity({ ...request, checkCodexWs: true });
+  const { probe, passed, failed } = await checkGatewayProviderConnectivity({ ...request, checkCodexWs: true });
+  assert.deepEqual(passed.map(row => row.model), ["http-only", "ws-only"]);
+  assert.deepEqual(failed.map(row => row.model), ["closed"]);
+  assert.deepEqual(probe.capabilities.map(cap => [cap.responsesTransport, cap.models]), [
+    ["http", ["http-only"]], ["websocket", ["ws-only"]]
+  ]);
   assert.equal(upgrades, 3);
   assert.deepEqual(probe.protocols.map(row => [row.model, row.supported, row.codexWs.supported]), [
     ["http-only", true, false], ["ws-only", false, true], ["closed", false, false]
@@ -1108,5 +1134,6 @@ test("Codex WS and HTTP Responses are verified independently per model", async t
   });
   assert.equal(rejected.probe.protocols[0].supported, true);
   assert.equal(rejected.probe.protocols[0].codexWs.status, 403);
+  assert.equal(rejected.probe.protocols[0].codexWs.message, "WS disabled");
   assert.equal(rejected.probe.protocols[0].codexWs.supported, false);
 });

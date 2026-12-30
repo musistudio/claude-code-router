@@ -1044,6 +1044,38 @@ test("Codex profile launcher bypasses middleware for Browser and Computer Use he
   }
 });
 
+test("Codex profile selects WebSockets from the configured model and refreshes the provider table", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
+  const id = "codex-transport";
+  const config = createDefaultAppConfig();
+  const type = "openai_responses";
+  const baseUrl = "https://example.test/v1";
+  const provider = { name: "BS", api_base_url: baseUrl, type, models: ["one", "two", "three", "four"] };
+  config.APIKEYS = [{ id: "profile:" + id, key: "test-secret", name: "Profile: BS" }];
+  const file = path.join(CONFIGDIR, "profiles", id, "codex", "config.toml");
+  async function check(model, settings, enabled) {
+    const result = await applyProfileFixture({
+      ...config, Providers: [{ ...provider, ...settings }],
+      profile: { ...config.profile, profiles: [{ agent: "codex", enabled: true, id, name: "BS", scope: "miwu",
+        model: "BS/" + model, providerId: "local-router", surface: "auto" }] }
+    });
+    assert.equal(result.clients[0].ok, true, result.clients[0].message);
+    const contents = readFileSync(file, "utf8");
+    assert.deepEqual(contents.match(/^supports_websockets = .*$/gm), ["supports_websockets = " + enabled]);
+    assert.ok(contents.includes('wire_api = "responses"\nsupports_websockets = ' + enabled));
+  }
+  await check("one", { responsesTransport: "both", capabilities: [{ type, baseUrl }] }, true);
+  await check("one", { responsesTransport: "http" }, false);
+  await check("one", { responsesTransport: "websocket" }, true);
+  await check("one", {}, false);
+  const scoped = { responsesTransport: "both", capabilities: [
+    { type, baseUrl, models: ["one"], responsesTransport: "http" },
+    { type, baseUrl, models: ["two"], responsesTransport: "websocket" },
+    { type, baseUrl, models: ["three"], responsesTransport: "both" },
+    { type: "openai_chat_completions", baseUrl, models: ["four"] }
+  ] };
+  for (const model of provider.models) await check(model, scoped, model === "two" || model === "three");
+});
+
 test("offline remote Codex queries never change the local launcher or model route", { skip: !process.env.MIWU_INTERNAL_HOME_DIR }, async () => {
   const profileId = "codex-remote-reader";
   const config = createDefaultAppConfig();

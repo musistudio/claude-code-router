@@ -1,6 +1,7 @@
 import { interaction, motionMs } from "@/motion/tokens";
 import miwuLogo from "../../../../../../brand/miwu/logo.svg";
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ThemeContext } from "@/theme/session";
 import { Tooltip } from "@/components/ui/tooltip";
 import { SidebarHighlight } from "./sidebar-highlight";
@@ -18,10 +19,11 @@ import {
 export type MainNavigationItem = {
   icon: LucideIcon;
   id: NavigationId;
+  label?: string;
 };
 
 export type SidebarNavigationGroup = {
-  id: "advanced" | "monitor" | "setup" | "workspace";
+  id: "advanced" | "extension-pages" | "monitor" | "setup" | "workspace";
   items: MainNavigationItem[];
   label: string;
 };
@@ -37,18 +39,50 @@ const sidebarNavigationGroupDefinitions: Array<{
 
 export function groupSidebarNavigation(visibleNavigation: MainNavigationItem[]): SidebarNavigationGroup[] {
   const navigationById = new Map(visibleNavigation.map((item) => [item.id, item]));
-  return sidebarNavigationGroupDefinitions
-    .map((group) => ({
-      id: group.id,
-      items: group.itemIds
-        .map((id) => navigationById.get(id))
-        .filter((item): item is MainNavigationItem => Boolean(item)),
-      label: group.label
-    }))
-    .filter((group) => group.items.length > 0);
+  const groups: SidebarNavigationGroup[] = sidebarNavigationGroupDefinitions.map(({ id, label, itemIds }) => ({
+    id,
+    label,
+    items: itemIds.map(itemId => navigationById.get(itemId))
+      .filter((item): item is MainNavigationItem => Boolean(item))
+  }));
+  groups.push({
+    id: "extension-pages",
+    label: "Extension pages",
+    items: visibleNavigation.filter(item => item.id.startsWith("plugin:"))
+  });
+  return groups.filter(group => group.items.length > 0);
 }
 
 const sidebarWidth = "var(--mw-sidebar-width, 160px)";
+const extensionPagesStorageKey = "miwu.ui.sidebar.extensionPagesExpanded";
+
+function useExtensionPagesDisclosure(activeView: ViewId) {
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return window.localStorage.getItem(extensionPagesStorageKey) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const preferred = useRef(expanded);
+
+  // A jump from search or a card reveals the destination without changing the saved preference.
+  useEffect(() => {
+    setExpanded(activeView.startsWith("plugin:") || preferred.current);
+  }, [activeView]);
+
+  function toggle() {
+    preferred.current = !expanded;
+    setExpanded(!expanded);
+    try {
+      window.localStorage.setItem(extensionPagesStorageKey, String(!expanded));
+    } catch {
+      // Keep the in-memory preference when storage is unavailable.
+    }
+  }
+
+  return { expanded, toggle };
+}
 
 // Both desktop distributions share navigation, window chrome and scrolling.
 // Service controls, settings and the page tree belong to the caller.
@@ -85,9 +119,17 @@ export function WorkspaceLayout({
 }) {
   const iconOnly = !!useContext(ThemeContext)?.iconSidebar && !compactLayout;
   const navigationGroups = groupSidebarNavigation(visibleNavigation);
+  const extensionPages = useExtensionPagesDisclosure(activeView);
   const previousSidebarOpen = useRef(sidebarOpen);
   const navRef = useRef<HTMLElement>(null);
-  const navIndicator = useSlidingIndicator(navRef, '[data-sliding-item="true"][aria-current="page"]', `${activeView}:${compactLayout}:${iconOnly}`);
+  const activeSelector = '[data-sliding-item="true"][aria-current="page"]';
+  const navIndicator = useSlidingIndicator(navRef, activeSelector, `${activeView}:${compactLayout}:${iconOnly}:${extensionPages.expanded}`);
+
+  useEffect(() => {
+    if (sidebarOpen && extensionPages.expanded && activeView.startsWith("plugin:")) {
+      navRef.current?.querySelector(activeSelector)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [activeView, extensionPages.expanded, sidebarOpen]);
 
   useEffect(() => {
     if (navRef.current) navRef.current.inert = !sidebarOpen;
@@ -114,7 +156,7 @@ export function WorkspaceLayout({
       <div data-ui-page-title="" aria-hidden="true" className="app-drag hidden">
         <img src={miwuLogo} alt="" draggable={false} className="dark:invert" />
         <span>{activeView === "logs" || activeView === "observability"
-          ? (copy.text["Diagnostics"] ?? "Diagnostics") : copy.navigation[activeView]}</span>
+          ? (copy.text["Diagnostics"] ?? "Diagnostics") : visibleNavigation.find(item => item.id === activeView)?.label ?? copy.navigation[activeView]}</span>
       </div>
 
       <div
@@ -168,25 +210,50 @@ export function WorkspaceLayout({
                 style={navIndicator.indicatorStyle}
               />
             ) : null}
-            {navigationGroups.map((group) => (
-              <div className="grid min-w-0 gap-0.5 max-[720px]:contents" key={group.id}>
-                <div data-nav-group="" className="mb-0.5 px-2.5 text-[11px] font-medium text-muted-foreground/75 max-[720px]:hidden">
-                  {copy.text[group.label] ?? group.label}
+            {navigationGroups.map((group) => {
+              const collapsible = group.id === "extension-pages";
+              const expanded = !collapsible || extensionPages.expanded;
+              const label = copy.text[group.label] ?? group.label;
+              const itemsId = `sidebar-${group.id}`;
+              const heading = "relative z-[1] mb-0.5 px-2.5 text-[11px] font-medium text-muted-foreground/75";
+              return (
+                <div className="grid min-w-0 shrink-0 gap-0.5 max-[720px]:contents" key={group.id}>
+                  {collapsible ? (
+                    <Button
+                      unstyled
+                      data-nav-group={group.id}
+                      aria-controls={itemsId}
+                      aria-expanded={expanded}
+                      aria-label={label}
+                      title={iconOnly ? label : undefined}
+                      onClick={extensionPages.toggle}
+                      className={cn(
+                        heading,
+                        "flex h-6 cursor-pointer items-center justify-between gap-1 rounded-md outline-none hover:bg-(--sidebar-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/35 max-[720px]:mb-0 max-[720px]:h-8 max-[720px]:shrink-0",
+                        iconOnly && "justify-center px-0"
+                      )}
+                    >
+                      {!iconOnly && <span>{label}</span>}
+                      <ChevronRight aria-hidden="true" className={cn("size-3.5 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
+                    </Button>
+                  ) : (
+                    <div data-nav-group={group.id} className={cn(heading, "max-[720px]:hidden")}>{label}</div>
+                  )}
+                  <div id={itemsId} className={expanded ? "grid min-w-0 gap-1 max-[720px]:contents" : "hidden"}>
+                    {expanded && group.items.map((item) => (
+                      <SidebarNavigationButton
+                        active={activeView === item.id || (activeView === "observability" && item.id === "logs")}
+                        iconOnly={iconOnly}
+                        item={item}
+                        key={item.id}
+                        label={item.id === "logs" ? (copy.text["Diagnostics"] ?? "Diagnostics") : item.label ?? copy.navigation[item.id]}
+                        onClick={() => onSelectNavigationItem(item.id)}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <div className="grid min-w-0 gap-1 max-[720px]:contents">
-                  {group.items.map((item) => (
-                    <SidebarNavigationButton
-                      active={activeView === item.id || (activeView === "observability" && item.id === "logs")}
-                      iconOnly={iconOnly}
-                      item={item}
-                      key={item.id}
-                      label={item.id === "logs" ? (copy.text["Diagnostics"] ?? "Diagnostics") : copy.navigation[item.id]}
-                      onClick={() => onSelectNavigationItem(item.id)}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </nav>
           {sidebarAccount && <div className="shrink-0 px-2 pb-2 pt-1">{sidebarAccount}</div>}
         </div>

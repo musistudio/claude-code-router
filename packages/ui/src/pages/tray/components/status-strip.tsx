@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { ArrowUpRight } from "lucide-react";
 import {
   appLogoUrl, formatCompactNumber, LoaderCircle, Power, type UsageStatsRange, useTrayText
@@ -15,7 +16,7 @@ export function TrayStatusStrip({
 
   return (
     <div className="tray-status-strip flex shrink-0 min-w-0 items-center justify-between gap-2 px-3 py-2">
-      <button
+      <Button unstyled
         aria-label={t("Open miwu")}
         className="tray-header-action tray-focusable group -ml-1.5 flex min-w-0 items-center gap-2 px-1.5 py-1 text-left"
         title={t("Open miwu")}
@@ -31,7 +32,7 @@ export function TrayStatusStrip({
           </span>
         </div>
         <ArrowUpRight className="tray-text-muted h-3 w-3 shrink-0 opacity-0 transition-all group-hover:translate-x-px group-hover:-translate-y-px group-hover:opacity-100" />
-      </button>
+      </Button>
 
       <div className="flex shrink-0 items-center gap-0.5">
         {loading ? (
@@ -43,7 +44,7 @@ export function TrayStatusStrip({
             <LoaderCircle className="h-3 w-3 animate-spin" />
           </span>
         ) : null}
-        <button
+        <Button unstyled
           aria-label={t("Quit")}
           className="tray-icon-button tray-focusable flex h-6 w-6 shrink-0 items-center justify-center"
           data-tone="danger"
@@ -52,7 +53,7 @@ export function TrayStatusStrip({
           onClick={() => void window.miwu?.quitApp()}
         >
           <Power className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       </div>
     </div>
   );

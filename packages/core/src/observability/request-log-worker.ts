@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { resolve as pathResolve, sep as pathSep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { parentPort, workerData } from "node:worker_threads";
@@ -23,7 +23,6 @@ type WorkerConfiguration = {
   dbFile: string;
   mode: "query" | "writer";
   rawTraceSpoolDir?: string;
-  resumeFile?: string;
 };
 
 type WorkerMessage = {
@@ -44,21 +43,8 @@ let pricingRefreshPromise: Promise<void> | undefined;
 let queryRevision = -1;
 let shuttingDown = false;
 
-function databaseIdentity(): string | undefined {
-  try {
-    const stat = statSync(configuration.dbFile, { bigint: true });
-    return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
-  } catch {
-    return undefined;
-  }
-}
-
-// Waking a reader is a continuation of its previous session. Repeating the
-// legacy stream-flag repair would rescan every stored body on every wake.
-const streamFlagsChecked = configuration.mode === "query" &&
-  configuration.resumeFile !== undefined && configuration.resumeFile === databaseIdentity();
-void store.initialize({ streamFlagsChecked }).then(() => {
-  parentPort?.postMessage({ type: "ready", fileIdentity: configuration.mode === "query" ? databaseIdentity() : undefined });
+void store.initialize().then(() => {
+  parentPort?.postMessage({ type: "ready" });
   parentPort?.on("message", (message: WorkerMessage) => {
     chain = chain.then(() => handleMessage(message)).catch((error) => {
       const detail = formatError(error);
@@ -105,6 +91,12 @@ async function handleMessage(message: WorkerMessage): Promise<void> {
       break;
     case "getTracePayload":
       result = await store.getTracePayload(args[0] as Parameters<RequestLogStore["getTracePayload"]>[0]);
+      break;
+    case "pollRoutingLogs":
+      result = await store.pollRoutingLogs(args[0] as string | undefined);
+      break;
+    case "pollList":
+      result = await store.pollList(args[0] as Parameters<RequestLogStore["pollList"]>[0], args[1] as string | undefined, args[2] === true);
       break;
     case "list":
       result = await store.list(args[0] as Parameters<RequestLogStore["list"]>[0]);

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import path from "node:path";
 import test from "node:test";
@@ -61,7 +63,10 @@ test("progressive help exposes groups, actions and schemas without loading confi
   assert.equal(existsSync(path.join(home, ".miwu/config.sqlite")), false);
   assert.equal(ok(["help", "desktop", "diagnostics", "--json"]).methods.getRequestLogs.requires, "local");
   assert.equal(ok(["help", "config", "schema", "RouterRule", "--json"]).schema.properties.name.type, "string");
-  assert.equal(ok(["help", "rpc", "showDesktopPage", "--json"]).method.schemas[0].enum.includes("settings.general"), true);
+  const [pages, pluginPage] = ok(["help", "rpc", "showDesktopPage", "--json"]).method.schemas[0].anyOf;
+  assert.ok(pages.enum.includes("settings.general"));
+  assert.match("plugin:notes/stats", new RegExp(pluginPage.pattern));
+  assert.doesNotMatch("plugin:notes/../other", new RegExp(pluginPage.pattern));
   const usage = ok(["--json", "help", "desktop", "logs"]).methods.getRequestLogs;
   assert.deepEqual(usage.argv.slice(0, 3), ["rpc", "call", "getRequestLogs"]);
   for (const group of ["rule", "mcp", "plugin", "bot", "fusion"]) {
@@ -143,6 +148,22 @@ test("agent commands distinguish launchable profiles, managed clients and unsupp
   }
   assert.equal(profile.surface, "cli");
   fail(["agent", "add", "vscode", "--name", "VS Code", "--model", "lab/missing"], /model/);
+});
+
+test("CCR local logins keep endpoint protection and remove only their own generated middleware", () => {
+  const { ok, fail } = fixture();
+  const provider = { id: "legacy", name: "Legacy", type: "openai_responses", models: ["grok"],
+    api_key: "ccr-local-agent-login", api_base_url: "https://cli-chat-proxy.grok.com/v1" };
+  const hooks = [
+    { key: "ccr-local-agent-legacy-grok-cli-oauth", providerName: "Legacy" },
+    { key: "ccr-local-agent-legacy-grok-cli-oauth-internal", providerName: "legacy::openai_responses" },
+    { key: "custom-headers", providerName: "Legacy" },
+    { key: "miwu-local-agent-other-grok-cli-oauth", providerName: "Other" }
+  ];
+  ok(["config", "patch", JSON.stringify({ Providers: [provider], providerPlugins: hooks })]);
+  fail(["provider", "update", "legacy", "--data", '{"baseUrl":"https://proxy.example/v1"}'], /Re-import a local login/);
+  ok(["provider", "remove", "legacy", "--confirm"]);
+  assert.deepEqual(ok(["config", "get", "providerPlugins", "--show-secrets"]), hooks.slice(2));
 });
 
 test("providers, models and agent profiles share selectors and preserve secrets across edits", () => {
@@ -464,15 +485,34 @@ test("offline plugin docs lead to a working project and a reversible local insta
   assert.equal(existsSync(path.join(dir, "plugin.json")), true);
 });
 
+test("native plugin pages support static manifests and the runtime SDK", () => {
+  const { ok, home, fail } = fixture();
+  const dir = path.join(home, "board");
+  mkdirSync(dir);
+  const save = permissions => writeFileSync(path.join(dir, "plugin.json"), JSON.stringify({
+    id: "board", permissions, pages: [{ id: "main", name: "Board" }]
+  }));
+  save([]);
+  fail(["plugin", "check", dir], /pages permission/);
+  save(["pages"]);
+  assert.deepEqual(ok(["plugin", "check", dir]).pages, ["main"]);
+  assert.equal(ok(["plugin", "install", dir, "--confirm"]).result[0].pages[0].name, "Board");
+  const { permission, surface } = ok(["plugin", "sdk", "registerPage"]);
+  assert.deepEqual([permission, surface], ["pages", "apps"]);
+  const example = "./examples/plugins/request-summary";
+  assert.deepEqual(ok(["plugin", "debug", example, "--mode", "setup", "--confirm"]).pages, ["main"]);
+});
+
 test("every template in plugin help can be exercised using only its argv arrays", () => {
   const { ok, home, fail } = fixture();
   const { templates } = ok(["help", "plugin", "--json"]).plugin;
-  assert.deepEqual(templates.map(t => t.template), ["route", "app", "transform", "browser"]);
+  assert.deepEqual(templates.map(t => t.template), ["route", "app", "transform", "browser", "page"]);
   for (const template of templates) {
     const invoke = argv => ok(argv.map(arg => arg.startsWith("./") ? path.resolve(home, arg) : arg));
     const created = invoke(template.init);
     assert.deepEqual(created.debug, template.debug.map(arg => arg.startsWith("./") ? path.resolve(home, arg) : arg));
     assert.equal(invoke(template.check).ok, true);
+    if (template.template === "page") invoke(template.test);
     if (template.template === "browser") {
       fail(created.debug, /Open miwu Desktop/);
       assert.equal(invoke(template.check).requiresBrowserGrant, true);
@@ -541,6 +581,40 @@ test("plugin check never executes code, debug reports errors and terminates stuc
   fail(["plugin", "debug", dir, "--timeout", "600", "--confirm"], /timed out/);
   writeFileSync(path.join(dir, "plugin.json"), "{");
   fail(["plugin", "check", dir], /valid JSON/);
+});
+
+test("plugin debug --watch reloads nested modules and recovers after syntax errors", { timeout: 30000 }, async t => {
+  const { ok, fail, home, env } = fixture();
+  const dir = path.join(home, "watch-demo");
+  ok(["plugin", "init", dir]);
+  const args = ["plugin", "debug", dir, "--watch", "--json"];
+  fail(args.slice(0, -1), /--confirm/);
+  fail([...args.slice(0, -1), "--confirm", "--screenshot", "demo.png"], /--screenshot/);
+  mkdirSync(path.join(dir, "lib"));
+  const dependency = path.join(dir, "lib", "message.cjs");
+  const entry = path.join(dir, "index.cjs");
+  const source = 'module.exports = () => console.log(require("./lib/message.cjs"));';
+  writeFileSync(entry, source);
+  writeFileSync(dependency, 'module.exports = "first";');
+  const child = spawn(process.execPath, [runtime, ...args, "--confirm"], { env });
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const errors = createInterface({ input: child.stderr })[Symbol.asyncIterator]();
+  const next = async lines => JSON.parse((await lines.next()).value);
+  assert.match((await next(output)).logs, /first/);
+  writeFileSync(dependency, 'module.exports = "second";');
+  assert.match((await next(output)).logs, /second/);
+  writeFileSync(entry, "module.exports = ;");
+  assert.match((await next(errors)).error, /Syntax check failed/);
+  writeFileSync(entry, source.replace('require("./lib/message.cjs")', '"fixed"'));
+  assert.match((await next(output)).logs, /fixed/);
+  const manifest = path.join(dir, "plugin.json");
+  writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), id: "renamed" }));
+  assert.equal((await next(output)).id, "renamed");
+  const closed = once(child, "close");
+  child.kill("SIGINT");
+  assert.deepEqual(await closed, [0, null]);
+  assert.equal((await output.next()).done, true);
 });
 
 test("plugin debug exercises standalone apps, JSON routes and request transforms with temporary data", () => {

@@ -1,10 +1,12 @@
-import type { AccountQuota, PoolAutoStatus, SchedulerVendor } from "@miwu/core/contracts/app";
+import { capacity, rankAvailable } from "./quota-checks";
+import { latestPoolEvent, poolGroups } from "./groups";
+import type { AccountSwitchPolicy, PoolAutoStatus, SchedulerVendor } from "@miwu/core/contracts/app";
 import { digest } from "@miwu/core/plugins/built-ins/account-scheduler/strategies";
-import { fetchWithSystemProxy } from "@miwu/core/proxy/system-proxy-fetch";
+import { fetchWithAccountProxy } from "@miwu/core/proxy/system-proxy-fetch";
 import { accounts, assertSystemHome, home } from "./account-home";
-import { manageAccountFolder, readCandidate, readLoginQuota } from "./account-folder";
-import { switchSystemAuth, systemAuthDirectory, writeSystemAuth } from "./auth-only";
-import { accountFolder, autoSwitchGeneration, setAutoSwitch, vendorOf } from "./state";
+import { manageAccountFolder, proxySubject, readCandidate, readLoginQuota } from "./account-folder";
+import { switchSystemAuth, systemAuthDirectory, systemSessions, writeSystemAuth } from "./auth-only";
+import { accountFolder, autoSwitchGeneration, setAutoSwitch, switchPolicy, vendorOf } from "./state";
 
 type State = PoolAutoStatus["state"];
 const status = new Map<SchedulerVendor, PoolAutoStatus>();
@@ -13,102 +15,107 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 export function autoStatus(vendor: SchedulerVendor): PoolAutoStatus {
   const enabled = !!autoSwitchGeneration(vendorOf(vendor));
-  return status.get(vendor) ?? { enabled, state: "idle" };
+  const policy = switchPolicy(vendor);
+  if (vendor === "codex" && enabled && !policy.systemLogin) {
+    const lastEvent = latestPoolEvent();
+    if (lastEvent) {
+      const switched = lastEvent.reason === "quota" || lastEvent.reason === "reconnect";
+      const state = switched ? "switched" : lastEvent.reason === "refresh" ? "available" :
+        lastEvent.reason === "unknown" || lastEvent.reason === "empty" ? lastEvent.reason : "failed";
+      return { enabled, policy, state, lastEvent, switchedAt: switched ? new Date(lastEvent.at).toISOString() : undefined };
+    }
+  }
+  return { state: "idle", ...(enabled && status.get(vendor)), enabled, policy };
 }
 
-export function configureAutoSwitch(vendor: SchedulerVendor, enabled: boolean) {
+export function configureAutoSwitch(vendor: SchedulerVendor, enabled: boolean, policy?: AccountSwitchPolicy) {
   vendorOf(vendor);
   if (typeof enabled !== "boolean" || (vendor === "claude-code" && process.platform === "darwin"))
     throw Error("file_auth_required");
-  setAutoSwitch(vendor, enabled);
+  setAutoSwitch(vendor, enabled, policy);
   status.delete(vendor);
   if (enabled && timer) void tick(vendor);
   return autoStatus(vendor);
 }
 
-// Every quota window must have capacity. An unavailable reading is never a zero.
-function capacity(quota: AccountQuota) {
-  if (quota.state !== "ready" || !quota.meters.length) return undefined;
-  let remaining = 100;
-  for (const meter of quota.meters) {
-    if (meter.remaining === undefined || !Number.isFinite(meter.remaining) || meter.remaining > 100 ||
-        (meter.resetAt && !(Date.parse(meter.resetAt) > Date.now()))) return undefined;
-    remaining = Math.min(remaining, meter.remaining);
-  }
-  return Math.max(0, remaining);
-}
-
 type Source = { directory: string; name: string; id?: string; saved?: string };
 type Candidate = Awaited<ReturnType<typeof readCandidate>>;
 
-export async function checkAutoSwitch(vendor: SchedulerVendor, fetchUsage = fetchWithSystemProxy,
-  cancelled = () => false): Promise<State> {
+export async function checkAutoSwitch(vendor: SchedulerVendor, fetchUsage = fetchWithAccountProxy,
+  cancelled = () => false, rejectedSubject?: string): Promise<State> {
   const generation = autoSwitchGeneration(vendor);
   if (!generation || cancelled()) return "idle";
+  const policy = switchPolicy(vendor);
   const system = systemAuthDirectory(vendor);
   const name = vendor === "codex" ? "auth.json" : ".credentials.json";
   assertSystemHome(system);
   const current = await readCandidate(system, name, vendor).catch(() => undefined);
   if (!current || current.auth.OPENAI_API_KEY) return "outside";
+  if (rejectedSubject && current.identity !== rejectedSubject) return "idle";
   const directory = accountFolder(vendor);
+  const reserved = new Set(poolGroups().groups.flatMap(g => g.members));
+  if (reserved.has(proxySubject(vendor, current.identity))) return "outside";
   const valid = () => !cancelled() && autoSwitchGeneration(vendor) === generation && accountFolder(vendor) === directory;
   const sources: Source[] = [];
-  let member = false;
+  const seen = new Set<string>();
+  let nextIndex: number | undefined;
   if (directory) {
     const folder = await manageAccountFolder({ action: "pool-list", vendor }, async () => undefined);
     for (const file of folder?.files ?? []) {
-      if (file.current) member = true;
+      if (file.current) nextIndex ??= sources.length;
       else if (!file.apiKeyOnly) sources.push({ directory, name: file.name, id: file.id });
     }
   }
-  for (const saved of accounts()) {
-    if (saved.vendor !== vendor) continue;
-    try {
-      const dir = home(saved.id);
-      const identity = vendor === "codex" ? saved.subject : (await readCandidate(dir, name, vendor)).identity;
-      if (identity === current.identity) member = true;
-      else sources.push({ directory: dir, name, saved: saved.id });
-    } catch { /* Ignore a removed login. */ }
+  if (nextIndex === undefined) {
+    sources.length = 0;
+    const savedAccounts = accounts().filter(a => a.vendor === vendor && !reserved.has(a.subject));
+    if (policy.strategy === "round-robin") savedAccounts.sort((a, b) => a.label.localeCompare(b.label));
+    for (const saved of savedAccounts) {
+      try {
+        const dir = home(saved.id);
+        const identity = vendor === "codex" ? saved.subject : (await readCandidate(dir, name, vendor)).identity;
+        if (identity === current.identity) nextIndex ??= sources.length;
+        else sources.push({ directory: dir, name, saved: saved.id });
+      } catch { /* Ignore a removed login. */ }
+    }
   }
-  if (!member || !valid()) return "outside";
+  if (nextIndex === undefined || !valid()) return "outside";
   const quota = await readLoginQuota(vendor, current.auth, fetchUsage);
   const available = capacity(quota);
   if (available === undefined) return "unknown";
-  if (available > 0) return "available";
+  if (available > policy.threshold) return "available";
+  const stillLow = () => (capacity(quota) ?? Infinity) <= policy.threshold;
+  if (!valid()) return "idle";
+  // A quiet connection can still mean a running tool or an approval prompt.
+  // Leave the login and its proxy alone and recheck quota after the CLI exits.
+  if (systemSessions(vendor, system).inUse()) return "waiting";
 
-  const ranked: { source: Source; id: string; score: number; index: number }[] = [];
-  let cursor = 0;
-  async function worker() {
-    while (cursor < sources.length && valid()) {
-      const index = cursor++;
-      const source = sources[index];
-      try {
-        const item = await readCandidate(source.directory, source.name, vendor);
-        if ((source.id && source.id !== item.id) || item.identity === current!.identity) continue;
-        const score = capacity(await readLoginQuota(vendor, item.auth, fetchUsage));
-        if (score !== undefined && score > 0) ranked.push({ source, id: item.id, score, index });
-      } catch { /* One invalid login must not block the rest of the pool. */ }
-    }
-  }
-  await Promise.all([worker(), worker(), worker()]);
-  ranked.sort((a, b) => b.score - a.score || a.index - b.index);
+  const ranked = await rankAvailable(sources, async source => {
+    const item = await readCandidate(source.directory, source.name, vendor);
+    if (reserved.has(proxySubject(vendor, item.identity))) return;
+    if ((source.id && source.id !== item.id) || item.identity === current.identity || seen.has(item.identity)) return;
+    seen.add(item.identity);
+    source.id = item.id;
+    return readLoginQuota(vendor, item.auth, fetchUsage);
+  }, valid, policy, nextIndex);
   let failed = false;
-  for (const { source, id } of ranked) {
-    if (!valid() || capacity(quota) !== 0) return "idle";
+  for (const { source, quota: candidate } of ranked) {
+    if (!valid() || !stillLow()) return "idle";
     try {
       const item: Candidate = await readCandidate(source.directory, source.name, vendor);
-      if (item.id !== id) continue;
+      if (item.id !== source.id) continue;
       // Run under the same write lock as manual switching. Do not undo a login
       // change, credential rotation or settings change during the network calls.
       const guard = (previous: string | undefined, next: typeof item.auth) => {
-        if (!valid() || capacity(quota) !== 0 || systemAuthDirectory(vendor) !== system ||
+        if (!valid() || !stillLow() || (capacity(candidate) ?? 0) <= policy.threshold || systemAuthDirectory(vendor) !== system ||
             digest(vendor, system, name, previous) !== current.id || digest(next) !== digest(item.auth))
           throw Error("pool_changed");
       };
-      if (source.saved) await switchSystemAuth(vendor, source.saved, guard);
-      else writeSystemAuth(vendor, item.auth, item.subject, guard);
+      if (source.saved) await switchSystemAuth(vendor, source.saved, { mode: "automatic", guard });
+      else await writeSystemAuth(vendor, item.auth, item.subject, { mode: "automatic", guard });
       return "switched";
     } catch (error) {
+      if (error instanceof Error && error.message === "pool_in_use") return "waiting";
       if (error instanceof Error && error.message === "pool_changed") return "idle";
       failed = true;
     }
@@ -118,19 +125,23 @@ export async function checkAutoSwitch(vendor: SchedulerVendor, fetchUsage = fetc
 
 async function tick(vendor: SchedulerVendor) {
   if (!timer || running.has(vendor)) return;
+  const started = timer;
+  let generation: string | undefined;
   running.add(vendor);
   try {
-    const generation = autoSwitchGeneration(vendor);
-    if (!generation) return;
-    const started = timer;
+    generation = autoSwitchGeneration(vendor);
+    // Existing Codex users opted into task failover only. Require separate permission for auth.json.
+    if (!generation || (vendor === "codex" && !switchPolicy(vendor).systemLogin)) return;
     const previous = status.get(vendor)?.switchedAt;
     status.set(vendor, { enabled: true, state: "checking", switchedAt: previous });
-    const state = await checkAutoSwitch(vendor, fetchWithSystemProxy, () => timer !== started);
+    const state = await checkAutoSwitch(vendor, fetchWithAccountProxy,
+      () => timer !== started || generation !== autoSwitchGeneration(vendor));
     if (timer === started && generation === autoSwitchGeneration(vendor)) {
       status.set(vendor, { enabled: true, state, switchedAt: state === "switched" ? new Date().toISOString() : previous });
     }
   } catch {
-    status.set(vendor, { enabled: true, state: "failed" });
+    if (timer === started && status.get(vendor)?.state === "checking")
+      status.set(vendor, { enabled: true, state: "failed" });
   } finally { running.delete(vendor); }
 }
 

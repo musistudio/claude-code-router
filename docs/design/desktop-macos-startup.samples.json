@@ -1,0 +1,300 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "electron": "42.11.18",
+  "scenario": "empty",
+  "roundOrder": [
+    "open direct zone",
+    "zone open direct",
+    "direct zone open",
+    "zone direct open",
+    "direct zone",
+    "zone direct",
+    "direct zone",
+    "zone direct"
+  ],
+  "groups": [
+    {
+      "launch": "direct",
+      "n": 8,
+      "median": {
+        "browserStartMs": 1,
+        "preBrowserMainMs": 125.19,
+        "preBrowserMainCpuMs": 62.075,
+        "preBrowserMainOffCpuMs": 62.7,
+        "browserMainMs": 126.19,
+        "entryMs": 147.5,
+        "outlinePresentedMs": 420.65
+      },
+      "samples": [
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 121.3,
+          "preBrowserMainCpuMs": 60.13,
+          "preBrowserMainOffCpuMs": 61.17,
+          "browserMainMs": 122.3,
+          "entryMs": 143,
+          "outlinePresentedMs": 415.96
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 123.18,
+          "preBrowserMainCpuMs": 62.07,
+          "preBrowserMainOffCpuMs": 61.11,
+          "browserMainMs": 124.18,
+          "entryMs": 145,
+          "outlinePresentedMs": 423.38
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 121.02,
+          "preBrowserMainCpuMs": 61.57,
+          "preBrowserMainOffCpuMs": 59.45,
+          "browserMainMs": 122.02,
+          "entryMs": 143,
+          "outlinePresentedMs": 419.79
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 124.86,
+          "preBrowserMainCpuMs": 62.9,
+          "preBrowserMainOffCpuMs": 61.96,
+          "browserMainMs": 125.86,
+          "entryMs": 147,
+          "outlinePresentedMs": 412.62
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 126.62,
+          "preBrowserMainCpuMs": 62.14,
+          "preBrowserMainOffCpuMs": 64.48,
+          "browserMainMs": 127.62,
+          "entryMs": 149,
+          "outlinePresentedMs": 421.51
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 125.52,
+          "preBrowserMainCpuMs": 62.08,
+          "preBrowserMainOffCpuMs": 63.44,
+          "browserMainMs": 126.52,
+          "entryMs": 148,
+          "outlinePresentedMs": 424.67
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 128.11,
+          "preBrowserMainCpuMs": 61.76,
+          "preBrowserMainOffCpuMs": 66.35,
+          "browserMainMs": 129.11,
+          "entryMs": 150,
+          "outlinePresentedMs": 431.43
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 126.5,
+          "preBrowserMainCpuMs": 62.49,
+          "preBrowserMainOffCpuMs": 64.01,
+          "browserMainMs": 127.5,
+          "entryMs": 148,
+          "outlinePresentedMs": 418.66
+        }
+      ]
+    },
+    {
+      "launch": "zone",
+      "n": 8,
+      "median": {
+        "browserStartMs": 1,
+        "preBrowserMainMs": 121.99,
+        "preBrowserMainCpuMs": 61.63,
+        "preBrowserMainOffCpuMs": 60.445,
+        "browserMainMs": 123.49,
+        "entryMs": 144,
+        "outlinePresentedMs": 418.895
+      },
+      "samples": [
+        {
+          "browserStartMs": 2,
+          "preBrowserMainMs": 121.12,
+          "preBrowserMainCpuMs": 61.56,
+          "preBrowserMainOffCpuMs": 59.56,
+          "browserMainMs": 123.12,
+          "entryMs": 144,
+          "outlinePresentedMs": 416.08
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 119.41,
+          "preBrowserMainCpuMs": 61.58,
+          "preBrowserMainOffCpuMs": 57.83,
+          "browserMainMs": 120.41,
+          "entryMs": 141,
+          "outlinePresentedMs": 399.96
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 120.42,
+          "preBrowserMainCpuMs": 61.68,
+          "preBrowserMainOffCpuMs": 58.74,
+          "browserMainMs": 121.42,
+          "entryMs": 142,
+          "outlinePresentedMs": 413.53
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 134.89,
+          "preBrowserMainCpuMs": 63.09,
+          "preBrowserMainOffCpuMs": 71.8,
+          "browserMainMs": 135.89,
+          "entryMs": 157,
+          "outlinePresentedMs": 419.22
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 122.91,
+          "preBrowserMainCpuMs": 62.08,
+          "preBrowserMainOffCpuMs": 60.83,
+          "browserMainMs": 123.91,
+          "entryMs": 144,
+          "outlinePresentedMs": 426.79
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 127.45,
+          "preBrowserMainCpuMs": 63.7,
+          "preBrowserMainOffCpuMs": 63.75,
+          "browserMainMs": 128.45,
+          "entryMs": 149,
+          "outlinePresentedMs": 424.69
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 122.86,
+          "preBrowserMainCpuMs": 61.16,
+          "preBrowserMainOffCpuMs": 61.7,
+          "browserMainMs": 123.86,
+          "entryMs": 144,
+          "outlinePresentedMs": 418.64
+        },
+        {
+          "browserStartMs": 1,
+          "preBrowserMainMs": 120.93,
+          "preBrowserMainCpuMs": 60.87,
+          "preBrowserMainOffCpuMs": 60.06,
+          "browserMainMs": 121.93,
+          "entryMs": 142,
+          "outlinePresentedMs": 419.15
+        }
+      ]
+    },
+    {
+      "launch": "open",
+      "n": 4,
+      "median": {
+        "browserStartMs": 25.5,
+        "preBrowserMainMs": 120.53,
+        "preBrowserMainCpuMs": 82.44,
+        "preBrowserMainOffCpuMs": 38.13,
+        "browserMainMs": 148.03,
+        "entryMs": 170.5,
+        "outlinePresentedMs": 440.62
+      },
+      "samples": [
+        {
+          "browserStartMs": 29,
+          "preBrowserMainMs": 119.54,
+          "preBrowserMainCpuMs": 77.63,
+          "preBrowserMainOffCpuMs": 41.91,
+          "browserMainMs": 148.54,
+          "entryMs": 172,
+          "outlinePresentedMs": 437.52
+        },
+        {
+          "browserStartMs": 25,
+          "preBrowserMainMs": 125.47,
+          "preBrowserMainCpuMs": 86.87,
+          "preBrowserMainOffCpuMs": 38.6,
+          "browserMainMs": 150.47,
+          "entryMs": 174,
+          "outlinePresentedMs": 443.72
+        },
+        {
+          "browserStartMs": 26,
+          "preBrowserMainMs": 121.52,
+          "preBrowserMainCpuMs": 83.86,
+          "preBrowserMainOffCpuMs": 37.66,
+          "browserMainMs": 147.52,
+          "entryMs": 169,
+          "outlinePresentedMs": 433.5
+        },
+        {
+          "browserStartMs": 24,
+          "preBrowserMainMs": 118.08,
+          "preBrowserMainCpuMs": 81.02,
+          "preBrowserMainOffCpuMs": 37.06,
+          "browserMainMs": 142.08,
+          "entryMs": 167,
+          "outlinePresentedMs": 445.83
+        }
+      ]
+    }
+  ],
+  "diagnostics": {
+    "process": {
+      "browserStartMs": 3,
+      "preBrowserMainMs": 130.27,
+      "preBrowserMainCpuMs": 63.51,
+      "preBrowserMainOffCpuMs": 66.76,
+      "browserMainMs": 133.27,
+      "entryMs": 158,
+      "outlinePresentedMs": 431.31,
+      "columns": [
+        "ms",
+        "user",
+        "sys",
+        "pageIn",
+        "readKiB",
+        "rssMiB",
+        "threads",
+        "faults",
+        "messages"
+      ],
+      "timeline": [
+        "3.009,0,0,0,0,0,1,0,0",
+        "9.356,3.91,2.269,0,0,0,1,233,15",
+        "15.663,10.187,2.293,0,0,0,1,251,15",
+        "22.025,16.515,2.312,0,0,0,1,258,15",
+        "28.366,21.98,2.347,0,0,1,1,270,15",
+        "34.742,29.084,2.387,0,0,1,1,283,15",
+        "41.05,33.041,3.95,16,144,11,1,975,31",
+        "47.358,36.353,5.734,80,928,18,1,1476,41",
+        "53.678,38.441,7.902,94,1104,22,4,1757,81",
+        "59.898,40.945,8.61,102,1232,25,4,1917,105",
+        "66.133,40.945,8.61,102,1232,25,4,1917,105",
+        "72.548,41.025,8.707,102,1232,25,4,1920,110",
+        "78.918,41.029,8.724,102,1232,25,4,1920,112",
+        "85.307,41.029,8.724,102,1232,25,4,1920,112",
+        "91.658,41.029,8.724,102,1232,25,4,1920,112",
+        "97.956,41.029,8.724,102,1232,25,4,1920,112",
+        "104.359,42.399,9.25,102,1232,26,4,1989,149",
+        "110.614,44.222,10.436,104,1232,28,4,2126,182",
+        "116.945,49.836,12.588,106,1232,34,4,2551,256",
+        "123.273,53.096,14.001,106,1232,36,6,2673,377",
+        "129.664,53.343,14.142,106,1232,36,6,2714,378",
+        "132.246,54.236,14.969,121,1488,40,7,2973,396"
+      ]
+    },
+    "initializers": {
+      "browserStartMs": 3,
+      "preBrowserMainMs": 136.68,
+      "preBrowserMainCpuMs": 66.5,
+      "preBrowserMainOffCpuMs": 70.18,
+      "browserMainMs": 139.68,
+      "entryMs": 161,
+      "outlinePresentedMs": 440.87,
+      "firstObservedMs": 38.997,
+      "lastObservedMs": 48.506
+    }
+  }
+}

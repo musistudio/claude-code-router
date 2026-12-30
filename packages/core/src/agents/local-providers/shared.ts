@@ -1,3 +1,4 @@
+import { localAgentProviderApiKey } from "@miwu/core/providers/plugin-templates";
 import { existsSync, readFileSync } from "node:fs";
 import type {
   GatewayProviderProtocol,
@@ -24,7 +25,7 @@ export type ApiTokenSet = {
 export const providerNamePlaceholder = "__MIWU_PROVIDER_NAME__";
 export const providerNameSlugPlaceholder = "__MIWU_PROVIDER_NAME_SLUG__";
 export const providerInternalNamePlaceholder = "__MIWU_PROVIDER_INTERNAL_NAME__";
-export const localAgentProviderApiKey = "miwu-local-agent-login";
+export { localAgentProviderApiKey };
 
 export function missingCandidate(
   kind: LocalAgentProviderKind,

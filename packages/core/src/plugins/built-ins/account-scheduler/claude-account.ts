@@ -40,8 +40,8 @@ if (data.hook_event_name === "StopFailure") {
 }
 `;
 
-export async function claudeIdentity(id: string) {
-  return claudeStatusIdentity(id, await nativeCommand("claude-code", id, ["auth", "status", "--json"]));
+export async function claudeIdentity(id: string, subject?: string) {
+  return claudeStatusIdentity(id, await nativeCommand("claude-code", id, ["auth", "status", "--json"], undefined, subject));
 }
 
 export function claudeStatusIdentity(id: string, output: string) {
@@ -113,7 +113,7 @@ export async function checkClaude(entry: Account) {
 }
 
 export function claudePlan(id: string) {
-  const { command, cwd, env } = cli("claude-code", id);
+  const { command, cwd, env, proxy } = cli("claude-code", id);
   const file = path.join(cwd, "quota.cjs");
   const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
   const script = process.platform === "win32" ? 'node "' + file + '"' :
@@ -124,7 +124,7 @@ export function claudePlan(id: string) {
     hooks: { StopFailure: [{ matcher: "rate_limit|authentication_failed", hooks: [{ type: "command", command: script }] }] }
   });
   return { command, args: ["--settings", path.join(cwd, "scheduler.json")],
-    env: { CLAUDE_CONFIG_DIR: cwd, PATH: env.PATH! } };
+    env: { CLAUDE_CONFIG_DIR: cwd, PATH: env.PATH!, ...proxy } };
 }
 
 export class NoClaudeAccount extends Error {}
@@ -132,7 +132,7 @@ export class NoClaudeAccount extends Error {}
 // Legacy direct launch selects one isolated account without a gateway.
 export async function selectClaude(config: AppConfig) {
   const settings = configuredScheduler(config);
-  if (settings?.mode !== "enforce") throw Error("Enable account scheduling and save first.");
+  if (!settings) throw Error("Enable account scheduling and save first.");
   const allowed = new Set(poolSelection(config, settings));
   const ranked = accounts().flatMap(entry => {
     if (entry.vendor !== "claude-code" || !allowed.has(entry.id)) return [];

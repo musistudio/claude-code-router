@@ -1,15 +1,24 @@
-import type { ComponentProps, ReactElement } from "react";
+import { lazy, Suspense, type ComponentProps, type ReactElement } from "react";
 import { AnimatePresence, DialogStackLayer } from "../shared/index";
-import { AddApiKeyDialog, ApiKeyCreatedDialog, EditApiKeyDialog } from "./api-keys";
-import { DeleteExtensionDialog, PluginSettingsDialog } from "./extensions";
-import { DeleteProfileDialog, ProfileOpenDialog } from "./profiles";
-import { DeleteProviderDialog, ProviderDeepLinkDialog } from "./providers";
-import { ConnectAgentDialog } from "./quick-connect/connect-agent-sheet";
-import { ConnectProviderDialog } from "./quick-connect/connect-provider-sheet";
-import { AddRoutingRuleDialog, DeleteRoutingRuleDialog } from "./routing";
-import { AppSettingsDialog } from "./settings";
 import { UpdateDialog } from "./update";
-import { InstallExtensionDialog, VirtualModelDialog } from "./virtual-models";
+
+const AddApiKeyDialog = lazy(async () => ({ default: (await import("./api-keys.js")).AddApiKeyDialog }));
+const ApiKeyCreatedDialog = lazy(async () => ({ default: (await import("./api-keys.js")).ApiKeyCreatedDialog }));
+const EditApiKeyDialog = lazy(async () => ({ default: (await import("./api-keys.js")).EditApiKeyDialog }));
+const DeleteExtensionDialog = lazy(async () => ({ default: (await import("./extensions.js")).DeleteExtensionDialog }));
+const PluginSettingsDialog = lazy(async () => ({ default: (await import("./extensions.js")).PluginSettingsDialog }));
+const DeleteProfileDialog = lazy(async () => ({ default: (await import("./profiles.js")).DeleteProfileDialog }));
+const ProfileOpenDialog = lazy(async () => ({ default: (await import("./profiles.js")).ProfileOpenDialog }));
+const DeleteProviderDialog = lazy(async () => ({ default: (await import("./providers.js")).DeleteProviderDialog }));
+const ProviderDeepLinkDialog = lazy(async () => ({ default: (await import("./providers.js")).ProviderDeepLinkDialog }));
+const ConnectAgentDialog = lazy(async () => ({ default: (await import("./quick-connect/connect-agent-sheet.js")).ConnectAgentDialog }));
+const ConnectProviderDialog = lazy(async () => ({ default: (await import("./quick-connect/connect-provider-sheet.js")).ConnectProviderDialog }));
+const AddRoutingRuleDialog = lazy(async () => ({ default: (await import("./routing.js")).AddRoutingRuleDialog }));
+const DeleteRoutingRuleDialog = lazy(async () => ({ default: (await import("./routing.js")).DeleteRoutingRuleDialog }));
+
+const VirtualModelDialog = lazy(async () => ({ default: (await import("./virtual-models.js")).VirtualModelDialog }));
+const InstallExtensionDialog = lazy(async () => ({ default: (await import("./extension-install.js")).InstallExtensionDialog }));
+const AppSettingsDialog = lazy(async () => ({ default: (await import("./settings.js")).AppSettingsDialog }));
 
 export function AppDialogStack({
   agentConnect,
@@ -72,7 +81,7 @@ export function AppDialogStack({
     <AnimatePresence initial={false}>
       {dialogs.map((dialog, index) => (
         <DialogStackLayer depth={dialogs.length - index - 1} key={dialog.key}>
-          {dialog.node}
+          <Suspense fallback={null}>{dialog.node}</Suspense>
         </DialogStackLayer>
       ))}
     </AnimatePresence>

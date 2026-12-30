@@ -142,9 +142,12 @@ impl Dispatch {
                 .header("content-type", "application/json")
                 .body(())
                 .unwrap();
+            let source = changed.as_ref().unwrap_or(&parts.headers);
             output::forward(
-                changed.as_ref().unwrap_or(&parts.headers),
+                source,
                 input.headers_mut(),
+                route.upstream_protocol == client,
+                &route.upstream_protocol,
             );
             if let Some(extra) = gw.overrides(b) {
                 if let Err(e) = extra.headers(input.headers_mut(), &b.model) {
@@ -186,7 +189,9 @@ impl Dispatch {
                 ctx.attach(&plan.observers, input.headers_mut())
             });
             let result = if let Some(ctx) = context.as_ref()
-                && let Some(res) = runtime.adapt(server, b, client, ctx, &body).await
+                && let Some(res) = runtime
+                    .adapt(server, b, client, ctx, &body, source, capture)
+                    .await
             {
                 res
             } else {

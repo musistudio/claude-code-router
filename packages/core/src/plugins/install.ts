@@ -1,10 +1,15 @@
-import { GATEWAY_PLUGIN_SURFACE_IDS, type AppConfig, type GatewayPluginConfig, type GatewayPluginPermission, type GatewayPluginSurfacesConfig, type PluginDependency, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
+import { assertPluginEngine, compareVersions, recommendedRelease, sameReleaseKind } from "./versions";
+import { GATEWAY_PLUGIN_SURFACE_IDS, type AppConfig, type GatewayPluginConfig, type GatewayPluginPermission, type GatewayPluginSurfacesConfig, type PluginDependency, type PluginEngines, type PluginModulesRequest, type PluginMarketplaceEntry } from "@miwu/core/contracts/app";
 
 export type PluginInstallCandidate = {
+  marketplaceApp?: true;
   version?: string;
+  engines?: PluginEngines;
+  compatible?: boolean;
   runtime?: "application-v1";
   integrity?: string;
   apps?: PluginMarketplaceEntry["apps"];
+  pages?: PluginMarketplaceEntry["pages"];
   dependencies: PluginDependency[];
   id: string;
   modulePath: string;
@@ -14,12 +19,19 @@ export type PluginInstallCandidate = {
 };
 
 export function resolvePluginInstallPlan(
-  root: PluginInstallCandidate,
+  root: PluginInstallCandidate | PluginInstallCandidate[],
   marketplace: PluginMarketplaceEntry[],
   installedPlugins: AppConfig["plugins"]
 ): { items: PluginInstallCandidate[]; missing: string[] } {
   const installedById = new Map(installedPlugins.map((plugin) => [plugin.id, plugin]));
-  const marketplaceById = new Map(marketplace.map((entry) => [entry.id, entry]));
+  const roots = Array.isArray(root) ? root : [root];
+  const requested = new Map(roots.map(item => [item.id, item]));
+  const byId = new Map<string, PluginMarketplaceEntry[]>();
+  for (const entry of marketplace) {
+    const releases = byId.get(entry.id) ?? [];
+    releases.push(entry);
+    byId.set(entry.id, releases);
+  }
   const planned = new Map<string, PluginInstallCandidate>();
   const missing = new Set<string>();
   const visiting = new Set<string>();
@@ -44,27 +56,29 @@ export function resolvePluginInstallPlan(
     }
 
     visiting.add(candidate.id);
+    if (candidate.compatible === false) missing.add(candidate.id);
     for (const dependency of candidate.dependencies) {
-      const dependencyCandidate = pluginDependencyCandidate(dependency, marketplaceById);
-      if (dependency.integrity && dependencyCandidate && dependencyCandidate.integrity !== dependency.integrity) {
+      const installed = installedById.get(dependency.id);
+      if (installed) {
+        if ((dependency.integrity && installed.integrity !== dependency.integrity) ||
+            !installedPluginSatisfiesDependency(installed, dependency)) missing.add(dependency.id);
+        continue;
+      }
+      const selected = requested.get(dependency.id) ?? planned.get(dependency.id);
+      const next = selected ?? pluginDependencyCandidate(dependency, byId.get(dependency.id) ?? []);
+      if (!next || (dependency.integrity && next.integrity !== dependency.integrity) ||
+          (dependency.modulePath && dependency.modulePath !== next.modulePath) ||
+          !pluginSurfacesSatisfy(next.surfaces, dependency.surfaces)) {
         missing.add(dependency.id);
         continue;
       }
-      if (!dependencyCandidate) {
-        const installedDependency = installedById.get(dependency.id);
-        if (!installedDependency || (dependency.integrity && installedDependency.integrity !== dependency.integrity) ||
-            !installedPluginSatisfiesDependency(installedDependency, dependency)) {
-          missing.add(dependency.id);
-        }
-        continue;
-      }
-      visit(dependencyCandidate);
+      visit(next);
     }
     visiting.delete(candidate.id);
     planned.set(candidate.id, candidate);
   }
 
-  visit(root);
+  roots.forEach(visit);
   return {
     items: [...planned.values()],
     missing: [...missing]
@@ -73,7 +87,7 @@ export function resolvePluginInstallPlan(
 
 export function pluginDependencyCandidate(
   dependency: PluginDependency,
-  marketplaceById: Map<string, PluginMarketplaceEntry>
+  releases: PluginMarketplaceEntry[]
 ): PluginInstallCandidate | undefined {
   if (dependency.modulePath) {
     return {
@@ -87,22 +101,9 @@ export function pluginDependencyCandidate(
     };
   }
 
-  const entry = marketplaceById.get(dependency.id);
-  if (!entry) {
-    return undefined;
-  }
-  return {
-    apps: entry.apps,
-    dependencies: entry.dependencies,
-    id: entry.id,
-    ...(entry.version ? { version: entry.version } : {}),
-    ...(entry.runtime ? { runtime: entry.runtime } : {}),
-    ...(entry.integrity ? { integrity: entry.integrity } : {}),
-    modulePath: entry.modulePath,
-    name: entry.name,
-    permissions: entry.permissions,
-    surfaces: dependency.surfaces ?? entry.surfaces
-  };
+  const entry = recommendedRelease(releases.filter(item => !dependency.integrity || item.integrity === dependency.integrity));
+  if (!entry || !dependency.surfaces || entry.surfaces) return entry;
+  return { ...entry, surfaces: dependency.surfaces };
 }
 
 function installedPluginSatisfiesDependency(
@@ -122,39 +123,94 @@ function pluginSurfacesSatisfy(installedSurfaces: GatewayPluginSurfacesConfig | 
   return GATEWAY_PLUGIN_SURFACE_IDS.every((surface) => requiredSurfaces[surface] !== true || installedSurfaces?.[surface] !== false);
 }
 
+function releaseRequirements(candidate: PluginInstallCandidate) {
+  return candidate.dependencies.length ? candidate.dependencies.map(({ id, integrity, surfaces }) =>
+    ({ id, integrity, surfaces })) : undefined;
+}
+
+export function pluginFromCandidate(candidate: PluginInstallCandidate): GatewayPluginConfig {
+  const { id, apps, pages, version, engines, runtime, integrity, modulePath, permissions, surfaces } = candidate;
+  return { id, enabled: true, apps, pages, version, engines, runtime, integrity, marketplaceApp: candidate.marketplaceApp, module: modulePath || undefined,
+    permissions, surfaces, requirements: releaseRequirements(candidate) };
+}
+
+export function pluginModules(items: PluginInstallCandidate[]): PluginModulesRequest {
+  return { modules: items.flatMap(({ id, integrity, modulePath }) =>
+    integrity && modulePath ? [{ id, integrity, modulePath }] : []) };
+}
+
+// Verify both new dependencies and existing consumers of a replaced release.
+// Unrelated broken plugins must not block a different plugin's update.
+export function checkPluginRequirements(plugins: GatewayPluginConfig[], changed: Set<string>) {
+  const byId = new Map(plugins.map(plugin => [plugin.id, plugin]));
+  for (const plugin of plugins) {
+    for (const dependency of plugin.requirements ?? []) {
+      if (!changed.has(plugin.id) && !changed.has(dependency.id)) continue;
+      const installed = byId.get(dependency.id);
+      if (!installed || (dependency.integrity && installed.integrity !== dependency.integrity) ||
+          !installedPluginSatisfiesDependency(installed, dependency)) {
+        throw Error(`Incompatible dependency: ${plugin.id} requires ${dependency.id}.`);
+      }
+    }
+  }
+}
+
+export function applyPluginPlan(plugins: GatewayPluginConfig[], items: PluginInstallCandidate[]) {
+  const next = [...plugins];
+  for (const candidate of items) {
+    if (candidate.pages?.length && !candidate.permissions?.includes("pages")) throw Error("Missing pages permission: " + candidate.id);
+    if (candidate.compatible === false) throw Error("Incompatible plugin: " + candidate.id);
+    const index = next.findIndex(plugin => plugin.id === candidate.id);
+    if (index < 0) next.push(pluginFromCandidate(candidate));
+    else next[index] = replacePinnedExtension(next[index], candidate);
+  }
+  checkPluginRequirements(next, new Set(items.map(item => item.id)));
+  return next;
+}
+
 export function replacePinnedExtension(item: GatewayPluginConfig, candidate: PluginInstallCandidate): GatewayPluginConfig {
-  const { module, integrity, apps, version, runtime, permissions, surfaces } = item;
-  if (!module || !integrity || !candidate.modulePath || !candidate.integrity || candidate.id !== item.id ||
-      candidate.integrity === integrity || candidate.runtime !== runtime) {
+  const { module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces } = item;
+  if (!sameReleaseKind(item, candidate) || candidate.compatible === false ||
+      (integrity && candidate.integrity === integrity) || (item.marketplaceApp && ((!candidate.apps?.length && !candidate.pages?.length) || version === candidate.version)) ||
+      compareVersions(candidate.version, version) === 0) {
     throw new Error("Cannot replace this pinned release.");
   }
   return {
     ...item,
-    module: candidate.modulePath,
+    module: candidate.modulePath || undefined,
     integrity: candidate.integrity,
     permissions: candidate.permissions,
     apps: candidate.apps,
+    pages: candidate.pages,
     surfaces: candidate.surfaces,
     version: candidate.version,
+    engines: candidate.engines,
+    requirements: releaseRequirements(candidate),
     browserGrant: undefined,
     applicationGrant: undefined,
-    previousRelease: { module, integrity, apps, version, runtime, permissions, surfaces }
+    previousRelease: { marketplaceApp: item.marketplaceApp, module, integrity, apps, pages, version, engines, requirements, runtime, permissions, surfaces }
   };
 }
 
 export function restorePinnedExtension(item: GatewayPluginConfig): GatewayPluginConfig {
   const previous = item.previousRelease;
-  if (!previous || !previous.integrity || !previous.module || previous.runtime !== item.runtime) {
+  if (!previous || previous.runtime !== item.runtime || (item.marketplaceApp
+    ? !previous.marketplaceApp || previous.module || (!previous.apps?.length && !previous.pages?.length)
+    : !previous.integrity || !previous.module)) {
     throw new Error("No compatible previous release.");
   }
+  assertPluginEngine(previous.engines);
   return {
     ...item,
     module: previous.module,
     integrity: previous.integrity,
     permissions: previous.permissions,
     apps: previous.apps,
+    pages: previous.pages,
     surfaces: previous.surfaces,
     version: previous.version,
+    engines: previous.engines,
+    requirements: previous.requirements,
     previousRelease: undefined,
     browserGrant: undefined,
     applicationGrant: undefined

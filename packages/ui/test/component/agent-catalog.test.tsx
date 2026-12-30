@@ -43,7 +43,7 @@ test("each registered client has a bundled logo and survives quick connect, edit
     assert.equal(reloaded.surface, profile.surface);
     for (const placement of ["card", "header"] as const) {
       const actions = renderToStaticMarkup(<ProfileLaunchActions placement={placement} profile={reloaded} onProfileAction={() => {}} />);
-      assert.match(actions, /aria-label="Launch (App|CLI)"/, agent);
+      assert.match(actions, /aria-label="(Launch App|Copy CLI command)"/, agent);
       assert.doesNotMatch(actions, /disabled=""/, agent);
     }
     const picker = renderToStaticMarkup(<ProfileScopePicker agent={agent} scope={draft.scope} onChange={() => {}} />);

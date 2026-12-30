@@ -1,0 +1,3964 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "electron": "42.11.18",
+  "scenario": "empty",
+  "groups": [
+    {
+      "arm": "base",
+      "phase": "first",
+      "count": 6,
+      "median": {
+        "entryMs": 146,
+        "bootstrapMs": 2,
+        "electronReadyMs": 186,
+        "windowMs": 271,
+        "renderStartMs": 280.5,
+        "commitMs": 352.5,
+        "visibleMs": 372.5,
+        "drawMs": 381,
+        "fcpMs": 411.5,
+        "motionFrameMs": 411.5,
+        "mainMiB": 178,
+        "rendererMiB": 158.5,
+        "totalMiB": 476
+      }
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "count": 6,
+      "median": {
+        "entryMs": 152,
+        "bootstrapMs": 2,
+        "electronReadyMs": 191.5,
+        "windowMs": 276,
+        "renderStartMs": 285.5,
+        "commitMs": 354.5,
+        "visibleMs": 376.5,
+        "drawMs": 385.5,
+        "fcpMs": 420,
+        "motionFrameMs": 420,
+        "mainMiB": 173,
+        "rendererMiB": 159,
+        "totalMiB": 471.5
+      }
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "count": 6,
+      "median": {
+        "entryMs": 149,
+        "bootstrapMs": 2,
+        "electronReadyMs": 187,
+        "windowMs": 272.5,
+        "renderStartMs": 283,
+        "commitMs": 352,
+        "visibleMs": 377,
+        "drawMs": 385.5,
+        "fcpMs": 414.5,
+        "motionFrameMs": 414.5,
+        "mainMiB": 178,
+        "rendererMiB": 158,
+        "totalMiB": 476
+      }
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "count": 6,
+      "median": {
+        "entryMs": 151.5,
+        "bootstrapMs": 2.5,
+        "electronReadyMs": 192.5,
+        "windowMs": 277.5,
+        "renderStartMs": 287,
+        "commitMs": 358.5,
+        "visibleMs": 387,
+        "drawMs": 395.5,
+        "fcpMs": 425,
+        "motionFrameMs": 425,
+        "mainMiB": 173,
+        "rendererMiB": 159,
+        "totalMiB": 472
+      }
+    },
+    {
+      "arm": "gl",
+      "phase": "first",
+      "count": 4,
+      "median": {
+        "entryMs": 150.5,
+        "bootstrapMs": 3,
+        "electronReadyMs": 192,
+        "windowMs": 276.5,
+        "renderStartMs": 286,
+        "commitMs": 359.5,
+        "visibleMs": 386,
+        "drawMs": 393.5,
+        "fcpMs": 387,
+        "motionFrameMs": 393.5,
+        "mainMiB": 177,
+        "rendererMiB": 181,
+        "totalMiB": 505
+      }
+    },
+    {
+      "arm": "gl",
+      "phase": "hit",
+      "count": 4,
+      "median": {
+        "entryMs": 150.5,
+        "bootstrapMs": 2,
+        "electronReadyMs": 190,
+        "windowMs": 274,
+        "renderStartMs": 283,
+        "commitMs": 355,
+        "visibleMs": 381,
+        "drawMs": 388,
+        "fcpMs": 378.5,
+        "motionFrameMs": 388,
+        "mainMiB": 173,
+        "rendererMiB": 180.5,
+        "totalMiB": 499
+      }
+    },
+    {
+      "arm": "baseMatched",
+      "phase": "first",
+      "count": 4,
+      "median": {
+        "entryMs": 142,
+        "bootstrapMs": 2,
+        "electronReadyMs": 181.5,
+        "windowMs": 265,
+        "renderStartMs": 274.5,
+        "commitMs": 347.5,
+        "visibleMs": 370.5,
+        "drawMs": 380,
+        "fcpMs": 404,
+        "motionFrameMs": 404,
+        "mainMiB": 178,
+        "rendererMiB": 158.5,
+        "totalMiB": 475.5
+      }
+    },
+    {
+      "arm": "baseMatched",
+      "phase": "hit",
+      "count": 4,
+      "median": {
+        "entryMs": 152,
+        "bootstrapMs": 2,
+        "electronReadyMs": 191.5,
+        "windowMs": 276,
+        "renderStartMs": 285.5,
+        "commitMs": 353.5,
+        "visibleMs": 375,
+        "drawMs": 383,
+        "fcpMs": 414.5,
+        "motionFrameMs": 414.5,
+        "mainMiB": 173,
+        "rendererMiB": 159,
+        "totalMiB": 471.5
+      }
+    }
+  ],
+  "samples": [
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 274,
+      "readyToShowMs": 380,
+      "fcpMs": 415,
+      "mountedMs": 507,
+      "readyMs": 1194,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 154,
+      "electronReadyMs": 192,
+      "contentsMs": 274,
+      "navMs": 277,
+      "gpuInfoMs": 351,
+      "commitMs": 359,
+      "showMs": 380,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 386,
+      "preloadMs": 362,
+      "poseMs": 370,
+      "drawMs": 395,
+      "gpuStartMs": 163,
+      "renderStartMs": 284,
+      "launchFrameMs": 415,
+      "motionFrameMs": 415,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 82,
+      "commitToFrameMs": 56,
+      "createWindowMs": 82,
+      "windowToFcpMs": 141,
+      "windowToVisibleMs": 112,
+      "windowToMotionMs": 141,
+      "mainMiB": 178,
+      "rendererMiB": 159,
+      "totalMiB": 477,
+      "mainHeapMiB": 10.354,
+      "jsHeapMiB": 6.626,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.521,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 277,
+      "readyToShowMs": 373,
+      "fcpMs": 405,
+      "mountedMs": 499,
+      "readyMs": 1199,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 154,
+      "electronReadyMs": 192,
+      "contentsMs": 276,
+      "navMs": 279,
+      "gpuInfoMs": 346,
+      "commitMs": 357,
+      "showMs": 373,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 378,
+      "preloadMs": 360,
+      "poseMs": 368,
+      "drawMs": 387,
+      "gpuStartMs": 164,
+      "renderStartMs": 286,
+      "launchFrameMs": 405,
+      "motionFrameMs": 405,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 78,
+      "commitToFrameMs": 48,
+      "createWindowMs": 85,
+      "windowToFcpMs": 128,
+      "windowToVisibleMs": 101,
+      "windowToMotionMs": 128,
+      "mainMiB": 175,
+      "rendererMiB": 159,
+      "totalMiB": 472,
+      "mainHeapMiB": 10.455,
+      "jsHeapMiB": 6.622,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.515,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 291,
+      "readyToShowMs": 392,
+      "fcpMs": 440,
+      "mountedMs": 517,
+      "readyMs": 1210,
+      "harnessMs": 157,
+      "entryMs": 157,
+      "entryDoneMs": 159,
+      "electronReadyMs": 204,
+      "contentsMs": 291,
+      "navMs": 294,
+      "gpuInfoMs": 367,
+      "commitMs": 374,
+      "showMs": 392,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 400,
+      "preloadMs": 377,
+      "poseMs": 387,
+      "drawMs": 406,
+      "browserStartMs": 1,
+      "gpuStartMs": 169,
+      "renderStartMs": 301,
+      "launchFrameMs": 440,
+      "motionFrameMs": 440,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 80,
+      "commitToFrameMs": 66,
+      "createWindowMs": 87,
+      "windowToFcpMs": 149,
+      "windowToVisibleMs": 109,
+      "windowToMotionMs": 149,
+      "mainMiB": 178,
+      "rendererMiB": 159,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.36,
+      "jsHeapMiB": 6.969,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.536,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 366,
+      "fcpMs": 412,
+      "mountedMs": 493,
+      "readyMs": 1193,
+      "harnessMs": 153,
+      "entryMs": 153,
+      "entryDoneMs": 155,
+      "electronReadyMs": 192,
+      "contentsMs": 275,
+      "navMs": 278,
+      "gpuInfoMs": 343,
+      "commitMs": 351,
+      "showMs": 366,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 371,
+      "preloadMs": 354,
+      "poseMs": 363,
+      "drawMs": 379,
+      "browserStartMs": 0,
+      "gpuStartMs": 165,
+      "renderStartMs": 285,
+      "launchFrameMs": 412,
+      "motionFrameMs": 412,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 73,
+      "commitToFrameMs": 61,
+      "createWindowMs": 84,
+      "windowToFcpMs": 136,
+      "windowToVisibleMs": 95,
+      "windowToMotionMs": 136,
+      "mainMiB": 173,
+      "rendererMiB": 159,
+      "totalMiB": 472,
+      "mainHeapMiB": 10.414,
+      "jsHeapMiB": 6.629,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.517,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 3,
+      "rendererBytes": 1569000,
+      "windowMs": 268,
+      "readyToShowMs": 361,
+      "fcpMs": 408,
+      "mountedMs": 487,
+      "readyMs": 1188,
+      "harnessMs": 141,
+      "entryMs": 141,
+      "entryDoneMs": 145,
+      "electronReadyMs": 182,
+      "contentsMs": 267,
+      "navMs": 271,
+      "gpuInfoMs": 340,
+      "commitMs": 347,
+      "showMs": 361,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 366,
+      "preloadMs": 350,
+      "poseMs": 359,
+      "drawMs": 374,
+      "browserStartMs": 1,
+      "gpuStartMs": 155,
+      "renderStartMs": 277,
+      "launchFrameMs": 408,
+      "motionFrameMs": 408,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 4,
+      "windowToNavMs": 3,
+      "navigationMs": 76,
+      "commitToFrameMs": 61,
+      "createWindowMs": 86,
+      "windowToFcpMs": 140,
+      "windowToVisibleMs": 98,
+      "windowToMotionMs": 140,
+      "mainMiB": 178,
+      "rendererMiB": 159,
+      "totalMiB": 477,
+      "mainHeapMiB": 10.348,
+      "jsHeapMiB": 6.658,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.535,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 3,
+      "rendererBytes": 1569000,
+      "windowMs": 275,
+      "readyToShowMs": 376,
+      "fcpMs": 423,
+      "mountedMs": 502,
+      "readyMs": 1190,
+      "harnessMs": 149,
+      "entryMs": 149,
+      "entryDoneMs": 151,
+      "electronReadyMs": 188,
+      "contentsMs": 274,
+      "navMs": 277,
+      "gpuInfoMs": 329,
+      "commitMs": 355,
+      "showMs": 376,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 386,
+      "preloadMs": 358,
+      "poseMs": 366,
+      "drawMs": 390,
+      "browserStartMs": 1,
+      "gpuStartMs": 161,
+      "renderStartMs": 284,
+      "launchFrameMs": 423,
+      "motionFrameMs": 423,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 78,
+      "commitToFrameMs": 68,
+      "createWindowMs": 87,
+      "windowToFcpMs": 148,
+      "windowToVisibleMs": 111,
+      "windowToMotionMs": 148,
+      "mainMiB": 173,
+      "rendererMiB": 158,
+      "totalMiB": 471,
+      "mainHeapMiB": 10.415,
+      "jsHeapMiB": 6.643,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.516,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 4,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 373,
+      "fcpMs": 420,
+      "mountedMs": 500,
+      "readyMs": 1204,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 153,
+      "electronReadyMs": 190,
+      "contentsMs": 275,
+      "navMs": 278,
+      "gpuInfoMs": 346,
+      "commitMs": 358,
+      "showMs": 373,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 379,
+      "preloadMs": 362,
+      "poseMs": 371,
+      "drawMs": 388,
+      "browserStartMs": 1,
+      "gpuStartMs": 163,
+      "renderStartMs": 285,
+      "launchFrameMs": 420,
+      "motionFrameMs": 420,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 80,
+      "commitToFrameMs": 62,
+      "createWindowMs": 86,
+      "windowToFcpMs": 144,
+      "windowToVisibleMs": 103,
+      "windowToMotionMs": 144,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.377,
+      "jsHeapMiB": 6.716,
+      "retainedHeapMiB": 6.247,
+      "retainedBlinkMiB": 1.517,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 4,
+      "rendererBytes": 1569000,
+      "windowMs": 284,
+      "readyToShowMs": 404,
+      "fcpMs": 437,
+      "mountedMs": 541,
+      "readyMs": 1231,
+      "harnessMs": 163,
+      "entryMs": 163,
+      "entryDoneMs": 165,
+      "electronReadyMs": 202,
+      "contentsMs": 284,
+      "navMs": 287,
+      "gpuInfoMs": 366,
+      "commitMs": 380,
+      "showMs": 404,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 411,
+      "preloadMs": 384,
+      "poseMs": 393,
+      "drawMs": 418,
+      "browserStartMs": 0,
+      "gpuStartMs": 175,
+      "renderStartMs": 294,
+      "launchFrameMs": 437,
+      "motionFrameMs": 437,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 93,
+      "commitToFrameMs": 57,
+      "createWindowMs": 82,
+      "windowToFcpMs": 153,
+      "windowToVisibleMs": 127,
+      "windowToMotionMs": 153,
+      "mainMiB": 173,
+      "rendererMiB": 160,
+      "totalMiB": 473,
+      "mainHeapMiB": 10.414,
+      "jsHeapMiB": 6.614,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.527,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 256,
+      "readyToShowMs": 351,
+      "fcpMs": 384,
+      "mountedMs": 476,
+      "readyMs": 1180,
+      "harnessMs": 132,
+      "entryMs": 132,
+      "entryDoneMs": 134,
+      "electronReadyMs": 171,
+      "contentsMs": 255,
+      "navMs": 258,
+      "gpuInfoMs": 330,
+      "commitMs": 336,
+      "showMs": 351,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 355,
+      "preloadMs": 339,
+      "poseMs": 348,
+      "drawMs": 365,
+      "browserStartMs": 2,
+      "gpuStartMs": 144,
+      "renderStartMs": 265,
+      "launchFrameMs": 384,
+      "motionFrameMs": 384,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 78,
+      "commitToFrameMs": 48,
+      "createWindowMs": 85,
+      "windowToFcpMs": 128,
+      "windowToVisibleMs": 99,
+      "windowToMotionMs": 128,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 475,
+      "mainHeapMiB": 10.36,
+      "jsHeapMiB": 6.964,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.536,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 370,
+      "fcpMs": 417,
+      "mountedMs": 498,
+      "readyMs": 1185,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 154,
+      "electronReadyMs": 191,
+      "contentsMs": 276,
+      "navMs": 279,
+      "gpuInfoMs": 344,
+      "commitMs": 354,
+      "showMs": 370,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 375,
+      "preloadMs": 357,
+      "poseMs": 366,
+      "drawMs": 384,
+      "browserStartMs": 1,
+      "gpuStartMs": 164,
+      "renderStartMs": 286,
+      "launchFrameMs": 417,
+      "motionFrameMs": 417,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 75,
+      "commitToFrameMs": 63,
+      "createWindowMs": 85,
+      "windowToFcpMs": 141,
+      "windowToVisibleMs": 99,
+      "windowToMotionMs": 141,
+      "mainMiB": 173,
+      "rendererMiB": 159,
+      "totalMiB": 471,
+      "mainHeapMiB": 10.387,
+      "jsHeapMiB": 6.648,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.517,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "base",
+      "phase": "first",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 253,
+      "readyToShowMs": 347,
+      "fcpMs": 393,
+      "mountedMs": 471,
+      "readyMs": 1159,
+      "harnessMs": 132,
+      "entryMs": 132,
+      "entryDoneMs": 134,
+      "electronReadyMs": 170,
+      "contentsMs": 252,
+      "navMs": 255,
+      "gpuInfoMs": 326,
+      "commitMs": 333,
+      "showMs": 347,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 352,
+      "preloadMs": 336,
+      "poseMs": 344,
+      "drawMs": 360,
+      "browserStartMs": 1,
+      "gpuStartMs": 143,
+      "renderStartMs": 262,
+      "launchFrameMs": 393,
+      "motionFrameMs": 393,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 78,
+      "commitToFrameMs": 60,
+      "createWindowMs": 83,
+      "windowToFcpMs": 140,
+      "windowToVisibleMs": 99,
+      "windowToMotionMs": 140,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 475,
+      "mainHeapMiB": 10.352,
+      "jsHeapMiB": 6.84,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.535,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 275,
+      "readyToShowMs": 369,
+      "fcpMs": 427,
+      "mountedMs": 496,
+      "readyMs": 1183,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 153,
+      "electronReadyMs": 191,
+      "contentsMs": 274,
+      "navMs": 277,
+      "gpuInfoMs": 347,
+      "commitMs": 353,
+      "showMs": 369,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 375,
+      "preloadMs": 356,
+      "poseMs": 365,
+      "drawMs": 382,
+      "browserStartMs": 1,
+      "gpuStartMs": 163,
+      "renderStartMs": 283,
+      "launchFrameMs": 427,
+      "motionFrameMs": 427,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 76,
+      "commitToFrameMs": 74,
+      "createWindowMs": 84,
+      "windowToFcpMs": 152,
+      "windowToVisibleMs": 100,
+      "windowToMotionMs": 152,
+      "mainMiB": 173,
+      "rendererMiB": 158,
+      "totalMiB": 471,
+      "mainHeapMiB": 10.397,
+      "jsHeapMiB": 6.631,
+      "retainedHeapMiB": 6.25,
+      "retainedBlinkMiB": 1.569,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 260,
+      "readyToShowMs": 357,
+      "fcpMs": 393,
+      "mountedMs": 488,
+      "readyMs": 1188,
+      "harnessMs": 137,
+      "entryMs": 137,
+      "entryDoneMs": 140,
+      "electronReadyMs": 176,
+      "contentsMs": 260,
+      "navMs": 263,
+      "gpuInfoMs": 322,
+      "commitMs": 340,
+      "showMs": 357,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 367,
+      "preloadMs": 343,
+      "poseMs": 353,
+      "drawMs": 371,
+      "gpuStartMs": 149,
+      "renderStartMs": 270,
+      "launchFrameMs": 393,
+      "motionFrameMs": 393,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 3,
+      "windowToNavMs": 3,
+      "navigationMs": 77,
+      "commitToFrameMs": 53,
+      "createWindowMs": 84,
+      "windowToFcpMs": 133,
+      "windowToVisibleMs": 107,
+      "windowToMotionMs": 133,
+      "mainMiB": 178,
+      "rendererMiB": 156,
+      "totalMiB": 473,
+      "mainHeapMiB": 10.393,
+      "jsHeapMiB": 7.104,
+      "retainedHeapMiB": 6.241,
+      "retainedBlinkMiB": 1.512,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 277,
+      "readyToShowMs": 382,
+      "fcpMs": 418,
+      "mountedMs": 511,
+      "readyMs": 1209,
+      "harnessMs": 150,
+      "entryMs": 150,
+      "entryDoneMs": 155,
+      "electronReadyMs": 192,
+      "contentsMs": 277,
+      "navMs": 280,
+      "gpuInfoMs": 350,
+      "commitMs": 359,
+      "showMs": 382,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 387,
+      "preloadMs": 363,
+      "poseMs": 372,
+      "drawMs": 397,
+      "gpuStartMs": 164,
+      "renderStartMs": 287,
+      "launchFrameMs": 418,
+      "motionFrameMs": 418,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 5,
+      "windowToNavMs": 3,
+      "navigationMs": 79,
+      "commitToFrameMs": 59,
+      "createWindowMs": 85,
+      "windowToFcpMs": 141,
+      "windowToVisibleMs": 110,
+      "windowToMotionMs": 141,
+      "mainMiB": 175,
+      "rendererMiB": 159,
+      "totalMiB": 474,
+      "mainHeapMiB": 10.425,
+      "jsHeapMiB": 6.598,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.515,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 257,
+      "readyToShowMs": 364,
+      "fcpMs": 410,
+      "mountedMs": 491,
+      "readyMs": 1178,
+      "harnessMs": 134,
+      "entryMs": 134,
+      "entryDoneMs": 136,
+      "electronReadyMs": 173,
+      "contentsMs": 257,
+      "navMs": 260,
+      "gpuInfoMs": 332,
+      "commitMs": 339,
+      "showMs": 364,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 369,
+      "preloadMs": 342,
+      "poseMs": 352,
+      "drawMs": 378,
+      "gpuStartMs": 145,
+      "renderStartMs": 267,
+      "launchFrameMs": 410,
+      "motionFrameMs": 410,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 79,
+      "commitToFrameMs": 71,
+      "createWindowMs": 84,
+      "windowToFcpMs": 153,
+      "windowToVisibleMs": 112,
+      "windowToMotionMs": 153,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.351,
+      "jsHeapMiB": 6.931,
+      "retainedHeapMiB": 6.246,
+      "retainedBlinkMiB": 1.518,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 272,
+      "readyToShowMs": 367,
+      "fcpMs": 400,
+      "mountedMs": 493,
+      "readyMs": 1188,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 153,
+      "electronReadyMs": 190,
+      "contentsMs": 271,
+      "navMs": 275,
+      "gpuInfoMs": 338,
+      "commitMs": 348,
+      "showMs": 367,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 373,
+      "preloadMs": 351,
+      "poseMs": 359,
+      "drawMs": 381,
+      "gpuStartMs": 163,
+      "renderStartMs": 281,
+      "launchFrameMs": 400,
+      "motionFrameMs": 400,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 73,
+      "commitToFrameMs": 52,
+      "createWindowMs": 82,
+      "windowToFcpMs": 128,
+      "windowToVisibleMs": 101,
+      "windowToMotionMs": 128,
+      "mainMiB": 173,
+      "rendererMiB": 158,
+      "totalMiB": 471,
+      "mainHeapMiB": 10.464,
+      "jsHeapMiB": 6.63,
+      "retainedHeapMiB": 6.246,
+      "retainedBlinkMiB": 1.516,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 3,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 372,
+      "fcpMs": 420,
+      "mountedMs": 496,
+      "readyMs": 1188,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 155,
+      "electronReadyMs": 191,
+      "contentsMs": 275,
+      "navMs": 278,
+      "gpuInfoMs": 348,
+      "commitMs": 353,
+      "showMs": 372,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 377,
+      "preloadMs": 356,
+      "poseMs": 366,
+      "drawMs": 385,
+      "browserStartMs": 1,
+      "gpuStartMs": 164,
+      "renderStartMs": 285,
+      "launchFrameMs": 420,
+      "motionFrameMs": 420,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 4,
+      "windowToNavMs": 2,
+      "navigationMs": 75,
+      "commitToFrameMs": 67,
+      "createWindowMs": 85,
+      "windowToFcpMs": 144,
+      "windowToVisibleMs": 101,
+      "windowToMotionMs": 144,
+      "mainMiB": 178,
+      "rendererMiB": 159,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.385,
+      "jsHeapMiB": 6.648,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.535,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 3,
+      "rendererBytes": 1569000,
+      "windowMs": 279,
+      "readyToShowMs": 381,
+      "fcpMs": 428,
+      "mountedMs": 508,
+      "readyMs": 1198,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 157,
+      "electronReadyMs": 194,
+      "contentsMs": 279,
+      "navMs": 282,
+      "gpuInfoMs": 347,
+      "commitMs": 366,
+      "showMs": 381,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 387,
+      "preloadMs": 369,
+      "poseMs": 377,
+      "drawMs": 395,
+      "browserStartMs": 1,
+      "gpuStartMs": 166,
+      "renderStartMs": 289,
+      "launchFrameMs": 428,
+      "motionFrameMs": 428,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 5,
+      "windowToNavMs": 3,
+      "navigationMs": 84,
+      "commitToFrameMs": 62,
+      "createWindowMs": 85,
+      "windowToFcpMs": 149,
+      "windowToVisibleMs": 108,
+      "windowToMotionMs": 149,
+      "mainMiB": 173,
+      "rendererMiB": 159,
+      "totalMiB": 472,
+      "mainHeapMiB": 10.396,
+      "jsHeapMiB": 6.634,
+      "retainedHeapMiB": 6.247,
+      "retainedBlinkMiB": 1.516,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 4,
+      "rendererBytes": 1569000,
+      "windowMs": 274,
+      "readyToShowMs": 373,
+      "fcpMs": 419,
+      "mountedMs": 500,
+      "readyMs": 1187,
+      "harnessMs": 149,
+      "entryMs": 149,
+      "entryDoneMs": 151,
+      "electronReadyMs": 189,
+      "contentsMs": 274,
+      "navMs": 277,
+      "gpuInfoMs": 348,
+      "commitMs": 354,
+      "showMs": 373,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 378,
+      "preloadMs": 357,
+      "poseMs": 365,
+      "drawMs": 387,
+      "browserStartMs": 2,
+      "gpuStartMs": 161,
+      "renderStartMs": 284,
+      "launchFrameMs": 419,
+      "motionFrameMs": 419,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 77,
+      "commitToFrameMs": 65,
+      "createWindowMs": 85,
+      "windowToFcpMs": 145,
+      "windowToVisibleMs": 104,
+      "windowToMotionMs": 145,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.357,
+      "jsHeapMiB": 6.644,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.523,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 4,
+      "rendererBytes": 1569000,
+      "windowMs": 274,
+      "readyToShowMs": 377,
+      "fcpMs": 422,
+      "mountedMs": 502,
+      "readyMs": 1203,
+      "harnessMs": 148,
+      "entryMs": 148,
+      "entryDoneMs": 150,
+      "electronReadyMs": 189,
+      "contentsMs": 273,
+      "navMs": 277,
+      "gpuInfoMs": 340,
+      "commitMs": 357,
+      "showMs": 377,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 382,
+      "preloadMs": 361,
+      "poseMs": 370,
+      "drawMs": 391,
+      "browserStartMs": 0,
+      "gpuStartMs": 160,
+      "renderStartMs": 283,
+      "launchFrameMs": 422,
+      "motionFrameMs": 422,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 80,
+      "commitToFrameMs": 65,
+      "createWindowMs": 85,
+      "windowToFcpMs": 148,
+      "windowToVisibleMs": 108,
+      "windowToMotionMs": 148,
+      "mainMiB": 175,
+      "rendererMiB": 159,
+      "totalMiB": 472,
+      "mainHeapMiB": 10.458,
+      "jsHeapMiB": 6.621,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.529,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 275,
+      "readyToShowMs": 372,
+      "fcpMs": 420,
+      "mountedMs": 499,
+      "readyMs": 1202,
+      "harnessMs": 149,
+      "entryMs": 149,
+      "entryDoneMs": 151,
+      "electronReadyMs": 187,
+      "contentsMs": 275,
+      "navMs": 278,
+      "gpuInfoMs": 350,
+      "commitMs": 357,
+      "showMs": 372,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 377,
+      "preloadMs": 360,
+      "poseMs": 369,
+      "drawMs": 386,
+      "browserStartMs": 1,
+      "gpuStartMs": 160,
+      "renderStartMs": 285,
+      "launchFrameMs": 420,
+      "motionFrameMs": 420,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 79,
+      "commitToFrameMs": 63,
+      "createWindowMs": 88,
+      "windowToFcpMs": 145,
+      "windowToVisibleMs": 102,
+      "windowToMotionMs": 145,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.381,
+      "jsHeapMiB": 6.966,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.518,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 278,
+      "readyToShowMs": 382,
+      "fcpMs": 430,
+      "mountedMs": 508,
+      "readyMs": 1208,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 155,
+      "electronReadyMs": 193,
+      "contentsMs": 277,
+      "navMs": 280,
+      "gpuInfoMs": 328,
+      "commitMs": 358,
+      "showMs": 382,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 389,
+      "preloadMs": 361,
+      "poseMs": 370,
+      "drawMs": 396,
+      "browserStartMs": 1,
+      "gpuStartMs": 164,
+      "renderStartMs": 287,
+      "launchFrameMs": 430,
+      "motionFrameMs": 430,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 3,
+      "windowToNavMs": 2,
+      "navigationMs": 78,
+      "commitToFrameMs": 72,
+      "createWindowMs": 85,
+      "windowToFcpMs": 152,
+      "windowToVisibleMs": 111,
+      "windowToMotionMs": 152,
+      "mainMiB": 173,
+      "rendererMiB": 158,
+      "totalMiB": 470,
+      "mainHeapMiB": 10.399,
+      "jsHeapMiB": 6.631,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.517,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 271,
+      "readyToShowMs": 374,
+      "fcpMs": 384,
+      "mountedMs": 503,
+      "readyMs": 1197,
+      "harnessMs": 148,
+      "entryMs": 149,
+      "entryDoneMs": 150,
+      "electronReadyMs": 187,
+      "contentsMs": 271,
+      "navMs": 274,
+      "gpuInfoMs": 347,
+      "commitMs": 351,
+      "showMs": 374,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 380,
+      "preloadMs": 354,
+      "poseMs": 364,
+      "drawMs": 389,
+      "browserStartMs": 1,
+      "gpuStartMs": 160,
+      "renderStartMs": 282,
+      "launchFrameMs": 384,
+      "motionFrameMs": 389,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 1,
+      "windowToNavMs": 3,
+      "navigationMs": 77,
+      "commitToFrameMs": 38,
+      "createWindowMs": 84,
+      "windowToFcpMs": 113,
+      "windowToVisibleMs": 109,
+      "windowToMotionMs": 118,
+      "mainMiB": 178,
+      "rendererMiB": 158,
+      "totalMiB": 476,
+      "mainHeapMiB": 10.354,
+      "jsHeapMiB": 6.972,
+      "retainedHeapMiB": 6.247,
+      "retainedBlinkMiB": 1.524,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 278,
+      "readyToShowMs": 388,
+      "fcpMs": 435,
+      "mountedMs": 513,
+      "readyMs": 1217,
+      "harnessMs": 155,
+      "entryMs": 155,
+      "entryDoneMs": 157,
+      "electronReadyMs": 194,
+      "contentsMs": 278,
+      "navMs": 281,
+      "gpuInfoMs": 351,
+      "commitMs": 373,
+      "showMs": 388,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 393,
+      "preloadMs": 376,
+      "poseMs": 385,
+      "drawMs": 401,
+      "browserStartMs": 1,
+      "gpuStartMs": 167,
+      "renderStartMs": 288,
+      "launchFrameMs": 435,
+      "motionFrameMs": 435,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 92,
+      "commitToFrameMs": 62,
+      "createWindowMs": 84,
+      "windowToFcpMs": 157,
+      "windowToVisibleMs": 115,
+      "windowToMotionMs": 157,
+      "mainMiB": 173,
+      "rendererMiB": 159,
+      "totalMiB": 472,
+      "mainHeapMiB": 10.398,
+      "jsHeapMiB": 6.629,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.529,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "gl",
+      "phase": "first",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 280,
+      "readyToShowMs": 384,
+      "fcpMs": 389,
+      "mountedMs": 512,
+      "readyMs": 1196,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 153,
+      "electronReadyMs": 192,
+      "contentsMs": 280,
+      "navMs": 283,
+      "gpuInfoMs": 338,
+      "commitMs": 368,
+      "showMs": 384,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 394,
+      "preloadMs": 371,
+      "poseMs": 381,
+      "drawMs": 398,
+      "gpuStartMs": 163,
+      "renderStartMs": 292,
+      "launchFrameMs": 394,
+      "motionFrameMs": 398,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 85,
+      "commitToFrameMs": 30,
+      "createWindowMs": 88,
+      "windowToFcpMs": 109,
+      "windowToVisibleMs": 114,
+      "windowToMotionMs": 118,
+      "mainMiB": 177,
+      "rendererMiB": 181,
+      "totalMiB": 505,
+      "mainHeapMiB": 10.358,
+      "jsHeapMiB": 6.967,
+      "retainedHeapMiB": 6.247,
+      "retainedBlinkMiB": 1.533,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "gl",
+      "phase": "hit",
+      "round": 1,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 373,
+      "fcpMs": 377,
+      "mountedMs": 499,
+      "readyMs": 1188,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 155,
+      "electronReadyMs": 191,
+      "contentsMs": 276,
+      "navMs": 279,
+      "gpuInfoMs": 333,
+      "commitMs": 355,
+      "showMs": 373,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 379,
+      "preloadMs": 358,
+      "poseMs": 367,
+      "drawMs": 387,
+      "gpuStartMs": 164,
+      "renderStartMs": 285,
+      "launchFrameMs": 379,
+      "motionFrameMs": 387,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 3,
+      "windowToNavMs": 3,
+      "navigationMs": 76,
+      "commitToFrameMs": 32,
+      "createWindowMs": 85,
+      "windowToFcpMs": 101,
+      "windowToVisibleMs": 103,
+      "windowToMotionMs": 111,
+      "mainMiB": 173,
+      "rendererMiB": 181,
+      "totalMiB": 499,
+      "mainHeapMiB": 10.465,
+      "jsHeapMiB": 6.652,
+      "retainedHeapMiB": 6.252,
+      "retainedBlinkMiB": 1.575,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "gl",
+      "phase": "first",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 276,
+      "readyToShowMs": 375,
+      "fcpMs": 385,
+      "mountedMs": 503,
+      "readyMs": 1208,
+      "harnessMs": 150,
+      "entryMs": 150,
+      "entryDoneMs": 155,
+      "electronReadyMs": 192,
+      "contentsMs": 276,
+      "navMs": 279,
+      "gpuInfoMs": 341,
+      "commitMs": 355,
+      "showMs": 375,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 381,
+      "preloadMs": 359,
+      "poseMs": 368,
+      "drawMs": 389,
+      "gpuStartMs": 164,
+      "renderStartMs": 286,
+      "launchFrameMs": 385,
+      "motionFrameMs": 389,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 5,
+      "windowToNavMs": 3,
+      "navigationMs": 76,
+      "commitToFrameMs": 34,
+      "createWindowMs": 84,
+      "windowToFcpMs": 109,
+      "windowToVisibleMs": 105,
+      "windowToMotionMs": 113,
+      "mainMiB": 177,
+      "rendererMiB": 181,
+      "totalMiB": 504,
+      "mainHeapMiB": 10.361,
+      "jsHeapMiB": 6.63,
+      "retainedHeapMiB": 6.247,
+      "retainedBlinkMiB": 1.529,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "gl",
+      "phase": "hit",
+      "round": 2,
+      "rendererBytes": 1569000,
+      "windowMs": 275,
+      "readyToShowMs": 375,
+      "fcpMs": 379,
+      "mountedMs": 501,
+      "readyMs": 1189,
+      "harnessMs": 150,
+      "entryMs": 150,
+      "entryDoneMs": 152,
+      "electronReadyMs": 190,
+      "contentsMs": 274,
+      "navMs": 278,
+      "gpuInfoMs": 326,
+      "commitMs": 354,
+      "showMs": 375,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 381,
+      "preloadMs": 357,
+      "poseMs": 366,
+      "drawMs": 389,
+      "gpuStartMs": 161,
+      "renderStartMs": 284,
+      "launchFrameMs": 381,
+      "motionFrameMs": 389,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 76,
+      "commitToFrameMs": 35,
+      "createWindowMs": 85,
+      "windowToFcpMs": 104,
+      "windowToVisibleMs": 106,
+      "windowToMotionMs": 114,
+      "mainMiB": 173,
+      "rendererMiB": 180,
+      "totalMiB": 499,
+      "mainHeapMiB": 10.405,
+      "jsHeapMiB": 6.667,
+      "retainedHeapMiB": 6.252,
+      "retainedBlinkMiB": 1.575,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "gl",
+      "phase": "first",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 277,
+      "readyToShowMs": 386,
+      "fcpMs": 390,
+      "mountedMs": 511,
+      "readyMs": 1213,
+      "harnessMs": 153,
+      "entryMs": 153,
+      "entryDoneMs": 156,
+      "electronReadyMs": 193,
+      "contentsMs": 277,
+      "navMs": 280,
+      "gpuInfoMs": 344,
+      "commitMs": 364,
+      "showMs": 386,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 391,
+      "preloadMs": 367,
+      "poseMs": 376,
+      "drawMs": 400,
+      "browserStartMs": 1,
+      "gpuStartMs": 166,
+      "renderStartMs": 286,
+      "launchFrameMs": 391,
+      "motionFrameMs": 400,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 3,
+      "windowToNavMs": 3,
+      "navigationMs": 84,
+      "commitToFrameMs": 36,
+      "createWindowMs": 84,
+      "windowToFcpMs": 113,
+      "windowToVisibleMs": 114,
+      "windowToMotionMs": 123,
+      "mainMiB": 177,
+      "rendererMiB": 181,
+      "totalMiB": 505,
+      "mainHeapMiB": 10.362,
+      "jsHeapMiB": 6.621,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.528,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "gl",
+      "phase": "hit",
+      "round": 5,
+      "rendererBytes": 1569000,
+      "windowMs": 273,
+      "readyToShowMs": 375,
+      "fcpMs": 378,
+      "mountedMs": 499,
+      "readyMs": 1201,
+      "harnessMs": 149,
+      "entryMs": 149,
+      "entryDoneMs": 151,
+      "electronReadyMs": 188,
+      "contentsMs": 273,
+      "navMs": 276,
+      "gpuInfoMs": 331,
+      "commitMs": 355,
+      "showMs": 375,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 381,
+      "preloadMs": 358,
+      "poseMs": 367,
+      "drawMs": 387,
+      "browserStartMs": 0,
+      "gpuStartMs": 161,
+      "renderStartMs": 282,
+      "launchFrameMs": 381,
+      "motionFrameMs": 387,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 79,
+      "commitToFrameMs": 32,
+      "createWindowMs": 85,
+      "windowToFcpMs": 105,
+      "windowToVisibleMs": 108,
+      "windowToMotionMs": 114,
+      "mainMiB": 172,
+      "rendererMiB": 180,
+      "totalMiB": 498,
+      "mainHeapMiB": 10.402,
+      "jsHeapMiB": 6.954,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.53,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    },
+    {
+      "arm": "gl",
+      "phase": "first",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 272,
+      "readyToShowMs": 373,
+      "fcpMs": 377,
+      "mountedMs": 497,
+      "readyMs": 1187,
+      "harnessMs": 150,
+      "entryMs": 150,
+      "entryDoneMs": 153,
+      "electronReadyMs": 190,
+      "contentsMs": 272,
+      "navMs": 275,
+      "gpuInfoMs": 339,
+      "commitMs": 353,
+      "showMs": 373,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 378,
+      "preloadMs": 356,
+      "poseMs": 366,
+      "drawMs": 387,
+      "browserStartMs": 1,
+      "gpuStartMs": 162,
+      "renderStartMs": 282,
+      "launchFrameMs": 378,
+      "motionFrameMs": 387,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 3,
+      "windowToNavMs": 3,
+      "navigationMs": 78,
+      "commitToFrameMs": 34,
+      "createWindowMs": 82,
+      "windowToFcpMs": 105,
+      "windowToVisibleMs": 106,
+      "windowToMotionMs": 115,
+      "mainMiB": 177,
+      "rendererMiB": 183,
+      "totalMiB": 506,
+      "mainHeapMiB": 10.383,
+      "jsHeapMiB": 6.652,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.529,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": false,
+      "v8Accepted": false
+    },
+    {
+      "arm": "gl",
+      "phase": "hit",
+      "round": 6,
+      "rendererBytes": 1569000,
+      "windowMs": 272,
+      "readyToShowMs": 379,
+      "fcpMs": 385,
+      "mountedMs": 506,
+      "readyMs": 1208,
+      "harnessMs": 151,
+      "entryMs": 151,
+      "entryDoneMs": 153,
+      "electronReadyMs": 190,
+      "contentsMs": 272,
+      "navMs": 275,
+      "gpuInfoMs": 323,
+      "commitMs": 360,
+      "showMs": 379,
+      "initialBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "visibleMs": 392,
+      "preloadMs": 363,
+      "poseMs": 372,
+      "drawMs": 395,
+      "browserStartMs": 0,
+      "gpuStartMs": 162,
+      "renderStartMs": 282,
+      "launchFrameMs": 392,
+      "motionFrameMs": 395,
+      "finalBounds": {
+        "x": 370,
+        "y": 175,
+        "width": 1180,
+        "height": 760
+      },
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 85,
+      "commitToFrameMs": 35,
+      "createWindowMs": 82,
+      "windowToFcpMs": 113,
+      "windowToVisibleMs": 120,
+      "windowToMotionMs": 123,
+      "mainMiB": 173,
+      "rendererMiB": 181,
+      "totalMiB": 500,
+      "mainHeapMiB": 10.428,
+      "jsHeapMiB": 6.857,
+      "retainedHeapMiB": 6.248,
+      "retainedBlinkMiB": 1.529,
+      "nodes": 257,
+      "listeners": 169,
+      "startupV8Accepted": true,
+      "v8Accepted": true
+    }
+  ],
+  "profiles": [
+    {
+      "arm": "base",
+      "phase": "first",
+      "windowMs": 306,
+      "readyToShowMs": 425,
+      "fcpMs": 471,
+      "mountedMs": 561,
+      "readyMs": 1252,
+      "harnessMs": 171,
+      "entryMs": 171,
+      "entryDoneMs": 176,
+      "electronReadyMs": 218,
+      "contentsMs": 306,
+      "navMs": 311,
+      "gpuInfoMs": 397,
+      "commitMs": 405,
+      "showMs": 425,
+      "visibleMs": 434,
+      "preloadMs": 409,
+      "poseMs": 420,
+      "drawMs": 440,
+      "gpuStartMs": 188,
+      "renderStartMs": 316,
+      "launchFrameMs": 471,
+      "motionFrameMs": 471,
+      "bootstrapMs": 5,
+      "windowToNavMs": 5,
+      "navigationMs": 94,
+      "commitToFrameMs": 66,
+      "createWindowMs": 88,
+      "windowToFcpMs": 165,
+      "windowToVisibleMs": 128,
+      "windowToMotionMs": 165,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 143.29
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 143.35,
+          "durationMs": 49.15
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 143.46,
+          "durationMs": 33.01
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 150.81,
+          "durationMs": 1.34
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 154.2,
+          "durationMs": 1.48
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 183.22,
+          "durationMs": 9.29
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 250.93,
+          "durationMs": 94.01
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 251.89,
+          "durationMs": 35.1
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 267.45,
+          "durationMs": 0.08
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 281.63,
+          "durationMs": 1.07
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 282.76,
+          "durationMs": 21.25
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 286.99,
+          "durationMs": 55.04
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 305.97,
+          "durationMs": 6.99
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 307.31,
+          "durationMs": 0.42
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 377.33
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 379.11,
+          "durationMs": 15.23
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 402.23,
+          "durationMs": 8.31
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 411.33,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 424.11,
+          "durationMs": 0.14
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 469.66
+        }
+      }
+    },
+    {
+      "arm": "base",
+      "phase": "hit",
+      "windowMs": 272,
+      "readyToShowMs": 381,
+      "fcpMs": 429,
+      "mountedMs": 512,
+      "readyMs": 1194,
+      "harnessMs": 148,
+      "entryMs": 148,
+      "entryDoneMs": 150,
+      "electronReadyMs": 187,
+      "contentsMs": 272,
+      "navMs": 275,
+      "gpuInfoMs": 344,
+      "commitMs": 366,
+      "showMs": 381,
+      "visibleMs": 387,
+      "preloadMs": 369,
+      "poseMs": 378,
+      "drawMs": 394,
+      "gpuStartMs": 160,
+      "renderStartMs": 282,
+      "launchFrameMs": 429,
+      "motionFrameMs": 429,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 91,
+      "commitToFrameMs": 63,
+      "createWindowMs": 85,
+      "windowToFcpMs": 157,
+      "windowToVisibleMs": 115,
+      "windowToMotionMs": 157,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 127.76
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 127.77,
+          "durationMs": 33.83
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 127.85,
+          "durationMs": 22.35
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 132.47,
+          "durationMs": 1.16
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 134.29,
+          "durationMs": 1.44
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 156.92,
+          "durationMs": 4.68
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 221.89,
+          "durationMs": 76.8
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 222.94,
+          "durationMs": 26.65
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 234.32,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 247.95,
+          "durationMs": 0.66
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 248.65,
+          "durationMs": 21.13
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 249.59,
+          "durationMs": 47
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 271.69,
+          "durationMs": 3.16
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 272.03,
+          "durationMs": 0.39
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 348.28
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 349.34,
+          "durationMs": 10.09
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 364.05,
+          "durationMs": 4.89
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 369.91,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 376.22,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 423.77
+        }
+      }
+    },
+    {
+      "arm": "base-test",
+      "phase": "first",
+      "windowMs": 273,
+      "readyToShowMs": 382,
+      "fcpMs": 429,
+      "mountedMs": 514,
+      "readyMs": 1201,
+      "harnessMs": 147,
+      "entryMs": 147,
+      "entryDoneMs": 150,
+      "electronReadyMs": 188,
+      "contentsMs": 272,
+      "navMs": 276,
+      "gpuInfoMs": 334,
+      "commitMs": 358,
+      "showMs": 382,
+      "visibleMs": 390,
+      "preloadMs": 361,
+      "poseMs": 371,
+      "drawMs": 396,
+      "gpuStartMs": 160,
+      "renderStartMs": 284,
+      "launchFrameMs": 429,
+      "motionFrameMs": 429,
+      "bootstrapMs": 3,
+      "windowToNavMs": 3,
+      "navigationMs": 82,
+      "commitToFrameMs": 71,
+      "createWindowMs": 85,
+      "windowToFcpMs": 156,
+      "windowToVisibleMs": 117,
+      "windowToMotionMs": 156,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 126.13
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 126.13,
+          "durationMs": 35.88
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 126.22,
+          "durationMs": 23.31
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.26,
+          "durationMs": 1.13
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.07,
+          "durationMs": 1.39
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 157.06,
+          "durationMs": 4.96
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 218.9,
+          "durationMs": 62.32
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 219.92,
+          "durationMs": 26.46
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 234.62,
+          "durationMs": 0.06
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 246.39,
+          "durationMs": 32.78
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 248.51,
+          "durationMs": 0.72
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 249.27,
+          "durationMs": 21.29
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 272.54,
+          "durationMs": 3.21
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 272.9,
+          "durationMs": 0.38
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 340.47
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 341.77,
+          "durationMs": 10.07
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 356.4,
+          "durationMs": 5.7
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 363.04,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 369.24,
+          "durationMs": 0.04
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 425.31
+        }
+      }
+    },
+    {
+      "arm": "base-test",
+      "phase": "hit",
+      "windowMs": 275,
+      "readyToShowMs": 377,
+      "fcpMs": 423,
+      "mountedMs": 505,
+      "readyMs": 1208,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 154,
+      "electronReadyMs": 191,
+      "contentsMs": 274,
+      "navMs": 277,
+      "gpuInfoMs": 344,
+      "commitMs": 353,
+      "showMs": 377,
+      "visibleMs": 382,
+      "preloadMs": 356,
+      "poseMs": 365,
+      "drawMs": 390,
+      "gpuStartMs": 164,
+      "renderStartMs": 284,
+      "launchFrameMs": 423,
+      "motionFrameMs": 423,
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 76,
+      "commitToFrameMs": 70,
+      "createWindowMs": 84,
+      "windowToFcpMs": 148,
+      "windowToVisibleMs": 107,
+      "windowToMotionMs": 148,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.11
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.12,
+          "durationMs": 34.91
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.2,
+          "durationMs": 23.1
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 136.47,
+          "durationMs": 1.15
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 138.31,
+          "durationMs": 1.4
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 161.18,
+          "durationMs": 4.84
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 224.22,
+          "durationMs": 76.56
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 225.22,
+          "durationMs": 26.64
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 238.45,
+          "durationMs": 0.07
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 251.23,
+          "durationMs": 0.69
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 251.87,
+          "durationMs": 46.7
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 251.96,
+          "durationMs": 21.13
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 274.99,
+          "durationMs": 3.14
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 275.34,
+          "durationMs": 0.43
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 335.52
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 336.55,
+          "durationMs": 10.51
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 351.66,
+          "durationMs": 4.77
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 357.39,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 363.71,
+          "durationMs": 0.04
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 421.38
+        }
+      }
+    },
+    {
+      "arm": "metal-test",
+      "phase": "first",
+      "windowMs": 278,
+      "readyToShowMs": 373,
+      "fcpMs": 419,
+      "mountedMs": 503,
+      "readyMs": 1193,
+      "harnessMs": 153,
+      "entryMs": 153,
+      "entryDoneMs": 155,
+      "electronReadyMs": 196,
+      "contentsMs": 278,
+      "navMs": 281,
+      "gpuInfoMs": 350,
+      "commitMs": 358,
+      "showMs": 373,
+      "visibleMs": 379,
+      "preloadMs": 361,
+      "poseMs": 370,
+      "drawMs": 386,
+      "gpuStartMs": 165,
+      "renderStartMs": 288,
+      "launchFrameMs": 419,
+      "motionFrameMs": 419,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 77,
+      "commitToFrameMs": 61,
+      "createWindowMs": 82,
+      "windowToFcpMs": 141,
+      "windowToVisibleMs": 101,
+      "windowToMotionMs": 141,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.95
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.97,
+          "durationMs": 35.86
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 132.05,
+          "durationMs": 23.23
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 137.43,
+          "durationMs": 1.13
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 139.24,
+          "durationMs": 1.41
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 162.55,
+          "durationMs": 5.28
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 224.66,
+          "durationMs": 77.61
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 225.75,
+          "durationMs": 26.68
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 241.96,
+          "durationMs": 0.07
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 252.42,
+          "durationMs": 47.7
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 254.33,
+          "durationMs": 0.7
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 255.07,
+          "durationMs": 21.09
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.01,
+          "durationMs": 3.5
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.38,
+          "durationMs": 0.43
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 340.39
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 341.49,
+          "durationMs": 10.57
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 356.82,
+          "durationMs": 5.71
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 363.43,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 371.14,
+          "durationMs": 0.13
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 415.6
+        }
+      }
+    },
+    {
+      "arm": "metal-test",
+      "phase": "hit",
+      "windowMs": 277,
+      "readyToShowMs": 378,
+      "fcpMs": 414,
+      "mountedMs": 510,
+      "readyMs": 1199,
+      "harnessMs": 155,
+      "entryMs": 155,
+      "entryDoneMs": 157,
+      "electronReadyMs": 194,
+      "contentsMs": 277,
+      "navMs": 280,
+      "gpuInfoMs": 351,
+      "commitMs": 360,
+      "showMs": 378,
+      "visibleMs": 383,
+      "preloadMs": 363,
+      "poseMs": 372,
+      "drawMs": 394,
+      "gpuStartMs": 167,
+      "renderStartMs": 288,
+      "launchFrameMs": 414,
+      "motionFrameMs": 414,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 80,
+      "commitToFrameMs": 54,
+      "createWindowMs": 83,
+      "windowToFcpMs": 137,
+      "windowToVisibleMs": 106,
+      "windowToMotionMs": 137,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 134.31
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 134.32,
+          "durationMs": 34.29
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 134.41,
+          "durationMs": 22.87
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 139.55,
+          "durationMs": 1.13
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 141.32,
+          "durationMs": 1.42
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 163.96,
+          "durationMs": 4.64
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 229.17,
+          "durationMs": 77.94
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 230.19,
+          "durationMs": 26.6
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 241.08,
+          "durationMs": 0.07
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 253.42,
+          "durationMs": 0.65
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 254.11,
+          "durationMs": 21.19
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 256.8,
+          "durationMs": 48.13
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 277.1,
+          "durationMs": 3.08
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 277.45,
+          "durationMs": 0.38
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 342.61
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 343.61,
+          "durationMs": 10.27
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 358.57,
+          "durationMs": 4.96
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 364.53,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 377.51,
+          "durationMs": 0.13
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 410.06
+        }
+      }
+    },
+    {
+      "arm": "gl-test",
+      "phase": "first",
+      "windowMs": 272,
+      "readyToShowMs": 378,
+      "fcpMs": 381,
+      "mountedMs": 507,
+      "readyMs": 1195,
+      "harnessMs": 145,
+      "entryMs": 145,
+      "entryDoneMs": 149,
+      "electronReadyMs": 187,
+      "contentsMs": 272,
+      "navMs": 275,
+      "gpuInfoMs": 340,
+      "commitMs": 351,
+      "showMs": 378,
+      "visibleMs": 383,
+      "preloadMs": 354,
+      "poseMs": 365,
+      "drawMs": 392,
+      "gpuStartMs": 158,
+      "renderStartMs": 281,
+      "launchFrameMs": 383,
+      "motionFrameMs": 392,
+      "bootstrapMs": 4,
+      "windowToNavMs": 3,
+      "navigationMs": 76,
+      "commitToFrameMs": 41,
+      "createWindowMs": 85,
+      "windowToFcpMs": 109,
+      "windowToVisibleMs": 111,
+      "windowToMotionMs": 120,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 124.57
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 124.58,
+          "durationMs": 35.82
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 124.67,
+          "durationMs": 24.26
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 129.98,
+          "durationMs": 1.14
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.78,
+          "durationMs": 1.4
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 155.79,
+          "durationMs": 4.61
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 222.13,
+          "durationMs": 103.67
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 223.45,
+          "durationMs": 27.04
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 234.95,
+          "durationMs": 0.08
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 248.85,
+          "durationMs": 0.7
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 249.59,
+          "durationMs": 21.19
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 250.49,
+          "durationMs": 74.39
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 272.6,
+          "durationMs": 3.36
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 272.91,
+          "durationMs": 0.36
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 333.82
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 334.88,
+          "durationMs": 10.48
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 349.95,
+          "durationMs": 5.92
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 363.36,
+          "durationMs": 0.04
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 379.92
+        }
+      }
+    },
+    {
+      "arm": "gl-test",
+      "phase": "hit",
+      "windowMs": 279,
+      "readyToShowMs": 385,
+      "fcpMs": 375,
+      "mountedMs": 516,
+      "readyMs": 1207,
+      "harnessMs": 155,
+      "entryMs": 155,
+      "entryDoneMs": 157,
+      "electronReadyMs": 195,
+      "contentsMs": 278,
+      "navMs": 281,
+      "gpuInfoMs": 336,
+      "commitMs": 360,
+      "showMs": 385,
+      "visibleMs": 390,
+      "preloadMs": 363,
+      "poseMs": 371,
+      "drawMs": 400,
+      "gpuStartMs": 167,
+      "renderStartMs": 288,
+      "launchFrameMs": 390,
+      "motionFrameMs": 400,
+      "bootstrapMs": 2,
+      "windowToNavMs": 2,
+      "navigationMs": 79,
+      "commitToFrameMs": 40,
+      "createWindowMs": 84,
+      "windowToFcpMs": 96,
+      "windowToVisibleMs": 111,
+      "windowToMotionMs": 121,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.37
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.38,
+          "durationMs": 35.42
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.46,
+          "durationMs": 23.79
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 138.49,
+          "durationMs": 1.12
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 140.24,
+          "durationMs": 1.4
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 164.13,
+          "durationMs": 4.67
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 227.53,
+          "durationMs": 85.75
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 228.57,
+          "durationMs": 26.72
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 241.35,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 254.83,
+          "durationMs": 0.63
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 255.29,
+          "durationMs": 57.06
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 255.51,
+          "durationMs": 20.99
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.25,
+          "durationMs": 3.05
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.55,
+          "durationMs": 0.35
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 343.09
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 344.04,
+          "durationMs": 9.7
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 358.05,
+          "durationMs": 4.58
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 369.16,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 373.31
+        }
+      }
+    },
+    {
+      "arm": "raster-test",
+      "phase": "first",
+      "windowMs": 255,
+      "readyToShowMs": 356,
+      "fcpMs": 392,
+      "mountedMs": 487,
+      "readyMs": 1184,
+      "harnessMs": 132,
+      "entryMs": 132,
+      "entryDoneMs": 134,
+      "electronReadyMs": 173,
+      "contentsMs": 255,
+      "navMs": 258,
+      "gpuInfoMs": 319,
+      "commitMs": 340,
+      "showMs": 356,
+      "visibleMs": 362,
+      "preloadMs": 343,
+      "poseMs": 354,
+      "drawMs": 371,
+      "gpuStartMs": 144,
+      "renderStartMs": 265,
+      "launchFrameMs": 392,
+      "motionFrameMs": 392,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 82,
+      "commitToFrameMs": 52,
+      "createWindowMs": 82,
+      "windowToFcpMs": 137,
+      "windowToVisibleMs": 107,
+      "windowToMotionMs": 137,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 110.01
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 110.02,
+          "durationMs": 36.28
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 110.13,
+          "durationMs": 24.12
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 115.13,
+          "durationMs": 1.26
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 117.13,
+          "durationMs": 1.56
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 141.04,
+          "durationMs": 5.26
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 205.74,
+          "durationMs": 61.33
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 206.72,
+          "durationMs": 26.59
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 219.27,
+          "durationMs": 0.08
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 231.74,
+          "durationMs": 0.65
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 232.43,
+          "durationMs": 20.99
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 233.32,
+          "durationMs": 31.66
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 255.27,
+          "durationMs": 3.29
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 255.64,
+          "durationMs": 0.38
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 323.08
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 324.23,
+          "durationMs": 9.98
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 338.78,
+          "durationMs": 5.93
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 345.68,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 351.82,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 388.1
+        }
+      }
+    },
+    {
+      "arm": "raster-test",
+      "phase": "hit",
+      "windowMs": 278,
+      "readyToShowMs": 392,
+      "fcpMs": 427,
+      "mountedMs": 522,
+      "readyMs": 1211,
+      "harnessMs": 152,
+      "entryMs": 152,
+      "entryDoneMs": 154,
+      "electronReadyMs": 191,
+      "contentsMs": 278,
+      "navMs": 281,
+      "gpuInfoMs": 350,
+      "commitMs": 374,
+      "showMs": 392,
+      "visibleMs": 397,
+      "preloadMs": 377,
+      "poseMs": 387,
+      "drawMs": 405,
+      "gpuStartMs": 164,
+      "renderStartMs": 288,
+      "launchFrameMs": 427,
+      "motionFrameMs": 427,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 93,
+      "commitToFrameMs": 53,
+      "createWindowMs": 87,
+      "windowToFcpMs": 149,
+      "windowToVisibleMs": 119,
+      "windowToMotionMs": 149,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.55
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.56,
+          "durationMs": 34.73
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.64,
+          "durationMs": 23.14
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 136.63,
+          "durationMs": 1.11
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 138.37,
+          "durationMs": 1.41
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 161.58,
+          "durationMs": 4.7
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 228.38,
+          "durationMs": 79
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 229.66,
+          "durationMs": 26.77
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 239.95,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 253.75,
+          "durationMs": 0.68
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 254.48,
+          "durationMs": 21.68
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 256.43,
+          "durationMs": 48.79
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.04,
+          "durationMs": 3.22
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 278.38,
+          "durationMs": 0.37
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 357.96
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 358.95,
+          "durationMs": 9.4
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 372.93,
+          "durationMs": 4.98
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 378.84,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 385.07,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 422.34
+        }
+      }
+    },
+    {
+      "arm": "font-test",
+      "phase": "first",
+      "windowMs": 501,
+      "readyToShowMs": 606,
+      "fcpMs": 653,
+      "mountedMs": 738,
+      "readyMs": 1424,
+      "harnessMs": 150,
+      "entryMs": 150,
+      "entryDoneMs": 382,
+      "electronReadyMs": 418,
+      "contentsMs": 500,
+      "navMs": 504,
+      "gpuInfoMs": 587,
+      "commitMs": 593,
+      "showMs": 606,
+      "visibleMs": 611,
+      "preloadMs": 596,
+      "poseMs": 603,
+      "drawMs": 619,
+      "gpuStartMs": 391,
+      "renderStartMs": 511,
+      "launchFrameMs": 653,
+      "motionFrameMs": 653,
+      "bootstrapMs": 232,
+      "windowToNavMs": 3,
+      "navigationMs": 89,
+      "commitToFrameMs": 60,
+      "createWindowMs": 83,
+      "windowToFcpMs": 152,
+      "windowToVisibleMs": 110,
+      "windowToMotionMs": 152,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 129.17
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 129.18,
+          "durationMs": 263.63
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 129.27,
+          "durationMs": 252.64
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 134.37,
+          "durationMs": 1.13
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 136.13,
+          "durationMs": 1.4
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 388.62,
+          "durationMs": 4.18
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 454.01,
+          "durationMs": 80.1
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 455.03,
+          "durationMs": 26.67
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 464.96,
+          "durationMs": 0.07
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 477.67,
+          "durationMs": 0.67
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 478.38,
+          "durationMs": 20.74
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 481.71,
+          "durationMs": 50.26
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 500.95,
+          "durationMs": 3.23
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 501.29,
+          "durationMs": 0.39
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 564.23
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 565.44,
+          "durationMs": 10.98
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 591.61,
+          "durationMs": 6.32
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 592.02,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 604.55,
+          "durationMs": 0.13
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 648.97
+        }
+      }
+    },
+    {
+      "arm": "font-test",
+      "phase": "hit",
+      "windowMs": 277,
+      "readyToShowMs": 386,
+      "fcpMs": 433,
+      "mountedMs": 518,
+      "readyMs": 1207,
+      "harnessMs": 153,
+      "entryMs": 153,
+      "entryDoneMs": 157,
+      "electronReadyMs": 194,
+      "contentsMs": 276,
+      "navMs": 279,
+      "gpuInfoMs": 356,
+      "commitMs": 363,
+      "showMs": 386,
+      "visibleMs": 391,
+      "preloadMs": 366,
+      "poseMs": 375,
+      "drawMs": 399,
+      "gpuStartMs": 167,
+      "renderStartMs": 287,
+      "launchFrameMs": 433,
+      "motionFrameMs": 433,
+      "bootstrapMs": 4,
+      "windowToNavMs": 2,
+      "navigationMs": 84,
+      "commitToFrameMs": 70,
+      "createWindowMs": 83,
+      "windowToFcpMs": 156,
+      "windowToVisibleMs": 114,
+      "windowToMotionMs": 156,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.76
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.78,
+          "durationMs": 36.26
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 131.86,
+          "durationMs": 25.26
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 136.56,
+          "durationMs": 1.15
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 138.36,
+          "durationMs": 1.42
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 163.69,
+          "durationMs": 4.35
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 234.23,
+          "durationMs": 77.03
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 235.27,
+          "durationMs": 26.73
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 239.65,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 252.63,
+          "durationMs": 0.77
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 253.45,
+          "durationMs": 21.42
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 262,
+          "durationMs": 47.08
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 276.68,
+          "durationMs": 3.13
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 277.03,
+          "durationMs": 0.38
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 342.34
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 343.48,
+          "durationMs": 13.01
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 361.3,
+          "durationMs": 5.27
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 367.62,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 373.75,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 429.64
+        }
+      }
+    },
+    {
+      "arm": "clean",
+      "phase": "first",
+      "windowMs": 283,
+      "readyToShowMs": 390,
+      "fcpMs": 436,
+      "mountedMs": 522,
+      "readyMs": 1217,
+      "harnessMs": 156,
+      "entryMs": 156,
+      "entryDoneMs": 158,
+      "electronReadyMs": 198,
+      "contentsMs": 283,
+      "navMs": 286,
+      "gpuInfoMs": 363,
+      "commitMs": 370,
+      "showMs": 390,
+      "visibleMs": 396,
+      "preloadMs": 374,
+      "poseMs": 383,
+      "drawMs": 403,
+      "browserStartMs": 1,
+      "gpuStartMs": 168,
+      "renderStartMs": 293,
+      "launchFrameMs": 436,
+      "motionFrameMs": 436,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 84,
+      "commitToFrameMs": 66,
+      "createWindowMs": 85,
+      "windowToFcpMs": 153,
+      "windowToVisibleMs": 113,
+      "windowToMotionMs": 153,
+      "startupV8Accepted": false,
+      "v8Accepted": false,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.65
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.66,
+          "durationMs": 36.7
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 133.76,
+          "durationMs": 24.45
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 139.18,
+          "durationMs": 1.22
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 141.13,
+          "durationMs": 1.46
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 165.03,
+          "durationMs": 5.32
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 235.46,
+          "durationMs": 77.67
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 236.47,
+          "durationMs": 27.12
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 246.45,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 259.38,
+          "durationMs": 0.7
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 260.12,
+          "durationMs": 21.57
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 263.6,
+          "durationMs": 47.52
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 283.57,
+          "durationMs": 3.36
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 283.93,
+          "durationMs": 0.36
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 349.21
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 350.31,
+          "durationMs": 10.06
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 368.22,
+          "durationMs": 0.01
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 369.55,
+          "durationMs": 6.14
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 381.21,
+          "durationMs": 0.03
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 434.65
+        }
+      }
+    },
+    {
+      "arm": "clean",
+      "phase": "hit",
+      "windowMs": 261,
+      "readyToShowMs": 366,
+      "fcpMs": 386,
+      "mountedMs": 496,
+      "readyMs": 1199,
+      "harnessMs": 138,
+      "entryMs": 138,
+      "entryDoneMs": 140,
+      "electronReadyMs": 177,
+      "contentsMs": 261,
+      "navMs": 264,
+      "gpuInfoMs": 329,
+      "commitMs": 341,
+      "showMs": 366,
+      "visibleMs": 373,
+      "preloadMs": 344,
+      "poseMs": 353,
+      "drawMs": 381,
+      "browserStartMs": 1,
+      "gpuStartMs": 149,
+      "renderStartMs": 270,
+      "launchFrameMs": 386,
+      "motionFrameMs": 386,
+      "bootstrapMs": 2,
+      "windowToNavMs": 3,
+      "navigationMs": 77,
+      "commitToFrameMs": 45,
+      "createWindowMs": 84,
+      "windowToFcpMs": 125,
+      "windowToVisibleMs": 112,
+      "windowToMotionMs": 125,
+      "startupV8Accepted": true,
+      "v8Accepted": true,
+      "chromiumTrace": {
+        "BrowserMain": {
+          "thread": "CrBrowserMain",
+          "startMs": 115.58
+        },
+        "BrowserMainRunnerImpl::Initialize": {
+          "thread": "CrBrowserMain",
+          "startMs": 115.58,
+          "durationMs": 35.76
+        },
+        "BrowserMainLoop::EarlyInitialization": {
+          "thread": "CrBrowserMain",
+          "startMs": 115.67,
+          "durationMs": 24.53
+        },
+        "V8.DeserializeIsolate": {
+          "thread": "CrBrowserMain",
+          "startMs": 121.62,
+          "durationMs": 1.14
+        },
+        "V8.DeserializeContext": {
+          "thread": "CrBrowserMain",
+          "startMs": 123.43,
+          "durationMs": 1.39
+        },
+        "BrowserMainLoop::CreateStartupTasks": {
+          "thread": "CrBrowserMain",
+          "startMs": 146.62,
+          "durationMs": 4.72
+        },
+        "gpu::GpuInit::InitializeAndStartSandbox": {
+          "thread": "CrGpuMain",
+          "startMs": 210.07,
+          "durationMs": 76.92
+        },
+        "gl::init::InitializeStaticGLBindingsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 211.14,
+          "durationMs": 26.56
+        },
+        "LayerTreeHost::InitializeForReal": {
+          "thread": "CrBrowserMain",
+          "startMs": 224.2,
+          "durationMs": 0.06
+        },
+        "WebContentsImpl::CreateWithOpener": {
+          "thread": "CrBrowserMain",
+          "startMs": 237.7,
+          "durationMs": 0.69
+        },
+        "gl::init::InitializeNoExtensionsOneOff": {
+          "thread": "CrGpuMain",
+          "startMs": 237.7,
+          "durationMs": 47.03
+        },
+        "WebContentsImpl::ComputeWebPreferences": {
+          "thread": "CrBrowserMain",
+          "startMs": 238.43,
+          "durationMs": 20.95
+        },
+        "NavigationControllerImpl::LoadURLWithParams": {
+          "thread": "CrBrowserMain",
+          "startMs": 261.34,
+          "durationMs": 3.07
+        },
+        "RenderProcessHostImpl::Init": {
+          "thread": "CrBrowserMain",
+          "startMs": 261.71,
+          "durationMs": 0.36
+        },
+        "RendererMain": {
+          "thread": "CrRendererMain",
+          "startMs": 323.18
+        },
+        "RenderThreadImpl::Init": {
+          "thread": "CrRendererMain",
+          "startMs": 324.31,
+          "durationMs": 10.52
+        },
+        "RenderFrameImpl::CommitNavigation": {
+          "thread": "CrRendererMain",
+          "startMs": 339.66,
+          "durationMs": 4.84
+        },
+        "RendererRasterWorker": {
+          "thread": "CrGpuMain",
+          "startMs": 345.5,
+          "durationMs": 0.01
+        },
+        "Paint": {
+          "thread": "CrRendererMain",
+          "startMs": 351.57,
+          "durationMs": 0.04
+        },
+        "firstContentfulPaint": {
+          "thread": "CrRendererMain",
+          "startMs": 385.31
+        }
+      }
+    }
+  ]
+}

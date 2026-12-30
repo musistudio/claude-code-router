@@ -1470,7 +1470,7 @@ function TrayTextRow({ item, label, hint, children, onMove }: {
     <Reorder.Item value={item} dragListener={false} dragControls={controls}
       className="relative flex min-h-11 items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-[13px]"
       whileDrag={{ zIndex: 1 }} layout="position">
-      <button type="button" aria-label={label + " · " + hint} title={hint}
+      <Button unstyled type="button" aria-label={label + " · " + hint} title={hint}
         className="touch-none cursor-grab rounded p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
         onPointerDown={event => controls.start(event)}
         onKeyDown={event => {
@@ -1479,7 +1479,7 @@ function TrayTextRow({ item, label, hint, children, onMove }: {
           onMove(event.key === "ArrowUp" ? -1 : 1);
         }}>
         <GripVertical className="size-4" />
-      </button>
+      </Button>
       <span className="flex-1">{label}</span>
       {children}
     </Reorder.Item>
@@ -1659,7 +1659,7 @@ function TraySettingsPage({
           {TRAY_LAYOUT_PRESETS.map((preset) => {
             const active = activePresetId === preset.id;
             return (
-              <button
+              <Button unstyled
                 className={cn(
                   "flex flex-col rounded-md border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/25",
                   active
@@ -1672,7 +1672,7 @@ function TraySettingsPage({
               >
                 <div className="text-[12px] font-semibold">{trayT(preset.label)}</div>
                 <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{trayT(preset.description)}</div>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -1816,7 +1816,7 @@ function TrayAccountDataSelector({
 
   return (
     <div className="relative min-w-0" ref={rootRef}>
-      <button
+      <Button unstyled
         aria-expanded={open}
         aria-haspopup="listbox"
         className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-[12px] text-foreground shadow-recessed outline-none transition-[background-color,border-color,box-shadow,color] hover:border-muted-foreground/45 focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
@@ -1825,7 +1825,7 @@ function TrayAccountDataSelector({
       >
         <span className="min-w-0 flex-1 truncate">{summary}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      </button>
+      </Button>
       {open ? (
         <div
           aria-multiselectable="true"

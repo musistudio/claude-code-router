@@ -33,6 +33,13 @@ test("isolated client profiles persist and apply without writing global client s
     const token = saved.APIKEYS.find(k => k.id === profileApiKeyId(p))?.key;
     assert.ok(token);
     const files = catalogSettings(CONFIGDIR, saved, p, token).files ?? {};
+    if (p.agent === "crush") assert.equal(files["crush/crush.json"].providers.miwu.type, "openai-compat");
+    if (p.agent === "cline") {
+      const settings = files["data/settings/providers.json"];
+      const provider = settings.providers[settings.lastUsedProvider];
+      assert.equal(provider.settings.model, p.model);
+      assert.ok(Number.isFinite(Date.parse(provider.updatedAt)));
+    }
     for (const file of Object.keys(files)) {
       const location = path.join(home, file);
       assert.ok(existsSync(location), location);

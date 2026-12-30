@@ -59,7 +59,7 @@ test("gateway-authenticated Gemini, Qwen, Copilot and OpenClaw configurations pr
   const read = agent => catalogSettings("config", config, { ...base, agent }, config.APIKEY);
   assert.equal(read("gemini").env.GOOGLE_GEMINI_BASE_URL, root);
   assert.equal(read("gemini").files[".gemini/settings.json"].security.auth.selectedType, "gemini-api-key");
-  assert.equal(read("qwen").files["settings.json"].model.name, "miwu/demo/m1");
+  assert.equal(read("qwen").files["settings.json"].model.name, "demo/m1");
   assert.deepEqual(read("copilot").files["providers.json"].models.map(m => m.id), ["demo/m1", "demo/m2"]);
   assert.equal(read("openclaw").files["openclaw.json"].agents.defaults.model.primary, "miwu/demo/m1");
   assert.equal(read("openclaw").files["openclaw.json"].models.providers.miwu.apiKey, config.APIKEY);

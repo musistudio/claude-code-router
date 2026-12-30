@@ -8,8 +8,9 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocket, WebSocketServer } from "ws";
 import { createDefaultAppConfig } from "@miwu/core/config/default-config.ts";
+import { localAddress } from "@miwu/core/agents/catalog/managed/endpoint.ts";
 import { REQUEST_LOGS_DB_FILE } from "@miwu/core/config/constants.ts";
-import { RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
+import { closeRequestLogRuntime, requestLogRuntime, RequestLogStore } from "@miwu/core/observability/request-log-store.ts";
 import { UsageStore } from "@miwu/core/usage/store.ts";
 import { startRestai, stopRestai } from "./restai-fixture.mjs";
 import { standalone } from "./restai-standalone-fixture.mjs";
@@ -21,8 +22,9 @@ assert.ok(process.env.MIWU_INTERNAL_USER_DATA_DIR && process.env.MIWU_INTERNAL_H
 const auth = { authorization: "Bearer test-miwu", "content-type": "application/json" };
 const batch = Array.from({length: 8}, (_, n) => "batch" + n);
 const rates = { inputPerMillionUsd: 2, outputPerMillionUsd: 6, cacheReadPerMillionUsd: 1 };
-async function mock(t) {
+async function mock(t, received) {
   const server = createServer(async (req, res) => {
+    received?.push(req.headers);
     let input = "";
     for await (const chunk of req) input += chunk;
     const { model, stream } = JSON.parse(input);
@@ -73,7 +75,7 @@ async function send(url, model, {path = "/v1/chat/completions", headers = {}, st
 }
 function rows(dir, name="usage", table="usage_events") {
   const db = new DatabaseSync(join(dir,name+".sqlite"),{readOnly:true});
-  try { return db.prepare("SELECT * FROM "+table+" ORDER BY id").all(); } finally {db.close();}
+  try { return db.prepare("SELECT * FROM "+table+" ORDER BY rowid").all(); } finally {db.close();}
 }
 async function waitFor(read) {
   for (let i=0; i<100; i++) {
@@ -82,6 +84,90 @@ async function waitFor(read) {
   }
   assert.fail("Gateway writer did not flush in time");
 }
+
+for (const managed of [false, true]) test((managed ? "host-routed" : "standalone") + " logs actual outbound headers separately from redacted agent headers without body capture", async t => {
+  const received = [];
+  const provider = await mock(t, received);
+  provider.extraHeaders = { "User-Agent": "configured", "x-added": "new", "x-company-secret": "private-custom" };
+  const config = createDefaultAppConfig();
+  config.observability = { ...config.observability, requestLogs: true, requestLogBodyCapture: "none" };
+  config.APIKEYS = [{ id: "log-test", key: "private-profile", limits: { maxRequests: 3, windowMs: 86400000 } }];
+  const { endpoint, dir, stop } = managed
+    ? { endpoint: await startRestai([provider], config), dir: dirname(REQUEST_LOGS_DB_FILE), stop: stopRestai }
+    : await standalone(t, [provider], { observability: config.observability });
+  if (managed) t.after(stopRestai);
+  const headers = { "user-agent": "original", "x-keep": "client", "x-client-request-id": "client-only",
+    "x-private": "Bearer private-custom", ...(managed && { authorization: "Bearer private-profile" }) };
+  for (const model of ["json", "failed", "embed"]) {
+    const result = await send(endpoint, model, { headers, path: model === "embed" ? "/v1/embeddings" : undefined });
+    assert.equal(result.code, model === "failed" ? 503 : 200);
+  }
+  await stop();
+  const logs = rows(dir, "request-logs", "request_logs").slice(-3);
+  const traces = rows(dir, "request-logs", "request_route_traces").slice(-3);
+  assert.equal(traces.length, 3);
+  assert.doesNotMatch(JSON.stringify([logs, traces]), /private-|test-miwu|hidden-value|x-miwu-field-/);
+  for (const [index, row] of traces.entries()) {
+    const trace = JSON.parse(row.trace_json);
+    const agent = trace.ingressSnapshot.headers;
+    const upstream = trace.finalSnapshot.headers;
+    assert.equal(trace.finalSnapshot.headerSource, "upstream");
+    assert.deepEqual(agent, JSON.parse(logs[index].request_headers));
+    assert.equal(agent["user-agent"], "original");
+    assert.equal(agent["x-client-request-id"], "client-only");
+    assert.equal(agent["x-private"], "[redacted]");
+    assert.equal(agent.cookie, "[redacted]");
+    assert.equal(agent.authorization, "[redacted]");
+    assert.equal(upstream.authorization, "[redacted]");
+    assert.equal(upstream["x-company-secret"], "[redacted]");
+    assert.equal(upstream.cookie, undefined);
+    assert.equal(upstream["x-client-request-id"], undefined);
+    for (const key of ["user-agent", "x-keep", "x-added", "content-type"]) {
+      assert.equal(upstream[key], received[index][key], key);
+    }
+    assert.equal(upstream["user-agent"], "configured");
+    assert.equal(upstream["x-added"], "new");
+    assert.equal(upstream["x-keep"], "client");
+    assert.equal(logs[index].request_body_text, "");
+  }
+});
+
+test("local agent addresses log the final upstream fields without leaking address credentials or private callback headers", async t => {
+  requestLogRuntime.options.workerFile = join(process.cwd(), ".test-dist/core/runtime/request-log-worker.js");
+  t.after(() => closeRequestLogRuntime());
+  const config = createDefaultAppConfig();
+  config.observability.requestLogs = true;
+  config.observability.requestLogBodyCapture = "none";
+  config.profile.profiles = [{ id: "local", name: "Local", agent: "openbot", scope: "miwu", model: "Probe/json",
+    availableModels: ["Probe/json"], enabled: true }];
+  config.APIKEYS = [{ id: "profile:local", key: "private-profile", name: "Local" }];
+  const received = [];
+  const provider = await mock(t, received);
+  provider.extraHeaders = { "x-test": "provider", "x-custom-token": "private-token" };
+  const endpoint = await startRestai([provider], config);
+  t.after(stopRestai);
+  const address = localAddress(endpoint, "openbot", "private-profile");
+  const store = new RequestLogStore(REQUEST_LOGS_DB_FILE);
+  try {
+    const response = await fetch(address + "/v1/chat/completions", {
+      method: "POST", headers: { "content-type": "application/json", "x-test": "local", "x-task": "agent-header-test" },
+      body: JSON.stringify({ model: "Probe/json", messages: [{role:"user",content:"hello"}] })
+    });
+    assert.equal(response.status, 200, await response.text());
+    assert.equal(response.headers.has("x-miwu-log-headers"), false);
+    assert.equal(received[0]["x-miwu-log-headers"], undefined);
+    const find = async () => (await store.list({pageSize:100})).items.find(r => r.requestHeaders["x-task"] === "agent-header-test");
+    await waitFor(find);
+    const detail = await store.getDetail({ id: (await find()).id });
+    assert.equal(detail.requestHeaders["x-test"], "local");
+    assert.equal(detail.routeTrace.finalSnapshot.headerSource, "upstream");
+    assert.equal(detail.routeTrace.finalSnapshot.headers["x-test"], "provider");
+    assert.equal(detail.routeTrace.finalSnapshot.headers["x-custom-token"], "[redacted]");
+    assert.equal(detail.routeTrace.finalSnapshot.headers.authorization, "[redacted]");
+    assert.doesNotMatch(JSON.stringify(detail), /private-|miwu-client|x-miwu-log-headers/);
+    assert.ok(!JSON.stringify(detail).includes(address.split("/").at(-1)));
+  } finally { await store.close(); }
+});
 
 test("native agent logs retain cross-day metadata without retaining prompts or full headers", async t => {
   const provider = await mock(t);
@@ -235,13 +321,19 @@ test("analysis-only mode observes external writes, sidecar chunks and fallback t
 for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" WebSocket logs one correlated entry per Responses turn",async t=>{
   const server=createServer();
   const wss=new WebSocketServer({server});
+  let turn = 0;
   wss.on("connection",ws=>ws.on("message",()=>{
+    const id = "resp_obs_" + ++turn;
     ws.send(JSON.stringify({type:"response.output_text.delta",delta:"hello"}));
-    ws.send(JSON.stringify({type:"response.completed",response:{id:"resp_obs",model:"one",status:"completed",output:[],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}}));
+    if (turn === 1) ws.send(JSON.stringify({type:"responsesapi.websocket_timing",timing_metrics:{
+      response_id:id, num_engine_calls:1, num_sampled_tokens_total:3, engine_iapi_sampling_total_ms:125
+    }}));
+    ws.send(JSON.stringify({type:"response.completed",response:{id,model:"one",status:"completed",output:[],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}}));
   }));
   server.listen(0,"127.0.0.1");await once(server,"listening");
   t.after(()=>{for(const peer of wss.clients)peer.terminate();wss.close();server.close();});
   const providers=[{name:"A",type:"openai_responses",api_key:"private-vendor",models:["one"],billing:rates,
+    extraHeaders: { "x-ws-test": "provider" },
     baseUrl:"http://127.0.0.1:"+server.address().port+"/v1/responses"}];
   const config=createDefaultAppConfig();
   config.observability.requestLogs=true;
@@ -251,16 +343,33 @@ for(const managed of [false,true]) test((managed?"host-routed":"standalone")+" W
     ? {dir:dirname(REQUEST_LOGS_DB_FILE),endpoint:await startRestai(providers,config),stop:stopRestai}
     : await standalone(t,providers,{observability:{requestLogs:true,requestLogBodyCapture:"all"}});
   if(managed)t.after(stopRestai);
-  const peer=new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:managed?{authorization:"Bearer ws-limited"}:auth});
+  const peer=new WebSocket(endpoint.replace(/^http/,"ws")+"/v1/responses",{headers:{
+    ...(managed ? {authorization:"Bearer ws-limited"} : auth), "x-ws-test": "client", originator: "ws-agent" }});
   t.after(()=>peer.terminate());
   await once(peer,"open");
-  const terminal=once(peer,"message");peer.send(JSON.stringify({type:"response.create",model:"A/one",input:"hello"}));
-  await terminal;
-  await waitFor(()=>rows(dir).filter(r=>r.provider==="A"&&r.model==="one").length===1);
+  for (let n = 1; n <= 2; n++) {
+    peer.send(JSON.stringify({type:"response.create",model:"A/one",input:"hello"}));
+    await waitFor(()=>rows(dir).filter(r=>r.provider==="A"&&r.model==="one").length===n);
+  }
   peer.close();await once(peer,"close");
   await stop();
   const logs=rows(dir,"request-logs","request_logs").filter(r=>r.provider==="A"&&r.model==="one");
-  assert.equal(logs.length,1);
+  assert.equal(logs.length,2);
+  const traces = rows(dir, "request-logs", "request_route_traces").filter(row => logs.some(log => log.request_id === row.request_id));
+  assert.equal(traces.length, 2);
+  assert.doesNotMatch(JSON.stringify(traces), /private-vendor|ws-limited|test-miwu/);
+  for (const row of traces) {
+    const { ingressSnapshot, finalSnapshot } = JSON.parse(row.trace_json);
+    assert.equal(ingressSnapshot.headers["x-ws-test"], "client");
+    assert.equal(finalSnapshot.headers["x-ws-test"], "provider");
+    assert.equal(finalSnapshot.headers.originator, "ws-agent");
+    assert.equal(finalSnapshot.headers.authorization, "[redacted]");
+    assert.equal(finalSnapshot.headers["sec-websocket-key"], "[redacted]");
+  }
+  const metrics = n => JSON.parse(logs.find(r => r.response_body_text.includes("resp_obs_" + n)).stream_metrics_json);
+  assert.equal(metrics(1).upstreamSamplingMs, 125);
+  assert.equal(metrics(2).upstreamSamplingMs, undefined);
+  assert.equal(metrics(2).sampleStatus, "batched_output");
   if (managed) assert.equal(logs[0].api_key_name, "ws-test-id");
   assert.equal(logs[0].total_tokens,8);
   assert.match(logs[0].response_body_text,/response.output_text.delta/);
@@ -484,7 +593,7 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
   t.after(() => { for (const socket of ws.clients) socket.terminate(); ws.close(); server.closeAllConnections(); server.close(); });
   const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
   const provider = { name: "Probe", models: ["json", "failed", "limited"], baseUrl, type: "openai_chat_completions", api_key: "private-upstream" };
-  const endpoint = await startRestai([provider, { ...provider, name: "Backup", models: ["ok"] },
+  const endpoint = await startRestai([provider, { ...provider, name: "Backup", models: ["ok"], extraHeaders: { "x-backup": "final" } },
     { ...provider, name: "Socket", models: ["two"], type: "openai_responses" }], config);
   t.after(stopRestai);
   const store = new RequestLogStore(REQUEST_LOGS_DB_FILE);
@@ -524,6 +633,8 @@ test("route diagnostics retain authenticated profiles, matched rules, retries an
   assert.equal(switched.routeTrace.selection.source, "profile");
   assert.equal(switched.routeTrace.selection.ruleName, "规则 switch");
   assert.deepEqual([switched.requestedModel, switched.provider, switched.resolvedModel], ["Probe/json", "Backup", "ok"]);
+  assert.equal(switched.routeTrace.finalSnapshot.headers["x-backup"], "final");
+  assert.equal(switched.requestHeaders["x-backup"], undefined);
   const attempts = switched.routeTrace.hops.filter(h => h.kind === "attempt");
   assert.deepEqual(attempts.map(h => [h.target.provider, h.target.model, h.outcome.statusCode]),
     [["Probe", "failed", 503], ["Backup", "ok", 200]]);

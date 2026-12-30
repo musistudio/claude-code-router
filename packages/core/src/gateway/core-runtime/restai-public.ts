@@ -1,8 +1,8 @@
+import { isLocalAgentLogin, isLocalAgentProviderPluginKey } from "@miwu/core/providers/plugin-templates";
 import { nativeObservations, routeCaptureHeader, routeCaptures } from "./restai-observation";
 import type { IncomingMessage, Server } from "node:http";
 import { isIP } from "node:net";
 import { timingSafeEqual } from "node:crypto";
-import { localAgentProviderApiKey } from "@miwu/core/agents/local-providers/shared";
 import { providerRuntimeId } from "@miwu/core/routing/model-registry";
 import { USAGE_DB_FILE } from "@miwu/core/config/constants";
 import type { AppConfig } from "@miwu/core/contracts/app";
@@ -60,11 +60,11 @@ function dynamicConfig(config: AppConfig) {
   const providers = config.Providers.filter(p => p.enabled !== false);
   if (!providers.length || providers.some(p => p.account || p.credentials?.length ||
     p.capabilities?.length || p.transformer || !(p.api_key || p.apiKey || p.apikey) ||
-    [p.api_key,p.apiKey,p.apikey].includes(localAgentProviderApiKey) ||
+    [p.api_key,p.apiKey,p.apikey].some(isLocalAgentLogin) ||
     !["openai_chat_completions","anthropic_messages","openai_responses","gemini_generate_content"].includes(p.type ?? "") ||
     /^(openrouter\.ai|opencode\.ai)$/.test(new URL(p.baseUrl || p.api_base_url || p.baseurl || "https://localhost").hostname))) return;
   if (config.providerPlugins?.some(p => p && typeof p === "object" && ("codexOauth" in p ||
-    ("key" in p && String(p.key).startsWith("miwu-local-agent-"))))) return;
+    ("key" in p && isLocalAgentProviderPluginKey(p.key))))) return;
   const profiles = config.virtualModelProfiles?.filter(p => p.enabled !== false) ?? [];
   // Browser integrations and account-backed tools are owned by the application.
   if (profiles.some(p => p.metadata && Object.keys(p.metadata).length)) return;

@@ -1,3 +1,5 @@
+import { startDesktopLaunch } from "./pages/home/components/desktop-launch";
+
 type MiwuApi = NonNullable<Window["miwu"]>;
 
 const rpcEndpoint = "/api/miwu/rpc";
@@ -126,6 +128,10 @@ const webClientBridge: MiwuApi = {
   getPendingProviderDeepLinks: () => Promise.resolve([]),
   recipe: (request) => rpc("recipe", [request]),
   getPluginMarketplace: () => rpc("getPluginMarketplace") as ReturnType<MiwuApi["getPluginMarketplace"]>,
+  invokePluginPageAction: request => rpc("invokePluginPageAction", [request]) as ReturnType<MiwuApi["invokePluginPageAction"]>,
+  getPluginPages: () => rpc("getPluginPages") as ReturnType<MiwuApi["getPluginPages"]>,
+  getPluginCatalog: refresh => rpc("getPluginCatalog", [refresh]) as ReturnType<MiwuApi["getPluginCatalog"]>,
+  preparePluginModules: request => rpc("preparePluginModules", [request]) as Promise<boolean>,
   getProfileOpenCommand: (request) => rpc("getProfileOpenCommand", [request]) as ReturnType<MiwuApi["getProfileOpenCommand"]>,
   previewGlobalProfileFiles: request => rpc("previewGlobalProfileFiles", [request]) as Promise<string[]>,
   getProfileRuntimeStatus: () => rpc("getProfileRuntimeStatus") as ReturnType<MiwuApi["getProfileRuntimeStatus"]>,
@@ -186,3 +192,5 @@ const webClientBridge: MiwuApi = {
 if (!window.miwu) {
   window.miwu = webClientBridge;
 }
+
+startDesktopLaunch();
