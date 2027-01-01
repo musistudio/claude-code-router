@@ -264,6 +264,26 @@ test("resumes an unrelated pending autosave after the provider form save fails",
   await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
 });
 
+test("changing provider presets clears the previous API key", async ({ page }) => {
+  await prepareProviderRegressionPage(page);
+  await interceptProviderRpc(page, false);
+  await page.getByRole("button", { name: "Add provider", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add Provider", exact: true });
+  const picker = dialog.locator('[aria-controls="provider-preset-options"]');
+  const next = dialog.getByRole("button", { name: "Next", exact: true });
+
+  await picker.click();
+  await page.getByRole("option", { name: "OpenAI", exact: true }).click();
+  await next.click();
+  await dialog.getByLabel("API key", { exact: true }).fill("sk-provider-e2e");
+  await dialog.getByRole("button", { name: "Previous", exact: true }).click();
+
+  await picker.click();
+  await page.getByRole("option", { name: "OpenRouter", exact: true }).click();
+  await next.click();
+  await expect(dialog.getByLabel("API key", { exact: true })).toHaveValue("");
+});
+
 async function prepareProviderRegressionPage(page: Page, withReferences = false): Promise<void> {
   const current = requireRuntime();
   await page.goto(`${current.baseUrl}/?ccr_web_token=${current.token}`);

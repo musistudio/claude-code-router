@@ -1068,3 +1068,100 @@ test("#1941 a model-only Codex token passes inference probing without connector 
   assert.equal(report.passed.length, 1);
   assert.equal(urls.length, 1);
 });
+
+for (const [protocol, items] of [
+  ["openai_responses", { data: [{ id: "old", display_name: "Stale" }] }],
+  ["anthropic_messages", { data: [{ id: "old", display_name: "Stale" }] }],
+  ["gemini_generate_content", { models: [{ name: "models/old", displayName: "Stale" }] }]
+]) {
+  for (const [status, body] of [
+    [503, items],
+    [200, { ...items, error: { message: "unavailable" } }]
+  ]) {
+    test(`model discovery skips failed HTTP ${status} catalogs for ${protocol}`, async (t) => {
+      t.mock.method(globalThis, "fetch", async () => Response.json(body, { status }));
+      const result = await probeGatewayProvider({
+        baseUrl: "http://127.0.0.1:49210",
+        forceRefresh: true,
+        mode: "models",
+        protocols: [protocol]
+      });
+
+      assert.deepEqual(result.models, []);
+      assert.equal(result.modelSource, undefined);
+      assert.equal(result.modelDisplayNames, undefined);
+    });
+  }
+}
+
+test("model discovery tries the versioned URL after a failed root catalog", async (t) => {
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    if (init.method !== "GET") {
+      return Response.json({});
+    }
+    const { pathname } = new URL(input);
+    paths.push(pathname);
+    return pathname === "/models"
+      ? Response.json({ data: [{ id: "stale" }] }, { status: 503 })
+      : Response.json({ data: [{ id: "available" }], error: null });
+  });
+
+  const result = await probeGatewayProvider({
+    baseUrl: "http://127.0.0.1:49212",
+    forceRefresh: true,
+    mode: "models",
+    protocols: ["openai_chat_completions"]
+  });
+  assert.deepEqual(paths, ["/models", "/v1/models"]);
+  assert.deepEqual(result.models, ["available"]);
+  assert.equal(result.modelSource, "openai");
+});
+
+for (const status of [200, 400, 422, 429]) {
+  test(`HTTP ${status} errors can identify a route but do not verify model connectivity`, async (t) => {
+    const baseUrl = "http://127.0.0.1:49211/v1";
+    const protocols = ["openai_chat_completions", "openai_responses"];
+    t.mock.method(globalThis, "fetch", async () => Response.json({
+      error: { message: "inference rejected" },
+      choices: [{ message: { content: "partial" } }]
+    }, { status }));
+
+    const probe = await probeGatewayProvider({ baseUrl, forceRefresh: true, mode: "protocols", protocols });
+    assert.deepEqual(probe.protocols.map((item) => item.supported), [true, true]);
+
+    const report = await checkGatewayProviderConnectivity({
+      candidates: [{ baseUrl, protocols, source: "custom" }],
+      forceRefresh: true,
+      models: ["selected-model"],
+      protocols
+    });
+    assert.equal(report.passed.length, 0);
+    assert.equal(report.failed.length, 1);
+    assert.deepEqual(report.failed[0].protocols.map((item) => item.status), [status, status]);
+  });
+}
+
+test("Xindu discovery requires a key and uses the authenticated OpenAI catalog", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    requests.push([init.method, String(input), new Headers(init.headers).get("authorization")]);
+    return Response.json({ data: [{ id: "gpt-6.3-astra" }, { id: "claude-opus-5-6" }, { id: "gemini-4-argon" }] });
+  });
+  const request = {
+    baseUrl: "https://xindu.xyz/v1",
+    forceRefresh: true,
+    mode: "models",
+    protocols: ["openai_responses", "openai_chat_completions"]
+  };
+  await assert.rejects(probeGatewayProvider(request), /API key is required/);
+  assert.deepEqual(requests, []);
+
+  const probe = await probeGatewayProvider({ ...request, apiKey: "test-key" });
+  assert.deepEqual(probe.models, ["gpt-6.3-astra", "claude-opus-5-6", "gemini-4-argon"]);
+  assert.deepEqual(requests, [
+    ["GET", "https://xindu.xyz/v1/models", "Bearer test-key"],
+    ["POST", "https://xindu.xyz/v1/responses", "Bearer test-key"],
+    ["POST", "https://xindu.xyz/v1/chat/completions", "Bearer test-key"]
+  ]);
+});

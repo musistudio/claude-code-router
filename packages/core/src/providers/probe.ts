@@ -349,6 +349,9 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
   }
 
   const parsed = parseProviderUrl(request.baseUrl);
+  if (!request.apiKey?.trim() && findProviderPresetByBaseUrl(parsed.normalizedInputBaseUrl)?.requiresApiKey) {
+    throw new Error("API key is required.");
+  }
   const protocols = providerProbeProtocolsForBaseUrl(request.baseUrl, request.protocols ?? []);
   const typedModels = uniqueStrings(request.models ?? []);
   const modelProbe = mode !== "models" || request.skipModelDiscovery
@@ -621,7 +624,7 @@ async function fetchModelsForSource(
         { model: "" }
       );
       const result = await requestJson(request.url, request.init);
-      const modelList = parseModelList(result.payload, "openai");
+      const modelList = parseModelList(result, "openai");
       if (modelList.models.length > 0) {
         return {
           baseUrl,
@@ -650,7 +653,7 @@ async function fetchModelsForSource(
         { model: "" }
       );
       const result = await requestJson(request.url, request.init);
-      const modelList = parseModelList(result.payload, "anthropic");
+      const modelList = parseModelList(result, "anthropic");
       if (modelList.models.length > 0) {
         return {
           baseUrl,
@@ -679,7 +682,7 @@ async function fetchModelsForSource(
   const result = await requestJson(request.url, request.init);
   return {
     baseUrl: parsed.geminiBaseUrl,
-    ...parseModelList(result.payload, "gemini")
+    ...parseModelList(result, "gemini")
   };
 }
 
@@ -775,7 +778,8 @@ async function probeProtocolConnectivity(
     );
     const result = await requestJson(request.url, request.init);
     const message = readResponseMessage(result);
-    const supported = isProtocolSupported(result.status, message, protocol);
+    // A validation or rate-limit response identifies a route, but cannot verify a model.
+    const supported = successfulProbePayload(result) !== undefined;
     const probeResult = {
       baseUrl: candidate.baseUrl,
       ...(result.detectedProvider ? { detectedProvider: result.detectedProvider } : {}),
@@ -1597,8 +1601,16 @@ function headersForProtocol(protocol: GatewayProviderCapabilityProtocol, apiKey:
   return openAiHeaders(apiKey);
 }
 
-function parseModelList(payload: unknown, source: ModelSource): Pick<ModelFetchResult, "modelDisplayNames" | "models"> {
-  if (!isRecord(payload)) {
+function successfulProbePayload({ payload, status }: FetchJsonResult): Record<string, unknown> | undefined {
+  if (status === undefined || status < 200 || status >= 300 || !isRecord(payload) || payload.error != null) {
+    return undefined;
+  }
+  return payload;
+}
+
+function parseModelList(result: FetchJsonResult, source: ModelSource): Pick<ModelFetchResult, "modelDisplayNames" | "models"> {
+  const payload = successfulProbePayload(result);
+  if (!payload) {
     return {
       models: []
     };
