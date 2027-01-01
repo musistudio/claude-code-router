@@ -4,7 +4,7 @@ import { resolveRuntimeDataDir } from "@miwu/core/runtime/app-paths";
 import { refreshCatalogFile, refreshIntervalMs } from "./catalog-refresh";
 import type { CatalogDatabase } from "./catalog-database";
 
-export const DEFAULT_MODEL_CATALOG_URL = "https://models.miwudesk.top/models.json";
+export const DEFAULT_MODEL_CATALOG_URL = "https://models.usemiwu.dev/models.json";
 let revision = 0;
 let refreshStarted = false;
 let nextAttempt = 0;

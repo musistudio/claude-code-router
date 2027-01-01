@@ -64,7 +64,7 @@ CLOUDFLARE_ACCOUNT_ID
 
 ## Model catalog on Cloudflare R2
 
-The CLI shares `https://models.miwudesk.top/models.json` across processes using
+The CLI shares `https://models.usemiwu.dev/models.json` across processes using
 the same runtime data directory. A validated copy stays fresh for one hour.
 After that, one process revalidates it using the saved ETag when available.
 A 304 leaves the JSON untouched. On failure the CLI keeps the last good copy
@@ -74,7 +74,7 @@ the saved validator. The shared state stores a hash of the URL.
 
 Desktop builds ship
 the full JSON and a read-only SQLite index so a fresh installation can work
-offline. Desktop checks `https://models.miwudesk.top/catalog-v1/index.json` at
+offline. Desktop checks `https://models.usemiwu.dev/catalog-v1/index.json` at
 startup and at most hourly on subsequent use. Local file overrides
 (`MIWU_MODEL_CATALOG_PATH` or `MIWU_MODELS_JSON_PATH`) disable CDN access.
 
@@ -94,7 +94,7 @@ Offline, the app uses installed shards and the bundled catalog for everything
 else. Legacy servers without a manifest (HTTP 404 or 410) still support the
 full-file update path. CLI and older desktop releases continue to use the JSON.
 
-Create an R2 bucket and connect `models.miwudesk.top` as its public custom domain
+Create an R2 bucket and connect `models.usemiwu.dev` as its public custom domain
 in the Cloudflare dashboard. This domain is independent of `cdn.miwudesk.top`, which
 remains connected to Pages. A different public R2 domain is supported by setting
 `MIWU_MODEL_CATALOG_URL` to its complete `models.json` URL in the app environment.
@@ -138,7 +138,7 @@ transformations on `*.pack`. After publication, verify the public CDN
 returns HTTP 206 and the matching Content-Range for a single byte.
 
 ```sh
-base=https://models.miwudesk.top/catalog-v1
+base=https://models.usemiwu.dev/catalog-v1
 hash=$(curl -fsS "$base/index.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0,"utf8")).pack')
 curl -fsS -D - -o /dev/null -H 'Accept-Encoding: identity' --range 0-0 "$base/$hash.pack"
 ```
