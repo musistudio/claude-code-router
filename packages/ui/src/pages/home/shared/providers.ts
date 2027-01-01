@@ -1798,7 +1798,11 @@ export function providerProbeCandidates(draft: AddProviderDraft): ProviderProbeC
     ...mediaProtocols
   ];
   if (preset) {
-    const probeAllProtocols = preset.endpoints.length === 1;
+    if (preset.requiresApiKey && !providerConnectivityApiKeyFromDraft(draft)) {
+      return [];
+    }
+    // Keep authenticated probes on the routes declared by key-only presets.
+    const probeAllProtocols = preset.endpoints.length === 1 && !preset.requiresApiKey;
     return preset.endpoints.map((endpoint) => ({
       ...endpoint,
       declaredProtocols: endpoint.protocols,

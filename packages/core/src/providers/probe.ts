@@ -349,6 +349,9 @@ async function resolveGatewayProviderProbe(request: GatewayProviderProbeRequest)
   }
 
   const parsed = parseProviderUrl(request.baseUrl);
+  if (!request.apiKey?.trim() && findProviderPresetByBaseUrl(parsed.normalizedInputBaseUrl)?.requiresApiKey) {
+    throw new Error("API key is required.");
+  }
   const protocols = providerProbeProtocolsForBaseUrl(request.baseUrl, request.protocols ?? []);
   const typedModels = uniqueStrings(request.models ?? []);
   const modelProbe = mode !== "models" || request.skipModelDiscovery

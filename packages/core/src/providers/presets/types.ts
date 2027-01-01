@@ -21,6 +21,7 @@ export type ProviderPreset = {
   id: string;
   name: string;
   officialApiKeyPatterns?: ProviderOfficialKeyPattern[];
+  requiresApiKey?: boolean;
   websiteUrl?: string;
 };
 

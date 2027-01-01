@@ -8,6 +8,7 @@ import { minimaxChinaProviderPreset } from "@ccr/core/providers/presets/minimax/
 import { moonshotGlobalProviderPreset } from "@ccr/core/providers/presets/moonshot/index.ts";
 import { qiniuAiProviderPreset } from "@ccr/core/providers/presets/qiniu-ai/index.ts";
 import { xiaomiMimoProviderPreset } from "@ccr/core/providers/presets/xiaomi/index.ts";
+import { xinduProviderPreset } from "@ccr/core/providers/presets/xindu/index.ts";
 import { AddProviderDialog, AddProviderForm, ProviderConnectivityCheckDialog, ProvidersView, localAgentProviderAlreadyImported, localAgentProviderPluginSuffixesForCandidate, uniqueProviderProbeProtocolRows } from "@ccr/ui/pages/home/components/providers.tsx";
 import {
   applyProviderProbeResult,
@@ -73,6 +74,18 @@ test("Gemini preset keeps full protocol probing candidates", () => {
   assert.equal(candidates.length, 1);
   assert.deepEqual(candidates[0].protocols, providerProtocolOptions.map((option) => option.value));
   assert.deepEqual(candidates[0].declaredProtocols, ["gemini_generate_content", "gemini_interactions"]);
+});
+
+test("Xindu waits for a credential and probes only the declared OpenAI endpoints", () => {
+  setProviderPresets([xinduProviderPreset]);
+  const draft = { ...createProviderDraft([]), presetId: "xindu" };
+  assert.deepEqual(providerProbeCandidates(draft), []);
+  const candidates = providerProbeCandidates({ ...draft, apiKey: "test-key" });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].baseUrl, "https://xindu.xyz/v1");
+  assert.deepEqual(candidates[0].protocols, ["openai_responses", "openai_chat_completions"]);
+  assert.equal(xinduProviderPreset.websiteUrl, "https://xindu.xyz");
+  assert.ok(providerPresetIconUrls.xindu);
 });
 
 test("multi-endpoint presets probe only each endpoint's declared protocols", () => {

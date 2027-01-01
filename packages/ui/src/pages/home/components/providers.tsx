@@ -1290,7 +1290,7 @@ function normalizedHttpUrl(value: string | undefined): string | undefined {
     if (!["http:", "https:"].includes(url.protocol)) {
       return undefined;
     }
-    return url.toString();
+    return trimmed === url.origin ? trimmed : url.toString();
   } catch {
     return undefined;
   }

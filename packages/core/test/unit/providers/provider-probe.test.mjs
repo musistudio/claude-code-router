@@ -1141,3 +1141,27 @@ for (const status of [200, 400, 422, 429]) {
     assert.deepEqual(report.failed[0].protocols.map((item) => item.status), [status, status]);
   });
 }
+
+test("Xindu discovery requires a key and uses the authenticated OpenAI catalog", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    requests.push([init.method, String(input), new Headers(init.headers).get("authorization")]);
+    return Response.json({ data: [{ id: "gpt-6.3-astra" }, { id: "claude-opus-5-6" }, { id: "gemini-4-argon" }] });
+  });
+  const request = {
+    baseUrl: "https://xindu.xyz/v1",
+    forceRefresh: true,
+    mode: "models",
+    protocols: ["openai_responses", "openai_chat_completions"]
+  };
+  await assert.rejects(probeGatewayProvider(request), /API key is required/);
+  assert.deepEqual(requests, []);
+
+  const probe = await probeGatewayProvider({ ...request, apiKey: "test-key" });
+  assert.deepEqual(probe.models, ["gpt-6.3-astra", "claude-opus-5-6", "gemini-4-argon"]);
+  assert.deepEqual(requests, [
+    ["GET", "https://xindu.xyz/v1/models", "Bearer test-key"],
+    ["POST", "https://xindu.xyz/v1/responses", "Bearer test-key"],
+    ["POST", "https://xindu.xyz/v1/chat/completions", "Bearer test-key"]
+  ]);
+});
