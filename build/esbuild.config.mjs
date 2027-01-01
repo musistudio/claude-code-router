@@ -312,10 +312,10 @@ export function createMainBuildOptions({ mode = "production", plugins = [] } = {
     entryPoints: [
       path.join(electronSourceRoot, "main", "main.ts"),
       path.join(coreSourceRoot, "agents", "codex", "cli-middleware-runtime.ts"),
-      { in: requireFromHere.resolve("ajv"), out: "desktop-ajv" },
+      { in: requireFromHere.resolve("ajv", { paths: [coreRoot] }), out: "desktop-ajv" },
       { in: requireFromHere.resolve("electron-updater", { paths: [electronRoot] }), out: "desktop-updater" },
       { in: requireFromHere.resolve("node-forge"), out: "desktop-forge" },
-      { in: requireFromHere.resolve("parse5"), out: "desktop-html" },
+      { in: requireFromHere.resolve("parse5", { paths: [coreRoot] }), out: "desktop-html" },
       path.join(coreSourceRoot, "models", "catalog-index-worker.ts"),
       path.join(electronSourceRoot, "main", "browser-preload.ts"),
       path.join(coreSourceRoot, "mcp", "browser-web-search-proxy-mcp.ts"),
