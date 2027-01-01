@@ -27,7 +27,7 @@ import {
   isRoutingRuleDraftSubmittable,
   isTraySupportedPlatform,
   mergedGlobalMcpServers,
-  navigation, sidebarNavigation, NavigationId, normalizeApiKeys, normalizeBotGatewaySavedConfigs, normalizeConfig, normalizeLanguagePreference, normalizeObservabilityConfig, normalizeProxyConfig,
+  homeNavigation, isDiagnosticsView, NavigationId, normalizeApiKeys, normalizeBotGatewaySavedConfigs, normalizeConfig, normalizeLanguagePreference, normalizeObservabilityConfig, normalizeProxyConfig,
   normalizeProfileItem, normalizeRouterFallbackConfig, normalizeThemePreference, normalizeToolHubConfig,
   normalizeTrayWidgets, normalizeTrayWindowModules, normalizeVirtualModelDraftPatch,
   pluginConfigPatchFromSettingsDraft,
@@ -240,8 +240,14 @@ function App() {
     if (actionId === "accounts" || actionId === "policies") setSchedulerDialog(actionId);
   }, []);
   const pluginPages = usePluginPages(draftConfig, resolvedLanguage, gatewayStatus.state, openSchedulerSettings);
-  const visibleNavigation = useMemo(() => [...sidebarNavigation, ...pluginPages], [pluginPages]);
-  const paletteNavigation = useMemo(() => [...navigation, ...pluginPages], [pluginPages]);
+  const requestLogsEnabled = configLoaded && draftConfig.observability.requestLogs;
+  const { visibleNavigation, paletteNavigation } = useMemo(() => {
+    const { sidebar, palette } = homeNavigation(requestLogsEnabled);
+    return { visibleNavigation: [...sidebar, ...pluginPages], paletteNavigation: [...palette, ...pluginPages] };
+  }, [pluginPages, requestLogsEnabled]);
+  useEffect(() => {
+    if (configLoaded && !requestLogsEnabled && isDiagnosticsView(activeView)) setActiveView("overview");
+  }, [configLoaded, requestLogsEnabled, activeView]);
   const activePluginPage = pluginPages.find(page => page.id === activeView);
   const schedulerSettings = schedulerDialog && activePluginPage?.pluginId === schedulerId ? configuredScheduler(draftConfig) : undefined;
   useEffect(() => {
@@ -548,7 +554,6 @@ function App() {
     }
   }
 
-  const requestLogsEnabled = Boolean(draftConfig.observability.requestLogs);
   const loadAnalysis = useCallback(async () => window.miwu
     ? window.miwu.getAgentAnalysis({
         agent: agentAnalysisAgent,

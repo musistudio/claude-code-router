@@ -121,15 +121,16 @@ function finiteNumber(value: number | undefined, fallback: number): number {
 }
 
 export function normalizeObservabilityConfig(config: Partial<AppConfig["observability"]> | undefined): AppConfig["observability"] {
+  const enabled = config?.requestLogs ?? config?.agentAnalysis ?? fallbackConfig.observability.requestLogs;
   return {
     ...fallbackConfig.observability,
     ...(config || {}),
-    agentAnalysis: Boolean(config?.requestLogs ?? config?.agentAnalysis),
+    agentAnalysis: enabled,
     requestLogRetentionDays: resolveRequestLogRetentionDays(config?.requestLogRetentionDays),
     requestLogBodyCapture: config?.requestLogBodyCapture ?? fallbackConfig.observability.requestLogBodyCapture,
     requestLogMaxBodyBytes: config?.requestLogMaxBodyBytes ?? fallbackConfig.observability.requestLogMaxBodyBytes,
     requestLogSuccessSampleRate: config?.requestLogSuccessSampleRate ?? fallbackConfig.observability.requestLogSuccessSampleRate,
-    requestLogs: Boolean(config?.requestLogs ?? config?.agentAnalysis)
+    requestLogs: enabled
   };
 }
 

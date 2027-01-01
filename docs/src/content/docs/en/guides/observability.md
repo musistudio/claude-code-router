@@ -2,17 +2,14 @@
 title: Enable logging and observability
 pageTitle: Enable logging and observability
 eyebrow: Quick start
-lead: Verify your first miwu setup by enabling request logs and session analysis on demand in Diagnostics, sending a real prompt, and checking resolved routes, streaming metrics, and traces.
+lead: Verify your first miwu setup by sending a real prompt and checking resolved routes, streaming metrics, and traces.
 ---
 
 ## Enable request logs and session analysis
 
-To protect privacy and minimize disk writes, new configurations keep request logs and session analysis **off by default**, with body capture set to **Metadata only (`none`)**.
+Request logs and session analysis are on by default. Only metadata is recorded. Turning off request logs hides Diagnostics from the sidebar.
 
-Enable them on demand from either place:
-
-- **Quick enable**: Open **Workspace → Diagnostics** and click the enable button on the **Requests** or **Sessions** tab.
-- **Fine-grained controls**: Open **Settings** (`⌘,` / `Ctrl+,`) → **Logs** to toggle **Request logs** (which powers both Requests and Sessions), adjust **Log retention**, and set **Request and response bodies** (`Metadata only`, `Errors only`, or `All requests`).
+Open **Settings** (`⌘,` / `Ctrl+,`) → **Logs** to toggle **Request logs** (which powers both Requests and Sessions), adjust **Log retention**, and set **Request and response bodies** (`Metadata only`, `Errors only`, or `All requests`).
 
 > After finishing body-level debugging, switch body capture back to **Metadata only** or turn off request logs. Changing the capture level does not purge previously stored records.
 

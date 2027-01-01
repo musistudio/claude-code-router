@@ -9,9 +9,25 @@ import { createVirtualModelDraft } from "@miwu/ui/pages/home/shared/virtual-mode
 import { appConfigFixture } from "../fixtures/index.ts";
 import { fallbackGatewayStatus, fallbackUpdateStatus } from "@miwu/ui/pages/home/shared/fallbacks.ts";
 import { ServiceControlButton } from "@miwu/ui/pages/home/shared/controls.tsx";
-import { navigation, sidebarNavigation } from "@miwu/ui/pages/home/shared/options.ts";
+import { normalizeObservabilityConfig } from "@miwu/ui/pages/home/shared/config.ts";
+import { homeNavigation, navigation, sidebarNavigation } from "@miwu/ui/pages/home/shared/options.ts";
 import { registeredPluginPages } from "@miwu/ui/pages/home/components/plugin-pages.ts";
 import { formatUpdateReleaseNotes, UpdateDialog } from "@miwu/ui/pages/home/components/update.tsx";
+
+test("diagnostics follows request logging in the sidebar and command palette", () => {
+  const defaults = normalizeObservabilityConfig(undefined);
+  assert.equal(defaults.requestLogs, true);
+  assert.equal(defaults.agentAnalysis, true);
+  assert.equal(defaults.requestLogBodyCapture, "none");
+  assert.deepEqual(homeNavigation(defaults.requestLogs), { sidebar: sidebarNavigation, palette: navigation });
+  for (const config of [{ requestLogs: false, agentAnalysis: true }, { agentAnalysis: false }]) {
+    const disabled = normalizeObservabilityConfig(config);
+    assert.equal(disabled.agentAnalysis, false);
+    const { sidebar, palette } = homeNavigation(disabled.requestLogs);
+    assert.deepEqual(sidebar, sidebarNavigation.filter(item => item.id !== "logs"));
+    assert.deepEqual(palette, sidebar);
+  }
+});
 
 test("sidebar navigation groups pages", () => {
   const groups = groupSidebarNavigation(sidebarNavigation).map(group => group.items.map(item => item.id));

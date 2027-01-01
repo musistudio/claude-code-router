@@ -201,7 +201,7 @@ miwu supports OpenAI Chat / Responses, Anthropic Messages, Gemini Generate Conte
 
 2. **Connect a provider**: miwu opens on **Workspace → Configuration** with default `Claude Code` and `Codex` profiles ready to bind. Click the add button in **Providers** to connect via 30+ presets, local discovery, or smart paste (API key, cURL, JSON, `.env`, URL, or `miwu://recipe`).
 3. **Bind an agent**: Click any agent in **Agents** to open **Agent Inspector** (or drag a wire on the 5-column canvas), select a model, and choose **miwu-scoped** (isolated, recommended) or **Global** scope. Review the file preview before applying global defaults.
-4. **Start and verify**: Click **Start service** in the top title bar (default gateway: `http://127.0.0.1:3456`). Enable opt-in request logging under **Workspace → Diagnostics → Requests** (which also powers **Sessions**) to inspect resolved routes, status, tokens, and latency, or test rules locally with **Route preview** (`miwu routing explain`).
+4. **Start and verify**: Click **Start service** in the top title bar (default gateway: `http://127.0.0.1:3456`). Open **Workspace → Diagnostics → Requests** to inspect resolved routes, status, tokens, and latency, or test rules locally with **Route preview** (`miwu routing explain`).
 
 ### npm CLI
 

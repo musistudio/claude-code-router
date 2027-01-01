@@ -19,9 +19,9 @@ A: Traffic bypasses miwu if the gateway is stopped, the agent was launched outsi
 
 #### Q: Diagnostics shows no request logs or session traces. Why?
 
-A: New configurations keep request logs and session analysis **off by default**, with body capture set to **Metadata only**.
+A: Request logs and session analysis are on by default. Only metadata is recorded. Turning off request logs hides Diagnostics from the sidebar.
 
-1. Click the enable button on **Workspace → Diagnostics**, or turn on **Request logs** under **Settings → Logs** (which enables both request logs and session analysis).
+1. If Diagnostics is hidden, turn on **Request logs** under **Settings → Logs**.
 2. To inspect request/response bodies temporarily, switch **Request and response bodies** to **Errors only** or **All requests**.
 3. Logging applies only to new requests after enabling; retention is configurable under **Settings → Logs → Log retention** (default 1 day).
 

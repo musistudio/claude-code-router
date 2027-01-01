@@ -48,9 +48,9 @@ See [Connect Agent Config](agent-profile/) for per-agent instructions.
 
 ## Logs and observability
 
-New configurations keep request logs and session analysis **off by default**, and body capture defaults to **Metadata only**.
+Request logs and session analysis are on by default. Only metadata is recorded. Turning off request logs hides Diagnostics from the sidebar.
 
-1. Open **Workspace → Diagnostics** and enable request logs on demand, or press `⌘,` / `Ctrl+,` to open **Settings → Logs** (which controls both **Requests** and **Sessions**).
+1. If Diagnostics is hidden, turn on **Request logs** under **Settings → Logs**.
 2. Send a test prompt from your connected agent.
 3. Check **Diagnostics → Requests** for the requested model, resolved provider/model, status code, latency, tokens, and streaming metrics, and inspect call chains and trajectories under **Diagnostics → Sessions**.
 

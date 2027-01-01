@@ -101,12 +101,12 @@ export function createDefaultAppConfig(options: DefaultAppConfigOptions = {}): A
     },
     launchAtLogin: false,
     observability: {
-      agentAnalysis: false,
+      agentAnalysis: true,
       requestLogRetentionDays: 1,
       requestLogBodyCapture: "none",
       requestLogMaxBodyBytes: defaultRequestLogBodyBytes,
       requestLogSuccessSampleRate: 1,
-      requestLogs: false
+      requestLogs: true
     },
     preferredProvider: "",
     plugins: [],

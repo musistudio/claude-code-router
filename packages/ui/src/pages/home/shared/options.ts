@@ -368,3 +368,12 @@ export const navigation: Array<{ icon: LucideIcon; id: NavigationId }> = [
 ];
 
 export const sidebarNavigation = navigation.filter(({ id }) => id !== "observability");
+
+export function isDiagnosticsView(id: NavigationId) {
+  return id === "logs" || id === "observability";
+}
+
+export function homeNavigation(requestLogsEnabled: boolean) {
+  const palette = requestLogsEnabled ? navigation : navigation.filter(({ id }) => !isDiagnosticsView(id));
+  return { palette, sidebar: requestLogsEnabled ? sidebarNavigation : palette };
+}

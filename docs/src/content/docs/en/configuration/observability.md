@@ -2,16 +2,16 @@
 title: Diagnostics and observability
 pageTitle: Diagnostics and observability
 eyebrow: Detailed configuration
-lead: Opt in to request logs and Agent session analysis in Diagnostics, configure body capture levels, inspect streaming metrics and route traces, and debug multi-step tool call chains.
+lead: Manage request logs and Agent session analysis in Settings, configure body capture levels, inspect streaming metrics and route traces, and debug multi-step tool call chains.
 ---
 
 ## Toggles and defaults
 
-New configurations keep request logs and session analysis **disabled by default** to minimize disk writes and avoid storing sensitive payloads unnecessarily:
+Request logs and session analysis are on by default. Only metadata is recorded. Turning off request logs hides Diagnostics from the sidebar.
 
 | Setting | Default | Location | Behavior |
 | --- | --- | --- | --- |
-| **Request logs (`observability.requestLogs`)** | `false` (off) | **Settings → Logs** or **Diagnostics → Requests** | Enables session analysis and records per-request metadata, route trace, streaming metrics, and optional bodies. |
+| **Request logs (`observability.requestLogs`)** | `true` (on) | **Settings → Logs** | Enables session analysis and records per-request metadata, route trace, streaming metrics, and optional bodies. |
 | **Log retention (`observability.requestLogRetentionDays`)** | 1 day | **Settings → Logs** | Choose 1, 3, 7, 14, or 30 days. |
 | **Body capture (`observability.requestLogBodyCapture`)** | `none` (Metadata only) | **Settings → Logs** | Options: `none` (`Metadata only`), `errors` (`Errors only`), `all` (`All requests`). |
 
