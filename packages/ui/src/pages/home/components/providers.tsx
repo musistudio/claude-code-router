@@ -2148,27 +2148,15 @@ export function AddProviderForm({
   }, [customEndpoint, draft.baseUrl, draft.icon]);
 
   function updatePreset(presetId: string) {
-    if (!presetId) {
-      onChange({
-        ...createDefaultProviderAccountDraft(),
-        baseUrl: "",
-        catalogModelMetadata: undefined,
-        icon: "",
-        modelDescriptions: undefined,
-        modelDisplayNames: undefined,
-        modelMetadata: undefined,
-        modelSearch: "",
-        presetId,
-        providerPlugins: [],
-        selectedModels: [],
-        selectedProtocols: []
-      }, true);
+    if (presetId === draft.presetId) {
       return;
     }
 
-    if (presetId === customProviderPresetId) {
+    const credentials = { apiKey: "", credentialMode: "apiKey" as const, credentials: [] };
+    if (!presetId || presetId === customProviderPresetId) {
       onChange({
         ...createDefaultProviderAccountDraft(),
+        ...credentials,
         baseUrl: "",
         catalogModelMetadata: undefined,
         icon: "",
@@ -2191,6 +2179,7 @@ export function AddProviderForm({
     const accountDraft = createProviderAccountDraftFromConfig(defaultProviderAccountConfigForPreset(presetId));
     onChange({
       ...accountDraft,
+      ...credentials,
       baseUrl: endpoint?.baseUrl ?? "",
       catalogModelMetadata: undefined,
       icon: "",
