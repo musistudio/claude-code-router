@@ -9,6 +9,15 @@ import { parseSseEventBlock, parseSseEvents, serializeSseEvent, shiftSseContentB
 import type { ParsedSseEvent } from "@ccr/core/gateway/features/hosted-web-search/sse";
 import { anthropicSseTextBlockStartIndex, anthropicWebSearchProtocolBlocks, anthropicWebSearchSseEventsForBlock, mergeAnthropicWebSearchUsage, responseValueContainsAnthropicClientToolUse, responseValueContainsAnthropicWebSearchBlocks, responseValueContainsVisibleText, sanitizeAnthropicToolUseId, shouldEndAnthropicHostedWebSearchTurn, sseEventContainsAnthropicClientToolUse, sseEventContainsAnthropicWebSearchBlock, sseEventContainsVisibleText, sseEventIsAnthropicMessageEnd, sseEventsContainAnthropicClientToolUse, sseEventsContainAnthropicWebSearchBlocks, sseEventsContainVisibleText, synthesizeWebSearchAnswer, updateAnthropicWebSearchSseUsage, webSearchProtocolInsertIndex } from "@ccr/core/gateway/features/hosted-web-search/evidence";
 
+// Output items the caller has to execute. Provider-run items such as web_search_call are not listed.
+const openAiResponsesClientToolCallTypes = new Set([
+  "apply_patch_call",
+  "computer_call",
+  "custom_tool_call",
+  "function_call",
+  "local_shell_call"
+]);
+
 export function hostedWebSearchProtocolResponseStream(
   input: Readable,
   headers: Headers,
@@ -72,6 +81,7 @@ function hostedWebSearchProtocolSseStream(
   let passThrough = false;
   const state: HostedWebSearchSseState = {
     done: false,
+    hasClientToolUse: false,
     maxOutputIndex: -1,
     visibleText: false
   };
@@ -128,6 +138,7 @@ function hostedWebSearchProtocolSseStream(
 
 type HostedWebSearchSseState = {
   done: boolean;
+  hasClientToolUse: boolean;
   maxOutputIndex: number;
   visibleText: boolean;
 };
@@ -179,11 +190,13 @@ function writeHostedWebSearchSseEvent(
   if ((isDone || isOpenAiResponsesCompleted) && !state.done) {
     writeHostedWebSearchSseFallback(stream, state, records, context);
   }
-  const nextEvent = context.protocol === "openai_chat_completions"
-    ? updateOpenAiChatSseFinishReason(event)
-    : context.protocol === "openai_responses"
-      ? updateOpenAiResponsesCompletedStatus(event)
-      : event;
+  const nextEvent = state.hasClientToolUse
+    ? event
+    : context.protocol === "openai_chat_completions"
+      ? updateOpenAiChatSseFinishReason(event)
+      : context.protocol === "openai_responses"
+        ? updateOpenAiResponsesCompletedStatus(event)
+        : event;
   stream.push(`${serializeSseEvent(nextEvent)}${delimiter}`);
 }
 
@@ -194,10 +207,12 @@ function updateHostedWebSearchSseState(
 ): void {
   if (protocol === "openai_chat_completions") {
     state.visibleText ||= openAiChatSseContainsVisibleText([event]);
+    state.hasClientToolUse ||= openAiChatSseContainsClientToolUse([event]);
     return;
   }
   if (protocol === "openai_responses") {
     state.visibleText ||= openAiResponsesSseContainsVisibleText([event]);
+    state.hasClientToolUse ||= openAiResponsesSseContainsClientToolUse([event]);
     if (isRecord(event.data)) {
       const outputIndex = numberValue(event.data.output_index);
       if (outputIndex !== undefined) {
@@ -217,7 +232,7 @@ function writeHostedWebSearchSseFallback(
   records: BrowserWebSearchProtocolRecord[],
   context: Pick<HostedWebSearchProtocolContext, "protocol" | "queryHint" | "requestId">
 ): void {
-  if (state.done || state.visibleText) {
+  if (state.done || state.visibleText || state.hasClientToolUse) {
     return;
   }
   const answer = synthesizeWebSearchAnswer(records, context.queryHint);
@@ -601,7 +616,7 @@ export function transformOpenAiChatHostedWebSearchResponseValue(
   records: BrowserWebSearchProtocolRecord[],
   queryHint?: string
 ): { changed: boolean; value: unknown } {
-  if (!isRecord(value) || openAiChatResponseContainsVisibleText(value)) {
+  if (!isRecord(value) || openAiChatResponseContainsVisibleText(value) || openAiChatResponseContainsClientToolUse(value)) {
     return { changed: false, value };
   }
   const answer = synthesizeWebSearchAnswer(records, queryHint);
@@ -638,7 +653,7 @@ export function transformOpenAiChatHostedWebSearchSseText(
   queryHint?: string
 ): string {
   const events = parseSseEvents(body);
-  if (events.length === 0 || openAiChatSseContainsVisibleText(events)) {
+  if (events.length === 0 || openAiChatSseContainsVisibleText(events) || openAiChatSseContainsClientToolUse(events)) {
     return body;
   }
   const answer = synthesizeWebSearchAnswer(records, queryHint);
@@ -675,7 +690,9 @@ export function transformOpenAiResponsesHostedWebSearchResponseValue(
   }
   const output = Array.isArray(value.output) ? value.output : [];
   const hasSearchCall = output.some((item) => isRecord(item) && stringValue(item.type) === "web_search_call");
-  const answer = openAiResponsesValueContainsVisibleText(value) ? undefined : synthesizeWebSearchAnswer(records, queryHint);
+  const answer = openAiResponsesValueContainsClientToolUse(value) || openAiResponsesValueContainsVisibleText(value)
+    ? undefined
+    : synthesizeWebSearchAnswer(records, queryHint);
   const injected = [
     ...(hasSearchCall ? [] : openAiResponsesWebSearchCallItems(records, requestId)),
     ...(answer ? [openAiResponsesMessageItem(answer, requestId)] : [])
@@ -708,7 +725,9 @@ export function transformOpenAiResponsesHostedWebSearchSseText(
   if (visibleText) {
     return serializeOpenAiResponsesSseEvents(normalizeOpenAiResponsesSseEvents(events, visibleText));
   }
-  const answer = synthesizeWebSearchAnswer(records, queryHint);
+  const answer = openAiResponsesSseContainsClientToolUse(events)
+    ? undefined
+    : synthesizeWebSearchAnswer(records, queryHint);
   if (!answer) {
     return serializeOpenAiResponsesSseEvents(normalizeOpenAiResponsesSseEvents(events));
   }
@@ -801,6 +820,25 @@ function openAiChatSseContainsVisibleText(events: ParsedSseEvent[]): boolean {
   });
 }
 
+function openAiChatResponseContainsClientToolUse(value: Record<string, unknown>): boolean {
+  return Array.isArray(value.choices) &&
+    value.choices.some((choice) => isRecord(choice) && openAiChatMessageContainsClientToolUse(choice.message));
+}
+
+function openAiChatSseContainsClientToolUse(events: ParsedSseEvent[]): boolean {
+  return events.some((event) => {
+    const choices = isRecord(event.data) && Array.isArray(event.data.choices) ? event.data.choices : [];
+    return choices.some((choice) => isRecord(choice) && openAiChatMessageContainsClientToolUse(choice.delta));
+  });
+}
+
+function openAiChatMessageContainsClientToolUse(message: unknown): boolean {
+  if (!isRecord(message)) {
+    return false;
+  }
+  return (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) || isRecord(message.function_call);
+}
+
 function updateOpenAiChatSseFinishReason(event: ParsedSseEvent): ParsedSseEvent {
   if (!isRecord(event.data) || !Array.isArray(event.data.choices)) {
     return event;
@@ -828,6 +866,26 @@ function openAiResponsesItemContainsVisibleText(item: unknown): boolean {
     return item.content.some((part) => isRecord(part) && Boolean(stringValue(part.text)?.trim()));
   }
   return Boolean(stringValue(item.text)?.trim());
+}
+
+function openAiResponsesValueContainsClientToolUse(value: Record<string, unknown>): boolean {
+  return Array.isArray(value.output) && value.output.some(openAiResponsesItemIsClientToolUse);
+}
+
+function openAiResponsesSseContainsClientToolUse(events: ParsedSseEvent[]): boolean {
+  return events.some((event) => {
+    const data = isRecord(event.data) ? event.data : undefined;
+    if (!data) {
+      return false;
+    }
+    const response = isRecord(data.response) ? data.response : undefined;
+    return openAiResponsesItemIsClientToolUse(data.item) ||
+      Boolean(response && openAiResponsesValueContainsClientToolUse(response));
+  });
+}
+
+function openAiResponsesItemIsClientToolUse(item: unknown): boolean {
+  return isRecord(item) && openAiResponsesClientToolCallTypes.has(stringValue(item.type) ?? "");
 }
 
 function openAiResponsesSseContainsVisibleText(events: ParsedSseEvent[]): boolean {
@@ -985,13 +1043,15 @@ function updateOpenAiResponsesCompletedStatus(event: ParsedSseEvent): ParsedSseE
 
 function normalizeOpenAiResponsesSseEvents(events: ParsedSseEvent[], visibleText?: string): ParsedSseEvent[] {
   const outputIndexMap = openAiResponsesOutputIndexMap(events);
+  const hasClientToolUse = openAiResponsesSseContainsClientToolUse(events);
   return events.flatMap((event) => {
     if (isOpenAiResponsesReasoningSseEvent(event)) {
       return [];
     }
     return [updateOpenAiResponsesCompletedOutput(
       remapOpenAiResponsesOutputIndex(event, outputIndexMap),
-      visibleText
+      visibleText,
+      hasClientToolUse
     )];
   });
 }
@@ -1032,7 +1092,7 @@ function remapOpenAiResponsesOutputIndex(event: ParsedSseEvent, outputIndexMap: 
   };
 }
 
-function updateOpenAiResponsesCompletedOutput(event: ParsedSseEvent, visibleText?: string): ParsedSseEvent {
+function updateOpenAiResponsesCompletedOutput(event: ParsedSseEvent, visibleText: string | undefined, hasClientToolUse: boolean): ParsedSseEvent {
   if (!isRecord(event.data) || stringValue(event.data.type) !== "response.completed") {
     return event;
   }
@@ -1047,7 +1107,7 @@ function updateOpenAiResponsesCompletedOutput(event: ParsedSseEvent, visibleText
   if (visibleText) {
     nextResponse.output_text = visibleText;
   }
-  if (visibleText && stringValue(nextResponse.status) === "incomplete") {
+  if (visibleText && !hasClientToolUse && stringValue(nextResponse.status) === "incomplete") {
     nextResponse.status = "completed";
     delete nextResponse.incomplete_details;
   }
