@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { fetchWithSystemProxy } from "@ccr/core/proxy/system-proxy-fetch";
 import type {
   GatewayMcpRemoteServerConfig,
@@ -350,9 +351,10 @@ function createStdioMessageReader(
   onMessage: (message: JsonRpcMessage) => void
 ): (chunk: Buffer) => void {
   if (mode === "newline-json") {
+    const decoder = new StringDecoder("utf8");
     let textBuffer = "";
     return (chunk: Buffer) => {
-      textBuffer += chunk.toString("utf8");
+      textBuffer += decoder.write(chunk);
       for (;;) {
         const newlineIndex = textBuffer.indexOf("\n");
         if (newlineIndex < 0) {

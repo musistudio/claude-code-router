@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
+const { StringDecoder } = require("node:string_decoder");
 const { fileURLToPath, pathToFileURL } = require("node:url");
 
 const VERSION = "3.0.0";
@@ -192,10 +193,11 @@ async function runClaudeCodeCliWrapper(args) {
     remoteSync.postEvent("claude.spawn.error", { error: formatError(error) }, { direction: "system" });
   });
   let pending = "";
+  const stdoutDecoder = new StringDecoder("utf8");
   if (captureStdout && child.stdout) {
     child.stdout.on("data", (chunk) => {
       process.stdout.write(chunk);
-      pending += chunk.toString("utf8");
+      pending += stdoutDecoder.write(chunk);
       const lines = pending.split(/\r?\n/g);
       pending = lines.pop() || "";
       for (const line of lines) {
@@ -205,6 +207,7 @@ async function runClaudeCodeCliWrapper(args) {
     });
   }
   const code = await waitForChild(child);
+  if (captureStdout) pending += stdoutDecoder.end();
   if (captureStdout && pending.trim()) {
     botBridge().handleClaudeCliLine(pending);
     remoteSync.postEvent("claude.stdout", { line: pending }, { text: pending });
@@ -2005,21 +2008,24 @@ async function runCodexBotCli(command, args, cwd, agent, options = {}) {
   let stderr = "";
   let pendingJson = "";
   let spawnError = "";
-  const append = (current, chunk) => {
-    const next = current + chunk.toString("utf8");
+  const append = (current, text) => {
+    const next = current + text;
     return next.length > 4 * 1024 * 1024 ? next.slice(-4 * 1024 * 1024) : next;
   };
+  const stdoutDecoder = new StringDecoder("utf8");
+  const stderrDecoder = new StringDecoder("utf8");
   child.stdout.on("data", (chunk) => {
-    stdout = append(stdout, chunk);
+    const text = stdoutDecoder.write(chunk);
+    stdout = append(stdout, text);
     if (typeof options.onJson !== "function") return;
-    pendingJson += chunk.toString("utf8");
+    pendingJson += text;
     const lines = pendingJson.split(/\r?\n/g);
     pendingJson = lines.pop() || "";
     for (const line of lines) {
       try { options.onJson(JSON.parse(line)); } catch { /* Ignore diagnostics. */ }
     }
   });
-  child.stderr.on("data", (chunk) => { stderr = append(stderr, chunk); });
+  child.stderr.on("data", (chunk) => { stderr = append(stderr, stderrDecoder.write(chunk)); });
   child.once("error", (error) => { spawnError = conciseError(error); });
   let timedOut = false;
   let forceKillTimer = null;
@@ -2032,6 +2038,8 @@ async function runCodexBotCli(command, args, cwd, agent, options = {}) {
   const result = await waitForChildResult(child);
   clearTimeout(timer);
   if (forceKillTimer) clearTimeout(forceKillTimer);
+  stdout = append(stdout, stdoutDecoder.end());
+  stderr = append(stderr, stderrDecoder.end());
   return { exitCode: result.exitCode, stdout: stdout.trim(), stderr: stderr.trim(), error: timedOut ? "Agent timed out after " + timeoutMs + "ms" : spawnError };
 }
 
@@ -2199,22 +2207,25 @@ async function runOpenCodeBotCli(command, args, cwd, options = {}) {
   let stdout = "";
   let stderr = "";
   let spawnError = "";
-  const append = (current, chunk) => {
-    const next = current + chunk.toString("utf8");
+  const append = (current, text) => {
+    const next = current + text;
     return next.length > 4 * 1024 * 1024 ? next.slice(-4 * 1024 * 1024) : next;
   };
+  const stdoutDecoder = new StringDecoder("utf8");
+  const stderrDecoder = new StringDecoder("utf8");
   let pendingJson = "";
   child.stdout.on("data", (chunk) => {
-    stdout = append(stdout, chunk);
+    const text = stdoutDecoder.write(chunk);
+    stdout = append(stdout, text);
     if (typeof options.onJson !== "function") return;
-    pendingJson += chunk.toString("utf8");
+    pendingJson += text;
     const lines = pendingJson.split(/\r?\n/g);
     pendingJson = lines.pop() || "";
     for (const line of lines) {
       try { options.onJson(JSON.parse(line)); } catch { /* Ignore diagnostics. */ }
     }
   });
-  child.stderr.on("data", (chunk) => { stderr = append(stderr, chunk); });
+  child.stderr.on("data", (chunk) => { stderr = append(stderr, stderrDecoder.write(chunk)); });
   child.once("error", (error) => { spawnError = conciseError(error); });
 
   let timedOut = false;
@@ -2238,6 +2249,8 @@ async function runOpenCodeBotCli(command, args, cwd, options = {}) {
   const result = await waitForChildResult(child);
   clearTimeout(timer);
   if (forceKillTimer) clearTimeout(forceKillTimer);
+  stdout = append(stdout, stdoutDecoder.end());
+  stderr = append(stderr, stderrDecoder.end());
   return {
     exitCode: result.exitCode,
     stdout: stdout.trim(),
