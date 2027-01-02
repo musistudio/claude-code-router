@@ -1,7 +1,9 @@
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -1632,10 +1634,136 @@ test("Claude App bot worker keeps project and session selection as separate leve
   }
 });
 
+test("Codex and OpenCode bot CLI decode UTF-8 characters split across stdout chunks", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-utf8-bot-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { runCodexBotCli, runOpenCodeBotCli } = createRequire(path.join(dir, "runtime-harness.cjs"))(writeRuntimeModule(dir));
+  const fakeCli = path.join(dir, "fake-cli.cjs");
+  const text = "안녕하세요 汉字";
+  writeFileSync(fakeCli, [
+    "const line = JSON.stringify({ type: 'message', text: " + JSON.stringify(text) + " }) + '\\n';",
+    "const bytes = Buffer.from(line, 'utf8');",
+    "const at = bytes.indexOf(Buffer.from('안', 'utf8')) + 1;",
+    "process.stdout.write(bytes.subarray(0, at));",
+    "setTimeout(() => process.stdout.write(bytes.subarray(at)), 200);",
+    ""
+  ].join("\n"));
+  const runners = [
+    ["codex", (onJson) => runCodexBotCli(process.execPath, [fakeCli], dir, "codex", { onJson })],
+    ["opencode", (onJson) => runOpenCodeBotCli(process.execPath, [fakeCli], dir, { onJson })]
+  ];
+  for (const [name, run] of runners) {
+    const values = [];
+    const result = await run((value) => values.push(value));
+    assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
+    assert.equal(values.length, 1, name);
+    assert.equal(values[0].text, text, name);
+    assert.equal(JSON.parse(result.stdout).text, text, name);
+    assert.ok(!result.stdout.includes("\uFFFD"), name);
+  }
+});
+
+test("Claude Code wrapper keeps UTF-8 characters split across stdout chunks", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "ccr-runtime-utf8-wrapper-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const runtimeFile = writeRuntimeScript(dir);
+  const fakeScript = path.join(dir, "fake-claude.cjs");
+  const eventsFile = path.join(dir, "remote-sync-events.jsonl");
+  const text = "안녕하세요 汉字";
+  const line = JSON.stringify({ type: "assistant", text });
+  writeFileSync(fakeScript, [
+    "#!/usr/bin/env node",
+    "const line = " + JSON.stringify(line) + " + '\\n';",
+    "const bytes = Buffer.from(line, 'utf8');",
+    "const at = bytes.indexOf(Buffer.from('안', 'utf8')) + 1;",
+    "process.stdout.write(bytes.subarray(0, at));",
+    "setTimeout(() => process.stdout.write(bytes.subarray(at)), 200);",
+    ""
+  ].join("\n"));
+  let fakeCli = fakeScript;
+  if (process.platform === "win32") {
+    fakeCli = path.join(dir, "fake-claude.cmd");
+    writeFileSync(fakeCli, [
+      "@echo off",
+      `"${process.execPath}" "%~dp0fake-claude.cjs" %*`,
+      "exit /b %ERRORLEVEL%",
+      ""
+    ].join("\r\n"));
+  } else {
+    chmodSync(fakeScript, 0o700);
+  }
+  const server = createServer((request, response) => {
+    const pathname = new URL(request.url || "/", "http://127.0.0.1").pathname;
+    if (request.method === "POST" && pathname === "/sessions") {
+      request.resume();
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ session: { id: "utf8-session" } }));
+      return;
+    }
+    if (request.method === "POST" && pathname.endsWith("/events")) {
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        appendFileSync(eventsFile, body + "\n");
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end("{}");
+      });
+      return;
+    }
+    if (request.method === "GET" && pathname.endsWith("/inbound")) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ events: [] }));
+      return;
+    }
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end("{}");
+  });
+  t.after(() => new Promise((resolve) => server.close(() => resolve())));
+  await listen(server);
+  const endpoint = `http://127.0.0.1:${server.address().port}`;
+  let stderr = "";
+  const child = spawn(process.execPath, [runtimeFile, "-p", "hi"], {
+    env: {
+      ...process.env,
+      CCR_CLAUDE_CODE_WRAPPER: "1",
+      CCR_REAL_CLAUDE_CODE_BIN: fakeCli,
+      CCR_REMOTE_SYNC_ENABLED: "1",
+      CCR_REMOTE_SYNC_ENDPOINT: endpoint,
+      CCR_REMOTE_SYNC_NOTIFY_INBOUND: "0",
+      CCR_REMOTE_SYNC_POLL_INTERVAL_MS: "60000"
+    },
+    stdio: ["ignore", "ignore", "pipe"]
+  });
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  try {
+    const events = await waitForJsonLines(eventsFile, 2, 10000, () => stderr);
+    const stdoutEvent = events.find((event) => event.type === "claude.stdout");
+    assert.ok(stdoutEvent, stderr);
+    assert.equal(stdoutEvent.payload.line, line);
+    assert.ok(!stdoutEvent.payload.line.includes("\uFFFD"));
+    await waitForChildExit(child, 5000);
+    assert.equal(child.exitCode, 0, stderr);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+    await waitForChildExit(child, 3000);
+  }
+});
+
 function writeRuntimeScript(dir) {
   const file = path.join(dir, "ccr-codex-cli-middleware.js");
   writeFileSync(file, codexCliMiddlewareRuntimeScript());
   chmodSync(file, 0o700);
+  return file;
+}
+
+function writeRuntimeModule(dir) {
+  const file = path.join(dir, "ccr-codex-cli-middleware-module.cjs");
+  const source = codexCliMiddlewareRuntimeScript();
+  const mainIndex = source.lastIndexOf("\nmain().catch(");
+  assert.notEqual(mainIndex, -1);
+  writeFileSync(file, source.slice(0, mainIndex) + "\nmodule.exports = { runCodexBotCli, runOpenCodeBotCli };\n");
   return file;
 }
 
@@ -1695,6 +1823,13 @@ function writeFakeClaudeCli(dir) {
   ].join("\n"));
   chmodSync(fakeCli, 0o700);
   return { fakeCli, outputFile };
+}
+
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
 }
 
 async function waitForJsonLines(file, count, timeoutMs, diagnostic) {
