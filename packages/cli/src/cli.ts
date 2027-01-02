@@ -153,7 +153,8 @@ async function main(): Promise<void> {
   }
 
   const autoStartProfileGateway = shouldAutoStartProfileGateway(profile, resolvedSurface);
-  let profileGatewayLease = autoStartProfileGateway ? acquireManagedProfileGatewayLease() : undefined;
+  // Taken before the gateway is probed: a service that is still starting has not written its state yet.
+  const profileGatewayLease = createProfileGatewayLease();
   try {
     let launchConfig: AppConfig;
     try {
@@ -165,7 +166,6 @@ async function main(): Promise<void> {
       if (!autoStartProfileGateway || !(error instanceof ProfileGatewayUnavailableError)) {
         throw error;
       }
-      profileGatewayLease ??= createProfileGatewayLease();
       await startService({
         command: "start",
         daemon: false,
@@ -238,7 +238,7 @@ async function main(): Promise<void> {
     const code = await waitForChild(child);
     process.exitCode = code;
   } finally {
-    profileGatewayLease?.release();
+    profileGatewayLease.release();
   }
 }
 
@@ -759,13 +759,6 @@ function serviceStateFile(): string {
 type ProfileGatewayLease = {
   release: () => void;
 };
-
-function acquireManagedProfileGatewayLease(): ProfileGatewayLease | undefined {
-  const state = readServiceState();
-  return state?.profileManaged && isProcessRunning(state.pid)
-    ? createProfileGatewayLease()
-    : undefined;
-}
 
 function createProfileGatewayLease(): ProfileGatewayLease {
   const dir = profileGatewayLeaseDir();
