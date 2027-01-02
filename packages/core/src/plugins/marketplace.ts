@@ -57,9 +57,13 @@ function marketplaceUrl(): string {
 async function fetchPluginMarketplace(url: string): Promise<PluginMarketplaceEntry[]> {
   try {
     const source = await fetchText(url, maxMarketplaceManifestBytes);
+    const manifest = JSON.parse(source) as unknown;
+    if (!marketplaceItems(manifest)) {
+      throw new Error("Response is not a plugin marketplace manifest");
+    }
     ensureMarketplaceCacheDir();
     writeFileSync(marketplaceManifestCacheFile, source, "utf8");
-    return normalizeMarketplaceManifest(JSON.parse(source) as unknown, url);
+    return normalizeMarketplaceManifest(manifest, url);
   } catch (error) {
     console.warn(`[plugin-marketplace] Failed to fetch marketplace from ${url}: ${formatError(error)}`);
     return readCachedMarketplace(url);
@@ -85,7 +89,7 @@ async function normalizeMarketplaceManifest(
   manifestUrl: string,
   options: { offline?: boolean } = {}
 ): Promise<PluginMarketplaceEntry[]> {
-  const items = marketplaceItems(value);
+  const items = marketplaceItems(value) ?? [];
   const entries: PluginMarketplaceEntry[] = [];
   const seen = new Set<string>();
 
@@ -107,12 +111,12 @@ async function normalizeMarketplaceManifest(
   return entries;
 }
 
-function marketplaceItems(value: unknown): unknown[] {
+function marketplaceItems(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) {
     return value;
   }
   if (!isRecord(value)) {
-    return [];
+    return undefined;
   }
   for (const key of ["plugins", "entries", "marketplace"]) {
     const items = value[key];
@@ -120,7 +124,7 @@ function marketplaceItems(value: unknown): unknown[] {
       return items;
     }
   }
-  return [];
+  return undefined;
 }
 
 async function normalizeMarketplaceEntry(
